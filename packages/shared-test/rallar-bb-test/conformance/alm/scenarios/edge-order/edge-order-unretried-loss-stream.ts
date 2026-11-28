@@ -51,8 +51,10 @@ const CLOSED_STREAM_ABSENCE_MS = 250;
  * An edge-ordered stream of sends nothing retries, under the seeded loss of `seeded-loss-stream`: newest wins. The
  * receiver never waits for a lost send and hands what arrives over in send order.
  *
- * Send 1 alone is receipted, and acknowledged before the loss is armed, so the receiver enters the stream at its
- * start: a stream of sends nothing retries starts at whichever send arrives first, and reports nothing below it.
+ * Send 1 alone is receipted, and it is acknowledged before the loss is armed, so it reached the receiver before any
+ * later send left: that is what puts the receiver at the stream's start, since a stream of sends nothing retries
+ * starts at whichever send reaches the sorter first and reports nothing below it. A later send that reaches the sorter
+ * first while send 1 is still in its settle time is held until send 1 arrives or that time ends.
  * Send 20 leaves after the loss is released, so it always arrives and closes the stream's last gap. The release
  * must read at least one dropped frame.
  *
