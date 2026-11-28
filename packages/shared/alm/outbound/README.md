@@ -27,12 +27,14 @@ composition declares every frame passes through (`ALOutboundMessageRuntime.Depen
 A WS client's unicast addressed to the server, and its `hop` or `subtree` room send, track the
 server as a next hop; a `receiver` or `leader` room send, or a `receiver` session unicast, has no
 client-tracked hop: the WS client holds a first-hop wait for it until the server first answers for it
-([Server receipts on WS](#server-receipts-on-ws)), and from that answer on it is the server's to retry. On a topic whose
-fan-out is `live-only`, the server's retry is the live resend of its publishing process
+([Server receipts on WS](#server-receipts-on-ws)), and from that answer on it is the server's to retry. For a room send
+on a topic open to all room members whose fan-out is `live-only`, the server's retry is the live resend of its
+publishing process
 ([the WS server README's "A copy missed on the live path"](../../services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path)):
-it sends a missed copy again to the recipients the receipt has not counted, where a live publication is wired. It does
-not count a recipient whose ACK was lost, does not outlive the publishing process, and covers no `hop` or `subtree`
-send. The WS client also
+it sends a missed copy again to the recipients the receipt has not counted, where a live publication is wired. A
+`receiver` session unicast outside a room is not resent, and neither is a send on a topic that needs a publication
+grant. The resend does not count a recipient whose ACK was lost, does not outlive the publishing process, and covers
+no `hop` or `subtree` send. The WS client also
 names its server as its
 composition's hop, so a room send that states an `orderingKey` or a `seq` (a browser's room send is
 unordered unless it does) and leaves its other options at the browser's defaults, at-least-once with an
@@ -892,14 +894,18 @@ costs one publication and no retry (D107).
 
 A room topic's declared fanout picks the carrier, whatever the message's QoS (D71, D99). On an `outbox` topic the
 server's own outbound owner sends the message and keeps the `receiver` row described below. On a `live-only` topic
-the router sends once and keeps no copy to retry: to this instance's sockets and, with Postgres pub/sub, as one
-cluster notice
+the router hands the message on once and stores no row: to this instance's sockets and, with Postgres pub/sub, as
+one cluster notice
 ([`publishRallarServerLiveWsNotice`](../../../shared-server/rallar-system/websocket/router/publish-rallar-server-live-ws-notice.ts))
-that every other instance hands to its own sockets without running a handler. The notice is best effort and one
-attempt: an instance whose listener is down misses it. A live-only publication whose notice would reach the
-NOTIFY limit and that has no canonical inbound row to point at is refused `failed`, never moved to the outbox.
-Either way the receipt is the record above, so a recipient the one send did not reach, or that never
-acknowledged, reads unconfirmed and the receipt ends `timed-out` naming it. A `none` topic runs its handlers only.
+that every other instance hands to its own sockets without running a handler. The notice is best effort: an instance
+whose listener is down misses it. A live-only publication whose notice would reach the NOTIFY limit and that has no
+canonical inbound row to point at is refused `failed`, never moved to the outbox. A send that asks no logical
+receipt is handed on that once and never again. A WS client's room send on a topic open to all room members that
+asks a logical receipt is, where a live publication is wired, sent again from the publishing process's memory to the
+recipients its receipt has not counted, up to the send's retry count and never more than three times
+([the WS server README's "A copy missed on the live path"](../../services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path)).
+Either way the receipt is the record above, so a recipient no copy reached, or that never acknowledged, reads
+unconfirmed and the receipt ends `timed-out` naming it. A `none` topic runs its handlers only.
 
 The server's own state-sync rows never pass the router: they are `WS_OUTBOX` rows with a frozen audience. The
 group-state delta is the production server publication that asks a receipt. It is a room broadcast with

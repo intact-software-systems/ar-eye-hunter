@@ -123,8 +123,9 @@ two:
   later (2 s by default) its tick reads the receipt's head, and while it is open its confirmations. A send every
   recipient confirmed costs that one read of an ended head and no notice. For a send some recipient has not
   confirmed, the tick also reads the stored envelope and its owner row from the shared inbound store and the
-  room's authorization, then publishes one NOTIFY that names only the owed recipients, at most three times and at
-  most 50 resends a second per instance. Nothing is written to the database.
+  room's authorization, then publishes one NOTIFY that names only the owed recipients (inline; see limit 12 of
+  [the WS server's "A copy missed on the live path"](../../../../../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path)),
+  at most three times and at most 50 resends a second per instance. Nothing is written to the database.
 - **A receipt.** The instance that admits the send opens its receipt in the receipt record and
   writes the `admitted` receipt to the origin's sockets on that instance: at ingress the origin's
   own instance, and for a send kept `pending-admission`, the instance whose worker ran its replay.

@@ -183,17 +183,22 @@ message, or its socket opened a moment later) is repaired from the publishing
 process's memory, for a send that asks a logical receipt. The contract:
 
 > A room send over WS on a topic open to all room members whose fan-out is
-> `live-only` (every undeclared topic, and a declared one that does not ask for
-> `fanout: 'outbox'`) is written once to every session of the room it was admitted
-> to that is connected when the server hands it on. **If the send asks a logical
-> receipt** (`all-logical-recipients` or `group-leader`; the `command` and
-> `notification` channels do) **and the server has a live publication wired**,
+> `live-only` (a topic that declares no fan-out of its own while the router's
+> default is `live-only`, as it is unless the composition sets another, and a
+> topic that declares `live-only`) is written once to every session of the room
+> it was admitted to that is connected when the server hands it on. **If the send
+> asks a logical receipt** (`receiver`, `all-logical-recipients` or
+> `group-leader`; the `command` and `notification` channels do for a room
+> audience) **and the server has a live publication wired**,
 > the server sends it again to each recipient that has not confirmed it and is
 > still in the room and live, wherever that recipient is then connected: one ACK
 > timeout after the last copy, up to the send's retry count, never sooner than
 > 2 s apart and never more than three times (2 s and three times by default, so
 > within about 6 s of the send), and never at or after the message's deadline. A
-> sender may ask for a longer wait or fewer resends, never a shorter wait or more.
+> sender may ask for a longer wait or fewer resends, never a shorter wait or more,
+> and a server application's shorter ACK timeout for the topic is held to the same
+> 2 s floor. The floor is for the server's WS resends only: over RTC the origin's
+> own retries keep the send's figures.
 > The resend judges its sender as a member of the room, not by its presence: a
 > sender that lost its connection keeps the repair; a removed, banned or spectator
 > sender does not, nor any message of a halted or closed room. The receipt reads
@@ -377,7 +382,7 @@ Follow these production paths directly when reviewing a change:
    `scheduleLiveResend` → owner `schedule`, which never throws → aggregation
    `resolveClientPolicy` → `computeWsQueueBoxServerLiveResendEntry` →
    `BoundedDueSchedule.schedule` and the engine's `wakeAt`. Tick: the engine's pass
-   (`isTickReady`: an entry due and a token) → owner `runDueTicks` → `resendOrSpend`
+   (`isTickReady`: an entry due and a token) → owner `runDueTicks` → `runTick` → `resendOrSpend`
    → `resendOnce` → aggregation `readReceiptView` (the record's `read`) →
    `computeWsQueueBoxServerLiveResendTick` → the inbound store's
    `readDeliverySurface` → the limiter's `allowAt` → the router's
@@ -385,7 +390,7 @@ Follow these production paths directly when reviewing a change:
    clamp) → router `readAuthorizedIngress` with `resendSenderPrincipalId` (the room
    authorizer judges the sender as a member) → `publishLiveCopy` →
    `publishToFanout` on the `live-only` fan-out. A refused authorization returns
-   before `publishLiveCopy` and writes nothing, to the origin either. A failed read
+   before `publishLiveCopy` and writes nothing, not even a NACK to the origin. A failed read
    or republication spends the attempt and is logged; the next tick reads afresh.
    There is no transaction, no durable result and no after-commit effect.
 

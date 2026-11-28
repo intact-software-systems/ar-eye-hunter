@@ -407,8 +407,9 @@ Message ownership is concentrated under [`messages/`](./messages/):
     ([`isEdgeOrderRetriedSend`](./messages/edge-order/validate-edge-order-send.ts), decided in the application's
     call from the send's options and the channel's defaults by
     [`toEdgeOrderChannelSend`](./messages/edge-order/to-edge-order-channel-send.ts)). Over WS the server sends a missed copy
-    of a retried send again only when the send asks a logical receipt (`all-logical-recipients` or `group-leader`) and
-    the API has a live publication wired, within about 6 s of the send by default; a retried send whose receipt is `hop`
+    of a retried send again only when the send asks a logical receipt (`receiver`, `all-logical-recipients` or
+    `group-leader`) for a room audience on a topic open to all room members whose fan-out is `live-only`, and the API
+    has a live publication wired, within about 6 s of the send by default; a retried send whose receipt is `hop`
     or `subtree` is waited for and does not come again. A lost copy of any other send (`reliability:
     'best-effort'`, `ack: 'none'`, or the same asked through `qos`) never comes back, so no receiver waits for it:
     from the moment it takes its position it is a hole to every later stamp, and the stream keeps nothing of it. A
