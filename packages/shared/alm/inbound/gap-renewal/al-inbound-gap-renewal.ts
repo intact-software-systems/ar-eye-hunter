@@ -221,7 +221,7 @@ export class ALInboundGapRenewal {
             prePlan: planIncomingMessage(
                 surface.msg,
                 surface.source,
-                computeALInboundStoredPlanningObservations(surface)
+                computeALInboundStoredPlanningObservations(surface, 'arriving')
             ),
             selfPeerId: effectPreparation.selfPeerId,
             orderingObserver
@@ -231,7 +231,11 @@ export class ALInboundGapRenewal {
         if (entry?.kind !== 'entered' || entry.msg.id.msgId !== surface.msg.id.msgId) {
             return entry === undefined ? undefined : HELD_ENTRY_RETRIED;
         }
-        const plan = planIncomingMessage(surface.msg, read.source, { nowMs, orderingObservation: entry.observation });
+        const plan = planIncomingMessage(surface.msg, read.source, {
+            nowMs,
+            copy: 'arriving',
+            orderingObservation: entry.observation
+        });
         // As an admission writes no position for a dropped plan, a copy the end may not deliver commits nothing.
         const dropped = [read.prePlan, plan].find((candidate) => candidate.dropReason !== undefined);
         if (dropped !== undefined) {

@@ -20,6 +20,7 @@ import type {
     ALDeliverySettlementSink
 } from '../alm/delivery/al-delivery-lifecycle.ts';
 import { isALDeliveryAdmissionFallbackVerdict } from '../alm/delivery/resolve-al-delivery-fallback-trigger.ts';
+import type { ALInboundPlanningObservations } from '../alm/inbound/al-inbound-admission-store.ts';
 import type { ALInboundMessageRuntime } from '../alm/inbound/al-inbound-message-runtime.ts';
 import { computeALOutboundAckRefusal } from '../alm/outbound/admission/compute-al-outbound-ack-refusal.ts';
 import { computeALOutboundOrderingRefusal } from '../alm/outbound/admission/sequencing/compute-al-outbound-ordering-refusal.ts';
@@ -160,7 +161,7 @@ interface RtcRoomMessagePlanningInput {
     readonly fromPeerId: PeerId | undefined;
     readonly admission: RtcRoomSnapshotAdmission;
     readonly overlay: OverlayInfo | undefined;
-    readonly observations: ALMessagePlanningObservations | undefined;
+    readonly observations: ALMessagePlanningObservations;
     readonly nowMs: number;
 }
 
@@ -600,7 +601,7 @@ export class WebRtcOverlayMulticastManager {
         }
 
         const source = fromPeerId === undefined ? undefined : { kind: 'rtc-peer' as const, peerId: fromPeerId };
-        const admissionPlan = this.planIncomingMessage(msg, source);
+        const admissionPlan = this.planIncomingMessage(msg, source, { nowMs: this.clock.nowMs(), copy: 'arriving' });
         if (admissionPlan.dropReason) {
             return undefined;
         }
@@ -647,10 +648,10 @@ export class WebRtcOverlayMulticastManager {
 
     planIncomingMessage(
         msg: ALMessage,
-        source?: ALInboundMessageRuntime.Source,
-        observations?: ALMessagePlanningObservations
+        source: ALInboundMessageRuntime.Source | undefined,
+        observations: ALInboundPlanningObservations
     ): ALMessageHandlingPlan {
-        const nowMs = observations?.nowMs ?? this.clock.nowMs();
+        const nowMs = observations.nowMs;
         const fromPeerId = source && source.kind !== 'trusted-server' ? source.peerId : undefined;
         const groupRef = readALTargetGroupRef(msg);
         const snapshot = groupRef ? this.readGroupSnapshotByRef(groupRef) : undefined;
@@ -664,6 +665,7 @@ export class WebRtcOverlayMulticastManager {
             selfPeerId: this.connectionService.input.sessionId,
             fromPeerId,
             recipientPeerId: undefined,
+            ingressHopVerdict: observations.copy === 'admitted' ? 'already-judged' : 'judged',
             nowMs
         });
         const plan = this.planRoomMessageHandling({ msg, fromPeerId, admission, overlay, observations, nowMs });
@@ -732,7 +734,7 @@ export class WebRtcOverlayMulticastManager {
     private planDirectDispatch(
         msg: ALMessage
     ): OverlayMulticastDispatchPlan {
-        const handlingPlan = this.planIncomingMessage(msg);
+        const handlingPlan = this.planIncomingMessage(msg, undefined, { nowMs: this.clock.nowMs(), copy: 'arriving' });
 
         return {
             handlingPlan,
@@ -1169,6 +1171,7 @@ export class WebRtcOverlayMulticastManager {
             overlay: observed.overlay,
             layoutChanges: observed.layoutChanges,
             selfPeerId,
+            ingressHopVerdict: 'judged' as const,
             nowMs: observed.nowMs
         };
         if (ingressPeerId !== null) {
@@ -1277,6 +1280,7 @@ export class WebRtcOverlayMulticastManager {
             selfPeerId: this.connectionService.input.sessionId,
             fromPeerId: undefined,
             recipientPeerId: peerId,
+            ingressHopVerdict: 'judged',
             nowMs: this.clock.nowMs()
         });
         if (admission.kind === 'unauthorized' || admission.kind === 'pending') {

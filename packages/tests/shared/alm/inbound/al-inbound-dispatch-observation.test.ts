@@ -7,10 +7,12 @@ import {
     type Mock
 } from 'vitest';
 
+import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { AL_GAP_NACK_RELAY_HOP_LIMIT } from '@shared/al-contracts/al-message-resource-limits.ts';
 import { planALMessageHandling, type ALMessageHandlingPlan } from '@shared/al-contracts/al-policy.ts';
 import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import { createVolatileALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
+import type { ALInboundPlanner } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import { ALInboundAdmittedDelivery, type ALInboundDeliveryObservation } from '@shared/alm/inbound/al-inbound-admitted-delivery.ts';
 import { toALInboundMessageReference } from '@shared/alm/inbound/al-inbound-canonical-message.ts';
 import type { ALInboundOrderedDeliveryRead } from '@shared/alm/inbound/al-inbound-durable-effect-store.ts';
@@ -30,13 +32,17 @@ import {
     createInboundTestMessage,
     createInboundTestRuntime,
     createInboundTestStores,
-    INBOUND_TEST_SOURCE
+    INBOUND_TEST_SENDER_PEER_ID,
+    INBOUND_TEST_SOURCE,
+    readInboundTestAdmission
 } from '../inbound-runtime-test-fixture.ts';
 
 interface DispatchFixtureInput {
     readonly returned: 'completed' | 'retry' | Error;
     readonly canDispatch: boolean;
     readonly sinkThrows: boolean;
+    /** Absent plans every copy as the policy does. */
+    readonly planIncomingMessage?: ALInboundPlanner;
 }
 
 interface DispatchFixture {
@@ -85,8 +91,12 @@ function createDispatchFixture(input: DispatchFixtureInput): DispatchFixture {
         readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,
         lane: 'durable',
         effectWorkerId: 'worker',
-        planIncomingMessage: (msg) => planALMessageHandling(msg, { selfPeerId: 'receiver', nowMs: 100 }),
+        planIncomingMessage: input.planIncomingMessage ??
+            ((msg) => planALMessageHandling(msg, { selfPeerId: 'receiver', nowMs: 100 })),
         canDispatchMessage,
+        forwardMessage: async () => {
+            calls.push('forward');
+        },
         dispatchInboxEntry: async () => {
             calls.push('port');
             if (input.returned instanceof Error) {
@@ -106,22 +116,61 @@ function createDispatchFixture(input: DispatchFixtureInput): DispatchFixture {
 }
 
 function createObservedDispatch(planChange: (plan: ALMessageHandlingPlan) => ALMessageHandlingPlan, ordered = false): ObservedDispatch {
+    const msg = createDispatchedMessage(ordered);
+    return {
+        effect: toDispatchEffect({ kind: 'dispatch-local', message: toALInboundMessageReference(msg) }),
+        observed: { msg, source: { kind: 'trusted-server' as const }, plan: planChange(planALMessageHandling(msg, { selfPeerId: 'receiver', nowMs: 100 })) }
+    };
+}
+
+function createDispatchedMessage(ordered: boolean): ALMessage {
     const original = createInboundTestMessage({ msgId: 'signal', seq: ordered ? 1 : undefined, traceId: 'trace-signal' });
-    const msg = { ...original, payload: { ...original.payload, typeId: 'rtc-signaling' } };
+    return { ...original, payload: { ...original.payload, typeId: 'rtc-signaling' } };
+}
+
+function toDispatchEffect(payload: ALPersistedInboundEffect['payload']): ALPersistedInboundEffect {
     const written = computeALInboundWorkEntry({
         signsForRecipient: false,
         namespace: 'al-inbound-runtime',
         effectId: 'dispatch:sender:signal',
-        payload: { kind: 'dispatch-local', message: toALInboundMessageReference(msg) },
+        payload,
         observedAtMs: 0,
         expireAtTimestamp: 1000,
         carrier: 'ws'
     });
-    const effect = decodeALInboundWorkEntry(written.entry, 'al-inbound-runtime');
+    return decodeALInboundWorkEntry(written.entry, 'al-inbound-runtime');
+}
+
+/**
+ * Stands in for the room's verdict on a relay that has left: a copy this session admitted before is planned as the room
+ * authorized it, delivered here and forwarded to a child; any other is refused, as the room refuses the relay's edge.
+ */
+const planAdmittedCopyOnly: ALInboundPlanner = (msg, _source, observations) => {
+    const plan = planALMessageHandling(msg, { selfPeerId: 'receiver', nowMs: 100 });
+    if (observations.copy === 'admitted') {
+        return { ...plan, forwarding: { enabled: true, persist: false, nextHopPeerIds: ['child'] } };
+    }
     return {
-        effect,
-        observed: { msg, source: { kind: 'trusted-server' as const }, plan: planChange(planALMessageHandling(msg, { selfPeerId: 'receiver', nowMs: 100 })) }
+        ...plan,
+        dropReason: 'unauthorized',
+        dropReasonCode: 'unauthorized',
+        localDelivery: { enabled: false, persist: false, deferred: false },
+        forwarding: { enabled: false, persist: false, nextHopPeerIds: [] }
     };
+};
+
+/** The message admitted through the store, so its owner row exists, and the row of `kind` that runs its delivery. */
+async function admitStoredCopy(
+    fixture: DispatchFixture,
+    kind: 'dispatch-local' | 'forward-message'
+): Promise<ALPersistedInboundEffect> {
+    const msg = createDispatchedMessage(false);
+    const { admissionStore } = fixture.resources;
+    expect(await admissionStore.commitBundle(await readInboundTestAdmission(admissionStore, msg))).toBe('committed');
+    const message = toALInboundMessageReference(msg);
+    return toDispatchEffect(
+        kind === 'dispatch-local' ? { kind, message } : { kind, message, fromPeerId: INBOUND_TEST_SENDER_PEER_ID }
+    );
 }
 
 it.each(
@@ -149,6 +198,33 @@ it.each(
         corrId: 'signal'
     }]);
 });
+
+// A dispatch that waits (no consumer yet, a predecessor still being delivered, an overload defer) while the relay it
+// arrived through leaves: the copy was admitted, so its delivery does not judge that hop again.
+it.each(['eligibility read', 'claim that carries no observation'] as const)(
+    'hands the application a copy this session admitted, after its %s, though the hop it arrived over is refused now',
+    async (path) => {
+        const fixture = createDispatchFixture({ returned: 'completed', canDispatch: true, sinkThrows: false, planIncomingMessage: planAdmittedCopyOnly });
+        const effect = await admitStoredCopy(fixture, 'dispatch-local');
+        const observed = path === 'eligibility read' ? (await fixture.delivery.readReadiness(effect, 100)).observed : undefined;
+
+        expect(await fixture.delivery.deliver(effect, observed)).toEqual(COMPLETED_OFF_TRACK);
+        expect(fixture.calls).toEqual(['port']);
+        expect(fixture.events).toMatchObject([{ kind: 'dispatch-decision', msgId: 'signal', disposition: 'port-returned' }]);
+    }
+);
+
+it.each(['eligibility read', 'claim that carries no observation'] as const)(
+    'does not forward, after its %s, a copy whose arrival hop is refused now',
+    async (path) => {
+        const fixture = createDispatchFixture({ returned: 'completed', canDispatch: true, sinkThrows: false, planIncomingMessage: planAdmittedCopyOnly });
+        const effect = await admitStoredCopy(fixture, 'forward-message');
+        const observed = path === 'eligibility read' ? (await fixture.delivery.readReadiness(effect, 100)).observed : undefined;
+
+        expect(await fixture.delivery.deliver(effect, observed)).toEqual(COMPLETED_OFF_TRACK);
+        expect(fixture.calls).toEqual([]);
+    }
+);
 
 it('names no trace for a decision made before the stored message was read', async () => {
     const fixture = createDispatchFixture({ returned: 'completed', canDispatch: true, sinkThrows: false });

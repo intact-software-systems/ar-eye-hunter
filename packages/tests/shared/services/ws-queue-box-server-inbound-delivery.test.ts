@@ -1,9 +1,11 @@
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import type { ALInboundPlanner } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import { readALInboundStoredMessage } from '@shared/alm/inbound/al-inbound-canonical-message.ts';
 import { decodeALInboundWorkEntry } from '@shared/alm/inbound/al-inbound-work-entry.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
+import { WsQueueBoxServerInboundDelivery } from '@shared/services/ws-queue-box-server/ws-queue-box-server-inbound-delivery.ts';
 import { createDefaultWsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
 import { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 
@@ -207,6 +209,22 @@ describe('WS server inbound delivery and relay', () => {
             expect(fixture.socket.sent).toEqual([]);
         }
     );
+
+    // The server judges no arrival hop, so what its planner is told about the copy changes none of its plans, and so
+    // none of the rows it writes over PostgreSQL.
+    it('plans a copy it admitted before as it plans one arriving now', async () => {
+        const planning = vi.spyOn(WsQueueBoxServerInboundDelivery.prototype, 'planIncomingMessage');
+        const fixture = await createServerIngressFixture();
+        fixture.service.authorizeInboundMessagesWith({ sendNacks: false, authorize: async () => ({ authorized: true }) });
+        expect((await fixture.service.acceptIncomingMessage(createRoomMessage(), 'session-1')).right?.kind).toBe('admitted');
+        const delivery = planning.mock.contexts.at(-1) as WsQueueBoxServerInboundDelivery;
+        const [message, source, observations] = planning.mock.calls.at(-1)!;
+        const planner: ALInboundPlanner = (msg, from, planned) => delivery.planIncomingMessage(msg, from, planned);
+
+        expect(planner(message, source, { ...observations, copy: 'admitted' }))
+            .toEqual(planner(message, source, { ...observations, copy: 'arriving' }));
+        expect(fixture.socket.sent).toEqual([]);
+    });
 
     it('leaves queued delivery retryable while current room evidence catches up', async () => {
         const fixture = await createServerIngressFixture();

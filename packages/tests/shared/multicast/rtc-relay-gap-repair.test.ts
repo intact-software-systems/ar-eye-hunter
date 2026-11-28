@@ -67,6 +67,8 @@ interface GapChainInput {
     readonly relayChildPeerIds?: readonly string[];
     /** The grants the origin's room holds as it freezes a sequence; absent, the chain's own for every sequence. */
     readonly grantsBySeq?: Readonly<Record<number, ChainGrants>>;
+    /** How long a sequence lives; absent, the origin's own 30 s for every sequence. */
+    readonly ttlMsBySeq?: Readonly<Record<number, number>>;
     /** The leaf's open edges, its starting layout and its overlap; absent, its edge to the relay alone. */
     readonly leaf?: Pick<ChainHopInput, 'neighbourPeerIds' | 'initialOverlay' | 'replacedLayoutOverlapMs'>;
     /** `refused`: the leaf's page refuses every signature it is asked for; absent, it signs with its key. */
@@ -836,6 +838,102 @@ describe('a renewal of a gap below a relay after a reshape (6d)', () => {
         expect(readGapRequests(await gap.leaf.readSent('b'))).toEqual([['nack', 3, 'b'], ['repair', 3, 'b']]);
     });
 
+    it('delivers the copy it buffered from the old relay when its gap closes after the overlap of that relay\'s layout ended', async () => {
+        // The leaf admits its replaced layout's copies for 4 s; the gap closes through `b` 4.6 s after the reshape.
+        const gap = await createReshapeOntoSecondRelay('none', ['a', 'c'], 4_000);
+        await forwardTrack(gap, [1, 3]);
+        await receiveAtLeaf(gap, [1, 3]);
+        await readLeafControls(gap);
+
+        promoteLayout(gap, LEAF_BELOW_B, [gap.leaf, gap.relay, gap.secondRelay!]);
+        await advanceChainBy(gap, 4_600);
+        await serveGapThroughSecondRelay(gap);
+
+        expect(gap.leaf.delivered.map((message) => message.ordering?.seq)).toEqual([1, 2, 3]);
+    });
+
+    it('delivers the copy it buffered from a relay that then left the room', async () => {
+        const gap = await createReshapeOntoSecondRelay('none');
+        await forwardTrack(gap, [1, 3]);
+        await receiveAtLeaf(gap, [1, 3]);
+        await readLeafControls(gap);
+
+        acceptRoomWithoutRelay(gap);
+        await advanceChainBy(gap, 2_000);
+        await serveGapThroughSecondRelay(gap);
+
+        expect(gap.leaf.delivered.map((message) => message.ordering?.seq)).toEqual([1, 2, 3]);
+    });
+
+    it('does not deliver a copy it buffered that expired before its gap closed', async () => {
+        const gap = await createGapChain({ ack: 'none', ttlMsBySeq: { 3: 2_000 } });
+        await forwardTrack(gap, [1, 2, 3]);
+        await receiveAtLeaf(gap, [1, 3]);
+        await readLeafControls(gap);
+
+        await advanceChainBy(gap, 2_250);
+        await receiveAtLeaf(gap, [2]);
+        await advanceChainBy(gap, 1_000);
+
+        expect(gap.leaf.delivered.map((message) => message.ordering?.seq)).toEqual([1, 2]);
+    });
+
+    it('admits nothing from a peer that was never its neighbour: it neither closes the gap nor changes the copy it buffered', async () => {
+        const gap = await createReshapeOntoSecondRelay('none');
+        await forwardTrack(gap, [1, 2, 3]);
+        await receiveAtLeaf(gap, [1, 3]);
+        await readLeafControls(gap);
+        const [second, third] = toCopiesBySeq(await gap.relay.readSent('c'), [2, 3]);
+
+        // `b` is a live member with an open channel to the leaf, and no neighbour of it in the leaf's accepted layout.
+        await gap.leaf.receive(second, 'b');
+        await gap.leaf.receive({ ...third, payload: { ...third.payload, resource: JSON.stringify({ text: 'changed by b' }) } }, 'b');
+        await advanceChainBy(gap, 1_000);
+        const whileRefused = gap.leaf.delivered.map((message) => message.ordering?.seq);
+        await gap.leaf.receive(second, 'r');
+        await drainUntil(() => gap.leaf.delivered.length >= gap.frames.length, 60);
+
+        expect(whileRefused).toEqual([1]);
+        expect(gap.leaf.delivered.map((message) => [message.ordering?.seq, JSON.parse(message.payload.resource).text]))
+            .toEqual([[1, 'feed 1'], [2, 'feed 2'], [3, 'feed 3']]);
+    });
+
+    it('on a receipted track confirms the copy it buffered from the old relay only once it delivered it, and the origin counts the leaf', async () => {
+        const gap = await createReshapeOntoSecondRelay('receiver', ['a', 'c'], 4_000);
+        await forwardTrack(gap, [1, 3]);
+        await receiveAtLeaf(gap, [1, 3]);
+        await readLeafControls(gap);
+        const secondRelay = gap.secondRelay!;
+
+        promoteLayout(gap, LEAF_BELOW_B, [gap.leaf, gap.relay, secondRelay]);
+        await gap.leaf.closeEdge('r');
+        await advanceChainBy(gap, 4_600);
+        await serveGapThroughSecondRelay(gap);
+        // The leaf's controls reach the origin through `b` before the origin's receipt runs out of retries (3, 2 s apart).
+        await confirmThroughRelays(gap);
+        // The origin's receipt retries still due reach the leaf through `b`, which answers each as a duplicate.
+        const servedToRelay = gap.chain.origin.channels.b!.sent.length;
+        const forwardedToLeaf = (await secondRelay.readSent('c')).length;
+        await advanceChainBy(gap, 2_500);
+        await deliverEach(gap.chain.origin.channels.b!.sent.slice(servedToRelay), secondRelay, 'a');
+        await drainUntil(async () => (await secondRelay.readSent('c')).length > forwardedToLeaf, 60);
+        await deliverEach((await secondRelay.readSent('c')).slice(forwardedToLeaf), gap.leaf, 'b');
+        await drainChainUntilQuiet(gap);
+        const third = gap.frames[2]!;
+        const delivered = gap.leaf.delivered.map((message) => message.ordering?.seq);
+        const leafAcksOfThird = readOwnAcks(
+            [...await gap.leaf.readSentControls('b'), ...await gap.leaf.readSentControls('r')],
+            third
+        );
+
+        expect(leafAcksOfThird.includes('delivered'), 'the leaf confirms the third send only once it delivered it')
+            .toBe(delivered.includes(3));
+        expect(gap.chain.origin.settlements).toContainEqual(
+            expect.objectContaining({ kind: 'acknowledgement', msgId: third.id.msgId, confirmedRecipientPeerIds: ['c'] })
+        );
+        expect(delivered).toEqual([1, 2, 3]);
+    });
+
     it('a new parent whose receipt row waits on another child passes the leaf\'s gap NACK upward, writing nothing', async () => {
         const gap = await createGapChain({
             ack: 'receiver',
@@ -1398,7 +1496,15 @@ async function createGapChain(input: GapChainInput): Promise<GapChain> {
             snapshot = toGrantsSnapshot(chain.snapshot, chain.snapshot.group.snapshotVersion + seq, grants);
             chain.origin.groups.accept('room', snapshot);
         }
-        frames.push(await publishOrderedFromOrigin({ origin: chain.origin, seq, ack: input.ack, reliability: 'at-least-once' }));
+        frames.push(
+            await publishOrderedFromOrigin({
+                origin: chain.origin,
+                seq,
+                ack: input.ack,
+                reliability: 'at-least-once',
+                ttlMs: input.ttlMsBySeq?.[seq]
+            })
+        );
     }
     // The relay and the leaf hold the room the origin froze its last sequence in.
     relay.acceptSnapshot(snapshot);
@@ -1604,6 +1710,52 @@ async function createReshapeOntoSecondRelay(
             replacedLayoutOverlapMs: leafReplacedLayoutOverlapMs
         }
     });
+}
+
+/** The copy of each of `seqs` among `copies`, in that order. */
+function toCopiesBySeq(copies: readonly ALMessage[], seqs: readonly number[]): readonly ALMessage[] {
+    return seqs.map((seq) => {
+        const copy = copies.find((candidate) => candidate.ordering?.seq === seq);
+        if (copy === undefined) {
+            throw new Error(`No copy of ${seq}`);
+        }
+        return copy;
+    });
+}
+
+/** The leaf's renewal to `b` reaches the origin through `b`, and the origin's copy of the missing send comes back the same way. */
+async function serveGapThroughSecondRelay(gap: GapChain): Promise<void> {
+    const secondRelay = gap.secondRelay!;
+    await deliverEach(await gap.leaf.readSent('b'), secondRelay, 'c');
+    await drainUntil(async () => findGapNack(await secondRelay.readSent('a')) !== undefined);
+    await acceptEachAtOrigin(gap, await secondRelay.readSent('a'));
+    await drainUntil(() => (gap.chain.origin.channels.b?.sent.length ?? 0) > 0);
+    await deliverEach(gap.chain.origin.channels.b!.sent, secondRelay, 'a');
+    await drainUntil(async () => (await secondRelay.readSent('c')).length > 0);
+    await deliverEach(await secondRelay.readSent('c'), gap.leaf, 'b');
+    await drainUntil(() => gap.leaf.delivered.length >= gap.frames.length, 60);
+}
+
+/** The relay `r` leaves the room: the leaf, `b` and the origin accept a snapshot without it and a layout that parents the leaf on `b`. */
+function acceptRoomWithoutRelay(gap: GapChain): void {
+    const present = gap.chain.snapshot;
+    const left = present.activeSessions.find((session) => session.sessionId === 'r')!;
+    const withoutRelay = {
+        ...present,
+        activeSessions: present.activeSessions.filter((session) => session.sessionId !== 'r'),
+        members: present.members.filter((member) => member.principalId !== left.principalId)
+    };
+    const tree: SessionNextHops = { a: ['b'], b: ['a', 'c'], c: ['b'] };
+    const layout = toPromotedLayout(tree);
+    for (const [session, sessionId] of [[gap.leaf, 'c'], [gap.secondRelay!, 'b']] as const) {
+        const accepted = toAcceptedLayout(withoutRelay, layout, sessionId);
+        session.acceptSnapshot(accepted.snapshot);
+        session.acceptOverlay(accepted.overlay);
+    }
+    const atOrigin = toAcceptedLayout(withoutRelay, layout, 'a');
+    gap.chain.origin.groups.accept('room', atOrigin.snapshot);
+    gap.chain.origin.acceptOverlay(atOrigin.overlay);
+    gap.chain.origin.ready.peerIds = tree.a!;
 }
 
 /** Each of `controls` decoded as the peer control it carries; a receipt or another message is left out. */

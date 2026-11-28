@@ -327,7 +327,7 @@ describe('inbound admission preparation boundary', () => {
             throw new Error('The admitted message must survive for ordered replay');
         }
         // Removing the old topic expiry policy must not renew the admitted message.
-        const replayPlan = planIncomingMessage(read.snapshot.msg, read.source, { nowMs: Date.now() });
+        const replayPlan = planIncomingMessage(read.snapshot.msg, read.source, { nowMs: Date.now(), copy: 'admitted' });
         const replay = computeALInboundBufferedRelease({
             read,
             plan: replayPlan,
@@ -676,7 +676,7 @@ async function readAdmission(input: AdmissionReadInput): Promise<PreparedAdmissi
         source = { kind: 'ws-client', peerId: 'sender', authenticatedScope: { applicationId: 'app', workspaceId: 'workspace' } },
         nowMs = Date.now()
     } = input;
-    const prePlan = planIncomingMessage(message, source, { nowMs });
+    const prePlan = planIncomingMessage(message, source, { nowMs, copy: 'arriving' });
     const read = await store.readIncomingMessage({ selfPeerId: 'receiver', orderingObserver: 'addressed', msg: message, source, nowMs, prePlan });
     const plan = planIncomingMessage(message, source, computeALInboundPlanningObservations(read, false));
     return {

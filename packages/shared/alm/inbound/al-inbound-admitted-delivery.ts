@@ -5,7 +5,7 @@ import { toALMessageTraceOrNull } from '../../al-contracts/trace/to-al-message-t
 import { NonRetryableException } from '../../queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
 import type { ResourceEntry } from '../../queuebox/ResourceEntry.ts';
 import { ALAdmissionCorruptionError } from '../al-admission-decoder.ts';
-import type { ALInboundAdmissionStore } from './al-inbound-admission-store.ts';
+import type { ALInboundAdmissionStore, ALInboundDurableEffect } from './al-inbound-admission-store.ts';
 import type { ALInboundMessageReference } from './al-inbound-canonical-message.ts';
 import { shouldRetryALInboundDelivery } from './al-inbound-effect-intent.ts';
 import { toALInboundDispatchEntry } from './al-inbound-message-deadline.ts';
@@ -53,6 +53,16 @@ interface ALInboundAdmittedForward {
     readonly attemptIdentity: string;
     readonly expireAtTimestamp: number;
 }
+
+/**
+ * What a stored copy is planned for: its local delivery, for which this session admitted it, or a relay's forward of it,
+ * which is judged again on the hop it came in over (a retried forward's on the parent it is retried from).
+ */
+type ALInboundStoredCopyUse =
+    | { readonly kind: 'local-delivery'; }
+    | { readonly kind: 'forward'; readonly retriedFromPeerId: string | undefined; };
+
+const LOCAL_DELIVERY: ALInboundStoredCopyUse = { kind: 'local-delivery' };
 
 /** Why a row of a kind that never runs in delivery is refused when a claim hands it to delivery. */
 const AL_INBOUND_NOT_DELIVERED_REASONS: Readonly<
@@ -132,11 +142,7 @@ export class ALInboundAdmittedDelivery {
             case 'release-buffered':
                 return await this.readBufferedReleaseReadiness(payload.trackKey, payload.seq, nowMs);
         }
-        const observed = await this.readStoredDeliveryObservation(
-            payload.message,
-            nowMs,
-            toRetriedForwardingPeerId(effect)
-        );
+        const observed = await this.readStoredDeliveryObservation(payload.message, nowMs, toStoredCopyUse(payload));
         if (shouldRetryALInboundDelivery(observed.plan)) {
             return NOT_READY;
         }
@@ -180,7 +186,7 @@ export class ALInboundAdmittedDelivery {
     private async readStoredDeliveryObservation(
         reference: ALInboundMessageReference,
         nowMs: number,
-        retriedFromPeerId: string | undefined
+        use: ALInboundStoredCopyUse
     ): Promise<ALInboundDeliveryObservation> {
         const read = await this.admissionStore.readDeliverySurface(reference, nowMs);
         if (read === undefined) {
@@ -192,9 +198,10 @@ export class ALInboundAdmittedDelivery {
         if (!isAuthorizedStoredWsClientDelivery(read.msg, read.source)) {
             throw new NonRetryableException('Stored WS client scope does not authorize delivery');
         }
-        const source = retriedFromPeerId === undefined || read.source.kind === 'trusted-server'
+        const source = use.kind === 'local-delivery' || use.retriedFromPeerId === undefined ||
+                read.source.kind === 'trusted-server'
             ? read.source
-            : { ...read.source, peerId: retriedFromPeerId };
+            : { ...read.source, peerId: use.retriedFromPeerId };
         await this.dependencies.verifyPublicationProof?.(read.msg);
         return {
             msg: read.msg,
@@ -202,7 +209,10 @@ export class ALInboundAdmittedDelivery {
             plan: this.dependencies.planIncomingMessage(
                 read.msg,
                 source,
-                computeALInboundStoredPlanningObservations(read)
+                computeALInboundStoredPlanningObservations(
+                    read,
+                    use.kind === 'local-delivery' ? 'admitted' : 'arriving'
+                )
             )
         };
     }
@@ -253,7 +263,7 @@ export class ALInboundAdmittedDelivery {
                 throw new NonRetryableException(AL_INBOUND_NOT_DELIVERED_REASONS[effect.payload.kind]);
             case 'dispatch-local':
                 return await this.dispatchAdmittedMessage(
-                    observed ?? await this.readStoredDeliveryObservation(effect.payload.message, nowMs, undefined),
+                    observed ?? await this.readStoredDeliveryObservation(effect.payload.message, nowMs, LOCAL_DELIVERY),
                     effect
                 );
             case 'forward-message':
@@ -261,7 +271,7 @@ export class ALInboundAdmittedDelivery {
                     observed: observed ?? await this.readStoredDeliveryObservation(
                         effect.payload.message,
                         nowMs,
-                        toRetriedForwardingPeerId(effect)
+                        toStoredCopyUse(effect.payload)
                     ),
                     fromPeerId: effect.payload.fromPeerId,
                     retryPeerIds: effect.payload.retryPeerIds,
@@ -289,7 +299,7 @@ export class ALInboundAdmittedDelivery {
             return 'retry';
         }
         return await this.dispatchAdmittedMessage(
-            await this.readStoredDeliveryObservation(release.message, this.dependencies.clock.nowMs(), undefined),
+            await this.readStoredDeliveryObservation(release.message, this.dependencies.clock.nowMs(), LOCAL_DELIVERY),
             effect
         );
     }
@@ -450,7 +460,11 @@ export class ALInboundAdmittedDelivery {
 }
 
 /** Only a retried forward substitutes its current parent for the stored arrival peer. */
-function toRetriedForwardingPeerId(effect: ALPersistedInboundEffect): string | undefined {
-    const payload = effect.payload;
-    return payload.kind === 'forward-message' && payload.retryPeerIds !== undefined ? payload.fromPeerId : undefined;
+function toStoredCopyUse(
+    payload: Extract<ALInboundDurableEffect, { kind: 'dispatch-local' | 'forward-message'; }>
+): ALInboundStoredCopyUse {
+    if (payload.kind === 'dispatch-local') {
+        return LOCAL_DELIVERY;
+    }
+    return { kind: 'forward', retriedFromPeerId: payload.retryPeerIds === undefined ? undefined : payload.fromPeerId };
 }

@@ -419,7 +419,7 @@ it('refuses to report pending when an existing admission attempt completed after
     const terminal = await stores.workQueue.getItem(fixture.work.entry.key);
     expect(terminal?.status).toBe(EntityStatus.COMPLETED);
     const nowMs = Date.now();
-    const prePlan = dependencies.planIncomingMessage(fixture.message, fixture.work.payload.source, { nowMs });
+    const prePlan = dependencies.planIncomingMessage(fixture.message, fixture.work.payload.source, { nowMs, copy: 'arriving' });
     const admissionRead = await stores.admissionStore.readIncomingMessage({
         selfPeerId: 'receiver',
         orderingObserver: 'addressed',
@@ -545,7 +545,7 @@ it('never retains malformed, forged, unknown-control or planner-rejected ingress
         msg: message,
         source,
         nowMs,
-        prePlan: dependencies.planIncomingMessage(message, source, { nowMs })
+        prePlan: dependencies.planIncomingMessage(message, source, { nowMs, copy: 'arriving' })
     });
     expect(read.observations).toMatchObject({
         messageOwner: undefined,

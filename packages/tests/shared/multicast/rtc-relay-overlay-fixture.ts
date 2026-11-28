@@ -344,6 +344,7 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
             selfPeerId,
             fromPeerId,
             recipientPeerId: undefined,
+            ingressHopVerdict: 'judged',
             nowMs: observation.nowMs
         });
     }

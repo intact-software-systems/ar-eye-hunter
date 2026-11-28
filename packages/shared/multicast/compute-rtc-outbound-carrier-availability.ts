@@ -61,6 +61,7 @@ export function computeRtcOutboundCarrierAvailability(
         selfPeerId: input.selfPeerId,
         fromPeerId: undefined,
         recipientPeerId: undefined,
+        ingressHopVerdict: 'judged',
         nowMs: observation.nowMs
     });
     const context = toAcceptedOverlayContext(observation);

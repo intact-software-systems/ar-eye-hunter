@@ -131,10 +131,19 @@ export interface ALInboundControlDecisionSurface {
     readonly nacks: readonly ALNackPayload[];
 }
 
+/**
+ * What the inbound planner is told about the copy it plans: arriving now, or admitted by this session before. Only an
+ * `admitted` copy is spared the verdicts on the hop it arrived over, which were judged when it arrived; so only a
+ * local delivery of a copy this session admitted states it, and nothing on the wire or in a stored row carries it.
+ */
+export interface ALInboundPlanningObservations extends ALMessagePlanningObservations {
+    readonly copy: 'arriving' | 'admitted';
+}
+
 export type ALInboundPlanner = (
     msg: ALMessage,
     source: ALInboundMessageRuntime.Source,
-    observations: ALMessagePlanningObservations
+    observations: ALInboundPlanningObservations
 ) => ALMessageHandlingPlan;
 
 export interface ALInboundSupersedenceReadState {
@@ -1282,7 +1291,6 @@ function toALInboundAdmissionRead(observed: ToALInboundAdmissionReadInput): ALIn
         supersedenceTrackTtlMs: observed.supersedenceTrackTtlMs,
         retention: observed.retention,
         durability: observed.durability,
-        admitted: false,
         bufferedSnapshots: ordering.buffered
     };
 }
