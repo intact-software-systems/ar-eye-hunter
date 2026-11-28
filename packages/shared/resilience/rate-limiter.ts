@@ -62,15 +62,30 @@ export class RateLimiter {
         return this.allowAt(Date.now());
     }
 
-    allowAt(nowEpochMs: number): boolean {
+    /** Spends `tokens` when the bucket holds all of them; a refused spend takes nothing. */
+    allowAt(nowEpochMs: number, tokens: number = 1): boolean {
         this.scaledTokens = this.computeScaledTokensAt(nowEpochMs);
         this.refilledAtMs = Math.max(nowEpochMs, this.refilledAtMs);
-        if (this.scaledTokens < this.policy.timebasedFilterMs) {
+        const scaledCost = tokens * this.policy.timebasedFilterMs;
+        if (this.scaledTokens < scaledCost) {
             return false;
         }
 
-        this.scaledTokens -= this.policy.timebasedFilterMs;
+        this.scaledTokens -= scaledCost;
         return true;
+    }
+
+    /** How long until `allowAt` would spend `tokens`, without spending: 0 now, `Infinity` above the capacity. */
+    computeWaitMsAt(nowEpochMs: number, tokens: number): number {
+        const missingScaledTokens = tokens * this.policy.timebasedFilterMs - this.computeScaledTokensAt(nowEpochMs);
+        if (missingScaledTokens <= 0) {
+            return 0;
+        }
+        if (tokens > this.policy.maxNumberToAllow) {
+            return Number.POSITIVE_INFINITY;
+        }
+        const refillStartsInMs = Math.max(nowEpochMs, this.refilledAtMs) - nowEpochMs;
+        return refillStartsInMs + Math.ceil(missingScaledTokens / this.policy.maxNumberToAllow);
     }
 
     isAllowed(): boolean {
