@@ -102,9 +102,12 @@ const SEQS = [1, 2, 3] as const;
  * life. Request 3 is the proof: it lands after the origin's 2 s receipt retry of the third send, the message that
  * revealed the gap, so the relay must still forward a renewal once that retry passed it; any later request lands later
  * still. After the run the identity assessment fails the cell unless at least one origin admitted a request 3 or later
- * that a relay sent for its receiver; the cell asserts neither which page relays nor whose track. No step reads which page is the middle, so the server's RTT replan may move the middle once
- * the path is 15 s old without breaking a step: any path of three keeps one, and each admitted request names the peer
- * that sent it, which the assessment compares with the receiver it speaks for. Over `rtc` alone: a WS fallback would
+ * that a relay sent for its receiver; the cell asserts neither which page relays nor whose track: each admitted request
+ * names the peer that sent it, which the assessment compares with the receiver it speaks for. No step reads which page
+ * is the middle. The cell needs that middle to stand for as long as an origin holds: a copy prepared before a re-plan
+ * keeps its old next hop. So the lane's server is started with an RTT re-plan age no hold can reach, each origin reads
+ * its accepted layout before its hold and right after its release, and the two are compared after the run. Over `rtc`
+ * alone: a WS fallback would
  * carry the held message or the renewal around the relay. Every receiver hears each origin's three sends in order: it
  * enters the track at the first, releases the third from its buffer once the second arrives, within the track budget
  * from its entry, and omits nothing. The tracks run on one type, so each origin's track has

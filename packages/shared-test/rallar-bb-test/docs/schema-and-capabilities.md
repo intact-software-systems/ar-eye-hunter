@@ -805,14 +805,30 @@ track at the first, hold the second send by its message id and send the third. E
 origin releases its hold only once its outbound `control-admission` diagnostics
 committed a gap request numbered 3 or later (2 or later in the unreceipted cell) from
 each receiver, matched by the receiver's peer id and the request number as a floor: a
-later request can commit first. Every receiver enters each
-origin's track at the first, releases the third from its buffer and omits nothing;
-each origin reads its three handles `acknowledged` (`transport-accepted` unreceipted).
-After the run the identity assessment fails the cell unless one origin's recorded
-request wait names a `nackFromPeerId` other than its `nackLogicalRecipientPeerId`,
-a request a relay carried: the sender recipe's metadata `almRelayedGapRenewalOrigins`
-names each origin by its role, the lowest request number and its waits. No hosted manifest
-carries either.
+later request can commit first. Both request waits share one hold budget of 30 s,
+counted from the end of the origin's third send (`timeoutFrom`): the 10.5 s the
+receivers' renewal schedule takes at its most stretched, and 19.5 s for the relay and
+the origin's commit, a remainder the cell asserts nothing about. Every receiver enters
+each origin's track at the first, releases the third from its buffer and hands it to
+its application (the release's `dispatch-decision` reads `port-returned`), and omits
+nothing; that wait counts the track budget from the page's entry into the track: the
+budgets of the origin's commands from its first send's admission to its release, plus
+30 s. Each origin reads its three handles `acknowledged` (`transport-accepted`
+unreceipted), the held send's within a release budget of 30 s from the start of its
+read. Each send states a lifetime, the sum of the origin's command budgets from the
+held send to its handle with the hold counted once, so the held send outlives the
+hold, the release and the repair. Every role's run budget is extended by the track
+budget, the cell's longest step. Each origin reads its accepted layout right before
+its hold and right after its release (`path-before-hold`, `path-after-release`), two
+reads that assert nothing. The lane's scripts start the API with an RTT re-plan age of
+120 s, so no RTT re-plan falls under a hold. After the run the identity assessment
+fails the cell unless one origin's recorded request wait names a `nackFromPeerId`
+other than its `nackLogicalRecipientPeerId`, a request a relay carried: the sender
+recipe's metadata `almRelayedGapRenewalOrigins` names each origin by its role, the
+lowest request number and its waits. Beside it, `assessAlmLayoutHeld` fails the cell
+when an origin's two layout reads differ on any key of the layout identity, naming the
+role, the key and both values, from the recorded results whether the origin's recipe
+passed, failed or was cancelled. No hosted manifest carries either.
 
 A scenario definition's optional `connect.minReadyPeers` sets the readiness its roles' connects wait for;
 absent, each connect waits for every other agent of the cell.
