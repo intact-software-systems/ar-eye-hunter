@@ -8,7 +8,12 @@ import { describe, expect, it } from 'vitest';
 import { ALM_CONFORMANCE_CARRIERS } from '@shared-test/rallar-bb-test/conformance/alm/alm-conformance-carriers.ts';
 import { ALM_CONFORMANCE_LANE_FAMILIES } from '@shared-test/rallar-bb-test/conformance/alm/alm-conformance-scenario-definition.ts';
 import { ALM_LANE_FAMILY_TIMEOUT_MS } from '@shared-test/rallar-bb-test/conformance/alm/lane/alm-lane-family-timeout-ms.ts';
-import type { AlmObservationMatrixEntry } from './alm-observation-matrix-entry.ts';
+import {
+    ALM_LANE_JOB_NAME_PATTERN,
+    toAlmLaneResultArtifactPrefix
+} from '@shared-test/rallar-bb-test/conformance/alm/ledger/alm-lane-workflow-names.ts';
+import apiDefaults from '../../../apps/api-v1/resources/configuration/defaults-config.json' with { type: 'json' };
+import { toAlmObservationMatrixValues, type AlmObservationMatrixEntry } from './alm-observation-matrix-entry.ts';
 import {
     toEvaluatedActionInputs,
     toEvaluatedWorkflowText,
@@ -37,6 +42,7 @@ interface WorkflowJob {
     readonly needs?: string | readonly string[];
     readonly outputs?: Readonly<Record<string, string>>;
     readonly services?: Readonly<Record<string, WorkflowService>>;
+    readonly env?: Readonly<Record<string, string>>;
     readonly steps?: readonly WorkflowStep[];
     readonly strategy?: Readonly<{
         matrix: Readonly<{ carrier?: readonly string[]; include?: readonly AlmObservationMatrixEntry[]; }>;
@@ -76,6 +82,10 @@ interface ActionDocument {
     readonly runs: Readonly<{ steps: readonly WorkflowStep[]; }>;
 }
 
+interface PackageManifest {
+    readonly scripts: Readonly<Record<string, string>>;
+}
+
 interface AdmissionEvent {
     readonly eventName: 'push' | 'workflow_dispatch' | 'pull_request';
     /** The pull request's draft flag; `null` for an event without a pull request. */
@@ -97,6 +107,16 @@ const resultsAction = readAction('.github/actions/alm-conformance-lane-results/a
 const resultSteps = resultsAction.runs.steps;
 const observationLane = observation.jobs['alm-conformance-observation'];
 const observationMatrix = observationLane.strategy?.matrix.include ?? [];
+/** Every event the workflow starts on, whether its detection runs and whether its lane observes. */
+const ADMISSION_CASES = [
+    { event: { eventName: 'push', draft: null, runFullScope: '' }, detects: false, observes: true },
+    { event: { eventName: 'workflow_dispatch', draft: null, runFullScope: '' }, detects: false, observes: true },
+    { event: { eventName: 'pull_request', draft: true, runFullScope: '' }, detects: false, observes: false },
+    { event: { eventName: 'pull_request', draft: false, runFullScope: 'true' }, detects: true, observes: true },
+    { event: { eventName: 'pull_request', draft: false, runFullScope: 'false' }, detects: true, observes: false },
+    // A failed detection leaves the output empty, which runs the full scope.
+    { event: { eventName: 'pull_request', draft: false, runFullScope: '' }, detects: true, observes: true }
+] as const satisfies readonly { event: AdmissionEvent; detects: boolean; observes: boolean; }[];
 
 describe('ALM conformance lane workflows', () => {
     it('runs the smoke scope as a required Release Gate lane within 20 minutes', () => {
@@ -145,7 +165,7 @@ describe('ALM conformance lane workflows', () => {
         const migration = steps.findIndex((step) => step.run === 'npm run db:migrate');
         const laneStep = steps.findIndex((step) => step.uses === ALM_LANE_ACTION);
 
-        expect(Object.keys(observation.jobs).sort()).toEqual(['alm-changes', 'alm-conformance-observation']);
+        expect(Object.keys(observation.jobs).sort()).toEqual(['alm-changes', 'alm-conformance-observation', 'alm-replan-exposure']);
         expect(lane['continue-on-error']).toBe(true);
         expect(lane['timeout-minutes']).toBe(60);
         expect(lane.needs).toBe('alm-changes');
@@ -196,17 +216,7 @@ describe('ALM conformance lane workflows', () => {
         );
     });
 
-    it.each(
-        [
-            { event: { eventName: 'push', draft: null, runFullScope: '' }, detects: false, observes: true },
-            { event: { eventName: 'workflow_dispatch', draft: null, runFullScope: '' }, detects: false, observes: true },
-            { event: { eventName: 'pull_request', draft: true, runFullScope: '' }, detects: false, observes: false },
-            { event: { eventName: 'pull_request', draft: false, runFullScope: 'true' }, detects: true, observes: true },
-            { event: { eventName: 'pull_request', draft: false, runFullScope: 'false' }, detects: true, observes: false },
-            // A failed detection leaves the output empty, which runs the full scope.
-            { event: { eventName: 'pull_request', draft: false, runFullScope: '' }, detects: true, observes: true }
-        ] satisfies readonly { event: AdmissionEvent; detects: boolean; observes: boolean; }[]
-    )(
+    it.each(ADMISSION_CASES)(
         'admits the detection and the observation for %j',
         ({ event, detects, observes }) => {
             const lane = observation.jobs['alm-conformance-observation'];
@@ -216,6 +226,40 @@ describe('ALM conformance lane workflows', () => {
             expect(isAdmitted(lane.if, event)).toBe(observes);
         }
     );
+
+    it('observes the three-agent family over rtc once more at the server\'s default re-plan age, blocking nothing, on main pushes and on dispatch only', () => {
+        const exposure = observation.jobs['alm-replan-exposure'];
+        const steps = exposure.steps ?? [];
+        const migration = steps.findIndex((step) => step.run === 'npm run db:migrate');
+        const laneStep = steps.findIndex((step) => step.uses === ALM_LANE_ACTION);
+
+        expect(exposure['continue-on-error']).toBe(true);
+        expect(exposure.needs).toBeUndefined();
+        expect(exposure.services?.postgres.image).toBe('postgres:16');
+        expect(exposure.env?.RALLAR_RTC_TOPOLOGY_RTT_REPLAN_MINIMUM_LAYOUT_AGE_MS)
+            .toBe(String(apiDefaults.topology.planning.rttReplanMinimumLayoutAgeMs));
+        expect(migration).toBeGreaterThan(-1);
+        expect(laneStep).toBeGreaterThan(migration);
+        expect(steps[laneStep].with).toEqual({ carrier: 'rtc', scope: 'full', families: 'three-agent' });
+        for (const { event, observes } of ADMISSION_CASES) {
+            expect(isAdmitted(exposure.if, event), JSON.stringify(event)).toBe(observes && event.eventName !== 'pull_request');
+        }
+    });
+
+    it('keeps the exposed leg out of the ledger', () => {
+        const exposure = observation.jobs['alm-replan-exposure'];
+        const uploads = (exposure.steps ?? []).filter((step) => step.uses === UPLOAD_ARTIFACT);
+        const names = uploads.map((step) => toEvaluatedWorkflowText(String(step.with?.name), { 'github.sha': 'abc123' }));
+        const laneNames = observationMatrix.flatMap((entry) => toLaneUploadNames(entry, 'abc123'));
+
+        expect(ALM_LANE_JOB_NAME_PATTERN.exec(exposure.name ?? '')).toBeNull();
+        expect(uploads.map((step) => step.if)).toEqual(['${{ always() }}', '${{ always() }}']);
+        for (const name of names) {
+            expect(ALM_CONFORMANCE_CARRIERS.filter((carrier) => name.startsWith(toAlmLaneResultArtifactPrefix(carrier))), name)
+                .toEqual([]);
+            expect(laneNames, name).not.toContain(name);
+        }
+    });
 
     it('leaves the Branch Release Gate and the deploy without an ALM job', () => {
         for (const workflowPath of ['.github/workflows/branch-release-gate.yml', '.github/workflows/deploy.yml']) {
@@ -258,6 +302,17 @@ describe('ALM conformance lane action', () => {
         expect(full?.run).toBe('npm run test:rallar:full-stack:postgres:alm -- --global-timeout=3300000');
         expect(840_000).toBeLessThan((smokeLimit ?? 0) * 60_000);
         expect(3_300_000).toBeLessThan((fullLimit ?? 0) * 60_000);
+    });
+
+    it('starts the lane\'s API with the longest RTT re-plan age the server accepts, unless the caller states one', () => {
+        const scripts = readPackageScripts();
+        // `docs/environment-variables.md`: the server accepts a re-plan age of 0 to 120000 ms.
+        const replanAge = 'RALLAR_RTC_TOPOLOGY_RTT_REPLAN_MINIMUM_LAYOUT_AGE_MS=' +
+            '${RALLAR_RTC_TOPOLOGY_RTT_REPLAN_MINIMUM_LAYOUT_AGE_MS:-120000}';
+
+        for (const script of ['test:rallar:full-stack:memory:alm', 'test:rallar:full-stack:postgres:alm']) {
+            expect(scripts[script]?.split(' '), script).toContain(replanAge);
+        }
     });
 
     it('keeps a family test\'s own time limit below the full scope\'s global timeout', () => {
@@ -385,6 +440,13 @@ function isAdmitted(condition: string | undefined, event: AdmissionEvent): boole
     }) === true;
 }
 
+/** The names a lane job of the matrix uploads its results under, for one commit. */
+function toLaneUploadNames(entry: AlmObservationMatrixEntry, sha: string): readonly string[] {
+    const resultsStep = observationLane.steps?.find((step) => step.uses === ALM_LANE_RESULTS_ACTION);
+    const inputs = toEvaluatedActionInputs(resultsAction.inputs, resultsStep?.with ?? {}, toAlmObservationMatrixValues(entry));
+    return resultSteps.map((step) => toEvaluatedWorkflowText(String(step.with?.name), { ...inputs, 'github.sha': sha }));
+}
+
 function readCheckout(job: WorkflowJob): WorkflowStep {
     const checkout = job.steps?.find((step) => step.uses === 'actions/checkout@v7');
     if (checkout === undefined) {
@@ -395,6 +457,11 @@ function readCheckout(job: WorkflowJob): WorkflowStep {
 
 function readWorkflow(relativePath: string): WorkflowDocument {
     return load(readFileSync(path.join(repoRoot, relativePath), 'utf8')) as WorkflowDocument;
+}
+
+function readPackageScripts(): Readonly<Record<string, string>> {
+    const manifest = JSON.parse(readFileSync(path.join(repoRoot, 'package.json'), 'utf8')) as PackageManifest;
+    return manifest.scripts;
 }
 
 function readAction(relativePath: string): ActionDocument {
