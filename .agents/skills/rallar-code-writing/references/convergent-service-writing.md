@@ -110,9 +110,11 @@ not asked under this section and is not an approval.
 that `npm run check:direct-writes` computes from the source, and the check
 fails when the two differ. The check does not see every direct write
 (`scripts/direct-write-check/README.md` lists what it misses), so a passing
-check is not evidence that a change writes nothing outside AppInbox. No entry
-is an approval or a precedent; a store marked `under-review` has no ruling from
-the maintainer.
+check is not evidence that a change writes nothing outside AppInbox. An entry
+is not an approval or a precedent. An exception the registry holds under a
+store records the maintainer's approval of one row and the write that produces
+it, under its conditions, and is no precedent for any other write; outside its
+exceptions, a store marked `under-review` has no ruling from the maintainer.
 
 ## Specialized ResourceInbox transaction ownership
 
