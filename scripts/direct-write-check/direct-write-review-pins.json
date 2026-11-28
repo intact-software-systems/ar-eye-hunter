@@ -5,6 +5,7 @@
     { "id": "alm-outbound-admission", "state": "under-review" },
     { "id": "alm-receipt-record", "state": "under-review" }
   ],
+  "exceptions": [],
   "surfaces": {
     "admissionBackendConstructions packages/shared-server/al-runtime/postgres/create-p-sql-al-receipt-record-stores.ts#createPSqlALReceiptRecordStores@toALReceiptRecordNamespace(input.namespace)": {
       "class": "transport-direct",

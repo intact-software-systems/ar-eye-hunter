@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -7,6 +7,10 @@ import {
     toDirectWriteRegistry,
     validateDirectWriteRegistry
 } from '../../../../scripts/direct-write-check/direct-write-registry.mjs';
+import {
+    toDirectWriteExceptionTestPaths,
+    validateDirectWriteExceptionTests
+} from '../../../../scripts/direct-write-check/validate-direct-write-exception-tests.mjs';
 import { validateDirectWriteReviewPins } from '../../../../scripts/direct-write-check/validate-direct-write-review-pins.mjs';
 
 const FENCE = 'app-inbox-direct-write-registry-v1';
@@ -18,6 +22,12 @@ const REVIEW_PINS_PATH = 'scripts/direct-write-check/direct-write-review-pins.js
  * the maintainer's revisit has ruled on every under-review store.
  */
 const APPROVED_DIRECT_WRITE_IDS: readonly string[] = [];
+/**
+ * Each exception the registry holds under a store, with its state. Adding or removing one, or moving one to
+ * `approved` when its last open condition is met, needs an edit here and in the review pins the check reads.
+ * Owner: repository-governance maintainers. Removal condition: no store holds an exception.
+ */
+const DIRECT_WRITE_EXCEPTION_STATES: readonly (readonly [string, string])[] = [];
 
 describe('direct-write registry contract', () => {
     it('accepts a registry whose store is under review and one whose store carries a complete approval', () => {
@@ -193,16 +203,40 @@ describe('the committed direct-write registry', () => {
             { id: 'alm-outbound-admission', state: 'under-review' },
             { id: 'alm-receipt-record', state: 'under-review' }
         ]);
+        expect(pins.exceptions.map((exception) => [exception.id, exception.state])).toEqual(
+            DIRECT_WRITE_EXCEPTION_STATES
+        );
+    });
+
+    it('holds exactly the pinned exceptions, and every test their met conditions name', () => {
+        const stores = (registry as CommittedRegistry).stores ?? [];
+        const texts = new Map(
+            toDirectWriteExceptionTestPaths(registry).map((testPath) => [testPath, readOptionalRepositoryText(testPath)])
+        );
+
+        expect(stores.flatMap((store) => (store.exceptions ?? []).map((exception) => [exception.id, exception.state])))
+            .toEqual(DIRECT_WRITE_EXCEPTION_STATES);
+        expect(validateDirectWriteExceptionTests(registry, texts)).toEqual([]);
     });
 });
 
 interface CommittedRegistry {
-    readonly stores?: readonly { readonly id: string; readonly review?: { readonly state?: string; }; }[];
+    readonly stores?: readonly {
+        readonly id: string;
+        readonly review?: { readonly state?: string; };
+        readonly exceptions?: readonly { readonly id: string; readonly state: string; }[];
+    }[];
 }
 
 interface CommittedReviewPins {
     readonly approvedStoreIds: readonly string[];
     readonly stores: readonly { readonly id: string; readonly state: string; }[];
+    readonly exceptions: readonly { readonly id: string; readonly state: string; }[];
+}
+
+function readOptionalRepositoryText(repositoryPath: string): string | undefined {
+    const absolutePath = path.join(process.cwd(), repositoryPath);
+    return existsSync(absolutePath) ? readFileSync(absolutePath, 'utf8') : undefined;
 }
 
 type JsonValue = string | number | boolean | null | readonly JsonValue[] | JsonObject;

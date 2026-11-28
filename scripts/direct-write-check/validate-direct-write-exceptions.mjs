@@ -7,8 +7,7 @@ import {
     validateUniqueIdentities
 } from './validate-direct-write-approval.mjs';
 
-export const DIRECT_WRITE_EXCEPTION_STATES = ['approved', 'approved-pending-conditions'];
-
+const EXCEPTION_STATES = ['approved', 'approved-pending-conditions'];
 const CONDITION_STATES = ['met', 'open'];
 const WRITE_OWNER = /^[a-z0-9][\w./-]*\.ts#[A-Za-z_$][\w$]*\.#?[A-Za-z_$][\w$]*$/u;
 const CALL_SITE = /^[a-z0-9][\w./-]*\.ts#\S+$/u;
@@ -74,8 +73,8 @@ function validateExceptionId(store, id) {
 }
 
 function validateExceptionState(exception) {
-    if (!DIRECT_WRITE_EXCEPTION_STATES.includes(exception.state)) {
-        return [`state must be ${DIRECT_WRITE_EXCEPTION_STATES.map((state) => `"${state}"`).join(' or ')}`];
+    if (!EXCEPTION_STATES.includes(exception.state)) {
+        return [`state must be ${EXCEPTION_STATES.map((state) => `"${state}"`).join(' or ')}`];
     }
     const open = toOpenConditionIds(exception);
     if (exception.state === 'approved' && open.length > 0) {

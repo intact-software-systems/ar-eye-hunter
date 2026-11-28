@@ -16,6 +16,10 @@ import { computeQueueWriteFacts } from './queue-write-facts.mjs';
 import { computeRepositoryWriteFacts } from './repository-write-facts.mjs';
 import { computeSqlWriteFacts } from './sql-write-facts.mjs';
 import { computeTransactionOpenerFacts } from './transaction-opener-facts.mjs';
+import {
+    toDirectWriteExceptionTestPaths,
+    validateDirectWriteExceptionTests
+} from './validate-direct-write-exception-tests.mjs';
 import { validateDirectWriteReviewPins } from './validate-direct-write-review-pins.mjs';
 
 const REGISTRY_PATH = 'docs/app-inbox-direct-write-registry.md';
@@ -68,7 +72,10 @@ function runDirectWriteCheck({ root, base }) {
     return 0;
 }
 
-/** The registry, the review pins it must match, and the schema; any issue stops the check before the analysis. */
+/**
+ * The registry, the review pins it must match, the tests its exceptions' met conditions name, and the schema; any
+ * issue stops the check before the analysis.
+ */
 function readValidatedRegistry(root) {
     const document = readOptionalText(root, REGISTRY_PATH);
     if (document === undefined) {
@@ -87,7 +94,17 @@ function readValidatedRegistry(root) {
     if (schema === undefined) {
         return { issues: [`${SCHEMA_PATH} cannot be read`] };
     }
-    return { registry: read.registry, schema, issues: validateDirectWriteReviewPins(read.registry, pins) };
+    const testTexts = new Map(
+        toDirectWriteExceptionTestPaths(read.registry).map((testPath) => [testPath, readOptionalText(root, testPath)])
+    );
+    return {
+        registry: read.registry,
+        schema,
+        issues: [
+            ...validateDirectWriteReviewPins(read.registry, pins),
+            ...validateDirectWriteExceptionTests(read.registry, testTexts)
+        ]
+    };
 }
 
 function readOptionalText(root, repositoryPath) {
