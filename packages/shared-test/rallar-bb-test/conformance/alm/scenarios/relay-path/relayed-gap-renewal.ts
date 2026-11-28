@@ -60,10 +60,11 @@ interface AlmConformanceGapRequestAdmissionWaitInput {
     readonly logicalRecipientPeerId: string;
 }
 
-/** The commands of an origin from `first` to `last`, both included, by their command ids. */
+/** The commands of an origin from `first` to `last`, both included, by their command ids, and what must outlast them. */
 interface RelayedGapRenewalCommandRange {
     readonly first: string;
     readonly last: string;
+    readonly coveredBy: string;
 }
 
 /**
@@ -280,7 +281,8 @@ function toOriginTrackCommands(
 ): readonly RallarBlackBoxTestCommand[] {
     const ttlMs = computeOriginRangeMs(origin, toTrackCommands(origin, statement, undefined), {
         first: toCommandId(origin, 'send-2'),
-        last: toHeldHandleReadId(origin, statement)
+        last: toHeldHandleReadId(origin, statement),
+        coveredBy: `the lifetime of ${origin.role}'s sends`
     });
     return toTrackCommands(origin, statement, ttlMs);
 }
@@ -317,7 +319,7 @@ function toTrackCommands(
         ),
         ...toHeldMessageFaultCommands({ ...origin, index: 2 }, 'release-message-2', 0),
         layout.afterRelease,
-        ...SEQS.flatMap((index) => toHandleCommands({ ...origin, index }, statement))
+        ...SEQS.flatMap((index) => toOriginHandleCommands({ ...origin, index }, statement))
     ];
 }
 
@@ -325,7 +327,7 @@ function toTrackCommands(
  * The handle of `step.index`. The held send's is read within the release budget, past the lane's deadline that caps
  * an ordinary read: its read starts once the release let out its repair.
  */
-function toHandleCommands(
+function toOriginHandleCommands(
     step: AlmConformanceMessageStepInput,
     statement: RelayedGapRenewalStatement
 ): readonly RallarBlackBoxTestCommand[] {
@@ -353,7 +355,8 @@ function toHeldHandleReadId(origin: AlmConformanceStepInput, statement: RelayedG
 function computeTrackBudgetMs(origin: AlmConformanceStepInput, statement: RelayedGapRenewalStatement): number {
     return computeOriginRangeMs(origin, toOriginTrackCommands(origin, statement), {
         first: toCommandId(origin, 'observe-admitted-1'),
-        last: toCommandId(origin, 'release-message-2-rtc')
+        last: toCommandId(origin, 'release-message-2-rtc'),
+        coveredBy: `a page's wait for ${origin.role}'s track`
     }) + RELEASE_BUDGET_MS;
 }
 
@@ -373,7 +376,7 @@ function computeOriginRangeMs(
     }
     const isRequestWait = (command: RallarBlackBoxTestCommand) =>
         command.kind === 'wait' && command.timeoutFrom === toHoldAnchor(origin);
-    return computeCommandsTimeoutMs(inRange.filter((command) => !isRequestWait(command)), range.last) +
+    return computeCommandsTimeoutMs(inRange.filter((command) => !isRequestWait(command)), range.coveredBy) +
         (inRange.some(isRequestWait) ? HOLD_BUDGET_MS : 0);
 }
 
