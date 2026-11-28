@@ -26,7 +26,7 @@ const ACK_TIMEOUT_MS = 2_000;
 /** Edge-order ruling 11: how long a page holds a later event for a missing one, counting on this resend. */
 const FIRST_RETRY_WAIT_MS = 3_000;
 const CASE_TIMEOUT_MS = 60_000;
-/** How far before and after the first resend's due time the hand-run passes settle. */
+/** How long before the first resend's earliest due time, and after its latest, the hand-run settles wait. */
 const TICK_MARGIN_MS = 150;
 
 interface PostgresLiveRoomCluster {
@@ -75,15 +75,20 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('the publishing
         const sentAtMs = Date.now();
         expect((await a.service.acceptIncomingMessage(createReceiptedSend(msgId, sentAtMs), LIVE_ROOM_ORIGIN)).right).toEqual({ kind: 'admitted' });
         await settleLiveRoomCluster(instances);
+        // The publication ran inside that settle: its first resend falls due at or before this time plus one interval.
+        const publishedByMs = Date.now();
         await confirm(a, 'r1', msgId);
         await confirm(b, 'r2', msgId);
-        await settleLiveRoomCluster(instances);
+        // The first resend falls due no sooner than the send plus one interval. Settling just before then drains the
+        // record's other work, so the window that follows holds the tick; set-up that ran past it would measure the tick.
         await settleAt(instances, sentAtMs + ACK_TIMEOUT_MS - TICK_MARGIN_MS);
         const [statementsBeforeTick, noticesBeforeTick] = [log.statements.length, cluster.bus.bus.notices.length];
+        expect(Date.now(), 'set-up overran the first tick').toBeLessThan(sentAtMs + ACK_TIMEOUT_MS);
 
-        await settleAt(instances, sentAtMs + ACK_TIMEOUT_MS + TICK_MARGIN_MS);
+        await settleAt(instances, publishedByMs + ACK_TIMEOUT_MS + TICK_MARGIN_MS);
 
-        expect(log.statements.slice(statementsBeforeTick).map(({ text }) => text.split(' ', 1)[0])).toEqual(['select']);
+        const tickStatements = log.statements.slice(statementsBeforeTick).map(({ text }) => text.split(' ', 1)[0]);
+        expect(tickStatements, JSON.stringify(log.statements.slice(statementsBeforeTick).map(({ text }) => text.slice(0, 90)))).toEqual(['select']);
         expect(cluster.bus.bus.notices.length).toBe(noticesBeforeTick);
     }, CASE_TIMEOUT_MS);
 });

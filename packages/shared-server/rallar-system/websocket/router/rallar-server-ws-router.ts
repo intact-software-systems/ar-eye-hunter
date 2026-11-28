@@ -10,6 +10,7 @@ import type { ALMessageRejection } from '@shared/al-contracts/al-message-persist
 import { isALUnicastAddressedTo } from '@shared/al-contracts/is-al-unicast-addressed-to.ts';
 import { isALVolatileBestEffortPublication } from '@shared/al-contracts/publication/is-al-volatile-best-effort-publication.ts';
 import type { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
+import type { GroupRef } from '@shared/api/group-types.ts';
 import {
     isReservedRallarWsTopicId,
     RALLAR_DEFAULT_MAX_MESSAGE_PAYLOAD_BYTES,
@@ -39,6 +40,7 @@ import {
     publishRallarServerWsMessage
 } from './publish-rallar-server-ws-message.ts';
 import type {
+    RallarServerWsBroadcastOptions,
     RallarServerWsFanout,
     RallarServerWsHandler,
     RallarServerWsMessage,
@@ -410,6 +412,32 @@ export class RallarServerWsRouter {
         message: ALMessage,
         definition: RallarServerWsTopicDefinition<JsonWireValue> | undefined
     ): RallarServerWsRouter.Rejection | undefined {
+        const topicRejection = this.resolveTopicRejection(message, definition);
+        if (topicRejection) {
+            return topicRejection;
+        }
+        if (!message.targets) {
+            return {
+                code: 'malformed',
+                reason: 'no-route',
+                logMessage: `Rejected Rallar server WS message without targets: ${message.route.topicId}`
+            };
+        }
+        if (!this.isPayloadSizeAllowed(message, definition?.maxPayloadBytes ?? this.maxPayloadBytes)) {
+            return {
+                code: 'oversized',
+                reason: 'overloaded',
+                logMessage: `Rejected oversized Rallar server WS payload: ${message.route.topicId}`
+            };
+        }
+        return this.resolveFanoutRejection(message, definition);
+    }
+
+    /** A reserved topic, an unknown one, and a granted topic's publication that names no room are refused by topic. */
+    private resolveTopicRejection(
+        message: ALMessage,
+        definition: RallarServerWsTopicDefinition<JsonWireValue> | undefined
+    ): RallarServerWsRouter.Rejection | undefined {
         if (isReservedRallarWsTopicId(message.route.topicId)) {
             return {
                 code: 'unauthorized',
@@ -431,21 +459,7 @@ export class RallarServerWsRouter {
                 logMessage: `Rejected a granted WS topic publication that names no room: ${message.route.topicId}`
             };
         }
-        if (!message.targets) {
-            return {
-                code: 'malformed',
-                reason: 'no-route',
-                logMessage: `Rejected Rallar server WS message without targets: ${message.route.topicId}`
-            };
-        }
-        if (!this.isPayloadSizeAllowed(message, definition?.maxPayloadBytes ?? this.maxPayloadBytes)) {
-            return {
-                code: 'oversized',
-                reason: 'overloaded',
-                logMessage: `Rejected oversized Rallar server WS payload: ${message.route.topicId}`
-            };
-        }
-        return this.resolveFanoutRejection(message, definition);
+        return undefined;
     }
 
     /**
@@ -576,29 +590,9 @@ export class RallarServerWsRouter {
                     input.scope
                 ),
             toRoom: async (roomRef, targetMessage, options) =>
-                await publish(
-                    {
-                        ...targetMessage,
-                        route: { ...targetMessage.route, contextId: roomRef.groupId },
-                        targets: {
-                            mode: 'broadcast',
-                            scope: 'room',
-                            groupRef: roomRef,
-                            exceptPeerIds: options?.exceptPeerIds
-                        }
-                    },
-                    options?.fanout,
-                    inboundScope
-                ),
+                await publish(toRoomProxyMessage(roomRef, targetMessage, options), options?.fanout, inboundScope),
             toAll: async (targetMessage, options) =>
-                await publish(
-                    {
-                        ...targetMessage,
-                        targets: { mode: 'broadcast', scope: 'all', exceptPeerIds: options?.exceptPeerIds }
-                    },
-                    options?.fanout,
-                    inboundScope
-                )
+                await publish(toAllProxyMessage(targetMessage, options), options?.fanout, inboundScope)
         };
     }
 
@@ -621,29 +615,11 @@ export class RallarServerWsRouter {
             return;
         }
         try {
-            const observedAtEpochMs = this.nowEpochMs();
-            const nack = newALNackControlMessage(
-                {
-                    v: AL_MESSAGE_ENVELOPE_VERSION,
-                    msgId: crypto.randomUUID(),
-                    senderId: this.service.name,
-                    ts: observedAtEpochMs,
-                    traceId: message.id.traceId
-                },
-                {
-                    fromPeerId: this.service.name,
-                    toPeerId: message.id.senderId,
-                    logicalRecipientPeerId: this.service.name,
-                    originPeerId: message.id.senderId,
-                    msgId: message.id.msgId,
-                    reason: rejection.reason,
-                    observedAtEpochMs,
-                    ...(rejection.serverSnapshotVersion === undefined
-                        ? {}
-                        : { serverSnapshotVersion: rejection.serverSnapshotVersion }),
-                    proof: null
-                }
-            );
+            const nack = toRallarServerWsRejectionNack(message, rejection, {
+                serverPeerId: this.service.name,
+                nackMsgId: crypto.randomUUID(),
+                observedAtEpochMs: this.nowEpochMs()
+            });
             if (this.service.sendToTargets(nack) === 0) {
                 console.warn(`Could not send WS NACK to ${message.id.senderId} for ${message.id.msgId}`);
             }
@@ -655,6 +631,61 @@ export class RallarServerWsRouter {
             );
         }
     }
+}
+
+/** The server's own stamp on a NACK it answers a refused message with. */
+interface RallarServerWsNackStamp {
+    readonly serverPeerId: string;
+    readonly nackMsgId: string;
+    readonly observedAtEpochMs: number;
+}
+
+/** The NACK the server answers a refused message's origin with, naming the refusal's reason. */
+function toRallarServerWsRejectionNack(
+    message: ALMessage,
+    rejection: RallarServerWsRouter.Rejection,
+    { serverPeerId, nackMsgId, observedAtEpochMs }: RallarServerWsNackStamp
+): ALMessage {
+    return newALNackControlMessage(
+        {
+            v: AL_MESSAGE_ENVELOPE_VERSION,
+            msgId: nackMsgId,
+            senderId: serverPeerId,
+            ts: observedAtEpochMs,
+            traceId: message.id.traceId
+        },
+        {
+            fromPeerId: serverPeerId,
+            toPeerId: message.id.senderId,
+            logicalRecipientPeerId: serverPeerId,
+            originPeerId: message.id.senderId,
+            msgId: message.id.msgId,
+            reason: rejection.reason,
+            observedAtEpochMs,
+            ...(rejection.serverSnapshotVersion === undefined
+                ? {}
+                : { serverSnapshotVersion: rejection.serverSnapshotVersion }),
+            proof: null
+        }
+    );
+}
+
+/** A proxy rule's room broadcast: the room's route and targets, less the peers the rule leaves out. */
+function toRoomProxyMessage(
+    roomRef: GroupRef,
+    message: ALMessage,
+    options: RallarServerWsBroadcastOptions | undefined
+): ALMessage {
+    return {
+        ...message,
+        route: { ...message.route, contextId: roomRef.groupId },
+        targets: { mode: 'broadcast', scope: 'room', groupRef: roomRef, exceptPeerIds: options?.exceptPeerIds }
+    };
+}
+
+/** A proxy rule's broadcast to every session, less the peers the rule leaves out. */
+function toAllProxyMessage(message: ALMessage, options: RallarServerWsBroadcastOptions | undefined): ALMessage {
+    return { ...message, targets: { mode: 'broadcast', scope: 'all', exceptPeerIds: options?.exceptPeerIds } };
 }
 
 /** A routed message's first hand-on: a client's send is authorized against the audience and scope it was admitted with. */
