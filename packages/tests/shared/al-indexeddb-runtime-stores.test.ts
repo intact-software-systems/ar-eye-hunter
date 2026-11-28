@@ -1042,7 +1042,7 @@ async function readInboundAdmission(store: ALInboundAdmissionStore, msg: ALMessa
         msg,
         source,
         nowMs,
-        prePlan: createInboundPlanner()(msg, source, { nowMs })
+        prePlan: createInboundPlanner()(msg, source, { nowMs, copy: 'arriving' })
     });
 }
 

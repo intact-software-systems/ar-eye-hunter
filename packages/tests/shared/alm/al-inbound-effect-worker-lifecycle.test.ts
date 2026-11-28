@@ -1558,6 +1558,6 @@ async function readAdmission(store: ALInboundAdmissionStore, message: ALMessage)
         msg: message,
         source,
         nowMs,
-        prePlan: planIncomingMessage(message, source, { nowMs, copy: 'arriving' })
+        prePlan: planIncomingMessage(message, source, { nowMs })
     });
 }

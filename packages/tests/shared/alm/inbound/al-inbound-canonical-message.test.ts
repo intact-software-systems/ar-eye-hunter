@@ -212,7 +212,7 @@ describe('inbound canonical message ownership', () => {
             msg: message,
             source,
             nowMs,
-            prePlan: planIncomingMessage(message, source, { nowMs, copy: 'arriving' })
+            prePlan: planIncomingMessage(message, source, { nowMs })
         });
 
         await fixture.admissionStore.commitBundle({
@@ -337,7 +337,7 @@ async function admitMessage(
         msg,
         source,
         nowMs,
-        prePlan: planIncomingMessage(msg, source, { nowMs, copy: 'arriving' })
+        prePlan: planIncomingMessage(msg, source, { nowMs })
     });
     const bundle = computeALInboundAdmission({
         originAuthenticated: false,
