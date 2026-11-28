@@ -27,7 +27,7 @@ export namespace BrowserDirectorSyncSnapshotWindow {
 
 /**
  * A director's sync snapshot window. The first sync request opens a 250 ms window, later ones join it, and one
- * snapshot, read when it closes, answers them all.
+ * snapshot, read when it closes, answers them all. A relay whose page becomes the director opens one as well.
  */
 export class BrowserDirectorSyncSnapshotWindow {
     private readonly input: BrowserDirectorSyncSnapshotWindow.Input;
@@ -67,13 +67,11 @@ export class BrowserDirectorSyncSnapshotWindow {
      */
     public observeAppointment(): void {
         const epoch = toDirectedEpoch(this.input.readStatus());
-        if (epoch === this.directedEpoch) {
+        if (epoch === undefined || epoch === this.directedEpoch) {
             return;
         }
         this.directedEpoch = epoch;
-        if (epoch !== undefined) {
-            this.joinRoomRequest();
-        }
+        this.joinRoomRequest();
     }
 
     public cancel(): void {
