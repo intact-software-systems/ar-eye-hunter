@@ -33,8 +33,8 @@ const RECORD_SOURCE = `
     import type { ALAdmissionWorkBackend } from '../al-admission-work-backend.ts';
     export class ALExampleRecord {
         constructor(private readonly backend: ALAdmissionWorkBackend, private readonly nowMs: () => number) {}
-        async count(id: string): Promise<string> {
-            return await this.writeConfirmation(id, 'refuse');
+        async count(id: string): Promise<'refuse' | 'write'> {
+            return (await this.writeConfirmation(id, 'refuse')) === 'refuse' ? 'refuse' : 'write';
         }
         async countAhead(id: string): Promise<string> {
             return await this.writeConfirmation(id, 'write');
@@ -73,6 +73,7 @@ const AGGREGATION_SOURCE = `
 `;
 
 describe('direct-write exception facts', () => {
+    // `count` answers a union, so the checker resolves its call sites to a transient symbol of the same declaration.
     it('finds each owner\'s callers by symbol, its own methods it calls, and its calls on the admission ports', () => {
         const facts = computeFixtureFacts([WRITE_OWNER, COUNT_OWNER], {
             [RECORD_PATH]: RECORD_SOURCE,

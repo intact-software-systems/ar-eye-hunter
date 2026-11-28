@@ -41,17 +41,23 @@ function findOwnerMethod(project, root, owner) {
     const [className, methodName] = member.split('.');
     const sourceFile = project.getSourceFile(path.join(root, modulePath));
     const method = sourceFile?.getClass(className)?.getMethod(methodName);
-    return method?.getBody() === undefined ? method?.getImplementation() : method;
+    return method?.isOverload() === true ? method.getImplementation() : method;
 }
 
+/**
+ * Calls whose method resolves to one of the owner's declarations, overloads included. Declarations, not symbols, are
+ * compared: a call of a method that answers a union resolves to a transient symbol of the same declaration.
+ */
 function computeCallers(project, root, method) {
-    const methodSymbol = method.getSymbol()?.compilerSymbol;
+    const declarations = new Set([method, ...method.getOverloads()].map((declaration) => declaration.compilerNode));
     const callers = findProjectNodes(project, SyntaxKind.CallExpression)
         .filter((call) => {
             const callee = call.getExpression();
             return Node.isPropertyAccessExpression(callee) &&
                 callee.getName() === method.getName() &&
-                toResolvedSymbol(callee.getNameNode())?.compilerSymbol === methodSymbol;
+                (toResolvedSymbol(callee.getNameNode())?.getDeclarations() ?? []).some((declaration) =>
+                    declarations.has(declaration.compilerNode)
+                );
         })
         .map((call) => toSiteId(call, root));
     return [...new Set(callers)].toSorted();
