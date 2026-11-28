@@ -702,16 +702,26 @@ The director answers a burst of sync requests with one snapshot per 250 ms
 window. The first request opens the window, and every request that comes in
 while it is open is answered by the one snapshot the relay reads with
 `readSnapshot` when the window closes; `onSyncRequest` still runs once per
-request. On the director's own page `requestSync(...)` sends no sync request:
-it joins the same window and returns `sent`. A relay whose config has no
-`readSnapshot` opens no window and answers no sync request with a snapshot; on
-the director's own page its `requestSync(...)` is then refused before sending
-as a command is, `not-director` for a fresh director. The snapshot comes from
-the relay's `readSnapshot`, so in Rallar Game, whose `readSnapshot` reads none
-for a session that holds no role or only a spectator's, it is sent only while
-the director's session holds a non-spectator role in the room. A relay stopped
-inside the window, or one whose appointment moved to another session, sends
-nothing when it closes.
+request. A request the room delivers joins the window whether or not the
+director is fresh. On the director's own page `requestSync(...)` sends no sync
+request while the director is fresh: it joins the same window and returns
+`sent`, so `sent` means the snapshot is read and sent when the window closes.
+A stale director's own request is refused `stale-director`, as its command is,
+and opens no window. A relay whose config has no `readSnapshot` opens no window
+and answers no sync request with a snapshot; on the director's own page its
+`requestSync(...)` is then refused before sending as a command is,
+`not-director` for a fresh director. The snapshot comes from the relay's
+`readSnapshot`, so in Rallar Game, whose `readSnapshot` reads none for a
+session that holds no role or only a spectator's, it is sent only while the
+director's session holds a non-spectator role in the room. A relay stopped
+inside the window sends nothing when it closes. A director that lost the
+appointment sends nothing, because receivers accept a snapshot only from their
+current director. Instead a running relay that reads its page's appointment
+opens a window when it reads that its page now holds the appointment, so the
+requests its predecessor acknowledged are answered by the successor with or
+without a periodic snapshot; an appointment the relay found already in place
+when it started opens nothing. A receiver that reads the succession only after
+that snapshot arrives drops it.
 
 `sendIntent(intent, { resourceId, ttlMs })` claims that resource
 for the intent (D176, see Exclusive Ownership): the intent goes out as
