@@ -278,19 +278,29 @@ describe('the WS server sender gate: rates and the ledger', () => {
         expect(state.ledger.readReport(T0).usage.admissions).toBe(2);
     });
 
-    it('keeps a claimed sender id of any length out of the ledger key, which names the connection\'s peer id', () => {
+    it('charges a data message whose claimed sender id is of any length, keeping that id out of its ledger key', () => {
         const claimed = 'c'.repeat(20_000);
-        const shapes: readonly ALMessage[] = [
-            { ...toSend({ senderId: claimed, deadlineAtMs: T0 + 30_000 }), qos: { dedup: { algo: 'msg-id+sender', opts: { windowMs: 60_000 } } } },
-            { ...toSend({ senderId: claimed, deadlineAtMs: T0 + 30_000 }), qos: { dedup: { algo: 'semantic-key', opts: { windowMs: 60_000 } } } }
-        ];
+        const withDedup = (dedup: NonNullable<ALMessage['qos']>['dedup']): ALMessage => ({
+            ...toSend({ senderId: claimed, deadlineAtMs: T0 + 30_000 }),
+            qos: { dedup }
+        });
+        const asSender = withDedup({ algo: 'msg-id+sender', opts: { windowMs: 60_000 } });
+        // Two ids of at most 128 characters, the connection's peer id, and the key's two numbers and delimiters.
+        const maxLedgerKeyCharacters = 2 * 128 + CONNECTION_PEER_ID.length + 64;
 
-        for (const message of shapes) {
-            const admission = admit({ message, state: createState() }).right;
-            const ledgerKey = admission?.kind === 'data' ? admission.ledgerKey : 'not a data admission';
-            expect(ledgerKey?.includes(claimed) ?? false).toBe(false);
-            expect(ledgerKey === undefined || ledgerKey.length <= 2 * 128 + CONNECTION_PEER_ID.length + 8).toBe(true);
-        }
+        const keyed = admit({ message: asSender, state: createState() });
+        expect(keyed.left).toBeUndefined();
+        expect(keyed.right?.kind).toBe('data');
+        const ledgerKey = keyed.right?.kind === 'data' ? keyed.right.ledgerKey : undefined;
+        expect(ledgerKey).toContain(`${CONNECTION_PEER_ID}:${asSender.id.msgId}`);
+        expect(ledgerKey).not.toContain(claimed);
+        expect(ledgerKey?.length).toBeLessThanOrEqual(maxLedgerKeyCharacters);
+
+        const semanticState = createState();
+        const semantic = admit({ message: withDedup({ algo: 'semantic-key', opts: { windowMs: 60_000 } }), state: semanticState });
+        expect(semantic.left).toBeUndefined();
+        expect(semantic.right).toMatchObject({ kind: 'data', ledgerKey: undefined });
+        expect(semanticState.ledger.readReport(T0).usage.admissions).toBe(1);
     });
 
     it('refuses past the live messages, spends no token on that refusal, and admits again at the first message\'s deadline', () => {
