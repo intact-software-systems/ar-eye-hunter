@@ -146,7 +146,7 @@ describe('hosted distributed manifest terminal timeouts', () => {
             '05b-rtc-realtime-stability-2-agent-30s': 295,
             '05d-rtc-realtime-stability-2-agent-30s-15hz': 296,
             '17-group-assertions-2-agent': 392,
-            '22-alm-conformance-3-agent': 2_250,
+            '22-alm-conformance-3-agent': 2_247,
             '24-view-push-2-agent': 175
         });
     });

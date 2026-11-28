@@ -138,12 +138,12 @@ const WS_TIMED_OUT = {
 };
 
 describe('ALM receipt role identity', () => {
-    it('pins the retry receipt with both recipients confirmed on every carrier, the ws one by the server\'s live resend', () => {
+    it('pins the retry receipt per carrier: over ws recipient-b stays unconfirmed, over rtc both recipients confirm', () => {
         expect(toRetryScenario('ws').sender.metadata?.almReceiptRoles).toEqual([
             {
                 handleId: 'alm-ws-missing-recipient-retry-send-1',
-                confirmed: ['receiver', 'recipient-b'],
-                unconfirmed: [],
+                confirmed: ['receiver'],
+                unconfirmed: ['recipient-b'],
                 outsideAudience: []
             }
         ]);

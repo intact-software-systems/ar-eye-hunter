@@ -14,7 +14,11 @@ import {
     RESPONSE_MARGIN_MS,
     toBudgetMs
 } from '../alm-conformance-budgets.ts';
-import { ALM_CONFORMANCE_CARRIERS, ALM_CONFORMANCE_RTC_CARRIERS } from '../alm-conformance-carriers.ts';
+import {
+    ALM_CONFORMANCE_CARRIERS,
+    ALM_CONFORMANCE_RTC_CARRIERS,
+    type AlmConformanceCarrier
+} from '../alm-conformance-carriers.ts';
 import {
     toControlAdmissionWait,
     toControlProofRefusalWait,
@@ -106,12 +110,15 @@ const aggregatedReceipt: AlmConformanceScenarioDefinition = {
 };
 
 /**
- * `recipient-b` holds its ACK back until the copy that repairs it arrives, and the receipt completes after it. Over RTC
- * the origin retries only the hop that is still incomplete (R-S2c-ii-3), so the retried copy reaches `recipient-b` and
- * never the receiver. Over ws the room topic fans out live-only, and the publishing WS server sends the copy again to
- * the recipient its receipt has not counted, one ACK timeout after the publication: on an API with a live publication,
- * which the PostgreSQL API the full scope runs on has. The memory API has none and does not resend; a full-scope run
- * of this cell over ws there fails its retried-copy wait.
+ * `recipient-b` keeps its ACK from leaving until the copy that repairs it arrives, and that copy reaches it alone. Over
+ * RTC the origin retries only the hop that is still incomplete (R-S2c-ii-3), so the retried copy reaches `recipient-b`
+ * and never the receiver, and the released ACK completes the receipt. Over ws the room topic fans out live-only, the
+ * fault has lost the ACK, and the publishing WS server sends the copy again to the recipient its receipt has not
+ * counted, every ACK timeout within the send's lifetime: a duplicate, which a page answers with no ACK. So the receipt
+ * of the short-lived send ends expired with `recipient-b` unconfirmed (limit 7 of the WS server README). The server resends only on an API with a live
+ * publication, which the PostgreSQL API the full scope runs on has; the memory API has none, and a full-scope run of
+ * this cell over ws there fails its retried-copy wait. Completion through a resend is proven by the PostgreSQL
+ * integration test of the live-path resend, since a browser fault cannot drop an incoming copy.
  */
 const missingRecipientRetry: AlmConformanceScenarioDefinition = {
     scenarioId: 'receipted-audience',
@@ -120,12 +127,16 @@ const missingRecipientRetry: AlmConformanceScenarioDefinition = {
     carriers: ALM_CONFORMANCE_CARRIERS,
     roles: ALM_CONFORMANCE_THREE_AGENT_ROLES,
     laneFamily: 'three-agent',
-    toReceiptRoles: () => BOTH_CONFIRMED,
+    toReceiptRoles: toRetryReceiptRoles,
     toSenderCommands: (sender) => [
-        ...toAudienceSendCommands({ sender, ttlMs: NON_EXPIRING_TTL_MS, ack: 'all-logical-recipients' }),
+        ...toAudienceSendCommands({
+            sender,
+            ttlMs: sender.input.carrier === 'ws' ? EXPIRY_TTL_MS : NON_EXPIRING_TTL_MS,
+            ack: 'all-logical-recipients'
+        }),
         ...toReceiptWindowCommands(sender, {
-            roles: BOTH_CONFIRMED,
-            ending: 'acknowledged',
+            roles: toRetryReceiptRoles(sender.input.carrier),
+            ending: sender.input.carrier === 'ws' ? 'expired' : 'acknowledged',
             mode: 'receiver',
             endingFacts: []
         })
@@ -306,12 +317,13 @@ export function toCueStep(step: AlmConformanceStepInput): AlmConformanceStepInpu
     return { ...step, scenarioKey: `${step.scenarioKey}-cues` };
 }
 
+function toRetryReceiptRoles(carrier: AlmConformanceCarrier): AlmConformanceReceiptRoles {
+    return carrier === 'ws' ? RECIPIENT_B_UNCONFIRMED : BOTH_CONFIRMED;
+}
+
 /**
  * A repaired copy arrives at `recipient-b` as a duplicate, and at no other recipient: that is the retry target set.
- * `recipient-b` releases its ACK only once the retried copy has arrived. Over ws the next block,
- * `frozen-audience-membership`, opens with an ACK hold of its own, so `recipient-b` first waits a receipt window in
- * which its application is handed no second message: the released ACK has left before that hold is armed, and the
- * resent copies stay duplicates. Over RTC the next block, `unknown-ack-version`, holds no ACK.
+ * `recipient-b` releases its ACK only once the retried copy has arrived.
  */
 function toRetryRecipientCommands(recipient: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
     const carrier = recipient.input.carrier;
@@ -330,15 +342,12 @@ function toRetryRecipientCommands(recipient: AlmConformanceStepInput): readonly 
     if (recipient.role !== 'recipient-b') {
         return [received, noRetriedCopy];
     }
-    const released = [
+    return [
         toAckHoldFaultCommand(recipient, 'hold-ack', 'until-cleared'),
         received,
         retried,
         toAckHoldFaultCommand(recipient, 'release-ack', 0)
     ];
-    return carrier === 'ws'
-        ? [...released, toReceivedCommand({ ...recipient, index: 2, count: 2, absent: true })]
-        : released;
 }
 
 /**

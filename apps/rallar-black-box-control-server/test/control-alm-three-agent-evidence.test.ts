@@ -34,8 +34,7 @@ test('the generated 3-agent ALM manifest passes when every receipt names the ses
 test('the generated 3-agent ALM manifest fails when a receipt confirms the wrong recipient (D45)', () => {
     const outcome = toThreeAgentOutcome(true);
     expect({ state: outcome.state, ok: outcome.ok }).toEqual({ state: 'failed', ok: false });
-    // The ws cell that confirms one recipient and leaves the other unconfirmed; swapped, it confirms the wrong one.
-    assert(outcome.reason?.includes('alm-ws-frozen-audience-membership-send-1: the confirmed recipients do not name the sessions of receiver.'));
+    assert(outcome.reason?.includes('alm-ws-missing-recipient-retry-send-1: the confirmed recipients do not name the sessions of receiver.'));
 });
 
 /** Stages, releases and starts the unmodified 3-agent manifest, then answers each role root with receipt evidence. */

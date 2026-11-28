@@ -1311,21 +1311,23 @@ describe('alm-conformance recipe family', () => {
                 receiptedOf(carrier, 'missing-recipient-retry').sender.commands.flatMap((command) =>
                     command.kind === 'assert' && command.source.includes('RecipientPeerIds') ? [command.expected] : []
                 );
-            expect(retryCounts('ws')).toEqual([2, 2, 0, 0]);
+            expect(retryCounts('ws')).toEqual([2, 1, 1, 0]);
             expect(retryCounts('rtc')).toEqual([2, 2, 0, 0]);
             expect(retryCounts('rtc-with-ws-fallback')).toEqual([2, 2, 0, 0]);
         });
 
         it.each(
             [
-                ['ws', 'acknowledged', 'expired'],
+                ['ws', 'expired', 'acknowledged'],
                 ['rtc', 'acknowledged', 'expired'],
                 ['rtc-with-ws-fallback', 'acknowledged', 'expired']
             ] as const
         )('ends the %s retry receipt %s and fails it when the handle reads %s', async (carrier, ending, other) => {
             const sender = receiptedOf(carrier, 'missing-recipient-retry').sender;
             const receiptsAt = sender.commands.findIndex((command) => command.kind === 'messages.receipts');
-            const lists = { expected: ['r', 'b'], confirmed: ['r', 'b'], unconfirmed: [] };
+            const lists = carrier === 'ws'
+                ? { expected: ['r', 'b'], confirmed: ['r'], unconfirmed: ['b'] }
+                : { expected: ['r', 'b'], confirmed: ['r', 'b'], unconfirmed: [] };
             const readTail = async (state: string) => {
                 const runtime = createDefaultRallarBlackBoxTestRuntime({
                     commandExecutor: (command) =>
@@ -1387,19 +1389,15 @@ describe('alm-conformance recipe family', () => {
         });
 
         it('holds the ACK of recipient-b until the retried copy arrives, over RTC from the origin and over ws from the server\'s live resend', () => {
-            // Pins a ws cell that expects no retried copy: on the PostgreSQL API the full scope runs on, the publishing
-            // server sends the copy again to the recipient that has not confirmed it. Over ws the block ends with a
-            // receipt window that hands no second message, because the next ws block opens with an ACK hold.
+            // Over ws the resent copy reaches recipient-b alone, as a duplicate that draws no ACK, so the receipt of the
+            // short-lived send ends expired with recipient-b unconfirmed (limit 7 of the WS server README).
             expect(bodyOf(receiptedOf('rtc', 'missing-recipient-retry').recipientB).map(shapeOf))
                 .toEqual(['fault.inject:rtc:until-cleared', 'received:1', 'wait:diagnostic', 'fault.inject:rtc:0']);
             expect(bodyOf(receiptedOf('ws', 'missing-recipient-retry').recipientB).map(shapeOf))
-                .toEqual([
-                    'fault.inject:ws:until-cleared',
-                    'received:1',
-                    'wait:diagnostic',
-                    'fault.inject:ws:0',
-                    'received:2:absent'
-                ]);
+                .toEqual(['fault.inject:ws:until-cleared', 'received:1', 'wait:diagnostic', 'fault.inject:ws:0']);
+            expect(receiptedOf('ws', 'missing-recipient-retry').sender.commands).toContainEqual(
+                expect.objectContaining({ kind: 'messages.send', ack: 'all-logical-recipients', ttlMs: 7_500 })
+            );
             for (const carrier of ALM_CONFORMANCE_CARRIERS) {
                 expect(bodyOf(receiptedOf(carrier, 'missing-recipient-retry').receiver).map(shapeOf), carrier)
                     .toEqual(['received:1', 'wait:diagnostic:absent']);
