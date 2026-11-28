@@ -7,7 +7,7 @@ import {
     type WsQueueBoxServerSendCapacityReading
 } from './compute-ws-queue-box-server-send-admission.ts';
 import {
-    toWsQueueBoxServerRateLimiter,
+    createWsQueueBoxServerRateLimiter,
     type WsQueueBoxServerCapacityRefusal,
     type WsQueueBoxServerSenderCapacityLimits
 } from './ws-queue-box-server-capacity-limits.ts';
@@ -30,8 +30,8 @@ export function createWsQueueBoxServerSenderCapacityState(
     createdAtMs: number
 ): WsQueueBoxServerSenderCapacityState {
     return {
-        sendRate: toWsQueueBoxServerRateLimiter(limits.sendRate, createdAtMs),
-        sendBytes: toWsQueueBoxServerRateLimiter(limits.sendBytes, createdAtMs),
+        sendRate: createWsQueueBoxServerRateLimiter(limits.sendRate, createdAtMs),
+        sendBytes: createWsQueueBoxServerRateLimiter(limits.sendBytes, createdAtMs),
         ledger: new ALVolatileSessionBudget({
             maxAdmissions: limits.liveMessages,
             maxBytes: limits.liveBytes,

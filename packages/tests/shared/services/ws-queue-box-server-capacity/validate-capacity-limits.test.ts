@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-    toWsQueueBoxServerRateLimiter,
+    createWsQueueBoxServerRateLimiter,
     validateWsQueueBoxServerCapacityLimits,
     WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS,
     type WsQueueBoxServerCapacityLimits
@@ -81,8 +81,24 @@ describe('the WS server capacity limits', () => {
         ]);
     });
 
+    it('returns every independent issue of one figure together', () => {
+        const defaults = WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS;
+        const limits: WsQueueBoxServerCapacityLimits = {
+            connection: { ...defaults.connection, frameBytes: { perSecond: 7_000, burst: 3_000 } },
+            sender: { ...defaults.sender, sendRate: { perSecond: 7, burst: 3 } }
+        };
+
+        expect(validateWsQueueBoxServerCapacityLimits(limits).map(({ code, figure }) => ({ code, figure }))).toEqual([
+            { code: 'burst-below-rate', figure: 'connection.frameBytes' },
+            { code: 'refill-not-whole-milliseconds', figure: 'connection.frameBytes' },
+            { code: 'below-one-envelope', figure: 'connection.frameBytes' },
+            { code: 'burst-below-rate', figure: 'sender.sendRate' },
+            { code: 'refill-not-whole-milliseconds', figure: 'sender.sendRate' }
+        ]);
+    });
+
     it('gives a figure a bucket that holds its burst and refills at its rate', () => {
-        const bucket = toWsQueueBoxServerRateLimiter({ perSecond: 200, burst: 400 }, T0);
+        const bucket = createWsQueueBoxServerRateLimiter({ perSecond: 200, burst: 400 }, T0);
 
         expect(Array.from({ length: 401 }, () => bucket.allowAt(T0)).filter(Boolean)).toHaveLength(400);
         expect(bucket.allowAt(T0 + 4)).toBe(false);

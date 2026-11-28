@@ -125,7 +125,7 @@ export interface WsQueueBoxServerCapacityLimitsIssue {
     readonly message: string;
 }
 
-/** Every issue of the figures, in their order; the server refuses to start on any. */
+/** Every issue of the figures, in their order, each figure's independent issues together; the server refuses to start on any. */
 export function validateWsQueueBoxServerCapacityLimits(
     limits: WsQueueBoxServerCapacityLimits
 ): readonly WsQueueBoxServerCapacityLimitsIssue[] {
@@ -146,8 +146,16 @@ export function validateWsQueueBoxServerCapacityLimits(
     ];
 }
 
-/** The bucket of a figure: it refills its burst over `burst / perSecond` seconds, a whole number of milliseconds. */
-export function toWsQueueBoxServerRateLimiter(rate: WsQueueBoxServerCapacityRate, createdAtMs: number): RateLimiter {
+/**
+ * A new bucket for a figure: it holds `burst` and refills it over `burst / perSecond` seconds. The limiter refills
+ * without drift only over a whole number of milliseconds, so `refill-not-whole-milliseconds` constrains what a
+ * deployment may configure: a burst must be a multiple of `perSecond / gcd(perSecond, 1000)` (any burst at 20 a
+ * second, multiples of 32 KiB at 256 KiB a second). The limits page states it.
+ */
+export function createWsQueueBoxServerRateLimiter(
+    rate: WsQueueBoxServerCapacityRate,
+    createdAtMs: number
+): RateLimiter {
     return RateLimiter.initWithTs(rate.burst * 1_000 / rate.perSecond, rate.burst, createdAtMs);
 }
 
@@ -185,27 +193,27 @@ function validateRate(
     if (figureIssues.length > 0) {
         return figureIssues;
     }
-    if (rate.burst < rate.perSecond) {
-        return [{
-            code: 'burst-below-rate',
-            figure,
-            message: `${figure} holds a burst of ${rate.burst}, below its rate of ${rate.perSecond} a second.`
-        }];
-    }
-    return (rate.burst * 1_000) % rate.perSecond === 0 ? [] : [{
-        code: 'refill-not-whole-milliseconds',
+    const belowRate: readonly WsQueueBoxServerCapacityLimitsIssue[] = rate.burst >= rate.perSecond ? [] : [{
+        code: 'burst-below-rate',
         figure,
-        message:
-            `${figure} refills its burst of ${rate.burst} in no whole number of milliseconds at ${rate.perSecond} a second.`
+        message: `${figure} holds a burst of ${rate.burst}, below its rate of ${rate.perSecond} a second.`
     }];
+    const notWholeMilliseconds: readonly WsQueueBoxServerCapacityLimitsIssue[] =
+        (rate.burst * 1_000) % rate.perSecond === 0 ? [] : [{
+            code: 'refill-not-whole-milliseconds',
+            figure,
+            message:
+                `${figure} refills its burst of ${rate.burst} in no whole number of milliseconds at ${rate.perSecond} a second.`
+        }];
+    return [...belowRate, ...notWholeMilliseconds];
 }
 
 function validateByteRate(
     figure: string,
     rate: WsQueueBoxServerCapacityRate
 ): readonly WsQueueBoxServerCapacityLimitsIssue[] {
-    const rateIssues = validateRate(figure, rate);
-    return rateIssues.length > 0 ? rateIssues : validateHoldsOneEnvelope(figure, rate.burst);
+    const burstIsCount = validateCount(`${figure}.burst`, rate.burst).length === 0;
+    return [...validateRate(figure, rate), ...(burstIsCount ? validateHoldsOneEnvelope(figure, rate.burst) : [])];
 }
 
 function validateByteFigure(figure: string, bytes: number): readonly WsQueueBoxServerCapacityLimitsIssue[] {

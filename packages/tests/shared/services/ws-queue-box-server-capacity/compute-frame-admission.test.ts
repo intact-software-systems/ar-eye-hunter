@@ -7,7 +7,7 @@ import {
     type WsQueueBoxServerFrameCapacityReading
 } from '@shared/services/ws-queue-box-server/capacity/compute-ws-queue-box-server-frame-admission.ts';
 import {
-    toWsQueueBoxServerRateLimiter,
+    createWsQueueBoxServerRateLimiter,
     WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS
 } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
 
@@ -108,8 +108,8 @@ function computeAt(input: ComputeAtInput): ReturnType<typeof computeWsQueueBoxSe
 
 function toReading(counters: ReadingCounters = { framesInFlight: 0, bytesInFlight: 0 }): WsQueueBoxServerFrameCapacityReading {
     return {
-        frameRate: toWsQueueBoxServerRateLimiter(LIMITS.frameRate, T0),
-        frameBytes: toWsQueueBoxServerRateLimiter(LIMITS.frameBytes, T0),
+        frameRate: createWsQueueBoxServerRateLimiter(LIMITS.frameRate, T0),
+        frameBytes: createWsQueueBoxServerRateLimiter(LIMITS.frameBytes, T0),
         ...counters
     };
 }
