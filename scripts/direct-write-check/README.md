@@ -23,6 +23,14 @@
       "symbol": "validateDirectWriteRegistry"
     },
     {
+      "path": "scripts/direct-write-check/validate-direct-write-exceptions.mjs",
+      "symbol": "validateDirectWriteExceptions"
+    },
+    {
+      "path": "scripts/direct-write-check/validate-direct-write-exception-tests.mjs",
+      "symbol": "validateDirectWriteExceptionTests"
+    },
+    {
       "path": "scripts/direct-write-check/validate-direct-write-review-pins.mjs",
       "symbol": "validateDirectWriteReviewPins"
     }
@@ -32,30 +40,50 @@
 
 `npm run check:direct-writes` compares the database write surfaces the source holds with
 [`docs/app-inbox-direct-write-registry.md`](../../docs/app-inbox-direct-write-registry.md), in both directions. It is a
-governance-gate phase. An entry in the registry records that a write exists; it is not an approval.
+governance-gate phase. An entry in the registry records that a write exists; it is not an approval. An exception, held
+under a store, records the maintainer's approval of one row and the write that produces it, under its conditions; the
+check holds each exception to what its approval and conditions say and to the writes the source holds.
 
 ## Control flow
 
 - [check-direct-writes.mjs#runDirectWriteCheck](./check-direct-writes.mjs#runDirectWriteCheck) reads and validates the
-  registry first and stops with `direct-write.registry-invalid` before any analysis when it is malformed. It then loads
-  one ts-morph project over the `.ts`, `.tsx`, `.mts` and `.cts` files of `packages/**` and of every `apps/*/src`
-  except the five browser apps it names in `BROWSER_APPS` (so a new app is analysed until it is named there), without
-  `packages/tests`, `shared-test`, `shared-rtc-bench`, declaration and test files; it computes the fact sets and
-  reports every difference. On success it prints the registry census, then every entry and every value of
-  `wiringModules`, `repositoryContractModules` and `workTopicConstants` that differs from the registry at the merge
-  base of `--base` (default `origin/main`) and `HEAD`; a base it cannot resolve prints `base not available` and does not
-  fail.
+  registry first and stops with `direct-write.registry-invalid` before any analysis when it is malformed, when it
+  differs from the review pins, or when a test an exception's met condition names is missing. It then loads one
+  ts-morph project over the `.ts`, `.tsx`, `.mts` and `.cts` files of `packages/**` and of every `apps/*/src` except
+  the five browser apps it names in `BROWSER_APPS` (so a new app is analysed until it is named there), without
+  `packages/tests`, `shared-test`, `shared-rtc-bench`, declaration and test files; it computes the fact sets and the
+  writes of each exception and reports every difference. On success it prints the registry census, then every entry and every value of
+  `wiringModules`, `repositoryContractModules` and `workTopicConstants`, and every exception, that differs from the
+  registry at the merge base of `--base` (default `origin/main`) and `HEAD`; a base it cannot resolve prints
+  `base not available` and does not fail. The census counts the exceptions by state and their open conditions.
 - [direct-write-registry.mjs](./direct-write-registry.mjs) owns the block format: `toDirectWriteRegistry` reads the one
   fenced block and `validateDirectWriteRegistry` returns every issue, including the rules that keep an `under-review`
   store free of any answer, dated the day the three stores were found, and an `approved` one complete.
+  `toDirectWriteSurfaces` maps each registered surface to its label, `<fact set> <id>`.
+- [validate-direct-write-approval.mjs](./validate-direct-write-approval.mjs) owns an answer to a question asked under
+  "Writes outside AppInbox": `validateDirectWriteApproval`, for an approved store and an exception (the question
+  contains "outside AppInbox", at least two `{ label, description }` options, one naming AppInbox as the path, the
+  recommended option and the answer among their labels, the cost of AppInbox or "not measured", a date not before
+  2026-11-27), and `validateDirectWriteRuling`, for a ruling an exception rides on, which need not name AppInbox.
+- [validate-direct-write-exceptions.mjs](./validate-direct-write-exceptions.mjs) holds each store's `exceptions` to
+  their shape: an id under its store, a state that follows from its conditions (`approved` with none open,
+  `approved-pending-conditions` with one or more), one row, row families and surfaces the registry holds for that
+  store, writes that name an owner method, concrete prose lists, met conditions with tests and open ones with the
+  slice that meets them, the approval and the rulings; a store whose review is `approved` holds none.
+- [validate-direct-write-exception-tests.mjs](./validate-direct-write-exception-tests.mjs) reads each test a met
+  condition names: a call `it(`, `test(`, `it.each(…)(` or `test.each(…)(` whose first argument is the title literal,
+  in a file under `packages/tests/` or `apps/<app>/test/`, not marked skip, todo or only, nor inside a describe so
+  marked.
 - [validate-direct-write-review-pins.mjs](./validate-direct-write-review-pins.mjs) compares the registry with
   [direct-write-review-pins.json](./direct-write-review-pins.json), read from the analysed tree: the approved store ids
-  (none), the stores and their states, and for every registered surface its class, with the computed attributes and
-  stores of a `transport-direct` one. An approval, a new store, a surface added, removed or given another class, and a
-  `transport-direct` surface whose count, statements, methods or stores moved fail with `direct-write.registry-invalid`
-  before any analysis until that file changes too. A PostgreSQL backend construction has one identity per namespace
-  text (`path#owner@<namespace>`), so a new namespace is a new surface. The pins make a change deliberate and visible
-  in the same pull request; whoever edits the registry can edit them too, so they are not a control.
+  (none), the stores and their states, each exception's store, state, open conditions and writes, and for every
+  registered surface its class, with the computed attributes and stores of a `transport-direct` one. An approval, a new
+  store, an exception added or removed or whose state, open conditions or writes moved, a surface added, removed or
+  given another class, and a `transport-direct` surface whose count, statements, methods or stores moved fail with
+  `direct-write.registry-invalid` before any analysis until that file changes too. A PostgreSQL backend construction
+  has one identity per namespace text (`path#owner@<namespace>`), so a new namespace is a new surface. The pins make a
+  change deliberate and visible in the same pull request; whoever edits the registry can edit them too, so they are
+  not a control.
 - The fact sets, each `computeXxxFacts(project, scope)` over shared walks in
   [direct-write-sites.mjs](./direct-write-sites.mjs):
   [admission-backend-facts.mjs](./admission-backend-facts.mjs) (port implementations, PostgreSQL constructions, port
@@ -63,9 +91,17 @@ governance-gate phase. An entry in the registry records that a write exists; it 
   [sql-write-facts.mjs](./sql-write-facts.mjs) (SQL write files, root handles fed into writes, to a fixed point),
   [repository-write-facts.mjs](./repository-write-facts.mjs) (root repository writes and their callers to a fixed point)
   and [queue-write-facts.mjs](./queue-write-facts.mjs) (queue row writes, claims and releases on a queue-typed receiver).
+- [compute-direct-write-exception-facts.mjs](./compute-direct-write-exception-facts.mjs) computes, for each owner
+  `path#Class.method` an exception's writes name: every call site that resolves to one of the method's declarations
+  (overloads included), the methods of its own class it calls on `this`, and the number of its calls, by method, of a
+  method declared on `ALAdmissionReadContext`, `ALAdmissionWriteContext`, `ALAdmissionWorkWriteContext`,
+  `ALAdmissionBackend`, `ALAdmissionWorkBackend` or `ALWorkQueuePort` under `packages/shared/alm`.
 - [compute-direct-write-findings.mjs](./compute-direct-write-findings.mjs) reports `direct-write.unregistered`,
   `direct-write.stale-entry` and `direct-write.changed` (a count, backend, statement or method list that moved; for a
-  `transport-direct` surface the advice says the store under review needs the maintainer's approval first).
+  `transport-direct` surface the advice says the store under review needs the maintainer's approval first), and, for an
+  exception's writes, `direct-write.exception-changed` (a caller, self call or port call gained or lost; a gain is the
+  exception's "write widens" end trigger and needs the maintainer's ruling first) and `direct-write.exception-stale`
+  (an owner the source no longer declares).
 
 Tests live under [`packages/tests/repo/direct-write-check/`](../../packages/tests/repo/direct-write-check/) and run in
 `npm run test:repo-governance`.
@@ -95,6 +131,10 @@ Tests live under [`packages/tests/repo/direct-write-check/`](../../packages/test
   wiring module (`export ... from`).
 - A file outside `packages/**` and `apps/*/src` (for example `apps/api-v1/scripts/**`), a `.js` or `.mjs` file, and a
   server app named in `BROWSER_APPS`: none is analysed.
+- For an exception's writes: a caller that reaches the owner through an interface, a `Pick<>` or a function value
+  rather than by the method's own symbol; a write the owner reaches through a free helper or another class's method,
+  whose calls are not its own; a port call through an interface declared outside `packages/shared/alm` or not among
+  the six it names; and whether a condition's statement is true or its tests prove it.
 - The state of `main` itself: the check runs in the governance gate of each pull request at that pull request's head,
   not on a `main` push, so two pull requests that each pass alone can leave `main` with source and registry differing
   until the next pull request runs it.
