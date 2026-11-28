@@ -14,11 +14,7 @@ import {
     RESPONSE_MARGIN_MS,
     toBudgetMs
 } from '../alm-conformance-budgets.ts';
-import {
-    ALM_CONFORMANCE_CARRIERS,
-    ALM_CONFORMANCE_RTC_CARRIERS,
-    type AlmConformanceCarrier
-} from '../alm-conformance-carriers.ts';
+import { ALM_CONFORMANCE_CARRIERS, ALM_CONFORMANCE_RTC_CARRIERS } from '../alm-conformance-carriers.ts';
 import {
     toControlAdmissionWait,
     toControlProofRefusalWait,
@@ -110,10 +106,12 @@ const aggregatedReceipt: AlmConformanceScenarioDefinition = {
 };
 
 /**
- * `recipient-b` holds its ACK back until the copy that repairs it arrives. Over RTC the origin retries only the hop
- * that is still incomplete (R-S2c-ii-3), so the retried copy reaches `recipient-b` and never the receiver, and the
- * receipt completes after it. Over ws the room topic fans out live-only and the WS server keeps no copy to retry, so
- * the receipt of the short-lived send ends timed out with `recipient-b` unconfirmed.
+ * `recipient-b` holds its ACK back until the copy that repairs it arrives, and the receipt completes after it. Over RTC
+ * the origin retries only the hop that is still incomplete (R-S2c-ii-3), so the retried copy reaches `recipient-b` and
+ * never the receiver. Over ws the room topic fans out live-only, and the publishing WS server sends the copy again to
+ * the recipient its receipt has not counted, one ACK timeout after the publication: on an API with a live publication,
+ * which the PostgreSQL API the full scope runs on has. The memory API has none and does not resend; a full-scope run
+ * of this cell over ws there fails its retried-copy wait.
  */
 const missingRecipientRetry: AlmConformanceScenarioDefinition = {
     scenarioId: 'receipted-audience',
@@ -122,16 +120,12 @@ const missingRecipientRetry: AlmConformanceScenarioDefinition = {
     carriers: ALM_CONFORMANCE_CARRIERS,
     roles: ALM_CONFORMANCE_THREE_AGENT_ROLES,
     laneFamily: 'three-agent',
-    toReceiptRoles: toRetryReceiptRoles,
+    toReceiptRoles: () => BOTH_CONFIRMED,
     toSenderCommands: (sender) => [
-        ...toAudienceSendCommands({
-            sender,
-            ttlMs: sender.input.carrier === 'ws' ? EXPIRY_TTL_MS : NON_EXPIRING_TTL_MS,
-            ack: 'all-logical-recipients'
-        }),
+        ...toAudienceSendCommands({ sender, ttlMs: NON_EXPIRING_TTL_MS, ack: 'all-logical-recipients' }),
         ...toReceiptWindowCommands(sender, {
-            roles: toRetryReceiptRoles(sender.input.carrier),
-            ending: sender.input.carrier === 'ws' ? 'expired' : 'acknowledged',
+            roles: BOTH_CONFIRMED,
+            ending: 'acknowledged',
             mode: 'receiver',
             endingFacts: []
         })
@@ -312,13 +306,9 @@ export function toCueStep(step: AlmConformanceStepInput): AlmConformanceStepInpu
     return { ...step, scenarioKey: `${step.scenarioKey}-cues` };
 }
 
-function toRetryReceiptRoles(carrier: AlmConformanceCarrier): AlmConformanceReceiptRoles {
-    return carrier === 'ws' ? RECIPIENT_B_UNCONFIRMED : BOTH_CONFIRMED;
-}
-
 /**
  * A repaired copy arrives at `recipient-b` as a duplicate, and at no other recipient: that is the retry target set.
- * `recipient-b` releases its ACK only once the retried copy has arrived, or over ws once the window proved none will.
+ * `recipient-b` releases its ACK only once the retried copy has arrived.
  */
 function toRetryRecipientCommands(recipient: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
     const carrier = recipient.input.carrier;
@@ -340,7 +330,7 @@ function toRetryRecipientCommands(recipient: AlmConformanceStepInput): readonly 
     return [
         toAckHoldFaultCommand(recipient, 'hold-ack', 'until-cleared'),
         received,
-        carrier === 'ws' ? noRetriedCopy : retried,
+        retried,
         toAckHoldFaultCommand(recipient, 'release-ack', 0)
     ];
 }

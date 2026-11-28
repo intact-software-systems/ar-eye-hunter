@@ -14,6 +14,15 @@ interface ReceiptLists {
 }
 
 function toRetryScenario(carrier: AlmConformanceCarrier) {
+    return toReceiptedAudienceScenario(carrier, 'missing-recipient-retry');
+}
+
+/** The three-agent cell whose `recipient-b` leaves the room unconfirmed, on every carrier. */
+function toFrozenScenario(carrier: AlmConformanceCarrier) {
+    return toReceiptedAudienceScenario(carrier, 'frozen-audience-membership');
+}
+
+function toReceiptedAudienceScenario(carrier: AlmConformanceCarrier, scenarioKey: string) {
     const scenario = createAlmConformanceRecipes({
         group: { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' },
         carrier,
@@ -23,9 +32,9 @@ function toRetryScenario(carrier: AlmConformanceCarrier) {
         deadlineMs: 18_000,
         laneFamilies: ['three-agent'],
         principalIdsByRole: {}
-    }).find((candidate) => candidate.scenarioKey === 'missing-recipient-retry');
+    }).find((candidate) => candidate.scenarioKey === scenarioKey);
     if (scenario?.recipientB === undefined) {
-        throw new Error('The generated retry scenario must declare recipient-b.');
+        throw new Error(`The generated ${scenarioKey} scenario must declare recipient-b.`);
     }
     return { ...scenario, recipientB: scenario.recipientB };
 }
@@ -81,7 +90,14 @@ function toRecorded(
 }
 
 function assessRetry(carrier: AlmConformanceCarrier, lists: ReceiptLists): readonly string[] {
-    const scenario = toRetryScenario(carrier);
+    return assessScenario(toRetryScenario(carrier), lists);
+}
+
+function assessFrozen(carrier: AlmConformanceCarrier, lists: ReceiptLists): readonly string[] {
+    return assessScenario(toFrozenScenario(carrier), lists);
+}
+
+function assessScenario(scenario: ReturnType<typeof toRetryScenario>, lists: ReceiptLists): readonly string[] {
     return assessAlmReceiptRoleIdentity({
         sender: toRecorded('sender', scenario.sender, lists),
         recipients: [toRecorded('receiver', scenario.receiver, lists), toRecorded('recipient-b', scenario.recipientB, lists)]
@@ -113,6 +129,7 @@ const RECEIVER_ONLY_CONFIRMED_LISTS = {
     unconfirmedRecipientPeerIds: ['recipient-b-session']
 };
 
+/** The frozen-audience cell's ending over ws: `recipient-b` left the room unconfirmed. */
 const WS_TIMED_OUT = {
     expectedRecipientPeerIds: ['recipient-b-session', 'receiver-session'],
     confirmedRecipientPeerIds: ['receiver-session'],
@@ -121,12 +138,12 @@ const WS_TIMED_OUT = {
 };
 
 describe('ALM receipt role identity', () => {
-    it('pins the retry receipt per carrier: over ws recipient-b stays unconfirmed, over rtc both recipients confirm', () => {
+    it('pins the retry receipt with both recipients confirmed on every carrier, the ws one by the server\'s live resend', () => {
         expect(toRetryScenario('ws').sender.metadata?.almReceiptRoles).toEqual([
             {
                 handleId: 'alm-ws-missing-recipient-retry-send-1',
-                confirmed: ['receiver'],
-                unconfirmed: ['recipient-b'],
+                confirmed: ['receiver', 'recipient-b'],
+                unconfirmed: [],
                 outsideAudience: []
             }
         ]);
@@ -142,7 +159,7 @@ describe('ALM receipt role identity', () => {
     });
 
     it('accepts receipt lists that name exactly the sessions of the pinned roles, in any order', () => {
-        expect(assessRetry('ws', WS_TIMED_OUT)).toEqual([]);
+        expect(assessFrozen('ws', WS_TIMED_OUT)).toEqual([]);
         expect(assessRetry('rtc', {
             expectedRecipientPeerIds: ['receiver-session', 'recipient-b-session'],
             confirmedRecipientPeerIds: ['recipient-b-session', 'receiver-session'],
@@ -152,25 +169,25 @@ describe('ALM receipt role identity', () => {
     });
 
     it('rejects a receipt whose counts are right but name the wrong recipient', () => {
-        expect(assessRetry('ws', {
+        expect(assessFrozen('ws', {
             ...WS_TIMED_OUT,
             confirmedRecipientPeerIds: ['recipient-b-session'],
             unconfirmedRecipientPeerIds: ['receiver-session']
         })).toEqual([
-            'alm-ws-missing-recipient-retry-send-1: the confirmed recipients do not name the sessions of receiver.',
-            'alm-ws-missing-recipient-retry-send-1: the unconfirmed recipients do not name the sessions of recipient-b.'
+            'alm-ws-frozen-audience-membership-send-1: the confirmed recipients do not name the sessions of receiver.',
+            'alm-ws-frozen-audience-membership-send-1: the unconfirmed recipients do not name the sessions of recipient-b.'
         ]);
     });
 
     it('rejects a receipt that expects a session no recipient connected as, such as a late joiner', () => {
-        expect(assessRetry('ws', { ...WS_TIMED_OUT, expectedRecipientPeerIds: [...WS_TIMED_OUT.expectedRecipientPeerIds, 'joiner-session'] }))
+        expect(assessFrozen('ws', { ...WS_TIMED_OUT, expectedRecipientPeerIds: [...WS_TIMED_OUT.expectedRecipientPeerIds, 'joiner-session'] }))
             .toEqual([
-                'alm-ws-missing-recipient-retry-send-1: the expected recipients do not name the sessions of receiver and recipient-b.'
+                'alm-ws-frozen-audience-membership-send-1: the expected recipients do not name the sessions of receiver and recipient-b.'
             ]);
     });
 
     it('fails a malformed receipt role pin instead of skipping its identity check', () => {
-        const scenario = toRetryScenario('ws');
+        const scenario = toFrozenScenario('ws');
         const pins = scenario.sender.metadata?.almReceiptRoles;
         const sender = {
             ...scenario.sender,
@@ -180,7 +197,7 @@ describe('ALM receipt role identity', () => {
         expect(assessAlmReceiptRoleIdentity({
             sender: toRecorded('sender', sender, WS_TIMED_OUT),
             recipients: [toRecorded('receiver', scenario.receiver, WS_TIMED_OUT), toRecorded('recipient-b', scenario.recipientB, WS_TIMED_OUT)]
-        })).toEqual(['alm-ws-missing-recipient-retry-sender: 1 receipt role pin(s) do not name a handle and three role lists.']);
+        })).toEqual(['alm-ws-frozen-audience-membership-sender: 1 receipt role pin(s) do not name a handle and three role lists.']);
     });
 
     it('expects the recipients outside the audience beside the confirmed and unconfirmed ones', () => {

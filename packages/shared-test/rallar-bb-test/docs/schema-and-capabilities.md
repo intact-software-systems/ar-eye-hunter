@@ -400,10 +400,14 @@ of another control proves no such commit, and a window only lets time pass.
   - Over `rtc` and `rtc-with-ws-fallback`, `recipient-b` releases the ACK only once
     the origin's retried copy reaches it as a duplicate. The receiver proves no
     retried copy ever reaches it, and the receipt confirms both recipients.
-  - Over `ws` the room topic fans out live-only, so the WS server keeps no copy to
-    retry. `recipient-b` proves no copy is retried, and the short-lived send's
-    receipt ends timed out: the handle reads `expired`, with the receiver confirmed
-    and `recipient-b` unconfirmed.
+  - Over `ws` the room topic fans out live-only, and the publishing WS server sends
+    the copy again to the recipient its receipt has not counted, one ACK timeout
+    after the publication. `recipient-b` releases the ACK once that copy reaches it
+    as a ws duplicate, the receiver proves no retried copy reaches it, and the
+    receipt confirms both recipients. The server resends only where a live
+    publication is wired: the PostgreSQL API the full scope runs on has one, the
+    memory API has none, and a full-scope run of this cell over `ws` there fails its
+    retried-copy wait.
 - `unknown-ack-version` (`rtc`, `rtc-with-ws-fallback`): `recipient-b` answers the
   send with a raw `al.control.ack.v2`, the id Slice 8 retired, through
   `messages.control` and asserts its own carrier took it (`verdict` `admitted`),
