@@ -32,6 +32,7 @@ import {
 } from '../../alm-conformance-scenario-definition.ts';
 import { toCommandId } from '../../alm-conformance-step-identities.ts';
 import { computeCommandsTimeoutMs } from '../../cell/compute-commands-timeout-ms.ts';
+import { toLayoutReadCommands } from '../../cell/to-layout-read-commands.ts';
 import { toPathTopologyConfigCommand } from '../../cell/to-path-topology-config-command.ts';
 import { toCueStep } from '../receipted-audience.ts';
 import {
@@ -294,11 +295,13 @@ function toTrackCommands(
         ...(ttlMs === undefined ? {} : { ttlMs })
     };
     const receivers = toOtherRoles(origin);
+    const layout = toLayoutReadCommands(origin);
     return [
         ...toOrderedSendCommands(origin, 1, options),
         toReceivedCommand({ ...origin, index: 1, count: 1, absent: false }),
         ...toEnteredCommands(origin, toOtherOrigin(origin.role)),
         ...receivers.map((receiver) => toCueWait(toCueStep(origin), toEnteredCue(receiver, origin.role))),
+        layout.beforeHold,
         ...toHeldSendCommands({ ...origin, index: 2 }, toOrderedSendCommands(origin, 2, options)),
         ...toOrderedSendCommands(origin, 3, options),
         ...receivers.map((receiver) =>
@@ -310,6 +313,7 @@ function toTrackCommands(
             })
         ),
         ...toHeldMessageFaultCommands({ ...origin, index: 2 }, 'release-message-2', 0),
+        layout.afterRelease,
         ...SEQS.flatMap((index) => toHandleCommands({ ...origin, index }, statement))
     ];
 }
@@ -387,10 +391,12 @@ function toEnteredCommands(
 }
 
 /**
- * The page released `origin`'s third send from its buffer once the second arrived, and omitted nothing on the track.
- * The release's `claim-settled` effect id is `release:<track key>:<seq>` with the track key URI-encoded; a session id
- * is URL-safe base64, so the sender's peer id reads the same encoded. The wait counts the track budget from the page's
- * entry into the track, so a second track's wait does not start its clock only once the first ended.
+ * The page released `origin`'s third send from its buffer once the second arrived and handed it to the application,
+ * and omitted nothing on the track. The release's effect id is `release:<track key>:<seq>` with the track key
+ * URI-encoded; a session id is URL-safe base64, so the sender's peer id reads the same encoded. Its `dispatch-decision`
+ * reads `port-returned` only once the application got the send: a release whose claim settles with nothing handed over
+ * states none. The wait counts the track budget from the page's entry into the track, so a second track's wait does
+ * not start its clock only once the first ended.
  */
 function toTrackOrderWaits(
     step: AlmConformanceStepInput,
@@ -406,8 +412,8 @@ function toTrackOrderWaits(
                 name: `release-buffered-3-${origin}`,
                 topic: ALM_INBOUND_DIAGNOSTICS_TOPIC,
                 historyFrom: 'cell',
-                contains: `"effectId":"release:${key}${toPeerIdReference(step, origin)}%3A0:3","msgId":null,` +
-                    '"typeId":null,"subjectMsgId":null,"payloadKind":"release-buffered"'
+                contains: `"effectId":"release:${key}${toPeerIdReference(step, origin)}%3A0:3"`,
+                payloadFields: { 'data.kind': 'dispatch-decision', 'data.disposition': 'port-returned' }
             }),
             timeoutFrom: `{resultCache.${toCommandId(step, `entered-${origin}`)}.value.event.atEpochMs}`,
             timeoutMs: computeTrackBudgetMs({ ...step, role: origin }, statement)

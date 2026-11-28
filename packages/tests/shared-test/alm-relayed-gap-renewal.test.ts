@@ -9,6 +9,7 @@ import {
     assessAlmConformanceIdentity,
     type AlmConformanceIdentityParticipant
 } from '@shared-test/rallar-bb-test/conformance/alm/identity/assess-alm-conformance-identity.ts';
+import { assessAlmLayoutHeld } from '@shared-test/rallar-bb-test/conformance/alm/identity/assess-alm-layout-held.ts';
 import { assessAlmRelayedGapRenewal } from '@shared-test/rallar-bb-test/conformance/alm/identity/assess-alm-relayed-gap-renewal.ts';
 import { ALM_LANE_FAMILY_TIMEOUT_MS } from '@shared-test/rallar-bb-test/conformance/alm/lane/alm-lane-family-timeout-ms.ts';
 import type {
@@ -22,6 +23,8 @@ import {
     resolveWaitTimeoutFromEpochMs
 } from '@shared-test/rallar-bb-test/wait/resolve-wait-match-result-references.ts';
 import { resolveLatestWaitEvent } from '@shared-test/rallar-bb-test/wait/wait-event-match.ts';
+import type { ALInboundDispatchDisposition } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
+import type { GroupLayoutIdentity } from '@shared/api/group-lifecycle/group-layout-identity.ts';
 
 import { toConformanceInput } from './alm-conformance-test-input.ts';
 
@@ -222,8 +225,161 @@ function toGapRequestEvent(requestNumber: number, logicalRecipientPeerId: string
     };
 }
 
+/** A page's inbound diagnostic of one decision on a release's effect: its claim settled, or it handed the send over. */
+function toReleaseEvent(effectId: string, decision: 'claim-settled' | ALInboundDispatchDisposition): RallarBlackBoxTestEvent {
+    const data = decision === 'claim-settled'
+        ? { kind: 'claim-settled', effectId, msgId: null, typeId: null, subjectMsgId: null, payloadKind: 'release-buffered' }
+        : {
+            kind: 'dispatch-decision',
+            lane: 'durable',
+            workerId: 'inbound-worker',
+            effectId,
+            msgId: 'msg-3',
+            typeId: 'alm.conformance',
+            carrier: 'rtc',
+            attempts: 1,
+            atEpochMs: 1,
+            disposition: decision
+        };
+    return { eventId: `${decision}-${effectId}`, kind: 'diagnostic', topic: 'rallar.browser.alm.inbound_diagnostics', atEpochMs: 1, payload: { data } };
+}
+
+/** The accepted layout two reads of an origin recorded, and where its recipe ended. */
+interface LayoutRecord {
+    readonly beforeHold: GroupLayoutIdentity;
+    readonly afterRelease: GroupLayoutIdentity;
+    /** Absent, every command recorded ok; otherwise the command the recipe failed at, the last it recorded. */
+    readonly failedAt?: string;
+}
+
+/** An origin's recorded run, the two layout reads holding the identities `record` names, the other results empty. */
+function toLayoutParticipant(
+    role: AlmConformanceRole,
+    recipe: RallarBlackBoxTestRecipe,
+    record: LayoutRecord
+): AlmConformanceIdentityParticipant {
+    const ids = toCommandIds(recipe);
+    const recorded = record.failedAt === undefined ? recipe.commands : recipe.commands.slice(0, ids.indexOf(record.failedAt) + 1);
+    const results = recorded.map((command): RallarBlackBoxTestResult => {
+        const failed = command.commandId === record.failedAt;
+        const identity = command.commandId?.endsWith('-path-before-hold')
+            ? record.beforeHold
+            : command.commandId?.endsWith('-path-after-release')
+            ? record.afterRelease
+            : undefined;
+        return {
+            commandId: command.commandId!,
+            kind: command.kind,
+            value: identity === undefined ? {} : { rallar: { formation: { accepted: { identity } } } },
+            ok: !failed,
+            status: failed ? 'failed' : 'ok',
+            startedAtEpochMs: 1,
+            endedAtEpochMs: 2,
+            durationMs: 1
+        } satisfies RallarBlackBoxTestResult;
+    });
+    const participant = toParticipant(role, recipe, { route: 'direct', requestNumber: 3 });
+    const root = participant.result!.result!;
+    const ok = record.failedAt === undefined;
+    return {
+        ...participant,
+        result: {
+            ...participant.result!,
+            ok,
+            result: { ...root, ok, status: ok ? 'ok' : 'failed', value: { recipeId: recipe.recipeId, results } }
+        }
+    };
+}
+
 describe.each(CELLS)('the $key cell', ({ key, requestNumber, ack, handleState }) => {
     const prefix = `alm-rtc-${key}`;
+    const layout: GroupLayoutIdentity = { groupRevision: 4, presenceRevision: 9, version: 14, state: 'active' };
+
+    it('reads each origin\'s accepted layout before its hold and right after its release, asserting nothing', () => {
+        const scenario = toScenario(key);
+        for (const [role, recipe] of toOriginRecipes(scenario)) {
+            const page = `${prefix}-${role}`;
+            const ids = toCommandIds(recipe);
+            const reads = [`${page}-path-before-hold`, `${page}-path-after-release`];
+
+            expect(reads.map((id) => toCommand(recipe, id)?.kind), role).toEqual(['health', 'health']);
+            expect(ids.indexOf(reads[0]!), role).toBe(ids.indexOf(`${page}-hold-rtc`) - 1);
+            expect(ids.indexOf(reads[1]!), role).toBe(ids.indexOf(`${page}-release-message-2-rtc`) + 1);
+            expect(recipe.commands.filter((command) => reads.some((id) => JSON.stringify(command).includes(`resultCache.${id}`))))
+                .toEqual([]);
+        }
+    });
+
+    it('judges no layout change when both reads of each origin name the same layout', () => {
+        const scenario = toScenario(key);
+
+        expect(
+            assessAlmLayoutHeld(
+                toOriginRecipes(scenario).map(([role, recipe]) => toLayoutParticipant(role, recipe, { beforeHold: layout, afterRelease: layout }))
+            )
+        ).toEqual([]);
+    });
+
+    it('names the cell, the role, the key and both values when the layout changed under an origin\'s hold', () => {
+        const scenario = toScenario(key);
+        const replanned = { ...layout, version: 15 };
+
+        expect(assessAlmLayoutHeld([
+            toLayoutParticipant('sender', scenario.sender, { beforeHold: layout, afterRelease: layout }),
+            toLayoutParticipant('receiver', scenario.receiver, { beforeHold: layout, afterRelease: replanned })
+        ])).toEqual([`${key} receiver: the accepted layout changed under the hold: version 14 before it, 15 after its release.`]);
+    });
+
+    it('names a layout change under the hold even when the origin\'s recipe failed at a later handle', () => {
+        const scenario = toScenario(key);
+        const replanned = { ...layout, groupRevision: 5 };
+        const failedAt = `${prefix}-sender-observe-${handleState}-2`;
+
+        expect(assessAlmLayoutHeld([
+            toLayoutParticipant('sender', scenario.sender, { beforeHold: layout, afterRelease: replanned, failedAt })
+        ])).toEqual([`${key} sender: the accepted layout changed under the hold: groupRevision 4 before it, 5 after its release.`]);
+    });
+
+    it('judges nothing for an origin whose recipe ended before its read after the release', () => {
+        const scenario = toScenario(key);
+        const failedAt = `${prefix}-sender-gap-request-${requestNumber}-for-receiver`;
+
+        expect(assessAlmLayoutHeld([
+            toLayoutParticipant('sender', scenario.sender, { beforeHold: layout, afterRelease: { ...layout, version: 15 }, failedAt })
+        ])).toEqual([]);
+    });
+
+    it('waits, for each track, for the release that handed the third send to the application', () => {
+        const scenario = toScenario(key);
+        const wait = toCommand(scenario.recipientB, `${prefix}-recipient-b-release-buffered-3-sender`);
+        const cueId = `alm-rtc-${key}-cues-recipient-b-cue-sender-here-received`;
+        const resultCache = {
+            [cueId]: {
+                commandId: cueId,
+                kind: 'wait',
+                ok: true,
+                status: 'ok',
+                value: { event: { payload: { senderId: 'sender-session' } } },
+                startedAtEpochMs: 1,
+                endedAtEpochMs: 2,
+                durationMs: 1
+            } satisfies RallarBlackBoxTestResult
+        };
+        if (wait?.kind !== 'wait') {
+            throw new Error('The track step must be a wait.');
+        }
+        const match = resolveWaitMatchResultReferences(wait.match, resultCache).fold(({ reference }) => {
+            throw new Error(`Unresolved reference: ${reference}`);
+        }, (resolved) => resolved);
+        const release = `release:${encodeURIComponent(`${prefix}:sender:sender-session:0`)}:3`;
+        const matches = (event: RallarBlackBoxTestEvent) => resolveLatestWaitEvent([event], match) !== undefined;
+
+        expect(matches(toReleaseEvent(release, 'port-returned'))).toBe(true);
+        // The claim settles also when the release hands nothing over, which is how a dropped send ends.
+        expect(matches(toReleaseEvent(release, 'claim-settled'))).toBe(false);
+        expect(matches(toReleaseEvent(release, 'port-retry'))).toBe(false);
+        expect(matches(toReleaseEvent(release.replace(/:3$/u, ':2'), 'port-returned'))).toBe(false);
+    });
 
     it('runs over rtc alone, three-agent, in a room it reshapes', () => {
         for (const carrier of ALM_CONFORMANCE_CARRIERS) {

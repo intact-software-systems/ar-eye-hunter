@@ -42,6 +42,7 @@ import {
     hasAlmIdentityEvidence,
     type AlmConformanceIdentityParticipant
 } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/identity/assess-alm-conformance-identity.ts';
+import { assessAlmLayoutHeld } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/identity/assess-alm-layout-held.ts';
 import {
     assessAlmUnconfirmedReceiptRole,
     toAlmUnconfirmedReceiptRole
@@ -879,11 +880,11 @@ async function assertScenarioIdentity(
     scenario: AlmConformanceScenario,
     evidence: readonly ScenarioRoleEvidence[]
 ): Promise<void> {
-    const issues = assessAlmConformanceIdentity({
-        runId: run.runId,
-        roles: scenario.roles,
-        participants: toIdentityParticipants(await run.readSnapshot(), scenario, evidence)
-    });
+    const participants = toIdentityParticipants(await run.readSnapshot(), scenario, evidence);
+    const issues = [
+        ...assessAlmConformanceIdentity({ runId: run.runId, roles: scenario.roles, participants }),
+        ...assessAlmLayoutHeld(participants)
+    ];
     expect.soft(issues, 'ALM actual identity evidence for every declared role').toEqual([]);
 }
 
