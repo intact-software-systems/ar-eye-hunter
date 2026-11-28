@@ -12,6 +12,7 @@ import {
     ALM_LANE_JOB_NAME_PATTERN,
     toAlmLaneResultArtifactPrefix
 } from '@shared-test/rallar-bb-test/conformance/alm/ledger/alm-lane-workflow-names.ts';
+import apiDefaults from '../../../apps/api-v1/resources/configuration/defaults-config.json' with { type: 'json' };
 import { toAlmObservationMatrixValues, type AlmObservationMatrixEntry } from './alm-observation-matrix-entry.ts';
 import {
     toEvaluatedActionInputs,
@@ -79,11 +80,6 @@ interface ActionInput extends WorkflowActionInput {
 interface ActionDocument {
     readonly inputs: Readonly<Record<string, ActionInput>>;
     readonly runs: Readonly<{ steps: readonly WorkflowStep[]; }>;
-}
-
-/** The part of the API's default configuration the exposed leg restates. */
-interface ApiDefaultsConfig {
-    readonly topology: Readonly<{ planning: Readonly<{ rttReplanMinimumLayoutAgeMs: number; }>; }>;
 }
 
 interface PackageManifest {
@@ -236,15 +232,12 @@ describe('ALM conformance lane workflows', () => {
         const steps = exposure.steps ?? [];
         const migration = steps.findIndex((step) => step.run === 'npm run db:migrate');
         const laneStep = steps.findIndex((step) => step.uses === ALM_LANE_ACTION);
-        const defaults = JSON.parse(
-            readFileSync(path.join(repoRoot, 'apps/api-v1/resources/configuration/defaults-config.json'), 'utf8')
-        ) as ApiDefaultsConfig;
 
         expect(exposure['continue-on-error']).toBe(true);
         expect(exposure.needs).toBeUndefined();
         expect(exposure.services?.postgres.image).toBe('postgres:16');
         expect(exposure.env?.RALLAR_RTC_TOPOLOGY_RTT_REPLAN_MINIMUM_LAYOUT_AGE_MS)
-            .toBe(String(defaults.topology.planning.rttReplanMinimumLayoutAgeMs));
+            .toBe(String(apiDefaults.topology.planning.rttReplanMinimumLayoutAgeMs));
         expect(migration).toBeGreaterThan(-1);
         expect(laneStep).toBeGreaterThan(migration);
         expect(steps[laneStep].with).toEqual({ carrier: 'rtc', scope: 'full', families: 'three-agent' });
