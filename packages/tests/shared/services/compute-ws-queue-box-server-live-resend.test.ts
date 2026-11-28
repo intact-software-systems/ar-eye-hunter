@@ -118,6 +118,15 @@ describe('which first live publication the server schedules a resend for', () =>
         expect(scheduleFor(asked).right).toMatchObject({ dueAtMs: PUBLISHED_AT_MS + 10_000, intervalMs: 10_000, attemptsLeft: 1 });
     });
 
+    it('counts the interval in whole milliseconds when a server topic\'s timeout has a fraction', () => {
+        // Pins a fractional due time, which the engine refuses as a wake time and would throw into the router.
+        const message = roomSend();
+        const effective = normalizeALQosPolicy(message).effective;
+        const fractional = { ...effective, ack: { ...effective.ack, opts: { timeoutMs: 2_500.5 } } };
+        expect(computeWsQueueBoxServerLiveResendEntry({ message, source: SOURCE, publishedAtMs: PUBLISHED_AT_MS }, fractional).right)
+            .toMatchObject({ dueAtMs: PUBLISHED_AT_MS + 2_501, intervalMs: 2_501 });
+    });
+
     it('schedules nothing for a send the resend does not cover', () => {
         // Pins a best-effort, unreceipted or hop-receipted send, or one whose own wait is off, being resent.
         const uncovered = {

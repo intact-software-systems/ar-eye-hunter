@@ -44,7 +44,10 @@ export function computeWsQueueBoxServerLiveResendEntry(
 ): Either<WsQueueBoxServerLiveResendEntryRefusal, WsQueueBoxServerLiveResendEntry> {
     const { message, source, publishedAtMs } = publication;
     const ref = { originPeerId: message.id.senderId, msgId: message.id.msgId };
-    const intervalMs = Math.max(effective.ack.opts.timeoutMs, WS_QUEUE_BOX_SERVER_LIVE_RESEND_MIN_INTERVAL_MS);
+    // A server topic's timeout is any number; the engine wakes on whole milliseconds only.
+    const intervalMs = Math.ceil(
+        Math.max(effective.ack.opts.timeoutMs, WS_QUEUE_BOX_SERVER_LIVE_RESEND_MIN_INTERVAL_MS)
+    );
     const deadlineAtMs = resolveALMessageExpireAtMs(message, effective);
     if (
         source?.kind !== 'ws-client' || source.groupRecipientPeerIds === undefined ||

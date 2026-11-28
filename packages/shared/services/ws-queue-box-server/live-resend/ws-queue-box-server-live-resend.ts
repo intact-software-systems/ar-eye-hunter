@@ -4,12 +4,9 @@ import type { ALInboundStoredPlanningRead } from '../../../alm/inbound/al-inboun
 import type { ALInboundMessageReference } from '../../../alm/inbound/al-inbound-canonical-message.ts';
 import type { ALInboundMessageRuntime } from '../../../alm/inbound/al-inbound-message-runtime.ts';
 import type { ALOutboundMessageRuntime } from '../../../alm/outbound/al-outbound-message-runtime.ts';
-import {
-    toALReceiptRecordRefToken,
-    type ALReceiptRecordRef
-} from '../../../alm/receipt-record/al-receipt-record-keys.ts';
+import type { ALReceiptRecordRef } from '../../../alm/receipt-record/al-receipt-record-keys.ts';
 import type { ALReceiptRecord } from '../../../alm/receipt-record/al-receipt-record.ts';
-import type { RateLimiter } from '../../../resilience/rate-limiter.ts';
+import { RateLimiter } from '../../../resilience/rate-limiter.ts';
 import { BoundedDueSchedule } from '../../../resilience/timing/bounded-due-schedule.ts';
 import { toError } from '../../../resilience/to-error.ts';
 import type { InboxOutboxEngine } from '../../inbox-outbox-engine.ts';
@@ -31,8 +28,6 @@ export namespace WsQueueBoxServerLiveResend {
         readonly engine: InboxOutboxEngine;
         /** The epoch-millisecond clock `engine` schedules by. */
         readonly clock: ALOutboundMessageRuntime.Clock;
-        /** The republications allowed a second (C3); asked before a tick reads anything, spent when it republishes. */
-        readonly rateLimiter: RateLimiter;
         /** The receipt record's `read`, absent when no head exists. */
         readonly readReceipt: (ref: ALReceiptRecordRef) => Promise<ALReceiptRecord.View | undefined>;
         /** The shared inbound store's read of the stored send. */
@@ -47,7 +42,7 @@ export namespace WsQueueBoxServerLiveResend {
         readonly message: ALMessage;
         readonly source: Extract<ALInboundMessageRuntime.Source, { kind: 'ws-client'; }>;
         readonly recipientPeerIds: readonly string[];
-        /** The deadline the first hand-on clamped the message to. */
+        /** The message's deadline under its policy, at or before the one the first hand-on clamped it to. */
         readonly deadlineAtMs: number;
     }
 
@@ -69,6 +64,10 @@ const TASK_ID = 'ws-queue-box-server-live-resend';
 const MAX_SCHEDULED = 4_096;
 /** D5: one origin session's share, the caps design's 20 receipted sends a second scheduled about 6 s each. */
 const MAX_SCHEDULED_PER_ORIGIN = 128;
+/** C3: the republications a process makes a second, sustained; the bucket starts full. */
+const MAX_REPUBLICATIONS_PER_SECOND = 50;
+/** How long the limiter takes to refill one token: 20 ms at 50 a second. */
+const TOKEN_INTERVAL_MS = Math.ceil(1_000 / MAX_REPUBLICATIONS_PER_SECOND);
 
 /**
  * Remembers in process memory each receipted send the WS server handed on over the live path, and publishes the
@@ -77,6 +76,8 @@ const MAX_SCHEDULED_PER_ORIGIN = 128;
  */
 export class WsQueueBoxServerLiveResend {
     private readonly dependencies: WsQueueBoxServerLiveResend.Dependencies;
+    /** Asked before a tick reads anything, spent when it republishes; nobody else spends it. */
+    private readonly rateLimiter: RateLimiter;
     private readonly dueResends = new BoundedDueSchedule<WsQueueBoxServerLiveResendEntry>({
         capacity: MAX_SCHEDULED,
         capacityPerOwner: MAX_SCHEDULED_PER_ORIGIN
@@ -86,6 +87,7 @@ export class WsQueueBoxServerLiveResend {
 
     constructor(dependencies: WsQueueBoxServerLiveResend.Dependencies) {
         this.dependencies = dependencies;
+        this.rateLimiter = RateLimiter.initWithTs(1_000, MAX_REPUBLICATIONS_PER_SECOND, dependencies.clock.nowMs());
         dependencies.engine.includeTask(TASK_ID, {
             name: TASK_ID,
             maxConcurrency: () => 1,
@@ -128,7 +130,7 @@ export class WsQueueBoxServerLiveResend {
 
     private scheduleEntry(entry: WsQueueBoxServerLiveResendEntry): BoundedDueSchedule.ScheduleResult {
         const scheduled = this.dueResends.schedule({
-            key: toALReceiptRecordRefToken(entry.ref),
+            key: toScheduleKey(entry.ref),
             owner: entry.ref.originPeerId,
             dueAtMs: entry.dueAtMs,
             value: entry
@@ -140,12 +142,12 @@ export class WsQueueBoxServerLiveResend {
     /** A held pass starts nothing, so a settle loop on a hand clock ends while the limiter has no token. */
     private isTickReady(nowMs: number): boolean {
         const nextDueAtMs = this.dueResends.getNextDueAtMs();
-        return nextDueAtMs !== undefined && nextDueAtMs <= nowMs && this.dependencies.rateLimiter.isAllowedAt(nowMs);
+        return nextDueAtMs !== undefined && nextDueAtMs <= nowMs && this.rateLimiter.isAllowedAt(nowMs);
     }
 
     /** Drains every due entry in due order, then wakes the engine at the next due time or the next token. */
     private async runDueTicks(): Promise<void> {
-        const { engine, clock, rateLimiter } = this.dependencies;
+        const { engine, clock } = this.dependencies;
         while (!this.disposed) {
             const nowMs = clock.nowMs();
             const nextDueAtMs = this.dueResends.getNextDueAtMs();
@@ -153,8 +155,8 @@ export class WsQueueBoxServerLiveResend {
                 engine.wakeAt(TASK_ID, nextDueAtMs);
                 return;
             }
-            if (!rateLimiter.isAllowedAt(nowMs)) {
-                engine.wakeAt(TASK_ID, nowMs + toTokenIntervalMs(rateLimiter));
+            if (!this.rateLimiter.isAllowedAt(nowMs)) {
+                engine.wakeAt(TASK_ID, nowMs + TOKEN_INTERVAL_MS);
                 return;
             }
             const due = this.dueResends.takeDue(nowMs);
@@ -189,22 +191,27 @@ export class WsQueueBoxServerLiveResend {
         }
     }
 
-    /** Resolves to the entry to schedule again, or nothing when the tick dropped it. */
+    /**
+     * Resolves to the entry to schedule again, or nothing when the tick dropped it. One whose token is gone after its
+     * reads keeps its attempts; a tick still reading at dispose republishes nothing.
+     */
     private async resendOnce(
         entry: WsQueueBoxServerLiveResendEntry,
         nowMs: number
     ): Promise<WsQueueBoxServerLiveResendEntry | undefined> {
-        const { readReceipt, readStoredSend, rateLimiter } = this.dependencies;
+        const { readReceipt, readStoredSend } = this.dependencies;
         const tick = computeWsQueueBoxServerLiveResendTick(entry, await readReceipt(entry.ref), nowMs);
         if (tick.kind === 'drop') {
             return undefined;
         }
         const reference = { senderId: entry.ref.originPeerId, msgId: entry.ref.msgId };
         const stored = toResendableStoredSend(await readStoredSend(reference, nowMs), nowMs);
-        if (stored === undefined || this.republish === undefined) {
+        if (stored === undefined || this.republish === undefined || this.disposed) {
             return undefined;
         }
-        rateLimiter.allowAt(nowMs);
+        if (!this.rateLimiter.allowAt(nowMs)) {
+            return entry;
+        }
         await this.republish({ ...stored, recipientPeerIds: tick.recipientPeerIds, deadlineAtMs: entry.deadlineAtMs });
         return tick.next;
     }
@@ -227,7 +234,10 @@ function toResendableStoredSend(
     return { message: stored.msg, source: stored.source };
 }
 
-/** How long the limiter takes to refill one token: 20 ms at 50 a second. */
-function toTokenIntervalMs(rateLimiter: RateLimiter): number {
-    return Math.ceil(rateLimiter.policy.timebasedFilterMs / rateLimiter.policy.maxNumberToAllow);
+/**
+ * The origin's length first makes the key injective without escaping, so a reference of 256 code units keys in at
+ * most about 260, where the receipt's JSON token can escape a control character to six.
+ */
+function toScheduleKey(ref: ALReceiptRecordRef): string {
+    return `${ref.originPeerId.length}:${ref.originPeerId}${ref.msgId}`;
 }
