@@ -176,27 +176,71 @@ describe('the WS server sender gate: rates and the ledger', () => {
         expect(state.ledger.readReport(T0).usage.admissions).toBe(1);
     });
 
-    // The admission stores a copy of a known id again when it names another dedup key (review of slice 1, finding 1).
-    it('charges the ledger again for a copy of a live id the admission files under another dedup key', () => {
+    // The admission stores a copy of a live id again when it names another dedup mode.
+    it('charges the ledger again for a copy of a live id under another identity dedup mode', () => {
         const state = createState();
         const small = toSend({ msgId: 'm-1', deadlineAtMs: T0 + 1_000 });
-        const asSemantic: ALMessage = {
-            ...toSend({ msgId: 'm-1', text: 'x'.repeat(50 * KIB), deadlineAtMs: T0 + THIRTY_MINUTES_MS }),
-            qos: { dedup: { algo: 'semantic-key', opts: { windowMs: 60_000, semanticKey: 'another-key' } } }
-        };
         const asSender: ALMessage = {
-            ...toSend({ msgId: 'm-1', deadlineAtMs: T0 + THIRTY_MINUTES_MS }),
+            ...toSend({ msgId: 'm-1', text: 'x'.repeat(50 * KIB), deadlineAtMs: T0 + THIRTY_MINUTES_MS }),
             qos: { dedup: { algo: 'msg-id+sender', opts: { windowMs: 60_000 } } }
         };
 
-        for (const message of [small, asSemantic, asSender, asSemantic]) {
+        for (const message of [small, asSender, asSender]) {
             expect(admit({ message, state }).left).toBeUndefined();
         }
 
-        const usage = state.ledger.readReport(T0).usage;
-        expect(usage.admissions).toBe(3);
+        expect(state.ledger.readReport(T0).usage.admissions).toBe(2);
+        expect(state.ledger.readReport(T0).usage.bytes).toBeGreaterThan(50 * KIB);
+        expect(state.ledger.readReport(T0 + 1_000).usage.admissions).toBe(1);
+    });
+
+    // Under semantic-key dedup the store's duplicate check lasts only the sender's window, which may be 0, so the
+    // admission stores a later and larger copy under the same id and key again.
+    it('charges every copy under semantic-key dedup as new, the same id under the same named key included', () => {
+        const state = createState();
+        const semantic = (text: string, deadlineAtMs: number): ALMessage => ({
+            ...toSend({ msgId: 'm-1', text, deadlineAtMs }),
+            qos: { dedup: { algo: 'semantic-key', opts: { windowMs: 0, semanticKey: 'sk-1' } } }
+        });
+
+        expect(admit({ message: semantic('hello', T0 + 120_000), state }).left).toBeUndefined();
+        expect(admit({ message: semantic('x'.repeat(50 * KIB), T0 + THIRTY_MINUTES_MS), state, nowEpochMs: T0 + 1_000 }).left)
+            .toBeUndefined();
+
+        const usage = state.ledger.readReport(T0 + 1_000).usage;
+        expect(usage.admissions).toBe(2);
         expect(usage.bytes).toBeGreaterThan(50 * KIB);
-        expect(state.ledger.readReport(T0 + 1_000).usage.admissions).toBe(2);
+        expect(state.ledger.readReport(T0 + 120_000).usage.admissions).toBe(1);
+    });
+
+    it('charges two ids under one named semantic key as two live messages', () => {
+        const state = createState();
+        for (const msgId of ['m-1', 'm-2']) {
+            admit({
+                message: {
+                    ...toSend({ msgId, deadlineAtMs: T0 + 30_000 }),
+                    qos: { dedup: { algo: 'semantic-key', opts: { windowMs: 60_000, semanticKey: 'shared-key' } } }
+                },
+                state
+            });
+        }
+
+        expect(state.ledger.readReport(T0).usage.admissions).toBe(2);
+    });
+
+    it('keeps a claimed sender id of any length out of the ledger key, which names the connection\'s peer id', () => {
+        const claimed = 'c'.repeat(20_000);
+        const shapes: readonly ALMessage[] = [
+            { ...toSend({ senderId: claimed, deadlineAtMs: T0 + 30_000 }), qos: { dedup: { algo: 'msg-id+sender', opts: { windowMs: 60_000 } } } },
+            { ...toSend({ senderId: claimed, deadlineAtMs: T0 + 30_000 }), qos: { dedup: { algo: 'semantic-key', opts: { windowMs: 60_000 } } } }
+        ];
+
+        for (const message of shapes) {
+            const admission = admit({ message, state: createState() }).right;
+            const ledgerKey = admission?.kind === 'data' ? admission.ledgerKey : 'not a data admission';
+            expect(ledgerKey?.includes(claimed) ?? false).toBe(false);
+            expect(ledgerKey === undefined || ledgerKey.length <= 2 * 128 + CONNECTION_PEER_ID.length + 8).toBe(true);
+        }
     });
 
     it('refuses past the live messages, spends no token on that refusal, and admits again at the first message\'s deadline', () => {

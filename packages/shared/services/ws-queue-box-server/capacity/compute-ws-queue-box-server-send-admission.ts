@@ -6,7 +6,7 @@ import {
 } from '../../../al-contracts/al-message-resource-limits.ts';
 import type { ALQosEffectivePolicy } from '../../../al-contracts/al-policy.ts';
 import { toALOrderingTrackKey } from '../../../al-contracts/al-runtime.ts';
-import { toDedupKey } from '../../../al-contracts/normalize-al-qos-policy.ts';
+import { toALDedupKey } from '../../../al-contracts/normalize-al-qos-policy.ts';
 import { Either } from '../../../resilience/Either.ts';
 import type { RateLimiter } from '../../../resilience/rate-limiter.ts';
 import { resolveWsQueueBoxServerMessageDeadline } from './resolve-ws-queue-box-server-message-deadline.ts';
@@ -31,7 +31,7 @@ export interface WsQueueBoxServerSendAdmissionInput {
     readonly limits: WsQueueBoxServerSenderCapacityLimits;
     readonly message: ALMessage;
     readonly effective: ALQosEffectivePolicy;
-    /** The peer id the frame's connection proved, in place of the frame's claimed sender id in its track and ledger keys. */
+    /** The connection's proven peer id: the track and ledger keys use it, never the frame's claimed sender id. */
     readonly connectionPeerId: string;
     readonly nowEpochMs: number;
     readonly durableEffectTtlMs: number;
@@ -47,10 +47,11 @@ export type WsQueueBoxServerSendAdmission =
     | {
         readonly kind: 'data';
         /**
-         * What the admission treats as the same message: its id and the dedup key it is filed under. A copy of a live
-         * id under another dedup key is stored again, so the ledger charges it again.
+         * The copy the ledger counts once: under identity dedup, the id and the dedup key, whose dedup row outlives
+         * the ledger's entry, so a retried copy is not stored again. `undefined` under `semantic-key` dedup, whose
+         * dedup row lives only the sender's window: the admission may store any later copy again, so each is new.
          */
-        readonly ledgerKey: string;
+        readonly ledgerKey: string | undefined;
         readonly envelopeBytes: number;
         readonly deadlineAtMs: number;
         /** The track the message opens or continues; `undefined` for a message that names no ordered sequence. */
@@ -101,7 +102,9 @@ function computeDataAdmission(
     const { message, reading, nowEpochMs } = input;
     const envelopeBytes = computeALMessageEnvelopeBytes(message).right ?? AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes;
     const proven = { ...message, id: { ...message.id, senderId: input.connectionPeerId } };
-    const ledgerKey = JSON.stringify([message.id.msgId, toDedupKey(proven, input.effective)]);
+    const ledgerKey = input.effective.dedup.algo === 'semantic-key'
+        ? undefined
+        : JSON.stringify([message.id.msgId, toALDedupKey(proven, input.effective)]);
     const trackKey = toALOrderingTrackKey(proven);
     const refusal =
         computeWsQueueBoxServerRateRefusal({ limit: 'send-rate', bucket: reading.sendRate, tokens: 1, nowEpochMs }) ??

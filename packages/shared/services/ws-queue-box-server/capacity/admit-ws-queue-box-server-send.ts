@@ -20,8 +20,10 @@ export interface WsQueueBoxServerSenderCapacityState extends WsQueueBoxServerSen
     readonly sendRate: RateLimiter;
     readonly sendBytes: RateLimiter;
     readonly tracks: WsQueueBoxServerSenderTracks;
-    /** The existing session ledger: it counts each ledger key (an id under one dedup key) once, until its deadline. */
+    /** The existing session ledger: it counts each ledger key once, until its deadline. */
     readonly ledger: ALVolatileSessionBudget;
+    /** Numbers the copies that have no ledger key, so the ledger charges each as new. */
+    readonly copySequence: { next: number; };
 }
 
 export interface WsQueueBoxServerSendAdmitInput extends Omit<WsQueueBoxServerSendAdmissionInput, 'reading'> {
@@ -43,15 +45,16 @@ export function createWsQueueBoxServerSenderCapacityState(
             maxAgeMs: limits.dataHorizonMs,
             maxTracks: limits.tracks
         }),
-        tracks: new WsQueueBoxServerSenderTracks(trackHoldMs)
+        tracks: new WsQueueBoxServerSenderTracks(trackHoldMs),
+        copySequence: { next: 0 }
     };
 }
 
 /**
  * The sender gate as one synchronous decision: every check first, the ledger's last because it charges as it
  * decides, then the spend of both send buckets and the hold of the track. A refused message spends nothing, so a
- * sender whose client offers it again recovers. A retried copy under the same dedup key spends the buckets and not the
- * ledger; a copy of the same id under another dedup key, which the admission stores again, is charged again.
+ * sender whose client offers it again recovers. A retried copy under identity dedup spends the buckets and not the
+ * ledger; every copy the admission may store again (another dedup key, or any `semantic-key` copy) is charged.
  */
 export function admitWsQueueBoxServerSend(
     input: WsQueueBoxServerSendAdmitInput
@@ -63,7 +66,7 @@ export function admitWsQueueBoxServerSend(
         return decision;
     }
     const charged = state.ledger.tryAdmit({
-        msgId: admission.ledgerKey,
+        msgId: admission.ledgerKey ?? `copy:${state.copySequence.next}`,
         bytes: admission.envelopeBytes,
         deadlineAtMs: admission.deadlineAtMs,
         nowMs: nowEpochMs,
@@ -71,6 +74,9 @@ export function admitWsQueueBoxServerSend(
     });
     if (charged.left !== undefined) {
         return Either.ofLeft(toLedgerRefusal(charged.left, input));
+    }
+    if (admission.ledgerKey === undefined) {
+        state.copySequence.next += 1;
     }
     // The compute read both buckets at this instant in this turn, with no `await` since, so both spends succeed.
     state.sendRate.allowAt(nowEpochMs);

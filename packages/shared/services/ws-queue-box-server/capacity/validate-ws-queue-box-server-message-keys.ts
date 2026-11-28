@@ -7,8 +7,9 @@ import type {
 /**
  * The id rule: the five keys a sender chooses and names on a message, each at most `maxCharacters` long, since each
  * becomes part of a row key the server keeps (the message id; the ordering key; the semantic dedup key; the
- * supersedence key; the id a supersedence replaces, which keys `supersedence:replacement:`). Keys the server derives
- * itself (the default semantic key) are not the sender's and are not judged.
+ * supersedence key; the id a supersedence replaces, which keys `supersedence:replacement:`). The default semantic key the
+ * server builds when none is named is not judged here: it joins the claimed sender id, which the origin check
+ * proves before any write, and the three route ids, which the envelope bounds at 128 characters each.
  */
 export function validateWsQueueBoxServerMessageKeys(
     message: ALMessage,
