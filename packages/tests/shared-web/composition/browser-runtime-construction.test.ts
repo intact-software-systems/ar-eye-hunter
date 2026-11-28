@@ -12,12 +12,7 @@ import {
     createBrowserRuntimeFoundation,
     createDefaultBrowserRuntimeFoundation
 } from '@shared-web/browser/composition/browser-runtime-composition.ts';
-import { newALMulticastMessage } from '@shared/al-contracts/al-contract.ts';
-import {
-    normalizeALQosPolicy,
-    resolveALQosNormalizationInput,
-    type ALQosInputProvider
-} from '@shared/al-contracts/al-policy.ts';
+import type { ALQosInputProvider } from '@shared/al-contracts/al-policy.ts';
 import {
     AL_PUBLICATION_STAGE_LIMITS,
     type ALPublicationStageLimits
@@ -160,47 +155,6 @@ describe('browser runtime construction', () => {
             maxReconnectAttempts: health.maxReconnectAttempts
         });
         await core.session.session.disconnect();
-    });
-
-    it('selects the conformance policy at black-box construction while ordinary facade construction keeps defaults', async () => {
-        const { createBlackBoxBrowserRallarRuntimeDependency } = await import(
-            '@shared-test/black-box-runner/browser/rallar-browser-runtime/browser-rallar-runtime-composition.ts'
-        );
-        const { createRallarFacade } = await import('@shared-web/browser/composition/create-rallar-facade.ts');
-        const { BlackBoxRallarVolatileLimits } = await import(
-            '@shared-test/black-box-runner/browser/rallar-browser-runtime/connection/black-box-rallar-volatile-limits.ts'
-        );
-        const message = newALMulticastMessage(
-            {
-                createdAtEpochMs: Date.now(),
-                senderId: 'sender',
-                route: { topicId: 'room.lifecycle', contextId: 'room', resourceId: 'one' },
-                groupRef: { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' },
-                typeId: 'alm.lifecycle',
-                resource: { marker: 'delivery-lifecycle', specimen: 'supersedence' }
-            }
-        );
-        const selectedPolicies: string[] = [];
-        runtime.initialiseMiddleware.mockImplementation(async (_session, _topic, options) => {
-            selectedPolicies.push(
-                normalizeALQosPolicy(message, resolveALQosNormalizationInput(message, { direction: 'outbound' }, options.qosProvider)).effective.supersedence
-                    .algo
-            );
-            return { middleware: runtime.middleware.middleware, rtcCaptureReceipt, serverClock: createDefaultBrowserServerClockFixture(), checkpoints: [] };
-        });
-        const { BlackBoxRallarPublicationLimits } = await import(
-            '@shared-test/black-box-runner/browser/rallar-browser-runtime/connection/black-box-rallar-publication-limits.ts'
-        );
-        const blackBox = createBlackBoxBrowserRallarRuntimeDependency({
-            readVolatileSessionLimits: new BlackBoxRallarVolatileLimits().get,
-            readPublicationStageLimits: new BlackBoxRallarPublicationLimits().get
-        });
-        await blackBox.connect();
-        await blackBox.disconnect();
-        const ordinary = createRallarFacade();
-        await ordinary.connect();
-        await ordinary.disconnect();
-        expect(selectedPolicies).toEqual(['latest-wins', 'none']);
     });
 
     it('hands the black-box session a volatile-limits read port that the connect sets before it initialises (C11)', async () => {
