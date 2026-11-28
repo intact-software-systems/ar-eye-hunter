@@ -27,7 +27,7 @@ export function computeWsQueueBoxServerLiveResendTick(
     if (view === undefined || entry.deadlineAtMs <= nowMs) {
         return DROP;
     }
-    const { expectedRecipientPeerIds, neverSentRecipientPeerIds, deadlineAtMs } = view.head.opening;
+    const { expectedRecipientPeerIds, neverSentRecipientPeerIds } = view.head.opening;
     const sentPeerIds = [...new Set(expectedRecipientPeerIds)].filter((peerId) =>
         !neverSentRecipientPeerIds.includes(peerId)
     );
@@ -35,12 +35,18 @@ export function computeWsQueueBoxServerLiveResendTick(
     if (owed === undefined || owed.length === 0) {
         return DROP;
     }
-    const nextDueAtMs = nowMs + entry.intervalMs;
+    return { kind: 'resend', recipientPeerIds: owed, next: computeWsQueueBoxServerLiveResendNextEntry(entry, nowMs) };
+}
+
+/**
+ * The entry once a tick at `nowMs` has spent one attempt, whether its resend went out or failed: due one interval
+ * after that tick, or nothing when no attempt is left or the next would reach the entry's deadline.
+ */
+export function computeWsQueueBoxServerLiveResendNextEntry(
+    entry: WsQueueBoxServerLiveResendEntry,
+    nowMs: number
+): WsQueueBoxServerLiveResendEntry | undefined {
+    const dueAtMs = nowMs + entry.intervalMs;
     const attemptsLeft = entry.attemptsLeft - 1;
-    const isLast = attemptsLeft <= 0 || nextDueAtMs >= Math.min(entry.deadlineAtMs, deadlineAtMs);
-    return {
-        kind: 'resend',
-        recipientPeerIds: owed,
-        next: isLast ? undefined : { ...entry, dueAtMs: nextDueAtMs, attemptsLeft }
-    };
+    return attemptsLeft <= 0 || dueAtMs >= entry.deadlineAtMs ? undefined : { ...entry, dueAtMs, attemptsLeft };
 }

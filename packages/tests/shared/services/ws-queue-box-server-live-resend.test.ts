@@ -1,0 +1,272 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { normalizeALQosPolicy } from '@shared/al-contracts/normalize-al-qos-policy.ts';
+import type { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
+import type { ALReceiptRecord } from '@shared/alm/receipt-record/al-receipt-record.ts';
+import { RateLimiter } from '@shared/resilience/rate-limiter.ts';
+import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
+import { WsQueueBoxServerLiveResend } from '@shared/services/ws-queue-box-server/live-resend/ws-queue-box-server-live-resend.ts';
+
+const ROOM = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room-1' };
+const START_MS = 1_800_000_000_000;
+const LIFETIME_MS = 10_000;
+/** The default ACK timeout, which is the interval between resends. */
+const INTERVAL_MS = 2_000;
+const ORIGIN = 'origin';
+const SOURCE: ALInboundMessageRuntime.Source = {
+    kind: 'ws-client',
+    peerId: ORIGIN,
+    authenticatedScope: { applicationId: ROOM.applicationId, workspaceId: ROOM.workspaceId },
+    groupRecipientPeerIds: [ORIGIN, 'r1', 'r2']
+};
+
+interface Republication {
+    readonly msgId: string;
+    readonly atMs: number;
+    readonly recipientPeerIds: readonly string[];
+}
+
+/** The owner on a real engine, schedule and limiter, its three ports recording what they were asked. */
+interface ResendHarness {
+    readonly clock: { nowMs: number; };
+    readonly engine: InboxOutboxEngine;
+    readonly owner: WsQueueBoxServerLiveResend;
+    readonly republications: Republication[];
+    readonly receiptReads: string[];
+    readonly storedSendReads: string[];
+    /** The msgIds whose next receipt read, or next republication, rejects once. */
+    readonly failNextReceiptRead: Set<string>;
+    readonly failNextRepublication: Set<string>;
+    /** The msgIds the inbound store no longer holds. */
+    readonly storedSendGone: Set<string>;
+    /** When each scheduled send was sent, so its stored copy and receipt carry its own times. */
+    readonly sentAtByMsgId: Map<string, number>;
+}
+
+afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+});
+
+/** A receipted room broadcast from the origin, sent at `sentAtMs` and living `LIFETIME_MS`. */
+function roomSend(msgId: string, sentAtMs: number): ALMessage {
+    return {
+        id: { v: 4, msgId, ts: sentAtMs, senderId: ORIGIN, traceId: 'trace-live-resend-owner' },
+        route: { topicId: 'room.notification', resourceId: 'resource', contextId: ROOM.groupId },
+        targets: { mode: 'broadcast', scope: 'room', groupRef: ROOM },
+        constraints: { expiresAtMs: sentAtMs + LIFETIME_MS },
+        delivery: { reliability: 'at-least-once', ack: 'receiver' },
+        payload: { typeId: 'message.v1', contentType: 'application/json', resource: '{}' }
+    };
+}
+
+/** A receipt still open that expects r1 and r2 and has counted neither, ending with the send's lifetime. */
+function openReceipt(msgId: string, sentAtMs: number): ALReceiptRecord.View {
+    return {
+        head: {
+            phase: 'open',
+            opening: {
+                originPeerId: ORIGIN,
+                msgId,
+                traceId: 'trace-live-resend-owner',
+                expectedRecipientPeerIds: ['r1', 'r2'],
+                neverSentRecipientPeerIds: [],
+                snapshotVersion: 7,
+                deadlineAtMs: sentAtMs + LIFETIME_MS
+            }
+        },
+        tally: { confirmedRecipientPeerIds: [], outsideAudienceRecipientPeerIds: [], complete: false }
+    };
+}
+
+function createHarness(nowMs: () => number, clock: { nowMs: number; }, registersRepublication = true): ResendHarness {
+    const engine = new InboxOutboxEngine({ nowEpochMs: nowMs, random: () => 0.5, reportTaskFailure: () => undefined });
+    const harness: ResendHarness = {
+        clock,
+        engine,
+        owner: new WsQueueBoxServerLiveResend({
+            engine,
+            clock: { nowMs },
+            rateLimiter: RateLimiter.initWithTs(1_000, 50, nowMs()),
+            readReceipt: async (ref) => {
+                harness.receiptReads.push(ref.msgId);
+                if (harness.failNextReceiptRead.delete(ref.msgId)) {
+                    throw new Error('receipt read failed');
+                }
+                return openReceipt(ref.msgId, harness.sentAtByMsgId.get(ref.msgId) ?? START_MS);
+            },
+            readStoredSend: async (reference) => {
+                harness.storedSendReads.push(reference.msgId);
+                return harness.storedSendGone.has(reference.msgId)
+                    ? undefined
+                    : { msg: roomSend(reference.msgId, harness.sentAtByMsgId.get(reference.msgId) ?? START_MS), source: SOURCE };
+            }
+        }),
+        republications: [],
+        receiptReads: [],
+        storedSendReads: [],
+        failNextReceiptRead: new Set(),
+        failNextRepublication: new Set(),
+        storedSendGone: new Set(),
+        sentAtByMsgId: new Map()
+    };
+    if (registersRepublication) {
+        harness.owner.onResendDueDo(async (resend) => {
+            harness.republications.push({
+                msgId: resend.message.id.msgId,
+                atMs: nowMs(),
+                recipientPeerIds: resend.recipientPeerIds
+            });
+            if (harness.failNextRepublication.delete(resend.message.id.msgId)) {
+                throw new Error('republication failed');
+            }
+        });
+    }
+    return harness;
+}
+
+/** An owner on a hand clock that starts at `START_MS`; its engine is never started, so only `executeOnce` passes. */
+function createHandClockHarness(registersRepublication = true): ResendHarness {
+    const clock = { nowMs: START_MS };
+    return createHarness(() => clock.nowMs, clock, registersRepublication);
+}
+
+/** Schedules the receipted send `msgId`, published at `publishedAtMs`, as the router reports its first publication. */
+function scheduleSend(harness: ResendHarness, msgId: string, publishedAtMs = START_MS) {
+    const message = roomSend(msgId, publishedAtMs);
+    harness.sentAtByMsgId.set(msgId, publishedAtMs);
+    return harness.owner.schedule({ message, source: SOURCE, publishedAtMs }, normalizeALQosPolicy(message).effective);
+}
+
+/** One engine pass at the clock's time, and the macrotask after it, so the runnable it started drains. */
+async function runPass(harness: ResendHarness): Promise<boolean> {
+    const started = await harness.engine.executeOnce();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    return started;
+}
+
+/** Moves the hand clock to `atMs` and runs passes until one starts nothing. */
+async function settleAt(harness: ResendHarness, atMs: number): Promise<void> {
+    harness.clock.nowMs = atMs;
+    let started = true;
+    for (let pass = 0; started && pass < 10; pass += 1) {
+        started = await runPass(harness);
+    }
+}
+
+function republishedAt(harness: ResendHarness, msgId: string): readonly number[] {
+    return harness.republications.filter((republication) => republication.msgId === msgId).map(({ atMs }) => atMs);
+}
+
+describe('the live resend owner on its engine', () => {
+    it('republishes nothing before an entry is due, and once at its due time to the recipients the receipt owes', async () => {
+        const harness = createHandClockHarness();
+        expect(scheduleSend(harness, 'm-1')).toBe('scheduled');
+
+        await settleAt(harness, START_MS + INTERVAL_MS - 1);
+        expect(harness.republications).toEqual([]);
+
+        await settleAt(harness, START_MS + INTERVAL_MS);
+        expect(harness.republications).toEqual([
+            { msgId: 'm-1', atMs: START_MS + INTERVAL_MS, recipientPeerIds: ['r1', 'r2'] }
+        ]);
+    });
+
+    it('republishes every entry due at once in one pass, in the order they were scheduled', async () => {
+        // Pins a pass that takes one entry and then waits the engine's 100 ms before the next.
+        const harness = createHandClockHarness();
+        for (const msgId of ['m-1', 'm-2', 'm-3']) {
+            scheduleSend(harness, msgId);
+        }
+        harness.clock.nowMs = START_MS + INTERVAL_MS;
+
+        expect(await runPass(harness)).toBe(true);
+        expect(harness.republications.map(({ msgId }) => msgId)).toEqual(['m-1', 'm-2', 'm-3']);
+    });
+
+    it('refuses a send scheduled before any republication is registered, without throwing', () => {
+        const harness = createHandClockHarness(false);
+        expect(scheduleSend(harness, 'm-1')).toBe('no-republication');
+    });
+
+    it('republishes nothing for a send the inbound store no longer holds, and does not schedule it again', async () => {
+        const harness = createHandClockHarness();
+        scheduleSend(harness, 'm-1');
+        harness.storedSendGone.add('m-1');
+
+        await settleAt(harness, START_MS + INTERVAL_MS);
+        await settleAt(harness, START_MS + 2 * INTERVAL_MS);
+
+        expect([harness.republications, harness.receiptReads]).toEqual([[], ['m-1']]);
+    });
+
+    it('spends the attempt of a tick whose receipt read or republication rejects, runs the rest of the pass, and stops cleanly', async () => {
+        // Pins a failed tick retried at once, dropped, or rejecting the runnable, which would fail the engine's stop.
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const harness = createHandClockHarness();
+        for (const msgId of ['read-fails', 'republish-fails', 'ok']) {
+            scheduleSend(harness, msgId);
+        }
+        harness.failNextReceiptRead.add('read-fails');
+        harness.failNextRepublication.add('republish-fails');
+
+        for (let atMs = START_MS + INTERVAL_MS; atMs < START_MS + LIFETIME_MS; atMs += INTERVAL_MS) {
+            await settleAt(harness, atMs);
+        }
+
+        const ticks = [START_MS + 2_000, START_MS + 4_000, START_MS + 6_000];
+        expect({
+            'read-fails': republishedAt(harness, 'read-fails'),
+            'republish-fails': republishedAt(harness, 'republish-fails'),
+            ok: republishedAt(harness, 'ok')
+        }).toEqual({ 'read-fails': ticks.slice(1), 'republish-fails': ticks, ok: ticks });
+        await expect(harness.engine.stop()).resolves.toBeUndefined();
+    });
+
+    it('holds the 51st entry due at one instant without reading anything for it, and republishes it 20 ms later with its attempts intact', async () => {
+        // Pins an unbounded resend rate, and the reads a tick the limiter holds would otherwise pay for.
+        const harness = createHandClockHarness();
+        const msgIds = Array.from({ length: 51 }, (_, index) => `m-${index + 1}`);
+        for (const msgId of msgIds) {
+            scheduleSend(harness, msgId);
+        }
+
+        await settleAt(harness, START_MS + INTERVAL_MS);
+        expect([harness.republications.length, harness.receiptReads.length, harness.storedSendReads.length])
+            .toEqual([50, 50, 50]);
+        expect(harness.receiptReads).not.toContain('m-51');
+        expect(await runPass(harness)).toBe(false);
+
+        await settleAt(harness, START_MS + INTERVAL_MS + 20);
+        for (const atMs of [START_MS + 4_000, START_MS + 4_020, START_MS + 6_000, START_MS + 6_020]) {
+            await settleAt(harness, atMs);
+        }
+        expect(republishedAt(harness, 'm-51')).toEqual([START_MS + 2_020, START_MS + 4_020, START_MS + 6_020]);
+    });
+
+    it('runs no tick once disposed and schedules nothing more', async () => {
+        const harness = createHandClockHarness();
+        scheduleSend(harness, 'm-1');
+
+        harness.owner.dispose();
+        await settleAt(harness, START_MS + INTERVAL_MS);
+
+        expect([harness.republications, harness.receiptReads, scheduleSend(harness, 'm-2')]).toEqual([[], [], 'disposed']);
+    });
+
+    it('wakes an engine that has idled to its longest wait as soon as an entry it schedules is due', async () => {
+        // Pins a schedule that does not tell the engine: the next idle pass after 10 s is at 12.1 s, not 20 ms on.
+        vi.useFakeTimers();
+        vi.setSystemTime(START_MS);
+        const harness = createHarness(() => Date.now(), { nowMs: START_MS });
+        harness.engine.start();
+        await vi.advanceTimersByTimeAsync(10_000);
+
+        scheduleSend(harness, 'm-1', Date.now() - INTERVAL_MS + 20);
+        await vi.advanceTimersByTimeAsync(25);
+
+        expect(republishedAt(harness, 'm-1')).toEqual([START_MS + 10_020]);
+        await harness.engine.stop();
+    });
+});
