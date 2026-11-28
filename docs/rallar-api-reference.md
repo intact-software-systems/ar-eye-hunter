@@ -2135,6 +2135,12 @@ arrives. A stream none of whose sends is retried never makes a receiver wait,
 which suits positions and other live values. A `live` channel works this way,
 with one stream per `resourceId`. A latest-wins send with a `supersedenceKey`
 tells receivers not to wait for the earlier sends of its key that it replaces.
+On a `live` channel and under a `supersedenceKey`, ALM's own latest-wins drops
+an older copy of the same stream or key before the sorter sees it. The sender
+settles an older send that has not left `superseded`. The receiver's inbound
+admission drops an older copy that arrives after a newer one, with the code
+`superseded`. Such a copy is not reported as a `late` arrival and is not
+counted in `lateDrops`, which counts only the copies that reach the sorter.
 
 **An acknowledged message can still be skipped.** This is a narrow case. Once
 every recipient has acknowledged a send, from its next send on, the sender says

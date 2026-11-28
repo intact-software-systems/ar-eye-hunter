@@ -511,7 +511,11 @@ Message ownership is concentrated under [`messages/`](./messages/):
     arrival that is `held` for its turn or dropped (`unwrapped`, `late`, `duplicate`, `expired`), `edge-order-gap`
     for positions the receiver gave up, with its channel and reason, and `edge-order-held-dropped` when the
     connect goes away and the held messages with it (the `edge-order-held-messages` lifecycle participant). A
-    stream keeps its position across that, so a copy of a message already handed over stays late.
+    stream keeps its position across that, so a copy of a message already handed over stays late. On a live
+    channel and under a `supersedenceKey`, ALM's own latest-wins drops an older copy of the same stream or key
+    before the sorter sees it: the sender settles an older send that has not left `superseded`, and the
+    receiver's inbound admission drops an older copy that arrives after a newer one with the code `superseded`.
+    Such a copy is neither a `late` arrival nor counted in `lateDrops`, which counts only what reaches the sorter.
   - **Memory.** A receiver holds at most 256 messages and 1 MiB per stream, each until its own deadline at the
     latest, and follows 256 streams. A stream it follows is never forgotten for being quiet: one that resumes after
     a pause is still sorted by the gap rule, not entered anew. At the 256-stream cap the least recently heard
