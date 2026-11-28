@@ -38,6 +38,15 @@ import { SUBSCRIPTION_ABSENCE_MS } from './topic-subscription-budgets.ts';
 const SLOW_DURABLE_LANE_ADMISSION_MS = 15_000;
 
 /**
+ * A publication published once lives as long as its send may wait plus its observe's cap, so the observe's
+ * `acknowledged`, not the copy's lifetime, ends its wait. In run 46182623552 (82.5 ms/op) the reconnect cell's `a-p5`
+ * spent its 30 s default lifetime on one durable lane: a 4.1 s admission, a 7.7 s receipt-timer claim ahead of its
+ * sends, a first hop the carrier did not take until the next drain 11 s later, and an ACK that reached the sender's
+ * page 3.2 s before the lifetime ended and was not admitted by then.
+ */
+const PUBLISH_ONCE_LIFETIME_MS = SLOW_DURABLE_LANE_ADMISSION_MS + SUBSCRIPTION_PHASE_MS;
+
+/**
  * A refusal settles the handle before a carrier, or once a re-plan or the WS admission meets the revoke. The S3-ii
  * lanes ran the whole revoked-publisher sender recipe, this wait included, in 3.2–6.6 s over `rtc` and
  * `rtc-with-ws-fallback`, so the budget keeps at least 4.5 times the longest.
@@ -103,16 +112,20 @@ export function toPublishUntilConfirmedCommands(
  * holds an attempt to, then tells the recipients so. A receipt that names another audience fails the cell. The send
  * states no receipt policy, so the product's default receipt budget ends an unconfirmed copy first: its handle reads
  * `failed` about 8 s after admission for a frame that leaves at once (`packages/shared/alm/outbound/README.md`,
- * "Budget exhaustion"), later only as gap repairs renew it, and the copy's 30 s lifetime ends it otherwise. The
- * observe's own timeout of one phase is only an upper cap. The send itself returns once the page's durable outbound
- * lane admits the copy, which it waits for over the durable-lane admission window, since no later attempt absorbs a
- * slow admission.
+ * "Budget exhaustion"), later only as gap repairs renew it; a copy the carrier has not taken is not charged, and only
+ * its lifetime, which outlasts the observe's cap of one phase, ends it. The send itself returns once the page's
+ * durable outbound lane admits the copy, which it waits for over the durable-lane admission window, since no later
+ * attempt absorbs a slow admission.
  */
 export function toPublishOnceCommands(publication: TopicPublicationInput): readonly RallarBlackBoxTestCommand[] {
     const { step, name } = publication;
     const observe = toPublicationObserveCommand(step, name, 'acknowledged');
     return [
-        { ...toNamedPublicationSend(publication), timeoutMs: SLOW_DURABLE_LANE_ADMISSION_MS },
+        {
+            ...toNamedPublicationSend(publication),
+            timeoutMs: SLOW_DURABLE_LANE_ADMISSION_MS,
+            ttlMs: PUBLISH_ONCE_LIFETIME_MS
+        },
         observe,
         ...toReceiptCountFacts(publication, `resultCache.${observe.commandId}.value`),
         ...toCueSendCommands(step, toConfirmedCue(name))
