@@ -695,9 +695,9 @@ describe('ALM ordered subscription entry conformance', () => {
                     const others = sends.filter((send) => !isPublication(send));
 
                     expect(publications.length, `${scenarioId} ${role}`).toBeGreaterThan(0);
-                    expect(publications.map((send) => send.kind === 'messages.send' ? send.ttlMs : undefined))
+                    expect(publications.map((send) => 'ttlMs' in send ? send.ttlMs : undefined))
                         .toEqual(publications.map(() => 15_000 + SUBSCRIPTION_PHASE_MS));
-                    expect(others.map((send) => send.kind === 'messages.send' ? send.ttlMs : undefined))
+                    expect(others.map((send) => 'ttlMs' in send ? send.ttlMs : undefined))
                         .toEqual(others.map(() => 30_000));
                 }
             }
