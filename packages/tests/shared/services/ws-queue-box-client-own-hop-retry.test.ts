@@ -160,6 +160,13 @@ describe('WS client retry of its own hop after an acknowledgement timeout', () =
         expect(admitted.right).toEqual({ kind: 'control', handled: false });
         expect(fixture.controlAdmissions).toEqual([{ targetMsgId: roomSend.id.msgId, outcome: 'committed' }]);
         expect(await readOutboundEffectKinds(fixture.outboundStores)).toContain('first-hop-timeout');
+        expect(fixture.sentFrames).toHaveLength(1);
+
+        await vi.advanceTimersByTimeAsync(ACK_TIMEOUT_MS - 1);
+        await runOutboundWorkTask(fixture.service);
+
+        expect(fixture.sentFrames).toHaveLength(1);
+        expect(await readOutboundEffectKinds(fixture.outboundStores)).not.toContain('nack-retry');
 
         await vi.advanceTimersByTimeAsync(ACK_TIMEOUT_MS * 4);
         await runOutboundWorkTask(fixture.service);
