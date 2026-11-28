@@ -38,7 +38,7 @@ import {
     toALInboundNackCommitBundle
 } from '@shared/alm/inbound/control/compute-al-inbound-nack-admission.ts';
 import { readALInboundEffectFacts } from '@shared/alm/inbound/prepare-al-inbound-commit-bundle.ts';
-import { toRtcPublicationHandlingPlan } from '@shared/multicast/room-authority/rtc-room-snapshot-admission.ts';
+import { toRtcPublicationHandlingPlan, toRtcRoomSnapshotHandlingPlan } from '@shared/multicast/room-authority/rtc-room-snapshot-admission.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import {
     describe,
@@ -55,6 +55,7 @@ import {
 import { createAvailablePublicationCryptoFixture } from '../../signature/publication-crypto-fixtures.ts';
 import {
     createInboundTestMessage,
+    createInboundTestOrderedDelivery,
     INBOUND_TEST_EFFECT_PREPARATION,
     INBOUND_TEST_SELF_PEER_ID,
     INBOUND_TEST_SENDER_PEER_ID,
@@ -612,6 +613,89 @@ describe('a frozen recipient whose first copy waits on a gap', () => {
         const bundle = await computeSecondArrival(msg, NOT_SUBSCRIBED_OVER_RTC_PEER, ['rtc', 'ws']);
 
         expect(toRepeatedAcks(bundle).map((ack) => ack.status)).toEqual(['subtree-complete-not-subscribed']);
+    });
+});
+
+/**
+ * A message whose buffered copy the track completed without handing it to the application, as a release does for a plan
+ * it may not deliver, and then a retried copy of it. Each case is one in which the answer confirms no delivery.
+ */
+describe('a retried copy of a buffered message its track completed without a delivery', () => {
+    /** The sender's room refuses the retry as its room refuses a sender fenced since the hold. */
+    const FENCED_SENDER_PEER: ReceivingPeer = {
+        planner: (msg, source, observations) =>
+            toRtcRoomSnapshotHandlingPlan(
+                FROZEN_LEAF_PEER.planner(msg, source, observations),
+                { kind: 'unauthorized', cause: 'membership-fenced', reason: 'Room sender is not an active member of the room roster' },
+                INBOUND_TEST_SENDER_PEER_ID
+            ),
+        canForward: false,
+        forwardsRetriedCopies: false
+    };
+
+    /** Admits `held` behind the gap at 1, then its predecessor, and completes both without a delivery. */
+    async function completeHeldWithoutDelivery(store: ALInboundAdmissionStore, held: ALMessage): Promise<void> {
+        const predecessor = createFrozenReceiverMessage(`${held.id.msgId}-predecessor`, 1);
+        for (const arrival of [held, predecessor]) {
+            expect(await store.commitBundle(await computeArrival(store, arrival, { peer: FROZEN_LEAF_PEER, carrier: 'rtc' })))
+                .toBe('committed');
+        }
+        const orderedDelivery = createInboundTestOrderedDelivery(store, { planIncomingMessage: FROZEN_LEAF_PEER.planner });
+        for (const completed of [predecessor, held]) {
+            expect(await orderedDelivery.complete(completed)).toMatchObject({ kind: 'completed' });
+        }
+    }
+
+    it('answers nothing to a retry over RTC from a sender its room has fenced since', async () => {
+        const { admissionStore } = createDefaultInMemoryALInboundRuntimeStores();
+        const held = createFrozenReceiverMessage('completed-fenced', 2);
+        await completeHeldWithoutDelivery(admissionStore, held);
+
+        const retried = await computeArrival(admissionStore, toRetriedHopCopy(held), { peer: FENCED_SENDER_PEER, carrier: 'rtc' });
+
+        expect(toRepeatedAcks(retried)).toEqual([]);
+    });
+
+    it('answers a retry to a session outside the frozen audience with the ACK that confirms nobody', async () => {
+        const { admissionStore } = createDefaultInMemoryALInboundRuntimeStores();
+        const held: ALMessage = {
+            ...createFrozenReceiverMessage('completed-outside-audience', 1),
+            targets: { mode: 'multicast', groupRef: ROOM, recipientPeerIds: ['downstream-1'], snapshotVersion: 1 }
+        };
+        expect(await admissionStore.commitBundle(await computeArrival(admissionStore, held, { peer: FROZEN_LEAF_PEER, carrier: 'rtc' })))
+            .toBe('committed');
+
+        const retried = await computeArrival(admissionStore, toRetriedHopCopy(held), { peer: FROZEN_LEAF_PEER, carrier: 'rtc' });
+
+        expect(toRepeatedAcks(retried).map((ack) => ack.status)).toEqual(['subtree-complete']);
+    });
+
+    it('answers a retry to a recipient that unsubscribed since the hold with the ACK that confirms nobody', async () => {
+        const { admissionStore } = createDefaultInMemoryALInboundRuntimeStores();
+        const held = createFrozenReceiverMessage('completed-unsubscribed', 2);
+        await completeHeldWithoutDelivery(admissionStore, held);
+
+        const retried = await computeArrival(admissionStore, toRetriedHopCopy(held), { peer: NOT_SUBSCRIBED_OVER_RTC_PEER, carrier: 'rtc' });
+
+        expect(toRepeatedAcks(retried).map((ack) => ack.status)).toEqual(['subtree-complete-not-subscribed']);
+    });
+
+    // While the gap stands nothing is confirmed: the leaf's two carriers are pinned above (`a leaf answers nothing to a
+    // same-carrier retried copy`, `answers nothing to a WS copy while its RTC copy is buffered`), as is a relay's WS copy.
+    it('a relay that is itself a recipient answers its parent\'s retried copy of a message it holds buffered with no confirmation of its own', async () => {
+        const { admissionStore } = createDefaultInMemoryALInboundRuntimeStores();
+        const msg: ALMessage = {
+            ...createFrozenReceiverMessage('relay-recipient-buffered-retried', 2),
+            targets: { mode: 'multicast', groupRef: ROOM, recipientPeerIds: [INBOUND_TEST_SELF_PEER_ID, ...DOWNSTREAM_PEER_IDS], snapshotVersion: 1 }
+        };
+        const buffered = await computeArrival(admissionStore, msg, { peer: RELAY_PEER, carrier: 'rtc' });
+        expect(buffered.mutations.map((mutation) => mutation.kind)).toEqual(expect.arrayContaining(['set-buffered', 'set-control-pending']));
+        expect(toRepeatedAcks(buffered)).toEqual([]);
+        expect(await admissionStore.commitBundle(buffered)).toBe('committed');
+
+        const retried = await computeArrival(admissionStore, toRetriedHopCopy(msg), { peer: RELAY_PEER, carrier: 'rtc' });
+
+        expect(toRepeatedAcks(retried)).toEqual([]);
     });
 });
 
