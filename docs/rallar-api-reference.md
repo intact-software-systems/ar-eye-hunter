@@ -2388,8 +2388,8 @@ missed sequences while its socket was down reads its next copy as `omitted`,
 never as loss. A recipient behind an RTC relay reports a gap to the relay, which
 forwards the recipient's own NACK toward the origin; the origin applies
 the entry rule to the recipient and sends the repair copy through the relay,
-which forwards it down the tree. A recipient confirms a message it holds
-buffered behind a gap only once it delivers it, on whichever carrier a copy
+which forwards it down the tree. A recipient sends no confirmation of a
+message while it holds it buffered behind a gap, on whichever carrier a copy
 arrives, so its renewed requests keep crossing the relay as a directly linked
 recipient's do, and an ended receipt keeps its row for them. Under persistent
 loss the handle of the message that revealed the gap therefore reads `failed`
@@ -2429,8 +2429,22 @@ reporting one gap through one relay are two repair requests at the origin; a
 predecessor whose dequeue keeps answering deferred or pending keeps its index
 row, so if it never returns the rows after it on its track wait for its
 deadline, as they do when the write that clears an ended predecessor's index
-row fails. A server record that counts the RTC origin's sends is a later
-outcome.
+row fails; a recipient that completes a buffered message without delivering it
+can still confirm it `delivered` in its answer to a later copy of it: when a
+later message of its `supersedenceKey` replaced it while it was held, when that
+later copy arrives over the other carrier, when a retried copy arrives after
+the copy that closed the gap was admitted and before a release that then
+delivers nothing, and when a retried copy arrives after the message's
+deadline while the recipient still keeps the message's dedup row: with identity
+dedup (the default) until the later of its admission plus the dedup window (60 s
+by default) and its deadline plus 30 s, that term at most the message-owner
+lifetime (60 min by default), and with `semantic-key` dedup for the window only,
+so a 60 s send with the default dedup is answered `delivered` up to about 30 s
+after its deadline and a 2 s send up to about 58 s after it; a copy a relay handed over while
+it was an authorized neighbour is delivered after that relay left the room or
+was removed or expelled, and for a send with no publisher proof that relay is
+the only witness of its content. A server record that counts the RTC origin's
+sends is a later outcome.
 
 The missing sequence releases the buffered ones in order. Each release runs
 once its predecessor is delivered, and a batch that delivers one runs the

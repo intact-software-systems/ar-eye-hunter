@@ -398,8 +398,13 @@ the merge commit). The workflow starts itself: on every `main` push except one t
 `performance-observations/**`, on a ready pull request whose changed paths since the merge base can
 change the lane (its own `alm-changes` job, `scripts/alm-lane-selection.mjs`; a failed detection
 runs the scope), and on dispatch on any branch. It is not a job of `branch-release-gate.yml` or
-`deploy.yml`, so neither `Branch Release Gate result` nor any deployment waits for it. The IDE
-navigation report (`npm run check:repo-style:navigation-details`, which always exits 0) runs the
+`deploy.yml`, so neither `Branch Release Gate result` nor any deployment waits for it. The same
+workflow has one more job, `alm-replan-exposure` (`ALM re-plan exposure (rtc, three-agent)`), which
+runs the `three-agent` family over `rtc` again with the API at the server's default RTT re-plan age
+of 15 s, where the lane's own scripts start it at 120 s; it runs on `main` pushes and on dispatch,
+never on a pull request, nothing waits for it, the lane ledger counts it nowhere, and its log is read
+for two things only: a layout change named under a relayed gap cell's hold, and a failed track step.
+The IDE navigation report (`npm run check:repo-style:navigation-details`, which always exits 0) runs the
 same way in `navigation-report-observation.yml`, started beside the gate by
 `branch-release-gate.yml` and by `deploy.yml` on a `main` push.
 

@@ -15,6 +15,7 @@ export interface RtcRoomEdgeObservation {
     readonly selfPeerId: string;
     readonly fromPeerId: string | undefined;
     readonly recipientPeerId: string | undefined;
+    readonly ingressHopVerdict: 'judged' | 'already-judged';
 }
 
 export interface RtcRoomEdgeAuthority {
@@ -22,7 +23,11 @@ export interface RtcRoomEdgeAuthority {
     readonly routingEdges: RtcRoomRoutingEdges;
 }
 
-/** The transport edge a room copy crossed, judged against the room's topology and the session's routing edges. */
+/**
+ * The transport edge a room copy crossed, judged against the room's topology and the session's routing edges. The copy's
+ * own target and the topology are judged for every copy; the layout edge of the hop a copy arrived over is not judged
+ * again once this session admitted it (`already-judged`), and an outgoing recipient's edge always is.
+ */
 export function resolveRtcRoomEdgeDenial(
     input: RtcRoomEdgeObservation,
     authority: RtcRoomEdgeAuthority
@@ -46,7 +51,9 @@ export function resolveRtcRoomEdgeDenial(
             reason: 'RTC room topology is removed or belongs to another scope'
         };
     }
-    return resolveRtcRoomLayoutEdgeDenial(input, authority);
+    return input.ingressHopVerdict === 'already-judged' && input.recipientPeerId === undefined
+        ? undefined
+        : resolveRtcRoomLayoutEdgeDenial(input, authority);
 }
 
 function resolveRtcRoomLayoutEdgeDenial(

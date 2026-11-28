@@ -596,6 +596,7 @@ async function createReceiptLoopReceiver(
                     selfPeerId: peerId,
                     fromPeerId,
                     recipientPeerId: undefined,
+                    ingressHopVerdict: 'judged',
                     layoutChanges: { transitions: [], replacedLayoutOverlapMs: 15_000, planned: null },
                     overlay: undefined,
                     nowMs: observations.nowMs

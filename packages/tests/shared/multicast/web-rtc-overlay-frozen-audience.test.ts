@@ -411,6 +411,7 @@ function toOriginAdmission(snapshot: GroupSnapshot, message: ALMessage) {
         selfPeerId: 'a',
         fromPeerId: undefined,
         recipientPeerId: undefined,
+        ingressHopVerdict: 'judged',
         layoutChanges: { transitions: [], replacedLayoutOverlapMs: 15_000, planned: null },
         nowMs: Date.now()
     });

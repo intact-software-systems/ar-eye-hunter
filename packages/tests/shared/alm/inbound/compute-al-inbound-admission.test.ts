@@ -105,7 +105,7 @@ async function computeArrival(
         msg,
         source: RTC_SOURCE,
         nowMs,
-        prePlan: peer.planner(msg, RTC_SOURCE, { nowMs })
+        prePlan: peer.planner(msg, RTC_SOURCE, { nowMs, copy: 'arriving' })
     });
     return computeALInboundAdmission({
         originAuthenticated: false,

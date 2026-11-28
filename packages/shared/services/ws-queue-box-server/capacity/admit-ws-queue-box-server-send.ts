@@ -1,0 +1,116 @@
+import { ALVolatileSessionBudget } from '../../../alm/volatile-budget/al-volatile-session-budget.ts';
+import { Either } from '../../../resilience/Either.ts';
+import type { RateLimiter } from '../../../resilience/rate-limiter.ts';
+import {
+    computeWsQueueBoxServerSendAdmission,
+    type WsQueueBoxServerSendAdmission,
+    type WsQueueBoxServerSendAdmissionInput,
+    type WsQueueBoxServerSendCapacityReading
+} from './compute-ws-queue-box-server-send-admission.ts';
+import {
+    createWsQueueBoxServerRateLimiter,
+    toWsQueueBoxServerHorizonRefusal,
+    type WsQueueBoxServerCapacityRefusal,
+    type WsQueueBoxServerSenderCapacityLimits
+} from './ws-queue-box-server-capacity-limits.ts';
+import { WsQueueBoxServerSenderTracks } from './ws-queue-box-server-sender-tracks.ts';
+
+/** One sender session's gate state: its two send buckets, its ledger of live messages and its tracks. */
+export interface WsQueueBoxServerSenderCapacityState extends WsQueueBoxServerSendCapacityReading {
+    readonly sendRate: RateLimiter;
+    readonly sendBytes: RateLimiter;
+    readonly tracks: WsQueueBoxServerSenderTracks;
+    /** The existing session ledger: it counts each ledger key once, until its deadline. */
+    readonly ledger: ALVolatileSessionBudget;
+    /** Numbers the copies that have no ledger key, so the ledger charges each as new. */
+    readonly copySequence: { next: number; };
+}
+
+export interface WsQueueBoxServerSendAdmitInput extends Omit<WsQueueBoxServerSendAdmissionInput, 'reading'> {
+    readonly state: WsQueueBoxServerSenderCapacityState;
+}
+
+/** `trackHoldMs` is how long the server's stores keep a track after its last message: the ordering TTL. */
+export function createWsQueueBoxServerSenderCapacityState(
+    limits: WsQueueBoxServerSenderCapacityLimits,
+    trackHoldMs: number,
+    createdAtMs: number
+): WsQueueBoxServerSenderCapacityState {
+    return {
+        sendRate: createWsQueueBoxServerRateLimiter(limits.sendRate, createdAtMs),
+        sendBytes: createWsQueueBoxServerRateLimiter(limits.sendBytes, createdAtMs),
+        ledger: new ALVolatileSessionBudget({
+            maxAdmissions: limits.liveMessages,
+            maxBytes: limits.liveBytes,
+            maxAgeMs: limits.dataHorizonMs,
+            maxTracks: limits.tracks
+        }),
+        tracks: new WsQueueBoxServerSenderTracks(trackHoldMs),
+        copySequence: { next: 0 }
+    };
+}
+
+/**
+ * The sender gate as one synchronous decision: every check first, the ledger's last because it charges as it
+ * decides, then the spend of both send buckets and the hold of the track. A refused message spends nothing, so a
+ * sender whose client offers it again recovers. A retried copy under identity dedup with the same deadline and the
+ * same envelope bytes spends the buckets and not the ledger; every other copy, and every `semantic-key` copy, is
+ * charged as new.
+ */
+export function admitWsQueueBoxServerSend(
+    input: WsQueueBoxServerSendAdmitInput
+): Either<WsQueueBoxServerCapacityRefusal, WsQueueBoxServerSendAdmission> {
+    const { state, nowEpochMs } = input;
+    const decision = computeWsQueueBoxServerSendAdmission({ ...input, reading: state });
+    const admission = decision.right;
+    if (admission === undefined || admission.kind !== 'data') {
+        return decision;
+    }
+    const charged = state.ledger.tryAdmit({
+        msgId: admission.ledgerKey ?? `copy:${state.copySequence.next}`,
+        bytes: admission.envelopeBytes,
+        deadlineAtMs: admission.deadlineAtMs,
+        nowMs: nowEpochMs,
+        trackKey: undefined
+    });
+    if (charged.left !== undefined) {
+        return Either.ofLeft(toLedgerRefusal(charged.left, input));
+    }
+    if (admission.ledgerKey === undefined) {
+        state.copySequence.next += 1;
+    }
+    // The compute read both buckets at this instant in this turn, with no `await` since, so both spends succeed.
+    state.sendRate.allowAt(nowEpochMs);
+    state.sendBytes.allowAt(nowEpochMs, admission.envelopeBytes);
+    if (admission.trackKey !== undefined) {
+        state.tracks.hold(admission.trackKey, nowEpochMs);
+    }
+    return decision;
+}
+
+/** The ledger holds no track and its age equals the data horizon, so only its count and bytes can refuse here. */
+function toLedgerRefusal(
+    refusal: ALVolatileSessionBudget.Refusal,
+    input: WsQueueBoxServerSendAdmitInput
+): WsQueueBoxServerCapacityRefusal {
+    const { usage, limits } = refusal;
+    switch (refusal.limit) {
+        case 'admissions':
+            return {
+                code: 'capacity',
+                limit: 'live-messages',
+                message: `The sender holds ${usage.admissions} live messages, its limit of ${limits.maxAdmissions}.`
+            };
+        case 'bytes':
+            return {
+                code: 'capacity',
+                limit: 'live-bytes',
+                message:
+                    `The message passes the sender's ${limits.maxBytes} live bytes, of which ${usage.bytes} are held.`
+            };
+        case 'tracks':
+            return { code: 'capacity', limit: 'tracks', message: `The sender holds ${usage.tracks} ordering tracks.` };
+        case 'age':
+            return toWsQueueBoxServerHorizonRefusal(input.nowEpochMs + limits.maxAgeMs);
+    }
+}

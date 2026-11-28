@@ -232,7 +232,7 @@ async function computeDirectorArrival(admissionStore: ALInboundAdmissionStore, m
         msg,
         source: DIRECTOR_SOURCE,
         nowMs,
-        prePlan: planAsDirector(msg, DIRECTOR_SOURCE, { nowMs })
+        prePlan: planAsDirector(msg, DIRECTOR_SOURCE, { nowMs, copy: 'arriving' })
     });
     return computeALInboundAdmission({
         originAuthenticated: false,

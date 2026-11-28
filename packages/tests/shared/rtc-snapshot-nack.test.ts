@@ -218,6 +218,7 @@ function createSnapshotAdmissionFixture(
                     selfPeerId: 'receiver',
                     overlay: undefined,
                     recipientPeerId: undefined,
+                    ingressHopVerdict: 'judged',
                     layoutChanges: { transitions: [], replacedLayoutOverlapMs: 15_000, planned: null },
                     nowMs: observations.nowMs
                 }),

@@ -21,6 +21,10 @@ export interface AlmConformanceOrderedSendOptions {
     readonly maxRepairs?: number;
     /** Absent, the scenario's track (`toOrderingKey`); a cell whose pages each originate a track names each its own. */
     readonly orderingKey?: string;
+    /** Absent, the browser's default lifetime. */
+    readonly ttlMs?: number;
+    /** Absent, the send's lifetime bounds its command, or the non-expiring send budget when it states none. */
+    readonly commandTimeoutMs?: number;
 }
 
 /** One at-least-once send on the scenario's ordering key, admitted; the sequence names the send and its payload. */

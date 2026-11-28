@@ -54,6 +54,7 @@ export class WebRtcOverlayMulticastService implements WebRtcOverlayMulticaster {
             selfPeerId,
             fromPeerId: forwarding.fromPeerId,
             recipientPeerId: undefined,
+            ingressHopVerdict: 'judged',
             nowMs: context.nowMs
         });
         const policyMessage = forwarding.fromPeerId === undefined ? msg : {
