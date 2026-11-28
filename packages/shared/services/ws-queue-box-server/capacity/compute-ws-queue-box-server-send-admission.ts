@@ -1,0 +1,130 @@
+import type { ALMessage } from '../../../al-contracts/al-contract.ts';
+import { isALControlTypeId } from '../../../al-contracts/al-control-type-ids.ts';
+import {
+    AL_MESSAGE_RESOURCE_LIMITS,
+    computeALMessageEnvelopeBytes
+} from '../../../al-contracts/al-message-resource-limits.ts';
+import type { ALQosEffectivePolicy } from '../../../al-contracts/al-policy.ts';
+import { toALOrderingTrackKey } from '../../../al-contracts/al-runtime.ts';
+import { Either } from '../../../resilience/Either.ts';
+import type { RateLimiter } from '../../../resilience/rate-limiter.ts';
+import { resolveWsQueueBoxServerMessageDeadline } from './resolve-ws-queue-box-server-message-deadline.ts';
+import { validateWsQueueBoxServerMessageKeys } from './validate-ws-queue-box-server-message-keys.ts';
+import {
+    computeWsQueueBoxServerRateRefusal,
+    type WsQueueBoxServerCapacityHorizonRefusal,
+    type WsQueueBoxServerCapacityRefusal,
+    type WsQueueBoxServerSenderCapacityLimits
+} from './ws-queue-box-server-capacity-limits.ts';
+import type { WsQueueBoxServerSenderTracks } from './ws-queue-box-server-sender-tracks.ts';
+
+/** The sender gate's state this decision reads, at an instant; reading it spends nothing. */
+export interface WsQueueBoxServerSendCapacityReading {
+    readonly sendRate: RateLimiter;
+    readonly sendBytes: RateLimiter;
+    readonly tracks: WsQueueBoxServerSenderTracks;
+}
+
+export interface WsQueueBoxServerSendAdmissionInput {
+    readonly limits: WsQueueBoxServerSenderCapacityLimits;
+    readonly message: ALMessage;
+    readonly effective: ALQosEffectivePolicy;
+    /** The peer id the frame's connection proved, which keys the sender's tracks; the frame's claimed sender id never does. */
+    readonly connectionPeerId: string;
+    readonly nowEpochMs: number;
+    readonly durableEffectTtlMs: number;
+    /** The injected judgement of a relay-only signal: best-effort, acknowledged by no one, small. */
+    readonly isExemptSignal: (message: ALMessage) => boolean;
+    readonly reading: WsQueueBoxServerSendCapacityReading;
+}
+
+/** What the gate's owner charges: nothing for a control or an exempt signal; for a data message, its cost. */
+export type WsQueueBoxServerSendAdmission =
+    | { readonly kind: 'control'; }
+    | { readonly kind: 'exempt-signal'; readonly deadlineAtMs: number; }
+    | {
+        readonly kind: 'data';
+        readonly envelopeBytes: number;
+        readonly deadlineAtMs: number;
+        /** The track the message opens or continues; `undefined` for a message that names no ordered sequence. */
+        readonly trackKey: string | undefined;
+    };
+
+/**
+ * The sender gate's decision on a decoded message, by what it costs and never by its label: a control passes; a
+ * signal the injected predicate accepts and that names no `ordering` section is judged by the id rule and its own
+ * horizon; every other message is data, judged by the id rule, its horizon, both send buckets and the tracks. The
+ * ledger, which decides and charges in one call, is the owner's last check.
+ */
+export function computeWsQueueBoxServerSendAdmission(
+    input: WsQueueBoxServerSendAdmissionInput
+): Either<WsQueueBoxServerCapacityRefusal, WsQueueBoxServerSendAdmission> {
+    const { message, limits } = input;
+    if (isALControlTypeId(message.payload.typeId)) {
+        return Either.ofRight({ kind: 'control' });
+    }
+    const keyRefusal = validateWsQueueBoxServerMessageKeys(message, limits.idCharacters)[0];
+    if (keyRefusal !== undefined) {
+        return Either.ofLeft(keyRefusal);
+    }
+    const exempt = input.isExemptSignal(message) && message.ordering === undefined;
+    const deadlineAtMs = resolveWsQueueBoxServerMessageDeadline(input).right ?? Number.POSITIVE_INFINITY;
+    const horizonRefusal = computeHorizonRefusal(
+        deadlineAtMs,
+        input.nowEpochMs + (exempt ? limits.signalHorizonMs : limits.dataHorizonMs)
+    );
+    if (horizonRefusal !== undefined) {
+        return Either.ofLeft(horizonRefusal);
+    }
+    return exempt ? Either.ofRight({ kind: 'exempt-signal', deadlineAtMs }) : computeDataAdmission(input, deadlineAtMs);
+}
+
+/** A deadline past the date range reads as one past every horizon, so it is refused before anything dates it. */
+function computeHorizonRefusal(
+    deadlineAtMs: number,
+    horizonAtMs: number
+): WsQueueBoxServerCapacityHorizonRefusal | undefined {
+    return deadlineAtMs <= horizonAtMs ? undefined : {
+        code: 'capacity',
+        limit: 'deadline-horizon',
+        horizonAtMs,
+        message: 'The message names a deadline past the horizon the server keeps a message for.'
+    };
+}
+
+function computeDataAdmission(
+    input: WsQueueBoxServerSendAdmissionInput,
+    deadlineAtMs: number
+): Either<WsQueueBoxServerCapacityRefusal, WsQueueBoxServerSendAdmission> {
+    const { message, reading, nowEpochMs } = input;
+    const envelopeBytes = computeALMessageEnvelopeBytes(message).right ?? AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes;
+    const trackKey = toALOrderingTrackKey({ ...message, id: { ...message.id, senderId: input.connectionPeerId } });
+    const refusal =
+        computeWsQueueBoxServerRateRefusal({ limit: 'send-rate', bucket: reading.sendRate, tokens: 1, nowEpochMs }) ??
+            computeWsQueueBoxServerRateRefusal({
+                limit: 'send-bytes',
+                bucket: reading.sendBytes,
+                tokens: envelopeBytes,
+                nowEpochMs
+            }) ??
+            computeTrackRefusal(input, trackKey);
+    return refusal === undefined
+        ? Either.ofRight({ kind: 'data', envelopeBytes, deadlineAtMs, trackKey })
+        : Either.ofLeft(refusal);
+}
+
+function computeTrackRefusal(
+    input: WsQueueBoxServerSendAdmissionInput,
+    trackKey: string | undefined
+): WsQueueBoxServerCapacityRefusal | undefined {
+    const { tracks } = input.reading;
+    const opensTrack = trackKey !== undefined && !tracks.isHeldAt(trackKey, input.nowEpochMs);
+    const heldTracks = tracks.getCountAt(input.nowEpochMs);
+    return opensTrack && heldTracks >= input.limits.tracks
+        ? {
+            code: 'capacity',
+            limit: 'tracks',
+            message: `The sender holds ${heldTracks} ordering tracks, its limit, and the message opens another.`
+        }
+        : undefined;
+}

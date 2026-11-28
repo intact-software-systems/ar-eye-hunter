@@ -1,0 +1,307 @@
+import { describe, expect, it } from 'vitest';
+
+import { newALBroadcastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { newALNackControlMessage } from '@shared/al-contracts/al-control.ts';
+import { normalizeALQosPolicy } from '@shared/al-contracts/al-policy.ts';
+import {
+    admitWsQueueBoxServerSend,
+    createWsQueueBoxServerSenderCapacityState,
+    type WsQueueBoxServerSenderCapacityState
+} from '@shared/services/ws-queue-box-server/capacity/admit-ws-queue-box-server-send.ts';
+import {
+    WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS,
+    type WsQueueBoxServerSenderCapacityLimits
+} from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
+
+import { toTestALNackPayload } from '../../../al-control-test-payloads.ts';
+
+const T0 = 1_791_883_286_000;
+const CONNECTION_PEER_ID = 'connection-peer';
+const SIGNAL_TOPIC = 'test.signal';
+const ORDERING_TTL_MS = 60 * 60_000;
+const THIRTY_MINUTES_MS = 30 * 60_000;
+const DATA_HORIZON_MS = THIRTY_MINUTES_MS + 30_000;
+const SIGNAL_HORIZON_MS = 60_000;
+/** 20 sends a second with a burst of 40: one token every 50 ms. */
+const SEND_REFILL_MS = 50;
+const KIB = 1024;
+const DEFAULTS = WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS.sender;
+
+interface SendInput {
+    readonly msgId?: string;
+    readonly senderId?: string;
+    readonly topicId?: string;
+    readonly text?: string;
+    readonly createdAtMs?: number;
+}
+
+interface AdmitInput {
+    readonly message: ALMessage;
+    readonly state: WsQueueBoxServerSenderCapacityState;
+    readonly nowEpochMs?: number;
+    readonly limits?: WsQueueBoxServerSenderCapacityLimits;
+}
+
+describe('the WS server sender gate: the three kinds of frame', () => {
+    it('passes a control untouched, judging none of its ids and spending nothing', () => {
+        const state = createState();
+        const control = newALNackControlMessage(
+            { v: 4, msgId: 'c'.repeat(200), senderId: 'claimed', ts: T0, traceId: 'trace-sender-gate' },
+            toTestALNackPayload({ msgId: 'm'.repeat(200), fromPeerId: 'claimed', toPeerId: 'origin', reason: 'overloaded' })
+        );
+
+        expect(admit({ message: control, state }).right).toEqual({ kind: 'control' });
+        expect(countSpendableSends(state)).toBe(40);
+    });
+
+    it('exempts a signal the predicate accepts and that names no ordering section from the rates, the ledger and the tracks', () => {
+        const state = createState();
+        const signal = toSend({ topicId: SIGNAL_TOPIC, deadlineAtMs: T0 + 30_000 });
+
+        expect(admit({ message: signal, state }).right).toEqual({ kind: 'exempt-signal', deadlineAtMs: T0 + 30_000 });
+        expect(countSpendableSends(state)).toBe(40);
+        expect(state.ledger.readReport(T0).usage.admissions).toBe(0);
+    });
+
+    it('takes a frame labelled as a signal for a data message when the predicate refuses it or it names an ordering key', () => {
+        const refusedByPredicate = createState();
+        const labelled = toSend({ topicId: 'test.signal-lookalike', deadlineAtMs: T0 + 30_000 });
+        expect(admit({ message: labelled, state: refusedByPredicate }).right?.kind).toBe('data');
+        expect(refusedByPredicate.ledger.readReport(T0).usage.admissions).toBe(1);
+
+        const ordered = createState();
+        const orderedSignal: ALMessage = {
+            ...toSend({ topicId: SIGNAL_TOPIC, deadlineAtMs: T0 + 30_000 }),
+            ordering: { orderingKey: 'signal-track', seq: 1 }
+        };
+        expect(admit({ message: orderedSignal, state: ordered }).right?.kind).toBe('data');
+        expect(ordered.tracks.getCountAt(T0)).toBe(1);
+    });
+});
+
+describe('the WS server sender gate: ids and deadlines', () => {
+    it('passes a message id or ordering key of 128 characters and refuses one of 129 naming its field, for a data message and an exempt signal', () => {
+        for (const topicId of ['room.chat', SIGNAL_TOPIC]) {
+            const atLimit = toSend({ topicId, msgId: 'm'.repeat(128), deadlineAtMs: T0 + 30_000 });
+            expect(admit({ message: atLimit, state: createState() }).left).toBeUndefined();
+            expect(admit({ message: { ...atLimit, id: { ...atLimit.id, msgId: 'm'.repeat(129) } }, state: createState() }).left)
+                .toMatchObject({ code: 'capacity', limit: 'id-length', field: 'message-id', maxCharacters: 128 });
+        }
+        const longKey: ALMessage = {
+            ...toSend({ deadlineAtMs: T0 + 30_000 }),
+            ordering: { orderingKey: 'k'.repeat(129), seq: 1 }
+        };
+        expect(admit({ message: longKey, state: createState() }).left).toMatchObject({ limit: 'id-length', field: 'ordering-key' });
+    });
+
+    it('counts two ids that differ only in their last character as two live messages', () => {
+        const state = createState();
+        admit({ message: toSend({ msgId: `${'m'.repeat(127)}a`, deadlineAtMs: T0 + 30_000 }), state });
+        admit({ message: toSend({ msgId: `${'m'.repeat(127)}b`, deadlineAtMs: T0 + 30_000 }), state });
+
+        expect(state.ledger.readReport(T0).usage.admissions).toBe(2);
+    });
+
+    it('refuses a data message whose deadline lies past 30 minutes and 30 seconds, from each of the three places it may name one', () => {
+        const base = toSend({});
+        const horizonAtMs = T0 + DATA_HORIZON_MS;
+        const named = (deadlineAtMs: number): readonly ALMessage[] => [
+            { ...base, constraints: { expiresAtMs: deadlineAtMs } },
+            { ...base, qos: { expiry: { algo: 'expires-at', opts: { expiresAtMs: deadlineAtMs } } } },
+            { ...base, qos: { expiry: { algo: 'fresh-until', opts: { maxStalenessMs: deadlineAtMs - T0 } } } }
+        ];
+
+        for (const message of named(horizonAtMs)) {
+            expect(admit({ message, state: createState() }).right).toMatchObject({ kind: 'data', deadlineAtMs: horizonAtMs });
+        }
+        for (const message of named(horizonAtMs + 1)) {
+            expect(admit({ message, state: createState() }).left)
+                .toEqual(expect.objectContaining({ code: 'capacity', limit: 'deadline-horizon', horizonAtMs }));
+        }
+    });
+
+    it('refuses a deadline past the date range as a value, throwing nothing and spending nothing', () => {
+        const state = createState();
+        const message: ALMessage = { ...toSend({}), constraints: { expiresAtMs: 8_640_000_000_000_001 } };
+
+        expect(admit({ message, state }).left).toMatchObject({ limit: 'deadline-horizon', horizonAtMs: T0 + DATA_HORIZON_MS });
+        expect(countSpendableSends(state)).toBe(40);
+    });
+
+    it('holds an exempt signal to 60 seconds, and refuses one that names no deadline, which would live 30 minutes', () => {
+        const horizonAtMs = T0 + SIGNAL_HORIZON_MS;
+
+        expect(admit({ message: toSend({ topicId: SIGNAL_TOPIC, deadlineAtMs: horizonAtMs }), state: createState() }).right)
+            .toEqual({ kind: 'exempt-signal', deadlineAtMs: horizonAtMs });
+        expect(admit({ message: toSend({ topicId: SIGNAL_TOPIC, deadlineAtMs: horizonAtMs + 1 }), state: createState() }).left)
+            .toMatchObject({ limit: 'deadline-horizon', horizonAtMs });
+        expect(admit({ message: toSend({ topicId: SIGNAL_TOPIC }), state: createState() }).left)
+            .toMatchObject({ limit: 'deadline-horizon', horizonAtMs });
+    });
+});
+
+describe('the WS server sender gate: rates and the ledger', () => {
+    it('admits a burst of 40 sends and refuses the 41st until its token refills', () => {
+        const state = createState();
+        for (let send = 0; send < 40; send++) {
+            expect(admit({ message: toSend({ deadlineAtMs: T0 + 30_000 }), state }).left).toBeUndefined();
+        }
+
+        expect(admit({ message: toSend({ deadlineAtMs: T0 + 30_000 }), state }).left)
+            .toMatchObject({ code: 'capacity', limit: 'send-rate', retryAfterMs: SEND_REFILL_MS });
+        expect(admit({ message: toSend({ deadlineAtMs: T0 + 30_000 }), state, nowEpochMs: T0 + SEND_REFILL_MS }).left)
+            .toBeUndefined();
+    });
+
+    it('refuses the send that passes 512 KiB of envelope bytes in a burst', () => {
+        const state = createState();
+        const large = (): ALMessage => toSend({ text: 'x'.repeat(60 * KIB), deadlineAtMs: T0 + 30_000 });
+        const admittable = Math.floor(512 * KIB / toUtf8Bytes(large()));
+
+        for (let send = 0; send < admittable; send++) {
+            expect(admit({ message: large(), state }).left).toBeUndefined();
+        }
+        expect(admit({ message: large(), state }).left).toMatchObject({ code: 'capacity', limit: 'send-bytes' });
+    });
+
+    it('spends the send rate on a retried message id and not the ledger', () => {
+        const state = createState();
+        const message = toSend({ deadlineAtMs: T0 + 30_000 });
+
+        admit({ message, state });
+        admit({ message, state });
+
+        expect(countSpendableSends(state)).toBe(38);
+        expect(state.ledger.readReport(T0).usage.admissions).toBe(1);
+    });
+
+    it('refuses past the live messages, spends no token on that refusal, and admits again at the first message\'s deadline', () => {
+        const limits: WsQueueBoxServerSenderCapacityLimits = { ...DEFAULTS, liveMessages: 3 };
+        const state = createState(limits);
+        for (let send = 0; send < 3; send++) {
+            admit({ message: toSend({ deadlineAtMs: T0 + 30_000 + send }), state, limits });
+        }
+        const sendRateWaitMs = state.sendRate.computeWaitMsAt(T0, 40);
+        const sendBytesWaitMs = state.sendBytes.computeWaitMsAt(T0, 512 * KIB);
+
+        expect(admit({ message: toSend({ deadlineAtMs: T0 + 30_000 }), state, limits }).left)
+            .toMatchObject({ code: 'capacity', limit: 'live-messages' });
+        expect(state.sendRate.computeWaitMsAt(T0, 40)).toBe(sendRateWaitMs);
+        expect(state.sendBytes.computeWaitMsAt(T0, 512 * KIB)).toBe(sendBytesWaitMs);
+
+        expect(admit({ message: toSend({ deadlineAtMs: T0 + 60_000 }), state, limits, nowEpochMs: T0 + 29_999 }).left?.limit)
+            .toBe('live-messages');
+        expect(admit({ message: toSend({ deadlineAtMs: T0 + 60_000 }), state, limits, nowEpochMs: T0 + 30_000 }).left)
+            .toBeUndefined();
+    });
+
+    it('refuses past the live bytes', () => {
+        const limits: WsQueueBoxServerSenderCapacityLimits = { ...DEFAULTS, liveBytes: 128 * KIB };
+        const state = createState(limits);
+        const large = (): ALMessage => toSend({ text: 'x'.repeat(60 * KIB), deadlineAtMs: T0 + 30_000 });
+
+        expect(admit({ message: large(), state, limits }).left).toBeUndefined();
+        expect(admit({ message: large(), state, limits }).left).toBeUndefined();
+        expect(admit({ message: large(), state, limits }).left).toMatchObject({ code: 'capacity', limit: 'live-bytes' });
+    });
+});
+
+describe('the WS server sender gate: ordering tracks', () => {
+    it('counts 300 ordering keys as 300 tracks and refuses the 257th', () => {
+        const state = createState();
+
+        const refused = sendOrdered(state, Array.from({ length: 300 }, (_, index) => ({ orderingKey: `key-${index}`, epoch: 0 })));
+
+        expect(refused.indexOf('tracks')).toBe(256);
+        expect(refused.filter((limit) => limit === 'tracks')).toHaveLength(44);
+        expect(state.tracks.getCountAt(T0 + 300 * SEND_REFILL_MS)).toBe(256);
+    });
+
+    it('counts 300 epochs of one ordering key as 300 tracks and refuses the 257th', () => {
+        const state = createState();
+
+        const refused = sendOrdered(state, Array.from({ length: 300 }, (_, epoch) => ({ orderingKey: 'one-key', epoch })));
+
+        expect(refused.indexOf('tracks')).toBe(256);
+        expect(refused.filter((limit) => limit !== undefined)).toHaveLength(44);
+    });
+
+    it('forgets a track an hour after its last message, and admits a new track then', () => {
+        const state = createState();
+        sendOrdered(state, Array.from({ length: 256 }, (_, index) => ({ orderingKey: `key-${index}`, epoch: 0 })));
+        const lastSendMs = T0 + 255 * SEND_REFILL_MS;
+
+        expect(admit({ message: toOrderedSend('new-key', 0), state, nowEpochMs: lastSendMs + 1 }).left?.limit).toBe('tracks');
+        expect(state.tracks.getCountAt(T0 + ORDERING_TTL_MS)).toBe(255);
+        const afterAnHour: ALMessage = { ...toOrderedSend('new-key', 0), constraints: { expiresAtMs: T0 + ORDERING_TTL_MS + 30_000 } };
+        expect(admit({ message: afterAnHour, state, nowEpochMs: T0 + ORDERING_TTL_MS }).left).toBeUndefined();
+    });
+
+    it('keys a track on the ordering key, the connection\'s peer id and the epoch, never on the claimed sender id', () => {
+        const state = createState();
+
+        admit({ message: toOrderedSend('shared-key', 2, 'claimed-a'), state });
+        admit({ message: toOrderedSend('shared-key', 2, 'claimed-b'), state });
+
+        expect(state.tracks.getCountAt(T0)).toBe(1);
+        expect(state.tracks.isHeldAt(`shared-key:${CONNECTION_PEER_ID}:2`, T0)).toBe(true);
+    });
+});
+
+function admit(input: AdmitInput): ReturnType<typeof admitWsQueueBoxServerSend> {
+    return admitWsQueueBoxServerSend({
+        limits: input.limits ?? DEFAULTS,
+        message: input.message,
+        effective: normalizeALQosPolicy(input.message).effective,
+        connectionPeerId: CONNECTION_PEER_ID,
+        nowEpochMs: input.nowEpochMs ?? T0,
+        durableEffectTtlMs: THIRTY_MINUTES_MS,
+        isExemptSignal: (message) => message.route.topicId === SIGNAL_TOPIC,
+        state: input.state
+    });
+}
+
+function createState(limits: WsQueueBoxServerSenderCapacityLimits = DEFAULTS): WsQueueBoxServerSenderCapacityState {
+    return createWsQueueBoxServerSenderCapacityState(limits, ORDERING_TTL_MS, T0);
+}
+
+/** Sends one ordered message a track every 50 ms from T0, the send rate's refill, and answers each refusal's limit. */
+function sendOrdered(
+    state: WsQueueBoxServerSenderCapacityState,
+    tracks: readonly { readonly orderingKey: string; readonly epoch: number; }[]
+): readonly (string | undefined)[] {
+    return tracks.map(({ orderingKey, epoch }, index) =>
+        admit({ message: toOrderedSend(orderingKey, epoch), state, nowEpochMs: T0 + index * SEND_REFILL_MS }).left?.limit
+    );
+}
+
+/** How many sends the send-rate bucket would still admit at T0, read without spending. */
+function countSpendableSends(state: WsQueueBoxServerSenderCapacityState): number {
+    return Array.from({ length: 41 }, (_, tokens) => tokens).filter((tokens) => state.sendRate.computeWaitMsAt(T0, tokens) === 0)
+        .length - 1;
+}
+
+function toOrderedSend(orderingKey: string, epoch: number, senderId = 'claimed-sender'): ALMessage {
+    return {
+        ...toSend({ senderId, deadlineAtMs: T0 + 30_000 }),
+        ordering: { orderingKey, epoch, seq: 1 }
+    };
+}
+
+function toSend(input: SendInput & { readonly deadlineAtMs?: number; }): ALMessage {
+    const message = newALBroadcastMessage({
+        createdAtEpochMs: input.createdAtMs ?? T0,
+        senderId: input.senderId ?? 'claimed-sender',
+        route: { topicId: input.topicId ?? 'room.chat', resourceId: 'resource-1', contextId: 'room' },
+        scope: 'room',
+        typeId: input.topicId ?? 'chat.message.v1',
+        resource: { text: input.text ?? 'hello' },
+        options: { groupRef: { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' } }
+    });
+    const withId = input.msgId === undefined ? message : { ...message, id: { ...message.id, msgId: input.msgId } };
+    return input.deadlineAtMs === undefined ? withId : { ...withId, constraints: { expiresAtMs: input.deadlineAtMs } };
+}
+
+function toUtf8Bytes(message: ALMessage): number {
+    return new TextEncoder().encode(JSON.stringify(message)).length;
+}
