@@ -28,11 +28,11 @@ export namespace BrowserDirectorSyncSnapshotWindow {
  */
 export class BrowserDirectorSyncSnapshotWindow {
     private readonly input: BrowserDirectorSyncSnapshotWindow.Input;
-    private readonly open: LatestValueTimer<void>;
+    private readonly closeTimer: LatestValueTimer<void>;
 
     public constructor(input: BrowserDirectorSyncSnapshotWindow.Input) {
         this.input = input;
-        this.open = new LatestValueTimer(input.timers);
+        this.closeTimer = new LatestValueTimer(input.timers);
     }
 
     public joinRoomRequest(): void {
@@ -42,11 +42,15 @@ export class BrowserDirectorSyncSnapshotWindow {
     }
 
     /**
-     * Undefined means there is no window to join, and the session sends the request as a command, whose refusal is
-     * the answer.
+     * Joins the window and answers `sent`. Undefined means there is no window to join, or the director is stale, and
+     * the session sends the request as a command, whose refusal is the answer.
      */
     public joinOwnRequest(): RallarDirectorRelaySendResult | undefined {
         if (!this.input.readsSnapshot || !this.input.canSendOnTimer()) {
+            return undefined;
+        }
+        const status = this.input.readStatus();
+        if (!status.isFresh) {
             return undefined;
         }
         this.join();
@@ -54,10 +58,10 @@ export class BrowserDirectorSyncSnapshotWindow {
     }
 
     public cancel(): void {
-        this.open.cancel();
+        this.closeTimer.cancel();
     }
 
     private join(): void {
-        this.open.schedule(undefined, DIRECTOR_SYNC_SNAPSHOT_WINDOW_MS, () => this.input.sendSnapshotOnTimer());
+        this.closeTimer.schedule(undefined, DIRECTOR_SYNC_SNAPSHOT_WINDOW_MS, () => this.input.sendSnapshotOnTimer());
     }
 }

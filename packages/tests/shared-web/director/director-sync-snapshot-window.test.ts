@@ -256,4 +256,21 @@ describe('the director\'s own sync request', () => {
             status: 'not-director'
         });
     });
+
+    it('is refused stale-director and opens no window when the director is stale', async () => {
+        const room = createSyncRoom();
+        const timersBeforeRequest = vi.getTimerCount();
+        // setSystemTime fires no timer, so the relay's own heartbeat does not refresh the 60 000 ms TTL.
+        vi.setSystemTime(Date.now() + 60_001);
+
+        expect(await room.director.relay.requestSync({ reason: 'own-page' })).toMatchObject({
+            status: 'stale-director'
+        });
+        expect(vi.getTimerCount()).toBe(timersBeforeRequest);
+        await vi.advanceTimersByTimeAsync(250);
+        await settleTurns();
+
+        expect(readSentSnapshots(room.director.page)).toEqual([]);
+        expect([...room.director.page.sent.rtc, ...room.director.page.sent.ws].filter(isSyncRequest)).toEqual([]);
+    });
 });
