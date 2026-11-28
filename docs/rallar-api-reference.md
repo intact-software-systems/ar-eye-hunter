@@ -1722,7 +1722,10 @@ Every message carries a trace, `id.traceId`: 1 to 128 characters of `[A-Za-z0-9_
 A send addresses one audience. `room`, `principal` and a fixed list are room
 audiences: each names its room (`roomId` or `roomRef`) and resolves to that
 room's live sessions at the sender's room snapshot, minus `exceptPeerIds`, on
-both carriers. `world` and `all` name no room (D156).
+both carriers. RTC alone refuses a send that names only `exceptPeerIds` and asks
+a `receiver` or `all-logical-recipients` receipt as `unsupported`, since its
+origin never freezes that audience; under `rtc-with-ws-fallback` WS carries it
+instead. `world` and `all` name no room (D156).
 
 | Audience   | Who receives it                                                               | Send input                                                       | RTC                                                                 | WS                                                               | Receipts                                                                                                                              |
 | ---------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
