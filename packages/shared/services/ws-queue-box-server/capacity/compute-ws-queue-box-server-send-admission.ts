@@ -50,10 +50,11 @@ export type WsQueueBoxServerSendAdmission =
          * The copy the ledger counts once. Under identity dedup: the id, the dedup key, the resolved deadline and the
          * envelope bytes. The admission may store a later copy of the id again, after a dedup window that a missing
          * deadline left short, or after a check past the gate refused the charged copy, and it replaces that id's
-         * rows. A copy with the same four stores no more bytes for no longer than the charge covers; any other is
-         * charged as new, and a copy that names no deadline resolves a later one each time. `undefined` under
-         * `semantic-key` dedup, whose dedup row lives only the sender's window, after which the admission takes any
-         * copy as a new message: each is charged.
+         * rows. A copy with the same four stores no more bytes than the charge covers, and with a named deadline for
+         * no longer; any other is charged as new. A copy that names no deadline resolves a later one each time, and
+         * its rows may outlive its charge by the bounded gap `resolveWsQueueBoxServerMessageDeadline` states.
+         * `undefined` under `semantic-key` dedup, whose dedup row lives only the sender's window, after which the
+         * admission takes any copy as a new message: each is charged.
          */
         readonly ledgerKey: string | undefined;
         readonly envelopeBytes: number;
