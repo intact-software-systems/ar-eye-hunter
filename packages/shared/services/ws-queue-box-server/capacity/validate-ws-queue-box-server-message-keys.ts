@@ -5,8 +5,10 @@ import type {
 } from './ws-queue-box-server-capacity-limits.ts';
 
 /**
- * The id rule: every key the sender chose and named on the message, each at most `maxCharacters` long, since each
- * becomes part of a row key the server keeps. Keys the server derives itself are not the sender's and are not judged.
+ * The id rule: the five keys a sender chooses and names on a message, each at most `maxCharacters` long, since each
+ * becomes part of a row key the server keeps (the message id; the ordering key; the semantic dedup key; the
+ * supersedence key; the id a supersedence replaces, which keys `supersedence:replacement:`). Keys the server derives
+ * itself (the default semantic key) are not the sender's and are not judged.
  */
 export function validateWsQueueBoxServerMessageKeys(
     message: ALMessage,
@@ -16,7 +18,8 @@ export function validateWsQueueBoxServerMessageKeys(
         ['message-id', message.id.msgId],
         ['ordering-key', message.ordering?.orderingKey],
         ['semantic-key', message.qos?.dedup?.opts?.semanticKey],
-        ['supersedence-key', message.qos?.supersedence?.opts?.supersedenceKey]
+        ['supersedence-key', message.qos?.supersedence?.opts?.supersedenceKey],
+        ['replaces-message-id', message.qos?.supersedence?.opts?.replacesMsgId]
     ];
     return keys.flatMap(([field, key]) =>
         key === undefined || key.length <= maxCharacters ? [] : [{

@@ -10,14 +10,21 @@ interface SenderKeys {
     readonly orderingKey: string;
     readonly semanticKey: string;
     readonly supersedenceKey: string;
+    readonly replacesMsgId: string;
 }
 
 describe('the WS server id rule', () => {
-    it('passes each of the four sender-chosen keys at its limit', () => {
+    it('passes each of the five sender-chosen keys at its limit', () => {
         const atLimit = 'k'.repeat(MAX_CHARACTERS);
 
         expect(validateWsQueueBoxServerMessageKeys(
-            toKeyedMessage({ msgId: atLimit, orderingKey: atLimit, semanticKey: atLimit, supersedenceKey: atLimit }),
+            toKeyedMessage({
+                msgId: atLimit,
+                orderingKey: atLimit,
+                semanticKey: atLimit,
+                supersedenceKey: atLimit,
+                replacesMsgId: atLimit
+            }),
             MAX_CHARACTERS
         )).toEqual([]);
     });
@@ -26,7 +33,7 @@ describe('the WS server id rule', () => {
         const over = 'k'.repeat(MAX_CHARACTERS + 1);
 
         const refusals = validateWsQueueBoxServerMessageKeys(
-            toKeyedMessage({ msgId: over, orderingKey: over, semanticKey: over, supersedenceKey: over }),
+            toKeyedMessage({ msgId: over, orderingKey: over, semanticKey: over, supersedenceKey: over, replacesMsgId: over }),
             MAX_CHARACTERS
         );
 
@@ -34,7 +41,8 @@ describe('the WS server id rule', () => {
             { code: 'capacity', limit: 'id-length', field: 'message-id', maxCharacters: 128 },
             { code: 'capacity', limit: 'id-length', field: 'ordering-key', maxCharacters: 128 },
             { code: 'capacity', limit: 'id-length', field: 'semantic-key', maxCharacters: 128 },
-            { code: 'capacity', limit: 'id-length', field: 'supersedence-key', maxCharacters: 128 }
+            { code: 'capacity', limit: 'id-length', field: 'supersedence-key', maxCharacters: 128 },
+            { code: 'capacity', limit: 'id-length', field: 'replaces-message-id', maxCharacters: 128 }
         ]);
         expect(refusals.every(({ message }) => message.length > 0 && !message.includes(over))).toBe(true);
     });
@@ -72,7 +80,7 @@ function toKeyedMessage(keys: SenderKeys): ALMessage {
         ordering: { orderingKey: keys.orderingKey, seq: 1 },
         qos: {
             dedup: { algo: 'semantic-key', opts: { windowMs: 60_000, semanticKey: keys.semanticKey } },
-            supersedence: { algo: 'latest-wins', opts: { supersedenceKey: keys.supersedenceKey } }
+            supersedence: { algo: 'latest-wins', opts: { supersedenceKey: keys.supersedenceKey, replacesMsgId: keys.replacesMsgId } }
         }
     };
 }

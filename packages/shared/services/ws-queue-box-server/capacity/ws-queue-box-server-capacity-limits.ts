@@ -64,8 +64,13 @@ export type WsQueueBoxServerCapacityCountLimit =
     | 'live-bytes'
     | 'tracks';
 
-/** The four keys a sender chooses that reach the server's row keys. */
-export type WsQueueBoxServerCapacityKeyField = 'message-id' | 'ordering-key' | 'semantic-key' | 'supersedence-key';
+/** The five keys a sender chooses and names that the id rule judges, each the stem of a row key the server keeps. */
+export type WsQueueBoxServerCapacityKeyField =
+    | 'message-id'
+    | 'ordering-key'
+    | 'semantic-key'
+    | 'supersedence-key'
+    | 'replaces-message-id';
 
 export interface WsQueueBoxServerCapacityRateRefusal {
     readonly code: 'capacity';
