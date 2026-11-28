@@ -273,13 +273,15 @@ describe('browser RTC runtime composition', () => {
             typeId: 'alm.lifecycle',
             resource: {
                 marker: 'delivery-lifecycle',
-                specimen: 'supersedence'
+                specimen: 'supersedence',
+                carrier: 'rtc',
+                revision: 'old'
             },
             options: {
                 ack: 'receiver',
                 reliability: 'at-least-once',
                 seq: 1,
-                qos: { ack: { algo: 'hop' }, supersedence: { algo: 'latest-wins', opts: { supersedenceKey: 'delivery-lifecycle-supersedence' } } }
+                qos: { ack: { algo: 'hop' }, supersedence: { algo: 'latest-wins', opts: { supersedenceKey: 'alm.lifecycle.supersedence' } } }
             }
         });
         const replacement = newALMulticastMessage(
@@ -289,12 +291,12 @@ describe('browser RTC runtime composition', () => {
                 route: { topicId: 'room.lifecycle', resourceId: 'new', contextId: 'group-1' },
                 groupRef: group.group,
                 typeId: 'alm.lifecycle',
-                resource: { marker: 'delivery-lifecycle', specimen: 'supersedence' },
+                resource: { marker: 'delivery-lifecycle', specimen: 'supersedence', carrier: 'rtc', revision: 'replacement' },
                 options: {
                     ack: 'receiver',
                     reliability: 'at-least-once',
                     seq: 2,
-                    qos: { ack: { algo: 'hop' }, supersedence: { algo: 'latest-wins', opts: { supersedenceKey: 'delivery-lifecycle-supersedence' } } }
+                    qos: { ack: { algo: 'hop' }, supersedence: { algo: 'latest-wins', opts: { supersedenceKey: 'alm.lifecycle.supersedence' } } }
                 }
             }
         );

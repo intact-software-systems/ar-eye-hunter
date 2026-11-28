@@ -472,7 +472,7 @@ function assembleSenderRemoval(stamped: GroupSnapshot): GroupSnapshot {
     }, (key, failure) => new Error(`${key}: ${failure}`));
 }
 
-const LATEST_WINS = { supersedence: { algo: 'latest-wins', opts: { supersedenceKey: 'delivery-lifecycle-supersedence' } } } as const;
+const LATEST_WINS = { supersedence: { algo: 'latest-wins', opts: { supersedenceKey: 'lifecycle.message.supersedence' } } } as const;
 
 describe('latest-wins receiver delivery and independent ordering', () => {
     it.each(['ordered-latest', 'unsequenced-latest', 'ordinary-ordered'] as const)(
@@ -523,7 +523,7 @@ describe('latest-wins receiver delivery and independent ordering', () => {
                     route: { topicId: 'room.messages', contextId: 'room', resourceId: 'old' },
                     groupRef: room,
                     typeId: 'lifecycle.message',
-                    resource: { marker: 'delivery-lifecycle', specimen: 'supersedence', revision: 'old' },
+                    resource: { marker: 'delivery-lifecycle', specimen: 'supersedence', carrier: 'rtc', revision: 'old' },
                     options: {
                         ttlMs: 30_000,
                         reliability: 'at-least-once',
@@ -543,7 +543,7 @@ describe('latest-wins receiver delivery and independent ordering', () => {
                     route: { topicId: 'room.messages', contextId: 'room', resourceId: 'replacement' },
                     groupRef: room,
                     typeId: 'lifecycle.message',
-                    resource: { marker: 'delivery-lifecycle', specimen: 'supersedence', revision: 'replacement' },
+                    resource: { marker: 'delivery-lifecycle', specimen: 'supersedence', carrier: 'rtc', revision: 'replacement' },
                     options: {
                         ttlMs: 30_000,
                         reliability: 'at-least-once',

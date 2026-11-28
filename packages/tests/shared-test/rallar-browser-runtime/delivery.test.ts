@@ -884,6 +884,21 @@ it('passes an except-list by its role as the sessions the send skips, and toPeer
     expect(receiver?.peerId).toBe('bob-session');
 });
 
+it('sends toPeer receiver to the room\'s leader session in a room of two sessions of other principals', async () => {
+    const runtime = await loadDeliveryRuntime();
+    await runtime.connect(connection);
+    facade.behavior.getRoomSessions.mockReturnValue([
+        toRoomRosterSession(facade.session.sessionId, { principalId: facade.session.clientId }),
+        toRoomRosterSession('bob-session', { principalId: 'bob' }),
+        toRoomRosterSession('carol-session', { principalId: 'carol' })
+    ]);
+    facade.behavior.getRoomLeaderSessionId.mockReturnValue('carol-session');
+
+    await runtime.sendMessage({ ...send, handleId: 'h-leader-receiver', toPeer: 'receiver' });
+
+    expect(facade.records.typedSends.map(([, options]) => options?.peerId)).toEqual(['carol-session']);
+});
+
 it('decodes an except-list by its role, and refuses one that names no role once or sits beside another audience', async () => {
     expect(decodeBlackBoxRallarMessageSendInput({ ...send, exceptPeers: ['receiver'] }).right)
         .toMatchObject({ exceptPeers: ['receiver'] });

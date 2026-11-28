@@ -42,8 +42,8 @@ type EdgeOrderEvent =
     | { readonly kind: 'edge-order-gap'; readonly gap: EdgeOrderGap | undefined; readonly absent: boolean; };
 
 /**
- * One at-least-once, receipted send on the room channel with no ordering key, to the whole room unless
- * `facts.audience` narrows it; its number names it and its payload.
+ * One at-least-once, receipted send with no ordering key, to the whole room unless `facts.audience` narrows it; its
+ * number names it and its payload.
  */
 export function toEdgeOrderSendCommands(
     sender: AlmConformanceStepInput,

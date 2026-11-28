@@ -31,7 +31,8 @@ describe('ALM lifecycle recipe evidence', () => {
                     !Array.isArray(command.payload) && 'specimen' in command.payload && command.payload.specimen === 'supersedence'
                 );
             expect(replaceable).toHaveLength(2);
-            // The key is the cell's type id, so no other cell or carrier on a shared connect supersedes these specimens.
+            // The key is the cell's type id and the cell's name for the key, so no other cell or carrier on a shared
+            // connect supersedes these specimens.
             const replaceableSend = {
                 ack: 'receiver',
                 seq: undefined,

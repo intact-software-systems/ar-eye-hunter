@@ -133,13 +133,15 @@ describe('WS retained-work faults', () => {
             typeId: 'alm.lifecycle',
             resource: {
                 marker: 'delivery-lifecycle',
-                specimen: 'supersedence'
+                specimen: 'supersedence',
+                carrier: 'ws',
+                revision: 'old'
             },
             options: {
                 ack: 'receiver',
                 reliability: 'at-least-once',
                 seq: 1,
-                qos: { supersedence: { algo: 'latest-wins', opts: { supersedenceKey: 'delivery-lifecycle-supersedence' } } }
+                qos: { supersedence: { algo: 'latest-wins', opts: { supersedenceKey: 'alm.lifecycle.supersedence' } } }
             }
         });
         const replacement = newALMulticastMessage({
@@ -150,13 +152,15 @@ describe('WS retained-work faults', () => {
             typeId: 'alm.lifecycle',
             resource: {
                 marker: 'delivery-lifecycle',
-                specimen: 'supersedence'
+                specimen: 'supersedence',
+                carrier: 'ws',
+                revision: 'replacement'
             },
             options: {
                 ack: 'receiver',
                 reliability: 'at-least-once',
                 seq: 2,
-                qos: { supersedence: { algo: 'latest-wins', opts: { supersedenceKey: 'delivery-lifecycle-supersedence' } } }
+                qos: { supersedence: { algo: 'latest-wins', opts: { supersedenceKey: 'alm.lifecycle.supersedence' } } }
             }
         });
         const oldHandle = registry.open({ message: original, carrier: 'ws', readDeadlineEpochMs: Date.now });

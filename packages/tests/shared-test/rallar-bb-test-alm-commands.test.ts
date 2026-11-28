@@ -2135,10 +2135,11 @@ describe('ALM browser adapter execution', () => {
         }
 
         // The schema states no uniqueness, so a repeated role is the validator's to refuse.
-        for (const exceptPeers of [['sibling'], [], ['receiver', 'receiver']]) {
+        const refused: [string[], boolean][] = [[['sibling'], false], [[], false], [['receiver', 'receiver'], true]];
+        for (const [exceptPeers, schemaAccepts] of refused) {
             const command = { ...send, exceptPeers };
             expect(validateJsonSchema(RALLAR_BLACK_BOX_TEST_RECIPE_SCHEMA, recipeWithCommand('send', command)).ok)
-                .toBe(exceptPeers.length === 2);
+                .toBe(schemaAccepts);
             const control = validateRallarBlackBoxTestCommand(command);
             expect(control.ok).toBe(false);
             if (!control.ok) {

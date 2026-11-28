@@ -21,7 +21,7 @@ const roomSend = newALMulticastMessage({
     resource: {}
 });
 
-describe('black-box conformance QoS policy', () => {
+describe('a receiver receipt on a room send, per carrier strategy', () => {
     // The rtc overlay declares receiver (S2c-ii), so every strategy settles the receiver send on its first carrier.
     it.each(
         [

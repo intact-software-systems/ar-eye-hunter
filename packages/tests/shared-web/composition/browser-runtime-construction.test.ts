@@ -166,8 +166,10 @@ describe('browser runtime construction', () => {
         );
         const volatileLimits = new BlackBoxRallarVolatileLimits();
         const read: ALVolatileSessionLimits[] = [];
+        const qosProviders: ALQosInputProvider[] = [];
         runtime.initialiseMiddleware.mockImplementation(async (_session, _topic, options) => {
             read.push(options.readVolatileSessionLimits());
+            qosProviders.push(options.qosProvider);
             return { middleware: runtime.middleware.middleware, rtcCaptureReceipt, serverClock: createDefaultBrowserServerClockFixture(), checkpoints: [] };
         });
         const { BlackBoxRallarPublicationLimits } = await import(
@@ -193,6 +195,7 @@ describe('browser runtime construction', () => {
             { ...AL_VOLATILE_SESSION_LIMITS, maxAdmissions: 3, maxBytes: 4_096 },
             AL_VOLATILE_SESSION_LIMITS
         ]);
+        expect(qosProviders).toEqual([{}, {}]);
     });
 
     it('hands the black-box session a publication-limits read port that the connect sets before it initialises', async () => {
