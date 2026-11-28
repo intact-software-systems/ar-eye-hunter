@@ -207,3 +207,21 @@ describe('RateLimiter spending several tokens', () => {
         expect(limiter.allowAt(t0 + 5 * 60 * 60_000, 10)).toBe(true);
     });
 });
+
+describe('RateLimiter refusing a cost that is no finite number of at least zero', () => {
+    const t0 = 1_791_883_286_000;
+
+    it('refuses a NaN or negative cost, spends and refunds nothing, and never states a wait for it', () => {
+        const limiter = RateLimiter.initWithTs(1_000, 10, t0);
+
+        expect(limiter.allowAt(t0, Number.NaN)).toBe(false);
+        expect(limiter.allowAt(t0, 11)).toBe(false);
+        expect(limiter.allowAt(t0, 10)).toBe(true);
+        expect(limiter.allowAt(t0, -5)).toBe(false);
+        expect(limiter.allowAt(t0, 5)).toBe(false);
+        expect(limiter.allowAt(t0, Number.POSITIVE_INFINITY)).toBe(false);
+
+        expect(limiter.computeWaitMsAt(t0, Number.NaN)).toBe(Number.POSITIVE_INFINITY);
+        expect(limiter.computeWaitMsAt(t0, -5)).toBe(Number.POSITIVE_INFINITY);
+    });
+});
