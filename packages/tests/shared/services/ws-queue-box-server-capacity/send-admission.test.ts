@@ -12,6 +12,7 @@ import {
     WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS,
     type WsQueueBoxServerSenderCapacityLimits
 } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
+import { WsQueueBoxServerSenderTracks } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-sender-tracks.ts';
 
 import { toTestALNackPayload } from '../../../al-control-test-payloads.ts';
 
@@ -258,6 +259,39 @@ describe('the WS server sender gate: ordering tracks', () => {
         expect(state.tracks.getCountAt(T0 + ORDERING_TTL_MS)).toBe(255);
         const afterAnHour: ALMessage = { ...toOrderedSend('new-key', 0), constraints: { expiresAtMs: T0 + ORDERING_TTL_MS + 30_000 } };
         expect(admit({ message: afterAnHour, state, nowEpochMs: T0 + ORDERING_TTL_MS }).left).toBeUndefined();
+    });
+
+    it('admits a message on a track the sender already holds while it holds its limit of tracks', () => {
+        const state = createState();
+        sendOrdered(state, Array.from({ length: 256 }, (_, index) => ({ orderingKey: `key-${index}`, epoch: 0 })));
+        const nextMs = T0 + 256 * SEND_REFILL_MS;
+
+        expect(admit({ message: toOrderedSend('key-0', 0), state, nowEpochMs: nextMs }).left).toBeUndefined();
+        expect(admit({ message: toOrderedSend('key-256', 0), state, nowEpochMs: nextMs + SEND_REFILL_MS }).left?.limit)
+            .toBe('tracks');
+    });
+
+    it('holds a track used again for an hour from that use, and not one millisecond longer', () => {
+        const tracks = new WsQueueBoxServerSenderTracks(ORDERING_TTL_MS);
+        const reusedAtMs = T0 + 59 * 60_000;
+        tracks.hold('track', T0);
+        tracks.hold('track', reusedAtMs);
+
+        expect(tracks.isHeldAt('track', T0 + ORDERING_TTL_MS)).toBe(true);
+        expect(tracks.isHeldAt('track', reusedAtMs + ORDERING_TTL_MS - 1)).toBe(true);
+        expect(tracks.getCountAt(reusedAtMs + ORDERING_TTL_MS - 1)).toBe(1);
+        expect(tracks.isHeldAt('track', reusedAtMs + ORDERING_TTL_MS)).toBe(false);
+        expect(tracks.getCountAt(reusedAtMs + ORDERING_TTL_MS)).toBe(0);
+    });
+
+    it('holds a track used on a clock that stepped back from the latest use stamped', () => {
+        const tracks = new WsQueueBoxServerSenderTracks(ORDERING_TTL_MS);
+        tracks.hold('later', T0 + 10_000);
+        tracks.hold('stepped-back', T0);
+
+        expect(tracks.isHeldAt('stepped-back', T0 + 10_000 + ORDERING_TTL_MS - 1)).toBe(true);
+        expect(tracks.getCountAt(T0 + 10_000 + ORDERING_TTL_MS - 1)).toBe(2);
+        expect(tracks.getCountAt(T0 + 10_000 + ORDERING_TTL_MS)).toBe(0);
     });
 
     it('keys a track on the ordering key, the connection\'s peer id and the epoch, never on the claimed sender id', () => {
