@@ -409,6 +409,7 @@ function createReplayPlanner(observed: ReplayObservedState, relay: boolean): ALI
             fromPeerId,
             selfPeerId: 'receiver',
             recipientPeerId: undefined,
+            ingressHopVerdict: 'judged',
             layoutChanges: { transitions: [], replacedLayoutOverlapMs: 15_000, planned: null },
             overlay: {
                 overlayId: 'room',

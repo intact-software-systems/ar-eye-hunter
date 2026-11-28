@@ -17,6 +17,7 @@ import {
     computeALInboundPredecessorReadiness
 } from './al-inbound-planner-snapshot.ts';
 import { toALInboundResyncCursor } from './al-inbound-resync-required.ts';
+import type { ALInboundDispatchDisposition } from './al-inbound-runtime-diagnostics.ts';
 import { isAuthorizedStoredWsClientDelivery, toALDeliveryCarrier } from './al-inbound-source-validation.ts';
 import {
     prepareALInboundCommitBundle,
@@ -76,7 +77,18 @@ export namespace ALInboundOrderedDelivery {
         readonly effectId: string;
     }
 
-    export type ReleaseResult = Completion | NonNullable<ALInboundBufferedRelease['localDelivery']>;
+    /**
+     * A release that completed its message without handing it to the application: the message it read, which its plan
+     * dropped or keeps from local delivery, and the completion.
+     */
+    export interface Undelivered {
+        readonly kind: 'undelivered';
+        readonly msg: ALMessage;
+        readonly disposition: Extract<ALInboundDispatchDisposition, 'plan-dropped' | 'local-disabled'>;
+        readonly completion: Completion;
+    }
+
+    export type ReleaseResult = Completion | Undelivered | NonNullable<ALInboundBufferedRelease['localDelivery']>;
 }
 
 /** The answer of a completed delivery that is on no ordering track: a forward, or an unordered message. */
@@ -98,7 +110,10 @@ export function toALInboundCompleted(
         : { kind: 'completed', position: { trackKey, completedThrough } };
 }
 
-/** Whether a release answered its claim, rather than the delivery its caller dispatches. */
+/**
+ * Whether a release answered its claim with nothing left to do, rather than the delivery its caller dispatches or the
+ * message it completed undelivered, whose decision its caller states.
+ */
 export function isALInboundCompletion(
     result: ALInboundOrderedDelivery.ReleaseResult
 ): result is ALInboundOrderedDelivery.Completion {
@@ -122,8 +137,9 @@ export class ALInboundOrderedDelivery {
      * predecessor has not completed, which a second read would find the same. A shutdown signal aborted before the
      * write answers `retry` without writing; aborted by the time the write answers, `retry` whether it committed or
      * lost, and no further attempt is made. Nothing has been dispatched then: the caller dispatches only the delivery
-     * a committed release answers. A release that finds its message already completed, or completes one its plan
-     * hands the application nothing, answers `completed` with the position of the track's progress it read or wrote.
+     * a committed release answers. A release that finds its message already completed answers `completed` with the
+     * position of the track's progress it read; one that completes a message its plan hands the application nothing
+     * answers `undelivered`, naming that message and its plan's decision beside the completion.
      */
     async release(input: ALInboundOrderedDelivery.ReleaseInput): Promise<ALInboundOrderedDelivery.ReleaseResult> {
         const released = await retryALInboundLostWrite({
@@ -156,7 +172,12 @@ export class ALInboundOrderedDelivery {
             return await this.reject(read.snapshot.msg, readiness.completedThrough);
         }
         if (plan.dropReason || !plan.localDelivery.enabled) {
-            return await this.complete(read.snapshot.msg);
+            return {
+                kind: 'undelivered',
+                msg: read.snapshot.msg,
+                disposition: plan.dropReason ? 'plan-dropped' : 'local-disabled',
+                completion: await this.complete(read.snapshot.msg)
+            };
         }
         return await this.writeRelease(read, plan);
     }

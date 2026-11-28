@@ -72,6 +72,7 @@ describe('RTC room authority', () => {
             selfPeerId: 'receiver',
             fromPeerId: 'origin',
             recipientPeerId: undefined,
+            ingressHopVerdict: 'judged' as const,
             nowMs,
             overlay: undefined
         };
@@ -86,6 +87,7 @@ describe('RTC room authority', () => {
             selfPeerId: 'receiver',
             fromPeerId: 'relay',
             recipientPeerId: undefined,
+            ingressHopVerdict: 'judged' as const,
             nowMs,
             snapshot: snapshot()
         };
@@ -105,6 +107,7 @@ describe('RTC room authority', () => {
             selfPeerId: 'receiver',
             fromPeerId: 'origin',
             recipientPeerId: undefined,
+            ingressHopVerdict: 'judged' as const,
             overlay: undefined,
             nowMs
         };
@@ -125,6 +128,7 @@ describe('RTC room authority', () => {
             selfPeerId: 'receiver',
             fromPeerId: 'origin',
             recipientPeerId: undefined,
+            ingressHopVerdict: 'judged' as const,
             overlay: undefined,
             nowMs
         };
@@ -156,6 +160,7 @@ describe('RTC room authority', () => {
             selfPeerId: 'origin',
             fromPeerId: undefined,
             recipientPeerId: 'receiver',
+            ingressHopVerdict: 'judged' as const,
             nowMs,
             snapshot: current,
             overlay: overlay()
@@ -192,6 +197,7 @@ describe('RTC room authority', () => {
             selfPeerId: 'receiver',
             fromPeerId: 'relay',
             recipientPeerId: undefined,
+            ingressHopVerdict: 'judged' as const,
             overlay: overlay(),
             nowMs,
             snapshot: current
@@ -215,6 +221,7 @@ describe('RTC room authority', () => {
             selfPeerId: 'relay',
             fromPeerId: 'origin',
             recipientPeerId: undefined,
+            ingressHopVerdict: 'judged' as const,
             overlay: overlay(),
             nowMs
         };
@@ -249,6 +256,7 @@ describe('RTC room authority', () => {
             selfPeerId: 'receiver',
             fromPeerId: undefined,
             recipientPeerId: 'downstream',
+            ingressHopVerdict: 'judged' as const,
             nowMs,
             snapshot: snapshot(),
             overlay: overlay()
@@ -305,6 +313,7 @@ describe('a receiver\'s previous neighbours across a layout promotion', () => {
             selfPeerId: 'receiver',
             fromPeerId: 'previous',
             recipientPeerId: undefined,
+            ingressHopVerdict: 'judged',
             nowMs: insideMs,
             ...overrides
         };
@@ -330,13 +339,7 @@ describe('a receiver\'s previous neighbours across a layout promotion', () => {
     }
 
     it('refuses a removed member that was a neighbour of the replaced layout, inside the overlap', () => {
-        const current = promotionSnapshot();
-        const removed = {
-            ...current,
-            activeSessions: current.activeSessions.filter((session) => session.sessionId !== 'previous'),
-            members: current.members.filter((member) => member.principalId !== 'previous')
-        };
-        const input = relayedInput({ snapshot: removed });
+        const input = relayedInput({ snapshot: withoutPeer(promotionSnapshot(), 'previous') });
 
         // Unauthorized, never pending: a pending verdict would NACK the removed member and refresh the room.
         expect(computeRtcRoomSnapshotAdmission(input)).toMatchObject({ kind: 'unauthorized', cause: 'edge-unavailable' });
@@ -376,16 +379,11 @@ describe('a receiver\'s previous neighbours across a layout promotion', () => {
 
     it('refuses at once a planned-layout neighbour that is not authorized in the room now', () => {
         const current = promotionSnapshot();
-        const removed = {
-            ...current,
-            activeSessions: current.activeSessions.filter((session) => session.sessionId !== 'stranger'),
-            members: current.members.filter((member) => member.principalId !== 'stranger')
-        };
         // Removed: no session and no member, so the rule awaits nobody and the edge is refused. Expelled: the member's
         // own denial outranks the edge's.
         for (
             const { snapshot, cause } of [
-                { snapshot: removed, cause: 'edge-unavailable' },
+                { snapshot: withoutPeer(current, 'stranger'), cause: 'edge-unavailable' },
                 { snapshot: withMember(current, 'stranger', 'removed'), cause: 'authority-rejected' }
             ]
         ) {
@@ -467,6 +465,17 @@ describe('a receiver\'s previous neighbours across a layout promotion', () => {
     it('refuses that member\'s relay once the session\'s overlap has ended', () => {
         expect(computeRtcRoomSnapshotAdmission(relayedInput({ nowMs: replacedAtEpochMs + overlapMs + 1 })))
             .toMatchObject({ kind: 'unauthorized', cause: 'edge-unavailable' });
+    });
+
+    // A copy this session admitted from that member, planned again at its release or its local delivery: its hop was
+    // judged when it arrived. The arriving copies of each case are refused above.
+    it.each<{ label: string; overrides: Partial<RtcRoomSnapshotAdmissionInput>; }>([
+        { label: 'after the overlap ended', overrides: { nowMs: replacedAtEpochMs + overlapMs + 1 } },
+        { label: 'after it left the room', overrides: { snapshot: withoutPeer(promotionSnapshot(), 'previous') } },
+        { label: 'after it was expelled', overrides: { snapshot: withMember(promotionSnapshot(), 'previous', 'removed') } }
+    ])('authorizes a copy admitted from that member $label', ({ overrides }) => {
+        expect(computeRtcRoomSnapshotAdmission(relayedInput({ ...overrides, ingressHopVerdict: 'already-judged' })))
+            .toMatchObject({ kind: 'authorized', deliversLocally: true });
     });
 
     it('at the overlap\'s exact end instant the previous neighbour is refused', () => {
@@ -567,12 +576,87 @@ describe('a receiver\'s previous neighbours across a layout promotion', () => {
     });
 });
 
+/**
+ * A copy this session admitted before is planned again at its release or its local delivery. The hop it arrived over,
+ * the arrival peer's session and its layout edge, was judged when it arrived; every other verdict is judged again.
+ */
+describe('a copy this session admitted before, planned again', () => {
+    function admittedCopy(overrides: Partial<RtcRoomSnapshotAdmissionInput> = {}): RtcRoomSnapshotAdmissionInput {
+        return {
+            message,
+            snapshot: snapshot(),
+            overlay: overlay(),
+            layoutChanges: noLayoutChanges,
+            selfPeerId: 'receiver',
+            fromPeerId: 'relay',
+            recipientPeerId: undefined,
+            ingressHopVerdict: 'already-judged',
+            nowMs,
+            ...overrides
+        };
+    }
+
+    it('authorizes a copy whose relay has since left the room while the accepted layout still names it', () => {
+        const relayGone = admittedCopy({ snapshot: withoutPeer(snapshot(), 'relay') });
+
+        expect(computeRtcRoomSnapshotAdmission({ ...relayGone, ingressHopVerdict: 'judged' }))
+            .toEqual({ kind: 'pending', reason: 'Awaiting room session authority' });
+        expect(computeRtcRoomSnapshotAdmission(relayGone)).toMatchObject({ kind: 'authorized', deliversLocally: true });
+    });
+
+    it.each<{ label: string; held: OverlayInfo | undefined; }>([
+        { label: 'a receiver that holds no topology', held: undefined },
+        { label: 'a topology that is not the server\'s', held: { ...overlay(), provenance: 'bootstrap' } }
+    ])('takes the layout edge\'s pending with it: $label', ({ held }) => {
+        expect(computeRtcRoomSnapshotAdmission(admittedCopy({ overlay: held, ingressHopVerdict: 'judged' })))
+            .toEqual({ kind: 'pending', reason: 'Awaiting server room relay authority' });
+        expect(computeRtcRoomSnapshotAdmission(admittedCopy({ overlay: held })))
+            .toMatchObject({ kind: 'authorized', deliversLocally: true });
+    });
+
+    it.each<{ label: string; overrides: Partial<RtcRoomSnapshotAdmissionInput>; }>([
+        { label: 'a removed topology', overrides: { overlay: { ...overlay(), state: 'removed' } } },
+        { label: 'a topology of another scope', overrides: { overlay: { ...overlay(), groupRef: { ...roomRef, groupId: 'other-room' } } } },
+        {
+            label: 'a copy for another immediate recipient',
+            overrides: { message: { ...message, forwarding: { ...message.forwarding, nextHopPeerIds: ['downstream'] } } }
+        }
+    ])('keeps the room topology\'s own verdict on $label', ({ overrides }) => {
+        expect(computeRtcRoomSnapshotAdmission(admittedCopy(overrides))).toMatchObject({ kind: 'unauthorized', cause: 'authority-rejected' });
+    });
+
+    it('keeps the verdict on a recipient\'s edge', () => {
+        expect(computeRtcRoomSnapshotAdmission(admittedCopy({ fromPeerId: undefined, recipientPeerId: 'origin' })))
+            .toMatchObject({ kind: 'unauthorized', cause: 'edge-unavailable' });
+    });
+
+    it('keeps the sender\'s fence, the snapshot floor and the frozen audience', () => {
+        const fenced = admittedCopy({
+            message: stampedMessage(2, 2),
+            snapshot: withoutSenderSession(withSenderMember(rosterSnapshot(3), 'removed'))
+        });
+        const belowFloor = admittedCopy({ message: stampedMessage(2, 1), snapshot: rosterSnapshot(1) });
+        const outsideAudience = admittedCopy({
+            message: { ...message, targets: { mode: 'multicast', groupRef: roomRef, recipientPeerIds: ['downstream'], snapshotVersion: 1 } }
+        });
+
+        expect(computeRtcRoomSnapshotAdmission(fenced)).toEqual({
+            kind: 'unauthorized',
+            cause: 'membership-fenced',
+            reason: 'Room sender has no live session in a roster beyond its stamp'
+        });
+        expect(computeRtcRoomSnapshotAdmission(belowFloor)).toEqual({ kind: 'pending', reason: 'Awaiting the required room snapshot version' });
+        expect(computeRtcRoomSnapshotAdmission(outsideAudience)).toMatchObject({ kind: 'authorized', deliversLocally: false });
+    });
+});
+
 describe('the room roster fence at RTC ingress', () => {
     const receiverInput = {
         layoutChanges: noLayoutChanges,
         selfPeerId: 'receiver',
         fromPeerId: 'origin',
         recipientPeerId: undefined,
+        ingressHopVerdict: 'judged' as const,
         overlay: undefined,
         nowMs
     };
@@ -665,7 +749,15 @@ describe('the room roster fence at RTC ingress', () => {
     });
 
     it('keeps the origin verdicts: no roster floor and an inactive own member is unauthorized', () => {
-        const origin = { layoutChanges: noLayoutChanges, selfPeerId: 'origin', fromPeerId: undefined, recipientPeerId: undefined, overlay: undefined, nowMs };
+        const origin = {
+            layoutChanges: noLayoutChanges,
+            selfPeerId: 'origin',
+            fromPeerId: undefined,
+            recipientPeerId: undefined,
+            ingressHopVerdict: 'judged' as const,
+            overlay: undefined,
+            nowMs
+        };
         expect(computeRtcRoomSnapshotAdmission({ ...origin, message: stampedMessage(1, 2), snapshot: rosterSnapshot(1) }).kind)
             .toBe('authorized');
         expect(computeRtcRoomSnapshotAdmission({
@@ -736,6 +828,15 @@ function withMember(current: GroupSnapshot, principalId: string, status: 'left' 
         return [status === 'left' ? { ...member, status, left: member.updated } : { ...member, status, removed: member.updated }];
     });
     return { ...current, members };
+}
+
+/** The peer has left the room: neither its session nor its member row remains. */
+function withoutPeer(current: GroupSnapshot, peerId: string): GroupSnapshot {
+    return {
+        ...current,
+        activeSessions: current.activeSessions.filter((session) => session.sessionId !== peerId),
+        members: current.members.filter((member) => member.principalId !== peerId)
+    };
 }
 
 function withoutSenderSession(current: GroupSnapshot): GroupSnapshot {

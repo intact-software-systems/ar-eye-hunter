@@ -32,12 +32,15 @@ import { KEYLESS_PUBLICATION_VERIFIER } from './rtc-publication-proof-verifier-f
 import { NO_RTC_TOPIC_SUBSCRIPTIONS } from './rtc-topic-subscription-reader-fixtures.ts';
 
 const roomRef = { applicationId: 'app-1', workspaceId: 'workspace-1', groupId: 'room-1' };
+/** The manager's own clock reads 1 000 (`createDefaultSnapshotAdmissionManager`). */
+const ARRIVING = { nowMs: 1_000, copy: 'arriving' } as const;
+const ADMITTED = { nowMs: 1_000, copy: 'admitted' } as const;
 
 describe('RTC multicast snapshot admission at the cache boundary', () => {
     it.each(['multicast', 'broadcast'] as const)('rejects %s before a matching snapshot arrives', (mode) => {
         const manager = createDefaultSnapshotAdmissionManager(new LatestRepository());
 
-        const plan = manager.planIncomingMessage(createRoomMessage(mode), { kind: 'rtc-peer', peerId: 'peer-1' });
+        const plan = manager.planIncomingMessage(createRoomMessage(mode), { kind: 'rtc-peer', peerId: 'peer-1' }, ARRIVING);
 
         expect(plan.dropReason).toBe('not-yet-in-sync: Awaiting a room authority observation');
         expect(plan.dropReasonCode).toBe('not-yet-in-sync');
@@ -55,12 +58,12 @@ describe('RTC multicast snapshot admission at the cache boundary', () => {
         const stale = createSnapshot();
         groupCache.accept('room-1', { ...stale, group: { ...stale.group, snapshotVersion: 1 } });
 
-        expect(manager.planIncomingMessage(message, { kind: 'rtc-peer', peerId: 'peer-1' }).dropReason).toBe(
+        expect(manager.planIncomingMessage(message, { kind: 'rtc-peer', peerId: 'peer-1' }, ARRIVING).dropReason).toBe(
             'not-yet-in-sync: Awaiting the required room snapshot version'
         );
         groupCache.accept('room-1', createSnapshot());
 
-        const admitted = manager.planIncomingMessage(message, { kind: 'rtc-peer', peerId: 'peer-1' });
+        const admitted = manager.planIncomingMessage(message, { kind: 'rtc-peer', peerId: 'peer-1' }, ARRIVING);
         expect(admitted.dropReason).toBeUndefined();
         expect(admitted.localDelivery.enabled).toBe(true);
         expect(admitted.nack.enabled).toBe(false);
@@ -76,7 +79,7 @@ describe('RTC multicast snapshot admission at the cache boundary', () => {
         groupCache.accept('not-an-overlay-key', createSnapshot());
         const manager = createDefaultSnapshotAdmissionManager(groupCache);
 
-        const plan = manager.planIncomingMessage(createRoomMessage(mode), { kind: 'rtc-peer', peerId: 'peer-1' });
+        const plan = manager.planIncomingMessage(createRoomMessage(mode), { kind: 'rtc-peer', peerId: 'peer-1' }, ARRIVING);
 
         expect(plan.dropReason).toBeUndefined();
         expect(plan.localDelivery.enabled).toBe(true);
@@ -86,7 +89,9 @@ describe('RTC multicast snapshot admission at the cache boundary', () => {
             activeSessions: snapshot.activeSessions.filter((session) => session.sessionId !== 'self'),
             onlineMemberCount: 2
         });
-        expect(manager.planIncomingMessage(createRoomMessage(mode), { kind: 'rtc-peer', peerId: 'peer-1' }).localDelivery.enabled).toBe(deliversToNonmember);
+        expect(manager.planIncomingMessage(createRoomMessage(mode), { kind: 'rtc-peer', peerId: 'peer-1' }, ARRIVING).localDelivery.enabled).toBe(
+            deliversToNonmember
+        );
     });
 
     it('does not substitute another workspace snapshot sharing the room id', () => {
@@ -98,7 +103,7 @@ describe('RTC multicast snapshot admission at the cache boundary', () => {
         });
         const manager = createDefaultSnapshotAdmissionManager(groupCache);
 
-        expect(manager.planIncomingMessage(createRoomMessage('multicast'), { kind: 'rtc-peer', peerId: 'peer-1' }).dropReason).toBe(
+        expect(manager.planIncomingMessage(createRoomMessage('multicast'), { kind: 'rtc-peer', peerId: 'peer-1' }, ARRIVING).dropReason).toBe(
             'not-yet-in-sync: Awaiting a room authority observation'
         );
     });
@@ -129,7 +134,7 @@ describe('RTC multicast snapshot admission at the cache boundary', () => {
         const manager = createDefaultSnapshotAdmissionManager(groupCache, overlayCache);
         const message: ALMessage = { ...createRoomMessage('broadcast'), forwarding: { overlayId: 'foreign-overlay' } };
 
-        const plan = manager.planIncomingMessage(message, { kind: 'rtc-peer', peerId: 'peer-1' });
+        const plan = manager.planIncomingMessage(message, { kind: 'rtc-peer', peerId: 'peer-1' }, ARRIVING);
 
         expect(plan.dropReason).toBe('unauthorized');
         expect(plan.localDelivery.enabled).toBe(false);
@@ -141,7 +146,7 @@ describe('RTC multicast snapshot admission at the cache boundary', () => {
         groupCache.acceptAt({ key: 'room-1', value: createSnapshot(), nowEpochMs: 1, expireAtEpochMs: 2 });
         const manager = createDefaultSnapshotAdmissionManager(groupCache);
 
-        expect(manager.planIncomingMessage(createRoomMessage('multicast'), { kind: 'rtc-peer', peerId: 'peer-1' }).dropReason).toBe(
+        expect(manager.planIncomingMessage(createRoomMessage('multicast'), { kind: 'rtc-peer', peerId: 'peer-1' }, ARRIVING).dropReason).toBe(
             'not-yet-in-sync: Awaiting a room authority observation'
         );
     });
@@ -156,7 +161,7 @@ describe('RTC multicast snapshot admission at the cache boundary', () => {
         groupCache.accept('room-1', { ...snapshot, group: { ...snapshot.group, expiresAtEpochMs } });
         const manager = createDefaultSnapshotAdmissionManager(groupCache);
 
-        expect(manager.planIncomingMessage(createRoomMessage('multicast'), { kind: 'rtc-peer', peerId: 'peer-1' }).dropReason).toBe(dropReason);
+        expect(manager.planIncomingMessage(createRoomMessage('multicast'), { kind: 'rtc-peer', peerId: 'peer-1' }, ARRIVING).dropReason).toBe(dropReason);
     });
 
     it.each([
@@ -198,7 +203,7 @@ describe('RTC multicast snapshot admission at the cache boundary', () => {
         }
         const manager = createDefaultSnapshotAdmissionManager(groupCache);
 
-        const plan = manager.planIncomingMessage(createRoomMessage('multicast'), { kind: 'rtc-peer', peerId: fromPeerId });
+        const plan = manager.planIncomingMessage(createRoomMessage('multicast'), { kind: 'rtc-peer', peerId: fromPeerId }, ARRIVING);
 
         // The code and the NACK the sender reads stay the contract's; only the detail names the branch.
         expect(plan.dropReason).toBe(`not-yet-in-sync: ${reason}`);
@@ -215,7 +220,7 @@ describe('RTC multicast snapshot admission at the cache boundary', () => {
             proof: { alg: 'ES256', keyId: 'k'.repeat(43), signature: 's'.repeat(86) }
         };
 
-        const plan = manager.planIncomingMessage(proven, { kind: 'rtc-peer', peerId: 'peer-1' });
+        const plan = manager.planIncomingMessage(proven, { kind: 'rtc-peer', peerId: 'peer-1' }, ARRIVING);
 
         // Unauthorized, so no NACK asks the sender for a resend, and nothing is delivered or forwarded.
         expect(plan.dropReason).toBe('unauthorized: proof-not-required');
@@ -232,7 +237,7 @@ describe('RTC multicast snapshot admission at the cache boundary', () => {
             proof: { alg: 'ES256', keyId: 'k'.repeat(43), signature: 's'.repeat(86) }
         };
 
-        const plan = manager.planIncomingMessage(proven, { kind: 'rtc-peer', peerId: 'peer-1' });
+        const plan = manager.planIncomingMessage(proven, { kind: 'rtc-peer', peerId: 'peer-1' }, ARRIVING);
 
         expect(plan.dropReason).toBe('not-yet-in-sync: authority-ahead');
         expect(plan.localDelivery.enabled).toBe(false);
@@ -252,7 +257,7 @@ describe('RTC multicast snapshot admission at the cache boundary', () => {
             proof: { alg: 'ES256', keyId: 'k'.repeat(43), signature: 's'.repeat(86) }
         };
 
-        const plan = manager.planIncomingMessage(proven, { kind: 'rtc-peer', peerId: 'peer-1' });
+        const plan = manager.planIncomingMessage(proven, { kind: 'rtc-peer', peerId: 'peer-1' }, ARRIVING);
 
         expect(plan.dropReason).toBe('unauthorized');
         expect(plan.nack.enabled).toBe(false);
@@ -264,12 +269,57 @@ describe('RTC multicast snapshot admission at the cache boundary', () => {
         const versioned = createRoomMessage('multicast');
         const unversioned: ALMessage = { ...versioned, targets: { mode: 'multicast', groupRef: roomRef } };
 
-        expect(manager.planIncomingMessage(unversioned, { kind: 'rtc-peer', peerId: 'peer-1' }).dropReason).toBe(
+        expect(manager.planIncomingMessage(unversioned, { kind: 'rtc-peer', peerId: 'peer-1' }, ARRIVING).dropReason).toBe(
             'not-yet-in-sync: Awaiting a room authority observation'
         );
-        expect(manager.planIncomingMessage(versioned).dropReason).toBe(
+        expect(manager.planIncomingMessage(versioned, undefined, ARRIVING).dropReason).toBe(
             'not-yet-in-sync: Awaiting a room authority observation'
         );
+    });
+});
+
+/**
+ * A copy this session admitted before is planned again with the peer it arrived from, so the sender's roster fence and
+ * the floors, which are judged only with an arrival peer, still hold; only that peer's own hop is not judged again.
+ */
+describe('a copy this session admitted before, planned again at the cache boundary', () => {
+    const relay = { kind: 'rtc-peer', peerId: 'peer-2' } as const;
+
+    it('fences its sender when a roster beyond its stamp holds no live session of it', () => {
+        const groupCache = new LatestRepository<string, GroupSnapshot>();
+        groupCache.accept('room-1', withoutSession(atRosterVersion(createSnapshot(), 3), 'peer-1'));
+        const manager = createDefaultSnapshotAdmissionManager(groupCache);
+
+        const plan = manager.planIncomingMessage(createRosterStampedRoomMessage(2), relay, ADMITTED);
+
+        expect(plan.dropReasonCode).toBe('membership-fenced');
+        expect(plan.localDelivery.enabled).toBe(false);
+    });
+
+    it('holds it while the snapshot is behind its floor', () => {
+        const groupCache = new LatestRepository<string, GroupSnapshot>();
+        groupCache.accept('room-1', atSnapshotVersion(createSnapshot(), 1));
+        const manager = createDefaultSnapshotAdmissionManager(groupCache);
+
+        const plan = manager.planIncomingMessage(createRoomMessage('multicast'), relay, ADMITTED);
+
+        expect(plan.dropReason).toBe('not-yet-in-sync: Awaiting the required room snapshot version');
+    });
+
+    // An arriving copy over either is not delivered: no server topology admits the relay's edge yet, and a relay with
+    // no session is awaited.
+    it.each([
+        { relayState: 'the receiver holds no server topology yet', toSnapshot: () => createSnapshot() },
+        { relayState: 'its relay has left the room', toSnapshot: () => withoutMember(withoutSession(createSnapshot(), 'peer-2'), 'peer-2') }
+    ])('delivers it though $relayState', ({ toSnapshot }) => {
+        const groupCache = new LatestRepository<string, GroupSnapshot>();
+        groupCache.accept('room-1', toSnapshot());
+        const manager = createDefaultSnapshotAdmissionManager(groupCache);
+
+        const plan = manager.planIncomingMessage(createRoomMessage('multicast'), relay, ADMITTED);
+
+        expect(plan.dropReason).toBeUndefined();
+        expect(plan.localDelivery.enabled).toBe(true);
     });
 });
 
@@ -338,6 +388,19 @@ function createRoomMessage(mode: 'multicast' | 'broadcast'): ALMessage {
     });
 }
 
+/** A room message from `peer-1` stamped with the roster version its origin froze it at. */
+function createRosterStampedRoomMessage(rosterVersion: number): ALMessage {
+    return newALMulticastMessage({
+        createdAtEpochMs: Date.now(),
+        senderId: 'peer-1',
+        route: { topicId: 'chat', contextId: 'room-1', resourceId: 'rtc-message' },
+        groupRef: roomRef,
+        typeId: 'chat.message',
+        resource: { text: 'hello' },
+        options: { minSnapshotVersion: 2, rosterVersion }
+    });
+}
+
 function createSnapshot(): GroupSnapshot {
     const snapshot = createGroupSnapshotFixture({ ...roomRef, sessionIds: ['self', 'peer-1', 'peer-2'] });
     return { ...snapshot, group: { ...snapshot.group, snapshotVersion: 2 } };
@@ -349,6 +412,11 @@ function withoutSession(snapshot: GroupSnapshot, sessionId: string): GroupSnapsh
 
 function withoutMember(snapshot: GroupSnapshot, principalId: string): GroupSnapshot {
     return { ...snapshot, members: snapshot.members.filter((member) => member.principalId !== principalId) };
+}
+
+/** Within one group incarnation every roster change is also a snapshot change. */
+function atRosterVersion(snapshot: GroupSnapshot, rosterVersion: number): GroupSnapshot {
+    return { ...snapshot, group: { ...snapshot.group, rosterVersion, snapshotVersion: rosterVersion } };
 }
 
 function atSnapshotVersion(snapshot: GroupSnapshot, snapshotVersion: number): GroupSnapshot {

@@ -138,7 +138,7 @@ describe('WS client retry of its own hop after an acknowledgement timeout', () =
         const roomSend = receiverRoomSend();
         await enqueueAndSettle(fixture.service, roomSend);
 
-        const admitted = await fixture.service.acceptIncomingMessage(serverNotYetInSyncNack(roomSend));
+        const admitted = await fixture.service.acceptIncomingMessage(serverAdvisoryNack(roomSend, 'not-yet-in-sync'));
         await vi.advanceTimersByTimeAsync(ACK_TIMEOUT_MS);
         await runOutboundWorkTask(fixture.service);
 
@@ -146,6 +146,33 @@ describe('WS client retry of its own hop after an acknowledgement timeout', () =
         expect(fixture.controlAdmissions).toEqual([{ targetMsgId: roomSend.id.msgId, outcome: 'committed' }]);
         expect(fixture.sentFrames).toHaveLength(1);
         expect(await readOutboundEffectKinds(fixture.outboundStores)).not.toContain('nack-retry');
+    });
+
+    // The server's capacity refusal is retryable only because the origin reads `overloaded` this way (caps ruling 5).
+    it('commits the server\'s overloaded NACK on a receipted room send, keeps its first-hop wait and writes the same msgId again at the wait\'s deadline', async () => {
+        vi.useFakeTimers();
+        const fixture = createOwnHopRetryFixture();
+        const roomSend = receiverRoomSend();
+        await enqueueAndSettle(fixture.service, roomSend);
+
+        const admitted = await fixture.service.acceptIncomingMessage(serverAdvisoryNack(roomSend, 'overloaded'));
+
+        expect(admitted.right).toEqual({ kind: 'control', handled: false });
+        expect(fixture.controlAdmissions).toEqual([{ targetMsgId: roomSend.id.msgId, outcome: 'committed' }]);
+        expect(await readOutboundEffectKinds(fixture.outboundStores)).toContain('first-hop-timeout');
+        expect(fixture.sentFrames).toHaveLength(1);
+
+        await vi.advanceTimersByTimeAsync(ACK_TIMEOUT_MS - 1);
+        await runOutboundWorkTask(fixture.service);
+
+        expect(fixture.sentFrames).toHaveLength(1);
+        expect(await readOutboundEffectKinds(fixture.outboundStores)).not.toContain('nack-retry');
+
+        await vi.advanceTimersByTimeAsync(ACK_TIMEOUT_MS * 4);
+        await runOutboundWorkTask(fixture.service);
+
+        expect(fixture.sentFrames.map((frame) => decodePersistedALMessage(frame).id.msgId))
+            .toEqual([roomSend.id.msgId, roomSend.id.msgId]);
     });
 
     it('retransmits the sequence its server hop reports missing from an ordered room send, on the server gap NACK alone', async () => {
@@ -340,12 +367,12 @@ function serverGapNack(trigger: ALMessage, missingRanges: readonly ALSeqRange[])
     );
 }
 
-/** The server's word, as the client's hop, that it holds `trigger` until the room's state is in sync. */
-function serverNotYetInSyncNack(trigger: ALMessage): ALMessage {
+/** The server's advisory word, as the client's hop, about `trigger`: held until the room is in sync, or refused for now. */
+function serverAdvisoryNack(trigger: ALMessage, reason: 'not-yet-in-sync' | 'overloaded'): ALMessage {
     return newALNackControlMessage(
         {
             v: 4,
-            msgId: `server-not-yet-in-sync-${trigger.id.msgId}`,
+            msgId: `server-${reason}-${trigger.id.msgId}`,
             senderId: SERVER_PEER_ID,
             ts: Date.now(),
             traceId: 'trace-ws-queue-box-client-own-hop-retry'
@@ -355,7 +382,7 @@ function serverNotYetInSyncNack(trigger: ALMessage): ALMessage {
             fromPeerId: SERVER_PEER_ID,
             logicalRecipientPeerId: SERVER_PEER_ID,
             toPeerId: 'self',
-            reason: 'not-yet-in-sync',
+            reason,
             observedAtEpochMs: Date.now()
         })
     );

@@ -1,0 +1,262 @@
+import { AL_MESSAGE_RESOURCE_LIMITS } from '../../../al-contracts/al-message-resource-limits.ts';
+import { RateLimiter } from '../../../resilience/rate-limiter.ts';
+
+/** A token bucket's figures: it holds `burst` and refills `perSecond`. */
+export interface WsQueueBoxServerCapacityRate {
+    readonly perSecond: number;
+    readonly burst: number;
+}
+
+/** What one socket may send at the bridge, before anything parses a frame. Bytes are a frame's measured size. */
+export interface WsQueueBoxServerConnectionCapacityLimits {
+    readonly frameRate: WsQueueBoxServerCapacityRate;
+    readonly frameBytes: WsQueueBoxServerCapacityRate;
+    readonly framesInFlight: number;
+    readonly bytesInFlight: number;
+}
+
+/** What one sender session may make the server hold, judged on a decoded message. Bytes are envelope UTF-8 bytes. */
+export interface WsQueueBoxServerSenderCapacityLimits {
+    readonly idCharacters: number;
+    readonly dataHorizonMs: number;
+    readonly signalHorizonMs: number;
+    readonly sendRate: WsQueueBoxServerCapacityRate;
+    readonly sendBytes: WsQueueBoxServerCapacityRate;
+    readonly liveMessages: number;
+    readonly liveBytes: number;
+    readonly tracks: number;
+}
+
+/** The limits are contract; their figures are configuration, and these defaults are the ruled ones. */
+export interface WsQueueBoxServerCapacityLimits {
+    readonly connection: WsQueueBoxServerConnectionCapacityLimits;
+    readonly sender: WsQueueBoxServerSenderCapacityLimits;
+}
+
+const KIB = 1024;
+const MIB = 1024 * KIB;
+
+export const WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS: WsQueueBoxServerCapacityLimits = Object.freeze({
+    connection: Object.freeze({
+        frameRate: Object.freeze({ perSecond: 200, burst: 400 }),
+        frameBytes: Object.freeze({ perSecond: MIB, burst: 2 * MIB }),
+        framesInFlight: 400,
+        bytesInFlight: 4 * MIB
+    }),
+    sender: Object.freeze({
+        idCharacters: 128,
+        dataHorizonMs: 30 * 60_000 + 30_000,
+        signalHorizonMs: 60_000,
+        sendRate: Object.freeze({ perSecond: 20, burst: 40 }),
+        sendBytes: Object.freeze({ perSecond: 256 * KIB, burst: 512 * KIB }),
+        liveMessages: 1_000,
+        liveBytes: 4 * MIB,
+        tracks: 256
+    })
+});
+
+export type WsQueueBoxServerCapacityRateLimit = 'frame-rate' | 'frame-bytes' | 'send-rate' | 'send-bytes';
+
+export type WsQueueBoxServerCapacityCountLimit =
+    | 'frames-in-flight'
+    | 'bytes-in-flight'
+    | 'live-messages'
+    | 'live-bytes'
+    | 'tracks';
+
+/** The five keys a sender chooses and names that the id rule judges, each the stem of a row key the server keeps. */
+export type WsQueueBoxServerCapacityKeyField =
+    | 'message-id'
+    | 'ordering-key'
+    | 'semantic-key'
+    | 'supersedence-key'
+    | 'replaces-message-id';
+
+export interface WsQueueBoxServerCapacityRateRefusal {
+    readonly code: 'capacity';
+    readonly limit: WsQueueBoxServerCapacityRateLimit;
+    /** When the bucket next holds the frame's cost; `Infinity` (JSON writes `null`) for a cost above the bucket's burst. */
+    readonly retryAfterMs: number;
+    readonly message: string;
+}
+
+export interface WsQueueBoxServerCapacityCountRefusal {
+    readonly code: 'capacity';
+    readonly limit: WsQueueBoxServerCapacityCountLimit;
+    readonly message: string;
+}
+
+export interface WsQueueBoxServerCapacityHorizonRefusal {
+    readonly code: 'capacity';
+    readonly limit: 'deadline-horizon';
+    readonly horizonAtMs: number;
+    readonly message: string;
+}
+
+export interface WsQueueBoxServerCapacityIdLengthRefusal {
+    readonly code: 'capacity';
+    readonly limit: 'id-length';
+    readonly field: WsQueueBoxServerCapacityKeyField;
+    readonly maxCharacters: number;
+    readonly message: string;
+}
+
+/** A capacity refusal is a value: it carries `code` and `message` as `ALMessageRejection` does, and never widens it. */
+export type WsQueueBoxServerCapacityRefusal =
+    | WsQueueBoxServerCapacityRateRefusal
+    | WsQueueBoxServerCapacityCountRefusal
+    | WsQueueBoxServerCapacityHorizonRefusal
+    | WsQueueBoxServerCapacityIdLengthRefusal;
+
+/** One bucket of a gate, read at an instant for a cost; reading it spends nothing. */
+export interface WsQueueBoxServerCapacityBucketReading {
+    readonly limit: WsQueueBoxServerCapacityRateLimit;
+    readonly bucket: Pick<RateLimiter, 'computeWaitMsAt'>;
+    readonly tokens: number;
+    readonly nowEpochMs: number;
+}
+
+export type WsQueueBoxServerCapacityLimitsIssueCode =
+    | 'not-a-positive-integer'
+    | 'burst-below-rate'
+    | 'refill-not-whole-milliseconds'
+    | 'in-flight-below-frame-burst'
+    | 'below-one-envelope';
+
+export interface WsQueueBoxServerCapacityLimitsIssue {
+    readonly code: WsQueueBoxServerCapacityLimitsIssueCode;
+    /** The figure's path in the limits, such as `sender.sendRate`. */
+    readonly figure: string;
+    readonly message: string;
+}
+
+/** Every issue of the figures, in their order, each figure's independent issues together; the server refuses to start on any. */
+export function validateWsQueueBoxServerCapacityLimits(
+    limits: WsQueueBoxServerCapacityLimits
+): readonly WsQueueBoxServerCapacityLimitsIssue[] {
+    const { connection, sender } = limits;
+    return [
+        ...validateRate('connection.frameRate', connection.frameRate),
+        ...validateByteRate('connection.frameBytes', connection.frameBytes),
+        ...validateFramesInFlight(connection),
+        ...validateByteFigure('connection.bytesInFlight', connection.bytesInFlight),
+        ...validateCount('sender.idCharacters', sender.idCharacters),
+        ...validateCount('sender.dataHorizonMs', sender.dataHorizonMs),
+        ...validateCount('sender.signalHorizonMs', sender.signalHorizonMs),
+        ...validateRate('sender.sendRate', sender.sendRate),
+        ...validateByteRate('sender.sendBytes', sender.sendBytes),
+        ...validateCount('sender.liveMessages', sender.liveMessages),
+        ...validateByteFigure('sender.liveBytes', sender.liveBytes),
+        ...validateCount('sender.tracks', sender.tracks)
+    ];
+}
+
+/**
+ * A new bucket for a figure: it holds `burst` and refills it over `burst / perSecond` seconds. The limiter refills
+ * without drift only over a whole number of milliseconds, so `refill-not-whole-milliseconds` constrains what a
+ * deployment may configure: a burst must be a multiple of `perSecond / gcd(perSecond, 1000)` (any burst at 20 a
+ * second, multiples of 32 KiB at 256 KiB a second). The limits page states it.
+ */
+export function createWsQueueBoxServerRateLimiter(
+    rate: WsQueueBoxServerCapacityRate,
+    createdAtMs: number
+): RateLimiter {
+    return RateLimiter.initWithTs(rate.burst * 1_000 / rate.perSecond, rate.burst, createdAtMs);
+}
+
+/** The one construction of a horizon refusal: the gate's horizon for the message, or the ledger's. */
+export function toWsQueueBoxServerHorizonRefusal(horizonAtMs: number): WsQueueBoxServerCapacityHorizonRefusal {
+    return {
+        code: 'capacity',
+        limit: 'deadline-horizon',
+        horizonAtMs,
+        message: 'The message names a deadline past the horizon the server keeps a message for.'
+    };
+}
+
+/** The refusal of a cost a bucket does not hold now, read without spending; `undefined` when it holds the cost. */
+export function computeWsQueueBoxServerRateRefusal(
+    reading: WsQueueBoxServerCapacityBucketReading
+): WsQueueBoxServerCapacityRateRefusal | undefined {
+    const retryAfterMs = reading.bucket.computeWaitMsAt(reading.nowEpochMs, reading.tokens);
+    if (retryAfterMs === 0) {
+        return undefined;
+    }
+    const when = Number.isFinite(retryAfterMs) ? `in ${retryAfterMs} ms` : 'never, since the cost exceeds its burst';
+    return {
+        code: 'capacity',
+        limit: reading.limit,
+        retryAfterMs,
+        message: `The ${reading.limit} limit does not hold a cost of ${reading.tokens} now; it does ${when}.`
+    };
+}
+
+function validateCount(figure: string, value: number): readonly WsQueueBoxServerCapacityLimitsIssue[] {
+    return Number.isSafeInteger(value) && value > 0
+        ? []
+        : [{ code: 'not-a-positive-integer', figure, message: `${figure} must be a positive integer, not ${value}.` }];
+}
+
+function validateRate(
+    figure: string,
+    rate: WsQueueBoxServerCapacityRate
+): readonly WsQueueBoxServerCapacityLimitsIssue[] {
+    const figureIssues = [
+        ...validateCount(`${figure}.perSecond`, rate.perSecond),
+        ...validateCount(`${figure}.burst`, rate.burst)
+    ];
+    if (figureIssues.length > 0) {
+        return figureIssues;
+    }
+    const belowRate: readonly WsQueueBoxServerCapacityLimitsIssue[] = rate.burst >= rate.perSecond ? [] : [{
+        code: 'burst-below-rate',
+        figure,
+        message: `${figure} holds a burst of ${rate.burst}, below its rate of ${rate.perSecond} a second.`
+    }];
+    const notWholeMilliseconds: readonly WsQueueBoxServerCapacityLimitsIssue[] =
+        (rate.burst * 1_000) % rate.perSecond === 0 ? [] : [{
+            code: 'refill-not-whole-milliseconds',
+            figure,
+            message:
+                `${figure} refills its burst of ${rate.burst} in no whole number of milliseconds at ${rate.perSecond} a second.`
+        }];
+    return [...belowRate, ...notWholeMilliseconds];
+}
+
+function validateByteRate(
+    figure: string,
+    rate: WsQueueBoxServerCapacityRate
+): readonly WsQueueBoxServerCapacityLimitsIssue[] {
+    const burstIsCount = validateCount(`${figure}.burst`, rate.burst).length === 0;
+    return [...validateRate(figure, rate), ...(burstIsCount ? validateHoldsOneEnvelope(figure, rate.burst) : [])];
+}
+
+function validateByteFigure(figure: string, bytes: number): readonly WsQueueBoxServerCapacityLimitsIssue[] {
+    const countIssues = validateCount(figure, bytes);
+    return countIssues.length > 0 ? countIssues : validateHoldsOneEnvelope(figure, bytes);
+}
+
+function validateHoldsOneEnvelope(figure: string, bytes: number): readonly WsQueueBoxServerCapacityLimitsIssue[] {
+    const envelopeBytes = AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes;
+    return bytes >= envelopeBytes ? [] : [{
+        code: 'below-one-envelope',
+        figure,
+        message: `${figure} of ${bytes} bytes cannot hold one envelope of ${envelopeBytes} bytes.`
+    }];
+}
+
+/** Frames that arrive together are all in flight at once, so a count below the burst refuses what the bucket admitted. */
+function validateFramesInFlight(
+    connection: WsQueueBoxServerConnectionCapacityLimits
+): readonly WsQueueBoxServerCapacityLimitsIssue[] {
+    const countIssues = validateCount('connection.framesInFlight', connection.framesInFlight);
+    const burst = connection.frameRate.burst;
+    if (countIssues.length > 0 || !Number.isSafeInteger(burst) || connection.framesInFlight >= burst) {
+        return countIssues;
+    }
+    return [{
+        code: 'in-flight-below-frame-burst',
+        figure: 'connection.framesInFlight',
+        message: `connection.framesInFlight of ${connection.framesInFlight} is below the frame burst of ${burst}.`
+    }];
+}

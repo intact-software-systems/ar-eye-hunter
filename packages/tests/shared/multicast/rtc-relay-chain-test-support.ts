@@ -75,6 +75,8 @@ export interface OrderedOriginPublicationInput {
     readonly ack?: 'none' | 'receiver';
     /** Absent, the reliability the receipt implies; `at-least-once` repairs a send that asks for no receipt. */
     readonly reliability?: 'best-effort' | 'at-least-once';
+    /** How long the send lives; absent, 30 s. */
+    readonly ttlMs?: number;
 }
 
 export const GRANTED_TYPE_ID = 'room.granted-feed.v1';
@@ -190,7 +192,7 @@ export async function publishOrderedFromOrigin(input: OrderedOriginPublicationIn
                 options: {
                     ack,
                     reliability: input.reliability ?? (ack === 'none' ? 'best-effort' : 'at-least-once'),
-                    ttlMs: 30_000,
+                    ttlMs: input.ttlMs ?? 30_000,
                     traceId: `trace-feed-${seq}`,
                     orderingKey: ORDERED_TRACK_KEY,
                     seq

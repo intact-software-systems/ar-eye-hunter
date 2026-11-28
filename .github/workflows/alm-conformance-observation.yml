@@ -110,3 +110,78 @@ jobs:
           carrier: ${{ matrix.carrier }}
           scope: full
           families: ${{ matrix.families }}
+
+  # The lane's own legs start the API with an RTT re-plan age of 120 s, so no re-plan falls under a cell's hold. This
+  # leg runs the three-agent family over rtc once more at the server's default age of 15 s, where a layout can change
+  # under the relayed gap cells' holds, and is read for two things only: whether the layout assessment named such a
+  # change, and whether a track step failed because a released send was never handed to a page's application. It runs
+  # on main pushes and on dispatch, never on a pull request, where it would show red for an open product defect the
+  # pull request did not cause. Nothing waits for it, and the lane ledger does not read its job or its artifacts. It
+  # goes when a lane cell can place a path's middle, or on the maintainer's word.
+  alm-replan-exposure:
+    name: ALM re-plan exposure (rtc, three-agent)
+    if: ${{ github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    continue-on-error: true
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: app
+          POSTGRES_DB: appdb
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U app -d appdb"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://app:app@localhost:5432/appdb
+      RALLAR_API_CONFIGURATION_PROFILE: prod-in-memory
+      # The server's default, stated: the lane's scripts start the API at 120000 unless the caller states one.
+      RALLAR_RTC_TOPOLOGY_RTT_REPLAN_MINIMUM_LAYOUT_AGE_MS: '15000'
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up the lane
+        uses: ./.github/actions/release-gate-setup
+        with:
+          bun: 'true'
+          playwright: 'true'
+
+      - name: Run Postgres migrations
+        run: npm run db:migrate
+
+      # The whole family, not the two cells: alone they meet no re-plan; the cells in front of them give the server its
+      # RTT history.
+      - name: Observe the three-agent family over rtc at the default re-plan age
+        uses: ./.github/actions/alm-conformance-lane
+        with:
+          carrier: rtc
+          scope: full
+          families: three-agent
+
+      # Names the ledger does not read: its artifacts start alm-conformance-lane- and alm-lane-result-.
+      - name: Upload the re-plan exposure output
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: alm-replan-exposure-${{ github.sha }}
+          path: apps/rallar-black-box/test-results
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload the re-plan exposure lane result records
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: alm-replan-exposure-result-${{ github.sha }}
+          path: apps/rallar-black-box/test-results/alm-lane-result
+          if-no-files-found: ignore

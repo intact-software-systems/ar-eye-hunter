@@ -67,7 +67,7 @@ async function admitOverRtc(stores: ALInboundRuntimeStores, msg: ALMessage): Pro
         msg,
         source: RTC_ARRIVAL,
         nowMs,
-        prePlan: planner(msg, RTC_ARRIVAL, { nowMs })
+        prePlan: planner(msg, RTC_ARRIVAL, { nowMs, copy: 'arriving' })
     });
     const bundle = computeALInboundAdmission({
         originAuthenticated: false,

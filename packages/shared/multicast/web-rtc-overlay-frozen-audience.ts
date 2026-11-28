@@ -109,6 +109,7 @@ export function toRtcOriginFrozenMessage(
         selfPeerId: origin.selfPeerId,
         fromPeerId: undefined,
         recipientPeerId: undefined,
+        ingressHopVerdict: 'judged',
         nowMs: context.nowMs
     });
     return admission.kind === 'authorized' ? toRtcFrozenRoomMessage(message, admission, origin) : message;

@@ -198,7 +198,8 @@ describe('WebRtc overlay services', () => {
             }
         );
         try {
-            expect(manager.planIncomingMessage(message, { kind: 'rtc-peer', peerId: 'peer-1' }).dropReason).toBeUndefined();
+            expect(manager.planIncomingMessage(message, { kind: 'rtc-peer', peerId: 'peer-1' }, { nowMs: Date.now(), copy: 'arriving' }).dropReason)
+                .toBeUndefined();
             expect(await manager.forwardIfRequired(message, 'peer-1')).toHaveLength(1);
             groups.accept('group-1', { ...current, group: { ...current.group, snapshotVersion: 4 } });
             await vi.advanceTimersByTimeAsync(0);
