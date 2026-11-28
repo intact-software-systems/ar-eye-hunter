@@ -25,9 +25,10 @@ describe('the first live publication the router reports to the resend', () => {
         expect(toRallarServerWsFirstLivePublication({
             result: LIVE_ONLY,
             source: SOURCE,
+            senderPrincipalId: LIVE_ROOM_ORIGIN,
             topic: { participation: 'members' },
             livePublication: LIVE_PUBLICATION
-        })).toEqual({ message: SEND, source: SOURCE });
+        })).toEqual({ message: SEND, source: SOURCE, senderPrincipalId: LIVE_ROOM_ORIGIN });
     });
 
     it('reports nothing for a topic that needs a grant, an outbox fan-out, or a server with no live publication', () => {
@@ -36,18 +37,21 @@ describe('the first live publication the router reports to the resend', () => {
         const granted = toRallarServerWsFirstLivePublication({
             result: LIVE_ONLY,
             source: SOURCE,
+            senderPrincipalId: LIVE_ROOM_ORIGIN,
             topic: { participation: 'granted', serverProducerIds: [] },
             livePublication: LIVE_PUBLICATION
         });
         const outbox = toRallarServerWsFirstLivePublication({
             result: { ...LIVE_ONLY, fanout: 'outbox', status: 'queued-outbox' },
             source: SOURCE,
+            senderPrincipalId: LIVE_ROOM_ORIGIN,
             topic: { participation: 'members' },
             livePublication: LIVE_PUBLICATION
         });
         const noLivePublication = toRallarServerWsFirstLivePublication({
             result: LIVE_ONLY,
             source: SOURCE,
+            senderPrincipalId: LIVE_ROOM_ORIGIN,
             topic: { participation: 'members' },
             livePublication: undefined
         });

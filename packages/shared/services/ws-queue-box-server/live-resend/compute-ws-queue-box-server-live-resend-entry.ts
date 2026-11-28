@@ -13,25 +13,31 @@ export interface WsQueueBoxServerFirstLivePublicationDto {
     /** The message as the router published it, its deadline already clamped to the delivery work's. */
     readonly message: ALMessage;
     readonly source: ALInboundMessageRuntime.Source | undefined;
+    /** The principal the room authorizer admitted the sender as; undefined when it names none. */
+    readonly senderPrincipalId: string | undefined;
 }
 
 /** One scheduled resend of a receipted send: the receipt it reads, when it is next due, and what it has left. */
 export interface WsQueueBoxServerLiveResendEntry {
     readonly ref: ALReceiptRecordRef;
+    /** The member a resend's sender is judged as (D1); undefined leaves a resend judged as the first hand-on is. */
+    readonly senderPrincipalId: string | undefined;
     readonly dueAtMs: number;
     readonly intervalMs: number;
     readonly attemptsLeft: number;
     readonly deadlineAtMs: number;
 }
 
-/** `reference-too-long` is a refusal the bound makes; `not-covered` is a send the resend does not serve. */
-export type WsQueueBoxServerLiveResendEntryRefusal = 'not-covered' | 'reference-too-long';
+/** The two `-too-long` refusals are the memory bound's; `not-covered` is a send the resend does not serve. */
+export type WsQueueBoxServerLiveResendEntryRefusal = 'not-covered' | 'reference-too-long' | 'member-id-too-long';
 
 /** D14: a sender may ask a longer wait or fewer resends, never a shorter wait or more. Both are the policy defaults. */
 const WS_QUEUE_BOX_SERVER_LIVE_RESEND_MIN_INTERVAL_MS = 2_000;
 const WS_QUEUE_BOX_SERVER_LIVE_RESEND_MAX_ATTEMPTS = 3;
 /** The origin id and the message id together: a message id is the sender's own string, bounded only by the frame. */
 const WS_QUEUE_BOX_SERVER_LIVE_RESEND_MAX_REFERENCE_LENGTH = 256;
+/** A principal id the room authorizer names is a route id, at most 128 code units in the API's own validation. */
+const WS_QUEUE_BOX_SERVER_LIVE_RESEND_MAX_MEMBER_ID_LENGTH = 128;
 
 /**
  * The resend a first live publication at `publishedAtMs` is scheduled for, under the server's normalised policy for
@@ -43,7 +49,7 @@ export function computeWsQueueBoxServerLiveResendEntry(
     effective: ALQosEffectivePolicy,
     publishedAtMs: number
 ): Either<WsQueueBoxServerLiveResendEntryRefusal, WsQueueBoxServerLiveResendEntry> {
-    const { message, source } = publication;
+    const { message, source, senderPrincipalId } = publication;
     const ref = { originPeerId: message.id.senderId, msgId: message.id.msgId };
     // A server topic's timeout is any number; the engine wakes on whole milliseconds only.
     const intervalMs = Math.ceil(
@@ -59,8 +65,12 @@ export function computeWsQueueBoxServerLiveResendEntry(
     if (ref.originPeerId.length + ref.msgId.length > WS_QUEUE_BOX_SERVER_LIVE_RESEND_MAX_REFERENCE_LENGTH) {
         return Either.ofLeft('reference-too-long');
     }
+    if ((senderPrincipalId?.length ?? 0) > WS_QUEUE_BOX_SERVER_LIVE_RESEND_MAX_MEMBER_ID_LENGTH) {
+        return Either.ofLeft('member-id-too-long');
+    }
     return Either.ofRight({
         ref,
+        senderPrincipalId,
         dueAtMs: publishedAtMs + intervalMs,
         intervalMs,
         attemptsLeft: Math.min(effective.retry.opts.maxAttempts, WS_QUEUE_BOX_SERVER_LIVE_RESEND_MAX_ATTEMPTS),

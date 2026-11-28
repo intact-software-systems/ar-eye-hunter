@@ -38,7 +38,8 @@ export function createLiveRoomSend(input: LiveRoomSendInput): ALMessage {
 /**
  * One room whose sessions can change while a case runs, and the authorizer every instance asks about it, as a room
  * authorizer reads the room's current state at each call. A sender that is no longer a member, or whose session is not
- * live in the room, is refused; the audience is the room's current members that have not left it.
+ * live in the room, is refused, but a resend's sender only needs to be a member (D1). The audience is the room's
+ * current members that have not left it; each session's principal is its own id.
  */
 export class LiveRoom {
     private readonly presenceBySessionId = new Map<string, LiveRoom.Presence>();
@@ -70,15 +71,20 @@ export class LiveRoom {
         this.removedSessionIds.add(sessionId);
     }
 
-    authorize({ message, senderId }: RallarServerWsRoomAuthorizationInput): RallarServerWsRoomAuthorizationDecision {
+    authorize(input: RallarServerWsRoomAuthorizationInput): RallarServerWsRoomAuthorizationDecision {
+        const { message, senderId } = input;
         if (message.targets === undefined) {
             return false;
         }
-        if (!this.isLiveMember(senderId)) {
-            return { authorized: false, reason: 'unauthorized', logMessage: `${senderId} has no live session in the room` };
+        const admitted = input.resendSenderPrincipalId === undefined
+            ? this.isLiveMember(senderId)
+            : !this.removedSessionIds.has(input.resendSenderPrincipalId);
+        if (!admitted) {
+            return { authorized: false, reason: 'unauthorized', logMessage: `${senderId} may not send in the room` };
         }
         return {
             authorized: true,
+            senderPrincipalId: senderId,
             audience: {
                 targets: message.targets,
                 sessions: this.getSessionIds().map((sessionId) => this.toPresenceSession(sessionId)),

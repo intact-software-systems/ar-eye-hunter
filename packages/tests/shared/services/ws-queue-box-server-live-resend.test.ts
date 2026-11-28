@@ -152,7 +152,7 @@ function createHandClockHarness(registersRepublication = true): ResendHarness {
 /** Schedules the receipted send `msgId`, sent and published now, as the router reports its first publication. */
 function scheduleSend(harness: ResendHarness, msgId: string, sentAtMs: number) {
     harness.sentAtByMsgId.set(msgId, sentAtMs);
-    return harness.owner.schedule({ message: roomSend(msgId, sentAtMs), source: SOURCE });
+    return harness.owner.schedule({ message: roomSend(msgId, sentAtMs), source: SOURCE, senderPrincipalId: ORIGIN });
 }
 
 /** One engine pass at the clock's time, and the macrotask after it, so the runnable it started drains. */

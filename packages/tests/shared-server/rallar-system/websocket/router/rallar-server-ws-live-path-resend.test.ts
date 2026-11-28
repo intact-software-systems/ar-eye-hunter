@@ -91,6 +91,17 @@ describe('the publishing server sends a receipted live-path room message again',
         expect(readLiveRoomReceiptLines(origin, 'm-1')).toEqual(linesBeforeTick);
     });
 
+    it('sends a copy again though its sender\'s presence has ended', async () => {
+        // Pins D1: a resend judges its sender by membership, so a sender that lost its connection keeps the repair.
+        const { fixture, room, r2 } = await createResendCase({ msgId: 'm-1', copies: 1 });
+        await offerLiveRoomSends(fixture, [createReceiptedSend(fixture, 'm-1', LIFETIME_MS)]);
+
+        room.expirePresence(LIVE_ROOM_ORIGIN);
+        await advanceLiveRoomClock(fixture, ACK_TIMEOUT_MS);
+
+        expect(readMessageCopies(r2)).toEqual(['m-1']);
+    });
+
     it('sends the missed copy of a hop-ordered receipted send again, in the order the sends were published', async () => {
         const { fixture, r2 } = await createResendCase({ msgId: 'm-2', copies: 1 });
         const { a, b } = fixture.instances;

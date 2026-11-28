@@ -44,6 +44,11 @@ export interface CanSendGroupMessageInput {
     readonly preActivationAppData?: GroupPreActivationAppData;
     /** Set only by the trusted protocol validator for an exact read-only sync request. */
     readonly readOnlyRequest?: boolean;
+    /**
+     * Set only for the live path's resend of a message: the member its first hand-on admitted the sender as. That
+     * member is judged as an active, non-spectator member of an open room, whether or not its session is still live.
+     */
+    readonly resendSenderPrincipalId?: string;
 }
 
 export function canSendGroupMessage(
@@ -59,13 +64,8 @@ export function canSendGroupMessage(
     if (lifecycleDenial) {
         return lifecycleDenial;
     }
-    const liveSession = input.snapshot.activeSessions.find(
-        (session) =>
-            session.sessionId === input.senderSessionId &&
-            isLiveGroupPresenceSession(session, input.nowEpochMs)
-    );
-    const principalId = input.actor.principalId ?? liveSession?.principalId;
-    if (!liveSession || !principalId || liveSession.principalId !== principalId) {
+    const principalId = input.resendSenderPrincipalId ?? resolveLiveSenderPrincipalId(input);
+    if (!principalId) {
         return denyGroupPolicy(
             'member-not-active',
             'A live active group session is required to send group messages.'
@@ -90,4 +90,15 @@ export function canSendGroupMessage(
         );
     }
     return GROUP_POLICY_ALLOWED;
+}
+
+/** The principal of the sender's live session in the room; nothing when it has none, or it is another principal's. */
+function resolveLiveSenderPrincipalId(input: CanSendGroupMessageInput): string | undefined {
+    const liveSession = input.snapshot.activeSessions.find(
+        (session) =>
+            session.sessionId === input.senderSessionId &&
+            isLiveGroupPresenceSession(session, input.nowEpochMs)
+    );
+    const principalId = input.actor.principalId ?? liveSession?.principalId;
+    return liveSession && principalId && liveSession.principalId === principalId ? principalId : undefined;
 }

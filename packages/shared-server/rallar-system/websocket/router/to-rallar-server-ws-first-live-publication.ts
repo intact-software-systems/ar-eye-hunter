@@ -11,6 +11,8 @@ import type {
 export interface ToRallarServerWsFirstLivePublicationInput {
     readonly result: RallarServerWsPublishResult;
     readonly source: ALInboundMessageRuntime.Source | undefined;
+    /** The principal the room authorizer admitted the sender as; undefined when it names none. */
+    readonly senderPrincipalId: string | undefined;
     readonly topic: RallarServerWsTopicAccess;
     readonly livePublication: RallarServerWsRouterOptions['livePublication'];
 }
@@ -24,8 +26,8 @@ export interface ToRallarServerWsFirstLivePublicationInput {
 export function toRallarServerWsFirstLivePublication(
     input: ToRallarServerWsFirstLivePublicationInput
 ): WsQueueBoxServerFirstLivePublicationDto | undefined {
-    const { result, source, topic, livePublication } = input;
+    const { result, source, senderPrincipalId, topic, livePublication } = input;
     return result.fanout === 'live-only' && topic.participation === 'members' && livePublication !== undefined
-        ? { message: result.message, source }
+        ? { message: result.message, source, senderPrincipalId }
         : undefined;
 }

@@ -44,6 +44,8 @@ export namespace WsQueueBoxServerLiveResend {
         readonly message: ALMessage;
         readonly source: Extract<ALInboundMessageRuntime.Source, { kind: 'ws-client'; }>;
         readonly recipientPeerIds: readonly string[];
+        /** The member the resend's sender is judged as (D1); undefined when the first hand-on named none. */
+        readonly senderPrincipalId: string | undefined;
         /** The message's deadline under its policy, at or before the one the first hand-on clamped it to. */
         readonly deadlineAtMs: number;
     }
@@ -231,7 +233,12 @@ export class WsQueueBoxServerLiveResend {
         if (!this.rateLimiter.allowAt(nowMs)) {
             return entry;
         }
-        await this.republish({ ...stored, recipientPeerIds: tick.recipientPeerIds, deadlineAtMs: entry.deadlineAtMs });
+        await this.republish({
+            ...stored,
+            recipientPeerIds: tick.recipientPeerIds,
+            senderPrincipalId: entry.senderPrincipalId,
+            deadlineAtMs: entry.deadlineAtMs
+        });
         return tick.next;
     }
 }

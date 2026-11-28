@@ -61,7 +61,8 @@ async function authorizeRoomSend(
         definition: undefined,
         topic: { participation: 'members' },
         senderId: SENDER_ID,
-        authorizeRoomMessage
+        authorizeRoomMessage,
+        resendSenderPrincipalId: undefined
     });
 }
 

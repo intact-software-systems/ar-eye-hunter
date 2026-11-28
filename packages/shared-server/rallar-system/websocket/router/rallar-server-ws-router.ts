@@ -68,11 +68,22 @@ export namespace RallarServerWsRouter {
         readonly payload: JsonWireValue;
     }
 
+    /** A message to authorize: a client's send carries the audience it was admitted to and its authenticated scope. */
+    export interface IngressAuthorizationInput {
+        readonly message: ALMessage;
+        readonly groupRecipientPeerIds: readonly string[] | undefined;
+        readonly inboundScope: StateScope | null | undefined;
+        /** The member a resend's sender is judged as (D1); undefined for every first hand-on. */
+        readonly resendSenderPrincipalId: string | undefined;
+    }
+
     export interface AuthorizedIngress {
         readonly ingress: Ingress;
         readonly message: RallarServerWsMessage<JsonWireValue>;
         readonly context: RallarServerWsMessageContext;
         readonly audience: RallarServerWsRoomAudience | undefined;
+        /** The principal the room authorizer admitted the sender as; undefined when it names none. */
+        readonly senderPrincipalId: string | undefined;
     }
 
     export interface Rejection {
@@ -97,6 +108,7 @@ export namespace RallarServerWsRouter {
         /** The audience a client's send was admitted to; the route's current one for any other message. */
         readonly admittedPeerIds: readonly string[] | undefined;
         readonly inboundScope: StateScope | undefined;
+        readonly senderPrincipalId: string | undefined;
     }
 
     export interface PublishAudience {
@@ -163,9 +175,13 @@ export class RallarServerWsRouter {
         this.service.onLiveResendDueDo(async (resend) =>
             await republishRallarServerWsLiveCopy({
                 resend,
-                readAudience: async (message, source) =>
-                    (await this.readAuthorizedIngress(message, source.groupRecipientPeerIds, source.authenticatedScope))
-                        .foldRight((authorized) => authorized.audience),
+                readAudience: async (message, source, resendSenderPrincipalId) =>
+                    (await this.readAuthorizedIngress({
+                        message,
+                        groupRecipientPeerIds: source.groupRecipientPeerIds,
+                        inboundScope: source.authenticatedScope,
+                        resendSenderPrincipalId
+                    })).foldRight((authorized) => authorized.audience),
                 publish: async (copy) => await this.publishLiveCopy(copy),
                 nowEpochMs: this.nowEpochMs()
             })
@@ -224,12 +240,17 @@ export class RallarServerWsRouter {
         }
         const admittedPeerIds = source?.kind === 'ws-client' ? source.groupRecipientPeerIds : undefined;
         const inboundScope = source?.kind === 'ws-client' ? source.authenticatedScope : undefined;
-        const admitted = await this.readAuthorizedIngress(message, admittedPeerIds, inboundScope);
+        const admitted = await this.readAuthorizedIngress({
+            message,
+            groupRecipientPeerIds: admittedPeerIds,
+            inboundScope,
+            resendSenderPrincipalId: undefined
+        });
         if (admitted.left) {
             this.reject(message, admitted.left);
             return;
         }
-        const { ingress, message: serverMessage, context, audience } = admitted.right!;
+        const { ingress, message: serverMessage, context, audience, senderPrincipalId } = admitted.right!;
         await this.registry.dispatchHandlers(serverMessage, context);
         const topicFanout = resolveRallarServerWsTopicFanout(ingress.definition, this.defaultFanout);
         const suppressDefaultFanout = await this.registry.dispatchProxyRules({
@@ -252,14 +273,15 @@ export class RallarServerWsRouter {
                 fanout: topicFanout,
                 audience,
                 admittedPeerIds,
-                inboundScope
+                inboundScope,
+                senderPrincipalId
             });
         }
     }
 
     /** The topic's own fan-out of a routed message, then reported to the live resend as its first publication. */
     private async publishDefaultFanout(input: RallarServerWsRouter.DefaultFanoutInput): Promise<void> {
-        const { message, source, fanout, audience, admittedPeerIds, inboundScope } = input;
+        const { message, source, fanout, audience, admittedPeerIds, inboundScope, senderPrincipalId } = input;
         const result = await this.publishToFanout({
             message,
             fanout,
@@ -271,6 +293,7 @@ export class RallarServerWsRouter {
         this.service.scheduleLiveResend(toRallarServerWsFirstLivePublication({
             result,
             source,
+            senderPrincipalId,
             topic: this.registry.resolveAccess(message),
             livePublication: this.livePublication
         }));
@@ -306,7 +329,12 @@ export class RallarServerWsRouter {
                 sendNack: this.sendNacks
             };
         }
-        const admitted = await this.readAuthorizedIngress(message);
+        const admitted = await this.readAuthorizedIngress({
+            message,
+            groupRecipientPeerIds: undefined,
+            inboundScope: undefined,
+            resendSenderPrincipalId: undefined
+        });
         if (admitted.left) {
             return {
                 authorized: false,
@@ -331,10 +359,9 @@ export class RallarServerWsRouter {
     }
 
     private async readAuthorizedIngress(
-        message: ALMessage,
-        groupRecipientPeerIds?: readonly string[],
-        inboundScope?: StateScope | null
+        input: RallarServerWsRouter.IngressAuthorizationInput
     ): Promise<Either<RallarServerWsRouter.Rejection, RallarServerWsRouter.AuthorizedIngress>> {
+        const { message, groupRecipientPeerIds, inboundScope } = input;
         const decoded = this.decodeIngress(message);
         if (decoded.left) {
             return Either.ofLeft(decoded.left);
@@ -346,7 +373,8 @@ export class RallarServerWsRouter {
             definition: ingress.definition,
             topic: this.registry.resolveAccess(message),
             senderId: message.id.senderId,
-            authorizeRoomMessage: this.authorizeRoomMessage
+            authorizeRoomMessage: this.authorizeRoomMessage,
+            resendSenderPrincipalId: input.resendSenderPrincipalId
         });
         if (!authorization.authorized) {
             return Either.ofLeft({
@@ -361,7 +389,13 @@ export class RallarServerWsRouter {
             return Either.ofLeft(topic.left);
         }
         const audience = computeRallarServerWsRetainedAudience(authorization.audience, groupRecipientPeerIds);
-        return Either.ofRight({ ingress, message: topic.right!, context, audience });
+        return Either.ofRight({
+            ingress,
+            message: topic.right!,
+            context,
+            audience,
+            senderPrincipalId: authorization.senderPrincipalId
+        });
     }
 
     private decodeIngress(message: ALMessage): Either<RallarServerWsRouter.Rejection, RallarServerWsRouter.Ingress> {

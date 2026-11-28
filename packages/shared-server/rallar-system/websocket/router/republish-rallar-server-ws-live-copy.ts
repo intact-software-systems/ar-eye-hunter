@@ -16,12 +16,14 @@ export interface RallarServerWsLiveCopy {
 export interface RepublishRallarServerWsLiveCopyInput {
     readonly resend: WsQueueBoxServerLiveResend.DueResend;
     /**
-     * The resend's authorization, the topic's own validation and authorization included: the room's current audience
-     * cut to the admitted one, or nothing when it is refused. No handler or proxy rule runs.
+     * The resend's authorization, the topic's own validation and authorization included, its sender judged as the member
+     * the first hand-on admitted when one is named: the room's current audience cut to the admitted one, or nothing when
+     * it is refused. No handler or proxy rule runs.
      */
     readonly readAudience: (
         message: ALMessage,
-        source: WsQueueBoxServerLiveResend.DueResend['source']
+        source: WsQueueBoxServerLiveResend.DueResend['source'],
+        resendSenderPrincipalId: string | undefined
     ) => Promise<RallarServerWsRoomAudience | undefined>;
     readonly publish: (copy: RallarServerWsLiveCopy) => Promise<RallarServerWsPublishResult>;
     readonly nowEpochMs: number;
@@ -35,7 +37,7 @@ export interface RepublishRallarServerWsLiveCopyInput {
 export async function republishRallarServerWsLiveCopy(input: RepublishRallarServerWsLiveCopyInput): Promise<void> {
     const { resend, nowEpochMs } = input;
     const message = computeAdmittedRallarServerWsMessage(resend.message, resend.deadlineAtMs);
-    const audience = await input.readAudience(message, resend.source);
+    const audience = await input.readAudience(message, resend.source, resend.senderPrincipalId);
     if (audience === undefined) {
         return;
     }

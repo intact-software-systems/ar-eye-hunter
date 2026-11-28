@@ -42,8 +42,12 @@ function roomSendAsking(qos: ALQosPolicyRequest): ALMessage {
 }
 
 /** The entry the server schedules for `message` from `source`, under the policy it normalises for it, or why none. */
-function scheduleFrom(source: ALInboundMessageRuntime.Source | undefined, message: ALMessage) {
-    return computeWsQueueBoxServerLiveResendEntry({ message, source }, normalizeALQosPolicy(message).effective, PUBLISHED_AT_MS);
+function scheduleFrom(source: ALInboundMessageRuntime.Source | undefined, message: ALMessage, senderPrincipalId = ORIGIN) {
+    return computeWsQueueBoxServerLiveResendEntry(
+        { message, source, senderPrincipalId },
+        normalizeALQosPolicy(message).effective,
+        PUBLISHED_AT_MS
+    );
 }
 
 function scheduleFor(message: ALMessage) {
@@ -53,6 +57,7 @@ function scheduleFor(message: ALMessage) {
 function entry(overrides: Partial<WsQueueBoxServerLiveResendEntry> = {}): WsQueueBoxServerLiveResendEntry {
     return {
         ref: { originPeerId: ORIGIN, msgId: 'm-1' },
+        senderPrincipalId: ORIGIN,
         dueAtMs: PUBLISHED_AT_MS + 2_000,
         intervalMs: 2_000,
         attemptsLeft: 3,
@@ -88,6 +93,7 @@ describe('which first live publication the server schedules a resend for', () =>
     it('schedules a receipted send with the default policy one ACK timeout after its publication, three times', () => {
         expect(scheduleFor(roomSend()).right).toEqual({
             ref: { originPeerId: ORIGIN, msgId: 'm-1' },
+            senderPrincipalId: ORIGIN,
             dueAtMs: PUBLISHED_AT_MS + 2_000,
             intervalMs: 2_000,
             attemptsLeft: 3,
@@ -120,7 +126,7 @@ describe('which first live publication the server schedules a resend for', () =>
         const message = roomSend();
         const effective = normalizeALQosPolicy(message).effective;
         const fractional = { ...effective, ack: { ...effective.ack, opts: { timeoutMs: 2_500.5 } } };
-        expect(computeWsQueueBoxServerLiveResendEntry({ message, source: SOURCE }, fractional, PUBLISHED_AT_MS).right)
+        expect(computeWsQueueBoxServerLiveResendEntry({ message, source: SOURCE, senderPrincipalId: ORIGIN }, fractional, PUBLISHED_AT_MS).right)
             .toMatchObject({ dueAtMs: PUBLISHED_AT_MS + 2_501, intervalMs: 2_501 });
     });
 
@@ -163,6 +169,12 @@ describe('which first live publication the server schedules a resend for', () =>
         const longest = 256 - ORIGIN.length;
         expect([scheduleFor(withMsgIdOf(longest)).left, scheduleFor(withMsgIdOf(longest + 1)).left])
             .toEqual([undefined, 'reference-too-long']);
+    });
+
+    it('refuses a sender\'s member id longer than 128 UTF-16 code units and schedules one of 128', () => {
+        // Pins the memory bound on the member each entry carries for D1's check.
+        expect([scheduleFrom(SOURCE, roomSend(), 'p'.repeat(128)).left, scheduleFrom(SOURCE, roomSend(), 'p'.repeat(129)).left])
+            .toEqual([undefined, 'member-id-too-long']);
     });
 });
 

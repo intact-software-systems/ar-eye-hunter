@@ -67,7 +67,8 @@ export async function readRallarServerWsPublicationAudience(
             definition: input.definition,
             topic: input.topic,
             senderId: input.senderId,
-            authorizeRoomMessage: input.authorizeRoomMessage
+            authorizeRoomMessage: input.authorizeRoomMessage,
+            resendSenderPrincipalId: undefined
         });
         return authorization.authorized
             ? Either.ofRight({ frozen: authorization.audience })
