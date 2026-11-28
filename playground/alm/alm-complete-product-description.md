@@ -752,10 +752,14 @@ the frozen audience on both carriers: the WS server answers the origin with its
 receipt (`al.control.receipt.v1`), RTC relays forward each recipient's ACK toward
 the origin, an RTC retry goes only through the hops that may still lead to a
 missing recipient, and the handle carries the expected, confirmed and unconfirmed
-recipients beside the hop lists. A WS live-only room topic keeps no copy to
-retry: the server sends the message live once, at any QoS, to its own sockets and
-through one best-effort Postgres NOTIFY notice to the other server processes, so
-its receipt ends timed out naming the recipients it did not confirm (D99). A
+recipients beside the hop lists. Where a live publication is wired, a WS
+live-only room topic keeps the stored copy to the message's deadline: the server
+sends the message live once, to its own sockets and through one Postgres NOTIFY
+notice to the other server processes, and the publishing process sends a logically
+receipted send again to the recipients that have not confirmed it, up to three
+times within about 6 s by default. A send that asks no logical receipt is not sent
+again when a recipient misses its copy, and a receipted send that a recipient still
+has not confirmed at its deadline ends timed out naming it. A
 WS receipt is counted in a durable receipt record every API process shares, so it
 is exact whichever process admitted the send, and it survives that process: any
 process counts a recipient's ACK where it arrives, ends the receipt at its last

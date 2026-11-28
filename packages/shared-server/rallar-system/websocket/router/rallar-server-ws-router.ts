@@ -10,6 +10,7 @@ import type { ALMessageRejection } from '@shared/al-contracts/al-message-persist
 import { isALUnicastAddressedTo } from '@shared/al-contracts/is-al-unicast-addressed-to.ts';
 import { isALVolatileBestEffortPublication } from '@shared/al-contracts/publication/is-al-volatile-best-effort-publication.ts';
 import type { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
+import type { GroupRef } from '@shared/api/group-types.ts';
 import {
     isReservedRallarWsTopicId,
     RALLAR_DEFAULT_MAX_MESSAGE_PAYLOAD_BYTES,
@@ -39,6 +40,7 @@ import {
     publishRallarServerWsMessage
 } from './publish-rallar-server-ws-message.ts';
 import type {
+    RallarServerWsBroadcastOptions,
     RallarServerWsFanout,
     RallarServerWsHandler,
     RallarServerWsMessage,
@@ -54,6 +56,11 @@ import type {
 } from './rallar-server-ws-router-contracts.ts';
 import { readRallarServerWsStatus, type RallarServerWsStatus } from './rallar-server-ws-status.ts';
 import { RallarServerWsTopicRegistry, resolveRallarServerWsTopicFanout } from './rallar-server-ws-topic-registry.ts';
+import {
+    republishRallarServerWsLiveCopy,
+    type RallarServerWsLiveCopy
+} from './republish-rallar-server-ws-live-copy.ts';
+import { toRallarServerWsFirstLivePublication } from './to-rallar-server-ws-first-live-publication.ts';
 
 const ROUTER_CALLBACK_ID = 'rallar-server-ws-router';
 
@@ -63,11 +70,22 @@ export namespace RallarServerWsRouter {
         readonly payload: JsonWireValue;
     }
 
+    /** A message to authorize: a client's send carries the audience it was admitted to and its authenticated scope. */
+    export interface IngressAuthorizationInput {
+        readonly message: ALMessage;
+        readonly groupRecipientPeerIds: readonly string[] | undefined;
+        readonly inboundScope: StateScope | null | undefined;
+        /** The member a resend's sender is judged as (D1); undefined for every first hand-on. */
+        readonly resendSenderPrincipalId: string | undefined;
+    }
+
     export interface AuthorizedIngress {
         readonly ingress: Ingress;
         readonly message: RallarServerWsMessage<JsonWireValue>;
         readonly context: RallarServerWsMessageContext;
         readonly audience: RallarServerWsRoomAudience | undefined;
+        /** The principal the room authorizer admitted the sender as; undefined when it names none. */
+        readonly senderPrincipalId: string | undefined;
     }
 
     export interface Rejection {
@@ -81,6 +99,16 @@ export namespace RallarServerWsRouter {
         readonly fanout: RallarServerWsFanout;
         readonly inboundScope: StateScope | null | undefined;
         readonly senderId: string;
+    }
+
+    /** A routed message's default fan-out: the topic's own, to the audience the message was admitted to. */
+    export interface DefaultFanoutInput {
+        /** The routed message as it was authorized: a client's send with its admitted audience and scope. */
+        readonly ingress: IngressAuthorizationInput;
+        readonly source: ALInboundMessageRuntime.Source | undefined;
+        readonly fanout: RallarServerWsFanout;
+        readonly audience: RallarServerWsRoomAudience | undefined;
+        readonly senderPrincipalId: string | undefined;
     }
 
     export interface PublishAudience {
@@ -144,6 +172,20 @@ export class RallarServerWsRouter {
             sendNacks: this.sendNacks,
             authorize: async (message) => await this.authorizeBeforeAdmission(message)
         });
+        this.service.onLiveResendDueDo(async (resend) =>
+            await republishRallarServerWsLiveCopy({
+                resend,
+                readAudience: async (message, source, resendSenderPrincipalId) =>
+                    (await this.readAuthorizedIngress({
+                        message,
+                        groupRecipientPeerIds: source.groupRecipientPeerIds,
+                        inboundScope: source.authenticatedScope,
+                        resendSenderPrincipalId
+                    })).foldRight((authorized) => authorized.audience),
+                publish: async (copy) => await this.publishLiveCopy(copy),
+                nowEpochMs: this.nowEpochMs()
+            })
+        );
         this.service.onAnyInboxMessageDo(ROUTER_CALLBACK_ID, {
             onMessage: async (message, entry, context) =>
                 await this.route(
@@ -196,14 +238,13 @@ export class RallarServerWsRouter {
         if (isMiddlewareOwnedMessage(message)) {
             return;
         }
-        const admittedPeerIds = source?.kind === 'ws-client' ? source.groupRecipientPeerIds : undefined;
-        const inboundScope = source?.kind === 'ws-client' ? source.authenticatedScope : undefined;
-        const admitted = await this.readAuthorizedIngress(message, admittedPeerIds, inboundScope);
+        const ingressInput = toRoutedIngressInput(message, source);
+        const admitted = await this.readAuthorizedIngress(ingressInput);
         if (admitted.left) {
             this.reject(message, admitted.left);
             return;
         }
-        const { ingress, message: serverMessage, context, audience } = admitted.right!;
+        const { ingress, message: serverMessage, context, audience, senderPrincipalId } = admitted.right!;
         await this.registry.dispatchHandlers(serverMessage, context);
         const topicFanout = resolveRallarServerWsTopicFanout(ingress.definition, this.defaultFanout);
         const suppressDefaultFanout = await this.registry.dispatchProxyRules({
@@ -214,26 +255,61 @@ export class RallarServerWsRouter {
                 await this.publishToFanout({
                     message: targetMessage,
                     fanout,
-                    inboundScope,
+                    inboundScope: ingressInput.inboundScope,
                     origin: 'proxy',
                     senderId: message.id.senderId
                 })
         });
         if (!suppressDefaultFanout && this.publishesTopicFanout(message)) {
-            await this.publishToFanout({
-                message,
+            await this.publishDefaultFanout({
+                ingress: ingressInput,
+                source,
                 fanout: topicFanout,
-                audience: { current: audience, admittedPeerIds: toClientDeliveryPeerIds(message, admittedPeerIds) },
-                inboundScope,
-                origin: 'admitted',
-                inbound: source?.kind === 'ws-client'
-                    ? {
-                        namespace: this.service.getInboundNamespace(),
-                        reference: { senderId: message.id.senderId, msgId: message.id.msgId }
-                    }
-                    : undefined
+                audience,
+                senderPrincipalId
             });
         }
+    }
+
+    /** The topic's own fan-out of a routed message, then reported to the live resend as its first publication. */
+    private async publishDefaultFanout(input: RallarServerWsRouter.DefaultFanoutInput): Promise<void> {
+        const { ingress, source, fanout, audience, senderPrincipalId } = input;
+        const { message, groupRecipientPeerIds, inboundScope } = ingress;
+        const result = await this.publishToFanout({
+            message,
+            fanout,
+            audience: { current: audience, admittedPeerIds: toClientDeliveryPeerIds(message, groupRecipientPeerIds) },
+            inboundScope,
+            origin: 'admitted',
+            inbound: source?.kind === 'ws-client' ? this.toInboundReference(message) : undefined
+        });
+        this.service.scheduleLiveResend(toRallarServerWsFirstLivePublication({
+            result,
+            source,
+            senderPrincipalId,
+            topic: this.registry.resolveAccess(message),
+            livePublication: this.livePublication
+        }));
+    }
+
+    /** A resend goes out on the live-only fan-out like the first hand-on, with no handler and no proxy rule. */
+    private async publishLiveCopy(copy: RallarServerWsLiveCopy): Promise<RallarServerWsPublishResult> {
+        return await this.publishToFanout({
+            message: copy.message,
+            fanout: 'live-only',
+            audience: { current: copy.audience, admittedPeerIds: copy.recipientPeerIds },
+            inboundScope: copy.source.authenticatedScope,
+            origin: 'admitted',
+            inbound: this.toInboundReference(copy.message)
+        });
+    }
+
+    /** The key a receiving instance reads a client's stored send by, when its notice is too large to carry it. */
+    private toInboundReference(message: ALMessage): LiveWsInboundReference {
+        return {
+            namespace: this.service.getInboundNamespace(),
+            reference: { senderId: message.id.senderId, msgId: message.id.msgId }
+        };
     }
 
     private async authorizeBeforeAdmission(message: ALMessage): Promise<WsServerInboundAuthorization> {
@@ -246,7 +322,12 @@ export class RallarServerWsRouter {
                 sendNack: this.sendNacks
             };
         }
-        const admitted = await this.readAuthorizedIngress(message);
+        const admitted = await this.readAuthorizedIngress({
+            message,
+            groupRecipientPeerIds: undefined,
+            inboundScope: undefined,
+            resendSenderPrincipalId: undefined
+        });
         if (admitted.left) {
             return {
                 authorized: false,
@@ -271,10 +352,9 @@ export class RallarServerWsRouter {
     }
 
     private async readAuthorizedIngress(
-        message: ALMessage,
-        groupRecipientPeerIds?: readonly string[],
-        inboundScope?: StateScope | null
+        input: RallarServerWsRouter.IngressAuthorizationInput
     ): Promise<Either<RallarServerWsRouter.Rejection, RallarServerWsRouter.AuthorizedIngress>> {
+        const { message, groupRecipientPeerIds, inboundScope } = input;
         const decoded = this.decodeIngress(message);
         if (decoded.left) {
             return Either.ofLeft(decoded.left);
@@ -286,7 +366,8 @@ export class RallarServerWsRouter {
             definition: ingress.definition,
             topic: this.registry.resolveAccess(message),
             senderId: message.id.senderId,
-            authorizeRoomMessage: this.authorizeRoomMessage
+            authorizeRoomMessage: this.authorizeRoomMessage,
+            resendSenderPrincipalId: input.resendSenderPrincipalId
         });
         if (!authorization.authorized) {
             return Either.ofLeft({
@@ -301,7 +382,13 @@ export class RallarServerWsRouter {
             return Either.ofLeft(topic.left);
         }
         const audience = computeRallarServerWsRetainedAudience(authorization.audience, groupRecipientPeerIds);
-        return Either.ofRight({ ingress, message: topic.right!, context, audience });
+        return Either.ofRight({
+            ingress,
+            message: topic.right!,
+            context,
+            audience,
+            senderPrincipalId: authorization.senderPrincipalId
+        });
     }
 
     private decodeIngress(message: ALMessage): Either<RallarServerWsRouter.Rejection, RallarServerWsRouter.Ingress> {
@@ -322,6 +409,32 @@ export class RallarServerWsRouter {
     }
 
     private resolveIngressRejection(
+        message: ALMessage,
+        definition: RallarServerWsTopicDefinition<JsonWireValue> | undefined
+    ): RallarServerWsRouter.Rejection | undefined {
+        const topicRejection = this.resolveTopicRejection(message, definition);
+        if (topicRejection) {
+            return topicRejection;
+        }
+        if (!message.targets) {
+            return {
+                code: 'malformed',
+                reason: 'no-route',
+                logMessage: `Rejected Rallar server WS message without targets: ${message.route.topicId}`
+            };
+        }
+        if (!this.isPayloadSizeAllowed(message, definition?.maxPayloadBytes ?? this.maxPayloadBytes)) {
+            return {
+                code: 'oversized',
+                reason: 'overloaded',
+                logMessage: `Rejected oversized Rallar server WS payload: ${message.route.topicId}`
+            };
+        }
+        return this.resolveFanoutRejection(message, definition);
+    }
+
+    /** A reserved topic, an unknown one, and a granted topic's publication that names no room are refused by topic. */
+    private resolveTopicRejection(
         message: ALMessage,
         definition: RallarServerWsTopicDefinition<JsonWireValue> | undefined
     ): RallarServerWsRouter.Rejection | undefined {
@@ -346,21 +459,7 @@ export class RallarServerWsRouter {
                 logMessage: `Rejected a granted WS topic publication that names no room: ${message.route.topicId}`
             };
         }
-        if (!message.targets) {
-            return {
-                code: 'malformed',
-                reason: 'no-route',
-                logMessage: `Rejected Rallar server WS message without targets: ${message.route.topicId}`
-            };
-        }
-        if (!this.isPayloadSizeAllowed(message, definition?.maxPayloadBytes ?? this.maxPayloadBytes)) {
-            return {
-                code: 'oversized',
-                reason: 'overloaded',
-                logMessage: `Rejected oversized Rallar server WS payload: ${message.route.topicId}`
-            };
-        }
-        return this.resolveFanoutRejection(message, definition);
+        return undefined;
     }
 
     /**
@@ -491,29 +590,9 @@ export class RallarServerWsRouter {
                     input.scope
                 ),
             toRoom: async (roomRef, targetMessage, options) =>
-                await publish(
-                    {
-                        ...targetMessage,
-                        route: { ...targetMessage.route, contextId: roomRef.groupId },
-                        targets: {
-                            mode: 'broadcast',
-                            scope: 'room',
-                            groupRef: roomRef,
-                            exceptPeerIds: options?.exceptPeerIds
-                        }
-                    },
-                    options?.fanout,
-                    inboundScope
-                ),
+                await publish(toRoomProxyMessage(roomRef, targetMessage, options), options?.fanout, inboundScope),
             toAll: async (targetMessage, options) =>
-                await publish(
-                    {
-                        ...targetMessage,
-                        targets: { mode: 'broadcast', scope: 'all', exceptPeerIds: options?.exceptPeerIds }
-                    },
-                    options?.fanout,
-                    inboundScope
-                )
+                await publish(toAllProxyMessage(targetMessage, options), options?.fanout, inboundScope)
         };
     }
 
@@ -536,29 +615,11 @@ export class RallarServerWsRouter {
             return;
         }
         try {
-            const observedAtEpochMs = this.nowEpochMs();
-            const nack = newALNackControlMessage(
-                {
-                    v: AL_MESSAGE_ENVELOPE_VERSION,
-                    msgId: crypto.randomUUID(),
-                    senderId: this.service.name,
-                    ts: observedAtEpochMs,
-                    traceId: message.id.traceId
-                },
-                {
-                    fromPeerId: this.service.name,
-                    toPeerId: message.id.senderId,
-                    logicalRecipientPeerId: this.service.name,
-                    originPeerId: message.id.senderId,
-                    msgId: message.id.msgId,
-                    reason: rejection.reason,
-                    observedAtEpochMs,
-                    ...(rejection.serverSnapshotVersion === undefined
-                        ? {}
-                        : { serverSnapshotVersion: rejection.serverSnapshotVersion }),
-                    proof: null
-                }
-            );
+            const nack = toRallarServerWsRejectionNack(message, rejection, {
+                serverPeerId: this.service.name,
+                nackMsgId: crypto.randomUUID(),
+                observedAtEpochMs: this.nowEpochMs()
+            });
             if (this.service.sendToTargets(nack) === 0) {
                 console.warn(`Could not send WS NACK to ${message.id.senderId} for ${message.id.msgId}`);
             }
@@ -570,6 +631,75 @@ export class RallarServerWsRouter {
             );
         }
     }
+}
+
+/** The server's own stamp on a NACK it answers a refused message with. */
+interface RallarServerWsNackStamp {
+    readonly serverPeerId: string;
+    readonly nackMsgId: string;
+    readonly observedAtEpochMs: number;
+}
+
+/** The NACK the server answers a refused message's origin with, naming the refusal's reason. */
+function toRallarServerWsRejectionNack(
+    message: ALMessage,
+    rejection: RallarServerWsRouter.Rejection,
+    { serverPeerId, nackMsgId, observedAtEpochMs }: RallarServerWsNackStamp
+): ALMessage {
+    return newALNackControlMessage(
+        {
+            v: AL_MESSAGE_ENVELOPE_VERSION,
+            msgId: nackMsgId,
+            senderId: serverPeerId,
+            ts: observedAtEpochMs,
+            traceId: message.id.traceId
+        },
+        {
+            fromPeerId: serverPeerId,
+            toPeerId: message.id.senderId,
+            logicalRecipientPeerId: serverPeerId,
+            originPeerId: message.id.senderId,
+            msgId: message.id.msgId,
+            reason: rejection.reason,
+            observedAtEpochMs,
+            ...(rejection.serverSnapshotVersion === undefined
+                ? {}
+                : { serverSnapshotVersion: rejection.serverSnapshotVersion }),
+            proof: null
+        }
+    );
+}
+
+/** A proxy rule's room broadcast: the room's route and targets, less the peers the rule leaves out. */
+function toRoomProxyMessage(
+    roomRef: GroupRef,
+    message: ALMessage,
+    options: RallarServerWsBroadcastOptions | undefined
+): ALMessage {
+    return {
+        ...message,
+        route: { ...message.route, contextId: roomRef.groupId },
+        targets: { mode: 'broadcast', scope: 'room', groupRef: roomRef, exceptPeerIds: options?.exceptPeerIds }
+    };
+}
+
+/** A proxy rule's broadcast to every session, less the peers the rule leaves out. */
+function toAllProxyMessage(message: ALMessage, options: RallarServerWsBroadcastOptions | undefined): ALMessage {
+    return { ...message, targets: { mode: 'broadcast', scope: 'all', exceptPeerIds: options?.exceptPeerIds } };
+}
+
+/** A routed message's first hand-on: a client's send is authorized against the audience and scope it was admitted with. */
+function toRoutedIngressInput(
+    message: ALMessage,
+    source: ALInboundMessageRuntime.Source | undefined
+): RallarServerWsRouter.IngressAuthorizationInput {
+    const client = source?.kind === 'ws-client' ? source : undefined;
+    return {
+        message,
+        groupRecipientPeerIds: client?.groupRecipientPeerIds,
+        inboundScope: client?.authenticatedScope,
+        resendSenderPrincipalId: undefined
+    };
 }
 
 /** A client's room send reaches the audience it was admitted to, never its own origin session. */

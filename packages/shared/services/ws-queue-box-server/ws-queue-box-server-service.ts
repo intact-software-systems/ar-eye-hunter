@@ -73,6 +73,8 @@ import type { InboxOutboxEngine } from '../inbox-outbox-engine.ts';
 import { QueueBoxUtilities } from '../queue-box-utilities.ts';
 import type { OnWebSocketServerMessageCallback } from '../queue-message-callbacks.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from './decode-ws-queue-box-server-prepared-message.ts';
+import type { WsQueueBoxServerFirstLivePublicationDto } from './live-resend/compute-ws-queue-box-server-live-resend-entry.ts';
+import { WsQueueBoxServerLiveResend } from './live-resend/ws-queue-box-server-live-resend.ts';
 import type { WsQueueBoxServerOwnPendingReceipt } from './receipt/to-ws-queue-box-server-own-receipt-opening.ts';
 import { toWsQueueBoxServerUnconfirmedRepairRequest } from './receipt/to-ws-queue-box-server-unconfirmed-repair-request.ts';
 import {
@@ -271,6 +273,8 @@ export class WsQueueBoxServerService {
     /** Counts receiver ACKs in the receipt record and routes every other control to the server's own outbound owner. */
     private readonly receipts: WsQueueBoxServerReceiptAggregation;
     private readonly controlDelivery: WsQueueBoxServerControlDelivery;
+    /** Sends a receipted live-path room send again to the recipients its receipt has not counted. */
+    private readonly liveResend: WsQueueBoxServerLiveResend;
     private readonly trackOrder: WsQueueBoxServerTrackOrder;
     private readonly inboundAuthority: WsQueueBoxServerInboundAuthority;
     private readonly inboundDelivery: WsQueueBoxServerInboundDelivery;
@@ -319,6 +323,7 @@ export class WsQueueBoxServerService {
         const receiptRouting = this.createReceiptRouting(dependencies);
         this.receipts = receiptRouting.receipts;
         this.controlDelivery = receiptRouting.controlDelivery;
+        this.liveResend = this.createLiveResend(dependencies);
         this.trackOrder = this.createTrackOrder(dependencies);
         this.inboundAuthority = this.createInboundAuthority(dependencies);
         this.inboundDelivery = this.createInboundDelivery(dependencies);
@@ -383,6 +388,17 @@ export class WsQueueBoxServerService {
             outbound: this.outboundRuntime
         });
         return { receipts, controlDelivery };
+    }
+
+    private createLiveResend(dependencies: WsQueueBoxServerService.Dependencies): WsQueueBoxServerLiveResend {
+        const { inboundRuntime } = dependencies;
+        return new WsQueueBoxServerLiveResend({
+            engine: inboundRuntime.queueEngine,
+            clock: this.clock,
+            resolvePolicy: (message, originPeerId) => this.receipts.resolveClientPolicy(message, originPeerId),
+            readReceipt: (ref) => this.receipts.readReceiptView(ref),
+            readStoredSend: (reference, nowMs) => inboundRuntime.admissionStore.readDeliverySurface(reference, nowMs)
+        });
     }
 
     private createTrackOrder(dependencies: WsQueueBoxServerService.Dependencies): WsQueueBoxServerTrackOrder {
@@ -672,6 +688,7 @@ export class WsQueueBoxServerService {
 
     /** Stops ingress and all ALM producers synchronously; resolves after their owned releases finish. */
     async dispose(): Promise<void> {
+        this.liveResend.dispose();
         this.inboundAuthority.dispose();
         this.socket.removeOnMessageCallbackById(this.name);
         const inboundDisposed = this.inboundRuntime.dispose();
@@ -688,6 +705,18 @@ export class WsQueueBoxServerService {
 
     authorizeInboundMessagesWith(authorizer: WsServerInboundAuthorizer): void {
         this.inboundAuthority.authorizeInboundMessagesWith(authorizer);
+    }
+
+    /** Registers the router's republication once; the service's engine invokes it for each due resend. */
+    onLiveResendDueDo(republish: WsQueueBoxServerLiveResend.Republish): void {
+        this.liveResend.onResendDueDo(republish);
+    }
+
+    /** Never throws: the router reports each first publication of its default fan-out here. */
+    scheduleLiveResend(
+        publication: WsQueueBoxServerFirstLivePublicationDto | undefined
+    ): WsQueueBoxServerLiveResend.ScheduleResult {
+        return this.liveResend.schedule(publication);
     }
 
     onOutboxClusterPublishDo(publisher: WsQueueBoxServerClusterPublication.Publisher): WsQueueBoxServerService {

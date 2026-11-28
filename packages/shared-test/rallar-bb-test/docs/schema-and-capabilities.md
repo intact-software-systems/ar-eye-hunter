@@ -400,10 +400,22 @@ of another control proves no such commit, and a window only lets time pass.
   - Over `rtc` and `rtc-with-ws-fallback`, `recipient-b` releases the ACK only once
     the origin's retried copy reaches it as a duplicate. The receiver proves no
     retried copy ever reaches it, and the receipt confirms both recipients.
-  - Over `ws` the room topic fans out live-only, so the WS server keeps no copy to
-    retry. `recipient-b` proves no copy is retried, and the short-lived send's
-    receipt ends timed out: the handle reads `expired`, with the receiver confirmed
-    and `recipient-b` unconfirmed.
+  - Over `ws` the cell proves whom the WS server's live resend targets, and its
+    limit 7 ([WS server README](../../../shared/services/ws-queue-box-server/README.md)).
+    The room topic fans out live-only, and the fault loses the ACK of `recipient-b`.
+    The publishing server sends the copy again, every ACK timeout within the
+    send's 7.5 s lifetime, to the recipient its receipt has not counted:
+    `recipient-b` waits for that copy as a ws duplicate and then releases the
+    fault, and the receiver proves no retried copy reaches it. A page answers a
+    duplicate with no ACK, so the receipt ends timed out: the handle reads
+    `expired`, with the receiver confirmed and `recipient-b` unconfirmed. A
+    browser fault cannot drop an incoming copy, so the lane cannot make a resend
+    repair a lost copy; completion through a resend is proven by the PostgreSQL
+    integration test
+    `packages/tests/shared-server/rallar-system/websocket/router/rallar-server-ws-live-path-resend-postgres.test.ts`.
+    The server resends only where a live publication is wired: the PostgreSQL API
+    the full scope runs on has one, the memory API has none, and a full-scope run
+    of this cell over `ws` there fails its retried-copy wait.
 - `unknown-ack-version` (`rtc`, `rtc-with-ws-fallback`): `recipient-b` answers the
   send with a raw `al.control.ack.v2`, the id Slice 8 retired, through
   `messages.control` and asserts its own carrier took it (`verdict` `admitted`),

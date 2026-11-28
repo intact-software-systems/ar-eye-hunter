@@ -130,6 +130,11 @@ export interface RallarServerWsRoomAuthorizationInput {
     readonly minSnapshotVersion?: number;
     /** The sender's roster stamp; absent when it stamped none, and no roster floor applies. */
     readonly rosterVersion?: number;
+    /**
+     * Present only for the live path's resend of a message: the principal its first hand-on admitted the sender as. The
+     * sender is then judged as that room member, whether or not its session is still live in the room (D1).
+     */
+    readonly resendSenderPrincipalId?: string;
 }
 
 export interface RallarServerWsRoomAudience {
@@ -154,6 +159,11 @@ export interface RallarServerWsRoomAuthorizationAllowed {
     readonly verifiedPublication?: ALMessage;
     /** Absent only for generic authorizers whose target resolver owns the audience. */
     readonly audience?: RallarServerWsRoomAudience;
+    /**
+     * The principal the sender was admitted as. An authorizer that names none, as a generic one does, leaves a resend of
+     * the message judged as its first hand-on is: by the sender's live session.
+     */
+    readonly senderPrincipalId?: string;
 }
 
 export type RallarServerWsRoomAuthorizationDecision =

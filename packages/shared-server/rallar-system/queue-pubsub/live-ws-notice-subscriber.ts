@@ -4,6 +4,7 @@ import type { ALInboundAdmissionStore } from '@shared/alm/inbound/al-inbound-adm
 import type { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
 import { isSameGroupScope } from '@shared/api/api-type-utils.ts';
+import type { GroupScope } from '@shared/api/group-types.ts';
 import type { WsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
 import {
     filterLiveWsRoomRecipientSessionIds,
@@ -130,22 +131,7 @@ function toRecoveredAudience(
         return { mode: 'peer', recipientSessionIds: [targets.toPeerId] };
     }
     if (notice.audienceMode === 'room') {
-        const groupRef = resolveLiveWsRoomGroupRef(message);
-        if (
-            !targets || !groupRef || source.groupRecipientPeerIds === undefined ||
-            !isSameGroupScope(groupRef, notice.scope)
-        ) {
-            return undefined;
-        }
-        return {
-            mode: 'room',
-            groupRef,
-            recipientSessionIds: filterLiveWsRoomRecipientSessionIds(
-                targets,
-                message.id.senderId,
-                source.groupRecipientPeerIds
-            )
-        };
+        return toRecoveredRoomAudience(message, notice.scope, source);
     }
     if (notice.audienceMode !== 'broad' || targets?.mode !== 'broadcast' || targets.scope !== notice.targetMode) {
         return undefined;
@@ -156,6 +142,30 @@ function toRecoveredAudience(
     return isSameGroupScope(source.authenticatedScope, notice.scope)
         ? { mode: 'broad', targetMode: 'world' }
         : undefined;
+}
+
+/** The audience rebuilt from the stored admitted list leaves the origin's own session out, as the publisher's does. */
+function toRecoveredRoomAudience(
+    message: ALMessage,
+    scope: GroupScope,
+    source: Extract<ALInboundMessageRuntime.Source, { kind: 'ws-client'; }>
+): LiveWsAudience | undefined {
+    const groupRef = resolveLiveWsRoomGroupRef(message);
+    if (
+        !message.targets || !groupRef || source.groupRecipientPeerIds === undefined ||
+        !isSameGroupScope(groupRef, scope)
+    ) {
+        return undefined;
+    }
+    return {
+        mode: 'room',
+        groupRef,
+        recipientSessionIds: filterLiveWsRoomRecipientSessionIds(
+            message.targets,
+            message.id.senderId,
+            source.groupRecipientPeerIds.filter((peerId) => peerId !== source.peerId)
+        )
+    };
 }
 
 /** A receiving API sends the decoded authority to its actual local sockets. It never re-resolves a captured room audience. */

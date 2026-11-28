@@ -12,10 +12,8 @@ import { createCachedGroupStateService } from '@shared-server/rallar-system/grou
 import { createGroupStateSnapshotReadThroughCache } from '@shared-server/rallar-system/group-state/snapshot/group-state-snapshot-read-through-cache.ts';
 import type {
     RallarServerWsRoomAuthorizationAllowed,
-    RallarServerWsRoomAuthorizationInput,
-    RallarServerWsRoomAuthorizer
+    RallarServerWsRoomAuthorizationInput
 } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router-contracts.ts';
-import { createGroupRoomWsAuthorizer, type GroupRoomWsAuthorizerDependencies } from '@shared-server/rallar-system/websocket/ws-topic-room-authorizer.ts';
 import { createTestGroupStateRepository } from '@shared-test/shared-server/create-test-state-repositories.ts';
 import {
     newALBroadcastMessage,
@@ -26,19 +24,19 @@ import {
 import { readGroupVersion } from '@shared/api/group-client-views.ts';
 import { createRallarGroupDirectorAppointment, mergeRallarGroupDirectorMetadata } from '@shared/api/group-director.ts';
 import { GROUP_LIFECYCLE_STATES } from '@shared/api/group-lifecycle/group-lifecycle-policy.ts';
-import type {
-    AuditStamp,
-    Group,
-    GroupMember,
-    GroupPresenceSummary,
-    GroupSnapshot
-} from '@shared/api/group-types.ts';
+import type { GroupPresenceSummary, GroupSnapshot } from '@shared/api/group-types.ts';
 import { findGroupStateSnapshotByRef } from '@shared/repository/group-state-snapshots-repository.ts';
 
 import { configureTestCacheRepositories } from '../../../configure-test-cache-repositories.ts';
-import { createTestGroup } from '../../../create-test-group.ts';
 import { FakeRuntimeStateRepository } from '../../runtime-state/test-support/fake-runtime-state-repository.ts';
 import { TEST_APP_INBOX_FINISHED_RETENTION_MS } from '../app-inbox/test-support/test-app-inbox-finished-retention.ts';
+import {
+    createGroupSnapshot,
+    createTestGroupRoomWsAuthorizer,
+    withGroupStatus,
+    withMemberStatus,
+    withoutActiveSessions
+} from './ws-topic-room-authorizer-fixture.ts';
 
 describe('createGroupRoomWsAuthorizer', () => {
     afterEach(() => {
@@ -78,7 +76,7 @@ describe('createGroupRoomWsAuthorizer', () => {
             typeId: 'chat.message.v1'
         }));
 
-        expect(decision).toEqual(authorizedDecision(workspaceB, message));
+        expect(decision).toEqual(authorizedDecision(workspaceB, message, 'session-b'));
     });
 
     it('authorizes room broadcasts using target groupRef without an external resolver', async () => {
@@ -115,7 +113,7 @@ describe('createGroupRoomWsAuthorizer', () => {
             typeId: 'chat.message.v1'
         }));
 
-        expect(decision).toEqual(authorizedDecision(workspaceB, message));
+        expect(decision).toEqual(authorizedDecision(workspaceB, message, 'session-b'));
     });
 
     it('narrows the audience of a principal broadcast to the live sessions of that principal in the room', async () => {
@@ -165,7 +163,8 @@ describe('createGroupRoomWsAuthorizer', () => {
                 sessions: [snapshot.activeSessions[0], secondSession],
                 snapshotVersion: 2,
                 recipientConnectionGenerationIds: {}
-            }
+            },
+            senderPrincipalId: 'session-b'
         });
     });
 
@@ -205,7 +204,8 @@ describe('createGroupRoomWsAuthorizer', () => {
 
         expect(decision).toEqual({
             authorized: true,
-            audience: { targets: listed.targets, sessions: [snapshot.activeSessions[2]], snapshotVersion: 2, recipientConnectionGenerationIds: {} }
+            audience: { targets: listed.targets, sessions: [snapshot.activeSessions[2]], snapshotVersion: 2, recipientConnectionGenerationIds: {} },
+            senderPrincipalId: 'session-a'
         });
     });
 
@@ -218,7 +218,8 @@ describe('createGroupRoomWsAuthorizer', () => {
 
         expect(decision).toEqual({
             authorized: true,
-            audience: { targets: message.targets, sessions: [snapshot.activeSessions[2]], snapshotVersion: 2, recipientConnectionGenerationIds: {} }
+            audience: { targets: message.targets, sessions: [snapshot.activeSessions[2]], snapshotVersion: 2, recipientConnectionGenerationIds: {} },
+            senderPrincipalId: 'session-a'
         });
     });
 
@@ -329,9 +330,10 @@ describe('createGroupRoomWsAuthorizer', () => {
                 sessions: [snapshot.activeSessions[1]],
                 snapshotVersion: 2,
                 recipientConnectionGenerationIds: { 'session-b': 'client-generation-b' }
-            }
+            },
+            senderPrincipalId: 'session-a'
         });
-        expect(membersDecision).toEqual(authorizedDecision(snapshot, message));
+        expect(membersDecision).toEqual(authorizedDecision(snapshot, message, 'session-a'));
     });
 
     it('refuses a group-leader room send no-leader when the director\'s presence lease has expired', async () => {
@@ -397,7 +399,7 @@ describe('createGroupRoomWsAuthorizer', () => {
             minSnapshotVersion: 3
         }));
 
-        expect(decision).toEqual(authorizedDecision(group, message));
+        expect(decision).toEqual(authorizedDecision(group, message, 'session-b'));
         expect(findGroupStateSnapshotByRef(group.group)?.group.snapshotVersion).toBe(3);
     });
 
@@ -465,7 +467,7 @@ describe('createGroupRoomWsAuthorizer', () => {
             minSnapshotVersion: 4
         }));
 
-        expect(decision).toEqual(authorizedDecision(currentGroup, message));
+        expect(decision).toEqual(authorizedDecision(currentGroup, message, 'session-b'));
         expect(
             findGroupStateSnapshotByRef(currentGroup.group)?.group.snapshotVersion
         ).toBe(4);
@@ -705,7 +707,7 @@ describe('createGroupRoomWsAuthorizer', () => {
             senderId: 'session-b',
             topicId: 'room.crdt',
             typeId: 'crdt.update.v1'
-        }))).resolves.toEqual(authorizedDecision(haltedSnapshot, message));
+        }))).resolves.toEqual(authorizedDecision(haltedSnapshot, message, 'session-b'));
     });
 
     it('rejects archived and deleted room messages with lifecycle policy details', async () => {
@@ -1115,7 +1117,7 @@ describe('createGroupRoomWsAuthorizer', () => {
                 rosterVersion
             }));
 
-            expect(decision).toEqual(authorizedDecision(snapshot, message));
+            expect(decision).toEqual(authorizedDecision(snapshot, message, 'session-b'));
         }
     });
 
@@ -1159,87 +1161,8 @@ describe('createGroupRoomWsAuthorizer', () => {
     });
 });
 
-interface TestGroupRoomWsAuthorizerDependencies {
-    readonly readGroupSnapshot: GroupRoomWsAuthorizerDependencies['readGroupSnapshot'];
-    /** Absent for a test that authorizes members topics only, which never read a publication authority. */
-    readonly readPublicationAuthority?: GroupRoomWsAuthorizerDependencies['readPublicationAuthority'];
-    readonly readPreActivationAppData?: GroupRoomWsAuthorizerDependencies['readPreActivationAppData'];
-    readonly nowEpochMs?: GroupRoomWsAuthorizerDependencies['nowEpochMs'];
-}
-
-function createTestGroupRoomWsAuthorizer(
-    dependencies: TestGroupRoomWsAuthorizerDependencies
-): RallarServerWsRoomAuthorizer {
-    return createGroupRoomWsAuthorizer({
-        readGroupSnapshot: dependencies.readGroupSnapshot,
-        readPublicationAuthority: dependencies.readPublicationAuthority ??
-            (() => Promise.reject(new Error('A members topic reads no publication authority.'))),
-        readPreActivationAppData: dependencies.readPreActivationAppData ?? (() => 'allowed'),
-        nowEpochMs: dependencies.nowEpochMs ?? Date.now
-    });
-}
-
-function withoutActiveSessions(snapshot: GroupSnapshot): GroupSnapshot {
-    return {
-        ...snapshot,
-        activeSessions: [],
-        onlineMemberCount: 0
-    };
-}
-
 function withRosterVersion(snapshot: GroupSnapshot, rosterVersion: number): GroupSnapshot {
     return { ...snapshot, group: { ...snapshot.group, rosterVersion } };
-}
-
-function withMemberStatus(
-    snapshot: GroupSnapshot,
-    status: 'removed' | 'banned'
-): GroupSnapshot {
-    const target = snapshot.members[0];
-    if (!target) {
-        throw new Error('Expected member fixture');
-    }
-    const fixtureOwner: GroupMember = {
-        ...target,
-        principalId: 'fixture-owner',
-        role: 'owner',
-        status: 'active',
-        joined: target.updated,
-        left: null,
-        removed: null,
-        banned: null
-    };
-    return {
-        ...snapshot,
-        group: {
-            ...snapshot.group,
-            ownerPrincipalId: fixtureOwner.principalId,
-            activeMemberCount: 1
-        },
-        members: [
-            ...snapshot.members.map((member): GroupMember =>
-                status === 'removed'
-                    ? {
-                        ...member,
-                        role: 'member',
-                        status: 'removed',
-                        left: null,
-                        removed: member.updated,
-                        banned: null
-                    }
-                    : {
-                        ...member,
-                        role: 'member',
-                        status: 'banned',
-                        left: null,
-                        removed: null,
-                        banned: member.updated
-                    }
-            ),
-            fixtureOwner
-        ],
-        memberCount: 1
-    };
 }
 
 async function putDurableSnapshot(
@@ -1279,116 +1202,10 @@ async function putDurableSnapshot(
     }
 }
 
-interface CreateGroupSnapshotInput {
-    readonly groupId: string;
-    readonly applicationId: string;
-    readonly workspaceId: string;
-    readonly sessionIds: readonly [string, ...string[]];
-    readonly snapshotVersion: number;
-    readonly expiresAtEpochMs?: number;
-}
-
-function createGroupSnapshot(input: CreateGroupSnapshotInput): GroupSnapshot {
-    const {
-        groupId,
-        applicationId,
-        workspaceId,
-        sessionIds,
-        snapshotVersion
-    } = input;
-    const created = createAuditStamp(1);
-    const updated = createAuditStamp(snapshotVersion);
-    return {
-        causalRevision: {
-            groupRevision: snapshotVersion,
-            presenceRevision: snapshotVersion
-        },
-        group: createTestGroup({
-            applicationId,
-            workspaceId,
-            groupId,
-            displayName: groupId,
-            snapshotVersion,
-            metadataVersion: 1,
-            rosterVersion: 1,
-            presenceVersion: snapshotVersion,
-            ownerPrincipalId: sessionIds[0],
-            activeMemberCount: sessionIds.length,
-            created,
-            updated
-        }),
-        members: sessionIds.map((sessionId, index) => ({
-            applicationId,
-            workspaceId,
-            groupId,
-            principalId: sessionId,
-            role: index === 0 ? 'owner' : 'member',
-            status: 'active',
-            joined: created,
-            updated,
-            invitedByPrincipalId: null,
-            invitationExpiresAtEpochMs: null,
-            left: null,
-            removed: null,
-            banned: null
-        })),
-        activeSessions: createGroupSessions(input),
-        memberCount: sessionIds.length,
-        onlineMemberCount: sessionIds.length,
-        publicationGrants: []
-    };
-}
-
-function withGroupStatus(group: Group, status: 'archived' | 'deleted'): Group {
-    if (status === 'archived') {
-        return {
-            ...group,
-            status: 'archived',
-            archived: group.updated,
-            deleted: null
-        };
-    }
-    return {
-        ...group,
-        status: 'deleted',
-        archived: null,
-        deleted: group.updated
-    };
-}
-
-function createAuditStamp(atEpochMs: number): AuditStamp {
-    return {
-        atEpochMs,
-        actor: { kind: 'service', serviceId: 'test' },
-        reason: null,
-        traceId: null,
-        requestId: null
-    };
-}
-function createGroupSessions(input: CreateGroupSnapshotInput): GroupSnapshot['activeSessions'] {
-    const { groupId, applicationId, workspaceId, sessionIds, snapshotVersion, expiresAtEpochMs = 4_000_000_000_000 } = input;
-    return sessionIds.map((sessionId) => ({
-        applicationId,
-        workspaceId,
-        groupId,
-        sessionId,
-        principalId: sessionId,
-        generationId: `generation-${sessionId}`,
-        connectionGenerationId: `ws-generation-${sessionId}`,
-        publicationKey: null,
-        generationVersion: 1,
-        status: 'active',
-        disconnectedAtEpochMs: null,
-        disconnectReason: null,
-        connectedAtEpochMs: 1,
-        lastHeartbeatAtEpochMs: snapshotVersion,
-        expiresAtEpochMs
-    }));
-}
-
 function authorizedDecision(
     snapshot: GroupSnapshot,
-    message: Pick<ALMessage, 'targets'>
+    message: Pick<ALMessage, 'targets'>,
+    senderPrincipalId: string
 ): RallarServerWsRoomAuthorizationAllowed {
     if (!message.targets) {
         throw new TypeError('Authorized room test message requires targets');
@@ -1400,7 +1217,8 @@ function authorizedDecision(
             sessions: snapshot.activeSessions,
             snapshotVersion: readGroupVersion(snapshot),
             recipientConnectionGenerationIds: {}
-        }
+        },
+        senderPrincipalId
     };
 }
 

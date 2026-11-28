@@ -110,10 +110,16 @@ const aggregatedReceipt: AlmConformanceScenarioDefinition = {
 };
 
 /**
- * `recipient-b` holds its ACK back until the copy that repairs it arrives. Over RTC the origin retries only the hop
- * that is still incomplete (R-S2c-ii-3), so the retried copy reaches `recipient-b` and never the receiver, and the
- * receipt completes after it. Over ws the room topic fans out live-only and the WS server keeps no copy to retry, so
- * the receipt of the short-lived send ends timed out with `recipient-b` unconfirmed.
+ * `recipient-b` holds its first ACK back until a retried copy arrives, and that copy reaches it alone. Over RTC the
+ * origin retries only the hop that is still incomplete (R-S2c-ii-3), so the retried copy reaches `recipient-b` and
+ * never the receiver, and the released ACK completes the receipt. Over ws the room topic fans out live-only, the fault
+ * has lost the ACK, and the publishing WS server sends the copy again to the recipient its receipt has not counted,
+ * every ACK timeout within the send's lifetime: a duplicate, which a page answers with no ACK. So the receipt of the
+ * short-lived send ends expired with `recipient-b` unconfirmed (limit 7 of the WS server README). The server resends
+ * only on an API with a live publication, which the PostgreSQL API the full scope runs on has; the memory API has
+ * none, and a full-scope run of this cell over ws there fails its retried-copy wait. Completion through a resend is
+ * proven by the PostgreSQL integration test of the live-path resend, since a browser fault cannot drop an incoming
+ * copy.
  */
 const missingRecipientRetry: AlmConformanceScenarioDefinition = {
     scenarioId: 'receipted-audience',
@@ -317,8 +323,9 @@ function toRetryReceiptRoles(carrier: AlmConformanceCarrier): AlmConformanceRece
 }
 
 /**
- * A repaired copy arrives at `recipient-b` as a duplicate, and at no other recipient: that is the retry target set.
- * `recipient-b` releases its ACK only once the retried copy has arrived, or over ws once the window proved none will.
+ * A retried copy arrives at `recipient-b` as a duplicate, and at no other recipient: that is the retry target set.
+ * `recipient-b` releases its fault only once the retried copy has arrived: over RTC its held ACK then leaves, over ws
+ * the fault has already lost it.
  */
 function toRetryRecipientCommands(recipient: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
     const carrier = recipient.input.carrier;
@@ -340,7 +347,7 @@ function toRetryRecipientCommands(recipient: AlmConformanceStepInput): readonly 
     return [
         toAckHoldFaultCommand(recipient, 'hold-ack', 'until-cleared'),
         received,
-        carrier === 'ws' ? noRetriedCopy : retried,
+        retried,
         toAckHoldFaultCommand(recipient, 'release-ack', 0)
     ];
 }

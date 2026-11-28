@@ -2589,7 +2589,7 @@
           },
           {
             "kind": "wait",
-            "commandId": "alm-ws-missing-recipient-retry-recipient-b-no-retried-copy",
+            "commandId": "alm-ws-missing-recipient-retry-recipient-b-retried-copy",
             "match": {
               "kind": "diagnostic",
               "topic": "rallar.browser.alm.inbound_diagnostics",
@@ -2601,8 +2601,7 @@
               "contains": "\"typeId\":\"alm.conformance.ws.missing-recipient-retry\",\"carrier\":\"ws\",\"outcome\":\"not-handled\",\"reason\":\"duplicate\"",
               "sinceCommandIdPrefix": "alm-ws-missing-recipient-retry-recipient-b-"
             },
-            "timeoutMs": 17000,
-            "absent": true
+            "timeoutMs": 27000
           },
           {
             "kind": "fault.inject",

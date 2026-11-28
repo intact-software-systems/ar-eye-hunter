@@ -2,31 +2,22 @@
 // missed on the default fan-out).
 import { describe, expect, it } from 'vitest';
 
-import { createPSqlALReceiptRecordStores } from '@shared-server/al-runtime/postgres/create-p-sql-al-receipt-record-stores.ts';
-import {
-    createDefaultPSqlALInboundRuntimeStores,
-    createDefaultPSqlALOutboundRuntimeStores,
-    createPSqlALInboundRuntimeStores
-} from '@shared-server/al-runtime/postgres/create-p-sql-al-runtime-stores.ts';
+import { createPSqlALInboundRuntimeStores } from '@shared-server/al-runtime/postgres/create-p-sql-al-runtime-stores.ts';
 import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { DEFAULT_AL_REPOSITORY_TTL_MS } from '@shared/alm/ALStoreRetention.ts';
-import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/decode-ws-queue-box-server-prepared-message.ts';
 
 import { createBridgeBus } from '../../../../shared/services/ws-queue-box-server-receipt-fixture.ts';
 import { createReceiptCluster, POLL, type ReceiptCluster } from '../../../integration/postgres/test-support/create-receipt-cluster.ts';
-import { createRuntimeStatePostgresSql, requirePostgresDatabaseUrl } from '../../../runtime-state/postgres/postgres-runtime-state-client-fixtures.ts';
+import { createPostgresLiveRoomStores } from './create-postgres-live-room-stores.ts';
 import {
     connectLiveRoomSession,
     createLiveRoomInstance,
-    createLiveRoomSend,
-    LIVE_ROOM_ORIGIN,
-    LIVE_ROOM_SESSION_IDS,
     readLiveRoomStoredCopies,
     type LiveRoomInstance,
-    type LiveRoomInstanceStores,
     type LiveRoomStoredCopy
 } from './live-room-cluster-fixture.ts';
+import { createLiveRoomSend, LIVE_ROOM_ORIGIN, LIVE_ROOM_SESSION_IDS, LiveRoom } from './live-room.ts';
 import { createRecordingLiveWsPublication } from './recording-live-ws-publication.ts';
 
 /** Long enough for the engine to hand both sends on in real time; the reads judge the deadline on their own clock. */
@@ -42,12 +33,10 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('the server\'s 
         await connectLiveRoomSession(instance, LIVE_ROOM_ORIGIN, undefined);
         await connectLiveRoomSession(instance, 'r1', undefined);
         const sentAtMs = Date.now();
-        const receipted = createLiveRoomSend({ msgId: `m-1-${run.runId}`, nowMs: sentAtMs, lifetimeMs: LIFETIME_MS });
-        const unreceipted: ALMessage = {
-            ...createLiveRoomSend({ msgId: `m-2-${run.runId}`, nowMs: sentAtMs, lifetimeMs: LIFETIME_MS }),
-            delivery: { reliability: 'at-least-once', ack: 'none' }
-        };
-        const sends = [receipted, unreceipted];
+        const sends = [
+            createLiveRoomSend({ msgId: `m-1-${run.runId}`, nowMs: sentAtMs, lifetimeMs: LIFETIME_MS, ack: 'receiver' }),
+            createLiveRoomSend({ msgId: `m-2-${run.runId}`, nowMs: sentAtMs, lifetimeMs: LIFETIME_MS, ack: 'none' })
+        ];
         const deadlineMs = sentAtMs + LIFETIME_MS;
 
         for (const message of sends) {
@@ -65,22 +54,14 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('the server\'s 
 
 /** One instance on a client of its own, over the run's store id, its engine started; the run's cleanup deletes its rows. */
 async function startPostgresLiveRoomInstance(run: ReceiptCluster): Promise<LiveRoomInstance> {
-    const client = await createRuntimeStatePostgresSql(requirePostgresDatabaseUrl(), 10);
-    run.clients.push(client);
-    const repository = new PSqlRuntimeStateRepository(client);
-    const stores: LiveRoomInstanceStores = {
-        inboundStores: createDefaultPSqlALInboundRuntimeStores({ repository, namespace: run.storeId }),
-        receiptRecordStores: createPSqlALReceiptRecordStores({ repository, namespace: run.storeId, nowMs: Date.now }),
-        outboundStores: createDefaultPSqlALOutboundRuntimeStores({ repository, namespace: run.storeId, decodePrepared: decodeWsQueueBoxServerPreparedMessage }),
-        volatileStores: undefined
-    };
     const instance = await createLiveRoomInstance({
         publisherId: `a-${run.runId}`,
         nowMs: Date.now,
-        stores,
+        stores: await createPostgresLiveRoomStores(run, undefined),
         noticeTransport: createRecordingLiveWsPublication().livePublication.transport,
         bridge: createBridgeBus(),
-        roomSessionIds: LIVE_ROOM_SESSION_IDS
+        room: new LiveRoom(LIVE_ROOM_SESSION_IDS),
+        livePublication: true
     });
     instance.engine.start();
     return instance;

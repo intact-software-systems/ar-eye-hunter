@@ -20,6 +20,7 @@ import { VerificationKeyCache } from '@shared/signature/verification-key-cache.t
 import type { GroupPublicationAuthority } from '../group-state/group-state-service-contracts.ts';
 import type { RallarSnapshotPresenceClock } from '../presence/snapshot-presence.ts';
 import { filterLiveWsRoomRecipientSessionIds } from '../queue-pubsub/live-ws-audience.ts';
+import { resolveRoomMessagePublisher } from './resolve-room-message-publisher.ts';
 import {
     computeRoomPublicationAdmission,
     toMembersTopicPublicationAuthority,
@@ -164,6 +165,7 @@ async function readRoomPolicyDenial(
         },
         senderSessionId: input.senderId,
         readOnlyRequest: input.senderId === input.message.id.senderId && isRallarGameSnapshotRequest(input.message),
+        resendSenderPrincipalId: input.resendSenderPrincipalId,
         minSnapshotVersion: input.minSnapshotVersion,
         nowEpochMs: dependencies.nowEpochMs(),
         ...(preActivationAppData === undefined ? {} : { preActivationAppData })
@@ -191,12 +193,12 @@ interface ToRoomAuthorizationDecisionInput {
     readonly nowEpochMs: number;
 }
 
-/** The sender passed the room's policy, so its session is live in the snapshot; its topic's admission decides the rest. */
+/** The sender passed the room's policy, as a live session or as a resend's member; its topic's admission decides the rest. */
 function toRoomAuthorizationDecision(
     { input, targets, authority, nowEpochMs }: ToRoomAuthorizationDecisionInput
 ): RallarServerWsRoomAuthorizationDecision {
     const { snapshot } = authority;
-    const sender = snapshot.activeSessions.find((session) => session.sessionId === input.senderId);
+    const sender = resolveRoomMessagePublisher(input, snapshot);
     if (!sender) {
         return false;
     }
@@ -226,8 +228,8 @@ function toRoomAuthorizationDecision(
         };
     }
     return input.message.proof === undefined
-        ? { authorized: true, audience }
-        : { authorized: true, audience, verifiedPublication: input.message };
+        ? { authorized: true, audience, senderPrincipalId: sender.principalId }
+        : { authorized: true, audience, senderPrincipalId: sender.principalId, verifiedPublication: input.message };
 }
 
 function toRoomPublicationNackReason(code: RoomPublicationAdmission.RefusalCode): ALNackReason {
