@@ -5,7 +5,11 @@ import { isALFrozenMulticastRecipient } from './al-frozen-multicast-audience.ts'
 import type { ALOrderingObservation, ALSeqRange, ALSupersedenceObservation } from './al-runtime.ts';
 import { toALSeqRangesText } from './al-seq-range.ts';
 
-import { normalizeALQosPolicy, toDefaultALSemanticKey } from './normalize-al-qos-policy.ts';
+import {
+    normalizeALQosPolicy,
+    toALDedupKey,
+    toDefaultALSemanticKey
+} from './normalize-al-qos-policy.ts';
 import { resolveALOwnedChildPeerIds, type ALOverlayLayout } from './resolve-al-owned-child-peer-ids.ts';
 
 export {
@@ -509,7 +513,7 @@ function computeMessageHandlingDecision(
     });
     return {
         result,
-        dedupKey: toDedupKey(msg, result.effective),
+        dedupKey: toALDedupKey(msg, result.effective),
         supersedenceRuntime: context.supersedenceObservation ?? { status: 'untracked' },
         orderingRuntime: context.orderingObservation ?? { status: 'untracked', missingRanges: [], releasableSeqs: [] },
         congestion: planCongestion(result.effective, resolveCongestionCause(overloaded, backpressured))
@@ -812,20 +816,6 @@ function isExpired(
 ): boolean {
     const expiresAtMs = resolveALMessageExpireAtMs(msg, effective);
     return expiresAtMs !== undefined && nowMs >= expiresAtMs;
-}
-
-function toDedupKey(
-    msg: ALMessage,
-    effective: ALQosEffectivePolicy
-): string {
-    switch (effective.dedup.algo) {
-        case 'msg-id':
-            return msg.id.msgId;
-        case 'msg-id+sender':
-            return `${msg.id.senderId}:${msg.id.msgId}`;
-        case 'semantic-key':
-            return effective.dedup.opts.semanticKey ?? toDefaultALSemanticKey(msg);
-    }
 }
 
 function stableRank(input: string): number {

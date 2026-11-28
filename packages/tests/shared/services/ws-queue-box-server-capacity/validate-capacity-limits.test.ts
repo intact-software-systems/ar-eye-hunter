@@ -1,0 +1,108 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+    createWsQueueBoxServerRateLimiter,
+    validateWsQueueBoxServerCapacityLimits,
+    WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS,
+    type WsQueueBoxServerCapacityLimits
+} from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
+
+const KIB = 1024;
+const MIB = 1024 * KIB;
+const T0 = 1_791_883_286_000;
+
+describe('the WS server capacity limits', () => {
+    // Ruling 3 and the id ruling of 2026-11-28, copied from the ruling, not from the constant.
+    it('defaults to the ruled figures, which validate without an issue', () => {
+        expect(WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS).toEqual({
+            connection: {
+                frameRate: { perSecond: 200, burst: 400 },
+                frameBytes: { perSecond: MIB, burst: 2 * MIB },
+                framesInFlight: 400,
+                bytesInFlight: 4 * MIB
+            },
+            sender: {
+                idCharacters: 128,
+                dataHorizonMs: 30 * 60_000 + 30_000,
+                signalHorizonMs: 60_000,
+                sendRate: { perSecond: 20, burst: 40 },
+                sendBytes: { perSecond: 256 * KIB, burst: 512 * KIB },
+                liveMessages: 1_000,
+                liveBytes: 4 * MIB,
+                tracks: 256
+            }
+        });
+        expect(validateWsQueueBoxServerCapacityLimits(WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS)).toEqual([]);
+    });
+
+    it('returns every issue at once, and throws for none', () => {
+        const defaults = WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS;
+        const limits: WsQueueBoxServerCapacityLimits = {
+            connection: {
+                ...defaults.connection,
+                frameRate: { perSecond: 200, burst: 100 },
+                framesInFlight: 50
+            },
+            sender: {
+                ...defaults.sender,
+                idCharacters: 0,
+                signalHorizonMs: Number.NaN,
+                sendRate: { perSecond: 3, burst: 40 },
+                liveBytes: 64 * KIB
+            }
+        };
+
+        expect(validateWsQueueBoxServerCapacityLimits(limits).map(({ code, figure }) => ({ code, figure }))).toEqual([
+            { code: 'burst-below-rate', figure: 'connection.frameRate' },
+            { code: 'in-flight-below-frame-burst', figure: 'connection.framesInFlight' },
+            { code: 'not-a-positive-integer', figure: 'sender.idCharacters' },
+            { code: 'not-a-positive-integer', figure: 'sender.signalHorizonMs' },
+            { code: 'refill-not-whole-milliseconds', figure: 'sender.sendRate' },
+            { code: 'below-one-envelope', figure: 'sender.liveBytes' }
+        ]);
+    });
+
+    it('refuses a byte figure that cannot hold one largest envelope, wherever it is', () => {
+        const defaults = WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS;
+        const belowOneEnvelope = 128 * KIB - 1;
+        const limits: WsQueueBoxServerCapacityLimits = {
+            connection: {
+                ...defaults.connection,
+                frameBytes: { perSecond: belowOneEnvelope, burst: belowOneEnvelope },
+                bytesInFlight: belowOneEnvelope
+            },
+            sender: { ...defaults.sender, sendBytes: { perSecond: belowOneEnvelope, burst: belowOneEnvelope } }
+        };
+
+        expect(validateWsQueueBoxServerCapacityLimits(limits).map(({ code, figure }) => ({ code, figure }))).toEqual([
+            { code: 'below-one-envelope', figure: 'connection.frameBytes' },
+            { code: 'below-one-envelope', figure: 'connection.bytesInFlight' },
+            { code: 'below-one-envelope', figure: 'sender.sendBytes' }
+        ]);
+    });
+
+    it('returns every independent issue of one figure together', () => {
+        const defaults = WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS;
+        const limits: WsQueueBoxServerCapacityLimits = {
+            connection: { ...defaults.connection, frameBytes: { perSecond: 7_000, burst: 3_000 } },
+            sender: { ...defaults.sender, sendRate: { perSecond: 7, burst: 3 } }
+        };
+
+        expect(validateWsQueueBoxServerCapacityLimits(limits).map(({ code, figure }) => ({ code, figure }))).toEqual([
+            { code: 'burst-below-rate', figure: 'connection.frameBytes' },
+            { code: 'refill-not-whole-milliseconds', figure: 'connection.frameBytes' },
+            { code: 'below-one-envelope', figure: 'connection.frameBytes' },
+            { code: 'burst-below-rate', figure: 'sender.sendRate' },
+            { code: 'refill-not-whole-milliseconds', figure: 'sender.sendRate' }
+        ]);
+    });
+
+    it('gives a figure a bucket that holds its burst and refills at its rate', () => {
+        const bucket = createWsQueueBoxServerRateLimiter({ perSecond: 200, burst: 400 }, T0);
+
+        expect(Array.from({ length: 401 }, () => bucket.allowAt(T0)).filter(Boolean)).toHaveLength(400);
+        expect(bucket.allowAt(T0 + 4)).toBe(false);
+        expect(bucket.allowAt(T0 + 5)).toBe(true);
+        expect(Array.from({ length: 201 }, () => bucket.allowAt(T0 + 1_005)).filter(Boolean)).toHaveLength(200);
+    });
+});

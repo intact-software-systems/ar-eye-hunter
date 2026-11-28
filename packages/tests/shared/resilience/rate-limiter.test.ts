@@ -168,3 +168,60 @@ describe('RateLimiter as a token bucket', () => {
         expect(limiter.isAllowedAt(t0 + 500)).toBe(true);
     });
 });
+
+describe('RateLimiter spending several tokens', () => {
+    const t0 = 1_791_883_286_000;
+
+    it('spends a cost only when the bucket holds all of it, and a refused cost spends nothing', () => {
+        const limiter = RateLimiter.initWithTs(1_000, 10, t0);
+
+        expect(limiter.allowAt(t0, 4)).toBe(true);
+        expect(limiter.allowAt(t0, 7)).toBe(false);
+        expect(limiter.allowAt(t0, 6)).toBe(true);
+        expect(limiter.allowAt(t0, 1)).toBe(false);
+    });
+
+    it('states how long a cost waits for its refill, and admits it then and not one millisecond earlier', () => {
+        const limiter = RateLimiter.initWithTs(1_000, 10, t0);
+        expect(limiter.allowAt(t0, 10)).toBe(true);
+
+        expect(limiter.computeWaitMsAt(t0, 5)).toBe(500);
+        expect(limiter.computeWaitMsAt(t0 + 200, 5)).toBe(300);
+        expect(limiter.allowAt(t0 + 499, 5)).toBe(false);
+        expect(limiter.computeWaitMsAt(t0 + 500, 5)).toBe(0);
+        expect(limiter.allowAt(t0 + 500, 5)).toBe(true);
+    });
+
+    it('waits from its last refill on a clock that stepped back behind it', () => {
+        const limiter = RateLimiter.initWithTs(1_000, 10, t0);
+        expect(limiter.allowAt(t0 + 1_000, 10)).toBe(true);
+
+        expect(limiter.computeWaitMsAt(t0 + 400, 2)).toBe(800);
+    });
+
+    it('never admits a cost above its capacity, however long it waits', () => {
+        const limiter = RateLimiter.initWithTs(1_000, 10, t0);
+
+        expect(limiter.computeWaitMsAt(t0, 11)).toBe(Number.POSITIVE_INFINITY);
+        expect(limiter.allowAt(t0 + 5 * 60 * 60_000, 11)).toBe(false);
+        expect(limiter.allowAt(t0 + 5 * 60 * 60_000, 10)).toBe(true);
+    });
+});
+
+describe('RateLimiter refusing a cost that is no finite number of at least zero', () => {
+    const t0 = 1_791_883_286_000;
+
+    it('refuses a NaN or negative cost, spends and refunds nothing, and never states a wait for it', () => {
+        const limiter = RateLimiter.initWithTs(1_000, 10, t0);
+
+        expect(limiter.allowAt(t0, Number.NaN)).toBe(false);
+        expect(limiter.allowAt(t0, 11)).toBe(false);
+        expect(limiter.allowAt(t0, 10)).toBe(true);
+        expect(limiter.allowAt(t0, -5)).toBe(false);
+        expect(limiter.allowAt(t0, 5)).toBe(false);
+        expect(limiter.allowAt(t0, Number.POSITIVE_INFINITY)).toBe(false);
+
+        expect(limiter.computeWaitMsAt(t0, Number.NaN)).toBe(Number.POSITIVE_INFINITY);
+        expect(limiter.computeWaitMsAt(t0, -5)).toBe(Number.POSITIVE_INFINITY);
+    });
+});
