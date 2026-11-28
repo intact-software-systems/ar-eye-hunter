@@ -1,8 +1,8 @@
 import type { RallarBlackBoxTestCommand } from '../../../rallar-black-box-test-contracts.ts';
 
+import { STATS_TIMEOUT_MS } from '../alm-conformance-budgets.ts';
 import type { AlmConformanceStepInput } from '../alm-conformance-scenario-definition.ts';
 import { toCommandId } from '../alm-conformance-step-identities.ts';
-import { SUBSCRIPTION_COMMAND_TIMEOUT_MS } from '../granted-topic/subscription-phase-budgets.ts';
 
 /** A page's two reads of the layout it accepted around one hold, each placed where the hold's owner puts it. */
 export interface AlmLayoutReadCommands {
@@ -29,5 +29,5 @@ export function toLayoutReadCommands(step: AlmConformanceStepInput): AlmLayoutRe
 }
 
 function toLayoutRead(step: AlmConformanceStepInput, name: string): RallarBlackBoxTestCommand {
-    return { kind: 'health', commandId: toCommandId(step, name), timeoutMs: SUBSCRIPTION_COMMAND_TIMEOUT_MS };
+    return { kind: 'health', commandId: toCommandId(step, name), timeoutMs: STATS_TIMEOUT_MS };
 }

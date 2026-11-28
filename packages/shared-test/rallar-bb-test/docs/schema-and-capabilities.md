@@ -821,7 +821,8 @@ hold, the release and the repair. Every role's run budget is extended by the tra
 budget, the cell's longest step. Each origin reads its accepted layout right before
 its hold and right after its release (`path-before-hold`, `path-after-release`), two
 reads that assert nothing. The lane's scripts start the API with an RTT re-plan age of
-120 s, so no RTT re-plan falls under a hold. After the run the identity assessment
+120 s, far longer than any hold measured, so an RTT re-plan is not expected under a
+hold; the age is not a bound the budgets guarantee. After the run the identity assessment
 fails the cell unless one origin's recorded request wait names a `nackFromPeerId`
 other than its `nackLogicalRecipientPeerId`, a request a relay carried: the sender
 recipe's metadata `almRelayedGapRenewalOrigins` names each origin by its role, the

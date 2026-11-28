@@ -106,16 +106,15 @@ const SEQS = [1, 2, 3] as const;
  * that a relay sent for its receiver; the cell asserts neither which page relays nor whose track: each admitted request
  * names the peer that sent it, which the assessment compares with the receiver it speaks for. No step reads which page
  * is the middle. The cell needs that middle to stand for as long as an origin holds: a copy prepared before a re-plan
- * keeps its old next hop. So the lane's server is started with an RTT re-plan age no hold can reach, each origin reads
- * its accepted layout before its hold and right after its release, and the two are compared after the run. Over `rtc`
- * alone: a WS fallback would
- * carry the held message or the renewal around the relay. Every receiver hears each origin's three sends in order: it
- * enters the track at the first, releases the third from its buffer once the second arrives, within the track budget
- * from its entry, and omits nothing. The tracks run on one type, so each origin's track has
- * its own ordering key and a receiver tells them apart by the key and the sender's peer id, which each page states on
- * the cue channel before `start`. A middle origin's type hold, which covers its second send until the message hold
- * takes over, can drop a forward of the other origin's frame once; that attempt settles `not-ready` and is resubmitted.
- * The owner resets the topology only once both origins read their last handle.
+ * keeps its old next hop. So the lane's server is started with an RTT re-plan age far longer than any hold measured,
+ * each origin reads its accepted layout before its hold and right after its release, and the two are compared after the
+ * run. Over `rtc` alone: a WS fallback would carry the held message or the renewal around the relay. Every receiver
+ * hears each origin's three sends in order: it enters the track at the first, releases the third from its buffer once
+ * the second arrives, within the track budget from its entry, and omits nothing. The tracks run on one type, so each
+ * origin's track has its own ordering key and a receiver tells them apart by the key and the sender's peer id, which
+ * each page states on the cue channel before `start`. A middle origin's type hold, which covers its second send until
+ * the message hold takes over, can drop a forward of the other origin's frame once; that attempt settles `not-ready`
+ * and is resubmitted. The owner resets the topology only once both origins read their last handle.
  */
 export const relayedGapRenewal: AlmConformanceScenarioDefinition = toRelayedGapRenewal({
     scenarioId: 'relayed-gap-renewal',
@@ -341,10 +340,18 @@ function toHeldHandleReadId(origin: AlmConformanceStepInput, statement: RelayedG
     const read = statement.toHandleCommands({ ...origin, index: 2 }).find((command) =>
         command.kind === 'messages.observe'
     );
+    assertHeldHandleRead(origin, read);
+    return read.commandId;
+}
+
+/** Every statement's handle commands read the handle they name; one that reads none is a broken builder. */
+function assertHeldHandleRead(
+    origin: AlmConformanceStepInput,
+    read: RallarBlackBoxTestCommand | undefined
+): asserts read is RallarBlackBoxTestCommand & { readonly commandId: string; } {
     if (read?.commandId === undefined) {
         throw new Error(`${origin.scenarioKey} ${origin.role} reads no handle of its held send.`);
     }
-    return read.commandId;
 }
 
 /**
@@ -371,13 +378,22 @@ function computeOriginRangeMs(
 ): number {
     const ids = commands.map((command) => command.commandId);
     const inRange = commands.slice(ids.indexOf(range.first), ids.indexOf(range.last) + 1);
-    if (inRange.at(-1)?.commandId !== range.last || !ids.includes(range.first)) {
-        throw new Error(`${origin.scenarioKey} ${origin.role} has no commands from ${range.first} to ${range.last}.`);
-    }
+    assertOriginRange(origin, inRange, range);
     const isRequestWait = (command: RallarBlackBoxTestCommand) =>
         command.kind === 'wait' && command.timeoutFrom === toHoldAnchor(origin);
     return computeCommandsTimeoutMs(inRange.filter((command) => !isRequestWait(command)), range.coveredBy) +
         (inRange.some(isRequestWait) ? HOLD_BUDGET_MS : 0);
+}
+
+/** A range the builder names runs from its first command to its last; one that does not is a broken builder. */
+function assertOriginRange(
+    origin: AlmConformanceStepInput,
+    inRange: readonly RallarBlackBoxTestCommand[],
+    range: RelayedGapRenewalCommandRange
+): void {
+    if (inRange[0]?.commandId !== range.first || inRange.at(-1)?.commandId !== range.last) {
+        throw new Error(`${origin.scenarioKey} ${origin.role} has no commands from ${range.first} to ${range.last}.`);
+    }
 }
 
 /** The page entered `origin`'s track at its first send, and says so on the cue channel. */

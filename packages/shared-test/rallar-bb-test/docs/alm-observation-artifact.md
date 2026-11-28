@@ -29,8 +29,9 @@ Both scopes run matrix legs by carrier, with Playwright's global timeout below t
 minutes under 20 for `smoke`, 55 under 60 for `full`), so a hang ends as a failed step. The
 action's two scripts, `test:rallar:full-stack:memory:alm` and `test:rallar:full-stack:postgres:alm`,
 start the API with an RTT re-plan age of 120 s
-(`RALLAR_RTC_TOPOLOGY_RTT_REPLAN_MINIMUM_LAYOUT_AGE_MS=120000`) unless the caller sets it, so no RTT
-re-plan replaces a cell's layout while it holds a send. In the
+(`RALLAR_RTC_TOPOLOGY_RTT_REPLAN_MINIMUM_LAYOUT_AGE_MS=120000`) unless the caller sets it, far longer
+than any hold the lane's cells were measured to make, so an RTT re-plan is not expected to replace a
+cell's layout while it holds a send. In the
 `full` scope, `ws` and `rtc` each run as two legs split by family,
 `two-agent,addressed,same-context` and `three-agent,same-principal,four-role`, because a carrier
 whose job takes more than 30 minutes is split: `rtc` took 36.5 minutes as one job (run 45009025510)
