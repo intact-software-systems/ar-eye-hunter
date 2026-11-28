@@ -199,7 +199,8 @@ export class ALInboundGapRenewal {
 
     /**
      * Reads the lowest live copy, planned as it was admitted, with the track's live copies, and enters there, stating
-     * that copy's `ordering-position` after the commit as an entered admission states its own.
+     * that copy's `ordering-position` after the commit as an entered admission states its own. The copy is one this
+     * session admitted and holds for its local delivery, so the hop it arrived over is not judged again.
      */
     private async enterHeldTrack(
         payload: ALInboundGapRenewalEffect,
@@ -221,7 +222,7 @@ export class ALInboundGapRenewal {
             prePlan: planIncomingMessage(
                 surface.msg,
                 surface.source,
-                computeALInboundStoredPlanningObservations(surface, 'arriving')
+                computeALInboundStoredPlanningObservations(surface, 'admitted')
             ),
             selfPeerId: effectPreparation.selfPeerId,
             orderingObserver
@@ -233,7 +234,7 @@ export class ALInboundGapRenewal {
         }
         const plan = planIncomingMessage(surface.msg, read.source, {
             nowMs,
-            copy: 'arriving',
+            copy: 'admitted',
             orderingObservation: entry.observation
         });
         // As an admission writes no position for a dropped plan, a copy the end may not deliver commits nothing.

@@ -865,6 +865,21 @@ describe('a renewal of a gap below a relay after a reshape (6d)', () => {
         expect(gap.leaf.delivered.map((message) => message.ordering?.seq)).toEqual([1, 2, 3]);
     });
 
+    it('ends its bounded hold at the lowest copy it holds from a relay that then left the room, and delivers from there', async () => {
+        // The leaf holds 2 and 3 from `r` behind the start 1, which never reaches it: its gap requests go nowhere.
+        const gap = await createReshapeOntoSecondRelay('none');
+        await forwardTrack(gap, [1, 2, 3]);
+        await receiveAtLeaf(gap, [2, 3]);
+        await readLeafControls(gap);
+
+        acceptRoomWithoutRelay(gap);
+        // The last renewal timer comes due 7 to 10.5 s after the gap was revealed.
+        await advanceChainBy(gap, 11_000);
+
+        expect(readOrderingPositions(gap.leaf)).toEqual([['entered', 2, 1]]);
+        expect(gap.leaf.delivered.map((message) => message.ordering?.seq)).toEqual([2, 3]);
+    });
+
     it('does not deliver a copy it buffered that expired before its gap closed', async () => {
         const gap = await createGapChain({ ack: 'none', ttlMsBySeq: { 3: 2_000 } });
         await forwardTrack(gap, [1, 2, 3]);
