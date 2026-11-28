@@ -93,6 +93,16 @@ describe('an edge-ordered room channel: narrowed audiences', () => {
         expect(readALTargetGroupRef(pages.alice.sent[carrier][0])).toEqual(EDGE_ORDER_TEST_ROOM);
     });
 
+    it.each<['ws' | 'rtc']>([['ws'], ['rtc']])('names the room in the envelope of a granted channel\'s send over %s', async (carrier) => {
+        const alice = createEdgeOrderPage({ sessionId: 'alice-session' });
+        const granted = alice.messages.room<EdgeOrderTestMove>({ ...EDGE_ORDER_TEST_MOVES, access: 'granted' });
+
+        await (carrier === 'rtc' ? granted.sendRtc({ n: 1 }) : granted.sendWs({ n: 1 }));
+
+        expect(alice.sent[carrier]).toHaveLength(1);
+        expect(readALTargetGroupRef(alice.sent[carrier][0])).toEqual(EDGE_ORDER_TEST_ROOM);
+    });
+
     it.each(NARROWED)('sorts a stream sent to %s at its receiver like any other', async (_audience, options, carrier) => {
         const pages = createAudiencePages();
         for (const n of [1, 2, 3]) {

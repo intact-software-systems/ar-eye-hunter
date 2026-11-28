@@ -706,7 +706,8 @@ request. A request the room delivers joins the window whether or not the
 director is fresh. On the director's own page `requestSync(...)` sends no sync
 request while the director is fresh: it joins the same window and returns
 `sent`, so `sent` means the snapshot is read and sent when the window closes.
-A stale director's own request is refused `stale-director`, as its command is,
+The relay's `onSyncRequest` does not run for the director's own request; Rallar
+Game runs the match's itself. A stale director's own request is refused `stale-director`, as its command is,
 and opens no window. A relay whose config has no `readSnapshot` opens no window
 and answers no sync request with a snapshot; on the director's own page its
 `requestSync(...)` is then refused before sending as a command is,
@@ -716,11 +717,12 @@ session that holds no role or only a spectator's, it is sent only while the
 director's session holds a non-spectator role in the room. A relay stopped
 inside the window sends nothing when it closes. A director that lost the
 appointment sends nothing, because receivers accept a snapshot only from their
-current director. Instead a running relay that reads its page's appointment
-opens a window when it reads that its page now holds the appointment, so the
-requests its predecessor acknowledged are answered by the successor with or
-without a periodic snapshot; an appointment the relay found already in place
-when it started opens nothing. A receiver that reads the succession only after
+current director. Instead, a running relay opens a window when its page becomes
+the director, so the requests its predecessor acknowledged are answered by the
+successor, with or without a periodic snapshot. A page appointed again after it
+resigned becomes the director again, though its new appointment restarts at
+epoch 1; an appointment the relay found already in place when it started opens
+nothing. A receiver that reads the succession only after
 that snapshot arrives drops it.
 
 `sendIntent(intent, { resourceId, ttlMs })` claims that resource

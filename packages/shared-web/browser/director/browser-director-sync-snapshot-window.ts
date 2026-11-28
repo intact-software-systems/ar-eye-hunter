@@ -32,12 +32,12 @@ export namespace BrowserDirectorSyncSnapshotWindow {
 export class BrowserDirectorSyncSnapshotWindow {
     private readonly input: BrowserDirectorSyncSnapshotWindow.Input;
     private readonly closeTimer: LatestValueTimer<void>;
-    private directedEpoch: number | undefined;
+    private directedAppointment: string | undefined;
 
     public constructor(input: BrowserDirectorSyncSnapshotWindow.Input) {
         this.input = input;
         this.closeTimer = new LatestValueTimer(input.timers);
-        this.directedEpoch = toDirectedEpoch(input.readStatus());
+        this.directedAppointment = toDirectedAppointment(input.readStatus());
     }
 
     public joinRoomRequest(): void {
@@ -66,11 +66,11 @@ export class BrowserDirectorSyncSnapshotWindow {
      * acknowledged and did not answer are owed a snapshot and receivers accept one only from their current director.
      */
     public observeAppointment(): void {
-        const epoch = toDirectedEpoch(this.input.readStatus());
-        if (epoch === undefined || epoch === this.directedEpoch) {
+        const appointment = toDirectedAppointment(this.input.readStatus());
+        if (appointment === undefined || appointment === this.directedAppointment) {
             return;
         }
-        this.directedEpoch = epoch;
+        this.directedAppointment = appointment;
         this.joinRoomRequest();
     }
 
@@ -83,6 +83,11 @@ export class BrowserDirectorSyncSnapshotWindow {
     }
 }
 
-function toDirectedEpoch(status: RallarDirectorStatus): number | undefined {
-    return status.isDirector ? status.appointment?.epoch : undefined;
+/**
+ * An appointment is its epoch and its server time: a resignation deletes the appointment, so the next one restarts at
+ * epoch 1, and neither field changes while the page keeps it.
+ */
+function toDirectedAppointment(status: RallarDirectorStatus): string | undefined {
+    const appointment = status.appointment;
+    return status.isDirector && appointment ? `${appointment.epoch}:${appointment.appointedAtEpochMs}` : undefined;
 }

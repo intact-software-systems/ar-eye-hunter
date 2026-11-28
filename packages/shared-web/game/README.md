@@ -43,10 +43,13 @@ are grouped by the owner that makes each runtime decision:
    sync requests with one snapshot, read and sent 250 ms after the first
    request. The match's `requestSync` on the director's own page always runs
    `onSyncRequest` while the director is fresh (a stale director's returns
-   `no-director` first); when the match has a `readSnapshot` it also joins the
-   same window. That snapshot comes from the relay's `readSnapshot`, so it is
-   sent only while the director's session holds a non-spectator role in the
-   room.
+   `no-director` first). When the match has a `readSnapshot` it also joins the
+   same window, and its `sent` means a snapshot will be read and sent when the
+   window closes; if the relay refuses, the match returns that refusal
+   (`stale-director` as `no-director`). Without a `readSnapshot`, `sent` means
+   only that `onSyncRequest` ran. That snapshot comes from the relay's
+   `readSnapshot`, so it is sent only while the director's session holds a
+   non-spectator role in the room.
 2. `match/rallar-game-match-status-runtime.ts` owns lifecycle flags, director
    freshness recovery, egress state, and status observers.
 3. Director-owned input is handled locally or relayed by

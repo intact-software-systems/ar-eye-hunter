@@ -396,6 +396,34 @@ describe('a relay whose page becomes the director', () => {
         expect(vi.getTimerCount()).toBe(timersBeforeEmit + 1);
     });
 
+    it('opens a window for a page appointed again after it resigned, though the new appointment is epoch 1 again', async () => {
+        const room = createSyncRoom();
+        room.directorSnapshots.splice(0, 1, createDirectorGroupSnapshot());
+        room.director.status.emit();
+        const timersBeforeAppointment = vi.getTimerCount();
+
+        vi.setSystemTime(Date.now() + 1_000);
+        room.directorSnapshots.splice(0, 1, createRoomSnapshot(DIRECTOR_SESSION_ID, 1));
+        room.director.status.emit();
+        expect(vi.getTimerCount()).toBe(timersBeforeAppointment + 1);
+        await vi.advanceTimersByTimeAsync(250);
+        await settleTurns();
+
+        expect(readSentSnapshots(room.director.page)).toEqual([{ revision: 1 }]);
+    });
+
+    it('opens no window for a heartbeat or a status emit on the appointment the page already directs', async () => {
+        const room = createSyncRoom();
+
+        const heartbeat = room.director.relay.sendHeartbeat();
+        room.director.status.emit();
+        await vi.advanceTimersByTimeAsync(250);
+        await settleTurns();
+
+        expect(readSentSnapshots(room.director.page)).toEqual([]);
+        expect((await heartbeat).status).toBe('sent');
+    });
+
     it('opens no window when the new director\'s relay reads no snapshot', async () => {
         const room = createSuccessionRoom(false);
         const timersBeforeEmit = vi.getTimerCount();

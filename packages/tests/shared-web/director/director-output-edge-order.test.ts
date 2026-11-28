@@ -123,9 +123,12 @@ function createTwoRoomPage(): TwoRoomPage {
 interface OneDirectorTwoRoomPage {
     /** The director page's relay of the first room. */
     readonly firstDirector: RelayPage;
+    /** The same director page's relay of the second room. */
+    readonly secondDirector: RelayPage;
     readonly first: RelayRecord;
     readonly second: RelayRecord;
     readonly firstRoom: GroupSnapshot;
+    readonly secondRoom: GroupSnapshot;
     readonly client: EdgeOrderPage;
 }
 
@@ -134,13 +137,15 @@ function createOneDirectorTwoRoomPage(): OneDirectorTwoRoomPage {
     const secondRoom = createRoomSnapshot('room-2', DIRECTOR_SESSION_ID);
     const director = createDirectorRelayPage(DIRECTOR_SESSION_ID, [firstRoom, secondRoom]);
     const firstDirector = { page: director.page, ...openRelay(director.runtime, firstRoom) };
-    openRelay(director.runtime, secondRoom);
+    const secondDirector = { page: director.page, ...openRelay(director.runtime, secondRoom) };
     const client = createDirectorRelayPage('client-session', [firstRoom, secondRoom]);
     return {
         firstDirector,
+        secondDirector,
         first: openRelay(client.runtime, firstRoom),
         second: openRelay(client.runtime, secondRoom),
         firstRoom,
+        secondRoom,
         client: client.page
     };
 }
@@ -326,6 +331,15 @@ describe('the director relay\'s output gaps of one director session directing tw
         expect(toGapSummaries(pages.first.gaps)).toEqual([[2, 2, 'channel-wait-cap']]);
         expect(pages.second.gaps).toEqual([]);
         expect(pages.first.gaps[0].roomRef).toEqual(toCanonicalGroupRef(pages.firstRoom.group));
+
+        const reverse = createOneDirectorTwoRoomPage();
+        await deliverAroundAGap(reverse.secondDirector, reverse.client);
+        await vi.advanceTimersByTimeAsync(3_000);
+
+        expect(reverse.second.seen).toEqual([1, 3]);
+        expect(toGapSummaries(reverse.second.gaps)).toEqual([[2, 2, 'channel-wait-cap']]);
+        expect(reverse.first.gaps).toEqual([]);
+        expect(reverse.second.gaps[0].roomRef).toEqual(toCanonicalGroupRef(reverse.secondRoom.group));
     });
 });
 

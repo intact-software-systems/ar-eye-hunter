@@ -131,6 +131,39 @@ describe('RallarGameDirectorRelayRuntime', () => {
         expect(requested).toEqual(syncRequests.map((payload) => expect.objectContaining({ kind: 'sync-request', payload })));
     });
 
+    it.each(
+        [
+            {
+                scenario: 'returns the relay\'s refusal when the match reads a snapshot',
+                readsSnapshot: true,
+                answer: { status: 'stale-director', reason: 'The appointed director is stale or inactive.' },
+                effects: ['sync-request', 'relay-sync-request'],
+                expected: { status: 'no-director', transport: 'director-relay', reason: 'The appointed director is stale or inactive.' }
+            },
+            {
+                scenario: 'answers sent locally when the relay joined the window',
+                readsSnapshot: true,
+                answer: { status: 'sent' },
+                effects: ['sync-request', 'relay-sync-request'],
+                expected: { status: 'sent', transport: 'local' }
+            },
+            {
+                scenario: 'answers sent locally once the handler ran when the match reads no snapshot',
+                readsSnapshot: false,
+                answer: { status: 'stale-director', reason: 'The appointed director is stale or inactive.' },
+                effects: ['sync-request'],
+                expected: { status: 'sent', transport: 'local' }
+            }
+        ] as const
+    )('on the director\'s own page $scenario', async ({ readsSnapshot, answer, effects, expected }) => {
+        const director = startDirectorRuntime(readsSnapshot, answer);
+
+        const result = await director.runtime.requestSync({ reason: 'own-page' });
+
+        expect(result).toMatchObject(expected);
+        expect(director.effects).toEqual(effects);
+    });
+
     it('returns from an event order gap without waiting for the director to confirm the sync request', async () => {
         const requested: RallarGameEnvelope<object>[] = [];
         const onOutputGap = startGapRuntime((envelope) => {
@@ -201,6 +234,25 @@ interface LoggedError {
     readonly error: Error;
 }
 
+/** A started director runtime whose relay answers the director's own sync request with `answer`. */
+function startDirectorRuntime(readsSnapshot: boolean, answer: RallarDirectorRelaySendResult) {
+    const effects: string[] = [];
+    const runtime = createPublishingRuntime(vi.fn(), {
+        isDirector: true,
+        readsSnapshot,
+        routed: effects,
+        relay: {
+            requestSync: (async () => {
+                effects.push('relay-sync-request');
+                return answer;
+            }) as PayloadRelayHandle['requestSync']
+        },
+        recordConfig: () => {}
+    });
+    runtime.start();
+    return { runtime, effects };
+}
+
 /** A started client runtime's gap callback, whose relay answers a sync request with `requestSync`. */
 function startGapRuntime(requestSync: SyncRequestDouble, matchId?: string): NonNullable<PayloadRelayConfig['onOutputGap']> {
     let relayConfig: PayloadRelayConfig | undefined;
@@ -226,6 +278,10 @@ type PayloadRelayConfig = RallarDirectorRelayConfig<RallarGameEnvelope<Payload>,
 interface PublishingRuntimeOptions {
     readonly isDirector: boolean;
     readonly matchId?: string;
+    /** Whether the match config has a `readSnapshot`. */
+    readonly readsSnapshot?: boolean;
+    /** The kinds the match routed to its own handlers, in order. */
+    readonly routed?: string[];
     readonly relay: Partial<PayloadRelayHandle>;
     recordConfig(config: PayloadRelayConfig): void;
 }
@@ -242,6 +298,7 @@ function createPublishingRuntime(
         protocol: 'test.game.v1',
         matchId: options.matchId,
         topicId: 'game.topic',
+        readSnapshot: options.readsSnapshot ? async () => ({ value: 'snapshot' }) : undefined,
         rallar: toTestDouble<RallarGameRallarFacade>({
             director: toTestDouble<RallarGameRallarFacade['director']>({
                 createRelay
@@ -285,7 +342,10 @@ function createPublishingRuntime(
                 directorEpoch: options.directorEpoch,
                 payload
             }),
-            syncRequested: () => {}
+            syncRequested: () => {},
+            routeEnvelope: async (_envelope, kind) => {
+                options.routed?.push(kind);
+            }
         })
     );
 }

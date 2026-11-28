@@ -148,7 +148,10 @@ export class RallarGameDirectorRelayRuntime<TInput, TIntent, TSnapshot, TEvent, 
 
         await this.input.routeEnvelope(envelope, 'sync-request', this.input.config.onSyncRequest);
         if (this.input.config.readSnapshot) {
-            await this.ensureRelay().requestSync(envelope);
+            const relay = await this.ensureRelay().requestSync(envelope);
+            if (relay.status !== 'sent') {
+                return toRelaySendResult(relay);
+            }
         }
         return { status: 'sent', transport: 'local' };
     }
