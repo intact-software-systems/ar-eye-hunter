@@ -6,7 +6,7 @@ import type {
 import { ASSERT_TIMEOUT_MS, toBudgetMs } from '../../alm-conformance-budgets.ts';
 import { ALM_INBOUND_DIAGNOSTICS_TOPIC, toDiagnosticWait } from '../../alm-conformance-diagnostic-waits.ts';
 import { toAdmissionCommands, toSendCommand } from '../../alm-conformance-message-commands.ts';
-import type { AlmConformanceRoomSendAudience } from '../../alm-conformance-receipt-commands.ts';
+import type { AlmConformanceSendAudience } from '../../alm-conformance-receipt-commands.ts';
 import { toPayloadWait, toReceivedCommand } from '../../alm-conformance-receiver-commands.ts';
 import type { AlmConformanceStepInput } from '../../alm-conformance-scenario-definition.ts';
 import { toCommandId, toScenarioTypeId } from '../../alm-conformance-step-identities.ts';
@@ -21,7 +21,7 @@ export interface EdgeOrderSendFacts {
     /** Absent, the browser's lifetime of 30 s. */
     readonly ttlMs?: number;
     /** Absent, the room. */
-    readonly audience?: AlmConformanceRoomSendAudience;
+    readonly audience?: AlmConformanceSendAudience;
     /** Absent, the send replaces no earlier send and no later send replaces it; a name within the cell's key. */
     readonly supersedenceKey?: string;
 }
