@@ -17,6 +17,12 @@ const MIB = 1024 * 1024;
 /** 200 frames a second refill one frame every 5 ms; 1 MiB a second refills 1,048.576 bytes every millisecond. */
 const FRAME_REFILL_MS = 5;
 
+/** The connection's buckets as the gate's owner holds them: the test spends on them, as the owner does. */
+interface ConnectionBuckets extends WsQueueBoxServerFrameCapacityReading {
+    readonly frameRate: RateLimiter;
+    readonly frameBytes: RateLimiter;
+}
+
 interface ReadingCounters {
     readonly framesInFlight: number;
     readonly bytesInFlight: number;
@@ -93,7 +99,7 @@ describe('the WS server connection gate', () => {
 
 interface ComputeAtInput {
     readonly frame: WsQueueBoxServerFrame;
-    readonly reading: WsQueueBoxServerFrameCapacityReading;
+    readonly reading: ConnectionBuckets;
     readonly nowEpochMs?: number;
 }
 
@@ -106,7 +112,7 @@ function computeAt(input: ComputeAtInput): ReturnType<typeof computeWsQueueBoxSe
     });
 }
 
-function toReading(counters: ReadingCounters = { framesInFlight: 0, bytesInFlight: 0 }): WsQueueBoxServerFrameCapacityReading {
+function toReading(counters: ReadingCounters = { framesInFlight: 0, bytesInFlight: 0 }): ConnectionBuckets {
     return {
         frameRate: createWsQueueBoxServerRateLimiter(LIMITS.frameRate, T0),
         frameBytes: createWsQueueBoxServerRateLimiter(LIMITS.frameBytes, T0),
