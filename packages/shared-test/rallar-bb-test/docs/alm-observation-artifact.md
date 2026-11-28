@@ -14,7 +14,18 @@ through one action, `.github/actions/alm-conformance-lane/action.yml`:
   fails); and on dispatch on any branch. It checks out the event's own commit: on a pull request,
   the merge commit.
 
-Both run matrix legs by carrier, with Playwright's global timeout below the job's time limit (14
+The same workflow has one more job, `alm-replan-exposure`, named
+`ALM re-plan exposure (rtc, three-agent)`, which runs the `three-agent` family over `rtc` once more
+with the API at the server's default RTT re-plan age of 15 s, where a layout can change under the
+relayed gap cells' holds. It runs on `main` pushes and on dispatch, never on a pull request, nothing
+waits for it, and it is counted nowhere: the lane ledger does not read its job or its artifacts
+(`alm-replan-exposure-<sha>` and `alm-replan-exposure-result-<sha>`), nor does any reading of a
+cell as repaired or a carrier's promotion. Its job log is read, for the relayed gap cells only, for
+two things: whether the layout assessment named a layout that changed under an origin's hold, a
+count expected at this age and not a fault; and whether a track step (`release-buffered-3-<origin>`)
+failed at any page, that is, a released third send was never handed to that page's application.
+
+Both scopes run matrix legs by carrier, with Playwright's global timeout below the job's time limit (14
 minutes under 20 for `smoke`, 55 under 60 for `full`), so a hang ends as a failed step. The
 action's two scripts, `test:rallar:full-stack:memory:alm` and `test:rallar:full-stack:postgres:alm`,
 start the API with an RTT re-plan age of 120 s
