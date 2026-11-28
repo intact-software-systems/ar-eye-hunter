@@ -214,9 +214,6 @@ describe('WS server inbound delivery and relay', () => {
     // none of the rows it writes over PostgreSQL.
     it('plans a copy it admitted before as it plans one arriving now', async () => {
         const planning = vi.spyOn(WsQueueBoxServerInboundDelivery.prototype, 'planIncomingMessage');
-        onTestFinished(() => {
-            planning.mockRestore();
-        });
         const fixture = await createServerIngressFixture();
         fixture.service.authorizeInboundMessagesWith({ sendNacks: false, authorize: async () => ({ authorized: true }) });
         expect((await fixture.service.acceptIncomingMessage(createRoomMessage(), 'session-1')).right?.kind).toBe('admitted');
