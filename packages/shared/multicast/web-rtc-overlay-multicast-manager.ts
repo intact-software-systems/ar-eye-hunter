@@ -72,7 +72,6 @@ import type { WebRtcConnectionService } from '../services/web-rtc-connection-ser
 import type { PublicationCrypto } from '../signature/publication-crypto.ts';
 import type { TransportFaultPort } from '../transport-faults/transport-fault-port.ts';
 import type {
-    QRtcDataChannel,
     RtcDataChannelHealth,
     RtcDataChannelSendOptions,
     RtcDataChannelSendResult
