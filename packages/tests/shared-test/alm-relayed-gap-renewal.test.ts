@@ -1,28 +1,48 @@
 import { describe, expect, it } from 'vitest';
 
 import { isRallarBlackBoxTestMessagesSendCommand } from '@shared-test/rallar-bb-test/alm/is-rallar-black-box-test-messages-send-command.ts';
-import { NON_EXPIRING_TTL_MS } from '@shared-test/rallar-bb-test/conformance/alm/alm-conformance-budgets.ts';
 import { ALM_CONFORMANCE_CARRIERS } from '@shared-test/rallar-bb-test/conformance/alm/alm-conformance-carriers.ts';
 import type { AlmConformanceRole } from '@shared-test/rallar-bb-test/conformance/alm/alm-conformance-roles.ts';
+import { computeAlmRecipeRunTimeoutMs } from '@shared-test/rallar-bb-test/conformance/alm/alm-recipe-run-extension.ts';
 import { createAlmConformanceRecipes, type AlmConformanceScenario } from '@shared-test/rallar-bb-test/conformance/alm/create-alm-conformance-recipes.ts';
 import {
     assessAlmConformanceIdentity,
     type AlmConformanceIdentityParticipant
 } from '@shared-test/rallar-bb-test/conformance/alm/identity/assess-alm-conformance-identity.ts';
 import { assessAlmRelayedGapRenewal } from '@shared-test/rallar-bb-test/conformance/alm/identity/assess-alm-relayed-gap-renewal.ts';
+import { ALM_LANE_FAMILY_TIMEOUT_MS } from '@shared-test/rallar-bb-test/conformance/alm/lane/alm-lane-family-timeout-ms.ts';
 import type {
     RallarBlackBoxTestCommand,
     RallarBlackBoxTestEvent,
     RallarBlackBoxTestRecipe,
     RallarBlackBoxTestResult
 } from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
-import { resolveWaitMatchResultReferences } from '@shared-test/rallar-bb-test/wait/resolve-wait-match-result-references.ts';
+import {
+    resolveWaitMatchResultReferences,
+    resolveWaitTimeoutFromEpochMs
+} from '@shared-test/rallar-bb-test/wait/resolve-wait-match-result-references.ts';
 import { resolveLatestWaitEvent } from '@shared-test/rallar-bb-test/wait/wait-event-match.ts';
 
 import { toConformanceInput } from './alm-conformance-test-input.ts';
 
 const RUN_ID = 'run-relayed-gap-renewal';
 const ROLES: readonly AlmConformanceRole[] = ['sender', 'receiver', 'recipient-b'];
+const ORIGINS: readonly AlmConformanceRole[] = ['sender', 'receiver'];
+const SEQS = [1, 2, 3] as const;
+/** The receivers' last request leaves at most (1 + 2 + 4) s, each interval stretched 1.5 times, after the gap opened. */
+const HOLD_BUDGET_MS = (1_000 + 2_000 + 4_000) * 1.5 + 19_500;
+const RELEASE_BUDGET_MS = 30_000;
+/**
+ * The lane's ordinary recipe budget and the grace it gives a recipe's own result, private to
+ * `tests/playwright/rallar-black-box/full-stack-helpers.ts` and restated as `alm-conformance-fairness.test.ts` does.
+ */
+const LANE_RECIPE_RUN_MS = 180_000;
+const LANE_RESULT_GRACE_MS = 30_000;
+/**
+ * The slowest recorded three-agent family over rtc in front of the two cells: run 46060486161 took 881 s for the family,
+ * of which the two cells took 76 s and 94 s.
+ */
+const THREE_AGENT_FAMILY_BEFORE_THE_CELLS_MS = 711_000;
 const CELLS = [
     { key: 'relayed-gap-renewal', requestNumber: 3, ack: 'receiver', handleState: 'acknowledged' },
     { key: 'relayed-unreceipted-gap-renewal', requestNumber: 2, ack: 'none', handleState: 'transport-accepted' }
@@ -46,6 +66,41 @@ function toScenario(key: RelayedGapRenewalKey): AlmConformanceScenario & { reado
         throw new Error(`The generated ${key} scenario must declare recipient-b.`);
     }
     return { ...scenario, recipientB: scenario.recipientB };
+}
+
+/** The two pages that originate a track, each with its recipe. */
+function toOriginRecipes(
+    scenario: ReturnType<typeof toScenario>
+): readonly (readonly [AlmConformanceRole, RallarBlackBoxTestRecipe])[] {
+    return [['sender', scenario.sender], ['receiver', scenario.receiver]];
+}
+
+function toOtherRoles(role: AlmConformanceRole): readonly AlmConformanceRole[] {
+    return ROLES.filter((candidate) => candidate !== role);
+}
+
+/**
+ * The longest the recipe's commands from `firstId` to `lastId`, both included, can run one after another. The origin's
+ * two request waits share one budget from its third send, so the range counts the first and leaves the second out.
+ */
+function toRangeMs(recipe: RallarBlackBoxTestRecipe, firstId: string, lastId: string): number {
+    const ids = toCommandIds(recipe);
+    const range = recipe.commands.slice(ids.indexOf(firstId), ids.indexOf(lastId) + 1);
+    const firstRequestWait = range.find((command) => command.commandId?.includes('-gap-request-'));
+    expect(range.at(-1)?.commandId).toBe(lastId);
+    return range
+        .filter((command) => !command.commandId?.includes('-gap-request-') || command === firstRequestWait)
+        .reduce((sum, command) => sum + (command.timeoutMs ?? Number.NaN), 0);
+}
+
+/**
+ * How long a receiver may wait, from its entry into an origin's track, for that track's third send: every command of
+ * the origin after its first send up to its release, then the release budget for the held send to arrive.
+ */
+function toTrackBudgetMs(origin: RallarBlackBoxTestRecipe, page: string): number {
+    const ids = toCommandIds(origin);
+    return toRangeMs(origin, ids[ids.indexOf(`${page}-send-1`) + 1]!, `${page}-release-message-2-rtc`) +
+        RELEASE_BUDGET_MS;
 }
 
 function toCommandIds(recipe: RallarBlackBoxTestRecipe): readonly string[] {
@@ -196,17 +251,92 @@ describe.each(CELLS)('the $key cell', ({ key, requestNumber, ack, handleState })
         }
     });
 
-    it('ends each origin\'s hold within half its second send\'s lifetime, leaving the other half for the release and the repair', () => {
+    it('gives both of an origin\'s request waits one budget counted from its third send', () => {
         const scenario = toScenario(key);
-        for (const [role, recipe] of [['sender', scenario.sender], ['receiver', scenario.receiver]] as const) {
+        for (const [role, recipe] of toOriginRecipes(scenario)) {
             const page = `${prefix}-${role}`;
-            const send = recipe.commands.find((command) => command.commandId === `${page}-send-2`);
-            const waits = ROLES.filter((recipient) => recipient !== role)
+            const waits = toOtherRoles(role)
                 .map((recipient) => toCommand(recipe, `${page}-gap-request-${requestNumber}-for-${recipient}`));
 
-            // The send states no lifetime of its own, so it lives the browser's default.
-            expect(send && 'ttlMs' in send ? send.ttlMs : undefined, role).toBeUndefined();
-            expect(waits.map((wait) => wait?.timeoutMs), role).toEqual(waits.map(() => NON_EXPIRING_TTL_MS / 2));
+            expect(waits, role).toEqual(waits.map(() =>
+                expect.objectContaining({
+                    timeoutMs: HOLD_BUDGET_MS,
+                    timeoutFrom: `{resultCache.${page}-send-3.endedAtEpochMs}`
+                })
+            ));
+        }
+    });
+
+    it('resolves that anchor to the epoch the third send\'s result holds', () => {
+        const page = `${prefix}-sender`;
+        const wait = toCommand(toScenario(key).sender, `${page}-gap-request-${requestNumber}-for-receiver`);
+        const resultCache = {
+            [`${page}-send-3`]: {
+                commandId: `${page}-send-3`,
+                kind: 'messages.send',
+                ok: true,
+                status: 'ok',
+                value: { msgId: 'msg-3' },
+                startedAtEpochMs: 500,
+                endedAtEpochMs: 1_000,
+                durationMs: 500
+            } satisfies RallarBlackBoxTestResult
+        };
+        if (wait?.kind !== 'wait' || wait.timeoutFrom === undefined) {
+            throw new Error('The gap request step must be a wait that counts from an anchor.');
+        }
+
+        expect(resolveWaitTimeoutFromEpochMs(wait.timeoutFrom, resultCache).fold(() => undefined, (epochMs) => epochMs))
+            .toBe(1_000);
+    });
+
+    it('states a lifetime on every send that covers every command between the held send and its handle, and keeps each send\'s command budget', () => {
+        const scenario = toScenario(key);
+        for (const [role, recipe] of toOriginRecipes(scenario)) {
+            const page = `${prefix}-${role}`;
+            const lifetimeMs = toRangeMs(recipe, `${page}-send-2`, `${page}-observe-${handleState}-2`);
+            const sends = SEQS.map((seq) => toCommand(recipe, `${page}-send-${seq}`));
+
+            expect(sends, role).toEqual(SEQS.map(() => expect.objectContaining({ kind: 'messages.send', timeoutMs: 10_000, ttlMs: lifetimeMs })));
+        }
+    });
+
+    it('reads the held send\'s handle within the release budget and the others within the ordinary one', () => {
+        const scenario = toScenario(key);
+        for (const [role, recipe] of toOriginRecipes(scenario)) {
+            const page = `${prefix}-${role}`;
+
+            expect(SEQS.map((seq) => toCommand(recipe, `${page}-observe-${handleState}-${seq}`)?.timeoutMs), role)
+                .toEqual([10_000, RELEASE_BUDGET_MS, 10_000]);
+        }
+    });
+
+    it('bounds each page\'s wait for a track from its own entry into that track', () => {
+        const scenario = toScenario(key);
+        const recipes = new Map<AlmConformanceRole, RallarBlackBoxTestRecipe>([
+            ['sender', scenario.sender],
+            ['receiver', scenario.receiver],
+            ['recipient-b', scenario.recipientB]
+        ]);
+        for (const [role, recipe] of recipes) {
+            for (const origin of ORIGINS.filter((candidate) => candidate !== role)) {
+                const page = `${prefix}-${role}`;
+
+                expect(toCommand(recipe, `${page}-release-buffered-3-${origin}`), `${role} ${origin}`).toMatchObject({
+                    timeoutFrom: `{resultCache.${page}-entered-${origin}.value.event.atEpochMs}`,
+                    timeoutMs: toTrackBudgetMs(recipes.get(origin)!, `${prefix}-${origin}`)
+                });
+            }
+        }
+    });
+
+    it('extends every role\'s run budget by the cell\'s longest step', () => {
+        const scenario = toScenario(key);
+        const trackBudgetMs = toTrackBudgetMs(scenario.sender, `${prefix}-sender`);
+
+        for (const recipe of [scenario.sender, scenario.receiver, scenario.recipientB]) {
+            expect(computeAlmRecipeRunTimeoutMs(recipe, LANE_RECIPE_RUN_MS), recipe.recipeId)
+                .toBe(LANE_RECIPE_RUN_MS + trackBudgetMs);
         }
     });
 
@@ -315,5 +445,18 @@ describe.each(CELLS)('the $key cell', ({ key, requestNumber, ack, handleState })
 
         expect(assessRoutes({ key, sender: 'relayed', owner: 'relayed', senderRecipe: { ...scenario.sender, metadata } }))
             .toEqual([`${key}: the relayed gap renewal pin does not name each origin by its role, request number and waits.`]);
+    });
+});
+
+describe('the three-agent family over rtc with both relayed gap renewal cells', () => {
+    it('keeps the three-agent family\'s worst case inside the family\'s limit', () => {
+        const cellsMs = CELLS.map(({ key }) => {
+            const scenario = toScenario(key);
+            const budgetsMs = [scenario.sender, scenario.receiver, scenario.recipientB]
+                .map((recipe) => computeAlmRecipeRunTimeoutMs(recipe, LANE_RECIPE_RUN_MS));
+            return Math.max(...budgetsMs) + LANE_RESULT_GRACE_MS;
+        });
+
+        expect(THREE_AGENT_FAMILY_BEFORE_THE_CELLS_MS + cellsMs[0]! + cellsMs[1]!).toBeLessThan(ALM_LANE_FAMILY_TIMEOUT_MS);
     });
 });
