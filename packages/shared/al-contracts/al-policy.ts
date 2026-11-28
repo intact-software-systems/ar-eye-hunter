@@ -5,7 +5,11 @@ import { isALFrozenMulticastRecipient } from './al-frozen-multicast-audience.ts'
 import type { ALOrderingObservation, ALSeqRange, ALSupersedenceObservation } from './al-runtime.ts';
 import { toALSeqRangesText } from './al-seq-range.ts';
 
-import { normalizeALQosPolicy, toDefaultALSemanticKey } from './normalize-al-qos-policy.ts';
+import {
+    normalizeALQosPolicy,
+    toDedupKey,
+    toDefaultALSemanticKey
+} from './normalize-al-qos-policy.ts';
 import { resolveALOwnedChildPeerIds, type ALOverlayLayout } from './resolve-al-owned-child-peer-ids.ts';
 
 export {
@@ -812,21 +816,6 @@ function isExpired(
 ): boolean {
     const expiresAtMs = resolveALMessageExpireAtMs(msg, effective);
     return expiresAtMs !== undefined && nowMs >= expiresAtMs;
-}
-
-/** The key an admission files a message under for deduplication, by the effective dedup mode. */
-export function toDedupKey(
-    msg: ALMessage,
-    effective: ALQosEffectivePolicy
-): string {
-    switch (effective.dedup.algo) {
-        case 'msg-id':
-            return msg.id.msgId;
-        case 'msg-id+sender':
-            return `${msg.id.senderId}:${msg.id.msgId}`;
-        case 'semantic-key':
-            return effective.dedup.opts.semanticKey ?? toDefaultALSemanticKey(msg);
-    }
 }
 
 function stableRank(input: string): number {

@@ -4,8 +4,9 @@ import {
     AL_MESSAGE_RESOURCE_LIMITS,
     computeALMessageEnvelopeBytes
 } from '../../../al-contracts/al-message-resource-limits.ts';
-import { toDedupKey, type ALQosEffectivePolicy } from '../../../al-contracts/al-policy.ts';
+import type { ALQosEffectivePolicy } from '../../../al-contracts/al-policy.ts';
 import { toALOrderingTrackKey } from '../../../al-contracts/al-runtime.ts';
+import { toDedupKey } from '../../../al-contracts/normalize-al-qos-policy.ts';
 import { Either } from '../../../resilience/Either.ts';
 import type { RateLimiter } from '../../../resilience/rate-limiter.ts';
 import { resolveWsQueueBoxServerMessageDeadline } from './resolve-ws-queue-box-server-message-deadline.ts';

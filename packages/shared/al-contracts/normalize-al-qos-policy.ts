@@ -124,6 +124,21 @@ export function toDefaultALSemanticKey(msg: ALMessage): string {
     return `${msg.id.senderId}:${msg.route.topicId}/${msg.route.contextId}/${msg.route.resourceId}`;
 }
 
+/** The key an admission files a message under for deduplication, by the effective dedup mode. */
+export function toDedupKey(
+    msg: ALMessage,
+    effective: ALQosEffectivePolicy
+): string {
+    switch (effective.dedup.algo) {
+        case 'msg-id':
+            return msg.id.msgId;
+        case 'msg-id+sender':
+            return `${msg.id.senderId}:${msg.id.msgId}`;
+        case 'semantic-key':
+            return effective.dedup.opts.semanticKey ?? toDefaultALSemanticKey(msg);
+    }
+}
+
 export function normalizeALQosPolicy(msg: ALMessage, input: ALQosNormalizationInput = {}): ALQosNormalizationResult {
     const capabilities = { ...DEFAULT_AL_QOS_CAPABILITIES, ...input.capabilities };
     const requested = mergePolicyRequests([toALQosPolicyRequest(msg), msg.qos, input.request]);
