@@ -345,19 +345,17 @@ it('keeps the holder record when the disconnect\'s client write conflicts, and t
             });
         }
     });
-
-    const entry = await fixture.service.enqueueAuthorisedWsClientDisconnect({
-        connection,
-        disconnectedAtEpochMs: Date.now(),
-        reason: 'socket-closed'
+    const heldAtRollback: (readonly string[])[] = [];
+    fixture.observeAfterRollback(async () => {
+        const held = await readHeldConnections(fixture.runtimeRepository, TEST_WS_CONNECTION_HOLDER_ID);
+        heldAtRollback.push(held.map((heldConnection) => heldConnection.generationId));
     });
-    await fixture.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createAppInboxTestResilience());
-    const heldAfterConflict = await readHeldConnections(fixture.runtimeRepository, TEST_WS_CONNECTION_HOLDER_ID);
-    const [disconnected] = await drainUntilSettled(fixture.reader, [fixture.readResult(entry)]);
+
+    const disconnected = await fixture.disconnect(connection);
 
     expect(fixture.rollbacks()).toBe(1);
-    expect(heldAfterConflict.map((held) => held.generationId)).toEqual(['generation-client-race']);
-    expect(requireRightSnapshot(disconnected!).activeSessions).toEqual([]);
+    expect(heldAtRollback).toEqual([['generation-client-race']]);
+    expect(requireRightSnapshot(disconnected).activeSessions).toEqual([]);
     expect(await readHeldConnections(fixture.runtimeRepository, TEST_WS_CONNECTION_HOLDER_ID)).toEqual([]);
 });
 
@@ -712,17 +710,19 @@ function createAuthorisedWsService(input: CreateAuthorisedWsServiceInput): AppCl
 
 interface ReleaseFixture {
     readonly runtimeRepository: FakeRuntimeStateRepository;
-    readonly reader: InboxQueueReader;
-    readonly service: AppClientInboxService;
     connect(generationId: string): Promise<ClientAuthorisedWsSessionConnectAppInboxPayload>;
     disconnect(
         connection: ClientAuthorisedWsSessionConnectAppInboxPayload
     ): Promise<Either<AppInboxFailure, AuthorisedWsClientMutationResult>>;
-    readResult(entry: ResourceEntry): Promise<Either<AppInboxFailure, AuthorisedWsClientMutationResult>>;
     /** Runs once, after the next disconnect has read its holder record and before it writes. */
     interfereAfterHolderRead(interference: () => Promise<void>): void;
     /** Runs once, after the next disconnect has read its client rows and before it writes. */
     interfereAfterMutationRead(interference: () => Promise<void>): void;
+    /**
+     * Runs once, after the next transaction has rolled back and before the queue can redeliver its entry: the retry of a
+     * conflict may run in the same dequeue pass, so a read after that pass would see the retry's writes.
+     */
+    observeAfterRollback(observation: () => Promise<void>): void;
     rollbacks(): number;
     readDisconnectEventCount(): Promise<number>;
 }
@@ -736,18 +736,79 @@ async function createReleaseFixture(): Promise<ReleaseFixture> {
     const runtimeRepository = new FakeRuntimeStateRepository();
     const authSessions = new AuthSessionRepository(runtimeRepository);
     await authSessions.putSession(authSession);
-    let rollbacks = 0;
+    const rollback = createRollbackObservation();
     const database = createAppInboxTestDatabase(queue, results, {
         runtimeRepository,
-        onTransactionRollback: () => {
-            rollbacks += 1;
-        }
+        onTransactionRollback: rollback.onTransactionRollback
     });
     const durable = createClientStateService({
         runtimeRepository,
         clientStateEventStore: database.clientEventStore,
         serviceId: SERVICE_ID
     });
+    const interfering = createInterferingClientStateService(durable);
+    const service = createAuthorisedWsService({
+        database,
+        queue,
+        reader,
+        results,
+        runtimeRepository,
+        clientStateService: interfering.clientStateService
+    });
+    return {
+        runtimeRepository,
+        connect: async (generationId) => {
+            const input = { authSession, generationId, input: AUDIENCE_SCOPE } as const;
+            const connected = await connectAuthorisedWs({ queue, reader, service }, {
+                ...input,
+                ticketDigest: await putAuthorisedWsTestTicket(authSessions, authSession, `${generationId}-ticket`)
+            });
+            expect(connected.right?.status).toBe('ok');
+            return toAuthorisedWsClientConnection(input);
+        },
+        disconnect: async (connection) => await disconnectAuthorisedWs({ queue, reader, results, service }, connection),
+        interfereAfterHolderRead: interfering.interfereAfterHolderRead,
+        interfereAfterMutationRead: interfering.interfereAfterMutationRead,
+        observeAfterRollback: rollback.observeAfterRollback,
+        rollbacks: rollback.rollbacks,
+        readDisconnectEventCount: async () =>
+            (await durable.listEvents({ ...AUDIENCE_SCOPE, principalId: authSession.clientId }))
+                .filter((event) => event.eventType === 'session-disconnected').length
+    };
+}
+
+interface RollbackObservation {
+    /** The test database's rollback hook: it runs after the runtime rows are restored, before the error propagates. */
+    readonly onTransactionRollback: () => Promise<void>;
+    observeAfterRollback(observation: () => Promise<void>): void;
+    rollbacks(): number;
+}
+
+function createRollbackObservation(): RollbackObservation {
+    let rollbacks = 0;
+    let afterRollback: (() => Promise<void>) | undefined;
+    return {
+        onTransactionRollback: async () => {
+            rollbacks += 1;
+            const observation = afterRollback;
+            afterRollback = undefined;
+            await observation?.();
+        },
+        observeAfterRollback: (observation) => {
+            afterRollback = observation;
+        },
+        rollbacks: () => rollbacks
+    };
+}
+
+interface InterferingClientStateService {
+    readonly clientStateService: ClientStateService;
+    interfereAfterHolderRead(interference: () => Promise<void>): void;
+    interfereAfterMutationRead(interference: () => Promise<void>): void;
+}
+
+/** The durable service, whose next holder read or client read is followed by an interference before it returns. */
+function createInterferingClientStateService(durable: ClientStateService): InterferingClientStateService {
     let afterHolderRead: (() => Promise<void>) | undefined;
     let afterMutationRead: (() => Promise<void>) | undefined;
     const clientStateService: ClientStateService = {
@@ -770,47 +831,14 @@ async function createReleaseFixture(): Promise<ReleaseFixture> {
             return read;
         }
     };
-    const service = createAuthorisedWsService({ database, queue, reader, results, runtimeRepository, clientStateService });
-    const readResult = async (entry: ResourceEntry) =>
-        await readCompletedAppInboxResult({
-            statusRepository: queue,
-            resultRepository: results,
-            entry,
-            decodeResult: decodeAuthorisedWsClientMutationResult
-        });
     return {
-        runtimeRepository,
-        reader,
-        service,
-        connect: async (generationId) => {
-            const input = { authSession, generationId, input: AUDIENCE_SCOPE } as const;
-            const connected = await connectAuthorisedWs({ queue, reader, service }, {
-                ...input,
-                ticketDigest: await putAuthorisedWsTestTicket(authSessions, authSession, `${generationId}-ticket`)
-            });
-            expect(connected.right?.status).toBe('ok');
-            return toAuthorisedWsClientConnection(input);
-        },
-        disconnect: async (connection) => {
-            const entry = await service.enqueueAuthorisedWsClientDisconnect({
-                connection,
-                disconnectedAtEpochMs: Date.now(),
-                reason: 'socket-closed'
-            });
-            const [result] = await drainUntilSettled(reader, [readResult(entry)]);
-            return result!;
-        },
-        readResult,
+        clientStateService,
         interfereAfterHolderRead: (interference) => {
             afterHolderRead = interference;
         },
         interfereAfterMutationRead: (interference) => {
             afterMutationRead = interference;
-        },
-        rollbacks: () => rollbacks,
-        readDisconnectEventCount: async () =>
-            (await durable.listEvents({ ...AUDIENCE_SCOPE, principalId: authSession.clientId }))
-                .filter((event) => event.eventType === 'session-disconnected').length
+        }
     };
 }
 
@@ -892,6 +920,31 @@ async function connectAuthorisedWs(
     const connected = service.writeAuthorisedWsClientConnect({ ...input, holderId: TEST_WS_CONNECTION_HOLDER_ID, traceId: CONNECT_TRACE_ID });
     await queue.waitForEntryCount(queuedBefore + 1);
     const [result] = await drainUntilSettled(reader, [connected]);
+    return result!;
+}
+
+interface AuthorisedWsDisconnectQueue extends AuthorisedWsTestQueue {
+    readonly service: AppClientInboxService;
+}
+
+/** Drains the queue, retries included, until the disconnect of the connection has its durable result. */
+async function disconnectAuthorisedWs(
+    { queue, reader, results, service }: AuthorisedWsDisconnectQueue,
+    connection: ClientAuthorisedWsSessionConnectAppInboxPayload
+): Promise<Either<AppInboxFailure, AuthorisedWsClientMutationResult>> {
+    const entry = await service.enqueueAuthorisedWsClientDisconnect({
+        connection,
+        disconnectedAtEpochMs: Date.now(),
+        reason: 'socket-closed'
+    });
+    const [result] = await drainUntilSettled(reader, [
+        readCompletedAppInboxResult({
+            statusRepository: queue,
+            resultRepository: results,
+            entry,
+            decodeResult: decodeAuthorisedWsClientMutationResult
+        })
+    ]);
     return result!;
 }
 
