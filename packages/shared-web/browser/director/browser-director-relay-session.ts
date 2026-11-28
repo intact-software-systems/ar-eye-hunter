@@ -20,7 +20,6 @@ import { DEFAULT_RALLAR_GROUP_DIRECTOR_HEARTBEAT_TTL_MS } from '@shared/api/grou
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { SubscriptionScope } from '@shared/resilience/subscription-scope.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
-import { LatestValueTimer } from '@shared/resilience/timing/latest-value-timer.ts';
 import type { BrowserDirectorOutputChannels } from './browser-director-output-channels.ts';
 import {
     isAcceptedDirectorRelayEnvelope,
@@ -29,9 +28,9 @@ import {
 } from './browser-director-relay-observation.ts';
 import type { BrowserDirectorRelayTransport } from './browser-director-relay-transport.ts';
 import type { BrowserDirectorStatusRuntime } from './browser-director-status-runtime.ts';
+import { BrowserDirectorSyncSnapshotWindow } from './browser-director-sync-snapshot-window.ts';
 
 const RALLAR_DIRECTOR_DEFAULT_TOPIC_ID = 'app.rallar.director';
-const DIRECTOR_SYNC_SNAPSHOT_WINDOW_MS = 250;
 
 export namespace BrowserDirectorRelaySession {
     export interface Input<TIntent, TOutput, TSnapshot> {
@@ -65,7 +64,7 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
     private readonly outputChannel: RallarTypedMessageChannel<RallarDirectorRelayEnvelope<TOutput>>;
     private readonly subscriptions = new SubscriptionScope();
     private readonly timers: ReturnType<typeof setInterval>[] = [];
-    private readonly syncSnapshot: LatestValueTimer<void>;
+    private readonly syncSnapshotWindow: BrowserDirectorSyncSnapshotWindow;
     private stopped = false;
 
     public constructor(
@@ -84,7 +83,13 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
             topicId: this.topicId,
             typeId: input.config.outputTypeId
         });
-        this.syncSnapshot = new LatestValueTimer(input.timers);
+        this.syncSnapshotWindow = new BrowserDirectorSyncSnapshotWindow({
+            timers: input.timers,
+            readsSnapshot: input.config.readSnapshot !== undefined,
+            readStatus: this.status,
+            canSendOnTimer: () => this.canSendOnTimer(),
+            sendSnapshotOnTimer: () => this.sendSnapshotOnTimer()
+        });
     }
 
     public start(): RallarDirectorRelayHandle<TIntent, TOutput, TSnapshot> {
@@ -170,7 +175,7 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
         payload?: TPayload
     ): Promise<RallarDirectorRelaySendResult> => {
         const guarded = this.guardSend();
-        return guarded ?? this.joinSyncSnapshotWindow() ?? await this.input.transport.sendCommand({
+        return guarded ?? this.syncSnapshotWindow.joinOwnRequest() ?? await this.input.transport.sendCommand({
             current: this.status(),
             topicId: this.topicId,
             typeId: this.syncRequestTypeId,
@@ -192,7 +197,7 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
                 clearInterval(timer);
             }
             this.timers.length = 0;
-            this.syncSnapshot.cancel();
+            this.syncSnapshotWindow.cancel();
             this.input.onStop(this.stop);
         }
     };
@@ -362,20 +367,7 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
             message,
             this
         );
-        this.joinSyncSnapshotWindow();
-    }
-
-    /**
-     * A sync request the director gets, from the room or from its own page, joins one window whose snapshot answers
-     * them all; it answers `sent`, or undefined when there is no window to join: a stopped relay, one that reads no
-     * snapshot, or a page that does not direct the room.
-     */
-    private joinSyncSnapshotWindow(): RallarDirectorRelaySendResult | undefined {
-        if (!this.input.config.readSnapshot || !this.canSendOnTimer()) {
-            return undefined;
-        }
-        this.syncSnapshot.schedule(undefined, DIRECTOR_SYNC_SNAPSHOT_WINDOW_MS, () => this.sendSnapshotOnTimer());
-        return { status: 'sent' };
+        this.syncSnapshotWindow.joinRoomRequest();
     }
 
     private startHeartbeatTimer(): void {

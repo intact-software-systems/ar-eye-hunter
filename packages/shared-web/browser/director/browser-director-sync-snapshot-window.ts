@@ -1,0 +1,63 @@
+import type {
+    RallarDirectorRelaySendResult,
+    RallarDirectorStatus
+} from '@shared-web/browser/director/rallar-director-facade.ts';
+import type { Timers } from '@shared/resilience/timers.ts';
+import { LatestValueTimer } from '@shared/resilience/timing/latest-value-timer.ts';
+
+const DIRECTOR_SYNC_SNAPSHOT_WINDOW_MS = 250;
+
+export namespace BrowserDirectorSyncSnapshotWindow {
+    export interface Input {
+        /** The relay's timers, which close the window. */
+        readonly timers: Timers;
+        /** Whether the relay config reads a snapshot. */
+        readonly readsSnapshot: boolean;
+        /** The relay's current director status. */
+        readStatus(): RallarDirectorStatus;
+        /** Whether the relay may send now: it runs, its auth session lives, and its page directs the room. */
+        canSendOnTimer(): boolean;
+        /** The relay's timer snapshot send. */
+        sendSnapshotOnTimer(): void;
+    }
+}
+
+/**
+ * A director's sync snapshot window. The first sync request opens a 250 ms window, later ones join it, and one
+ * snapshot, read when it closes, answers them all.
+ */
+export class BrowserDirectorSyncSnapshotWindow {
+    private readonly input: BrowserDirectorSyncSnapshotWindow.Input;
+    private readonly open: LatestValueTimer<void>;
+
+    public constructor(input: BrowserDirectorSyncSnapshotWindow.Input) {
+        this.input = input;
+        this.open = new LatestValueTimer(input.timers);
+    }
+
+    public joinRoomRequest(): void {
+        if (this.input.readsSnapshot && this.input.canSendOnTimer()) {
+            this.join();
+        }
+    }
+
+    /**
+     * Undefined means there is no window to join, and the session sends the request as a command, whose refusal is
+     * the answer.
+     */
+    public joinOwnRequest(): RallarDirectorRelaySendResult | undefined {
+        if (!this.input.readsSnapshot || !this.input.canSendOnTimer()) {
+            return undefined;
+        }
+        this.join();
+        return { status: 'sent' };
+    }
+
+    public cancel(): void {
+        this.open.cancel();
+    }
+
+    private join(): void {
+        this.open.schedule(undefined, DIRECTOR_SYNC_SNAPSHOT_WINDOW_MS, () => this.input.sendSnapshotOnTimer());
+    }
+}
