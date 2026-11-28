@@ -148,4 +148,5 @@ The second check runs in the lane. The others, and the tests of the second's val
    ```
 
    [`docs/environment-variables.md`](../../../../docs/environment-variables.md) describes these
-   variables.
+   variables. The lane's two scripts start the API with an RTT re-plan age of 120 s
+   (`RALLAR_RTC_TOPOLOGY_RTT_REPLAN_MINIMUM_LAYOUT_AGE_MS=120000`) unless the caller sets it.

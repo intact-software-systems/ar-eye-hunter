@@ -76,6 +76,10 @@ interface ActionDocument {
     readonly runs: Readonly<{ steps: readonly WorkflowStep[]; }>;
 }
 
+interface PackageManifest {
+    readonly scripts: Readonly<Record<string, string>>;
+}
+
 interface AdmissionEvent {
     readonly eventName: 'push' | 'workflow_dispatch' | 'pull_request';
     /** The pull request's draft flag; `null` for an event without a pull request. */
@@ -260,6 +264,17 @@ describe('ALM conformance lane action', () => {
         expect(3_300_000).toBeLessThan((fullLimit ?? 0) * 60_000);
     });
 
+    it('starts the lane\'s API with the longest RTT re-plan age the server accepts, unless the caller states one', () => {
+        const scripts = readPackageScripts();
+        // `docs/environment-variables.md`: the server accepts a re-plan age of 0 to 120000 ms.
+        const replanAge = 'RALLAR_RTC_TOPOLOGY_RTT_REPLAN_MINIMUM_LAYOUT_AGE_MS=' +
+            '${RALLAR_RTC_TOPOLOGY_RTT_REPLAN_MINIMUM_LAYOUT_AGE_MS:-120000}';
+
+        for (const script of ['test:rallar:full-stack:memory:alm', 'test:rallar:full-stack:postgres:alm']) {
+            expect(scripts[script]?.split(' '), script).toContain(replanAge);
+        }
+    });
+
     it('keeps a family test\'s own time limit below the full scope\'s global timeout', () => {
         const full = laneSteps.find((step) => step.if === '${{ inputs.scope == \'full\' }}');
         const fullGlobalTimeoutMs = Number(/--global-timeout=(\d+)/u.exec(full?.run ?? '')?.[1]);
@@ -395,6 +410,11 @@ function readCheckout(job: WorkflowJob): WorkflowStep {
 
 function readWorkflow(relativePath: string): WorkflowDocument {
     return load(readFileSync(path.join(repoRoot, relativePath), 'utf8')) as WorkflowDocument;
+}
+
+function readPackageScripts(): Readonly<Record<string, string>> {
+    const manifest = JSON.parse(readFileSync(path.join(repoRoot, 'package.json'), 'utf8')) as PackageManifest;
+    return manifest.scripts;
 }
 
 function readAction(relativePath: string): ActionDocument {
