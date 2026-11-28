@@ -70,6 +70,11 @@
     "fixedByPullRequest": 882
   },
   {
+    "key": "ws/two-agent/edge-order-unretried-loss-stream",
+    "cause": "Over ws the cell claimed that the receiver is handed exactly the fifteen sends the seeded loss lets through and states the lost runs as the gaps 2-3, 9-9, 13-13 and 16-16. That holds only when no send overtakes another, and the WS path may deliver one sender's sends out of order. In observation run 46191131366 the loss dropped the seed's five frames (`acted.drop` 5) and the sender's page sent 4 before 5, about 6 ms apart, but the receiver admitted 1, 5, 4, 6 and on. It reported the gap 2-4 `ended-at-sender`, handed 5 over and dropped 4 as late (`edge-order-arrival`, outcome `late`, position 4), so it was handed fourteen: newest wins, as edge order specifies for sends nothing retries. Which hop swapped 4 and 5 is not recorded: the run holds no raw-frame arrival time on the receiver and no per-message ingress trace on the server. Send 1 was admitted 15 ms before 5, and a stream of sends nothing retries starts at whichever send arrives first, so send 1 is now receipted and acknowledged before the loss is armed. Over ws the cell now claims only what holds in any arrival order: no lost send is handed over or reaches the sorter, at most fifteen are handed over in send order, the first lost run opens a gap at 2, and a gap reaches the last lost send.",
+    "fixedByPullRequest": null
+  },
+  {
     "key": "ws/two-agent/seeded-jitter-stream",
     "cause": "The scenario requires the seeded jitter to make the server see a later frame before an earlier one, and whether that happens depends on the runner's pace: the same seed produced gap NACKs on different sequences in three passing runs and none in the failing one. The frames' departure times are not recorded, so the trigger is not shown. Not fixed.",
     "fixedByPullRequest": null
