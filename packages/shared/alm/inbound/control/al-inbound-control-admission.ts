@@ -67,8 +67,10 @@ export function resolveALInboundRetriedCopyNextHops(
     if (lane.forwardRetriedCopy === undefined) {
         return undefined;
     }
-    return (msg, source) =>
-        lane.planIncomingMessage(msg, source, { nowMs: lane.clock.nowMs() }).forwarding.nextHopPeerIds;
+    return (msg, source) => {
+        const plan = lane.planIncomingMessage(msg, source, { nowMs: lane.clock.nowMs(), copy: 'arriving' });
+        return plan.forwarding.nextHopPeerIds;
+    };
 }
 
 export interface ALInboundControlAdmissionDependencies {

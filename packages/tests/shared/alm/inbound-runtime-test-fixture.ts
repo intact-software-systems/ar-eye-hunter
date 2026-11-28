@@ -367,7 +367,7 @@ export async function readInboundTestDecisionSurface(
         msg,
         source: INBOUND_TEST_SOURCE,
         nowMs,
-        prePlan: planInboundTestMessage(msg, INBOUND_TEST_SOURCE, { nowMs })
+        prePlan: planInboundTestMessage(msg, INBOUND_TEST_SOURCE, { nowMs, copy: 'arriving' })
     });
 }
 

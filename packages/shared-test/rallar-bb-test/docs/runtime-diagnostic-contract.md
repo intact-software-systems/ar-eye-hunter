@@ -846,7 +846,11 @@ publication succeed. The event's `data` is the event itself:
   came before the stored message was read (a shutdown or an expired row), and
   `claim-settled` for `dispatch-local`, `forward-message` and
   `release-buffered`, whose effect retains only a message reference or none,
-  so the pair is null exactly where `typeId` is. `effect-drain`,
+  so the pair is null exactly where `typeId` is. A release that completes its
+  message without a delivery, its plan dropping it or keeping it from local
+  delivery, states a `dispatch-decision` (`plan-dropped` or `local-disabled`)
+  under its `release-buffered` effect id that names the message the release
+  read: its `msgId`, `typeId` and pair are present. `effect-drain`,
   `rotation-alive` and `undecoded-rejection` carry neither. Like the outbound
   pair, it is appended after every other field:
 

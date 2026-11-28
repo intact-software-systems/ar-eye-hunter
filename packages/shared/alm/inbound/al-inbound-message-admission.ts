@@ -213,7 +213,7 @@ export class ALInboundMessageAdmission {
     ): Promise<Either<ALMessageRejection, ALInboundAttemptPreparation>> {
         await this.dependencies.verifyPublicationProof?.(msg);
         const nowMs = this.dependencies.clock.nowMs();
-        const prePlan = planner(msg, source, { nowMs });
+        const prePlan = planner(msg, source, { nowMs, copy: 'arriving' });
         const initialDeadline = resolveALMessageExpireAtMs(msg, prePlan.effective);
         const admitted = initialDeadline === undefined ? msg : toALInboundMessageWithDeadline(msg, initialDeadline);
         const decoded = decodeALMessageValue(admitted);
@@ -332,7 +332,7 @@ export class ALInboundMessageAdmission {
     ): Promise<ALInboundMessageRuntime.Acceptance> {
         await this.dependencies.verifyPublicationProof?.(msg);
         const nowMs = this.dependencies.clock.nowMs();
-        const plan = planner(msg, source, { nowMs });
+        const plan = planner(msg, source, { nowMs, copy: 'arriving' });
         const deadline = resolveALMessageExpireAtMs(msg, plan.effective) ??
             nowMs + this.dependencies.admissionStore.retention.durableEffectTtlMs;
         return await this.retainPending({

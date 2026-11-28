@@ -39,6 +39,11 @@ export interface RtcRoomSnapshotAdmissionInput {
     readonly selfPeerId: string;
     readonly fromPeerId: string | undefined;
     readonly recipientPeerId: string | undefined;
+    /**
+     * `already-judged`: the copy was admitted by this session, so the hop it arrived over from `fromPeerId`, that peer's
+     * session and its layout edge, is not judged again; `fromPeerId` still places the sender's roster and the floors.
+     */
+    readonly ingressHopVerdict: 'judged' | 'already-judged';
     readonly nowMs: number;
 }
 
@@ -246,6 +251,7 @@ function toRtcRoomRefusal(denial: RtcRoomAuthorityDenial): RtcRoomRefusal {
 /**
  * An unauthorized denial outranks a pending one, so a fenced sender is refused even while another peer is awaited. A
  * copy at ingress has a sender roster position, and its sender is judged on that roster; the origin's sender is a peer.
+ * The arrival peer is judged only while its hop is (`ingressHopVerdict`).
  */
 function resolveRoomAuthorityDenial(
     input: RtcRoomSnapshotAdmissionInput,
@@ -253,8 +259,9 @@ function resolveRoomAuthorityDenial(
     senderRoster: RtcRoomRosterPosition | undefined
 ): RtcRoomAuthorityDenial | undefined {
     const senderId = input.message.id.senderId;
+    const arrivalPeerId = input.ingressHopVerdict === 'already-judged' ? undefined : input.fromPeerId;
     const otherPeerIds = new Set(
-        [input.selfPeerId, input.fromPeerId, input.recipientPeerId].filter((peerId): peerId is string =>
+        [input.selfPeerId, arrivalPeerId, input.recipientPeerId].filter((peerId): peerId is string =>
             peerId !== undefined && peerId !== senderId
         )
     );

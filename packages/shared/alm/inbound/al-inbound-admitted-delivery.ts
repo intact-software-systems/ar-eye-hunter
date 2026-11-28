@@ -17,8 +17,11 @@ import {
     toALInboundCompleted
 } from './al-inbound-ordered-delivery.ts';
 import {
+    AL_INBOUND_LOCAL_DELIVERY_PLANNING,
     computeALInboundBufferedReleasePlanningObservations,
-    computeALInboundStoredPlanningObservations
+    computeALInboundStoredPlanningObservations,
+    toALInboundStoredCopyPlanning,
+    type ALInboundStoredCopyPlanning
 } from './al-inbound-planner-snapshot.ts';
 import {
     recordALInboundDiagnostic,
@@ -135,7 +138,7 @@ export class ALInboundAdmittedDelivery {
         const observed = await this.readStoredDeliveryObservation(
             payload.message,
             nowMs,
-            toRetriedForwardingPeerId(effect)
+            toALInboundStoredCopyPlanning(payload)
         );
         if (shouldRetryALInboundDelivery(observed.plan)) {
             return NOT_READY;
@@ -180,7 +183,7 @@ export class ALInboundAdmittedDelivery {
     private async readStoredDeliveryObservation(
         reference: ALInboundMessageReference,
         nowMs: number,
-        retriedFromPeerId: string | undefined
+        planning: ALInboundStoredCopyPlanning
     ): Promise<ALInboundDeliveryObservation> {
         const read = await this.admissionStore.readDeliverySurface(reference, nowMs);
         if (read === undefined) {
@@ -192,9 +195,9 @@ export class ALInboundAdmittedDelivery {
         if (!isAuthorizedStoredWsClientDelivery(read.msg, read.source)) {
             throw new NonRetryableException('Stored WS client scope does not authorize delivery');
         }
-        const source = retriedFromPeerId === undefined || read.source.kind === 'trusted-server'
+        const source = planning.retriedFromPeerId === undefined || read.source.kind === 'trusted-server'
             ? read.source
-            : { ...read.source, peerId: retriedFromPeerId };
+            : { ...read.source, peerId: planning.retriedFromPeerId };
         await this.dependencies.verifyPublicationProof?.(read.msg);
         return {
             msg: read.msg,
@@ -202,7 +205,7 @@ export class ALInboundAdmittedDelivery {
             plan: this.dependencies.planIncomingMessage(
                 read.msg,
                 source,
-                computeALInboundStoredPlanningObservations(read)
+                computeALInboundStoredPlanningObservations(read, planning.copy)
             )
         };
     }
@@ -229,12 +232,12 @@ export class ALInboundAdmittedDelivery {
         observed: ALInboundDeliveryObservation | undefined
     ): Promise<ALInboundOrderedDelivery.Completion> {
         if (this.shutdown.signal.aborted) {
-            this.recordDispatchDecision(effect, observed, 'shutdown');
+            this.recordDispatchDecision(effect, observed?.msg, 'shutdown');
             return 'retry';
         }
         const nowMs = this.dependencies.clock.nowMs();
         if (effect.expireAtTimestamp <= nowMs) {
-            this.recordDispatchDecision(effect, observed, 'expired');
+            this.recordDispatchDecision(effect, observed?.msg, 'expired');
             throw new NonRetryableException('Inbound work expired before delivery');
         }
         return await this.deliverClaimed(effect, observed, nowMs);
@@ -253,7 +256,11 @@ export class ALInboundAdmittedDelivery {
                 throw new NonRetryableException(AL_INBOUND_NOT_DELIVERED_REASONS[effect.payload.kind]);
             case 'dispatch-local':
                 return await this.dispatchAdmittedMessage(
-                    observed ?? await this.readStoredDeliveryObservation(effect.payload.message, nowMs, undefined),
+                    observed ?? await this.readStoredDeliveryObservation(
+                        effect.payload.message,
+                        nowMs,
+                        AL_INBOUND_LOCAL_DELIVERY_PLANNING
+                    ),
                     effect
                 );
             case 'forward-message':
@@ -261,7 +268,7 @@ export class ALInboundAdmittedDelivery {
                     observed: observed ?? await this.readStoredDeliveryObservation(
                         effect.payload.message,
                         nowMs,
-                        toRetriedForwardingPeerId(effect)
+                        toALInboundStoredCopyPlanning(effect.payload)
                     ),
                     fromPeerId: effect.payload.fromPeerId,
                     retryPeerIds: effect.payload.retryPeerIds,
@@ -285,11 +292,19 @@ export class ALInboundAdmittedDelivery {
         if (isALInboundCompletion(release)) {
             return release;
         }
+        if (release.kind === 'undelivered') {
+            this.recordDispatchDecision(effect, release.msg, release.disposition);
+            return release.completion;
+        }
         if (this.shutdown.signal.aborted) {
             return 'retry';
         }
         return await this.dispatchAdmittedMessage(
-            await this.readStoredDeliveryObservation(release.message, this.dependencies.clock.nowMs(), undefined),
+            await this.readStoredDeliveryObservation(
+                release.message,
+                this.dependencies.clock.nowMs(),
+                AL_INBOUND_LOCAL_DELIVERY_PLANNING
+            ),
             effect
         );
     }
@@ -300,11 +315,11 @@ export class ALInboundAdmittedDelivery {
     ): Promise<ALInboundOrderedDelivery.Completion> {
         const { msg, plan } = observed;
         if (this.shutdown.signal.aborted) {
-            this.recordDispatchDecision(effect, observed, 'shutdown');
+            this.recordDispatchDecision(effect, observed.msg, 'shutdown');
             return 'retry';
         }
         if (shouldRetryALInboundDelivery(plan)) {
-            this.recordDispatchDecision(effect, observed, 'plan-retry');
+            this.recordDispatchDecision(effect, observed.msg, 'plan-retry');
             return 'retry';
         }
         const entry = toALInboundDispatchEntry(
@@ -314,11 +329,11 @@ export class ALInboundAdmittedDelivery {
         );
         this.requireDispatchTime(entry.audit.expiryTs.epochMilliseconds, effect, observed);
         if (plan.dropReason) {
-            this.recordDispatchDecision(effect, observed, 'plan-dropped');
+            this.recordDispatchDecision(effect, observed.msg, 'plan-dropped');
             return await this.orderedDelivery.complete(msg);
         }
         if (!plan.localDelivery.enabled) {
-            this.recordDispatchDecision(effect, observed, 'local-disabled');
+            this.recordDispatchDecision(effect, observed.msg, 'local-disabled');
             return await this.orderedDelivery.complete(msg);
         }
         return await this.dispatchInOrder(observed, effect, entry);
@@ -334,7 +349,7 @@ export class ALInboundAdmittedDelivery {
         if (ordered !== 'dispatch') {
             this.recordDispatchDecision(
                 effect,
-                observed,
+                observed.msg,
                 ordered === 'retry' ? 'ordering-retry' : 'ordering-completed'
             );
             return ordered;
@@ -342,7 +357,7 @@ export class ALInboundAdmittedDelivery {
         if (this.shutdown.signal.aborted || this.dependencies.canDispatchMessage?.(msg) === false) {
             this.recordDispatchDecision(
                 effect,
-                observed,
+                observed.msg,
                 this.shutdown.signal.aborted ? 'shutdown' : 'consumer-unavailable'
             );
             return 'retry';
@@ -353,14 +368,14 @@ export class ALInboundAdmittedDelivery {
             dispatched = await this.dependencies.dispatchInboxEntry(entry, plan, source);
         }
         catch (error) {
-            this.recordDispatchDecision(effect, observed, 'port-threw');
+            this.recordDispatchDecision(effect, observed.msg, 'port-threw');
             throw error;
         }
         if (dispatched === 'retry') {
-            this.recordDispatchDecision(effect, observed, 'port-retry');
+            this.recordDispatchDecision(effect, observed.msg, 'port-retry');
             return 'retry';
         }
-        this.recordDispatchDecision(effect, observed, 'port-returned');
+        this.recordDispatchDecision(effect, observed.msg, 'port-returned');
         return await this.orderedDelivery.complete(msg);
     }
 
@@ -370,14 +385,14 @@ export class ALInboundAdmittedDelivery {
         observed: ALInboundDeliveryObservation
     ): void {
         if (expiresAtMs <= this.dependencies.clock.nowMs()) {
-            this.recordDispatchDecision(effect, observed, 'expired');
+            this.recordDispatchDecision(effect, observed.msg, 'expired');
             throw new NonRetryableException('Inbound message expired before delivery');
         }
     }
 
     private recordDispatchDecision(
         effect: ALPersistedInboundEffect,
-        observed: ALInboundDeliveryObservation | undefined,
+        msg: ALMessage | undefined,
         disposition: ALInboundDispatchDisposition
     ): void {
         if (effect.payload.kind !== 'dispatch-local' && effect.payload.kind !== 'release-buffered') {
@@ -388,14 +403,13 @@ export class ALInboundAdmittedDelivery {
             lane: this.dependencies.lane,
             workerId: this.dependencies.effectWorkerId,
             effectId: effect.effectId,
-            msgId: observed?.msg.id.msgId ??
-                toALInboundClaimIdentity(effect.payload).msgId,
-            typeId: observed?.msg.payload.typeId ?? null,
+            msgId: msg?.id.msgId ?? toALInboundClaimIdentity(effect.payload).msgId,
+            typeId: msg?.payload.typeId ?? null,
             carrier: effect.carrier,
             attempts: effect.attempts,
             atEpochMs: this.dependencies.workClock.nowMs(),
             disposition,
-            ...toALMessageTraceOrNull(observed?.msg)
+            ...toALMessageTraceOrNull(msg)
         });
     }
 
@@ -447,10 +461,4 @@ export class ALInboundAdmittedDelivery {
             });
         return forwarded === 'retry' ? 'retry' : AL_INBOUND_COMPLETED_OFF_TRACK;
     }
-}
-
-/** Only a retried forward substitutes its current parent for the stored arrival peer. */
-function toRetriedForwardingPeerId(effect: ALPersistedInboundEffect): string | undefined {
-    const payload = effect.payload;
-    return payload.kind === 'forward-message' && payload.retryPeerIds !== undefined ? payload.fromPeerId : undefined;
 }

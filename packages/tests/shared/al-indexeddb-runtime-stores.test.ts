@@ -466,7 +466,7 @@ describe('IndexedDB AL runtime stores', () => {
             msg,
             source,
             nowMs: beforeReadAtMs,
-            prePlan: planner(msg, source, { nowMs: beforeReadAtMs })
+            prePlan: planner(msg, source, { nowMs: beforeReadAtMs, copy: 'arriving' })
         });
         expect(beforeExpiry.observations.messageOwner?.msgId).toBe(msg.id.msgId);
         expect(beforeExpiry.acks).toHaveLength(1);
@@ -497,7 +497,7 @@ describe('IndexedDB AL runtime stores', () => {
             msg,
             source,
             nowMs: afterReadAtMs,
-            prePlan: planner(msg, source, { nowMs: afterReadAtMs })
+            prePlan: planner(msg, source, { nowMs: afterReadAtMs, copy: 'arriving' })
         });
         expect(afterExpiry.observations.messageOwner).toBeUndefined();
         expect(afterExpiry.acks).toEqual([]);
@@ -1042,7 +1042,7 @@ async function readInboundAdmission(store: ALInboundAdmissionStore, msg: ALMessa
         msg,
         source,
         nowMs,
-        prePlan: createInboundPlanner()(msg, source, { nowMs })
+        prePlan: createInboundPlanner()(msg, source, { nowMs, copy: 'arriving' })
     });
 }
 

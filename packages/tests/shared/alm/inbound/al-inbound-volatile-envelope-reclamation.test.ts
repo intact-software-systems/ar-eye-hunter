@@ -485,7 +485,7 @@ describe('volatile inbound canonical envelope reclamation', () => {
             msg: original,
             source: INBOUND_TEST_SOURCE,
             nowMs,
-            prePlan: planner(original, INBOUND_TEST_SOURCE, { nowMs })
+            prePlan: planner(original, INBOUND_TEST_SOURCE, { nowMs, copy: 'arriving' })
         });
         expect(read.pendingAck).toMatchObject({ expectedFromPeerIds: ['relay'], ackedFromPeerIds: [] });
 
