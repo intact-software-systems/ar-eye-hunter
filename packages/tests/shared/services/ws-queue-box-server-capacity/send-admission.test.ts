@@ -164,7 +164,7 @@ describe('the WS server sender gate: rates and the ledger', () => {
         expect(admit({ message: large(), state }).left).toMatchObject({ code: 'capacity', limit: 'send-bytes' });
     });
 
-    it('spends the send rate on a retried message id and not the ledger', () => {
+    it('spends the send rate on a retried copy under the same dedup key and charges the ledger once', () => {
         const state = createState();
         const message = toSend({ deadlineAtMs: T0 + 30_000 });
 
@@ -173,6 +173,29 @@ describe('the WS server sender gate: rates and the ledger', () => {
 
         expect(countSpendableSends(state)).toBe(38);
         expect(state.ledger.readReport(T0).usage.admissions).toBe(1);
+    });
+
+    // The admission stores a copy of a known id again when it names another dedup key (review of slice 1, finding 1).
+    it('charges the ledger again for a copy of a live id the admission files under another dedup key', () => {
+        const state = createState();
+        const small = toSend({ msgId: 'm-1', deadlineAtMs: T0 + 1_000 });
+        const asSemantic: ALMessage = {
+            ...toSend({ msgId: 'm-1', text: 'x'.repeat(50 * KIB), deadlineAtMs: T0 + THIRTY_MINUTES_MS }),
+            qos: { dedup: { algo: 'semantic-key', opts: { windowMs: 60_000, semanticKey: 'another-key' } } }
+        };
+        const asSender: ALMessage = {
+            ...toSend({ msgId: 'm-1', deadlineAtMs: T0 + THIRTY_MINUTES_MS }),
+            qos: { dedup: { algo: 'msg-id+sender', opts: { windowMs: 60_000 } } }
+        };
+
+        for (const message of [small, asSemantic, asSender, asSemantic]) {
+            expect(admit({ message, state }).left).toBeUndefined();
+        }
+
+        const usage = state.ledger.readReport(T0).usage;
+        expect(usage.admissions).toBe(3);
+        expect(usage.bytes).toBeGreaterThan(50 * KIB);
+        expect(state.ledger.readReport(T0 + 1_000).usage.admissions).toBe(2);
     });
 
     it('refuses past the live messages, spends no token on that refusal, and admits again at the first message\'s deadline', () => {

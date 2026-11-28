@@ -15,7 +15,7 @@ import { WsQueueBoxServerSenderTracks } from './ws-queue-box-server-sender-track
 
 /** One sender session's gate state: its two send buckets, its ledger of live messages and its tracks. */
 export interface WsQueueBoxServerSenderCapacityState extends WsQueueBoxServerSendCapacityReading {
-    /** The existing session ledger: it counts each message id once, until its deadline. */
+    /** The existing session ledger: it counts each ledger key (an id under one dedup key) once, until its deadline. */
     readonly ledger: ALVolatileSessionBudget;
 }
 
@@ -45,7 +45,8 @@ export function createWsQueueBoxServerSenderCapacityState(
 /**
  * The sender gate as one synchronous decision: every check first, the ledger's last because it charges as it
  * decides, then the spend of both send buckets and the hold of the track. A refused message spends nothing, so a
- * sender whose client offers it again recovers. A retried message id spends the buckets and not the ledger.
+ * sender whose client offers it again recovers. A retried copy under the same dedup key spends the buckets and not the
+ * ledger; a copy of the same id under another dedup key, which the admission stores again, is charged again.
  */
 export function admitWsQueueBoxServerSend(
     input: WsQueueBoxServerSendAdmitInput
@@ -57,7 +58,7 @@ export function admitWsQueueBoxServerSend(
         return decision;
     }
     const charged = state.ledger.tryAdmit({
-        msgId: input.message.id.msgId,
+        msgId: admission.ledgerKey,
         bytes: admission.envelopeBytes,
         deadlineAtMs: admission.deadlineAtMs,
         nowMs: nowEpochMs,

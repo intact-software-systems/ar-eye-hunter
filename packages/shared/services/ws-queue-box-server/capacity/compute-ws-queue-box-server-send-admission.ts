@@ -4,7 +4,7 @@ import {
     AL_MESSAGE_RESOURCE_LIMITS,
     computeALMessageEnvelopeBytes
 } from '../../../al-contracts/al-message-resource-limits.ts';
-import type { ALQosEffectivePolicy } from '../../../al-contracts/al-policy.ts';
+import { toDedupKey, type ALQosEffectivePolicy } from '../../../al-contracts/al-policy.ts';
 import { toALOrderingTrackKey } from '../../../al-contracts/al-runtime.ts';
 import { Either } from '../../../resilience/Either.ts';
 import type { RateLimiter } from '../../../resilience/rate-limiter.ts';
@@ -29,7 +29,7 @@ export interface WsQueueBoxServerSendAdmissionInput {
     readonly limits: WsQueueBoxServerSenderCapacityLimits;
     readonly message: ALMessage;
     readonly effective: ALQosEffectivePolicy;
-    /** The peer id the frame's connection proved, which keys the sender's tracks; the frame's claimed sender id never does. */
+    /** The peer id the frame's connection proved, in place of the frame's claimed sender id in its track and ledger keys. */
     readonly connectionPeerId: string;
     readonly nowEpochMs: number;
     readonly durableEffectTtlMs: number;
@@ -44,6 +44,11 @@ export type WsQueueBoxServerSendAdmission =
     | { readonly kind: 'exempt-signal'; readonly deadlineAtMs: number; }
     | {
         readonly kind: 'data';
+        /**
+         * What the admission treats as the same message: its id and the dedup key it is filed under. A copy of a live
+         * id under another dedup key is stored again, so the ledger charges it again.
+         */
+        readonly ledgerKey: string;
         readonly envelopeBytes: number;
         readonly deadlineAtMs: number;
         /** The track the message opens or continues; `undefined` for a message that names no ordered sequence. */
@@ -98,7 +103,9 @@ function computeDataAdmission(
 ): Either<WsQueueBoxServerCapacityRefusal, WsQueueBoxServerSendAdmission> {
     const { message, reading, nowEpochMs } = input;
     const envelopeBytes = computeALMessageEnvelopeBytes(message).right ?? AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes;
-    const trackKey = toALOrderingTrackKey({ ...message, id: { ...message.id, senderId: input.connectionPeerId } });
+    const proven = { ...message, id: { ...message.id, senderId: input.connectionPeerId } };
+    const ledgerKey = JSON.stringify([message.id.msgId, toDedupKey(proven, input.effective)]);
+    const trackKey = toALOrderingTrackKey(proven);
     const refusal =
         computeWsQueueBoxServerRateRefusal({ limit: 'send-rate', bucket: reading.sendRate, tokens: 1, nowEpochMs }) ??
             computeWsQueueBoxServerRateRefusal({
@@ -109,7 +116,7 @@ function computeDataAdmission(
             }) ??
             computeTrackRefusal(input, trackKey);
     return refusal === undefined
-        ? Either.ofRight({ kind: 'data', envelopeBytes, deadlineAtMs, trackKey })
+        ? Either.ofRight({ kind: 'data', ledgerKey, envelopeBytes, deadlineAtMs, trackKey })
         : Either.ofLeft(refusal);
 }
 

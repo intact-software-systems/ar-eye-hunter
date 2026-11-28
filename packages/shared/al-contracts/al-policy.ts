@@ -814,7 +814,8 @@ function isExpired(
     return expiresAtMs !== undefined && nowMs >= expiresAtMs;
 }
 
-function toDedupKey(
+/** The key an admission files a message under for deduplication, by the effective dedup mode. */
+export function toDedupKey(
     msg: ALMessage,
     effective: ALQosEffectivePolicy
 ): string {
