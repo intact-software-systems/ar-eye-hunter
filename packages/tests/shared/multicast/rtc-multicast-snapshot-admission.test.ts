@@ -306,10 +306,12 @@ describe('a copy this session admitted before, planned again at the cache bounda
         expect(plan.dropReason).toBe('not-yet-in-sync: Awaiting the required room snapshot version');
     });
 
+    // An arriving copy over either is not delivered: no server topology admits the relay's edge yet, and a relay with
+    // no session is awaited.
     it.each([
-        { relayState: 'no edge of a server topology', toSnapshot: () => createSnapshot() },
-        { relayState: 'gone from the room', toSnapshot: () => withoutMember(withoutSession(createSnapshot(), 'peer-2'), 'peer-2') }
-    ])('delivers it though its relay is $relayState now', ({ toSnapshot }) => {
+        { relayState: 'the receiver holds no server topology yet', toSnapshot: () => createSnapshot() },
+        { relayState: 'its relay has left the room', toSnapshot: () => withoutMember(withoutSession(createSnapshot(), 'peer-2'), 'peer-2') }
+    ])('delivers it though $relayState', ({ toSnapshot }) => {
         const groupCache = new LatestRepository<string, GroupSnapshot>();
         groupCache.accept('room-1', toSnapshot());
         const manager = createDefaultSnapshotAdmissionManager(groupCache);
