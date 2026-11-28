@@ -101,13 +101,11 @@ export namespace RallarServerWsRouter {
 
     /** A routed message's default fan-out: the topic's own, to the audience the message was admitted to. */
     export interface DefaultFanoutInput {
-        readonly message: ALMessage;
+        /** The routed message as it was authorized: a client's send with its admitted audience and scope. */
+        readonly ingress: IngressAuthorizationInput;
         readonly source: ALInboundMessageRuntime.Source | undefined;
         readonly fanout: RallarServerWsFanout;
         readonly audience: RallarServerWsRoomAudience | undefined;
-        /** The audience a client's send was admitted to; the route's current one for any other message. */
-        readonly admittedPeerIds: readonly string[] | undefined;
-        readonly inboundScope: StateScope | undefined;
         readonly senderPrincipalId: string | undefined;
     }
 
@@ -238,14 +236,8 @@ export class RallarServerWsRouter {
         if (isMiddlewareOwnedMessage(message)) {
             return;
         }
-        const admittedPeerIds = source?.kind === 'ws-client' ? source.groupRecipientPeerIds : undefined;
-        const inboundScope = source?.kind === 'ws-client' ? source.authenticatedScope : undefined;
-        const admitted = await this.readAuthorizedIngress({
-            message,
-            groupRecipientPeerIds: admittedPeerIds,
-            inboundScope,
-            resendSenderPrincipalId: undefined
-        });
+        const ingressInput = toRoutedIngressInput(message, source);
+        const admitted = await this.readAuthorizedIngress(ingressInput);
         if (admitted.left) {
             this.reject(message, admitted.left);
             return;
@@ -261,19 +253,17 @@ export class RallarServerWsRouter {
                 await this.publishToFanout({
                     message: targetMessage,
                     fanout,
-                    inboundScope,
+                    inboundScope: ingressInput.inboundScope,
                     origin: 'proxy',
                     senderId: message.id.senderId
                 })
         });
         if (!suppressDefaultFanout && this.publishesTopicFanout(message)) {
             await this.publishDefaultFanout({
-                message,
+                ingress: ingressInput,
                 source,
                 fanout: topicFanout,
                 audience,
-                admittedPeerIds,
-                inboundScope,
                 senderPrincipalId
             });
         }
@@ -281,11 +271,12 @@ export class RallarServerWsRouter {
 
     /** The topic's own fan-out of a routed message, then reported to the live resend as its first publication. */
     private async publishDefaultFanout(input: RallarServerWsRouter.DefaultFanoutInput): Promise<void> {
-        const { message, source, fanout, audience, admittedPeerIds, inboundScope, senderPrincipalId } = input;
+        const { ingress, source, fanout, audience, senderPrincipalId } = input;
+        const { message, groupRecipientPeerIds, inboundScope } = ingress;
         const result = await this.publishToFanout({
             message,
             fanout,
-            audience: { current: audience, admittedPeerIds: toClientDeliveryPeerIds(message, admittedPeerIds) },
+            audience: { current: audience, admittedPeerIds: toClientDeliveryPeerIds(message, groupRecipientPeerIds) },
             inboundScope,
             origin: 'admitted',
             inbound: source?.kind === 'ws-client' ? this.toInboundReference(message) : undefined
@@ -664,6 +655,20 @@ export class RallarServerWsRouter {
             );
         }
     }
+}
+
+/** A routed message's first hand-on: a client's send is authorized against the audience and scope it was admitted with. */
+function toRoutedIngressInput(
+    message: ALMessage,
+    source: ALInboundMessageRuntime.Source | undefined
+): RallarServerWsRouter.IngressAuthorizationInput {
+    const client = source?.kind === 'ws-client' ? source : undefined;
+    return {
+        message,
+        groupRecipientPeerIds: client?.groupRecipientPeerIds,
+        inboundScope: client?.authenticatedScope,
+        resendSenderPrincipalId: undefined
+    };
 }
 
 /** A client's room send reaches the audience it was admitted to, never its own origin session. */

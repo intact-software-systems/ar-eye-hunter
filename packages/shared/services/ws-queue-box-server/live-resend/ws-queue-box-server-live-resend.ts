@@ -28,9 +28,9 @@ export namespace WsQueueBoxServerLiveResend {
         readonly engine: InboxOutboxEngine;
         /** The epoch-millisecond clock `engine` schedules by. */
         readonly clock: ALOutboundMessageRuntime.Clock;
-        /** The receipt record's `read`, absent when no head exists. */
         /** The one policy the server holds a client's message to, the receipt's terms included. */
         readonly resolvePolicy: (message: ALMessage, originPeerId: string) => ALQosEffectivePolicy;
+        /** The receipt record's `read`, absent when no head exists. */
         readonly readReceipt: (ref: ALReceiptRecordRef) => Promise<ALReceiptRecord.View | undefined>;
         /** The shared inbound store's read of the stored send. */
         readonly readStoredSend: (
@@ -213,8 +213,8 @@ export class WsQueueBoxServerLiveResend {
     }
 
     /**
-     * Resolves to the entry to schedule again, or nothing when the tick dropped it. One whose token is gone after its
-     * reads keeps its attempts; a tick still reading at dispose republishes nothing.
+     * Resolves to the entry to schedule again, or nothing when the tick dropped it. A tick still reading at dispose
+     * republishes nothing.
      */
     private async resendOnce(
         entry: WsQueueBoxServerLiveResendEntry,
@@ -230,6 +230,8 @@ export class WsQueueBoxServerLiveResend {
         if (stored === undefined || this.republish === undefined || this.disposed) {
             return undefined;
         }
+        // The token asked for before the reads is still there: only this owner spends the limiter, one tick at a time.
+        // The check holds that invariant; were it ever broken, the entry would keep its attempts and wait for a token.
         if (!this.rateLimiter.allowAt(nowMs)) {
             return entry;
         }

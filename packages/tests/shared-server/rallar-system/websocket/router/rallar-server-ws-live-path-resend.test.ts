@@ -132,8 +132,9 @@ describe('the publishing server sends a receipted live-path room message again',
     });
 
     it('sends a copy again with the deadline its policy gives the message, which the republication clamps it to', async () => {
-        // Pins a republication that sends the stored envelope unclamped: a page would read a later deadline than the
-        // server keeps the message for. The send asks to be fresh for 5 s and names its own deadline 10 s on.
+        // Pins the policy's deadline reaching the page through the resend: the send asks to be fresh for 5 s and names
+        // its own deadline 10 s on, and r2 reads the 5 s one. The store already keeps an unsigned envelope at that
+        // deadline, so the republication's clamp is pinned by its own unit case, with a later stored deadline.
         const { fixture, r2 } = await createResendCase({ msgId: 'm-1', copies: 1 });
         const sentAtMs = fixture.clock.nowMs;
         const fresh: ALMessage = {

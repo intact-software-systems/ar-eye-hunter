@@ -38,7 +38,8 @@ export function createLiveRoomSend(input: LiveRoomSendInput): ALMessage {
 /**
  * One room whose sessions can change while a case runs, and the authorizer every instance asks about it, as a room
  * authorizer reads the room's current state at each call. A sender that is no longer a member, or whose session is not
- * live in the room, is refused, but a resend's sender only needs to be a member (D1). The audience is the room's
+ * live in the room, is refused, but a resend's sender only needs to be a member: a stand-in for D1, whose real rule
+ * (removed, banned, spectator, guest lease, room state) the room authorizer's own cases pin. The audience is the room's
  * current members that have not left it; each session's principal is its own id.
  */
 export class LiveRoom {
