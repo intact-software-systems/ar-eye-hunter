@@ -47,9 +47,13 @@ export type WsQueueBoxServerSendAdmission =
     | {
         readonly kind: 'data';
         /**
-         * The copy the ledger counts once: under identity dedup, the id and the dedup key, whose dedup row outlives
-         * the ledger's entry, so a retried copy is not stored again. `undefined` under `semantic-key` dedup, whose
-         * dedup row lives only the sender's window: the admission may store any later copy again, so each is new.
+         * The copy the ledger counts once. Under identity dedup: the id, the dedup key, the resolved deadline and the
+         * envelope bytes. The admission may store a later copy of the id again, after a dedup window that a missing
+         * deadline left short, or after a check past the gate refused the charged copy, and it replaces that id's
+         * rows. A copy with the same four stores no more bytes for no longer than the charge covers; any other is
+         * charged as new, and a copy that names no deadline resolves a later one each time. `undefined` under
+         * `semantic-key` dedup, whose dedup row lives only the sender's window, after which the admission takes any
+         * copy as a new message: each is charged.
          */
         readonly ledgerKey: string | undefined;
         readonly envelopeBytes: number;
@@ -104,7 +108,7 @@ function computeDataAdmission(
     const proven = { ...message, id: { ...message.id, senderId: input.connectionPeerId } };
     const ledgerKey = input.effective.dedup.algo === 'semantic-key'
         ? undefined
-        : JSON.stringify([message.id.msgId, toALDedupKey(proven, input.effective)]);
+        : JSON.stringify([message.id.msgId, toALDedupKey(proven, input.effective), deadlineAtMs, envelopeBytes]);
     const trackKey = toALOrderingTrackKey(proven);
     const refusal =
         computeWsQueueBoxServerRateRefusal({ limit: 'send-rate', bucket: reading.sendRate, tokens: 1, nowEpochMs }) ??

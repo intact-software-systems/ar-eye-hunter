@@ -53,8 +53,9 @@ export function createWsQueueBoxServerSenderCapacityState(
 /**
  * The sender gate as one synchronous decision: every check first, the ledger's last because it charges as it
  * decides, then the spend of both send buckets and the hold of the track. A refused message spends nothing, so a
- * sender whose client offers it again recovers. A retried copy under identity dedup spends the buckets and not the
- * ledger; every copy the admission may store again (another dedup key, or any `semantic-key` copy) is charged.
+ * sender whose client offers it again recovers. A retried copy under identity dedup with the same deadline and the
+ * same envelope bytes spends the buckets and not the ledger; every other copy, and every `semantic-key` copy, is
+ * charged as new.
  */
 export function admitWsQueueBoxServerSend(
     input: WsQueueBoxServerSendAdmitInput

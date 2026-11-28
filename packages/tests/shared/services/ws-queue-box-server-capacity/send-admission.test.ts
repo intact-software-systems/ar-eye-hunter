@@ -194,6 +194,56 @@ describe('the WS server sender gate: rates and the ledger', () => {
         expect(state.ledger.readReport(T0 + 1_000).usage.admissions).toBe(1);
     });
 
+    // A message that names no deadline keeps its identity dedup row only for the sender's window, which may be 0;
+    // the admission then stores a later copy of the id again, for 30 minutes from that copy's arrival.
+    it('charges a later and larger copy of an id that names no deadline again, after its dedup window', () => {
+        const state = createState();
+        const noDeadline = (text: string): ALMessage => ({
+            ...toSend({ msgId: 'm-1', text }),
+            qos: { dedup: { algo: 'msg-id', opts: { windowMs: 0 } } }
+        });
+        const small = noDeadline('hello');
+        const large = noDeadline('x'.repeat(50 * KIB));
+
+        expect(admit({ message: small, state }).left).toBeUndefined();
+        expect(admit({ message: large, state, nowEpochMs: T0 + 1_000 }).left).toBeUndefined();
+
+        expect(state.ledger.readReport(T0 + 1_000).usage).toMatchObject({
+            admissions: 2,
+            bytes: toUtf8Bytes(small) + toUtf8Bytes(large)
+        });
+        expect(state.ledger.readReport(T0 + THIRTY_MINUTES_MS).usage)
+            .toMatchObject({ admissions: 1, bytes: toUtf8Bytes(large) });
+    });
+
+    // The gate runs before the origin check, which refuses a copy that claims another sender id and writes nothing for
+    // it; the sender's own copy of that id is then stored at its own size, until its own deadline.
+    it('charges the sender\'s own copy of an id again after a copy that claimed another sender id, when it is larger or lives longer', () => {
+        // As long as the connection's peer id, so only the text and the deadline make two copies' bytes differ.
+        const otherSender = 'claimed-peer-15';
+        const copy = (senderId: string, text: string, deadlineAtMs: number): ALMessage => ({
+            ...toSend({ msgId: 'm-1', senderId, text, deadlineAtMs }),
+            qos: { dedup: { algo: 'msg-id', opts: { windowMs: 60_000 } } }
+        });
+        const large = 'x'.repeat(50 * KIB);
+        const shapes = [
+            { claimed: copy(otherSender, 'hello', T0 + 1_000), own: copy(CONNECTION_PEER_ID, large, T0 + THIRTY_MINUTES_MS) },
+            { claimed: copy(otherSender, 'hello', T0 + THIRTY_MINUTES_MS), own: copy(CONNECTION_PEER_ID, large, T0 + THIRTY_MINUTES_MS) },
+            { claimed: copy(otherSender, large, T0 + 1_000), own: copy(CONNECTION_PEER_ID, large, T0 + THIRTY_MINUTES_MS) }
+        ];
+
+        for (const { claimed, own } of shapes) {
+            const state = createState();
+            expect(admit({ message: claimed, state }).left).toBeUndefined();
+            expect(admit({ message: own, state, nowEpochMs: T0 + 100 }).left).toBeUndefined();
+
+            expect(state.ledger.readReport(T0 + 100).usage).toMatchObject({
+                admissions: 2,
+                bytes: toUtf8Bytes(claimed) + toUtf8Bytes(own)
+            });
+        }
+    });
+
     // Under semantic-key dedup the store's duplicate check lasts only the sender's window, which may be 0, so the
     // admission stores a later and larger copy under the same id and key again.
     it('charges every copy under semantic-key dedup as new, the same id under the same named key included', () => {
