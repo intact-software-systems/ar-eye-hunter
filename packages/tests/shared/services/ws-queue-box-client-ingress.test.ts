@@ -8,6 +8,7 @@ import {
 } from 'vitest';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { AL_CONTROL_ACK_TYPE_ID } from '@shared/al-contracts/al-control-type-ids.ts';
 import { AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-resource-limits.ts';
 import {
     createInMemoryALAdmissionState,
@@ -380,6 +381,31 @@ describe('WS client typed ingress and transport effects', () => {
         await expect.poll(() => readControlWorkStatuses(fixture)).toEqual(['RETRY']);
     });
 
+    it('hands a second copy of a receipted room message from its server to the application once and answers it nothing', async () => {
+        // Pins D15 of the live-path resend: a page answers its first copy with its ACK and drops a second one unanswered,
+        // so a resend repairs a missed copy and never a lost ACK.
+        const fixture = await createClientIngressFixture();
+        const room = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room-1' };
+        const incoming = createIncomingMessage();
+        const message: ALMessage = {
+            ...incoming,
+            id: { ...incoming.id, ts: Date.now() },
+            route: { ...incoming.route, contextId: room.groupId },
+            targets: { mode: 'broadcast', scope: 'room', groupRef: room },
+            delivery: { reliability: 'at-least-once', ack: 'receiver' }
+        };
+
+        expect((await fixture.service.acceptIncomingMessage(message)).right?.kind).toBe('admitted');
+        await expect.poll(() => fixture.delivered).toEqual([message]);
+        await waitForSettledALInboundWork(fixture.admission.workQueue);
+        const answeredFirst = readSentControlTypeIds(fixture);
+        expect((await fixture.service.acceptIncomingMessage(message)).right?.kind).toBe('duplicate');
+        await waitForSettledALInboundWork(fixture.admission.workQueue);
+
+        expect(fixture.delivered).toEqual([message]);
+        expect([answeredFirst, readSentControlTypeIds(fixture)]).toEqual([[AL_CONTROL_ACK_TYPE_ID], [AL_CONTROL_ACK_TYPE_ID]]);
+    });
+
     it('ignores a native event whose connection was replaced while an earlier listener was waiting', async () => {
         vi.useFakeTimers();
         const fixture = await createClientIngressFixture({
@@ -469,6 +495,11 @@ async function connectClientIngressSocket(beforeMessage: OnWebSocketMessageCallb
     socket.open();
     await connected;
     return { client, socket };
+}
+
+/** The payload type of each frame the page wrote to its server. */
+function readSentControlTypeIds(fixture: ClientIngressFixture): readonly string[] {
+    return fixture.socket.sent.map((serialized) => (JSON.parse(serialized) as ALMessage).payload.typeId);
 }
 
 async function readControlWorkStatuses(fixture: ClientIngressFixture): Promise<readonly string[]> {

@@ -43,10 +43,7 @@ function roomSendAsking(qos: ALQosPolicyRequest): ALMessage {
 
 /** The entry the server schedules for `message` from `source`, under the policy it normalises for it, or why none. */
 function scheduleFrom(source: ALInboundMessageRuntime.Source | undefined, message: ALMessage) {
-    return computeWsQueueBoxServerLiveResendEntry(
-        { message, source, publishedAtMs: PUBLISHED_AT_MS },
-        normalizeALQosPolicy(message).effective
-    );
+    return computeWsQueueBoxServerLiveResendEntry({ message, source }, normalizeALQosPolicy(message).effective, PUBLISHED_AT_MS);
 }
 
 function scheduleFor(message: ALMessage) {
@@ -123,7 +120,7 @@ describe('which first live publication the server schedules a resend for', () =>
         const message = roomSend();
         const effective = normalizeALQosPolicy(message).effective;
         const fractional = { ...effective, ack: { ...effective.ack, opts: { timeoutMs: 2_500.5 } } };
-        expect(computeWsQueueBoxServerLiveResendEntry({ message, source: SOURCE, publishedAtMs: PUBLISHED_AT_MS }, fractional).right)
+        expect(computeWsQueueBoxServerLiveResendEntry({ message, source: SOURCE }, fractional, PUBLISHED_AT_MS).right)
             .toMatchObject({ dueAtMs: PUBLISHED_AT_MS + 2_501, intervalMs: 2_501 });
     });
 

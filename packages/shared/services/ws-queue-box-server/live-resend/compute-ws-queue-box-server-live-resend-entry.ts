@@ -13,7 +13,6 @@ export interface WsQueueBoxServerFirstLivePublicationDto {
     /** The message as the router published it, its deadline already clamped to the delivery work's. */
     readonly message: ALMessage;
     readonly source: ALInboundMessageRuntime.Source | undefined;
-    readonly publishedAtMs: number;
 }
 
 /** One scheduled resend of a receipted send: the receipt it reads, when it is next due, and what it has left. */
@@ -35,14 +34,16 @@ const WS_QUEUE_BOX_SERVER_LIVE_RESEND_MAX_ATTEMPTS = 3;
 const WS_QUEUE_BOX_SERVER_LIVE_RESEND_MAX_REFERENCE_LENGTH = 256;
 
 /**
- * The resend a first live publication is scheduled for, under the server's normalised policy for its message: an
- * at-least-once room send from a WS client that asks a logical receipt and keeps its own first-hop wait on.
+ * The resend a first live publication at `publishedAtMs` is scheduled for, under the server's normalised policy for
+ * its message: an at-least-once room send from a WS client that asks a logical receipt and keeps its own first-hop
+ * wait on.
  */
 export function computeWsQueueBoxServerLiveResendEntry(
     publication: WsQueueBoxServerFirstLivePublicationDto,
-    effective: ALQosEffectivePolicy
+    effective: ALQosEffectivePolicy,
+    publishedAtMs: number
 ): Either<WsQueueBoxServerLiveResendEntryRefusal, WsQueueBoxServerLiveResendEntry> {
-    const { message, source, publishedAtMs } = publication;
+    const { message, source } = publication;
     const ref = { originPeerId: message.id.senderId, msgId: message.id.msgId };
     // A server topic's timeout is any number; the engine wakes on whole milliseconds only.
     const intervalMs = Math.ceil(

@@ -54,6 +54,11 @@ import type {
 } from './rallar-server-ws-router-contracts.ts';
 import { readRallarServerWsStatus, type RallarServerWsStatus } from './rallar-server-ws-status.ts';
 import { RallarServerWsTopicRegistry, resolveRallarServerWsTopicFanout } from './rallar-server-ws-topic-registry.ts';
+import {
+    republishRallarServerWsLiveCopy,
+    type RallarServerWsLiveCopy
+} from './republish-rallar-server-ws-live-copy.ts';
+import { toRallarServerWsFirstLivePublication } from './to-rallar-server-ws-first-live-publication.ts';
 
 const ROUTER_CALLBACK_ID = 'rallar-server-ws-router';
 
@@ -81,6 +86,17 @@ export namespace RallarServerWsRouter {
         readonly fanout: RallarServerWsFanout;
         readonly inboundScope: StateScope | null | undefined;
         readonly senderId: string;
+    }
+
+    /** A routed message's default fan-out: the topic's own, to the audience the message was admitted to. */
+    export interface DefaultFanoutInput {
+        readonly message: ALMessage;
+        readonly source: ALInboundMessageRuntime.Source | undefined;
+        readonly fanout: RallarServerWsFanout;
+        readonly audience: RallarServerWsRoomAudience | undefined;
+        /** The audience a client's send was admitted to; the route's current one for any other message. */
+        readonly admittedPeerIds: readonly string[] | undefined;
+        readonly inboundScope: StateScope | undefined;
     }
 
     export interface PublishAudience {
@@ -144,6 +160,16 @@ export class RallarServerWsRouter {
             sendNacks: this.sendNacks,
             authorize: async (message) => await this.authorizeBeforeAdmission(message)
         });
+        this.service.onLiveResendDueDo(async (resend) =>
+            await republishRallarServerWsLiveCopy({
+                resend,
+                readAudience: async (message, source) =>
+                    (await this.readAuthorizedIngress(message, source.groupRecipientPeerIds, source.authenticatedScope))
+                        .foldRight((authorized) => authorized.audience),
+                publish: async (copy) => await this.publishLiveCopy(copy),
+                nowEpochMs: this.nowEpochMs()
+            })
+        );
         this.service.onAnyInboxMessageDo(ROUTER_CALLBACK_ID, {
             onMessage: async (message, entry, context) =>
                 await this.route(
@@ -220,20 +246,54 @@ export class RallarServerWsRouter {
                 })
         });
         if (!suppressDefaultFanout && this.publishesTopicFanout(message)) {
-            await this.publishToFanout({
+            await this.publishDefaultFanout({
                 message,
+                source,
                 fanout: topicFanout,
-                audience: { current: audience, admittedPeerIds: toClientDeliveryPeerIds(message, admittedPeerIds) },
-                inboundScope,
-                origin: 'admitted',
-                inbound: source?.kind === 'ws-client'
-                    ? {
-                        namespace: this.service.getInboundNamespace(),
-                        reference: { senderId: message.id.senderId, msgId: message.id.msgId }
-                    }
-                    : undefined
+                audience,
+                admittedPeerIds,
+                inboundScope
             });
         }
+    }
+
+    /** The topic's own fan-out of a routed message, then reported to the live resend as its first publication. */
+    private async publishDefaultFanout(input: RallarServerWsRouter.DefaultFanoutInput): Promise<void> {
+        const { message, source, fanout, audience, admittedPeerIds, inboundScope } = input;
+        const result = await this.publishToFanout({
+            message,
+            fanout,
+            audience: { current: audience, admittedPeerIds: toClientDeliveryPeerIds(message, admittedPeerIds) },
+            inboundScope,
+            origin: 'admitted',
+            inbound: source?.kind === 'ws-client' ? this.toInboundReference(message) : undefined
+        });
+        this.service.scheduleLiveResend(toRallarServerWsFirstLivePublication({
+            result,
+            source,
+            topic: this.registry.resolveAccess(message),
+            livePublication: this.livePublication
+        }));
+    }
+
+    /** A resend goes out on the live-only fan-out like the first hand-on, with no handler and no proxy rule. */
+    private async publishLiveCopy(copy: RallarServerWsLiveCopy): Promise<RallarServerWsPublishResult> {
+        return await this.publishToFanout({
+            message: copy.message,
+            fanout: 'live-only',
+            audience: { current: copy.audience, admittedPeerIds: copy.recipientPeerIds },
+            inboundScope: copy.source.authenticatedScope,
+            origin: 'admitted',
+            inbound: this.toInboundReference(copy.message)
+        });
+    }
+
+    /** The key a receiving instance reads a client's stored send by, when its notice is too large to carry it. */
+    private toInboundReference(message: ALMessage): LiveWsInboundReference {
+        return {
+            namespace: this.service.getInboundNamespace(),
+            reference: { senderId: message.id.senderId, msgId: message.id.msgId }
+        };
     }
 
     private async authorizeBeforeAdmission(message: ALMessage): Promise<WsServerInboundAuthorization> {

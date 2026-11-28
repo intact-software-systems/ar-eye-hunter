@@ -29,6 +29,8 @@ export namespace WsQueueBoxServerLiveResend {
         /** The epoch-millisecond clock `engine` schedules by. */
         readonly clock: ALOutboundMessageRuntime.Clock;
         /** The receipt record's `read`, absent when no head exists. */
+        /** The one policy the server holds a client's message to, the receipt's terms included. */
+        readonly resolvePolicy: (message: ALMessage, originPeerId: string) => ALQosEffectivePolicy;
         readonly readReceipt: (ref: ALReceiptRecordRef) => Promise<ALReceiptRecord.View | undefined>;
         /** The shared inbound store's read of the stored send. */
         readonly readStoredSend: (
@@ -56,7 +58,9 @@ export namespace WsQueueBoxServerLiveResend {
         | WsQueueBoxServerLiveResendEntryRefusal
         | BoundedDueSchedule.ScheduleResult
         | 'no-republication'
-        | 'disposed';
+        | 'disposed'
+        /** The policy or the engine threw; the send is not scheduled and the failure is logged. */
+        | 'failed';
 }
 
 const TASK_ID = 'ws-queue-box-server-live-resend';
@@ -105,10 +109,12 @@ export class WsQueueBoxServerLiveResend {
         this.republish = republish;
     }
 
-    /** Never throws: the router calls it inside the delivery work, which a throw would fail and run again. */
+    /**
+     * Schedules a first publication the router reports, published now; nothing when the router's path is not one the
+     * resend serves. Never throws: the router calls it inside the delivery work, which a throw would fail and run again.
+     */
     schedule(
-        publication: WsQueueBoxServerFirstLivePublicationDto,
-        effective: ALQosEffectivePolicy
+        publication: WsQueueBoxServerFirstLivePublicationDto | undefined
     ): WsQueueBoxServerLiveResend.ScheduleResult {
         if (this.disposed) {
             return 'disposed';
@@ -116,9 +122,22 @@ export class WsQueueBoxServerLiveResend {
         if (this.republish === undefined) {
             return 'no-republication';
         }
-        return computeWsQueueBoxServerLiveResendEntry(publication, effective).fold<
-            WsQueueBoxServerLiveResend.ScheduleResult
-        >((refusal) => refusal, (entry) => this.scheduleEntry(entry));
+        if (publication === undefined) {
+            return 'not-covered';
+        }
+        try {
+            const { message } = publication;
+            const effective = this.dependencies.resolvePolicy(message, message.id.senderId);
+            return computeWsQueueBoxServerLiveResendEntry(publication, effective, this.dependencies.clock.nowMs())
+                .fold<WsQueueBoxServerLiveResend.ScheduleResult>(
+                    (refusal) => refusal,
+                    (entry) => this.scheduleEntry(entry)
+                );
+        }
+        catch (error) {
+            console.error(`WS live resend of ${publication.message.id.msgId} could not be scheduled:`, toError(error));
+            return 'failed';
+        }
     }
 
     /** Clears the schedule and removes the task; a pass in flight stops before its next entry. Nothing is flushed. */
