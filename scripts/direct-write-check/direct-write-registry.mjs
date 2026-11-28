@@ -1,7 +1,15 @@
 import { hasConcreteText, hasMeaningfulText } from '../test-structure-coupling-interaction-requirement.mjs';
+import {
+    DIRECT_WRITE_RULE_DATE,
+    isConcreteTextList,
+    isIsoDate,
+    isRecord,
+    validateDirectWriteApproval,
+    validateUniqueIdentities
+} from './validate-direct-write-approval.mjs';
+import { validateDirectWriteExceptions } from './validate-direct-write-exceptions.mjs';
 
 export const DIRECT_WRITE_REGISTRY_FENCE = 'app-inbox-direct-write-registry-v1';
-export const DIRECT_WRITE_RULE_DATE = '2026-11-27';
 export const DIRECT_WRITE_FACT_SETS = [
     'admissionBackendImplementations',
     'admissionBackendConstructions',
@@ -33,7 +41,6 @@ const REVIEW_FIELDS = ['review', 'answer', 'question', 'options', 'approval', 'r
 const UNDER_REVIEW_FIELDS = ['state', 'since', 'raised'];
 const ANSWER_FIELDS = ['answer', 'question', 'options', 'approval', 'recommended', 'costOfAppInbox', 'answeredOn'];
 const MODULE_LISTS = ['wiringModules', 'repositoryContractModules'];
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/u;
 
 export function toDirectWriteRegistry(markdown) {
     const pattern = new RegExp(`\`\`\`${DIRECT_WRITE_REGISTRY_FENCE}\\s*\\n([\\s\\S]*?)\\n\`\`\``, 'gu');
@@ -66,8 +73,20 @@ export function validateDirectWriteRegistry(registry) {
         ...validateRegistryHeader(registry),
         ...stores.flatMap(validateStore),
         ...validateUniqueIdentities('stores', stores),
-        ...DIRECT_WRITE_FACT_SETS.flatMap((factSet) => validateFactSetEntries(registry, factSet, storeIds))
+        ...DIRECT_WRITE_FACT_SETS.flatMap((factSet) => validateFactSetEntries(registry, factSet, storeIds)),
+        ...validateDirectWriteExceptions(stores.filter(isRecord), toDirectWriteSurfaces(registry))
     ];
+}
+
+/** Every registered surface by its label, `<fact set> <id>`: the identity the review pins and the exceptions use. */
+export function toDirectWriteSurfaces(registry) {
+    return new Map(
+        DIRECT_WRITE_FACT_SETS.flatMap((factSet) =>
+            (Array.isArray(registry[factSet]) ? registry[factSet] : []).map((
+                entry
+            ) => [`${factSet} ${entry?.id}`, entry])
+        )
+    );
 }
 
 export function toApprovedStoreIds(registry) {
@@ -122,6 +141,9 @@ function validateStore(store) {
     if (!isConcreteTextList(store.incomingPaths, 1)) {
         issues.push(`${label}: incomingPaths must list every incoming path that writes`);
     }
+    if (!Array.isArray(store.exceptions)) {
+        issues.push(`${label}: exceptions must be a list, empty when the maintainer approved no row of the store`);
+    }
     if (store.review !== undefined) {
         issues.push(...validateReview(store.review).map((issue) => `${label}: ${issue}`));
     }
@@ -133,7 +155,7 @@ function validateReview(review) {
         return validateUnderReview(review);
     }
     if (review?.state === 'approved') {
-        return validateApproval(review);
+        return validateDirectWriteApproval(review);
     }
     return ['review.state must be "under-review" or "approved"'];
 }
@@ -158,49 +180,6 @@ function validateUnderReview(review) {
         issues.push('raised must say where the review was raised');
     }
     return issues;
-}
-
-function validateApproval(review) {
-    const issues = [...validateApprovalQuestion(review.question), ...validateApprovalOptions(review)];
-    if (review.costOfAppInbox !== 'not measured' && !hasConcreteText(review.costOfAppInbox)) {
-        issues.push('costOfAppInbox must be a measurement or exactly "not measured"');
-    }
-    if (!hasConcreteText(review.answer)) {
-        issues.push('answer must be the maintainer answer word for word, not placeholder text');
-    }
-    issues.push(...validateAnswerDate(review.answeredOn));
-    return issues;
-}
-
-function validateApprovalQuestion(question) {
-    if (!hasConcreteText(question)) {
-        return ['question must be the question word for word, not placeholder text'];
-    }
-    return question.includes('outside AppInbox') ? [] : ['the question must contain "outside AppInbox"'];
-}
-
-function validateApprovalOptions(review) {
-    const options = Array.isArray(review.options) ? review.options : [];
-    const issues = [];
-    if (!isConcreteTextList(options, 2)) {
-        issues.push('options must list at least two options word for word');
-    }
-    if (!options.some((option) => /AppInbox/u.test(String(option).replaceAll('outside AppInbox', '')))) {
-        issues.push('one option must name AppInbox as the path');
-    }
-    if (!options.includes(review.recommended)) {
-        issues.push('recommended must be one of the options');
-    }
-    return issues;
-}
-
-function validateAnswerDate(answeredOn) {
-    if (!isIsoDate(answeredOn)) {
-        return ['answeredOn must be an ISO date (YYYY-MM-DD)'];
-    }
-    return answeredOn < DIRECT_WRITE_RULE_DATE
-        ? [`answeredOn must not be before ${DIRECT_WRITE_RULE_DATE}, the day the rule was made`]
-        : [];
 }
 
 function validateFactSetEntries(registry, factSet, storeIds) {
@@ -242,30 +221,8 @@ function validateEntryStores(label, entry, storeIds) {
         .map((store) => `${label}: unknown store "${store}"`);
 }
 
-function validateUniqueIdentities(listName, entries) {
-    const counts = new Map();
-    for (const entry of entries) {
-        counts.set(entry?.id, (counts.get(entry?.id) ?? 0) + 1);
-    }
-    return [...counts]
-        .filter(([, count]) => count > 1)
-        .map(([id, count]) => `${listName} ${id}: the identity is registered ${count} times`);
-}
-
-function isConcreteTextList(value, minimum) {
-    return Array.isArray(value) && value.length >= minimum && value.every(hasConcreteText);
-}
-
-function isIsoDate(value) {
-    return typeof value === 'string' && ISO_DATE.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`));
-}
-
 function isRepositoryPath(value) {
     return typeof value === 'string' && /^[a-z0-9][\w./-]*\.ts$/u.test(value);
-}
-
-function isRecord(value) {
-    return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function toError(value) {

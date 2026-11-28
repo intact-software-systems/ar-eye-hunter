@@ -143,10 +143,13 @@ describe('direct-write check command', () => {
         const approval = {
             state: 'approved',
             question: 'This writes outside AppInbox: may the inbound store keep its own transaction?',
-            options: ['Keep the direct write.', 'Move the write through AppInbox.'],
-            recommended: 'Move the write through AppInbox.',
+            options: [
+                { label: 'Keep the direct write', description: 'The inbound store keeps the transaction it opens.' },
+                { label: 'Move the write through AppInbox', description: 'The write becomes an AppInbox command.' }
+            ],
+            recommended: 'Move the write through AppInbox',
             costOfAppInbox: 'not measured',
-            answer: 'Keep the direct write.',
+            answer: 'Keep the direct write',
             answeredOn: '2026-11-28'
         };
         const displayedStore = { ...store, id: 'alm-displayed-record' };
@@ -292,7 +295,8 @@ function baseRegistry() {
             class: 'transport-direct',
             rows: ['The dedup key and owner row of each admitted message in runtime_state_store.'],
             incomingPaths: ['A WebSocket frame admitted by the socket handler.'],
-            review: { state: 'under-review', since: '2026-11-27', raised: 'The maintainer revisit of 2026-11-27.' }
+            review: { state: 'under-review', since: '2026-11-27', raised: 'The maintainer revisit of 2026-11-27.' },
+            exceptions: []
         }],
         admissionBackendImplementations: [
             { id: `${BACKEND_PATH}#PSqlAdmissionWorkBackend`, backend: 'postgres', ...transport },

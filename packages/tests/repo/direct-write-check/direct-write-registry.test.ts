@@ -63,7 +63,7 @@ describe('direct-write registry contract', () => {
         ]);
     });
 
-    it('refuses a transport store without review, rows or incoming paths, and a surface naming no store', () => {
+    it('refuses a transport store without review, rows, incoming paths or exceptions, and a surface naming no store', () => {
         const registry = registryWith({});
         const store = { id: 'alm-example-store', class: 'transport-direct' };
         const surfaces = [
@@ -77,6 +77,7 @@ describe('direct-write registry contract', () => {
             'stores alm-example-store: review is required',
             'stores alm-example-store: rows must list every row written',
             'stores alm-example-store: incomingPaths must list every incoming path that writes',
+            'stores alm-example-store: exceptions must be a list, empty when the maintainer approved no row of the store',
             'admissionBackendWrites packages/a.ts#write: a transport-direct surface names the stores it writes',
             'admissionBackendWrites packages/b.ts#write: unknown store "alm-missing"'
         ]);
@@ -122,7 +123,7 @@ describe('direct-write registry contract', () => {
             review: {
                 state: 'approved',
                 question: 'May the store keep writing directly?',
-                options: ['Keep the direct write.'],
+                options: [{ label: 'Keep the direct write', description: 'The store keeps its own transaction.' }],
                 recommended: 'Move it.',
                 costOfAppInbox: '',
                 answer: '<the maintainer answer>',
@@ -132,11 +133,11 @@ describe('direct-write registry contract', () => {
 
         expect(validateDirectWriteRegistry(registry)).toEqual([
             'stores alm-example-store: the question must contain "outside AppInbox"',
-            'stores alm-example-store: options must list at least two options word for word',
+            'stores alm-example-store: options must list at least two options word for word, each { label, description }',
             'stores alm-example-store: one option must name AppInbox as the path',
-            'stores alm-example-store: recommended must be one of the options',
+            'stores alm-example-store: recommended must be the label of one of the options',
+            'stores alm-example-store: answer must be the label of one of the options, word for word',
             'stores alm-example-store: costOfAppInbox must be a measurement or exactly "not measured"',
-            'stores alm-example-store: answer must be the maintainer answer word for word, not placeholder text',
             'stores alm-example-store: answeredOn must not be before 2026-11-27, the day the rule was made'
         ]);
     });
@@ -229,7 +230,8 @@ function registryWith(overrides: RegistryOverrides): JsonObject {
                 class: 'transport-direct',
                 rows: ['One owner row per message in runtime_state_store.'],
                 incomingPaths: ['A WebSocket frame admitted by the socket handler.'],
-                review: overrides.review ?? underReview()
+                review: overrides.review ?? underReview(),
+                exceptions: []
             }
         ],
         admissionBackendImplementations: [],
@@ -253,10 +255,13 @@ function approvedReview(): JsonObject {
     return {
         state: 'approved',
         question: 'This writes outside AppInbox: may the store keep its own transaction?',
-        options: ['Keep the direct write.', 'Move the write through AppInbox.'],
-        recommended: 'Move the write through AppInbox.',
+        options: [
+            { label: 'Keep the direct write', description: 'The store keeps the transaction it opens itself.' },
+            { label: 'Move the write through AppInbox', description: 'The write becomes an AppInbox command.' }
+        ],
+        recommended: 'Move the write through AppInbox',
         costOfAppInbox: 'not measured',
-        answer: 'Move the write through AppInbox.',
+        answer: 'Move the write through AppInbox',
         answeredOn: '2026-11-28'
     };
 }

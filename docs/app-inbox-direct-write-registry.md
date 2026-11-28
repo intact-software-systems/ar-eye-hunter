@@ -147,7 +147,8 @@ it changed. A `basis` says what was read in the code, in one sentence.
         "state": "under-review",
         "since": "2026-11-27",
         "raised": "The maintainer learned of the ALM direct writes on 2026-11-27 and ordered this guard; the revisit has not ruled."
-      }
+      },
+      "exceptions": []
     },
     {
       "id": "alm-outbound-admission",
@@ -171,7 +172,8 @@ it changed. A `basis` says what was read in the code, in one sentence.
         "state": "under-review",
         "since": "2026-11-27",
         "raised": "The maintainer learned of the ALM direct writes on 2026-11-27 and ordered this guard; the revisit has not ruled."
-      }
+      },
+      "exceptions": []
     },
     {
       "id": "alm-receipt-record",
@@ -193,7 +195,8 @@ it changed. A `basis` says what was read in the code, in one sentence.
         "state": "under-review",
         "since": "2026-11-27",
         "raised": "The maintainer learned of the ALM direct writes on 2026-11-27 and ordered this guard; the revisit has not ruled."
-      }
+      },
+      "exceptions": []
     }
   ],
   "admissionBackendImplementations": [
