@@ -404,10 +404,13 @@ of another control proves no such commit, and a window only lets time pass.
     the copy again to the recipient its receipt has not counted, one ACK timeout
     after the publication. `recipient-b` releases the ACK once that copy reaches it
     as a ws duplicate, the receiver proves no retried copy reaches it, and the
-    receipt confirms both recipients. The server resends only where a live
-    publication is wired: the PostgreSQL API the full scope runs on has one, the
-    memory API has none, and a full-scope run of this cell over `ws` there fails its
-    retried-copy wait.
+    receipt confirms both recipients. `recipient-b` then waits out the send's
+    receipt window for a second message of the scenario's type and proves none is
+    handed over, so the server's resent copies stay duplicates and the released
+    ACK is gone before the next block holds its own. The server resends only where
+    a live publication is wired: the PostgreSQL API the full scope runs on has one,
+    the memory API has none, and a full-scope run of this cell over `ws` there fails
+    its retried-copy wait.
 - `unknown-ack-version` (`rtc`, `rtc-with-ws-fallback`): `recipient-b` answers the
   send with a raw `al.control.ack.v2`, the id Slice 8 retired, through
   `messages.control` and asserts its own carrier took it (`verdict` `admitted`),
