@@ -53,12 +53,14 @@ export interface AlmConformanceReceiptWindow {
 }
 
 /**
- * Who a room send reaches inside its room: a principal's sessions, the sessions its lane roles name, the live sessions
- * of the principals it lists, or the receiver alone as an addressed send.
+ * Who a room send reaches inside its room: a principal's sessions, the sessions its lane roles name, every live session
+ * but those its lane roles name, the live sessions of the principals it lists, or the receiver alone as an addressed
+ * send.
  */
 export type AlmConformanceSendAudience =
     | Readonly<{ scope: 'principal'; principalId: string; }>
     | Readonly<{ recipientPeers: NonNullable<RallarBlackBoxTestMessagesSendCommand['recipientPeers']>; }>
+    | Readonly<{ exceptPeers: NonNullable<RallarBlackBoxTestMessagesSendCommand['exceptPeers']>; }>
     | Readonly<{ recipientPrincipalIds: NonNullable<RallarBlackBoxTestMessagesSendCommand['recipientPrincipalIds']>; }>
     | Readonly<{ toPeer: 'receiver'; }>;
 

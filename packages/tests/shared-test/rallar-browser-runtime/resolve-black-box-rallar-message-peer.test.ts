@@ -15,7 +15,13 @@ import { toRoomRosterSession } from './browser-runtime-facade-test-double.ts';
 
 describe('the lane role a messages.send addresses (C11)', () => {
     const nowMs = Date.now();
-    const input = { serverPeerId: 'server-peer', ownSessionId: 'sender-session', nowMs };
+    const input = {
+        serverPeerId: 'server-peer',
+        ownSessionId: 'sender-session',
+        ownPrincipalId: 'alice',
+        leaderSessionId: undefined,
+        nowMs
+    };
 
     it('names the server by the peer id it answers as', () => {
         expect(
@@ -40,6 +46,32 @@ describe('the lane role a messages.send addresses (C11)', () => {
             resolveBlackBoxRallarMessagePeer({ ...input, toPeer: 'receiver', roomSessions }).right
         )
             .toBe('receiver-session');
+    });
+
+    it('names the receiver as the one session of another principal, beside a second session of the sender\'s', () => {
+        const roomSessions = [
+            toRoomRosterSession('sender-session', { principalId: 'alice' }),
+            toRoomRosterSession('sibling-session', { principalId: 'alice' }),
+            toRoomRosterSession('receiver-session', { principalId: 'bob' })
+        ];
+
+        expect(resolveBlackBoxRallarMessagePeer({ ...input, toPeer: 'receiver', roomSessions }).right)
+            .toBe('receiver-session');
+    });
+
+    it('names the receiver as the room\'s leader among two sessions of other principals', () => {
+        const roomSessions = [
+            toRoomRosterSession('sender-session', { principalId: 'alice' }),
+            toRoomRosterSession('receiver-session', { principalId: 'bob' }),
+            toRoomRosterSession('recipient-b-session', { principalId: 'carol' })
+        ];
+        const receiver = { ...input, toPeer: 'receiver' as const, roomSessions };
+
+        expect(resolveBlackBoxRallarMessagePeer({ ...receiver, leaderSessionId: 'receiver-session' }).right)
+            .toBe('receiver-session');
+        expect(resolveBlackBoxRallarMessagePeer(receiver).left).toBe(
+            'the room holds 2 other live sessions of another principal, not exactly one, and the room names no leader'
+        );
     });
 
     it('states, as a value, a role that no one peer answers', () => {
@@ -67,8 +99,10 @@ describe('the lane role a messages.send addresses (C11)', () => {
 
         expect(withoutServer.left).toBe('the WS server named no peer id');
         expect(withoutRoster.left).toBe('the page holds no snapshot of the room');
-        expect(nobodyElse.left).toBe('the room holds 0 other live sessions, not exactly one');
-        expect(twoOthers.left).toBe('the room holds 2 other live sessions, not exactly one');
+        expect(nobodyElse.left).toBe('the room holds 0 other live sessions of another principal, not exactly one');
+        expect(twoOthers.left).toBe(
+            'the room holds 2 other live sessions of another principal, not exactly one, and the room names no leader'
+        );
     });
 });
 

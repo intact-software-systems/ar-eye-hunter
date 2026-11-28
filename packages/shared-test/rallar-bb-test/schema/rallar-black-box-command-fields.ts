@@ -112,6 +112,7 @@ export const RALLAR_BLACK_BOX_COMMAND_FIELDS = {
             'scope',
             'principalId',
             'recipientPeers',
+            'exceptPeers',
             'recipientPrincipalIds',
             'ownership',
             'resourceId',

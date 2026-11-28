@@ -95,6 +95,10 @@ export function decodeBlackBoxCommandRouting(
     return Either.ofRight({ roomRef, ack });
 }
 
+export function isBlackBoxRallarInputIssue<T>(value: T | BlackBoxRallarInputIssue): value is BlackBoxRallarInputIssue {
+    return typeof value === 'object' && value !== null && 'message' in value;
+}
+
 /** The window surface is a promise contract, so an unusable input rejects there with the message of its issue. */
 export function requireBlackBoxRallarInput<T>(decoded: Either<BlackBoxRallarInputIssue, T>): T {
     return decoded.fold(

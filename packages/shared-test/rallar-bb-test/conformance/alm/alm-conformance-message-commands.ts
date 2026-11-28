@@ -54,6 +54,8 @@ interface AlmConformanceSendDelivery {
     readonly principalId?: string;
     /** Absent, the send names no fixed audience by lane role. */
     readonly recipientPeers?: RallarBlackBoxTestMessagesSendCommand['recipientPeers'];
+    /** Absent, the send skips no session by lane role. */
+    readonly exceptPeers?: RallarBlackBoxTestMessagesSendCommand['exceptPeers'];
     /** Absent, the send names no fixed audience by principal. */
     readonly recipientPrincipalIds?: RallarBlackBoxTestMessagesSendCommand['recipientPrincipalIds'];
     /** Absent, the send is `shared`. */

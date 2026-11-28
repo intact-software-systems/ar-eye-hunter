@@ -351,6 +351,8 @@ export interface BlackBoxRallarMessageSendInput {
     readonly principalId: string | undefined;
     /** Absent, the send names no fixed audience by lane role; present, one or two distinct roles. */
     readonly recipientPeers: readonly BlackBoxRallarRecipientPeer[] | undefined;
+    /** Absent, the send skips no session by lane role; present, one or two distinct roles it skips. */
+    readonly exceptPeers: readonly BlackBoxRallarRecipientPeer[] | undefined;
     /** Absent, the send names no fixed audience by principal; present, the room's live sessions of these principals. */
     readonly recipientPrincipalIds: readonly string[] | undefined;
     /** Absent, the send is `shared`. */
