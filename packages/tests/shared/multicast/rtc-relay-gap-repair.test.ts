@@ -481,7 +481,7 @@ describe('a gap below a publish-only RTC relay on an unreceipted ordered granted
         const b = gap.secondRelay!;
         const frames = await publishUnfrozenTrack(gap.chain.origin, [1, 2, 3]);
         await deliverEach(frames, gap.relay, 'a');
-        await passDown(gap.relay, 'b', b, 'r', frames.length);
+        await passDown({ from: gap.relay, toPeerId: 'b', to: b, fromPeerId: 'r', count: frames.length });
         await drainUntil(async () => (await b.readSent('c')).length >= frames.length);
         await deliverEach((await b.readSent('c')).filter((copy) => copy.ordering?.seq !== 2), gap.leaf, 'b');
         await drainUntil(async () => findGapNack(await gap.leaf.readSent('b')) !== undefined);

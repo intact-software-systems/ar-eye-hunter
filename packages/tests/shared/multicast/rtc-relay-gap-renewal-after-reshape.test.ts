@@ -595,7 +595,7 @@ describe('a renewal of a gap below a relay after a reshape (6d)', () => {
     it('a subscribing relay refuses its own gap NACK when disagreeing layouts bring it back to it (ruling 20)', async () => {
         const { gap, relays, neighbourPeerIds } = await createLineBelowR({ yLinksOrigin: false, thirdRelaySubscribes: true });
         await deliverEach(gap.frames, gap.relay, 'a');
-        await passDown(gap.relay, 'b', relays.b, 'r', gap.frames.length);
+        await passDown({ from: gap.relay, toPeerId: 'b', to: relays.b, fromPeerId: 'r', count: gap.frames.length });
         // Seq 2 is lost on `b→u`: `u`, which subscribes, reports the gap to `b`, the peer the track arrived from.
         await drainUntil(async () => (await relays.b.readSent('u')).length >= gap.frames.length);
         await deliverEach((await relays.b.readSent('u')).filter((copy) => copy.ordering?.seq !== 2), relays.u, 'b');
@@ -646,8 +646,8 @@ describe('a renewal of a gap below a relay after a reshape (6d)', () => {
     it('after a reshape that stalled the leaf\'s gap NACK, a relay linked to the origin passes it there and the leaf recovers before any resync (ruling 20)', async () => {
         const { gap, relays } = await createLineBelowR({ yLinksOrigin: true });
         await deliverEach(gap.frames, gap.relay, 'a');
-        await passDown(gap.relay, 'b', relays.b, 'r', gap.frames.length);
-        await passDown(relays.b, 'u', relays.u, 'b', gap.frames.length);
+        await passDown({ from: gap.relay, toPeerId: 'b', to: relays.b, fromPeerId: 'r', count: gap.frames.length });
+        await passDown({ from: relays.b, toPeerId: 'u', to: relays.u, fromPeerId: 'b', count: gap.frames.length });
         // Seq 2 is lost on `u→y`, so `y` never holds it.
         await drainUntil(async () => (await relays.u.readSent('y')).length >= gap.frames.length);
         await deliverEach((await relays.u.readSent('y')).filter((copy) => copy.ordering?.seq !== 2), relays.y, 'u');
@@ -861,9 +861,9 @@ async function createLineBelowR(input: Readonly<{ yLinksOrigin: boolean; thirdRe
 /** The line carries the track from the origin down to `y`, every copy on every link. */
 async function passTrackDownToY(gap: GapChain, relays: LineBelowR['relays']): Promise<void> {
     await deliverEach(gap.frames, gap.relay, 'a');
-    await passDown(gap.relay, 'b', relays.b, 'r', gap.frames.length);
-    await passDown(relays.b, 'u', relays.u, 'b', gap.frames.length);
-    await passDown(relays.u, 'y', relays.y, 'u', gap.frames.length);
+    await passDown({ from: gap.relay, toPeerId: 'b', to: relays.b, fromPeerId: 'r', count: gap.frames.length });
+    await passDown({ from: relays.b, toPeerId: 'u', to: relays.u, fromPeerId: 'b', count: gap.frames.length });
+    await passDown({ from: relays.u, toPeerId: 'y', to: relays.y, fromPeerId: 'u', count: gap.frames.length });
 }
 
 /** The leaf receives `y`'s copies but seq 2, which is lost on the way to it or above; what it then sends `y`. */

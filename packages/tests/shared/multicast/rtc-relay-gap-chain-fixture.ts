@@ -98,16 +98,20 @@ const QUIET_TURNS = 5;
 /** The most real event-loop turns one drain may run before the chain counts as spinning. */
 const QUIET_MAX_TURNS = 200;
 
+/** One link of the chain: `from` sends `toPeerId`, the session `to`, which receives each copy from `fromPeerId`. */
+export interface PassDownInput {
+    readonly from: RtcRelayOverlayFixture;
+    readonly toPeerId: string;
+    readonly to: RtcRelayOverlayFixture;
+    readonly fromPeerId: string;
+    /** How many copies `from` has sent `toPeerId` before `to` receives them. */
+    readonly count: number;
+}
+
 /** `to` receives every copy `from` sends it, once `from` has sent `count`. */
-export async function passDown(
-    from: RtcRelayOverlayFixture,
-    toPeerId: string,
-    to: RtcRelayOverlayFixture,
-    fromPeerId: string,
-    count: number
-): Promise<void> {
-    await drainUntil(async () => (await from.readSent(toPeerId)).length >= count);
-    await deliverEach(await from.readSent(toPeerId), to, fromPeerId);
+export async function passDown(link: PassDownInput): Promise<void> {
+    await drainUntil(async () => (await link.from.readSent(link.toPeerId)).length >= link.count);
+    await deliverEach(await link.from.readSent(link.toPeerId), link.to, link.fromPeerId);
 }
 
 export async function createGapChain(input: GapChainInput): Promise<GapChain> {
