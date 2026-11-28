@@ -200,13 +200,12 @@ describe('a room send on an undeclared topic, live-only across two instances', (
         expect(getMessageCopies(r2)).toEqual(['m-1', 'm-3']);
     });
 
-    // P7. Pins what a resend sent as a key notice would meet: such a notice names no recipients, so the receiving
-    // instance writes the copy to every session of the stored admitted audience it holds, the origin's own socket
-    // there included. An inline notice names its recipients and leaves the origin out. The origin's socket on b stands
-    // for an origin connected to another instance than the one it sent on. While this holds, a resend narrowed to the
-    // recipients that have not confirmed cannot go out as a key notice. No ruling covers whether the origin's own
-    // socket should receive the copy; that question is with the maintainer.
-    it('writes a key notice\'s copy to every admitted session on the receiving instance, the origin\'s own socket included', async () => {
+    // P7, turned for the origin. Pins what a resend sent as a key notice meets: such a notice names no recipients, so
+    // the receiving instance writes the copy to every session of the stored admitted audience it holds, but never to the
+    // origin's own socket, which an inline notice leaves out too. The origin's socket on b stands for an origin
+    // connected to another instance than the one it sent on. A key notice still cannot be narrowed to the recipients
+    // that have not confirmed.
+    it('writes a key notice\'s copy to every admitted session on the receiving instance but the origin\'s', async () => {
         const fixture = await createLiveRoomClusterFixture({ roomSessionIds: LIVE_ROOM_SESSION_IDS, volatileInbound: false });
         const { a, b } = fixture.instances;
         const originOnA = await connectLiveRoomSession(a, LIVE_ROOM_ORIGIN, undefined);
@@ -220,7 +219,7 @@ describe('a room send on an undeclared topic, live-only across two instances', (
 
         expect(fixture.bus.notices.map((notice) => notice.delivery)).toEqual(['inline', 'inbound-key']);
         expect(getMessageCopies(r2)).toEqual(['m-1', 'm-2']);
-        expect([getMessageCopies(originOnA), getMessageCopies(originOnB)]).toEqual([[], ['m-2']]);
+        expect([getMessageCopies(originOnA), getMessageCopies(originOnB)]).toEqual([[], []]);
     });
 });
 
