@@ -1388,11 +1388,18 @@ describe('alm-conformance recipe family', () => {
 
         it('holds the ACK of recipient-b until the retried copy arrives, over RTC from the origin and over ws from the server\'s live resend', () => {
             // Pins a ws cell that expects no retried copy: on the PostgreSQL API the full scope runs on, the publishing
-            // server sends the copy again to the recipient that has not confirmed it.
+            // server sends the copy again to the recipient that has not confirmed it. Over ws the block ends with a
+            // receipt window that hands no second message, because the next ws block opens with an ACK hold.
             expect(bodyOf(receiptedOf('rtc', 'missing-recipient-retry').recipientB).map(shapeOf))
                 .toEqual(['fault.inject:rtc:until-cleared', 'received:1', 'wait:diagnostic', 'fault.inject:rtc:0']);
             expect(bodyOf(receiptedOf('ws', 'missing-recipient-retry').recipientB).map(shapeOf))
-                .toEqual(['fault.inject:ws:until-cleared', 'received:1', 'wait:diagnostic', 'fault.inject:ws:0']);
+                .toEqual([
+                    'fault.inject:ws:until-cleared',
+                    'received:1',
+                    'wait:diagnostic',
+                    'fault.inject:ws:0',
+                    'received:2:absent'
+                ]);
             for (const carrier of ALM_CONFORMANCE_CARRIERS) {
                 expect(bodyOf(receiptedOf(carrier, 'missing-recipient-retry').receiver).map(shapeOf), carrier)
                     .toEqual(['received:1', 'wait:diagnostic:absent']);

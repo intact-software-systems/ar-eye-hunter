@@ -148,4 +148,6 @@ The second check runs in the lane. The others, and the tests of the second's val
    ```
 
    [`docs/environment-variables.md`](../../../../docs/environment-variables.md) describes these
-   variables.
+   variables. The memory API has no live publication, so a `full` cell that expects the WS server's
+   live resend (`missing-recipient-retry` over `ws`) fails there; run it with
+   `test:rallar:full-stack:postgres:alm`.

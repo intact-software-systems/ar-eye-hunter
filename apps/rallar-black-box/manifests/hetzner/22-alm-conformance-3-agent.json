@@ -32,11 +32,10 @@
             {
               "handleId": "alm-ws-missing-recipient-retry-send-1",
               "confirmed": [
-                "receiver"
-              ],
-              "unconfirmed": [
+                "receiver",
                 "recipient-b"
               ],
+              "unconfirmed": [],
               "outsideAudience": []
             },
             {
@@ -414,10 +413,10 @@
               "carrier": "ws"
             },
             "handleId": "alm-ws-missing-recipient-retry-send-1",
-            "timeoutMs": 7500,
+            "timeoutMs": 10000,
             "ack": "all-logical-recipients",
             "reliability": "at-least-once",
-            "ttlMs": 7500
+            "ttlMs": 30000
           },
           {
             "kind": "messages.observe",
@@ -460,11 +459,11 @@
           },
           {
             "kind": "messages.observe",
-            "commandId": "alm-ws-missing-recipient-retry-sender-observe-expired-1",
+            "commandId": "alm-ws-missing-recipient-retry-sender-observe-acknowledged-1",
             "connection": "almConformanceSender",
             "handleId": "alm-ws-missing-recipient-retry-send-1",
             "state": [
-              "expired"
+              "acknowledged"
             ],
             "timeoutMs": 10000
           },
@@ -480,7 +479,7 @@
             "commandId": "alm-ws-missing-recipient-retry-sender-assert-receipt-state-1",
             "source": "resultCache.alm-ws-missing-recipient-retry-sender-receipts-1.value.state",
             "operator": "equals",
-            "expected": "expired",
+            "expected": "acknowledged",
             "timeoutMs": 2000
           },
           {
@@ -504,7 +503,7 @@
             "commandId": "alm-ws-missing-recipient-retry-sender-assert-receipt-confirmedRecipientPeerIds-count-1",
             "source": "resultCache.alm-ws-missing-recipient-retry-sender-receipts-1.value.confirmedRecipientPeerIds.length",
             "operator": "equals",
-            "expected": 1,
+            "expected": 2,
             "timeoutMs": 2000
           },
           {
@@ -512,7 +511,7 @@
             "commandId": "alm-ws-missing-recipient-retry-sender-assert-receipt-unconfirmedRecipientPeerIds-count-1",
             "source": "resultCache.alm-ws-missing-recipient-retry-sender-receipts-1.value.unconfirmedRecipientPeerIds.length",
             "operator": "equals",
-            "expected": 1,
+            "expected": 0,
             "timeoutMs": 2000
           },
           {
@@ -2589,7 +2588,7 @@
           },
           {
             "kind": "wait",
-            "commandId": "alm-ws-missing-recipient-retry-recipient-b-no-retried-copy",
+            "commandId": "alm-ws-missing-recipient-retry-recipient-b-retried-copy",
             "match": {
               "kind": "diagnostic",
               "topic": "rallar.browser.alm.inbound_diagnostics",
@@ -2601,8 +2600,7 @@
               "contains": "\"typeId\":\"alm.conformance.ws.missing-recipient-retry\",\"carrier\":\"ws\",\"outcome\":\"not-handled\",\"reason\":\"duplicate\"",
               "sinceCommandIdPrefix": "alm-ws-missing-recipient-retry-recipient-b-"
             },
-            "timeoutMs": 17000,
-            "absent": true
+            "timeoutMs": 27000
           },
           {
             "kind": "fault.inject",
@@ -2615,6 +2613,16 @@
             "action": "drop",
             "remaining": 0,
             "timeoutMs": 3000
+          },
+          {
+            "kind": "messages.received",
+            "commandId": "alm-ws-missing-recipient-retry-recipient-b-received-2",
+            "connection": "almConformanceReceiver",
+            "typeId": "alm.conformance.ws.missing-recipient-retry",
+            "count": 2,
+            "absent": true,
+            "windowMs": 17000,
+            "timeoutMs": 18000
           },
           {
             "kind": "stats",
@@ -3286,7 +3294,7 @@
     "scenarios": [
       "receipted-audience"
     ],
-    "recommendedTerminalTimeoutSeconds": 2247
+    "recommendedTerminalTimeoutSeconds": 2250
   },
   "description": "ALM conformance three-peer family (the aggregated receipt, the retry to the missing recipient, the unknown ACK version, and the frozen audience after a recipient leaves) across ws, rtc, and rtc-with-ws-fallback carriers, with one sender and two recipients."
 }

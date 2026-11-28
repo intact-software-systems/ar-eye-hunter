@@ -308,7 +308,10 @@ export function toCueStep(step: AlmConformanceStepInput): AlmConformanceStepInpu
 
 /**
  * A repaired copy arrives at `recipient-b` as a duplicate, and at no other recipient: that is the retry target set.
- * `recipient-b` releases its ACK only once the retried copy has arrived.
+ * `recipient-b` releases its ACK only once the retried copy has arrived. Over ws the next block,
+ * `frozen-audience-membership`, opens with an ACK hold of its own, so `recipient-b` first waits a receipt window in
+ * which its application is handed no second message: the released ACK has left before that hold is armed, and the
+ * resent copies stay duplicates. Over RTC the next block, `unknown-ack-version`, holds no ACK.
  */
 function toRetryRecipientCommands(recipient: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
     const carrier = recipient.input.carrier;
@@ -327,12 +330,15 @@ function toRetryRecipientCommands(recipient: AlmConformanceStepInput): readonly 
     if (recipient.role !== 'recipient-b') {
         return [received, noRetriedCopy];
     }
-    return [
+    const released = [
         toAckHoldFaultCommand(recipient, 'hold-ack', 'until-cleared'),
         received,
         retried,
         toAckHoldFaultCommand(recipient, 'release-ack', 0)
     ];
+    return carrier === 'ws'
+        ? [...released, toReceivedCommand({ ...recipient, index: 2, count: 2, absent: true })]
+        : released;
 }
 
 /**
