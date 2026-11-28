@@ -1,16 +1,17 @@
+import { AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-resource-limits.ts';
+
 import type {
     RallarBlackBoxTestCommand,
     RallarBlackBoxTestWaitCommand
 } from '../../../../rallar-black-box-test-contracts.ts';
 
-import { NON_EXPIRING_TTL_MS, toBudgetMs } from '../../alm-conformance-budgets.ts';
+import { NON_EXPIRING_SEND_TIMEOUT_MS } from '../../alm-conformance-budgets.ts';
 import { ALM_CONFORMANCE_RTC_ALONE_CARRIERS } from '../../alm-conformance-carriers.ts';
 import {
     ALM_INBOUND_DIAGNOSTICS_TOPIC,
     ALM_OUTBOUND_DIAGNOSTICS_TOPIC,
     toDiagnosticWait,
-    toOrderingPositionWait,
-    toVerdictTimeoutMs
+    toOrderingPositionWait
 } from '../../alm-conformance-diagnostic-waits.ts';
 import { toHeldMessageFaultCommands, toHeldSendCommands } from '../../alm-conformance-fault-commands.ts';
 import {
@@ -29,6 +30,9 @@ import {
     type AlmConformanceScenarioId,
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
+import { toCommandId } from '../../alm-conformance-step-identities.ts';
+import { computeCommandsTimeoutMs } from '../../cell/compute-commands-timeout-ms.ts';
+import { toLayoutReadCommands } from '../../cell/to-layout-read-commands.ts';
 import { toPathTopologyConfigCommand } from '../../cell/to-path-topology-config-command.ts';
 import { toCueStep } from '../receipted-audience.ts';
 import {
@@ -56,12 +60,31 @@ interface AlmConformanceGapRequestAdmissionWaitInput {
     readonly logicalRecipientPeerId: string;
 }
 
+/** The commands of an origin from `first` to `last`, both included, by their command ids, and what must outlast them. */
+interface RelayedGapRenewalCommandRange {
+    readonly first: string;
+    readonly last: string;
+    readonly coveredBy: string;
+}
+
 /**
- * The longest an origin holds its second send before the request that releases it must have committed: half the
- * send's lifetime, the browser default it states none of its own against. The hold starts with the second send, and the
- * other half is left for the release, the repair it lets out and, for a receipted send, that repair's receipt.
+ * The latest after the gap opened that a punctual receiver's last request leaves: every renewal interval stretched by
+ * the most a receiver may draw.
  */
-const HELD_SEND_BUDGET_MS = NON_EXPIRING_TTL_MS / 2;
+const LAST_GAP_REQUEST_LEAVES_MS = AL_MESSAGE_RESOURCE_LIMITS.gapRenewalIntervalsMs
+    .reduce((sumMs, intervalMs) => sumMs + intervalMs, 0) * AL_MESSAGE_RESOURCE_LIMITS.gapRenewalMaxStretch;
+/**
+ * What the hold budget leaves the relay and the origin's commit once the last request left: the remainder of a sum
+ * sized on the slowest holds measured, not a bound the cell asserts on how fast an origin admits a request.
+ */
+const GAP_REQUEST_ADMISSION_ALLOWANCE_MS = 19_500;
+/** How long after its third send an origin waits for a request from each of its receivers; both waits share it. */
+const HOLD_BUDGET_MS = LAST_GAP_REQUEST_LEAVES_MS + GAP_REQUEST_ADMISSION_ALLOWANCE_MS;
+/**
+ * How long the held send may take, once released, to reach every page: its handle's read, which starts after the release
+ * and the first handle's read, and a receiver's wait for the third send, which follows that send's arrival.
+ */
+const RELEASE_BUDGET_MS = 30_000;
 
 /** The pages that originate a track; recipient-b only receives. */
 const ORIGINS: readonly AlmConformanceRole[] = ['sender', 'receiver'];
@@ -74,21 +97,24 @@ const SEQS = [1, 2, 3] as const;
  * through the middle, which forwards that receiver's gap NACKs. Each origin holds its own second send at its RTC
  * transport by message id, once both receivers entered its track at the first: the hold drops the original, every
  * gap repair and every receipt retry of it alike, so the gap stays open while each receiver renews its request. Each
- * origin releases the hold only once it admitted a gap request numbered 3 or later from each receiver, within half the
- * held send's lifetime so its repair has time to land. Request 3 is the proof:
- * it lands after the origin's 2 s receipt retry of the third send, the message that revealed the gap, so the relay
- * must still forward a renewal once that retry passed it; any later request lands later still. After the run the
- * identity assessment fails the cell unless at least one origin admitted a request 3 or later that a relay sent for its
- * receiver; the cell asserts neither which page
- * relays nor whose track. No step reads which page is the middle, so the server's RTT replan may move the middle once
- * the path is 15 s old without breaking a step: any path of three keeps one, and each admitted request names the peer
- * that sent it, which the assessment compares with the receiver it speaks for. Over `rtc` alone: a WS fallback would carry the held message or the renewal around the
- * relay. Every receiver hears each origin's three sends in order: it enters the track at the first, releases the third
- * from its buffer once the second arrives, and omits nothing. The tracks run on one type, so each origin's track has
- * its own ordering key and a receiver tells them apart by the key and the sender's peer id, which each page states on
- * the cue channel before `start`. A middle origin's type hold, which covers its second send until the message hold
- * takes over, can drop a forward of the other origin's frame once; that attempt settles `not-ready` and is resubmitted.
- * The owner resets the topology only once both origins read their last handle.
+ * origin releases the hold only once it admitted a gap request numbered 3 or later from each receiver, both within one
+ * hold budget counted from its third send. Its sends state a lifetime that covers every command from the held send to
+ * its handle, so the hold, the release, the repair it lets out and that repair's receipt all fit in the held send's
+ * life. Request 3 is the proof: it lands after the origin's 2 s receipt retry of the third send, the message that
+ * revealed the gap, so the relay must still forward a renewal once that retry passed it; any later request lands later
+ * still. After the run the identity assessment fails the cell unless at least one origin admitted a request 3 or later
+ * that a relay sent for its receiver; the cell asserts neither which page relays nor whose track: each admitted request
+ * names the peer that sent it, which the assessment compares with the receiver it speaks for. No step reads which page
+ * is the middle. The cell needs that middle to stand for as long as an origin holds: a copy prepared before a re-plan
+ * keeps its old next hop. So the lane's server is started with an RTT re-plan age far longer than any hold measured,
+ * each origin reads its accepted layout before its hold and right after its release, and the two are compared after the
+ * run. Over `rtc` alone: a WS fallback would carry the held message or the renewal around the relay. Every receiver
+ * hears each origin's three sends in order: it enters the track at the first, releases the third from its buffer once
+ * the second arrives, within the track budget from its entry, and omits nothing. The tracks run on one type, so each
+ * origin's track has its own ordering key and a receiver tells them apart by the key and the sender's peer id, which
+ * each page states on the cue channel before `start`. A middle origin's type hold, which covers its second send until
+ * the message hold takes over, can drop a forward of the other origin's frame once; that attempt settles `not-ready`
+ * and is resubmitted. The owner resets the topology only once both origins read their last handle.
  */
 export const relayedGapRenewal: AlmConformanceScenarioDefinition = toRelayedGapRenewal({
     scenarioId: 'relayed-gap-renewal',
@@ -129,8 +155,14 @@ function toGapRequestAdmissionWait(
     return {
         ...wait,
         match: { ...wait.match, payloadMinimums: { 'data.nackGapRequestNumber': requestNumber } },
-        timeoutMs: toBudgetMs(HELD_SEND_BUDGET_MS, toVerdictTimeoutMs(step.input.deadlineMs))
+        timeoutFrom: toHoldAnchor(step),
+        timeoutMs: HOLD_BUDGET_MS
     };
+}
+
+/** The gap opens with the origin's third send, so its request waits count their shared budget from that send's end. */
+function toHoldAnchor(origin: AlmConformanceStepInput): string {
+    return `{resultCache.${toCommandId(origin, 'send-3')}.endedAtEpochMs}`;
 }
 
 /** The name of an origin's wait for a gap request numbered `requestNumber` or later that speaks for `recipient`. */
@@ -149,11 +181,13 @@ function toRelayedGapRenewal(statement: RelayedGapRenewalStatement): AlmConforma
         laneFamily: 'three-agent',
         connect: { minReadyPeers: 1 },
         relayedGapRenewalOrigins: { roles: ORIGINS, requestNumber: statement.requestNumber },
+        toRecipeRunExtensionMs: (step) =>
+            Math.max(...ORIGINS.map((origin) => computeTrackBudgetMs({ ...step, role: origin }, statement))),
         toSenderCommands: (sender) => toSenderCommands(sender, statement),
         toRecipientCommands: (recipient) =>
             recipient.role === 'receiver'
                 ? toOwnerCommands(recipient, statement)
-                : toMemberCommands(recipient)
+                : toMemberCommands(recipient, statement)
     };
 }
 
@@ -197,7 +231,10 @@ function toOwnerCommands(
  * origins read their handles. Neither origin sends past its first before recipient-b's cue, so its first two arrivals
  * are the two first sends.
  */
-function toMemberCommands(member: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
+function toMemberCommands(
+    member: AlmConformanceStepInput,
+    statement: RelayedGapRenewalStatement
+): readonly RallarBlackBoxTestCommand[] {
     const cue = toCueStep(member);
     return [
         ...toCueListenCommands(cue),
@@ -206,7 +243,7 @@ function toMemberCommands(member: AlmConformanceStepInput): readonly RallarBlack
         ...toHereWaits(member),
         toReceivedCommand({ ...member, index: 2, count: 2, absent: false }),
         ...ORIGINS.flatMap((origin) => toEnteredCommands(member, origin)),
-        ...ORIGINS.flatMap((origin) => toTrackOrderWaits(member, origin)),
+        ...ORIGINS.flatMap((origin) => toTrackOrderWaits(member, origin, statement)),
         toReceivedCommand({ ...member, index: 6, count: 6, absent: false }),
         ...ORIGINS.map((origin) => toCueWait(cue, toReadCue(origin)))
     ];
@@ -223,14 +260,52 @@ function toOriginCommands(
     origin: AlmConformanceStepInput,
     statement: RelayedGapRenewalStatement
 ): readonly RallarBlackBoxTestCommand[] {
-    const options = { ack: statement.ack, orderingKey: toOriginOrderingKey(origin, origin.role) };
-    const receivers = toOtherRoles(origin);
     const other = toOtherOrigin(origin.role);
+    return [
+        ...toOriginTrackCommands(origin, statement),
+        ...toCueSendCommands(toCueStep(origin), toReadCue(origin.role)),
+        ...toTrackOrderWaits(origin, other, statement),
+        toReceivedCommand({ ...origin, index: 3, count: 3, absent: false })
+    ];
+}
+
+/**
+ * The origin's track from its first send to its last handle, each send stating a lifetime that covers every command
+ * from the held send to its handle. Those commands include the sends, so the lifetime is summed over the track built
+ * without one, whose command budgets are the same.
+ */
+function toOriginTrackCommands(
+    origin: AlmConformanceStepInput,
+    statement: RelayedGapRenewalStatement
+): readonly RallarBlackBoxTestCommand[] {
+    const ttlMs = computeOriginRangeMs(origin, toTrackCommands(origin, statement, undefined), {
+        first: toCommandId(origin, 'send-2'),
+        last: toHeldHandleReadId(origin, statement),
+        coveredBy: `the lifetime of ${origin.role}'s sends`
+    });
+    return toTrackCommands(origin, statement, ttlMs);
+}
+
+/** The origin's sends, its hold, its waits for the requests, the release and its handles; `ttlMs` absent, no lifetime. */
+function toTrackCommands(
+    origin: AlmConformanceStepInput,
+    statement: RelayedGapRenewalStatement,
+    ttlMs: number | undefined
+): readonly RallarBlackBoxTestCommand[] {
+    const options: AlmConformanceOrderedSendOptions = {
+        ack: statement.ack,
+        orderingKey: toOriginOrderingKey(origin, origin.role),
+        commandTimeoutMs: NON_EXPIRING_SEND_TIMEOUT_MS,
+        ...(ttlMs === undefined ? {} : { ttlMs })
+    };
+    const receivers = toOtherRoles(origin);
+    const layout = toLayoutReadCommands(origin);
     return [
         ...toOrderedSendCommands(origin, 1, options),
         toReceivedCommand({ ...origin, index: 1, count: 1, absent: false }),
-        ...toEnteredCommands(origin, other),
+        ...toEnteredCommands(origin, toOtherOrigin(origin.role)),
         ...receivers.map((receiver) => toCueWait(toCueStep(origin), toEnteredCue(receiver, origin.role))),
+        layout.beforeHold,
         ...toHeldSendCommands({ ...origin, index: 2 }, toOrderedSendCommands(origin, 2, options)),
         ...toOrderedSendCommands(origin, 3, options),
         ...receivers.map((receiver) =>
@@ -242,11 +317,83 @@ function toOriginCommands(
             })
         ),
         ...toHeldMessageFaultCommands({ ...origin, index: 2 }, 'release-message-2', 0),
-        ...SEQS.flatMap((index) => statement.toHandleCommands({ ...origin, index })),
-        ...toCueSendCommands(toCueStep(origin), toReadCue(origin.role)),
-        ...toTrackOrderWaits(origin, other),
-        toReceivedCommand({ ...origin, index: 3, count: 3, absent: false })
+        layout.afterRelease,
+        ...SEQS.flatMap((index) => toOriginHandleCommands({ ...origin, index }, statement))
     ];
+}
+
+/**
+ * The handle of `step.index`. The held send's is read within the release budget, past the lane's deadline that caps
+ * an ordinary read: its read starts once the release let out its repair.
+ */
+function toOriginHandleCommands(
+    step: AlmConformanceMessageStepInput,
+    statement: RelayedGapRenewalStatement
+): readonly RallarBlackBoxTestCommand[] {
+    return statement.toHandleCommands(step).map((command) =>
+        step.index === 2 && command.kind === 'messages.observe' ? { ...command, timeoutMs: RELEASE_BUDGET_MS } : command
+    );
+}
+
+/** The read of the held send's handle, which ends the range its sends' lifetime covers. */
+function toHeldHandleReadId(origin: AlmConformanceStepInput, statement: RelayedGapRenewalStatement): string {
+    const read = statement.toHandleCommands({ ...origin, index: 2 }).find((command) =>
+        command.kind === 'messages.observe'
+    );
+    assertHeldHandleRead(origin, read);
+    return read.commandId;
+}
+
+/** Every statement's handle commands read the handle they name; one that reads none is a broken builder. */
+function assertHeldHandleRead(
+    origin: AlmConformanceStepInput,
+    read: RallarBlackBoxTestCommand | undefined
+): asserts read is RallarBlackBoxTestCommand & { readonly commandId: string; } {
+    if (read?.commandId === undefined) {
+        throw new Error(`${origin.scenarioKey} ${origin.role} reads no handle of its held send.`);
+    }
+}
+
+/**
+ * How long a page waits, from its entry into `origin`'s track, for that track's third send: every command of the origin
+ * from the admission of its first send, which a receiver can enter the track ahead of, up to the release of its second,
+ * and then the release budget for the released send to arrive. It is the cell's longest step.
+ */
+function computeTrackBudgetMs(origin: AlmConformanceStepInput, statement: RelayedGapRenewalStatement): number {
+    return computeOriginRangeMs(origin, toOriginTrackCommands(origin, statement), {
+        first: toCommandId(origin, 'observe-admitted-1'),
+        last: toCommandId(origin, 'release-message-2-rtc'),
+        coveredBy: `a page's wait for ${origin.role}'s track`
+    }) + RELEASE_BUDGET_MS;
+}
+
+/**
+ * The longest the origin's commands in `range` can run one after another. Its two request waits end by one deadline,
+ * the hold budget from its third send, so the range counts that budget once.
+ */
+function computeOriginRangeMs(
+    origin: AlmConformanceStepInput,
+    commands: readonly RallarBlackBoxTestCommand[],
+    range: RelayedGapRenewalCommandRange
+): number {
+    const ids = commands.map((command) => command.commandId);
+    const inRange = commands.slice(ids.indexOf(range.first), ids.indexOf(range.last) + 1);
+    assertOriginRange(origin, inRange, range);
+    const isRequestWait = (command: RallarBlackBoxTestCommand) =>
+        command.kind === 'wait' && command.timeoutFrom === toHoldAnchor(origin);
+    return computeCommandsTimeoutMs(inRange.filter((command) => !isRequestWait(command)), range.coveredBy) +
+        (inRange.some(isRequestWait) ? HOLD_BUDGET_MS : 0);
+}
+
+/** A range the builder names runs from its first command to its last; one that does not is a broken builder. */
+function assertOriginRange(
+    origin: AlmConformanceStepInput,
+    inRange: readonly RallarBlackBoxTestCommand[],
+    range: RelayedGapRenewalCommandRange
+): void {
+    if (inRange[0]?.commandId !== range.first || inRange.at(-1)?.commandId !== range.last) {
+        throw new Error(`${origin.scenarioKey} ${origin.role} has no commands from ${range.first} to ${range.last}.`);
+    }
 }
 
 /** The page entered `origin`'s track at its first send, and says so on the cue channel. */
@@ -266,25 +413,33 @@ function toEnteredCommands(
 }
 
 /**
- * The page released `origin`'s third send from its buffer once the second arrived, and omitted nothing on the track.
- * The release's `claim-settled` effect id is `release:<track key>:<seq>` with the track key URI-encoded; a session id
- * is URL-safe base64, so the sender's peer id reads the same encoded.
+ * The page released `origin`'s third send from its buffer once the second arrived and handed it to the application,
+ * and omitted nothing on the track. The release's effect id is `release:<track key>:<seq>` with the track key
+ * URI-encoded; a session id is URL-safe base64, so the sender's peer id reads the same encoded. Its `dispatch-decision`
+ * reads `port-returned` only once the application got the send: a release whose claim settles with nothing handed over
+ * states none. The wait counts the track budget from the page's entry into the track, so a second track's wait does
+ * not start its clock only once the first ended.
  */
 function toTrackOrderWaits(
     step: AlmConformanceStepInput,
-    origin: AlmConformanceRole
+    origin: AlmConformanceRole,
+    statement: RelayedGapRenewalStatement
 ): readonly RallarBlackBoxTestCommand[] {
     const track = toTrack(step, origin);
     const key = encodeURIComponent(`${toOriginOrderingKey(step, origin)}:`);
     return [
-        toDiagnosticWait({
-            step,
-            name: `release-buffered-3-${origin}`,
-            topic: ALM_INBOUND_DIAGNOSTICS_TOPIC,
-            historyFrom: 'cell',
-            contains: `"effectId":"release:${key}${toPeerIdReference(step, origin)}%3A0:3","msgId":null,` +
-                '"typeId":null,"subjectMsgId":null,"payloadKind":"release-buffered"'
-        }),
+        {
+            ...toDiagnosticWait({
+                step,
+                name: `release-buffered-3-${origin}`,
+                topic: ALM_INBOUND_DIAGNOSTICS_TOPIC,
+                historyFrom: 'cell',
+                contains: `"effectId":"release:${key}${toPeerIdReference(step, origin)}%3A0:3"`,
+                payloadFields: { 'data.kind': 'dispatch-decision', 'data.disposition': 'port-returned' }
+            }),
+            timeoutFrom: `{resultCache.${toCommandId(step, `entered-${origin}`)}.value.event.atEpochMs}`,
+            timeoutMs: computeTrackBudgetMs({ ...step, role: origin }, statement)
+        },
         toOrderingPositionWait(step, { name: `no-omitted-${origin}`, status: 'omitted', track, absent: true })
     ];
 }
