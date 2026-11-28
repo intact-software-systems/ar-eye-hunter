@@ -186,6 +186,16 @@ message.
   session's outside-audience NACK of a server publication that the server's row admits is also one `outside`
   confirmation.
 
+- **The live resend reads it.** On a topic whose fan-out is `live-only`, the publishing process remembers a client's
+  logically receipted send and, one ACK timeout after the publication, reads its receipt through the aggregation's
+  `readReceiptView`, which is the record's `read`, never `writeRepairView`. An ended or absent head, or an open one past
+  its deadline, ends the repair. Otherwise the tick sends the message again to the expected recipients the server sent
+  and the record has neither confirmed nor placed outside. The resend is a second reader and writes nothing to the
+  record: it never calls `open`, `count` or `end`, and an open head that every recipient answered is left to the
+  instance that counted the last ACK, or to the deadline. The recipient that a resend reaches is counted by its first
+  ACK, as any other; a recipient that already had the message answers nothing. The WS server README's "A copy missed
+  on the live path" is the contract and its limits.
+
 An ACK that finds no head is proven before it is counted ahead: a client send's against the inbound admission row
 (the message under that origin, with the ACK's sender in the audience admission ran under), an ACK of a server
 publication against the server's pending row, which an ended message's kept row does not prove. The server's own

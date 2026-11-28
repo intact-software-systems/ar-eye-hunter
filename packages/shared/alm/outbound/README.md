@@ -27,7 +27,12 @@ composition declares every frame passes through (`ALOutboundMessageRuntime.Depen
 A WS client's unicast addressed to the server, and its `hop` or `subtree` room send, track the
 server as a next hop; a `receiver` or `leader` room send, or a `receiver` session unicast, has no
 client-tracked hop: the WS client holds a first-hop wait for it until the server first answers for it
-([Server receipts on WS](#server-receipts-on-ws)), and from that answer on it is the server's to retry. The WS client also
+([Server receipts on WS](#server-receipts-on-ws)), and from that answer on it is the server's to retry. On a topic whose
+fan-out is `live-only`, the server's retry is the live resend of its publishing process
+([the WS server README's "A copy missed on the live path"](../../services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path)):
+it sends a missed copy again to the recipients the receipt has not counted, where a live publication is wired. It does
+not count a recipient whose ACK was lost, does not outlive the publishing process, and covers no `hop` or `subtree`
+send. The WS client also
 names its server as its
 composition's hop, so a room send that states an `orderingKey` or a `seq` (a browser's room send is
 unordered unless it does) and leaves its other options at the browser's defaults, at-least-once with an

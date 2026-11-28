@@ -4,7 +4,9 @@ Start with [`WsQueueBoxServerService`](./ws-queue-box-server-service.ts). Its
 `createDefaultWsQueueBoxServerService` factory builds the existing inbound and
 outbound ALM resources. The constructor creates live delivery, outbound planning
 and dequeue authority, then the outbound runtime, receipt aggregation, control
-delivery, track order, inbound authority and delivery, and the inbound runtime.
+delivery, the [live resend](./live-resend/ws-queue-box-server-live-resend.ts) (which
+includes its one task in the engine), track order, inbound authority and delivery,
+and the inbound runtime.
 It builds no ACK relay: every instance counts in the receipt record they share.
 The track order holds no diagnostics sink: a recipient the server sends nothing
 is an ACK the aggregation counts in the record, for every origin.
@@ -22,8 +24,9 @@ row to the expiry sweep, with the database's clock ahead of the instance's by a
 difference nothing bounds. In a replay that throw still loses an accepted
 message silently. Outside that case, a buffered copy that expires while the
 admission reads it is no slot, not a throw.
-`dispose` unregisters ingress, stops the receipt record's worker and disposes both
-ALM runtimes. A supplied engine retains its other tasks. The record's rows,
+`dispose` first clears the live resend's schedule and removes its task, then
+unregisters ingress, stops the receipt record's worker and disposes both ALM
+runtimes. A supplied engine retains its other tasks. The record's rows,
 operations, clocks, pinned costs and stated limits are the
 [receipt record README](../../alm/receipt-record/README.md). Its measurement shows five
 publishers keeping up for unordered receipted sends (a browser's room send is unordered
@@ -72,8 +75,13 @@ its encodability and the ended receipt's derived control id;
 [which ACKs the record counts](./receipt/to-ws-queue-box-server-counted-ack.ts) and the count's
 observation; [where an ACK that finds no head goes](./receipt/resolve-ws-queue-box-server-head-absent-ack.ts);
 [an outside-audience NACK as an `outside` confirmation](./receipt/to-ws-queue-box-server-outside-audience-confirmation.ts)
-and the retry window's reconciliation from the row; and
-[a retry narrowed by the record](./receipt/to-ws-queue-box-server-unconfirmed-repair-request.ts).
+and the retry window's reconciliation from the row;
+[a retry narrowed by the record](./receipt/to-ws-queue-box-server-unconfirmed-repair-request.ts); and
+[the recipients a record has not answered](./receipt/compute-ws-queue-box-server-unconfirmed-recipients.ts),
+which that retry and the live resend both use. The `live-resend/` subfolder holds the
+[owner](./live-resend/ws-queue-box-server-live-resend.ts) and its two pure decisions:
+[which first publication is scheduled](./live-resend/compute-ws-queue-box-server-live-resend-entry.ts)
+and [what one tick does](./live-resend/compute-ws-queue-box-server-live-resend-tick.ts).
 [Contracts](./ws-queue-box-server-contracts.ts) declare the external authority,
 target, scope and delivery ports. The `scope/` translations prove producer and
 recipient scope at their current admission/send boundaries; they add no second
@@ -166,6 +174,104 @@ is the sole scalar timing allowlist. The wrapper owns exclusive private files,
 65,536-byte lines, child exit/signal/reaping and explicit loss summaries. Missing
 records do not prove missing ACKs, and capture does not verify durable request
 completion or native cross-instance behavior.
+
+## A copy missed on the live path
+
+A room send on the live path is written once to each recipient's socket. A recipient
+that misses that one write (its socket died, its server process never heard of the
+message, or its socket opened a moment later) is repaired from the publishing
+process's memory, for a send that asks a logical receipt. The contract:
+
+> A room send over WS on a topic open to all room members whose fan-out is
+> `live-only` (every undeclared topic, and a declared one that does not ask for
+> `fanout: 'outbox'`) is written once to every session of the room it was admitted
+> to that is connected when the server hands it on. **If the send asks a logical
+> receipt** (`all-logical-recipients` or `group-leader`; the `command` and
+> `notification` channels do) **and the server has a live publication wired**,
+> the server sends it again to each recipient that has not confirmed it and is
+> still in the room and live, wherever that recipient is then connected: one ACK
+> timeout after the last copy, up to the send's retry count, never sooner than
+> 2 s apart and never more than three times (2 s and three times by default, so
+> within about 6 s of the send), and never at or after the message's deadline. A
+> sender may ask for a longer wait or fewer resends, never a shorter wait or more.
+> The resend judges its sender as a member of the room, not by its presence: a
+> sender that lost its connection keeps the repair; a removed, banned or spectator
+> sender does not, nor any message of a halted or closed room. The receipt reads
+> `complete` when every recipient confirmed and `timed-out`, naming who did not,
+> otherwise. A page hands its application a message once, and may hand it twice
+> only if it reloaded in between. **If the send asks no logical receipt**, a
+> recipient that misses the one write is not sent the message again, and nothing
+> reports it. **A `live` send** is never sent again.
+
+The resend writes to no database. It reads the receipt record (`read`, never
+`writeRepairView`, `open`, `count` or `end`) and the shared inbound store's stored
+send, and publishes with the live publication, which stores nothing. A topic
+handler or proxy rule never runs a second time; the topic's own `validate` and
+`authorize` do, with the room's authorization.
+
+**Stated limits.**
+
+1. A send that asks no logical receipt is not sent again when a recipient misses
+   its copy, and nothing reports it. A `hop` or `subtree` receipt is the server's
+   own answer and counts as none here.
+2. The schedule dies with the process that published. A message whose publisher
+   stops or crashes is not sent again; its receipt reads `timed-out` naming who
+   did not confirm, at its deadline, from a surviving process. The sender is not
+   told that a repair was abandoned.
+3. A recipient's gap NACK for a hop-ordered send on the live path is refused, as
+   before. A hop-ordered receipted send's missed copy is repaired by the resend,
+   in publication order; an unreceipted one is not.
+4. A session that joined the room after the message was admitted is not sent it.
+5. An API with no live publication (any `pubSub` mode but `postgres`), with one
+   process or several, does not resend.
+6. A recipient lost with a crashed server stays expected and is sent each
+   receipted message of its room up to the retry count more, until its presence
+   ends.
+7. A recipient whose ACK was lost is not counted by a resend: a page drops a copy
+   it has and answers nothing. It is sent the copy again up to the retry count,
+   the receipt names it unconfirmed, and the sender can read `timed-out` for a
+   message every recipient has. How often an ACK is lost is not measured.
+8. A recipient that reconnects after the last resend is not repaired; `timed-out`
+   names it.
+9. A receipted send that names no deadline is never sent again: its receipt ends
+   one ACK timeout after admission, before the first resend is due.
+10. A send whose origin id and message id together exceed 256 UTF-16 code units,
+    or whose sender's member id exceeds 128, is not scheduled.
+11. A topic that needs a publication grant is not resent. Nor are what the server
+    application publishes itself and what a server rule forwards.
+12. A resend of a message too large for an inline notice (8,000 bytes or more)
+    travels as a key and is written to every session it was admitted to on the
+    other processes: the ones that confirmed, and the ones that have left the room
+    or been removed from it since, if they are still connected. On the publishing
+    process the resend reaches only the owed recipients still in the room.
+13. The NOTIFY of an unreceipted send that fails is not yet published again; a
+    receipted one is, from the resend's schedule, because nobody confirmed it. A
+    first publication that fails for a deterministic reason (a notice that cannot
+    be encoded) is retried too, with one error line each time, up to the retry
+    count.
+14. One busy sender can want more resends than a process allows. At 20 receipted
+    sends a second with one recipient that never confirms, 60 resends a second are
+    wanted against 50. Repairs then come late for every sender on that process,
+    a first resend can come later than 3 s (the wait a page holds a missing
+    edge-order event for), and an entry that reaches its deadline in the queue is
+    dropped unserved.
+
+**Bounds.** At most 4,096 scheduled messages a process and 128 an origin session;
+the scheduling refuses past either, and the send is then not resent. 50
+republications a second, sustained: the limiter starts full, so the first second
+after an idle period allows up to 100. The limiter is asked before a tick reads
+anything; a held pass takes nothing and wakes the engine when the next token is
+due, 20 ms later, so entries keep their order and their attempts. One tick at a
+time: a backlog is served in due order, and a slow database delays repairs
+without multiplying reads. An entry holds the message's reference, the sender's
+member id, the due time, the interval, the attempts left and the deadline, and
+no envelope or audience; with the 256 and 128 code-unit bounds the schedule holds
+at most about 5 to 7 MiB a process and under 256 KiB a sender.
+
+The refusals and the passes the limiter holds are return values only: no counter
+reports them yet. Counters for republications, sends not scheduled, held passes
+and failed republications, read through the admin operations read, are the next
+step of this work.
 
 ## Navigation probes and failure boundaries
 
@@ -263,6 +369,25 @@ Follow these production paths directly when reviewing a change:
 6. Evidence: each owner → private union → API adapter → stdout → safe JSONL and
    summary. Unsafe exact sets and oversized lines are rejected, never truncated
    into a claimed complete set. Default-off skips diagnostic copies and clocks.
+7. Live resend. Registration: router `install` → service `onLiveResendDueDo` →
+   owner `onResendDueDo`, before the inbox hook, so no tick runs without a
+   republication. Scheduling: router `route` → `publishDefaultFanout` →
+   `publishToFanout` (the first publication) → `toRallarServerWsFirstLivePublication`
+   (a members topic, the `live-only` fan-out, a live publication wired) → service
+   `scheduleLiveResend` → owner `schedule`, which never throws → aggregation
+   `resolveClientPolicy` → `computeWsQueueBoxServerLiveResendEntry` →
+   `BoundedDueSchedule.schedule` and the engine's `wakeAt`. Tick: the engine's pass
+   (`isTickReady`: an entry due and a token) → owner `runDueTicks` → `resendOrSpend`
+   → `resendOnce` → aggregation `readReceiptView` (the record's `read`) →
+   `computeWsQueueBoxServerLiveResendTick` → the inbound store's
+   `readDeliverySurface` → the limiter's `allowAt` → the router's
+   `republishRallarServerWsLiveCopy` → `computeAdmittedRallarServerWsMessage` (the
+   clamp) → router `readAuthorizedIngress` with `resendSenderPrincipalId` (the room
+   authorizer judges the sender as a member) → `publishLiveCopy` →
+   `publishToFanout` on the `live-only` fan-out. A refused authorization returns
+   before `publishLiveCopy` and writes nothing, to the origin either. A failed read
+   or republication spends the attempt and is logged; the next tick reads afresh.
+   There is no transaction, no durable result and no after-commit effect.
 
 Semantic coverage lives in `packages/tests/shared/services/ws-queue-box-server-*`,
 `packages/tests/shared-server/rallar-system/{middleware,websocket,queue-pubsub}`,
