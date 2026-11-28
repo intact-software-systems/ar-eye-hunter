@@ -22,6 +22,7 @@ import {
 } from './admission/resolve-al-ordering-observer-role.ts';
 import type {
     ALInboundBufferedReleaseReadDto,
+    ALInboundDurableEffect,
     ALInboundPlanningObservations,
     ALInboundSupersedenceReadState
 } from './al-inbound-admission-store.ts';
@@ -46,6 +47,21 @@ export interface ALInboundPlannerSnapshot {
     readonly supersedence: ALInboundSupersedenceReadState;
     readonly supersedenceTrackTtlMs: number;
 }
+
+/**
+ * How a stored row plans its copy. A local delivery plans a copy this session admitted, so the hop it arrived over is
+ * not judged again; a relay's forward plans it as arriving, judged again on the hop it came in over, which for a
+ * retried forward is the parent it is retried from in place of the stored arrival peer.
+ */
+export interface ALInboundStoredCopyPlanning {
+    readonly copy: ALInboundPlanningObservations['copy'];
+    readonly retriedFromPeerId: string | undefined;
+}
+
+export const AL_INBOUND_LOCAL_DELIVERY_PLANNING: ALInboundStoredCopyPlanning = {
+    copy: 'admitted',
+    retriedFromPeerId: undefined
+};
 
 export interface ALInboundStoredPlannerSnapshot {
     readonly msg: ALMessage;
@@ -119,6 +135,15 @@ export function computeALInboundBufferedReleasePlanningObservations(
         copy: 'admitted',
         supersedenceObservation: computeALInboundBufferedReleaseSupersedenceAcceptance(read)?.observation
     };
+}
+
+export function toALInboundStoredCopyPlanning(
+    payload: Extract<ALInboundDurableEffect, { kind: 'dispatch-local' | 'forward-message'; }>
+): ALInboundStoredCopyPlanning {
+    if (payload.kind === 'dispatch-local') {
+        return AL_INBOUND_LOCAL_DELIVERY_PLANNING;
+    }
+    return { copy: 'arriving', retriedFromPeerId: payload.retryPeerIds === undefined ? undefined : payload.fromPeerId };
 }
 
 export function computeALInboundBufferedReleaseSupersedenceAcceptance(

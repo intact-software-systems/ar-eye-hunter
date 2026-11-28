@@ -731,21 +731,13 @@ export class WebRtcOverlayMulticastManager {
         return readRtcGroupSnapshotByRef(this.groupCache, ref);
     }
 
-    private planDirectDispatch(
-        msg: ALMessage
-    ): OverlayMulticastDispatchPlan {
+    private planDirectDispatch(msg: ALMessage): OverlayMulticastDispatchPlan {
         const handlingPlan = this.planIncomingMessage(msg, undefined, { nowMs: this.clock.nowMs(), copy: 'arriving' });
-
         return {
             handlingPlan,
-            transportMessages: handlingPlan.forwarding.nextHopPeerIds.map((
-                peerId
-            ) => ({
+            transportMessages: handlingPlan.forwarding.nextHopPeerIds.map((peerId) => ({
                 ...msg,
-                forwarding: {
-                    ...msg.forwarding,
-                    nextHopPeerIds: [peerId]
-                }
+                forwarding: { ...msg.forwarding, nextHopPeerIds: [peerId] }
             }))
         };
     }
