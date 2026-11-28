@@ -469,18 +469,13 @@ describe('a receiver\'s previous neighbours across a layout promotion', () => {
 
     // A copy this session admitted from that member, planned again at its release or its local delivery: its hop was
     // judged when it arrived. The arriving copies of each case are refused above.
-    it('authorizes a copy admitted from that member after the overlap ended, after it left the room and after it was expelled', () => {
-        const current = promotionSnapshot();
-        for (
-            const overrides of [
-                { nowMs: replacedAtEpochMs + overlapMs + 1 },
-                { snapshot: withoutPeer(current, 'previous') },
-                { snapshot: withMember(current, 'previous', 'removed') }
-            ]
-        ) {
-            expect(computeRtcRoomSnapshotAdmission(relayedInput({ ...overrides, ingressHopVerdict: 'already-judged' })))
-                .toMatchObject({ kind: 'authorized', deliversLocally: true });
-        }
+    it.each<{ label: string; overrides: Partial<RtcRoomSnapshotAdmissionInput>; }>([
+        { label: 'after the overlap ended', overrides: { nowMs: replacedAtEpochMs + overlapMs + 1 } },
+        { label: 'after it left the room', overrides: { snapshot: withoutPeer(promotionSnapshot(), 'previous') } },
+        { label: 'after it was expelled', overrides: { snapshot: withMember(promotionSnapshot(), 'previous', 'removed') } }
+    ])('authorizes a copy admitted from that member $label', ({ overrides }) => {
+        expect(computeRtcRoomSnapshotAdmission(relayedInput({ ...overrides, ingressHopVerdict: 'already-judged' })))
+            .toMatchObject({ kind: 'authorized', deliversLocally: true });
     });
 
     it('at the overlap\'s exact end instant the previous neighbour is refused', () => {
@@ -609,26 +604,25 @@ describe('a copy this session admitted before, planned again', () => {
         expect(computeRtcRoomSnapshotAdmission(relayGone)).toMatchObject({ kind: 'authorized', deliversLocally: true });
     });
 
-    it('takes the layout edge\'s pendings with it: a receiver that holds no topology, or one that is not the server\'s', () => {
-        for (const held of [undefined, { ...overlay(), provenance: 'bootstrap' as const }]) {
-            expect(computeRtcRoomSnapshotAdmission(admittedCopy({ overlay: held, ingressHopVerdict: 'judged' })))
-                .toEqual({ kind: 'pending', reason: 'Awaiting server room relay authority' });
-            expect(computeRtcRoomSnapshotAdmission(admittedCopy({ overlay: held })))
-                .toMatchObject({ kind: 'authorized', deliversLocally: true });
-        }
+    it.each<{ label: string; held: OverlayInfo | undefined; }>([
+        { label: 'a receiver that holds no topology', held: undefined },
+        { label: 'a topology that is not the server\'s', held: { ...overlay(), provenance: 'bootstrap' } }
+    ])('takes the layout edge\'s pending with it: $label', ({ held }) => {
+        expect(computeRtcRoomSnapshotAdmission(admittedCopy({ overlay: held, ingressHopVerdict: 'judged' })))
+            .toEqual({ kind: 'pending', reason: 'Awaiting server room relay authority' });
+        expect(computeRtcRoomSnapshotAdmission(admittedCopy({ overlay: held })))
+            .toMatchObject({ kind: 'authorized', deliversLocally: true });
     });
 
-    it('keeps the room topology\'s own verdicts: removed, of another scope, and a copy for another immediate recipient', () => {
-        const misdirected = { ...message, forwarding: { ...message.forwarding, nextHopPeerIds: ['downstream'] } };
-        for (
-            const input of [
-                admittedCopy({ overlay: { ...overlay(), state: 'removed' } }),
-                admittedCopy({ overlay: { ...overlay(), groupRef: { ...roomRef, groupId: 'other-room' } } }),
-                admittedCopy({ message: misdirected })
-            ]
-        ) {
-            expect(computeRtcRoomSnapshotAdmission(input)).toMatchObject({ kind: 'unauthorized', cause: 'authority-rejected' });
+    it.each<{ label: string; overrides: Partial<RtcRoomSnapshotAdmissionInput>; }>([
+        { label: 'a removed topology', overrides: { overlay: { ...overlay(), state: 'removed' } } },
+        { label: 'a topology of another scope', overrides: { overlay: { ...overlay(), groupRef: { ...roomRef, groupId: 'other-room' } } } },
+        {
+            label: 'a copy for another immediate recipient',
+            overrides: { message: { ...message, forwarding: { ...message.forwarding, nextHopPeerIds: ['downstream'] } } }
         }
+    ])('keeps the room topology\'s own verdict on $label', ({ overrides }) => {
+        expect(computeRtcRoomSnapshotAdmission(admittedCopy(overrides))).toMatchObject({ kind: 'unauthorized', cause: 'authority-rejected' });
     });
 
     it('keeps the verdict on a recipient\'s edge', () => {

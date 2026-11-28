@@ -636,14 +636,12 @@ describe('a retried copy of a buffered message its track completed without a del
     /** Admits `held` behind the gap at 1, then its predecessor, and completes both without a delivery. */
     async function completeHeldWithoutDelivery(store: ALInboundAdmissionStore, held: ALMessage): Promise<void> {
         const predecessor = createFrozenReceiverMessage(`${held.id.msgId}-predecessor`, 1);
-        for (const arrival of [held, predecessor]) {
-            expect(await store.commitBundle(await computeArrival(store, arrival, { peer: FROZEN_LEAF_PEER, carrier: 'rtc' })))
-                .toBe('committed');
-        }
+        const arrival = { peer: FROZEN_LEAF_PEER, carrier: 'rtc' } as const;
+        expect(await store.commitBundle(await computeArrival(store, held, arrival))).toBe('committed');
+        expect(await store.commitBundle(await computeArrival(store, predecessor, arrival))).toBe('committed');
         const orderedDelivery = createInboundTestOrderedDelivery(store, { planIncomingMessage: FROZEN_LEAF_PEER.planner });
-        for (const completed of [predecessor, held]) {
-            expect(await orderedDelivery.complete(completed)).toMatchObject({ kind: 'completed' });
-        }
+        expect(await orderedDelivery.complete(predecessor)).toMatchObject({ kind: 'completed' });
+        expect(await orderedDelivery.complete(held)).toMatchObject({ kind: 'completed' });
     }
 
     it('answers nothing to a retry over RTC from a sender its room has fenced since', async () => {
