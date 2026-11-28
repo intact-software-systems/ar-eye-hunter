@@ -30,10 +30,12 @@ import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 
 import {
     createInboundTestMessage,
+    createInboundTestOrderedDelivery,
     createInboundTestRuntime,
     createInboundTestStores,
     INBOUND_TEST_SENDER_PEER_ID,
     INBOUND_TEST_SOURCE,
+    planInboundTestMessage,
     readInboundTestAdmission
 } from '../inbound-runtime-test-fixture.ts';
 
@@ -128,11 +130,14 @@ function createDispatchedMessage(ordered: boolean): ALMessage {
     return { ...original, payload: { ...original.payload, typeId: 'rtc-signaling' } };
 }
 
-function toDispatchEffect(payload: ALPersistedInboundEffect['payload']): ALPersistedInboundEffect {
+function toDispatchEffect(
+    payload: ALPersistedInboundEffect['payload'],
+    effectId = 'dispatch:sender:signal'
+): ALPersistedInboundEffect {
     const written = computeALInboundWorkEntry({
         signsForRecipient: false,
         namespace: 'al-inbound-runtime',
-        effectId: 'dispatch:sender:signal',
+        effectId,
         payload,
         observedAtMs: 0,
         expireAtTimestamp: 1000,
@@ -225,6 +230,55 @@ it.each(['eligibility read', 'claim that carries no observation'] as const)(
         expect(fixture.calls).toEqual([]);
     }
 );
+
+/**
+ * The release row of `held`, buffered behind 1, once 1 has completed: the row a release completes when its plan hands the
+ * application nothing.
+ */
+async function createReleasableEffect(fixture: DispatchFixture, held: ALMessage): Promise<ALPersistedInboundEffect> {
+    const { admissionStore } = fixture.resources;
+    const predecessor = createInboundTestMessage({ msgId: 'predecessor', seq: 1 });
+    for (const msg of [held, predecessor]) {
+        expect(await admissionStore.commitBundle(await readInboundTestAdmission(admissionStore, msg))).toBe('committed');
+    }
+    expect(await createInboundTestOrderedDelivery(admissionStore).complete(predecessor)).toMatchObject({ kind: 'completed' });
+    const trackKey = toALOrderingTrackKey(held)!;
+    const slot = await admissionStore.readBufferedRelease({ trackKey, seq: 2, nowMs: 100 });
+    return toDispatchEffect({ kind: 'release-buffered', trackKey, seq: 2 }, slot!.snapshot.delivery!.effectId);
+}
+
+it.each(
+    [
+        ['disabled', 'local-disabled', (plan: ALMessageHandlingPlan) => ({ ...plan, localDelivery: { ...plan.localDelivery, enabled: false } })],
+        ['dropped', 'plan-dropped', (plan: ALMessageHandlingPlan) => ({ ...plan, dropReason: 'private reason' })]
+    ] as const
+)('states the decision of a release that completes its %s message, naming the message it read', async (_name, disposition, planChange) => {
+    const fixture = createDispatchFixture({
+        returned: 'completed',
+        canDispatch: true,
+        sinkThrows: false,
+        planIncomingMessage: (msg, source, observations) => planChange(planInboundTestMessage(msg, source, observations))
+    });
+    const held = createInboundTestMessage({ msgId: 'held', seq: 2, traceId: 'trace-held' });
+    const effect = await createReleasableEffect(fixture, held);
+
+    expect(await fixture.delivery.deliver(effect, undefined)).toMatchObject({ kind: 'completed' });
+    expect(fixture.calls).toEqual([]);
+    expect(fixture.events).toEqual([{
+        kind: 'dispatch-decision',
+        lane: 'durable',
+        workerId: 'worker',
+        effectId: effect.effectId,
+        msgId: 'held',
+        typeId: held.payload.typeId,
+        carrier: 'ws',
+        attempts: 0,
+        atEpochMs: 100,
+        disposition,
+        traceId: 'trace-held',
+        corrId: 'held'
+    }]);
+});
 
 it('names no trace for a decision made before the stored message was read', async () => {
     const fixture = createDispatchFixture({ returned: 'completed', canDispatch: true, sinkThrows: false });
