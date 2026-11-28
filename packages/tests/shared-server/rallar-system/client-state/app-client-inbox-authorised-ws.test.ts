@@ -345,16 +345,20 @@ it('keeps the holder record when the disconnect\'s client write conflicts, and t
             });
         }
     });
-    const heldAtRollback: (readonly string[])[] = [];
+    // The retry's holder read follows everything the conflicting attempt did after its rollback, and precedes every
+    // write of the retry. Armed at the rollback, the read is the retry's, not the conflicting attempt's.
+    const heldBeforeRetryWrites: (readonly string[])[] = [];
     fixture.observeAfterRollback(async () => {
-        const held = await readHeldConnections(fixture.runtimeRepository, TEST_WS_CONNECTION_HOLDER_ID);
-        heldAtRollback.push(held.map((heldConnection) => heldConnection.generationId));
+        fixture.interfereAfterHolderRead(async () => {
+            const held = await readHeldConnections(fixture.runtimeRepository, TEST_WS_CONNECTION_HOLDER_ID);
+            heldBeforeRetryWrites.push(held.map((heldConnection) => heldConnection.generationId));
+        });
     });
 
     const disconnected = await fixture.disconnect(connection);
 
     expect(fixture.rollbacks()).toBe(1);
-    expect(heldAtRollback).toEqual([['generation-client-race']]);
+    expect(heldBeforeRetryWrites).toEqual([['generation-client-race']]);
     expect(requireRightSnapshot(disconnected).activeSessions).toEqual([]);
     expect(await readHeldConnections(fixture.runtimeRepository, TEST_WS_CONNECTION_HOLDER_ID)).toEqual([]);
 });
@@ -719,8 +723,9 @@ interface ReleaseFixture {
     /** Runs once, after the next disconnect has read its client rows and before it writes. */
     interfereAfterMutationRead(interference: () => Promise<void>): void;
     /**
-     * Runs once, after the next transaction has rolled back and before the queue can redeliver its entry: the retry of a
-     * conflict may run in the same dequeue pass, so a read after that pass would see the retry's writes.
+     * Runs once, after the next transaction has rolled back, before the failed attempt's own code after its rollback and
+     * before the queue can redeliver its entry. The retry of a conflict may run in the same dequeue pass, so a read after
+     * that pass can see the retry's writes.
      */
     observeAfterRollback(observation: () => Promise<void>): void;
     rollbacks(): number;
@@ -948,7 +953,7 @@ async function disconnectAuthorisedWs(
     return result!;
 }
 
-/** One pass at a time, retries included, until every waiting connect has its result. */
+/** One pass at a time, retries included, until every waiting command has its result. */
 async function drainUntilSettled<T>(reader: InboxQueueReader, pending: readonly Promise<T>[]): Promise<T[]> {
     let settled = false;
     const all = Promise.all(pending).finally(() => {
