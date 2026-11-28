@@ -220,6 +220,7 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
             onOutputGap: this.input.config.onOutputGap,
             readStatus: this.status
         }));
+        this.subscriptions.add(this.input.status.onStatus(() => this.syncSnapshotWindow.observeAppointment()));
         this.subscriptions.add(this.input.messages.ws.onMessage<RallarDirectorRelayEnvelope>(
             { topicId: this.topicId },
             async (message) => {

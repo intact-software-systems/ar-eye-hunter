@@ -15,7 +15,10 @@ export namespace BrowserDirectorSyncSnapshotWindow {
         readonly readsSnapshot: boolean;
         /** The relay's current director status. */
         readStatus(): RallarDirectorStatus;
-        /** Whether the relay may send now: it runs, its auth session lives, and its page directs the room. */
+        /**
+         * Whether the relay may send now: it runs, its auth session lives, and its page directs the room; a relay whose
+         * auth session ended stops.
+         */
         canSendOnTimer(): boolean;
         /** The relay's timer snapshot send. */
         sendSnapshotOnTimer(): void;
@@ -29,10 +32,12 @@ export namespace BrowserDirectorSyncSnapshotWindow {
 export class BrowserDirectorSyncSnapshotWindow {
     private readonly input: BrowserDirectorSyncSnapshotWindow.Input;
     private readonly closeTimer: LatestValueTimer<void>;
+    private directedEpoch: number | undefined;
 
     public constructor(input: BrowserDirectorSyncSnapshotWindow.Input) {
         this.input = input;
         this.closeTimer = new LatestValueTimer(input.timers);
+        this.directedEpoch = toDirectedEpoch(input.readStatus());
     }
 
     public joinRoomRequest(): void {
@@ -49,12 +54,26 @@ export class BrowserDirectorSyncSnapshotWindow {
         if (!this.input.readsSnapshot || !this.input.canSendOnTimer()) {
             return undefined;
         }
-        const status = this.input.readStatus();
-        if (!status.isFresh) {
+        if (!this.input.readStatus().isFresh) {
             return undefined;
         }
         this.join();
         return { status: 'sent' };
+    }
+
+    /**
+     * A running relay whose page becomes the director opens the window, because the requests its predecessor
+     * acknowledged and did not answer are owed a snapshot and receivers accept one only from their current director.
+     */
+    public observeAppointment(): void {
+        const epoch = toDirectedEpoch(this.input.readStatus());
+        if (epoch === this.directedEpoch) {
+            return;
+        }
+        this.directedEpoch = epoch;
+        if (epoch !== undefined) {
+            this.joinRoomRequest();
+        }
     }
 
     public cancel(): void {
@@ -64,4 +83,8 @@ export class BrowserDirectorSyncSnapshotWindow {
     private join(): void {
         this.closeTimer.schedule(undefined, DIRECTOR_SYNC_SNAPSHOT_WINDOW_MS, () => this.input.sendSnapshotOnTimer());
     }
+}
+
+function toDirectedEpoch(status: RallarDirectorStatus): number | undefined {
+    return status.isDirector ? status.appointment?.epoch : undefined;
 }

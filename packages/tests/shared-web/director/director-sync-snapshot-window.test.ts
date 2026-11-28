@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { BrowserDirectorStatusRuntime } from '@shared-web/browser/director/browser-director-status-runtime.ts';
 import type {
     RallarDirectorRelayEnvelope,
     RallarDirectorRelayHandle
@@ -17,6 +18,7 @@ const TOPIC_ID = 'app.game.director';
 const SYNC_REQUEST_TYPE_ID = 'game.sync-request';
 const SNAPSHOT_TYPE_ID = 'game.snapshot';
 const DIRECTOR_SESSION_ID = 'director-session';
+const SUCCESSOR_SESSION_ID = 'successor-session';
 /** Every page here signs in as the same principal, so the appointment names that principal. */
 const PRINCIPAL_ID = createDefaultTestSession().clientId;
 
@@ -36,6 +38,7 @@ interface DirectorApplication {
 
 interface DirectorRelay {
     readonly page: EdgeOrderPage;
+    readonly status: BrowserDirectorStatusRuntime;
     readonly relay: RallarDirectorRelayHandle<never, never, Snapshot>;
     readonly application: DirectorApplication;
 }
@@ -44,8 +47,17 @@ interface SyncRoom {
     readonly director: DirectorRelay;
     readonly client: RallarDirectorRelayHandle<never, never, Snapshot>;
     readonly clientPage: EdgeOrderPage;
+    readonly clientStatus: BrowserDirectorStatusRuntime;
     /** The room snapshots the director's page reads its appointment from; a test may replace the room's. */
     readonly directorSnapshots: GroupSnapshot[];
+    readonly clientSnapshots: GroupSnapshot[];
+}
+
+/** A room whose appointment can move from the director to a successor page; the client logs the snapshots it took. */
+interface SuccessionRoom extends SyncRoom {
+    readonly successor: DirectorRelay;
+    readonly successorSnapshots: GroupSnapshot[];
+    readonly clientSnapshotLog: Snapshot[];
 }
 
 /** A room whose appointment names the given director session. */
@@ -79,32 +91,82 @@ function createDirectorRelay(page: DirectorRelayPage, snapshot: GroupSnapshot, r
             application.syncRequests.push(message.data);
         }
     });
-    return { page: page.page, relay, application };
+    return { page: page.page, status: page.status, relay, application };
+}
+
+function createClientRelay(
+    page: DirectorRelayPage,
+    snapshot: GroupSnapshot,
+    snapshotLog: Snapshot[]
+): RallarDirectorRelayHandle<never, never, Snapshot> {
+    return page.runtime.create<never, never, Snapshot>({
+        roomRef: snapshot.group,
+        topicId: TOPIC_ID,
+        intentTypeId: 'game.intent',
+        outputTypeId: 'game.output',
+        snapshotTypeId: SNAPSHOT_TYPE_ID,
+        syncRequestTypeId: SYNC_REQUEST_TYPE_ID,
+        heartbeatIntervalMs: 60_000,
+        onSnapshot: (message) => {
+            snapshotLog.push(message.data);
+        }
+    });
 }
 
 function createSyncRoom(readsSnapshot = true): SyncRoom {
     const snapshot = createRoomSnapshot(DIRECTOR_SESSION_ID, 1);
     const directorSnapshots = [snapshot];
+    const clientSnapshots = [snapshot];
     const directorPage = createDirectorRelayPage(DIRECTOR_SESSION_ID, directorSnapshots);
-    const client = createDirectorRelayPage('client-session', [snapshot]);
+    const client = createDirectorRelayPage('client-session', clientSnapshots);
     return {
         director: createDirectorRelay(directorPage, snapshot, readsSnapshot),
-        client: client.runtime.create<never, never, Snapshot>({
-            roomRef: snapshot.group,
-            topicId: TOPIC_ID,
-            intentTypeId: 'game.intent',
-            outputTypeId: 'game.output',
-            snapshotTypeId: SNAPSHOT_TYPE_ID,
-            syncRequestTypeId: SYNC_REQUEST_TYPE_ID,
-            heartbeatIntervalMs: 60_000
-        }),
+        client: createClientRelay(client, snapshot, []),
         clientPage: client.page,
-        directorSnapshots
+        clientStatus: client.status,
+        directorSnapshots,
+        clientSnapshots
     };
+}
+
+function createSuccessionRoom(successorReadsSnapshot: boolean): SuccessionRoom {
+    const snapshot = createRoomSnapshot(DIRECTOR_SESSION_ID, 1);
+    const directorSnapshots = [snapshot];
+    const successorSnapshots = [snapshot];
+    const clientSnapshots = [snapshot];
+    const clientSnapshotLog: Snapshot[] = [];
+    const client = createDirectorRelayPage('client-session', clientSnapshots);
+    return {
+        director: createDirectorRelay(createDirectorRelayPage(DIRECTOR_SESSION_ID, directorSnapshots), snapshot, true),
+        successor: createDirectorRelay(
+            createDirectorRelayPage(SUCCESSOR_SESSION_ID, successorSnapshots),
+            snapshot,
+            successorReadsSnapshot
+        ),
+        client: createClientRelay(client, snapshot, clientSnapshotLog),
+        clientPage: client.page,
+        clientStatus: client.status,
+        directorSnapshots,
+        successorSnapshots,
+        clientSnapshots,
+        clientSnapshotLog
+    };
+}
+
+/** The room appoints the given session at the given epoch, as each page's cached room snapshot reads it. */
+function moveAppointment(snapshotArrays: readonly GroupSnapshot[][], sessionId: string, epoch: number): void {
+    for (const snapshots of snapshotArrays) {
+        snapshots.splice(0, 1, createRoomSnapshot(sessionId, epoch));
+    }
 }
 
 /** The client asks for a sync, the room's leader confirms it, and the request reaches the director's page. */
 async function deliverSyncRequest(room: SyncRoom, reason: string): Promise<void> {
+    await room.director.page.deliver('rtc', await sendClientSyncRequest(room, reason));
+}
+
+/** The client asks for a sync and the room's leader confirms it; the request has not reached the director yet. */
+async function sendClientSyncRequest(room: SyncRoom, reason: string): Promise<ALMessage> {
     const requesting = room.client.requestSync({ reason });
     await settleTurns();
     const request = room.clientPage.sent.rtc.filter(isSyncRequest).at(-1);
@@ -113,7 +175,7 @@ async function deliverSyncRequest(room: SyncRoom, reason: string): Promise<void>
     }
     room.clientPage.acknowledge('rtc', request);
     expect((await requesting).status).toBe('sent');
-    await room.director.page.deliver('rtc', request);
+    return request;
 }
 
 function isSyncRequest(message: ALMessage): boolean {
@@ -122,9 +184,11 @@ function isSyncRequest(message: ALMessage): boolean {
 
 /** The snapshots the director's page put on either carrier. */
 function readSentSnapshots(page: EdgeOrderPage): Snapshot[] {
-    return [...page.sent.rtc, ...page.sent.ws]
-        .filter((message) => message.payload.typeId === SNAPSHOT_TYPE_ID)
-        .map((message) => toSnapshot(JSON.parse(message.payload.resource)));
+    return readSentSnapshotMessages(page).map((message) => toSnapshot(JSON.parse(message.payload.resource)));
+}
+
+function readSentSnapshotMessages(page: EdgeOrderPage): ALMessage[] {
+    return [...page.sent.rtc, ...page.sent.ws].filter((message) => message.payload.typeId === SNAPSHOT_TYPE_ID);
 }
 
 /** A sent snapshot's resource is the relay envelope this page's own relay stamped. */
@@ -219,6 +283,20 @@ describe('the director\'s answer to a burst of sync requests', () => {
         expect(readSentSnapshots(room.director.page)).toEqual([]);
         expect(vi.getTimerCount()).toBe(timersBeforeRequest);
     });
+
+    it('joins the window for a request the room delivers to a stale director', async () => {
+        const room = createSyncRoom();
+        const request = await sendClientSyncRequest(room, 'room');
+        vi.setSystemTime(Date.now() + 60_001);
+        const timersBeforeRequest = vi.getTimerCount();
+
+        await room.director.page.deliver('rtc', request);
+        expect(vi.getTimerCount()).toBe(timersBeforeRequest + 1);
+        await vi.advanceTimersByTimeAsync(250);
+        await settleTurns();
+
+        expect(readSentSnapshots(room.director.page)).toEqual([{ revision: 1 }]);
+    });
 });
 
 describe('the director\'s own sync request', () => {
@@ -272,5 +350,59 @@ describe('the director\'s own sync request', () => {
 
         expect(readSentSnapshots(room.director.page)).toEqual([]);
         expect([...room.director.page.sent.rtc, ...room.director.page.sent.ws].filter(isSyncRequest)).toEqual([]);
+    });
+});
+
+describe('a relay whose page becomes the director', () => {
+    it('answers the requests its predecessor acknowledged with one snapshot, 250 ms after it read its appointment', async () => {
+        const room = createSuccessionRoom(true);
+        await deliverSyncRequest(room, 'first');
+
+        moveAppointment([room.directorSnapshots, room.successorSnapshots, room.clientSnapshots], SUCCESSOR_SESSION_ID, 2);
+        room.successor.status.emit();
+        await vi.advanceTimersByTimeAsync(249);
+        await settleTurns();
+        expect(readSentSnapshots(room.director.page)).toEqual([]);
+        expect(readSentSnapshots(room.successor.page)).toEqual([]);
+
+        await vi.advanceTimersByTimeAsync(1);
+        await settleTurns();
+        expect(readSentSnapshots(room.successor.page)).toEqual([{ revision: 1 }]);
+        expect(readSentSnapshots(room.director.page)).toEqual([]);
+
+        const [snapshot] = readSentSnapshotMessages(room.successor.page);
+        await room.clientPage.deliver(room.successor.page.sent.rtc.includes(snapshot) ? 'rtc' : 'ws', snapshot);
+        expect(room.clientSnapshotLog).toEqual([{ revision: 1 }]);
+    });
+
+    it('opens no window for an appointment that predates the relay, nor for a status change that names another session', async () => {
+        const room = createSyncRoom();
+        const timersBeforeEmit = vi.getTimerCount();
+
+        room.director.status.emit();
+        room.director.status.emit();
+        await vi.advanceTimersByTimeAsync(250);
+        await settleTurns();
+        expect(readSentSnapshots(room.director.page)).toEqual([]);
+        expect(vi.getTimerCount()).toBe(timersBeforeEmit);
+
+        moveAppointment([room.clientSnapshots], 'third-session', 2);
+        room.clientStatus.emit();
+        await vi.advanceTimersByTimeAsync(250);
+        await settleTurns();
+        expect(readSentSnapshots(room.clientPage)).toEqual([]);
+    });
+
+    it('opens no window when the new director\'s relay reads no snapshot', async () => {
+        const room = createSuccessionRoom(false);
+        const timersBeforeEmit = vi.getTimerCount();
+
+        moveAppointment([room.directorSnapshots, room.successorSnapshots, room.clientSnapshots], SUCCESSOR_SESSION_ID, 2);
+        room.successor.status.emit();
+        await vi.advanceTimersByTimeAsync(250);
+        await settleTurns();
+
+        expect(readSentSnapshots(room.successor.page)).toEqual([]);
+        expect(vi.getTimerCount()).toBe(timersBeforeEmit);
     });
 });
