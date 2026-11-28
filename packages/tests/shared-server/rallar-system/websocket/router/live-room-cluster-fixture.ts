@@ -2,7 +2,7 @@ import { Temporal } from '@js-temporal/polyfill';
 import { expect, onTestFinished } from 'vitest';
 
 import { installLiveWsNoticeSubscriber, sendReceivedLiveWsNotice } from '@shared-server/rallar-system/queue-pubsub/live-ws-notice-subscriber.ts';
-import type { LiveWsNotice, LiveWsNoticeTransport } from '@shared-server/rallar-system/queue-pubsub/live-ws-notice.ts';
+import type { LiveWsNoticeTransport } from '@shared-server/rallar-system/queue-pubsub/live-ws-notice.ts';
 import { installQueueBoxPubSubBridge } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts';
 import type { QueueBoxPubSubBridge } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-contracts.ts';
 import { WsGrantedTopicSet } from '@shared-server/rallar-system/websocket/room-publication/ws-granted-topic-set.ts';
@@ -37,6 +37,7 @@ import {
     type ReceiptClusterState,
     type ReceiptInstanceStores
 } from '../../../../shared/services/ws-queue-box-server-receipt-fixture.ts';
+import { createLiveNoticeBus, type LiveNoticeBus } from './live-notice-bus.ts';
 import { LIVE_ROOM_ORIGIN, LIVE_ROOM_REF, type LiveRoom } from './live-room.ts';
 
 export type LiveRoomInstanceName = 'a' | 'b';
@@ -56,16 +57,6 @@ export interface LiveRoomInstance extends ClusterInstance {
     /** Stops the instance as a process stops: its service is disposed, its engine stopped, and it hears no notice. */
     stop(): Promise<void>;
     isStopped(): boolean;
-}
-
-/** The in-memory stand-in for `pg_notify`: every notice published, and the two ways to lose one. */
-export interface LiveNoticeBus {
-    readonly notices: readonly LiveWsNotice[];
-    /** The next publish throws, as a failed NOTIFY does; the notice is recorded nowhere. */
-    failNextPublish(): void;
-    /** Until `deliverToAll`, the instance's listener receives no notice; each is still published. */
-    withholdFrom(name: LiveRoomInstanceName): void;
-    deliverToAll(): void;
 }
 
 /** Two instances sharing the inbound store, the receipt record and the outbox, as two api-v1 processes share PostgreSQL. */
@@ -130,11 +121,6 @@ interface MemoryInstanceStoresInput {
     readonly outbound: ALAdmissionMemoryState;
     readonly nowMs: () => number;
     readonly volatileInbound: boolean;
-}
-
-interface LiveNoticeBusState {
-    readonly bus: LiveNoticeBus;
-    createTransport(name: LiveRoomInstanceName): LiveWsNoticeTransport;
 }
 
 interface CreateLiveRoomServiceInput {
@@ -254,7 +240,7 @@ export async function confirmLiveRoomSends(
  * Runs instance a's engine, then b's, with a macrotask after each so the work it started drains, until a round in
  * which neither starts work: a claims any work both could. A stopped instance runs nothing.
  */
-export async function settleLiveRoomCluster(fixture: LiveRoomClusterFixture): Promise<void> {
+export async function settleLiveRoomCluster(fixture: Pick<LiveRoomClusterFixture, 'instances'>): Promise<void> {
     for (let round = 0; round < MAX_SETTLE_ROUNDS; round += 1) {
         let started = false;
         for (const instance of [fixture.instances.a, fixture.instances.b].filter((running) => !running.isStopped())) {
@@ -269,7 +255,10 @@ export async function settleLiveRoomCluster(fixture: LiveRoomClusterFixture): Pr
 }
 
 /** Moves the clock `durationMs` forward in steps of `CLOCK_STEP_MS`, settling the cluster after each. */
-export async function advanceLiveRoomClock(fixture: LiveRoomClusterFixture, durationMs: number): Promise<void> {
+export async function advanceLiveRoomClock(
+    fixture: Pick<LiveRoomClusterFixture, 'clock' | 'instances'>,
+    durationMs: number
+): Promise<void> {
     for (let elapsedMs = 0; elapsedMs < durationMs; elapsedMs += CLOCK_STEP_MS) {
         fixture.clock.nowMs += Math.min(CLOCK_STEP_MS, durationMs - elapsedMs);
         await settleLiveRoomCluster(fixture);
@@ -361,44 +350,4 @@ async function stopLiveRoomService(service: WsQueueBoxServerService, engine: Inb
 
 function toOpenSessionIds(server: JsonWebSocketServer): readonly string[] {
     return [...server.connections.values()].filter((connection) => connection.isOpen).map((connection) => connection.id);
-}
-
-function createLiveNoticeBus(): LiveNoticeBusState {
-    const notices: LiveWsNotice[] = [];
-    const listeners = new Map<LiveRoomInstanceName, (notice: LiveWsNotice) => Promise<void> | void>();
-    const withheld = new Set<LiveRoomInstanceName>();
-    let failures = 0;
-    const publish = async (notice: LiveWsNotice): Promise<void> => {
-        if (failures > 0) {
-            failures -= 1;
-            throw new Error('NOTIFY failed');
-        }
-        notices.push(notice);
-        for (const [name, listener] of listeners) {
-            if (!withheld.has(name)) {
-                await listener(notice);
-            }
-        }
-    };
-    const bus: LiveNoticeBus = {
-        notices,
-        failNextPublish: () => {
-            failures += 1;
-        },
-        withholdFrom: (name) => {
-            withheld.add(name);
-        },
-        deliverToAll: () => {
-            withheld.clear();
-        }
-    };
-    return {
-        bus,
-        createTransport: (name) => ({
-            publish,
-            subscribe: async (_channel, onNotice) => {
-                listeners.set(name, onNotice);
-            }
-        })
-    };
 }
