@@ -125,7 +125,7 @@ export function toDefaultALSemanticKey(msg: ALMessage): string {
 }
 
 /** The key an admission files a message under for deduplication, by the effective dedup mode. */
-export function toDedupKey(
+export function toALDedupKey(
     msg: ALMessage,
     effective: ALQosEffectivePolicy
 ): string {

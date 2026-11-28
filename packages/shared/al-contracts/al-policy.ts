@@ -7,7 +7,7 @@ import { toALSeqRangesText } from './al-seq-range.ts';
 
 import {
     normalizeALQosPolicy,
-    toDedupKey,
+    toALDedupKey,
     toDefaultALSemanticKey
 } from './normalize-al-qos-policy.ts';
 import { resolveALOwnedChildPeerIds, type ALOverlayLayout } from './resolve-al-owned-child-peer-ids.ts';
@@ -513,7 +513,7 @@ function computeMessageHandlingDecision(
     });
     return {
         result,
-        dedupKey: toDedupKey(msg, result.effective),
+        dedupKey: toALDedupKey(msg, result.effective),
         supersedenceRuntime: context.supersedenceObservation ?? { status: 'untracked' },
         orderingRuntime: context.orderingObservation ?? { status: 'untracked', missingRanges: [], releasableSeqs: [] },
         congestion: planCongestion(result.effective, resolveCongestionCause(overloaded, backpressured))
