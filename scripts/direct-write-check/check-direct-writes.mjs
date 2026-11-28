@@ -9,6 +9,7 @@ import { Project } from 'ts-morph';
 
 import { computeAdmissionBackendFacts } from './admission-backend-facts.mjs';
 import { computeDirectWriteCensusLines } from './compute-direct-write-census.mjs';
+import { computeDirectWriteExceptionFacts } from './compute-direct-write-exception-facts.mjs';
 import { computeDirectWriteFindings } from './compute-direct-write-findings.mjs';
 import { toDirectWriteRegistry, validateDirectWriteRegistry } from './direct-write-registry.mjs';
 import { toRepositoryPath } from './direct-write-sites.mjs';
@@ -131,7 +132,8 @@ function computeDirectWriteFacts(project, scope) {
         transactionOpeners: computeTransactionOpenerFacts(project, scope),
         ...computeSqlWriteFacts(project, scope),
         repositoryWriteCallers: computeRepositoryWriteFacts(project, scope),
-        queueWriteCallers: computeQueueWriteFacts(project, scope)
+        queueWriteCallers: computeQueueWriteFacts(project, scope),
+        exceptionWrites: computeDirectWriteExceptionFacts(project, scope)
     };
 }
 
@@ -161,6 +163,8 @@ function toScope(root, { registry, schema }) {
         wiringModules: registry.wiringModules,
         repositoryContractModules: registry.repositoryContractModules,
         workTopicConstants: registry.workTopicConstants,
+        exceptionWriteOwners: registry.stores.flatMap((store) => store.exceptions)
+            .flatMap((exception) => exception.writes.map((write) => write.owner)),
         schemaTables: [...schema.matchAll(/^model\s+(\w+)\s*\{/gmu)].map((match) => match[1])
     };
 }

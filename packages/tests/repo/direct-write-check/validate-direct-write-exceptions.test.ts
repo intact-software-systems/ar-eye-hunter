@@ -19,7 +19,7 @@ describe('direct-write exceptions', () => {
             ...pendingException(),
             conditions: [metCondition('C1')]
         };
-        const unknown = { ...pendingException(), state: 'accepted' };
+        const unknownState = { ...pendingException(), state: 'accepted' };
 
         expect(validateDirectWriteRegistry(registryWith([approvedWithOpen]))).toEqual([
             `exceptions ${EXCEPTION}: state approved holds the open condition C2; it is approved-pending-conditions`
@@ -27,7 +27,7 @@ describe('direct-write exceptions', () => {
         expect(validateDirectWriteRegistry(registryWith([pendingWithNone]))).toEqual([
             `exceptions ${EXCEPTION}: state approved-pending-conditions holds no open condition; it is approved`
         ]);
-        expect(validateDirectWriteRegistry(registryWith([unknown]))).toEqual([
+        expect(validateDirectWriteRegistry(registryWith([unknownState]))).toEqual([
             `exceptions ${EXCEPTION}: state must be "approved" or "approved-pending-conditions"`
         ]);
     });

@@ -40,7 +40,8 @@ describe('direct-write check command', () => {
         expect(result.stderr).toBe('');
         expect(result.status).toBe(0);
         expect(result.stdout).toContain(
-            'direct-write registry: 1 transport-direct store (1 under review, 0 approved); 7 surfaces'
+            'direct-write registry: 1 transport-direct store (1 under review, 0 approved); 7 surfaces; ' +
+                '0 exceptions (0 approved, 0 pending conditions; 0 conditions open)'
         );
         expect(result.stdout).toContain('against origin/main: base not available');
         expect(result.stdout.trim().split('\n').at(-1)).toMatch(/^PASS: direct-write check \(\d+ files analysed\)$/u);
@@ -205,6 +206,35 @@ describe('direct-write check command', () => {
         expect(results[3]?.stderr).toContain(`direct-write.registry-invalid ${PINS_PATH} cannot be read as JSON`);
     });
 
+    it('passes with an exception whose write the source holds as registered, and fails when the write gains a caller', () => {
+        const callerPath = 'packages/shared/services/inbound-relay.ts';
+        const holds = createTree(exceptionSources(), exceptionRegistry(), exceptionPins());
+        const widened = createTree(
+            {
+                ...exceptionSources(),
+                [callerPath]: `
+                import type { ALInboundAdmissionStore } from '../alm/inbound/al-inbound-admission-store.ts';
+                export async function relayAdmission(store: ALInboundAdmissionStore): Promise<void> { await store.admit(); }
+            `
+            },
+            exceptionRegistry(),
+            exceptionPins()
+        );
+
+        const [held, widenedResult] = [holds, widened].map((root) => runCheck(root));
+
+        expect(held?.stderr).toBe('');
+        expect(held?.stdout).toContain(
+            '8 surfaces; 1 exception (0 approved, 1 pending conditions; 1 condition open)'
+        );
+        expect(widenedResult?.status).toBe(1);
+        expect(widenedResult?.stderr).toContain(
+            `direct-write.exception-changed exceptions ${EXCEPTION_ID}: write ${ADMIT_OWNER}: callers registered [], ` +
+                `found ["${callerPath}#relayAdmission"]`
+        );
+        expect(widenedResult?.stderr).toContain('it needs the maintainer\'s ruling first');
+    });
+
     it('fails before any analysis when a met condition names a test the tree does not hold', () => {
         const sources: Record<string, string> = exceptionSources();
         delete sources[EXCEPTION_TEST_PATH];
@@ -263,6 +293,39 @@ describe('direct-write check command', () => {
         expect(result.stdout).toContain(
             `- transactionOpeners ${WRITER_PATH}#AppInboxTransactionWriter.inTransaction (app-inbox)`
         );
+    });
+
+    it('prints each exception added, and one whose state moved, against the base registry', () => {
+        const root = createCommittedTree();
+        writeTree(root, {
+            ...exceptionSources(),
+            [REGISTRY_PATH]: toRegistryDocument(exceptionRegistry()),
+            [PINS_PATH]: JSON.stringify(exceptionPins())
+        });
+        commitAll(root, 'an exception');
+        git(root, ['branch', 'base']);
+        const registry = exceptionRegistry();
+        const [store] = registry.stores;
+        const [exception] = store?.exceptions ?? [];
+        const approved = {
+            ...exception,
+            state: 'approved',
+            conditions: exception?.conditions.filter((condition) => condition.state === 'met')
+        };
+        writeTree(root, {
+            [REGISTRY_PATH]: toRegistryDocument({ ...registry, stores: [{ ...store, exceptions: [approved] }] }),
+            [PINS_PATH]: JSON.stringify({
+                ...exceptionPins(),
+                exceptions: [{ ...exceptionPins().exceptions[0], state: 'approved', openConditions: [] }]
+            })
+        });
+
+        const added = runCheck(root, 'HEAD~1');
+        const moved = runCheck(root, 'base');
+
+        expect(added.stdout).toContain(`+ exception ${EXCEPTION_ID} (approved)\n`);
+        expect(moved.stdout).toContain(`~ exception ${EXCEPTION_ID}: state approved-pending-conditions -> approved\n`);
+        expect(moved.stdout).toContain('1 exception (1 approved, 0 pending conditions; 0 conditions open)');
     });
 
     it('prints a change to a list that decides what the check computes', () => {
