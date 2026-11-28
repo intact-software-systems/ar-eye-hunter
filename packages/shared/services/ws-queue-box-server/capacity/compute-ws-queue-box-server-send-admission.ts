@@ -12,6 +12,7 @@ import { resolveWsQueueBoxServerMessageDeadline } from './resolve-ws-queue-box-s
 import { validateWsQueueBoxServerMessageKeys } from './validate-ws-queue-box-server-message-keys.ts';
 import {
     computeWsQueueBoxServerRateRefusal,
+    toWsQueueBoxServerHorizonRefusal,
     type WsQueueBoxServerCapacityHorizonRefusal,
     type WsQueueBoxServerCapacityRefusal,
     type WsQueueBoxServerSenderCapacityLimits
@@ -20,9 +21,9 @@ import type { WsQueueBoxServerSenderTracks } from './ws-queue-box-server-sender-
 
 /** The sender gate's state this decision reads, at an instant; reading it spends nothing. */
 export interface WsQueueBoxServerSendCapacityReading {
-    readonly sendRate: RateLimiter;
-    readonly sendBytes: RateLimiter;
-    readonly tracks: WsQueueBoxServerSenderTracks;
+    readonly sendRate: Pick<RateLimiter, 'computeWaitMsAt'>;
+    readonly sendBytes: Pick<RateLimiter, 'computeWaitMsAt'>;
+    readonly tracks: Pick<WsQueueBoxServerSenderTracks, 'isHeldAt' | 'getCountAt'>;
 }
 
 export interface WsQueueBoxServerSendAdmissionInput {
@@ -73,7 +74,7 @@ export function computeWsQueueBoxServerSendAdmission(
         return Either.ofLeft(keyRefusal);
     }
     const exempt = input.isExemptSignal(message) && message.ordering === undefined;
-    const deadlineAtMs = resolveWsQueueBoxServerMessageDeadline(input).right ?? Number.POSITIVE_INFINITY;
+    const deadlineAtMs = resolveWsQueueBoxServerMessageDeadline(input);
     const horizonRefusal = computeHorizonRefusal(
         deadlineAtMs,
         input.nowEpochMs + (exempt ? limits.signalHorizonMs : limits.dataHorizonMs)
@@ -84,17 +85,12 @@ export function computeWsQueueBoxServerSendAdmission(
     return exempt ? Either.ofRight({ kind: 'exempt-signal', deadlineAtMs }) : computeDataAdmission(input, deadlineAtMs);
 }
 
-/** A deadline past the date range reads as one past every horizon, so it is refused before anything dates it. */
+/** A deadline past the date range resolves to `Infinity`, so it is refused here before anything dates it. */
 function computeHorizonRefusal(
     deadlineAtMs: number,
     horizonAtMs: number
 ): WsQueueBoxServerCapacityHorizonRefusal | undefined {
-    return deadlineAtMs <= horizonAtMs ? undefined : {
-        code: 'capacity',
-        limit: 'deadline-horizon',
-        horizonAtMs,
-        message: 'The message names a deadline past the horizon the server keeps a message for.'
-    };
+    return deadlineAtMs <= horizonAtMs ? undefined : toWsQueueBoxServerHorizonRefusal(horizonAtMs);
 }
 
 function computeDataAdmission(

@@ -1,5 +1,6 @@
 import { ALVolatileSessionBudget } from '../../../alm/volatile-budget/al-volatile-session-budget.ts';
 import { Either } from '../../../resilience/Either.ts';
+import type { RateLimiter } from '../../../resilience/rate-limiter.ts';
 import {
     computeWsQueueBoxServerSendAdmission,
     type WsQueueBoxServerSendAdmission,
@@ -8,6 +9,7 @@ import {
 } from './compute-ws-queue-box-server-send-admission.ts';
 import {
     createWsQueueBoxServerRateLimiter,
+    toWsQueueBoxServerHorizonRefusal,
     type WsQueueBoxServerCapacityRefusal,
     type WsQueueBoxServerSenderCapacityLimits
 } from './ws-queue-box-server-capacity-limits.ts';
@@ -15,6 +17,9 @@ import { WsQueueBoxServerSenderTracks } from './ws-queue-box-server-sender-track
 
 /** One sender session's gate state: its two send buckets, its ledger of live messages and its tracks. */
 export interface WsQueueBoxServerSenderCapacityState extends WsQueueBoxServerSendCapacityReading {
+    readonly sendRate: RateLimiter;
+    readonly sendBytes: RateLimiter;
+    readonly tracks: WsQueueBoxServerSenderTracks;
     /** The existing session ledger: it counts each ledger key (an id under one dedup key) once, until its deadline. */
     readonly ledger: ALVolatileSessionBudget;
 }
@@ -67,6 +72,7 @@ export function admitWsQueueBoxServerSend(
     if (charged.left !== undefined) {
         return Either.ofLeft(toLedgerRefusal(charged.left, input));
     }
+    // The compute read both buckets at this instant in this turn, with no `await` since, so both spends succeed.
     state.sendRate.allowAt(nowEpochMs);
     state.sendBytes.allowAt(nowEpochMs, admission.envelopeBytes);
     if (admission.trackKey !== undefined) {
@@ -98,11 +104,6 @@ function toLedgerRefusal(
         case 'tracks':
             return { code: 'capacity', limit: 'tracks', message: `The sender holds ${usage.tracks} ordering tracks.` };
         case 'age':
-            return {
-                code: 'capacity',
-                limit: 'deadline-horizon',
-                horizonAtMs: input.nowEpochMs + limits.maxAgeMs,
-                message: 'The message names a deadline past the horizon the server keeps a message for.'
-            };
+            return toWsQueueBoxServerHorizonRefusal(input.nowEpochMs + limits.maxAgeMs);
     }
 }

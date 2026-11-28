@@ -11,8 +11,8 @@ export type WsQueueBoxServerFrame = string | ArrayBufferLike;
 
 /** The connection gate's state at an instant: its two buckets and the frames whose handling has not settled. */
 export interface WsQueueBoxServerFrameCapacityReading {
-    readonly frameRate: RateLimiter;
-    readonly frameBytes: RateLimiter;
+    readonly frameRate: Pick<RateLimiter, 'computeWaitMsAt'>;
+    readonly frameBytes: Pick<RateLimiter, 'computeWaitMsAt'>;
     readonly framesInFlight: number;
     readonly bytesInFlight: number;
 }

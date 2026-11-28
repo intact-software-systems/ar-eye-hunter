@@ -15,10 +15,10 @@ describe('the deadline the WS server admission stores', () => {
     it('reads each of the three places a sender names a deadline', () => {
         const message = toRoomSend();
 
-        expect(resolveAt({ ...message, constraints: { expiresAtMs: NOW_MS + A_YEAR_MS } }).right).toBe(NOW_MS + A_YEAR_MS);
-        expect(resolveAt({ ...message, qos: { expiry: { algo: 'expires-at', opts: { expiresAtMs: NOW_MS + 45_000 } } } }).right)
+        expect(resolveAt({ ...message, constraints: { expiresAtMs: NOW_MS + A_YEAR_MS } })).toBe(NOW_MS + A_YEAR_MS);
+        expect(resolveAt({ ...message, qos: { expiry: { algo: 'expires-at', opts: { expiresAtMs: NOW_MS + 45_000 } } } }))
             .toBe(NOW_MS + 45_000);
-        expect(resolveAt({ ...message, qos: { expiry: { algo: 'fresh-until', opts: { maxStalenessMs: A_YEAR_MS } } } }).right)
+        expect(resolveAt({ ...message, qos: { expiry: { algo: 'fresh-until', opts: { maxStalenessMs: A_YEAR_MS } } } }))
             .toBe(CREATED_MS + A_YEAR_MS);
     });
 
@@ -29,27 +29,22 @@ describe('the deadline the WS server admission stores', () => {
             qos: { expiry: { algo: 'expires-at', opts: { expiresAtMs: NOW_MS + 60_000 } } }
         };
 
-        expect(resolveAt(message).right).toBe(NOW_MS + 60_000);
+        expect(resolveAt(message)).toBe(NOW_MS + 60_000);
     });
 
     it('gives a message that names no deadline the admission\'s own lifetime from now', () => {
-        expect(resolveAt(toRoomSend()).right).toBe(NOW_MS + THIRTY_MINUTES_MS);
+        expect(resolveAt(toRoomSend())).toBe(NOW_MS + THIRTY_MINUTES_MS);
     });
 
-    it('refuses a deadline past the date range as a value, and throws for none', () => {
+    it('reads a deadline past the date range as one past every horizon, and throws for none', () => {
         const message: ALMessage = { ...toRoomSend(), constraints: { expiresAtMs: LATEST_REPRESENTABLE_MS + 1 } };
 
-        expect(resolveAt(message).left).toMatchObject({
-            code: 'capacity',
-            limit: 'deadline-horizon',
-            horizonAtMs: LATEST_REPRESENTABLE_MS
-        });
-        expect(resolveAt({ ...message, constraints: { expiresAtMs: LATEST_REPRESENTABLE_MS } }).right)
-            .toBe(LATEST_REPRESENTABLE_MS);
+        expect(resolveAt(message)).toBe(Number.POSITIVE_INFINITY);
+        expect(resolveAt({ ...message, constraints: { expiresAtMs: LATEST_REPRESENTABLE_MS } })).toBe(LATEST_REPRESENTABLE_MS);
     });
 });
 
-function resolveAt(message: ALMessage): ReturnType<typeof resolveWsQueueBoxServerMessageDeadline> {
+function resolveAt(message: ALMessage): number {
     return resolveWsQueueBoxServerMessageDeadline({
         message,
         effective: normalizeALQosPolicy(message).effective,

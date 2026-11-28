@@ -75,7 +75,7 @@ export type WsQueueBoxServerCapacityKeyField =
 export interface WsQueueBoxServerCapacityRateRefusal {
     readonly code: 'capacity';
     readonly limit: WsQueueBoxServerCapacityRateLimit;
-    /** When the bucket next holds the frame's cost; `Infinity` for a cost above the bucket's burst. */
+    /** When the bucket next holds the frame's cost; `Infinity` (JSON writes `null`) for a cost above the bucket's burst. */
     readonly retryAfterMs: number;
     readonly message: string;
 }
@@ -111,7 +111,7 @@ export type WsQueueBoxServerCapacityRefusal =
 /** One bucket of a gate, read at an instant for a cost; reading it spends nothing. */
 export interface WsQueueBoxServerCapacityBucketReading {
     readonly limit: WsQueueBoxServerCapacityRateLimit;
-    readonly bucket: RateLimiter;
+    readonly bucket: Pick<RateLimiter, 'computeWaitMsAt'>;
     readonly tokens: number;
     readonly nowEpochMs: number;
 }
@@ -162,6 +162,16 @@ export function createWsQueueBoxServerRateLimiter(
     createdAtMs: number
 ): RateLimiter {
     return RateLimiter.initWithTs(rate.burst * 1_000 / rate.perSecond, rate.burst, createdAtMs);
+}
+
+/** The one construction of a horizon refusal: the gate's horizon for the message, or the ledger's. */
+export function toWsQueueBoxServerHorizonRefusal(horizonAtMs: number): WsQueueBoxServerCapacityHorizonRefusal {
+    return {
+        code: 'capacity',
+        limit: 'deadline-horizon',
+        horizonAtMs,
+        message: 'The message names a deadline past the horizon the server keeps a message for.'
+    };
 }
 
 /** The refusal of a cost a bucket does not hold now, read without spending; `undefined` when it holds the cost. */
