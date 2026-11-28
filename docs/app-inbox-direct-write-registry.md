@@ -1,6 +1,8 @@
 # AppInbox Direct-Write Registry
 
-An entry records that a write exists. It is not an approval. No entry in this file is approved.
+An entry records that a write exists. It is not an approval. No entry in this file is approved. An exception, held
+under a store, is not an entry: it records the maintainer's approval of one row and the write that produces it, under
+its conditions, and is no precedent.
 
 The repository rule is that AppInbox is mandatory for incoming database mutations
 ([`AGENTS.md`](../AGENTS.md), and the canonical service reference
@@ -21,8 +23,9 @@ nothing outside AppInbox.
 
 These three stores are written directly on incoming WebSocket paths, in a transaction the ALM backend opens itself and
 through the backend's own queue outside that transaction.
-Each is `under-review`: the maintainer learned of them on 2026-11-27 and has not ruled. They are not precedent for any
-other write.
+Each is `under-review`: the maintainer learned of them on 2026-11-27 and has not ruled on any of the three stores. Two of
+them hold one exception each, which records a single-row ruling ("Exceptions" below); outside its exceptions a store has
+no ruling. They are not precedent for any other write.
 
 | Store                    | Constructed by                                                                                                        | Incoming path                                         |
 | ------------------------ | --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
@@ -42,11 +45,13 @@ would cost instead or "not measured", the answer word for word, and the date of 
 2026-11-27. An `under-review` store is dated 2026-11-27, the day the three stores were found.
 
 The check also reads `scripts/direct-write-check/direct-write-review-pins.json`, which holds the approved store ids
-(none), the three stores and their states, and the class of every registered surface, with the computed attributes and
-stores of each `transport-direct` one. An approval, a new store, a surface added, removed or given another class, and a
-`transport-direct` surface whose count, statements, methods or stores moved fail the check until that file changes too;
-an approval also needs an edit to the pinned list `APPROVED_DIRECT_WRITE_IDS` in
-`packages/tests/repo/direct-write-check/direct-write-registry.test.ts`, which is empty. These files and tests are
+(none), the three stores and their states, each exception with its store, state, open conditions and writes, and the
+class of every registered surface, with the computed attributes and stores of each `transport-direct` one. An approval,
+a new store, an exception added or removed or whose state, open conditions or writes moved, a surface added, removed or
+given another class, and a `transport-direct` surface whose count, statements, methods or stores moved fail the check
+until that file changes too; an approval also needs an edit to the pinned list `APPROVED_DIRECT_WRITE_IDS` in
+`packages/tests/repo/direct-write-check/direct-write-registry.test.ts`, which is empty, and an exception an edit to
+`DIRECT_WRITE_EXCEPTION_STATES` there. These files and tests are
 friction, not a control: they make a change deliberate and visible in the same pull request, and whoever edits this file
 can edit them too. No check can tell a quoted answer the maintainer gave from one an agent wrote, or tell whether a class
 is true. What binds an agent is `AGENTS.md`: a write outside AppInbox is never implied and its code follows only the
@@ -54,6 +59,54 @@ maintainer's approval, whoever merges. When an agent commits to or pushes the de
 the one in the request `AGENTS.md` requires for a change to this file, which quotes this file's whole diff and says
 which entries were added, removed or given another class. A merge the maintainer performs in GitHub makes no such
 request; the pull request's own statement of writes outside AppInbox and its diff are then the record.
+
+## Exceptions
+
+An exception is the maintainer's approval of one row and the write that produces it, on the incoming paths it lists,
+under its conditions, asked under "Writes outside AppInbox" of the canonical service reference. It is held under its
+store, in the store's `exceptions` list; it is not an entry, it leaves the store `under-review`, and it is no precedent
+for any other write, the store's other rows included. A store whose review is `approved` holds no exception.
+
+| Field                             | Holds                                                                                                                    |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `id`                              | `<store id>/<row>`                                                                                                       |
+| `state`                           | `approved-pending-conditions` while any condition is open; `approved` once every condition is met                        |
+| `rows`                            | the one row, its table, its key and its first guard                                                                      |
+| `rowFamilies`                     | the `rowFamilies` entries of the store whose key builder names the row                                                   |
+| `surfaces`                        | the store's `transport-direct` surfaces the write passes through, as `<list> <id>`                                       |
+| `writes`                          | each owner `path#Class.method` with its callers, the methods of its own class it calls and its calls on the ALM ports    |
+| `incomingPaths` / `excludedPaths` | the incoming paths the exception covers; the look-alike writes it does not cover, each with why                          |
+| `criteria`                        | why the write meets the bar for an exception, each with `path#owner` evidence                                            |
+| `conditions`                      | each condition: `met` with the tests that pin it, or `open` with the slice that meets it                                 |
+| `endTriggers`                     | what ends the exception                                                                                                  |
+| `approval`                        | the question word for word with every option and its description, the recommended one, the cost, the answer and its date |
+| `rulings`                         | later rulings the exception rides on, such as its scope, each with its question, options, answer and date                |
+
+What the check enforces, before any analysis (`direct-write.registry-invalid`): the shape above; `approved` with an open
+condition and `approved-pending-conditions` with none are refused; the approval's question contains "outside AppInbox",
+one of its options names AppInbox as the path, and its answer is one of its options; a ruling rides on its parent
+approval and need not name AppInbox itself; every test a `met` condition names exists under `packages/tests/` or
+`apps/<app>/test/` as an `it`, `test`, `it.each` or `test.each` call with that exact title, not skipped, left to do or
+run alone. After the analysis it computes each write's callers, self calls and port calls from the source: a new one
+fails with `direct-write.exception-changed`, which is the "write widens" end trigger, and an owner that is gone with
+`direct-write.exception-stale`. No check can tell whether a condition's statement is true or whether its tests prove it;
+the review of the pull request that marks it `met` does.
+
+Adding or removing an exception, or changing its state, is reported in the disclosure `AGENTS.md` requires for a change
+to this file as an entry's is, including whether any entry or exception moved to approved. An exception moves to
+`approved` only in the pull request that meets its last open condition, with the registry, the review pins and
+`DIRECT_WRITE_EXCEPTION_STATES` changed together. A write that widens beyond what an exception records needs the
+maintainer's ruling first, put as "This writes outside AppInbox"; an earlier exception never covers a new write.
+
+| Exception                              | State                         | Open conditions                                      | Approval and rulings, all answered 2026-11-28                                                                                                                           |
+| -------------------------------------- | ----------------------------- | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `alm-receipt-record/confirmation-row`  | `approved-pending-conditions` | C7, every dropped count counted                      | "A, a written exception (Recommended)"; scope "Yes, cover all three paths (Recommended)"; question 3 of the review "State it as a limit, always count it (Recommended)" |
+| `alm-inbound-admission/parked-message` | `approved-pending-conditions` | P5, a lost park counted; P6, the NACK after the park | "Written exception, fix the order (Recommended)"; scope "Yes, cover both paths (Recommended)"                                                                           |
+
+The parked message's question was asked twice. The second asking, which names both paths and offers "Move it into
+AppInbox", supersedes the first answer and is the exception's approval. Its scope ruling ("Park scope") was asked
+between the two and is kept as a ruling: the second question states the same two paths, so the ruling agrees with the
+approval and widens nothing.
 
 ## Classes
 
@@ -103,13 +156,16 @@ When it reports `direct-write.stale-entry`, remove the entry or re-key it to the
 changes no review. When it reports `direct-write.changed` for a `transport-direct` surface, the change widens a store
 under review if it adds a write (a larger count, a new statement or method): it needs the maintainer's approval first,
 as above, and without it the change is removed. For any other surface, update the entry and say in the pull request why
-it changed. A `basis` says what was read in the code, in one sentence.
+it changed. When it reports `direct-write.exception-changed`, an exception's write gained or lost a caller, a self call
+or a port call: a gain widens the write the maintainer approved and needs the maintainer's ruling first, and a loss is
+recorded in the exception and the review pins. When it reports `direct-write.exception-stale`, re-key the write to the
+owner that now holds it. A `basis` says what was read in the code, in one sentence.
 
 ```app-inbox-direct-write-registry-v1
 {
   "version": 1,
   "owner": "Repository-governance maintainers",
-  "reviewCondition": "Every under-review store stays under review until the maintainer rules on it at the revisit the maintainer ordered on 2026-11-27; this file records no ruling.",
+  "reviewCondition": "Every under-review store stays under review until the maintainer rules on it at the revisit the maintainer ordered on 2026-11-27; outside the exceptions a store holds, each the maintainer's ruling on one row, this file records no ruling.",
   "wiringModules": [
     "packages/shared-server/al-runtime/postgres/p-sql-admission-work-backend.ts",
     "packages/shared-server/al-runtime/postgres/create-p-sql-al-runtime-stores.ts",
@@ -146,9 +202,191 @@ it changed. A `basis` says what was read in the code, in one sentence.
       "review": {
         "state": "under-review",
         "since": "2026-11-27",
-        "raised": "The maintainer learned of the ALM direct writes on 2026-11-27 and ordered this guard; the revisit has not ruled."
+        "raised": "The maintainer learned of the ALM direct writes on 2026-11-27 and ordered this guard; the maintainer has not ruled on the store, and its one exception records a single-row ruling."
       },
-      "exceptions": []
+      "exceptions": [
+        {
+          "id": "alm-inbound-admission/parked-message",
+          "state": "approved-pending-conditions",
+          "rows": [
+            "resource_inbox: one AL_INBOUND/<namespace>/<effectId> work row per parked message, effect id admit-message:<sender>:<msgId> (packages/shared/alm/inbound/al-inbound-pending-admission.ts#toALInboundPendingAdmissionId), keyed by toALInboundWorkKey and written by workPort.retainIfAbsent through the backend's own queue on the root handle, outside PSqlAdmissionWorkBackend.write; its first guard is insert-if-absent."
+          ],
+          "rowFamilies": [
+            "packages/shared/alm/inbound/al-inbound-work-entry.ts#toALInboundWorkKey"
+          ],
+          "surfaces": [
+            "queueWriteCallers packages/shared/alm/work/al-work-queue-port.ts#createALWorkQueuePort.retainIfAbsent",
+            "nonTransactionHandleFeeds packages/shared-server/al-runtime/postgres/p-sql-admission-work-backend.ts#PSqlAdmissionWorkBackend.constructor"
+          ],
+          "writes": [
+            {
+              "owner": "packages/shared/alm/inbound/al-inbound-message-admission.ts#ALInboundMessageAdmission.retainPending",
+              "callers": [
+                "packages/shared/alm/inbound/al-inbound-message-admission.ts#ALInboundMessageAdmission.retainIncomingMessage",
+                "packages/shared/alm/inbound/lane/al-inbound-store-lane.ts#ALInboundStoreLane.admitDataInStore"
+              ],
+              "selfCalls": [],
+              "portCalls": {
+                "retainIfAbsent": 1
+              }
+            },
+            {
+              "owner": "packages/shared/alm/inbound/al-inbound-message-admission.ts#ALInboundMessageAdmission.retainIncomingMessage",
+              "callers": [
+                "packages/shared/alm/inbound/lane/al-inbound-store-lane.ts#ALInboundStoreLane.retainData"
+              ],
+              "selfCalls": [
+                "retainPending"
+              ],
+              "portCalls": {}
+            }
+          ],
+          "incomingPaths": [
+            "A WebSocket data frame its ingress authority cannot judge yet: packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.acceptIncomingMessage -> packages/shared/services/ws-queue-box-server/ws-queue-box-server-inbound-authority.ts#WsQueueBoxServerInboundAuthority.readSocketAdmission -> .readRetainDecision (which sends the advisory NACK), then WsQueueBoxServerService.acceptIncomingMessage -> packages/shared/alm/inbound/al-inbound-message-runtime.ts#ALInboundMessageRuntime.retainIncomingMessage -> packages/shared/alm/inbound/lane/al-inbound-store-lane.ts#ALInboundStoreLane.retainData -> ALInboundMessageAdmission.retainIncomingMessage -> .retainPending.",
+            "An admitted data frame whose three in-call attempts all lost their write, or that waits for its first delivery: packages/shared/alm/inbound/lane/al-inbound-store-lane.ts#ALInboundStoreLane.admitDataInStore -> ALInboundMessageAdmission.retainPending."
+          ],
+          "excludedPaths": [
+            "The parked control, admit-control, inbound and outbound (packages/shared/alm/inbound/control/al-inbound-control-admission.ts, packages/shared/alm/outbound/control/al-outbound-control-admission.ts#ALOutboundControlAdmission): ruled R1b, no exception; its two gaps are findings under question 1 of the AppInbox review.",
+            "The outbound dispatch's pending admission (packages/shared/alm/outbound/al-outbound-pending-admission.ts#retainALOutboundPendingAdmission): it writes more rows, and is not covered.",
+            "Gap renewal's retained work (packages/shared/alm/inbound/gap-renewal/al-inbound-gap-renewal.ts): not covered.",
+            "The replaced retained delivery (packages/shared/alm/inbound/lane/al-inbound-store-lane.ts#ALInboundStoreLane.writeRetainedDeliveryDueNow, workQueue.replaceIfObserved): not covered.",
+            "The replay's own admission bundle, written in PSqlAdmissionWorkBackend.write when a parked message is admitted: part of the inbound store under question 1 of the AppInbox review, not covered.",
+            "A browser's IndexedDB park: a browser's own local record, outside the rule, which is about the server's database."
+          ],
+          "criteria": [
+            "No policy at the park: each replay asks its authority, the deadline and the stored scope again (packages/shared/alm/inbound/al-inbound-message-admission.ts#ALInboundMessageAdmission.replay).",
+            "Idempotent: retainIfAbsent writes the row only if absent; the same message keeps its first source, and a changed message or deadline at the slot fails closed (packages/shared/alm/inbound/al-inbound-message-admission.ts#ALInboundMessageAdmission.retainPending).",
+            "A lost park is visible only once condition P5 is met, and lets the sender retry only once P6 is met: today the advisory NACK is sent before the park is saved and stops the sender's retries (packages/shared/services/ws-queue-box-server/ws-queue-box-server-inbound-authority.ts#WsQueueBoxServerInboundAuthority.readRetainDecision).",
+            "What AppInbox would cost is not measured (approval.costOfAppInbox).",
+            "One narrow row: one AL_INBOUND work row per parked message (packages/shared/alm/inbound/al-inbound-pending-admission.ts#toALInboundPendingAdmissionId)."
+          ],
+          "conditions": [
+            {
+              "id": "P1",
+              "statement": "Each replay attempt asks its authority, the deadline and the stored scope again.",
+              "state": "met",
+              "tests": [
+                {
+                  "path": "packages/tests/shared/alm/al-inbound-pending-admission.test.ts",
+                  "name": "checks current %s before admitting retained pending work"
+                },
+                {
+                  "path": "packages/tests/shared/alm/al-inbound-pending-admission.test.ts",
+                  "name": "a replay its stored WS client scope no longer authorizes states unauthorized"
+                },
+                {
+                  "path": "packages/tests/shared/alm/inbound/al-inbound-lost-admission-write.test.ts",
+                  "name": "a replay whose authority rejects the message after its first lost write answers the rejection"
+                }
+              ]
+            },
+            {
+              "id": "P2",
+              "statement": "A changed message at the slot fails closed; the same message keeps its first source.",
+              "state": "met",
+              "tests": [
+                {
+                  "path": "packages/tests/shared/alm/al-inbound-pending-admission.test.ts",
+                  "name": "refuses a conflicting pending %s observation at the existing QueueBox slot"
+                },
+                {
+                  "path": "packages/tests/shared/alm/al-inbound-pending-admission.test.ts",
+                  "name": "answers the same pending message from another source as retained, keeping the first source"
+                }
+              ]
+            },
+            {
+              "id": "P3",
+              "statement": "The park is insert-if-absent on PostgreSQL. This is shown by an SQL harness and a delegation test, not by an end-to-end PostgreSQL test of the park; P1, P2 and P4 run on memory and IndexedDB, and the replay logic is backend-free.",
+              "state": "met",
+              "tests": [
+                {
+                  "path": "packages/tests/shared/p-sql-resource-inbox-persistence.test.ts",
+                  "name": "keeps write strict while writeIfAbsent returns active rows and replaces expired rows"
+                },
+                {
+                  "path": "packages/tests/shared/psql-queuebox.test.ts",
+                  "name": "enqueueIfAbsent delegates to the insert-if-absent repository operation"
+                }
+              ]
+            },
+            {
+              "id": "P4",
+              "statement": "Nothing malformed or forged is parked.",
+              "state": "met",
+              "tests": [
+                {
+                  "path": "packages/tests/shared/alm/al-inbound-pending-admission.test.ts",
+                  "name": "never retains malformed, forged, unknown-control or planner-rejected ingress"
+                }
+              ]
+            },
+            {
+              "id": "P5",
+              "statement": "A lost park is counted, on both retainPending paths, in memory.",
+              "state": "open",
+              "tests": [],
+              "meetsIn": "Slice 2 after this pull request: the lost-park counter and the advisory NACK order."
+            },
+            {
+              "id": "P6",
+              "statement": "The advisory NACK is sent only after the park commits. Today packages/shared/services/ws-queue-box-server/ws-queue-box-server-inbound-authority.ts#WsQueueBoxServerInboundAuthority.readRetainDecision sends it before the service parks, and it stops the sender's retries.",
+              "state": "open",
+              "tests": [],
+              "meetsIn": "Slice 2 after this pull request: the lost-park counter and the advisory NACK order."
+            }
+          ],
+          "endTriggers": [
+            "The write widens: a new caller, self call or port call of a write above (direct-write.exception-changed), or a new row or policy on the path.",
+            "A message is lost because its park was lost.",
+            "ALM is feature-complete."
+          ],
+          "approval": {
+            "question": "This writes outside AppInbox: when the WS server can't accept an incoming message yet, or its accept lost all its attempts, it parks the message as one waiting row and replays it later. One row, written only if absent, no permission decision when it's parked; every replay checks permissions again and rejects a changed message. Flaw: the server tells the sender 'not yet' before the park is saved, so a lost park loses the message. Moving it into AppInbox has not been measured; going by the ACK pilot, it would cost about 2 more transactions and keep 2 more rows for a day per parked message, with the most load exactly when the server is busiest. Which way should the parked row go?",
+            "options": [
+              {
+                "label": "Written exception, fix the order (Recommended)",
+                "description": "A written exception for the parked row on both paths, with conditions: tests pin the permission checks on replay and the rejection of a changed message, and a lost park is counted. In its own slice, the server sends 'not yet' only after the park is saved."
+              },
+              {
+                "label": "Written exception, count the loss",
+                "description": "The same exception, but keep today's order and count each lost park."
+              },
+              {
+                "label": "Move it into AppInbox",
+                "description": "Parking becomes an AppInbox command, and its replay runs as an AppInbox command. That would need a design and a measurement first."
+              },
+              {
+                "label": "Not now",
+                "description": "Leave it under the open question for the whole inbound store."
+              }
+            ],
+            "recommended": "Written exception, fix the order (Recommended)",
+            "costOfAppInbox": "not measured",
+            "answer": "Written exception, fix the order (Recommended)",
+            "answeredOn": "2026-11-28"
+          },
+          "rulings": [
+            {
+              "topic": "Park scope",
+              "question": "This writes outside AppInbox. You approved the parked incoming message 'when the WS server can't accept an incoming message yet'. The same parked row is written on a second path: when the server tries to accept a message but loses all three of its write attempts under contention, it parks the message the same way and replays it later. It's the same single row, written only if absent, and the replay checks permissions again. Should the exception cover that path too?",
+              "options": [
+                {
+                  "label": "Yes, cover both paths (Recommended)",
+                  "description": "One exception for the parked row on both paths: a message the server can't judge yet, and a message whose accept lost all its attempts. The conditions apply to both, including counting a lost park."
+                },
+                {
+                  "label": "First path only, as asked",
+                  "description": "Keep the exception to messages the server can't judge yet. The lost-accept path stays under the open question for the inbound store."
+                }
+              ],
+              "recommended": "Yes, cover both paths (Recommended)",
+              "answer": "Yes, cover both paths (Recommended)",
+              "answeredOn": "2026-11-28"
+            }
+          ]
+        }
+      ]
     },
     {
       "id": "alm-outbound-admission",
@@ -164,14 +402,13 @@ it changed. A `basis` says what was read in the code, in one sentence.
         "A WebSocket frame that the router republishes with an outbox fan-out: WsQueueBoxServerService.enqueueOutboxIfAbsent -> outboundRuntime.enqueueIfAbsent.",
         "An incoming ACK, NACK or repair control addressed to the server: acceptServerControl -> outboundRuntime.acceptControlMessage(message, 'peer').",
         "A control the server sends back whose target has no socket on this instance: sendControlMessages (ws-queue-box-server-service.ts) -> WsQueueBoxServerControlDelivery.sendControlMessages -> outbound.enqueueIfAbsent (ws-queue-box-server-control-delivery.ts).",
-        "A receipt control at the admission of a receipted data frame: admitAuthorizedMessage -> receipts.writeAdmittedReceipt -> the receipt aggregation's enqueueOutbox (ws-queue-box-server-receipt-aggregation.ts), wired to outboundRuntime.enqueueIfAbsent in ws-queue-box-server-service.ts.",
-        "The settlement of the server's own receipt row: the receipt aggregation's acceptServerReceipt (ws-queue-box-server-receipt-aggregation.ts), wired to outboundRuntime.acceptReceipt in ws-queue-box-server-service.ts."
+        "A receipt control at the admission of a receipted data frame: admitAuthorizedMessage -> receipts.writeAdmittedReceipt -> the receipt aggregation's enqueueOutbox (ws-queue-box-server-receipt-aggregation.ts), wired to outboundRuntime.enqueueIfAbsent in ws-queue-box-server-service.ts."
       ],
-      "transaction": "PSqlAdmissionWorkBackend.write opens its own transaction with this.sql.begin; AppInbox is not involved. The store also writes resource_inbox through the backend's own queue (backend.workQueue, a PSqlQueueBox on the root handle, handed out by createPSqlALOutboundRuntimeStores): retained work through workPort.retainIfAbsent, and claims and releases (work/al-work-queue-port.ts). queueWriteCallers records the port's own calls; a new caller of the port is not computed.",
+      "transaction": "PSqlAdmissionWorkBackend.write opens its own transaction with this.sql.begin; AppInbox is not involved. The store also writes resource_inbox through the backend's own queue (backend.workQueue, a PSqlQueueBox on the root handle, handed out by createPSqlALOutboundRuntimeStores): retained work through workPort.retainIfAbsent, and claims and releases (work/al-work-queue-port.ts). queueWriteCallers records the port's own calls; a new caller of the port is not computed. The settlement of the server's own receipt row, the receipt aggregation's acceptServerReceipt wired to outboundRuntime.acceptReceipt in ws-queue-box-server-service.ts, is downstream work: only the receipt record's ended work reaches it, through packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.admitServerReceipt, which writeEndedReceipt calls and settleServerRow calls for the ended work's terminal receipt alone.",
       "review": {
         "state": "under-review",
         "since": "2026-11-27",
-        "raised": "The maintainer learned of the ALM direct writes on 2026-11-27 and ordered this guard; the revisit has not ruled."
+        "raised": "The maintainer learned of the ALM direct writes on 2026-11-27 and ordered this guard; the maintainer has not ruled on the store, and it holds no exception."
       },
       "exceptions": []
     },
@@ -190,13 +427,268 @@ it changed. A `basis` says what was read in the code, in one sentence.
         "An incoming ACK control: onControlMessage -> receipts.acceptControlMessage (ws-queue-box-server-service.ts)."
       ],
       "transaction": "PSqlAdmissionWorkBackend.write opens its own transaction with this.sql.begin; AppInbox is not involved. Its worker (receipt-record/al-receipt-record-worker.ts) claims and releases resource_inbox rows through the backend's own queue, backend.workQueue, with the ALM work queue port (work/al-work-queue-port.ts), outside write.",
-      "earlierRecord": "Decision rows D770 and D779 of the ALM improvement plan are an earlier decision record of this store, written before the rule of 2026-11-27. That plan is a temporary document under `playground/alm/` and is removed when ALM is feature complete. The record is not an approval; the maintainer has not ruled.",
+      "earlierRecord": "Decision rows D770 and D779 of the ALM improvement plan are an earlier decision record of this store, written before the rule of 2026-11-27. That plan is a temporary document under `playground/alm/` and is removed when ALM is feature complete. The record is not an approval; the maintainer has not ruled on the store, and its one exception records a single-row ruling.",
       "review": {
         "state": "under-review",
         "since": "2026-11-27",
-        "raised": "The maintainer learned of the ALM direct writes on 2026-11-27 and ordered this guard; the revisit has not ruled."
+        "raised": "The maintainer learned of the ALM direct writes on 2026-11-27 and ordered this guard; the maintainer has not ruled on the store, and its one exception records a single-row ruling."
       },
-      "exceptions": []
+      "exceptions": [
+        {
+          "id": "alm-receipt-record/confirmation-row",
+          "state": "approved-pending-conditions",
+          "rows": [
+            "runtime_state_store: one confirmation row per recipient per receipted message in the receipt-record namespace, keyed by toALReceiptRecordConfirmationKey(namespace, ref, recipientPeerId), written by ALReceiptRecord.writeConfirmation in the transaction PSqlAdmissionWorkBackend.write opens; its first guard is insert-if-absent (the row is written only when the read finds none, or replaced once, as condition C1 states)."
+          ],
+          "rowFamilies": [
+            "packages/shared/alm/receipt-record/al-receipt-record-keys.ts#toALReceiptRecordConfirmationKey"
+          ],
+          "surfaces": [
+            "admissionBackendWrites packages/shared/alm/receipt-record/al-receipt-record.ts#ALReceiptRecord.writeUnlessConflict",
+            "transactionOpeners packages/shared-server/al-runtime/postgres/p-sql-admission-work-backend.ts#PSqlAdmissionWorkBackend.write",
+            "nonTransactionHandleFeeds packages/shared-server/al-runtime/postgres/p-sql-admission-work-backend.ts#writePSqlAdmissionCommit"
+          ],
+          "writes": [
+            {
+              "owner": "packages/shared/alm/receipt-record/al-receipt-record.ts#ALReceiptRecord.writeConfirmation",
+              "callers": [
+                "packages/shared/alm/receipt-record/al-receipt-record.ts#ALReceiptRecord.count",
+                "packages/shared/alm/receipt-record/al-receipt-record.ts#ALReceiptRecord.countAhead"
+              ],
+              "selfCalls": [
+                "readHead",
+                "writeUnlessConflict"
+              ],
+              "portCalls": {
+                "read": 2,
+                "set": 1
+              }
+            },
+            {
+              "owner": "packages/shared/alm/receipt-record/al-receipt-record.ts#ALReceiptRecord.count",
+              "callers": [
+                "packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.writeConfirmation",
+                "packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.writeOutsideAudienceNack",
+                "packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.writeUnrecordedOutside"
+              ],
+              "selfCalls": [
+                "read",
+                "readView",
+                "writeConfirmation"
+              ],
+              "portCalls": {}
+            },
+            {
+              "owner": "packages/shared/alm/receipt-record/al-receipt-record.ts#ALReceiptRecord.countAhead",
+              "callers": [
+                "packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.writeConfirmation",
+                "packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.writeOutsideAudienceNack"
+              ],
+              "selfCalls": [
+                "read",
+                "writeConfirmation"
+              ],
+              "portCalls": {}
+            }
+          ],
+          "incomingPaths": [
+            "A session's ACK frame: onControlMessage (packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts) -> packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.acceptControlMessage -> .acceptAck -> .writeConfirmation -> ALReceiptRecord.count, or ALReceiptRecord.countAhead for an ACK of a server publication that finds no head and that the server's pending row proves.",
+            "A recipient's outside-audience NACK of a server publication: packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.acceptControlMessage -> .writeOutsideAudienceNack -> ALReceiptRecord.count, or countAhead when no head exists.",
+            "The server's own not-sent record, on an incoming NACK or repair control addressed to the server: acceptServerControl -> packages/shared/alm/outbound/al-outbound-repair-admission.ts#ALOutboundRepairAdmission.acceptControlMessage -> .readRepairAuthority -> packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.planRepairMessage -> packages/shared/services/ws-queue-box-server/ws-queue-box-server-track-order.ts#WsQueueBoxServerTrackOrder.writeOutsideAudience -> WsQueueBoxServerReceiptAggregation.acceptControlMessage -> .acceptAck -> .writeConfirmation -> ALReceiptRecord.count or countAhead. Of the six call sites of writeOutsideAudience this is the one on an incoming path; the others are excluded below."
+          ],
+          "excludedPaths": [
+            "The receipt record's open (head and AL_RECEIPT_DEADLINE row) and end (ended head and AL_RECEIPT_ENDED row), and their work rows: ruled R2 (decide with the inbound store) and R3 (measure first), not covered.",
+            "The receipt worker's claims and releases of AL_RECEIPT_DEADLINE and AL_RECEIPT_ENDED rows (packages/shared/alm/receipt-record/al-receipt-record-worker.ts): downstream work started by a queue row.",
+            "The repair window's count of unrecorded outside recipients: packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.writeUnrecordedOutside, reached only for a repair whose trigger is ack-timeout (packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.writeRepairView), which work started by a queue row requests: downstream. It calls ALReceiptRecord.count, so it is among the computed callers, and it is not covered.",
+            "The server's not-sent record at a dequeue or a retry: packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.createOutboundRuntime (readDequeueAuthority, at an outbox row's dequeue), packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.sendPreparedRecipient (a claimed send attempt), and WsQueueBoxServerService.planRepairMessage when repair work, not an incoming control, asks for it: downstream.",
+            "A count entered by a cluster notice (packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.writeOutsideAudience, called by packages/shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts) or by a socket opening (packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.sendHeldRow): question 10 of the AppInbox review is not answered, so these are excluded until it is."
+          ],
+          "criteria": [
+            "No policy to re-check: the socket fixes the sender, and the write re-checks the expected set and the deadline inside its own read (packages/shared/alm/receipt-record/al-receipt-record.ts#ALReceiptRecord.writeConfirmation, packages/shared/alm/receipt-record/validate-al-receipt-record-confirmation.ts#validateALReceiptRecordConfirmation).",
+            "Idempotent: the row is written only if absent under the recipient's own key, and a repeat answers repeated (packages/shared/alm/receipt-record/al-receipt-record.ts#ALReceiptRecord.writeConfirmation).",
+            "A loss is rare and not repaired: a count answers conflict only when its commit rolls back and the re-read finds no row; it is not retried, and the receipt can end timed-out without that recipient. The loss is stated as a limit (ruling \"Lost count\") and is visible only once condition C7 is met; today only the ACK path records it, and only with an observer (packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.recordCountObservation).",
+            "What AppInbox would cost was measured by the AppInbox ACK pilot, indicatively (approval.costOfAppInbox).",
+            "One narrow row: no other row and no head fence in the write's commit (packages/shared/alm/receipt-record/al-receipt-record.ts#ALReceiptRecord.writeConfirmation)."
+          ],
+          "conditions": [
+            {
+              "id": "C1",
+              "statement": "One row per recipient per message; the first write wins; one replacement only: the owner's not-sent over an ahead confirmed of a recipient it never sent.",
+              "state": "met",
+              "tests": [
+                {
+                  "path": "packages/tests/shared/alm/receipt-record/al-receipt-record-contract.ts",
+                  "name": "counts a repeated confirmation once"
+                },
+                {
+                  "path": "packages/tests/shared/alm/receipt-record/al-receipt-record-contract.ts",
+                  "name": "the owner's word replaces an ACK that arrived ahead from a recipient it never sent"
+                },
+                {
+                  "path": "packages/tests/shared-server/integration/postgres/al-receipt-record.test.ts",
+                  "name": "answers a same-recipient race as a repeat"
+                }
+              ]
+            },
+            {
+              "id": "C2",
+              "statement": "No other row and no head fence: a count does not serialize on the head, so two recipients count at once.",
+              "state": "met",
+              "tests": [
+                {
+                  "path": "packages/tests/shared-server/integration/postgres/al-receipt-record.test.ts",
+                  "name": "counts an ACK that finds its head and does not complete the set in a pinned number of round trips"
+                },
+                {
+                  "path": "packages/tests/shared-server/integration/postgres/al-receipt-record.test.ts",
+                  "name": "counts a second recipient while another instance's count is still uncommitted"
+                }
+              ]
+            },
+            {
+              "id": "C3",
+              "statement": "Validation runs inside the write's own read; a row written ahead of its head is judged by the tally.",
+              "state": "met",
+              "tests": [
+                {
+                  "path": "packages/tests/shared/alm/receipt-record/al-receipt-record-contract.ts",
+                  "name": "writes nothing for an ACK from outside the expected set"
+                },
+                {
+                  "path": "packages/tests/shared/alm/receipt-record/al-receipt-record-contract.ts",
+                  "name": "refuses a confirmation at its deadline"
+                },
+                {
+                  "path": "packages/tests/shared/alm/receipt-record/al-receipt-record-contract.ts",
+                  "name": "ignores a confirmation that lands after the end"
+                },
+                {
+                  "path": "packages/tests/shared/alm/receipt-record/al-receipt-record-contract.ts",
+                  "name": "ignores an ACK that arrived ahead but after the deadline"
+                }
+              ]
+            },
+            {
+              "id": "C4",
+              "statement": "Only end decides the receipt: a count never completes or ends it.",
+              "state": "met",
+              "tests": [
+                {
+                  "path": "packages/tests/shared/services/ws-queue-box-server-receipt-record.test.ts",
+                  "name": "a count that starts after another instance ended the receipt cannot complete it"
+                },
+                {
+                  "path": "packages/tests/shared/alm/receipt-record/al-receipt-record-contract.ts",
+                  "name": "holds one terminal phase when the deadline pass races the last confirmation"
+                }
+              ]
+            },
+            {
+              "id": "C5",
+              "statement": "Only a recipient's own word, or the server's not-sent, counts.",
+              "state": "met",
+              "tests": [
+                {
+                  "path": "packages/tests/shared/services/ws-queue-box-server-receipt-aggregation.test.ts",
+                  "name": "counts nothing for a sender speaking for another recipient"
+                },
+                {
+                  "path": "packages/tests/shared/services/ws-queue-box-server-receipt-aggregation.test.ts",
+                  "name": "counts no server ACK that would confirm a recipient: the server speaks for one only to say it sent it nothing"
+                }
+              ]
+            },
+            {
+              "id": "C6",
+              "statement": "Budget: one transaction holding one insert, and two autocommit reads, five round trips with BEGIN and COMMIT for an ACK that finds its head and does not complete the set (the static review's 8 counted otherwise).",
+              "state": "met",
+              "tests": [
+                {
+                  "path": "packages/tests/shared-server/integration/postgres/al-receipt-record.test.ts",
+                  "name": "counts an ACK that finds its head and does not complete the set in a pinned number of round trips"
+                }
+              ]
+            },
+            {
+              "id": "C7",
+              "statement": "Every dropped count (conflict) on each of the three paths is counted, with or without an observer. Today only the ACK path records one, and only when a receipt observer is wired (packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.recordCountObservation); the NACK and not-sent counts record nothing.",
+              "state": "open",
+              "tests": [],
+              "meetsIn": "Slice 1 after this pull request: the dropped-count counter, in memory, read through the admin operations metrics."
+            }
+          ],
+          "endTriggers": [
+            "The write widens: a new caller, self call or port call of a write above (direct-write.exception-changed), or a new row or policy on the path.",
+            "A receipt fails because of a lost count.",
+            "ALM is feature-complete."
+          ],
+          "approval": {
+            "question": "For recording a recipient's ACK in the receipt record, which way should it go? This writes outside AppInbox under option A: the recipient's confirmation row, on an incoming ACK. The review found the two equally safe. AppInbox has nothing to re-check here, and it costs about 3 times the database transactions per ACK and keeps 2 rows per ACK for a day.",
+            "options": [
+              {
+                "label": "A, a written exception (Recommended)",
+                "description": "Keep the direct write and approve it for this one row only, with conditions: tests pin its invariants, a dropped count is counted, and it ends if the write widens, a receipt fails from a lost count, or at ALM feature-complete. Closing the receipt stays its own question. The full measurement isn't needed."
+              },
+              {
+                "label": "A with an AppInbox fallback",
+                "description": "Keep the direct write, but when a count is dropped partway, retry it as an AppInbox command. That closes the one gap at no cost in normal running, but means two code paths for one write."
+              },
+              {
+                "label": "Decide after the full measurement",
+                "description": "Run the full measurement once (about two hours of quiet machine, after #968's fix), then decide with firm figures."
+              },
+              {
+                "label": "B, move it into AppInbox",
+                "description": "Follow the rule without an exception: the ACK becomes an AppInbox command. This needs the second measurement (impact on other AppInbox actions) before building, per your earlier ruling."
+              }
+            ],
+            "recommended": "A, a written exception (Recommended)",
+            "costOfAppInbox": "Measured by the AppInbox ACK pilot, indicative only (one run per arm per point; P1 and P2 harness-limited): per ACK 3 transactions and 18 round trips through AppInbox against 1 and 8 today; recording one ACK, p50, 121 ms against 47 at P3 and 392 against 53 at P2; about 2 to 4 times the WAL per send; 2 rows kept per ACK for the one-day result retention.",
+            "answer": "A, a written exception (Recommended)",
+            "answeredOn": "2026-11-28"
+          },
+          "rulings": [
+            {
+              "topic": "ACK scope",
+              "question": "This writes outside AppInbox. You approved the confirmation row's direct write 'on an incoming ACK'. The same row is also written on two other paths: (1) when a recipient answers a server-published message with a NACK saying it's outside the audience, and (2) when the server records that it never sent the message to a recipient ('not-sent'). These record the recipient as 'outside' rather than 'confirmed'. They're the same single row, written only if absent, with no permission decision. Should the exception cover them too?",
+              "options": [
+                {
+                  "label": "Yes, cover all three paths (Recommended)",
+                  "description": "One exception for the confirmation row on all three paths: an ACK, an outside-audience NACK, and the server's not-sent record. They write the same row in the same way. The tests and conditions apply to all three."
+                },
+                {
+                  "label": "ACK only, as asked",
+                  "description": "Keep the exception to the ACK path. The NACK and not-sent paths stay under the open question for the receipt record."
+                }
+              ],
+              "recommended": "Yes, cover all three paths (Recommended)",
+              "answer": "Yes, cover all three paths (Recommended)",
+              "answeredOn": "2026-11-28"
+            },
+            {
+              "topic": "Lost count",
+              "question": "One more question the repository's AppInbox review plan asks (its question 3, 'A lost count'). In rare cases a recipient's confirmation write loses and isn't retried: it needs a receipt row to expire or be removed in the middle of the write, and it has never been seen in any run. That recipient is then missing from the count, and the receipt can end 'timed-out' without it. Today the loss is recorded only when a diagnostic observer is switched on. Your exception ruling already requires 'a dropped count is counted'. Should the review record your answer as 'state it as a limit and always count it', rather than retrying it?",
+              "options": [
+                {
+                  "label": "State it as a limit, always count it (Recommended)",
+                  "description": "Record question 3 as answered: a lost count is a stated limit, and every one is counted, with or without the observer. Its follow-up slice adds that counter. If a receipt ever fails because of a lost count, the exception ends, which you already ruled."
+                },
+                {
+                  "label": "Retry it",
+                  "description": "Add a retry for a lost count. That's new behaviour: it would need its own design, and it would widen the write."
+                },
+                {
+                  "label": "Leave question 3 open",
+                  "description": "Don't record an answer yet; the exception's conditions still require counting it."
+                }
+              ],
+              "recommended": "State it as a limit, always count it (Recommended)",
+              "answer": "State it as a limit, always count it (Recommended)",
+              "answeredOn": "2026-11-28"
+            }
+          ]
+        }
+      ]
     }
   ],
   "admissionBackendImplementations": [

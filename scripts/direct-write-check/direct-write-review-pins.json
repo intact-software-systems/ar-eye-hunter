@@ -5,7 +5,91 @@
     { "id": "alm-outbound-admission", "state": "under-review" },
     { "id": "alm-receipt-record", "state": "under-review" }
   ],
-  "exceptions": [],
+  "exceptions": [
+    {
+      "id": "alm-inbound-admission/parked-message",
+      "store": "alm-inbound-admission",
+      "state": "approved-pending-conditions",
+      "openConditions": [
+        "P5",
+        "P6"
+      ],
+      "writes": [
+        {
+          "owner": "packages/shared/alm/inbound/al-inbound-message-admission.ts#ALInboundMessageAdmission.retainPending",
+          "callers": [
+            "packages/shared/alm/inbound/al-inbound-message-admission.ts#ALInboundMessageAdmission.retainIncomingMessage",
+            "packages/shared/alm/inbound/lane/al-inbound-store-lane.ts#ALInboundStoreLane.admitDataInStore"
+          ],
+          "selfCalls": [],
+          "portCalls": {
+            "retainIfAbsent": 1
+          }
+        },
+        {
+          "owner": "packages/shared/alm/inbound/al-inbound-message-admission.ts#ALInboundMessageAdmission.retainIncomingMessage",
+          "callers": [
+            "packages/shared/alm/inbound/lane/al-inbound-store-lane.ts#ALInboundStoreLane.retainData"
+          ],
+          "selfCalls": [
+            "retainPending"
+          ],
+          "portCalls": {}
+        }
+      ]
+    },
+    {
+      "id": "alm-receipt-record/confirmation-row",
+      "store": "alm-receipt-record",
+      "state": "approved-pending-conditions",
+      "openConditions": [
+        "C7"
+      ],
+      "writes": [
+        {
+          "owner": "packages/shared/alm/receipt-record/al-receipt-record.ts#ALReceiptRecord.writeConfirmation",
+          "callers": [
+            "packages/shared/alm/receipt-record/al-receipt-record.ts#ALReceiptRecord.count",
+            "packages/shared/alm/receipt-record/al-receipt-record.ts#ALReceiptRecord.countAhead"
+          ],
+          "selfCalls": [
+            "readHead",
+            "writeUnlessConflict"
+          ],
+          "portCalls": {
+            "read": 2,
+            "set": 1
+          }
+        },
+        {
+          "owner": "packages/shared/alm/receipt-record/al-receipt-record.ts#ALReceiptRecord.count",
+          "callers": [
+            "packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.writeConfirmation",
+            "packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.writeOutsideAudienceNack",
+            "packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.writeUnrecordedOutside"
+          ],
+          "selfCalls": [
+            "read",
+            "readView",
+            "writeConfirmation"
+          ],
+          "portCalls": {}
+        },
+        {
+          "owner": "packages/shared/alm/receipt-record/al-receipt-record.ts#ALReceiptRecord.countAhead",
+          "callers": [
+            "packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.writeConfirmation",
+            "packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.writeOutsideAudienceNack"
+          ],
+          "selfCalls": [
+            "read",
+            "writeConfirmation"
+          ],
+          "portCalls": {}
+        }
+      ]
+    }
+  ],
   "surfaces": {
     "admissionBackendConstructions packages/shared-server/al-runtime/postgres/create-p-sql-al-receipt-record-stores.ts#createPSqlALReceiptRecordStores@toALReceiptRecordNamespace(input.namespace)": {
       "class": "transport-direct",

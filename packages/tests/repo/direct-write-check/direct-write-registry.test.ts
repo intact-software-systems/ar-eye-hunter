@@ -27,7 +27,10 @@ const APPROVED_DIRECT_WRITE_IDS: readonly string[] = [];
  * `approved` when its last open condition is met, needs an edit here and in the review pins the check reads.
  * Owner: repository-governance maintainers. Removal condition: no store holds an exception.
  */
-const DIRECT_WRITE_EXCEPTION_STATES: readonly (readonly [string, string])[] = [];
+const DIRECT_WRITE_EXCEPTION_STATES: readonly (readonly [string, string])[] = [
+    ['alm-inbound-admission/parked-message', 'approved-pending-conditions'],
+    ['alm-receipt-record/confirmation-row', 'approved-pending-conditions']
+];
 
 describe('direct-write registry contract', () => {
     it('accepts a registry whose store is under review and one whose store carries a complete approval', () => {
@@ -180,7 +183,7 @@ describe('the committed direct-write registry', () => {
         expect(APPROVED_DIRECT_WRITE_IDS).toEqual([]);
     });
 
-    it('keeps every transport-direct store under review and says that no entry is approved', () => {
+    it('keeps every transport-direct store under review and says that no entry is approved and an exception is no entry', () => {
         const stores = (registry as CommittedRegistry).stores ?? [];
 
         expect(stores.map((store) => [store.id, store.review?.state])).toEqual([
@@ -189,7 +192,9 @@ describe('the committed direct-write registry', () => {
             ['alm-receipt-record', 'under-review']
         ]);
         expect(document.replace(/\s+/gu, ' ')).toContain(
-            'An entry records that a write exists. It is not an approval. No entry in this file is approved.'
+            'An entry records that a write exists. It is not an approval. No entry in this file is approved. An ' +
+                'exception, held under a store, is not an entry: it records the maintainer\'s approval of one row and ' +
+                'the write that produces it, under its conditions, and is no precedent.'
         );
     });
 
