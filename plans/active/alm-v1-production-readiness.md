@@ -825,12 +825,16 @@ Notes on the rows that need them:
   and that row keeps the answer and not the question; the maintainer said on 2026-11-27 that they
   were not aware of it. No AppInbox alternative was measured. The review is
   `plans/active/app-inbox-direct-writes-review.md`. Open: (1) rule on the older stores (the review
-  gives the options and recommends a named second path with written requirements); (2) measure an
-  AppInbox-backed count in the receipt record's own cells (28 and 140 ACKs a second, +0 and +5 ms),
-  then rule on the record; (3) rule on each miss the review lists, among them a lost count that is
-  not retried, in-call retry loops, the row lock on claimed queue rows, the intermediate work row
-  before the terminal receipt's outbox row; (4) say whether the writes entered by a cluster notice
-  or a socket opening are on an incoming path. Closed when the rule documents and the code say the
+  gives the options and recommends a named second path with written requirements); (2) ruled on
+  2026-11-28 for the receipt record's confirmation row, a written exception with conditions on all
+  three paths that write it, held in the registry as pending its dropped-count counter; the record's
+  `open` is decided with (1) and its `end` after a measurement of the AppInbox `end`; the parked
+  incoming message is a second written exception, pending a lost-park counter and the advisory NACK
+  sent only after the park commits; the parked control has no exception; (3) rule on each miss the
+  review lists, among them in-call retry loops, the row lock on claimed queue rows, the intermediate
+  work row before the terminal receipt's outbox row (a lost count that is not retried is ruled a
+  stated limit, always counted); (4) say whether the writes entered by a cluster notice or a socket
+  opening are on an incoming path. Closed when the rule documents and the code say the
   same thing and a guard fails on a new writer outside the registry.
 
 ### 5.7 Carrier parity between WS and RTC
