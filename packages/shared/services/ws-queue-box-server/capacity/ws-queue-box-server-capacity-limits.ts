@@ -103,6 +103,14 @@ export type WsQueueBoxServerCapacityRefusal =
     | WsQueueBoxServerCapacityHorizonRefusal
     | WsQueueBoxServerCapacityIdLengthRefusal;
 
+/** One bucket of a gate, read at an instant for a cost; reading it spends nothing. */
+export interface WsQueueBoxServerCapacityBucketReading {
+    readonly limit: WsQueueBoxServerCapacityRateLimit;
+    readonly bucket: RateLimiter;
+    readonly tokens: number;
+    readonly nowEpochMs: number;
+}
+
 export type WsQueueBoxServerCapacityLimitsIssueCode =
     | 'not-a-positive-integer'
     | 'burst-below-rate'
@@ -141,6 +149,23 @@ export function validateWsQueueBoxServerCapacityLimits(
 /** The bucket of a figure: it refills its burst over `burst / perSecond` seconds, a whole number of milliseconds. */
 export function toWsQueueBoxServerRateLimiter(rate: WsQueueBoxServerCapacityRate, createdAtMs: number): RateLimiter {
     return RateLimiter.initWithTs(rate.burst * 1_000 / rate.perSecond, rate.burst, createdAtMs);
+}
+
+/** The refusal of a cost a bucket does not hold now, read without spending; `undefined` when it holds the cost. */
+export function computeWsQueueBoxServerRateRefusal(
+    reading: WsQueueBoxServerCapacityBucketReading
+): WsQueueBoxServerCapacityRateRefusal | undefined {
+    const retryAfterMs = reading.bucket.computeWaitMsAt(reading.nowEpochMs, reading.tokens);
+    if (retryAfterMs === 0) {
+        return undefined;
+    }
+    const when = Number.isFinite(retryAfterMs) ? `in ${retryAfterMs} ms` : 'never, since the cost exceeds its burst';
+    return {
+        code: 'capacity',
+        limit: reading.limit,
+        retryAfterMs,
+        message: `The ${reading.limit} limit does not hold a cost of ${reading.tokens} now; it does ${when}.`
+    };
 }
 
 function validateCount(figure: string, value: number): readonly WsQueueBoxServerCapacityLimitsIssue[] {
