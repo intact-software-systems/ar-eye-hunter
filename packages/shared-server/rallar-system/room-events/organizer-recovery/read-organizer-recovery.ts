@@ -1,7 +1,7 @@
 import { eventRecoveryPriority } from '@shared/api/room-events/event-recovery-priority.ts';
 import type { EventOrganizerRecovery } from '@shared/api/room-events/event-organizer-recovery.ts';
-import type { RuntimeStateGuardedBatchEffect } from '../../runtime-state/guarded-batch/runtime-state-guarded-batch.ts';
-import { computeSha256CanonicalJson } from '../protocol/compute-sha256-canonical-json.ts';
+import type { RuntimeStateGuardedBatchEffect } from '../../../runtime-state/guarded-batch/runtime-state-guarded-batch.ts';
+import { computeSha256CanonicalJson } from '../../protocol/compute-sha256-canonical-json.ts';
 import { readEventStaffPresence, type RecoveryRead } from './read-event-staff-presence.ts';
 
 export interface OrganizerRecoveryObservation {

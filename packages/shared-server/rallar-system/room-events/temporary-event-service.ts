@@ -128,7 +128,7 @@ export class TemporaryEventService {
 
     async readOrganizer(lobby: GroupRef, actor: RoomEventActor): Promise<RoomEvent.OrganizerView> {
         return await readOrganizerRoster({ lobby, actor, repository: this.repository, authority: this.authority,
-            nowEpochMs: this.dependencies.nowEpochMs, settle: this.expire });
+            nowEpochMs: this.dependencies.nowEpochMs });
     }
 
     private async execute(input: RoomEventMutation, context: AppInboxMessageContext<TemporaryEventService.Result>) {

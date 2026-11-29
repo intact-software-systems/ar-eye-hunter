@@ -1,14 +1,14 @@
 import type { EventOrganizerRecovery } from '@shared/api/room-events/event-organizer-recovery.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 import type { GroupRef, GroupPresenceSession, GroupPresenceAdmission, GroupMember } from '@shared/api/group-types.ts';
-import { fenceRuntimeStateEntry } from '../../runtime-state/guarded-batch/fence-runtime-state-entry.ts';
-import type { RuntimeStateGuardedBatchEffect } from '../../runtime-state/guarded-batch/runtime-state-guarded-batch.ts';
-import { AUTH_SESSIONS_BY_SESSION_NAMESPACE } from '../auth/persistence/auth-storage-keys.ts';
-import { isExactlyAdmitted } from '../group-state/mutation/aggregate/group-aggregate-mutation-policy.ts';
-import { GROUPS_NAMESPACE, PRESENCE_ADMISSIONS_NAMESPACE, SESSIONS_NAMESPACE } from '../group-state/persistence/group-state-runtime-namespaces.ts';
-import { groupStateInsertPresenceAdmissionDescriptor } from '../group-state/persistence/presence/group-presence-write-descriptors.ts';
-import type { RoomEventAuthority } from './room-event-authority.ts';
-import type { RoomEventActor } from './room-event-command.ts';
+import { fenceRuntimeStateEntry } from '../../../runtime-state/guarded-batch/fence-runtime-state-entry.ts';
+import type { RuntimeStateGuardedBatchEffect } from '../../../runtime-state/guarded-batch/runtime-state-guarded-batch.ts';
+import { AUTH_SESSIONS_BY_SESSION_NAMESPACE } from '../../auth/persistence/auth-storage-keys.ts';
+import { isExactlyAdmitted } from '../../group-state/mutation/aggregate/group-aggregate-mutation-policy.ts';
+import { GROUPS_NAMESPACE, PRESENCE_ADMISSIONS_NAMESPACE, SESSIONS_NAMESPACE } from '../../group-state/persistence/group-state-runtime-namespaces.ts';
+import { groupStateInsertPresenceAdmissionDescriptor } from '../../group-state/persistence/presence/group-presence-write-descriptors.ts';
+import type { RoomEventAuthority } from '../room-event-authority.ts';
+import type { RoomEventActor } from '../room-event-command.ts';
 
 interface EventStaffPresence {
     readonly live: Map<string, number>;

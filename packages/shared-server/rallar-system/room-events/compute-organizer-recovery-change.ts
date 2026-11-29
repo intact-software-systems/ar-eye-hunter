@@ -1,7 +1,7 @@
 import { changeRoomEvent, createRoomEvent, type RoomEvent } from '@shared/api/room-events/room-event.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 import type { RoomEventMutation } from './room-event-command.ts';
-import type { OrganizerRecoveryObservation } from './read-organizer-recovery.ts';
+import type { OrganizerRecoveryObservation } from './organizer-recovery/read-organizer-recovery.ts';
 
 export function observeRecovery(event: RoomEvent, observation: OrganizerRecoveryObservation | null): RoomEvent {
     if (!event.organizerRecovery || !observation) return event;

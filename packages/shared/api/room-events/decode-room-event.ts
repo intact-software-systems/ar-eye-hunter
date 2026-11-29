@@ -2,7 +2,7 @@ import { assertStoredGuestTransfers } from './room-event-guest-transfer.ts';
 import { decodeEventRecoveryFields, eventRecoveryPolicy } from './event-organizer-recovery.ts';
 import { decodeGuestTransferCommand, decodeGuestTransferDigest, isGuestTransferCommand } from '../room-guests/guest-transfer-command.ts';
 import { decodeEventAlertConsent, decodeEventPushSubscription, decodePushEndpoint } from './room-event-alerts.ts';
-import { decodeEventHandover } from './room-event-handover.ts';
+import { assertStoredHandover, decodeEventHandover } from './room-event-handover.ts';
 import { isPlainJsonValue, type PlainJsonRecord, type PlainJsonValue } from '../../repository/compare-plain-json.ts';
 import { assertCourtCapacity } from './room-event-courts.ts';
 import { decodeExactGroupRef } from '../../encoding/decode-exact-group-ref.ts';
@@ -177,8 +177,7 @@ export function decodeRoomEvent(value: unknown): RoomEvent {
         event.alerts.some(consent => consent.revision > event.revision || event.removed.includes(consent.principalId)))) {
         throw new TypeError('Inconsistent event alert consent.');
     }
-    if (event.handover && (event.closed || event.handover.offeredBy !== event.organizerId || event.handover.expiresAt > event.closesAt ||
-        event.removed.includes(event.handover.recipientId))) throw new TypeError('Inconsistent stored handover.');
+    assertStoredHandover(event);
     if (!event.courts.length) throw new TypeError('Stored event has no courts.');
     ids([event.lobby.groupId, ...event.courts.map(c => c.groupId)]);
     ids([...(event.expiredOffers ?? []).map(row => row.principalId), ...event.queue.flatMap(p => p.players), ...event.courts.flatMap(c => c.seats.map(s => s.principalId)), ...event.removed, ...(event.transferred ?? [])]);

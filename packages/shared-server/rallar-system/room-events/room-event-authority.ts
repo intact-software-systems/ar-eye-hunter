@@ -1,4 +1,4 @@
-import { readOrganizerRecovery } from './read-organizer-recovery.ts';
+import { readOrganizerRecovery } from './organizer-recovery/read-organizer-recovery.ts';
 import { fenceRuntimeStateEntry } from '../../runtime-state/guarded-batch/fence-runtime-state-entry.ts';
 import { readHandoverPresence } from './read-handover-presence.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';

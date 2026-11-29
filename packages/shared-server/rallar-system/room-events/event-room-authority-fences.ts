@@ -11,7 +11,8 @@ export function remainingAuthorityFences(fences: readonly RuntimeStateGuardedBat
         if (!overlapping) { unique.push(fence); continue; }
         // A claimed player may have no presence yet. The seat release already guards that admission's absence.
         if (fence.operation === 'insert' && overlapping.operation === 'insert') continue;
-        if (!('expectedRevision' in overlapping) || !('expectedRevision' in fence) || overlapping.expectedRevision !== fence.expectedRevision) {
+        if (!('expectedRevision' in overlapping) || !('expectedRevision' in fence) || overlapping.expectedRevision !== fence.expectedRevision ||
+            ('expectedValue' in overlapping && 'expectedValue' in fence && overlapping.expectedValue !== fence.expectedValue)) {
             throw new RuntimeStateWriteConflictError();
         }
     }

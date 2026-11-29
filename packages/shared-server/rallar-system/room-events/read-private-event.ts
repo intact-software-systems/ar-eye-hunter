@@ -9,12 +9,15 @@ import type { RoomEventActor } from './room-event-command.ts';
 import { roomEventDeadlineRoute, type RoomEventDeadline } from './room-event-deadline.ts';
 import type { RoomEventRepository } from './room-event-repository.ts';
 
-interface PrivateEventRead {
+interface EventViewRead {
     readonly lobby: GroupRef;
     readonly actor: RoomEventActor;
     readonly repository: RoomEventRepository;
     readonly authority: RoomEventAuthority;
     readonly nowEpochMs: () => number;
+}
+
+interface PrivateEventRead extends EventViewRead {
     readonly settle: RallarServerAppInbox.Operation<RoomEventDeadline, RoomEventDeadline>;
 }
 
@@ -40,7 +43,7 @@ export async function readPrivateEvent(input: PrivateEventRead): Promise<RoomEve
         ? { ...view, recoveryClaim: observation.claim } : view;
 }
 
-export async function readOrganizerRoster(input: PrivateEventRead): Promise<RoomEvent.OrganizerView> {
+export async function readOrganizerRoster(input: EventViewRead): Promise<RoomEvent.OrganizerView> {
     const { lobby, actor, repository, authority, nowEpochMs } = input;
     const stored = await repository.read(lobby);
     if (!stored || stored.value.organizerId !== actor.principalId) {

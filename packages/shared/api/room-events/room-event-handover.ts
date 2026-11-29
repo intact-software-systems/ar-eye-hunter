@@ -12,6 +12,11 @@ export function decodeEventHandover(value: unknown): RoomEvent.Handover {
     return { offerId: assertValidRallarRouteId(row.offerId), recipientId, offeredBy, expiresAt: row.expiresAt };
 }
 
+export function assertStoredHandover(event: RoomEvent): void {
+    if (event.handover && (event.closed || event.handover.offeredBy !== event.organizerId || event.handover.expiresAt > event.closesAt ||
+        event.removed.includes(event.handover.recipientId))) throw new TypeError('Inconsistent stored handover.');
+}
+
 export function clearEventHandover(event: RoomEvent): RoomEvent {
     if (!event.handover) return event;
     const { handover, ...rest } = event;
