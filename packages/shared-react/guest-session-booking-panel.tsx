@@ -23,6 +23,7 @@ export function GuestSessionBookingPanel({ room, entry }: { readonly room: Group
     useEffect(() => {
         const lifetime = new AbortController();
         const activity = new BrowserActivity();
+        let stopWatch: (() => void) | undefined;
         let reading = false;
         let pending = false;
         async function read(): Promise<void> {
@@ -34,6 +35,11 @@ export function GuestSessionBookingPanel({ room, entry }: { readonly room: Group
                     const view = await booking.preview(lifetime.signal);
                     if (!lifetime.signal.aborted) {
                         setPreview(view);
+                        if (view && !stopWatch) stopWatch = booking.watch(refresh.current);
+                        if (!view) {
+                            stopWatch?.();
+                            stopWatch = undefined;
+                        }
                         if (view?.participation !== 'reserved') setCode('');
                         setReadError(null);
                     }
@@ -44,14 +50,13 @@ export function GuestSessionBookingPanel({ room, entry }: { readonly room: Group
             reading = false;
         }
         refresh.current = () => void read();
-        const stopWatch = booking.watch(refresh.current);
         const stopActivity = activity.onChange(() => { if (activity.isActive()) void read(); });
         void read();
         return () => {
             lifetime.abort();
             mutation.current?.abort();
             refresh.current = () => {};
-            stopWatch();
+            stopWatch?.();
             stopActivity();
         };
     }, [booking]);
@@ -69,7 +74,7 @@ export function GuestSessionBookingPanel({ room, entry }: { readonly room: Group
                 const access = await booking.claim(revision, controller.signal);
                 controller.signal.throwIfAborted();
                 await rallar.auth.activateGuest({ room, access, username: 'Guest' });
-                controller.signal.throwIfAborted();
+                // Activating a guest can unmount this panel. Entry still owns the selected destination.
                 const destination = entry.getState().destination;
                 if (destination && isSameGroupRef(destination.roomRef, room)) entry.enterScheduledLobby();
                 break;
