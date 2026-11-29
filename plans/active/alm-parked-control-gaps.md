@@ -342,7 +342,7 @@ Asked one at a time, recommended option first. Each answer is recorded here word
    - `duplicate`.
    - `held-by-other`.
 
-   Answer: not yet asked.
+   Answer, 2026-11-29: "identity-conflict (Recommended)".
 2. **The NACK when the sender's socket is not on this instance.**
    - (Recommended) Live delivery only. With no socket here the NACK is dropped and counted, and no
      row is written.
