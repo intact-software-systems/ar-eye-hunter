@@ -9,12 +9,16 @@ below. Historical implementation plans are not a source for these choices.
 
 **AppInbox is mandatory for incoming database mutations**, including all HTTP
 and WebSocket client/group/topology, authentication/session/ticket, CRDT
-append/admin, and mutating admin paths. AppInbox owns the transaction and retry
-boundary. The `read` stage loads the repository decision surface outside the
-write transaction. Only `compute` and `validate` are pure, and they produce
-computed persistence data, not a plan. Service `write(transaction, computed)`
-applies it: service write receives the transaction and never opens or retries
-one.
+append/admin, and mutating admin paths. The only other path is the transport
+admission path: an ALM transport store that
+`docs/app-inbox-direct-write-registry.md` holds as `approved`, under the
+requirements of "The transport admission path" in
+`.agents/skills/rallar-code-writing/references/convergent-service-writing.md`.
+AppInbox owns the transaction and retry boundary. The `read` stage loads the
+repository decision surface outside the write transaction. Only `compute` and
+`validate` are pure, and they produce computed persistence data, not a plan.
+Service `write(transaction, computed)` applies it: service write receives the
+transaction and never opens or retries one.
 
 State/event/receipt/result and final `APP_OUTBOX`/`WS_OUTBOX` rows commit in the
 same transaction; write final queue rows directly through

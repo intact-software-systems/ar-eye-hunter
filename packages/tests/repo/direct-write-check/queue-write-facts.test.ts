@@ -26,6 +26,17 @@ const QUEUE_SOURCES = {
             replaceIfObserved(expected: ResourceEntry, replacement: ResourceEntry): Promise<ResourceEntry | null>;
             findByKey(key: string): Promise<ResourceEntry | undefined>;
         }
+    `,
+    'packages/shared/alm/work/al-work-queue-port.ts': `
+        import type { ResourceEntry } from '../../queuebox/queue-box-types.ts';
+        export interface ALWorkQueuePort {
+            retainIfAbsent(entry: ResourceEntry): Promise<ResourceEntry>;
+            claim(input: { readonly maxCount: number }): Promise<readonly ResourceEntry[]>;
+            claimObserved(entries: readonly ResourceEntry[]): Promise<readonly ResourceEntry[]>;
+            finalizeExhausted(maxCount: number): Promise<readonly ResourceEntry[]>;
+            releaseAll(claims: readonly ResourceEntry[]): Promise<void>;
+            readEntry(key: string): Promise<ResourceEntry | undefined>;
+        }
     `
 } as const;
 const ROUTE_PATH = 'apps/api-v1/src/routes/display/register-display-routes.ts';
@@ -74,6 +85,40 @@ describe('queue write facts', () => {
         expect(facts).toEqual([
             { id: `${ROUTE_PATH}#onClockArm`, count: 1, methods: ['enqueueIfAbsent'] },
             { id: `${ROUTE_PATH}#onDisplay`, count: 3, methods: ['deleteExpired', 'removeItem', 'setItem'] }
+        ]);
+    });
+
+    it('records each owner that retains, claims or releases work through the ALM work-queue port, or a Pick of it', () => {
+        const facts = computeFixtureFacts(`
+            import type { ResourceEntry } from '../../../../../packages/shared/queuebox/queue-box-types.ts';
+            import type { ALWorkQueuePort } from '../../../../../packages/shared/alm/work/al-work-queue-port.ts';
+            export class DisplayWork {
+                constructor(private readonly port: ALWorkQueuePort) {}
+                async onFrame(entry: ResourceEntry): Promise<void> {
+                    await this.port.readEntry(entry.key);
+                    await this.port.retainIfAbsent(entry);
+                }
+                async onDrain(): Promise<void> {
+                    await this.port.releaseAll(await this.port.claim({ maxCount: 10 }));
+                    await this.port.finalizeExhausted(10);
+                }
+            }
+            export async function onNotice(
+                port: Pick<ALWorkQueuePort, 'claimObserved'>,
+                entry: ResourceEntry
+            ): Promise<void> {
+                await port.claimObserved([entry]);
+            }
+        `);
+
+        expect(facts).toEqual([
+            {
+                id: `${ROUTE_PATH}#DisplayWork.onDrain`,
+                count: 3,
+                methods: ['claim', 'finalizeExhausted', 'releaseAll']
+            },
+            { id: `${ROUTE_PATH}#DisplayWork.onFrame`, count: 1, methods: ['retainIfAbsent'] },
+            { id: `${ROUTE_PATH}#onNotice`, count: 1, methods: ['claimObserved'] }
         ]);
     });
 
