@@ -2,7 +2,7 @@
 
 Queue item 5 of `plans/active/alm-v1-production-readiness.md`. Decision 3, ruled 2026-11-27: every ordinary RTC
 room send is signed for 1.0, in a slice of its own, with a phone timing. This file is the design and its desktop
-measurement. Nothing is built before the questions in section 9 are ruled and #992, which changes
+measurement. The questions in section 9 are ruled (section 12). Nothing is built before #992, which changes
 `rtc-signed-publication-carrier.ts`, has merged.
 
 Read on `main` at `ba2b97d`, and the plan's newest reading in #993 at `57602f1`. Measured on that commit.
@@ -217,7 +217,7 @@ Asked one at a time, recommended option first. Answers are recorded here word fo
    census if one does. The stored mark is read by the IndexedDB and PostgreSQL owner-row decoders, so deleting it
    changes what the `alm-inbound-admission` store writes on an incoming path; that change is put to the maintainer in
    the AppInbox rule's words, with an AppInbox option, before code.
-4. **What the phone timing gates.** Recommended: the build starts once these rulings are made and #992 has merged; the
+4. **What the phone timing gates.** Ruled: build now, phone before ready (section 12). Recommended: the build starts once these rulings are made and #992 has merged; the
    phone timing is recorded before the pull request is marked ready, and if a verify at the phone's p95 is over 2 ms,
    the numbers come back to the maintainer before it is.
 
@@ -348,3 +348,20 @@ is. What should the slice do with the readmission and its stored `originAuthenti
 
 Answer: "Census, then delete (Recommended)". The census and the AppInbox question it may lead to are the slice's first
 step; no code before that answer.
+
+### Q4, 2026-11-29
+
+Question: "S1/S2 signing, question 4 of 4 (PR #1005). The ruling asks for one phone timing. I can't run a phone; the
+harness page (https://claude.ai/artifact/4mmT3tCxxiTsDNHWGnEXwh) runs on yours. Desktop Chromium measures about 65 µs a
+sign and 135 µs a verify. What should the phone timing gate?"
+
+- "Build now, phone before ready (Recommended)": "The build starts once #992 has merged. The phone timing is recorded
+  before the PR is marked ready. If a verify at the phone's p95 is over 2 ms, the numbers come back to you before
+  ready."
+- "Phone before any build": "Nothing is built until the phone numbers are in and you have read them."
+- "Record only, no bar": "Record the phone numbers in the PR whenever they come in, with no threshold that stops the
+  work."
+
+Answer: "Build now, phone before ready (Recommended)".
+
+All four questions are ruled. The build starts when #992 has merged, with Q3's census first.
