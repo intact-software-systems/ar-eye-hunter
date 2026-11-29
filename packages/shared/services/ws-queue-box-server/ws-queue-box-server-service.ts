@@ -32,6 +32,7 @@ import {
 } from '../../alm/inbound/al-inbound-message-runtime.ts';
 import type { ALInboundRuntimeDiagnosticsSink } from '../../alm/inbound/al-inbound-runtime-diagnostics.ts';
 import { createDefaultALInboundRuntimeResources } from '../../alm/inbound/create-default-al-inbound-message-runtime.ts';
+import { ALInboundParkLosses } from '../../alm/inbound/lane/al-inbound-park-losses.ts';
 import type { ALOutboundPlanningAuthority } from '../../alm/outbound/admission/al-outbound-admission-store.ts';
 import type { ALOutboundCapturedPolicy } from '../../alm/outbound/admission/al-outbound-admission-validation.ts';
 import {
@@ -180,6 +181,8 @@ export namespace WsQueueBoxServerService {
         readonly receiptObserver?: WsQueueBoxServerReceiptObserver;
         /** The receipts this server loses, counted in memory; a counter of its own when absent. */
         readonly receiptLosses?: WsQueueBoxServerReceiptLosses;
+        /** The parks this server loses, counted in memory; a counter of its own when absent. */
+        readonly parkLosses?: ALInboundParkLosses;
         readonly dequeueTiming?: ALOutboundDequeuedAdmission.TimingSink;
         readonly dequeueResilience?: ResourceInboxResilience;
         readonly outboundDeliveryOutcome?: (outcome: WsOutboxDeliveryOutcome) => void;
@@ -240,6 +243,7 @@ export namespace WsQueueBoxServerService {
         readonly inboundDiagnostics: ALInboundRuntimeDiagnosticsSink | undefined;
         readonly receiptObserver?: WsQueueBoxServerReceiptObserver;
         readonly receiptLosses: WsQueueBoxServerReceiptLosses;
+        readonly parkLosses: ALInboundParkLosses;
         readonly dequeueTiming?: ALOutboundDequeuedAdmission.TimingSink;
         readonly outboundDeliveryOutcome: ((outcome: WsOutboxDeliveryOutcome) => void) | undefined;
         readonly deliveryDiagnostics: WsDeliveryDiagnosticsSink | undefined;
@@ -685,7 +689,8 @@ export class WsQueueBoxServerService {
             readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,
             isRoutedPeerReady: () => false,
             isLayoutChildPeer: () => false,
-            diagnostics: dependencies.inboundDiagnostics
+            diagnostics: dependencies.inboundDiagnostics,
+            parkLosses: dependencies.parkLosses
         });
     }
 
@@ -1162,6 +1167,7 @@ export function createDefaultWsQueueBoxServerService(input: WsQueueBoxServerServ
         inboundDiagnostics: input.inboundDiagnostics,
         receiptObserver: input.receiptObserver,
         receiptLosses: input.receiptLosses ?? new WsQueueBoxServerReceiptLosses(),
+        parkLosses: input.parkLosses ?? new ALInboundParkLosses(),
         dequeueTiming: input.dequeueTiming,
         outboundDeliveryOutcome: input.outboundDeliveryOutcome,
         deliveryDiagnostics: input.deliveryDiagnostics,

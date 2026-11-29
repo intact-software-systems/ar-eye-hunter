@@ -3,12 +3,15 @@ import { describe, expect, it } from 'vitest';
 import { RtcTopologyDeliveryLeaseLostError } from '@shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-stream-service.ts';
 import { RtcTopologyDeliveryCorruptionError } from '@shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-validation.ts';
 import { PSqlRtcTopologyReplayRepository } from '@shared-server/rallar-system/topology/replay/postgres/p-sql-rtc-topology-replay-repository.ts';
+import { API_V1_RTC_TOPOLOGY_STREAM_RETIREMENT } from '../../../../../../apps/api-v1/src/composition/create-api-v1-ws-connection-holder-leases.ts';
 import type { PGliteSql } from '../../../../../../apps/api-v1/src/db/pglite-sql-adapter.ts';
 import { createApiV1SchemaPGliteSql, initApiV1SchemaPGliteTemplate } from '../../../../api-v1/create-api-v1-schema-pglite-sql.ts';
 
 const CONSUMER = '00000000-0000-4000-8000-000000000001';
 const PUBLISHER_A = '00000000-0000-4000-8000-000000000002';
 const PUBLISHER_B = '00000000-0000-4000-8000-000000000003';
+const STREAM_RETIREMENT = { ...API_V1_RTC_TOPOLOGY_STREAM_RETIREMENT, pageSize: 100 };
+const LAPSED_PAST_RETIREMENT_FLOOR_MS = -(API_V1_RTC_TOPOLOGY_STREAM_RETIREMENT.retireAfterLapseMs + 10_000);
 
 describe('PSqlRtcTopologyReplayRepository', () => {
     initApiV1SchemaPGliteTemplate();
@@ -205,7 +208,7 @@ describe('PSqlRtcTopologyReplayRepository', () => {
             await expect(
                 repository.retireExpiredConsumerCursors({ retentionMs: 86_400_000, pageSize: 100 })
             ).resolves.toEqual({ deletedCursorCount: 1 });
-            await expect(repository.retireEmptyStreams({ pageSize: 100 })).resolves.toEqual({
+            await expect(repository.retireEmptyStreams(STREAM_RETIREMENT)).resolves.toEqual({
                 deletedStreamCount: 2
             });
             expect(await readStreamIds(sql)).toEqual([PUBLISHER_B]);
@@ -218,12 +221,12 @@ describe('PSqlRtcTopologyReplayRepository', () => {
             await insertStream(sql, PUBLISHER_A, {
                 headSequence: 3,
                 retainedFromSequence: 4,
-                leaseExpiresInMs: -1
+                leaseExpiresInMs: LAPSED_PAST_RETIREMENT_FLOOR_MS
             });
             await insertStream(sql, PUBLISHER_B, {
                 headSequence: 3,
                 retainedFromSequence: 4,
-                leaseExpiresInMs: -1
+                leaseExpiresInMs: LAPSED_PAST_RETIREMENT_FLOOR_MS
             });
             await sql`
         insert into rtc_topology_replay_cursor (
@@ -235,7 +238,7 @@ describe('PSqlRtcTopologyReplayRepository', () => {
           (${CONSUMER}, ${PUBLISHER_B}, 2)
       `;
 
-            await expect(repository.retireEmptyStreams({ pageSize: 100 })).resolves.toEqual({
+            await expect(repository.retireEmptyStreams(STREAM_RETIREMENT)).resolves.toEqual({
                 deletedStreamCount: 1
             });
             expect(await readStreamIds(sql)).toEqual([CONSUMER, PUBLISHER_B]);
