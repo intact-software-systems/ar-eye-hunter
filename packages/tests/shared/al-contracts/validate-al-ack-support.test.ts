@@ -86,7 +86,7 @@ describe('validateALAckSupport', () => {
         })).toEqual([{ aspect: 'ack', detail: 'ack receiver is unsupported for ws all targets' }]);
     });
 
-    it('admits receiver on a WS unicast that names its room and refuses one that names none (D53, C2)', () => {
+    it('admits receiver on a WS unicast whether or not it names its room: its addressee is its audience (D53, R21)', () => {
         const roomless: ALTargets = { mode: 'unicast', toPeerId: 'peer' };
         const inRoom: ALTargets = { mode: 'unicast', toPeerId: 'peer', groupRef: room };
 
@@ -98,7 +98,7 @@ describe('validateALAckSupport', () => {
                 capabilities: wsCapabilities
             })
         )
-            .toEqual([{ aspect: 'ack', detail: 'ack receiver is unsupported for ws unicast targets' }]);
+            .toEqual([]);
         expect(
             validateALAckSupport({
                 algo: 'receiver',
