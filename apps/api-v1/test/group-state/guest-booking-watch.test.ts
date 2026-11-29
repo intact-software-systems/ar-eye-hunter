@@ -52,3 +52,31 @@ test('a booking watch releases its capacity on close and bounds unauthenticated 
         for (const watch of watches) watch.onClose?.(new CloseEvent('close'), socket);
     }
 });
+
+test('a submitted booking proof whose directory read times out tells the watcher to reconnect', async () => {
+    const app = new Hono();
+    const watches: WSEvents<ConnectionContext.Socket>[] = [];
+    const delayed = Promise.withResolvers<null>();
+    const closed = Promise.withResolvers<number | undefined>();
+    const socket = new WSContext<ConnectionContext.Socket>({
+        readyState: 1,
+        send: () => assert.fail('Timed out attempt emitted a frame'),
+        close: code => closed.resolve(code)
+    });
+    registerGuestBookingWatch(app, {
+        applications: { club: true }, observers: new SessionViewObservers(), directory: { read: async () => delayed.promise },
+        upgrade: async (_, events) => {
+            watches.push(events);
+            events.onOpen?.(new Event('open'), socket);
+            return new Response();
+        }
+    });
+    await app.request('/api/state/apps/club/workspaces/north/groups/morning/session/guest/watch', { headers: { upgrade: 'websocket' } });
+    const authorizing = watches[0].onMessage?.(new MessageEvent('message', { data: 'b'.repeat(64) }), socket);
+    try {
+        assert.equal(await closed.promise, 1013);
+    } finally {
+        delayed.resolve(null);
+        await authorizing;
+    }
+}, 10_000);

@@ -33,12 +33,25 @@ roomBrowserTest('moves the only guest reservation while the original browser sta
     roomBrowserTest.skip(process.env.RALLAR_ARENA_FULL_STACK !== '1', 'Requires the actual API and built SPA.');
     await signInRoomPlayer(page, 'alice', 'arena');
     const session = await scheduleThroughControls(page, 300_000, true);
+    let handshakeAttempts = 0;
+    let recoveredWatchReady = false;
+    await guest.routeWebSocket('**/session/guest/watch', socket => {
+        if (++handshakeAttempts === 1) {
+            socket.onMessage(() => socket.close({ code: 1013, reason: 'Booking watch timed out' }));
+            return;
+        }
+        socket.connectToServer().onMessage(frame => {
+            if (frame === 'ready') recoveredWatchReady = true;
+            socket.send(frame);
+        });
+    });
     await guest.goto(session.link);
     await openArenaOperations(guest);
     const source = guest.getByRole('region', { name: 'Guest reservation' });
     await source.getByRole('button', { name: 'Reserve as a guest' }).click();
     await expect(source).toContainText('Your lobby seat is reserved.');
 
+    await expect.poll(() => recoveredWatchReady).toBe(true);
     const receivingPage = await browser.newPage();
     try {
         await receivingPage.goto(session.link);

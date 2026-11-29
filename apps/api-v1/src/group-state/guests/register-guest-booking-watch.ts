@@ -40,7 +40,7 @@ export function registerGuestBookingWatch(app: Hono, input: GuestBookingWatchInp
 }
 
 class GuestBookingSocket {
-    private readonly deadline = setTimeout(() => this.close(1008, 'Booking proof required'), PROOF_TIMEOUT_MS);
+    private readonly deadline = setTimeout(() => this.close(1013, 'Booking watch timed out'), PROOF_TIMEOUT_MS);
     private closed = false;
     private received = false;
     private stop?: () => void;
@@ -59,7 +59,7 @@ class GuestBookingSocket {
     events(): WSEvents<ConnectionContext.Socket> {
         return {
             onOpen: (_, ws) => {
-                if (this.closed) ws.close(1008, 'Booking watch expired');
+                if (this.closed) ws.close(1013, 'Booking watch timed out');
                 else this.socket = ws;
             },
             onMessage: async ({ data }) => this.authorize(data),
