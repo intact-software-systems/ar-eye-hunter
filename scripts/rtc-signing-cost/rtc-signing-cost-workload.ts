@@ -3,6 +3,7 @@ import { signALPublicationProof } from '../../packages/shared/al-contracts/publi
 import type { GroupRef, GroupSnapshot } from '../../packages/shared/api/group-types.ts';
 import { RtcPublicationProofVerifier } from '../../packages/shared/multicast/publication/rtc-publication-proof-verifier.ts';
 import { createSigningKeyPair, type SigningKeyPair } from '../../packages/shared/signature/ecdsa-p256-signature.ts';
+import { createGroupSnapshotFixture } from '../../packages/tests/shared-web/authoritative-group-fixtures.ts';
 
 /**
  * The cost of signing an ordinary RTC room send, measured through the production signer and verifier: one sign at the
@@ -56,6 +57,12 @@ interface RtcSigningCostShape {
     readonly recipients: number;
 }
 
+/** The sending session of one case and the audience its sends are frozen to. */
+interface RtcSigningCostSender {
+    readonly senderId: string;
+    readonly recipientPeerIds: readonly string[];
+}
+
 const ROOM: GroupRef = { applicationId: 'ar-eye-hunter', workspaceId: 'default', groupId: crypto.randomUUID() };
 const SHAPES: readonly RtcSigningCostShape[] = [
     { payloadBytes: 96, recipients: 2 },
@@ -76,9 +83,8 @@ export async function runRtcSigningCost(input: RtcSigningCostInput): Promise<Rtc
     );
     const cases: RtcSigningCostCase[] = [];
     for (const shape of SHAPES) {
-        const label = `${shape.payloadBytes} B payload, ${shape.recipients} recipients`;
-        input.onCase?.(label);
-        cases.push(await measureShape(input, keyPair, shape, label));
+        input.onCase?.(toCaseLabel(shape));
+        cases.push(await measureShape(input, keyPair, shape));
     }
     return { iterations: input.iterations, batchSize: BATCH_SIZE, cases };
 }
@@ -86,16 +92,14 @@ export async function runRtcSigningCost(input: RtcSigningCostInput): Promise<Rtc
 async function measureShape(
     input: RtcSigningCostInput,
     keyPair: SigningKeyPair,
-    shape: RtcSigningCostShape,
-    label: string
+    shape: RtcSigningCostShape
 ): Promise<RtcSigningCostCase> {
-    const senderId = crypto.randomUUID();
-    const recipientPeerIds = Array.from({ length: shape.recipients }, () => crypto.randomUUID());
-    const snapshot = createSnapshot(senderId, keyPair);
-    const unsigned = Array.from(
-        { length: input.iterations },
-        (_, seq) => createSend(shape, senderId, recipientPeerIds, seq)
-    );
+    const sender: RtcSigningCostSender = {
+        senderId: crypto.randomUUID(),
+        recipientPeerIds: Array.from({ length: shape.recipients }, () => crypto.randomUUID())
+    };
+    const snapshot = createSnapshot(sender.senderId, keyPair);
+    const unsigned = Array.from({ length: input.iterations }, (_, seq) => createSend(shape, sender, seq));
     const signed: ALMessage[] = [];
     const signTimes = await timeBatches(input, unsigned, async (message) => {
         signed.push(await sign(input.subtle, keyPair, message));
@@ -105,7 +109,7 @@ async function measureShape(
     const verifyRepeatedTimes = await timeVerifies(input, () => verifier, signed);
     const verifyFirstTimes = await timeVerifies(input, () => createVerifier(input.subtle, snapshot), signed);
     return {
-        label,
+        label: toCaseLabel(shape),
         payloadBytes: shape.payloadBytes,
         recipients: shape.recipients,
         unsignedFrameBytes: toFrameBytes(unsigned[0]!),
@@ -150,12 +154,12 @@ async function timeBatches<T>(
     return batchMeans;
 }
 
-function createSend(
-    shape: RtcSigningCostShape,
-    senderId: string,
-    recipientPeerIds: readonly string[],
-    seq: number
-): ALMessage {
+function toCaseLabel(shape: RtcSigningCostShape): string {
+    return `${shape.payloadBytes} B payload, ${shape.recipients} recipients`;
+}
+
+function createSend(shape: RtcSigningCostShape, sender: RtcSigningCostSender, seq: number): ALMessage {
+    const { senderId, recipientPeerIds } = sender;
     const message = newALMulticastMessage({
         createdAtEpochMs: Date.now(),
         senderId,
@@ -187,15 +191,17 @@ function createVerifier(subtle: SubtleCrypto, snapshot: GroupSnapshot): RtcPubli
     });
 }
 
-/** Only the fields the verifier reads: the sender's live session and the key it registered. */
+/** A room whose one live session is the sender, attesting the key it signs with. */
 function createSnapshot(senderId: string, keyPair: SigningKeyPair): GroupSnapshot {
-    const session = {
-        sessionId: senderId,
-        status: 'active',
-        expiresAtEpochMs: Date.now() + 3_600_000,
-        publicationKey: { keyId: keyPair.keyId, publicJwk: keyPair.publicJwk }
+    const snapshot = createGroupSnapshotFixture({ ...ROOM, sessionIds: [senderId] });
+    return {
+        ...snapshot,
+        activeSessions: snapshot.activeSessions.map((session) => ({
+            ...session,
+            expiresAtEpochMs: Date.now() + 3_600_000,
+            publicationKey: { keyId: keyPair.keyId, publicJwk: keyPair.publicJwk }
+        }))
     };
-    return { activeSessions: [session] } as unknown as GroupSnapshot;
 }
 
 function toFrameBytes(message: ALMessage): number {

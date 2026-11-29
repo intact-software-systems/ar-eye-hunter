@@ -199,7 +199,7 @@ The same command without `--page` runs it in Node on this machine.
 
 Asked one at a time, recommended option first. Answers are recorded here word for word.
 
-1. **The room broadcast that names only its exclusions** (section 3). Freeze it at the origin like a listed broadcast
+1. **The room broadcast that names only its exclusions** (section 3). Ruled: freeze it at the origin (section 12). Freeze it at the origin like a listed broadcast
    (recommended); or refuse it `unsupported` on RTC, so WS carries it under the fallback and `rtc` alone rejects it;
    or sign it unfrozen, which needs a second admission rule bound to the room roster instead of a frozen audience.
 2. **The snapshot a receiver judges by.** Today a signed receipted frame is held `not-yet-in-sync` at a receiver whose
@@ -294,4 +294,20 @@ between them until the older tabs reload. No reader of an older shape is kept.
 
 ## 12. Answers
 
-None yet.
+### Q1, 2026-11-29
+
+Question: "S1/S2 signing, question 1 of 4 (draft PR #1005). Once every RTC room send must be signed, a room broadcast
+that names only its exclusions can't be: it is never frozen, and a proof binds to a frozen audience. Today only a
+receipted one is refused on RTC; under the new rule every one would be. How should RTC carry it?"
+
+- "Freeze it at the origin (Recommended)": "Freeze it as a listed broadcast already is: the room's admitted sessions
+  less the exclusions, carried as a signed room multicast. Every RTC room send becomes a frozen multicast and
+  `resolveRtcReceiptedRoomShapeRefusal` is deleted. A session that joins after the freeze is not reached, as for every
+  room send; an audience over 256 goes to WS under the fallback."
+- "Refuse it on RTC": "Refuse every such broadcast `unsupported` at its origin. WS carries it under
+  `rtc-with-ws-fallback`; `rtc` alone answers `rejected`. No freezing code changes, but this shape stops using RTC."
+- "Sign it unfrozen": "Sign the broadcast as it is, and add a second admission rule that binds the proof to the room
+  roster instead of a frozen audience. Each hop keeps computing its own audience. That is new admission code, and a new
+  rule to prove."
+
+Answer: "Freeze it at the origin (Recommended)".
