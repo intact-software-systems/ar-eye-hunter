@@ -9,6 +9,7 @@ import {
 } from '@shared/alm/al-admission-backend.ts';
 import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
 import { createALInboundAdmissionStore, type ALInboundAdmissionStore } from '@shared/alm/inbound/al-inbound-admission-store.ts';
+import { ALInboundParkLosses } from '@shared/alm/inbound/lane/al-inbound-park-losses.ts';
 import { createDefaultWsQueueBoxServerService, type WsQueueBoxServerService } from '@shared/mod.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
@@ -26,6 +27,8 @@ export interface ServerIngressFixture {
     readonly backend: InMemoryAdmissionBackend;
     readonly admissionStore: ALInboundAdmissionStore;
     readonly delivered: ALMessage[];
+    /** The parks the service loses; no inbound diagnostics sink is composed beside it. */
+    readonly parkLosses: ALInboundParkLosses;
 }
 
 export async function createServerIngressFixture(
@@ -56,6 +59,7 @@ export async function createServerIngressFixture(
         maxOrderingTracks: undefined,
         maxDeliveredMarkers: undefined
     });
+    const parkLosses = new ALInboundParkLosses();
     const input: WsQueueBoxServerService.Input = {
         outbox: new InMemoryQueueBox(new Map()),
         socket: server,
@@ -68,7 +72,8 @@ export async function createServerIngressFixture(
         readAuthenticatedConnectionScope,
         inboundStores: { admissionStore, workQueue: admission.workQueue },
         inboundVolatileStores: undefined,
-        queueEngine: engine
+        queueEngine: engine,
+        parkLosses
     };
     const service = createDefaultWsQueueBoxServerService(input);
     const delivered: ALMessage[] = [];
@@ -85,7 +90,7 @@ export async function createServerIngressFixture(
             throw failure.reason;
         }
     });
-    return { service, engine, server, socket, admission, backend, admissionStore, delivered };
+    return { service, engine, server, socket, admission, backend, admissionStore, delivered, parkLosses };
 }
 
 export function createIncomingMessage(): ALMessage {

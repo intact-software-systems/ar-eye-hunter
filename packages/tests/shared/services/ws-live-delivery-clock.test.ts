@@ -9,6 +9,7 @@ import {
 import { AL_WS_SERVER_CAPABILITIES, toALCarrierQosInputProvider } from '@shared/al-contracts/al-carrier-capabilities.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { createDefaultALInboundRuntimeResources } from '@shared/alm/inbound/create-default-al-inbound-message-runtime.ts';
+import { ALInboundParkLosses } from '@shared/alm/inbound/lane/al-inbound-park-losses.ts';
 import {
     createDefaultALOutboundDequeueResilience,
     createDefaultALOutboundRuntimeResources
@@ -175,6 +176,7 @@ function createClockService(fixture: LiveClockFixture): WsQueueBoxServerService 
         }),
         receiptRecordStores: createInMemoryALReceiptRecordStores('server', () => fixture.clock.nowMs()),
         receiptLosses: new WsQueueBoxServerReceiptLosses(),
+        parkLosses: new ALInboundParkLosses(),
         dequeueResilience: createDefaultALOutboundDequeueResilience(),
         outboundDiagnostics: undefined,
         outboundSettlements: undefined,
