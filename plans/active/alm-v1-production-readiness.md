@@ -5,8 +5,8 @@ Read four times. Twice on 2026-11-26: at `main` `1d19596` with pull request #885
 only that #923 and #927 had merged, and at `main` `e30b2c9`, after #885 and the pull requests of
 that day had merged. What #943, #948 and #949 changed was read again at `main` `5593e6a` the same
 day. A fifth reading, on 2026-11-29, records what merged after #948 up to #973, the rulings of
-2026-11-27 to 2026-11-29, and the work in flight on that day. Section 2 says what each reading
-covers.
+2026-11-27 to 2026-11-29, and the work in flight on that day; it was carried the same afternoon to
+#979 and the maintainer's rulings of that afternoon. Section 2 says what each reading covers.
 
 This file answers three questions: where ALM stands, what is left before it can be called a
 reliable part of the Rallar product, and in what order to do it. It is a written multi-slice spec
@@ -48,14 +48,16 @@ it:
    2026-11-28, keeps hop order as it is (#957), so decision 18 can now be asked.
 2. **Crash and cluster behaviour is half closed.** A WS receipt now survives the loss of the
    server that admitted it (#885, on `main`). A crashed server's sessions still stay in room
-   presence (D669): two of the four slices that end them are on `main` (#951, #958), and the
-   first of the third slice's two pull requests is built and not yet open. A send the server kept
+   presence (D669): two of the four slices that end them are on `main` (#951, #958), and so is
+   the first of the third slice's two pull requests (#975), with no behaviour change; the second,
+   which starts the survivor, is next. A send the server kept
    and then lost in a restart is not recovered (D694), a stated limit by ruling (decision 6).
 3. **No gate blocks an ALM regression outside the smoke scope.** The full scope is an observation
    that nothing waits for (D702). It was green on all five legs at `main` `6ccebbb` (checked, run
    45815136110), and four cells are known intermittents. The `rtc` three-agent leg was red on 19
    of 28 runs on `main` on 2026-11-27; #966 gave its two relayed gap cells budgets that follow from
-   the hold, and passed 7 of 10 pinned runs against a bar of 10 (G2).
+   the hold, and passed 7 of 10 pinned runs against a bar of 10 (G2). The lane wait after a failed
+   cell, for the knock-on #966 left, is open as #980.
 4. **Nothing is measured at scale.** The publication workload family has four local points: over
    `rtc`, one room of three agents with one publisher (#923) and two rooms of three agents with
    two publishers each (#933); and that first point under seeded loss, over `ws` and over `rtc`
@@ -80,7 +82,10 @@ it:
    ruled and not written (decision 5), and no game uses a capability delivered after Release 8.
    The database writes outside AppInbox are recorded in a registry that a blocking check reads
    (#959). Two single rows among them are written exceptions the maintainer approved, one
-   `approved` and one `approved-pending-conditions` (#971, #973); the rest are under review (A10).
+   `approved` and one `approved-pending-conditions` (#971, #973). On 2026-11-29 the maintainer
+   ruled that the older ALM transport stores keep their direct writes as a named second mutation
+   path in the doctrine, with written requirements, the registry, a contract test and the guard,
+   and ruled the review's remaining questions; none of that is written yet (A10).
 
 The plan in section 7 covers each. Landing #885 is done, and so are the three verdict fixes T2,
 T3 and S3, the torn read (R15, #955 and #963) and a defect found on 2026-11-28 that dropped a
@@ -88,8 +93,9 @@ relayed ordered copy with a false `acknowledged` (R20, #965). Section 7 holds th
 maintainer chose on 2026-11-27, the server's live path (R16; R15 is closed and R17 is a stated
 limit) and a crashed server's sessions leaving presence (R3), both in progress; then what remains
 of ordered sends under load, which waits on decision 18; then the queue as it stands. Of section
-8's eighteen decisions, all are ruled but two: 2, the AppInbox revisit, of which a part is ruled,
-and 18.
+8's eighteen decisions, all are ruled but two: 2, the AppInbox revisit, of which all is ruled but
+the receipt record's `end`, which waits on its measurement, and 18. The record's `open` follows
+the ruling on the older stores unless the maintainer rules otherwise (A10).
 
 ## 2. What was read
 
@@ -110,7 +116,12 @@ covers the twenty-seven pull requests that merged after #948, twenty of them ALM
 edge-order plan's (section 4 lists them), read from their commit messages and the tree; the
 maintainer's rulings of 2026-11-27 to 2026-11-29 as the session that asked them recorded them; and
 the work in flight that day, read from its plans and its draft pull request texts. A statement that
-rests on it names its pull request or says "checked after #973". No figure was measured for it.
+rests on it names its pull request or says "checked after #973". The same afternoon it was carried
+to #979: three more pull requests, all ALM work, read from their commit messages and the tree
+(#974, #979 and #975, in the order they merged), the maintainer's rulings of that afternoon as the
+session that asked them recorded them, with the options and the answers word for word, and the
+pull requests opened since. A statement that rests on that part names its pull request or says
+"checked after #979". No figure was measured for it.
 
 | Document                                              | Role                                                       | State                                                                              |
 | ----------------------------------------------------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------- |
@@ -120,7 +131,7 @@ rests on it names its pull request or says "checked after #973". No figure was m
 | `playground/alm/alm-qos-product-plan.md`              | Durability tiers and storage budgets                       | Delivered (P1, I2a, I2b); four later outcomes open                                 |
 | `playground/alm/alm-first-hosted-campaign-targets.md` | Targets of the first hosted campaign (D643)                | Ruled; not started                                                                 |
 | `plans/backlog.md`                                    | Future outcomes, 237 lines, most of them ALM               | Current                                                                            |
-| `plans/active/app-inbox-direct-writes-review.md`      | The writes outside AppInbox and the questions (#954)       | Questions 2 and 3 answered; the rest open (A10)                                    |
+| `plans/active/app-inbox-direct-writes-review.md`      | The writes outside AppInbox and the questions (#954)       | Questions 1 to 10 answered by 2026-11-29; the record's `end` waits (A10)           |
 | `docs/app-inbox-direct-write-registry.md`             | The direct-write registry and its exceptions (#959, #971)  | Current; one exception `approved`, one `approved-pending-conditions` (A10)         |
 | The edge-order plan, deleted by #972                  | Another author's plan for edge order (#914, #925)          | Finished: slices 1 to 7 and the follow-up on `main`, rulings 1 to 16 made          |
 
@@ -187,7 +198,10 @@ After Release 16, in the order D642 ruled:
 | The torn read: an expiry during an ordered admission's reads is no throw     | #955, #963                                     |
 | A relayed ordered copy admitted before a layout change is delivered          | #965                                           |
 | Live-path repair: the WS server resends a missed copy of a receipted send    | #956, #968                                     |
+| Live-path repair: a send whose first NOTIFY threw is published again         | #974                                           |
+| A repeated terminal receipt pinned at the client, printed as a limit (R17)   | #979                                           |
 | Presence after a crash: two recipes, and the holder of each socket           | #951, #958, #967                               |
+| Presence after a crash: the lease read and a lost process's closes computed  | #975                                           |
 | The WS server's capacity limits: contract and pure decisions, not yet called | #964                                           |
 | The lane: a call-refusal witness, the relayed gap cells, a slow reconnect    | #952, #966, #969                               |
 | AppInbox: the rule, the registry and its check, two written exceptions       | #954, #959, #962, #971, #973                   |
@@ -202,7 +216,7 @@ each `Delivered`, and says that its requirement rows name slices of Releases 2 t
 
 Everything this plan followed while it was open is on `main` at `e30b2c9` (checked in `git log`),
 and the last three lines of the first list below at `5593e6a`. The second list is what merged after
-#949, up to #973 (checked after #973).
+#949, up to #979 (checked after #973, and after #979 for its last three lines).
 Each line says what the pull request delivered. Section 5 says what each left.
 
 - **#923** (`6bae949`). Publication workload family, first slice: one parameterised point, a
@@ -321,6 +335,22 @@ changed".
   receipt record and every receipt that expires with no head, and the admin realtime read reports
   both as `almReceipts.losses`. Condition C7 is met, so `alm-receipt-record/confirmation-row` is
   `approved`; the store stays under review.
+- **#974.** Live-path repair, slice 2 part B-1 (R16): a send whose first NOTIFY threw is published
+  again, receipted or not, in a room or with none; a first publication that fails for a
+  deterministic reason, a notice that cannot be encoded, is not scheduled and prints one error line.
+  The WS server README's limit 13 is rewritten for it, and its new limit 15 states the overloaded
+  case by the ruling "Keep 2 s, state the limit". It found R21, which the README's limit 11 states
+  as a pending finding.
+- **#979.** R17 pinned at the client: a complete receipt read twice, then a timed-out one, gives one
+  terminal settlement. The WS server README prints the limit as its limit 16. Tests and documents
+  only.
+- **#975.** Presence, slice 3 pull request A (R3): a holder's lease reads `live`, `lapsing`,
+  `lapsed` or `absent`, for many holders in one statement; a walk over the holders that have
+  records, one row a holder; the pure computation of a lapsed holder's closes, which nothing calls
+  yet; and close identities that name their reason, so a survivor's close and a clean close of one
+  generation are two AppInbox entries. By the ruling "Already closed = no-op (Recommended)", the
+  close that finds its generation already ended completes as a no-op inside AppInbox. No presence
+  behaviour changes.
 
 The edge-order plan's seven, which section 7 relates to:
 
@@ -340,19 +370,18 @@ The edge-order plan's seven, which section 7 relates to:
 
 ### In flight on 2026-11-29
 
-None of these is on `main`. Each is read from its plan or its pull request text.
+None of these is on `main`. Each is as the session that runs it described it on the afternoon of
+2026-11-29; the pull requests themselves were not read for this reading. #974 and #975, in flight
+at the earlier reading that day, are merged (above). Presence slice 3 pull request B, which starts
+the survivor, is next.
 
-- **#974, live-path repair part B-1 (R16).** Ready, on its gate. A send whose first NOTIFY threw is
-  published again, receipted or not, in a room or with none; a first publication that fails for a
-  reason no retry changes is not scheduled. It writes to no database; its text says "Writes outside
-  AppInbox: none added or changed". It found R21.
-- **Live-path repair part B-2 (R16).** After B-1: the resend's counters in the admin read, a
-  cluster recipe over real `pg_notify`, and the room-send cell's silent recipient with its
-  measurement.
-- **Presence, slice 3 pull request A (R3), #975.** Ready, on its gate: the lease read that tells a
-  lapsed holder from a live or lapsing one, the walk over the holders, the pure computation of a
-  lost process's closes, and close identities that keep a survivor's close apart from a clean one.
-  No behaviour change; nothing writes outside AppInbox. Pull request B starts the survivor.
+- **#977, live-path repair part B-2 (R16).** The resend's counters, a cluster recipe, and the
+  room-send cell's silent recipient.
+- **#978, caps slice 2 (S7).** The WS server's socket ingress moves to its own owner. No behaviour
+  change.
+- **#980, the lane wait after a failed cell (G2).** The `rtc` leg's knock-on, where a failed
+  receipted cell's sends can fail the next cell's first send. Whether it removes the knock-on on CI
+  is still to be confirmed.
 - **AppInbox exceptions, slice 2 (A10).** Meets conditions P5 and P6 of
   `alm-inbound-admission/parked-message`: a lost park counted on both paths, and the advisory NACK
   sent only after the park commits. That moves one write outside AppInbox, the NACK's `WS_OUTBOX`
@@ -452,7 +481,7 @@ Each item has an id for later reference, its source, and a class:
 | --- | --------------------------------------------------------------------------------- | ----------------------------- | ------- |
 | R1  | Ordered sends under load: one fast track does not keep up; `main` is unread       | D784 to D786, #885, #927      | Blocker |
 | R2  | A WS receipt was lost with the server that admitted it                            | #885, D700                    | Closed  |
-| R3  | A crashed server's sessions stay in room presence                                 | D669, #951, #958              | Blocker |
+| R3  | A crashed server's sessions stay in room presence                                 | D669, #951, #958, #975        | Blocker |
 | R4  | A send the server kept and lost in a restart reads `expired`                      | D694, decision 6              | Should  |
 | R5  | Three stall windows under `rtc-with-ws-fallback`                                  | D525                          | see T1  |
 | R6  | A relay does not re-send to a child that answered `not-yet-in-sync`               | D646                          | Should  |
@@ -466,12 +495,12 @@ Each item has an id for later reference, its source, and a class:
 | R14 | Room authority work that fails silently                                           | backlog                       | Should  |
 | R15 | An admission on an ordered track threw on a read torn by an expiry                | #927, #885, #955, #963        | Closed  |
 | R16 | A copy missed on the live fan-out is not sent again by its publisher's resend     | #927, #956, #968, #974        | Should  |
-| R17 | A receipt can reach its origin more than once                                     | #927, #885                    | Closed  |
+| R17 | A receipt can reach its origin more than once                                     | #927, #885, #979              | Closed  |
 | R18 | Retained admissions stop being replayed short of their allowed attempts           | #927                          | see R1  |
 | R19 | The first-hop wait gives up on a send the server has admitted                     | #927, #885, decision 17       | Should  |
 | R20 | A relayed ordered copy was dropped at its release with a false `acknowledged`     | 2026-11-28, #965              | Closed  |
-| R21 | A unicast outside a room does not reach an addressee on another server            | #974                          | Decide  |
-| R22 | A room unicast of 8,000 bytes or more reaches nobody; its sender reads `admitted` | #968, #974                    | Decide  |
+| R21 | A unicast outside a room does not reach an addressee on another server            | #974, 2026-11-29              | Should  |
+| R22 | A room unicast of 8,000 bytes or more reaches nobody; its sender reads `admitted` | #968, #974, 2026-11-29        | Should  |
 
 R1 was "ordered receipted room sends do not keep up at +5 ms of database latency" until #885. Its
 row is restated on what the runs on #885's tree show: five slow tracks keep up there, one fast
@@ -486,7 +515,9 @@ evidence level its source gives it, in brackets, and each class is a proposal. R
 R4, R8, R10 and R19 were Decide items; the maintainer ruled each on 2026-11-27 (decisions 6, 7, 10
 and 17), so each is now a Should: a fix or a stated limit, as its note says. R20 to R22 are
 findings since #948. R20 was found in the `rtc` leg on 2026-11-28 and fixed by #965. R21 and R22
-are open; no question on either has been put to the maintainer, and their classes are proposals.
+are open. Each was put to the maintainer on 2026-11-29 and ruled "Fix it in its own slice
+(Recommended)", design first, so each is a Should, as R10 is after its ruling to change the
+receipt rules: a fix, in a slice of its own (section 7).
 
 Notes on the rows that need them:
 
@@ -600,7 +631,10 @@ Notes on the rows that need them:
   the subscriber before the kill, and `api-v1-cluster-subscriber-server-stop` is the graceful
   reference. Since #958 every authorised socket generation records the process that holds it, in
   the rows `client-state:ws-connection-holders`, written on the transaction AppInbox hands to
-  the service. Section 7 says what is in flight.
+  the service. Since #975 a holder's lease reads `live`, `lapsing`, `lapsed` or `absent`, a walk
+  finds the holders that have records, and a lapsed holder's closes are computed, with close
+  identities that name their reason; nothing calls the computation yet, and no presence behaviour
+  changes. Section 7 says what is next.
 - **R4.** Ruled on 2026-11-27 (decision 6): a stated limit for 1.0 unless the restart recipes show
   it. Owed: the sentence in the limits page.
 - **R5.** A recipient the WS leg left out reads a gap the RTC origin cannot serve, and its track
@@ -691,15 +725,17 @@ Notes on the rows that need them:
   publishing WS server resends a missed live copy of a receipted room send to the uncounted
   recipients, at most three times, at least 2 s apart and never at or after the deadline, judging
   the sender by membership, not presence, and writes to no database. Its README states the contract
-  and 14 limits; among them limit 7, a recipient whose ACK was lost, and, by the ruling "Keep 2 s,
-  state the limit (Recommended)", the overload case: at 30 sends a second with +5 ms a round trip
-  the cell read receipt counting about 22 s behind and 987 of 8,400 copies written a second time,
-  with 600 of 600 receipts complete (#968). Over `ws` the cell `missing-recipient-retry` proves the
+  and 14 limits, among them limit 7, a recipient whose ACK was lost. By the ruling "Keep 2 s, state
+  the limit (Recommended)", the overload case is a stated limit: at 30 sends a second with +5 ms a
+  round trip the cell read receipt counting about 22 s behind and 987 of 8,400 copies written a
+  second time, with 600 of 600 receipts complete (#968); the README did not print it until #974
+  (checked after #979). Over `ws` the cell `missing-recipient-retry` proves the
   resend to the missing recipient alone and a receipt that ends `expired`, by the ruling "Fix the
   test (Recommended)"; completion through a resend is proven by the PostgreSQL integration test.
-  #974, part B-1, is on its gate: a failed NOTIFY of an at-least-once send is published again,
-  receipted or not, with or without a room, and a deterministic failure is not scheduled. Part B-2,
-  the counters, a cluster recipe over real `pg_notify` and the cell's silent recipient, follows.
+  #974, part B-1, is on `main`: a failed NOTIFY of an at-least-once send is published again,
+  receipted or not, with or without a room, and a deterministic failure is not scheduled. It
+  rewrote the README's limit 13 for that, and its new limit 15 states the overloaded case above,
+  quoting the ruling as "Keep 2 s, state the limit"; the README holds 16 limits since #979. Part B-2, the counters, a cluster recipe and the cell's silent recipient, is open as #977.
   R16 closes when part B is merged and every limit it leaves is printed.
 - **R17.** [Read.] An instance that takes a receipt row without holding the origin's socket
   announces it and leaves the row to be taken again, until an instance that holds the socket takes
@@ -761,22 +797,36 @@ Notes on the rows that need them:
   (Recommended)" for three cases where a receiver still answers `delivered` for a message it
   completed without a delivery, and "State it as a 4th limit (Recommended)" for a fourth, a retry
   answered from a dedup row that outlives the deadline. The API reference's Limits paragraph names
-  the four; fixing them needs a field rewritten on a row the WS server writes outside AppInbox, and
-  that question is not asked. "Approve putting it off (Recommended)" leaves the multicast manager's
-  split, at a cognitive load of 117, to a slice of its own.
+  the four. "Approve putting it off (Recommended)" leaves the multicast manager's split, at a
+  cognitive load of 117, to a slice of its own.
+
+  The follow-up on the four cases was asked on 2026-11-29 as "A receiver confirms `delivered` for a
+  message it completed without a delivery", in the rule's words, "This writes outside AppInbox",
+  with the AppInbox cost: a transaction and a queue wait per correction, and a repeat in that gap
+  still reads `delivered`. Options: design both, then decide (Recommended); fix it on the second
+  path; fix it through AppInbox; keep it as a stated limit. Ruled: "Fix it on the second path":
+  rewrite the owner row's `deliveredLocally` in the same direct transaction that completes the
+  message without a delivery, written as part of the second write path (A10); it widens the inbound
+  store's direct write by one field. Its own slice, designed first, is queued (section 7). The API
+  reference's Limits paragraph still names the four.
 - **R21.** [Probed in the two-instance fixture of #974; api-v1 read, not run.] The inbound plan
   forwards a unicast outside a room straight to the addressee's socket on the admitting process.
   The router's live publication never carries it, so no notice crosses to another instance, and an
   addressee connected to another process reads nothing; api-v1's target resolver resolves only
   local sockets. Found in part B-1, which states it under the WS server README's limit 11 as a
-  pending finding. It needs its own slice and its own question to the maintainer, not asked yet.
+  pending finding. Asked on 2026-11-29 with three options (fix it in its own slice (Recommended),
+  state it as a limit for 1.0, refuse such messages for now), the maintainer ruled "Fix it in its
+  own slice (Recommended)": design a cross-server path as room messages have, bring the design
+  first; any write outside AppInbox it needs is asked separately with an AppInbox option.
 - **R22.** [Read.] A room unicast of 8,000 bytes or more, on an API with a live publication,
   reaches no addressee: its notice cannot be encoded for a peer audience, and the failure returns
   before the local write (`packages/shared-server/rallar-system/queue-pubsub/live-ws-notice.ts`).
   Its sender reads `admitted`. Part A retried it up to three times with one error line each (the
-  WS server README's limit 13); after #974 it is printed once and not retried. It is question 1 of
-  the part B plan, recommended as its own slice after part B, designed and asked then; it is not
-  asked yet.
+  WS server README's limit 13); after #974 it is printed once and not retried. It was question 1 of
+  the part B plan. Asked on 2026-11-29 with three options (fix it in its own slice after part B
+  (Recommended), refuse at the door with a NACK, state it as a limit), the maintainer ruled "Fix it
+  in its own slice (Recommended)"; design first; any write outside AppInbox asked separately with
+  an AppInbox option.
 
 ### 5.2 Security and trust
 
@@ -842,8 +892,9 @@ Notes on the rows that need them:
     (Recommended)" twice more, for the five sender-chosen keys in all.
 
   #964 is slice 1: the contract with those figures and the pure decisions, which nothing calls
-  yet. Next: the counting-only slice, whose peaks come back to the maintainer before anything is
-  enforced. Not ruled, and found by the slice's review: a second copy of a live message id is
+  yet. Slice 2 is open as #978: the WS server's socket ingress moves to its own owner, with no
+  behaviour change. The counting-only slice, whose peaks come back to the maintainer before anything
+  is enforced, is still to come. Not ruled, and found by the slice's review: a second copy of a live message id is
   admitted again when it names another `semanticKey`, or `msg-id+sender` dedup after `msg-id`,
   which replaces the envelope row and moves its expiry; #964's ledger charges every such copy, so
   the bound holds, and whether that re-admission is wanted has no ruling.
@@ -1003,7 +1054,8 @@ Notes on the rows that need them:
   "Merge now, fix the knock-on next (Recommended)". Open, each with a slice of its own: the
   knock-on, where a failed receipted cell's sends live out their lifetime, 114 s, and can fail the
   next cell's first send (2 of 10 runs; the ledger names it), which needs a lane wait after a
-  failed cell; and the slow-claim measurement, what a slow claim spends its seconds on and why a
+  failed cell, open as #980, whose removal of the knock-on is still to be confirmed on CI; and the
+  slow-claim measurement, what a slow claim spends its seconds on and why a
   request is admitted twice, whose figures come to the maintainer before any product change.
   #969 fixed a fifth cell seen red once in a hosted observation run,
   `subscription-ordered-reconnect` under `rtc-with-ws-fallback`, whose copy expired on a slow lane.
@@ -1088,7 +1140,7 @@ Notes on the rows that need them:
 | A7  | A client cannot learn a topic's fanout or participation before it sends         | D482, D517                         | Blocker |
 | A8  | Public surface leftovers                                                        | backlog                            | Should  |
 | A9  | Replies travel over WS only and do not survive a reload                         | D441 to D446                       | Later   |
-| A10 | Incoming database writes outside AppInbox: two written exceptions, rest open    | D770, D779, #954, #959, #971, #973 | Decide  |
+| A10 | Incoming database writes outside AppInbox: two exceptions, a second path ruled  | D770, D779, #954, #959, #971, #973 | Decide  |
 
 - **A1.** The addendum asks for a scope, default and cutover decision, a truthful security and
   revocation contract, the requirement-to-evidence matrix for the advertised modes, and current
@@ -1143,7 +1195,8 @@ Notes on the rows that need them:
   cuts a table row at a raw `||` in a code span, so write `\|\|` there. The durable send's pin,
   found with them, is ruled since (A2). Found by this reading: the campaign targets document still
   holds the fault row and recovery rule the maintainer reworded (P1); the roadmap's D783 is still
-  headed "decided on the maintainer's behalf" (decision 1); and no document prints R17's limit.
+  headed "decided on the maintainer's behalf" (decision 1); and no document printed R17's limit,
+  which the WS server README prints as its limit 16 since #979.
 - **A7.** It is a Blocker because it is a parity defect as well as a convenience. The WS server
   refuses a live publication on an `outbox` topic as `unsupported` while RTC infers a grant from
   a channel declaration or a cached snapshot, so the same send gets a carrier-dependent answer.
@@ -1191,10 +1244,13 @@ Notes on the rows that need them:
   - The parked incoming control (R1b), the `admit-control` row, inbound and outbound: "No
     exception; log both gaps (Recommended)". The two gaps are findings under question 1 of the
     review: a differing control for the same slot is silently dropped, not rejected, and a replayed
-    control is not checked against the sender's current permissions.
+    control is not checked against the sender's current permissions. Asked again on 2026-11-29,
+    after the second-path rulings, they are to be fixed (below).
   - The receipt record's `open` (R2): "Decide with the inbound store (Recommended)". It is decided
     with question 1, since it takes its audience from that store; the review records the cases
-    where a lost open is never repaired.
+    where a lost open is never repaired. Question 1 is answered since (below), so the `open`
+    follows that answer unless the maintainer rules otherwise; no ruling on the `open` itself was
+    made.
   - The receipt record's `end` (R3): "Measure first, then decide (Recommended)". The
     one-command-per-message AppInbox `end` is measured once on a quiet machine, and then the choice
     between a written exception and AppInbox is put to the maintainer; meanwhile receipts that
@@ -1206,16 +1262,52 @@ Notes on the rows that need them:
   ruling was made on a static review and the AppInbox ACK pilot's figures, and the full
   measurement of an AppInbox-backed count that the maintainer asked for on 2026-11-27 was not run.
 
-  Open: (1) rule on the older stores, question 1 of the review (it gives the options and
-  recommends a named second path with written requirements), with which the receipt record's
-  `open` is decided; (2) the receipt record's `end`, after its measurement; (3) rule on each miss
-  the review lists, among them in-call retry loops, the row lock on claimed queue rows and the
-  intermediate work row before the terminal receipt's outbox row (a lost count that is not retried
-  is ruled a stated limit, always counted); (4) say whether the writes entered by a cluster notice
-  or a socket opening are on an incoming path, question 10 of the review; until it is answered the
-  confirmation-row exception covers no count that starts from either. Closed when the rule
-  documents and the code say the same thing and a guard fails on a new writer outside the
-  registry; the guard part is met since #959.
+  Ruled on 2026-11-29, each asked with its options; section 8 quotes each question's options:
+  - Question 1, the older ALM transport stores (C1 to C5), asked as "This writes outside AppInbox
+    today": "A second write path (Recommended)". The direct writes stay as a named second mutation
+    path in the doctrine, with written requirements, the registry, a contract test and the guard.
+    The review's questions 3 to 9, the misses, now apply; question 3 was answered on 2026-11-28.
+  - Question 10, a notice from another server instance and a socket opening: "Both are incoming".
+    A notice from another instance is a peer message and a socket opening is incoming; their writes
+    (outside-audience confirmations, the `WS_OUTBOX` retry rewrite, the topology replay cursor, the
+    awaited session's confirmations) join the second write path. The confirmation-row exception's
+    text in the registry is not changed by it (checked after #979).
+  - Question 4, the in-call retry loops: "Option 1", allow them: at most three tries in one call,
+    then the parked-work row, written into the second path's requirements. With it the maintainer
+    asked "Should we keep a ledger of these algorithmic outliers? Brainstorm for me".
+  - The ledger of the second path's departures from the doctrine: "In the registry, checked
+    (Recommended)". A departures list per store in `docs/app-inbox-direct-write-registry.md`, each
+    entry with the doctrine rule it departs from, the code, the evidence, the pinning test, the
+    maintainer's quoted answer, an end trigger and "not a precedent"; `check:direct-writes` fails
+    when the code moves without its entry or an entry has no code.
+  - Question 5, the row lock on claimed queue rows, where option 1 approves it with the paperwork:
+    "Option 1. But make a follow up task to review that it is actually the right choice and not just
+    an agent that did something without checking around."
+  - Question 6, the intermediate work row before the terminal outbox row, where option 1 allows it
+    as a ledger entry: "Option 1. Make a follow up task to review if one transaction is beneficial."
+  - Question 7, authorization on an arrival's in-call retries: "One check per call (Recommended)", a
+    ledger entry that ends if a retry can outlive the call.
+  - Question 8, insert-if-absent final outbox and work rows: "Allow insert-if-absent
+    (Recommended)", a ledger entry pinned by a test that a repeat writes nothing new, which ends if a
+    key can carry different content. The controller's note to it: the parked control (R1b) already
+    lets a differing control be dropped under one key, so that entry must exclude it or carry it as
+    the known gap under question 1, and the maintainer is told.
+  - Question 9, results kept in memory: "Allow in-memory results (Recommended)", a ledger entry; a
+    repeat is answered from stored rows, pinned by tests that a repeat reads the same answer; it
+    ends if a repeat cannot be answered from stored rows.
+  - The parked control's two gaps (R1b): "Fix both in their own slice (Recommended)". A differing
+    control is refused with a NACK instead of dropped, and permission is checked again on each
+    replay; design first; any write outside AppInbox is asked separately with an AppInbox option.
+  - The ordered-drop follow-up, the `deliveredLocally` correction: "Fix it on the second path"
+    (R20).
+
+  None of the second path is written yet: no requirements, no ledger, no contract test. Open: (1)
+  the receipt record's `end`, after its measurement; (2) the work these rulings create, which
+  section 7 queues: the second path's written requirements, the ledger in the registry, the fix
+  slices of R1b's two gaps and of the `deliveredLocally` correction, and the two follow-up reviews,
+  of the row lock and of one transaction. Closed when the rule documents and the code say the same
+  thing and a guard fails on a new writer outside the registry; the guard part is met since #959.
+  Its class stays Decide until the `end` is ruled.
 
 ### 5.7 Carrier parity between WS and RTC
 
@@ -1422,62 +1514,71 @@ ruled as written on 2026-11-27 (decision 4).
    code agree: every database write on an incoming path is behind AppInbox or in the registry with
    the maintainer's quoted approval, and the direct-write guard is a governance-gate phase.
 
-Where each stands after #973. Criterion 8 gained its sentence on A10 on 2026-11-27, by the
+Where each stands after #979. Criterion 8 gained its sentence on A10 on 2026-11-27, by the
 maintainer's ruling that the revisit happens before ALM is completed; no other criterion is changed,
 and none is met in full.
 
 1. _Scope is named._ Ruled (decision 4): 1.0 covers the modes with consumers and evidence, and the
    preview capabilities are promoted one by one when each has a consumer, hosted evidence and its
    open items closed. The matrix states 23 capabilities. 7 proofs in 6 cells are `unproven`, one of
-   them on a granted publication, a preview capability (T4; checked after #973).
+   them on a granted publication, a preview capability (T4; checked after #973, and no pull
+   request up to #979 changed the matrix).
 2. _No silent loss or duplication._ Open. Of the Blockers in 5.1 and 5.7, R2, R15 and R20 are
    closed (#885; #955 and #963; #965); R1, R3, T1 and T4 are open. R17 is closed as a stated limit.
    T2 and T3, both Should, are closed (#939, #930). R21 and R22, found since #948, are silent losses
-   on a cluster and for a large room unicast, with no ruling. R1 is not read closed: see the
+   on a cluster and for a large room unicast; each was ruled on 2026-11-29 to be fixed in its own
+   slice, design first, and neither is started. R1 is not read closed: see the
    acceptance lines in section 7.
 3. _The gate holds._ Open. The `rtc` three-agent leg's recipe is fixed by #966 and passed 7 of 10
-   pinned runs; the knock-on and the slow-claim measurement are open (G2).
+   pinned runs; the knock-on and the slow-claim measurement are open (G2). The lane wait for the
+   knock-on is open as #980, and whether it removes the knock-on is to be confirmed on CI.
 4. _A crash is survivable._ Half met. Receipts: the recipe that kills the admitting server reads
    `complete` (#885, R2). Presence: open (R3); `api-v1-cluster-subscriber-instance-loss` still
-   ends `timed-out` (D779). Slices 1 and 2 of four are on `main` (#951, #958); slice 3 is built
-   in part and not open.
+   ends `timed-out` (D779). Slices 1 and 2 of four are on `main` (#951, #958), and slice 3's pull
+   request A (#975), with no behaviour change; its pull request B, the survivor, is next.
 5. _The first rung is passed._ Open. The workload family has four local points (#923, #933, #953)
    and nothing hosted. The campaign's fault leg 2 and its recovery rule for `live` are reworded by
    ruling (P1). No go-ahead now (decision 13).
 6. _The trust contract is written._ Open. S3 is closed: the server half by #937, the refusal at the
    call by #943; no RTC receiver checks the context, a stated limit. S7 is open: its design is
-   ruled and its contract is on `main` with nothing calling it (#964). S1 and S2 are ruled
+   ruled and its contract is on `main` with nothing calling it (#964); slice 2, the socket ingress
+   moved to its own owner, is open as #978. S1 and S2 are ruled
    (decision 3: sign every ordinary RTC room send for 1.0), and not built.
 7. _There is an upgrade rule._ Open. Ruled (decision 5); nothing written or built.
 8. _It is adopted._ Open. Of A3's list, D784 and D783 are now the maintainer's own rulings. The
    completion criteria are marked (#950): one met, nine partial; criterion 5 is ruled met
-   since, and its mark is not changed yet (A2). A10 is ruled in part: two written exceptions are in
-   the registry, `alm-receipt-record/confirmation-row` `approved` and
-   `alm-inbound-admission/parked-message` `approved-pending-conditions`, and the rest is under
-   review. The direct-write guard is a governance-gate phase (#959).
+   since, and its mark is not changed yet (A2). A10: two written exceptions are in the registry,
+   `alm-receipt-record/confirmation-row` `approved` and `alm-inbound-admission/parked-message`
+   `approved-pending-conditions`. Question 1 of the review is answered since 2026-11-29: the older
+   stores' direct writes become a named second mutation path in the doctrine, with written
+   requirements, the registry, a contract test and the guard, and questions 3 to 10 are answered
+   too. So the clause on AppInbox now waits on work, not on a question, except for the receipt
+   record's `end`, which is ruled after its measurement. The second path's requirements,
+   its ledger in the registry and its contract test are not written, so the doctrine and the code do
+   not agree yet (section 7). The direct-write guard is a governance-gate phase (#959).
 
 ## 7. The plan
 
 Six milestones. A and D can start now; B and C run beside each other; E needs B and C; F needs
 all.
 
-| Milestone            | Outcome                                                                       | Closes                          | State after #973                                                                     |
+| Milestone            | Outcome                                                                       | Closes                          | State after #979                                                                     |
 | -------------------- | ----------------------------------------------------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------ |
 | A. In flight         | #885 on `main`, as #923 and #927 are; documents state the truth               | R2, A6                          | Done: #885 is on `main`, R2 is closed and A6 is closed (#950).                       |
-| B. Reliability       | No Blocker left in 5.1; each Decide ruled; one lifecycle across the hand-over | R1, R3 to R22, T1 to T3, T5, T6 | R15, R17, R20, T2 and T3 are closed. R16 and R3 are in progress. The rest are open.  |
-| C. A lane that gates | Full scope required on three carriers; no `unproven` proof in a 1.0 mode      | G1 to G3, G6, G9, T4            | Open. 7 of the matrix's 16 `unproven` proofs remain. The `rtc` leg's recipe (#966).  |
-| D. Trust             | Authorization debts closed; signing ruled; server limits enforced             | S1 to S8                        | S3 is closed (#937, #943). Signing is ruled. The caps' contract is on `main` (#964). |
+| B. Reliability       | No Blocker left in 5.1; each Decide ruled; one lifecycle across the hand-over | R1, R3 to R22, T1 to T3, T5, T6 | R15, R17, R20, T2, T3 closed. R16, R3 in progress. R21, R22 ruled to fix. Rest open. |
+| C. A lane that gates | Full scope required on three carriers; no `unproven` proof in a 1.0 mode      | G1 to G3, G6, G9, T4            | Open. 7 of 16 `unproven` proofs remain. Recipe fixed (#966); lane wait open (#980).  |
+| D. Trust             | Authorization debts closed; signing ruled; server limits enforced             | S1 to S8                        | S3 closed (#937, #943). Signing ruled. Caps: contract (#964), slice 2 open (#978).   |
 | E. Measured envelope | Workload family past its first point, probes, first rung, levels set          | P1 to P12, G4                   | The family has four local points, two under seeded loss (#953). Nothing hosted.      |
-| F. Product           | Upgrade rule, runbook, guide, a consumer per mode, adoption                   | C1 to C6, A1 to A8, A10, G5     | Open. A2 and A6 are closed (#950). A10 is ruled in part (#971, #973).                |
+| F. Product           | Upgrade rule, runbook, guide, a consumer per mode, adoption                   | C1 to C6, A1 to A8, A10, G5     | Open. A2, A6 closed (#950). A10: two exceptions; a second path ruled, not written.   |
 
 ### The next two slices
 
 Chosen by the maintainer on 2026-11-27, with three streams of work to run beside them. Landing
 #885, the first slice of the earlier reading, is done. Each slice below starts with a plan or
 a design that reads the code again on `main`, because the code readings in section 5's notes
-on these items predate #885's merge. Both are in progress after #973: of the first, R15 is closed
-and R17 is a stated limit, and R16 is half built; of the second, two of its four slices are on
-`main`. They stay the next two slices until each meets its acceptance.
+on these items predate #885's merge. Both are in progress after #979: of the first, R15 is closed,
+R17 is a stated limit printed in the WS server README, and R16's part B-1 is on `main`; of the
+second, two of its four slices and the first pull request of the third are on `main`. They stay the next two slices until each meets its acceptance.
 
 **Slice 1: the torn read and the server's live path (R15 to R17).** Test first. As it stood when
 it was chosen:
@@ -1503,18 +1604,18 @@ such a throw is stated from a test, not from reading; R16 and R17 are each close
 its own red-first test, or stated as a limit with the evidence that makes it one; the gates the
 changed path selects are green with no constant touched.
 
-Where it stands after #973, line by line:
+Where it stands after #979, line by line:
 
 - R15: met. #955 and #963 close it with red-first tests on memory, IndexedDB and PostgreSQL; the
   inbound README states what the sender and a replay see of the two faults that still throw.
-- R17: closed by the maintainer's ruling of 2026-11-27 that it is a stated limit; the limit's
-  sentence is owed to the limits page.
+- R17: closed by the maintainer's ruling of 2026-11-27 that it is a stated limit. #979 pinned the
+  client's first terminal settlement and printed the limit as the WS server README's limit 16.
 - R16: the maintainer chose on 2026-11-27 to design the repair, not to print it as a limit. Slice 1
-  of the repair (#956) pinned the miss; slice 2 part A (#968) is the resend of a receipted send.
-  In flight: part B-1 (#974), a failed NOTIFY of any at-least-once send, ready and on its gate;
-  then part B-2, the counters, the cluster recipe over real `pg_notify` and the room-send cell's
-  silent recipient with its measurement. The rest of the acceptance is unchanged. What the repair
-  found and leaves outside it: R21 and R22, each to be asked as its own slice.
+  of the repair (#956) pinned the miss; slice 2 part A (#968) is the resend of a receipted send;
+  part B-1 (#974), on `main`, publishes again a failed NOTIFY of any at-least-once send. In flight:
+  part B-2 (#977), the counters, the cluster recipe and the room-send cell's silent recipient. The
+  rest of the acceptance is unchanged. What the repair found and leaves outside it: R21 and R22,
+  each ruled on 2026-11-29 to be fixed in its own slice, design first (queue items 15 and 16).
 
 **Slice 2: a crashed server's sessions leave presence (R3).** Design first. The design decides
 what ends a presence whose server died and within what bound, what a false positive costs a
@@ -1545,7 +1646,7 @@ recipe restated to read `complete` and a recipe that proves the bound; then the 
 positive, the one-replica restart and the contract's words. The design's readings of a
 three-server cluster are from code; the first slice is the first to run them.
 
-Where it stands after #973:
+Where it stands after #979:
 
 - Slice 1 is on `main` (#951): the graceful-stop recipe `api-v1-cluster-subscriber-server-stop`,
   and the crash recipe declaring presence as a browser does. Recipes and their guide only.
@@ -1553,12 +1654,13 @@ Where it stands after #973:
   that holds its socket generation, and each authorised disconnect removes it, both as statements
   on the transaction AppInbox hands to the service; no presence behaviour changes. #967 fixed its
   holder test, which had failed about four runs in five.
-- Slice 3 is two pull requests. Pull request A, #975, is ready and on its gate: a lease read that tells a
+- Slice 3 is two pull requests. Pull request A, #975, is on `main`: a lease read that tells a
   `live`, `lapsing`, `lapsed` or `absent` holder in one statement, a walk over the holders that
   have records, the pure computation of a lost process's closes, and close identities that name
   their reason, so a survivor's close and a clean close of one generation are two AppInbox entries.
-  No behaviour change; it says "none added, moved or widened" of writes outside AppInbox. Pull
-  request B starts the survivor: a 5 s poll, the fence on a process that missed its own lease,
+  By the ruling "Already closed = no-op (Recommended)", a close that finds its generation already
+  ended completes as a no-op inside AppInbox. No behaviour change; it says "Writes outside
+  AppInbox: none added or changed". Pull request B, next, starts the survivor: a 5 s poll, the fence on a process that missed its own lease,
   retirement behind the reap, the three-instance PostgreSQL test and the recipes. The maintainer
   ruled its two questions on 2026-11-29. Q-B, a lost server's close of a session whose login is
   gone: "Yes, close it anyway (Recommended)"; the client disconnect stops requiring a live login,
@@ -1582,8 +1684,9 @@ subscribed sessions, now on `main` (#949), and the call-time refusal witness, on
 seeded loss, the first pull request of queue item 4, on `main` (#953).
 
 Started beside them since, each by a ruling: the `rtc` leg's recipe (#966) and the defect it
-found (R20, #965); the WS server's caps (S7, slice 1 #964); and the AppInbox guard and exceptions
-(A10: #959, #962, #971, #973, with slice 2 and the `end` measurement in flight).
+found (R20, #965), with the lane wait after a failed cell in flight (#980); the WS server's caps
+(S7, slice 1 #964, with slice 2 in flight as #978); and the AppInbox guard and exceptions (A10:
+#959, #962, #971, #973, with slice 2 and the `end` measurement in flight).
 
 ### What remains of ordered room sends under load
 
@@ -1694,15 +1797,18 @@ AppInbox-backed count is measured before the revisit.
   with its governance-gate check `npm run check:direct-writes`, CODEOWNERS as a record, and the
   behavioural scenario, each text shown to the maintainer and approved word for word on
   2026-11-28; it confirmed nothing. #962 kept the check green on `main`. The presence slices held
-  against it: slice 2 (#958) and slice 3's pull request A each say, in the rule's words, that they
-  add no write outside AppInbox.
+  against it: slice 2 (#958) and slice 3's pull request A (#975) each say, in the rule's words,
+  that they add no write outside AppInbox.
 - **The AppInbox revisit (A10, second half).** In progress. The receipt record's confirmation row
   was ruled on 2026-11-28 without the full measurement, on a static review and the AppInbox ACK
   pilot's figures: a written exception, `approved` since #973. The parked incoming message is a
-  second written exception, `approved-pending-conditions` until slice 2 meets P5 and P6. Still
-  owed: the `end` measurement, then its ruling; and the rulings on the older stores (question 1,
-  with which the record's `open` is decided), on the misses and on question 10. Before criterion 8
-  is marked, and before any pull request that builds on the receipt record's storage.
+  second written exception, `approved-pending-conditions` until slice 2 meets P5 and P6. On
+  2026-11-29 the maintainer ruled the older stores, question 1: "A second write path
+  (Recommended)"; the misses, questions 4 to 9; question 10, "Both are incoming"; and the ledger,
+  "In the registry, checked (Recommended)" (A10 quotes each). The record's `open` follows question
+  1's answer unless the maintainer rules otherwise. Still owed: the `end` measurement, then its
+  ruling; and the work the rulings create, queue items 13 to 20. Before criterion 8 is marked, and
+  before any pull request that builds on the receipt record's storage.
 
 ### The queue after the two slices
 
@@ -1712,8 +1818,11 @@ three verdict fixes S3, T2 and T3 are on `main` (#937 and #943, #939, #930), and
 the crashed server's presence are the next two slices above. Each remaining item says what unblocks
 it and which files it meets. Any item that changes browser code also meets the two bundle budgets:
 `browser/rallar.ts` measured 338.9 of 339 KiB (#961) and the headless agent 441.5 of 442 (#960)
-at their last measurements (P9). Items 10 to 13 are added by the rulings of 2026-11-27 and
-2026-11-28; of the three designs they order, the maintainer put the caps first (item 10).
+at their last measurements (P9). Items 10 to 12 are added by the rulings of 2026-11-27 and
+2026-11-28; of the three designs they order, the maintainer put the caps first (item 10). Items 13
+to 20 are added by the rulings of the afternoon of 2026-11-29 (A10, R20 to R22): the second write
+path's requirements and its ledger, four fix slices, each designed first, and two follow-up
+reviews. R21 and R22, item 13 at the earlier reading that day, are items 15 and 16.
 
 The refusal at the call of a room send routed in another room (S3), in flight at the last
 reading, is on `main` (#943). It changed `packages/shared-web/browser/messages/` (the sender,
@@ -1724,8 +1833,9 @@ and added one row to the matrix.
 1. **The lane's four intermittents (G2), then start the count (G1), with the matrix's unproven
    proofs (T4).** Decisions 8 and 9 are ruled: build the wait on
    `rallar.browser.group_state.applied` and the stored-cancel diagnostic, two of the four small
-   fixes the rulings order. The relayed gap cells' recipe is fixed (#966); next, the lane wait
-   after a failed cell for the knock-on, and the slow-claim measurement, which also attributes the
+   fixes the rulings order. The relayed gap cells' recipe is fixed (#966); the lane wait after a
+   failed cell for the knock-on is open (#980), and whether it removes the knock-on is to be
+   confirmed on CI; next, the slow-claim measurement, which also attributes the
    durable-store slowdown (P4). The unproven proofs that need no product change are closed (T4),
    the last of them, a granted publication to more than 256 subscribed sessions, by a server test
    (#949). The call-time refusal witness is built (#952); it closed no `unproven` proof. #934 names
@@ -1774,10 +1884,12 @@ and added one row to the matrix.
    reading.
 9. **A consumer per 1.0 mode (A4)** and the developer guide, limits page and runbook (A5, C3).
    Decision 4 named the 1.0 modes. The limits page collects the limits the rulings state (R4, R17,
-   R19, P10, P11, T2's three, the caps' and the live-path repair's), and the guide the at-least-once
-   contract (R8). Meets: the two games' apps, and new documents outside `playground/`.
-10. **The WS server's caps and per-sender rate limit (S7).** Slice 1 is on `main` (#964). Next: the
-    counting-only slice, which counts what the limits would refuse and refuses nothing, and whose
+   R19, P10, P11, T2's three, the caps' and the live-path repair's; the live-path
+   repair's and R17's are printed in the WS server README, by #968, #974 and #979), and the guide the
+   at-least-once contract (R8). Meets: the two games' apps, and new documents outside `playground/`.
+10. **The WS server's caps and per-sender rate limit (S7).** Slice 1 is on `main` (#964). Slice 2
+    is open (#978): the WS server's socket ingress moves to its own owner, with no behaviour change.
+    Then the counting-only slice, which counts what the limits would refuse and refuses nothing, and whose
     peaks and longest keys come back to the maintainer before enforcement. Unblocked by: nothing.
     Meets: what #964 added to the WS server, which nothing calls yet.
 11. **The two receipt rules of R10 (decision 10).** Design first, after the caps. Unblocked by:
@@ -1786,15 +1898,62 @@ and added one row to the matrix.
     reading `acknowledged` with zero recipients, test first, in a pull request of its own (T2);
     with the two of item 1 and T5 of item 3, the four small fixes the rulings of 2026-11-27 order,
     which start as the open branches merge (ruled 2026-11-28). Unblocked by: nothing.
-13. **The two live-path findings (R21, R22).** Each its own slice, designed and put to the
-    maintainer first. Unblocked by: part B of the live-path repair (R16) for R22, as the part B plan
-    recommends; a question to the maintainer for R21.
+13. **The second write path's written requirements (A10).** Question 1 is ruled: the older ALM
+    transport stores' direct writes are a named second mutation path in the doctrine, with written
+    requirements, the registry, a contract test and the guard. Question 4's in-call retry loops,
+    at most three tries in one call and then the parked-work row, are written into them, and
+    question 10's writes, entered by a notice from another instance or a socket opening, join the
+    path. Unblocked by: nothing. Meets: the canonical service reference,
+    `.agents/skills/rallar-code-writing/references/convergent-service-writing.md`, the documents
+    that state the rule (A10), and the ALM stores under `packages/shared/alm/` for the contract
+    test.
+14. **The ledger in the registry (A10).** A departures list per store in
+    `docs/app-inbox-direct-write-registry.md`, as ruled: each entry with the doctrine rule it
+    departs from, the code, the evidence, the pinning test, the maintainer's quoted answer, an end
+    trigger and "not a precedent", for the entries questions 5 to 9 rule (the row lock, the
+    intermediate work row, one check per call, insert-if-absent with the parked control excluded
+    or carried as the known gap, and results in memory); and `check:direct-writes` fails when the
+    code moves without its entry or an entry has no code. Unblocked by: nothing. Meets: the
+    registry and `scripts/direct-write-check/`. A default-branch commit or push that changes the
+    registry quotes its whole diff (`AGENTS.md`).
+15. **A unicast outside a room to an addressee on another server (R21).** Ruled "Fix it in its own
+    slice (Recommended)": a cross-server path as room messages have. Design first, brought to the
+    maintainer; any write outside AppInbox it needs is asked separately with an AppInbox option.
+    Unblocked by: its design. Meets: what R21's note names, the inbound plan's forward to the
+    addressee's socket, the router's live publication and api-v1's target resolver; the rest is the
+    design's to name.
+16. **A room unicast of 8,000 bytes or more (R22).** Ruled "Fix it in its own slice
+    (Recommended)", the option that puts it after part B of the live-path repair. Design first; any
+    write outside AppInbox is asked separately with an AppInbox option. Unblocked by: part B
+    (#977) and its design. Meets:
+    `packages/shared-server/rallar-system/queue-pubsub/live-ws-notice.ts`; the rest is the design's
+    to name.
+17. **The `deliveredLocally` correction (R20's four cases).** Ruled "Fix it on the second path":
+    the owner row's `deliveredLocally` is rewritten in the same direct transaction that completes
+    the message without a delivery, written as part of the second write path (item 13). It widens
+    the inbound store's direct write by one field, so its pull request says so in the rule's
+    words. Design first. Unblocked by: its design. Meets: `packages/shared/alm/inbound/`, and the
+    API reference's Limits paragraph, which names the four cases today.
+18. **The parked control's two gaps (R1b).** Ruled "Fix both in their own slice (Recommended)": a
+    differing control is refused with a NACK instead of dropped, and permission is checked again on
+    each replay. Design first; any write outside AppInbox is asked separately with an AppInbox
+    option. Unblocked by: its design. Meets: the `admit-control` row's paths, inbound and outbound;
+    the rest is the design's to name.
+19. **A review of the row lock on claimed queue rows (A10, question 5).** As the maintainer asked:
+    "review that it is actually the right choice and not just an agent that did something without
+    checking around". The AppInbox review found no decision row that shows the `for update` hold
+    approved. Unblocked by: nothing. Meets: no file; it reads the ALM dequeue commit in
+    `packages/shared-server/al-runtime/postgres/p-sql-admission-work-backend.ts`.
+20. **A review of one transaction (A10, question 6).** As the maintainer asked: "review if one
+    transaction is beneficial", for the receipt record's `AL_RECEIPT_ENDED` work row before the
+    terminal receipt's `WS_OUTBOX` row, and the inbound path's like shape, which the question
+    names. Unblocked by: nothing. Meets: no file; it reads both paths' writes.
 
 ## 8. Decisions for the maintainer
 
 Each was put with a recommendation; this document takes none. On 2026-11-27 the maintainer ruled
-all eighteen but 2 and 18, each as recommended unless the decision says otherwise, and part of 2
-since. The record the session kept of those rulings of 2026-11-27 states each answer in a line,
+all eighteen but 2 and 18, each as recommended unless the decision says otherwise, and all of 2
+but the receipt record's `end` since. The record the session kept of those rulings of 2026-11-27 states each answer in a line,
 not in the words of the option chosen, so this plan states them as ruled and quotes none of them.
 The rulings of 2026-11-28 and 2026-11-29, which that record keeps word for word, are quoted.
 
@@ -1831,12 +1990,17 @@ reference set is not rerun on #885's later heads or on `main` as merged (R1).
    (Recommended)"), that the record's `open` is decided with the inbound store ("Decide with the
    inbound store (Recommended)") and that its `end` is measured first ("Measure first, then decide
    (Recommended)"). The review's question 3 is answered: "State it as a limit, always count it
-   (Recommended)". A10 holds each with its scope ruling and its state in the registry. What is
-   asked next, one question at a time in section 11 of that review: rule on the older stores,
-   question 1 (the review gives the options and recommends a named second path with written
-   requirements); after its measurement, rule on the record's `end`; rule on each remaining miss
-   the review lists; and say whether the writes entered by a cluster notice or a socket opening
-   are on an incoming path, question 10.
+   (Recommended)". A10 holds each with its scope ruling and its state in the registry.
+
+   On 2026-11-29 the maintainer ruled the rest of section 11 of that review: the older stores,
+   question 1, "A second write path (Recommended)", a named second mutation path in the doctrine
+   with written requirements, the registry, a contract test and the guard; question 10, "Both are
+   incoming"; the misses, questions 4 to 9; a ledger of the second path's departures, "In the
+   registry, checked (Recommended)"; and, after those, the parked control's two gaps, "Fix both in
+   their own slice (Recommended)". The list below quotes each with its options. The record's
+   `open` follows question 1's answer unless the maintainer rules otherwise; no ruling on the
+   `open` itself was made. What is asked next: after its measurement, rule on the record's
+   `end`. The work the rulings create is queued (section 7, items 13 to 20).
 3. **Sign every ordinary RTC room send?** Ruled on 2026-11-27: yes, for 1.0, in a slice of its own
    with a phone timing (S1, S2). Its design comes after the caps' (item 5 of the queue).
 4. **What 1.0 covers.** Ruled on 2026-11-27: the modes with consumers and evidence. Granted topics
@@ -1922,7 +2086,15 @@ an item's note holds the detail, the line names the item.
   server's own and forwarded publications as limits. After the room-send cell's run at 30 sends a
   second: "Keep 2 s, state the limit (Recommended)". After the `ws` cell
   `missing-recipient-retry` failed its first CI run on #968: "Fix the test (Recommended)".
-- **The live-path findings (R21, R22).** Not asked yet.
+- **The live-path findings (R21, R22), 2026-11-29.** R21, a unicast outside a room to an addressee
+  on another server, never delivered. Options: fix it in its own slice (Recommended), state it as a
+  limit for 1.0, refuse such messages for now. Ruled: "Fix it in its own slice (Recommended)":
+  design a cross-server path as room messages have, bring the design first; any write outside
+  AppInbox it needs is asked separately with an AppInbox option. R22, a room unicast of 8,000 bytes
+  or more, which reaches nobody while its sender reads `admitted`. Options: fix it in its own slice
+  after part B (Recommended), refuse at the door with a NACK, state it as a limit. Ruled: "Fix it in
+  its own slice (Recommended)"; design first; any write outside AppInbox asked separately with an
+  AppInbox option.
 - **Presence slice 3 (R3), 2026-11-29.** Q-A: "Keep 90 s, add a clause (Recommended)". Q-B: "Yes,
   close it anyway (Recommended)". Section 7 has both. A server-lost close after a clean close of the
   same connection, which failed as an idempotency conflict: "Already closed = no-op (Recommended)";
@@ -1934,6 +2106,14 @@ an item's note holds the detail, the line names the item.
   option 1", and "Close with the fix plus a log line (Recommended)" (R15).
 - **The ordered-drop defect (R20), 2026-11-28.** "Fix it now as its own slice (Recommended)", and
   its plan's and its review's questions (R20).
+- **The ordered-drop follow-up (R20), 2026-11-29.** "A receiver confirms `delivered` for a message
+  it completed without a delivery", the four cases, asked as "This writes outside AppInbox" with
+  the AppInbox cost (a transaction and a queue wait per correction; a repeat in that gap still reads
+  `delivered`). Options: design both, then decide (Recommended); fix it on the second path; fix it
+  through AppInbox; keep it as a stated limit. Ruled: "Fix it on the second path": rewrite the owner
+  row's `deliveredLocally` in the same direct transaction that completes the message without a
+  delivery, written as part of the second write path; it widens the inbound store's direct write by
+  one field (queue item 17).
 - **The red `rtc` three-agent leg (G2), 2026-11-28.** "Investigate now (Recommended)"; "Fix the
   recipe, measure the lane (Recommended)"; "Investigate now, in parallel (Recommended)", on R20;
   "30 s hold, 30 s handle (Recommended)"; "Delay re-plans in the lane, keep one exposed leg
@@ -1966,3 +2146,46 @@ an item's note holds the detail, the line names the item.
   it: "Wait first, decide the second after (Recommended)", which replaced a first answer, "Wait only
   (Recommended)", given before the plan's review corrected the question, and "Decide when the
   table is in (Recommended)".
+- **AppInbox (A10), 2026-11-29.** Each with its options and the answer word for word; A10 says
+  what each changes, and section 7 queues the work (items 13 to 20).
+  - Question 1 of the review, the older ALM transport stores (C1 to C5), asked as "This writes
+    outside AppInbox today". Options: a second write path (Recommended, the review's (d)); a named
+    exception ((a)); move them behind AppInbox ((c)); split the decision (option 5); "change
+    nothing" stated in the question text. Ruled: "A second write path (Recommended)": keep the
+    direct writes as a named second mutation path in the doctrine, with written requirements, the
+    registry, a contract test and the guard. Consequences raised: the review's questions 3 to 9
+    now apply; the receipt record's `open` follows this ruling unless the maintainer says
+    otherwise.
+  - Question 10, a notice from another server instance and a socket opening. Options: both
+    incoming; neither; notice no, opening yes; notice yes, opening no. Ruled: "Both are incoming":
+    a notice from another instance is a peer message and a socket opening is incoming; their
+    writes (outside-audience confirmations, the `WS_OUTBOX` retry rewrite, the topology replay
+    cursor, the awaited session's confirmations) join the second write path.
+  - Question 4, the in-call retry loops. Options: allow the loops (Recommended); remove them.
+    Ruled: "Option 1" (allow: at most three tries in one call, then the parked-work row, written
+    into the second path's requirements), with the maintainer asking "Should we keep a ledger of
+    these algorithmic outliers? Brainstorm for me".
+  - A ledger of the second path's departures from the doctrine. Options: in the registry, checked
+    (Recommended); a separate document; decision rows only. Ruled: "In the registry, checked
+    (Recommended)".
+  - Question 5, the row lock on claimed queue rows. Options: approve with the paperwork
+    (Recommended); remove the lock. Ruled: "Option 1. But make a follow up task to review that it
+    is actually the right choice and not just an agent that did something without checking
+    around." (queue item 19).
+  - Question 6, the intermediate work row before the terminal outbox row. Options: allow it as a
+    ledger entry (Recommended); require one transaction. Ruled: "Option 1. Make a follow up task to
+    review if one transaction is beneficial." (queue item 20).
+  - Question 7, authorization on an arrival's in-call retries. Options: one check per call
+    (Recommended); check on every attempt. Ruled: "One check per call (Recommended)".
+  - Question 8, insert-if-absent final outbox and work rows. Options: allow insert-if-absent
+    (Recommended); require insert-only. Ruled: "Allow insert-if-absent (Recommended)". The
+    controller's note: the parked control (R1b) already lets a differing control be dropped under
+    one key, so that ledger entry must exclude it or carry it as the known gap under question 1,
+    and the maintainer is told.
+  - Question 9, results kept in memory. Options: allow in-memory results (Recommended); require a
+    durable result. Ruled: "Allow in-memory results (Recommended)".
+  - The parked control's two gaps (R1b), after the second-path rulings. Options: fix both in their
+    own slice (Recommended); record both as ledger entries; fix the drop, record the replay. Ruled:
+    "Fix both in their own slice (Recommended)": refuse a differing control with a NACK instead of
+    dropping it, and re-check permission on each replay; design first; any write outside AppInbox
+    asked separately with an AppInbox option (queue item 18).
