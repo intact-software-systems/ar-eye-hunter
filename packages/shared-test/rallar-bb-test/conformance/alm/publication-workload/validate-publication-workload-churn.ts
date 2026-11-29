@@ -33,6 +33,16 @@ type PublicationWorkloadChurnField = Exclude<keyof PublicationWorkloadChurnCycle
 
 const PUBLICATION_WORKLOAD_CHURN_KINDS: readonly string[] = ['none', 'cycles'];
 
+/** Every field is a positive whole number: a count, or milliseconds. */
+const CHURN_FIELD_ISSUES: Readonly<
+    Record<PublicationWorkloadChurnField, Pick<RallarValidationIssue, 'code' | 'message'>>
+> = {
+    churnersPerRoom: { code: 'invalid-churners-per-room', message: 'Expected an integer of at least 1.' },
+    cycleCount: { code: 'invalid-cycle-count', message: 'Expected an integer of at least 1.' },
+    presentMs: { code: 'invalid-present-ms', message: 'Expected a positive integer of milliseconds.' },
+    absentMs: { code: 'invalid-absent-ms', message: 'Expected a positive integer of milliseconds.' }
+};
+
 /**
  * Every issue of the churn: each field's own, then the rules against the room and the window. At least one subscriber
  * of a room stays, so the room keeps a witness of what churn costs the members who stay; and the last rejoin starts
@@ -54,9 +64,9 @@ export function validatePublicationWorkloadChurn(
     }
     const fieldIssues = [
         validateChurnersPerRoom(churn, bounds.subscriberCount),
-        validateWholeField(churn, 'cycleCount', 'invalid-cycle-count', 'Expected an integer of at least 1.'),
-        validateWholeField(churn, 'presentMs', 'invalid-present-ms', 'Expected a positive integer of milliseconds.'),
-        validateWholeField(churn, 'absentMs', 'invalid-absent-ms', 'Expected a positive integer of milliseconds.')
+        validateWholeField(churn, 'cycleCount'),
+        validateWholeField(churn, 'presentMs'),
+        validateWholeField(churn, 'absentMs')
     ].filter((issue) => issue !== undefined);
     return [...fieldIssues, ...validateChurnInsideWindow(churn, bounds.windowMs)];
 }
@@ -65,12 +75,7 @@ function validateChurnersPerRoom(
     churn: PublicationWorkloadChurnCycles,
     subscriberCount: number | undefined
 ): RallarValidationIssue | undefined {
-    const ownIssue = validateWholeField(
-        churn,
-        'churnersPerRoom',
-        'invalid-churners-per-room',
-        'Expected an integer of at least 1.'
-    );
+    const ownIssue = validateWholeField(churn, 'churnersPerRoom');
     if (ownIssue !== undefined || subscriberCount === undefined || churn.churnersPerRoom < subscriberCount) {
         return ownIssue;
     }
@@ -101,10 +106,9 @@ function validateChurnInsideWindow(
 
 function validateWholeField(
     churn: PublicationWorkloadChurnCycles,
-    field: PublicationWorkloadChurnField,
-    code: string,
-    message: string
+    field: PublicationWorkloadChurnField
 ): RallarValidationIssue | undefined {
+    const { code, message } = CHURN_FIELD_ISSUES[field];
     return decodePositiveInteger(churn[field]) === undefined ? toIssue(`$.churn.${field}`, code, message) : undefined;
 }
 
