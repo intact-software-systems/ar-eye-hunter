@@ -340,3 +340,25 @@ those sends. Where should the refusal be decided, and on which carriers?"
   ws-queue-box-server files of four open pull requests (#984, #994, #997 and the caps work)."
 
 Answer: "Browser, every carrier (Recommended)".
+
+### Ruling 2, 2026-11-29: what the sender reads
+
+Question: "R1, question 2 of 5: the browser refuses a hop-ordered send past its track's rate at the send's first
+admission, before any carrier attempt (ruling 1). What should the sender read? Today a send that would pass the
+session's volatile bound ends `rejected` with failure { kind: 'refused', reason: 'capacity', limit: 'admissions' |
+'bytes' | 'age' | 'tracks' }. `capacity` triggers no fallback to the other carrier. Edge-order channels and unordered
+sends are never charged."
+
+- "Capacity + limit, usage (Recommended)": "`rejected` with { kind: 'refused', reason: 'capacity', limit:
+  'ordered-track-rate' }, and a reason that states the figure and the wait. Retryable: the send takes no sequence, so
+  a send that names no seq takes the next one when retried, and a send that stated seq retries the same seq.
+  readUsage() states the figure as orderedTrackRate: { sendsPerSecond, burst }, so a page can pace itself without
+  sending to learn it. Widens the public `limit` union by one value."
+- "Capacity + limit only": "The same refusal value and retry rule, with nothing added to readUsage(). A page learns
+  the figure only from a refusal's reason, or from the limits page."
+- "A new refusal reason": "`rejected` with { kind: 'refused', reason: 'rate-limited' }, a new value of the refusal
+  reason union, kept apart from the volatile bound's `capacity`. Code that switches on `reason` sees one more value.
+  (Note: `rate-limited` already exists as an unroutable reason that does trigger fallback; this would be a refusal that
+  does not.)"
+
+Answer: "Capacity + limit, usage (Recommended)".
