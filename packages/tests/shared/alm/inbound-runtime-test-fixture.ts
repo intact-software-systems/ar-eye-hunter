@@ -37,6 +37,7 @@ import type { ALInboundRuntimeDiagnosticsEvent, ALInboundRuntimeDiagnosticsSink 
 import { toALDeliveryCarrier } from '@shared/alm/inbound/al-inbound-source-validation.ts';
 import { decodeALInboundWorkEntry, type ALPersistedInboundEffect } from '@shared/alm/inbound/al-inbound-work-entry.ts';
 import { createDefaultALInboundRuntimeResources } from '@shared/alm/inbound/create-default-al-inbound-message-runtime.ts';
+import type { ALInboundParkLosses } from '@shared/alm/inbound/lane/al-inbound-park-losses.ts';
 import {
     readALInboundEffectFacts,
     type ALInboundEffectPreparationDependencies
@@ -200,6 +201,10 @@ export interface CreateInboundTestRuntimeInput {
     readonly onResyncRequired?: (resync: ALInboundResyncRequired) => void;
     /** Absent preserves uncaptured diagnostics; a measurement may observe the actual batch publication boundary. */
     readonly acknowledgementCapture?: ALInboundRuntimeDiagnosticsSink['acknowledgementCapture'];
+    /** Absent captures every diagnostic event; `false` composes no sink, as a server composed without an observer. */
+    readonly observesDiagnostics?: false;
+    /** Absent counts no lost park, as a browser runtime does. */
+    readonly parkLosses?: ALInboundParkLosses;
     /** Absent authenticates every control by its carrier, so none is signed. */
     readonly receiptProofs?: ALInboundReceiptProofs;
     /** Absent leaves the runtime unable to forward, so no admission here relays its message. */
@@ -273,11 +278,12 @@ export function createInboundTestRuntime(input: CreateInboundTestRuntimeInput): 
         },
         onResyncRequired: input.onResyncRequired,
         receiptProofs: input.receiptProofs ?? CARRIER_AUTHENTICATED_RECEIPT_PROOFS,
-        diagnostics: Object.assign((event: ALInboundRuntimeDiagnosticsEvent) => {
+        diagnostics: input.observesDiagnostics === false ? undefined : Object.assign((event: ALInboundRuntimeDiagnosticsEvent) => {
             diagnostics.push(event);
         }, {
             acknowledgementCapture: input.acknowledgementCapture
         }),
+        parkLosses: input.parkLosses,
         effectWorkerId: input.effectWorkerId
     });
     onTestFinished(() => runtime.dispose());
