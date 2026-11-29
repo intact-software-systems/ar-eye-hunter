@@ -45,7 +45,7 @@ export function registerEventGuestTransferRoutes(app: Hono, dependencies: EventG
             requireString(body.guestSecret, 'Guest secret');
             const credential = await toRoomGuestCredential(lobby, body.guestSecret);
             dependencies.groupAdmissionQuota.require({ groupRef: lobby, family: 'join-admission', principalId: credential.clientId });
-            const command = readGuestTransferCommand(lobby, action, body.transferCode, dependencies.guestTransferWindowMsByApplication);
+            const command = readGuestTransferCommand({ room: lobby, action, code: body.transferCode, windows: dependencies.guestTransferWindowMsByApplication });
             const result = await dependencies.events.mutate.submit({ command: { lobby, principalId: credential.clientId, sessionId: credential.sessionId,
                 requestId, command, ...(action === 'redeem-transfer' && { guestTransport: {
                     sessionId: credential.sessionId, accessTokenDigest: await hashAuthSecret(credential.accessToken) } }) }, traceId: readApiRequestTraceId(context) });

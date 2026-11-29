@@ -75,7 +75,7 @@ async function readGuestBookingMutation(
         } } };
     }
     if (action === 'issue-transfer' || action === 'redeem-transfer') {
-        return { credential, command: { ...booking, ...readGuestTransferCommand(roomRef, action, body.transferCode, dependencies.guestTransferWindowMsByApplication) } };
+        return { credential, command: { ...booking, ...readGuestTransferCommand({ room: roomRef, action, code: body.transferCode, windows: dependencies.guestTransferWindowMsByApplication }) } };
     }
     return { credential, command: { ...booking, action } };
 }

@@ -144,12 +144,7 @@ export class TemporaryEventService {
     private async execute(input: RoomEventMutation, context: AppInboxMessageContext<TemporaryEventService.Result>) {
         const before = await this.repository.read(input.lobby);
         const nowEpochMs = this.dependencies.nowEpochMs();
-        const authority = input.command.action === 'redeem-transfer'
-            ? await this.authority.redeem(input, before?.value ?? null, input.command.transferDigest, nowEpochMs)
-            : await this.authority.read(input, before?.value ?? null, nowEpochMs);
-        if ((input.command.action === 'issue-transfer' || input.command.action === 'cancel-transfer') && !authority.guestLease) {
-            throw new GroupMutationAuthorizationError('A current guest membership is required.');
-        }
+        const authority = await this.authority.readMutation(input, before?.value ?? null, nowEpochMs);
         validateEventAlertConsent(input.command, this.dependencies.webPush);
         if (input.command.action === 'claim' && !!authority.guestLease !== !!input.guestTransport) {
             throw new TypeError('A guest claiming a court must bind its own court session.');

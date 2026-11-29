@@ -23,7 +23,7 @@ export function retainCurrentGuestTransfers(event: RoomEvent, now: number): Room
     return retained.length === event.guestTransfers.length ? event : withTransfers(event, retained);
 }
 
-export function changeGuestEventTransfer(event: RoomEvent, player: string, command: GuestTransferCommand, now: number): RoomEvent {
+export function changeGuestEventTransfer({ event, principalId: player, nowEpochMs: now }: RoomEvent.ChangeInput, command: GuestTransferCommand): RoomEvent {
     const pending = event.guestTransfers ?? [];
     if (command.action === 'redeem-transfer') {
         const source = pending.find(candidate => candidate.digest === command.transferDigest && candidate.expiresAtEpochMs > now);
@@ -59,4 +59,16 @@ export function forgetGuestTransfer(event: RoomEvent, principalId: string): Room
     const { transferred, ...rest } = event;
     const remaining = transferred.filter(id => id !== principalId);
     return remaining.length ? { ...rest, transferred: remaining } : rest;
+}
+
+export function assertStoredGuestTransfers(event: RoomEvent): void {
+    if (event.transferred && !event.transferred.length) throw new TypeError('Expected transferred players.');
+    const codes = event.guestTransfers;
+    if (!codes) return;
+    const digestCount = new Set(codes.map(code => code.digest)).size;
+    const principalCount = new Set(codes.map(code => code.principalId)).size;
+    if (event.closed || !codes.length || digestCount !== codes.length || principalCount !== codes.length ||
+        codes.some(code => code.expiresAtEpochMs > event.closesAt || code.partyId !== transferableParty(event, code.principalId))) {
+        throw new TypeError('Inconsistent stored event transfers.');
+    }
 }

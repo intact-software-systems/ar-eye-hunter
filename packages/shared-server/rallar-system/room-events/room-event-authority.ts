@@ -61,6 +61,9 @@ export class RoomEventAuthority {
         const actor = active.find(member => member.principalId === input.principalId);
         if (!actor) throw new GroupMutationAuthorizationError('Event lobby access has ended.');
         const command = input.command;
+        if ((command?.action === 'issue-transfer' || command?.action === 'cancel-transfer') && (!actor.guestLease || actor.guestLease.temporaryManager)) {
+            throw new GroupMutationAuthorizationError('A current guest membership is required.');
+        }
         const permitted = this.canOrganize(input.lobby.applicationId, input.principalId);
         if (command?.action === 'create' && (session.value.guestRoom || lobby.value.ownerPrincipalId !== input.principalId ||
             !permitted)) {
@@ -94,7 +97,9 @@ export class RoomEventAuthority {
         return { fences, audience, members: active, guestLease: actor.guestLease };
     }
 
-    async redeem(input: RoomEventMutation, event: RoomEvent | null, digest: string, now: number): Promise<RoomEventAuthority.Verified> {
+    async readMutation(input: RoomEventMutation, event: RoomEvent | null, now: number): Promise<RoomEventAuthority.Verified> {
+        if (input.command.action !== 'redeem-transfer') return await this.read(input, event, now);
+        const digest = input.command.transferDigest;
         const source = event?.guestTransfers?.find(candidate => candidate.digest === digest && candidate.expiresAtEpochMs > now);
         if (!event || !source || !input.guestTransport || input.guestTransport.sessionId !== input.sessionId ||
             input.sessionId !== await roomGuestTransportSessionId(input.principalId)) {

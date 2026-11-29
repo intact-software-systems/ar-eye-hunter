@@ -103,3 +103,10 @@ it('moderation supersedes the former holder’s moved status and prevents a retu
     expect(() => act('old', {action:'redeem-transfer', transferDigest}, 8)).toThrow(/access has ended/);
     expect(view('new').queue?.players).toEqual(['new']);
 });
+
+it('refuses a stored pending transfer that names another party or an unallocated guest', () => {
+    const stored = waitingEvent().event();
+    const issued = stored.guestTransfers![0]!;
+    expect(() => decodeRoomEvent({...stored, guestTransfers:[{...issued, partyId:'foreign'}]})).toThrow();
+    expect(() => decodeRoomEvent({...stored, guestTransfers:[{...issued, principalId:'unknown'}]})).toThrow();
+});

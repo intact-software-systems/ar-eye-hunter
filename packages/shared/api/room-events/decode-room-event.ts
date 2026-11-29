@@ -1,4 +1,5 @@
-import { decodeGuestTransferDigest, decodeGuestTransferWindow } from '../room-guests/guest-transfer-command.ts';
+import { assertStoredGuestTransfers } from './room-event-guest-transfer.ts';
+import { decodeGuestTransferCommand, decodeGuestTransferDigest, isGuestTransferCommand } from '../room-guests/guest-transfer-command.ts';
 import { decodeEventAlertConsent, decodeEventPushSubscription, decodePushEndpoint } from './room-event-alerts.ts';
 import { decodeEventHandover } from './room-event-handover.ts';
 import { isPlainJsonValue, type PlainJsonRecord, type PlainJsonValue } from '../../repository/compare-plain-json.ts';
@@ -63,16 +64,8 @@ function courtSetup(value: PlainJsonValue): RoomEvent.CourtSetup {
 
 export function decodeRoomEventCommand(value: unknown): RoomEvent.Command {
     const c = decodeEventRecord(value, 'Room event command');
+    if (isGuestTransferCommand(c.action)) return decodeGuestTransferCommand(c, c.action);
     switch (c.action) {
-        case 'issue-transfer':
-            requireExactKeys(c, ['action', 'windowMs', 'transferDigest'], 'Guest transfer');
-            return { action: c.action, windowMs: decodeGuestTransferWindow(c.windowMs), transferDigest: decodeGuestTransferDigest(c.transferDigest) };
-        case 'redeem-transfer':
-            requireExactKeys(c, ['action', 'transferDigest'], 'Guest redemption');
-            return { action: c.action, transferDigest: decodeGuestTransferDigest(c.transferDigest) };
-        case 'cancel-transfer':
-            requireExactKeys(c, ['action'], 'Guest transfer cancellation');
-            return { action: c.action };
         case 'create': {
             requireExactOptionalKeys({ value: c, required: ['action','courts','closesAt'], optional: ['claimWindowMs','emptyReturnWindowMs'], label: 'Event creation' });
             requireEpoch(c.closesAt, 'Closing time');
@@ -172,11 +165,7 @@ export function decodeRoomEvent(value: unknown): RoomEvent {
             return { principalId: assertValidRallarRouteId(row.principalId), offer: decodeExpiredEventOffer(row.offer) };
         }) }),
         courts: rows(e.courts, decodeEventCourt), queue: rows(e.queue, decodeEventParty), proposals: rows(e.proposals, decodeEventProposal), removed: ids(e.removed) };
-    if (event.guestTransfers && (event.closed || !event.guestTransfers.length ||
-        new Set(event.guestTransfers.map(code => code.digest)).size !== event.guestTransfers.length ||
-        new Set(event.guestTransfers.map(code => code.principalId)).size !== event.guestTransfers.length ||
-        event.guestTransfers.some(code => code.expiresAtEpochMs > event.closesAt))) throw new TypeError('Inconsistent event transfers.');
-    if (event.transferred && !event.transferred.length) throw new TypeError('Expected transferred players.');
+    assertStoredGuestTransfers(event);
     if (event.alerts && (event.closed || !event.alerts.length ||
         new Set(event.alerts.map(consent => consent.subscription.endpoint)).size !== event.alerts.length ||
         event.alerts.some(consent => consent.revision > event.revision || event.removed.includes(consent.principalId)))) {

@@ -38,10 +38,12 @@ export async function proveEventGuestTransfers(owner: ProofSession, second: stri
     assert.deepEqual((await requestJson(second, event, { method: 'GET', headers: previous })).queue, { id: 'visitor', players: [original.clientId] });
     const code = createGuestTransferCode();
     const guest = event + '/guest';
-    const transfer = (origin: string, requestId: string, body: object, expectedStatus: number | readonly number[] = 200) =>
+    const transfer = (origin: string, body: object, {requestId = crypto.randomUUID(), expectedStatus = 200}: {
+        requestId?: string; expectedStatus?: number | readonly number[]
+    } = {}) =>
         requestJson(origin, toApiMutationRequestPath(guest, requestId), { method: 'POST', body, expectedStatus });
-    await transfer(first, crypto.randomUUID(), { action: 'issue-transfer', guestSecret: oldSecret, transferCode: code });
-    await transfer(second, crypto.randomUUID(), { action: 'redeem-transfer', guestSecret: oldSecret, transferCode: code }, [400, 403]);
+    await transfer(first, { action: 'issue-transfer', guestSecret: oldSecret, transferCode: code });
+    await transfer(second, { action: 'redeem-transfer', guestSecret: oldSecret, transferCode: code }, {expectedStatus:[400,403]});
     await host({ action: 'release', groupId: 'court', occurrence: 1, requeue: false });
     const offered = requireRecord((await requestJson(first, event, { method: 'GET', headers: previous })).offer, 'original offer');
     assert.ok(typeof offered.deadline === 'number');
@@ -62,11 +64,11 @@ export async function proveEventGuestTransfers(owner: ProofSession, second: stri
                 const court = requireRecord(roster.courts[0], 'unsettled court');
                 assert.ok(Array.isArray(court.seats));
                 assert.equal(requireRecord(court.seats[0], 'stored seat').principalId, original.clientId);
-                await transfer(second, requestId, redeem);
+                await transfer(second, redeem, {requestId});
             });
         } finally { await sql.end(); }
-    } else await transfer(second, requestId, redeem);
-    const accepted = await transfer(first, requestId, redeem);
+    } else await transfer(second, redeem, {requestId});
+    const accepted = await transfer(first, redeem, {requestId});
     const grant = requireRecord(accepted.access, 'new lobby access');
     assert.ok(typeof grant.clientId === 'string' && typeof grant.accessToken === 'string');
     const next = { 'x-client-id': grant.clientId, authorization: 'Bearer ' + grant.accessToken };
@@ -83,18 +85,18 @@ export async function proveEventGuestTransfers(owner: ProofSession, second: stri
         await host({ action: 'remove', targetId: original.clientId });
         assert.deepEqual(await requestJson(second, guest + '/status', { method: 'POST', body: {guestSecret: oldSecret} }), {transferred: false});
         const replacement = createGuestTransferCode();
-        await transfer(second, crypto.randomUUID(), {action:'issue-transfer', guestSecret:newSecret, transferCode:replacement});
-        await transfer(first, crypto.randomUUID(), {action:'redeem-transfer', guestSecret:oldSecret, transferCode:replacement}, [400,403]);
+        await transfer(second, {action:'issue-transfer', guestSecret:newSecret, transferCode:replacement});
+        await transfer(first, {action:'redeem-transfer', guestSecret:oldSecret, transferCode:replacement}, {expectedStatus:[400,403]});
         assert.deepEqual((await requestJson(second, event, {method:'GET', headers:next})).lastExpiredOffer, offered);
         return;
     }
     const nextCode = createGuestTransferCode();
-    await transfer(second, crypto.randomUUID(), {action:'issue-transfer', guestSecret:newSecret, transferCode:nextCode});
+    await transfer(second, {action:'issue-transfer', guestSecret:newSecret, transferCode:nextCode});
     const { groupId, occurrence, offerRevision, partyId } = offered;
     const claim = {action:'claim', groupId, occurrence, offerRevision, partyId, courtSecret:randomBytes(32).toString('hex')};
     const [play, moved] = await Promise.all([
         requestJson(first, path(event), { method:'POST', headers:next, body:claim, expectedStatus:[200,400,403] }),
-        transfer(second, crypto.randomUUID(), {action:'redeem-transfer', guestSecret:oldSecret, transferCode:nextCode}, [200,400,403])
+        transfer(second, {action:'redeem-transfer', guestSecret:oldSecret, transferCode:nextCode}, {expectedStatus:[200,400,403]})
     ]);
     assert.equal(Number('revision' in play) + Number('revision' in moved), 1);
     if ('revision' in play) {
