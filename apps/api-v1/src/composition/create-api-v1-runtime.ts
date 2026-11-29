@@ -1,8 +1,4 @@
 import { createServerWsQBoxALReceiptRecordStores } from '@shared-server/al-runtime/postgres/create-p-sql-al-receipt-record-stores.ts';
-import { decodeGroupGuestSeatDeadline, GROUP_GUEST_SEAT_DEADLINE_TOPIC, groupGuestSeatDeadlineRoute } from '@shared-server/rallar-system/group-state/schedule/group-guest-seat-deadline.ts';
-import { installDurableDeadline } from '@shared-server/rallar-system/app-outbox/install-durable-deadline.ts';
-import { AppOutboxType } from '@shared-server/rallar-system/app-outbox/app-outbox-type.ts';
-import { decodeGroupTimelineDeadline, GROUP_TIMELINE_DEADLINE_TOPIC, groupTimelineDeadlineRoute, toTimelineSettlementCommand } from '@shared-server/rallar-system/group-state/schedule/group-timeline-deadline.ts';
 import {
     configureServerWsQBoxALRuntimeStores,
     resolveServerWsQBoxALInboundRuntimeStores,
@@ -21,6 +17,8 @@ import {
     validateAppInboxAttemptDeadlineMargin,
     type AppInboxOptions
 } from '@shared-server/rallar-system/app-inbox/app-inbox-options.ts';
+import { AppOutboxType } from '@shared-server/rallar-system/app-outbox/app-outbox-type.ts';
+import { installDurableDeadline } from '@shared-server/rallar-system/app-outbox/install-durable-deadline.ts';
 import { isInstanceLocalRtcSignal } from '@shared-server/rallar-system/communication/is-instance-local-rtc-signal.ts';
 import { GroupLobbyExpiry } from '@shared-server/rallar-system/group-state/lobby/group-lobby-expiry.ts';
 import type { GroupPolicyCapacityConfig } from '@shared-server/rallar-system/group-state/policy/group-membership-admission-policy.ts';
@@ -31,8 +29,19 @@ import {
 import {
     startGroupRetentionReconciliation
 } from '@shared-server/rallar-system/group-state/retention/reconcile-group-retention.ts';
+import {
+    decodeGroupGuestSeatDeadline,
+    GROUP_GUEST_SEAT_DEADLINE_TOPIC,
+    groupGuestSeatDeadlineRoute
+} from '@shared-server/rallar-system/group-state/schedule/group-guest-seat-deadline.ts';
 import { GroupSessionDeadlineService } from '@shared-server/rallar-system/group-state/schedule/group-session-deadline-service.ts';
 import { GroupSessionViewWatch } from '@shared-server/rallar-system/group-state/schedule/group-session-view-watch.ts';
+import {
+    decodeGroupTimelineDeadline,
+    GROUP_TIMELINE_DEADLINE_TOPIC,
+    groupTimelineDeadlineRoute,
+    toTimelineSettlementCommand
+} from '@shared-server/rallar-system/group-state/schedule/group-timeline-deadline.ts';
 import { installGroupSessionDeadline } from '@shared-server/rallar-system/group-state/schedule/install-group-session-deadline.ts';
 import { createRallarMiddleware } from '@shared-server/rallar-system/middleware/create-rallar-middleware.ts';
 import type { CreateRallarMiddlewareOptions } from '@shared-server/rallar-system/middleware/rallar-middleware-construction.ts';
@@ -256,17 +265,30 @@ export function createApiV1Runtime(input: CreateApiV1RuntimeInput): ApiV1Runtime
     });
     lobbyExpiry.listen(runtime.outboxQueueReader);
     installDurableDeadline({
-        typeId: AppOutboxType.ROOM_TIMELINE_DEADLINE, topicId: GROUP_TIMELINE_DEADLINE_TOPIC,
-        outboxQueueReader: runtime.outboxQueueReader, database: input.database, retentionMs: input.appInboxFinishedRetentionMs,
-        nowEpochMs: input.nowEpochMs, route: groupTimelineDeadlineRoute, decode: decodeGroupTimelineDeadline,
-        enqueue: (deadline, traceId) => runtime.groupStateInboxService.enqueueTimelineSettlement({
-            command: toTimelineSettlementCommand(deadline), atEpochMs: input.nowEpochMs(), traceId
-        })
+        typeId: AppOutboxType.ROOM_TIMELINE_DEADLINE,
+        topicId: GROUP_TIMELINE_DEADLINE_TOPIC,
+        outboxQueueReader: runtime.outboxQueueReader,
+        database: input.database,
+        retentionMs: input.appInboxFinishedRetentionMs,
+        nowEpochMs: input.nowEpochMs,
+        route: groupTimelineDeadlineRoute,
+        decode: decodeGroupTimelineDeadline,
+        enqueue: (deadline, traceId) =>
+            runtime.groupStateInboxService.enqueueTimelineSettlement({
+                command: toTimelineSettlementCommand(deadline),
+                atEpochMs: input.nowEpochMs(),
+                traceId
+            })
     });
     installDurableDeadline({
-        typeId: AppOutboxType.ROOM_GUEST_SEAT_DEADLINE, topicId: GROUP_GUEST_SEAT_DEADLINE_TOPIC,
-        outboxQueueReader: runtime.outboxQueueReader, database: input.database, retentionMs: input.appInboxFinishedRetentionMs,
-        nowEpochMs: input.nowEpochMs, route: groupGuestSeatDeadlineRoute, decode: decodeGroupGuestSeatDeadline,
+        typeId: AppOutboxType.ROOM_GUEST_SEAT_DEADLINE,
+        topicId: GROUP_GUEST_SEAT_DEADLINE_TOPIC,
+        outboxQueueReader: runtime.outboxQueueReader,
+        database: input.database,
+        retentionMs: input.appInboxFinishedRetentionMs,
+        nowEpochMs: input.nowEpochMs,
+        route: groupGuestSeatDeadlineRoute,
+        decode: decodeGroupGuestSeatDeadline,
         enqueue: (deadline, traceId) => runtime.groupStateInboxService.enqueueGuestSeatExpiry(deadline, traceId)
     });
     const viewWatches = createViewWatchService(appInbox, mutation, input.nowEpochMs);
