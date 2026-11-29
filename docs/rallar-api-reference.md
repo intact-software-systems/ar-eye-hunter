@@ -14,7 +14,11 @@ It also references the server facade wrappers where they are the normal way to c
 WebSocket database mutation uses it, including client/group/topology,
 authentication/session/ticket, CRDT append/admin, and mutating admin operations.
 AppInbox owns the transaction and retry boundary; synchronous result waiting
-never falls back to a direct mutation.
+never falls back to a direct mutation. The only other path is the transport
+admission path: an ALM transport store that
+`docs/app-inbox-direct-write-registry.md` holds as `approved`, under the
+requirements of "The transport admission path" in
+`.agents/skills/rallar-code-writing/references/convergent-service-writing.md`.
 
 The `read` phase loads the repository decision surface outside the write
 transaction. Only `compute` and `validate` are pure, and they produce computed

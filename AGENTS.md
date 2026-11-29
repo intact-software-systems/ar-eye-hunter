@@ -202,10 +202,14 @@ limit.
   match authority.
 - Use Rallar Motion for presentation smoothing, not simulation authority.
 - RallarAI output is proposal data until validated and accepted by domain code.
-- AppInbox is mandatory for incoming database mutations. The canonical service
-  reference owns its transaction/retry rules, optimistic compare-and-set
-  semantics, permissive convergence, immutable facts, locking boundaries, and
-  verification requirements. Specialist skills contain only domain deltas.
+- AppInbox is mandatory for incoming database mutations. The only other path is
+  the transport admission path: an ALM transport store that
+  `docs/app-inbox-direct-write-registry.md` holds as `approved`, under the
+  requirements of "The transport admission path" in the canonical service
+  reference. The canonical service reference owns its transaction/retry rules,
+  optimistic compare-and-set semantics, permissive convergence, immutable facts,
+  locking boundaries, and verification requirements. Specialist skills contain
+  only domain deltas.
 - A database write on an incoming path that does not pass through AppInbox is
   never implied. A plan, decision record, question, or pull request that adds,
   moves, or widens one says "This writes outside AppInbox", names the rule

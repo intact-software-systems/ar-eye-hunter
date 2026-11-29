@@ -9,6 +9,7 @@ skills add domain facts; they do not replace or restate this contract.
 - [Human-readable service shape](#human-readable-service-shape)
 - [Transaction and retry ownership](#transaction-and-retry-ownership)
 - [Writes outside AppInbox](#writes-outside-appinbox)
+- [The transport admission path](#the-transport-admission-path)
 - [Specialized ResourceInbox transaction ownership](#specialized-resourceinbox-transaction-ownership)
 - [Optimistic persistence](#optimistic-persistence)
 - [Permissive convergence](#permissive-convergence)
@@ -58,7 +59,10 @@ are swallowed or invalid input is accepted.
 AppInbox is mandatory for incoming database mutations, including every HTTP
 and WebSocket client, group, topology, authentication/session/ticket, CRDT
 append/admin, and mutating administration path. A synchronous result wait never
-falls back to a direct service mutation.
+falls back to a direct service mutation. The only other path is the transport
+admission path: an ALM transport store that
+`docs/app-inbox-direct-write-registry.md` holds as `approved`, under the
+requirements of "The transport admission path" below.
 
 AppInbox owns the transaction and retry boundary through QueueBox redelivery,
 not through a loop around the handler. One queue delivery performs one mutation
@@ -115,6 +119,101 @@ is not an approval or a precedent. An exception the registry holds under a
 store records the maintainer's approval of one row and the write that produces
 it, under its conditions, and is no precedent for any other write; outside its
 exceptions, a store marked `under-review` has no ruling from the maintainer.
+
+## The transport admission path
+
+The transport admission path is the one mutation path besides AppInbox. The
+maintainer named it on 2026-11-29, answering question 1 of
+`plans/active/app-inbox-direct-writes-review.md` with "(d) Keep them, as a
+named second mutation path in the doctrine with written requirements, a
+registry, a contract test and a guard". The registry records that question and
+its answer word for word. A store is on the path only while
+`docs/app-inbox-direct-write-registry.md` holds it as `approved`, and only for
+the rows, incoming paths and writes its entry lists. Being on the path is not a
+precedent for any other store or write.
+
+**What it may carry.** Only the ALM transport's own rows on the WS server: a
+message's deduplication identity, ordering position, buffered and delivered
+slots, retransmission and pending-acknowledgement state, its work rows, and the
+`WS_OUTBOX` rows its admissions produce. They are written in a store built on
+the `ALAdmissionWorkBackend` port by a construction the registry names in
+`wiringModules`, through the backend's `write` or its work queue.
+
+**What it may not carry.** Client, group, topology, authentication, session,
+ticket, CRDT, app-data or any other domain state. A WebSocket command that
+mutates domain state reaches AppInbox from the store's work row: the path
+carries the frame, never the mutation. A new store, namespace, construction or
+row family, a new caller of a store's `write` or work queue, and a new incoming
+path into a store are new writes. Each is asked first, under "Writes outside
+AppInbox", and joins the path only with the maintainer's approval of that write.
+
+**Requirements.** Every store on the path meets all of these:
+
+1. The control flow stays visible as `read -> compute -> validate -> write`, and
+   `compute` and `validate` are pure.
+2. Reads run before the write transaction opens; the transaction executes only
+   the statements computed before it.
+3. Every state row written through `write` is a conditional write: insert if
+   absent, update or delete if the revision matches. Fences are written first,
+   in key order. A key that is only read is not fenced on PostgreSQL (D138).
+4. A conditional write that loses rolls the whole commit back. Inside the
+   backend it is `ALAdmissionBackendConflictError`; at the store boundary it is
+   the typed value `conflict`. It never reaches a caller as another exception
+   and never as a success.
+5. A work row written alone, through `ALWorkQueuePort.retainIfAbsent`, is one
+   insert-if-absent.
+6. A row that does not decode fails closed with `ALAdmissionCorruptionError`.
+7. Work rows ride the queue's 20 attempts. The only lock is the dequeue
+   commit's hold on claimed rows that "Row locks" in
+   `packages/shared-server/docs/persistence-and-replay.md` records.
+8. One store implementation serves memory, IndexedDB and PostgreSQL through the
+   one port.
+
+**How it differs from AppInbox.** The store's backend opens its own
+transaction, and its work queue opens its own; no service write receives a
+transaction. That is what makes it a second path.
+
+One more difference is ruled. An admission's `AL_INBOUND` work row comes
+before the `WS_OUTBOX` row the router writes at dispatch, in a later
+transaction: the maintainer answered question 6 of the review on 2026-11-29
+with "Keep two steps (Recommended)", because the final outbox row depends on
+dispatch-time authority, application handlers, proxy rules and the fan-out
+choice that the admission's transaction does not hold
+(`packages/shared/services/ws-queue-box-server/README.md`, "Two steps before a
+final outbox row"). That ruling keeps this one shape; it allows no other
+intermediate row.
+
+Four more differences remain open, each a question of the review that the
+maintainer has not answered:
+
+- in-call retries, up to three attempts in one call (question 4);
+- one authorization for an arrival's in-call attempts (question 7);
+- a final outbox row or a work row written alone that answers a duplicate as a
+  value (question 8);
+- a result held in memory, with no durable result row (question 9).
+
+A store keeps each of these only where it exists today and adds none. The
+maintainer's answer to each question binds every store on the path.
+
+**Exceptions.** An exception the registry holds under an approved store adds
+conditions and end triggers to that one row on top of these requirements. It
+never relaxes them.
+
+**Contract test and guard.**
+`packages/tests/shared/alm/transport-admission-path/transport-admission-path-contract.ts`
+pins requirements 3 to 6 at each store's backend boundary, on memory and on
+PostgreSQL. Its list of store ids must equal the stores the registry approves,
+so a store joins the path only with a contract run. `npm run check:direct-writes`
+is the guard. It fails on a new construction of the PostgreSQL backend, a new
+call of a backend's `write`, a new caller of a queue write or of a write method
+`ALWorkQueuePort` declares, and a registered surface whose count, statements or
+methods moved. `scripts/direct-write-check/README.md` lists what it does not
+see, among them a new caller higher in the call chain, so a passing check is not
+evidence that a change stays on the path.
+
+**Verification.** The trace in "Verification" starts at a concrete AppInbox
+registration, and a store on this path has none. Each store's README carries
+the navigation and the costs its tests pin instead.
 
 ## Specialized ResourceInbox transaction ownership
 
