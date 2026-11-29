@@ -46,7 +46,8 @@ import { putAuthorisedWsTestTicket } from './authorised-ws-test-ticket.ts';
 import { TEST_WS_OUTBOUND_ADMISSION_NAMESPACE } from './client-state-test-runtime.ts';
 import {
     LIVE_WS_CONNECTION_HOLDER_LEASES,
-    TEST_WS_CONNECTION_HOLDER_ID
+    TEST_WS_CONNECTION_HOLDER_ID,
+    toTestWsConnectionHolderLease
 } from './connection-holder/test-support/test-ws-connection-holder.ts';
 import { TEST_DISCONNECTED_SESSION_RETENTION_MS } from './test-disconnected-session-retention.ts';
 
@@ -244,7 +245,7 @@ it('answers a connect whose holder holds no live lease inactive, spending its ti
     await authSessions.putSession(authSession);
     const database = createAppInboxTestDatabase(queue, results, { runtimeRepository });
     const holderLeases: WsConnectionHolderLeaseReader = {
-        readHolderLease: async (holderId) => ({ holderId, live: false })
+        readHolderLeases: async (holderIds) => holderIds.map((holderId) => toTestWsConnectionHolderLease(holderId, 'lapsed'))
     };
     const service = createAuthorisedWsService({ database, queue, reader, results, runtimeRepository, holderLeases });
     const ticketDigest = await putAuthorisedWsTestTicket(authSessions, authSession);

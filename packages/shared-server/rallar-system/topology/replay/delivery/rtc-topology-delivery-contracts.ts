@@ -49,11 +49,13 @@ export type RtcTopologyDeliveryStreamLeaseRenewalResult =
     | Readonly<{ status: 'renewed'; stream: RtcTopologyDeliveryStream; }>
     | Readonly<{ status: 'lease-lost'; }>;
 
-export interface RtcTopologyDeliveryStreamLease {
-    readonly streamId: string;
-    /** Judged on the database clock by the statement that read it. */
-    readonly live: boolean;
-}
+/**
+ * A stream's lease, judged on the database clock by the statement that read it: `live` as its renewal judges it,
+ * `lapsing` from its expiry until the lapse margin has passed, `lapsed` after that, `absent` with no stream row.
+ */
+export type RtcTopologyDeliveryStreamLease =
+    | Readonly<{ streamId: string; state: 'live' | 'lapsing' | 'absent'; }>
+    | Readonly<{ streamId: string; state: 'lapsed'; lapsedAtEpochMs: number; }>;
 
 export type RtcTopologyDeliveryAppendResult =
     | Readonly<{ status: 'appended'; entry: RtcTopologyDeliveryLogEntry; }>

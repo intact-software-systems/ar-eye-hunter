@@ -274,7 +274,7 @@ export function authorisedConnectOperationInput(): ComputeAuthorisedWsConnectOpe
             state: null
         },
         holderId: TEST_WS_CONNECTION_HOLDER_ID,
-        holderLease: { holderId: TEST_WS_CONNECTION_HOLDER_ID, live: true },
+        holderLease: { holderId: TEST_WS_CONNECTION_HOLDER_ID, state: 'live' },
         holderRead: null,
         completionFacts: { entry: completionEntry(), completedAtEpochMs: 8_000, finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS }
     };

@@ -367,12 +367,15 @@ function computeInactiveConnect(
     };
 }
 
-/** A connect names a holder that must still hold its lease, so that a survivor can end what it holds. */
+/**
+ * A connect names a holder that must still hold its lease, so that a survivor can end what it holds. A lapsing lease is
+ * not live: its renewal is refused from the instant it expired.
+ */
 function isHolderLeaseLive(input: ComputeAuthorisedWsConnectOperationInput): boolean {
     if (input.holderLease.holderId !== input.holderId) {
         throw new TypeError('Authorised WebSocket connect read another holder\'s lease');
     }
-    return input.holderLease.live;
+    return input.holderLease.state === 'live';
 }
 
 export function assertAuthorisedWsConnectOperation(

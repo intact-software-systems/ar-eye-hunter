@@ -22,6 +22,7 @@ import {
     type ClientExpiredSessionPageInput,
     type ClientStateWritten
 } from '@shared-server/rallar-system/client-state/client-state-service-contracts.ts';
+import type { WsConnectionHolderLease } from '@shared-server/rallar-system/client-state/connection-holder/ws-connection-holder-lease.ts';
 import { decodeWsConnectionHolderRecordEntry } from '@shared-server/rallar-system/client-state/connection-holder/ws-connection-holder-record.ts';
 import type {
     ClientAuthorisedWsSessionDisconnectAppInboxPayload
@@ -93,7 +94,10 @@ import {
     requireWrite
 } from './client-mutation-compute-test-fixtures.ts';
 import { TEST_WS_OUTBOUND_ADMISSION_NAMESPACE } from './client-state-test-runtime.ts';
-import { TEST_WS_CONNECTION_HOLDER_ID } from './connection-holder/test-support/test-ws-connection-holder.ts';
+import {
+    TEST_WS_CONNECTION_HOLDER_ID,
+    toTestWsConnectionHolderLease
+} from './connection-holder/test-support/test-ws-connection-holder.ts';
 import { TEST_DISCONNECTED_SESSION_RETENTION_MS } from './test-disconnected-session-retention.ts';
 
 const NOW_EPOCH_MS = 1_000;
@@ -246,26 +250,40 @@ describe('ClientStateInboxHandler phases', () => {
 
     it.each(
         [
-            { generationClosed: false, ticketPresent: true, holderLive: true, label: 'active', status: 'ok' },
-            { generationClosed: true, ticketPresent: true, holderLive: true, label: 'inactive', status: 'inactive' },
+            { generationClosed: false, ticketPresent: true, holderLease: 'live', label: 'active', status: 'ok' },
+            { generationClosed: true, ticketPresent: true, holderLease: 'live', label: 'inactive', status: 'inactive' },
             {
                 generationClosed: false,
                 ticketPresent: true,
-                holderLive: false,
+                holderLease: 'lapsing',
+                label: 'lapsing-holder inactive',
+                status: 'inactive'
+            },
+            {
+                generationClosed: false,
+                ticketPresent: true,
+                holderLease: 'lapsed',
                 label: 'lost-holder inactive',
                 status: 'inactive'
             },
             {
                 generationClosed: false,
+                ticketPresent: true,
+                holderLease: 'absent',
+                label: 'unregistered-holder inactive',
+                status: 'inactive'
+            },
+            {
+                generationClosed: false,
                 ticketPresent: false,
-                holderLive: true,
+                holderLease: 'live',
                 label: 'ticket-rejected',
                 status: 'ticket-rejected'
             },
             {
                 generationClosed: false,
                 ticketPresent: false,
-                holderLive: false,
+                holderLease: 'lapsed',
                 label: 'lost-holder ticket-rejected',
                 status: 'ticket-rejected'
             }
@@ -273,10 +291,10 @@ describe('ClientStateInboxHandler phases', () => {
     )('keeps every authorised connect $label path read-compute-validate-write ordered', async ({
         generationClosed,
         ticketPresent,
-        holderLive,
+        holderLease,
         status
     }) => {
-        const fixture = createHandlerFixture({ generationClosed, sessionPresent: true, ticketPresent, holderLive });
+        const fixture = createHandlerFixture({ generationClosed, sessionPresent: true, ticketPresent, holderLease });
         const context = createContext<AuthorisedWsClientMutationResult>(
             toAuthorisedWsClientConnectEnqueue({
                 authSession: SESSION,
@@ -620,8 +638,8 @@ interface HandlerFixtureOptions {
     readonly expiryCandidates?: readonly ClientSessionExpiryCandidate[];
     readonly failFirstExpiryTransactionAtWrite?: number;
     readonly generationClosed: boolean;
-    /** Whether the connect's holder reads a live lease; every holder does unless the case names the fence. */
-    readonly holderLive?: boolean;
+    /** The state of the connect's holder lease; every holder reads live unless the case names the fence. */
+    readonly holderLease?: WsConnectionHolderLease['state'];
     readonly nextAfterKey?: string | null;
     readonly sessionPresent: boolean;
 }
@@ -653,9 +671,9 @@ function createHandlerFixture(options: HandlerFixtureOptions): ClientHandlerFixt
             }
         },
         holderLeases: {
-            readHolderLease: async (holderId) => {
+            readHolderLeases: async (holderIds) => {
                 actions.push('holder-lease.read');
-                return { holderId, live: options.holderLive ?? true };
+                return holderIds.map((holderId) => toTestWsConnectionHolderLease(holderId, options.holderLease ?? 'live'));
             }
         },
         sessionGenerationLifecycle: {
