@@ -350,13 +350,14 @@ each publisher's stage
 admitted at least `minAcceptedSends`; each subscriber observed at least `minExpectedInboundMessages`
 and at most `expectedInboundMessages`, left no sample unrecorded, and its oldest sample is younger
 than the window; the room's `delivered` figure states a sample age and counts the messages of all
-its subscribers. For the point, the delivered sample age holds as many ages as the rooms' together.
+its stable subscribers. For the point, the delivered sample age holds as many ages as the rooms' together.
 Each page, a publisher's too, ran on a `full` event history with no evicted event and no capture
 gap, and its `stats` read `rallar.alm.overloaded` as `false`. Under a seeded loss it also
 asserts that each publisher's `droppedSends` is at least 1, and for a `ws` point that each
 subscriber observed exactly its room's `published.admittedFrames` less `published.droppedSends`: two
 measured counts, which hold whatever frames the stage handed on, where a count against the plan
-would not. Under churn it asserts the gates of the next section's last part. The test asserts no
+would not. Under churn it also asserts what "Gated in the test" in the figures record's section
+on churn lists. The test asserts no
 latency level, no percentile and no rate. The record is attached to
 the test as `publication-workload-figures.json`, beside the operator's native evidence in
 `observation/`.

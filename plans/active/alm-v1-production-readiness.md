@@ -1014,8 +1014,7 @@ Notes on the rows that need them:
   (before its first leave, and from each rejoin's accepted layout to its next leave), split from
   the recorder's events in test code. It found
   that a relay's leave loses live frames below it until the next layout is accepted, about 0.8 to
-  1.6 s: in 5 of 7 runs of the six-agent point a stable subscriber sat behind a churner, and each
-  of those lost 1 to 4 frames; one run of 60 frames failed the band (the same document). Not
+  1.6 s: in 8 of 10 runs of the six-agent point a stable subscriber sat behind a churner, and each of those lost 1 to 4 frames; one run of 60 frames failed the band, and the final three runs of 90 frames lost 2 at most (the same document). Not
   built: a rate above the publication cadence, subscription churn, a hosted manifest, and the
   clock offset between machines, which every hosted age holds. Only the six local points have a
   test that runs them, and no CI lane runs those tests.
