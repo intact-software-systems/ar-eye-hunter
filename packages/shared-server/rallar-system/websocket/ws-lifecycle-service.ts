@@ -31,6 +31,8 @@ export interface RallarWsLifecycleHandlers {
      * A rejection is retried on `retry` like a failed enqueue.
      */
     readHoldsLease(): Promise<boolean>;
+    /** Called once per process, with the first close dropped because its lease read not live; later drops are silent. */
+    onFirstCloseDroppedWithoutLease(input: RallarWsLifecycleCloseInput): void;
     readonly retry: RallarWsLifecycleRetryConfig;
 }
 
@@ -69,6 +71,7 @@ class WsLifecycleCloseRuntime implements RallarWsLifecycleRuntime {
     private readonly handlers: RallarWsLifecycleHandlers;
     private readonly pending = new Map<string, PendingClose>();
     private stopped = false;
+    private droppedCloseWithoutLease = false;
     private readonly closeWrites = new Set<Promise<void>>();
 
     constructor(
@@ -184,7 +187,7 @@ class WsLifecycleCloseRuntime implements RallarWsLifecycleRuntime {
                 return;
             }
             if (!holdsLease) {
-                this.release(input);
+                this.dropWithoutLease(input);
                 return;
             }
             await this.handlers.enqueueGroupSessionCleanup(input);
@@ -222,6 +225,14 @@ class WsLifecycleCloseRuntime implements RallarWsLifecycleRuntime {
         return current?.token === token && this.handlers.hasCloseFacts(input)
             ? current
             : undefined;
+    }
+
+    private dropWithoutLease(input: RallarWsLifecycleCloseInput): void {
+        this.release(input);
+        if (!this.droppedCloseWithoutLease) {
+            this.droppedCloseWithoutLease = true;
+            this.handlers.onFirstCloseDroppedWithoutLease(input);
+        }
     }
 
     private release(input: RallarWsLifecycleCloseInput): void {

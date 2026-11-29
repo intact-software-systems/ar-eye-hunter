@@ -53,6 +53,7 @@ describe('real websocket close lifecycle retry ownership', () => {
                 hasCloseFacts: (input) => trusted.has(closeKey(input)),
                 releaseCloseFacts: (input) => trusted.delete(closeKey(input)),
                 readHoldsLease: readHoldsLiveLease,
+                onFirstCloseDroppedWithoutLease: () => undefined,
                 retry: {
                     delaysMs: [1, 2, 4],
                     schedule: (_delayMs, retry) => {
@@ -152,6 +153,7 @@ describe('real websocket close lifecycle retry ownership', () => {
                     trusted.delete(closeKey(input));
                 },
                 readHoldsLease: readHoldsLiveLease,
+                onFirstCloseDroppedWithoutLease: () => undefined,
                 retry: {
                     delaysMs: [1, 2, 4],
                     schedule: (_delayMs: number, retry: () => Promise<void>) => {
@@ -218,6 +220,7 @@ describe('real websocket close lifecycle retry ownership', () => {
             hasCloseFacts: () => true,
             releaseCloseFacts: () => undefined,
             readHoldsLease: readHoldsLiveLease,
+            onFirstCloseDroppedWithoutLease: () => undefined,
             retry: {
                 delaysMs: [1],
                 schedule: () => () => undefined

@@ -142,6 +142,24 @@ describe('ws lifecycle service', () => {
         expect(scheduled).toEqual([]);
     });
 
+    it('reports only the first close it drops for a lease that is not live, not the later ones', async () => {
+        const { callbacks, runtime, effects, droppedWithoutLease } = startRecordingLifecycle({
+            readHoldsLease: answerLeaseReads(false, false),
+            storeGroupCleanup: storesEnqueue,
+            storeClientDisconnect: storesEnqueue,
+            scheduled: []
+        });
+
+        closeLifecycleSocket(callbacks, 'generation-1', 1_000);
+        await flushLifecycle();
+        closeLifecycleSocket(callbacks, 'generation-2', 1_001);
+        await flushLifecycle();
+
+        expect(droppedWithoutLease).toEqual([CLOSE_FACTS]);
+        expect(effects).toEqual({ enqueued: [], released: [CLOSE_FACTS, NEWER_CLOSE_FACTS] });
+        expect(runtime.getPendingCloseCount()).toBe(0);
+    });
+
     it('retries a throwing lease read on the enqueue retry schedule', async () => {
         const scheduled: Array<() => Promise<void>> = [];
         silenceCloseFailureLogs();
@@ -280,6 +298,7 @@ describe('ws lifecycle service', () => {
             hasCloseFacts: () => true,
             releaseCloseFacts: () => undefined,
             readHoldsLease: readHoldsLiveLease,
+            onFirstCloseDroppedWithoutLease: () => undefined,
             retry: retryConfig()
         });
 
@@ -310,12 +329,15 @@ interface RecordingLifecycle {
     readonly callbacks: Map<string, WebSocketServerCallbacks>;
     readonly runtime: RallarWsLifecycleRuntime;
     readonly effects: RecordedCloseEffects;
+    /** The closes the lifecycle reported dropping because its lease was not live. */
+    readonly droppedWithoutLease: readonly RallarWsLifecycleCloseInput[];
 }
 
 /** A lifecycle whose enqueue and release ports record, in order, each close they are given. */
 function startRecordingLifecycle(input: RecordingLifecycleInput): RecordingLifecycle {
     const callbacks = new Map<string, WebSocketServerCallbacks>();
     const effects: RecordedCloseEffects = { enqueued: [], released: [] };
+    const droppedWithoutLease: RallarWsLifecycleCloseInput[] = [];
     const releasedKeys = new Set<string>();
     const hasCloseFacts = (close: RallarWsLifecycleCloseInput) => !releasedKeys.has(toCloseFactsKey(close));
     // Like the API's enqueues, which build each command from the close facts when called, an enqueue whose facts
@@ -337,9 +359,10 @@ function startRecordingLifecycle(input: RecordingLifecycleInput): RecordingLifec
             effects.released.push(close);
         },
         readHoldsLease: input.readHoldsLease,
+        onFirstCloseDroppedWithoutLease: (close) => droppedWithoutLease.push(close),
         retry: retryConfig(input.scheduled)
     });
-    return { callbacks, runtime, effects };
+    return { callbacks, runtime, effects, droppedWithoutLease };
 }
 
 function toCloseFactsKey(close: RallarWsLifecycleCloseInput): string {
