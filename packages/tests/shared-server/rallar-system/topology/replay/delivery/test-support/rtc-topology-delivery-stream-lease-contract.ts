@@ -1,5 +1,6 @@
 import { expect, vi, type it } from 'vitest';
 
+import { createPSqlCounterScope } from '@shared-server/postgres/create-p-sql-counter-scope.ts';
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
 import { PSqlRtcTopologyDeliveryRepository } from '@shared-server/rallar-system/topology/replay/postgres/p-sql-rtc-topology-delivery-repository.ts';
 import { PSqlRtcTopologyReplayRepository } from '@shared-server/rallar-system/topology/replay/postgres/p-sql-rtc-topology-replay-repository.ts';
@@ -59,17 +60,17 @@ export function describeRtcTopologyDeliveryStreamLeaseContract(
 
     input.test('answers several ids in their order with one statement', async () => {
         await withStreams(input, async ({ sql, live, lapsing, longLapsed }) => {
-            const counted = toStatementCountingSql(sql);
+            const counted = createPSqlCounterScope(sql, { timesBeginWait: false });
             const ids = [longLapsed, live, lapsing];
 
-            const leases = await readRtcTopologyDeliveryStreamLeases(counted.sql, ids, LAPSE_MARGIN_MS);
+            const leases = await readRtcTopologyDeliveryStreamLeases(counted, ids, LAPSE_MARGIN_MS);
 
             expect(leases.map((lease) => [lease.streamId, lease.state])).toEqual([
                 [longLapsed, 'lapsed'],
                 [live, 'live'],
                 [lapsing, 'lapsing']
             ]);
-            expect(counted.statementCount()).toBe(1);
+            expect(counted.getExecutorCounters?.().statements).toBe(1);
         });
     });
 
@@ -176,19 +177,4 @@ async function withStreams(
         await store.sql`delete from rtc_topology_delivery_stream where stream_id = any(${ids}::uuid[])`;
         await store.close();
     }
-}
-
-/** Counts the statements a read sends, so a batched read is shown to be one statement. */
-function toStatementCountingSql(sql: PSqlSql): Readonly<{ sql: PSqlSql; statementCount: () => number; }> {
-    let statementCount = 0;
-    const counted = new Proxy(sql, {
-        apply: (target, thisArgument, argumentList: unknown[]) => {
-            const [first] = argumentList;
-            if (typeof first === 'object' && first !== null && 'raw' in first) {
-                statementCount += 1;
-            }
-            return Reflect.apply(target, thisArgument, argumentList);
-        }
-    });
-    return { sql: counted, statementCount: () => statementCount };
 }
