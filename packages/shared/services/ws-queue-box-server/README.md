@@ -323,8 +323,8 @@ handler or proxy rule never runs a second time; the topic's own `validate` and
     while passes are held; its next sends are then not resent at all. The room-send
     cell measured it with one session of fifteen that never ACKs
     (`--silent-recipients=1`, three processes, sends ordered by key, no sender
-    recovery, 20 s, one run each, on a machine at load average 5 to 6 from other
-    work):
+    recovery, 20 s, one run each, on a machine at a one-minute load average of
+    4.8 to 5.8 from other work):
     - 5 publishers at 4 sends a second: at most 25 resends a second a process, no
       pass held. Every send was written to the silent session four times, the
       second write 2.00 s after the first at p50 and 2.08 s at p99.
