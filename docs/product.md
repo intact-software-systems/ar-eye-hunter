@@ -201,7 +201,15 @@ A guest or signed-in player can opt a device into court-ready notifications for 
 An installed app receives a generic Web Push alert when the server offers that player a court.
 Reopening the app retrieves their current allocation. If they missed a claim deadline, their
 private event view remembers the expired offer until they requeue or receive a new offer.
-The next player's seat remains theirs. On iPhone, open the Home Screen app before joining.
+The next player's seat remains theirs.
+
+A waiting guest can move that event to another browser, including an installed Home Screen app.
+Get a transfer code on the original device, open the same event on the receiving device, and enter
+the code there. The original browser stays in control until the transfer succeeds. The guest keeps
+their queue position or the remaining time on their offer. If the offer expired during the move,
+they can requeue. Entering a live game ends the pending transfer. After a successful move, enable
+court alerts on the receiving device. Opening an old alert on the previous device explains where
+the place went.
 
 
 ## Sharing rooms
@@ -322,6 +330,11 @@ Applications can enable guest booking with `group.guestBookingByApplication`. Th
 selects **Allow guest reservations** when scheduling. A signed-out visitor with the session link
 can reserve a lobby seat weeks ahead, withdraw it, or return in the same browser to review a changed
 time. Forwarding the link lets another visitor book an available seat with their own browser.
+To move an existing reservation, request a single-use code in the browser that reserved it.
+Entering the code in another browser moves the same seat. A receiving browser that already holds a
+place keeps it and the transfer is declined. Codes expire after five minutes by default. Apps can
+set their own duration through `group.guestTransferWindowMsByApplication`. A guest can cancel a
+pending code or replace it with a new one.
 At lobby opening the guest explicitly claims the reservation to receive room access. Booking
 provides no court assignment. Existing sessions continue to accept signed-in reservations only.
 
