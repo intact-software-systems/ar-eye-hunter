@@ -1,6 +1,6 @@
 # Database writes outside AppInbox: what exists, how it came to be built, and what is asked
 
-Status: a review partly ruled on. Questions 2 and 3 of section 11 are answered, and two single-row
+Status: a review partly ruled on. Questions 2, 3 and 6 of section 11 are answered, and two single-row
 exceptions are recorded in `docs/app-inbox-direct-write-registry.md`; the other questions await the
 maintainer's ruling. It answers nothing on the maintainer's behalf.
 
@@ -54,6 +54,23 @@ those of the exception-candidate review of 2026-11-28, not the R-items of the 1.
    meantime receipts that expire without a final answer are counted: each deadline pass that finds
    its head already gone, in the WS server's memory, reported as `almReceipts.losses.expiredOpenReceipts`
    (a deadline row no instance claims before it expires is seen nowhere and not counted).
+
+Rulings made by the maintainer on 2026-11-29, after the one-transaction review, on question 6 of
+section 11 (the intermediate work row before a final `WS_OUTBOX` row). Neither adds or approves a
+database write outside AppInbox; each keeps a shape that exists.
+
+1. The terminal receipt: "Keep two steps (Recommended)". The receipt record's `end` keeps writing an
+   `AL_RECEIPT_ENDED` work row, and the worker writes the terminal `WS_OUTBOX` row later. Added with it:
+   the invariant "each ended head yields exactly one terminal `WS_OUTBOX` row under its one control id
+   (`toWsQueueBoxServerEndedReceiptControlId`), or one counted loss", a test that pins it, and memory
+   counters for the gaps that were silent, reported as `almReceipts.losses.unstoredTerminalReceipts`,
+   `absentEndedHeads` and `abandonedEndedReceipts` (`packages/shared/alm/receipt-record/README.md`, "The
+   terminal receipt: two steps"). An ended row that expires before a claim delivers it is seen by no
+   process and is not counted.
+2. The inbound path: "Keep two steps (Recommended)". The `AL_INBOUND` work row before the router's
+   `WS_OUTBOX` row stays, with its reason recorded: the final outbox row depends on dispatch-time
+   authority, application handlers, proxy rules and the fan-out choice
+   (`packages/shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts`, `route`).
 
 What removes this plan: the maintainer's ruling on the questions of section 11, and the work that
 ruling orders (the documents, the registry entries, a move behind AppInbox or the closing of the
@@ -1069,6 +1086,28 @@ transaction, with no intermediate outbox. The inbound path has the same shape: a
 the outbound store are two backends behind one port, each with its own transaction, so the second
 alternative needs one transaction across both. The review makes no recommendation. Allow this on
 the direct path, or require the outbox row in the deciding transaction?
+
+Answered on 2026-11-29, after the one-transaction review, once for each path:
+
+- The terminal receipt: "Keep two steps (Recommended)". The ended work row stays, and the worker
+  writes the outbox row later. The invariant: each ended head yields exactly one terminal `WS_OUTBOX`
+  row under its one control id (`toWsQueueBoxServerEndedReceiptControlId`), or one counted loss. It is
+  pinned by `packages/tests/shared/services/ws-queue-box-server-receipt-losses.test.ts`, and the gaps
+  that were silent are counted in the WS server's memory: an outbox verdict that stores no row and
+  that no later attempt can change (before, every verdict but `storage-unavailable` and `failed`
+  completed the ended row silently), an ended row whose claim reads no ended head, and an ended row
+  the work queue gives up on. A row that expires unclaimed, or between two attempts, is seen by no
+  process and is not counted. Measured on 2026-11-29 (PostgreSQL 16, three instances, five
+  publishers at 2 Hz for 20 s), from the ended row's commit to the outbox row's commit on the
+  database clock: p50 10.6 to 11.6 ms at +0 ms and 86.1 to 91.0 ms at +5 ms for unordered sends,
+  and 1,600 of 1,600 ended rows became exactly one outbox row
+  (`packages/shared/alm/receipt-record/README.md`, "The terminal receipt: two steps").
+- The inbound path: "Keep two steps (Recommended)". The admission's `AL_INBOUND` work row before the
+  router's `WS_OUTBOX` row stays. Its reason: the final outbox row depends on dispatch-time authority,
+  application handlers, proxy rules and the fan-out choice, all decided in
+  `packages/shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts` (`route`), which the
+  admission's transaction does not hold
+  (`packages/shared/services/ws-queue-box-server/README.md`, "Two steps before a final outbox row").
 
 **Question 7. Authorization on a retry.** An arrival is authorized once, at the socket: its
 attempts, up to three, run inside the one call its carrier authorized. A retained admission's

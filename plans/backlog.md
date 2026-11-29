@@ -359,7 +359,7 @@ and it has no status list.
   NACK when the refusal sends one (D698).
 - The WS server's `business-socket-decision` timing record omits the
   `not-admitted` reason (S9-ii; `recordSocketDecision` in
-  `packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts`).
+  `packages/shared/services/ws-queue-box-server/ingress/ws-queue-box-server-socket-ingress.ts`).
 - `capacity-tracks`' receiver role observes nothing (S9-ii, D641): it exists
   only because every conformance scenario requires a receiver recipe and the
   sender's connect waits for one ready peer; a scenario shape without a

@@ -356,7 +356,7 @@ window is derived from them in
 Other budgets were added or raised where a GitHub runner's work outlasted the wait that covered it, not
 where a product deadline was missed: `churn-bounded-tracks` extends its recipes' run budget by its
 receiver's count, which fails on a stall rather than a fixed window, and `buffered-track-drains` by its
-cue wait; a family's limit is 35 minutes
+cue wait; a family's limit is 40 minutes
 ([`conformance/alm/lane/alm-lane-family-timeout-ms.ts`](../conformance/alm/lane/alm-lane-family-timeout-ms.ts));
 a publish loop's attempt observes for 15 s, and a publication published once gives its one send the same
 15 s to reach durable admission; a poll starts its attempts for one phase and its deadline
@@ -365,6 +365,39 @@ runs one attempt's budget past it; a `connected` barrier counts a connect's read
 a send, while the churn's 280 sends have only a 600 s ceiling, each send's own timeout bounding its
 iteration; and the buffered track's sends live for a lifetime derived from the buffered sends' budget,
 not a flat 90 s.
+
+## A failed cell's sends
+
+A family runs its cells one after another on the same pages, and a cell that fails can leave sends
+alive. A message lives its stated lifetime, or its channel purpose's (30 s for a `command` or a
+`notification`, 1 s for `live`); a `messages.reply` lives the `command` purpose's, and an `rtc.send`
+through the RTC lane entry (`transport: 'messages.rtc'`) its stated lifetime or the same 30 s. While
+a message lives, its receipt timers, repairs and held copies hold its origin's durable lane, where an
+ordered room send always goes, and the next cell's first send can wait behind them and fail for the
+failed cell's reason. So after a cell fails, and before the next starts, the lane reads each role's
+recorded result and waits until the last of the cell's messages expired
+([`conformance/alm/lane/compute-alm-lane-cell-sends-live-ms.ts`](../conformance/alm/lane/compute-alm-lane-cell-sends-live-ms.ts),
+the lifetimes in
+[`compute-alm-recipe-longest-send-lifetime-ms.ts`](../conformance/alm/lane/compute-alm-recipe-longest-send-lifetime-ms.ts),
+waited out by `tests/playwright/rallar-black-box/wait-out-failed-cell-sends.ts`):
+
+- a command that passed counts its messages' lifetime from its recorded end;
+- a command that did not pass counts it from now, since a send cut off by its timeout or a cancel can
+  still create its message after that end, and so does the command after the last recorded one of a
+  root that stopped at its deadline or was cancelled;
+- a root the run holds no result for counts every send from now; so, defensively, does one whose
+  results are not its commands in order from the first.
+
+The job log names the wait: `ALM lane: <scenarioKey> failed; the next cell starts in <ms> ms, once
+its sends expired.` After a passed cell, and after a family's last cell, nothing is read and nothing
+waits. The longest waits a failed cell can leave are `capacity-age`'s 301 s, `buffered-track-drains`'
+192 s, the relayed gap cells' 114 s, the `subscription-ordered-*` cells' 105 s, and the reload,
+checkpoint and same-context takeover cells' 77 s (`delivery-reload`, `checkpoint-recovery`,
+`durable-takeover`, `flush-on-hide`). A failed cell's run and its wait end by its recipes' deadline,
+the lane's two 30 s graces and its longest send lifetime, which the family limit's worst cases count.
+Whether this removes the CI knock-on it was built for (a red `send-1` in
+`relayed-unreceipted-gap-renewal` after a red `relayed-gap-renewal`) is to be confirmed on CI; a local
+run that forced the receipted cell to fail did not reproduce the knock-on with or without the wait.
 
 ## The regime file
 

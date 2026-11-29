@@ -12,12 +12,19 @@ import type {
 import { toRoomSendSocketRead, type RoomSendSocketRead } from './to-room-send-socket-read.ts';
 
 /**
- * What a run observes of its sessions' sockets and its instances: not the ordering of its sends, not what it offers,
- * nor what its stand-ins record.
+ * What a run observes of its sessions' sockets and its instances: not the ordering of its sends or its silent
+ * recipients, not what it offers, nor what its stand-ins or its instances' live resend record.
  */
 export type RoomSendObservedReads = Omit<
     RoomSendCellObservations,
-    'ordering' | 'sends' | 'resends' | 'acks' | 'sendEnds' | 'declinedRepairs'
+    | 'ordering'
+    | 'silentRecipientPeerIds'
+    | 'sends'
+    | 'resends'
+    | 'acks'
+    | 'sendEnds'
+    | 'declinedRepairs'
+    | 'liveResendByInstance'
 >;
 
 /** One frame a session's socket read while observation lasted. */

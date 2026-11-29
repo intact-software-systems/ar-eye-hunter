@@ -19,6 +19,12 @@ describe('ReadAdminRealtime', () => {
         receiptLosses.recordDroppedCount();
         receiptLosses.recordDroppedCount();
         receiptLosses.recordExpiredOpenReceipt();
+        receiptLosses.recordUnstoredTerminalReceipt();
+        receiptLosses.recordAbsentEndedHead();
+        receiptLosses.recordAbsentEndedHead();
+        receiptLosses.recordAbandonedEndedReceipt();
+        receiptLosses.recordAbandonedEndedReceipt();
+        receiptLosses.recordAbandonedEndedReceipt();
         const readRealtime = new ReadAdminRealtime({
             nowEpochMs: () => NOW_EPOCH_MS,
             serverId: 'test-server',
@@ -46,7 +52,13 @@ describe('ReadAdminRealtime', () => {
         expect(realtime.caches).toEqual({ groupAudienceSnapshots: 7, processLocal: true });
         expect(realtime.almReceipts).toEqual({
             diagnostics: { capacity: 256, messages: [] },
-            losses: { droppedCounts: 2, expiredOpenReceipts: 1 },
+            losses: {
+                droppedCounts: 2,
+                expiredOpenReceipts: 1,
+                unstoredTerminalReceipts: 1,
+                absentEndedHeads: 2,
+                abandonedEndedReceipts: 3
+            },
             processLocal: true
         });
         expect(realtime).toMatchObject({

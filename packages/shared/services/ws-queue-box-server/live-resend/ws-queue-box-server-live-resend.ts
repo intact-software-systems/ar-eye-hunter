@@ -10,6 +10,8 @@ import { RateLimiter } from '../../../resilience/rate-limiter.ts';
 import { BoundedDueSchedule } from '../../../resilience/timing/bounded-due-schedule.ts';
 import { toError } from '../../../resilience/to-error.ts';
 import type { InboxOutboxEngine } from '../../inbox-outbox-engine.ts';
+import type { WsDeliveryDiagnosticsEvent } from '../ws-queue-box-server-contracts.ts';
+import type { WsQueueBoxServerDeliveryReporting } from '../ws-queue-box-server-delivery-reporting.ts';
 
 import {
     computeWsQueueBoxServerLiveResendEntry,
@@ -30,6 +32,8 @@ export namespace WsQueueBoxServerLiveResend {
         readonly engine: InboxOutboxEngine;
         /** The epoch-millisecond clock `engine` schedules by. */
         readonly clock: ALOutboundMessageRuntime.Clock;
+        /** The service's guarded diagnostics sink, told one `live-resend` event for each thing the owner does. */
+        readonly deliveryReporting: WsQueueBoxServerDeliveryReporting;
         /** The one policy the server holds a client's message to, the receipt's terms included. */
         readonly resolvePolicy: (message: ALMessage, originPeerId: string) => ALQosEffectivePolicy;
         /** The receipt record's `read`, absent when no head exists. */
@@ -80,6 +84,8 @@ const MAX_SCHEDULED_PER_ORIGIN = 128;
 const MAX_REPUBLICATIONS_PER_SECOND = 50;
 /** How long the limiter takes to refill one token: 20 ms at 50 a second. */
 const TOKEN_INTERVAL_MS = Math.ceil(1_000 / MAX_REPUBLICATIONS_PER_SECOND);
+/** A tick taken more than this after its entry was due is reported as late. */
+const LATE_RESEND_AFTER_MS = 1_000;
 
 /**
  * Remembers in process memory each receipted send the WS server handed on over the live path, and each send whose
@@ -125,6 +131,24 @@ export class WsQueueBoxServerLiveResend {
     schedule(
         publication: WsQueueBoxServerFirstLivePublicationDto | undefined
     ): WsQueueBoxServerLiveResend.ScheduleResult {
+        const scheduled = this.scheduleOrRefuse(publication);
+        const notScheduled = toNotScheduledEvent(scheduled);
+        if (notScheduled !== undefined) {
+            this.dependencies.deliveryReporting.recordDiagnostics(notScheduled);
+        }
+        return scheduled;
+    }
+
+    /** Clears the schedule and removes the task; a pass in flight stops before its next entry. Nothing is flushed. */
+    dispose(): void {
+        this.disposed = true;
+        this.dependencies.engine.excludeTask(TASK_ID);
+        this.dueResends.clear();
+    }
+
+    private scheduleOrRefuse(
+        publication: WsQueueBoxServerFirstLivePublicationDto | undefined
+    ): WsQueueBoxServerLiveResend.ScheduleResult {
         if (this.disposed) {
             return 'disposed';
         }
@@ -149,13 +173,6 @@ export class WsQueueBoxServerLiveResend {
         }
     }
 
-    /** Clears the schedule and removes the task; a pass in flight stops before its next entry. Nothing is flushed. */
-    dispose(): void {
-        this.disposed = true;
-        this.dependencies.engine.excludeTask(TASK_ID);
-        this.dueResends.clear();
-    }
-
     private scheduleEntry(entry: WsQueueBoxServerLiveResendEntry): BoundedDueSchedule.ScheduleResult {
         const scheduled = this.dueResends.schedule({
             key: toScheduleKey(entry.ref),
@@ -175,7 +192,7 @@ export class WsQueueBoxServerLiveResend {
 
     /** Drains every due entry in due order, then wakes the engine at the next due time or the next token. */
     private async runDueTicks(): Promise<void> {
-        const { engine, clock } = this.dependencies;
+        const { engine, clock, deliveryReporting } = this.dependencies;
         while (!this.disposed) {
             const nowMs = clock.nowMs();
             const nextDueAtMs = this.dueResends.getNextDueAtMs();
@@ -184,6 +201,7 @@ export class WsQueueBoxServerLiveResend {
                 return;
             }
             if (!this.rateLimiter.isAllowedAt(nowMs)) {
+                deliveryReporting.recordDiagnostics({ kind: 'live-resend', outcome: 'held-pass' });
                 engine.wakeAt(TASK_ID, nowMs + TOKEN_INTERVAL_MS);
                 return;
             }
@@ -196,6 +214,9 @@ export class WsQueueBoxServerLiveResend {
     }
 
     private async runTick(entry: WsQueueBoxServerLiveResendEntry, nowMs: number): Promise<void> {
+        if (nowMs - entry.dueAtMs > LATE_RESEND_AFTER_MS) {
+            this.dependencies.deliveryReporting.recordDiagnostics({ kind: 'live-resend', outcome: 'late-resend' });
+        }
         const next = await this.resendOrSpend(entry, nowMs);
         if (next !== undefined && !this.disposed) {
             this.scheduleEntry(next);
@@ -215,6 +236,7 @@ export class WsQueueBoxServerLiveResend {
                 `WS live resend of ${entry.ref.msgId} from ${entry.ref.originPeerId} failed:`,
                 toError(error)
             );
+            this.dependencies.deliveryReporting.recordDiagnostics({ kind: 'live-resend', outcome: 'failed' });
             return computeWsQueueBoxServerLiveResendNextEntry(entry, nowMs);
         }
     }
@@ -227,10 +249,13 @@ export class WsQueueBoxServerLiveResend {
         entry: WsQueueBoxServerLiveResendEntry,
         nowMs: number
     ): Promise<WsQueueBoxServerLiveResendEntry | undefined> {
-        const { readReceipt, readStoredSend } = this.dependencies;
+        const { readReceipt, readStoredSend, deliveryReporting } = this.dependencies;
         const view = entry.kind === 'unconfirmed' ? await readReceipt(entry.ref) : undefined;
         const tick = computeWsQueueBoxServerLiveResendTick(entry, view, nowMs);
         if (tick.kind === 'drop') {
+            if (tick.reason === 'deadline') {
+                deliveryReporting.recordDiagnostics({ kind: 'live-resend', outcome: 'dropped-at-deadline' });
+            }
             return undefined;
         }
         const reference = { senderId: entry.ref.originPeerId, msgId: entry.ref.msgId };
@@ -243,13 +268,57 @@ export class WsQueueBoxServerLiveResend {
         if (!this.rateLimiter.allowAt(nowMs)) {
             return entry;
         }
+        const recipientPeerIds = tick.kind === 'resend' ? tick.recipientPeerIds : stored.source.groupRecipientPeerIds;
         const republication = await this.republish({
             ...stored,
-            recipientPeerIds: tick.kind === 'resend' ? tick.recipientPeerIds : stored.source.groupRecipientPeerIds,
+            recipientPeerIds,
             senderPrincipalId: entry.senderPrincipalId,
             deadlineAtMs: entry.deadlineAtMs
         });
+        const republicationEvent = toRepublicationEvent(republication);
+        if (republicationEvent !== undefined) {
+            deliveryReporting.recordDiagnostics(republicationEvent);
+        }
         return resolveWsQueueBoxServerLiveResendNextEntry(tick, republication);
+    }
+}
+
+/** A schedule refused for its own bounds or a thrown policy is reported; a send it holds or does not serve is not. */
+function toNotScheduledEvent(
+    scheduled: WsQueueBoxServerLiveResend.ScheduleResult
+): WsDeliveryDiagnosticsEvent | undefined {
+    switch (scheduled) {
+        case 'full':
+        case 'owner-full':
+        case 'reference-too-long':
+        case 'member-id-too-long':
+        case 'failed':
+            return { kind: 'live-resend', outcome: 'not-scheduled', reason: scheduled };
+        case 'scheduled':
+        case 'already-scheduled':
+        case 'not-covered':
+        case 'no-republication':
+        case 'disposed':
+            return undefined;
+    }
+}
+
+/**
+ * Only a copy published is a republication, counted with the recipients the router published it to. A notice whose
+ * transport threw again is a failure; a resend refused at authorization or owed to nobody live wrote nobody a copy and
+ * failed at nothing, so it is reported as neither.
+ */
+function toRepublicationEvent(
+    republication: WsQueueBoxServerLiveResendRepublication
+): WsDeliveryDiagnosticsEvent | undefined {
+    switch (republication.outcome) {
+        case 'published':
+            return { kind: 'live-resend', outcome: 'republished', recipientCount: republication.recipientCount };
+        case 'transport-failed':
+            return { kind: 'live-resend', outcome: 'failed' };
+        case 'refused':
+        case 'owed-to-nobody':
+            return undefined;
     }
 }
 
