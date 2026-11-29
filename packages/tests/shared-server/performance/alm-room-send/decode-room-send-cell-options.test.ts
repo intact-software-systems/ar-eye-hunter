@@ -29,6 +29,7 @@ describe('decodeRoomSendCellOptions', () => {
             durationS: 20,
             delayMs: 0,
             senderRecovery: 'client-stand-in',
+            silentRecipients: 0,
             applicationPoolMaxConnections: 5
         };
         const reference = {
@@ -44,6 +45,7 @@ describe('decodeRoomSendCellOptions', () => {
             '--duration-s=20',
             '--delay-ms=0',
             '--sender-recovery=client-stand-in',
+            '--silent-recipients=0',
             '--application-pool=5',
             `--database-url=${DATABASE_URL}`
         ])).toMatchObject(reference);
@@ -73,6 +75,7 @@ describe('decodeRoomSendCellOptions', () => {
             '--duration-s=45',
             '--sends-per-second=10',
             '--sender-recovery=none',
+            '--silent-recipients=1',
             '--application-pool=10',
             '--ordering=unordered',
             '--publishers=1'
@@ -84,6 +87,7 @@ describe('decodeRoomSendCellOptions', () => {
                 durationS: 45,
                 delayMs: 5,
                 senderRecovery: 'none',
+                silentRecipients: 1,
                 applicationPoolMaxConnections: 10
             },
             databaseUrl: DATABASE_URL,
@@ -94,6 +98,7 @@ describe('decodeRoomSendCellOptions', () => {
                 'duration-s': '45',
                 'sends-per-second': '10',
                 'sender-recovery': 'none',
+                'silent-recipients': '1',
                 'application-pool': '10',
                 ordering: 'unordered',
                 publishers: '1'
@@ -175,8 +180,8 @@ describe('decodeRoomSendCellOptions', () => {
             {
                 code: 'unknown-option',
                 message: 'argument 3 names no option of this command: it takes --ordering, --publishers, ' +
-                    '--sends-per-second, --duration-s, --delay-ms, --sender-recovery, --application-pool, ' +
-                    '--database-url and --out'
+                    '--sends-per-second, --duration-s, --delay-ms, --sender-recovery, --silent-recipients, ' +
+                    '--application-pool, --database-url and --out'
             },
             { code: 'repeated-option', message: '--delay-ms is given more than once' },
             { code: 'malformed-argument', message: 'argument 6 is not one --name=value token' },
@@ -198,9 +203,22 @@ describe('decodeRoomSendCellOptions', () => {
         ['more publishers than the room has sessions', '--publishers=16', 'invalid-publishers'],
         ['an application pool of no connection', '--application-pool=0', 'invalid-application-pool'],
         ['an exponent', '--sends-per-second=1e1', 'invalid-number'],
-        ['no value', '--delay-ms=', 'invalid-number']
+        ['no value', '--delay-ms=', 'invalid-number'],
+        ['more silent recipients than the sessions that do not publish', '--silent-recipients=11', 'invalid-silent-recipients'],
+        ['silent recipients that are not a number', '--silent-recipients=one', 'invalid-number']
     ])('refuses %s', (_name, argument, code) => {
         expect(readIssues([...REQUIRED_OPTIONS, argument])?.map((issue) => issue.code)).toEqual([code]);
+    });
+
+    it('takes no silent recipient by default, and as many as the sessions that do not publish', () => {
+        expect(readOptions(REQUIRED_OPTIONS)?.shape.silentRecipients).toBe(0);
+        expect(readOptions([...REQUIRED_OPTIONS, '--publishers=14', '--silent-recipients=1'])?.shape)
+            .toMatchObject({ publishers: 14, silentRecipients: 1 });
+        expect(readIssues([...REQUIRED_OPTIONS, '--publishers=14', '--silent-recipients=2'])).toEqual([{
+            code: 'invalid-silent-recipients',
+            message: 'silentRecipients must be a whole number from 0 to 1, the sessions that do not publish; ' +
+                'received 2'
+        }]);
     });
 
     it('refuses an empty database URL', () => {

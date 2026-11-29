@@ -11,8 +11,8 @@ export type RoomSendSenderRecovery = 'none' | 'client-stand-in';
 
 /**
  * What one run of the cell varies: whether its sends name an ordering key, how many sessions publish, how fast, for
- * how long, at what database latency, what a publisher does to recover a send, and how many connections each
- * instance's application pool may open.
+ * how long, at what database latency, what a publisher does to recover a send, how many recipients never ACK, and how
+ * many connections each instance's application pool may open.
  */
 export interface RoomSendShape {
     /** Whether the sends of the run name the room's ordering key, every one alike. */
@@ -29,6 +29,11 @@ export interface RoomSendShape {
      */
     readonly delayMs: number;
     readonly senderRecovery: RoomSendSenderRecovery;
+    /**
+     * The last sessions of the room that read every copy written to them and never ACK one, so every send's receipt
+     * stays open and the WS server's live resend writes it to them again. None of them publishes.
+     */
+    readonly silentRecipients: number;
     /** The most connections each instance's application pool opens: its statements and transactions share them. */
     readonly applicationPoolMaxConnections: number;
 }
@@ -51,6 +56,7 @@ export interface RoomSendShapeIssue {
         | 'invalid-duration-s'
         | 'invalid-delay-ms'
         | 'invalid-sender-recovery'
+        | 'invalid-silent-recipients'
         | 'invalid-application-pool';
     readonly message: string;
 }
@@ -99,6 +105,7 @@ export function validateRoomSendShapeWithoutOrdering(
     if (!ROOM_SEND_SENDER_RECOVERIES.includes(shape.senderRecovery)) {
         issues.push({ code: 'invalid-sender-recovery', message: 'senderRecovery must be none or client-stand-in' });
     }
+    issues.push(...validateRoomSendSilentRecipients(shape));
     if (!isWholeNumberOfAtLeast(shape.applicationPoolMaxConnections, 1)) {
         issues.push({
             code: 'invalid-application-pool',
@@ -116,6 +123,21 @@ function validateRoomSendPublishers(publishers: number): readonly RoomSendShapeI
         code: 'invalid-publishers',
         message: `publishers must be a whole number from 1 to ${sessionCount}, the sessions of the room; ` +
             `received ${publishers}`
+    }];
+}
+
+/**
+ * A silent recipient is never a publisher, so at most the sessions that do not publish are silent. Of a shape whose
+ * publishers are invalid, every session but one publisher's.
+ */
+function validateRoomSendSilentRecipients(shape: RoomSendShapeWithoutOrdering): readonly RoomSendShapeIssue[] {
+    const { sessionCount } = ROOM_SEND_CELL_CONSTANTS;
+    const publishers = validateRoomSendPublishers(shape.publishers).length === 0 ? shape.publishers : 1;
+    const largest = sessionCount - publishers;
+    return isWholeNumberOfAtLeast(shape.silentRecipients, 0) && shape.silentRecipients <= largest ? [] : [{
+        code: 'invalid-silent-recipients',
+        message: `silentRecipients must be a whole number from 0 to ${largest}, the sessions that do not publish; ` +
+            `received ${shape.silentRecipients}`
     }];
 }
 

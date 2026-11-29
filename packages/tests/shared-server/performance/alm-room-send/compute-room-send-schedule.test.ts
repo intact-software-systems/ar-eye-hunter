@@ -44,6 +44,7 @@ describe('computeRoomSendSchedule', () => {
             durationS: 20,
             delayMs: 0,
             senderRecovery: 'none',
+            silentRecipients: 0,
             applicationPoolMaxConnections: 5
         });
 
@@ -99,6 +100,7 @@ describe('computeRoomSendSchedule', () => {
             durationS: 20,
             delayMs: 0,
             senderRecovery: 'none',
+            silentRecipients: 0,
             applicationPoolMaxConnections: 5
         });
 
@@ -128,6 +130,7 @@ describe('computeRoomSendSchedule', () => {
             durationS: 2,
             delayMs: 5,
             senderRecovery: 'none',
+            silentRecipients: 0,
             applicationPoolMaxConnections: 5
         });
 
@@ -150,6 +153,44 @@ describe('computeRoomSendSchedule', () => {
         expect(schedule.sends[0].expectedRecipientPeerIds).toEqual(toRoomWithout('session-01-a'));
     });
 
+    it('makes the last sessions of the room its silent recipients, never a publisher, and keeps each in every audience', () => {
+        const schedule = computeRoomSendSchedule({
+            ordering: 'unordered',
+            publishers: 5,
+            sendsPerSecond: 2,
+            durationS: 20,
+            delayMs: 0,
+            senderRecovery: 'none',
+            silentRecipients: 2,
+            applicationPoolMaxConnections: 5
+        });
+
+        expect(schedule.sessions.map(({ role }) => role)).toEqual([
+            ...Array.from({ length: 5 }, () => 'publisher'),
+            ...Array.from({ length: 8 }, () => 'recipient'),
+            'silent-recipient',
+            'silent-recipient'
+        ]);
+        expect(schedule.sessions.slice(13).map(({ peerId }) => peerId)).toEqual(['session-14-b', 'session-15-c']);
+        expect(
+            schedule.sends.every(({ expectedRecipientPeerIds }) =>
+                expectedRecipientPeerIds.includes('session-14-b') && expectedRecipientPeerIds.includes('session-15-c')
+            )
+        ).toBe(true);
+        expect(schedule.sends.map(({ msgId, dueOffsetMs }) => [msgId, dueOffsetMs])).toEqual(
+            computeRoomSendSchedule({
+                ordering: 'unordered',
+                publishers: 5,
+                sendsPerSecond: 2,
+                durationS: 20,
+                delayMs: 0,
+                senderRecovery: 'none',
+                silentRecipients: 0,
+                applicationPoolMaxConnections: 5
+            }).sends.map(({ msgId, dueOffsetMs }) => [msgId, dueOffsetMs])
+        );
+    });
+
     it('lets all fifteen sessions publish: each send still goes to the fourteen others, never to its publisher', () => {
         const schedule = computeRoomSendSchedule({
             ordering: 'ordering-key',
@@ -158,6 +199,7 @@ describe('computeRoomSendSchedule', () => {
             durationS: 2,
             delayMs: 0,
             senderRecovery: 'none',
+            silentRecipients: 0,
             applicationPoolMaxConnections: 5
         });
 
@@ -180,6 +222,7 @@ describe('computeRoomSendSchedule', () => {
             durationS: 3,
             delayMs: 0,
             senderRecovery: 'none',
+            silentRecipients: 0,
             applicationPoolMaxConnections: 5
         });
 
@@ -195,6 +238,7 @@ describe('computeRoomSendSchedule', () => {
             durationS: 20,
             delayMs: 0,
             senderRecovery: 'none',
+            silentRecipients: 0,
             applicationPoolMaxConnections: 5
         });
         const onePublisher = computeRoomSendSchedule({
@@ -204,6 +248,7 @@ describe('computeRoomSendSchedule', () => {
             durationS: 2,
             delayMs: 5,
             senderRecovery: 'none',
+            silentRecipients: 0,
             applicationPoolMaxConnections: 5
         });
 
@@ -221,6 +266,7 @@ describe('computeRoomSendSchedule', () => {
                 durationS: 20,
                 delayMs: 0,
                 senderRecovery: 'none',
+                silentRecipients: 0,
                 applicationPoolMaxConnections: 5
             })
         )
@@ -234,6 +280,7 @@ describe('computeRoomSendSchedule', () => {
             durationS: 20,
             delayMs: 0,
             senderRecovery: 'client-stand-in',
+            silentRecipients: 0,
             applicationPoolMaxConnections: 5
         } as const;
 
