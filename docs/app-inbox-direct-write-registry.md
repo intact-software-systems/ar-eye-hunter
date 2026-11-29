@@ -476,7 +476,7 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
         "resource_inbox work rows of the topics AL_OUTBOUND, AL_OUTBOUND_MESSAGE and AL_OUTBOUND_IDENTITY, and rows of type WS_OUTBOX, written in the commits of PSqlAdmissionWorkBackend.write; AL_OUTBOUND work rows are also written by workPort.retainIfAbsent through the backend's own queue (outbound/control/al-outbound-control-admission.ts, outbound/message-end/al-outbound-lane-message-end.ts), outside those commits."
       ],
       "incomingPaths": [
-        "A WebSocket frame that the router republishes with an outbox fan-out: WsQueueBoxServerService.enqueueOutboxIfAbsent -> outboundRuntime.enqueueIfAbsent.",
+        "A WebSocket frame that the router republishes with an outbox fan-out, a client unicast that names no room included: WsQueueBoxServerService.enqueueOutboxIfAbsent -> outboundRuntime.enqueueIfAbsent.",
         "An incoming ACK, NACK or repair control addressed to the server: acceptServerControl -> outboundRuntime.acceptControlMessage(message, 'peer').",
         "A control the server sends back whose target has no socket on this instance: sendControlMessages (ws-queue-box-server-service.ts) -> WsQueueBoxServerControlDelivery.sendControlMessages -> outbound.enqueueIfAbsent (ws-queue-box-server-control-delivery.ts).",
         "A receipt control at the admission of a receipted data frame: admitAuthorizedMessage (ingress/ws-queue-box-server-socket-ingress.ts) -> receipts.writeAdmittedReceipt -> the receipt aggregation's enqueueOutbox (ws-queue-box-server-receipt-aggregation.ts), wired to outboundRuntime.enqueueIfAbsent in ws-queue-box-server-service.ts."
