@@ -1,4 +1,413 @@
 # Rallar ALM Operations Runbook
 
-Draft in progress. What an operator watches, starting from the admin realtime read, and what to do
-for each signal.
+This runbook is for an operator of a deployed API: `apps/api-v1` on PostgreSQL, with one instance
+or several. It says which ALM counters to watch, what a value means for the people using the
+application, and what to do. It does not define the counters. The full definition of each, with
+how it can over- or under-count, is in the
+[WS server README](../packages/shared/services/ws-queue-box-server/README.md). What an application
+can rely on is in the [limits page](rallar-alm-limits.md), and what a deploy must do is in the
+[upgrade rule](rallar-alm-upgrade-rule.md#the-rule).
+
+No alert level is set yet for any counter in this runbook; latency and memory levels come from the
+first hosted rung (not run). Until then, watch the rate of change of each counter, not its value.
+
+## Where to read
+
+`GET /api/admin/operations/realtime` is the read for every ALM counter. It needs a platform admin
+session: a bearer token and the `x-client-id` header of a client named in `AUTH_ADMIN_CLIENT_IDS`
+(`apps/api-v1/resources/api-v1-openapi.yaml`, path `/api/admin/operations/realtime`;
+[environment variables](environment-variables.md)). The response type is
+`AdminOperationsRealtimeResponse` in
+[`admin-operations-types.ts`](../packages/shared/api/admin-operations-types.ts). The ALM parts are:
+
+- `almReceipts.losses`: the receipts the WS server lost ([Receipt losses](#receipt-losses)).
+- `almReceipts.diagnostics`: who confirmed each of the 256 most recently updated receipts
+  (`RALLAR_ALM_RECEIPT_DIAGNOSTICS_CAPACITY` in
+  [`alm-receipt-diagnostics.ts`](../packages/shared-server/rallar-system/observability/alm-receipt-diagnostics.ts)).
+- `almInbound.losses.lostParks`: parked messages whose park failed ([Parked messages](#parked-messages)).
+- `groupFormation.metrics.wsLiveResend`: what the live resend did ([Live resends](#live-resends)).
+- `alm.deliveredMarkers`: the unexpired delivered markers in the shared inbound store. This one is
+  read from the database, so it is the same on every instance.
+
+`GET /api/admin/operations/overview` carries the same group formation metrics, `wsLiveResend`
+included, as `realtime.groupFormationMetrics`
+([`read-admin-overview.ts`](../packages/shared-server/rallar-system/admin-operations/read-admin-overview.ts)).
+It does not carry the receipt or park losses.
+
+**Every ALM counter is process-local.** Each counts in the memory of the instance that answered
+the read, since that process started, and each part of the response says `processLocal: true`
+([`read-admin-realtime.ts`](../packages/shared-server/rallar-system/admin-operations/read-admin-realtime.ts)).
+The response's `serverId` names the instance that answered. It is minted at process start
+(`myServerId` in
+[`runtime-identity.ts`](../apps/api-v1/src/runtime/runtime-identity.ts)), so a new `serverId` means
+the counters started again from zero.
+
+The route takes no parameter that picks an instance. On a cluster, send the read to each
+instance's own address, not through the load balancer, and keep the answers apart by `serverId`.
+The black-box cluster recipe reads three instances this way, one base URL each
+([`api-v1-websocket-live-resend-cluster.json`](../packages/shared-test/black-box-runner/tests/api-v1/api-v1-websocket-live-resend-cluster.json)).
+If only the load balancer is reachable, there is no way to choose the instance: repeated reads
+land where the balancer sends them, and nothing proves every instance was read.
+
+`POST /api/admin/operations/metrics/reset` resets the categories `rtc-topology` and
+`group-formation`, both when the request names none
+([`reset-admin-metrics.ts`](../packages/shared-server/rallar-system/admin-operations/reset-admin-metrics.ts),
+`ADMIN_METRICS_RESET_CATEGORIES`). `group-formation` resets `wsLiveResend` with the rest of the
+formation metrics. The receipt losses, the receipt diagnostics and the park losses have no
+category, so nothing resets them except a process restart. A reset is process-local too: it resets
+the instance that answers it.
+
+## Receipt losses
+
+`almReceipts.losses` counts the receipts the WS server's receipt aggregation lost
+([`WsQueueBoxServerReceiptLosses`](../packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-losses.ts)).
+None of them is retried. Each is a stated limit, and every rise is a sender who saw a receipt that
+was wrong, late or missing. The definitions are in the WS server README's
+[Receipt losses](../packages/shared/services/ws-queue-box-server/README.md#receipt-losses); the receipt
+record README's
+[The terminal receipt: two steps](../packages/shared/alm/receipt-record/README.md#the-terminal-receipt-two-steps)
+maps each way an ended receipt can end to the counter it moves. Pinned by
+`packages/tests/shared/services/ws-queue-box-server-receipt-losses.test.ts`.
+
+Nothing here can be reset ([Where to read](#where-to-read)). Compare two reads of one `serverId`.
+
+- **`droppedCounts`**: a confirmation the receipt record answered `conflict`, so that ACK was not
+  counted.
+  - The user sees: the sender's receipt can end `timed-out` and name a recipient that did receive
+    the message.
+  - Over-counting: one recipient can be counted more than once, since a later attempt for the
+    same recipient can still write it (a retry window counts a dropped outside confirmation
+    again).
+  - A rising rate means write conflicts on the record's rows. Check database latency.
+- **`expiredOpenReceipts`**: a deadline pass found no head; the receipt expired open, so no
+  terminal receipt was sent.
+  - The user sees: a receipt that never ends. The sender reads no `complete` or `timed-out` from
+    the server for that send.
+  - Over-counting: a pass that counts and then fails to complete its queue row counts twice; on a
+    store whose clock runs ahead of the queue's, an ended head can be gone at a late pass.
+    Under-counting: a deadline row no instance claims before it expires is counted nowhere.
+  - A rising rate means the receipt record's worker runs more than one grace (30 s) behind its
+    deadlines. Check the work queue: `GET /api/admin/operations/queues` lists `resource_inbox` rows
+    by type and status, with `oldestQueuedAgeMs` and `oldestReservedAgeMs`; the record's rows have
+    type `AL_RECEIPT_RECORD:<hash of the namespace>`
+    ([`al-receipt-record-work-entry.ts`](../packages/shared/alm/receipt-record/al-receipt-record-work-entry.ts)).
+    Then check database latency, and the clocks of the instances against the database's.
+- **`unstoredTerminalReceipts`**: a terminal receipt the outbox answered with a verdict that stores
+  no row and that no later attempt can change (`expired`, `superseded`, `deferred`, most refusals,
+  `unroutable` `no-route`, most skips).
+  - The user sees: the sender reads no terminal receipt for that send. How the sender's handle
+    then ends is its own deadline handling (not verified here).
+  - The counter does not name the verdict. When it rises with `expiredOpenReceipts`, terminal
+    receipts are reaching the outbox late: the same backlog, with the same checks.
+- **`absentEndedHeads`**: an ended row whose claim read no ended head; the head expired before its
+  terminal receipt was written.
+  - The user sees: a receipt that never ends, as above.
+  - A rising rate means ended rows wait more than one grace for a claim. Check the queue read and
+    database latency, as above.
+- **`abandonedEndedReceipts`**: an ended row the work queue gave up on: its last attempt (of 20)
+  failed, its lease ran out on that attempt, or its claim ended non-retryable.
+  - The user sees: a receipt that never ends.
+  - Under-counting: an ended row that expires before any claim delivers it is not counted.
+  - A rising rate means terminal receipt deliveries fail repeatedly. Check database availability
+    and instance restarts.
+
+A loss counter that rises on one instance and not on the others points at that instance: its
+database connection, its clock, or its load. A rise on every instance at once points at the
+database.
+
+## Parked messages
+
+A data frame that its room authority cannot judge yet (`not-yet-in-sync`) is parked: the inbound
+runtime writes one pending-admission work row, and its replay asks the authority again
+([Parked messages](../packages/shared/services/ws-queue-box-server/README.md#parked-messages) in the WS
+server README; the replay in the inbound README's
+[Replay authority and deadlines](../packages/shared/alm/inbound/README.md#replay-authority-and-deadlines)).
+
+The server sends the advisory NACK only after the park answers `pending-admission`
+(`WsQueueBoxServerSocketIngress`, in
+[`ws-queue-box-server-socket-ingress.ts`](../packages/shared/services/ws-queue-box-server/ingress/ws-queue-box-server-socket-ingress.ts)).
+That NACK ends a receipted send's wait for its first hop. So when a park fails, no NACK is sent:
+a receipted send keeps retrying from the browser, and an unreceipted send is lost. This order was
+approved by the maintainer ("Written exception, fix the order (Recommended)"), and the direct-write
+registry's exception `alm-inbound-admission/parked-message` holds it
+([registry](app-inbox-direct-write-registry.md)).
+
+`almInbound.losses.lostParks` counts each park whose work-row write failed, on both paths that park
+([`ALInboundParkLosses`](../packages/shared/alm/inbound/lane/al-inbound-park-losses.ts)). It counts
+failed write calls, not lost messages, so it can over-count: a write that fails after its row
+committed is counted, and a message whose park a later call saves was counted once for each call
+that failed before it. Nothing resets it.
+
+- The user sees: for a receipted send, a delay while the browser retries; for an unreceipted
+  send, a message that never arrives, with nothing reported to anyone.
+- A rising rate means the inbound store's writes fail. Check database availability and latency,
+  and the instance's log for storage errors.
+- Many parks with no loss is a different signal: sends arrive before their room is in sync on that
+  instance. With 5 ms added to each database round trip the room-send cell saw 24 sends answered
+  `pending-admission` (WS server README limit 14). Parks are not counted by any admin read.
+
+## Live resends
+
+The WS server sends a room send again to a recipient that has not confirmed it, from the memory of
+the instance that published it
+([A copy missed on the live path](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path)).
+Its counters are `wsLiveResend` in `RallarGroupFormationMetrics`
+([`group-formation-metrics.ts`](../packages/shared/rtc/group-formation-metrics.ts)), under the
+README's **Counters**. They are process-local, and the `group-formation` reset resets them.
+
+An API with no live publication does not resend (WS server README limit 5). The live publication
+exists only when the queue pub/sub mode is `postgres`: `database.pubSub`, set by `RALLAR_DB_PUBSUB`
+([`create-api-v1-ws-live-publication.ts`](../apps/api-v1/src/composition/create-api-v1-ws-live-publication.ts)).
+The `prod` and `prod-hardened` profiles set `postgres`; `dev` and `prod-in-memory` set `local`
+([`apps/api-v1/resources/configuration`](../apps/api-v1/resources/configuration)). On such an API
+these counters say nothing about missed copies.
+
+| Counter                                                        | What it signals                                                                                                                                                                                  |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `republished`                                                  | Copies sent again. Steady growth means recipients that do not confirm: a silent page, a lost ACK (limit 7), a recipient lost with a crashed server (limit 6), or ACK counting behind (limit 15). |
+| `recipientsResent`                                             | The recipients those copies went to. Divide by `republished` to see how many recipients each repair reaches.                                                                                     |
+| `failed`                                                       | A tick whose receipt read, stored-send read or republication threw. A rise points at the database or the live publication's transport.                                                           |
+| `heldPasses`                                                   | The process ran out of its 50 republications a second. Repairs come late for every sender on that instance (limit 14).                                                                           |
+| `lateResends`                                                  | Ticks taken more than 1,000 ms after their due time. Counted besides whatever the tick then did.                                                                                                 |
+| `droppedAtDeadline`                                            | Entries that reached their message's deadline unserved: a recipient that will not get the copy.                                                                                                  |
+| `notScheduled.full`, `.ownerFull`                              | The 4,096 entries of a process or the 128 of one sender were full, so a send is not resent at all.                                                                                               |
+| `notScheduled.referenceTooLong`, `.memberIdTooLong`, `.failed` | A send whose ids are too long to schedule (limit 10), or a policy or schedule that threw.                                                                                                        |
+
+Measured guidance, from the room-send cell with one session of fifteen that never ACKs (WS server
+README limit 14; three instances, 20 s, one run each, on a loaded machine; not a hosted
+measurement):
+
+- 5 publishers at 4 sends a second: at most 25 resends a second an instance, no held pass.
+- 10 publishers at 6 sends a second: each instance republished at the allowance, held 248 to 797
+  passes and ran up to 507 ticks more than 1 s late; the second write came 3.82 s after the first
+  at p99.
+- 1 publisher at 20 sends a second: the sender's bound refused 24 sends (`notScheduled.ownerFull`),
+  each written to the silent session once.
+
+And when ACK counting runs more than one ACK timeout behind (limit 15): at 30 sends a second with
+5 ms added to each database round trip, counting ran about 22 s behind, and 987 of 8,400 copies were
+written a second time to pages that already had them, while every receipt completed. So a rise in
+`republished` with receipts that still end `complete` points at slow ACK counting, not at silent
+recipients.
+
+What to do:
+
+- `heldPasses`, `lateResends` or `notScheduled.ownerFull` rising: one sender, or a few, wants more
+  repairs than the instance allows. The allowance is the instance's, so other senders on it are
+  delayed too. Find the busy rooms and the recipient that does not confirm
+  (`almReceipts.diagnostics` names the unconfirmed peers of recent receipts).
+- `republished` rising with receipts ending `complete`: check database latency and the inbound
+  queue; ACK counting is behind.
+- `droppedAtDeadline` rising: repairs are not reaching recipients in time; the same causes as
+  `heldPasses`.
+- The schedule dies with its process (limit 2): after an instance restarts, its pending repairs are
+  gone and those receipts end `timed-out` from another instance.
+
+Open: #997 gives a receipted unicast that names no room a receipt of one and resends it as a room
+unicast is resent. Open: #984 sends a room unicast of 8,000 bytes or more as a key, at its first
+publication and at each resend.
+
+## Capacity counters
+
+The WS server's capacity limits are ruled: per connection, 200 frames a second (burst 400),
+1 MiB a second of frames (burst 2 MiB), 400 frames and 4 MiB in flight; per sender session,
+20 sends a second (burst 40), 256 KiB a second (burst 512 KiB), 1,000 live messages, 4 MiB live,
+256 tracks, 128-character ids, and deadlines at most 30 minutes 30 s ahead for data and 60 s for a
+signal (`WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS` in
+[`ws-queue-box-server-capacity-limits.ts`](../packages/shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts),
+merged in #964). The [limits page](rallar-alm-limits.md#capacity) states what each means for an
+application.
+
+On `main` the limits are a contract and pure decisions only. No server code calls them, so today
+nothing is counted and nothing is refused by them, and the admin realtime read has no capacity
+part. Enforcement is not started.
+
+Open: #994 adds counting only. Its gates judge every frame and message and refuse nothing, and the
+admin realtime read gains `almCapacity.counts`, process-local, with no reset:
+
+- `enforced`: `false`, and `limits`, the figures the gates judge by.
+- `wouldRefuse`: one count per decision that would refuse, under `frameRate`, `frameBytes`,
+  `framesInFlight`, `bytesInFlight`, `sendRate`, `sendBytes`, `liveMessages`, `liveBytes`, `tracks`,
+  `deadlineHorizon` or `idLength`.
+- `peaks`: the most held for one connection or sender (frames and bytes in flight, live messages
+  and bytes, tracks), each bucket's `deepestDraws`, and `farthestDeadlineAheadMs` for data and for
+  an exempt signal.
+- `longestKeys`: the longest message id, ordering key, semantic key, supersedence key and replaced
+  message id seen, in characters.
+- `held`: the connection and sender states held now.
+
+Once #994 is on `main`, a `wouldRefuse` count is what enforcement would refuse from the traffic as
+it is. Read it before enforcement lands: a count that is not zero means some clients would
+start to see `capacity` refusals.
+
+## Symptoms
+
+### A stuck ordered track
+
+Receivers of one ordered track stop getting its messages, or get them seconds late.
+
+- Read: in the browser, `rallar.messages.readUsage().ordering` and the inbound diagnostics port
+  ([Diagnostics to turn on](#diagnostics-to-turn-on)); a buffered release that reads
+  `resync-required` means the track was evicted or resynchronized
+  ([API reference, WS And RTC Messages](rallar-api-reference.md#ws-and-rtc-messages)). On the
+  server, `almInbound.losses.lostParks` and the queues read.
+- Likely causes, from the code:
+  - A parked message on the track: later sequences wait for its replay, which retries while the
+    room is not in sync on that instance. With 5 ms added to each database round trip, three of
+    five ordered tracks waited for a repair and first writes came 12.31 s late at p50 (WS server
+    README limit 14).
+  - A lost park of an unreceipted send: the sequence never arrives, and the receiver waits for a
+    repair that may not come.
+  - A recipient's gap NACK for a hop-ordered send on the live path is refused; an unreceipted
+    hop-ordered send's missed copy is not repaired (limit 3).
+  - A track faster than the ruled ceiling. Ruled 2026-11-29: one hop-ordered track faster than
+    about 3 messages a second, sent from a browser, is not a 1.0 mode, and a fast ordered stream
+    uses edge order. The figure was measured on builds before `main` as merged.
+- What to do: check database latency and `lostParks`; move a fast ordered stream to edge order.
+  Open: #1002 designs the typed refusal of a hop-ordered track faster than the ceiling.
+
+### A parked control
+
+A control (an ACK or a NACK) whose admission loses its conditional write is kept as an `admit-control` work
+row and replayed later (`retainPendingControl` in
+[`al-inbound-control-admission.ts`](../packages/shared/alm/inbound/control/al-inbound-control-admission.ts)).
+
+- Read: nothing in the admin reads separates these rows. They are `resource_inbox` rows of type
+  `AL_INBOUND:<carrier>:<hash>`
+  ([`al-inbound-work-entry.ts`](../packages/shared/alm/inbound/al-inbound-work-entry.ts)), counted
+  with the inbound store's other work in `GET /api/admin/operations/queues`.
+- Known gaps, ruled 2026-11-29 to be fixed, not built: a differing control for the same slot is
+  silently dropped, not refused (the row is written only if absent), and a replayed control is not
+  checked again against the sender's current permissions. Open: #1003 holds the design and pins.
+- What to do: a parked control is replayed by the inbound worker; a growing inbound backlog in the
+  queues read means replays fall behind. Check database latency.
+
+### Receipt-record growth
+
+The receipt record keeps its rows in two tables
+([Where its rows live](../packages/shared/alm/receipt-record/README.md#where-its-rows-live)):
+
+- `runtime_state_store` rows of the namespace `server-ws-qbox:default-qbox-server:receipt:record`:
+  one head per receipted message and one confirmation per answering recipient.
+- `resource_inbox` work rows of type `AL_RECEIPT_RECORD:<hash>`: one deadline row per receipted
+  message and one ended row per terminal receipt.
+
+Read: `GET /api/admin/operations/system` gives `runtimeState.byNamespace` and `expiredRows`;
+`GET /api/admin/operations/queues` gives the work rows by type and status
+([`p-sql-admin-system-reader.ts`](../packages/shared-server/rallar-system/admin-operations/postgres/p-sql-admin-system-reader.ts),
+[`p-sql-admin-queue-reader.ts`](../packages/shared-server/rallar-system/admin-operations/postgres/p-sql-admin-queue-reader.ts)).
+
+Every row expires
+([Clocks and expiries](../packages/shared/alm/receipt-record/README.md#clocks-and-expiries)): an
+open head and its deadline row at the deadline plus 30 s, a confirmation under a head at the
+deadline plus 60 s, an ended head and its ended row at the later of deadline and end plus 30 s,
+and a confirmation written with no head 30 minutes 30 s after it was written. No row of the
+namespace lives longer than 1,860,000 ms, the 30-minute window plus two graces (growth surface 90
+in the README). Expired `runtime_state_store` rows
+are deleted by the API's `RuntimeStateExpiryWorker`
+([`create-api-v1-runtime.ts`](../apps/api-v1/src/composition/create-api-v1-runtime.ts)); an admin
+can also delete expired rows with `POST /api/admin/operations/maintenance/prune-expired/requests/{requestId}`
+(categories `runtime-state`, `resource-inbox`).
+
+- Rows that grow with traffic and level off are expected: no row outlives 31 minutes, and most
+  live one or two graces past their message's deadline.
+- `expiredRows` that keep growing mean the expiry worker is behind or failing; look for
+  "runtime-state expiry eviction failed" and "Failed to initialise runtime state expiry eviction"
+  in the instance's log.
+- Work rows that grow in `queued` status mean the record's worker is behind; the same backlog
+  raises `expiredOpenReceipts`.
+- Every instance of a cluster must share one server name, since the namespace derives from it.
+  api-v1 uses `default-qbox-server` on every instance.
+
+### Receipts ending `timed-out`
+
+A sender reads `timed-out`, naming recipients that did not confirm.
+
+- Read: `almReceipts.diagnostics` for recent receipts (confirmed and unconfirmed peers),
+  `almReceipts.losses.droppedCounts`, and `wsLiveResend`.
+- Likely causes, from the WS server README's stated limits:
+  - A recipient that really did not get it, or left the room or disconnected (limit 8).
+  - A recipient whose ACK was lost (limit 7) or dropped (`droppedCounts`): it has the message.
+  - The publishing instance stopped, so its resends died with it (limit 2).
+  - No live publication on this API, so nothing is resent (limit 5).
+  - A receipted send that names no deadline is never resent (limit 9).
+  - A recipient lost with a crashed server stays expected (limit 6).
+- What to do: compare `unconfirmedPeerIds` with who is connected; check instance restarts and
+  `droppedCounts`. A `timed-out` receipt can name a recipient that has the message, so an
+  application must not treat it as proof of non-delivery
+  ([limits page, Receipts](rallar-alm-limits.md#receipts)).
+
+### Sends refused `capacity` in the browser
+
+A send's handle ends `rejected` with `failure: { kind: 'refused', reason: 'capacity', limit }`.
+
+- The refusals the API reference names are the browser's own: the session's volatile bound
+  (`admissions`, `bytes`, `age`, `tracks`;
+  [`al-volatile-session-budget.ts`](../packages/shared/alm/volatile-budget/al-volatile-session-budget.ts)),
+  the live channels' publication stage (`streams`, `staged-values`, `staged-bytes`;
+  [`al-publication-stage-limits.ts`](../packages/shared/al-contracts/publication/al-publication-stage-limits.ts)),
+  or, with no `limit`, the RTC carrier's congestion drop while the session is `overloaded`
+  ([API reference, WS And RTC Messages](rallar-api-reference.md#ws-and-rtc-messages)).
+- Read: in the browser, `rallar.messages.readUsage()` (`usage`, `limits`, `overloaded`).
+- What to do: it is the application's sending pattern, not a server fault. An `age` refusal repeats
+  on every retry: the send's `ttlMs` is longer than 5 minutes for a volatile send. A `tracks`
+  refusal means more than 64 live ordered volatile tracks. Nothing on the server changes these.
+- The WS server refuses nothing for capacity today ([Capacity counters](#capacity-counters)).
+
+### A mixed-version cluster during a deploy
+
+While instances of two builds run side by side, live deliveries between them can be missed: an
+instance drops a live notice it cannot decode, with no error line (`decodeLiveWsNotice`, called in
+[`create-postgres-live-ws-notice-transport.ts`](../apps/api-v1/src/db/create-postgres-live-ws-notice-transport.ts)).
+Open tabs of the old page and stored rows of the old shape have their own costs.
+
+- Read: the [limits page, Upgrade skew](rallar-alm-limits.md#upgrade-skew) lists what each skew
+  costs.
+- What to do: follow the [upgrade rule](rallar-alm-upgrade-rule.md#the-rule). Expect `timed-out`
+  receipts and `wsLiveResend` activity during the overlap; judge the counters only after every
+  instance runs the new build.
+- Open: #984 sends a notice of 8,000 bytes or more as fragments, which an instance on the earlier
+  build ignores.
+
+## Diagnostics to turn on
+
+On the server:
+
+- **`RALLAR_TIMING_LOGS`** (`observability.timingLogs`, on in every committed profile:
+  `apps/api-v1/resources/configuration/defaults-config.json`). It turns on the console timing
+  sink, and with it the WS receipt observer: one `ws-receipt` timing record for each socket
+  decision, ACK refusal, count, receipt outbox, receipt work, transport and publication result
+  ([`create-api-v1-ws-receipt-observer.ts`](../apps/api-v1/src/composition/create-api-v1-ws-receipt-observer.ts),
+  [Private receipt evidence](../packages/shared/services/ws-queue-box-server/README.md#private-receipt-evidence)).
+  `0` or `false` turns all of it off. Missing records do not prove missing ACKs.
+- **`RALLAR_APP_INBOX_PHASE_TIMING`**: phase timing in AppInbox processing
+  ([environment variables](environment-variables.md)).
+- Always on, with no switch: the receipt losses, the park losses, the receipt diagnostics of the
+  last 256 messages, and the WS delivery and outbound diagnostics, which feed the group formation
+  metrics (`wsLiveResend`, `wsOutboundRejectedWorkCount`;
+  [`create-api-v1-runtime.ts`](../apps/api-v1/src/composition/create-api-v1-runtime.ts)).
+- The middleware accepts an inbound diagnostics sink (`wsInboundDiagnostics` in
+  [`rallar-middleware-construction.ts`](../packages/shared-server/rallar-system/middleware/rallar-middleware-construction.ts)),
+  but api-v1 wires none, and no setting turns it on.
+
+In the browser, an application passes diagnostics ports with
+`rallar.setDefaults({ diagnosticsPorts })` (`RallarDiagnosticsPortsInput` in
+[`rallar-diagnostics-ports.ts`](../packages/shared-web/browser/connection/rallar-diagnostics-ports.ts)):
+
+- `outboundDiagnostics` and `inboundDiagnostics`: the ALM outbound and inbound runtime events of
+  both carriers.
+- `storage`: every ALM storage event (`ALStorageEvent`); it replaces `onStorageReset`.
+- `signalingDiagnostics`: RTC signalling.
+- `groupStateDiagnostics`: each change of the group cache.
+- `indexedDbOperationObserver`: IndexedDB operations.
+
+`transportFaultPort` and `submissionReadinessFaultPort` in the same input inject faults for tests;
+they are not diagnostics. `rallar.messages.readUsage()` reads the session's volatile bound and
+ordering counters at any time while connected.
+
+Open: #999 adds a `message-end-stored` outbound diagnostic in the browser, stated once a cancelled
+or ended message's end is stored.
+
+## Deploys
+
+Follow the [upgrade rule](rallar-alm-upgrade-rule.md#the-rule). Web and API deploy together.
