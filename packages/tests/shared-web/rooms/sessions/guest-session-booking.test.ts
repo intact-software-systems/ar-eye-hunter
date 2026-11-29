@@ -51,31 +51,48 @@ it('recovers a lost code-issue response and replaces the code only after acknowl
     expect(requests[2].url).not.toEqual(requests[0].url);
 });
 
-it('authenticates a watch in its first frame and rereads after connecting without putting the proof in the URL', async () => {
-    const sockets: Socket[] = [];
+it('authenticates the booking socket with the preview proof in the first frame and releases it on disposal', async () => {
+    const room = { applicationId: 'club', workspaceId: 'north', groupId: 'watch' };
+    const opened = Promise.withResolvers<Socket>();
+    const firstFrame = Promise.withResolvers<string>();
+    const closed = Promise.withResolvers<void>();
+    let previewProof: string | undefined;
     class Socket extends EventTarget {
-        readonly send = vi.fn();
-        readonly close = vi.fn();
-        readonly url: string;
-        constructor(url: string | URL) { super(); this.url = String(url); sockets.push(this); }
+        readonly url: URL;
+        constructor(url: string | URL) {
+            super();
+            this.url = new URL(url);
+            opened.resolve(this);
+        }
+        send(frame: string): void { firstFrame.resolve(frame); }
+        close(): void { closed.resolve(); }
     }
     vi.stubGlobal('WebSocket', Socket);
     vi.stubGlobal('location', new URL('https://example.test/'));
-    const booking = new GuestSessionBooking({ applicationId: 'club', workspaceId: 'north', groupId: 'watch' });
-    const refresh = vi.fn();
-    const stop = booking.watch(refresh);
-    await vi.waitFor(() => expect(sockets).toHaveLength(1));
-    const socket = sockets[0];
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+        previewProof = JSON.parse(String(init.body)).guestSecret;
+        return Response.json({}, { status: 404 });
+    });
+
+    const booking = new GuestSessionBooking(room);
+    await booking.preview();
+    expect(typeof previewProof === 'string' && /^[0-9a-f]{64}$/.test(previewProof)).toBe(true);
+    let previewIsStale = false;
+    const stop = booking.watch(() => { previewIsStale = true; });
+    const socket = await opened.promise;
+    expect(socket.url.href).toBe('wss://example.test/api/state/apps/club/workspaces/north/groups/watch/session/guest/watch');
     socket.dispatchEvent(new Event('open'));
-    await vi.waitFor(() => expect(socket.send).toHaveBeenCalledOnce());
-    expect(socket.url).not.toContain(socket.send.mock.calls[0][0]);
-    socket.dispatchEvent(new MessageEvent('message', { data: 'ready' }));
-    socket.dispatchEvent(new MessageEvent('message', { data: 'changed' }));
-    expect(refresh).toHaveBeenCalledTimes(2);
+    expect((await firstFrame.promise) === previewProof).toBe(true);
+    for (const data of ['ready', 'changed']) {
+        previewIsStale = false;
+        socket.dispatchEvent(new MessageEvent('message', { data }));
+        expect(previewIsStale).toBe(true);
+    }
     stop();
+    await closed.promise;
+    previewIsStale = false;
     socket.dispatchEvent(new MessageEvent('message', { data: 'changed' }));
-    expect(refresh).toHaveBeenCalledTimes(2);
-    expect(socket.close).toHaveBeenCalledOnce();
+    expect(previewIsStale).toBe(false);
 });
 
 it('issues a fresh code after cancelling a transfer whose issue response was lost', async () => {
