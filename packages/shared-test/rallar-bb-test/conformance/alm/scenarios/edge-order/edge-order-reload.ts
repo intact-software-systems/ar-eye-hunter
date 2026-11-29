@@ -1,14 +1,16 @@
 import type { RallarBlackBoxTestCommand } from '../../../../rallar-black-box-test-contracts.ts';
 
-import { NON_EXPIRING_SEND_TIMEOUT_MS } from '../../alm-conformance-budgets.ts';
+import { NON_EXPIRING_SEND_TIMEOUT_MS, RESPONSE_MARGIN_MS } from '../../alm-conformance-budgets.ts';
 import { ALM_CONFORMANCE_CARRIERS } from '../../alm-conformance-carriers.ts';
 import { toHeldSendCommands } from '../../alm-conformance-fault-commands.ts';
 import { toReceivedCommand } from '../../alm-conformance-receiver-commands.ts';
 import {
     FULL_TAGS,
+    type AlmCellResettle,
     type AlmConformanceScenarioDefinition,
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
+import { computeAlmCellResettleBudgetMs } from '../../cell/to-alm-cell-resettled-rest.ts';
 import {
     toAlmReloadCheckpoint,
     toReloadCommand,
@@ -27,6 +29,16 @@ const OVERTAKING_SEND = 3;
 const FIRST_RELOADED_SEND = OVERTAKING_SEND + 1;
 /** The receiver hands send 1 over, then the new document's sends, then send 3 once send 2 can no longer arrive. */
 const OVERTAKING_TURN = EDGE_ORDER_STREAM_SENDS - 1;
+/**
+ * The reload re-plans the room and the reloaded page holds its new session first, so the receiver would refuse sends
+ * 4 to 8 as not yet in sync until it refreshed. The receiver arrives once it holds 3, before the sender reloads, so the
+ * sender arrives last.
+ */
+const RELOAD_RESETTLE: AlmCellResettle = {
+    name: 'reload',
+    change: 'replan',
+    after: { sender: 'reconnect', receiver: 'held-overtaking-send' }
+};
 
 /**
  * An edge-ordered stream ends with the page that sent it, and the page's next stream neither waits for it nor closes
@@ -37,10 +49,14 @@ const OVERTAKING_TURN = EDGE_ORDER_STREAM_SENDS - 1;
  * ended: it states the gap at position 2 of the old stream as `cannot-arrive`, not `ended-at-sender`, and records
  * nothing twice. The payload's `turn` states the order the receiver records them in.
  *
- * Send 2 lives for the cell's deadline, which the reload, the reconnect and the five new sends must fit in: a reload
- * slower than that hands 3 over before the new sends and fails the order. Send 3 outlives it by a send's budget, so
- * the receiver hands 3 over at send 2's end, not its own. Nothing is restored: edge order keeps no state across a
- * document, and every send is volatile.
+ * Send 2 lives for the cell's deadline and the reload's re-settle budget, which the reload, the reconnect, the
+ * re-settle and the five new sends must fit in: in the lane every page applies the room's head after the reconnect
+ * before send 4, and the budget is the longest that holds the sender, which arrives last
+ * (`computeAlmCellResettleBudgetMs`). A reload slower than the deadline hands 3 over before the new sends and fails
+ * the order. Send 3 outlives send 2 by a send's budget, so the receiver hands 3 over at send 2's end, not its own, and
+ * the receiver's arrivals wait out send 2's lifetime, so they and every role's recipe run that budget longer. The
+ * lifetimes include the budget whether or not the cell re-settles, so its authored commands are the same either way.
+ * Nothing is restored: edge order keeps no state across a document, and every send is volatile.
  */
 export const edgeOrderReload: AlmConformanceScenarioDefinition = {
     scenarioId: 'edge-order-reload',
@@ -50,6 +66,8 @@ export const edgeOrderReload: AlmConformanceScenarioDefinition = {
     roles: ['sender', 'receiver'],
     laneFamily: 'two-agent',
     order: 'edge',
+    resettles: [RELOAD_RESETTLE],
+    toRecipeRunExtensionMs: (step) => computeAlmCellResettleBudgetMs(step, RELOAD_RESETTLE),
     toSenderCommands: toEdgeOrderReloadSenderCommands,
     toRecipientCommands: toEdgeOrderReloadReceiverCommands,
     toReloadCheckpoint: (step) =>
@@ -63,7 +81,7 @@ export const edgeOrderReload: AlmConformanceScenarioDefinition = {
 };
 
 function toEdgeOrderReloadSenderCommands(sender: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
-    const heldLifetimeMs = sender.input.deadlineMs;
+    const heldLifetimeMs = sender.input.deadlineMs + computeAlmCellResettleBudgetMs(sender, RELOAD_RESETTLE);
     const reloadedSends = toSequences(FIRST_RELOADED_SEND, EDGE_ORDER_STREAM_SENDS);
     return [
         ...toEdgeOrderSendCommands(sender, 1, { turn: 1 }),
@@ -88,14 +106,20 @@ function toEdgeOrderReloadSenderCommands(sender: AlmConformanceStepInput): reado
 
 /**
  * Seven of the eight sends arrive, in the order their `turn` states. The wait for them starts beside the sender's
- * reload, so its budget of the deadline and a send's covers send 2's lifetime.
+ * reload, so its budget of the deadline, the re-settle's budget and a send's covers send 2's lifetime.
  */
 function toEdgeOrderReloadReceiverCommands(receiver: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
     const received = EDGE_ORDER_STREAM_SENDS - 1;
+    const arrivalsMs = receiver.input.deadlineMs + computeAlmCellResettleBudgetMs(receiver, RELOAD_RESETTLE) +
+        NON_EXPIRING_SEND_TIMEOUT_MS;
     return [
         toReloadPhaseHealthCommand(receiver, 'health-before'),
         toEdgeOrderArrivalWait(receiver, 'held-overtaking-send', 'held'),
-        toReceivedCommand({ ...receiver, index: received, count: received, absent: false, ascendingBy: 'turn' }),
+        {
+            ...toReceivedCommand({ ...receiver, index: received, count: received, absent: false, ascendingBy: 'turn' }),
+            windowMs: arrivalsMs - RESPONSE_MARGIN_MS,
+            timeoutMs: arrivalsMs
+        },
         toEdgeOrderGapWait(receiver, 'held-send-cannot-arrive', {
             fromPosition: HELD_SEND,
             toPosition: HELD_SEND,

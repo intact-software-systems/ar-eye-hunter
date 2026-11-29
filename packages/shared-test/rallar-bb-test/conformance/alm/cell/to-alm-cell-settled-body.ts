@@ -10,6 +10,7 @@ import { toAlmCellSettleCommand } from './to-alm-cell-authored-commands.ts';
 import { toAlmCellBarrier, type AlmCellBarrierPhase } from './to-alm-cell-barrier.ts';
 import { toAlmCellCommandPrefix } from './to-alm-cell-command-prefix.ts';
 import { toAlmCellPlacedBody } from './to-alm-cell-placed-body.ts';
+import { toAlmCellResettledRest, type AlmCellResettleStepInput } from './to-alm-cell-resettled-rest.ts';
 import { toAlmCellSettle, type AlmCellSettle, type AlmCellSettleStepInput } from './to-alm-cell-settle.ts';
 import { toCellHistoryMarkedCommands } from './to-cell-history-marked-commands.ts';
 
@@ -22,15 +23,15 @@ type RoleCommandsSelector = (role: AlmConformanceRole) => readonly RallarBlackBo
  * start state, which every role's membership lets it write, and polls until the room settled, and every role meets at
  * `formation-settled`; each page then waits until it applied the room's head, runs
  * its arming run, and meets at `armed`, so no role's body sends before every page holds the settled room and every
- * role armed its faults and its cue subscription. The successor connects as a step of the cell and carries no
+ * role armed its faults and its cue subscription. Where the body changes the room before another page must admit a
+ * frame, the roles meet at that re-settle's barriers too. The successor connects as a step of the cell and carries no
  * barrier; the settle roles are every other role of the cell.
  */
 export function toAlmCellSettledBody(
-    step: AlmCellSettleStepInput,
+    step: AlmCellResettleStepInput,
     partsByRole: AlmCellPartsByRole
 ): readonly RallarBlackBoxTestCommand[] {
     const parts = requireAlmCellParts(partsByRole, step.scenarioKey, step.role);
-    const body = parts.body;
     const settle = step.input.cellSettle;
     if (settle === undefined || !isSettleRole(step.role)) {
         return toAlmCellPlacedBody(parts);
@@ -48,7 +49,13 @@ export function toAlmCellSettledBody(
         toMarkedSettle({ ...step, role }, requireAlmCellParts(partsByRole, step.scenarioKey, role).startState, settle);
     const armingOf = (role: AlmConformanceRole) =>
         toAlmCellArming(requireAlmCellParts(partsByRole, step.scenarioKey, role).body).arming;
+    const resettledOf = (role: AlmConformanceRole) =>
+        toAlmCellResettledRest(
+            { ...step, role },
+            toAlmCellArming(requireAlmCellParts(partsByRole, step.scenarioKey, role).body).rest
+        );
     const { formation, head } = settleOf(step.role);
+    const { stages, tail } = resettledOf(step.role);
     return [
         toBarrier('connected', (role) => requireAlmCellParts(partsByRole, step.scenarioKey, role).prologue),
         ...formation,
@@ -56,7 +63,11 @@ export function toAlmCellSettledBody(
         ...head,
         ...armingOf(step.role),
         toBarrier('armed', (role) => [...settleOf(role).head, ...armingOf(role)]),
-        ...toAlmCellArming(body).rest
+        ...stages.flatMap((stage, index) => [
+            ...stage.commands,
+            toBarrier(stage.phase, (role) => resettledOf(role).stages[index]!.commands)
+        ]),
+        ...tail
     ];
 }
 

@@ -6,8 +6,19 @@ import {
     toVerdictCommands,
     type AlmConformanceVerdictFact
 } from '../../alm-conformance-message-commands.ts';
-import type { AlmConformanceStepInput } from '../../alm-conformance-scenario-definition.ts';
+import type { AlmCellResettle, AlmConformanceStepInput } from '../../alm-conformance-scenario-definition.ts';
 import { toCommandId, toRoomRef } from '../../alm-conformance-step-identities.ts';
+
+/**
+ * The receiver's appointment is a group write its own page holds first, and the sender sends once its snapshot reads
+ * it, so every page applies the room's head after it before the sender's send: a recipient that does not hold the
+ * appointment yet would refuse the send as not yet in sync.
+ */
+export const DIRECTOR_APPOINT_RESETTLE: AlmCellResettle = {
+    name: 'appoint',
+    change: 'write',
+    after: { receiver: 'director-appoint' }
+};
 
 /** An appointment or a resignation is one group-state write, budgeted as the prologue's ensure writes are. */
 const DIRECTOR_TIMEOUT_MS = 5_000;

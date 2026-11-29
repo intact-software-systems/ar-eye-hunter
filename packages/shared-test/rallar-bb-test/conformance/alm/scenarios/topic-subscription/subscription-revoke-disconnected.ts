@@ -3,6 +3,7 @@ import type { RallarBlackBoxTestCommand } from '../../../../rallar-black-box-tes
 import { ALM_CONFORMANCE_FOUR_ROLE_ROLES } from '../../alm-conformance-roles.ts';
 import {
     FULL_TAGS,
+    type AlmCellResettle,
     type AlmConformanceScenarioDefinition,
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
@@ -41,11 +42,15 @@ import {
  * neither, and neither receipt confirms the sibling. A clean close removes the sibling's live generation at once, so
  * no dispatch is held for it: the held-dispatch revocation is proven server-side by
  * `apps/api-v1/test/services/ws-room-granted-delivery.test.ts`.
- * The reopen re-asserts the sibling's room presence, which re-plans the room's layout, yet the cell needs no re-settle
- * after it. Over rtc the sender only hears the `revoked` cue and applies no head, so its snapshot may still freeze the
- * sibling into `publication-2`; what the cell asserts after the reopen holds either way. The sibling reopens only once
- * the revoke deleted its row and its re-assertion is refused, so it delivers neither publication and confirms no
- * copy, whether or not one is addressed to it. Nothing after the reopen reads a repair, an exact recipient list or an
+ * The reopen re-asserts the sibling's room presence, which re-plans the room's layout, so the sender's page can hold a
+ * layout or a revoke the receiver, publisher-b and the sibling do not hold yet: each of them would refuse
+ * `publication-2` as not yet in sync and admit it only once it refreshed. So in the lane the cell re-settles the room
+ * once the revoke and the reopen both committed: the receiver polls until the room settled, and every page applies
+ * the room's head before the sender publishes. A cell created without a barriered settle, as the hosted recipe is, does
+ * none of it: its sender only hears the `revoked` cue and applies no head, so its snapshot may still freeze the sibling
+ * into `publication-2`, and what the cell asserts after the reopen holds either way. The sibling reopens only once the
+ * revoke deleted its row and its re-assertion is refused, so it delivers neither publication and confirms no copy,
+ * whether or not one is addressed to it. Nothing after the reopen reads a repair, an exact recipient list or an
  * ordering position: the receiver's arrival waits hold whichever route its copy took, and the receipts, read once each
  * handle ended, are judged only on whether they confirm the sibling.
  */
@@ -64,6 +69,11 @@ export const subscriptionRevokeDisconnected: AlmConformanceScenarioDefinition = 
         { grantee: 'sender', publish: true, subscribe: true }
     ],
     unconfirmedReceiptRole: 'sibling',
+    resettles: [{
+        name: 'reopen',
+        change: 'replan',
+        after: { receiver: 'cue-revoked-sent', sender: 'cue-revoked-received', sibling: 'reasserted' }
+    }],
     toSenderCommands: (producer) => producer.role === 'sender' ? toPublisherCommands(producer) : [],
     toRecipientCommands: (recipient) =>
         recipient.role === 'receiver' ? toOwnerCommands(recipient) : toDroppedSubscriberCommands(recipient)

@@ -315,6 +315,29 @@ the reshaped layout, so its relay and ordering claims hold only by timing. No ru
 hosted manifests withhold `receipted-relay-path` and create no granted relay cell, and the lane
 plans from unsettled cells but runs barriered ones.
 
+**The mid-cell re-settle.** The start settle orders a cell's first sends; a body that changes the
+room itself needs the same order at that point. A group write (an appointment, a grant, an
+election) or a reconnect, product-socket reopen or reload, which re-plans the room, lands on the
+page that made it first, and that page's next send names its own held `groupRevision` as the
+frame's floor. Over RTC a page whose snapshot is behind that floor refuses the frame
+`not-yet-in-sync` and admits it only after its refresh (maintainer decision 8, 2026-11-27): no
+cell's claim may rest on that refresh. A definition therefore declares `resettles`
+(`AlmCellResettle` in `alm-conformance-scenario-definition.ts`), each a `name`, a `change` (`write`
+or `replan`) and, per role, the step its arrival follows: the change itself for the role that makes
+it, and the step the change waits for for another role; a role it names nothing for arrives right
+after its previous barrier. In a barriered cell (`toAlmCellResettledRest`) every settle role then
+meets at `<name>-changed`; after a `replan` the `receiver` runs the formation poll
+(`<name>-formation-poll`, as above) and every role meets at `<name>-settled`; every page reads the
+room's head (`<name>-head-read`) and waits until it applied it (`<name>-head-applied`, the floor
+wait above, but from its own cell's history); every role meets at `<name>-applied` and only then
+runs its next step. Each barrier's timeout is the longest sum of the other roles' command timeouts
+since the barrier before it, plus `RALLAR_BLACK_BOX_BARRIER_RESOLUTION_GRACE_MS`, as for the start
+settle. Every command the re-settle adds carries `metadata.cellSettle: 'lane'`, so a role's
+authored commands and the hosted combined recipe, which is created without a settle, leave all of
+it out. A cell whose timing must outlast the re-settle adds `computeAlmCellResettleBudgetMs`, the
+longest the re-settle holds the role that arrives last at `<name>-changed`: `edge-order-reload`
+lengthens its held send's lifetime by it.
+
 **The two wait selectors.** Both are fields of a wait's `match`:
 
 - `sinceCommandIdPrefix` is the cell's history mark. Every wait of a cell's body or continuation

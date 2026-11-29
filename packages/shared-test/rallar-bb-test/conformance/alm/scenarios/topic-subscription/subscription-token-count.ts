@@ -3,6 +3,7 @@ import type { RallarBlackBoxTestCommand } from '../../../../rallar-black-box-tes
 import { ALM_CONFORMANCE_FOUR_ROLE_ROLES } from '../../alm-conformance-roles.ts';
 import {
     FULL_TAGS,
+    type AlmCellResettle,
     type AlmConformanceScenarioDefinition,
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
@@ -30,6 +31,17 @@ import {
 } from './topic-subscription-publications.ts';
 
 /**
+ * The receiver's grant to the sender and the sibling's election are group writes the sender's page may hold before
+ * the receiver's or the sibling's does, so in the lane every page applies the room's head after them before the
+ * sender's probe, which both must admit.
+ */
+const SENDER_GRANT_RESETTLE: AlmCellResettle = {
+    name: 'grant',
+    change: 'write',
+    after: { receiver: 'grant-sender-ps', sibling: 'subscribe-sibling' }
+};
+
+/**
  * Two tokens on one page hold one election: the receiver's first unsubscribe lapses `t1` alone and its session keeps
  * its one subscription row, so `publication-1` still reaches it; the last token's release deletes the row, and
  * `publication-2`, published once the receiver says so, reaches the subscribed sibling and not the receiver.
@@ -48,6 +60,7 @@ export const subscriptionTokenCount: AlmConformanceScenarioDefinition = {
         { grantee: 'publisher-b', publish: false, subscribe: false },
         { grantee: 'sender', publish: false, subscribe: false }
     ],
+    resettles: [SENDER_GRANT_RESETTLE],
     toSenderCommands: (producer) => producer.role === 'sender' ? toPublisherCommands(producer) : [],
     toRecipientCommands: (recipient) =>
         recipient.role === 'receiver' ? toOwnerCommands(recipient) : toSubscriberCommands(recipient)

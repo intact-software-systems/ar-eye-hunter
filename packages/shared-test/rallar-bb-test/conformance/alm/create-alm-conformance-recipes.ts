@@ -19,6 +19,7 @@ import { FAULT_TIMEOUT_MS } from './alm-conformance-fault-commands.ts';
 import type { AlmConformanceReceiptRoles } from './alm-conformance-receipt-commands.ts';
 import type { AlmConformanceRole } from './alm-conformance-roles.ts';
 import type {
+    AlmCellResettle,
     AlmConformanceCellRoom,
     AlmConformanceContinuationDefinition,
     AlmConformanceLaneFamily,
@@ -215,6 +216,8 @@ interface AlmConformanceRecipeInput extends AlmConformanceCellPartsInput {
     readonly unconfirmedReceiptRole: AlmConformanceRole | undefined;
     /** Set on every role of a scenario whose longest step outlasts the lane's ordinary recipe budget. */
     readonly recipeRunExtensionMs: number | undefined;
+    /** The definition's mid-body re-settles, which only a barriered cell runs; empty when it declares none. */
+    readonly resettles: readonly AlmCellResettle[];
 }
 
 interface AlmConformanceRoleCell {
@@ -540,7 +543,8 @@ function toRoleCells(
             relayedReceiptOrigins: role === 'sender' ? definition.relayedReceiptOrigins : undefined,
             relayedGapRenewalOrigins: role === 'sender' ? definition.relayedGapRenewalOrigins : undefined,
             unconfirmedReceiptRole: role === 'sender' ? definition.unconfirmedReceiptRole : undefined,
-            recipeRunExtensionMs: definition.toRecipeRunExtensionMs?.(step)
+            recipeRunExtensionMs: definition.toRecipeRunExtensionMs?.(step),
+            resettles: definition.resettles ?? []
         };
         return { recipeInput, parts: toAlmConformanceCellParts(recipeInput) };
     });

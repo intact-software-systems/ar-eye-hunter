@@ -78,16 +78,22 @@ describe('alm-conformance cell parts', () => {
                         continue;
                     }
                     expect(recipe.commands.slice(0, prologue.length + 1), `${scenario.scenarioKey} ${role}`).toEqual([...prologue, barriers[0]]);
-                    expect(barriers, `${scenario.scenarioKey} ${role}`).toEqual(SETTLE_BARRIER_PHASES.map((phase) => ({
-                        kind: 'barrier',
-                        commandId: `${cellPrefix}-${role}-${phase}`,
-                        barrierId: `${cellPrefix}-${phase}`,
-                        timeoutMs: expect.any(Number),
-                        participants: settleRoles,
-                        metadata: { cellSettle: 'lane' }
-                    })));
+                    // After the start settle's three, a cell's barriers are its mid-body re-settles', which their own test pins.
+                    expect(barriers, `${scenario.scenarioKey} ${role}`).toEqual(
+                        [...SETTLE_BARRIER_PHASES, ...toResettlePhases(recipe, cellPrefix, role)].map((phase) => ({
+                            kind: 'barrier',
+                            commandId: `${cellPrefix}-${role}-${phase}`,
+                            barrierId: `${cellPrefix}-${phase}`,
+                            timeoutMs: expect.any(Number),
+                            participants: settleRoles,
+                            metadata: { cellSettle: 'lane' }
+                        }))
+                    );
                     expect(
-                        recipe.commands.filter((command) => command.kind !== 'barrier' && !isSettleCommand(command, `${cellPrefix}-${role}-`)),
+                        recipe.commands.filter((command) =>
+                            command.kind !== 'barrier' && !isSettleCommand(command, `${cellPrefix}-${role}-`) &&
+                            !isResettleCommand(command, recipe, cellPrefix, role)
+                        ),
                         `${scenario.scenarioKey} ${role}`
                     ).toEqual([...prologue, ...body]);
                 }
@@ -102,7 +108,7 @@ describe('alm-conformance cell parts', () => {
             );
             const barrierIds = barrierIdsByCell.flatMap((ids) => [...ids]);
 
-            expect(barrierIdsByCell.every((ids) => ids.size === SETTLE_BARRIER_PHASES.length), carrier).toBe(true);
+            expect(barrierIdsByCell.every((ids) => ids.size >= SETTLE_BARRIER_PHASES.length), carrier).toBe(true);
             expect(new Set(barrierIds).size, carrier).toBe(barrierIds.length);
         }
     });
@@ -309,16 +315,23 @@ describe('alm-conformance cell parts', () => {
                     const head = settle.slice(-headLength);
                     expect(head.map((command) => command.kind), `${scenario.scenarioKey} ${role}`)
                         .toEqual(reshaped ? ['http.request', 'wait', 'loop', 'wait'] : ['http.request', 'wait']);
-                    expect(recipe.commands, `${scenario.scenarioKey} ${role}`).toEqual([
+                    const armedAt = recipe.commands.indexOf(armed!);
+                    expect(recipe.commands.slice(0, armedAt + 1), `${scenario.scenarioKey} ${role}`).toEqual([
                         ...prologue,
                         connected,
                         ...formation,
                         formationSettled,
                         ...head,
                         ...arming,
-                        armed,
-                        ...rest
+                        armed
                     ]);
+                    // After `armed` the body runs as authored, but for the mid-body re-settles their own test pins.
+                    expect(
+                        recipe.commands.slice(armedAt + 1).filter((command) =>
+                            command.kind !== 'barrier' && !isResettleCommand(command, recipe, cellPrefix, role)
+                        ),
+                        `${scenario.scenarioKey} ${role}`
+                    ).toEqual(rest);
                 }
             }
         }
@@ -462,11 +475,15 @@ describe('alm-conformance cell parts', () => {
                         : undefined;
                     return cue === undefined ? [] : [`${cellPrefix}-receiver-${cue}-formation-poll`];
                 });
+                // A mid-body re-settle after a re-plan polls too, on the room's owner.
+                const resettlePolls = toResettlePhases(toAlmConformanceRoleRecipe(scenario, 'receiver')!, cellPrefix, 'receiver')
+                    .filter((phase) => phase.endsWith('-settled'))
+                    .map((phase) => `${cellPrefix}-receiver-${phase.slice(0, -'-settled'.length)}-formation-poll`);
 
                 // Every cell has a receiver, which creates the room and owns it.
                 expect(scenario.roles, scenario.scenarioKey).toContain('receiver');
                 expect(polls.map((command) => command.commandId), scenario.scenarioKey)
-                    .toEqual([`${cellPrefix}-receiver-formation-poll`, ...resettled]);
+                    .toEqual([`${cellPrefix}-receiver-formation-poll`, ...resettled, ...resettlePolls]);
                 for (const poll of polls) {
                     expect(poll, scenario.scenarioKey).toMatchObject({
                         kind: 'loop',
@@ -577,7 +594,7 @@ describe('alm-conformance cell parts', () => {
 
                 // One timeout per barrier of a cell: the others' commands plus the grace a verdict and the pages' skew take.
                 for (const role of settleRoles) {
-                    expect(timeoutsOf(scenario, role).slice(1), `${scenario.scenarioKey} ${role}`)
+                    expect(timeoutsOf(scenario, role).slice(1, SETTLE_BARRIER_PHASES.length), `${scenario.scenarioKey} ${role}`)
                         .toEqual([longestOthersMs(formationMs), longestOthersMs(armedMs)]);
                 }
             }
@@ -590,7 +607,7 @@ describe('alm-conformance cell parts', () => {
         // the 10 000 ms grace.
         const timeoutsAt = (carrier: AlmConformanceCarrier, scenarioKey: string) =>
             timeoutsOf(createAlmConformanceRecipes(toBarrieredInput(carrier)).find((scenario) => scenario.scenarioKey === scenarioKey)!, 'receiver')
-                .slice(1);
+                .slice(1, SETTLE_BARRIER_PHASES.length);
         expect(timeoutsAt('rtc', 'delivery-baseline')).toEqual([50_000, 45_000]);
         expect(timeoutsAt('rtc', 'granted-rtc-delivered')).toEqual([70_000, 55_000]);
         expect(timeoutsAt('rtc', 'receipted-relay-path')).toEqual([55_000, 305_000]);
@@ -611,7 +628,10 @@ describe('alm-conformance cell parts', () => {
                     // Every command the authored view leaves out is a settle command, and every settle command is declared.
                     expect(
                         recipe.commands.filter((command) => !toAlmCellAuthoredCommands(recipe.commands).includes(command))
-                            .every((command) => command.kind === 'barrier' || isSettleCommand(command, prefix)),
+                            .every((command) =>
+                                command.kind === 'barrier' || isSettleCommand(command, prefix) ||
+                                isResettleCommand(command, recipe, `alm-${carrier}-${scenario.scenarioKey}`, role)
+                            ),
                         `${scenario.scenarioKey} ${role}`
                     ).toBe(true);
                 }
@@ -687,6 +707,19 @@ function isSettledStartState(command: RallarBlackBoxTestCommand): boolean {
 /** A start-state write: a granted cell's grants, or a reshaped cell's path. */
 function isDeclaredStartCommand(command: RallarBlackBoxTestCommand): boolean {
     return isStartStateCommand(command) || isReshapeRequest(command);
+}
+
+/** The phases of a role's mid-body re-settle barriers, after its start settle's three, in recipe order. */
+function toResettlePhases(recipe: RallarBlackBoxTestRecipe, cellPrefix: string, role: AlmConformanceRole): readonly string[] {
+    return toBarrierCommands(recipe).slice(SETTLE_BARRIER_PHASES.length).map((barrier) => barrier.commandId!.slice(`${cellPrefix}-${role}-`.length));
+}
+
+/** A command a mid-body re-settle adds between its barriers: the owner's formation poll and each page's head read and wait. */
+function isResettleCommand(command: RallarBlackBoxTestCommand, recipe: RallarBlackBoxTestRecipe, cellPrefix: string, role: AlmConformanceRole): boolean {
+    const names = toResettlePhases(recipe, cellPrefix, role).filter((phase) => phase.endsWith('-changed'))
+        .map((phase) => phase.slice(0, -'-changed'.length));
+    return command.metadata?.cellSettle === 'lane' &&
+        names.some((name) => ['formation-poll', 'head-read', 'head-applied'].some((suffix) => command.commandId === `${cellPrefix}-${role}-${name}-${suffix}`));
 }
 
 /** A role recipe's settle commands, in recipe order. */
