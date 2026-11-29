@@ -852,8 +852,12 @@ Notes on the rows that need them:
   such a unicast to the router as it hands a room unicast, and it travels as the router's `peer`
   live notice, as a key at 8,000 bytes or more. The recipe states delivery with the addressee's
   server suspended while another server claims the send, which main fails every time, and with no
-  server suspended. The receipt of one is the open part: until the second pull request a receipted one is
-  delivered and its origin reads no receipt.
+  server suspended. The receipt of one is fixed by the second pull request: a unicast that names no
+  room and asks a logical receipt opens a receipt that expects its addressee alone, at snapshot
+  version 0; the addressee's ACK counts on any server, proven against the stored admission in the
+  origin's authenticated scope, and the receipt ends `complete` or `timed-out`. A receipted one is
+  sent again to an unconfirmed addressee, as a receipted room send is. The recipe reads both
+  receipts. R21 closes with this pull request; nothing of it remains open.
 - **R22.** [Read.] A room unicast of 8,000 bytes or more, on an API with a live publication,
   reaches no addressee: its notice cannot be encoded for a peer audience, and the failure returns
   before the local write (`packages/shared-server/rallar-system/queue-pubsub/live-ws-notice.ts`).
@@ -1993,8 +1997,8 @@ and added one row to the matrix.
     the receipt. Unblocked by: #977. Meets: the cluster recipes of the three-server
     profile first; then what R21's note names, the inbound plan's forward to the addressee's
     socket, the router's live publication and api-v1's target resolver; the rest is the design's
-    to name. Delivery is fixed by the first pull request; the receipt of one, the second, is the
-    open part.
+    to name. Delivery is fixed by the first pull request (#990); the receipt of one by the second.
+    The item closes with the second pull request; nothing of it remains open.
 16. **A room unicast of 8,000 bytes or more (R22), a Blocker.** Ruled "Fix it in its own slice
     (Recommended)"; then "Yes: both are Blockers (Recommended)"; and, asked again by mistake,
     "Design the fix now (Recommended)", which starts the design now and not after part B. First a
