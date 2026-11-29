@@ -26,4 +26,3 @@ export function nextEventForPlayer({ before, input, nowEpochMs, handoverWindowMs
     if (!before) throw new TypeError('This lobby has no event.');
     return changeRoomEvent({ event: before, principalId: input.principalId, command: input.command, nowEpochMs, handoverWindowMs });
 }
-

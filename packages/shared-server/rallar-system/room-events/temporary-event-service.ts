@@ -216,4 +216,3 @@ function decodeEventResult(value: unknown): TemporaryEventService.Result {
     requirePositiveInteger(row.revision, 'Event revision');
     return { revision: Number(row.revision) };
 }
-

@@ -54,4 +54,3 @@ export async function readOrganizerRoster(input: PrivateEventRead): Promise<Room
     }
     return projectRoomEventOrganizerView(current.value, members);
 }
-

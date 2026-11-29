@@ -42,4 +42,3 @@ export async function readOrganizerRecovery(input: RecoveryRead): Promise<Organi
     const eligibleDigest = computeSha256CanonicalJson(eligibleSessions.sort());
     return { loss: { ...priority, absentSince, lossId, eligibleDigest }, claim, fences, nextWake };
 }
-
