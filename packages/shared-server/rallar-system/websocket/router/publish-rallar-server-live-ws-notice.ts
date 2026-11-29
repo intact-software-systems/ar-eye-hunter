@@ -166,7 +166,10 @@ function sendLocalPublishedLiveWsNotice(
     }
 }
 
-/** A failed publication that never reached the transport, printed once for an admitted, proxied or server message. */
+/**
+ * A failed publication, printed once for an admitted, proxied or server message, and marked as one that never reached
+ * the transport; `writeLiveWsNotice` marks the transport's own throw over it.
+ */
 function failedLivePublication(input: PublishRallarServerWsMessageInput, reason: string): RallarServerWsPublication {
     if (input.origin) {
         console.error(

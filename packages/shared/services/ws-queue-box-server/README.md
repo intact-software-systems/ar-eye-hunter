@@ -209,15 +209,19 @@ same memory, whatever receipt it asked. The contract:
 > (the live publication's transport refused the notice, so no process wrote a
 > copy), the server publishes it again one ACK timeout later, receipted or not, in
 > a room or with none, under the same floor, attempts and deadline, while its
-> policy keeps a retry: a receipted room send for its receipt, as above; any other
-> once, to the audience it was admitted to less its sender, cut to the room as it is
-> now and live, or, for a send that names no room, as it was first published,
-> nothing narrowed. **A `live` send** is never sent again.
+> policy keeps a retry: a room send that asks a logical receipt for its receipt, as
+> above, even one that asks an ACK timeout of 0; any other once, to the audience it
+> was admitted to less its sender, cut to the room as it is now and live, or, for a
+> send that names no room, to its addressees as they are now, nothing narrowed, so a
+> session that connected since the send is written it too. **A `live` send** is
+> never sent again.
 
 The resend writes to no database. It reads the receipt record (`read`, never
 `writeRepairView`, `open`, `count` or `end`) for a receipted room send only, and the
 shared inbound store's stored send, and publishes with the live publication, which
-stores nothing. A topic
+stores nothing. A copy resent for a receipt brings its recipient's ACK to the receipt
+record's existing confirmation row, as a first copy's does; a send published again
+without a receipt brings none. A topic
 handler or proxy rule never runs a second time; the topic's own `validate` and
 `authorize` do, with the room's authorization.
 
@@ -257,7 +261,10 @@ handler or proxy rule never runs a second time; the topic's own `validate` and
     to a principal's sessions, has no receipt, so it is published again only after a
     failed NOTIFY (limit 13). A unicast outside a room never takes the live
     publication: the WS server forwards it to the addressee's socket on its own
-    process, so it has no NOTIFY to publish again.
+    process, so it has no NOTIFY to publish again. An addressee of such a unicast
+    connected to another process is not written it at all; this is a pending finding,
+    seen in a two-process test and read in the target resolver, with its own
+    follow-up.
 12. A resend of a message too large for an inline notice (8,000 bytes or more)
     travels as a key and is written to every session it was admitted to on the
     other processes: the ones that confirmed, and the ones that have left the room

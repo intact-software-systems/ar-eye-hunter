@@ -1,10 +1,11 @@
-import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { isRoomScopedALMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { WsQueueBoxServerLiveResendRepublication } from '@shared/services/ws-queue-box-server/live-resend/compute-ws-queue-box-server-live-resend-tick.ts';
 import type { WsQueueBoxServerLiveResend } from '@shared/services/ws-queue-box-server/live-resend/ws-queue-box-server-live-resend.ts';
 
 import { isGroupSnapshotSessionLive } from '../../presence/snapshot-presence.ts';
 import { computeAdmittedRallarServerWsMessage } from './decode-rallar-server-ws-ingress.ts';
 import type { RallarServerWsPublication } from './publish-rallar-server-ws-message.ts';
+import { toRallarServerWsClientDeliveryPeerIds } from './rallar-server-ws-publication-audience.ts';
 import type { RallarServerWsRoomAudience } from './rallar-server-ws-router-contracts.ts';
 
 /**
@@ -76,17 +77,21 @@ interface ToOwedLiveCopyInput {
     readonly nowEpochMs: number;
 }
 
-/** The copy owed, or nothing: a room message's audience must still hold an owed recipient, live now. */
+/**
+ * The copy owed, or nothing. A message that names no room goes out as its first publication did, to its addressees as
+ * they are now; a room message's audience must still hold an owed recipient other than its sender, live now.
+ */
 function toOwedLiveCopy(
     { message, resend, audience, nowEpochMs }: ToOwedLiveCopyInput
 ): RallarServerWsLiveCopy | undefined {
-    if (resend.recipientPeerIds === undefined) {
+    if (!isRoomScopedALMessage(message)) {
         return { message, source: resend.source, audience: undefined, recipientPeerIds: undefined };
     }
-    if (audience === undefined) {
+    if (audience === undefined || resend.recipientPeerIds === undefined) {
         return undefined;
     }
-    const recipientPeerIds = toLiveOwedPeerIds(audience, resend.recipientPeerIds, nowEpochMs);
+    const owedPeerIds = toRallarServerWsClientDeliveryPeerIds(message, resend.recipientPeerIds);
+    const recipientPeerIds = toLiveOwedPeerIds(audience, owedPeerIds, nowEpochMs);
     return recipientPeerIds.length > 0 ? { message, source: resend.source, audience, recipientPeerIds } : undefined;
 }
 

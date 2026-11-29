@@ -207,6 +207,13 @@ describe('which first live publication the server schedules a resend for', () =>
             .toEqual(['unpublished', 'unconfirmed']);
     });
 
+    it('schedules a receipted room send whose NOTIFY failed for its receipt, though it asks no ACK timeout', () => {
+        // Pins the record holding a receipt for that send, whatever its timeout, while the entry reads it as unreceipted:
+        // its republished copies' ACKs would reach a receipt no tick reads. Published, part A does not resend it.
+        const noTimeout = roomSendAsking({ ack: { algo: 'receiver', opts: { timeoutMs: 0 } } });
+        expect([scheduleTransportFailed(noTimeout).right?.kind, scheduleFor(noTimeout).left]).toEqual(['unconfirmed', 'not-covered']);
+    });
+
     it('schedules nothing for a send whose NOTIFY failed that is best-effort, keeps no retry or is not a WS client\'s', () => {
         const unreceipted = { reliability: 'at-least-once', ack: 'none' } as const;
         const uncovered = {

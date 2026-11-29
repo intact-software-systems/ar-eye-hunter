@@ -86,8 +86,10 @@ export function computeWsQueueBoxServerLiveResendEntry(
 }
 
 /**
- * A receipted room send is resent for its receipt, whether its first notice was published or not; a send no receipt
- * counts, a room unicast or broadcast or one with no room, only when nobody was written it.
+ * A room send that asks a logical receipt has one in the record, whatever its ACK timeout, so it is resent for that
+ * receipt: always when nobody was written it, and after a published notice only while it keeps its own first-hop wait
+ * on. A send no receipt counts, a room unicast or broadcast or one with no room, is published again only when nobody
+ * was written it.
  */
 function resolveWsQueueBoxServerLiveResendKind(
     { source, notice }: WsQueueBoxServerFirstLivePublicationDto,
@@ -96,22 +98,19 @@ function resolveWsQueueBoxServerLiveResendKind(
     if (source?.kind !== 'ws-client' || !isRetriedByPolicy(effective)) {
         return undefined;
     }
-    if (source.groupRecipientPeerIds !== undefined && isConfirmedByReceipt(effective)) {
-        return 'unconfirmed';
+    const receipted = source.groupRecipientPeerIds !== undefined && isALLogicalReceiptMode(effective.ack.algo);
+    if (notice === 'transport-failed') {
+        return receipted ? 'unconfirmed' : 'unpublished';
     }
-    return notice === 'transport-failed' ? 'unpublished' : undefined;
+    return receipted && effective.ack.opts.timeoutMs > 0 ? 'unconfirmed' : undefined;
 }
 
 /**
- * The retry algorithm and retry count conditions, and the ACK timeout's below, are a WS client's own first-hop wait's
+ * The retry algorithm and retry count conditions, and the ACK timeout's above, are a WS client's own first-hop wait's
  * (`toWsQueueBoxClientFirstHopTrackingPlan`), written again here: that module is bundled for the browser, and its rule
  * also holds conditions only a client has.
  */
 function isRetriedByPolicy(effective: ALQosEffectivePolicy): boolean {
     return effective.delivery.algo === 'at-least-once' && effective.retry.algo !== 'none' &&
         effective.retry.opts.maxAttempts > 0;
-}
-
-function isConfirmedByReceipt(effective: ALQosEffectivePolicy): boolean {
-    return isALLogicalReceiptMode(effective.ack.algo) && effective.ack.opts.timeoutMs > 0;
 }

@@ -47,7 +47,7 @@ export namespace WsQueueBoxServerLiveResend {
         readonly source: Extract<ALInboundMessageRuntime.Source, { kind: 'ws-client'; }>;
         /**
          * In the send's room: the recipients its receipt owes, or, for a send nobody was written, the audience it was
-         * admitted to less its sender. Undefined for a send that names no room, published again as it first was.
+         * admitted to, its sender included, whom the republication leaves out. Undefined for a send that names no room.
          */
         readonly recipientPeerIds: readonly string[] | undefined;
         /** The member the resend's sender is judged as (D1); undefined when the first hand-on named none. */
@@ -245,7 +245,7 @@ export class WsQueueBoxServerLiveResend {
         }
         const republication = await this.republish({
             ...stored,
-            recipientPeerIds: tick.kind === 'resend' ? tick.recipientPeerIds : toFirstPublicationPeerIds(stored),
+            recipientPeerIds: tick.kind === 'resend' ? tick.recipientPeerIds : stored.source.groupRecipientPeerIds,
             senderPrincipalId: entry.senderPrincipalId,
             deadlineAtMs: entry.deadlineAtMs
         });
@@ -266,13 +266,6 @@ function toResendableStoredSend(
         return undefined;
     }
     return { message: stored.msg, source: stored.source };
-}
-
-/** Whom a room send was first published to: the audience it was admitted to, never its own origin session. */
-function toFirstPublicationPeerIds(
-    stored: Pick<WsQueueBoxServerLiveResend.DueResend, 'message' | 'source'>
-): readonly string[] | undefined {
-    return stored.source.groupRecipientPeerIds?.filter((peerId) => peerId !== stored.message.id.senderId);
 }
 
 /**

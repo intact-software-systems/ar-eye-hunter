@@ -40,6 +40,7 @@ import {
     publishRallarServerWsMessage,
     type RallarServerWsPublication
 } from './publish-rallar-server-ws-message.ts';
+import { toRallarServerWsClientDeliveryPeerIds } from './rallar-server-ws-publication-audience.ts';
 import type {
     RallarServerWsBroadcastOptions,
     RallarServerWsFanout,
@@ -284,7 +285,12 @@ export class RallarServerWsRouter {
         const publication = await this.publishToFanout({
             message,
             fanout,
-            audience: { current: audience, admittedPeerIds: toClientDeliveryPeerIds(message, groupRecipientPeerIds) },
+            audience: {
+                current: audience,
+                admittedPeerIds: groupRecipientPeerIds === undefined
+                    ? undefined
+                    : toRallarServerWsClientDeliveryPeerIds(message, groupRecipientPeerIds)
+            },
             inboundScope,
             origin: 'admitted',
             inbound: source?.kind === 'ws-client' ? this.toInboundReference(message) : undefined
@@ -707,12 +713,4 @@ function toRoutedIngressInput(
         inboundScope: client?.authenticatedScope,
         resendSenderPrincipalId: undefined
     };
-}
-
-/** A client's room send reaches the audience it was admitted to, never its own origin session. */
-function toClientDeliveryPeerIds(
-    message: ALMessage,
-    admittedPeerIds: readonly string[] | undefined
-): readonly string[] | undefined {
-    return admittedPeerIds?.filter((peerId) => peerId !== message.id.senderId);
 }

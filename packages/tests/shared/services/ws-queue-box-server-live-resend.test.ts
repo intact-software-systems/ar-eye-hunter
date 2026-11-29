@@ -226,8 +226,8 @@ describe('the live resend owner on its engine', () => {
         expect(harness.republications.map(({ msgId }) => msgId)).toEqual(['m-1', 'm-2', 'm-3']);
     });
 
-    it('publishes a send whose NOTIFY failed again once, one interval on, to whom it was first published, reading no receipt', async () => {
-        // Pins ruling M7 and D16 (a): the room's admitted audience less the sender, or nothing narrowed with no room.
+    it('publishes a send whose NOTIFY failed again once, one interval on, to the audience it was admitted to, reading no receipt', async () => {
+        // Pins ruling M7 and D16 (a): the room's admitted audience, which the republication cuts, or none with no room.
         const harness = createHandClockHarness();
         expect([
             scheduleUnpublishedSend(harness, 'm-room', SOURCE),
@@ -239,7 +239,7 @@ describe('the live resend owner on its engine', () => {
         }
 
         expect(harness.republications).toEqual([
-            { msgId: 'm-room', atMs: START_MS + INTERVAL_MS, recipientPeerIds: ['r1', 'r2'] },
+            { msgId: 'm-room', atMs: START_MS + INTERVAL_MS, recipientPeerIds: [ORIGIN, 'r1', 'r2'] },
             { msgId: 'm-no-room', atMs: START_MS + INTERVAL_MS, recipientPeerIds: undefined }
         ]);
         expect(harness.receiptReads).toEqual([]);
