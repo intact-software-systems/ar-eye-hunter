@@ -438,7 +438,7 @@ function withoutCompleteTimeout(recipe: RallarBlackBoxTestRecipe): readonly Rall
 
 /** The cycle's commands of the churner in the order it runs them. */
 function toCycleCommandIds(cycle: number): readonly string[] {
-    return ['present', 'leave', 'absent', 'connect', 'audience-ready', 'layout-accepted', 'layout-stable']
+    return ['present', 'leave', 'absent', 'connect', 'audience-ready', 'layout-accepted']
         .map((step) => `publication-workload-subscriber-cycle-${cycle}-${step}`);
 }
 
@@ -565,7 +565,7 @@ describe('the recipes of a point whose subscribers churn', () => {
         }
     });
 
-    it('gates each rejoin on an accepted layout read by its own cycle\'s result ids, then on a stable one', () => {
+    it('gates each rejoin on an accepted layout read by its own cycle\'s result ids, and on no stable one', () => {
         const window = toCommandsAfterBarrier(createChurnerRecipe(CHURN_POINT), 'publication-workload-setup-complete');
         const gate = window.find((command) => command.commandId === 'publication-workload-subscriber-cycle-2-layout-accepted');
 
@@ -576,8 +576,9 @@ describe('the recipes of a point whose subscribers churn', () => {
                 'resultCache.publication-workload-subscriber-cycle-2-layout-accepted:i{loop.iteration}:c1:' +
                 'publication-workload-subscriber-cycle-2-layout-accepted-readiness.value.acceptedHeldSinceEpochMs'
             ]);
-        expect(window.find((command) => command.commandId === 'publication-workload-subscriber-cycle-2-layout-stable'))
-            .toMatchObject({ kind: 'loop', until: 'first-success', timeoutMs: 105_000 });
+        // The ready point is the accepted layout: no cycle waits out a re-plan for a stable one.
+        expect(toNestedCommands(window).filter((command) => command.commandId?.includes('-cycle-') && command.commandId.includes('layout-stable')))
+            .toEqual([]);
     });
 
     it.each([
@@ -601,9 +602,9 @@ describe('the recipes of a point whose subscribers churn', () => {
 
     it('meets every role at the complete barrier under a timeout that holds the churner\'s two cycles, the longest timeline of the room', () => {
         // A cycle: 6,000 ms present, a 46,000 ms leave, 3,000 ms absent, a connect of 95,000 ms and a readiness of
-        // 45,000 + 3 x 650 = 46,950 ms, a 45,000 ms audience wait, a 10,000 ms accepted-layout gate and a 105,000 ms
-        // stable-layout wait: 356,950 ms. Two of them are 713,900 ms, above the publisher's 68,100 ms.
-        expect(toCompleteBarrierTimeouts(createRoles(CHURN_POINT))).toEqual([713_900, 713_900, 713_900]);
+        // 45,000 + 3 x 650 = 46,950 ms, a 45,000 ms audience wait and a 10,000 ms accepted-layout gate: 251,950 ms. Two
+        // of them are 503,900 ms, above the publisher's 68,100 ms.
+        expect(toCompleteBarrierTimeouts(createRoles(CHURN_POINT))).toEqual([503_900, 503_900, 503_900]);
     });
 
     it('keeps the commands of the publisher and of a stable subscriber, but for the complete barrier\'s timeout, those of the point with no churn', () => {

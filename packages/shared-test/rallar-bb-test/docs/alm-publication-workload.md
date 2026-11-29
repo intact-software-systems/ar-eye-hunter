@@ -161,16 +161,21 @@ then, after the `setup-complete` barrier, `cycleCount` cycles under the ids
    the restored session and its readiness.
 3. `audience-ready`, the cohort's audience wait for every agent of the room, matched only on events
    since the cycle's `leave`, since the setup's audience is still on the log.
-4. `layout-accepted`, the cohort's accepted-layout gate, whose end is the cycle's ready point, and
-   `layout-stable`, its stable-layout wait.
+4. `layout-accepted`, the cohort's accepted-layout gate, whose end is the cycle's ready point.
 
-No barrier stands in a cycle. It then waits at the `complete` barrier and counts as a subscriber does,
+The rejoin is the connect, the audience wait and the accepted-layout gate again, and no more. The
+cohort's stable-layout wait is not part of a cycle: it sits out a re-plan, which in one run of
+`six-agent-churn` took 17.1 s after the first rejoin and pushed the second cycle's leave past the
+window's end, so that cycle met no frame after its rejoin. The ready point is the accepted layout,
+not a stable one. No barrier stands in a cycle. It then waits at the `complete` barrier and counts as a subscriber does,
 under the same three guards, with `count` the frames every publisher is sure to have sent before its
 first leave, `floor(presentMs / publishIntervalMs)` each less those a `ws` loss drops among them, at
 `minReceiveRatio`. With churn, the `complete` barrier's timeout, the same for every role of every
 room, is the longer of the publisher's window and the churner's cycles summed from their own
-timeouts. For two cycles of 6 s and 3 s in a room of three that is 713.9 s, against the publisher's
-68.1 s: the allowances of the rejoins, not their expected time.
+timeouts. For two cycles of 6 s and 3 s in a room of three that is 503.9 s, against the publisher's
+68.1 s: each cycle's 9 s of pauses, its 46 s leave, its connect of 95 s and readiness of 46.95 s,
+its 45 s audience wait and its 10 s gate. These are the allowances of the rejoins, not their
+expected time.
 
 Three facts of the runtime decide this shape. A headless worker's page closes without leaving the
 room (`leaveRoomOnClose` is false there, and a close then only disconnects), and a connect's own
@@ -372,6 +377,7 @@ the seed's own draws, `computePublicationWorkloadLostSequenceNumbers`. The split
 | `deliveredWhileAbsent`                                  | The copies its log recorded between a cycle's end of leave and its ready point.                                                                                                                                         |
 | `cycles[]`                                              | Per cycle: `leftAtEpochMs`, `rejoinStartedAtEpochMs`, `readyAtEpochMs`, `rejoinToReadyMs`, and `rejoinToFirstFrameMs`, from the rejoin to the first copy of a frame stamped at or after it (`null` where none arrived). |
 | `...cycles[].missedBeforeReady`, `deliveredBeforeReady` | Of the frames sent between the rejoin's start and the ready point, which are not owed, those that did not arrive and those that did.                                                                                    |
+| `...cycles[].owedAfterReady`                            | The owed frames sent after the cycle's ready point and before the next leave, or after it for the last cycle. 0 says the cycle measured nothing after its rejoin.                                                       |
 | `owedSampleAgeMs`                                       | The age of each owed frame's first copy on the family's bounds, with `owedUnrecordedSamples` those with a stamp later than the log's clock.                                                                             |
 
 Every time of a cycle is the churner's clock and every send time the publisher's, so between two
@@ -383,8 +389,10 @@ Under churn, what is gated and what is reported:
   is the frames of its first stretch, under the same three guards; its later stretches depend on how
   long each rejoin takes, which only the run shows.
 - **Gated in the test.** Every gate a stable subscriber had; each churner's `owedDelivered` at least
-  `computePublicationWorkloadMinimumCount(owedFrames, minReceiveRatio)`; and every subscriber page's
-  `duplicateArrivals`, a churner's too, 0.
+  `computePublicationWorkloadMinimumCount(owedFrames, minReceiveRatio)`; every cycle of every churner
+  with `owedAfterReady` at least 1, so a point cannot pass having measured nothing after a rejoin;
+  and every subscriber page's `duplicateArrivals`, a churner's too, 0. `churn-outside-window` only
+  bounds the cycles' pauses, so this gate is what holds the rejoins inside the window.
 - **Reported.** Everything else of `churn`: `deliveredWhileAbsent`, every cycle's timings and
   `missedBeforeReady`, and the owed ages. A frame delivered while away is no failure: a live frame is
   best-effort, and the record says only what reached the page.

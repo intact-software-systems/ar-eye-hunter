@@ -70,13 +70,21 @@ export interface PublicationWorkloadChurnCycleFigures {
     /** The frames sent between the rejoin's start and the ready point that arrived, and those that did not. */
     readonly deliveredBeforeReady: number;
     readonly missedBeforeReady: number;
+    /**
+     * The owed frames sent after the ready point and before the next leave, or after it for the last cycle: 0 says the
+     * cycle measured nothing after its rejoin.
+     */
+    readonly owedAfterReady: number;
 }
 
 /** What a cycle's figures are read from: the frames owed to anyone, the log, and each frame's first copy on it. */
 interface CycleLog {
+    /** Every frame but those a loss drops. */
     readonly sends: readonly PublicationWorkloadSend[];
     readonly arrivals: readonly PublicationWorkloadArrival[];
     readonly firstArrivals: ReadonlyMap<string, PublicationWorkloadArrival>;
+    /** The next cycle's leave, or no end after the last cycle. */
+    readonly nextLeftAtEpochMs: number;
 }
 
 export function computePublicationWorkloadChurnerSplit(
@@ -96,8 +104,13 @@ export function computePublicationWorkloadChurnerSplit(
                     isWithin(arrival.atEpochMs, cycle.leftEndedAtEpochMs, cycle.readyAtEpochMs)
                 )
             ).length,
-        cycles: timeline.cycles.map((cycle) =>
-            computeCycleFigures(cycle, { sends, arrivals: timeline.arrivals, firstArrivals })
+        cycles: timeline.cycles.map((cycle, index) =>
+            computeCycleFigures(cycle, {
+                sends,
+                arrivals: timeline.arrivals,
+                firstArrivals,
+                nextLeftAtEpochMs: timeline.cycles[index + 1]?.leftAtEpochMs ?? Number.POSITIVE_INFINITY
+            })
         ),
         owedAgeMs: computeBoundedHistogramRecorded(
             assertBoundedHistogram(AL_PUBLICATION_FIGURE_AGE_BOUNDS_MS, 'AL_PUBLICATION_FIGURE_AGE_BOUNDS_MS'),
@@ -142,7 +155,9 @@ function computeCycleFigures(
         rejoinToReadyMs: readyAtEpochMs - rejoinStartedAtEpochMs,
         rejoinToFirstFrameMs: firstFrameAtEpochMs === null ? null : firstFrameAtEpochMs - rejoinStartedAtEpochMs,
         deliveredBeforeReady,
-        missedBeforeReady: beforeReady.length - deliveredBeforeReady
+        missedBeforeReady: beforeReady.length - deliveredBeforeReady,
+        owedAfterReady: log.sends.filter((send) => isWithin(send.sentAtEpochMs, readyAtEpochMs, log.nextLeftAtEpochMs))
+            .length
     };
 }
 

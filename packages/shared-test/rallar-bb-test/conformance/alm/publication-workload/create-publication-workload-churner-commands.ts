@@ -27,10 +27,11 @@ export interface PublicationWorkloadChurnerCyclesInput {
 
 /**
  * Each cycle stays, leaves, stays away and joins again under the setup's own member connect, then waits for an audience
- * of every agent and for an accepted layout, whose end is the cycle's ready point, and for that layout to stay stable.
- * The cohort's settling commands that need no barrier run under the cycle's own command ids, `<subscriber>-cycle-<k>-`,
- * so each cycle's results stay readable: the accepted-layout gate reads its own loop's child results, which a loop of
- * cycles would rename. No barrier stands in a cycle, so the cycles hold no other agent.
+ * of every agent and for an accepted layout, whose end is the cycle's ready point. It waits for no stable layout: that
+ * wait sits out a re-plan, which can take over 15 s, and would push the next cycle out of the window. The cohort's
+ * commands run under the cycle's own command ids, `<subscriber>-cycle-<k>-`, so each cycle's results stay readable: the
+ * accepted-layout gate reads its own loop's child results, which a loop of cycles would rename. No barrier stands in a
+ * cycle, so the cycles hold no other agent.
  */
 export function createPublicationWorkloadChurnerCycles(
     input: PublicationWorkloadChurnerCyclesInput
@@ -82,7 +83,8 @@ function createCycle(
     const { cohort, churn } = input;
     const cycleRoleName = toCycleRoleName(cohort, cycle);
     const prefix = toAlmCohortCommandPrefix(cohort.scope, cycleRoleName);
-    const leaveCommandId = toPublicationWorkloadChurnCycleCommandIds(cohort, cycle).leave;
+    const ids = toPublicationWorkloadChurnCycleCommandIds(cohort, cycle);
+    const leaveCommandId = ids.leave;
     const rejoin = createAlmCohortSetupCommands(
         { ...cohort, roleNames: { ...cohort.roleNames, member: cycleRoleName } },
         'member'
@@ -92,9 +94,10 @@ function createCycle(
         // The page's leave runs under the SDK's timeout, and its disconnect after it.
         { kind: 'close', commandId: leaveCommandId, timeoutMs: cohort.readyTimeoutMs + RESPONSE_MARGIN_MS },
         toPauseWait(`${prefix}-absent`, churn.absentMs),
-        ...[...rejoin.gathering, ...rejoin.settling]
-            .filter((command) => command.kind !== 'barrier')
-            .map((command) => toCycleCommand(command, { cohort, leaveCommandId }))
+        ...[
+            ...rejoin.gathering.filter((command) => command.kind !== 'barrier'),
+            ...rejoin.settling.filter((command) => command.commandId === ids.layoutAccepted)
+        ].map((command) => toCycleCommand(command, { cohort, leaveCommandId }))
     ];
 }
 

@@ -407,7 +407,8 @@ function expectLossFigures(figures: PublicationWorkloadFigures): void {
 
 /**
  * Every subscriber page, a churner's too, logged each frame once; a churner got enough of the frames it was owed: those
- * sent before its first leave and after each ready point. What it got while away, and how long each rejoin took, is
+ * sent before its first leave and after each ready point. Every cycle was owed a frame after its ready point, so no
+ * cycle passes having measured nothing after its rejoin. What it got while away, and how long each rejoin took, is
  * reported, not asserted.
  */
 function expectChurnFigures(figures: PublicationWorkloadFigures): void {
@@ -421,6 +422,10 @@ function expectChurnFigures(figures: PublicationWorkloadFigures): void {
                 .toBeGreaterThanOrEqual(
                     computePublicationWorkloadMinimumCount(churn.owedFrames, parameters.minReceiveRatio)
                 );
+            for (const [index, { owedAfterReady }] of churn.cycles.entries()) {
+                expect(owedAfterReady, `${agentId} was owed a frame after the ready point of cycle ${index + 1}`)
+                    .toBeGreaterThanOrEqual(1);
+            }
         }
     }
 }

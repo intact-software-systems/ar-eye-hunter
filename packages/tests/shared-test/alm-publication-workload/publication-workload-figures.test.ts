@@ -1061,7 +1061,9 @@ describe('toPublicationWorkloadFigures for a point whose subscribers churn', () 
                         rejoinToReadyMs: 2_000,
                         rejoinToFirstFrameMs: 520,
                         deliveredBeforeReady: 1,
-                        missedBeforeReady: 3
+                        missedBeforeReady: 3,
+                        // Frames 23 to 34, sent from the ready point at 11,000 until the leave at 17,000.
+                        owedAfterReady: 12
                     },
                     {
                         leftAtEpochMs: WINDOW_STARTED_AT_EPOCH_MS + 17_000,
@@ -1070,7 +1072,9 @@ describe('toPublicationWorkloadFigures for a point whose subscribers churn', () 
                         rejoinToReadyMs: 2_000,
                         rejoinToFirstFrameMs: 2_020,
                         deliveredBeforeReady: 0,
-                        missedBeforeReady: 4
+                        missedBeforeReady: 4,
+                        // Frames 45 to 60, sent after the last ready point.
+                        owedAfterReady: 16
                     }
                 ],
                 // Every owed copy was logged 20 ms after its send.
@@ -1121,6 +1125,8 @@ describe('toPublicationWorkloadFigures for a point whose subscribers churn', () 
                 missedBeforeReady
             }))
         ).toEqual([{ deliveredBeforeReady: 1, missedBeforeReady: 2 }, { deliveredBeforeReady: 0, missedBeforeReady: 2 }]);
+        // 12 - 4 after the first ready point, 16 - 4 after the second.
+        expect(figures.right?.measured.rooms[0].churners[0].churn.cycles.map((cycle) => cycle.owedAfterReady)).toEqual([8, 12]);
     });
 
     it('owes a churner of two publishers each one\'s frames, by the session that sent them', () => {

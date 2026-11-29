@@ -80,7 +80,9 @@ describe('computePublicationWorkloadChurnerSplit', () => {
                     rejoinToFirstFrameMs: 810,
                     // Frame 6 is the one frame sent in [5,200, 6,500).
                     deliveredBeforeReady: 1,
-                    missedBeforeReady: 0
+                    missedBeforeReady: 0,
+                    // Frames 7 and 8, sent between the ready point and the next leave at 8,500.
+                    owedAfterReady: 2
                 },
                 {
                     leftAtEpochMs: 8_500,
@@ -91,7 +93,9 @@ describe('computePublicationWorkloadChurnerSplit', () => {
                     rejoinToFirstFrameMs: 1_530,
                     // Frame 10, sent in [9,500, 10,800), never arrived.
                     deliveredBeforeReady: 0,
-                    missedBeforeReady: 1
+                    missedBeforeReady: 1,
+                    // Frames 11 and 12, sent after the last ready point.
+                    owedAfterReady: 2
                 }
             ],
             owedAgeMs: undefined
@@ -131,6 +135,8 @@ describe('computePublicationWorkloadChurnerSplit', () => {
         // Owed: 1, 3, 7, 8, 11 and 12; frame 2 is the seed's though a copy of it is on the log.
         expect(split).toMatchObject({ owedFrames: 6, owedDelivered: 5 });
         expect(split.cycles.map((cycle) => cycle.missedBeforeReady)).toEqual([0, 0]);
+        // Frames 7 and 8, then 11 and 12: the seed drops neither pair.
+        expect(split.cycles.map((cycle) => cycle.owedAfterReady)).toEqual([2, 2]);
     });
 
     it('says a cycle after which no frame arrived has no first frame, and owes nothing after a ready point the window ended before', () => {
@@ -156,7 +162,9 @@ describe('computePublicationWorkloadChurnerSplit', () => {
                 rejoinToReadyMs: 700,
                 rejoinToFirstFrameMs: null,
                 deliveredBeforeReady: 0,
-                missedBeforeReady: 1
+                missedBeforeReady: 1,
+                // No frame was sent after the ready point: the cycle measured nothing after its rejoin.
+                owedAfterReady: 0
             }],
             owedAgeMs: undefined
         });
@@ -186,7 +194,9 @@ describe('computePublicationWorkloadChurnerSplit', () => {
         // Owed: both frames 1 and 2 before 2,500, and from 3,200 the second's frame 3 and both frames 4. The first's frame
         // 3, sent at 3,000, came before the ready point and arrived then.
         expect(split).toMatchObject({ owedFrames: 7, owedDelivered: 6, deliveredWhileAbsent: 1 });
-        expect(split.cycles[0]).toMatchObject({ deliveredBeforeReady: 1, missedBeforeReady: 0, rejoinToFirstFrameMs: 100 });
+        // After the ready point at 3,200: the second's frame 3 and both frames 4.
+        expect(split.cycles[0])
+            .toMatchObject({ deliveredBeforeReady: 1, missedBeforeReady: 0, rejoinToFirstFrameMs: 100, owedAfterReady: 3 });
     });
 });
 
