@@ -366,6 +366,23 @@ a send, while the churn's 280 sends have only a 600 s ceiling, each send's own t
 iteration; and the buffered track's sends live for a lifetime derived from the buffered sends' budget,
 not a flat 90 s.
 
+## A failed cell's sends
+
+A family runs its cells one after another on the same pages, and a cell that fails can leave sends
+alive: a send lives its stated lifetime, or the browser's 30 s, and while it lives its receipt timers,
+repairs and held copies hold its origin's durable lane, where an ordered send always goes. The next
+cell's first send would then wait behind them and fail for the failed cell's reason. So after a cell
+fails, and before the next starts, the lane reads each role's recorded result and waits until the last
+of the cell's sends expired: each send's lifetime counted from the end of the top-level command that
+sent it, a role whose result is not its commands in order from the first counted as if it sent now,
+and a root that never started counted as sending nothing
+([`conformance/alm/lane/compute-alm-lane-cell-sends-live-ms.ts`](../conformance/alm/lane/compute-alm-lane-cell-sends-live-ms.ts),
+waited out by `tests/playwright/rallar-black-box/wait-out-failed-cell-sends.ts`). The job log names
+it: `ALM lane: <scenarioKey> failed; the next cell starts in <ms> ms, once its sends expired.` After a
+passed cell, and after a family's last cell, nothing is read and nothing waits. A failed cell's run
+and its wait end by its recipes' deadline plus its longest send lifetime, which the family limit's
+worst cases count.
+
 ## The regime file
 
 `ALMObservationRegime`

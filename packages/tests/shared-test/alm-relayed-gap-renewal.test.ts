@@ -27,6 +27,7 @@ import type { ALInboundDispatchDisposition } from '@shared/alm/inbound/al-inboun
 import type { GroupLayoutIdentity } from '@shared/api/group-lifecycle/group-layout-identity.ts';
 
 import { toConformanceInput } from './alm-conformance-test-input.ts';
+import { computeAlmLaneWorstCaseCellMs, LANE_RECIPE_RUN_MS } from './compute-alm-lane-worst-case-cell-ms.ts';
 
 const RUN_ID = 'run-relayed-gap-renewal';
 const ROLES: readonly AlmConformanceRole[] = ['sender', 'receiver', 'recipient-b'];
@@ -35,12 +36,6 @@ const SEQS = [1, 2, 3] as const;
 /** The receivers' last request leaves at most (1 + 2 + 4) s, each interval stretched 1.5 times, after the gap opened. */
 const HOLD_BUDGET_MS = (1_000 + 2_000 + 4_000) * 1.5 + 19_500;
 const RELEASE_BUDGET_MS = 30_000;
-/**
- * The lane's ordinary recipe budget and the grace it gives a recipe's own result, private to
- * `tests/playwright/rallar-black-box/full-stack-helpers.ts` and restated as `alm-conformance-fairness.test.ts` does.
- */
-const LANE_RECIPE_RUN_MS = 180_000;
-const LANE_RESULT_GRACE_MS = 30_000;
 /**
  * The slowest recorded three-agent family over rtc in front of the two cells: run 46060486161 took 881 s for the family,
  * of which the two cells took 76 s and 94 s.
@@ -605,14 +600,13 @@ describe.each(CELLS)('the $key cell', ({ key, requestNumber, ack, handleState })
 });
 
 describe('the three-agent family over rtc with both relayed gap renewal cells', () => {
-    it('keeps the three-agent family\'s worst case inside the family\'s limit', () => {
-        const cellsMs = CELLS.map(({ key }) => {
+    it('keeps the three-agent family\'s worst case, each cell failed and waited out, inside the family\'s limit', () => {
+        // In a shuffled order either cell may be followed by another, so each counts the wait it leaves.
+        const [receipted, unreceipted] = CELLS.map(({ key }) => {
             const scenario = toScenario(key);
-            const budgetsMs = [scenario.sender, scenario.receiver, scenario.recipientB]
-                .map((recipe) => computeAlmRecipeRunTimeoutMs(recipe, LANE_RECIPE_RUN_MS));
-            return Math.max(...budgetsMs) + LANE_RESULT_GRACE_MS;
+            return computeAlmLaneWorstCaseCellMs([scenario.sender, scenario.receiver, scenario.recipientB]);
         });
 
-        expect(THREE_AGENT_FAMILY_BEFORE_THE_CELLS_MS + cellsMs[0]! + cellsMs[1]!).toBeLessThan(ALM_LANE_FAMILY_TIMEOUT_MS);
+        expect(THREE_AGENT_FAMILY_BEFORE_THE_CELLS_MS + receipted! + unreceipted!).toBeLessThan(ALM_LANE_FAMILY_TIMEOUT_MS);
     });
 });
