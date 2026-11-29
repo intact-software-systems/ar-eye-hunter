@@ -330,3 +330,49 @@ test('accepting handover on a second court recovers control after the original o
         })).toBe(false);
     } finally { await recipientPage.close(); }
 });
+
+test('staff on another court can recover only after the last organizer session leaves', async ({ page, browser, baseURL }) => {
+    test.skip(!config.enabled, config.skipReason);
+    test.setTimeout(120_000);
+    const lobby = { applicationId: 'club', workspaceId: crypto.randomUUID(), groupId: 'pickup' };
+    const organizer = await openEvent(page, lobby, 'create');
+    const secondOrganizer = await browser.newPage({ baseURL });
+    const staffPage = await browser.newPage({ baseURL });
+    try {
+        await openEvent(secondOrganizer, lobby, 'return');
+        await organizer.evaluate(({ rallar }, { lobby, staffId }) => rallar.rooms.invite(lobby, staffId), {
+            lobby, staffId: config.userB.clientId
+        });
+        const staff = await openEvent(staffPage, lobby, config.userB);
+        const creationError = await organizer.evaluate(async ({ event }, replacementId) => {
+            await event.act({
+                action: 'create', courts: [{ groupId: 'north', capacity: 1 }, { groupId: 'south', capacity: 1 }],
+                closesAt: Date.now() + 180_000,
+                organizerRecovery: { replacementId, deputyId: null, graceMs: 1_000, tierWindowMs: 1_000 }
+            });
+            return event.getState().error;
+        }, config.userB.clientId);
+        expect(creationError).toBeFalsy();
+        for (const player of [organizer, staff]) {
+            await player.evaluate(async ({ event, rallar }) => {
+                const id = rallar.session()!.clientId;
+                await event.act({ action: 'propose', partyId: id, players: [id] });
+                await event.enterCourt();
+            });
+        }
+        await staffPage.getByLabel('Event lobby').fill(lobby.groupId);
+        await staffPage.getByRole('button', { name: 'Watch event' }).click();
+        await expect.poll(() => staff.evaluate(({ rallar }) => rallar.rooms.selected()?.groupId)).toBe('south');
+        await page.close();
+        await staff.evaluate(({ event }) => event.refresh());
+        const claim = staffPage.getByRole('button', { name: 'Take over event' });
+        await expect(claim).toBeHidden();
+        await secondOrganizer.close();
+        await expect(claim).toBeVisible({ timeout: 75_000 });
+        await claim.click();
+        await expect(staffPage.getByRole('region', { name: 'Organizer roster' })).toContainText('north');
+        expect(await staff.evaluate(({ rallar }) => rallar.rooms.selected()?.groupId)).toBe('south');
+    } finally {
+        await Promise.all([secondOrganizer.close(), staffPage.close()]);
+    }
+});
