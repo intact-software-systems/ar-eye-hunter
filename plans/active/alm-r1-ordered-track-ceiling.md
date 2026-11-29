@@ -381,3 +381,22 @@ a default constant with a composition seam, as the volatile limits are. Which fi
   host or hosted runner before fixing a figure. R1 stays a Blocker meanwhile."
 
 Answer: "2 a second, burst 2 (Recommended)".
+
+### Ruling 4, 2026-11-29: a client that skips the browser's check
+
+Question: "R1, question 4 of 5: a client that skips the browser's check (a modified client) can still send a fast
+hop-ordered track over WS. The caps' sender rate (20/s, burst 40, per session, not per track; #994 counts it and
+refuses nothing yet) does not bound one track. A fast track also slows other senders: on #885's build, one track at
+5/s left five unordered publishers complete, but at a read p50 of 0.83 and 1.44 s against 0.45 s. Over pure RTC nothing
+on the server sees the send. What should bound such a client? R1 closes on the browser refusal either way."
+
+- "A caps limit, in caps work (Recommended)": "One more limit in the caps' in-memory sender gate (S7): a send rate per
+  sender track, its figure configuration (default 2/s, burst 2). It follows the caps' rulings: counted first, then
+  refused with the caps' one overloaded NACK. Built in the caps slices (queue item 10), after #994, not in this slice.
+  It writes nothing to a database. Over RTC it stays a stated limit."
+- "Stated limit only": "No server enforcement. The limits page states that a modified client can run a track faster
+  than the ceiling over WS, slowing the server's ordered path for others, bounded only by the caps' 20/s per sender."
+- "In this slice": "Add the server's per-track rate here, beside the browser refusal. It meets the ws-queue-box-server
+  files of the open caps and R21/R22 pull requests, so this slice waits for #994."
+
+Answer: "A caps limit, in caps work (Recommended)".
