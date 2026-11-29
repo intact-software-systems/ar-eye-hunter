@@ -160,7 +160,7 @@ interface JsonObject {
     readonly [field: string]: JsonValue;
 }
 
-interface OptionDto {
+interface OptionDto extends JsonObject {
     readonly label: string;
     readonly description: string;
 }

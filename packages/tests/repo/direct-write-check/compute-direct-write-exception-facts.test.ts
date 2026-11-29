@@ -132,7 +132,17 @@ describe('direct-write exception facts', () => {
     });
 });
 
-function computeFixtureFacts(owners: readonly string[], sources: Readonly<Record<string, string>>) {
+interface ExceptionWriteFact {
+    readonly id: string;
+    readonly declared: boolean;
+    readonly callers?: readonly string[];
+    readonly selfCalls?: readonly string[];
+}
+
+function computeFixtureFacts(
+    owners: readonly string[],
+    sources: Readonly<Record<string, string>>
+): readonly ExceptionWriteFact[] {
     const { project, scope } = createDirectWriteFixture({ ...PORT_SOURCES, ...sources });
     return computeDirectWriteExceptionFacts(project, { ...scope, exceptionWriteOwners: owners });
 }
