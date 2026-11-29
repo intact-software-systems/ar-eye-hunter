@@ -1810,13 +1810,16 @@ which orders the page's own ends of one message:
   nothing while one exists, one read on that replay only. The canonical row and the identity fact retained
   with the admission expire on their own, as when the memory guard completes the row.
 
-- **The stored end is stated.** Once an end is stored the lane states one payload-free `message-end-stored`
-  outbound diagnostic (`msgId`, `endedReason`, `landing`): `committed` when its commit marked the stored row
-  ended or completed the retained admission, `retained` when its `end-message` row is written. A retained row
+- **The stored end is stated.** Once an end is stored in the durable lane, that lane states one payload-free
+  `message-end-stored` outbound diagnostic (`msgId`, `endedReason`, `landing`): `committed` when its commit
+  marked the stored row ended, completed the retained admission, or, for a hand-over of a row an earlier end
+  already marked, deleted that row's receipt; `retained` when its `end-message` row is written. A retained row
   counts as stored: it is durable and due before every other row, so whichever batch runs next ends the message
-  before it claims a copy. The `end-message` run states `committed` once its commit lands; a conflicting run
-  states nothing until a redelivery lands it. An end that found nothing to end states nothing, because every
-  carrier's owner of the page ends a cancelled message and only the one that held it stores an end. `cancel()`
+  before it claims a copy. The `end-message` run states `committed` once its commit lands, and nothing when it
+  finds the row already ended and no admission to complete; a conflicting run states nothing until a redelivery
+  lands it. An end that found nothing to end states nothing, because every carrier's owner of the page ends a
+  cancelled message and only the one that held it stores an end. A memory pair's end, the volatile lane's or the
+  checkpoint lane's, does not outlive the page and states nothing either. `cancel()`
   returns before its end is stored (D754), so a caller that must know the end reached storage before the page
   closes, as the lane's `durable-takeover` owner does, waits for this diagnostic.
 

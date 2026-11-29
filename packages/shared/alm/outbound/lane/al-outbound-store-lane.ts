@@ -40,6 +40,7 @@ import { ALOutboundDispatchAdmission } from '../al-outbound-dispatch-admission.t
 import { ALOutboundMessageEffects } from '../al-outbound-message-effects.ts';
 import type {
     ALOutboundMessageRuntime,
+    ALOutboundRuntimeDiagnosticsSink,
     ALOutboundRuntimeStores,
     ALOutboundSettlementEmitter,
     ALOutboundSettlementFact
@@ -104,6 +105,8 @@ export namespace ALOutboundStoreLane {
         readonly runtime: ALOutboundMessageRuntime.Dependencies<TPrepared>;
         readonly sendControls: ALOutboundSendControls;
         readonly settlements: ALOutboundSettlementEmitter;
+        /** Where a stored message end is stated; undefined for a memory pair, whose end does not outlive the page. */
+        readonly storedEndDiagnostics: ALOutboundRuntimeDiagnosticsSink | undefined;
     }
 }
 
@@ -154,7 +157,7 @@ export class ALOutboundStoreLane<TPrepared> {
             workPort,
             nowMs: () => runtime.workClock.nowMs(),
             announce: (rows) => this.work.committed(rows),
-            diagnostics: runtime.diagnostics
+            diagnostics: input.storedEndDiagnostics
         });
         this.removeForeignCommitListener = input.durableWorkOwnership?.onForeignCommit(
             workType,

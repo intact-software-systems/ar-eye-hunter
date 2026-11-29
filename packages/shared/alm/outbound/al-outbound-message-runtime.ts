@@ -527,11 +527,12 @@ export type ALOutboundRuntimeDiagnosticsEvent =
     )
     | Readonly<{
         /**
-         * A cancel's or hand-over's end of one message is stored, in the lane that holds the message. `committed`: its
-         * own commit landed, the stored row marked ended or the retained admission completed. `retained`: its
+         * A cancel's or hand-over's end of one message is stored in the durable lane; a memory pair's end does not
+         * outlive the page and states nothing. `committed`: its own commit landed, the stored row marked ended, the
+         * retained admission completed, or a hand-over's delete of an already-ended row's receipt. `retained`: its
          * `end-message` row is stored, due before every other row, so any batch ends the message before it claims a
          * copy. An end that found nothing to end states nothing: every carrier's owner ends a cancelled message, held
-         * or not. The lane is not named: the message's admission already said which lane holds it.
+         * or not.
          */
         kind: 'message-end-stored';
         msgId: string;
@@ -768,7 +769,8 @@ export class ALOutboundMessageRuntime<TPrepared> {
             }),
             runtime: dependencies,
             sendControls: this.sendControls,
-            settlements: (fact) => this.emitSettlement(fact, 'durable')
+            settlements: (fact) => this.emitSettlement(fact, 'durable'),
+            storedEndDiagnostics: dependencies.diagnostics
         });
         this.volatile = dependencies.volatileStores === undefined ? undefined : new ALOutboundStoreLane({
             lane: 'volatile',
@@ -781,7 +783,8 @@ export class ALOutboundMessageRuntime<TPrepared> {
             canonicalHandoff: undefined,
             runtime: dependencies,
             sendControls: this.sendControls,
-            settlements: (fact) => this.emitSettlement(fact, 'volatile')
+            settlements: (fact) => this.emitSettlement(fact, 'volatile'),
+            storedEndDiagnostics: undefined
         });
         this.checkpoint = dependencies.checkpointStores === undefined
             ? undefined
@@ -1060,7 +1063,8 @@ export class ALOutboundMessageRuntime<TPrepared> {
             canonicalHandoff: undefined,
             runtime: dependencies,
             sendControls: this.sendControls,
-            settlements: (fact) => this.emitSettlement(fact, 'checkpoint')
+            settlements: (fact) => this.emitSettlement(fact, 'checkpoint'),
+            storedEndDiagnostics: undefined
         });
     }
 

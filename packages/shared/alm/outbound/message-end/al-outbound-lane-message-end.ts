@@ -12,6 +12,7 @@ import type { ALOutboundAdmissionStore, ALOutboundDurableEffect } from '../admis
 import { toALOutboundMessageReference } from '../al-outbound-canonical-message.ts';
 import {
     writeALOutboundRuntimeDiagnostic,
+    type ALOutboundRuntimeDiagnosticsEvent,
     type ALOutboundRuntimeDiagnosticsSink
 } from '../al-outbound-message-runtime.ts';
 import { toALOutboundPendingAdmissionId } from '../al-outbound-pending-admission.ts';
@@ -34,7 +35,7 @@ export namespace ALOutboundLaneMessageEnd {
         readonly nowMs: () => number;
         /** Announces the work rows an end wrote, as the lane announces a commit's. */
         readonly announce: (rows: ALWorkCommittedRows) => void;
-        /** Where an end is stated once it is stored. */
+        /** Where an end is stated once it is stored; undefined for a memory pair, whose end does not outlive the page. */
         readonly diagnostics: ALOutboundRuntimeDiagnosticsSink | undefined;
     }
 
@@ -168,7 +169,11 @@ export class ALOutboundLaneMessageEnd<TPrepared> {
         return end !== undefined && end.status !== EntityStatus.NON_RETRYABLE ? { status: 'completed' } : await admit();
     }
 
-    private writeStoredEnd(msgId: string, endedReason: ALOutboundEndedReason, landing: 'committed' | 'retained'): void {
+    private writeStoredEnd(
+        msgId: string,
+        endedReason: ALOutboundEndedReason,
+        landing: Extract<ALOutboundRuntimeDiagnosticsEvent, { kind: 'message-end-stored'; }>['landing']
+    ): void {
         writeALOutboundRuntimeDiagnostic(this.input.diagnostics, {
             kind: 'message-end-stored',
             msgId,
