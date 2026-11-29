@@ -225,3 +225,18 @@ describe('RateLimiter refusing a cost that is no finite number of at least zero'
         expect(limiter.computeWaitMsAt(t0, -5)).toBe(Number.POSITIVE_INFINITY);
     });
 });
+
+describe('RateLimiter reading the tokens it holds', () => {
+    const t0 = 1_791_883_286_000;
+
+    it('reads its tokens at an instant without spending, refilled since its last spend and never above its capacity', () => {
+        const limiter = RateLimiter.initWithTs(1_000, 10, t0);
+        expect(limiter.computeTokensAt(t0)).toBe(10);
+        expect(limiter.allowAt(t0, 4)).toBe(true);
+
+        expect(limiter.computeTokensAt(t0)).toBe(6);
+        expect(limiter.computeTokensAt(t0)).toBe(6);
+        expect(limiter.computeTokensAt(t0 + 250)).toBe(8.5);
+        expect(limiter.computeTokensAt(t0 + 5_000)).toBe(10);
+    });
+});
