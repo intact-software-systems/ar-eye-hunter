@@ -124,6 +124,11 @@ export function isWsSessionObservedAtClosed(
         (observation.generation === null || !isNewerGeneration(observation.generation, read.state));
 }
 
+/**
+ * A close always records over an open guard. Over a closed one, a close of the generation it already names is a no-op
+ * by the maintainer's ruling "Already closed = no-op": the first close's instant, reason and expiry stand. Between closes
+ * of two generations the newer generation's close is kept, with the later of their expiries.
+ */
 export function computeWsSessionGenerationClosed(
     facts: WsSessionGenerationCloseFacts,
     read: WsSessionGenerationLifecycleRead
@@ -136,6 +141,9 @@ export function computeWsSessionGenerationClosed(
     }
     if (read.state.status === 'open') {
         return toComputed('update', read, incoming);
+    }
+    if (read.state.generationId === facts.generationId) {
+        return toComputed('none', read, read.state);
     }
     const selected = selectClosedHighWater(read.state, incoming);
     return sameHighWaterState(read.state, selected)
@@ -299,17 +307,9 @@ function selectClosedHighWater(
     current: WsSessionClosedHighWaterState,
     incoming: WsSessionClosedHighWaterState
 ): WsSessionClosedHighWaterState {
-    const winner = compareClose(incoming, current) > 0 ? incoming : current;
+    const winner = compareGeneration(incoming, current) > 0 ? incoming : current;
     const expireAtEpochMs = Math.max(current.expireAtEpochMs, incoming.expireAtEpochMs);
     return expireAtEpochMs === winner.expireAtEpochMs ? winner : { ...winner, expireAtEpochMs };
-}
-
-function compareClose(
-    left: WsSessionGenerationCloseFacts,
-    right: WsSessionGenerationCloseFacts
-): number {
-    return compareGeneration(left, right) ||
-        left.disconnectedAtEpochMs - right.disconnectedAtEpochMs;
 }
 
 function compareGeneration(

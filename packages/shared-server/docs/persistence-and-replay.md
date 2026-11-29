@@ -80,6 +80,11 @@ authorised socket generation. Its owner is
   reports an `absent` holder with records once (they wait for their expiry),
   and remembers in memory the closes it stored so an unchanged record is not
   enqueued again.
+- **Second close:** two survivors' closes of one record share their keys and
+  are one entry each; a clean close and a survivor's close of one generation
+  are two. Whichever runs first ends the rows and closes the guards. A close of
+  a generation its guard already names closed completes as a no-op: it ends no
+  row and leaves the first close's instant, reason and expiry.
 
 ## Current-value boundaries
 

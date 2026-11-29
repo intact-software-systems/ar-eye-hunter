@@ -8,7 +8,7 @@ import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgre
 import { resourceInboxRetryExpiryAtEpochMs } from '@shared/queuebox/ResourceInboxRetryPolicy.ts';
 import { withPGliteSql } from './pglite-auth-test-harness.ts';
 
-test('PGlite close high-water converges after a stale write and extends replay expiry', async () => {
+test('PGlite close high-water converges after a stale write, and a later close of its generation leaves it', async () => {
     await withPGliteSql(async (sql) => {
         const lifecycle = createWsSessionGenerationLifecycleService(
             new PSqlRuntimeStateRepository(sql)
@@ -55,17 +55,19 @@ test('PGlite close high-water converges after a stale write and extends replay e
         assert.equal(retryRead.state?.generationId, newer.generationId);
         assert.equal(retryRead.persistedExpireAtEpochMs, newer.expireAtEpochMs);
 
-        const extended = lifecycle.computeClosed({
+        // "Already closed = no-op": a second close of the closed generation keeps the first close's instant and expiry.
+        const later = lifecycle.computeClosed({
             ...newer,
+            disconnectedAtEpochMs: newer.disconnectedAtEpochMs + 10_000,
+            reason: 'server-lost',
             expireAtEpochMs: newer.expireAtEpochMs + 10_000
         }, retryRead);
-        assert.equal(extended.outcome, 'update');
+        assert.equal(later.outcome, 'none');
         await runInPSqlTransaction(
             sql,
-            async (transaction) => await lifecycle.write(transaction, extended)
+            async (transaction) => await lifecycle.write(transaction, later)
         );
-        const extendedRead = await lifecycle.read(identity);
-        assert.equal(extendedRead.state?.generationId, newer.generationId);
-        assert.equal(extendedRead.persistedExpireAtEpochMs, newer.expireAtEpochMs + 10_000);
+        const laterRead = await lifecycle.read(identity);
+        assert.deepEqual(laterRead, retryRead);
     });
 });

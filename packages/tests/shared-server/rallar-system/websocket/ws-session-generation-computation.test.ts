@@ -50,6 +50,37 @@ describe('WebSocket session generation guard', () => {
         expect(computed.state).toEqual({ version: 3, status: 'closed', ...G1_CLOSE });
     });
 
+    // The maintainer's ruling "Already closed = no-op": a clean close and a survivor's close of one generation are two
+    // closes of it, and the one that runs second leaves the first's instant, reason and expiry.
+    it.each([
+        { close: 'later', disconnectedAtEpochMs: G1_LOST_AT_EPOCH_MS + 500, expireAtEpochMs: 15_000 },
+        { close: 'earlier', disconnectedAtEpochMs: G1_LOST_AT_EPOCH_MS - 500, expireAtEpochMs: 5_000 }
+    ])('leaves a closed guard as it is for a $close close of its own generation', ({ disconnectedAtEpochMs, expireAtEpochMs }) => {
+        const computed = computeWsSessionGenerationClosed(
+            { ...G1_CLOSE, disconnectedAtEpochMs, reason: 'socket-closed', expireAtEpochMs },
+            G1_CLOSED
+        );
+
+        expect(computed.outcome).toBe('none');
+        expect(computed.row).toBeNull();
+        expect(computed.state).toEqual(G1_CLOSED.state);
+    });
+
+    it('records a close of a newer generation over a closed guard', () => {
+        const g2Close = {
+            ...G1_CLOSE,
+            generationId: 'ws-generation-2',
+            generationStartedAtEpochMs: G2_STARTED_AT_EPOCH_MS,
+            disconnectedAtEpochMs: G1_LOST_AT_EPOCH_MS + 500,
+            reason: 'socket-closed'
+        };
+
+        const computed = computeWsSessionGenerationClosed(g2Close, G1_CLOSED);
+
+        expect(computed.outcome).toBe('update');
+        expect(computed.state).toEqual({ version: 3, status: 'closed', ...g2Close });
+    });
+
     it('does not refuse an observation of a generation that started after the closed one', () => {
         const g2 = { generationId: 'ws-generation-2', generationStartedAtEpochMs: G2_STARTED_AT_EPOCH_MS };
 
