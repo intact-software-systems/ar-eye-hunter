@@ -4,7 +4,10 @@ import { describe, expect, it } from 'vitest';
 import type { ClientMutationCommand } from '@shared-server/rallar-system/client-state/mutation/client-mutation-contracts.ts';
 import { computeClientMutation } from '@shared-server/rallar-system/client-state/mutation/compute/compute-client-mutation.ts';
 import { computeClientSessionConnect } from '@shared-server/rallar-system/client-state/mutation/compute/compute-client-session-connect.ts';
-import { computeClientSessionDisconnect } from '@shared-server/rallar-system/client-state/mutation/compute/compute-client-session-disconnect.ts';
+import {
+    computeClientSessionDisconnect,
+    isAuthorisedWsDisconnectOfEndedGeneration
+} from '@shared-server/rallar-system/client-state/mutation/compute/compute-client-session-disconnect.ts';
 import { computeClientSessionExpiry } from '@shared-server/rallar-system/client-state/mutation/compute/compute-client-session-expiry.ts';
 import { computeClientSessionHeartbeat } from '@shared-server/rallar-system/client-state/mutation/compute/compute-client-session-heartbeat.ts';
 import { ClientStateRepository } from '@shared-server/rallar-system/client-state/persistence/client-state-repository.ts';
@@ -17,6 +20,7 @@ import {
     connectCommand,
     disconnectCommand,
     emptyRead,
+    entryValue,
     expiryCommand,
     heartbeatCommand,
     readAfterWrite,
@@ -143,6 +147,41 @@ describe('client session lifecycle compute', () => {
         });
     });
 });
+
+describe('an authorised WebSocket disconnect of a generation an earlier close already ended', () => {
+    it('is recognised only for that close of that generation, ended, in the same principal', () => {
+        const connect = connectCommand();
+        const connected = requireWrite(computeClientMutation({ command: connect, read: emptyRead(connect) }));
+        const httpDisconnect = disconnectCommand('authorised-ws:disconnect:session-1:generation-1');
+        const clean = toAuthorisedDisconnect(httpDisconnect);
+        const cleanRead = readAfterWrite(clean, connected);
+        const ended = requireWrite(computeClientMutation({ command: clean, read: cleanRead }));
+        const lost: ClientMutationCommand = { ...clean, facts: { ...clean.facts, commandHash: `sha256:${'b'.repeat(64)}` } };
+        const stored = entryValue({ requestId: clean.requestId ?? '', commandHash: clean.facts.commandHash, receipt: ended.receipt }, 1);
+        const afterClose = { ...readAfterWrite(lost, ended), idempotency: stored };
+        const activeSession = readAfterWrite(lost, connected).session;
+        const reconnected = entryValue({ ...sessionFrom(connected), generationId: 'generation-2' }, 2);
+        const otherPrincipal = entryValue({
+            ...stored.value,
+            receipt: { ...ended.receipt, aggregateRef: { ...ended.receipt.aggregateRef, principalId: 'mallory' } }
+        }, 1);
+
+        expect(isAuthorisedWsDisconnectOfEndedGeneration(lost, afterClose)).toBe(true);
+        expect(isAuthorisedWsDisconnectOfEndedGeneration(lost, { ...afterClose, session: reconnected })).toBe(true);
+        // A generation still active is not closed, whatever the stored record says: that stays a conflict.
+        expect(isAuthorisedWsDisconnectOfEndedGeneration(lost, { ...afterClose, session: activeSession })).toBe(false);
+        expect(isAuthorisedWsDisconnectOfEndedGeneration(lost, { ...afterClose, idempotency: otherPrincipal })).toBe(false);
+        expect(isAuthorisedWsDisconnectOfEndedGeneration(lost, { ...afterClose, idempotency: null })).toBe(false);
+        // Only the authorised WebSocket close is a close of a socket generation.
+        expect(isAuthorisedWsDisconnectOfEndedGeneration({ ...httpDisconnect, facts: lost.facts }, afterClose)).toBe(false);
+        expect(isAuthorisedWsDisconnectOfEndedGeneration(connect, { ...afterClose, idempotency: stored })).toBe(false);
+    });
+});
+
+function toAuthorisedDisconnect(command: ClientMutationCommand): ClientMutationCommand {
+    const disconnect = requireDisconnect(command);
+    return { ...disconnect, operation: 'disconnectAuthorisedWsSession' };
+}
 
 describe('client mutation durable session ordering', () => {
     it('returns canonical durable ordering for same-principal websocket sessions', async () => {

@@ -3,6 +3,7 @@ import type {
     RuntimeStateGuardedBatchDelete,
     RuntimeStateGuardedBatchInsert
 } from '../../../runtime-state/guarded-batch/runtime-state-guarded-batch.ts';
+import { toExclusivePrefixEnd } from '../../../runtime-state/postgres/runtime-state-sql-values.ts';
 import type { RuntimeStateEntry } from '../../../runtime-state/runtime-state-repository.ts';
 import { decodeJsonWireValue, type JsonWireValue } from '../../protocol/json-wire-identity.ts';
 import type { ClientAuthorisedWsSessionConnectAppInboxPayload } from '../inbox/app-client-inbox-contracts.ts';
@@ -50,6 +51,9 @@ export interface ComputeWsConnectionHolderRecordedInput {
     readonly current: WsConnectionHolderRecordEntry | null;
 }
 
+/** Every holder's records share it: the walk over the holders that have records starts there. */
+export const WS_CONNECTION_HOLDERS_KEY_PREFIX = 'holder=';
+
 const RECORD_FIELDS = ['version', 'holderId', 'connection', 'expireAtEpochMs'];
 
 /** The holder comes first so that one holder's records are one key range; the key ends with its generation. */
@@ -59,6 +63,11 @@ export function toWsConnectionHolderRecordKey(ref: WsConnectionHolderRecordRef):
 
 export function toWsConnectionHolderKeyPrefix(holderId: string): string {
     return `${toHolderKeyPart(holderId)}:`;
+}
+
+/** The first key after every key of the holder's: no other holder's key lies between its prefix and this end. */
+export function toWsConnectionHolderKeyPrefixEnd(holderId: string): string {
+    return toExclusivePrefixEnd(toWsConnectionHolderKeyPrefix(holderId));
 }
 
 export function toWsConnectionHolderGenerationKeySuffix(ref: WsConnectionHolderGenerationRef): string {
@@ -137,7 +146,7 @@ export function computeWsConnectionHolderReleased(
 }
 
 function toHolderKeyPart(holderId: string): string {
-    return `holder=${encodeClientStateStorageKeyPart(holderId)}`;
+    return `${WS_CONNECTION_HOLDERS_KEY_PREFIX}${encodeClientStateStorageKeyPart(holderId)}`;
 }
 
 function toGenerationKeyParts(ref: WsConnectionHolderGenerationRef): readonly string[] {

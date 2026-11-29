@@ -6,6 +6,7 @@ import {
     decodeWsConnectionHolderRecordEntry,
     toWsConnectionHolderGenerationKeySuffix,
     toWsConnectionHolderKeyPrefix,
+    toWsConnectionHolderKeyPrefixEnd,
     toWsConnectionHolderRecordKey,
     type WsConnectionHolderRecord
 } from '@shared-server/rallar-system/client-state/connection-holder/ws-connection-holder-record.ts';
@@ -57,6 +58,15 @@ describe('the WebSocket connection holder record key', () => {
         expect(toWsConnectionHolderKeyPrefix('a:b')).toBe('holder=a%3Ab:');
         expect(toWsConnectionHolderGenerationKeySuffix({ sessionId: 'x=y', generationId: '%3A' }))
             .toBe(':session=x%3Dy:generation=%253A');
+    });
+
+    it('ends a holder\'s key range just after its prefix, so a skip past one holder lands on the next', () => {
+        expect(toWsConnectionHolderKeyPrefixEnd('h1')).toBe('holder=h1;');
+        expect(toWsConnectionHolderKeyPrefixEnd('a:b')).toBe('holder=a%3Ab;');
+        const keys = ['h1', 'h10', 'h1:x'].map((holderId) => toWsConnectionHolderRecordKey({ holderId, sessionId: 's', generationId: 'g' }));
+        // Only h1's own record lies between its prefix and its end, whatever sorts around it.
+        expect(keys.filter((key) => key >= toWsConnectionHolderKeyPrefix('h1') && key < toWsConnectionHolderKeyPrefixEnd('h1')))
+            .toEqual(['holder=h1:session=s:generation=g']);
     });
 
     it('gives distinct holders, sessions and generations distinct keys, and never a shared prefix or suffix', () => {

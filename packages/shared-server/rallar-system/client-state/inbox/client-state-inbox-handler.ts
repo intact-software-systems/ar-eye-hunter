@@ -150,7 +150,7 @@ export class ClientStateInboxHandler {
         const ticketClaim = toAuthWsTicketConsumptionClaim(ticketConnect, context.message.id.ts);
         const lifecycleFacts = toWsSessionGenerationFacts(connection);
         const command = this.toAuthorisedWsConnectCommand(context, connection);
-        const holderLease = await this.dependencies.holderLeases.readHolderLease(holderId);
+        const [holderLease] = await this.dependencies.holderLeases.readHolderLeases([holderId]);
         const read = await this.dependencies.mutationService.readAuthorisedWsConnect({
             command,
             ticketClaim,

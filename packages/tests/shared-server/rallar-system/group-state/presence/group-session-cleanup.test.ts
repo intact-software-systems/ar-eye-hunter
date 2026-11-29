@@ -1,12 +1,18 @@
+import { createDefaultAppInboxQueueMessage } from '@shared-server/rallar-system/app-inbox/app-inbox-queue-entry.ts';
+import { AppInboxQueueEntryWriter } from '@shared-server/rallar-system/app-inbox/client/app-inbox-queue-entry-writer.ts';
+import type { ClientAuthorisedWsSessionConnectAppInboxPayload } from '@shared-server/rallar-system/client-state/inbox/app-client-inbox-contracts.ts';
 import type { GroupStateRepository } from '@shared-server/rallar-system/group-state/persistence/group-state-repository.ts';
 import { SESSIONS_NAMESPACE } from '@shared-server/rallar-system/group-state/persistence/group-state-runtime-namespaces.ts';
+import { toGroupSessionCleanupEnqueue } from '@shared-server/rallar-system/group-state/presence/group-presence-service.ts';
 import { readGroupSessionCleanupCandidates } from '@shared-server/rallar-system/group-state/presence/group-session-cleanup.ts';
 import { createTestGroupStateRepository } from '@shared-test/shared-server/create-test-state-repositories.ts';
 import type { GroupPresenceSession, GroupScope } from '@shared/api/group-types.ts';
 import type { ConnectGroupPresenceSessionRequest } from '@shared/api/state-types.ts';
+import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 import { describe, expect, it } from 'vitest';
 
 import { ReadBatchFakeRuntimeStateRepository } from '../../../runtime-state/test-support/read-batch-fake-runtime-state-repository.ts';
+import { TestResourceInbox } from '../../app-inbox/test-support/app-inbox-resource-fixtures.ts';
 import { GroupBarrierRepository } from '../group-barrier-repository.ts';
 import { createTestAuthSession } from '../group-state-test-runtime.ts';
 import { groupRef } from '../mutation/group-mutation-test-runtime.ts';
@@ -24,6 +30,24 @@ const AUTH_SESSION = {
 } as const;
 const DISCONNECTED_AT_EPOCH_MS = 5_000;
 const CONNECTION_GENERATION_ID = 'ws-generation-1';
+const CLOSED_CONNECTION: ClientAuthorisedWsSessionConnectAppInboxPayload = {
+    authSession: AUTH_SESSION,
+    generationId: CONNECTION_GENERATION_ID,
+    generationStartedAtEpochMs: 2_000,
+    scope: SCOPE,
+    principalId: AUTH_SESSION.clientId,
+    clientInstanceId: 'alice-browser',
+    displayName: 'Alice',
+    userAgent: null,
+    platform: 'web',
+    capabilities: [],
+    expiresAtEpochMs: AUTH_SESSION.expiresAtEpochMs
+};
+
+interface CleanupEnqueuer {
+    readonly serviceId: string;
+    readonly writer: AppInboxQueueEntryWriter;
+}
 
 describe('group session cleanup candidates', () => {
     it('reads the disconnecting session\'s presence rows by their key suffix, never the whole namespace', async () => {
@@ -65,6 +89,37 @@ describe('group session cleanup candidates', () => {
         const candidates = await readCandidates(groups);
 
         expect(candidates.map((candidate) => candidate.groupId)).toEqual(['kept']);
+    });
+});
+
+describe('the group session cleanup command', () => {
+    it('keys a clean close and a server-lost close of one generation apart, each by its session, generation and reason', () => {
+        const close = { connection: CLOSED_CONNECTION, disconnectedAtEpochMs: DISCONNECTED_AT_EPOCH_MS };
+
+        expect(toGroupSessionCleanupEnqueue({ ...close, reason: 'socket-closed' }, 'server-a').resourceId)
+            .toBe('group-presence-session-cleanup:session%3Aalice%3D1:ws-generation-1:socket-closed');
+        expect(toGroupSessionCleanupEnqueue({ ...close, reason: 'server-lost' }, 'server-a').resourceId)
+            .toBe('group-presence-session-cleanup:session%3Aalice%3D1:ws-generation-1:server-lost');
+    });
+
+    it('stores one server-lost cleanup of a generation however many servers enqueue it', async () => {
+        const queue = new TestResourceInbox();
+        const reader = new InboxQueueReader(queue, { newLaneConcurrency: 1 });
+        const close = { connection: CLOSED_CONNECTION, disconnectedAtEpochMs: DISCONNECTED_AT_EPOCH_MS, reason: 'server-lost' };
+        const [first, second] = ['server-a', 'server-b'].map((serviceId) => ({
+            serviceId,
+            writer: new AppInboxQueueEntryWriter({
+                inboxQueueReader: reader,
+                newResourceId: () => crypto.randomUUID(),
+                createMessage: createDefaultAppInboxQueueMessage
+            }, { serviceId, defaultTopicId: 'app-inbox.group-state' })
+        })) as [CleanupEnqueuer, CleanupEnqueuer];
+
+        const stored = await first.writer.enqueue({ ...toGroupSessionCleanupEnqueue(close, first.serviceId), traceId: 'trace-a' });
+        const again = await second.writer.enqueue({ ...toGroupSessionCleanupEnqueue(close, second.serviceId), traceId: 'trace-b' });
+
+        expect(again).toEqual(stored);
+        expect(await queue.readEntries()).toEqual([stored]);
     });
 });
 

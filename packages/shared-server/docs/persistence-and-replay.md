@@ -36,7 +36,9 @@ authorised socket generation. Its owner is
 - **Key:** `holder=<holderId>:session=<sessionId>:generation=<generationId>`,
   each part escaped as the other client-state keys are. One holder's records
   are one key range, paged with `readHolderPage`; one generation's record is
-  found by its key's suffix with `readGenerationRecord`.
+  found by its key's suffix with `readGenerationRecord`. `readNextHolderId`
+  walks the holders that have records, one one-row read per holder, by reading
+  after the end of the previous holder's range.
 - **Value:** `{ version: 1, holderId, connection, expireAtEpochMs }`, where
   `connection` is the authorised connect payload the holding process keeps in
   memory. A row whose key, value and expiry do not name one record is
@@ -51,7 +53,11 @@ authorised socket generation. Its owner is
   The connect names the process that enqueued it, whichever server's worker runs
   it, and reads that stream's lease in its read phase on the database clock: a
   holder whose lease is not live answers the connect `inactive`. The upgrade
-  route builds no connect before its process's runtime is ready.
+  route builds no connect before its process's runtime is ready. One statement
+  reads any number of holders' leases on one database instant and answers each
+  `live` (the renewal's own predicate), `lapsing` (expired less than the 1 s
+  lapse margin ago, within which a racing renewal commits), `lapsed` with the
+  instant it expired, or `absent` (no stream row, as after its retirement).
 - **Lifetime:** a record expires at the open-guard expiry its own connect
   computes, the connect's lease or the AppInbox retry horizon past the
   generation's start, whichever is later. An expired record reads as absent and
