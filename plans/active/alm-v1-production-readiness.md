@@ -2336,6 +2336,49 @@ an item's note holds the detail, the line names the item.
   AppInbox command. No write outside AppInbox. Cost not measured: a transaction and a queue wait
   per unicast, and a second enqueue path beside the one room sends on outbox topics keep using."
   Answer: "Approve: the topic's fan-out governs (Recommended)". The store stays `under-review`.
+- **R21's receipt: the ACK support rule and the outbox settlement, 2026-11-29.** Found by the final
+  review of #997 and asked before it was marked ready, each with its options and the answer word for
+  word.
+  - "R21 receipt (PR 997), from its final review: one rule (`validateALAckSupport`) refuses `ack:
+    receiver` on a WS unicast that names no room. The WS client applies it, so a browser cannot ask
+    for the receipt of one; only a raw frame gets it. The server's outbound planner applies it too,
+    so on an `outbox` topic such a unicast is dropped while its origin reads `admitted`, then
+    `timed-out`. What should happen?" Options: "Lift it for a WS unicast (Recommended)": "A WS
+    unicast that names no room has its addressee as its receipt audience, as one that names its
+    room has. `rallar.messages.ws.send({ peerId, ack: 'receiver' })` in world scope then works (an
+    RTC leg of it is still handed to WS, as today). On an outbox topic the unicast is enqueued and
+    delivered, and its terminal receipt settles the server's own pending row, as for a room unicast
+    there. That settlement writes outside AppInbox, so I ask it next in the rule's words before any
+    code."; "Keep the client refusal": "Browsers keep refusing such a send before it leaves the
+    page; the server's receipt of one answers only other clients and raw frames. On an outbox topic,
+    a receipted room-less unicast is refused at admission with a NACK instead of being dropped. No
+    new write. The README and the limits page state that the browser cannot ask for it.";
+    "Withdraw the receipt of one": "A room-less unicast that asks a receiver receipt is refused at
+    admission with a NACK everywhere, as the client already refuses it. PR 997 is reduced to that
+    refusal; delivery from PR 990 stands. No database write." Answer: "Lift it for a WS unicast
+    (Recommended)".
+  - "This writes outside AppInbox. It departs from the rule "AppInbox is mandatory for every
+    incoming database mutation". With the rule lifted, a receipted room-less unicast on an `outbox`
+    topic is enqueued as a room unicast there is, and its terminal receipt then settles the server's
+    own pending receipt row: one runtime_state_store row of `alm-outbound-admission` (under review)
+    is replaced with the expected, confirmed and outside sets and a retention expiry. If that write
+    loses three commit conflicts, the receipt is retained as one parked control, an AL_OUTBOUND
+    resource_inbox work row, and replayed until it commits or expires. Path: the receipt record's
+    worker ends the head -> the aggregation's writeEndedReceipt -> acceptServerReceipt ->
+    outboundRuntime.acceptReceipt, in PSqlAdmissionWorkBackend.write's own transaction; AppInbox is
+    not involved. Today these rows are written only for room sends on an outbox topic. No topic in
+    the repository takes this path for a normal client. What AppInbox would cost instead: not
+    measured. Do you approve this write?" Options: "Approve, same review (Recommended)": "The
+    settlement and its parked control are written outside AppInbox on the existing paths, as for a
+    room send on an outbox topic, and stay under the review with the store. One receipt
+    implementation. The pull request and the registry's path text state the widening."; "Through
+    AppInbox": "The settlement of a room-less unicast's pending row runs as an AppInbox command. No
+    write outside AppInbox. Cost not measured: a transaction and a queue wait per ended receipt, and
+    a second settlement path beside the one room sends keep using."; "Refuse on an outbox topic":
+    "Lift the rule for live-only topics only: a receipted room-less unicast on an outbox topic is
+    refused at admission with a NACK. No new write; the receipt of one works wherever api-v1 and the
+    games send today." Answer: "Approve, same review (Recommended)". The store stays
+    `under-review`.
 - **Presence slice 3 (R3), 2026-11-29.** Q-A: "Keep 90 s, add a clause (Recommended)". Q-B: "Yes,
   close it anyway (Recommended)". Section 7 has both. A server-lost close after a clean close of the
   same connection, which failed as an idempotency conflict: "Already closed = no-op (Recommended)";
