@@ -10,6 +10,7 @@ import type {
     RallarBlackBoxTestError,
     RallarBlackBoxTestResult
 } from '../rallar-black-box-test-contracts.ts';
+import { toNestedRecipeCommands } from '../recipe/to-nested-recipe-commands.ts';
 
 export const RALLAR_BLACK_BOX_GROUP_ASSERTION_AGGREGATES = [
     'allMatch',
@@ -395,20 +396,7 @@ function toInlineRecipeCommandIds(
         if (command.commandId !== undefined) {
             commandIds.add(command.commandId);
         }
-        pending.push(...toNestedCommands(command));
+        pending.push(...toNestedRecipeCommands(command));
     }
     return commandIds;
-}
-
-function toNestedCommands(command: RallarBlackBoxTestCommand): readonly RallarBlackBoxTestCommand[] {
-    if (command.kind === 'loop') {
-        return command.commands;
-    }
-    if (command.kind === 'parallel') {
-        return command.groups.flatMap((group) => group.commands);
-    }
-    if (command.kind === 'recipe.load' || command.kind === 'recipe.run') {
-        return command.recipe?.commands ?? [];
-    }
-    return [];
 }

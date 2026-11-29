@@ -101,6 +101,7 @@ import {
     runRecipePairOnTwoAgents,
     uniqueSuffix,
     type RecipePairOutcome,
+    type RecipeRun,
     type RecipeRunOutcome,
     type TwoAgentRun,
     type TwoAgentRunParticipant
@@ -111,10 +112,16 @@ import { runObservedFamily } from './run-observed-family.ts';
 import {
     startLaneFamilyRecorder,
     writeLaneResultFile,
-    type LaneFamilyRecorder
+    type LaneFamilyRecorder,
+    type LaneScenarioRun
 } from './start-lane-family-recorder.ts';
 import type { PageDiagnosticsCapture } from './start-page-diagnostics-capture.ts';
 import { toPageDiagnosticsFile, type PageDiagnosticsFile } from './to-page-diagnostics-file.ts';
+import {
+    createDefaultWaitOutFailedCellSendsPorts,
+    waitOutFailedCellSends,
+    type CellRoleRoot
+} from './wait-out-failed-cell-sends.ts';
 
 type TwoAgentScenarioFamily = Extract<AlmConformanceLaneFamily, 'two-agent' | 'addressed'>;
 
@@ -667,17 +674,38 @@ async function runAlmConformanceScenarios(
     scenarios: FamilyScenariosRun<TwoAgentRun, TwoAgentScenarioFamily>
 ): Promise<void> {
     const { run, carrier, family, plan, recorder } = scenarios;
-    for (const [index, { cell, scenario }] of (await toPlannedScenarios(run, carrier, { family, plan })).entries()) {
-        await recorder.runScenario(cell.scenarioKey, async () => {
-            await runPairCell(run, scenario);
+    const planned = await toPlannedScenarios(run, carrier, { family, plan });
+    for (const [index, { cell, scenario }] of planned.entries()) {
+        const ran = await recorder.runScenario(cell.scenarioKey, async () => {
+            const roleRoots = await runPairCell(run, scenario);
             if (isAlmLaneRoomLeftAfter(plan, index)) {
                 await closeAgentConnections(toPairAgentRun(run), cell.scenarioKey);
             }
+            return roleRoots;
         });
+        if (index < planned.length - 1) {
+            await waitOutFailedCell(run, cell.scenarioKey, ran);
+        }
     }
 }
 
-async function runPairCell(run: TwoAgentRun, scenario: AlmConformanceScenario): Promise<void> {
+/**
+ * The next cell runs on the same pages, so after a failed cell it starts only once the failed cell's sends can no
+ * longer hold their origins' durable lanes; after a passed cell it starts at once.
+ */
+async function waitOutFailedCell(
+    run: RecipeRun,
+    scenarioKey: string,
+    ran: LaneScenarioRun<readonly CellRoleRoot[]>
+): Promise<void> {
+    await waitOutFailedCellSends(
+        { scenarioKey, outcome: ran.outcome, roleRoots: ran.value },
+        createDefaultWaitOutFailedCellSendsPorts(run)
+    );
+}
+
+/** The cell's two roots, which a failed cell's wait reads. */
+async function runPairCell(run: TwoAgentRun, scenario: AlmConformanceScenario): Promise<readonly CellRoleRoot[]> {
     const outcome = await runPairWatchingReloads(run, scenario);
     expectRecipeRunsPassed(scenario, [
         { label: 'receiver', outcome: outcome.receiver },
@@ -689,6 +717,10 @@ async function runPairCell(run: TwoAgentRun, scenario: AlmConformanceScenario): 
             { role: 'receiver', agent: run.receiver, outcome: outcome.receiver }
         ]);
     }
+    return [
+        { recipe: scenario.sender, commandId: outcome.sender.commandId },
+        { recipe: scenario.receiver, commandId: outcome.receiver.commandId }
+    ];
 }
 
 /** A reload cell replaces the sender's main-frame document once and leaves the receiver's. */
@@ -730,17 +762,23 @@ function toPairAgentRun(run: TwoAgentRun): AgentRecipeRun {
 
 async function runAgentScenarios(scenarios: FamilyScenariosRun<AgentRun, AgentScenarioFamily>): Promise<void> {
     const { run, carrier, family, plan, recorder } = scenarios;
-    for (const [index, { cell, scenario }] of (await toPlannedScenarios(run, carrier, { family, plan })).entries()) {
-        await recorder.runScenario(cell.scenarioKey, async () => {
-            await runAgentScenario(run, scenario);
+    const planned = await toPlannedScenarios(run, carrier, { family, plan });
+    for (const [index, { cell, scenario }] of planned.entries()) {
+        const ran = await recorder.runScenario(cell.scenarioKey, async () => {
+            const roleRoots = await runAgentScenario(run, scenario);
             if (isAlmLaneRoomLeftAfter(plan, index)) {
                 await closeAgentConnections(run, cell.scenarioKey);
             }
+            return roleRoots;
         });
+        if (index < planned.length - 1) {
+            await waitOutFailedCell(run, cell.scenarioKey, ran);
+        }
     }
 }
 
-async function runAgentScenario(run: AgentRun, scenario: AlmConformanceScenario): Promise<void> {
+/** Every role's root and the continuation's, which a failed cell's wait reads. */
+async function runAgentScenario(run: AgentRun, scenario: AlmConformanceScenario): Promise<readonly CellRoleRoot[]> {
     const recipes = new Map(scenario.roles.map((role) => [role, requireRoleRecipe(scenario, role)] as const));
     const outcomes = await runRecipesOnAgents(run, recipes, scenario.continuation);
     const evidence = scenario.roles.map((role) => ({
@@ -755,6 +793,15 @@ async function runAgentScenario(run: AgentRun, scenario: AlmConformanceScenario)
             : [{ label: `${scenario.continuation?.role} continuation`, outcome: outcomes.continuation }])
     ]);
     await assertScenarioEvidence(run, scenario, evidence);
+    return [
+        ...evidence.map(({ role, outcome }) => ({
+            recipe: requireRoleRecipe(scenario, role),
+            commandId: outcome.commandId
+        })),
+        ...(scenario.continuation === undefined || outcomes.continuation === undefined
+            ? []
+            : [{ recipe: scenario.continuation.recipe, commandId: outcomes.continuation.commandId }])
+    ];
 }
 
 /**
@@ -848,8 +895,9 @@ function requireRoleOutcome(
 async function runSameContextScenarios(cell: SameContextCell): Promise<void> {
     const { run, carrier, plan, testInfo, participants, recorder } = cell;
     let owner = run.sender;
-    for (const { scenario } of await toPlannedScenarios(run, carrier, { family: 'same-context', plan })) {
-        await recorder.runScenario(scenario.scenarioKey, async () => {
+    const planned = await toPlannedScenarios(run, carrier, { family: 'same-context', plan });
+    for (const [index, { scenario }] of planned.entries()) {
+        const ran = await recorder.runScenario(scenario.scenarioKey, async () => {
             if (scenario.successor === undefined || scenario.ownerEnd === undefined) {
                 throw new Error(`${scenario.scenarioKey} runs on one context without a successor recipe.`);
             }
@@ -866,12 +914,15 @@ async function runSameContextScenarios(cell: SameContextCell): Promise<void> {
                 ...scenario,
                 successor: scenario.successor
             });
-            expectRecipeRunsPassed(
-                scenario,
-                (['receiver', 'sender', 'successor'] as const).map((role) => ({ label: role, outcome: outcome[role] }))
-            );
+            const roles = ['receiver', 'sender', 'successor'] as const;
+            expectRecipeRunsPassed(scenario, roles.map((role) => ({ label: role, outcome: outcome[role] })));
             owner = successor;
+            const recipes = { receiver: scenario.receiver, sender: scenario.sender, successor: scenario.successor };
+            return roles.map((role) => ({ recipe: recipes[role], commandId: outcome[role].commandId }));
         });
+        if (index < planned.length - 1) {
+            await waitOutFailedCell(run, scenario.scenarioKey, ran);
+        }
     }
 }
 
