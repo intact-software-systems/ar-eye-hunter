@@ -141,7 +141,10 @@ async function publishLocalFirstLiveWsNotice(
         : toLocalFailurePublication(published, `Local WS send failed before publication: ${localFailure}`);
 }
 
-/** A currentness read that throws counts as not current, so the notice is published rather than lost. */
+/**
+ * A currentness read that throws counts as not current, so the notice is published rather than lost. The connection is
+ * looked up by session id after the write: a peer audience names one session, and its socket here is the one written.
+ */
 async function readWrittenConnectionsCurrentness(
     input: PublishRallarServerWsMessageInput,
     written: WsServerLiveSendResult,

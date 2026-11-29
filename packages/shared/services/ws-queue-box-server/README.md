@@ -477,10 +477,12 @@ handler or proxy rule never runs a second time; the topic's own `validate` and
     the live-only fan-out, has no stored send, so no key can name it. A unicast is
     written to its addressee's socket on the publishing process when that socket is
     open and authorized there; when the socket written is the session's current
-    connection (the client snapshot's session entry names its generation), no notice
-    is published and `publish` reads `sent-live`. When it is not current, when the
-    write failed, or when the addressee has no socket here, the notice is published
-    as for any other audience. A notice of 8,000 bytes or more crosses as fragments:
+    connection (the client snapshot's session entry names its generation, read from
+    the database, one query a reply), no notice is published and `publish` reads
+    `sent-live`. When it is not current, when that read fails, when the write
+    failed, or when the addressee has no socket here, the notice is published as for
+    any other audience. A composition that gives the router no currentness reader
+    publishes first and then writes here, for every audience. A notice of 8,000 bytes or more crosses as fragments:
     one NOTIFY per 5,500 bytes to every process, 13 for a reply of 64 KiB of text,
     and about 16 for 64 KiB of JSON, which the notice escapes again. A lost fragment
     loses the message on that process, with no repair and no error line, as a lost

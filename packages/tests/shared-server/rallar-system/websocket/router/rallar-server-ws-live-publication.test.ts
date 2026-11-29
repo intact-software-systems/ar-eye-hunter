@@ -697,6 +697,20 @@ describe('Rallar server WS live cluster publication', () => {
         }
     );
 
+    it('publishes one notice for a server unicast written here when its currentness read throws', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const notices: LiveWsNotice[] = [];
+        const fixture = createScopedSocketsFixture(notices, undefined, async () => {
+            throw new Error('client snapshot read failed');
+        });
+
+        const result = await fixture.router.publish({ message: createServerUnicast('in-scope', 'hello'), fanout: 'live-only', scope: SCOPE });
+
+        expect(result.status).toBe('cluster-published');
+        expect(notices).toMatchObject([{ delivery: 'inline', audience: { mode: 'peer', recipientSessionIds: ['in-scope'] } }]);
+        expect(fixture.sockets.get('in-scope')!.sent).toHaveLength(1);
+    });
+
     it.each(UNICAST_SIZES)('publishes a $size server unicast first and then writes it here when no currentness reader is composed', async ({ text }) => {
         const notices: LiveWsNotice[] = [];
         const fixture = createScopedSocketsFixture(notices, undefined, undefined);

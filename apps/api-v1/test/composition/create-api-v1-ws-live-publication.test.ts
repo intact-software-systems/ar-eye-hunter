@@ -42,14 +42,16 @@ test('Postgres publisher uses the shared notice channel and freezes only live pr
             listen: async () => {}
         },
         nowEpochMs: () => 100,
-        readClientSnapshot: async () => ({
-            ...snapshot,
-            activeSessions: [
-                session,
-                { ...session, sessionId: 'expired', expiresAtEpochMs: 100 },
-                { ...session, sessionId: 'other-workspace', workspaceId: 'other' }
-            ]
-        })
+        clientStates: {
+            readCurrentSnapshot: async () => ({
+                ...snapshot,
+                activeSessions: [
+                    session,
+                    { ...session, sessionId: 'expired', expiresAtEpochMs: 100 },
+                    { ...session, sessionId: 'other-workspace', workspaceId: 'other' }
+                ]
+            })
+        }
     });
     assert.ok(publication);
     assert.deepEqual(await publication.readPrincipalSessionIds?.({ ...TEST_SCOPE, principalId: 'alice' }), ['session-1']);
@@ -75,14 +77,14 @@ test('local and disabled API modes do not claim a cluster publisher', () => {
                 mode,
                 notification: null,
                 nowEpochMs: () => 100,
-                readClientSnapshot: async () => undefined
+                clientStates: { readCurrentSnapshot: async () => undefined }
             }),
             undefined
         );
     }
 });
 
-test('Postgres publisher reads a socket as current only while the client snapshot names its generation', async () => {
+test('Postgres publisher reads a socket as current only while the uncached client snapshot names its generation', async () => {
     const socket = new TestWebSocket('ws://currentness');
     socket.open();
     const connection = new ConnectionContext({ id: 'session-1', socket, generationId: 'generation-old', generationStartedAtEpochMs: 100 });
@@ -100,14 +102,22 @@ test('Postgres publisher reads a socket as current only while the client snapsho
         expiresAtEpochMs: 1_800_000_000_000
     });
     let namedGenerationId = 'generation-old';
+    // The cached read keeps naming the old generation, as a cache entry from before the reconnect does.
+    const clientStates = {
+        readSnapshot: async () => ({
+            ...createClientSnapshot('alice'),
+            activeSessions: [{ ...createClientSession('session-1'), generationId: 'generation-old' }]
+        }),
+        readCurrentSnapshot: async () => ({
+            ...createClientSnapshot('alice'),
+            activeSessions: [{ ...createClientSession('session-1'), generationId: namedGenerationId }]
+        })
+    };
     const publication = createApiV1WsLivePublication({
         mode: 'postgres',
         notification: { notify: async () => {}, listen: async () => {} },
         nowEpochMs: () => 100,
-        readClientSnapshot: async () => ({
-            ...createClientSnapshot('alice'),
-            activeSessions: [{ ...createClientSession('session-1'), generationId: namedGenerationId }]
-        })
+        clientStates
     });
     try {
         assert.equal(await publication?.readConnectionCurrentness?.(connection), true);

@@ -2438,6 +2438,16 @@ an item's note holds the detail, the line names the item.
   RTC signalling's relay already makes, a read, no write). Publish the notice when it is not
   current or when the local write failed. Cost: one snapshot read for each reply written locally.
   Test first, in #984." (R22, queue item 16).
+- **The large room unicast's fix (R22), which snapshot the guard reads, 2026-11-29.** Found by the
+  review of the guard: the ruling named the client snapshot read RTC's relay makes, a cache with a
+  60 s TTL, and the build reads the database instead, because a stale cache entry would answer
+  "current" for the old socket and lose the reply again; the cost is one PostgreSQL query per
+  server reply written locally. Asked "Which read should the guard use?", with the options
+  "Database read, as built (Recommended)" and "Cached read, as the relay": "Database read, as built
+  (Recommended)". That option read: "Keep `readCurrentSnapshot`: fresh, so a reconnect committed
+  elsewhere is seen. One query per reply written here, awaited before `publish` returns. A test
+  pins which read api-v1 composes, and the README names the cost. The relay's own cached read gets
+  its own follow-up." (R22, queue item 16).
 - **The bundle budget, 2026-11-28.** The headless agent's budget rises from 441 to 442 KiB (#947,
   P9).
 - **The publication workload family (P1), 2026-11-27.** The campaign's fault leg 2 and its
