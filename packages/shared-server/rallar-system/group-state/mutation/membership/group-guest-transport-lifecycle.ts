@@ -8,6 +8,20 @@ import { roomGuestTransportSessionId } from '../../../auth/credentials/room-gues
 import type { AuthSessionPersistence } from '../../../auth/persistence/auth-session-persistence.ts';
 import { AUTH_SESSIONS_BY_SESSION_NAMESPACE } from '../../../auth/persistence/auth-storage-keys.ts';
 import type { GroupMutationCommand, GroupMutationDomainWrite, GroupMutationRead } from '../group-mutation-contracts.ts';
+import type { GroupMutationWriteInput } from '../group-mutation-result.ts';
+
+/** Issue a transport credential for the admitted guest, or use the event's existing grant. */
+export function issuedGroupGuestTransport(input: GroupMutationWriteInput): GroupMutationDomainWrite['guestTransportSession'] {
+    const { command, facts, members, eventGuestTransportSession } = input;
+    const credential = command.operation === 'joinGroup' ? command.input.guestTransport :
+        command.operation === 'createGroup' ? command.input.temporaryCreator?.guestTransport : undefined;
+    if (!credential) return eventGuestTransportSession;
+    if (command.operation === 'joinGroup' && facts.internalAuthority !== 'guest-redemption') return eventGuestTransportSession;
+    const member = command.operation === 'joinGroup' ? members.find(row => row.principalId === command.targetPrincipalId) : members[0];
+    if (!member?.guestLease) return eventGuestTransportSession;
+    return { ...credential, guestRoom: command.aggregateRef, username: member.principalId, clientId: member.principalId,
+        issuedAtEpochMs: member.guestLease.admittedAtEpochMs, expiresAtEpochMs: member.guestLease.expiresAtEpochMs };
+}
 
 export async function readGroupGuestTransportRows(repository: AuthSessionPersistence, command: GroupMutationCommand, read: GroupMutationRead) {
     if (!read.group || read.idempotency) return [];
