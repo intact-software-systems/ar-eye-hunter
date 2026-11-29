@@ -37,14 +37,20 @@ it('answers a room send\'s audience and a room-less unicast\'s addressee, in the
         groupRecipientPeerIds: ['sender', 'peer-b']
     });
     await fixture.runtime.admitIncomingMessage(createInboundTestMessage({ msgId: 'without-audience' }), INBOUND_TEST_SOURCE);
-    const read = async (msgId: string, senderId: string) =>
-        await readWsQueueBoxServerIngressAdmission({ stores: [stores.admissionStore], reference: { senderId, msgId }, nowMs: Date.now() });
+    const read = async (msgId: string, senderId: string, asksReceipt = true) =>
+        await readWsQueueBoxServerIngressAdmission({
+            stores: [stores.admissionStore],
+            reference: { senderId, msgId },
+            nowMs: Date.now(),
+            asksReceipt: () => asksReceipt
+        });
 
     expect(await read('with-audience', 'sender')).toEqual({ recipientPeerIds: ['sender', 'peer-b'], authenticatedScope: SCOPE });
     expect(await read('without-audience', 'sender')).toEqual({
         recipientPeerIds: [INBOUND_TEST_SELF_PEER_ID],
-        authenticatedScope: INBOUND_TEST_SOURCE.kind === 'ws-client' ? INBOUND_TEST_SOURCE.authenticatedScope : undefined
+        authenticatedScope: { applicationId: 'app-1', workspaceId: 'workspace-1' }
     });
+    expect(await read('without-audience', 'sender', false)).toBeUndefined();
     expect(await read('unknown-message', 'sender')).toBeUndefined();
     expect(await read('with-audience', 'someone-else')).toBeUndefined();
 });

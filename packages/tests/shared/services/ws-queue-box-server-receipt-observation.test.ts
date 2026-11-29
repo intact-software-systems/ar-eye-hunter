@@ -1523,6 +1523,11 @@ describe('closed ACK facts of a v3 acknowledgement', () => {
 
 /** Whom the store holds the origin's send admitted to, as the WS server's receipt reads its admission. */
 async function readIngressRecipients(store: ALInboundAdmissionStore, msgId: string, originPeerId: string): Promise<readonly string[] | undefined> {
-    const admission = await readWsQueueBoxServerIngressAdmission({ stores: [store], reference: { senderId: originPeerId, msgId }, nowMs: Date.now() });
+    const admission = await readWsQueueBoxServerIngressAdmission({
+        stores: [store],
+        reference: { senderId: originPeerId, msgId },
+        nowMs: Date.now(),
+        asksReceipt: () => true
+    });
     return admission?.recipientPeerIds;
 }

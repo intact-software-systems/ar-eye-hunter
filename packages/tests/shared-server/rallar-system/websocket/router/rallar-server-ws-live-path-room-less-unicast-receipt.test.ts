@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { ALReceiptRecord } from '@shared/alm/receipt-record/al-receipt-record.ts';
 
 import { readOriginReceipts, readTerminalReceiptIdentities, receiverAck } from '../../../../shared/services/ws-queue-box-server-receipt-fixture.ts';
 import {
@@ -91,6 +92,34 @@ describe('a `receiver` unicast that names no room is answered with a receipt of 
             sets('admitted', [LIVE_ROOM_OTHER_SCOPE_SESSION_ID], []),
             sets('timed-out', [LIVE_ROOM_OTHER_SCOPE_SESSION_ID], [])
         ]);
+    });
+
+    it.each(['none', 'hop'] as const)('refuses its addressee\'s ACK of an `%s` send, which records nothing', async (ack) => {
+        // Pins a crafted ACK of a send that asked no receipt counted ahead of a head that never opens.
+        const fixture = await createFixture();
+        const { a, b } = fixture.instances;
+        await connectLiveRoomSession(a, LIVE_ROOM_ORIGIN, undefined);
+        await connectLiveRoomSession(b, 'r2', undefined);
+        const sent = createSend(fixture, { msgId: 'm-1', toPeerId: 'r2', ack });
+        await offerLiveRoomSends(fixture, [sent]);
+
+        const answer = await b.service.acceptIncomingMessage(ackOf(fixture, 'r2'), 'r2');
+
+        expect(answer.left?.code).toBe('unauthorized');
+        expect(await readRecordedConfirmations(fixture, sent, 'r2')).toEqual([]);
+    });
+
+    it('refuses the ACK of a session it is not addressed to as a room receipt does: outside the frozen audience', async () => {
+        // Pins the refusal of a head-backed receipt that read no room naming no record guard and no deadline.
+        const fixture = await createFixture();
+        const { a, b } = fixture.instances;
+        await connectLiveRoomSession(a, LIVE_ROOM_ORIGIN, undefined);
+        await connectLiveRoomSession(b, 'r1', undefined);
+        await offerLiveRoomSends(fixture, [createSend(fixture, { msgId: 'm-1', toPeerId: 'r2', ack: 'receiver' })]);
+
+        const answer = await b.service.acceptIncomingMessage(ackOf(fixture, 'r1'), 'r1');
+
+        expect(answer.left).toEqual({ code: 'unauthorized', message: 'AL acknowledgement confirms no recipient of the frozen audience' });
     });
 
     it('answers a copy its origin sends again on the other instance from the record', async () => {
@@ -195,4 +224,22 @@ function readReceiptSets(origin: Parameters<typeof readOriginReceipts>[0][number
         outside: receipt.outsideAudienceRecipientPeerIds,
         snapshotVersion: receipt.snapshotVersion
     }));
+}
+
+/**
+ * The confirmations the record counted for `recipient`'s ACK of the send, read through the record's own open: a head
+ * opened after the ACK reads every confirmation counted ahead of it.
+ */
+async function readRecordedConfirmations(fixture: LiveRoomClusterFixture, sent: ALMessage, recipient: string): Promise<readonly string[]> {
+    const record = new ALReceiptRecord({ ...fixture.instances.a.stores.receiptRecordStores, nowMs: () => fixture.clock.nowMs });
+    const opened = await record.open({
+        msgId: sent.id.msgId,
+        originPeerId: LIVE_ROOM_ORIGIN,
+        traceId: sent.id.traceId,
+        expectedRecipientPeerIds: [recipient],
+        neverSentRecipientPeerIds: [],
+        snapshotVersion: 0,
+        deadlineAtMs: fixture.clock.nowMs + ACK_TIMEOUT_MS
+    });
+    return opened.right?.tally.confirmedRecipientPeerIds ?? ['no head opened'];
 }

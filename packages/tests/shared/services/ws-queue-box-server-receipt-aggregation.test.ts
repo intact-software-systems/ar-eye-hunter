@@ -611,6 +611,23 @@ describe('WS server receipt aggregation over the receipt record', () => {
             .toBe('AL acknowledgement names no message its origin admitted to this sender');
     });
 
+    // Pins an ACK that finds no head counted for a sender the admission names but who authenticated in another scope.
+    it.each([
+        { case: 'counts ahead the ACK of a sender the admission names, in the origin\'s scope', scope: SENDER_SCOPE, refused: undefined },
+        {
+            case: 'refuses the ACK of a sender the admission names, from another scope',
+            scope: { applicationId: ROOM.applicationId, workspaceId: 'other-workspace' },
+            refused: 'AL acknowledgement names no message its origin admitted to this sender'
+        }
+    ])('$case, while the head is absent', async ({ scope, refused }) => {
+        const fixture = createAggregation({ ingressAudience: ['a', 'b'], recordStores: undefined, originSocket: 'elsewhere' });
+        const ack = aggregateAck({ fromPeerId: 'b', logicalRecipientPeerId: 'b' });
+
+        const rejection = await fixture.aggregation.readRelayedAckRejection(ack, scope, { stage: 'runtime-protocol', controlIdentity: undefined });
+
+        expect(rejection?.message).toBe(refused);
+    });
+
     it.each(['pending-admission', 'duplicate'] as const)(
         'answers a copy the runtime accepts %s while its head is open with admitted again, from the head it opened',
         async (kind) => {

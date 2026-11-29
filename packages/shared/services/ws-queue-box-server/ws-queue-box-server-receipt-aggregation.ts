@@ -6,15 +6,7 @@ import {
     type ALReceiptPayload
 } from '../../al-contracts/al-control.ts';
 import type { ALMessageRejection } from '../../al-contracts/al-message-persistence-validation.ts';
-import {
-    normalizeALQosPolicy,
-    resolveALMessageExpireAtMs,
-    resolveALQosNormalizationInput,
-    type ALQosEffectivePolicy,
-    type ALQosInputProvider
-} from '../../al-contracts/al-policy.ts';
-import { isALUnicastAddressedTo } from '../../al-contracts/is-al-unicast-addressed-to.ts';
-import { isALLogicalReceiptMode } from '../../al-contracts/validate-al-ack-support.ts';
+import type { ALQosEffectivePolicy, ALQosInputProvider } from '../../al-contracts/al-policy.ts';
 import type { ALOutboundPendingAckSnapshot } from '../../alm/al-runtime-state-stores.ts';
 import type { ALInboundMessageRuntime } from '../../alm/inbound/al-inbound-message-runtime.ts';
 import type {
@@ -49,6 +41,10 @@ import {
     resolveWsQueueBoxServerHeadAbsentAck,
     type WsQueueBoxServerHeadAbsentAck
 } from './receipt/resolve-ws-queue-box-server-head-absent-ack.ts';
+import {
+    resolveWsQueueBoxServerClientPolicy,
+    resolveWsQueueBoxServerReceiptTerms
+} from './receipt/resolve-ws-queue-box-server-receipt-terms.ts';
 import { resolveWsQueueBoxServerTerminalReceiptStorage } from './receipt/resolve-ws-queue-box-server-terminal-receipt-storage.ts';
 import {
     isWsQueueBoxServerCountableAck,
@@ -240,8 +236,8 @@ export namespace WsQueueBoxServerReceiptAggregation {
 }
 
 /**
- * The receipts of the `receiver` room messages and unicasts that name no room the server admitted, counted in the receipt record every instance
- * shares and answered to the origin as one durable outbox row per phase. An `admitted` receipt with a head behind it,
+ * The receipts of the `receiver` room messages and unicasts that name no room the server admitted, counted in the
+ * receipt record every instance shares and answered to the origin as one durable outbox row per phase. An `admitted` receipt with a head behind it,
  * which a re-sent copy is answered again from, goes to the origin's sockets on this instance first, and is a row only
  * when no socket here took it; every other receipt is always a row. The terminal receipt is written by the
  * record's ended work, on whichever instance claims it, and also settles the server's own pending row for the
@@ -312,7 +308,8 @@ export class WsQueueBoxServerReceiptAggregation {
         if (audience === undefined) {
             return;
         }
-        const terms = this.resolveReceiptTerms(admitted);
+        const { serverPeerId, qosProvider } = this.#dependencies;
+        const terms = resolveWsQueueBoxServerReceiptTerms({ message, originPeerId, serverPeerId, qosProvider });
         if (terms === undefined) {
             return;
         }
@@ -377,12 +374,7 @@ export class WsQueueBoxServerReceiptAggregation {
     /** The policy the server holds a client's message to: its receipt terms and its live resend both read it. */
     resolveClientPolicy(message: ALMessage, originPeerId: string): ALQosEffectivePolicy {
         const { serverPeerId, qosProvider } = this.#dependencies;
-        const qos = resolveALQosNormalizationInput(
-            message,
-            { selfPeerId: serverPeerId, fromPeerId: originPeerId, direction: 'inbound' },
-            qosProvider
-        );
-        return normalizeALQosPolicy(message, qos).effective;
+        return resolveWsQueueBoxServerClientPolicy({ message, originPeerId, serverPeerId, qosProvider });
     }
 
     /**
@@ -459,14 +451,8 @@ export class WsQueueBoxServerReceiptAggregation {
         nowMs: number
     ): Promise<WsQueueBoxServerAckRefusal | undefined> {
         const head = (await this.#record.read(toReceiptRecordRef(ack))).right?.head;
-        if (head === undefined || isWsQueueBoxServerRoomLessReceipt(head.opening, this.#dependencies.serverPeerId)) {
-            const admission = await this.#dependencies.readIngressAdmission(ack.ackedMsgId, ack.originPeerId);
-            if (!isAdmittedSender(admission, ack.fromPeerId, senderScope)) {
-                return { issues: [UNPROVEN_SENDER], deadlineAtMs: undefined };
-            }
-        }
         if (head === undefined) {
-            return undefined;
+            return await this.readAdmissionRefusal(ack, senderScope);
         }
         const issues = validateALReceiptRecordConfirmation(
             head,
@@ -477,7 +463,23 @@ export class WsQueueBoxServerReceiptAggregation {
             return { issues: [ENDED_RECEIPT], deadlineAtMs: undefined };
         }
         const [first, ...rest] = issues;
-        return first === undefined ? undefined : { issues: [first, ...rest], deadlineAtMs: head.opening.deadlineAtMs };
+        if (first !== undefined) {
+            return { issues: [first, ...rest], deadlineAtMs: head.opening.deadlineAtMs };
+        }
+        return isWsQueueBoxServerRoomLessReceipt(head.opening, this.#dependencies.serverPeerId)
+            ? await this.readAdmissionRefusal(ack, senderScope)
+            : undefined;
+    }
+
+    /** The record holds no scope, so a sender its head expects is proven in the origin's scope from the admission. */
+    private async readAdmissionRefusal(
+        ack: ALAckPayload,
+        senderScope: StateScope
+    ): Promise<WsQueueBoxServerAckRefusal | undefined> {
+        const admission = await this.#dependencies.readIngressAdmission(ack.ackedMsgId, ack.originPeerId);
+        return isAdmittedSender(admission, ack.fromPeerId, senderScope)
+            ? undefined
+            : { issues: [UNPROVEN_SENDER], deadlineAtMs: undefined };
     }
 
     private recordAckRejection(
@@ -593,23 +595,6 @@ export class WsQueueBoxServerReceiptAggregation {
             outcome: counted.outcome,
             rejectionCode: counted.outcome === 'rejected' ? 'unauthorized' : undefined
         });
-    }
-
-    /**
-     * A `receiver` room message is aggregated, and a `leader` one as the receipt of its one leader. A message
-     * addressed to the server itself is answered by the server's own ACK, never aggregated.
-     */
-    private resolveReceiptTerms(
-        { message, originPeerId }: WsQueueBoxServerReceiptAggregation.AdmittedMessage
-    ): WsQueueBoxServerReceiptTerms | undefined {
-        const effective = this.resolveClientPolicy(message, originPeerId);
-        return !isALLogicalReceiptMode(effective.ack.algo) ||
-                isALUnicastAddressedTo(message, this.#dependencies.serverPeerId)
-            ? undefined
-            : {
-                ownDeadlineAtMs: resolveALMessageExpireAtMs(message, effective),
-                ackTimeoutMs: effective.ack.opts.timeoutMs
-            };
     }
 
     private async openAdmittedReceipt(opening: ALReceiptRecordOpening): Promise<void> {

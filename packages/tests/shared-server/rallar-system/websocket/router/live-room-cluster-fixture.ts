@@ -342,7 +342,8 @@ export async function readLiveRoomStoredCopies(
         return {
             envelope: surface?.msg,
             sourceAudience: surface?.source.kind === 'ws-client' ? surface.source.groupRecipientPeerIds : undefined,
-            ingressAudience: (await readWsQueueBoxServerIngressAdmission({ stores: [store], reference: id, nowMs: readAtMs }))?.recipientPeerIds
+            ingressAudience: (await readWsQueueBoxServerIngressAdmission({ stores: [store], reference: id, nowMs: readAtMs, asksReceipt: () => true }))
+                ?.recipientPeerIds
         };
     }));
 }

@@ -1,3 +1,4 @@
+import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import type { ALInboundAdmissionStore } from '../../../alm/inbound/al-inbound-admission-store.ts';
 import type { ALInboundMessageReference } from '../../../alm/inbound/al-inbound-canonical-message.ts';
 import type { StateScope } from '../../../api/state-types.ts';
@@ -16,15 +17,17 @@ export interface ReadWsQueueBoxServerIngressAdmissionInput {
     readonly stores: readonly Pick<ALInboundAdmissionStore, 'readMessageProvenance' | 'readDeliverySurface'>[];
     readonly reference: ALInboundMessageReference;
     readonly nowMs: number;
+    /** Whether the stored message asks the server for a receipt it aggregates (`resolveWsQueueBoxServerReceiptTerms`). */
+    readonly asksReceipt: (message: ALMessage, originPeerId: string) => boolean;
 }
 
 /**
  * The first admission a store holds of the origin's send. A room send's audience is on its provenance; a unicast that
- * names no room stored none, so its stored message names its addressee. Undefined when no store holds an admission of
- * it from that origin, or when the send is neither.
+ * names no room stored none, so its stored message names its addressee, admitted only when that message asks a receipt.
+ * Undefined when no store holds an admission of it from that origin, or when the send is neither.
  */
 export async function readWsQueueBoxServerIngressAdmission(
-    { stores, reference, nowMs }: ReadWsQueueBoxServerIngressAdmissionInput
+    { stores, reference, nowMs, asksReceipt }: ReadWsQueueBoxServerIngressAdmissionInput
 ): Promise<WsQueueBoxServerIngressAdmission | undefined> {
     for (const store of stores) {
         const owner = await store.readMessageProvenance(reference);
@@ -36,7 +39,7 @@ export async function readWsQueueBoxServerIngressAdmission(
             return { recipientPeerIds: source.groupRecipientPeerIds, authenticatedScope: source.authenticatedScope };
         }
         const stored = await store.readDeliverySurface(reference, nowMs);
-        const addressee = stored === undefined
+        const addressee = stored === undefined || !asksReceipt(stored.msg, reference.senderId)
             ? undefined
             : toWsQueueBoxServerRoomLessAddressee(stored.msg, reference.senderId);
         if (addressee !== undefined) {

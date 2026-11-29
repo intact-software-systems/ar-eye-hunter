@@ -82,6 +82,7 @@ import { WsQueueBoxServerSocketIngress } from './ingress/ws-queue-box-server-soc
 import type { WsQueueBoxServerFirstLivePublicationDto } from './live-resend/compute-ws-queue-box-server-live-resend-entry.ts';
 import { WsQueueBoxServerLiveResend } from './live-resend/ws-queue-box-server-live-resend.ts';
 import { readWsQueueBoxServerIngressAdmission } from './receipt/read-ws-queue-box-server-ingress-admission.ts';
+import { resolveWsQueueBoxServerReceiptTerms } from './receipt/resolve-ws-queue-box-server-receipt-terms.ts';
 import type { WsQueueBoxServerOwnPendingReceipt } from './receipt/to-ws-queue-box-server-own-receipt-opening.ts';
 import { toWsQueueBoxServerUnconfirmedRepairRequest } from './receipt/to-ws-queue-box-server-unconfirmed-repair-request.ts';
 import {
@@ -387,7 +388,14 @@ export class WsQueueBoxServerService {
                     stores: [inboundRuntime.volatileStores?.admissionStore, inboundRuntime.admissionStore]
                         .filter((store) => store !== undefined),
                     reference: { senderId: originPeerId, msgId },
-                    nowMs: this.clock.nowMs()
+                    nowMs: this.clock.nowMs(),
+                    asksReceipt: (message, senderId) =>
+                        resolveWsQueueBoxServerReceiptTerms({
+                            message,
+                            originPeerId: senderId,
+                            serverPeerId: dependencies.name,
+                            qosProvider: dependencies.qosProvider
+                        }) !== undefined
                 }),
             enqueueOutbox: (message, plan) => this.outboundRuntime.enqueueIfAbsent(message, plan),
             liveDelivery: this.liveDelivery,
