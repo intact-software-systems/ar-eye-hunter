@@ -16,7 +16,7 @@ import { toALOrderingTrackKey, type ALSeqRange } from '@shared/al-contracts/al-r
 import type { ALAdmissionMemoryState } from '@shared/alm/al-admission-backend.ts';
 import { readALInboundMessageOwner } from '@shared/alm/inbound/al-inbound-source-validation.ts';
 import { decodeALInboundWorkEntry } from '@shared/alm/inbound/al-inbound-work-entry.ts';
-import type { Key } from '@shared/queuebox/ResourceEntry.ts';
+import { EntityStatus, type Key } from '@shared/queuebox/ResourceEntry.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 
@@ -503,6 +503,24 @@ describe('WS server bounded and authorized admission', () => {
             msgId: 'message-1',
             reason: 'not-yet-in-sync'
         });
+    });
+
+    it('sends no advisory NACK for a send whose park finds its row already ended', async () => {
+        const fixture = await createServerIngressFixture();
+        authorizeEveryMessageAsBehind(fixture);
+        const message = { ...createRoomMessage(), constraints: { expiresAtMs: Date.now() + 60_000 } };
+        const enqueue = fixture.admission.workQueue.enqueueIfAbsent.bind(fixture.admission.workQueue);
+        vi.spyOn(fixture.admission.workQueue, 'enqueueIfAbsent').mockImplementationOnce(async (entry) => ({
+            ...await enqueue(entry),
+            status: EntityStatus.COMPLETED
+        }));
+
+        expect((await fixture.service.acceptIncomingMessage(message, 'session-1')).right).toEqual({
+            kind: 'not-admitted',
+            reason: 'pending admission has terminated'
+        });
+        expect(fixture.socket.sent).toEqual([]);
+        expect(fixture.parkLosses.getLostParks()).toBe(0);
     });
 
     // A park that fails leaves no row and, since its NACK waits for the park, sends nothing: the server's counter is

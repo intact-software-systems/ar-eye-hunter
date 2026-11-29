@@ -89,7 +89,7 @@ export class WsQueueBoxServerSocketIngress {
         }
         if (decision.kind === 'retain') {
             const retained = await this.#inboundRuntime.retainIncomingMessage(decision.message, decision.source);
-            // The NACK stops the sender's retries, so a park that is not saved leaves the sender retrying.
+            // The NACK ends a receipted sender's retries, so a park that is not saved leaves that sender retrying.
             if (retained.kind === 'pending-admission') {
                 await this.#inboundAuthority.sendAdvisoryNack(decision.message, decision.authorization);
             }

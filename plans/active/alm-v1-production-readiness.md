@@ -388,7 +388,7 @@ the survivor, is next.
 - **#980, the lane wait after a failed cell (G2).** The `rtc` leg's knock-on, where a failed
   receipted cell's sends can fail the next cell's first send. Whether it removes the knock-on on CI
   is still to be confirmed.
-- **AppInbox exceptions, slice 2 (A10).** Meets conditions P5 and P6 of
+- **AppInbox exceptions, slice 2 (A10), #988.** Meets conditions P5 and P6 of
   `alm-inbound-admission/parked-message`: a lost park counted on both paths, and the advisory NACK
   sent only after the park commits. That moves one write outside AppInbox, the NACK's `WS_OUTBOX`
   row, to after the park; the parked message's approval named that order, and the slice states the
@@ -1723,7 +1723,7 @@ seeded loss, the first pull request of queue item 4, on `main` (#953).
 Started beside them since, each by a ruling: the `rtc` leg's recipe (#966) and the defect it
 found (R20, #965), with the lane wait after a failed cell in flight (#980); the WS server's caps
 (S7, slice 1 #964, with slice 2 in flight as #978); and the AppInbox guard and exceptions (A10:
-#959, #962, #971, #973, with slice 2 and the `end` measurement in flight).
+#959, #962, #971, #973, with slice 2 as #988 and the `end` measurement in flight).
 
 ### What remains of ordered room sends under load
 

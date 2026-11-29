@@ -93,8 +93,8 @@ export namespace WsQueueBoxServerInboundAuthority {
     export type SocketOriginDecision = { readonly kind: 'origin'; readonly value: SocketOrigin; } | FinishedDecision;
 
     /**
-     * A room message its authority is behind on: retained, never refused. The advisory NACK it carries stops its
-     * sender's retries, so it answers the sender only once the retained row is saved.
+     * A room message its authority is behind on: retained, never refused. The advisory NACK it carries ends a
+     * receipted sender's retries, so it answers the sender only once the retained row is saved.
      */
     export interface RetainDecision {
         readonly kind: 'retain';

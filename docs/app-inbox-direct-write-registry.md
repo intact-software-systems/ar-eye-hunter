@@ -265,7 +265,7 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
           "criteria": [
             "No policy at the park: each replay asks its authority, the deadline and the stored scope again (packages/shared/alm/inbound/al-inbound-message-admission.ts#ALInboundMessageAdmission.replay).",
             "Idempotent: retainIfAbsent writes the row only if absent; the same message keeps its first source, and a changed message or deadline at the slot fails closed (packages/shared/alm/inbound/al-inbound-message-admission.ts#ALInboundMessageAdmission.retainPending).",
-            "A lost park lets the sender retry: the advisory NACK, which stops the sender's retries, is sent only once the park answers pending-admission (packages/shared/services/ws-queue-box-server/ingress/ws-queue-box-server-socket-ingress.ts#WsQueueBoxServerSocketIngress.acceptDecodedMessage).",
+            "A lost park lets a receipted send's sender retry: the advisory NACK, which ends that sender's retries, is sent only once the park answers pending-admission; an unreceipted send has no retry, so its lost park loses it, and is counted (packages/shared/services/ws-queue-box-server/ingress/ws-queue-box-server-socket-ingress.ts#WsQueueBoxServerSocketIngress.acceptDecodedMessage).",
             "What AppInbox would cost is not measured (approval.costOfAppInbox).",
             "One narrow row: one AL_INBOUND work row per parked message (packages/shared/alm/inbound/al-inbound-pending-admission.ts#toALInboundPendingAdmissionId)."
           ],
@@ -355,12 +355,16 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
             },
             {
               "id": "P6",
-              "statement": "The advisory NACK is sent only after the park commits. packages/shared/services/ws-queue-box-server/ws-queue-box-server-inbound-authority.ts#WsQueueBoxServerInboundAuthority.readRetainDecision sends nothing; packages/shared/services/ws-queue-box-server/ingress/ws-queue-box-server-socket-ingress.ts#WsQueueBoxServerSocketIngress.acceptDecodedMessage parks the message and sends the NACK only when the park answers pending-admission, which includes a row an earlier arrival of the same message saved. A park that throws or answers anything else sends no NACK, so the sender keeps retrying.",
+              "statement": "The advisory NACK is sent only after the park commits. packages/shared/services/ws-queue-box-server/ws-queue-box-server-inbound-authority.ts#WsQueueBoxServerInboundAuthority.readRetainDecision sends nothing; packages/shared/services/ws-queue-box-server/ingress/ws-queue-box-server-socket-ingress.ts#WsQueueBoxServerSocketIngress.acceptDecodedMessage parks the message and sends the NACK only when the park answers pending-admission, which includes a row an earlier arrival of the same message saved. A park that throws or answers anything else sends no NACK, so the sender of a receipted send keeps retrying.",
               "state": "met",
               "tests": [
                 {
                   "path": "packages/tests/shared/services/ws-queue-box-server-ingress.test.ts",
                   "name": "sends no advisory NACK for a send whose park fails, so its sender's retry parks it and is answered"
+                },
+                {
+                  "path": "packages/tests/shared/services/ws-queue-box-server-ingress.test.ts",
+                  "name": "sends no advisory NACK for a send whose park finds its row already ended"
                 },
                 {
                   "path": "packages/tests/shared/services/ws-queue-box-server-ingress.test.ts",
@@ -435,6 +439,7 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
         "A WebSocket frame that the router republishes with an outbox fan-out: WsQueueBoxServerService.enqueueOutboxIfAbsent -> outboundRuntime.enqueueIfAbsent.",
         "An incoming ACK, NACK or repair control addressed to the server: acceptServerControl -> outboundRuntime.acceptControlMessage(message, 'peer').",
         "A control the server sends back whose target has no socket on this instance: sendControlMessages (ws-queue-box-server-service.ts) -> WsQueueBoxServerControlDelivery.sendControlMessages -> outbound.enqueueIfAbsent (ws-queue-box-server-control-delivery.ts).",
+        "An advisory NACK the WS server sends back on an incoming data frame, when its sender has no socket on this instance and a cluster publisher exists: WsQueueBoxServerInboundAuthority.sendAdvisoryNack (ws-queue-box-server-inbound-authority.ts; for a frame its authority cannot judge yet, called by WsQueueBoxServerSocketIngress.acceptDecodedMessage only after the park answers pending-admission) -> WsQueueBoxServerControlDelivery.sendControlMessage -> .writeClusterOutboxRow -> outbound.enqueueIfAbsent (ws-queue-box-server-control-delivery.ts).",
         "A receipt control at the admission of a receipted data frame: admitAuthorizedMessage (ingress/ws-queue-box-server-socket-ingress.ts) -> receipts.writeAdmittedReceipt -> the receipt aggregation's enqueueOutbox (ws-queue-box-server-receipt-aggregation.ts), wired to outboundRuntime.enqueueIfAbsent in ws-queue-box-server-service.ts."
       ],
       "transaction": "PSqlAdmissionWorkBackend.write opens its own transaction with this.sql.begin; AppInbox is not involved. The store also writes resource_inbox through the backend's own queue (backend.workQueue, a PSqlQueueBox on the root handle, handed out by createPSqlALOutboundRuntimeStores): retained work through workPort.retainIfAbsent, and claims and releases (work/al-work-queue-port.ts). queueWriteCallers records the port's own calls; a new caller of the port is not computed. The settlement of the server's own receipt row, the receipt aggregation's acceptServerReceipt wired to outboundRuntime.acceptReceipt in ws-queue-box-server-service.ts, is downstream work: only the receipt record's ended work reaches it, through packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.admitServerReceipt, which writeEndedReceipt calls and settleServerRow calls for the ended work's terminal receipt alone.",

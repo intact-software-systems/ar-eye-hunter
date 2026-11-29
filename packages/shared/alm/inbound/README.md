@@ -1183,7 +1183,8 @@ message as a pending admission ([`retainPending`](./al-inbound-message-admission
 refusing it, answers the advisory NACK only once that pending admission is saved, and its replay
 re-authorizes the message every 50 ms until the floor is met or the deadline passes. The NACK ends the sending WS
 client's first-hop wait and nothing else, so the client writes the send no more. A park whose write fails is answered
-nothing, so the client keeps retrying the send and a later retry parks it; `retainPending` counts each failed park
+nothing, so a client whose send is receipted keeps retrying it and a later retry parks it (an unreceipted send has no
+first-hop wait, so its lost park loses it); `retainPending` counts each failed park
 write in the runtime's `parkLosses` (the WS server README's "Parked messages"). A replay that admits the message starts its receipt, and the sender reads
 `admitted`, then `complete` or `timed-out`; a replay its room refuses answers the sender with that refusal's NACK when
 the refusal sends one (see

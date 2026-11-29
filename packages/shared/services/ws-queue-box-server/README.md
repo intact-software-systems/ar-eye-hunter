@@ -243,8 +243,10 @@ inbound runtime write one pending-admission work row through
 `ALInboundMessageAdmission.retainPending`, and its replay asks the authority
 again. The ingress sends the advisory NACK only when the park answers
 `pending-admission`, which includes a row an earlier arrival of the same message
-saved. That NACK ends the sender's wait for its first hop, so a park that throws
-or answers anything else sends none and the sender keeps retrying. This is the
+saved. That NACK ends a receipted send's wait for its first hop, so a park that
+throws or answers anything else sends none and that sender keeps retrying; an
+unreceipted send has no such wait, so its lost park loses it, and is counted.
+This is the
 order the maintainer's approval of the parked row named ("Written exception, fix
 the order (Recommended)"); the registry's exception
 `alm-inbound-admission/parked-message` holds it.
