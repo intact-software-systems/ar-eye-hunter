@@ -10,16 +10,16 @@ export interface ToWsQueueBoxServerInboundPlanInput {
     readonly message: ALMessage;
     readonly source: ALInboundMessageRuntime.Source;
     readonly serverPeerId: string;
-    /** False when the service relays room-scoped messages itself (`forwardsRoomScopedMessages`). */
-    readonly routerOwnsRoomFanout: boolean;
+    /** False when the service relays room-scoped messages and unicasts itself (`forwardsRoomScopedMessages`). */
+    readonly routerOwnsRoomAndUnicastFanout: boolean;
 }
 
 /**
- * The WS server's own changes to the plan of a message its router admitted to a room audience. A room unicast to
- * another session, and a room broadcast whose fixed list leaves the server out, is the router's to deliver: the
- * server receives it locally and plans its own ACK as for any message it receives. A `receiver` message the server
- * aggregates withholds that ACK, because the receipt speaks for the audience; a message addressed to the server itself
- * keeps it and opens no aggregate.
+ * The WS server's own changes to the plan of a message its router hands on: one admitted to a room audience, and,
+ * where the router owns the fan-out, a unicast that names no room. A unicast to another session, and a room broadcast
+ * whose fixed list leaves the server out, is the router's to deliver: the server receives it locally and plans its own
+ * ACK as for any message it receives. A `receiver` message addressed past the server withholds that ACK, because only
+ * its audience can confirm it; a message addressed to the server itself keeps it and opens no aggregate.
  */
 export function toWsQueueBoxServerInboundPlan(
     input: ToWsQueueBoxServerInboundPlanInput
@@ -36,7 +36,7 @@ export function toWsQueueBoxServerInboundPlan(
             forwarding: { enabled: false, nextHopPeerIds: [], persist: false }
         };
     }
-    if (source.kind !== 'ws-client' || source.groupRecipientPeerIds === undefined) {
+    if (!isHandedToRouter(input)) {
         return input.plan;
     }
     const plan = toRouterDeliveredPlan(input);
@@ -47,9 +47,17 @@ export function toWsQueueBoxServerInboundPlan(
         : plan;
 }
 
+/** A unicast to its own sender has no next hop and reaches nobody, so it is not handed on. */
+function isHandedToRouter(input: ToWsQueueBoxServerInboundPlanInput): boolean {
+    const { source, message } = input;
+    return source.kind === 'ws-client' && (source.groupRecipientPeerIds !== undefined ||
+        (input.routerOwnsRoomAndUnicastFanout && message.targets?.mode === 'unicast' &&
+            message.targets.toPeerId !== source.peerId));
+}
+
 function toRouterDeliveredPlan(input: ToWsQueueBoxServerInboundPlanInput): ALMessageHandlingPlan {
     const { plan, message } = input;
-    const routerDelivers = input.routerOwnsRoomFanout && isAddressedPastServer(message, input.serverPeerId) &&
+    const routerDelivers = input.routerOwnsRoomAndUnicastFanout && isAddressedPastServer(message, input.serverPeerId) &&
         plan.dropReasonCode === undefined;
     return routerDelivers
         ? {
