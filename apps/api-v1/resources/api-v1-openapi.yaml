@@ -1331,6 +1331,7 @@ paths:
         '200':
           description: Current private result for this browser in this lobby.
           headers:
+            x-request-id: { $ref: '#/components/headers/XRequestId' }
             Cache-Control: { $ref: '#/components/headers/NoStore' }
           content:
             application/json:
@@ -1375,6 +1376,7 @@ paths:
         '200':
           description: Current private result for this browser in this lobby.
           headers:
+            x-request-id: { $ref: '#/components/headers/XRequestId' }
             Cache-Control: { $ref: '#/components/headers/NoStore' }
           content:
             application/json:
