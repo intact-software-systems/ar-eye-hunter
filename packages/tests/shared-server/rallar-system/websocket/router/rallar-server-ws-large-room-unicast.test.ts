@@ -1,6 +1,6 @@
-// R22 of plans/active/alm-v1-production-readiness.md: a room unicast of 8,000 bytes or more, on a server with a live
-// publication, crosses as the key of its stored row and reaches its addressee on either instance. Two controls keep the
-// size the only difference: the same send below the limit, and the same bytes to the same session as a room broadcast.
+// A room unicast of 8,000 bytes or more, on a server with a live publication, crosses as the key of its stored row and
+// reaches its addressee on either instance. Two controls keep the size the only difference: the same send below the
+// limit, and the same bytes to the same session as a room broadcast.
 import { describe, expect, it } from 'vitest';
 
 import type { ALMessage, ALTargets } from '@shared/al-contracts/al-contract.ts';

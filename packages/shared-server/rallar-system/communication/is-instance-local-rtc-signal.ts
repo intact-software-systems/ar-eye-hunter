@@ -1,8 +1,7 @@
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { normalizeALQosPolicy } from '@shared/al-contracts/al-policy.ts';
-import { AppTopics } from '@shared/api/api-config.ts';
 
-import { MAX_LIVE_WS_NOTICE_BYTES } from '../queue-pubsub/live-ws-notice.ts';
+import { isRtcSignalingMessage, MAX_LIVE_WS_NOTICE_BYTES } from '../queue-pubsub/live-ws-notice.ts';
 
 /** What a peer notice adds around its message: channel, publisher, deadline, scope and recipient. */
 const LIVE_WS_PEER_NOTICE_RESERVE_BYTES = 1_024;
@@ -21,7 +20,7 @@ const UTF8 = new TextEncoder();
  * lane.
  */
 export function isInstanceLocalRtcSignal(message: ALMessage): boolean {
-    if (message.route.topicId !== AppTopics.rtcSignaling || message.payload.typeId !== AppTopics.rtcSignaling) {
+    if (!isRtcSignalingMessage(message)) {
         return false;
     }
     const { effective } = normalizeALQosPolicy(message);

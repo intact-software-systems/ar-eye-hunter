@@ -6188,6 +6188,21 @@ moved or changed test.
       }
     },
     {
+      "id": "live-ws-unresolved-key-notice-reported-once",
+      "domain": "Live WS notice subscriber key recovery",
+      "owner": "Rallar realtime maintainers",
+      "summary": "A receiving process that cannot resolve an inbound-key notice from its stored row prints exactly one error line naming the notice's audience mode, the stored reference's sender and msgId, and the reason; a key notice that resolves, even with no eligible local session, or that expired during the read prints nothing.",
+      "semanticCoverage": "packages/tests/shared-server/rallar-system/queue-pubsub/live-ws-notice-subscriber.test.ts#prints one line for each key notice it cannot resolve, naming why, and none for one it resolves or one that expired",
+      "coverageRelation": "The test hands the subscriber one key notice per reason it cannot resolve (unknown namespace, absent row, a row that is not a ws-client's, another sender, another msgId, an earlier stored expiry, an audience it cannot rebuild), one that resolves to a session not held here and one that expires during its read, then reads the sockets it wrote and every call it made to the error log.",
+      "interactionRequirement": {
+        "interactionKind": "count",
+        "ownedPort": "console.error, the process log the live WS notice subscriber writes an unresolved key notice to",
+        "observableEffect": "An operator reads the line in the process's error output; an unresolved key notice writes no socket and leaves no other trace on the receiving process.",
+        "requiredConstraint": "Exactly one line per unresolved key notice, in order, each naming the audience mode, senderId, msgId and reason; none for a resolved notice with no eligible local session or an expired notice.",
+        "failureRationale": "The sockets are written nothing in every case, resolved or not, so only the log port shows that an unresolved key is reported, why, and that a resolved or expired one is not."
+      }
+    },
+    {
       "id": "ws-live-path-failed-publication-reported-once",
       "domain": "WS server live-path room publication",
       "owner": "Rallar realtime maintainers",
@@ -13185,6 +13200,17 @@ moved or changed test.
       "owner": "Rallar shared maintainers",
       "rationale": "The line is the requirement, ruled by the maintainer for R15, and nothing else observes it: the exact call list proves one line for the corrupt claim and none for the other two.",
       "semanticCoverage": "packages/tests/shared/alm/work/al-work-handler.test.ts#prints one line naming the row and the corruption when a claim ends on a corrupt record"
+    },
+    {
+      "id": "test-structure-coupling-5f408c8178c52364",
+      "path": "packages/tests/shared-server/rallar-system/queue-pubsub/live-ws-notice-subscriber.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "live-ws-unresolved-key-notice-reported-once",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Rallar realtime maintainers",
+      "rationale": "The line is the requirement and nothing else observes it: the exact call list proves one line naming the reason for each unresolved key notice and none for the resolved or expired ones.",
+      "semanticCoverage": "packages/tests/shared-server/rallar-system/queue-pubsub/live-ws-notice-subscriber.test.ts#prints one line for each key notice it cannot resolve, naming why, and none for one it resolves or one that expired"
     },
     {
       "id": "test-structure-coupling-79bbf89d6c9529cc",

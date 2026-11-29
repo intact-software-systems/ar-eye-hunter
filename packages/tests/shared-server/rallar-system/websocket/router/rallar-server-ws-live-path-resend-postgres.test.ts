@@ -60,7 +60,7 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('the publishing
     }, CASE_TIMEOUT_MS);
 
     it('delivers a room unicast of 8,000 bytes or more as the key of its stored row, sends its lost copy again, and the receipt completes', async () => {
-        // Pins the key's read across clients (R22): instance b reads from PostgreSQL the row instance a's admission wrote,
+        // Pins the key's read across clients: instance b reads from PostgreSQL the row instance a's admission wrote,
         // at the first notice and again at the resend.
         const run = await createReceiptCluster();
         const msgId = `m-1-${run.runId}`;
