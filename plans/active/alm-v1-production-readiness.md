@@ -2303,6 +2303,17 @@ an item's note holds the detail, the line names the item.
   publication has no stored message to read. It joins the arm you already ruled 'Pin it here, then
   design', and the README restatement corrects limit 11, which today reads as if a client could
   send to a principal's sessions with no room." (R22, queue item 16).
+- **The large room unicast's fix (R22), the arm with no stored row, 2026-11-29.** After its pin: on
+  a server with a live publication a durable CRDT catch-up response of 9,000 characters reaches
+  nobody, not even its requester on the handling process, while a small one arrives; the server's
+  own `publish` of that size is told `failed`. Asked "How should a large server or handler
+  publication cross processes?", with the options "Fragments, no write (Recommended)", "Outbox for
+  the CRDT reply" and "State it as a limit": "Fragments, no write (Recommended)". That option read:
+  "A live-only publication with no stored row, from 8,000 bytes to 256 KiB, is split by the
+  PostgreSQL notice transport and reassembled on each process, as a server room snapshot already
+  travels. No database write. A lost fragment loses the message, as a lost NOTIFY does. Cost: one
+  NOTIFY per 5,500 bytes to every process, 12 for a 64 KiB response. Meets queue-pubsub and
+  api-v1's notice transport; built in #984 test first." (R22, queue item 16).
 - **The bundle budget, 2026-11-28.** The headless agent's budget rises from 441 to 442 KiB (#947,
   P9).
 - **The publication workload family (P1), 2026-11-27.** The campaign's fault leg 2 and its
