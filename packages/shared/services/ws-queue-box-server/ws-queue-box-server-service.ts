@@ -190,7 +190,7 @@ export namespace WsQueueBoxServerService {
         readonly readAuthenticatedConnectionScope:
             WsServerInboundConnectionScopeReader['readAuthenticatedConnectionScope'];
         /**
-         * Whether inbound ALM forwarding relays room-scoped messages and world broadcasts (default
+         * Whether inbound ALM forwarding relays room-scoped messages, world broadcasts and unicasts (default
          * true, the standalone service contract). A composition that installs a
          * topic router with a room authorizer must pass false: the router owns
          * that fanout behind its authorization and the topic's fanout, and relaying here would
@@ -480,7 +480,7 @@ export class WsQueueBoxServerService {
             targetResolution: this.targetResolution,
             liveDelivery: this.liveDelivery,
             authority: this.inboundAuthority,
-            routerOwnsRoomFanout: !this.forwardsRoomScopedMessages
+            routerOwnsRoomAndUnicastFanout: !this.forwardsRoomScopedMessages
         });
     }
 
@@ -669,7 +669,9 @@ export class WsQueueBoxServerService {
                 this.readRelayedRepairRequestRejection(request, requesterPeerId),
             forwardMessage: (input) => this.inboundDelivery.forwardIncomingMessage(input),
             canForwardMessage: (message) =>
-                this.forwardsRoomScopedMessages || (!isRoomScopedALMessage(message) && !isALWorldBroadcast(message)),
+                this.forwardsRoomScopedMessages ||
+                (!isRoomScopedALMessage(message) && !isALWorldBroadcast(message) &&
+                    message.targets?.mode !== 'unicast'),
             readUpstreamPeerId: () => undefined,
             readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,
             isRoutedPeerReady: () => false,

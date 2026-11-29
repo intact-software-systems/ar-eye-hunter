@@ -346,8 +346,8 @@ changed".
   again, receipted or not, in a room or with none; a first publication that fails for a
   deterministic reason, a notice that cannot be encoded, is not scheduled and prints one error line.
   The WS server README's limit 13 is rewritten for it, and its new limit 15 states the overloaded
-  case by the ruling "Keep 2 s, state the limit". It found R21, which the README's limit 11 states
-  as a pending finding.
+  case by the ruling "Keep 2 s, state the limit". It found R21, which the README's limit 11 stated
+  as a pending finding until R21's delivery pull request rewrote that limit.
 - **#979.** R17 pinned at the client: a complete receipt read twice, then a timed-out one, gives one
   terminal settlement. The WS server README prints the limit as its limit 16. Tests and documents
   only.
@@ -847,11 +847,9 @@ Notes on the rows that need them:
   `admitted`. A unicast outside a room that asks a receiver receipt opens no receipt record on any
   server: the addressee's ACK is refused (`unauthorized`, guard `aggregate-absent`) and the origin
   reads no receipt, even when both sockets are on one server. The cluster recipe
-  `api-v1-cluster-room-less-unicast` pins all of it and decides the claim with server
-  suspensions; the fix turns it. Found in part B-1, which states it under the WS server README's
-  limit 11 as a pending finding; that limit's sentence "connected to another process is not
-  written it at all" is corrected with the fix, since this slice edits no WS server file before
-  #977 merges. Asked on 2026-11-29 with three options (fix it in its own slice (Recommended),
+  `api-v1-cluster-room-less-unicast` pinned all of it and decided the claim with server
+  suspensions; the delivery pull request turned it. Found in part B-1, which stated it under the
+  WS server README's limit 11 as a pending finding; the delivery pull request rewrote that limit. Asked on 2026-11-29 with three options (fix it in its own slice (Recommended),
   state it as a limit for 1.0, refuse such messages for now), the maintainer ruled "Fix it in its
   own slice (Recommended)": design a cross-server path as room messages have, bring the design
   first; any write outside AppInbox it needs is asked separately with an AppInbox option. Asked
@@ -860,7 +858,13 @@ Notes on the rows that need them:
   maintainer answered "Reproduce, then fix now (Recommended)", which agrees with the first answer
   and adds an order: a red cluster recipe on the three-server profile comes first and touches no
   router file; then a design of the fix, put to the maintainer with its questions; the build lands
-  after live-path part B-2 (#977), which changes the same router folder.
+  after live-path part B-2 (#977), which changes the same router folder. Delivery is fixed by the
+  slice's first pull request (delivery): where the router owns the fan-out, the WS server hands
+  such a unicast to the router as it hands a room unicast, and it travels as the router's `peer`
+  live notice, as a key at 8,000 bytes or more. The recipe states delivery with the addressee's
+  server suspended while another server claims the send, which main fails every time, and with no
+  server suspended. The receipt of one is the open part: until the second pull request a receipted one is
+  delivered and its origin reads no receipt.
 - **R22.** [Read.] A room unicast of 8,000 bytes or more, on an API with a live publication,
   reaches no addressee: its notice cannot be encoded for a peer audience, and the failure returns
   before the local write (`packages/shared-server/rallar-system/queue-pubsub/live-ws-notice.ts`).
@@ -2003,7 +2007,8 @@ and added one row to the matrix.
     the receipt. Unblocked by: #977. Meets: the cluster recipes of the three-server
     profile first; then what R21's note names, the inbound plan's forward to the addressee's
     socket, the router's live publication and api-v1's target resolver; the rest is the design's
-    to name.
+    to name. Delivery is fixed by the first pull request; the receipt of one, the second, is the
+    open part.
 16. **A room unicast of 8,000 bytes or more (R22), a Blocker.** Ruled "Fix it in its own slice
     (Recommended)"; then "Yes: both are Blockers (Recommended)"; and, asked again by mistake,
     "Design the fix now (Recommended)", which starts the design now and not after part B. First a
@@ -2313,6 +2318,34 @@ an item's note holds the detail, the line names the item.
     review (Recommended)". The approval covers this family's rows in the two stores and nothing
     else; both stores stay `under-review`, and the registry and the receipt pull request state the
     widening.
+- **R21's delivery on an outbox topic, 2026-11-29.** Found by the final review of #990 and asked
+  before the pull request was marked ready: "This writes outside AppInbox. It departs from the rule
+  "AppInbox is mandatory for every incoming database mutation". With the ruled fix (PR 990) the
+  router publishes a room-less client unicast on its topic's own fan-out, as it does a room
+  unicast. On a topic that declares `fanout: 'outbox'`, that enqueues it: the server's outbound
+  store rows (`alm-outbound-admission`, under review: message owner, versions, sent message and the
+  other runtime_state_store rows of its key builders) and resource_inbox rows AL_OUTBOUND and
+  WS_OUTBOX, one message each. Path: a WebSocket frame the router republishes with an outbox
+  fan-out, WsQueueBoxServerService.enqueueOutboxIfAbsent -> outboundRuntime.enqueueIfAbsent, in
+  PSqlAdmissionWorkBackend.write's own transaction; AppInbox is not involved. On main such a
+  unicast was forwarded and wrote none of these rows, so this path is reached by a new family of
+  frames. No topic in the repository takes it for a normal client today (api-v1 and the games
+  default to live-only; the CRDT topics have a non-live fan-out but browsers only broadcast on
+  them), so it is reached by a server application's own outbox topic or by a crafted frame. What
+  AppInbox would cost instead: not measured. Do you approve this write?" Options: "Approve: the
+  topic's fan-out governs (Recommended)": "One rule for every unicast: a room-less unicast on an
+  outbox topic is enqueued as a room unicast on that topic is, written outside AppInbox on the
+  registered path and under the same review as the store. On a `none` topic it is handed to the
+  server's handlers and written to nobody. The README, the registry's path text and the pull
+  request state the widening."; "Live notice whatever the fan-out": "A room-less unicast always
+  travels as the live notice, also on an outbox or `none` topic. No database write. It needs a
+  special case in the router's route for this one family, and an outbox topic's unicast outside a
+  room is then not durable."; "Refuse it on such a topic": "A room-less client unicast on a topic
+  whose fan-out is not live-only is refused at admission with a NACK. No database write. Delivery
+  on live-only topics is as ruled."; "Through AppInbox": "The enqueue of such a unicast runs as an
+  AppInbox command. No write outside AppInbox. Cost not measured: a transaction and a queue wait
+  per unicast, and a second enqueue path beside the one room sends on outbox topics keep using."
+  Answer: "Approve: the topic's fan-out governs (Recommended)". The store stays `under-review`.
 - **Presence slice 3 (R3), 2026-11-29.** Q-A: "Keep 90 s, add a clause (Recommended)". Q-B: "Yes,
   close it anyway (Recommended)". Section 7 has both. A server-lost close after a clean close of the
   same connection, which failed as an idempotency conflict: "Already closed = no-op (Recommended)";
