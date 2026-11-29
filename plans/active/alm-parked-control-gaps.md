@@ -386,7 +386,9 @@ Asked one at a time, recommended option first. Each answer is recorded here word
      inbound store's direct write by one field.
    - Also refuse a replay whose sender has no live connection on any instance.
 
-   Answer: not yet asked.
+   Answer, 2026-11-29: "Audience checks only (Recommended)". The socket's checks stay with the first
+   admission; each replay runs the repair authority (outbound) and the receiver's audience checks
+   (inbound). No row changes.
 4. **The fence.**
    - (Recommended) F1 and F2.
    - F1 only.
