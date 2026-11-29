@@ -378,6 +378,17 @@ Each question is recorded with the words it was asked in, the options offered, a
      - "Keep the floor"
    - Answer: "New ordering-report (Recommended)".
    - P1 stands as written.
+2. 2026-11-29, question 2. Asked: "T1 design, question 2 of 7 (#1006). The ordering report: if it is made durable, this
+   writes outside AppInbox. It departs from the rule \"AppInbox is mandatory for incoming database mutations\". The rows
+   would be one outbound control row per ordered WS-leg row, in the WS server's outbound runtime store, written at the
+   row's dequeue (readDequeueAuthority in ws-queue-box-server-service.ts), a new path into that store. AppInbox instead:
+   one AppInbox transaction per ordered WS-leg send, not measured. How should the report be sent?"
+   - Options:
+     - "Live only (Recommended)"
+     - "Durable, outside AppInbox"
+     - "Durable, through AppInbox"
+   - Answer: "Live only (Recommended)".
+   - The report writes no row. Limit 3 stands.
 
 ## 8. Slices, in order, and the files each meets
 
