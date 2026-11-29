@@ -501,21 +501,15 @@ describe('installRallarCrdtWsTopics', () => {
         expect(response.page.lastSequence).toBe(2);
     });
 
-    it('writes a durable catch-up response below the notice limit to its requester on a server with a live publication', async () => {
-        const { responses, notices } = await requestDurableCatchUp('Inspect north entrance');
+    it.each([{ size: 'below the notice limit', title: 'Inspect north entrance' }, { size: 'of 8,000 bytes or more', title: 'x'.repeat(9_000) }])(
+        'writes a durable catch-up response $size to its requester here and publishes no notice on a server with a live publication',
+        async ({ title }) => {
+            const { responses, notices } = await requestDurableCatchUp(title);
 
-        expect(responses.map((entry) => entry.connectionId)).toEqual([REQUESTER_SESSION_ID]);
-        expect(notices.map((notice) => notice.delivery)).toEqual(['inline']);
-    });
-
-    // The response is the server's own unicast, with no stored message a key could name, so its notice travels inline
-    // and the transport splits it.
-    it('writes a durable catch-up response of 8,000 bytes or more to its requester on a server with a live publication', async () => {
-        const { responses, notices } = await requestDurableCatchUp('x'.repeat(9_000));
-
-        expect(responses.map((entry) => entry.connectionId)).toEqual([REQUESTER_SESSION_ID]);
-        expect(notices.map((notice) => notice.delivery)).toEqual(['inline']);
-    });
+            expect(responses.map((entry) => entry.connectionId)).toEqual([REQUESTER_SESSION_ID]);
+            expect(notices).toEqual([]);
+        }
+    );
 
     it('hands principal updates to durable mutation ingress without live fanout', async () => {
         const { router, socket } = createRouter();

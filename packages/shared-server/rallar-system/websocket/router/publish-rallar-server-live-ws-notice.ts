@@ -3,6 +3,7 @@ import { resolveALMessageExpireAtMs, type ALQosEffectivePolicy } from '@shared/a
 import type { StateScope } from '@shared/api/state-types.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { toError } from '@shared/resilience/to-error.ts';
+import type { WsServerLiveSendResult } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
 import {
     encodeLiveWsNotice,
     type LiveWsAudience,
@@ -18,6 +19,8 @@ import type {
     PublishRallarServerWsMessageInput,
     RallarServerWsPublication
 } from './publish-rallar-server-ws-message.ts';
+import { toRallarServerWsLivePublishResult } from './rallar-server-ws-publish-result.ts';
+import type { RallarServerWsPublishResult } from './rallar-server-ws-router-contracts.ts';
 import { readLiveWsPublicationAudience, resolveLiveWsPublicationScope } from './read-live-ws-publication-audience.ts';
 
 interface ToLiveWsPublicationInput {
@@ -60,7 +63,7 @@ export async function publishRallarServerLiveWsNotice(
             inboundScope: input.inboundScope
         });
         return notice.left === undefined
-            ? await writeLiveWsNotice(input, publication, notice.right!)
+            ? await publishLocalFirstOrLiveWsNotice(input, publication, notice.right!)
             : failedLivePublication(input, notice.left);
     }
     catch (error) {
@@ -68,11 +71,31 @@ export async function publishRallarServerLiveWsNotice(
     }
 }
 
-/** Publishes the notice to every process, then sends it to the recipients connected here. */
-async function writeLiveWsNotice(
+/**
+ * A server or handler unicast has no stored row, so it is written here when its addressee is connected and authorized
+ * here, and then no process is told; only an addressee elsewhere costs the notice. Every other publication, a client's
+ * unicast with its inbound reference among them, publishes its notice and then writes to the recipients here.
+ */
+async function publishLocalFirstOrLiveWsNotice(
     input: PublishRallarServerWsMessageInput,
     publication: NonNullable<PublishRallarServerWsMessageInput['livePublication']>,
     notice: LiveWsPublicationInput
+): Promise<RallarServerWsPublication> {
+    if (notice.audience.mode !== 'peer' || input.inbound !== undefined) {
+        return await publishLiveWsNotice(input, publication, notice, true);
+    }
+    const local = sendLocalLiveWsNotice(input, notice);
+    return local.status === 'no-recipients'
+        ? await publishLiveWsNotice(input, publication, notice, false)
+        : { result: toLocalFirstPublishResult(input, local), noticeTransportFailed: false };
+}
+
+/** Publishes the notice to every process, then, unless the caller already tried, sends it to the recipients here. */
+async function publishLiveWsNotice(
+    input: PublishRallarServerWsMessageInput,
+    publication: NonNullable<PublishRallarServerWsMessageInput['livePublication']>,
+    notice: LiveWsPublicationInput,
+    sendsLocally: boolean
 ): Promise<RallarServerWsPublication> {
     const encoded = toEncodedLiveWsNotices(notice);
     if (encoded.left !== undefined) {
@@ -86,7 +109,7 @@ async function writeLiveWsNotice(
     catch (error) {
         return { ...failedLivePublication(input, toError(error).message), noticeTransportFailed: true };
     }
-    const localFailureReason = sendLocalPublishedLiveWsNotice(input, notice);
+    const localFailureReason = sendsLocally ? sendLocalPublishedLiveWsNotice(input, notice) : undefined;
     return {
         result: {
             fanout: input.fanout,
@@ -136,29 +159,36 @@ function toLiveWsPublicationInput(input: ToLiveWsPublicationInput): Either<strin
     return Either.ofRight({ ...common, audience: input.audience, scope: scope.right! });
 }
 
+/** Sends to the notice's recipients connected and authorized here, with the authority a receiving process uses. */
+function sendLocalLiveWsNotice(
+    input: PublishRallarServerWsMessageInput,
+    notice: LiveWsPublicationInput
+): WsServerLiveSendResult {
+    return input.service.sendToTargetsWithResult({
+        message: input.message,
+        sentPositions: null,
+        expiresAtMs: notice.expiresAtMs,
+        recipientSessionIds: notice.audience.mode === 'broad' ? undefined : notice.audience.recipientSessionIds,
+        inboundScope: notice.scope,
+        recipientScope: notice.scope,
+        recipientPrincipalId: notice.audience.mode === 'principal'
+            ? notice.audience.principalRef.principalId
+            : undefined,
+        roomSessionGenerations: notice.audience.mode === 'generation-room'
+            ? notice.audience.generations
+            : undefined,
+        requireAuthenticatedRecipient: true
+    });
+}
+
 function sendLocalPublishedLiveWsNotice(
     input: PublishRallarServerWsMessageInput,
     notice: LiveWsPublicationInput
 ): string | undefined {
     try {
-        const result = input.service.sendToTargetsWithResult({
-            message: input.message,
-            sentPositions: null,
-            expiresAtMs: notice.expiresAtMs,
-            recipientSessionIds: notice.audience.mode === 'broad' ? undefined : notice.audience.recipientSessionIds,
-            inboundScope: notice.scope,
-            recipientScope: notice.scope,
-            recipientPrincipalId: notice.audience.mode === 'principal'
-                ? notice.audience.principalRef.principalId
-                : undefined,
-            roomSessionGenerations: notice.audience.mode === 'generation-room'
-                ? notice.audience.generations
-                : undefined,
-            requireAuthenticatedRecipient: true
-        });
+        const result = sendLocalLiveWsNotice(input, notice);
         return result.failedCount > 0
-            ? `Local WS send failed after publication: ${result.failedCount}/${result.recipientCount} ` +
-                `local recipients; first error: ${result.failures[0]?.reason ?? 'unknown failure'}`
+            ? `Local WS send failed after publication: ${toLocalFailureText(result)}`
             : undefined;
     }
     catch (error) {
@@ -166,9 +196,23 @@ function sendLocalPublishedLiveWsNotice(
     }
 }
 
+/** A unicast written here, or found here and failed: either way no process was told. */
+function toLocalFirstPublishResult(
+    input: PublishRallarServerWsMessageInput,
+    local: WsServerLiveSendResult
+): RallarServerWsPublishResult {
+    const result = toRallarServerWsLivePublishResult(input.message, input.fanout, local);
+    return local.failedCount > 0 ? { ...result, reason: `Local WS send failed: ${toLocalFailureText(local)}` } : result;
+}
+
+function toLocalFailureText(result: WsServerLiveSendResult): string {
+    return `${result.failedCount}/${result.recipientCount} local recipients; ` +
+        `first error: ${result.failures[0]?.reason ?? 'unknown failure'}`;
+}
+
 /**
  * A failed publication, printed once for an admitted, proxied or server message, and marked as one that never reached
- * the transport; `writeLiveWsNotice` marks the transport's own throw over it.
+ * the transport; `publishLiveWsNotice` marks the transport's own throw over it.
  */
 function failedLivePublication(input: PublishRallarServerWsMessageInput, reason: string): RallarServerWsPublication {
     if (input.origin) {
