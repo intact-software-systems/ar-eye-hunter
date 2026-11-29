@@ -414,10 +414,10 @@ Message ownership is concentrated under [`messages/`](./messages/):
     for an earlier retried send that is still missing, like any message. A stream none of whose sends is retried
     never makes a receiver wait, not even at its entry.
   - **Narrowed audiences.** A room send may narrow its room: `recipientPeerIds`, `scope: 'principal'` with
-    `principalId`, `exceptPeerIds`, or `peerId` for one browser session, over WS or RTC. RTC alone refuses a send
-    that names only `exceptPeerIds` and asks a `receiver` or `all-logical-recipients` receipt as `unsupported`, since
-    its origin never freezes that audience; under `rtc-with-ws-fallback` WS carries it instead. A session left out of a
-    send must never wait for it, so one stream is one channel, room and audience
+    `principalId`, `exceptPeerIds`, or `peerId` for one browser session, over WS or RTC. RTC alone refuses as
+    `unsupported` a send that names only `exceptPeerIds` and asks a `receiver` or `all-logical-recipients` receipt,
+    since its origin never freezes that audience; under `rtc-with-ws-fallback` WS carries it instead. A session left out
+    of a send must never wait for it, so one stream is one channel, room and audience
     ([EdgeOrderSendStreams.openSend](./messages/edge-order/edge-order-send-streams.ts)): the whole room is one
     audience, each principal, each peer, each set of listed sessions and each set of skipped sessions another, in
     whatever order a send lists the sessions. A receiver needs no rule for this: it only ever sees the streams

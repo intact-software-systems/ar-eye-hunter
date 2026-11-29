@@ -216,11 +216,11 @@ last it sent on that key.
 `recipientPeers` (one or two of `receiver`, `recipient-b`, each once) is a fixed audience by lane role; the
 `leader-ack` scenarios' `leader-outside-list` cell below states how the page resolves both roles. A role the page
 cannot resolve fails the send `peerUnresolved`, and two roles that resolve to one session refuse it.
-`exceptPeers` takes the same roles, resolved the same way, and names the room's sessions the send skips: the page
-hands the product's typed send `{ exceptPeerIds }`, a room send to every other live session but those. Over `rtc`
-alone the product refuses a receipted except-list `unsupported` at the origin, since the RTC origin freezes no audience
-that names only its exclusions (D756); over `rtc-with-ws-fallback` that refusal hands the send to WS, and over `ws` the
-server resolves the room minus the list.
+`exceptPeers` takes the same roles, resolved the same way, and names the room's sessions the send skips: the page hands
+the product's typed send `{ exceptPeerIds }`, a room send to every other live session but those. Over `rtc` alone the
+product refuses an except-list asking a `receiver` or `all-logical-recipients` receipt `unsupported` at the origin,
+since the RTC origin freezes no audience that names only its exclusions (D756); over `rtc-with-ws-fallback` that refusal
+hands the send to WS, and over `ws` the server resolves the room minus the list.
 `recipientPrincipalIds` (1–256 distinct principal ids, `{principal:<role>}` placeholders substituted when the recipe
 is created) is a fixed audience by principal: the page resolves it at send time to the room's live sessions whose
 principal is listed, its own session excluded, and a list no such session answers fails the send before any handle

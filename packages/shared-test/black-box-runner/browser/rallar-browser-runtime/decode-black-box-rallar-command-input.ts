@@ -54,7 +54,7 @@ export function decodeBlackBoxCommandEnumList<T extends string>(
     issue: string
 ): readonly T[] | BlackBoxRallarInputIssue | undefined {
     const entries = decodeBlackBoxCommandStringList(value, allowed.length, issue);
-    if (entries === undefined || 'message' in entries) {
+    if (entries === undefined || isBlackBoxRallarInputIssue(entries)) {
         return entries;
     }
     const known = entries.flatMap((entry) => allowed.filter((candidate) => candidate === entry));
@@ -85,7 +85,7 @@ export function decodeBlackBoxCommandRouting(
     record: BlackBoxRallarCommandRecord
 ): Either<BlackBoxRallarInputIssue, BlackBoxRallarCommandRouting> {
     const roomRef = decodeRoutingRoomRef(record.roomRef);
-    if (roomRef !== undefined && 'message' in roomRef) {
+    if (roomRef !== undefined && isBlackBoxRallarInputIssue(roomRef)) {
         return Either.ofLeft(roomRef);
     }
     const ack = record.ack;

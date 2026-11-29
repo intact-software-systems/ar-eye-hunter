@@ -27,8 +27,8 @@ const OVERTAKING_SEND = 7;
 const ROOM_SENDS: readonly number[] = [1, HELD_SEND, OVERTAKING_SEND];
 
 /**
- * Over RTC alone the product refuses a receipted room send that names only its exclusions (D756), since its origin
- * cannot freeze and sign it.
+ * Over RTC alone the product refuses a room send that names only its exclusions and asks a `receiver` or
+ * `all-logical-recipients` receipt (D756), since its origin cannot freeze and sign it.
  */
 const EXCEPT_STREAM_CARRIERS: readonly AlmConformanceCarrier[] = ['ws', 'rtc-with-ws-fallback'];
 
@@ -75,11 +75,12 @@ const NARROWED_STREAMS: readonly NarrowedStream[] = [
  * of the receiver alone, the sender's own principal (its sibling), the receiver as peer, and every session but the
  * receiver. The receiver is inside the room, the list and the peer stream; the sibling inside the room, the principal
  * and the except stream, and outside the others. The except stream is absent on `rtc`: the product refuses it there,
- * since its origin cannot freeze and sign a receipted send that names only its exclusions (D756). Room send 6 is held
- * at the sender while room send 7 and each narrowed stream's second send are acknowledged, so each recipient holds
- * send 7 for its turn and hands its narrowed sends over meanwhile: one stream does not wait for another. Each recipient
- * is handed each of its streams in send order and states no gap: a stream it is outside leaves no hole in another. The
- * order is judged pairwise, since nothing orders two streams against each other.
+ * since its origin cannot freeze and sign a send that names only its exclusions and asks a `receiver` or
+ * `all-logical-recipients` receipt (D756). Room send 6 is held at the sender while room send 7 and each narrowed
+ * stream's second send are acknowledged, so each recipient holds send 7 for its turn and hands its narrowed sends over
+ * meanwhile: one stream does not wait for another. Each recipient is handed each of its streams in send order and
+ * states no gap: a stream it is outside leaves no hole in another. The order is judged pairwise, since nothing orders
+ * two streams against each other.
  */
 export const edgeOrderAudiences: AlmConformanceScenarioDefinition = {
     scenarioId: 'edge-order-audiences',

@@ -13,7 +13,7 @@ import {
     type BlackBoxRallarInputIssue
 } from '../decode-black-box-rallar-command-input.ts';
 
-export type BlackBoxRallarMessageAudience = Pick<
+type BlackBoxRallarMessageAudience = Pick<
     BlackBoxRallarMessageSendInput,
     'toPeer' | 'principalId' | 'recipientPeers' | 'exceptPeers' | 'recipientPrincipalIds'
 >;
