@@ -3167,6 +3167,41 @@
       "description": "No-browser API-v1 live resend of a receipted room send across three processes, carried by the cluster's real pg_notify. Alice's socket is on the primary, Bob's on the secondary and Carol's on the tertiary, and each declares room presence under its own socket's generation; the primary's roster lists all three before the send. Alice sends an at-least-once room broadcast with a receiver receipt and a 10 s deadline on an undeclared (live-only) topic; without a deadline of its own the receipt ends timed-out at the 2 s ACK timeout, when the first resend falls due, and nothing is resent. Bob receives it and acknowledges; Carol receives it and withholds her ACK. Carol holds exactly one copy until 1.8 s after the send and exactly two at 3.8 s: the publishing process resends the copy, 2 s after the first publication, to the recipient its receipt has not counted, and the second resend is not due before 4 s; the count ends 0.2 s short of that, since the second copy lands only tens of milliseconds after 4 s. Bob, confirmed, receives no second copy until about 3.8 s. Carol then acknowledges; the admitted receipt expects Bob and Carol, and the receipt completes confirming both. Which process claims the resend is not asserted."
     },
     {
+      "id": "api-v1-cluster-room-less-unicast",
+      "recipe": "tests/api-v1/api-v1-cluster-room-less-unicast.json",
+      "category": "api-v1-black-box",
+      "mode": "run",
+      "tier": 1,
+      "profiles": [
+        "api-v1-black-box-cluster"
+      ],
+      "expectedExitCode": 0,
+      "artifactName": "api-v1-cluster-room-less-unicast",
+      "requires": {
+        "livePreflight": {
+          "timeoutMs": 10000
+        },
+        "httpServices": [
+          {
+            "name": "Rallar API primary",
+            "env": "RALLAR_API_BASE_URL",
+            "default": "http://127.0.0.1:18080"
+          },
+          {
+            "name": "Rallar API secondary",
+            "env": "RALLAR_API_BASE_URL_SECONDARY",
+            "default": "http://127.0.0.1:18081"
+          },
+          {
+            "name": "Rallar API tertiary",
+            "env": "RALLAR_API_BASE_URL_TERTIARY",
+            "default": "http://127.0.0.1:18082"
+          }
+        ]
+      },
+      "description": "No-browser API-v1 unicast that names no room, across processes on the three-server cluster: the pending finding R21, stated as it behaves today and turned by its fix. Alice's socket is on the primary, Bob's and Carol's on the secondary; no room exists. The WS server stores such a unicast as forward work in the inbound store every server shares, and the server that claims that work writes it only to a socket of its own, so whether the addressee is written depends on which server claims it. The recipe decides that with server suspensions. With the secondary suspended, Alice sends Bob a best-effort unicast and an at-least-once unicast with a receiver receipt; another server forwards both to nobody. Alice reads no receipt and no refusal, and Bob, once his server resumes, is written neither. With the primary and the tertiary suspended, Carol sends Bob the same receipted unicast and Bob receives it, so the frame is deliverable and Bob's socket is live. Bob acknowledges; Carol reads no receipt, because a unicast outside a room opens no receipt record and the server refuses the acknowledgement. Last, Alice and Carol each send a unicast that names a room that does not exist and each is refused with a NACK, so the silence each read before came from a socket its server still answers. The fix turns the first half: Bob receives both of Alice's unicasts with no server suspended."
+    },
+    {
       "id": "api-v1-cluster-instance-loss",
       "recipe": "tests/api-v1/api-v1-cluster-instance-loss.json",
       "category": "api-v1-black-box",

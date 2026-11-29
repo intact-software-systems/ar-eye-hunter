@@ -13,7 +13,11 @@ remains a local latest-value store.
 WebSocket append and CRDT admin mutations as well as all other HTTP/WS
 client/group/topology, authentication/session/ticket, and mutating admin paths.
 AppInbox owns the transaction and retry boundary; waiting for a result never
-falls back to a direct CRDT repository mutation.
+falls back to a direct CRDT repository mutation. The only other path is the
+transport admission path: an ALM transport store that
+`docs/app-inbox-direct-write-registry.md` holds as `approved`, under the
+requirements of "The transport admission path" in
+`.agents/skills/rallar-code-writing/references/convergent-service-writing.md`.
 
 The `read` phase loads the repository decision surface outside the write
 transaction. Only `compute` and `validate` are pure, and they produce computed

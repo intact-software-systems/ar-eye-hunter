@@ -32,13 +32,11 @@ describe('direct-write exceptions', () => {
         ]);
     });
 
-    it('refuses an exception on an approved store, under another store\'s id, or registered twice', () => {
+    it('accepts an exception under an approved store, and refuses one under another store\'s id or registered twice', () => {
         const approvedStore = registryWith([pendingException()], approvedReview());
         const foreign = { ...pendingException(), id: 'alm-other-store/owner-row' };
 
-        expect(validateDirectWriteRegistry(approvedStore)).toEqual([
-            `stores ${STORE}: a store whose review is approved holds no exceptions`
-        ]);
+        expect(validateDirectWriteRegistry(approvedStore)).toEqual([]);
         expect(validateDirectWriteRegistry(registryWith([foreign]))).toEqual([
             'exceptions alm-other-store/owner-row: the id must be alm-example-store/<row>'
         ]);

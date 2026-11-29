@@ -1,42 +1,54 @@
 # AppInbox Direct-Write Registry
 
-An entry records that a write exists. It is not an approval. No entry in this file is approved. An exception, held
-under a store, is not an entry: it records the maintainer's approval of one row and the write that produces it, under
-its conditions, and is no precedent.
+An entry records that a write exists. It is not an approval. A store's review is the record of the maintainer's ruling
+on that store: two stores are `approved`, on the transport admission path, and no other entry is approved. An
+exception, held under a store, is not an entry: it records the maintainer's approval of one row and the write that
+produces it, under its conditions, and is no precedent.
 
 The repository rule is that AppInbox is mandatory for incoming database mutations
 ([`AGENTS.md`](../AGENTS.md), and the canonical service reference
 [`convergent-service-writing.md`](../.agents/skills/rallar-code-writing/references/convergent-service-writing.md),
-"Transaction and retry ownership" and "Writes outside AppInbox"). This file lists the database write surfaces
+"Transaction and retry ownership", "Writes outside AppInbox" and "The transport admission path"). This file lists the database write surfaces
 `npm run check:direct-writes` computes from the source that are not a statement executed on the transaction AppInbox
 hands to a service. It is not a complete list of direct writes: `scripts/direct-write-check/README.md` says what the
 check does not see. The check fails when the source and this file differ in either direction. Listing a surface here
 records that it exists; it says nothing about whether it may stay.
 
-Among what the check does not see: a queue write through a port declared outside the queue packages (a new caller of
-`ALWorkQueuePort.retainIfAbsent` on an incoming path writes `resource_inbox` unseen), a new caller of a store higher in
-the call chain, a row whose key is built inline, a root handle carried inside an object literal or named `transaction`,
+Among what the check does not see: a queue write through a port declared outside the queue packages and other than
+`ALWorkQueuePort` (the inbox and outbox readers of `packages/shared/services`), a new caller of a store higher in the
+call chain, a row whose key is built inline, a root handle carried inside an object literal or named `transaction`,
 and whether a surface is on an incoming path at all. A passing check is therefore not evidence that a change writes
 nothing outside AppInbox.
 
-## The three stores under review
+## The three stores
 
 These three stores are written directly on incoming WebSocket paths, in a transaction the ALM backend opens itself and
-through the backend's own queue outside that transaction.
-Each is `under-review`: the maintainer learned of them on 2026-11-27 and has not ruled on any of the three stores. Two of
-them hold one exception each, which records a single-row ruling ("Exceptions" below); outside its exceptions a store has
-no ruling. They are not precedent for any other write.
+through the backend's own queue outside that transaction. The maintainer learned of them on 2026-11-27.
 
-| Store                    | Constructed by                                                                                                        | Incoming path                                         |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| `alm-inbound-admission`  | `packages/shared-server/al-runtime/postgres/create-p-sql-al-runtime-stores.ts#createPSqlALInboundRuntimeStores`       | a WebSocket data frame admitted by the WS server      |
-| `alm-outbound-admission` | `packages/shared-server/al-runtime/postgres/create-p-sql-al-runtime-stores.ts#createPSqlALOutboundRuntimeStores`      | a republished frame with an outbox fan-out; a control |
-| `alm-receipt-record`     | `packages/shared-server/al-runtime/postgres/create-p-sql-al-receipt-record-stores.ts#createPSqlALReceiptRecordStores` | a receipted data frame; an incoming ACK               |
+| Store                    | Constructed by                                                                                                        | Incoming path                                         | Review         |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- | -------------- |
+| `alm-inbound-admission`  | `packages/shared-server/al-runtime/postgres/create-p-sql-al-runtime-stores.ts#createPSqlALInboundRuntimeStores`       | a WebSocket data frame admitted by the WS server      | `approved`     |
+| `alm-outbound-admission` | `packages/shared-server/al-runtime/postgres/create-p-sql-al-runtime-stores.ts#createPSqlALOutboundRuntimeStores`      | a republished frame with an outbox fan-out; a control | `approved`     |
+| `alm-receipt-record`     | `packages/shared-server/al-runtime/postgres/create-p-sql-al-receipt-record-stores.ts#createPSqlALReceiptRecordStores` | a receipted data frame; an incoming ACK               | `under-review` |
+
+`alm-inbound-admission` and `alm-outbound-admission` are `approved`: on 2026-11-29 the maintainer answered question 1 of
+`plans/active/app-inbox-direct-writes-review.md` with option 1, "(d) Keep them, as a named second mutation path in the
+doctrine with written requirements, a registry, a contract test and a guard". They are on the transport admission path
+of the canonical service reference, under its requirements, for the rows, incoming paths and writes their entries list
+and no other; a new row family, caller or incoming path is a new write, asked first. The question was asked once, with
+all five options in its text. The tool that asked it offers four choices, so options 4 and 5 shared the fourth choice,
+"Option 4 or 5 (chosen in part 2)", whose description each of them carries here word for word; the answer, option 1,
+made part 2 unnecessary. The 2026-11-29 confirmation that came before it left out option 3 and is not the approval.
+
+`alm-receipt-record` is `under-review`: the maintainer has not ruled on the store (question 2 of the review). Its one
+exception records a single-row ruling ("Exceptions" below); outside it the store has no ruling.
+
+None of the three is precedent for any other write.
 
 Their rows, paths and transaction are stated in each store's entry in the block below, including write paths the
 check does not compute. Every computed surface that belongs to one of them is class `transport-direct` and names it.
 
-## What under review means
+## What under review and approved mean
 
 An `under-review` store carries `state`, `since` and `raised` and nothing else: no question, options or answer. A store
 becomes `approved` only with the question put to the maintainer word for word (it contains "outside AppInbox"), every
@@ -45,15 +57,20 @@ label), the recommended option, what AppInbox would cost instead or "not measure
 answer, which may not be before 2026-11-27. The recommended option and the answer must each be the label of one of the
 options, so an answer the maintainer gave as free text rather than as one of the options (an "Other" answer) cannot be
 recorded as an approval: the question is asked again with that answer among its options. An exception's approval
-follows the same rules. An `under-review` store is dated 2026-11-27, the day the three stores were found.
+follows the same rules. An `under-review` store is dated 2026-11-27, the day the three stores were found. An `approved`
+store's review holds that question and answer and nothing else, and the store is on the transport admission path; its
+contract run is listed in `TRANSPORT_ADMISSION_PATH_STORE_IDS`
+(`packages/tests/shared/alm/transport-admission-path/transport-admission-path-contract.ts`), which the registry test
+compares with the approved stores.
 
 The check also reads `scripts/direct-write-check/direct-write-review-pins.json`, which holds the approved store ids
-(none), the three stores and their states, each exception with its store, state, open conditions and writes, and the
+(`alm-inbound-admission` and `alm-outbound-admission`), the three stores and their states, each exception with its store, state, open conditions and writes, and the
 class of every registered surface, with the computed attributes and stores of each `transport-direct` one. An approval,
 a new store, an exception added or removed or whose state, open conditions or writes moved, a surface added, removed or
 given another class, and a `transport-direct` surface whose count, statements, methods or stores moved fail the check
 until that file changes too; an approval also needs an edit to the pinned list `APPROVED_DIRECT_WRITE_IDS` in
-`packages/tests/repo/direct-write-check/direct-write-registry.test.ts`, which is empty, and an exception an edit to
+`packages/tests/repo/direct-write-check/direct-write-registry.test.ts`, and to `TRANSPORT_ADMISSION_PATH_STORE_IDS` with a
+contract run on memory and PostgreSQL, and an exception an edit to
 `DIRECT_WRITE_EXCEPTION_STATES` there. These files and tests are
 friction, not a control: they make a change deliberate and visible in the same pull request, and whoever edits this file
 can edit them too. No check can tell a quoted answer the maintainer gave from one an agent wrote, or tell whether a class
@@ -67,8 +84,11 @@ request; the pull request's own statement of writes outside AppInbox and its dif
 
 An exception is the maintainer's approval of one row and the write that produces it, on the incoming paths it lists,
 under its conditions, asked under "Writes outside AppInbox" of the canonical service reference. It is held under its
-store, in the store's `exceptions` list; it is not an entry, it leaves the store `under-review`, and it is no precedent
-for any other write, the store's other rows included. A store whose review is `approved` holds no exception.
+store, in the store's `exceptions` list; it is not an entry, it leaves the store's review as it is, and it is no
+precedent for any other write, the store's other rows included. Under an `approved` store an exception adds its
+conditions and end triggers to that one row on top of the transport admission path's requirements and never relaxes
+them (the maintainer's ruling of 2026-11-29, "Keep it under the approved store (Recommended)", recorded among the
+parked message's rulings).
 
 | Field                             | Holds                                                                                                                    |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
@@ -107,10 +127,10 @@ to this file as an entry's is, including whether any entry or exception moved to
 `DIRECT_WRITE_EXCEPTION_STATES` changed together. A write that widens beyond what an exception records needs the
 maintainer's ruling first, put as "This writes outside AppInbox"; an earlier exception never covers a new write.
 
-| Exception                              | State                         | Open conditions                                      | Approval and rulings, all answered 2026-11-28                                                                                                                           |
-| -------------------------------------- | ----------------------------- | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `alm-receipt-record/confirmation-row`  | `approved`                    | none                                                 | "A, a written exception (Recommended)"; scope "Yes, cover all three paths (Recommended)"; question 3 of the review "State it as a limit, always count it (Recommended)" |
-| `alm-inbound-admission/parked-message` | `approved-pending-conditions` | P5, a lost park counted; P6, the NACK after the park | "Written exception, fix the order (Recommended)"; scope "Yes, cover both paths (Recommended)"                                                                           |
+| Exception                              | State      | Open conditions | Approval and rulings, answered 2026-11-28 unless dated                                                                                                                  |
+| -------------------------------------- | ---------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `alm-receipt-record/confirmation-row`  | `approved` | none            | "A, a written exception (Recommended)"; scope "Yes, cover all three paths (Recommended)"; question 3 of the review "State it as a limit, always count it (Recommended)" |
+| `alm-inbound-admission/parked-message` | `approved` | none            | "Written exception, fix the order (Recommended)"; scope "Yes, cover both paths (Recommended)"; on 2026-11-29, "Keep it under the approved store (Recommended)"          |
 
 The parked message's question was asked twice. The second asking, which names both paths and offers "Move it into
 AppInbox", supersedes the first answer and is the exception's approval. Its scope ruling ("Park scope") was asked
@@ -138,18 +158,18 @@ incoming path outside AppInbox, it is under the rule.
 
 ## What the check computes
 
-| List                              | A surface is                                                                                                                                                                                                       |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `admissionBackendImplementations` | a class implementing the ALM admission port, with whether it holds a PostgreSQL handle                                                                                                                             |
-| `admissionBackendConstructions`   | a construction of a PostgreSQL implementation, with the namespace text it is given                                                                                                                                 |
-| `admissionBackendWrites`          | a `write` call whose receiver is the port or one of its implementations                                                                                                                                            |
-| `wiringImports`                   | a runtime import of one of `wiringModules`                                                                                                                                                                         |
-| `transactionOpeners`              | a call of `begin`, `transaction`, `savepoint` or `runInPSqlTransaction` that hands over a callback                                                                                                                 |
-| `sqlWriteFiles`                   | a file holding an SQL write or row lock not tagged on a `PSqlSql` parameter named `transaction` or `tx`                                                                                                            |
-| `nonTransactionHandleFeeds`       | a root `PSqlSql` handle passed to a `transaction` parameter, or to code declared in an `sqlWriteFiles` file or in a file that itself feeds a root handle, to a fixed point                                         |
-| `repositoryWriteCallers`          | a class or function that calls a write of `repositoryContractModules` on a root repository, or reaches one                                                                                                         |
-| `queueWriteCallers`               | a class method or function that writes, claims, releases or deletes queue rows through a receiver whose type, or a method whose declaration, `packages/shared/queuebox` or `packages/shared-server/queuebox` holds |
-| `rowFamilies`                     | an exported `toAL...Key` or `toAL...Prefix` function or arrow under `packages/shared/alm`, or a work topic of `workTopicConstants`                                                                                 |
+| List                              | A surface is                                                                                                                                                                                                                                                                |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `admissionBackendImplementations` | a class implementing the ALM admission port, with whether it holds a PostgreSQL handle                                                                                                                                                                                      |
+| `admissionBackendConstructions`   | a construction of a PostgreSQL implementation, with the namespace text it is given                                                                                                                                                                                          |
+| `admissionBackendWrites`          | a `write` call whose receiver is the port or one of its implementations                                                                                                                                                                                                     |
+| `wiringImports`                   | a runtime import of one of `wiringModules`                                                                                                                                                                                                                                  |
+| `transactionOpeners`              | a call of `begin`, `transaction`, `savepoint` or `runInPSqlTransaction` that hands over a callback                                                                                                                                                                          |
+| `sqlWriteFiles`                   | a file holding an SQL write or row lock not tagged on a `PSqlSql` parameter named `transaction` or `tx`                                                                                                                                                                     |
+| `nonTransactionHandleFeeds`       | a root `PSqlSql` handle passed to a `transaction` parameter, or to code declared in an `sqlWriteFiles` file or in a file that itself feeds a root handle, to a fixed point                                                                                                  |
+| `repositoryWriteCallers`          | a class or function that calls a write of `repositoryContractModules` on a root repository, or reaches one                                                                                                                                                                  |
+| `queueWriteCallers`               | a class method or function that writes, claims, releases or deletes queue rows through a receiver whose type, or a method whose declaration, `packages/shared/queuebox` or `packages/shared-server/queuebox` holds, or that calls a write method `ALWorkQueuePort` declares |
+| `rowFamilies`                     | an exported `toAL...Key` or `toAL...Prefix` function or arrow under `packages/shared/alm`, or a work topic of `workTopicConstants`                                                                                                                                          |
 
 Identities are `path#owner` and never contain a line number. `scripts/direct-write-check/README.md` says what the check
 does not see.
@@ -162,9 +182,10 @@ and the answer as the canonical service reference requires, and the write enters
 `under-review` is the state of the three stores found on 2026-11-27 and is never the state of a new write. Without that
 approval, remove the write.
 When it reports `direct-write.stale-entry`, remove the entry or re-key it to the owner that now holds the write; that
-changes no review. When it reports `direct-write.changed` for a `transport-direct` surface, the change widens a store
-under review if it adds a write (a larger count, a new statement or method): it needs the maintainer's approval first,
-as above, and without it the change is removed. For any other surface, update the entry and say in the pull request why
+changes no review. When it reports `direct-write.changed` for a `transport-direct` surface, the change widens the store's
+write if it adds a write (a larger count, a new statement or method), whether the store is under review or approved: it
+needs the maintainer's approval first, as above, and without it the change is removed. An approved store's approval
+covers the rows, incoming paths and writes its entry lists and no other. For any other surface, update the entry and say in the pull request why
 it changed. When it reports `direct-write.exception-changed`, an exception's write gained or lost a caller, a self call
 or a port call: a gain widens the write the maintainer approved and needs the maintainer's ruling first, and a loss is
 recorded in the exception and the review pins. When it reports `direct-write.exception-stale`, re-key the write to the
@@ -174,7 +195,7 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
 {
   "version": 1,
   "owner": "Repository-governance maintainers",
-  "reviewCondition": "Every under-review store stays under review until the maintainer rules on it at the revisit the maintainer ordered on 2026-11-27; outside the exceptions a store holds, each the maintainer's ruling on one row, this file records no ruling.",
+  "reviewCondition": "The two stores the maintainer approved on 2026-11-29 are on the transport admission path of convergent-service-writing.md for the rows, incoming paths and writes their entries list; alm-receipt-record stays under review until the maintainer rules on it at the revisit ordered on 2026-11-27. Outside those approvals and the exceptions a store holds, each the maintainer's ruling on one row, this file records no ruling.",
   "wiringModules": [
     "packages/shared-server/al-runtime/postgres/p-sql-admission-work-backend.ts",
     "packages/shared-server/al-runtime/postgres/create-p-sql-al-runtime-stores.ts",
@@ -207,16 +228,41 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
         "A WebSocket data frame: registerSocketIngress onMessage -> acceptIncomingMessage (packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts) -> WsQueueBoxServerSocketIngress.acceptIncomingMessage -> .acceptDecodedMessage -> .acceptAuthorizedCandidate -> .admitAuthorizedMessage -> inboundRuntime.admitIncomingMessage (packages/shared/services/ws-queue-box-server/ingress/ws-queue-box-server-socket-ingress.ts).",
         "A WebSocket data frame the ingress authority cannot judge yet: registerSocketIngress (ws-queue-box-server-service.ts) -> WsQueueBoxServerSocketIngress.acceptIncomingMessage -> .acceptDecodedMessage -> inboundRuntime.retainIncomingMessage (ingress/ws-queue-box-server-socket-ingress.ts) -> workPort.retainIfAbsent (packages/shared/alm/inbound/al-inbound-message-admission.ts), which writes the retained pending-admission work row through the backend's own queue."
       ],
-      "transaction": "PSqlAdmissionWorkBackend.write opens its own transaction with this.sql.begin; AppInbox is not involved. The store also writes resource_inbox through the backend's own queue (backend.workQueue, a PSqlQueueBox on the root handle, handed out by createPSqlALInboundRuntimeStores): retained work through workPort.retainIfAbsent (al-inbound-message-admission.ts, inbound/control/al-inbound-control-admission.ts, inbound/gap-renewal/al-inbound-gap-renewal.ts), a replaced retained delivery through workQueue.replaceIfObserved (inbound/lane/al-inbound-store-lane.ts), and claims and releases (work/al-work-queue-port.ts). queueWriteCallers records the port's and the lane's own calls; a new caller of the port is not computed.",
+      "transaction": "PSqlAdmissionWorkBackend.write opens its own transaction with this.sql.begin; AppInbox is not involved. The store also writes resource_inbox through the backend's own queue (backend.workQueue, a PSqlQueueBox on the root handle, handed out by createPSqlALInboundRuntimeStores): retained work through workPort.retainIfAbsent (al-inbound-message-admission.ts, inbound/control/al-inbound-control-admission.ts, inbound/gap-renewal/al-inbound-gap-renewal.ts), a replaced retained delivery through workQueue.replaceIfObserved (inbound/lane/al-inbound-store-lane.ts), and claims and releases (work/al-work-queue-port.ts). queueWriteCallers records the port's and the lane's own calls and every call of a write method of ALWorkQueuePort, so a new caller of the port is a new surface.",
       "review": {
-        "state": "under-review",
-        "since": "2026-11-27",
-        "raised": "The maintainer learned of the ALM direct writes on 2026-11-27 and ordered this guard; the maintainer has not ruled on the store, and its one exception records a single-row ruling."
+        "state": "approved",
+        "question": "This writes outside AppInbox. It departs from the rule \"AppInbox is mandatory for incoming database mutations\". Question 1 of plans/active/app-inbox-direct-writes-review.md, asked again because the 2026-11-29 confirmation left out option 3. The older ALM transport stores (C1 to C5). The inbound admission store, the outbound admission store and their work rows are written directly on incoming WS frames, through the ALM backend's own transaction and through its work queue, on a PostgreSQL cluster for every admitted message except a small RTC signal. By your definition of 2026-11-27 these are database writes on an incoming path: a transport's own rows count. No document names them as an exception and no decision row records them as approved. What AppInbox would cost instead: not measured. Which do you choose?\n\n1. (d) Keep them, as a named second mutation path in the doctrine with written requirements, a registry, a contract test and a guard (recommended by the review).\n2. (a) Confirm them as a stated exception by name in each rule document and a registry.\n3. Change nothing for them: no sentence and no confirmed registry entry. The rule documents and the code then still disagree, the guard goes on listing them as under review, and exit criterion 8 of the 1.0 plan cannot be marked as it is written.\n4. (c) Move every ALM runtime write behind AppInbox, a redesign of the server's transport.\n5. Rule on the transport's own rows (dedup, ordering, retransmission, work) by 1 or 2, and separately on the rows section 2 calls application-visible: the exclusive claim and the frozen audience in the inbound store, and the pending-ACK row in the outbound store.\n\nThe tool shows four choices at a time: pick 1, 2 or 3 here, or the last choice to choose between 4 and 5 in part 2.",
+        "options": [
+          {
+            "label": "1. (d) Keep them, as a named second mutation path in the doctrine with written requirements, a registry, a contract test and a guard (recommended by the review).",
+            "description": "The doctrine gains a second, bounded mutation path, with its own written requirements, a registry of the stores on it, a contract test every such store must pass, and a guard that fails when a store, or a new caller of a store's write or work queue, appears outside the registry. The rule sentence then says: AppInbox, or a registered store on the second path, and nothing else."
+          },
+          {
+            "label": "2. (a) Confirm them as a stated exception by name in each rule document and a registry.",
+            "description": "One sentence after the rule in each document that states it, naming the ALM runtime stores on the WS server by store, with the list in a registry. It leaves the misses of section 5 as they are."
+          },
+          {
+            "label": "3. Change nothing for them: no sentence and no confirmed registry entry. The rule documents and the code then still disagree, the guard goes on listing them as under review, and exit criterion 8 of the 1.0 plan cannot be marked as it is written.",
+            "description": "The two stores stay under-review in the registry and no document changes for them."
+          },
+          {
+            "label": "4. (c) Move every ALM runtime write behind AppInbox, a redesign of the server's transport.",
+            "description": "4. (c) Move every ALM runtime write behind AppInbox, a redesign of the server's transport. 5. Rule on the transport's own rows by 1 or 2, and separately on the application-visible rows. Part 2 asks you to choose between them."
+          },
+          {
+            "label": "5. Rule on the transport's own rows (dedup, ordering, retransmission, work) by 1 or 2, and separately on the rows section 2 calls application-visible: the exclusive claim and the frozen audience in the inbound store, and the pending-ACK row in the outbound store.",
+            "description": "4. (c) Move every ALM runtime write behind AppInbox, a redesign of the server's transport. 5. Rule on the transport's own rows by 1 or 2, and separately on the application-visible rows. Part 2 asks you to choose between them."
+          }
+        ],
+        "recommended": "1. (d) Keep them, as a named second mutation path in the doctrine with written requirements, a registry, a contract test and a guard (recommended by the review).",
+        "costOfAppInbox": "not measured",
+        "answer": "1. (d) Keep them, as a named second mutation path in the doctrine with written requirements, a registry, a contract test and a guard (recommended by the review).",
+        "answeredOn": "2026-11-29"
       },
       "exceptions": [
         {
           "id": "alm-inbound-admission/parked-message",
-          "state": "approved-pending-conditions",
+          "state": "approved",
           "rows": [
             "resource_inbox: one AL_INBOUND/<namespace>/<effectId> work row per parked message, effect id admit-message:<sender>:<msgId> (packages/shared/alm/inbound/al-inbound-pending-admission.ts#toALInboundPendingAdmissionId), keyed by toALInboundWorkKey and written by workPort.retainIfAbsent through the backend's own queue on the root handle, outside PSqlAdmissionWorkBackend.write; its first guard is insert-if-absent."
           ],
@@ -224,6 +270,7 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
             "packages/shared/alm/inbound/al-inbound-work-entry.ts#toALInboundWorkKey"
           ],
           "surfaces": [
+            "queueWriteCallers packages/shared/alm/inbound/al-inbound-message-admission.ts#ALInboundMessageAdmission.retainPending",
             "queueWriteCallers packages/shared/alm/work/al-work-queue-port.ts#createALWorkQueuePort.retainIfAbsent",
             "nonTransactionHandleFeeds packages/shared-server/al-runtime/postgres/p-sql-admission-work-backend.ts#PSqlAdmissionWorkBackend.constructor"
           ],
@@ -251,21 +298,21 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
             }
           ],
           "incomingPaths": [
-            "A WebSocket data frame its ingress authority cannot judge yet: packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.acceptIncomingMessage -> packages/shared/services/ws-queue-box-server/ingress/ws-queue-box-server-socket-ingress.ts#WsQueueBoxServerSocketIngress.acceptDecodedMessage -> packages/shared/services/ws-queue-box-server/ws-queue-box-server-inbound-authority.ts#WsQueueBoxServerInboundAuthority.readSocketAdmission -> .readRetainDecision (which sends the advisory NACK), then WsQueueBoxServerSocketIngress.acceptDecodedMessage -> packages/shared/alm/inbound/al-inbound-message-runtime.ts#ALInboundMessageRuntime.retainIncomingMessage -> packages/shared/alm/inbound/lane/al-inbound-store-lane.ts#ALInboundStoreLane.retainData -> ALInboundMessageAdmission.retainIncomingMessage -> .retainPending.",
+            "A WebSocket data frame its ingress authority cannot judge yet: packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.acceptIncomingMessage -> packages/shared/services/ws-queue-box-server/ingress/ws-queue-box-server-socket-ingress.ts#WsQueueBoxServerSocketIngress.acceptDecodedMessage -> packages/shared/services/ws-queue-box-server/ws-queue-box-server-inbound-authority.ts#WsQueueBoxServerInboundAuthority.readSocketAdmission -> .readRetainDecision, then WsQueueBoxServerSocketIngress.acceptDecodedMessage -> packages/shared/alm/inbound/al-inbound-message-runtime.ts#ALInboundMessageRuntime.retainIncomingMessage -> packages/shared/alm/inbound/lane/al-inbound-store-lane.ts#ALInboundStoreLane.retainData -> ALInboundMessageAdmission.retainIncomingMessage -> .retainPending; only once that answers pending-admission does WsQueueBoxServerSocketIngress.acceptDecodedMessage send the advisory NACK (WsQueueBoxServerInboundAuthority.sendAdvisoryNack).",
             "An admitted data frame whose three in-call attempts all lost their write, or that waits for its first delivery: packages/shared/alm/inbound/lane/al-inbound-store-lane.ts#ALInboundStoreLane.admitDataInStore -> ALInboundMessageAdmission.retainPending."
           ],
           "excludedPaths": [
-            "The parked control, admit-control, inbound and outbound (packages/shared/alm/inbound/control/al-inbound-control-admission.ts, packages/shared/alm/outbound/control/al-outbound-control-admission.ts#ALOutboundControlAdmission): ruled R1b, no exception; its two gaps are findings under question 1 of the AppInbox review.",
+            "The parked control, admit-control, inbound and outbound (packages/shared/alm/inbound/control/al-inbound-control-admission.ts, packages/shared/alm/outbound/control/al-outbound-control-admission.ts#ALOutboundControlAdmission): ruled R1b, no exception; its two gaps are findings under question 1 of the AppInbox review, and the approvals of alm-inbound-admission and alm-outbound-admission of 2026-11-29 cover it.",
             "The outbound dispatch's pending admission (packages/shared/alm/outbound/al-outbound-pending-admission.ts#retainALOutboundPendingAdmission): it writes more rows, and is not covered.",
             "Gap renewal's retained work (packages/shared/alm/inbound/gap-renewal/al-inbound-gap-renewal.ts): not covered.",
             "The replaced retained delivery (packages/shared/alm/inbound/lane/al-inbound-store-lane.ts#ALInboundStoreLane.writeRetainedDeliveryDueNow, workQueue.replaceIfObserved): not covered.",
-            "The replay's own admission bundle, written in PSqlAdmissionWorkBackend.write when a parked message is admitted: part of the inbound store under question 1 of the AppInbox review, not covered.",
+            "The replay's own admission bundle, written in PSqlAdmissionWorkBackend.write when a parked message is admitted: covered by the store's approval of 2026-11-29, not by this exception.",
             "A browser's IndexedDB park: a browser's own local record, outside the rule, which is about the server's database."
           ],
           "criteria": [
             "No policy at the park: each replay asks its authority, the deadline and the stored scope again (packages/shared/alm/inbound/al-inbound-message-admission.ts#ALInboundMessageAdmission.replay).",
             "Idempotent: retainIfAbsent writes the row only if absent; the same message keeps its first source, and a changed message or deadline at the slot fails closed (packages/shared/alm/inbound/al-inbound-message-admission.ts#ALInboundMessageAdmission.retainPending).",
-            "A lost park is visible only once condition P5 is met, and lets the sender retry only once P6 is met: today the advisory NACK is sent before the park is saved and stops the sender's retries (packages/shared/services/ws-queue-box-server/ws-queue-box-server-inbound-authority.ts#WsQueueBoxServerInboundAuthority.readRetainDecision).",
+            "A lost park lets a receipted send's sender retry: the advisory NACK, which ends that sender's retries, is sent only once the park answers pending-admission; an unreceipted send has no retry, so its lost park loses it, and is counted (packages/shared/services/ws-queue-box-server/ingress/ws-queue-box-server-socket-ingress.ts#WsQueueBoxServerSocketIngress.acceptDecodedMessage).",
             "What AppInbox would cost is not measured (approval.costOfAppInbox).",
             "One narrow row: one AL_INBOUND work row per parked message (packages/shared/alm/inbound/al-inbound-pending-admission.ts#toALInboundPendingAdmissionId)."
           ],
@@ -332,17 +379,45 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
             },
             {
               "id": "P5",
-              "statement": "A lost park is counted, on both retainPending paths, in memory.",
-              "state": "open",
-              "tests": [],
-              "meetsIn": "Slice 2 after this pull request: the lost-park counter and the advisory NACK order."
+              "statement": "A lost park is counted, on both retainPending paths, in memory. packages/shared/alm/inbound/al-inbound-message-admission.ts#ALInboundMessageAdmission.retainPending, which both paths reach, records each rejected retainIfAbsent in the runtime's packages/shared/alm/inbound/lane/al-inbound-park-losses.ts#ALInboundParkLosses before it rethrows, whatever diagnostics are wired; the WS server always has one, and the admin realtime read reports it as almInbound.losses.lostParks. It counts failed write calls, not lost messages: a write whose call fails after its row committed is counted though the row exists, and a message a later call parks was counted once for each call that failed. A different message at the slot fails closed and is not counted.",
+              "state": "met",
+              "tests": [
+                {
+                  "path": "packages/tests/shared/alm/inbound/al-inbound-park-losses.test.ts",
+                  "name": "counts a lost park of a message its ingress authority cannot judge yet"
+                },
+                {
+                  "path": "packages/tests/shared/alm/inbound/al-inbound-park-losses.test.ts",
+                  "name": "counts a lost park of an admitted message whose every write was lost"
+                },
+                {
+                  "path": "packages/tests/shared/services/ws-queue-box-server-ingress.test.ts",
+                  "name": "counts a lost park at the WS server with no inbound diagnostics wired"
+                },
+                {
+                  "path": "apps/api-v1/test/composition/create-api-v1-runtime.test.ts",
+                  "name": "real runtime counts a lost park in the counter its admin read reports"
+                }
+              ]
             },
             {
               "id": "P6",
-              "statement": "The advisory NACK is sent only after the park commits. Today packages/shared/services/ws-queue-box-server/ws-queue-box-server-inbound-authority.ts#WsQueueBoxServerInboundAuthority.readRetainDecision sends it before the service parks, and it stops the sender's retries.",
-              "state": "open",
-              "tests": [],
-              "meetsIn": "Slice 2 after this pull request: the lost-park counter and the advisory NACK order."
+              "statement": "The advisory NACK is sent only after the park commits. packages/shared/services/ws-queue-box-server/ws-queue-box-server-inbound-authority.ts#WsQueueBoxServerInboundAuthority.readRetainDecision sends nothing; packages/shared/services/ws-queue-box-server/ingress/ws-queue-box-server-socket-ingress.ts#WsQueueBoxServerSocketIngress.acceptDecodedMessage parks the message and sends the NACK only when the park answers pending-admission, which includes a row an earlier arrival of the same message saved. A park that throws or answers anything else sends no NACK, so the sender of a receipted send keeps retrying.",
+              "state": "met",
+              "tests": [
+                {
+                  "path": "packages/tests/shared/services/ws-queue-box-server-ingress.test.ts",
+                  "name": "sends no advisory NACK for a send whose park fails, so its sender's retry parks it and is answered"
+                },
+                {
+                  "path": "packages/tests/shared/services/ws-queue-box-server-ingress.test.ts",
+                  "name": "sends no advisory NACK for a send whose park finds its row already ended"
+                },
+                {
+                  "path": "packages/tests/shared/services/ws-queue-box-server-ingress.test.ts",
+                  "name": "retains a room send its authority is behind on, answers the advisory NACK, and delivers it once the authority catches up"
+                }
+              ]
             }
           ],
           "endTriggers": [
@@ -392,6 +467,27 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
               "recommended": "Yes, cover both paths (Recommended)",
               "answer": "Yes, cover both paths (Recommended)",
               "answeredOn": "2026-11-28"
+            },
+            {
+              "topic": "Exception under the approved store",
+              "question": "Your answer (d) moves alm-inbound-admission and alm-outbound-admission to approved. The registry's rule says \"A store whose review is approved holds no exception\", and the check refuses one. alm-inbound-admission holds the exception alm-inbound-admission/parked-message, in state approved-pending-conditions with two open conditions: P5, a lost park is counted, and P6, the advisory NACK is sent only after the park commits. Under (d) the store's approval already covers the parked row, so the exception would only carry those conditions and its end triggers. How should the registry handle it?",
+              "options": [
+                {
+                  "label": "Keep it under the approved store (Recommended)",
+                  "description": "Change the check's rule so an approved store may hold an exception. The exception and its open conditions P5 and P6 stay in force, and so do its end triggers, which bind the parked row on top of the second path's requirements. The inbound store moves to approved now."
+                },
+                {
+                  "label": "Fold P5 and P6 into the store",
+                  "description": "Remove the exception. P5 and P6 become open requirements of the inbound store on the second path. The rule \"an approved store holds no exception\" stays as it is. The exception's approval and scope ruling are kept as history in the plan only."
+                },
+                {
+                  "label": "Inbound waits for P5 and P6",
+                  "description": "Move only alm-outbound-admission to approved now. alm-inbound-admission stays under-review with its exception until slice 2 meets P5 and P6, and then moves to approved with the exception removed."
+                }
+              ],
+              "recommended": "Keep it under the approved store (Recommended)",
+              "answer": "Keep it under the approved store (Recommended)",
+              "answeredOn": "2026-11-29"
             }
           ]
         }
@@ -411,13 +507,39 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
         "A WebSocket frame that the router republishes with an outbox fan-out: WsQueueBoxServerService.enqueueOutboxIfAbsent -> outboundRuntime.enqueueIfAbsent.",
         "An incoming ACK, NACK or repair control addressed to the server: acceptServerControl -> outboundRuntime.acceptControlMessage(message, 'peer').",
         "A control the server sends back whose target has no socket on this instance: sendControlMessages (ws-queue-box-server-service.ts) -> WsQueueBoxServerControlDelivery.sendControlMessages -> outbound.enqueueIfAbsent (ws-queue-box-server-control-delivery.ts).",
+        "An advisory NACK the WS server sends back on an incoming data frame, when its sender has no socket on this instance and a cluster publisher exists: WsQueueBoxServerInboundAuthority.sendAdvisoryNack (ws-queue-box-server-inbound-authority.ts; for a frame its authority cannot judge yet, called by WsQueueBoxServerSocketIngress.acceptDecodedMessage only after the park answers pending-admission) -> WsQueueBoxServerControlDelivery.sendControlMessage -> .writeClusterOutboxRow -> outbound.enqueueIfAbsent (ws-queue-box-server-control-delivery.ts).",
         "A receipt control at the admission of a receipted data frame: admitAuthorizedMessage (ingress/ws-queue-box-server-socket-ingress.ts) -> receipts.writeAdmittedReceipt -> the receipt aggregation's enqueueOutbox (ws-queue-box-server-receipt-aggregation.ts), wired to outboundRuntime.enqueueIfAbsent in ws-queue-box-server-service.ts."
       ],
-      "transaction": "PSqlAdmissionWorkBackend.write opens its own transaction with this.sql.begin; AppInbox is not involved. The store also writes resource_inbox through the backend's own queue (backend.workQueue, a PSqlQueueBox on the root handle, handed out by createPSqlALOutboundRuntimeStores): retained work through workPort.retainIfAbsent, and claims and releases (work/al-work-queue-port.ts). queueWriteCallers records the port's own calls; a new caller of the port is not computed. The settlement of the server's own receipt row, the receipt aggregation's acceptServerReceipt wired to outboundRuntime.acceptReceipt in ws-queue-box-server-service.ts, is downstream work: only the receipt record's ended work reaches it, through packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.admitServerReceipt, which writeEndedReceipt calls and settleServerRow calls for the ended work's terminal receipt alone.",
+      "transaction": "PSqlAdmissionWorkBackend.write opens its own transaction with this.sql.begin; AppInbox is not involved. The store also writes resource_inbox through the backend's own queue (backend.workQueue, a PSqlQueueBox on the root handle, handed out by createPSqlALOutboundRuntimeStores): retained work through workPort.retainIfAbsent, and claims and releases (work/al-work-queue-port.ts). queueWriteCallers records the port's own calls and every call of a write method of ALWorkQueuePort, so a new caller of the port is a new surface. The settlement of the server's own receipt row, the receipt aggregation's acceptServerReceipt wired to outboundRuntime.acceptReceipt in ws-queue-box-server-service.ts, is downstream work: only the receipt record's ended work reaches it, through packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.admitServerReceipt, which writeEndedReceipt calls and settleServerRow calls for the ended work's terminal receipt alone.",
       "review": {
-        "state": "under-review",
-        "since": "2026-11-27",
-        "raised": "The maintainer learned of the ALM direct writes on 2026-11-27 and ordered this guard; the maintainer has not ruled on the store, and it holds no exception."
+        "state": "approved",
+        "question": "This writes outside AppInbox. It departs from the rule \"AppInbox is mandatory for incoming database mutations\". Question 1 of plans/active/app-inbox-direct-writes-review.md, asked again because the 2026-11-29 confirmation left out option 3. The older ALM transport stores (C1 to C5). The inbound admission store, the outbound admission store and their work rows are written directly on incoming WS frames, through the ALM backend's own transaction and through its work queue, on a PostgreSQL cluster for every admitted message except a small RTC signal. By your definition of 2026-11-27 these are database writes on an incoming path: a transport's own rows count. No document names them as an exception and no decision row records them as approved. What AppInbox would cost instead: not measured. Which do you choose?\n\n1. (d) Keep them, as a named second mutation path in the doctrine with written requirements, a registry, a contract test and a guard (recommended by the review).\n2. (a) Confirm them as a stated exception by name in each rule document and a registry.\n3. Change nothing for them: no sentence and no confirmed registry entry. The rule documents and the code then still disagree, the guard goes on listing them as under review, and exit criterion 8 of the 1.0 plan cannot be marked as it is written.\n4. (c) Move every ALM runtime write behind AppInbox, a redesign of the server's transport.\n5. Rule on the transport's own rows (dedup, ordering, retransmission, work) by 1 or 2, and separately on the rows section 2 calls application-visible: the exclusive claim and the frozen audience in the inbound store, and the pending-ACK row in the outbound store.\n\nThe tool shows four choices at a time: pick 1, 2 or 3 here, or the last choice to choose between 4 and 5 in part 2.",
+        "options": [
+          {
+            "label": "1. (d) Keep them, as a named second mutation path in the doctrine with written requirements, a registry, a contract test and a guard (recommended by the review).",
+            "description": "The doctrine gains a second, bounded mutation path, with its own written requirements, a registry of the stores on it, a contract test every such store must pass, and a guard that fails when a store, or a new caller of a store's write or work queue, appears outside the registry. The rule sentence then says: AppInbox, or a registered store on the second path, and nothing else."
+          },
+          {
+            "label": "2. (a) Confirm them as a stated exception by name in each rule document and a registry.",
+            "description": "One sentence after the rule in each document that states it, naming the ALM runtime stores on the WS server by store, with the list in a registry. It leaves the misses of section 5 as they are."
+          },
+          {
+            "label": "3. Change nothing for them: no sentence and no confirmed registry entry. The rule documents and the code then still disagree, the guard goes on listing them as under review, and exit criterion 8 of the 1.0 plan cannot be marked as it is written.",
+            "description": "The two stores stay under-review in the registry and no document changes for them."
+          },
+          {
+            "label": "4. (c) Move every ALM runtime write behind AppInbox, a redesign of the server's transport.",
+            "description": "4. (c) Move every ALM runtime write behind AppInbox, a redesign of the server's transport. 5. Rule on the transport's own rows by 1 or 2, and separately on the application-visible rows. Part 2 asks you to choose between them."
+          },
+          {
+            "label": "5. Rule on the transport's own rows (dedup, ordering, retransmission, work) by 1 or 2, and separately on the rows section 2 calls application-visible: the exclusive claim and the frozen audience in the inbound store, and the pending-ACK row in the outbound store.",
+            "description": "4. (c) Move every ALM runtime write behind AppInbox, a redesign of the server's transport. 5. Rule on the transport's own rows by 1 or 2, and separately on the application-visible rows. Part 2 asks you to choose between them."
+          }
+        ],
+        "recommended": "1. (d) Keep them, as a named second mutation path in the doctrine with written requirements, a registry, a contract test and a guard (recommended by the review).",
+        "costOfAppInbox": "not measured",
+        "answer": "1. (d) Keep them, as a named second mutation path in the doctrine with written requirements, a registry, a contract test and a guard (recommended by the review).",
+        "answeredOn": "2026-11-29"
       },
       "exceptions": []
     },
@@ -1652,6 +1774,39 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
       "basis": "Requeues a WS_OUTBOX row whose delivery, announced by another server instance over cluster pub/sub (queue-box-pub-sub-bridge.ts), failed here; whether that notice is a peer message under the rule is open for the maintainer."
     },
     {
+      "id": "packages/shared/alm/inbound/al-inbound-message-admission.ts#ALInboundMessageAdmission.retainPending",
+      "class": "transport-direct",
+      "stores": [
+        "alm-inbound-admission"
+      ],
+      "count": 1,
+      "methods": [
+        "retainIfAbsent"
+      ],
+      "basis": "The inbound admission parks a frame it cannot judge yet, or one whose in-call attempts all lost their write, as one AL_INBOUND work row through the ALM work-queue port's retainIfAbsent, outside PSqlAdmissionWorkBackend.write."
+    },
+    {
+      "id": "packages/shared/alm/inbound/control/al-inbound-control-admission.ts#ALInboundControlAdmission.retainPendingControl",
+      "class": "transport-direct",
+      "stores": [
+        "alm-inbound-admission"
+      ],
+      "count": 1,
+      "methods": [
+        "retainIfAbsent"
+      ],
+      "basis": "The inbound control admission retains a control whose commit lost as one AL_INBOUND work row through the ALM work-queue port's retainIfAbsent, outside PSqlAdmissionWorkBackend.write."
+    },
+    {
+      "id": "packages/shared/alm/inbound/gap-renewal/al-inbound-gap-renewal.ts#ALInboundGapRenewal.renew",
+      "class": "downstream-work",
+      "count": 1,
+      "methods": [
+        "retainIfAbsent"
+      ],
+      "basis": "Runs from a renew-gap work row the inbound worker claimed, and retains the next renewal's work row through the ALM work-queue port's retainIfAbsent."
+    },
+    {
       "id": "packages/shared/alm/inbound/lane/al-inbound-store-lane.ts#ALInboundStoreLane.writeRetainedDeliveryDueNow",
       "class": "transport-direct",
       "stores": [
@@ -1662,6 +1817,135 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
         "replaceIfObserved"
       ],
       "basis": "The inbound store lane replaces a retained delivery row through the backend's own workQueue, outside PSqlAdmissionWorkBackend.write."
+    },
+    {
+      "id": "packages/shared/alm/inbound/lane/claim-al-inbound-ordered-successor.ts#claimALInboundOrderedSuccessor",
+      "class": "downstream-work",
+      "count": 1,
+      "methods": [
+        "claimObserved"
+      ],
+      "basis": "The inbound worker, after a completed delivery, claims the track's next delivery row through the ALM work-queue port's claimObserved."
+    },
+    {
+      "id": "packages/shared/alm/inbound/read-al-inbound-work-selection.ts#readALInboundClaimedSelection",
+      "class": "downstream-work",
+      "count": 1,
+      "methods": [
+        "claim"
+      ],
+      "basis": "The inbound worker's batch selection claims work rows through the ALM work-queue port's claim; a queue row or the engine's timer starts it."
+    },
+    {
+      "id": "packages/shared/alm/outbound/control/al-outbound-control-admission.ts#ALOutboundControlAdmission.retainPendingControl",
+      "class": "transport-direct",
+      "stores": [
+        "alm-outbound-admission"
+      ],
+      "count": 1,
+      "methods": [
+        "retainIfAbsent"
+      ],
+      "basis": "The outbound control admission retains a peer control whose commit lost as one AL_OUTBOUND work row through the ALM work-queue port's retainIfAbsent, outside PSqlAdmissionWorkBackend.write."
+    },
+    {
+      "id": "packages/shared/alm/outbound/lane/al-outbound-store-lane.ts#ALOutboundStoreLane.selectOutboundWork",
+      "class": "downstream-work",
+      "count": 1,
+      "methods": [
+        "claim"
+      ],
+      "basis": "The outbound worker's batch selection claims work rows through the ALM work-queue port's claim; a queue row or the engine's timer starts it."
+    },
+    {
+      "id": "packages/shared/alm/outbound/message-end/al-outbound-lane-message-end.ts#ALOutboundLaneMessageEnd.claimAdmission",
+      "class": "transport-direct",
+      "stores": [
+        "alm-outbound-admission"
+      ],
+      "count": 1,
+      "methods": [
+        "claimObserved"
+      ],
+      "basis": "A message end, started by a cancel or hand-over or by its end-message work row, claims the message's retained admission row through the ALM work-queue port's claimObserved."
+    },
+    {
+      "id": "packages/shared/alm/outbound/message-end/al-outbound-lane-message-end.ts#ALOutboundLaneMessageEnd.completeAdmission",
+      "class": "transport-direct",
+      "stores": [
+        "alm-outbound-admission"
+      ],
+      "count": 1,
+      "methods": [
+        "releaseAll"
+      ],
+      "basis": "A message end, started by a cancel or hand-over or by its end-message work row, completes the retained admission row it claimed through the ALM work-queue port's releaseAll."
+    },
+    {
+      "id": "packages/shared/alm/outbound/message-end/al-outbound-lane-message-end.ts#ALOutboundLaneMessageEnd.retainEnd",
+      "class": "transport-direct",
+      "stores": [
+        "alm-outbound-admission"
+      ],
+      "count": 1,
+      "methods": [
+        "retainIfAbsent"
+      ],
+      "basis": "A message end whose commit lost is retained as one end-message AL_OUTBOUND work row through the ALM work-queue port's retainIfAbsent, outside PSqlAdmissionWorkBackend.write."
+    },
+    {
+      "id": "packages/shared/alm/receipt-record/al-receipt-record-worker.ts#ALReceiptRecordWorker.selectReady",
+      "class": "downstream-work",
+      "count": 1,
+      "methods": [
+        "claim"
+      ],
+      "basis": "The receipt record's worker claims its deadline and ended work rows through the ALM work-queue port's claim; a queue row or the engine's timer starts it."
+    },
+    {
+      "id": "packages/shared/alm/receipt-record/al-receipt-record-worker.ts#releaseALReceiptRecordWork",
+      "class": "downstream-work",
+      "count": 1,
+      "methods": [
+        "releaseAll"
+      ],
+      "basis": "The receipt record's worker releases its claimed deadline and ended work rows through the ALM work-queue port's releaseAll, and counts an ended row the queue gives up on; a queue row or the engine's timer starts it."
+    },
+    {
+      "id": "packages/shared/alm/work/al-work-handler.ts#ALWorkHandler.claimExpedited",
+      "class": "downstream-work",
+      "count": 1,
+      "methods": [
+        "claimObserved"
+      ],
+      "basis": "The ALM work engine claims rows a commit expedited, inside a batch the engine runs, through the ALM work-queue port's claimObserved."
+    },
+    {
+      "id": "packages/shared/alm/work/al-work-handler.ts#ALWorkHandler.finalizeExhaustedWork",
+      "class": "downstream-work",
+      "count": 1,
+      "methods": [
+        "finalizeExhausted"
+      ],
+      "basis": "The ALM work engine finalizes rows that spent their attempts, inside a batch the engine runs, through the ALM work-queue port's finalizeExhausted."
+    },
+    {
+      "id": "packages/shared/alm/work/al-work-handler.ts#ALWorkHandler.flushReleases",
+      "class": "downstream-work",
+      "count": 1,
+      "methods": [
+        "releaseAll"
+      ],
+      "basis": "The ALM work engine releases a batch's claims through the ALM work-queue port's releaseAll, inside a batch the engine runs."
+    },
+    {
+      "id": "packages/shared/alm/work/al-work-handler.ts#ALWorkHandler.releaseRetainedClaim",
+      "class": "downstream-work",
+      "count": 1,
+      "methods": [
+        "releaseAll"
+      ],
+      "basis": "The ALM work engine releases a claim whose run settled after its batch through the ALM work-queue port's releaseAll."
     },
     {
       "id": "packages/shared/alm/work/al-work-queue-port.ts#createALWorkQueuePort.retainIfAbsent",

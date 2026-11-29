@@ -189,7 +189,10 @@ checker does not substitute for following production symbols.
 
 - Follow the complete doctrine in `references/convergent-service-writing.md`.
 - AppInbox is mandatory for incoming database mutations and owns the transaction
-  and retry boundary.
+  and retry boundary. The only other path is the transport admission path: an
+  ALM transport store that `docs/app-inbox-direct-write-registry.md` holds as
+  `approved`, under the requirements of "The transport admission path" in
+  `references/convergent-service-writing.md`.
 - A write outside AppInbox is never implied; follow "Writes outside AppInbox" in
   `references/convergent-service-writing.md` before proposing one.
 - Keep `read -> compute -> validate -> write(transaction, computed)` visible.

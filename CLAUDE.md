@@ -234,7 +234,9 @@ deleted architecture notes are not current authority.
 
 **AppInbox is mandatory for every incoming database mutation** — HTTP and WS, including
 client/group/topology, auth/session/ticket, CRDT append/admin, and mutating admin paths. There is no
-direct-mutation fallback.
+direct-mutation fallback. The only other path is the transport admission path: an ALM transport
+store that `docs/app-inbox-direct-write-registry.md` holds as `approved`, under the requirements of
+"The transport admission path" in the canonical service reference.
 
 **A database write on an incoming path outside AppInbox is never implied.** A plan, decision
 record, question, or pull request that adds, moves, or widens one says "This writes outside

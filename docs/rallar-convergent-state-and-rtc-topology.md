@@ -53,7 +53,10 @@ Every derived child key and list prefix must use the same canonical encoder.
 WebSocket database mutation uses it, including client/group/topology,
 authentication/session/ticket, CRDT append/admin, and mutating admin operations.
 AppInbox owns the transaction and retry boundary; waiting for a result never
-falls back to direct mutation.
+falls back to direct mutation. The only other path is the transport admission
+path: an ALM transport store that `docs/app-inbox-direct-write-registry.md`
+holds as `approved`, under the requirements of "The transport admission path" in
+`.agents/skills/rallar-code-writing/references/convergent-service-writing.md`.
 
 ```text
 HTTP/WS mutation

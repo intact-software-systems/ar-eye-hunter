@@ -63,6 +63,7 @@ describe('ReadAdminOverview', () => {
                         losses: { droppedCounts: 0, expiredOpenReceipts: 0, unstoredTerminalReceipts: 0, absentEndedHeads: 0, abandonedEndedReceipts: 0 },
                         processLocal: true
                     },
+                    almInbound: { losses: { lostParks: 0 }, processLocal: true },
                     caches: { groupAudienceSnapshots: 0, processLocal: true },
                     alm: { deliveredMarkers: 0, processLocal: false }
                 })

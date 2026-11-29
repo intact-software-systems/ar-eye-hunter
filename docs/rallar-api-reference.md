@@ -14,7 +14,11 @@ It also references the server facade wrappers where they are the normal way to c
 WebSocket database mutation uses it, including client/group/topology,
 authentication/session/ticket, CRDT append/admin, and mutating admin operations.
 AppInbox owns the transaction and retry boundary; synchronous result waiting
-never falls back to a direct mutation.
+never falls back to a direct mutation. The only other path is the transport
+admission path: an ALM transport store that
+`docs/app-inbox-direct-write-registry.md` holds as `approved`, under the
+requirements of "The transport admission path" in
+`.agents/skills/rallar-code-writing/references/convergent-service-writing.md`.
 
 The `read` phase loads the repository decision surface outside the write
 transaction. Only `compute` and `validate` are pure, and they produce computed
@@ -2667,7 +2671,9 @@ A receiver judges a room send against the room snapshot it holds:
   catches up on the existing bounded path: an RTC receiver NACKs its hop,
   refreshes the room once and re-admits the message once, and the sender
   retries; the WS server retains the send as a pending admission, answers an
-  advisory NACK, and re-authorizes it every 50 ms
+  advisory NACK once that pending admission is saved (a send it fails to save
+  is answered nothing, so the sender of a receipted send retries), and
+  re-authorizes it every 50 ms
   until its room meets the floor or the message's deadline passes. Over WS
   that NACK ends the sender's wait for its server to answer, so the sender
   writes the send no more and states nothing. A send the server retains this

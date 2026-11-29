@@ -1,8 +1,9 @@
 # Database writes outside AppInbox: what exists, how it came to be built, and what is asked
 
-Status: a review partly ruled on. Questions 2, 3 and 6 of section 11 are answered, and two single-row
-exceptions are recorded in `docs/app-inbox-direct-write-registry.md`; the other questions await the
-maintainer's ruling. It answers nothing on the maintainer's behalf.
+Status: a review partly ruled on. Questions 1, 2, 3, 5 and 6 of section 11 are answered. The inbound
+and outbound admission stores are recorded as `approved` on the transport admission path in
+`docs/app-inbox-direct-write-registry.md`, and two single-row exceptions are recorded there; the
+other questions await the maintainer's ruling. It answers nothing on the maintainer's behalf.
 
 Rulings already made, by the maintainer on 2026-11-27, after learning that database writes on
 incoming paths go outside AppInbox on the WS server and saying they were not aware of it:
@@ -41,8 +42,9 @@ those of the exception-candidate review of 2026-11-28, not the R-items of the 1.
    first answer. The question names both paths (a frame the WS server cannot judge yet, and an
    admission whose in-call attempts all lost their write); the scope ruling "Yes, cover both paths
    (Recommended)" agrees. The registry holds it as `alm-inbound-admission/parked-message`,
-   `approved-pending-conditions`: a lost park is not counted yet, and the advisory NACK is still sent
-   before the park commits.
+   `approved`: each failed park write is counted in the WS server's memory, and the admin realtime
+   read reports it as `almInbound.losses.lostParks`; the advisory NACK is sent only once the park
+   answers `pending-admission`.
 3. The parked incoming control (R1b), the `admit-control` work row, inbound and outbound: "No
    exception; log both gaps (Recommended)". Its two findings are recorded under question 1 below.
 4. The receipt record's `open` (R2), the head and its `AL_RECEIPT_DEADLINE` row: "Decide with the
@@ -992,12 +994,40 @@ Findings recorded under this question on 2026-11-28, by the maintainer's rulings
   other case the lost open is never repaired.
 
 Answered on 2026-11-29: option 1, "(d) Keep them, as a named second mutation path in the doctrine with
-written requirements, a registry, a contract test and a guard". The answer was confirmed on 2026-11-29
-in a question that offered options 1, 2, 4 and 5 by label and left out option 3, so it is not the
-word-for-word record that `docs/app-inbox-direct-write-registry.md` needs for an approval; the three
-stores stay `under-review` there. The work this answer opens (the second path's section in the
-doctrine with its requirements, the registry approval asked again with all five options word for word,
-the contract test and the guard) is a follow-up task of its own.
+written requirements, a registry, a contract test and a guard". The first confirmation that day
+offered options 1, 2, 4 and 5 by label and left out option 3, so it was asked again the same day before
+any registry change: once, as "This writes outside AppInbox", quoting the rule, with the question text
+above, all five options word for word, AppInbox's cost "not measured" and option 4 as the AppInbox
+option. The tool that asked it offers four choices, so options 4 and 5 shared the fourth choice and a
+part 2 would have chosen between them; the answer was option 1, word for word, and part 2 was not
+needed. `docs/app-inbox-direct-write-registry.md` holds that question, its options, the recommended
+option, the cost and the answer word for word, and records `alm-inbound-admission` and
+`alm-outbound-admission` as `approved`.
+
+A second question followed, because the registry's rule then said that an approved store holds no
+exception and `alm-inbound-admission` holds the parked-message exception with conditions P5 and P6
+open. Answered on 2026-11-29: "Keep it under the approved store (Recommended)". The check now accepts
+an exception under an approved store; the exception, its open conditions and its end triggers stay in
+force on that row, and the registry records the question and answer among its rulings.
+
+What the answer ordered, done in the pull request that records it:
+
+- the doctrine's section "The transport admission path"
+  (`.agents/skills/rallar-code-writing/references/convergent-service-writing.md`), with what the path
+  may and may not carry, eight requirements, the intermediate work row that question 6 kept, and the
+  four open differences that questions 4, 7, 8 and 9 still decide; and one sentence after the rule in each of the eleven documents of section 1,
+  pinned by `packages/tests/repo/rallar-authoritative-mutation-guidance-integrity.test.ts`;
+- the contract test,
+  `packages/tests/shared/alm/transport-admission-path/transport-admission-path-contract.ts`, run on
+  memory and on PostgreSQL (`packages/tests/shared-server/integration/postgres/transport-admission-path-contract.test.ts`)
+  for each approved store, whose list of store ids the registry test compares with the approved stores;
+- the guard: `npm run check:direct-writes` now also computes every call of a write method of
+  `ALWorkQueuePort`, so a new caller of a store's work queue is a new surface. It found 15 existing
+  callers, now registered: six `transport-direct` under the two stores and nine `downstream-work`,
+  and a sixteenth after #983 merged, the receipt worker's release (`downstream-work`).
+
+Questions 4, 7, 8 and 9 are still open; question 6 was answered on 2026-11-29 ("Keep two steps"). The receipt record (`alm-receipt-record`) stays
+`under-review` under question 2.
 
 **Question 2. The receipt record (C6 to C8).** Answered on 2026-11-28, narrowed to the confirmation
 row: option 2, a written exception for that row only, "A, a written exception (Recommended)" of the
