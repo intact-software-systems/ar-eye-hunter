@@ -195,7 +195,9 @@ Operators grant organizer rights per application through `group.eventOrganizerId
 
 An organizer can watch the whole event while playing on one court. The private roster shows event-local player names, parties in queue order, occupied courts and individual claim deadlines. After a dropped connection the organizer recovers the current roster over the same observation. Players continue to see their own event commitments.
 
-An event organizer can offer control to another authorized organizer present in the event. The recipient accepts from the lobby or a claimed court. Offers expire after the configurable `group.eventHandoverWindowMs`, ten minutes by default. The sender can cancel. Disconnecting leaves an offered handover available until expiry; without an offer, the original organizer retains control.
+An event organizer can offer control to another authorized organizer present in the event. The recipient accepts from the lobby or a claimed court. Offers expire after the configurable `group.eventHandoverWindowMs`, ten minutes by default. The sender can cancel. An outstanding offer remains available after the sender disconnects, until it expires or control changes.
+
+Events can also enable organizer recovery. The grace period starts when the organizer’s last session across the lobby and courts ends. By default, staff can claim after two minutes. A designated replacement has first priority, followed by a deputy and then other authorized event staff. Each occupied tier gets a one-minute head start and stays eligible when the next tier opens. The event can configure both durations. Returning before someone claims closes recovery. A successful claim changes who controls the event while preserving court assignments and clocks.
 
 A guest or signed-in player can opt a device into court-ready notifications for an event.
 An installed app receives a generic Web Push alert when the server offers that player a court.
