@@ -90,6 +90,14 @@ export async function proveEventGuestTransfers(owner: ProofSession, second: stri
         assert.deepEqual((await requestJson(second, event, {method:'GET', headers:next})).lastExpiredOffer, offered);
         return;
     }
+    // Each former holder is still known to the lobby. A new valid code can return the same assignment.
+    for (const [from, to] of [[newSecret, oldSecret], [oldSecret, newSecret]] as const) {
+        const returnCode = createGuestTransferCode();
+        await transfer(first, { action: 'issue-transfer', guestSecret: from, transferCode: returnCode });
+        await transfer(second, { action: 'redeem-transfer', guestSecret: to, transferCode: returnCode });
+        const current = to === oldSecret ? previous : next;
+        assert.deepEqual((await requestJson(first, event, { method: 'GET', headers: current })).offer, offered);
+    }
     const nextCode = createGuestTransferCode();
     await transfer(second, {action:'issue-transfer', guestSecret:newSecret, transferCode:nextCode});
     const { groupId, occurrence, offerRevision, partyId } = offered;
