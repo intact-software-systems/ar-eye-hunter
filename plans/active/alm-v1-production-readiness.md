@@ -1081,10 +1081,10 @@ Notes on the rows that need them:
   request (D639, D702). The ledger that counts exists (#882). The workflow reports success whatever
   the cells did, so only the ledger shows a red.
 - **G2.** `relayed-gap-renewal` and `relayed-unreceipted-gap-renewal` over `rtc` (P4 is the
-  cause as measured). `missing-recipient-retry` over `rtc`, about one run in four, waits on a
-  ruling: a product in-sync readiness signal a recipe can wait on, or a pre-start phase in the
-  hosted combiner. `durable-takeover` runs with the pause of #912 (R9); its runs since that merge
-  are not read here. The two relayed cells failed again in the full-scope observation of #929 at
+  cause as measured). `missing-recipient-retry` over `rtc` is closed: #822's start settle already waits on
+  `rallar.browser.group_state.applied`, and the cell failed in none of 40 `main` push runs read on
+  2026-11-29 (the flake ledger records it). `durable-takeover` failed in none of them either; it
+  ran with the pause of #912 (R9). The two relayed cells failed again in the full-scope observation of #929 at
   `3d58e79` (#929), and the same `rtc` three-agent leg failed on #885's last head (checked, run
   46048247130; its cells are not read here).
 
@@ -1109,8 +1109,15 @@ Notes on the rows that need them:
   `missing-recipient-retry` over `ws` proves the server's resend since #968 (R16).
 
   Decision 8 is ruled: recipes wait on the product signal `rallar.browser.group_state.applied`, not
-  on a harness pre-start phase. Decision 9 is ruled: the product diagnostic for a stored cancel is
-  added, and the lane waits on it. Neither is built.
+  on a harness pre-start phase. It is built: the cell-start settle of #822 waits on it, and #998
+  re-settles the room after a change inside a cell's body. In 14 `main` full-scope runs the
+  refusals left were all mid-cell, after an appointment, a grant, a reconnect, a socket reopen or
+  a reload, in `leader-confirms` (1 run), `subscription-token-count` (3, fallback),
+  `own-share-under-inbound` (2), `subscription-revoke-disconnected` (2) and `edge-order-reload`
+  (2, fallback), each survived by the receiver's re-admission; #998 re-settles those and five
+  cells of the same shape, and its first two full-scope runs hold no refusal outside the two cells
+  that provoke one. Decision 9 is ruled: the product diagnostic for a stored cancel is added, and
+  the lane waits on it.
 - **G3.** #797 says the Postgres integration suite had eight failures on ALM receipt and
   presence-lease paths; #799 covers `native-receiver-receipts`, which the backlog still records
   timing out at 5 s. Both predate the last three weeks of work. Triage them first: close, or fix.
@@ -1459,7 +1466,7 @@ These should be closed:
   #930, #939 and #943 added one row each. The conformance catalogue reads its carriers and its
   carrier verdict facts from the matrix, and the lane fails an un-narrowed full run whose plan
   leaves out a cell the matrix names. It merged with 16 proofs marked `unproven`. What remains is 7,
-  in 6 cells (checked in the matrix file at `5593e6a`, and again after #973). Each names what
+  in 6 cells (checked in the matrix file at `5593e6a`, after #973, and at `ba2b97d`, which #952 last changed without moving the count; the lane work of #998 and #999 changes no proof). Each names what
   closes it, and `packages/tests/shared-test/alm-carrier-matrix.test.ts` pins the list.
   - Three wait on one lifecycle or one ordering track across the hand-over, and close with T1:
     `ordered-gap-repair`, `repair-budget-exhausted` and `snapshot-floor-catch-up`, each over the
