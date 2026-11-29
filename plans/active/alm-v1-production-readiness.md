@@ -2305,6 +2305,34 @@ an item's note holds the detail, the line names the item.
     review (Recommended)". The approval covers this family's rows in the two stores and nothing
     else; both stores stay `under-review`, and the registry and the receipt pull request state the
     widening.
+- **R21's delivery on an outbox topic, 2026-11-29.** Found by the final review of #990 and asked
+  before the pull request was marked ready: "This writes outside AppInbox. It departs from the rule
+  "AppInbox is mandatory for every incoming database mutation". With the ruled fix (PR 990) the
+  router publishes a room-less client unicast on its topic's own fan-out, as it does a room
+  unicast. On a topic that declares `fanout: 'outbox'`, that enqueues it: the server's outbound
+  store rows (`alm-outbound-admission`, under review: message owner, versions, sent message and the
+  other runtime_state_store rows of its key builders) and resource_inbox rows AL_OUTBOUND and
+  WS_OUTBOX, one message each. Path: a WebSocket frame the router republishes with an outbox
+  fan-out, WsQueueBoxServerService.enqueueOutboxIfAbsent -> outboundRuntime.enqueueIfAbsent, in
+  PSqlAdmissionWorkBackend.write's own transaction; AppInbox is not involved. On main such a
+  unicast was forwarded and wrote none of these rows, so this path is reached by a new family of
+  frames. No topic in the repository takes it for a normal client today (api-v1 and the games
+  default to live-only; the CRDT topics have a non-live fan-out but browsers only broadcast on
+  them), so it is reached by a server application's own outbox topic or by a crafted frame. What
+  AppInbox would cost instead: not measured. Do you approve this write?" Options: "Approve: the
+  topic's fan-out governs (Recommended)": "One rule for every unicast: a room-less unicast on an
+  outbox topic is enqueued as a room unicast on that topic is, written outside AppInbox on the
+  registered path and under the same review as the store. On a `none` topic it is handed to the
+  server's handlers and written to nobody. The README, the registry's path text and the pull
+  request state the widening."; "Live notice whatever the fan-out": "A room-less unicast always
+  travels as the live notice, also on an outbox or `none` topic. No database write. It needs a
+  special case in the router's route for this one family, and an outbox topic's unicast outside a
+  room is then not durable."; "Refuse it on such a topic": "A room-less client unicast on a topic
+  whose fan-out is not live-only is refused at admission with a NACK. No database write. Delivery
+  on live-only topics is as ruled."; "Through AppInbox": "The enqueue of such a unicast runs as an
+  AppInbox command. No write outside AppInbox. Cost not measured: a transaction and a queue wait
+  per unicast, and a second enqueue path beside the one room sends on outbox topics keep using."
+  Answer: "Approve: the topic's fan-out governs (Recommended)". The store stays `under-review`.
 - **Presence slice 3 (R3), 2026-11-29.** Q-A: "Keep 90 s, add a clause (Recommended)". Q-B: "Yes,
   close it anyway (Recommended)". Section 7 has both. A server-lost close after a clean close of the
   same connection, which failed as an idempotency conflict: "Already closed = no-op (Recommended)";
