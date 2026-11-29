@@ -36,7 +36,9 @@ authorised socket generation. Its owner is
 - **Key:** `holder=<holderId>:session=<sessionId>:generation=<generationId>`,
   each part escaped as the other client-state keys are. One holder's records
   are one key range, paged with `readHolderPage`; one generation's record is
-  found by its key's suffix with `readGenerationRecord`.
+  found by its key's suffix with `readGenerationRecord`. `readNextHolderId`
+  walks the holders that have records, one one-row read per holder, by reading
+  after the end of the previous holder's range.
 - **Value:** `{ version: 1, holderId, connection, expireAtEpochMs }`, where
   `connection` is the authorised connect payload the holding process keeps in
   memory. A row whose key, value and expiry do not name one record is

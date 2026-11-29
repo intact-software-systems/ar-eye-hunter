@@ -33,6 +33,8 @@ interface HolderFixture {
     readonly sql: PSqlSql;
     readonly holderA: string;
     readonly holderB: string;
+    /** Sorts after every UUID holder another test may leave in a shared database, so the walk ends with this test's. */
+    readonly walkPrefix: string;
     readonly expireAtEpochMs: number;
 }
 
@@ -76,6 +78,23 @@ export function describeWsConnectionHolderRecordReaderContract(
                 );
                 expect(entry?.revision).toBe(0);
             }
+        });
+    });
+
+    input.test('walks the holders that have records, one at a time in key order, to the end', async () => {
+        await withHolderFixture(input, async (fixture) => {
+            // `:` sorts after `0`, so h10's records precede h1's; the escaped `%`, `:` and `;` sort before both.
+            const holders = ['h1', 'h10', 'a:b', 'a;b', 'a%b'].map((holderId) => `${fixture.walkPrefix}${holderId}`);
+            for (const [index, holderId] of holders.entries()) {
+                await writeRecord(fixture.sql, record(fixture, holderId, 's1', `g${index}`));
+                await writeRecord(fixture.sql, record(fixture, holderId, 's2', `g${index}`));
+            }
+            const reader = createReader(fixture.sql, () => Date.now());
+
+            const walk = await readHolderWalk(reader);
+
+            expect(walk.slice(-holders.length)).toEqual(['a%b', 'a:b', 'a;b', 'h10', 'h1'].map((holderId) => `${fixture.walkPrefix}${holderId}`));
+            expect(await reader.readNextHolderId(holders[0]!)).toBeNull();
         });
     });
 
@@ -145,6 +164,20 @@ export function describeWsConnectionHolderRecordReaderContract(
     });
 }
 
+/** Every holder id the reader walks to from the start, bounded so that a walk that never ends fails. */
+async function readHolderWalk(reader: WsConnectionHolderRecordReader): Promise<readonly string[]> {
+    const walk: string[] = [];
+    let next = await reader.readNextHolderId(null);
+    while (next !== null) {
+        walk.push(next);
+        if (walk.length > 1_000) {
+            throw new Error(`The holder walk did not end: ${walk.slice(-3).join(', ')}`);
+        }
+        next = await reader.readNextHolderId(next);
+    }
+    return walk;
+}
+
 function createReader(sql: PSqlSql, nowMs: () => number): WsConnectionHolderRecordReader {
     return createWsConnectionHolderRecordReader({ repository: new PSqlRuntimeStateRepository(sql), nowMs });
 }
@@ -158,17 +191,18 @@ async function withHolderFixture(
         sql: store.sql,
         holderA: crypto.randomUUID(),
         holderB: crypto.randomUUID(),
+        walkPrefix: `~${crypto.randomUUID()}-`,
         expireAtEpochMs: Date.now() + 600_000
     };
     try {
         await test(fixture);
     }
     finally {
-        for (const holderId of [fixture.holderA, fixture.holderB]) {
+        for (const holderPrefix of [fixture.holderA, fixture.holderB, fixture.walkPrefix]) {
             await store.sql`
                 delete from runtime_state_store
                 where store_namespace = ${NAMESPACE}
-                  and store_key like ${`holder=${holderId}:%`}
+                  and store_key like ${`holder=${encodeURIComponent(holderPrefix)}%`}
             `;
         }
         await store.close();
