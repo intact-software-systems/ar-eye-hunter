@@ -184,7 +184,8 @@ async function readCandidates(groups: GroupStateRepository): Promise<readonly Gr
         authSession: AUTH_SESSION,
         principalId: AUTH_SESSION.clientId,
         connectionGenerationId: CONNECTION_GENERATION_ID,
-        disconnectedAtEpochMs: DISCONNECTED_AT_EPOCH_MS
+        disconnectedAtEpochMs: DISCONNECTED_AT_EPOCH_MS,
+        reason: 'socket-closed'
     });
 }
 
@@ -250,6 +251,7 @@ async function readBobCleanupCandidates(
         authSession: createTestAuthSession('bob'),
         principalId: 'bob',
         connectionGenerationId,
-        disconnectedAtEpochMs
+        disconnectedAtEpochMs,
+        reason: 'socket-closed'
     });
 }

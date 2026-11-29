@@ -19,7 +19,8 @@ import {
     type WsSessionGenerationGuardFacts,
     type WsSessionGenerationLifecycleComputed,
     type WsSessionGenerationLifecycleRead,
-    type WsSessionHighWaterIdentity
+    type WsSessionHighWaterIdentity,
+    type WsSessionObservation
 } from './ws-session-generation-computation.ts';
 
 export interface WsSessionGenerationLifecycleService {
@@ -29,8 +30,7 @@ export interface WsSessionGenerationLifecycleService {
         read: WsSessionGenerationLifecycleRead
     ): boolean;
     isObservedAtClosed(
-        identity: WsSessionHighWaterIdentity,
-        observedAtEpochMs: number,
+        observation: WsSessionObservation,
         read: WsSessionGenerationLifecycleRead
     ): boolean;
     computeClosed(

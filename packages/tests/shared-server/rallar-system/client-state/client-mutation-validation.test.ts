@@ -16,6 +16,15 @@ import { validateClientMutationAuthorityPolicy } from '@shared-server/rallar-sys
 import { ClientMutationRejectedError } from '@shared-server/rallar-system/client-state/validation/client-mutation-rejection.ts';
 import { assertClientMutationMatchesRecompute } from '@shared-test/shared-server/assert-client-mutation-matches-recompute.ts';
 
+import {
+    authorisedConnectOperationInput,
+    connectCommand,
+    disconnectCommand,
+    emptyRead,
+    heartbeatCommand,
+    instanceCommand,
+    principalCommand
+} from './client-mutation-compute-test-fixtures.ts';
 import { deepFreeze } from './client-mutation-concurrency-test-runtime.ts';
 import {
     clientMutationPrincipalRef,
@@ -288,4 +297,67 @@ describe('client mutation authority policy', () => {
             'command.input.actorSessionId'
         ]);
     });
+
+    it('lets an authorised WebSocket disconnect end a session whose login was logged out or has expired', () => {
+        const disconnect = disconnectCommand('authorised-disconnect', 'generation-1', 'disconnectAuthorisedWsSession');
+        const afterLoginExpiry = atLoginExpiry(disconnect);
+
+        expect(authorityIssuePaths(disconnect, { ...emptyRead(disconnect), authoritySession: null })).toEqual([]);
+        expect(authorityIssuePaths(afterLoginExpiry, emptyRead(afterLoginExpiry))).toEqual([]);
+    });
+
+    it('refuses an authorised WebSocket disconnect whose stored login is not its authority\'s', () => {
+        const disconnect = atLoginExpiry(
+            disconnectCommand('authorised-disconnect', 'generation-1', 'disconnectAuthorisedWsSession')
+        );
+        const read = emptyRead(disconnect);
+        if (read.authoritySession === null) {
+            throw new TypeError('Expected an issued-session read');
+        }
+        const otherLogin = {
+            ...read.authoritySession,
+            clientId: 'bob',
+            sessionId: 'bob-session',
+            issuedAtEpochMs: 1,
+            expiresAtEpochMs: 2
+        };
+
+        expect(authorityIssuePaths(disconnect, { ...read, authoritySession: otherLogin })).toEqual([
+            'read.authoritySession.clientId',
+            'read.authoritySession.sessionId',
+            'read.authoritySession.issuedAtEpochMs',
+            'read.authoritySession.expiresAtEpochMs'
+        ]);
+    });
+
+    it('refuses every other issued-session mutation whose login was logged out or has expired', () => {
+        const commands = [
+            principalCommand(),
+            instanceCommand(),
+            connectCommand(),
+            authorisedConnectOperationInput().command,
+            heartbeatCommand(),
+            disconnectCommand()
+        ];
+
+        for (const command of commands) {
+            const afterLoginExpiry = atLoginExpiry(command);
+            expect(authorityIssuePaths(command, { ...emptyRead(command), authoritySession: null }), command.operation)
+                .toEqual(['read.authoritySession']);
+            expect(authorityIssuePaths(afterLoginExpiry, emptyRead(afterLoginExpiry)), command.operation)
+                .toEqual(['read.authoritySession.expiresAtEpochMs']);
+        }
+    });
 });
+
+function authorityIssuePaths(command: ClientMutationCommand, read: ClientMutationRead): readonly string[] {
+    return validateClientMutationAuthorityPolicy(command, read).map(({ path }) => path);
+}
+
+/** The command executed at the instant its issued-session authority expires. */
+function atLoginExpiry(command: ClientMutationCommand): ClientMutationCommand {
+    if (command.authority.kind !== 'issued-session') {
+        throw new TypeError('Expected an issued-session command');
+    }
+    return { ...command, facts: { ...command.facts, nowEpochMs: command.authority.sessionExpiresAtEpochMs } };
+}

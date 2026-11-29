@@ -121,8 +121,12 @@ export function assertRtcTopologyDeliveryLogEntry(
     }
 }
 
+export function isRtcTopologyDeliveryStreamId(streamId: string): boolean {
+    return UUID_PATTERN.test(streamId);
+}
+
 export function assertRtcTopologyDeliveryStreamId(streamId: string): void {
-    if (!UUID_PATTERN.test(streamId)) {
+    if (!isRtcTopologyDeliveryStreamId(streamId)) {
         throw new TypeError('RTC topology publisher stream ID must be a UUID');
     }
 }

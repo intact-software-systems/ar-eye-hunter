@@ -1,6 +1,7 @@
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
 import { AppInboxType } from '@shared-server/rallar-system/app-inbox/app-inbox-contracts.ts';
 import type { AppInboxFailure } from '@shared-server/rallar-system/app-inbox/app-inbox-failure.ts';
+import type { IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';
 import type { AuthenticatedGroupMutationEnqueue } from '@shared-server/rallar-system/group-state/inbox/group-state-inbox-contracts.ts';
 import type { GroupStateInboxDurableResult } from '@shared-server/rallar-system/group-state/inbox/group-state-inbox-result.ts';
 import { toAuthenticatedGroupMutationQueueKey } from '@shared-server/rallar-system/group-state/inbox/to-authenticated-group-mutation-queue-key.ts';
@@ -39,9 +40,25 @@ export interface SeedGroupFormationInput {
     readonly requestIdFor: (semanticId: string) => string;
 }
 
-/** An open group owned by alice whose active members are already in it. */
+export interface SeedGroupInput {
+    readonly sql: PSqlSql;
+    readonly groupRef: GroupRef;
+    /** Null for a room any number of members may join. */
+    readonly maxMembers: number | null;
+    readonly activeMemberIds: readonly string[];
+    readonly atEpochMs: number;
+    readonly requestIdFor: (semanticId: string) => string;
+}
+
+/** An open group of eight, `room-1`, owned by alice, whose active members are already in it. */
 export async function seedGroupFormation(input: SeedGroupFormationInput): Promise<GroupFormationFixture> {
-    const groupRef: GroupRef = { ...input.scope, groupId: 'room-1' };
+    return await seedGroup({ ...input, groupRef: { ...input.scope, groupId: 'room-1' }, maxMembers: 8 });
+}
+
+/** An open room owned by alice whose active members are already in it. */
+export async function seedGroup(input: SeedGroupInput): Promise<GroupFormationFixture> {
+    const { groupRef } = input;
+    const scope = toScope(groupRef);
     const runtimeRepository = new PSqlRuntimeStateRepository(input.sql);
     const setup = createTestGroupStateRuntime({
         runtimeRepository,
@@ -49,19 +66,19 @@ export async function seedGroupFormation(input: SeedGroupFormationInput): Promis
         now: () => input.atEpochMs,
         serviceId: 'postgres-group-formation-setup'
     }).service;
-    await setup.createGroup(input.scope, {
+    await setup.createGroup(scope, {
         groupId: groupRef.groupId,
         displayName: 'Group formation',
         kind: 'room',
         joinMode: 'open',
-        maxMembers: 8,
+        ...(input.maxMembers === null ? {} : { maxMembers: input.maxMembers }),
         createdByPrincipalId: 'alice',
         actorPrincipalId: 'alice',
         actorSessionId: 'alice-session',
         requestId: input.requestIdFor('formation-create')
     });
     for (const principalId of input.activeMemberIds) {
-        await setup.upsertMember(input.scope, groupRef.groupId, principalId, {
+        await setup.upsertMember(scope, groupRef.groupId, principalId, {
             status: 'active',
             actorPrincipalId: principalId,
             actorSessionId: `${principalId}-session`,
@@ -138,23 +155,51 @@ export function toLeaveCommand(input: GroupFormationCommandInput): GroupFormatio
 export function toConnectCommand(input: GroupFormationCommandInput): GroupFormationCommand {
     const sessionId = toPresenceSessionId(input.principalId);
     const connectedAtEpochMs = input.fixture.atEpochMs + 1_000;
+    return toPresenceConnectCommand({
+        runtime: input.runtime,
+        groupRef: input.fixture.groupRef,
+        authority: createPostgresAppInboxTestAuthority(input.principalId, sessionId),
+        generationId: `${sessionId}-generation`,
+        connectionGenerationId: `${sessionId}-ws-generation`,
+        connectedAtEpochMs,
+        expiresAtEpochMs: connectedAtEpochMs + 60_000,
+        requestId: input.requestId
+    });
+}
+
+export interface PresenceConnectCommandInput {
+    readonly runtime: PostgresAppInboxWorkerRuntime;
+    readonly groupRef: GroupRef;
+    /** The caller's login: its principal declares presence under its session. */
+    readonly authority: IssuedAuthSession;
+    /** The presence generation, distinct from the socket generation it is declared under. */
+    readonly generationId: string;
+    readonly connectionGenerationId: string;
+    readonly connectedAtEpochMs: number;
+    readonly expiresAtEpochMs: number;
+    readonly requestId: string;
+}
+
+/** A presence connect of the caller's own session under one socket generation, first heartbeat at its connect. */
+export function toPresenceConnectCommand(input: PresenceConnectCommandInput): GroupFormationCommand {
+    const { clientId: principalId, sessionId } = input.authority;
     return toCallerCommand({
         runtime: input.runtime,
-        authority: createPostgresAppInboxTestAuthority(input.principalId, sessionId),
+        authority: input.authority,
         type: AppInboxType.GROUP_PRESENCE_CONNECT,
         data: {
-            scope: toScope(input.fixture.groupRef),
-            groupId: input.fixture.groupRef.groupId,
+            scope: toScope(input.groupRef),
+            groupId: input.groupRef.groupId,
             sessionId,
             request: {
-                principalId: input.principalId,
-                generationId: `${sessionId}-generation`,
+                principalId,
+                generationId: input.generationId,
                 publicationKey: null,
-                connectionGenerationId: `${sessionId}-ws-generation`,
-                connectedAtEpochMs,
-                lastHeartbeatAtEpochMs: connectedAtEpochMs,
-                expiresAtEpochMs: connectedAtEpochMs + 60_000,
-                actorPrincipalId: input.principalId,
+                connectionGenerationId: input.connectionGenerationId,
+                connectedAtEpochMs: input.connectedAtEpochMs,
+                lastHeartbeatAtEpochMs: input.connectedAtEpochMs,
+                expiresAtEpochMs: input.expiresAtEpochMs,
+                actorPrincipalId: principalId,
                 actorSessionId: sessionId,
                 requestId: input.requestId
             }
