@@ -209,7 +209,7 @@ Asked one at a time, recommended option first. Answers are recorded here word fo
    snapshot is behind still delivers it, as it delivers an unsigned one today; keep `authority-ahead` for granted
    frames. The alternative keeps it for every signed frame, so membership churn adds holds and drops of `ack: none`
    sends that are delivered today.
-3. **The readmission of an authenticated copy (D757, D758).** It exists so that an origin's signed receipted copy is
+3. **The readmission of an authenticated copy (D757, D758).** Ruled: census, then delete (section 12). It exists so that an origin's signed receipted copy is
    admitted over a forger's unsigned first copy. Once every RTC room copy is signed, an unauthenticated first
    admission of a room send can come only from an RTC inbound composition built without a verifier, which no
    production composition is (D759 limit 7). Recommended: a census in the slice, test first, of every path that still
@@ -329,3 +329,22 @@ receiver's snapshot is the whole proof. Which snapshot rule should an ordinary s
   sends keep it, so they keep today's behaviour exactly. The rule then splits by receipt mode."
 
 Answer: "Key alone; granted keeps it (Recommended)".
+
+### Q3, 2026-11-29
+
+Question: "S1/S2 signing, question 3 of 4 (PR #1005). The D757/D758 readmission exists so an origin's signed receipted
+copy is admitted over a forger's unsigned first copy. Once every RTC room copy is signed, no unsigned first admission of
+a room send should remain, except from an inbound composition built without a verifier, which no production composition
+is. What should the slice do with the readmission and its stored `originAuthenticated` mark?"
+
+- "Census, then delete (Recommended)": "Test first, census every path that still reaches the readmission. If none does,
+  delete the rule, the `originAuthenticated` mark and their tests. If one does, bring the census back. Deleting the mark
+  changes what the `alm-inbound-admission` store writes, so that change is asked in the AppInbox rule's words, with an
+  AppInbox option, before any code."
+- "Keep it as it is": "Leave the readmission and the mark in place as defence in depth. No store write changes, but it
+  keeps code that signing every send should make unreachable."
+- "Own slice after this": "Ship the signing first and census the readmission in a later slice. This adds a backlog
+  line."
+
+Answer: "Census, then delete (Recommended)". The census and the AppInbox question it may lead to are the slice's first
+step; no code before that answer.
