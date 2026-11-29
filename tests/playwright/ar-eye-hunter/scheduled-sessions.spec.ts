@@ -1,5 +1,7 @@
+import { expect } from '@playwright/test';
+import { openArenaOperations, signInRoomPlayer } from '../room-player-journey.ts';
 import { roomBrowserTest } from '../room-browser-fixture.ts';
-import { guestSessionBookingJourney, scheduledSessionPlayJourney, scheduledSessionRecoveryJourney } from '../scheduled-session-journey.ts';
+import { guestSessionBookingJourney, scheduleThroughControls, scheduledSessionPlayJourney, scheduledSessionRecoveryJourney } from '../scheduled-session-journey.ts';
 
 roomBrowserTest(
     'schedules, reserves, reloads, reconfirms and cancels an arena session through visible controls',
@@ -25,3 +27,38 @@ roomBrowserTest('a guest recovers a booking after a lost response and enters whi
         roomBrowserTest.setTimeout(180_000);
         await guestSessionBookingJourney({ page, guest, browser, game: 'arena' });
     });
+
+roomBrowserTest('moves the only guest reservation while the original browser stays open', async ({ page, guest, browser }) => {
+    roomBrowserTest.skip(process.env.RALLAR_ARENA_FULL_STACK !== '1', 'Requires the actual API and built SPA.');
+    await signInRoomPlayer(page, 'alice', 'arena');
+    const session = await scheduleThroughControls(page, 300_000, true);
+    await guest.goto(session.link);
+    await openArenaOperations(guest);
+    const source = guest.getByRole('region', { name: 'Guest reservation' });
+    await source.getByRole('button', { name: 'Reserve as a guest' }).click();
+    await expect(source).toContainText('Your lobby seat is reserved.');
+
+    const receivingPage = await browser.newPage();
+    try {
+        await receivingPage.goto(session.link);
+        await openArenaOperations(receivingPage);
+        const destination = receivingPage.getByRole('region', { name: 'Guest reservation' });
+        await expect(destination.getByRole('button', { name: 'Reserve as a guest' })).toBeDisabled();
+        await expect(source.getByRole('button', { name: 'Get transfer code' })).toBeVisible();
+        await source.getByRole('button', { name: 'Get transfer code' }).click();
+        const code = await source.getByLabel('Your transfer code', { exact: true }).innerText();
+        await destination.getByLabel('Enter transfer code', { exact: true }).fill(code);
+        await destination.getByRole('button', { name: 'Transfer my place' }).click();
+
+        await expect(destination).toContainText('Your lobby seat is reserved.');
+        await expect(source).toContainText('Your place moved to another browser.');
+        await expect(source.getByRole('button', { name: 'Claim my lobby seat' })).toHaveCount(0);
+        await destination.getByRole('button', { name: 'Claim my lobby seat' }).click();
+        await expect(receivingPage.getByText(`Entered ${session.groupId}.`, { exact: true })).toBeVisible();
+        await guest.reload();
+        await openArenaOperations(guest);
+        await expect(source).toContainText('Your place moved to another browser.');
+    } finally {
+        await receivingPage.close();
+    }
+});
