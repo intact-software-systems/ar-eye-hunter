@@ -27,3 +27,11 @@ Join in the Android browser, transfer to the installed app, opt in and close it.
 ## Delivery
 
 Publish this design first. On the same branch, plan the reservation implementation against the current owners and drive changes through failing behavior tests. Follow with queue and offer continuity, organizer recovery, and the device qualification. Use the existing mutation authority, shared contracts, SDK and black-box harness. Keep only the next two slices concrete. Validate changed packages, public SDK boundaries, distributed races and browser journeys. Review each implementation batch before publication.
+
+### Task 1: Scheduled reservation handoff authority
+
+Start with the two-node proof beside the scheduled guest reservation proof and observe the missing redemption behavior. Reuse the session guest route's credential derivation and schedule mutation's AppInbox guarded batch. Compare the room and schedule revision, current source reservation and receiving browser's participation. Replace the reserved principal in place, write both principals' intent state and consume the room-scoped code in one atomic decision. Store only a digest for code lookup. Bind successful retry to the winning recipient. Cover issue, cancel, replacement, expiry, conflict, already-claimed source, replay and guess limiting. Ensure possession of an ordinary invitation alone never conveys transfer rights. Prove source and recipient claim rights and capacity after a lost response. Run focused tests and affected server type checks.
+
+### Task 2: Scheduled booking SDK and browsers
+
+Extend the existing GuestSessionBooking facade and the shared scheduled booking panel used by Arena and Relic. Anchor proofs to the full room reference and independent browser credentials. A pre-admission guest has no ordinary room WebSocket session; supply a private proof-authorized notice with an authoritative snapshot on reconnect. Expose issuing, cancelling and redeeming through the public SDK. The receiver can enter a code without consuming another seat. Exercise two independent browser contexts, original-view revocation, a missed notice, conflicting local participation and zero idle HTTP polling. Check package types, public API and browser bundle boundaries.
