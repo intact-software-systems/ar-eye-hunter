@@ -48,7 +48,8 @@ interface LiveWsNoticeBase {
 /** The one audience a notice carries without a scope: the server's `all`, which crosses every scope. */
 type UnscopedLiveWsAudience = Extract<LiveWsAudience, { readonly targetMode: 'all'; }>;
 type ScopedLiveWsAudience = Exclude<LiveWsAudience, UnscopedLiveWsAudience>;
-type ListedLiveWsAudienceMode = Exclude<LiveWsAudience['mode'], 'broad' | 'generation-room'>;
+/** The listed audiences a receiving process rebuilds from the stored row; a principal audience travels only inline. */
+type KeyedListedLiveWsAudienceMode = Extract<LiveWsAudience['mode'], 'room' | 'peer'>;
 
 export type LiveWsNotice =
     | (LiveWsNoticeBase & {
@@ -80,7 +81,7 @@ export type LiveWsNotice =
     | (LiveWsNoticeBase & {
         readonly delivery: 'inbound-key';
         readonly scope: GroupScope;
-        readonly audienceMode: ListedLiveWsAudienceMode;
+        readonly audienceMode: KeyedListedLiveWsAudienceMode;
         readonly inbound: LiveWsInboundReference;
     });
 

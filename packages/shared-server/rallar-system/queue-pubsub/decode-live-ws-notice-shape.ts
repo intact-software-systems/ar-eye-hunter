@@ -4,7 +4,7 @@ import type { GroupScope } from '@shared/api/group-types.ts';
 import { decodeJsonWireValue, type JsonWireObject, type JsonWireValue } from '../protocol/json-wire-identity.ts';
 import { hasExactNoticeWireKeys, isNonEmptyNoticeWireString, isNoticeWireRecord } from './is-notice-wire-record.ts';
 import { decodeBroadLiveWsAudience, decodeLiveWsAudience, matchesLiveWsAudience } from './live-ws-audience.ts';
-import type { LiveWsAudience, LiveWsInboundReference, LiveWsNotice } from './live-ws-notice.ts';
+import type { LiveWsInboundReference, LiveWsNotice } from './live-ws-notice.ts';
 
 const BASE_NOTICE_KEYS = [
     'kind',
@@ -85,7 +85,7 @@ function decodeInlineLiveWsNotice(wire: JsonWireObject, base: LiveWsNoticeBase):
 }
 
 function decodeKeyLiveWsNotice(wire: JsonWireObject, base: LiveWsNoticeBase): LiveWsNotice | undefined {
-    if (!isAudienceMode(wire.audienceMode) || !isInboundReference(wire.inbound)) {
+    if (!isKeyAudienceMode(wire.audienceMode) || !isInboundReference(wire.inbound)) {
         return undefined;
     }
     const broad = wire.audienceMode === 'broad';
@@ -125,6 +125,9 @@ function isScope(value: JsonWireValue): value is JsonWireObject & GroupScope {
         isNonEmptyNoticeWireString(value.applicationId) && isNonEmptyNoticeWireString(value.workspaceId);
 }
 
-function isAudienceMode(value: JsonWireValue): value is Exclude<LiveWsAudience['mode'], 'generation-room'> {
-    return value === 'room' || value === 'peer' || value === 'principal' || value === 'broad';
+/** No key notice names a principal audience: its frozen session list travels only inline. */
+function isKeyAudienceMode(
+    value: JsonWireValue
+): value is Extract<LiveWsNotice, { delivery: 'inbound-key'; }>['audienceMode'] {
+    return value === 'room' || value === 'peer' || value === 'broad';
 }

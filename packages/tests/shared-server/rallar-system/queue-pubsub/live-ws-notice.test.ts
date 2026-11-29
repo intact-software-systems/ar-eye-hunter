@@ -152,6 +152,23 @@ describe('live WS notice codec', () => {
         expect(decodeLiveWsNotice({ ...broadKey, audienceMode: 'room' }, 'ws-channel', 1)).toBeUndefined();
     });
 
+    it('decodes a scoped key notice for a room or a peer and drops one that names a principal audience', () => {
+        const key = {
+            kind: 'live-ws',
+            version: 1,
+            channel: 'ws-channel',
+            publisherId: 'publisher-a',
+            scope,
+            expiresAtMs: 1_800_000_000_000,
+            delivery: 'inbound-key',
+            inbound: { namespace: 'ws', reference: { senderId: 'sender', msgId: 'message-1' } }
+        };
+
+        expect(decodeLiveWsNotice({ ...key, audienceMode: 'room' }, 'ws-channel', 1)).toEqual({ ...key, audienceMode: 'room' });
+        expect(decodeLiveWsNotice({ ...key, audienceMode: 'peer' }, 'ws-channel', 1)).toEqual({ ...key, audienceMode: 'peer' });
+        expect(decodeLiveWsNotice({ ...key, audienceMode: 'principal' }, 'ws-channel', 1)).toBeUndefined();
+    });
+
     it('rejects mismatched broad target modes', () => {
         const broad = {
             channel: 'ws-channel',

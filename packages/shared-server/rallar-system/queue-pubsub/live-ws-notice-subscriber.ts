@@ -127,9 +127,6 @@ async function readCanonicalLiveWsDelivery(
     if (!store) {
         return Either.ofLeft('unknown store namespace');
     }
-    if (notice.audienceMode === 'principal') {
-        return Either.ofLeft('audience cannot be rebuilt from the stored row');
-    }
     const surface = await store.readDeliverySurface(notice.inbound.reference, nowMs);
     if (!surface) {
         return Either.ofLeft('no stored row');

@@ -432,32 +432,6 @@ describe('live WS notice subscriber', () => {
         expect(receiver.sent).toEqual([]);
     });
 
-    it('drops key-only principal notices because the canonical source has no frozen principal list', async () => {
-        silenceConsoleError();
-        const receiver = createReceiver();
-        const principalRef = { ...scope, principalId: 'principal-1' };
-        receiver.readDeliverySurface.mockResolvedValue({
-            msg: { ...roomMessage(), targets: { mode: 'broadcast', scope: 'principal', principalRef } },
-            source: { kind: 'ws-client', peerId: 'sender', authenticatedScope: { applicationId: 'app', workspaceId: 'workspace' } },
-            nowMs: 1,
-            supersedenceKey: null,
-            supersedence: {},
-            supersedenceTrackTtlMs: 1000
-        });
-        await receiver.receive({
-            kind: 'live-ws',
-            version: 1,
-            channel: 'ws-channel',
-            publisherId: 'publisher-a',
-            scope,
-            expiresAtMs: deadline,
-            delivery: 'inbound-key',
-            audienceMode: 'principal',
-            inbound: { namespace: 'ws', reference: { senderId: 'sender', msgId: 'message-1' } }
-        });
-        expect(receiver.sent).toEqual([]);
-    });
-
     it('drops key-only peer notices because the canonical unicast target has no persisted recipient scope', async () => {
         silenceConsoleError();
         const receiver = createReceiver();
