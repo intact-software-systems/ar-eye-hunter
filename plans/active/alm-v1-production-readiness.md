@@ -1980,9 +1980,13 @@ and added one row to the matrix.
     touches no router file and is on its pull request (`api-v1-cluster-room-less-unicast`, green
     on today's behaviour, turned by the fix); then a design of the fix, put to the maintainer with
     its questions; any
-    write outside AppInbox it needs is asked separately with an AppInbox option. The build lands
-    after live-path part B-2 (#977), which changes the same router folder. Unblocked by: nothing
-    for the recipe; its design for the build. Meets: the cluster recipes of the three-server
+    write outside AppInbox it needs is asked separately with an AppInbox option. The design is
+    ruled (section 8, "R21's design"): the router's live notice carries the unicast, as a room
+    unicast travels; the server's handlers and proxy rules are handed it; a unicast that asks a
+    receiver receipt gets a receipt of one, whose widened direct write is approved under the same
+    review. Two pull requests after live-path part B-2 (#977), which changes the same router
+    folder: delivery first, which turns the recipe and adds the 8,000-byte case beside R22's; then
+    the receipt. Unblocked by: #977. Meets: the cluster recipes of the three-server
     profile first; then what R21's note names, the inbound plan's forward to the addressee's
     socket, the router's live publication and api-v1's target resolver; the rest is the design's
     to name.
@@ -2226,6 +2230,75 @@ an item's note holds the detail, the line names the item.
   to you with its questions now. The build lands after part B-2 (#977), which changes the same live
   path. R22 is a 1.0 Blocker until it is fixed." Question 1 of the AppInbox review was asked again
   by mistake too, and not answered a second time; its answer stands as recorded below.
+- **R21's design, 2026-11-29.** Four questions after the cluster run (#985), each with its options
+  and the answer word for word.
+  - Question 1: "A room-less unicast is lost when a server without the addressee's socket claims
+    its forward work (run on three servers: 3 of 4 lost). Which cross-server path should it take?"
+    Options: "Router's live notice (Recommended)": "As a room unicast travels today: the WS server
+    hands the unicast to the router instead of forwarding it, the router publishes a `peer` notice
+    to every server, and the server holding the socket writes it, checked against the sender's
+    application and workspace. Adds no database write. Two WS server files change (inbound plan,
+    forward rule); the router is unchanged by my reading. A unicast of 8,000 bytes or more meets
+    R22's branch, and this slice adds its case there."; "Cluster outbox row": "As a control message
+    with no local socket travels today: the claiming server writes one durable WS_OUTBOX row, whose
+    dequeue publishes it to every server. Survives a failed NOTIFY, but it is a new database write
+    on an incoming path outside AppInbox, so it needs its own question in the rule's words before
+    any code, and it costs a row per unicast."; "Keep the forward, add a notice": "The WS server
+    still forwards to a local socket and publishes a notice only when it holds none. Server topic
+    handlers keep not seeing these unicasts. The live publication belongs to the router, so the WS
+    server would need a new port to it: a second path beside the room one." Answer: "Router's live
+    notice (Recommended)".
+  - Question 2: "A room-less unicast that asks a receiver receipt gets none today, on any server:
+    no receipt record is opened, the addressee's ACK is refused, and the sender reads nothing. What
+    should it get?" Options: "A receipt of one (Recommended)": "As a room unicast has: `admitted`
+    naming the addressee, the addressee's ACK counted on whichever server it reaches, then
+    `complete` or `timed-out`. It widens the receipt record's direct write to these unicasts, so I
+    ask that separately in the AppInbox rule's words, with an AppInbox option, before any code.
+    Built as this slice's second pull request, after delivery, because 977, 978 and 983 change the
+    receipt code now."; "Refuse at admission": "The sender is told at once with a NACK: a receiver
+    receipt needs a room. No database write and a small change. A unicast that is delivered today,
+    when the right server claims it, would be refused instead. No app sends one, and a browser
+    channel send outside a room already asks no receipt."; "Keep silent, state the limit": "The
+    unicast is delivered across servers and no receipt ever arrives; the server's own ACK is
+    withheld so it cannot stand in for the addressee's. The limit is printed in the WS server
+    README and the limits page." Answer: "A receipt of one (Recommended)".
+  - Question 3: "With the router's live notice, the server application's topic handlers and proxy
+    rules are handed a room-less unicast between two clients, as they are handed a room unicast
+    today. Today they never see one. Is that the behaviour you want?" Options: "Yes, as a room
+    unicast (Recommended)": "One path for every unicast: the router runs the topic's handlers and
+    proxy rules, then publishes. A proxy rule can suppress or redirect it, as for a room unicast. A
+    server application that registered a handler on such a topic starts receiving these unicasts;
+    the README states it."; "No, publish only": "The router publishes a room-less unicast without
+    running handlers or proxy rules, so server applications see what they see today. It needs a
+    second branch in the router's route for this one case, in the folder 977 is changing." Answer:
+    "Yes, as a room unicast (Recommended)".
+  - The receipt's write, asked separately: "This writes outside AppInbox. It departs from the rule
+    "AppInbox is mandatory for every incoming database mutation". The receipt of one you ruled for
+    a room-less unicast would write, on the WS server's incoming paths: (1) in the receipt record
+    (`alm-receipt-record`, under review): one head row per receipted room-less unicast and one
+    confirmation row for its addressee in runtime_state_store, plus resource_inbox work rows
+    AL_RECEIPT_DEADLINE and AL_RECEIPT_ENDED; (2) in the server's outbound store and outbox
+    (`alm-outbound-admission`, under review): the rows of the terminal receipt sent to the origin,
+    and of an `admitted` no socket took, with one WS_OUTBOX row each. Paths: a WebSocket data
+    frame, admitAuthorizedMessage -> receipts.writeAdmittedReceipt; an incoming ACK control,
+    onControlMessage -> receipts.acceptControlMessage; the record's worker at the deadline.
+    Transaction: PSqlAdmissionWorkBackend.write opens its own; AppInbox is not involved. Today
+    these rows are written for room sends only, so this widens both writes to a new family of
+    messages. What AppInbox would cost instead: not measured. Do you approve this write?" Options:
+    "Approve, same review (Recommended)": "The room-less unicast's receipt uses the receipt record
+    and the receipt's outbound rows, written outside AppInbox, and both stay under the AppInbox
+    review with the stores: whatever the review rules for the room receipt applies to this family
+    too. One receipt implementation, and an ACK that reaches another server is counted in the
+    record every server shares. The pull request and the registry state the widening."; "Through
+    AppInbox": "The opening, each counted ACK and the end of a room-less unicast's receipt run as
+    AppInbox commands. No write outside AppInbox. Cost not measured: at least a transaction and a
+    queue wait at admission, at the ACK and at the end, and a second receipt implementation beside
+    the record that room sends keep using."; "No receipt, refuse instead": "Withdraw the receipt of
+    one: a room-less unicast that asks a receiver receipt is refused at admission with a NACK. No
+    database write at all. Delivery across servers is built as ruled." Answer: "Approve, same
+    review (Recommended)". The approval covers this family's rows in the two stores and nothing
+    else; both stores stay `under-review`, and the registry and the receipt pull request state the
+    widening.
 - **Presence slice 3 (R3), 2026-11-29.** Q-A: "Keep 90 s, add a clause (Recommended)". Q-B: "Yes,
   close it anyway (Recommended)". Section 7 has both. A server-lost close after a clean close of the
   same connection, which failed as an idempotency conflict: "Already closed = no-op (Recommended)";
