@@ -78,6 +78,32 @@ describe('createRoomSendInstance', () => {
         expect(database.statements()).toBe(7);
     });
 
+    it('counts what its WS server\'s live resend does in the group formation metrics, nothing before it resends', async () => {
+        const instance = await createRoomSendInstance(INPUT, CONFIG, {
+            lifecycle: {
+                database: createCountingSql().sql,
+                notification: { notify: async () => undefined, listen: async () => undefined },
+                readiness: Promise.resolve(),
+                close: async () => undefined
+            },
+            clock: CLOCK
+        });
+
+        const counts = instance.getLiveResendCounts();
+        await instance.stop();
+        await instance.close();
+
+        expect(counts).toEqual({
+            republished: 0,
+            recipientsResent: 0,
+            failed: 0,
+            heldPasses: 0,
+            lateResends: 0,
+            droppedAtDeadline: 0,
+            notScheduled: { full: 0, ownerFull: 0, referenceTooLong: 0, memberIdTooLong: 0, failed: 0 }
+        });
+    });
+
     it('closes the lifecycle it was given when it cannot wire an instance over it, and fails with the reason', async () => {
         let closes = 0;
         const lifecycleWithoutNotifications: ApiV1DatabaseLifecycle = {

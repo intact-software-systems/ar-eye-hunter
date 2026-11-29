@@ -14,6 +14,7 @@ import type { RoomSendTrackFigures } from '../../../../../../apps/api-v1/scripts
 /** The report of a run that observed nothing: every count 0, every delay without a sample. */
 const NO_FIGURES: RoomSendReport = computeRoomSendReport({
     ordering: 'ordering-key',
+    silentRecipientPeerIds: [],
     sends: [],
     resends: [],
     acks: [],
@@ -24,6 +25,7 @@ const NO_FIGURES: RoomSendReport = computeRoomSendReport({
     unclassifiedControls: [],
     sendEnds: [],
     declinedRepairs: [],
+    liveResendByInstance: [],
     observationEndedAtMs: 0
 });
 
@@ -56,6 +58,7 @@ const STALLED_RUN: RoomSendSummarySource = {
         durationS: 20,
         delayMs: 5,
         senderRecovery: 'client-stand-in',
+        silentRecipients: 0,
         applicationPoolMaxConnections: 5
     },
     applicationPool: { effectiveMaxConnections: 5, apiV1DefaultMaxConnections: 5 },
@@ -158,7 +161,66 @@ const STALLED_RUN: RoomSendSummarySource = {
             repairsDeclined: 14,
             repairsDeclinedByReason: { 'send-ended': 12, 'send-expired': 0, 'named-send-expired': 2 }
         },
+        silentRecipients: NO_FIGURES.silentRecipients,
+        liveResend: [],
         unmatched: NO_FIGURES.unmatched
+    }
+};
+
+const NO_LIVE_RESEND = {
+    republished: 0,
+    recipientsResent: 0,
+    failed: 0,
+    heldPasses: 0,
+    lateResends: 0,
+    droppedAtDeadline: 0,
+    notScheduled: { full: 0, ownerFull: 0, referenceTooLong: 0, memberIdTooLong: 0, failed: 0 }
+};
+
+/**
+ * The stalled run with one recipient that never ACKs: of its 200 copies the server wrote 10 once, 20 twice, 50 three
+ * times and 120 four times, and instance a resent most of them.
+ */
+const SILENT_RUN: RoomSendSummarySource = {
+    ...STALLED_RUN,
+    shape: { ...STALLED_RUN.shape, senderRecovery: 'none', silentRecipients: 1 },
+    report: {
+        ...STALLED_RUN.report,
+        silentRecipients: {
+            kind: 'silent',
+            silentRecipientPeerIds: ['session-15-c'],
+            copiesExpected: 200,
+            writesPerCopy: {
+                p50: 4,
+                histogram: {
+                    upperBounds: [0, 1, 2, 3],
+                    bucketCounts: [0, 10, 20, 50, 120],
+                    count: 200,
+                    sum: 680,
+                    min: 1,
+                    max: 4
+                }
+            },
+            firstToSecondWriteMs: { ...NO_DELAYS, count: 190, p50: 2_010.4, p95: 2_200, p99: 2_412.5, max: 2_600 },
+            otherRecipientCopiesWrittenAgain: 3
+        },
+        liveResend: [
+            {
+                instanceIndex: 0,
+                sendsHandedOn: 70,
+                peakRepublishedPerSecond: 12,
+                wsLiveResend: {
+                    ...NO_LIVE_RESEND,
+                    republished: 480,
+                    recipientsResent: 480,
+                    heldPasses: 2,
+                    lateResends: 1,
+                    droppedAtDeadline: 5,
+                    notScheduled: { ...NO_LIVE_RESEND.notScheduled, ownerFull: 4 }
+                }
+            },
+            { instanceIndex: 2, sendsHandedOn: 0, peakRepublishedPerSecond: null, wsLiveResend: NO_LIVE_RESEND }
+        ]
     }
 };
 
@@ -397,6 +459,27 @@ describe('toRoomSendSummary', () => {
         };
 
         expect(toRoomSendSummary(noAckRejected)[12]).toBe('ACKs the recipients offered: 434; the entry answered control 434');
+    });
+
+    it('prints what the silent recipients were written and what each instance\'s live resend did, after the recovery lines', () => {
+        const lines = toRoomSendSummary(SILENT_RUN);
+        const processLine = lines.findIndex((line) => line.startsWith('send window:'));
+
+        expect(lines.slice(processLine - 4, processLine)).toEqual([
+            'silent recipients session-15-c: 200 copies; writes of a copy min 1, p50 4, max 4; copies written ' +
+            'once 10, twice 20, three times 50, four or more times 120, never 0',
+            'silent recipients, first to second write: p50 2.01 s, p99 2.41 s; receipts complete 23, timed out 158; ' +
+            'copies written again at the other recipients 3',
+            'live resend, instance a: 70 sends handed on; republished 480, peak 12 a second; held passes 2, ' +
+            'late resends 1, dropped at their deadline 5, not scheduled for a sender at its bound 4',
+            'live resend, instance c: 0 sends handed on; republished 0, peak no sample; held passes 0, ' +
+            'late resends 0, dropped at their deadline 0, not scheduled for a sender at its bound 0'
+        ]);
+    });
+
+    it('prints no silent-recipient or live-resend line for a run whose recipients all ACK', () => {
+        expect(toRoomSendSummary(STALLED_RUN).filter((line) => /^(silent recipients|live resend)/.test(line)))
+            .toEqual([]);
     });
 
     it('says a delay has no sample when no send reached it', () => {

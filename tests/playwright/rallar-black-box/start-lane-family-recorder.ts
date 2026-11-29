@@ -16,9 +16,15 @@ import {
     type AlmLaneSettledScenarioOutcome
 } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/lane-result/alm-lane-result.ts';
 
+/** A scenario whose body returned: the outcome recorded for it and what the body returned. */
+export interface LaneScenarioRun<Value> {
+    readonly outcome: AlmLaneSettledScenarioOutcome;
+    readonly value: Value;
+}
+
 export interface LaneFamilyRecorder {
     /** Runs one scenario's body and records its outcome; a thrown error is recorded and rethrown. */
-    readonly runScenario: (scenarioKey: string, body: () => Promise<void>) => Promise<void>;
+    readonly runScenario: <Value>(scenarioKey: string, body: () => Promise<Value>) => Promise<LaneScenarioRun<Value>>;
     /**
      * Runs the family test's whole body, from opening its run to closing it, and records the family's outcome: failed
      * when the body threw (the error is rethrown) or left an error on the test, passed otherwise.
@@ -48,20 +54,27 @@ export async function startLaneFamilyRecorder(input: StartLaneFamilyRecorderInpu
         settled.set(scenarioKey, outcome);
         await writeFamilyResult('not-finished');
     };
+    const runScenario = async <Value>(
+        scenarioKey: string,
+        body: () => Promise<Value>
+    ): Promise<LaneScenarioRun<Value>> => {
+        const errorsBefore = input.testInfo.errors.length;
+        const toOutcome = (threw: boolean): AlmLaneSettledScenarioOutcome =>
+            resolveAlmLaneScenarioOutcome({ threw, errorsBefore, errorsAfter: input.testInfo.errors.length });
+        let value: Value;
+        try {
+            value = await body();
+        }
+        catch (failure) {
+            return await writeBesideFailure(toError(failure), () => settleScenario(scenarioKey, toOutcome(true)));
+        }
+        const outcome = toOutcome(false);
+        await settleScenario(scenarioKey, outcome);
+        return { outcome, value };
+    };
     await writeFamilyResult('not-finished');
     return {
-        runScenario: async (scenarioKey, body) => {
-            const errorsBefore = input.testInfo.errors.length;
-            const toOutcome = (threw: boolean): AlmLaneSettledScenarioOutcome =>
-                resolveAlmLaneScenarioOutcome({ threw, errorsBefore, errorsAfter: input.testInfo.errors.length });
-            try {
-                await body();
-            }
-            catch (failure) {
-                return await writeBesideFailure(toError(failure), () => settleScenario(scenarioKey, toOutcome(true)));
-            }
-            await settleScenario(scenarioKey, toOutcome(false));
-        },
+        runScenario,
         runFamily: async (body) => {
             try {
                 await body();

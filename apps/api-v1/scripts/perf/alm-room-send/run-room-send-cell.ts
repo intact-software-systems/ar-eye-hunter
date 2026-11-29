@@ -22,11 +22,15 @@ import { createRoomSendRoomAuthorizer } from './instance/create-room-send-room-a
 import { ROOM_SEND_SERVER_PEER_ID } from './instance/create-room-send-ws-server.ts';
 import { offerRoomSendsWhenDue } from './offer-room-sends-when-due.ts';
 import { ROOM_SEND_CELL_CONSTANTS } from './room-send-cell-constants.ts';
-import type { RoomSendCellObservations } from './room-send-cell-observations.ts';
+import type {
+    RoomSendCellInstanceLiveResend,
+    RoomSendCellObservations
+} from './room-send-cell-observations.ts';
 import { createDefaultRoomSendClock, type RoomSendClock } from './room-send-clock.ts';
 import { RoomSendObservationLog } from './room-send-observation-log.ts';
 import { RoomSendOfferLedger } from './room-send-offer-ledger.ts';
 import type { RoomSendOrdering } from './room-send-ordering.ts';
+import { startRoomSendCountSampling, type RoomSendCountSampling } from './start-room-send-count-sampling.ts';
 import { startRoomSendLoopLagSampling } from './start-room-send-loop-lag-sampling.ts';
 import { toRoomSendAck } from './to-room-send-ack.ts';
 import { toRoomSendMessage } from './to-room-send-message.ts';
@@ -119,6 +123,9 @@ const FIRST_HOP_POLL_MS = 10;
 /** The timer whose lateness is sampled over the send window and over the tail. */
 const LOOP_LAG_TICK_MS = 10;
 
+/** How often each instance's count of live-resend republications is read: its peak a second is read off them. */
+const LIVE_RESEND_SAMPLE_MS = 1_000;
+
 /** A room presence outlasts any run by far. */
 const ROOM_PRESENCE_LIFETIME_MS = 24 * 60 * 60 * 1_000;
 
@@ -163,7 +170,7 @@ const ROOM_PRESENCE_LIFETIME_MS = 24 * 60 * 60 * 1_000;
  *   part of a run, and a session is a socket object the server writes to, with no WebSocket;
  * - a recipient has no client runtime: its socket takes every frame the server writes, a repeated copy, which a
  *   client drops, and of a send on a track a copy ahead of its predecessor, which a client holds back; it sends no
- *   gap NACK of its own, and it ACKs its first read of a copy and nothing else;
+ *   gap NACK of its own, and it ACKs its first read of a copy and nothing else, or, as a silent recipient, nothing;
  * - a publisher reads a receipt each time it is written. What it does to recover a send is the shape's sender
  *   recovery: nothing under `none`; under `client-stand-in` what `RoomSendClientStandIn` states, a stand-in for
  *   the product's WS client whose comment also says what of that client it leaves out;
@@ -172,8 +179,9 @@ const ROOM_PRESENCE_LIFETIME_MS = 24 * 60 * 60 * 1_000;
  *   three round trips to the database a send that no run pays;
  * - the envelope carries no room send fence, which a browser's room send carries;
  * - no group and no client is in the database, so the target resolver has no snapshot to read and no connect,
- *   presence or heartbeat is written; none of the API's other workers run, no AppInbox reader among them, and no
- *   diagnostics sink is installed;
+ *   presence or heartbeat is written; none of the API's other workers run, no AppInbox reader among them; of the
+ *   diagnostics sinks only the delivery one is installed, the group formation metrics recorder the API installs
+ *   there, which counts in memory what each instance's live resend does;
  * - the WS server is built without three of the API's options: the outbox producer provenance read
  *   (`readProducerProvenance`), the captured recipient eligibility filters, on the service and on the bridge
  *   (`capturedRecipientEligibilityFilters`), and the middleware's inbound authorization (`authorizeInboundMessage`).
@@ -290,6 +298,7 @@ async function observeRoomSends(
     await openRoomSendRoom(run);
 
     const windowStartedAtMs = run.clock.nowMs();
+    const republishedSamplings = startRepublishedSamplings(run);
     const firstHopResends = run.clientStandIn === undefined
         ? Promise.resolve()
         : offerFirstHopResendsWhenDue(run.clientStandIn, run);
@@ -302,6 +311,7 @@ async function observeRoomSends(
     const tail = await readProcessFiguresOver(run, run.clock.nowMs(), () => observeRoomSendTail(run, tailEndsAtMs));
 
     const reads = run.log.endObservation();
+    const liveResendByInstance = toLiveResendByInstance(run.instances, republishedSamplings);
     const offers = run.ledger.close();
     const standInRecord = {
         sendEnds: [...(run.clientStandIn?.getSendEnds() ?? [])],
@@ -309,13 +319,44 @@ async function observeRoomSends(
     };
     await Promise.all([...run.answersInFlight, firstHopResends]);
     return {
-        observations: { ordering: run.ordering, ...offers, ...reads, ...standInRecord },
+        observations: {
+            ordering: run.ordering,
+            silentRecipientPeerIds: run.schedule.silentRecipientPeerIds,
+            ...offers,
+            ...reads,
+            ...standInRecord,
+            liveResendByInstance
+        },
         runtime: {
             sendWindow,
             tail,
             applicationPoolMaxConnections: run.instances[0].applicationPoolMaxConnections
         }
     };
+}
+
+/** Reads each instance's republications from the window's opening, once a second while observation lasts. */
+function startRepublishedSamplings(run: RoomSendRun): readonly RoomSendCountSampling[] {
+    return run.instances.map((instance) =>
+        startRoomSendCountSampling({
+            clock: run.clock,
+            intervalMs: LIVE_RESEND_SAMPLE_MS,
+            readCount: () => instance.getLiveResendCounts().republished,
+            isSampling: () => run.log.isObserving()
+        })
+    );
+}
+
+/** Each instance's live-resend counts and the readings of its republications, at the instant observation ended. */
+function toLiveResendByInstance(
+    instances: readonly RoomSendInstance[],
+    republishedSamplings: readonly RoomSendCountSampling[]
+): readonly RoomSendCellInstanceLiveResend[] {
+    return instances.map((instance, index) => ({
+        instanceIndex: instance.instanceIndex,
+        wsLiveResend: instance.getLiveResendCounts(),
+        republishedSamples: republishedSamplings[index].getSamples()
+    }));
 }
 
 /**
@@ -377,15 +418,15 @@ async function openRoomSendRoom(run: RoomSendRun): Promise<void> {
 
 /**
  * What the server writes a session's frames to. A frame is read the moment the server writes it. The session then
- * owes at most one ACK, which it offers its own instance after its ACK offset, and under the sender recovery
- * `client-stand-in` whatever its stand-in answers the frame.
+ * owes at most one ACK, which it offers its own instance after its ACK offset unless its role in the schedule is
+ * `silent-recipient`, and under the sender recovery `client-stand-in` whatever its stand-in answers the frame.
  */
 function toSessionSocket(session: RoomSendScheduledSession, run: RoomSendRun): ConnectionContext.Socket {
     return {
         readyState: WebSocket.OPEN,
         send: (frame) => {
             const recorded = run.log.recordSocketFrame(session.peerId, frame);
-            if (recorded?.ackOwedCopy !== undefined) {
+            if (recorded?.ackOwedCopy !== undefined && session.role !== 'silent-recipient') {
                 run.answersInFlight.push(offerRoomSendAck(recorded.ackOwedCopy, session, run));
             }
             if (recorded !== undefined && run.clientStandIn !== undefined) {

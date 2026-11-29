@@ -43,7 +43,7 @@ const COPIES = 112;
  * receipt a few hundred milliseconds after its offer, and 4 s is about ten times that median. It is no such margin
  * over the slow sends: on the build before the receipt record, at the reference load, five publishers and no added
  * latency, the 99th percentile from offer to complete receipt reached about 2 s, so the tail is a small multiple of
- * a slow receipt, and twice the 2 s first-hop wait. Four runs of a 2 s window and this tail keep the file under 30 s.
+ * a slow receipt, and twice the 2 s first-hop wait. Each run of a 2 s window and this tail takes about 6 s.
  */
 const OBSERVATION_TAIL_MS = 4_000;
 
@@ -67,7 +67,8 @@ describe('ALM room-send cell on PostgreSQL', () => {
             const { observations: run, record } = await runSmallCell({
                 ordering: 'ordering-key',
                 delayMs: 0,
-                senderRecovery: 'none'
+                senderRecovery: 'none',
+                silentRecipients: 0
             });
 
             expectEverySendWrittenAndReceipted(run);
@@ -86,7 +87,8 @@ describe('ALM room-send cell on PostgreSQL', () => {
             const { observations: run, record } = await runSmallCell({
                 ordering: 'ordering-key',
                 delayMs: 1,
-                senderRecovery: 'none'
+                senderRecovery: 'none',
+                silentRecipients: 0
             });
 
             expectEverySendWrittenAndReceipted(run);
@@ -106,7 +108,8 @@ describe('ALM room-send cell on PostgreSQL', () => {
             const { observations: run, record } = await runSmallCell({
                 ordering: 'ordering-key',
                 delayMs: 0,
-                senderRecovery: 'client-stand-in'
+                senderRecovery: 'client-stand-in',
+                silentRecipients: 0
             });
 
             expectEverySendWrittenAndReceipted(run);
@@ -128,7 +131,8 @@ describe('ALM room-send cell on PostgreSQL', () => {
             const { observations: run, record } = await runSmallCell({
                 ordering: 'unordered',
                 delayMs: 0,
-                senderRecovery: 'client-stand-in'
+                senderRecovery: 'client-stand-in',
+                silentRecipients: 0
             });
 
             expectEverySendWrittenAndReceipted(run);
@@ -141,6 +145,34 @@ describe('ALM room-send cell on PostgreSQL', () => {
         },
         RUN_BUDGET_MS
     );
+
+    // The silent recipient's receipt stays open past the tail, so no receipt completes, and the WS server's live
+    // resend writes it its copy again 2 s after the first publication: the first sends are 5.75 s from the end of
+    // observation. How many copies each send is written again is timing, and no part of what the run must show.
+    postgresIt(
+        'writes a silent recipient every copy, takes no ACK of it, leaves every receipt open and resends to it',
+        async () => {
+            const { observations: run } = await runSmallCell({
+                ordering: 'unordered',
+                delayMs: 0,
+                senderRecovery: 'none',
+                silentRecipients: 1
+            });
+            const report = computeRoomSendReport(run);
+
+            expect(run.silentRecipientPeerIds).toEqual(['session-15-c']);
+            expect(report.delivery).toMatchObject({ copiesExpected: COPIES, copiesRead: COPIES });
+            expect(run.acks.filter((ack) => ack.recipientPeerId === 'session-15-c')).toEqual([]);
+            expect(report.acks).toMatchObject({ offered: COPIES - SENDS, byAcceptance: { control: COPIES - SENDS } });
+            expect(report.receipts).toMatchObject({ expected: SENDS, complete: 0, timedOut: 0 });
+            expect(report.silentRecipients).toMatchObject({ kind: 'silent', copiesExpected: SENDS });
+            expect(run.liveResendByInstance.map(({ instanceIndex }) => instanceIndex)).toEqual([0, 1, 2]);
+            expect(run.liveResendByInstance.every(({ republishedSamples }) => republishedSamples.length > 0)).toBe(true);
+            expect(report.liveResend.reduce((total, instance) => total + instance.wsLiveResend.republished, 0))
+                .toBeGreaterThan(0);
+        },
+        RUN_BUDGET_MS
+    );
 });
 
 /** What a small run observed, and the receipt record its three instances share, read on the run's own schema. */
@@ -150,7 +182,7 @@ interface SmallCellRun {
 }
 
 async function runSmallCell(
-    shape: Pick<RoomSendShape, 'ordering' | 'delayMs' | 'senderRecovery'>
+    shape: Pick<RoomSendShape, 'ordering' | 'delayMs' | 'senderRecovery' | 'silentRecipients'>
 ): Promise<SmallCellRun> {
     const runId = crypto.randomUUID();
     const databaseUrl = await createRunSchema(runId);

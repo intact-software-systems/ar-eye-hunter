@@ -171,11 +171,22 @@ AppInbox", and joins the path only with the maintainer's approval of that write.
 
 **How it differs from AppInbox.** The store's backend opens its own
 transaction, and its work queue opens its own; no service write receives a
-transaction. That is what makes it a second path. Five more differences remain
-open, each a question of the review that the maintainer has not answered:
+transaction. That is what makes it a second path.
+
+One more difference is ruled. An admission's `AL_INBOUND` work row comes
+before the `WS_OUTBOX` row the router writes at dispatch, in a later
+transaction: the maintainer answered question 6 of the review on 2026-11-29
+with "Keep two steps (Recommended)", because the final outbox row depends on
+dispatch-time authority, application handlers, proxy rules and the fan-out
+choice that the admission's transaction does not hold
+(`packages/shared/services/ws-queue-box-server/README.md`, "Two steps before a
+final outbox row"). That ruling keeps this one shape; it allows no other
+intermediate row.
+
+Four more differences remain open, each a question of the review that the
+maintainer has not answered:
 
 - in-call retries, up to three attempts in one call (question 4);
-- an intermediate work row before the final `WS_OUTBOX` row (question 6);
 - one authorization for an arrival's in-call attempts (question 7);
 - a final outbox row or a work row written alone that answers a duplicate as a
   value (question 8);

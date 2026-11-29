@@ -323,6 +323,9 @@
     "queueWriteCallers packages/shared/alm/receipt-record/al-receipt-record-worker.ts#ALReceiptRecordWorker.selectReady": {
       "class": "downstream-work"
     },
+    "queueWriteCallers packages/shared/alm/receipt-record/al-receipt-record-worker.ts#releaseALReceiptRecordWork": {
+      "class": "downstream-work"
+    },
     "queueWriteCallers packages/shared/alm/work/al-work-handler.ts#ALWorkHandler.claimExpedited": {
       "class": "downstream-work"
     },

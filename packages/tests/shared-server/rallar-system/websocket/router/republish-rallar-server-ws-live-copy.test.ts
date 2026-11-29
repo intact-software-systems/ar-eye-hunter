@@ -32,7 +32,7 @@ describe('the router\'s republication of a live copy', () => {
         const authorized: ALMessage[] = [];
         const published: RallarServerWsLiveCopy[] = [];
 
-        await republishRallarServerWsLiveCopy({
+        const republication = await republishRallarServerWsLiveCopy({
             resend: { message: stored, source: SOURCE, recipientPeerIds: ['r2'], senderPrincipalId: LIVE_ROOM_ORIGIN, deadlineAtMs: NOW_MS + 5_000 },
             readAudience: async (message) => {
                 authorized.push(message);
@@ -48,6 +48,7 @@ describe('the router\'s republication of a live copy', () => {
         expect([...authorized, ...published.map(({ message }) => message)].map((message) => message.constraints?.expiresAtMs))
             .toEqual([NOW_MS + 5_000, NOW_MS + 5_000]);
         expect(published.map(({ recipientPeerIds }) => recipientPeerIds)).toEqual([['r2']]);
+        expect(republication).toEqual({ outcome: 'published', recipientCount: 1 });
     });
 
     it('publishes a send that names no room again to its addressees as they are now, and nothing for a refused one', async () => {
@@ -78,7 +79,7 @@ describe('the router\'s republication of a live copy', () => {
             });
 
         expect([await republish({ authorized: true, audience: undefined }), await republish({ authorized: false })])
-            .toEqual(['settled', 'settled']);
+            .toEqual([{ outcome: 'published', recipientCount: 0 }, { outcome: 'refused' }]);
         expect(published.map(({ audience, recipientPeerIds }) => ({ audience, recipientPeerIds })))
             .toEqual([{ audience: undefined, recipientPeerIds: undefined }]);
     });
@@ -99,7 +100,7 @@ describe('the router\'s republication of a live copy', () => {
             });
 
         expect([await republish({ authorized: true, audience: createAudience() }), await republish({ authorized: false })])
-            .toEqual(['transport-failed', 'settled']);
+            .toEqual([{ outcome: 'transport-failed' }, { outcome: 'refused' }]);
         expect(published.map(({ recipientPeerIds }) => recipientPeerIds)).toEqual([['r1', 'r2']]);
     });
 
@@ -143,7 +144,28 @@ describe('the router\'s republication of a live copy', () => {
             nowEpochMs: NOW_MS + 2_000
         });
 
-        expect([republication, published]).toEqual(['settled', []]);
+        expect([republication, published]).toEqual([{ outcome: 'owed-to-nobody' }, []]);
+    });
+
+    it('answers the recipients it published a room copy to, cut to those still live, and a resend owed to nobody live', async () => {
+        // Pins a resend counted as a republication to every owed recipient, or to a recipient whose session went away,
+        // though the router wrote that recipient nothing.
+        const stored = createLiveRoomSend({ msgId: 'm-1', nowMs: NOW_MS, lifetimeMs: 10_000, ack: 'receiver' });
+        const published: RallarServerWsLiveCopy[] = [];
+        const republish = async (recipientPeerIds: readonly string[]) =>
+            await republishRallarServerWsLiveCopy({
+                resend: { message: stored, source: SOURCE, recipientPeerIds, senderPrincipalId: LIVE_ROOM_ORIGIN, deadlineAtMs: NOW_MS + 10_000 },
+                readAudience: async () => ({ authorized: true, audience: createAudience(['r1']) }),
+                publish: async (copy) => {
+                    published.push(copy);
+                    return toPublication(copy, false);
+                },
+                nowEpochMs: NOW_MS + 2_000
+            });
+
+        expect([await republish(['r1', 'r2']), await republish(['r2'])])
+            .toEqual([{ outcome: 'published', recipientCount: 1 }, { outcome: 'owed-to-nobody' }]);
+        expect(published.map(({ recipientPeerIds }) => recipientPeerIds)).toEqual([['r1']]);
     });
 });
 

@@ -60,7 +60,7 @@ describe('ReadAdminOverview', () => {
                     groupFormation: { processLocal: true },
                     almReceipts: {
                         diagnostics: { capacity: 256, messages: [] },
-                        losses: { droppedCounts: 0, expiredOpenReceipts: 0 },
+                        losses: { droppedCounts: 0, expiredOpenReceipts: 0, unstoredTerminalReceipts: 0, absentEndedHeads: 0, abandonedEndedReceipts: 0 },
                         processLocal: true
                     },
                     caches: { groupAudienceSnapshots: 0, processLocal: true },

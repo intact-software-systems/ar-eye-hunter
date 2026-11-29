@@ -28,6 +28,7 @@ import {
 } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
 
 import { toConformanceInput } from './alm-conformance-test-input.ts';
+import { computeAlmLaneWorstCaseCellMs } from './compute-alm-lane-worst-case-cell-ms.ts';
 import { IDLE_RALLAR_EDGE_ORDER_USAGE } from './idle-rallar-edge-order-usage.ts';
 import { writeAlmCellStartEvents } from './write-alm-cell-start-events.ts';
 
@@ -428,29 +429,17 @@ describe('computeAlmRecipeRunTimeoutMs', () => {
 });
 
 describe('ALM_LANE_FAMILY_TIMEOUT_MS', () => {
-    /**
-     * The lane's ordinary recipe budget and the grace it gives a recipe's own result are private to
-     * `tests/playwright/rallar-black-box/full-stack-helpers.ts`, which exports neither; their values are pinned through
-     * the lane's behaviour by `full-stack-helper-boundaries.test.ts` and `full-stack-reload-pair.test.ts`, and are
-     * restated here.
-     */
-    const LANE_RECIPE_RUN_MS = 180_000;
-    const LANE_RESULT_GRACE_MS = 30_000;
-
-    /** The longest the lane waits on a pair of the cell's recipes over rtc: the longer role's budget and the grace. */
-    function computeWorstCaseRecipeMs(scenarioId: FairnessScenarioId): number {
+    function computeWorstCaseCellMs(scenarioId: FairnessScenarioId): number {
         const scenario = findScenario('rtc', scenarioId);
-        const budgetsMs = [scenario.sender, scenario.receiver]
-            .map((recipe) => computeAlmRecipeRunTimeoutMs(recipe, LANE_RECIPE_RUN_MS));
-        return Math.max(...budgetsMs) + LANE_RESULT_GRACE_MS;
+        return computeAlmLaneWorstCaseCellMs([scenario.sender, scenario.receiver]);
     }
 
-    it('clears the rtc two-agent family\'s measured time with its two extended cells at their worst', () => {
+    it('clears the rtc two-agent family\'s measured time with its two extended cells at their worst, each failed and waited out', () => {
         // Run 45009025510 took 846 s for the family over rtc, of which an estimated 150 s was churn-bounded-tracks and
         // 90 s buffered-track-drains.
         const measuredBaseMs = 846_000 - 150_000 - 90_000;
-        const worstCaseMs = measuredBaseMs + computeWorstCaseRecipeMs('churn-bounded-tracks') +
-            computeWorstCaseRecipeMs('buffered-track-drains');
+        const worstCaseMs = measuredBaseMs + computeWorstCaseCellMs('churn-bounded-tracks') +
+            computeWorstCaseCellMs('buffered-track-drains');
 
         expect(worstCaseMs).toBeLessThan(ALM_LANE_FAMILY_TIMEOUT_MS);
     });
