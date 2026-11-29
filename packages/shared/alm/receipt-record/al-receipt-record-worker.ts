@@ -41,6 +41,11 @@ export namespace ALReceiptRecordWorker {
         readonly random: () => number;
         /** Delivers the terminal receipt of an ended head; a rejection retries the work row. */
         readonly writeEndedReceipt: (ended: ALReceiptRecordEndedHead) => Promise<void>;
+        /**
+         * A deadline pass found no head: the open head expired with the row, which lives as long, so no terminal
+         * receipt is ever sent for it. Called once per such pass, which then completes the row.
+         */
+        readonly recordExpiredOpenReceipt: () => void;
     }
 }
 
@@ -120,18 +125,26 @@ export class ALReceiptRecordWorker {
     }
 
     /**
-     * No head leaves nothing to do. A conflict is re-read: an ended or absent head was ended elsewhere, and one still
-     * open lost a fence another write held, so the row is retried. `not-due` means the queue's clock ran ahead of the
-     * record's, so the row waits what the record still lacks.
+     * No head leaves nothing to do but count it: on one clock an ended head outlives the deadline row, so a head gone
+     * at its deadline pass expired open. A conflict is re-read: an ended head was ended elsewhere, an absent one expired, and
+     * one still open lost a fence another write held, so the row is retried. `not-due` means the queue's clock ran
+     * ahead of the record's, so the row waits what the record still lacks.
      */
     private async toDeadlineRefusalOutcome(
         ref: ALReceiptRecordRef,
         refusal: ALReceiptRecord.HeadAbsent | ALReceiptRecord.NotDue | ALReceiptRecord.Conflict
     ): Promise<ALWorkOutcome> {
         switch (refusal.kind) {
-            case 'conflict':
-                return (await this.dependencies.record.read(ref)).right?.head.phase === 'open' ? RETRY : COMPLETED;
+            case 'conflict': {
+                const head = (await this.dependencies.record.read(ref)).right?.head;
+                if (head === undefined) {
+                    this.dependencies.recordExpiredOpenReceipt();
+                    return COMPLETED;
+                }
+                return head.phase === 'open' ? RETRY : COMPLETED;
+            }
             case 'head-absent':
+                this.dependencies.recordExpiredOpenReceipt();
                 return COMPLETED;
             case 'not-due': {
                 const nowMs = this.dependencies.clock.nowMs();

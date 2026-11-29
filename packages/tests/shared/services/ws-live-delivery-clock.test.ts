@@ -21,6 +21,7 @@ import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/decode-ws-queue-box-server-prepared-message.ts';
 import { WsQueueBoxServerDeliveryReporting } from '@shared/services/ws-queue-box-server/ws-queue-box-server-delivery-reporting.ts';
 import { WsQueueBoxServerLiveDelivery } from '@shared/services/ws-queue-box-server/ws-queue-box-server-live-delivery.ts';
+import { WsQueueBoxServerReceiptLosses } from '@shared/services/ws-queue-box-server/ws-queue-box-server-receipt-losses.ts';
 import { WsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
 import { WsQueueBoxServerTargetResolution } from '@shared/services/ws-queue-box-server/ws-queue-box-server-target-resolution.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
@@ -173,6 +174,7 @@ function createClockService(fixture: LiveClockFixture): WsQueueBoxServerService 
             nowMs: () => fixture.clock.nowMs()
         }),
         receiptRecordStores: createInMemoryALReceiptRecordStores('server', () => fixture.clock.nowMs()),
+        receiptLosses: new WsQueueBoxServerReceiptLosses(),
         dequeueResilience: createDefaultALOutboundDequeueResilience(),
         outboundDiagnostics: undefined,
         outboundSettlements: undefined,
