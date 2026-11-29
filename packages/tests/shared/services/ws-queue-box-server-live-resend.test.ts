@@ -5,6 +5,7 @@ import { normalizeALQosPolicy } from '@shared/al-contracts/normalize-al-qos-poli
 import type { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import type { ALReceiptRecord } from '@shared/alm/receipt-record/al-receipt-record.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
+import type { WsQueueBoxServerLiveResendRepublication } from '@shared/services/ws-queue-box-server/live-resend/compute-ws-queue-box-server-live-resend-tick.ts';
 import { WsQueueBoxServerLiveResend } from '@shared/services/ws-queue-box-server/live-resend/ws-queue-box-server-live-resend.ts';
 import type { WsDeliveryDiagnosticsEvent } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
 import { WsQueueBoxServerDeliveryReporting } from '@shared/services/ws-queue-box-server/ws-queue-box-server-delivery-reporting.ts';
@@ -44,8 +45,8 @@ interface ResendHarness {
     readonly failNextPolicy: Set<string>;
     readonly failNextReceiptRead: Set<string>;
     readonly failNextRepublication: Set<string>;
-    /** The msgIds whose every republication meets a notice transport that throws. */
-    readonly noticeTransportFails: Set<string>;
+    /** What every republication of a msgId answers, when it is not a copy published to every recipient it names. */
+    readonly republicationAnswerByMsgId: Map<string, WsQueueBoxServerLiveResendRepublication>;
     /** The msgIds the inbound store no longer holds, and those whose receipt record holds no head. */
     readonly storedSendGone: Set<string>;
     readonly receiptGone: Set<string>;
@@ -142,7 +143,7 @@ function createHarness(nowMs: () => number, clock: { nowMs: number; }, registers
         failNextPolicy: new Set(),
         failNextReceiptRead: new Set(),
         failNextRepublication: new Set(),
-        noticeTransportFails: new Set(),
+        republicationAnswerByMsgId: new Map(),
         storedSendGone: new Set(),
         receiptGone: new Set(),
         sourceByMsgId: new Map(),
@@ -158,7 +159,8 @@ function createHarness(nowMs: () => number, clock: { nowMs: number; }, registers
             if (harness.failNextRepublication.delete(resend.message.id.msgId)) {
                 throw new Error('republication failed');
             }
-            return harness.noticeTransportFails.has(resend.message.id.msgId) ? 'transport-failed' : 'settled';
+            return harness.republicationAnswerByMsgId.get(resend.message.id.msgId) ??
+                { outcome: 'published', recipientCount: resend.recipientPeerIds?.length ?? 0 };
         });
     }
     return harness;
@@ -286,13 +288,42 @@ describe('the live resend owner on its engine', () => {
     it('publishes a send whose NOTIFY failed again while its notice\'s transport keeps throwing, three times', async () => {
         const harness = createHandClockHarness();
         scheduleUnpublishedSend(harness, 'm-1', SOURCE);
-        harness.noticeTransportFails.add('m-1');
+        harness.republicationAnswerByMsgId.set('m-1', { outcome: 'transport-failed' });
 
         for (let atMs = START_MS + INTERVAL_MS; atMs < START_MS + LIFETIME_MS; atMs += INTERVAL_MS) {
             await settleAt(harness, atMs);
         }
 
         expect(republishedAt(harness, 'm-1')).toEqual([START_MS + 2_000, START_MS + 4_000, START_MS + 6_000]);
+    });
+
+    it('schedules a resend refused or owed to nobody live again, and ends an unpublished send at either answer', async () => {
+        // Pins the honest counters changing when an entry is scheduled again: only a transport that threw keeps an
+        // unpublished send, and a resend reads its receipt afresh whatever its republication answered.
+        const harness = createHandClockHarness();
+        scheduleSend(harness, 'receipted-refused', START_MS);
+        scheduleSend(harness, 'receipted-owed-to-nobody', START_MS);
+        scheduleUnpublishedSend(harness, 'unpublished-refused', SOURCE);
+        scheduleUnpublishedSend(harness, 'unpublished-owed-to-nobody', SOURCE);
+        for (const msgId of ['receipted-refused', 'unpublished-refused']) {
+            harness.republicationAnswerByMsgId.set(msgId, { outcome: 'refused' });
+        }
+        for (const msgId of ['receipted-owed-to-nobody', 'unpublished-owed-to-nobody']) {
+            harness.republicationAnswerByMsgId.set(msgId, { outcome: 'owed-to-nobody' });
+        }
+
+        for (let atMs = START_MS + INTERVAL_MS; atMs < START_MS + LIFETIME_MS; atMs += INTERVAL_MS) {
+            await settleAt(harness, atMs);
+        }
+
+        const everyInterval = [START_MS + 2_000, START_MS + 4_000, START_MS + 6_000];
+        expect(Object.fromEntries([...harness.republicationAnswerByMsgId.keys()].map((msgId) => [msgId, republishedAt(harness, msgId)])))
+            .toEqual({
+                'receipted-refused': everyInterval,
+                'receipted-owed-to-nobody': everyInterval,
+                'unpublished-refused': [START_MS + 2_000],
+                'unpublished-owed-to-nobody': [START_MS + 2_000]
+            });
     });
 
     it('refuses a send scheduled before any republication is registered, without throwing', () => {
@@ -411,7 +442,7 @@ describe('the live resend owner on its engine', () => {
 });
 
 describe('what the live resend owner reports at the diagnostics sink', () => {
-    it('reports each republication its notice settled, with the recipients it named, of both entry kinds', async () => {
+    it('reports each copy published, with the recipients the republication published it to, of both entry kinds', async () => {
         // Pins a republication counted without its recipients, or one of the two entry kinds left uncounted.
         const harness = createHandClockHarness();
         scheduleSend(harness, 'm-receipted', START_MS);
@@ -427,6 +458,37 @@ describe('what the live resend owner reports at the diagnostics sink', () => {
         ]);
     });
 
+    it('reports a republication with the recipients the router published it to, not those the tick named', async () => {
+        // Pins a copy counted for a recipient whose session went away, whom the router cut and wrote nothing.
+        const harness = createHandClockHarness();
+        scheduleSend(harness, 'm-1', START_MS);
+        harness.republicationAnswerByMsgId.set('m-1', { outcome: 'published', recipientCount: 1 });
+
+        await settleAt(harness, START_MS + INTERVAL_MS);
+
+        expect([harness.republications.map(({ recipientPeerIds }) => recipientPeerIds), harness.diagnostics]).toEqual([
+            [['r1', 'r2']],
+            [{ kind: 'live-resend', outcome: 'republished', recipientCount: 1 }]
+        ]);
+    });
+
+    it('reports nothing for a republication refused at authorization or owed to nobody live, of both entry kinds', async () => {
+        // Pins a resend that wrote nobody a copy counted as a republication, or as a failure.
+        const harness = createHandClockHarness();
+        scheduleSend(harness, 'receipted-refused', START_MS);
+        scheduleSend(harness, 'receipted-owed-to-nobody', START_MS);
+        scheduleUnpublishedSend(harness, 'unpublished-refused', SOURCE);
+        scheduleUnpublishedSend(harness, 'unpublished-owed-to-nobody', SOURCE);
+        harness.republicationAnswerByMsgId.set('receipted-refused', { outcome: 'refused' });
+        harness.republicationAnswerByMsgId.set('unpublished-refused', { outcome: 'refused' });
+        harness.republicationAnswerByMsgId.set('receipted-owed-to-nobody', { outcome: 'owed-to-nobody' });
+        harness.republicationAnswerByMsgId.set('unpublished-owed-to-nobody', { outcome: 'owed-to-nobody' });
+
+        await settleAt(harness, START_MS + INTERVAL_MS);
+
+        expect([harness.republications.length, harness.diagnostics]).toEqual([4, []]);
+    });
+
     it('reports a tick whose read or republication threw, or whose notice\'s transport threw again, as failed', async () => {
         // Pins a copy nobody was written counted as republished, or a failed tick reported as nothing.
         vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -437,8 +499,8 @@ describe('what the live resend owner reports at the diagnostics sink', () => {
         scheduleUnpublishedSend(harness, 'unpublished-transport-fails', SOURCE);
         harness.failNextReceiptRead.add('read-fails');
         harness.failNextRepublication.add('republish-fails');
-        harness.noticeTransportFails.add('receipted-transport-fails');
-        harness.noticeTransportFails.add('unpublished-transport-fails');
+        harness.republicationAnswerByMsgId.set('receipted-transport-fails', { outcome: 'transport-failed' });
+        harness.republicationAnswerByMsgId.set('unpublished-transport-fails', { outcome: 'transport-failed' });
 
         await settleAt(harness, START_MS + INTERVAL_MS);
 

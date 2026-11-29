@@ -371,9 +371,11 @@ recorder counts them as `wsLiveResend` in `RallarGroupFormationMetrics`, read as
 process that answers the read, and the admin metrics reset's `group-formation`
 category resets them with the rest of the formation metrics.
 
-- `republished`: republications whose notice was published (settled).
-- `recipientsResent`: the recipients those republications named; a send with no
-  room names none and adds 0.
+- `republished`: republications that published a copy. A resend refused at
+  authorization, or owed to nobody still live in the room, wrote nobody a copy
+  and counts in none of these counters.
+- `recipientsResent`: the recipients the router published those copies to, the
+  owed ones still live in the room; a send with no room names none and adds 0.
 - `failed`: ticks whose receipt read, stored-send read or republication threw, or
   whose republication's transport threw again.
 - `heldPasses`: passes that found a due entry and stopped for want of a

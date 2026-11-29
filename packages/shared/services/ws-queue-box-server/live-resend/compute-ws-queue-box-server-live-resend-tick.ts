@@ -19,10 +19,13 @@ export type WsQueueBoxServerLiveResendTick =
     | { readonly kind: 'republish'; readonly next: WsQueueBoxServerLiveResendEntry | undefined; };
 
 /**
- * What a republication's own notice met: `transport-failed` when the transport threw again, so nobody was written the
- * copy; `settled` when it was published, refused, or owed to nobody.
+ * What a republication did: `published` a copy, to `recipientCount` recipients, the owed ones still live in the room,
+ * or 0 for a send that names no room; `refused` it at authorization; found it `owed-to-nobody` live; or met a notice
+ * transport that threw again (`transport-failed`). Only `published` wrote anybody a copy.
  */
-export type WsQueueBoxServerLiveResendRepublication = 'transport-failed' | 'settled';
+export type WsQueueBoxServerLiveResendRepublication =
+    | { readonly outcome: 'published'; readonly recipientCount: number; }
+    | { readonly outcome: 'refused' | 'owed-to-nobody' | 'transport-failed'; };
 
 /**
  * What one due entry does at `nowMs`. An `unpublished` entry reads no receipt and is published again until its
@@ -58,13 +61,13 @@ export function computeWsQueueBoxServerLiveResendTick(
 /**
  * The entry to schedule once a tick's republication answered `republication`: a resend's next entry whatever it
  * answered, since the next tick reads the receipt afresh; a republication's only when the transport threw again, so an
- * `unpublished` entry ends at its first notice the transport took (M7).
+ * `unpublished` entry ends at its first notice the transport took (M7), or once it is refused or owed to nobody.
  */
 export function resolveWsQueueBoxServerLiveResendNextEntry(
     tick: Exclude<WsQueueBoxServerLiveResendTick, { readonly kind: 'drop'; }>,
     republication: WsQueueBoxServerLiveResendRepublication
 ): WsQueueBoxServerLiveResendEntry | undefined {
-    return tick.kind === 'resend' || republication === 'transport-failed' ? tick.next : undefined;
+    return tick.kind === 'resend' || republication.outcome === 'transport-failed' ? tick.next : undefined;
 }
 
 /**

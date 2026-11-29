@@ -275,7 +275,10 @@ export class WsQueueBoxServerLiveResend {
             senderPrincipalId: entry.senderPrincipalId,
             deadlineAtMs: entry.deadlineAtMs
         });
-        deliveryReporting.recordDiagnostics(toRepublicationEvent(republication, recipientPeerIds));
+        const republicationEvent = toRepublicationEvent(republication);
+        if (republicationEvent !== undefined) {
+            deliveryReporting.recordDiagnostics(republicationEvent);
+        }
         return resolveWsQueueBoxServerLiveResendNextEntry(tick, republication);
     }
 }
@@ -300,14 +303,23 @@ function toNotScheduledEvent(
     }
 }
 
-/** A republication whose notice's transport threw again wrote nobody a copy, so it is a failure, not a resend. */
+/**
+ * Only a copy published is a republication, counted with the recipients the router published it to. A notice whose
+ * transport threw again is a failure; a resend refused at authorization or owed to nobody live wrote nobody a copy and
+ * failed at nothing, so it is reported as neither.
+ */
 function toRepublicationEvent(
-    republication: WsQueueBoxServerLiveResendRepublication,
-    recipientPeerIds: readonly string[] | undefined
-): WsDeliveryDiagnosticsEvent {
-    return republication === 'settled'
-        ? { kind: 'live-resend', outcome: 'republished', recipientCount: recipientPeerIds?.length ?? 0 }
-        : { kind: 'live-resend', outcome: 'failed' };
+    republication: WsQueueBoxServerLiveResendRepublication
+): WsDeliveryDiagnosticsEvent | undefined {
+    switch (republication.outcome) {
+        case 'published':
+            return { kind: 'live-resend', outcome: 'republished', recipientCount: republication.recipientCount };
+        case 'transport-failed':
+            return { kind: 'live-resend', outcome: 'failed' };
+        case 'refused':
+        case 'owed-to-nobody':
+            return undefined;
+    }
 }
 
 /** A stored send that is gone, past its own deadline or not a WS client's is not sent again. */

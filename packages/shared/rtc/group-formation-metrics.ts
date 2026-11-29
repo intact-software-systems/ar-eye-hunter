@@ -34,9 +34,12 @@ export interface GroupFormationWsLiveResendNotScheduledCounts {
 
 /** What the WS server's live resend did on this process, for both entry kinds, `unconfirmed` and `unpublished`. */
 export interface GroupFormationWsLiveResendCounts {
-    /** Republications whose notice was published. */
+    /**
+     * Republications that published a copy. A resend refused at authorization or owed to nobody live counts in none of
+     * these counters.
+     */
     readonly republished: number;
-    /** Recipients those republications named; a send with no room names none. */
+    /** The recipients the router published those copies to, the owed ones still live in the room; 0 for no room. */
     readonly recipientsResent: number;
     /** Ticks whose receipt read, stored-send read or republication threw, or whose republication's transport threw again. */
     readonly failed: number;

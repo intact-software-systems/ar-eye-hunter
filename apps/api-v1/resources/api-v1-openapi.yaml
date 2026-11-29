@@ -7196,11 +7196,13 @@ components:
             republished:
               type: integer
               minimum: 0
-              description: Republications whose notice was published (settled).
+              description: >-
+                Republications that published a copy. A resend refused at authorization or owed to nobody live counts in
+                none of these counters.
             recipientsResent:
               type: integer
               minimum: 0
-              description: Recipients those republications named; 0 for a send with no room.
+              description: Recipients the router published those copies to, the owed ones still live in the room; 0 for a send with no room.
             failed:
               type: integer
               minimum: 0

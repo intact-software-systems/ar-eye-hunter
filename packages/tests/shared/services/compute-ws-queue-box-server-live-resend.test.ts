@@ -13,7 +13,8 @@ import {
 } from '@shared/services/ws-queue-box-server/live-resend/compute-ws-queue-box-server-live-resend-entry.ts';
 import {
     computeWsQueueBoxServerLiveResendTick,
-    resolveWsQueueBoxServerLiveResendNextEntry
+    resolveWsQueueBoxServerLiveResendNextEntry,
+    type WsQueueBoxServerLiveResendRepublication
 } from '@shared/services/ws-queue-box-server/live-resend/compute-ws-queue-box-server-live-resend-tick.ts';
 
 const ROOM = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room-1' };
@@ -329,16 +330,24 @@ describe('one tick of a scheduled resend', () => {
     });
 
     it('ends an unpublished entry at its first republication the transport took, and keeps a resend for the receipt', () => {
-        // Pins an unpublished send published again after its copies went out, or a resend dropped before its receipt
-        // completed.
+        // Pins an unpublished send published again after its copies went out, refused or owed to nobody, or a resend
+        // dropped before its receipt completed whatever its republication answered.
         const next = entry({ dueAtMs: TICK_AT_MS + 2_000, attemptsLeft: 2 });
         const republish = { kind: 'republish', next: { ...next, kind: 'unpublished' } } as const;
         const resend = { kind: 'resend', recipientPeerIds: ['r2'], next } as const;
-        expect([
-            resolveWsQueueBoxServerLiveResendNextEntry(republish, 'settled'),
-            resolveWsQueueBoxServerLiveResendNextEntry(republish, 'transport-failed'),
-            resolveWsQueueBoxServerLiveResendNextEntry(resend, 'settled')
-        ]).toEqual([undefined, republish.next, next]);
+        const answers: readonly WsQueueBoxServerLiveResendRepublication[] = [
+            { outcome: 'published', recipientCount: 1 },
+            { outcome: 'refused' },
+            { outcome: 'owed-to-nobody' },
+            { outcome: 'transport-failed' }
+        ];
+        expect({
+            republish: answers.map((answer) => resolveWsQueueBoxServerLiveResendNextEntry(republish, answer)),
+            resend: answers.map((answer) => resolveWsQueueBoxServerLiveResendNextEntry(resend, answer))
+        }).toEqual({
+            republish: [undefined, undefined, undefined, republish.next],
+            resend: [next, next, next, next]
+        });
     });
 
     it('drops the first tick of a send that names no deadline, whose receipt ended one ACK timeout after admission', () => {
