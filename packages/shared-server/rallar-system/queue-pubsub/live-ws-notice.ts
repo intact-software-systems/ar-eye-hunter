@@ -1,4 +1,4 @@
-import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { isRoomScopedALMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { decodeALMessageValue } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import type { ALInboundMessageReference } from '@shared/alm/inbound/al-inbound-canonical-message.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
@@ -142,7 +142,7 @@ export function encodeLiveWsNotice(input: LiveWsPublicationInput): EncodeLiveWsN
     }
     if (
         input.inbound === undefined || input.audience.mode === 'principal' ||
-        (input.audience.mode === 'peer' && !isRtcSignalingPeerNotice(input))
+        (input.audience.mode === 'peer' && !isKeyablePeerNotice(input))
     ) {
         return { kind: 'oversize', inlineBytes, keyBytes: undefined };
     }
@@ -198,9 +198,18 @@ function toKeyLiveWsNotice(input: LiveWsPublicationInput, inbound: LiveWsInbound
     };
 }
 
+/** A receiving process recovers a peer audience from the stored row only for these unicasts. */
+function isKeyablePeerNotice(input: LiveWsPublicationInput): boolean {
+    return isRtcSignalingPeerNotice(input) || isRoomLessUnicast(input.message);
+}
+
 function isRtcSignalingPeerNotice(input: LiveWsPublicationInput): boolean {
     return input.audience.mode === 'peer' && input.message.route.topicId === AppTopics.rtcSignaling &&
         input.message.payload.typeId === AppTopics.rtcSignaling;
+}
+
+export function isRoomLessUnicast(message: ALMessage): boolean {
+    return message.targets?.mode === 'unicast' && !isRoomScopedALMessage(message);
 }
 
 function toLiveWsNoticeBase(input: LiveWsPublicationInput): LiveWsNoticeBase {

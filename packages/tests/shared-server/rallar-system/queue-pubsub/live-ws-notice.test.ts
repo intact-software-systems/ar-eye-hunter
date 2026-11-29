@@ -142,6 +142,24 @@ describe('live WS notice codec', () => {
         expect(encoded).toMatchObject({ kind: 'oversize', keyBytes: undefined });
     });
 
+    it('uses a canonical key for an oversized unicast that names no room', () => {
+        // Pins R21's large unicast outside a room refused, so that it reached nobody.
+        const unicast: ALMessage = {
+            ...message('x'.repeat(8_000)),
+            route: { ...message().route, topicId: 'app.notice' },
+            payload: { ...message('x'.repeat(8_000)).payload, typeId: 'app.notice' },
+            targets: { mode: 'unicast', toPeerId: 'session-1' }
+        };
+        const encoded = encodeLiveWsNotice({
+            ...publication(),
+            message: unicast,
+            audience: { mode: 'peer', recipientSessionIds: ['session-1'] },
+            inbound: { namespace: 'ws', reference: { senderId: 'sender', msgId: 'message-1' } }
+        });
+
+        expect(encoded).toMatchObject({ kind: 'inbound-key', notice: { delivery: 'inbound-key', audienceMode: 'peer', scope } });
+    });
+
     it('uses a canonical key at the exact RTC peer notice boundary', () => {
         const rtcMessage: ALMessage = {
             ...message('x'.repeat(8_000)),

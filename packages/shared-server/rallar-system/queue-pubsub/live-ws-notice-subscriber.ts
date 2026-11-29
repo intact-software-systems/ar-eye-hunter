@@ -13,6 +13,7 @@ import {
 } from './live-ws-audience.ts';
 import {
     decodeLiveWsNotice,
+    isRoomLessUnicast,
     type LiveWsAudience,
     type LiveWsNotice,
     type LiveWsNoticeTransport
@@ -121,14 +122,7 @@ function toRecoveredAudience(
 ): LiveWsAudience | undefined {
     const targets = message.targets;
     if (notice.audienceMode === 'peer') {
-        if (
-            message.route.topicId !== AppTopics.rtcSignaling ||
-            message.payload.typeId !== AppTopics.rtcSignaling ||
-            targets?.mode !== 'unicast' || !isSameGroupScope(source.authenticatedScope, notice.scope)
-        ) {
-            return undefined;
-        }
-        return { mode: 'peer', recipientSessionIds: [targets.toPeerId] };
+        return toRecoveredPeerAudience(message, notice.scope, source);
     }
     if (notice.audienceMode === 'room') {
         return toRecoveredRoomAudience(message, notice.scope, source);
@@ -142,6 +136,23 @@ function toRecoveredAudience(
     return isSameGroupScope(source.authenticatedScope, notice.scope)
         ? { mode: 'broad', targetMode: 'world' }
         : undefined;
+}
+
+/** An RTC signal and a unicast that names no room reach their addressee in the scope their sender authenticated in. */
+function toRecoveredPeerAudience(
+    message: ALMessage,
+    scope: GroupScope,
+    source: Extract<ALInboundMessageRuntime.Source, { kind: 'ws-client'; }>
+): LiveWsAudience | undefined {
+    const targets = message.targets;
+    if (targets?.mode !== 'unicast') {
+        return undefined;
+    }
+    const isRtcSignaling = message.route.topicId === AppTopics.rtcSignaling &&
+        message.payload.typeId === AppTopics.rtcSignaling;
+    const isRecovered = (isRtcSignaling || isRoomLessUnicast(message)) &&
+        isSameGroupScope(source.authenticatedScope, scope);
+    return isRecovered ? { mode: 'peer', recipientSessionIds: [targets.toPeerId] } : undefined;
 }
 
 /** The audience rebuilt from the stored admitted list leaves the origin's own session out, as the publisher's does. */
