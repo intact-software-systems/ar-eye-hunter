@@ -100,13 +100,22 @@ export type WsSessionGenerationLifecycleComputed =
         | Readonly<{ outcome: 'update'; expectedRevision: number; row: WsSessionGenerationLifecycleRow; }>
     );
 
+/** Orders generations by start, then id: negative when `left` is the older, zero only for the same generation. */
+export function compareWsSessionGeneration(
+    left: WsSessionGenerationStart,
+    right: WsSessionGenerationStart
+): number {
+    return left.generationStartedAtEpochMs - right.generationStartedAtEpochMs ||
+        left.generationId.localeCompare(right.generationId);
+}
+
 export function isWsSessionGenerationClosed(
     facts: WsSessionGenerationFacts,
     read: WsSessionGenerationLifecycleRead
 ): boolean {
     requireGenerationFacts(facts);
     requireLifecycleRead(facts, read);
-    return read.state?.status === 'closed' && compareGeneration(facts, read.state) <= 0;
+    return read.state?.status === 'closed' && compareWsSessionGeneration(facts, read.state) <= 0;
 }
 
 /**
@@ -125,9 +134,9 @@ export function isWsSessionObservedAtClosed(
 }
 
 /**
- * A close always records over an open guard. Over a closed one, a close of the generation it already names is a no-op
- * by the maintainer's ruling "Already closed = no-op": the first close's instant, reason and expiry stand. Between closes
- * of two generations the newer generation's close is kept, with the later of their expiries.
+ * A close always records over an open guard. Over a closed one, a close of the generation it already names is a no-op:
+ * the first close's instant, reason and expiry stand. Between closes of two generations the newer generation's close is
+ * kept, with the later of their expiries.
  */
 export function computeWsSessionGenerationClosed(
     facts: WsSessionGenerationCloseFacts,
@@ -164,7 +173,7 @@ export function computeWsSessionConnectGuard(
     const state = read.state.status === 'closed'
         ? { ...read.state, expireAtEpochMs }
         : toOpenGuardState(
-            compareGeneration(facts, read.state) >= 0
+            compareWsSessionGeneration(facts, read.state) >= 0
                 ? { ...facts, expireAtEpochMs }
                 : { ...read.state, expireAtEpochMs }
         );
@@ -307,24 +316,16 @@ function selectClosedHighWater(
     current: WsSessionClosedHighWaterState,
     incoming: WsSessionClosedHighWaterState
 ): WsSessionClosedHighWaterState {
-    const winner = compareGeneration(incoming, current) > 0 ? incoming : current;
+    const winner = compareWsSessionGeneration(incoming, current) > 0 ? incoming : current;
     const expireAtEpochMs = Math.max(current.expireAtEpochMs, incoming.expireAtEpochMs);
     return expireAtEpochMs === winner.expireAtEpochMs ? winner : { ...winner, expireAtEpochMs };
-}
-
-function compareGeneration(
-    left: WsSessionGenerationStart,
-    right: WsSessionGenerationStart
-): number {
-    return left.generationStartedAtEpochMs - right.generationStartedAtEpochMs ||
-        left.generationId.localeCompare(right.generationId);
 }
 
 function isNewerGeneration(
     left: WsSessionGenerationStart,
     right: WsSessionGenerationStart
 ): boolean {
-    return left.generationId !== right.generationId && compareGeneration(left, right) > 0;
+    return left.generationId !== right.generationId && compareWsSessionGeneration(left, right) > 0;
 }
 
 function toComputed(

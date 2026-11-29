@@ -1,5 +1,7 @@
 import type { WebSocketServerCallbacks } from '@shared/websocket/json-web-socket-server.ts';
 
+import { compareWsSessionGeneration } from './ws-session-generation-computation.ts';
+
 export interface RallarWsLifecycleCloseInput {
     readonly sessionId: string;
     readonly generationId: string;
@@ -34,7 +36,6 @@ export interface RallarWsLifecycleHandlers {
 
 export interface RallarWsLifecycleRuntime {
     getPendingCloseCount(): number;
-    retryPending(): Promise<void>;
     stop(): Promise<void>;
 }
 
@@ -98,13 +99,6 @@ class WsLifecycleCloseRuntime implements RallarWsLifecycleRuntime {
         return this.pending.size;
     }
 
-    async retryPending(): Promise<void> {
-        await Promise.all([...this.pending.values()].map(async (entry) => {
-            entry.cancelScheduledRetry?.();
-            await this.startCloseWrite(entry.input, entry.token);
-        }));
-    }
-
     async stop(): Promise<void> {
         this.stopped = true;
         // A close waiting for a scheduled retry is dropped; one in flight is joined below: it finishes its lease read
@@ -129,7 +123,7 @@ class WsLifecycleCloseRuntime implements RallarWsLifecycleRuntime {
         for (const existing of [...this.pending.values()]) {
             if (
                 existing.input.sessionId === input.sessionId &&
-                compareGeneration(existing.input, input) < 0 &&
+                compareWsSessionGeneration(existing.input, input) < 0 &&
                 isWaitingForRetry(existing)
             ) {
                 this.release(existing.input);
@@ -155,7 +149,7 @@ class WsLifecycleCloseRuntime implements RallarWsLifecycleRuntime {
     private hasNewerGeneration(input: RallarWsLifecycleCloseInput): boolean {
         return [...this.pending.values()].some((candidate) =>
             candidate.input.sessionId === input.sessionId &&
-            compareGeneration(candidate.input, input) > 0
+            compareWsSessionGeneration(candidate.input, input) > 0
         );
     }
 
@@ -253,14 +247,6 @@ function validateRetryConfig(config: RallarWsLifecycleRetryConfig): void {
     ) {
         throw new TypeError('WebSocket lifecycle retry delays are invalid');
     }
-}
-
-function compareGeneration(
-    left: Pick<RallarWsLifecycleCloseInput, 'generationStartedAtEpochMs' | 'generationId'>,
-    right: Pick<RallarWsLifecycleCloseInput, 'generationStartedAtEpochMs' | 'generationId'>
-): number {
-    return left.generationStartedAtEpochMs - right.generationStartedAtEpochMs ||
-        left.generationId.localeCompare(right.generationId);
 }
 
 /** A close with a scheduled retry has no attempt running; one without is in flight from its first attempt on. */
