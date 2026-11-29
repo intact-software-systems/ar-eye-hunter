@@ -345,26 +345,35 @@ handler or proxy rule never runs a second time; the topic's own `validate` and
 11. A topic that needs a publication grant is not resent, and a send on one whose
     NOTIFY failed is not published again. Nor are what the server application
     publishes itself (its `publish` is told `failed` and can publish again) and what a
-    server rule forwards. A send that names no room, a broadcast to the workspace or
-    to a principal's sessions, has no receipt, so it is published again only after a
-    failed NOTIFY (limit 13). A unicast outside a room never takes the live
+    server rule forwards. A send that names no room, a broadcast to the workspace,
+    has no receipt, so it is published again only after a failed NOTIFY (limit 13);
+    a client cannot address a principal's sessions without naming the room, which is
+    refused at admission. A unicast outside a room never takes the live
     publication: the WS server forwards it to the addressee's socket on its own
     process, so it has no NOTIFY to publish again. An addressee of such a unicast
     connected to another process is not written it at all; this is a pending finding,
     seen in a two-process test and read in the target resolver, with its own
     follow-up.
-12. A resend of a message too large for an inline notice (8,000 bytes or more)
-    travels as a key and is written to every session it was admitted to on the
-    other processes: the ones that confirmed, and the ones that have left the room
-    or been removed from it since, if they are still connected. On the publishing
-    process the resend reaches only the owed recipients still in the room.
+12. A resend of a room broadcast or multicast too large for an inline notice
+    (8,000 bytes or more) travels as a key and is written to every session it was
+    admitted to on the other processes: the ones that confirmed, and the ones that
+    have left the room or been removed from it since, if they are still connected.
+    On the publishing process the resend reaches only the owed recipients still in
+    the room. A room unicast of that size travels as a key too, at its first
+    publication and at each resend, and a receiving process writes it to its
+    addressee alone, when the stored send's admitted audience names that session
+    and the room's scope is the notice's. A key a receiving process cannot resolve
+    (no stored send, another sender or message id, a stored deadline before the
+    notice's, an audience it cannot rebuild) is dropped there, with one error line
+    that names the reason.
 13. A first publication whose NOTIFY throws is published again, receipted or not,
     with a room or without: a receipted room send from the resend's schedule,
     because nobody confirmed it; any other at-least-once send once, its entry ended
     by the first republication the transport takes. A NOTIFY that throws again
     spends an attempt, three at most, with one error line each time. A first
-    publication that fails for a deterministic reason (a notice that cannot be
-    encoded) is never published again, and prints one error line. A NOTIFY that
+    publication that fails for a deterministic reason (a notice with no form: a key
+    notice that is itself 8,000 bytes or more, or a notice with no stored send over
+    256 KiB) is never published again, and prints one error line. A NOTIFY that
     threw after the database delivered it gives a second copy, which a page drops as
     a duplicate.
 14. One busy sender can want more resends than a process allows. At 20 receipted
@@ -433,6 +442,17 @@ handler or proxy rule never runs a second time; the topic's own `validate` and
     "keeps the first terminal settlement when a complete receipt is read twice and a
     timed-out receipt follows"). The maintainer ruled it a stated limit on
     2026-11-27.
+17. What the server application publishes itself and what a handler replies, on
+    the live-only fan-out, has no stored send, so no key can name it. A unicast is
+    written to its addressee's socket on the publishing process when that socket is
+    open and authorized there, and then no notice is published; `publish` reads
+    `sent-live`. For an addressee elsewhere, and for every other audience, a notice
+    of 8,000 bytes up to 256 KiB crosses as fragments: one NOTIFY per 5,500 bytes to
+    every process, 12 for a 64 KiB reply. A lost fragment loses the message on that
+    process, with no repair and no error line, as a lost NOTIFY does. Fragments are
+    staged apart from a room snapshot's, at most 64 transfers and 4 MiB a process;
+    past either a new transfer is dropped. During a deploy a process on the earlier
+    version ignores them. Over 256 KiB, `publish` is told `failed`.
 
 **Bounds.** At most 4,096 scheduled messages a process and 128 an origin session;
 the scheduling refuses past either, and the send is then not resent. 50
