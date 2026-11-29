@@ -718,8 +718,9 @@ Notes on the rows that need them:
   read two terminal receipts.
 
   Closed by ruling. The maintainer ruled on 2026-11-27 that R17 is a stated limit, and closed it.
-  Owed: the limit's sentence in the limits page (A5); no README on `main` states it yet (checked
-  after #973).
+  Printed in the WS server README, limit 16 (#979), pinned by "keeps the first terminal settlement
+  when a complete receipt is read twice and a timed-out receipt follows" in
+  `packages/tests/shared/services/ws-queue-box-client-receipt-tracking.test.ts`.
 - **R18.** [Probe, one run; cause not verified.] Under +5 ms, admissions on one sender track
   conflict, and retained admissions stop being replayed well short of their 20 allowed attempts (4
   of 22 retained admissions in that run). It sits beside D784's first cause, which #885 answered:
