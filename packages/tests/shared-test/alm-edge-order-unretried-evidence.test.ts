@@ -16,6 +16,7 @@ import {
 import type { EdgeOrderStamp } from '@shared-web/browser/messages/edge-order/edge-order-stamp.ts';
 import { EDGE_ORDER_DEFAULT_STREAM_WAITS } from '@shared-web/browser/messages/edge-order/edge-order-stream-waits.ts';
 
+import { EDGE_ORDER_TEST_ROOM } from '../shared-web/messages/edge-order/edge-order-page-fixture.ts';
 import { createManualTimers } from '../shared/resilience/manual-timers.ts';
 import { toConformanceInput } from './alm-conformance-test-input.ts';
 import { writeAlmCellStartEvents } from './write-alm-cell-start-events.ts';
@@ -135,7 +136,7 @@ function toMessageEvent(channel: StreamChannel, seq: number): RallarBlackBoxBrow
     };
 }
 
-function toDiagnosticEvent(data: Readonly<Record<string, string | number>>): RallarBlackBoxBrowserRallarEvent {
+function toDiagnosticEvent(data: Readonly<Record<string, unknown>>): RallarBlackBoxBrowserRallarEvent {
     return { kind: 'diagnostic', topic: 'rallar.browser.alm.inbound_diagnostics', data };
 }
 
@@ -182,7 +183,7 @@ async function toPageEvents(
         await timers.advanceTo(arrivedAtMs[index]);
         const stamp = stamps[seq - 1];
         const outcome = receiver.accept({
-            origin: { topicId: channel.topicId, typeId: channel.typeId, senderId: SENDER_ID },
+            origin: { topicId: channel.topicId, typeId: channel.typeId, senderId: SENDER_ID, roomRef: EDGE_ORDER_TEST_ROOM },
             stamp,
             waits: EDGE_ORDER_DEFAULT_STREAM_WAITS,
             expiresAtMs: toStampedAtMs(pace, seq) + TTL_MS,

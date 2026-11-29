@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { computeDirectWriteFindings } from '../../../../scripts/direct-write-check/compute-direct-write-findings.mjs';
 
 const BASIS = 'Read the opener and its worker trigger in the named file.';
+const OWNER = 'packages/shared/alm/receipt-record/al-receipt-record.ts#ALReceiptRecord.writeConfirmation';
 
 describe('direct-write findings', () => {
     it('reports nothing when every fact has its entry with the same attributes', () => {
@@ -63,5 +64,40 @@ describe('direct-write findings', () => {
                 'the entry and the review pins.'
         );
         expect(moved?.advice).toBe('Update the entry to what the source now holds, and say in the pull request why it changed.');
+    });
+
+    it('reports an exception write that widened or is gone, in the words of the rule', () => {
+        const registered = { owner: OWNER, callers: ['packages/a.ts#A.count'], selfCalls: [], portCalls: { set: 1 } };
+        const gone = { ...registered, owner: `${OWNER}Gone` };
+        const registry = {
+            stores: [{ id: 'alm-x', exceptions: [{ id: 'alm-x/row', writes: [registered, gone] }] }]
+        };
+        const facts = {
+            exceptionWrites: [
+                { id: OWNER, declared: true, callers: ['packages/a.ts#A.count', 'packages/b.ts#B.retry'], selfCalls: [], portCalls: { set: 2 } },
+                { id: `${OWNER}Gone`, declared: false }
+            ]
+        };
+
+        const findings = computeDirectWriteFindings(facts, registry);
+
+        expect(findings.map((finding) => finding.line)).toEqual([
+            `direct-write.exception-changed exceptions alm-x/row: write ${OWNER}: callers registered ` +
+            '["packages/a.ts#A.count"], found ["packages/a.ts#A.count","packages/b.ts#B.retry"]',
+            `direct-write.exception-changed exceptions alm-x/row: write ${OWNER}: portCalls registered {"set":1}, ` +
+            'found {"set":2}',
+            `direct-write.exception-stale exceptions alm-x/row: write ${OWNER}Gone is not declared in the analysed source`
+        ]);
+        expect(findings[0]?.advice).toBe(
+            'The maintainer approved this exception for one row and the write that produces it. A new caller, self call ' +
+                'or port call widens that write, which ends the exception: it needs the maintainer\'s ruling first, put ' +
+                'as "This writes outside AppInbox" (convergent-service-writing.md, "Writes outside AppInbox"); without ' +
+                'that ruling, remove the change. If the change only removes a call, update the exception\'s writes and ' +
+                'the review pins.'
+        );
+        expect(findings[2]?.advice).toBe(
+            'Re-key the write to the owner that now holds it, in the exception and the review pins, and say in the pull ' +
+                'request where it moved; a write that no longer exists leaves the exception covering nothing.'
+        );
     });
 });

@@ -204,10 +204,11 @@ that refusal fails the step.
 
 `messages.send` takes `carrier` (`ws`, `rtc`, `rtc-with-ws-fallback`), `typeId`
 and `payload`, and optionally `connection`, `topicId`, `purpose`, `publication`, `roomRef`, `scope`, `principalId`,
-`recipientPeers`, `recipientPrincipalIds`, `reliability`, `ack`, `ownership`, `resourceId`, `durability`,
-`onStorageUnavailable`, `ttlMs`, `orderingKey`, `seq`, `handleId`, `minSnapshotVersion`, `qos`, `maxRepairs`, `toPeer`
-and `observe`. It returns `{ handleId, msgId, carrier, status, reason?, traceId, corrId }`: the handle's `traceId`, the
-trace the page minted for this send, and its `corrId`, the send's own `msgId` unless the send named one.
+`recipientPeers`, `exceptPeers`, `recipientPrincipalIds`, `reliability`, `ack`, `ownership`, `resourceId`,
+`durability`, `onStorageUnavailable`, `ttlMs`, `orderingKey`, `seq`, `handleId`, `minSnapshotVersion`, `qos`,
+`maxRepairs`, `supersedenceKey`, `toPeer` and `observe`. It returns `{ handleId, msgId, carrier, status, reason?, traceId, corrId }`:
+the handle's `traceId`, the trace the page minted for this send, and its `corrId`, the send's own `msgId` unless the
+send named one.
 `orderingKey` and `seq` pass to the product send: a room send that names `orderingKey` without `seq` is sequenced by
 the page's outbound from the track's head, which both carriers of the session share, and a stated `seq` at or below
 that head is refused `unsupported` before any carrier, so a recipe that states sequences states each one above the
@@ -215,11 +216,16 @@ last it sent on that key.
 `recipientPeers` (one or two of `receiver`, `recipient-b`, each once) is a fixed audience by lane role; the
 `leader-ack` scenarios' `leader-outside-list` cell below states how the page resolves both roles. A role the page
 cannot resolve fails the send `peerUnresolved`, and two roles that resolve to one session refuse it.
+`exceptPeers` takes the same roles, resolved the same way, and names the room's sessions the send skips: the page hands
+the product's typed send `{ exceptPeerIds }`, a room send to every other live session but those. Over `rtc` alone the
+product refuses an except-list asking a `receiver` or `all-logical-recipients` receipt `unsupported` at the origin,
+since the RTC origin freezes no audience that names only its exclusions (D756); over `rtc-with-ws-fallback` that refusal
+hands the send to WS, and over `ws` the server resolves the room minus the list.
 `recipientPrincipalIds` (1–256 distinct principal ids, `{principal:<role>}` placeholders substituted when the recipe
 is created) is a fixed audience by principal: the page resolves it at send time to the room's live sessions whose
 principal is listed, its own session excluded, and a list no such session answers fails the send before any handle
-opens. A send names at most one of `toPeer`, `recipientPeers`, `recipientPrincipalIds` and `scope: 'principal'`; the
-page refuses two.
+opens. A send names at most one of `toPeer`, `recipientPeers`, `exceptPeers`, `recipientPrincipalIds` and
+`scope: 'principal'`; the page refuses two.
 `purpose` (`command`, `notification`, `live`) is the purpose of the typed channel the page opens for the send; absent,
 a send that names `toPeer` opens a `command` channel and any other a `notification` one. `publication`
 (`{ cadenceMs, retainNewest, drain: { messages, bytes } }`, each a positive integer within the product's
@@ -244,13 +250,13 @@ when it is written; naming either one fails recipe validation. `toPeer` addresse
 one peer by its lane role instead: `server` is the id the WS server answers as
 (`serverPeerId()`, learned from `/api/config`), and `receiver` is the one other
 live session of the connection's room, read from the page's cached roster with the
-page's own session left out. The page resolves the role at send time and hands the
+page's own session left out, whatever its principal, since hosted agents may share one. In a room of several it is
+the session `recipientPeers` names `receiver`: the one other live session of another principal, or the room's leader
+among several. The page resolves the role at send time and hands the
 product's typed send `{ peerId }` on a channel opened with purpose `command`, the
 purpose a product addresses one peer with; the recipe's own `ack` still wins. A role
-the page cannot resolve (no server id, or a roster without exactly one other live
-session) fails the command with `RALLAR_BLACK_BOX_ALM_PEER_UNRESOLVED` and opens no
-handle. The roster names no role, so a room with two recipients has no resolvable
-`receiver`, and the three-agent family addresses no peer. `toPeer: 'server'` is a
+the page cannot resolve (no server id, or a roster where neither rule names one session) fails the command with
+`RALLAR_BLACK_BOX_ALM_PEER_UNRESOLVED` and opens no handle. `toPeer: 'server'` is a
 WS-only target, because the server is no RTC peer (C9): on `rtc` or
 `rtc-with-ws-fallback` the product's typed send refuses it before admission with
 a validation error of code `unsupported`, which carries no page prefix, so an
@@ -296,12 +302,16 @@ logical algorithm.
 page sends it as `qos: { repair: { algo: 'retransmit', opts: { maxRepairs } } }`, beside a stated `qos.ack` in the
 same request. Absent, the product's repair budget applies.
 
+`supersedenceKey` is a string that makes the send latest-wins: it replaces the earlier open sends of the same key. The
+page sends it as `qos: { supersedence: { algo: 'latest-wins', opts: { supersedenceKey } } }`, beside a stated `qos.ack`
+and `maxRepairs` in the same request. Absent, the send requests no supersedence.
+
 A replay is the other shape of `messages.send`: it names `replayOnCarrier:
 { handleId, carrier }` (`carrier` is `ws` or `rtc`), optionally `connection`, and
 nothing else a send would. `carrier`, `typeId`, `topicId`, `payload`, `purpose`, `publication`, `roomRef`,
-`scope`, `principalId`, `recipientPeers`, `recipientPrincipalIds`, `reliability`, `ack`, `ownership`, `resourceId`,
-`durability`, `onStorageUnavailable`, `ttlMs`, `orderingKey`, `seq`, `handleId`, `minSnapshotVersion`, `qos`,
-`maxRepairs` and `toPeer` are each refused beside it, by the control validator and by
+`scope`, `principalId`, `recipientPeers`, `exceptPeers`, `recipientPrincipalIds`, `reliability`, `ack`, `ownership`,
+`resourceId`, `durability`, `onStorageUnavailable`, `ttlMs`, `orderingKey`, `seq`, `handleId`, `minSnapshotVersion`,
+`qos`, `maxRepairs`, `supersedenceKey` and `toPeer` are each refused beside it, by the control validator and by
 the page, because the replayed envelope already fixes them. It is a harness
 capability, not a product path: the product falls back to its second carrier only
 after an `unroutable` verdict or a `refused` `unsupported` one (an ack algorithm the

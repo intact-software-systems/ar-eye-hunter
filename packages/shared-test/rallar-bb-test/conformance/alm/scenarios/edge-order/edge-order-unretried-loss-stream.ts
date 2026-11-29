@@ -10,7 +10,7 @@ import {
     toResultAssertion,
     toSendCommand
 } from '../../alm-conformance-message-commands.ts';
-import { toPayloadWait, toReceivedCommand } from '../../alm-conformance-receiver-commands.ts';
+import { toReceivedCommand } from '../../alm-conformance-receiver-commands.ts';
 import {
     FULL_TAGS,
     type AlmConformanceScenarioDefinition,
@@ -20,7 +20,7 @@ import { toScenarioTypeId } from '../../alm-conformance-step-identities.ts';
 import { toSettledStateCommands } from '../../to-settled-state-commands.ts';
 import { STREAM_SENDS, toSequences } from '../fault-streams/ordered-stream.ts';
 import { toLossDroppedAssertion, toSeededLossCommand } from '../fault-streams/seeded-loss-stream.ts';
-import { toEdgeOrderSendCommands } from './edge-order-commands.ts';
+import { toEdgeOrderSendCommands, toEdgeOrderSendWait } from './edge-order-commands.ts';
 
 /** A gap the receiver states for its sender's reason, from `fromPosition` (any, when absent) to `reachesPosition` or past it. */
 interface EdgeOrderGapReach {
@@ -119,8 +119,8 @@ function toSeedDroppedAssertion(sender: AlmConformanceStepInput): RallarBlackBox
  */
 function toNewestWinsReceiverCommands(receiver: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
     return [
-        toHandedOverWait(receiver, 'received-last-send', STREAM_SENDS),
-        toHandedOverWait(receiver, 'received-first-send', 1),
+        toEdgeOrderSendWait(receiver, 'received-last-send', STREAM_SENDS),
+        toEdgeOrderSendWait(receiver, 'received-first-send', 1),
         toReceivedCommand({
             ...receiver,
             index: SENDS_OUTSIDE_THE_LOSS,
@@ -155,15 +155,9 @@ function toSeedLostSendCommands(receiver: AlmConformanceStepInput): readonly Ral
     ];
 }
 
-/** The page was handed send `seq` of the cell's own type. */
-function toHandedOverWait(receiver: AlmConformanceStepInput, name: string, seq: number): RallarBlackBoxTestWaitCommand {
-    const wait = toPayloadWait({ step: receiver, name, payload: { marker: receiver.scenarioId, seq }, absent: false });
-    return { ...wait, match: { ...wait.match, payloadFields: { 'data.typeId': toScenarioTypeId(receiver) } } };
-}
-
 function toNotHandedOverWait(receiver: AlmConformanceStepInput, seq: number): RallarBlackBoxTestWaitCommand {
     return {
-        ...toHandedOverWait(receiver, `not-handed-${seq}`, seq),
+        ...toEdgeOrderSendWait(receiver, `not-handed-${seq}`, seq),
         absent: true,
         timeoutMs: CLOSED_STREAM_ABSENCE_MS
     };

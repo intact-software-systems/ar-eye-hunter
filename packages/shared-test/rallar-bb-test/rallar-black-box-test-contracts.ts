@@ -389,6 +389,8 @@ export type RallarBlackBoxTestMessagesSendCommand =
         principalId?: string;
         /** A fixed audience by lane role, each resolved by the page as `BlackBoxRallarRecipientPeer` states. */
         recipientPeers?: readonly BlackBoxRallarRecipientPeer[];
+        /** The room's sessions the send skips, by lane role, each resolved as `recipientPeers` resolves it. */
+        exceptPeers?: readonly BlackBoxRallarRecipientPeer[];
         /** A fixed audience by principal: the page names those principals' live sessions, its own left out. */
         recipientPrincipalIds?: readonly string[];
         /** `exclusive` claims the send's resource for the sending session; absent, the send is `shared`. */
@@ -405,8 +407,9 @@ export type RallarBlackBoxTestMessagesSendCommand =
         seq?: number;
         handleId?: string;
         /**
-         * One peer by its lane role: `receiver` is the one other live session of the room, resolved by the page at
-         * send time. Absent, the send addresses its scope.
+         * One peer by its lane role: `receiver` is the one other live session of the room, or in a room of several
+         * the session `recipientPeers` names `receiver`, resolved by the page at send time. Absent, the send addresses
+         * its scope.
          */
         toPeer?: 'server' | 'receiver';
         /** A harness floor, resolved to an absolute one at send time; absent, the product stamps the sender's version. */
@@ -414,6 +417,8 @@ export type RallarBlackBoxTestMessagesSendCommand =
         qos?: Readonly<{ ack: Readonly<{ algo: ALAckAlgo; }>; }>;
         /** The retransmits each receiver's gap requests may draw, at least 1; absent, the product's repair budget. */
         maxRepairs?: number;
+        /** A latest-wins send that replaces the earlier open sends of this key. */
+        supersedenceKey?: string;
         /** As `rtc.send`'s: only the product's validation refusal of the call is the value; a handle fails the step. */
         observe?: 'call-refused';
     }>;

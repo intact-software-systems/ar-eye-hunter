@@ -25,6 +25,7 @@ import type {
     BlackBoxRallarMessageReplayTarget,
     BlackBoxRallarMessageSendDiagnostics,
     BlackBoxRallarMessageSendInput,
+    BlackBoxRallarRecipientPeer,
     BlackBoxRallarReplyDiagnostics,
     BlackBoxRallarReplyInput,
     BlackBoxRallarReplyWaitDiagnostics,
@@ -248,61 +249,32 @@ export class BlackBoxRallarDeliveryLedger {
     /** Resolved at send time, where the session ids live; a role no one session answers fails the send. */
     #resolveAudience(send: BlackBoxRallarMessageSendInput, roomRef: GroupRef | undefined): BlackBoxRallarSendAudience {
         if (
-            send.toPeer === undefined && send.recipientPeers === undefined && send.recipientPrincipalIds === undefined
+            send.toPeer === undefined && send.recipientPeers === undefined && send.exceptPeers === undefined &&
+            send.recipientPrincipalIds === undefined
         ) {
-            return { peerId: undefined, recipientPeerIds: undefined };
+            return { peerId: undefined, recipientPeerIds: undefined, exceptPeerIds: undefined };
         }
         const { peers } = this.#input;
         const session = peers.session();
-        const roomSessions = roomRef === undefined ? undefined : peers.getRoomSessions(roomRef);
-        const nowMs = this.#input.now();
-        const peerId = send.toPeer === undefined ? undefined : resolveBlackBoxRallarMessagePeer({
-            toPeer: send.toPeer,
-            serverPeerId: peers.serverPeerId(),
+        const room: BlackBoxRallarSendRoomView = {
             ownSessionId: session?.sessionId,
-            roomSessions,
-            nowMs
+            ownPrincipalId: session?.clientId,
+            roomSessions: roomRef === undefined ? undefined : peers.getRoomSessions(roomRef),
+            leaderSessionId: roomRef === undefined ? undefined : peers.getRoomLeaderSessionId(roomRef),
+            nowMs: this.#input.now()
+        };
+        const peerId = send.toPeer === undefined ? undefined : resolveBlackBoxRallarMessagePeer({
+            ...room,
+            toPeer: send.toPeer,
+            serverPeerId: peers.serverPeerId()
         }).fold((detail) => {
             throw toPeerUnresolvedError('toPeer', send.toPeer, detail);
         }, (resolved) => resolved);
-        const recipientPeerIds = this.#resolveRecipientList({
-            send,
-            roomRef,
-            ownSessionId: session?.sessionId,
-            ownPrincipalId: session?.clientId,
-            roomSessions,
-            nowMs
-        });
-        return { peerId, recipientPeerIds };
-    }
-
-    /** A list by principal or by role; one that names no session, or two roles that name one, fails the send. */
-    #resolveRecipientList(list: BlackBoxRallarRecipientListInput): readonly string[] | undefined {
-        const { send, roomRef, ...own } = list;
-        const { recipientPrincipalIds } = send;
-        if (recipientPrincipalIds !== undefined) {
-            return resolveBlackBoxRallarRecipientPrincipals({
-                recipientPrincipalIds,
-                ownSessionId: own.ownSessionId,
-                roomSessions: own.roomSessions,
-                nowMs: own.nowMs
-            }).fold((detail) => {
-                throw toPeerUnresolvedError('recipientPrincipalIds', recipientPrincipalIds.join(', '), detail);
-            }, (resolved) => resolved);
-        }
-        if (send.recipientPeers === undefined) {
-            return undefined;
-        }
-        return resolveBlackBoxRallarRecipientPeers({
-            ...own,
-            roles: send.recipientPeers,
-            leaderSessionId: roomRef === undefined ? undefined : this.#input.peers.getRoomLeaderSessionId(roomRef)
-        }).fold((refusal) => {
-            throw new Error(
-                `${BLACK_BOX_RALLAR_DELIVERY_ERROR_MESSAGE_PREFIXES.peerUnresolved}: messages.send.recipientPeers ` +
-                    `${refusal}.`
-            );
-        }, (resolved) => resolved);
+        return {
+            peerId,
+            recipientPeerIds: resolveRecipientList(send, room),
+            exceptPeerIds: resolveRolePeerList('exceptPeers', send.exceptPeers, room)
+        };
     }
 
     readReceipts = async (
@@ -372,14 +344,44 @@ export class BlackBoxRallarDeliveryLedger {
     }
 }
 
-interface BlackBoxRallarRecipientListInput {
-    readonly send: BlackBoxRallarMessageSendInput;
-    readonly roomRef: GroupRef | undefined;
+/** What the page holds of the room at send time, read once for every audience the send resolves. */
+interface BlackBoxRallarSendRoomView {
     readonly ownSessionId: string | undefined;
     readonly ownPrincipalId: string | undefined;
     /** Undefined while the page holds no snapshot of the room. */
     readonly roomSessions: readonly GroupPresenceSession[] | undefined;
+    /** Undefined while the room has no active director. */
+    readonly leaderSessionId: string | undefined;
     readonly nowMs: number;
+}
+
+/** A list by principal or by role; one that names no session, or two roles that name one, fails the send. */
+function resolveRecipientList(
+    send: BlackBoxRallarMessageSendInput,
+    room: BlackBoxRallarSendRoomView
+): readonly string[] | undefined {
+    const { recipientPrincipalIds } = send;
+    if (recipientPrincipalIds === undefined) {
+        return resolveRolePeerList('recipientPeers', send.recipientPeers, room);
+    }
+    return resolveBlackBoxRallarRecipientPrincipals({ ...room, recipientPrincipalIds }).fold((detail) => {
+        throw toPeerUnresolvedError('recipientPrincipalIds', recipientPrincipalIds.join(', '), detail);
+    }, (resolved) => resolved);
+}
+
+function resolveRolePeerList(
+    field: 'recipientPeers' | 'exceptPeers',
+    roles: readonly BlackBoxRallarRecipientPeer[] | undefined,
+    room: BlackBoxRallarSendRoomView
+): readonly string[] | undefined {
+    if (roles === undefined) {
+        return undefined;
+    }
+    return resolveBlackBoxRallarRecipientPeers({ ...room, roles }).fold((refusal) => {
+        throw new Error(
+            `${BLACK_BOX_RALLAR_DELIVERY_ERROR_MESSAGE_PREFIXES.peerUnresolved}: messages.send.${field} ${refusal}.`
+        );
+    }, (resolved) => resolved);
 }
 
 /**

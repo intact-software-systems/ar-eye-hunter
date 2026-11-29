@@ -1,6 +1,8 @@
 # Database writes outside AppInbox: what exists, how it came to be built, and what is asked
 
-Status: a review awaiting the maintainer's ruling. It answers nothing on the maintainer's behalf.
+Status: a review partly ruled on. Questions 2 and 3 of section 11 are answered, and two single-row
+exceptions are recorded in `docs/app-inbox-direct-write-registry.md`; the other questions await the
+maintainer's ruling. It answers nothing on the maintainer's behalf.
 
 Rulings already made, by the maintainer on 2026-11-27, after learning that database writes on
 incoming paths go outside AppInbox on the WS server and saying they were not aware of it:
@@ -21,6 +23,34 @@ incoming paths go outside AppInbox on the WS server and saying they were not awa
    there is a record that the write exists and not an approval.
 8. A default-branch operation that changes the registry quotes the registry's whole diff in its
    permission request and says whether any entry moved to approved.
+
+Rulings made by the maintainer on 2026-11-28, each asked as "This writes outside AppInbox" with its
+options; the registry quotes the approvals and their rulings word for word. The labels R1a to R3 are
+those of the exception-candidate review of 2026-11-28, not the R-items of the 1.0 plan.
+
+1. The receipt record's confirmation row (section 11, question 2): "A, a written exception
+   (Recommended)". The direct write stays, approved for the confirmation row only, with conditions:
+   tests pin its invariants, a dropped count is counted, and it ends if the write widens, a receipt
+   fails from a lost count, or at ALM feature-complete. Its scope ruling, "Yes, cover all three paths
+   (Recommended)": an ACK, an outside-audience NACK of a server publication, and the server's own
+   `not-sent` record. The registry holds it as `alm-receipt-record/confirmation-row`,
+   `approved-pending-conditions`: the dropped-count counter is still to come.
+2. The parked incoming message (R1a), the `admit-message` work row: asked again with an AppInbox
+   option, it was answered "Written exception, fix the order (Recommended)", which supersedes the
+   first answer. The question names both paths (a frame the WS server cannot judge yet, and an
+   admission whose in-call attempts all lost their write); the scope ruling "Yes, cover both paths
+   (Recommended)" agrees. The registry holds it as `alm-inbound-admission/parked-message`,
+   `approved-pending-conditions`: a lost park is not counted yet, and the advisory NACK is still sent
+   before the park commits.
+3. The parked incoming control (R1b), the `admit-control` work row, inbound and outbound: "No
+   exception; log both gaps (Recommended)". Its two findings are recorded under question 1 below.
+4. The receipt record's `open` (R2), the head and its `AL_RECEIPT_DEADLINE` row: "Decide with the
+   inbound store (Recommended)". No exception now; it is decided with question 1, and the cases where
+   a lost open is never repaired are recorded there.
+5. The receipt record's `end` (R3), the ended head and its `AL_RECEIPT_ENDED` row: "Measure first, then
+   decide (Recommended)". The one-command-per-message AppInbox `end` is measured once on a quiet
+   machine, then the choice between a written exception and AppInbox is put to the maintainer; in the
+   meantime receipts that expire without a final answer are counted.
 
 What removes this plan: the maintainer's ruling on the questions of section 11, and the work that
 ruling orders (the documents, the registry entries, a move behind AppInbox or the closing of the
@@ -929,7 +959,24 @@ row records them as approved. Which do you choose?
    separately on the rows section 2 calls application-visible: the exclusive claim and the frozen
    audience in the inbound store, and the pending-ACK row in the outbound store.
 
-**Question 2. The receipt record (C6 to C8).** Each ACK the server counts writes a confirmation row
+Findings recorded under this question on 2026-11-28, by the maintainer's rulings on the parked control
+(R1b) and on the receipt's `open` (R2); neither is an exception:
+
+- A differing control for the same slot is silently dropped, not rejected.
+- A replayed control is not checked against the sender's current permissions: "its replay trusts
+  exactly what its first admission trusted"
+  (`packages/shared/alm/outbound/control/al-outbound-control-admission.ts#ALOutboundControlAdmission`).
+- A lost `open` of the receipt record is repaired by a later copy only when that copy's admission row
+  committed, it names its own deadline within the window, and it is younger than the window; in every
+  other case the lost open is never repaired.
+
+**Question 2. The receipt record (C6 to C8).** Answered on 2026-11-28, narrowed to the confirmation
+row: option 2, a written exception for that row only, "A, a written exception (Recommended)" of the
+question the maintainer was asked, with conditions, on all three paths that write it (the rulings at
+the top). The receipt's `open` and `end` stay open: `open` with question 1, `end` after its
+measurement. The question as it stood:
+
+Each ACK the server counts writes a confirmation row
 directly at WS ingress, and so can a NACK or a repair request (section 2, C6). The decision record
 says this was asked of you on 2026-11-22 as "Whether the record goes through AppInbox" and keeps
 only the answer "One more ALM runtime store"; you said on 2026-11-27 that you were not aware of it.
@@ -959,6 +1006,10 @@ that recipient would be missing from the count and the receipt would end `timed-
 count also validates against a head it read before its transaction, so it can commit after another
 instance ended the head; its confirmation is then ignored. The review makes no recommendation. Retry
 such a count, or state it as a limit?
+
+Answered on 2026-11-28: "State it as a limit, always count it (Recommended)". A lost count is a stated
+limit, not retried; every one is counted with or without the observer, in the follow-up slice that adds
+that counter; a receipt failing because of a lost count ends the confirmation row's exception.
 
 **Question 4. The in-call retry loops.** The inbound runtime tries a lost write again at once, three
 attempts in one call (D784, whose row quotes the ruling "Retry-at-once only (Recommended)"); an

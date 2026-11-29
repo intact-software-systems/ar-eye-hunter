@@ -111,15 +111,23 @@ function validateOrdinaryMessagesSendCommand(command: RallarBlackBoxTestRecord):
             path,
             ownMessageFields: []
         }),
-        ...['connection', 'typeId', 'topicId', 'orderingKey', 'handleId', 'resourceId', 'principalId'].flatMap((key) =>
-            validateStringField(command, key, path)
-        ),
+        ...[
+            'connection',
+            'typeId',
+            'topicId',
+            'orderingKey',
+            'handleId',
+            'resourceId',
+            'principalId',
+            'supersedenceKey'
+        ].flatMap((key) => validateStringField(command, key, path)),
         ...validateEnumField({ record: command, key: 'carrier', path, allowed: values.messagesCarrier }),
         ...validateEnumField({ record: command, key: 'purpose', path, allowed: values.messagesPurpose }),
         ...validateMessagesPublicationField(command),
         ...validateObjectField(command, 'roomRef', path),
         ...validateEnumField({ record: command, key: 'scope', path, allowed: values.messagesScope }),
-        ...validateRecipientPeersField(command),
+        ...validateRecipientPeersField(command, 'recipientPeers'),
+        ...validateRecipientPeersField(command, 'exceptPeers'),
         ...validateRecipientPrincipalIdsField(command),
         ...validateEnumField({ record: command, key: 'ownership', path, allowed: values.messagesOwnership }),
         ...validateEnumField({ record: command, key: 'reliability', path, allowed: values.messagesReliability }),
@@ -268,8 +276,11 @@ function validateMessagesHandleCommand(
     return [...validateStringField(command, 'connection', path), ...validateStringField(command, 'handleId', path)];
 }
 
-function validateRecipientPeersField(command: RallarBlackBoxTestRecord): readonly ControlCommandIssue[] {
-    const roles = command.recipientPeers;
+function validateRecipientPeersField(
+    command: RallarBlackBoxTestRecord,
+    field: 'recipientPeers' | 'exceptPeers'
+): readonly ControlCommandIssue[] {
+    const roles = command[field];
     const allowed: readonly string[] = RALLAR_BLACK_BOX_COMMAND_FIELD_VALUES.messagesRecipientPeer;
     if (roles === undefined) {
         return [];
@@ -280,7 +291,7 @@ function validateRecipientPeersField(command: RallarBlackBoxTestRecord): readonl
         ? []
         : [
             toControlCommandIssue(
-                `messages.send.recipientPeers must list one or two of ${allowed.join(', ')}, each once.`
+                `messages.send.${field} must list one or two of ${allowed.join(', ')}, each once.`
             )
         ];
 }

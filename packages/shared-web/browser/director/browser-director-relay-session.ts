@@ -19,6 +19,7 @@ import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import { DEFAULT_RALLAR_GROUP_DIRECTOR_HEARTBEAT_TTL_MS } from '@shared/api/group-director.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { SubscriptionScope } from '@shared/resilience/subscription-scope.ts';
+import type { Timers } from '@shared/resilience/timers.ts';
 import type { BrowserDirectorOutputChannels } from './browser-director-output-channels.ts';
 import {
     isAcceptedDirectorRelayEnvelope,
@@ -27,6 +28,7 @@ import {
 } from './browser-director-relay-observation.ts';
 import type { BrowserDirectorRelayTransport } from './browser-director-relay-transport.ts';
 import type { BrowserDirectorStatusRuntime } from './browser-director-status-runtime.ts';
+import { BrowserDirectorSyncSnapshotWindow } from './browser-director-sync-snapshot-window.ts';
 
 const RALLAR_DIRECTOR_DEFAULT_TOPIC_ID = 'app.rallar.director';
 
@@ -38,6 +40,7 @@ export namespace BrowserDirectorRelaySession {
         readonly messages: RallarMessagesOperations;
         /** The page's relay output channels, which hand each live relay its own output gaps. */
         readonly outputChannels: BrowserDirectorOutputChannels;
+        readonly timers: Timers;
         readSession(): AuthSession | undefined;
         onStop(stop: () => void): void;
     }
@@ -61,6 +64,7 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
     private readonly outputChannel: RallarTypedMessageChannel<RallarDirectorRelayEnvelope<TOutput>>;
     private readonly subscriptions = new SubscriptionScope();
     private readonly timers: ReturnType<typeof setInterval>[] = [];
+    private readonly syncSnapshotWindow: BrowserDirectorSyncSnapshotWindow;
     private stopped = false;
 
     public constructor(
@@ -78,6 +82,13 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
         this.outputChannel = input.outputChannels.open<TOutput>({
             topicId: this.topicId,
             typeId: input.config.outputTypeId
+        });
+        this.syncSnapshotWindow = new BrowserDirectorSyncSnapshotWindow({
+            timers: input.timers,
+            readsSnapshot: input.config.readSnapshot !== undefined,
+            readStatus: this.status,
+            canSendOnTimer: () => this.canSendOnTimer(),
+            sendSnapshotOnTimer: () => this.sendSnapshotOnTimer()
         });
     }
 
@@ -164,7 +175,7 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
         payload?: TPayload
     ): Promise<RallarDirectorRelaySendResult> => {
         const guarded = this.guardSend();
-        return guarded ?? await this.input.transport.sendCommand({
+        return guarded ?? this.syncSnapshotWindow.joinOwnRequest() ?? await this.input.transport.sendCommand({
             current: this.status(),
             topicId: this.topicId,
             typeId: this.syncRequestTypeId,
@@ -186,6 +197,7 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
                 clearInterval(timer);
             }
             this.timers.length = 0;
+            this.syncSnapshotWindow.cancel();
             this.input.onStop(this.stop);
         }
     };
@@ -208,6 +220,7 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
             onOutputGap: this.input.config.onOutputGap,
             readStatus: this.status
         }));
+        this.subscriptions.add(this.input.status.onStatus(() => this.syncSnapshotWindow.observeAppointment()));
         this.subscriptions.add(this.input.messages.ws.onMessage<RallarDirectorRelayEnvelope>(
             { topicId: this.topicId },
             async (message) => {
@@ -252,14 +265,12 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
         input: BrowserDirectorRelaySession.InboundMessage<RallarMessagePayload>
     ): Promise<void> {
         const roomRef = this.status().roomRef;
-        if (
-            !roomRef || !input.roomRef || !isSameGroupRef(roomRef, input.roomRef) ||
-            !isDirectorRelayEnvelope(input.envelope, this.topicId)
-        ) {
-            return;
-        }
         const commandTypeIds = [this.input.config.intentTypeId, this.syncRequestTypeId];
-        if (this.stopped || !isAcceptedDirectorRelayEnvelope(this.status(), input.envelope, commandTypeIds)) {
+        if (
+            this.stopped || !roomRef || !input.roomRef || !isSameGroupRef(roomRef, input.roomRef) ||
+            !isDirectorRelayEnvelope(input.envelope, this.topicId) ||
+            !isAcceptedDirectorRelayEnvelope(this.status(), input.envelope, commandTypeIds)
+        ) {
             return;
         }
         await this.route({
@@ -357,9 +368,7 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
             message,
             this
         );
-        if (this.input.config.readSnapshot) {
-            await this.sendSnapshot();
-        }
+        this.syncSnapshotWindow.joinRoomRequest();
     }
 
     private startHeartbeatTimer(): void {
@@ -382,13 +391,13 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
             return;
         }
         this.timers.push(setInterval(
-            () => this.sendPeriodicSnapshot(),
+            () => this.sendSnapshotOnTimer(),
             this.input.config.snapshotIntervalMs ?? 2_000
         ));
     }
 
     private sendPeriodicHeartbeat(): void {
-        if (!this.canSendPeriodic()) {
+        if (!this.canSendOnTimer()) {
             return;
         }
         void this.sendHeartbeat().catch((error) => {
@@ -396,8 +405,8 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
         });
     }
 
-    private sendPeriodicSnapshot(): void {
-        if (!this.canSendPeriodic()) {
+    private sendSnapshotOnTimer(): void {
+        if (!this.canSendOnTimer()) {
             return;
         }
         void this.sendSnapshot().catch((error) => {
@@ -405,7 +414,7 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
         });
     }
 
-    private canSendPeriodic(): boolean {
+    private canSendOnTimer(): boolean {
         if (this.stopped) {
             return false;
         }
