@@ -9,11 +9,11 @@ import { CLIENT_STATE_WS_CONNECTION_HOLDERS_NAMESPACE } from '@shared-server/ral
 import type {
     RtcTopologyReplayStreamRetirementPolicy
 } from '@shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-contracts.ts';
-import {
-    RTC_TOPOLOGY_REPLAY_HOLDER_RETENTION_CAP_MS,
-    RTC_TOPOLOGY_REPLAY_RETIRE_AFTER_LAPSE_MS
-} from '@shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-policy.ts';
 import type { RtcTopologyDeliveryStreamLease } from '@shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-contracts.ts';
+import {
+    RTC_TOPOLOGY_DELIVERY_STREAM_HOLDER_RETENTION_CAP_MS,
+    RTC_TOPOLOGY_DELIVERY_STREAM_RETIRE_AFTER_LAPSE_MS
+} from '@shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-stream-service.ts';
 import { readRtcTopologyDeliveryStreamLeases } from '@shared-server/rallar-system/topology/replay/postgres/read-rtc-topology-delivery-stream-leases.ts';
 
 /**
@@ -21,8 +21,8 @@ import { readRtcTopologyDeliveryStreamLeases } from '@shared-server/rallar-syste
  * lease reads `lapsed` until the survivors' poll has closed those records, never `absent` before.
  */
 export const API_V1_RTC_TOPOLOGY_STREAM_RETIREMENT: RtcTopologyReplayStreamRetirementPolicy = {
-    retireAfterLapseMs: RTC_TOPOLOGY_REPLAY_RETIRE_AFTER_LAPSE_MS,
-    holderRetentionCapMs: RTC_TOPOLOGY_REPLAY_HOLDER_RETENTION_CAP_MS,
+    retireAfterLapseMs: RTC_TOPOLOGY_DELIVERY_STREAM_RETIRE_AFTER_LAPSE_MS,
+    holderRetentionCapMs: RTC_TOPOLOGY_DELIVERY_STREAM_HOLDER_RETENTION_CAP_MS,
     holdingRows: {
         namespace: CLIENT_STATE_WS_CONNECTION_HOLDERS_NAMESPACE,
         keyPrefixBeforeStreamId: WS_CONNECTION_HOLDERS_KEY_PREFIX,
