@@ -2,7 +2,6 @@ import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { resolveALMessageExpireAtMs } from '@shared/al-contracts/al-policy.ts';
 import type { ALInboundAdmissionStore } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import type { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
-import { AppTopics } from '@shared/api/api-config.ts';
 import { isSameGroupScope } from '@shared/api/api-type-utils.ts';
 import type { GroupScope } from '@shared/api/group-types.ts';
 import type { WsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
@@ -13,7 +12,7 @@ import {
 } from './live-ws-audience.ts';
 import {
     decodeLiveWsNotice,
-    isRoomLessUnicast,
+    isKeyedPeerUnicast,
     type LiveWsAudience,
     type LiveWsNotice,
     type LiveWsNoticeTransport
@@ -138,21 +137,17 @@ function toRecoveredAudience(
         : undefined;
 }
 
-/** An RTC signal and a unicast that names no room reach their addressee in the scope their sender authenticated in. */
+/** A keyed peer unicast reaches its addressee only in the scope its sender authenticated in. */
 function toRecoveredPeerAudience(
     message: ALMessage,
     scope: GroupScope,
     source: Extract<ALInboundMessageRuntime.Source, { kind: 'ws-client'; }>
 ): LiveWsAudience | undefined {
     const targets = message.targets;
-    if (targets?.mode !== 'unicast') {
-        return undefined;
-    }
-    const isRtcSignaling = message.route.topicId === AppTopics.rtcSignaling &&
-        message.payload.typeId === AppTopics.rtcSignaling;
-    const isRecovered = (isRtcSignaling || isRoomLessUnicast(message)) &&
-        isSameGroupScope(source.authenticatedScope, scope);
-    return isRecovered ? { mode: 'peer', recipientSessionIds: [targets.toPeerId] } : undefined;
+    return targets?.mode === 'unicast' && isKeyedPeerUnicast(message) &&
+            isSameGroupScope(source.authenticatedScope, scope)
+        ? { mode: 'peer', recipientSessionIds: [targets.toPeerId] }
+        : undefined;
 }
 
 /** The audience rebuilt from the stored admitted list leaves the origin's own session out, as the publisher's does. */

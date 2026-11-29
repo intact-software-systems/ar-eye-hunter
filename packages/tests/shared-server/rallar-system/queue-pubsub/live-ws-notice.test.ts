@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { decodeLiveWsNotice, encodeLiveWsNotice } from '@shared-server/rallar-system/queue-pubsub/live-ws-notice.ts';
+import { decodeLiveWsNotice, encodeLiveWsNotice, isKeyedPeerUnicast } from '@shared-server/rallar-system/queue-pubsub/live-ws-notice.ts';
 import { newALBroadcastMessage, newALRoute, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 
 const groupRef = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' };
@@ -140,6 +140,24 @@ describe('live WS notice codec', () => {
             inbound: { namespace: 'ws', reference: { senderId: 'sender', msgId: 'message-1' } }
         });
         expect(encoded).toMatchObject({ kind: 'oversize', keyBytes: undefined });
+    });
+
+    it('keys a peer notice only for an RTC signal and a unicast that names no room', () => {
+        // Pins the publisher's rule and the receiving process's rule as the one predicate both read.
+        const appNotice = (targets: ALMessage['targets'], topicId = 'app.notice'): ALMessage => ({
+            ...message(),
+            route: { ...message().route, topicId },
+            payload: { ...message().payload, typeId: topicId },
+            targets
+        });
+
+        expect([
+            appNotice({ mode: 'unicast', toPeerId: 'session-1' }, 'rtc-signaling'),
+            appNotice({ mode: 'unicast', toPeerId: 'session-1' }),
+            appNotice({ mode: 'unicast', toPeerId: 'session-1', groupRef }),
+            appNotice({ mode: 'unicast', toPeerId: 'session-1' }, 'room.match'),
+            appNotice({ mode: 'broadcast', scope: 'world' })
+        ].map(isKeyedPeerUnicast)).toEqual([true, true, false, false, false]);
     });
 
     it('uses a canonical key for an oversized unicast that names no room', () => {

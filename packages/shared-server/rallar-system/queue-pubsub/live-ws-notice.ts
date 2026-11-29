@@ -142,7 +142,7 @@ export function encodeLiveWsNotice(input: LiveWsPublicationInput): EncodeLiveWsN
     }
     if (
         input.inbound === undefined || input.audience.mode === 'principal' ||
-        (input.audience.mode === 'peer' && !isKeyablePeerNotice(input))
+        (input.audience.mode === 'peer' && !isKeyedPeerUnicast(input.message))
     ) {
         return { kind: 'oversize', inlineBytes, keyBytes: undefined };
     }
@@ -198,18 +198,16 @@ function toKeyLiveWsNotice(input: LiveWsPublicationInput, inbound: LiveWsInbound
     };
 }
 
-/** A receiving process recovers a peer audience from the stored row only for these unicasts. */
-function isKeyablePeerNotice(input: LiveWsPublicationInput): boolean {
-    return isRtcSignalingPeerNotice(input) || isRoomLessUnicast(input.message);
+/**
+ * A peer notice that travels as a key, its audience rebuilt from the stored row in the sender's authenticated scope:
+ * an RTC signal or a unicast that names no room. The publisher and every receiving process read this one rule.
+ */
+export function isKeyedPeerUnicast(message: ALMessage): boolean {
+    return message.targets?.mode === 'unicast' && (isRtcSignalingMessage(message) || !isRoomScopedALMessage(message));
 }
 
-function isRtcSignalingPeerNotice(input: LiveWsPublicationInput): boolean {
-    return input.audience.mode === 'peer' && input.message.route.topicId === AppTopics.rtcSignaling &&
-        input.message.payload.typeId === AppTopics.rtcSignaling;
-}
-
-export function isRoomLessUnicast(message: ALMessage): boolean {
-    return message.targets?.mode === 'unicast' && !isRoomScopedALMessage(message);
+function isRtcSignalingMessage(message: ALMessage): boolean {
+    return message.route.topicId === AppTopics.rtcSignaling && message.payload.typeId === AppTopics.rtcSignaling;
 }
 
 function toLiveWsNoticeBase(input: LiveWsPublicationInput): LiveWsNoticeBase {
