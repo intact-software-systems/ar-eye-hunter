@@ -63,6 +63,12 @@ authorised socket generation. Its owner is
   computes, the connect's lease or the AppInbox retry horizon past the
   generation's start, whichever is later. An expired record reads as absent and
   the runtime-state expiry worker removes it.
+- **Clean close:** the holding process's WebSocket lifecycle reads its own lease
+  before each close attempt. While it is live, it stores
+  `GROUP_PRESENCE_SESSION_CLEANUP` and only then enqueues
+  `CLIENT_AUTHORISED_WS_DISCONNECT`, so a failed cleanup leaves the record for a
+  survivor. Once it is not live, the process enqueues neither and leaves the
+  record to a survivor.
 - **Lost holder:** every API process polls each 5 s
   (`startLostWsConnectionHolderReconciliation`): it walks the holders that have
   records, reads their leases and its own in one statement, and, while its own

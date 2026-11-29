@@ -2,6 +2,7 @@ import {
     describe,
     expect,
     it,
+    onTestFinished,
     vi
 } from 'vitest';
 
@@ -21,74 +22,47 @@ const CLOSE_FACTS: RallarWsLifecycleCloseInput = {
     disconnectedAtEpochMs: 2_000,
     reason: 'socket-closed'
 };
+const GROUP_CLEANUP = ['group-cleanup', CLOSE_FACTS] as const;
+const CLIENT_DISCONNECT = ['client-disconnect', CLOSE_FACTS] as const;
 
 describe('ws lifecycle service', () => {
-    it.each([false, true])('joins both started close enqueues when one fails: %s', async (fails) => {
-        const callbacks = new Map<string, WebSocketServerCallbacks>();
-        const client = Promise.withResolvers<void>();
-        const group = Promise.withResolvers<void>();
-        const scheduled: Array<() => Promise<void>> = [];
-        const released: string[] = [];
-        const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
-        const runtime = initWsLifecycle(createLifecycleSocketService(callbacks), {
-            now: () => 2_000,
-            enqueueClientSessionDisconnect: () => client.promise,
-            enqueueGroupSessionCleanup: () => group.promise,
-            hasCloseFacts: () => true,
-            releaseCloseFacts: (input) => released.push(input.sessionId),
+    it('stores the group cleanup before it enqueues the client disconnect', async () => {
+        const cleanup = Promise.withResolvers<void>();
+        const { callbacks, runtime, effects } = startRecordingLifecycle({
             readHoldsLease: readHoldsLiveLease,
-            retry: retryConfig(scheduled)
+            storeGroupCleanup: () => cleanup.promise,
+            storeClientDisconnect: storesEnqueue,
+            scheduled: []
         });
+
         closeLifecycleSocket(callbacks, 'generation-1', 1_000);
         await flushLifecycle();
-        let completed = false;
-        const stopping = Promise.resolve(runtime.stop()).then(() => {
-            completed = true;
-        });
-        try {
-            expect(callbacks.has('handle-ws-lifecycle')).toBe(false);
-            if (fails) {
-                client.reject(new Error('client enqueue failed'));
-            }
-            else {
-                client.resolve();
-            }
-            await flushLifecycle();
-            expect(completed, 'producer stop completed while group enqueue was still running').toBe(false);
-            group.resolve();
-            await stopping;
-            expect(completed).toBe(true);
-            expect(scheduled).toEqual([]);
-            expect(released).toContain('session-1');
-        }
-        finally {
-            client.resolve();
-            group.resolve();
-            await stopping;
-            errors.mockRestore();
-        }
+        expect(effects).toEqual({ enqueued: [GROUP_CLEANUP], released: [] });
+
+        cleanup.resolve();
+        await flushLifecycle();
+
+        expect(effects).toEqual({ enqueued: [GROUP_CLEANUP, CLIENT_DISCONNECT], released: [CLOSE_FACTS] });
+        expect(runtime.getPendingCloseCount()).toBe(0);
     });
 
-    it('reads its own lease before enqueuing both closes of a socket it holds', async () => {
+    it('reads its own lease before enqueuing the closes of a socket it holds', async () => {
         const lease = Promise.withResolvers<boolean>();
         const { callbacks, runtime, effects } = startRecordingLifecycle({
-            readHoldsLease: () => lease.promise,
-            scheduled: [],
-            clientDisconnectFails: false
+            readHoldsLease: answerLeaseReads(lease.promise),
+            storeGroupCleanup: storesEnqueue,
+            storeClientDisconnect: storesEnqueue,
+            scheduled: []
         });
 
         closeLifecycleSocket(callbacks, 'generation-1', 1_000);
         await flushLifecycle();
-        expect(effects).toEqual({ clientDisconnects: [], groupCleanups: [], released: [] });
+        expect(effects).toEqual({ enqueued: [], released: [] });
 
         lease.resolve(true);
         await flushLifecycle();
 
-        expect(effects).toEqual({
-            clientDisconnects: [CLOSE_FACTS],
-            groupCleanups: [CLOSE_FACTS],
-            released: [CLOSE_FACTS]
-        });
+        expect(effects).toEqual({ enqueued: [GROUP_CLEANUP, CLIENT_DISCONNECT], released: [CLOSE_FACTS] });
         expect(runtime.getPendingCloseCount()).toBe(0);
     });
 
@@ -96,139 +70,159 @@ describe('ws lifecycle service', () => {
         const scheduled: Array<() => Promise<void>> = [];
         const { callbacks, runtime, effects } = startRecordingLifecycle({
             readHoldsLease: answerLeaseReads(false),
-            scheduled,
-            clientDisconnectFails: false
+            storeGroupCleanup: storesEnqueue,
+            storeClientDisconnect: storesEnqueue,
+            scheduled
         });
 
         closeLifecycleSocket(callbacks, 'generation-1', 1_000);
         await flushLifecycle();
 
-        expect(effects).toEqual({ clientDisconnects: [], groupCleanups: [], released: [CLOSE_FACTS] });
+        expect(effects).toEqual({ enqueued: [], released: [CLOSE_FACTS] });
         expect(runtime.getPendingCloseCount()).toBe(0);
         expect(scheduled).toEqual([]);
     });
 
     it('retries a throwing lease read on the enqueue retry schedule', async () => {
         const scheduled: Array<() => Promise<void>> = [];
-        const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+        silenceCloseFailureLogs();
         const { callbacks, runtime, effects } = startRecordingLifecycle({
             readHoldsLease: answerLeaseReads(new Error('lease read failed'), true),
-            scheduled,
-            clientDisconnectFails: false
-        });
-        try {
-            closeLifecycleSocket(callbacks, 'generation-1', 1_000);
-            await flushLifecycle();
-
-            expect(effects).toEqual({ clientDisconnects: [], groupCleanups: [], released: [] });
-            expect(runtime.getPendingCloseCount()).toBe(1);
-            expect(scheduled).toHaveLength(1);
-
-            await scheduled.shift()?.();
-
-            expect(effects).toEqual({
-                clientDisconnects: [CLOSE_FACTS],
-                groupCleanups: [CLOSE_FACTS],
-                released: [CLOSE_FACTS]
-            });
-            expect(runtime.getPendingCloseCount()).toBe(0);
-        }
-        finally {
-            errors.mockRestore();
-        }
-    });
-
-    it('reads its own lease again on a retry and enqueues no more once it is lost', async () => {
-        const scheduled: Array<() => Promise<void>> = [];
-        const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
-        const { callbacks, runtime, effects } = startRecordingLifecycle({
-            readHoldsLease: answerLeaseReads(true, false),
-            scheduled,
-            clientDisconnectFails: true
-        });
-        try {
-            closeLifecycleSocket(callbacks, 'generation-1', 1_000);
-            await flushLifecycle();
-            expect(scheduled).toHaveLength(1);
-
-            await scheduled.shift()?.();
-
-            expect(effects).toEqual({
-                clientDisconnects: [CLOSE_FACTS],
-                groupCleanups: [CLOSE_FACTS],
-                released: [CLOSE_FACTS]
-            });
-            expect(runtime.getPendingCloseCount()).toBe(0);
-            expect(scheduled).toEqual([]);
-        }
-        finally {
-            errors.mockRestore();
-        }
-    });
-
-    it('enqueues no close when it stops during the lease read', async () => {
-        const lease = Promise.withResolvers<boolean>();
-        const { callbacks, runtime, effects } = startRecordingLifecycle({
-            readHoldsLease: () => lease.promise,
-            scheduled: [],
-            clientDisconnectFails: false
+            storeGroupCleanup: storesEnqueue,
+            storeClientDisconnect: storesEnqueue,
+            scheduled
         });
 
         closeLifecycleSocket(callbacks, 'generation-1', 1_000);
-        const stopping = runtime.stop();
-        lease.resolve(true);
-        await stopping;
+        await flushLifecycle();
 
-        expect(effects).toEqual({ clientDisconnects: [], groupCleanups: [], released: [CLOSE_FACTS] });
+        expect(effects).toEqual({ enqueued: [], released: [] });
+        expect(runtime.getPendingCloseCount()).toBe(1);
+        expect(scheduled).toHaveLength(1);
+
+        await scheduled.shift()?.();
+
+        expect(effects).toEqual({ enqueued: [GROUP_CLEANUP, CLIENT_DISCONNECT], released: [CLOSE_FACTS] });
+        expect(runtime.getPendingCloseCount()).toBe(0);
     });
 
-    it('schedules durable enqueue failure after attempting both cleanup commands', async () => {
-        const callbacks = new Map<string, WebSocketServerCallbacks>();
-        const failure = new Error('durable client cleanup unavailable');
+    it('enqueues no more on a retry once its lease is lost after a failed disconnect', async () => {
         const scheduled: Array<() => Promise<void>> = [];
-        const groupCleanupInputs: RallarWsLifecycleCloseInput[] = [];
-        const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
-        const handlers = {
-            now: () => 2_000,
-            enqueueClientSessionDisconnect: vi.fn(() => Promise.reject(failure)),
-            enqueueGroupSessionCleanup: (input: RallarWsLifecycleCloseInput) => {
-                groupCleanupInputs.push(input);
-                return Promise.resolve();
-            },
-            hasCloseFacts: () => true,
-            releaseCloseFacts: vi.fn(),
-            readHoldsLease: readHoldsLiveLease,
-            retry: retryConfig(scheduled)
-        };
-        initWsLifecycle(createLifecycleSocketService(callbacks), handlers);
-        try {
+        silenceCloseFailureLogs();
+        const { callbacks, runtime, effects } = startRecordingLifecycle({
+            readHoldsLease: answerLeaseReads(true, false),
+            storeGroupCleanup: storesEnqueue,
+            storeClientDisconnect: failsToStore,
+            scheduled
+        });
+
+        closeLifecycleSocket(callbacks, 'generation-1', 1_000);
+        await flushLifecycle();
+        expect(scheduled).toHaveLength(1);
+
+        await scheduled.shift()?.();
+
+        expect(effects).toEqual({ enqueued: [GROUP_CLEANUP, CLIENT_DISCONNECT], released: [CLOSE_FACTS] });
+        expect(runtime.getPendingCloseCount()).toBe(0);
+        expect(scheduled).toEqual([]);
+    });
+
+    it('never sends the disconnect when the cleanup fails and its lease is lost before the retry', async () => {
+        const scheduled: Array<() => Promise<void>> = [];
+        silenceCloseFailureLogs();
+        const { callbacks, runtime, effects } = startRecordingLifecycle({
+            readHoldsLease: answerLeaseReads(true, false),
+            storeGroupCleanup: failsToStore,
+            storeClientDisconnect: storesEnqueue,
+            scheduled
+        });
+
+        closeLifecycleSocket(callbacks, 'generation-1', 1_000);
+        await flushLifecycle();
+        expect(effects).toEqual({ enqueued: [GROUP_CLEANUP], released: [] });
+        expect(scheduled).toHaveLength(1);
+
+        await scheduled.shift()?.();
+
+        expect(effects).toEqual({ enqueued: [GROUP_CLEANUP], released: [CLOSE_FACTS] });
+        expect(runtime.getPendingCloseCount()).toBe(0);
+        expect(scheduled).toEqual([]);
+    });
+
+    it.each([false, true])(
+        'stop joins a started cleanup and disconnect and schedules no retry when the disconnect fails: %s',
+        async (disconnectFails) => {
+            const cleanup = Promise.withResolvers<void>();
+            const scheduled: Array<() => Promise<void>> = [];
+            silenceCloseFailureLogs();
+            const { callbacks, runtime, effects } = startRecordingLifecycle({
+                readHoldsLease: readHoldsLiveLease,
+                storeGroupCleanup: () => cleanup.promise,
+                storeClientDisconnect: disconnectFails ? failsToStore : storesEnqueue,
+                scheduled
+            });
             closeLifecycleSocket(callbacks, 'generation-1', 1_000);
             await flushLifecycle();
 
-            expect(groupCleanupInputs).toEqual([CLOSE_FACTS]);
-            expect(scheduled).toHaveLength(1);
+            const stopping = runtime.stop();
+            const completion = Promise.withResolvers<'stopped'>();
+            void stopping.then(() => completion.resolve('stopped'));
+            await flushLifecycle();
+
+            expect(callbacks.has('handle-ws-lifecycle')).toBe(false);
+            expect(await Promise.race([completion.promise, Promise.resolve('running')])).toBe('running');
+
+            cleanup.resolve();
+            await stopping;
+
+            expect(effects).toEqual({ enqueued: [GROUP_CLEANUP, CLIENT_DISCONNECT], released: [CLOSE_FACTS] });
+            expect(scheduled).toEqual([]);
         }
-        finally {
-            errors.mockRestore();
-        }
+    );
+
+    it.each([
+        { holdsLease: true, enqueued: [GROUP_CLEANUP, CLIENT_DISCONNECT] },
+        { holdsLease: false, enqueued: [] }
+    ])('stop joins a close whose lease read is in flight: holds lease $holdsLease', async ({ holdsLease, enqueued }) => {
+        const lease = Promise.withResolvers<boolean>();
+        const { callbacks, runtime, effects } = startRecordingLifecycle({
+            readHoldsLease: answerLeaseReads(lease.promise),
+            storeGroupCleanup: storesEnqueue,
+            storeClientDisconnect: storesEnqueue,
+            scheduled: []
+        });
+        closeLifecycleSocket(callbacks, 'generation-1', 1_000);
+
+        const stopping = runtime.stop();
+        const completion = Promise.withResolvers<'stopped'>();
+        void stopping.then(() => completion.resolve('stopped'));
+        await flushLifecycle();
+
+        expect(await Promise.race([completion.promise, Promise.resolve('running')])).toBe('running');
+        expect(effects).toEqual({ enqueued: [], released: [] });
+
+        lease.resolve(holdsLease);
+        await stopping;
+
+        expect(effects).toEqual({ enqueued, released: [CLOSE_FACTS] });
+        expect(runtime.getPendingCloseCount()).toBe(0);
     });
 
     it('clamps close capture time to each monotonic websocket generation start', async () => {
         const callbacks = new Map<string, WebSocketServerCallbacks>();
         const captured: number[] = [];
-        const handlers = {
+        initWsLifecycle(createLifecycleSocketService(callbacks), {
             now: () => 900,
-            enqueueClientSessionDisconnect: vi.fn((input: RallarWsLifecycleCloseInput) => {
+            enqueueClientSessionDisconnect: (input) => {
                 captured.push(input.disconnectedAtEpochMs);
                 return Promise.resolve();
-            }),
-            enqueueGroupSessionCleanup: vi.fn(() => Promise.resolve()),
+            },
+            enqueueGroupSessionCleanup: storesEnqueue,
             hasCloseFacts: () => true,
-            releaseCloseFacts: vi.fn(),
+            releaseCloseFacts: () => undefined,
             readHoldsLease: readHoldsLiveLease,
             retry: retryConfig()
-        };
-        initWsLifecycle(createLifecycleSocketService(callbacks), handlers);
+        });
 
         closeLifecycleSocket(callbacks, 'generation-a', 1_000);
         await flushLifecycle();
@@ -241,13 +235,15 @@ describe('ws lifecycle service', () => {
 
 interface RecordingLifecycleInput {
     readonly readHoldsLease: () => Promise<boolean>;
+    readonly storeGroupCleanup: () => Promise<void>;
+    readonly storeClientDisconnect: () => Promise<void>;
     readonly scheduled: Array<() => Promise<void>>;
-    readonly clientDisconnectFails: boolean;
 }
 
+type RecordedEnqueue = readonly ['group-cleanup' | 'client-disconnect', RallarWsLifecycleCloseInput];
+
 interface RecordedCloseEffects {
-    readonly clientDisconnects: RallarWsLifecycleCloseInput[];
-    readonly groupCleanups: RallarWsLifecycleCloseInput[];
+    readonly enqueued: RecordedEnqueue[];
     readonly released: RallarWsLifecycleCloseInput[];
 }
 
@@ -257,21 +253,19 @@ interface RecordingLifecycle {
     readonly effects: RecordedCloseEffects;
 }
 
-/** A lifecycle whose enqueue and release ports record each close they are given. */
+/** A lifecycle whose enqueue and release ports record, in order, each close they are given. */
 function startRecordingLifecycle(input: RecordingLifecycleInput): RecordingLifecycle {
     const callbacks = new Map<string, WebSocketServerCallbacks>();
-    const effects: RecordedCloseEffects = { clientDisconnects: [], groupCleanups: [], released: [] };
+    const effects: RecordedCloseEffects = { enqueued: [], released: [] };
     const runtime = initWsLifecycle(createLifecycleSocketService(callbacks), {
         now: () => 2_000,
         enqueueClientSessionDisconnect: (close) => {
-            effects.clientDisconnects.push(close);
-            return input.clientDisconnectFails
-                ? Promise.reject(new Error('client enqueue failed'))
-                : Promise.resolve();
+            effects.enqueued.push(['client-disconnect', close]);
+            return input.storeClientDisconnect();
         },
         enqueueGroupSessionCleanup: (close) => {
-            effects.groupCleanups.push(close);
-            return Promise.resolve();
+            effects.enqueued.push(['group-cleanup', close]);
+            return input.storeGroupCleanup();
         },
         hasCloseFacts: () => true,
         releaseCloseFacts: (close) => {
@@ -283,16 +277,37 @@ function startRecordingLifecycle(input: RecordingLifecycleInput): RecordingLifec
     return { callbacks, runtime, effects };
 }
 
-/** Answers successive own-lease reads in order; an `Error` answer rejects that read. */
-function answerLeaseReads(...answers: ReadonlyArray<boolean | Error>): () => Promise<boolean> {
+function storesEnqueue(): Promise<void> {
+    return Promise.resolve();
+}
+
+function failsToStore(): Promise<void> {
+    return Promise.reject(new Error('enqueue failed'));
+}
+
+/**
+ * Answers successive own-lease reads in order; an `Error` answer rejects that read. A read beyond the answers fails
+ * the test when it finishes, since the lifecycle would otherwise turn it into one more scheduled retry.
+ */
+function answerLeaseReads(...answers: ReadonlyArray<boolean | Error | Promise<boolean>>): () => Promise<boolean> {
     const remaining = [...answers];
+    let unansweredReads = 0;
+    onTestFinished(() => {
+        expect(unansweredReads, 'own-lease reads beyond the answers the test gave').toBe(0);
+    });
     return () => {
         const answer = remaining.shift();
         if (answer === undefined) {
-            throw new Error('the lifecycle read its own lease more often than the test answers');
+            unansweredReads += 1;
+            return Promise.reject(new Error('own-lease read beyond the answers the test gave'));
         }
         return answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer);
     };
+}
+
+function silenceCloseFailureLogs(): void {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    onTestFinished(() => errors.mockRestore());
 }
 
 function createLifecycleSocketService(

@@ -225,7 +225,7 @@ describe('real websocket close lifecycle retry ownership', () => {
         );
         await flushAsyncEvents();
 
-        expect(closed).toEqual(['client:generation-old', 'group:generation-old']);
+        expect(closed).toEqual(['group:generation-old', 'client:generation-old']);
     });
 });
 
