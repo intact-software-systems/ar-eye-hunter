@@ -363,6 +363,22 @@ hold (queue item 3). `UNPROVEN_CELLS` in `alm-carrier-matrix.test.ts` drops each
    - (A) A stated limit for 1.0. (Recommended)
    - (B) One report per sending instance.
 
+### Rulings
+
+Each question is recorded with the words it was asked in, the options offered, and the answer, word for word.
+
+1. 2026-11-29, question 1. Asked: "T1 design, question 1 of 7 (#1006). Under rtc-with-ws-fallback, a recipient left out
+   of a WS-leg send reads a gap the RTC origin cannot serve. Today the browser learns the audience only from the
+   `admitted` receipt, which is written before the dequeue and only for receipted sends. Confirmed on main: the stall
+   windows W1, W2 and W3, and the late joiner's 7 to 10.5 s hold. How should the server state the audience its dequeue
+   recorded?"
+   - Options:
+     - "New ordering-report (Recommended)"
+     - "Field on the receipt"
+     - "Keep the floor"
+   - Answer: "New ordering-report (Recommended)".
+   - P1 stands as written.
+
 ## 8. Slices, in order, and the files each meets
 
 Every slice works test first, in a draft pull request, with Opus subagents for building and review. Every slice that
