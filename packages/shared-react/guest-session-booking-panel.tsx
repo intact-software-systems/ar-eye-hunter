@@ -1,8 +1,7 @@
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
-import type { GroupSessionPreview } from '@shared/api/group-sessions/group-session-schedule.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { toError } from '@shared/resilience/to-error.ts';
-import { BrowserActivity } from '@shared-web/browser/browser-activity.ts';
+import { useGuestBookingPreview } from './use-guest-booking-preview.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import type { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
 import { GuestSessionBooking } from '@shared-web/browser/rooms/sessions/guest-session-booking.ts';
@@ -11,55 +10,16 @@ import { useEffect, useRef, useState } from 'react';
 /** Render with a key scoped to the saved destination. Guests review a time before granting any game access. */
 export function GuestSessionBookingPanel({ room, entry }: { readonly room: GroupRef; readonly entry: RallarRoomEntry }) {
     const [booking] = useState(() => new GuestSessionBooking(room));
-    const [preview, setPreview] = useState<GroupSessionPreview | null>(null);
-    const [readError, setReadError] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
     const [code, setCode] = useState('');
     const [enteredCode, setEnteredCode] = useState('');
     const mutation = useRef<AbortController | null>(null);
-    const refresh = useRef<() => void>(() => {});
-
+    const { preview, readError, refresh } = useGuestBookingPreview(booking);
+    useEffect(() => () => mutation.current?.abort(), []);
     useEffect(() => {
-        const lifetime = new AbortController();
-        const activity = new BrowserActivity();
-        let stopWatch: (() => void) | undefined;
-        let reading = false;
-        let pending = false;
-        async function read(): Promise<void> {
-            if (reading) { pending = true; return; }
-            reading = true;
-            do {
-                pending = false;
-                try {
-                    const view = await booking.preview(lifetime.signal);
-                    if (!lifetime.signal.aborted) {
-                        setPreview(view);
-                        if (view && !stopWatch) stopWatch = booking.watch(refresh.current);
-                        if (!view) {
-                            stopWatch?.();
-                            stopWatch = undefined;
-                        }
-                        if (view?.participation !== 'reserved') setCode('');
-                        setReadError(null);
-                    }
-                } catch (failure) {
-                    if (!lifetime.signal.aborted) setReadError(toError(failure).message);
-                }
-            } while (pending && !lifetime.signal.aborted);
-            reading = false;
-        }
-        refresh.current = () => void read();
-        const stopActivity = activity.onChange(() => { if (activity.isActive()) void read(); });
-        void read();
-        return () => {
-            lifetime.abort();
-            mutation.current?.abort();
-            refresh.current = () => {};
-            stopWatch?.();
-            stopActivity();
-        };
-    }, [booking]);
+        if (preview?.participation !== 'reserved') setCode('');
+    }, [preview]);
 
     async function decide(action: 'reserve' | 'withdraw' | 'claim' | 'issue' | 'cancel' | 'redeem') {
         if (!preview || mutation.current) return;
