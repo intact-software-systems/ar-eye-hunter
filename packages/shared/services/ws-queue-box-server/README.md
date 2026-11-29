@@ -379,24 +379,28 @@ handler or proxy rule never runs a second time; the topic's own `validate` and
     server rule forwards. A send that names no room, a broadcast to the workspace,
     has no receipt, so it is published again only after a failed NOTIFY (limit 13);
     a client cannot address a principal's sessions without naming the room, which is
-    refused at admission. A unicast outside a room never takes the live
-    publication: the WS server forwards it to the addressee's socket on its own
-    process, so it has no NOTIFY to publish again. An addressee of such a unicast
-    connected to another process is not written it at all; this is a pending finding,
-    seen in a two-process test and read in the target resolver, with its own
-    follow-up.
+    refused at admission. A unicast that names no room is handed to the router
+    as a room unicast is, so the topic's fan-out governs it: on a `live-only` topic it
+    takes the live publication and reaches its addressee on whichever process the
+    addressee is connected to, on an `outbox` topic it is enqueued, and on a `none`
+    topic it is written to nobody. The topic's handlers and proxy rules are handed it.
+    One addressed to its own sender is handed to nobody. It has no receipt yet: one
+    that asks `receiver` is delivered, and its origin reads neither a receipt nor an
+    ACK; `hop` and `subtree` read the server's own `delivered` ACK, as for a room
+    unicast. It is published again only after a failed NOTIFY.
 12. A resend of a room broadcast or multicast too large for an inline notice
     (8,000 bytes or more) travels as a key and is written to every session it was
     admitted to on the other processes: the ones that confirmed, and the ones that
     have left the room or been removed from it since, if they are still connected.
     On the publishing process the resend reaches only the owed recipients still in
-    the room. A room unicast of that size travels as a key too, at its first
+    the room. A client's unicast of that size travels as a key too, at its first
     publication and at each resend, and a receiving process writes it to its
-    addressee alone, when the stored send's admitted audience names that session
-    and the room's scope is the notice's. A key a receiving process cannot resolve
-    (no stored send, another sender or message id, a stored deadline before the
-    notice's, an audience it cannot rebuild) is dropped there, with one error line
-    that names the reason.
+    addressee alone: a room unicast when the stored send's admitted audience names
+    that session and the room's scope is the notice's, a unicast that names no room
+    when the notice's scope is the one its sender authenticated in. A key a
+    receiving process cannot resolve (no stored send, another sender or message id,
+    a stored deadline before the notice's, an audience it cannot rebuild) is dropped
+    there, with one error line that names the reason.
 13. A first publication whose NOTIFY throws is published again, receipted or not,
     with a room or without: a receipted room send from the resend's schedule,
     because nobody confirmed it; any other at-least-once send once, its entry ended

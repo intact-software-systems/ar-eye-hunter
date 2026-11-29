@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
     decodeLiveWsNotice,
     encodeLiveWsNotice,
+    isKeyedPeerUnicast,
     type EncodeLiveWsNoticeResult,
     type LiveWsPublicationInput
 } from '@shared-server/rallar-system/queue-pubsub/live-ws-notice.ts';
@@ -251,6 +252,42 @@ describe('live WS notice codec', () => {
         if (key.kind === 'inbound-key') {
             expect(decodeLiveWsNotice(JSON.parse(key.serialized), 'ws-channel', 1)).toEqual(key.notice);
         }
+    });
+
+    it('keys a peer notice only for an RTC signal and a unicast that names no room', () => {
+        // Pins the publisher's rule and the receiving process's rule as the one predicate both read.
+        const appNotice = (targets: ALMessage['targets'], topicId = 'app.notice'): ALMessage => ({
+            ...message(),
+            route: { ...message().route, topicId },
+            payload: { ...message().payload, typeId: topicId },
+            targets
+        });
+
+        expect([
+            appNotice({ mode: 'unicast', toPeerId: 'session-1' }, 'rtc-signaling'),
+            appNotice({ mode: 'unicast', toPeerId: 'session-1' }),
+            appNotice({ mode: 'unicast', toPeerId: 'session-1', groupRef }),
+            appNotice({ mode: 'unicast', toPeerId: 'session-1' }, 'room.match'),
+            appNotice({ mode: 'broadcast', scope: 'world' })
+        ].map(isKeyedPeerUnicast)).toEqual([true, true, false, false, false]);
+    });
+
+    it('uses a canonical key for an oversized unicast that names no room', () => {
+        // Pins R21's large unicast outside a room refused, so that it reached nobody.
+        const unicast: ALMessage = {
+            ...message('x'.repeat(8_000)),
+            route: { ...message().route, topicId: 'app.notice' },
+            payload: { ...message('x'.repeat(8_000)).payload, typeId: 'app.notice' },
+            targets: { mode: 'unicast', toPeerId: 'session-1' }
+        };
+        const encoded = encodeLiveWsNotice({
+            ...publication(),
+            message: unicast,
+            audience: { mode: 'peer', recipientSessionIds: ['session-1'] },
+            inbound: { namespace: 'ws', reference: { senderId: 'sender', msgId: 'message-1' } }
+        });
+
+        expect(encoded).toMatchObject({ kind: 'inbound-key', notice: { delivery: 'inbound-key', audienceMode: 'peer', scope } });
     });
 
     it('uses a canonical key at the exact RTC peer notice boundary', () => {

@@ -4,6 +4,7 @@ import {
     describeRtcTopologyDeliveryStreamLeaseContract,
     describeRtcTopologyDeliveryStreamLeaseDatabaseClock
 } from '../../rallar-system/topology/replay/delivery/test-support/rtc-topology-delivery-stream-lease-contract.ts';
+import { describeRtcTopologyDeliveryStreamRetirementContract } from '../../rallar-system/topology/replay/delivery/test-support/rtc-topology-delivery-stream-retirement-contract.ts';
 import {
     createRuntimeStatePostgresSql,
     requirePostgresDatabaseUrl
@@ -22,4 +23,5 @@ describe('RTC topology delivery stream lease on PostgreSQL', () => {
 
     describeRtcTopologyDeliveryStreamLeaseContract(store);
     describeRtcTopologyDeliveryStreamLeaseDatabaseClock(store);
+    describeRtcTopologyDeliveryStreamRetirementContract(store);
 });

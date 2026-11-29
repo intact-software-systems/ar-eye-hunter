@@ -29,6 +29,8 @@ import { TEST_APP_INBOX_FINISHED_RETENTION_MS } from './test-app-inbox-finished-
 // connect/heartbeat timestamps read as future-dated relative to processing.
 const NOW_EPOCH_MS = Date.now();
 const SCOPE: StateScope = { applicationId: 'ar-eye-hunter', workspaceId: 'default' };
+const SERVICE_ID = 'server-12345678';
+const SECOND_SERVICE_ID = 'server-87654321';
 
 interface AuthorisedWsConnectFacts extends StateScope {
     readonly connectedAtEpochMs: number;
@@ -41,6 +43,9 @@ export interface AppInboxWsCloseHarness {
     readonly authSession: IssuedAuthSession;
     readonly client: AppClientInboxService;
     readonly group: GroupStateInboxService;
+    /** A second process's inbox services, on the second reader under their own service id, as a survivor enqueues. */
+    readonly secondClient: AppClientInboxService;
+    readonly secondGroup: GroupStateInboxService;
     readonly clientState: ClientStateService;
     readonly groupState: GroupStateService;
     readonly clients: ClientStateRepository;
@@ -48,11 +53,17 @@ export interface AppInboxWsCloseHarness {
     /** Deletes the harness auth session, as a logout or an auth expiry does while its socket is still open. */
     revokeAuthSession(): Promise<void>;
     /** Starts an upgrade's connect with a fresh ticket; it waits for its result while the test drives the queue. */
-    startAuthorisedWsConnect(input: ToAuthorisedWsClientConnectionInput): Promise<ResourceEntry>;
+    startAuthorisedWsConnect(input: StartAuthorisedWsConnectInput): Promise<ResourceEntry>;
+}
+export interface StartAuthorisedWsConnectInput extends ToAuthorisedWsClientConnectionInput {
+    /** The process holding the socket; absent when the test is not about which process holds it. */
+    readonly holderId?: string;
 }
 interface AppInboxWsCloseHarnessOptions {
     readonly onRollback?: () => void;
     readonly onConditionalWrite?: FakeRuntimeStateRepository['beforeConditionalWrite'];
+    /** When the harness login expires; a minute after the seed clock when the test is not about its expiry. */
+    readonly authSessionExpiresAtEpochMs?: number;
 }
 interface PausedLifecycleRead {
     readonly reached: Promise<void>;
@@ -100,13 +111,13 @@ export async function createAppInboxWsCloseHarness(
         onTransactionRollback: options.onRollback
     });
     const authSessions = new AuthSessionRepository(runtimeRepository);
-    const authSession = issuedSession('owner', 'owner-session');
+    const authSession = issuedSession('owner', 'owner-session', options.authSessionExpiresAtEpochMs ?? NOW_EPOCH_MS + 60_000);
     await authSessions.putSession(authSession);
     const groupState = createGroupStateService({
         finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS,
         runtimeRepository,
         groupStateEventStore: database.groupEventStore,
-        serviceId: 'server-12345678',
+        serviceId: SERVICE_ID,
         readPlannedLayoutRow: async () => null,
         readAcceptedLayoutRow: async () => null,
         now: () => NOW_EPOCH_MS
@@ -114,11 +125,11 @@ export async function createAppInboxWsCloseHarness(
     const clientState = createClientStateService({
         runtimeRepository,
         clientStateEventStore: database.clientEventStore,
-        serviceId: 'server-12345678'
+        serviceId: SERVICE_ID
     });
     const dependencies = { queue, results, database, clientState, groupState, authSessions };
-    const { client, group } = installWsCloseReader(reader, dependencies);
-    installWsCloseReader(secondReader, dependencies);
+    const { client, group } = installWsCloseReader(reader, dependencies, SERVICE_ID);
+    const second = installWsCloseReader(secondReader, dependencies, SECOND_SERVICE_ID);
     return {
         queue,
         reader,
@@ -126,6 +137,8 @@ export async function createAppInboxWsCloseHarness(
         authSession,
         client,
         group,
+        secondClient: second.client,
+        secondGroup: second.group,
         clientState,
         groupState,
         clients: createTestClientStateRepository(runtimeRepository),
@@ -137,7 +150,7 @@ export async function createAppInboxWsCloseHarness(
             void client.writeAuthorisedWsClientConnect({
                 ...input,
                 ticketDigest,
-                holderId: TEST_WS_CONNECTION_HOLDER_ID,
+                holderId: input.holderId ?? TEST_WS_CONNECTION_HOLDER_ID,
                 traceId: 'trace-app-inbox-ws-close-harness'
             });
             return await waitForNewQueuedEntry(queue, queuedKeys);
@@ -172,7 +185,8 @@ interface WsCloseReaderServices {
 
 function installWsCloseReader(
     reader: InboxQueueReader,
-    dependencies: WsCloseReaderDependencies
+    dependencies: WsCloseReaderDependencies,
+    serviceId: string
 ): WsCloseReaderServices {
     const shared = {
         inboxQueueReader: reader,
@@ -185,7 +199,7 @@ function installWsCloseReader(
             { ...shared, clientStateService: dependencies.clientState, holderLeases: LIVE_WS_CONNECTION_HOLDER_LEASES },
             {
                 finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS,
-                serviceId: 'server-12345678',
+                serviceId,
                 wsOutboundAdmissionNamespace: TEST_WS_OUTBOUND_ADMISSION_NAMESPACE,
                 disconnectedSessionRetentionMs: TEST_DISCONNECTED_SESSION_RETENTION_MS
             }
@@ -198,7 +212,7 @@ function installWsCloseReader(
                     readEvent: (ref, eventId) => dependencies.database.groupEventStore.readGroupEvent(ref, eventId)
                 }
             },
-            { finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS, serviceId: 'server-12345678' }
+            { finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS, serviceId }
         )
     };
 }
@@ -243,13 +257,13 @@ function pauseOnce(): PausedLifecycleRead & Readonly<{ after<T>(read: T): Promis
     };
 }
 
-function issuedSession(clientId: string, sessionId: string): IssuedAuthSession {
+function issuedSession(clientId: string, sessionId: string, expiresAtEpochMs: number): IssuedAuthSession {
     return {
         clientId,
         sessionId,
         accessToken: `${clientId}-token`,
         username: clientId,
         issuedAtEpochMs: NOW_EPOCH_MS - 1_000,
-        expiresAtEpochMs: NOW_EPOCH_MS + 60_000
+        expiresAtEpochMs
     };
 }

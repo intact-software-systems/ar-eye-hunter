@@ -1,3 +1,6 @@
+import type {
+    RtcTopologyReplayStreamRetirementPolicy
+} from '@shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-contracts.ts';
 import {
     RtcTopologyDeliveryStreamService,
     type RtcTopologyDeliveryStreamMaintenancePort,
@@ -9,6 +12,7 @@ interface ApiRtcTopologyDeliveryStartupOptions {
     readonly streamId: string;
     readonly repository: RtcTopologyDeliveryStreamMaintenancePort;
     readonly configuration: ApiV1TopologyDeliveryConfiguration;
+    readonly streamRetirement: RtcTopologyReplayStreamRetirementPolicy;
     readonly scheduler?: RtcTopologyDeliveryStreamScheduler;
     readonly onCompactionFailure?: (error: Error) => void;
 }
@@ -36,7 +40,8 @@ export function startApiRtcTopologyDelivery(
             leaseDurationMs: options.configuration.leaseDurationMs,
             compactionIntervalMs: options.configuration.compactionIntervalMs,
             compactionPageSize: options.configuration.compactionPageSize,
-            consumerRetentionMs: options.configuration.consumerRetentionMs
+            consumerRetentionMs: options.configuration.consumerRetentionMs,
+            streamRetirement: options.streamRetirement
         },
         scheduler: options.scheduler,
         onHealthFailure: rejectHealthFailure,

@@ -102,7 +102,27 @@ export interface RtcTopologyReplayCursorRetirementResult {
     readonly deletedCursorCount: number;
 }
 
-export interface RtcTopologyReplayStreamRetirementInput {
+/**
+ * The rows that keep a lapsed stream from retirement: a stream is held while a live runtime-state row in `namespace`
+ * has a key from `keyPrefixBeforeStreamId || streamId || keyPrefixAfterStreamId` up to, not including,
+ * `keyPrefixBeforeStreamId || streamId || keyPrefixEndAfterStreamId`.
+ */
+export interface RtcTopologyReplayStreamHoldingRows {
+    readonly namespace: string;
+    readonly keyPrefixBeforeStreamId: string;
+    readonly keyPrefixAfterStreamId: string;
+    readonly keyPrefixEndAfterStreamId: string;
+}
+
+export interface RtcTopologyReplayStreamRetirementPolicy {
+    /** How long a lapsed stream is kept at least, so that the holding row a late write adds lands before it goes. */
+    readonly retireAfterLapseMs: number;
+    /** How long after its lapse a holding row still keeps a stream; past it, a row that outlived its writer does not. */
+    readonly holderRetentionCapMs: number;
+    readonly holdingRows: RtcTopologyReplayStreamHoldingRows;
+}
+
+export interface RtcTopologyReplayStreamRetirementInput extends RtcTopologyReplayStreamRetirementPolicy {
     readonly pageSize: number;
 }
 

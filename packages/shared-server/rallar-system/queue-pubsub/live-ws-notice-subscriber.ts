@@ -13,7 +13,7 @@ import {
 } from './live-ws-audience.ts';
 import {
     decodeLiveWsNotice,
-    isRtcSignalingMessage,
+    isKeyedPeerUnicast,
     type LiveWsAudience,
     type LiveWsNotice,
     type LiveWsNoticeTransport
@@ -186,8 +186,9 @@ function toRecoveredAudience(
 }
 
 /**
- * An RTC signal is bound to its sender's scope; a room unicast to its room's scope and its admitted audience, which,
- * as a room's does, leaves the origin's own session out.
+ * A unicast keyed in its sender's scope (an RTC signal, or one that names no room) reaches its addressee in that scope; a
+ * room unicast reaches it in its room's scope when the stored send's admitted audience names it, which, as a room's
+ * does, leaves the origin's own session out.
  */
 function toRecoveredPeerAudience(
     message: ALMessage,
@@ -200,7 +201,7 @@ function toRecoveredPeerAudience(
     }
     const isAdmittedRoomUnicast = targets.groupRef !== undefined && isSameGroupScope(targets.groupRef, scope) &&
         targets.toPeerId !== source.peerId && source.groupRecipientPeerIds?.includes(targets.toPeerId) === true;
-    const isRecovered = isRtcSignalingMessage(message)
+    const isRecovered = isKeyedPeerUnicast(message)
         ? isSameGroupScope(source.authenticatedScope, scope)
         : isAdmittedRoomUnicast;
     return isRecovered ? { mode: 'peer', recipientSessionIds: [targets.toPeerId] } : undefined;

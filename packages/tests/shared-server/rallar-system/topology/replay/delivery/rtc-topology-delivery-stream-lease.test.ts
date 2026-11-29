@@ -4,17 +4,21 @@ import { readRtcTopologyDeliveryStreamLeases } from '@shared-server/rallar-syste
 import { createApiV1SchemaPGliteSql, initApiV1SchemaPGliteTemplate } from '../../../../../api-v1/create-api-v1-schema-pglite-sql.ts';
 import { createLifecycleSql } from '../../../../runtime-state/postgres/postgres-runtime-state-client-fixtures.ts';
 import { describeRtcTopologyDeliveryStreamLeaseContract } from './test-support/rtc-topology-delivery-stream-lease-contract.ts';
+import { describeRtcTopologyDeliveryStreamRetirementContract } from './test-support/rtc-topology-delivery-stream-retirement-contract.ts';
 
 describe('RTC topology delivery stream lease on PGlite', () => {
     initApiV1SchemaPGliteTemplate();
 
-    describeRtcTopologyDeliveryStreamLeaseContract({
+    const store = {
         test: it,
         openStore: async () => {
             const sql = await createApiV1SchemaPGliteSql();
             return { sql, close: async () => await sql.close() };
         }
-    });
+    };
+
+    describeRtcTopologyDeliveryStreamLeaseContract(store);
+    describeRtcTopologyDeliveryStreamRetirementContract(store);
 
     it('refuses a batch with an id that is not a UUID before any statement runs', async () => {
         let statementCount = 0;

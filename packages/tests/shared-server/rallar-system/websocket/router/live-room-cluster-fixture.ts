@@ -15,6 +15,7 @@ import { createDefaultInMemoryALOutboundRuntimeStores, createVolatileALInboundRu
 import type { ALInboundAdmissionStore } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import type { ALVolatileInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import type { ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
+import type { StateScope } from '@shared/api/state-types.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/decode-ws-queue-box-server-prepared-message.ts';
@@ -38,7 +39,7 @@ import {
     type ReceiptInstanceStores
 } from '../../../../shared/services/ws-queue-box-server-receipt-fixture.ts';
 import { createLiveNoticeBus, type LiveNoticeBus } from './live-notice-bus.ts';
-import { LIVE_ROOM_ORIGIN, LIVE_ROOM_REF, type LiveRoom } from './live-room.ts';
+import { createLiveRoomSend, LIVE_ROOM_ORIGIN, LIVE_ROOM_REF, type LiveRoom } from './live-room.ts';
 
 export type LiveRoomInstanceName = 'a' | 'b';
 
@@ -52,6 +53,7 @@ export interface LiveRoomInstanceStores extends ReceiptInstanceStores {
 /** One WS server of the cluster: the real service with the real router installed on it, and its own stores. */
 export interface LiveRoomInstance extends ClusterInstance {
     readonly stores: LiveRoomInstanceStores;
+    /** The router installed on the service, for a case that defines a topic or a proxy rule of its own. */
     readonly router: RallarServerWsRouter;
     /** The msgIds the two topics' handlers were handed on this instance, in the order they were handed them. */
     readonly handledMsgIds: readonly string[];
@@ -113,6 +115,9 @@ export interface LiveRoomConfirmation {
 
 /** An implicit topic that names no room, for a send outside any room: a unicast or a broadcast to the workspace. */
 export const LIVE_ROOM_OUTSIDE_TOPIC_ID = 'app.notice';
+
+/** A session whose socket, on whichever instance it opens, is authenticated in another workspace than the room's. */
+export const LIVE_ROOM_OTHER_SCOPE_SESSION_ID = 'other-workspace-session';
 
 /** The receipt fixture's `roomMessage` is a send on this implicit topic. */
 const ROOM_TOPIC_ID = 'room.notification';
@@ -244,6 +249,40 @@ export async function offerLiveRoomSends(fixture: LiveRoomClusterFixture, sends:
     }
 }
 
+/**
+ * A room member no case connects: a room unicast to it is handed to the router and written to nobody, so instance a's
+ * handler can hold a's work batch on it. A case that uses `offerLiveRoomSendClaimedByB` lists it in its room.
+ */
+export const LIVE_ROOM_HOLD_SESSION_ID = 'held-batch-session';
+
+/**
+ * Offers one send from the origin on instance a while a's work batch is held in a topic handler, so that instance b
+ * claims the work the send stored, as another api-v1 process does while the admitting one is busy; then releases a
+ * and settles the cluster.
+ */
+export async function offerLiveRoomSendClaimedByB(fixture: LiveRoomClusterFixture, message: ALMessage): Promise<void> {
+    const { a, b } = fixture.instances;
+    const hold = {
+        ...createLiveRoomSend({ msgId: 'held-batch', nowMs: fixture.clock.nowMs, lifetimeMs: 10_000, ack: 'none' }),
+        targets: { mode: 'unicast' as const, toPeerId: LIVE_ROOM_HOLD_SESSION_ID, groupRef: LIVE_ROOM_REF }
+    };
+    const released = Promise.withResolvers<void>();
+    const holding = Promise.withResolvers<void>();
+    const unsubscribe = a.router.on({ topicId: ROOM_TOPIC_ID }, async (held) => {
+        if (held.raw.id.msgId === hold.id.msgId) {
+            holding.resolve();
+            await released.promise;
+        }
+    });
+    expect((await a.service.acceptIncomingMessage(hold, LIVE_ROOM_ORIGIN)).right).toEqual({ kind: 'admitted' });
+    await holding.promise;
+    expect((await a.service.acceptIncomingMessage(message, LIVE_ROOM_ORIGIN)).right).toEqual({ kind: 'admitted' });
+    await settleLiveRoomCluster({ instances: { a: b, b } });
+    released.resolve();
+    await settleLiveRoomCluster(fixture);
+    unsubscribe();
+}
+
 /** Offers each recipient's ACK on the instance its socket is on, expects each counted, then settles the cluster. */
 export async function confirmLiveRoomSends(
     fixture: LiveRoomClusterFixture,
@@ -349,7 +388,7 @@ function createLiveRoomService({ instance, server, engine }: CreateLiveRoomServi
         forwardsRoomScopedMessages: false,
         readAuthenticatedConnectionScope: (connection) =>
             server.connections.get(connection.id) === connection
-                ? { scope: { applicationId: LIVE_ROOM_REF.applicationId, workspaceId: LIVE_ROOM_REF.workspaceId }, expiresAtEpochMs: Number.MAX_SAFE_INTEGER }
+                ? { scope: toAuthenticatedScope(connection.id), expiresAtEpochMs: Number.MAX_SAFE_INTEGER }
                 : undefined,
         targetResolver: {
             requiresFrozenAudience: () => false,
@@ -358,6 +397,13 @@ function createLiveRoomService({ instance, server, engine }: CreateLiveRoomServi
             resolveBroadcastRecipients: () => openRecipients().filter((recipient) => instance.room.getSessionIds().includes(recipient.peerId))
         }
     });
+}
+
+function toAuthenticatedScope(sessionId: string): StateScope {
+    return {
+        applicationId: LIVE_ROOM_REF.applicationId,
+        workspaceId: sessionId === LIVE_ROOM_OTHER_SCOPE_SESSION_ID ? 'other-workspace' : LIVE_ROOM_REF.workspaceId
+    };
 }
 
 /** Stops the engine first, so no pass starts on stores the service's disposal is releasing. */

@@ -1,9 +1,12 @@
+import type { PersistedAuthSession } from '@shared-server/rallar-system/auth/persistence/persisted-auth-session.ts';
+
 import {
     toClientMutationValidationIssue,
     type ClientMutationValidationIssue
 } from '../../validation/client-mutation-rejection.ts';
 import type {
     ClientMutationCommand,
+    ClientMutationIssuedSessionAuthority,
     ClientMutationRead,
     ClientMutationSystemAuthority
 } from '../client-mutation-contracts.ts';
@@ -16,6 +19,17 @@ export function validateClientMutationAuthorityPolicy(
     if (authority.kind === 'system') {
         return validateSystemClientMutationAuthority(command, read, authority);
     }
+    return [
+        ...validateIssuedClientMutationAuthorityCommand(command, authority),
+        ...validateIssuedClientMutationAuthoritySession(command, authority, read.authoritySession),
+        ...validateIssuedClientMutationActor(command, authority.principalId, authority.sessionId)
+    ];
+}
+
+function validateIssuedClientMutationAuthorityCommand(
+    command: ClientMutationCommand,
+    authority: ClientMutationIssuedSessionAuthority
+): readonly ClientMutationValidationIssue[] {
     const issues: ClientMutationValidationIssue[] = [];
     if (command.operation === 'expireSession') {
         issues.push(issue(
@@ -47,46 +61,55 @@ export function validateClientMutationAuthorityPolicy(
             'Client mutation authority principal differs from the command.'
         ));
     }
-    const session = read.authoritySession;
-    if (!session) {
+    return issues;
+}
+
+/**
+ * A socket's close ends its client session even after the login is gone, logged out or expired, so a surviving
+ * server can close a lost server's sessions. A stored login must still be the one the close's authority names.
+ */
+function validateIssuedClientMutationAuthoritySession(
+    command: ClientMutationCommand,
+    authority: ClientMutationIssuedSessionAuthority,
+    session: PersistedAuthSession | null
+): readonly ClientMutationValidationIssue[] {
+    const closesWithoutLogin = command.operation === 'disconnectAuthorisedWsSession';
+    if (session === null) {
+        return closesWithoutLogin
+            ? []
+            : [issue('read.authoritySession', 'Authenticated client authority session is missing.')];
+    }
+    const issues: ClientMutationValidationIssue[] = [];
+    if (session.clientId !== authority.principalId) {
         issues.push(issue(
-            'read.authoritySession',
-            'Authenticated client authority session is missing.'
+            'read.authoritySession.clientId',
+            'Durable client authority principal differs from the command authority.'
         ));
     }
-    else {
-        if (session.clientId !== authority.principalId) {
-            issues.push(issue(
-                'read.authoritySession.clientId',
-                'Durable client authority principal differs from the command authority.'
-            ));
-        }
-        if (session.sessionId !== authority.sessionId) {
-            issues.push(issue(
-                'read.authoritySession.sessionId',
-                'Durable client authority session differs from the command authority.'
-            ));
-        }
-        if (session.issuedAtEpochMs !== authority.sessionIssuedAtEpochMs) {
-            issues.push(issue(
-                'read.authoritySession.issuedAtEpochMs',
-                'Durable client authority issuance differs from the command authority.'
-            ));
-        }
-        if (session.expiresAtEpochMs !== authority.sessionExpiresAtEpochMs) {
-            issues.push(issue(
-                'read.authoritySession.expiresAtEpochMs',
-                'Durable client authority expiry differs from the command authority.'
-            ));
-        }
-        if (session.expiresAtEpochMs <= command.facts.nowEpochMs) {
-            issues.push(issue(
-                'read.authoritySession.expiresAtEpochMs',
-                'Durable client authority session is expired.'
-            ));
-        }
+    if (session.sessionId !== authority.sessionId) {
+        issues.push(issue(
+            'read.authoritySession.sessionId',
+            'Durable client authority session differs from the command authority.'
+        ));
     }
-    issues.push(...validateIssuedClientMutationActor(command, authority.principalId, authority.sessionId));
+    if (session.issuedAtEpochMs !== authority.sessionIssuedAtEpochMs) {
+        issues.push(issue(
+            'read.authoritySession.issuedAtEpochMs',
+            'Durable client authority issuance differs from the command authority.'
+        ));
+    }
+    if (session.expiresAtEpochMs !== authority.sessionExpiresAtEpochMs) {
+        issues.push(issue(
+            'read.authoritySession.expiresAtEpochMs',
+            'Durable client authority expiry differs from the command authority.'
+        ));
+    }
+    if (!closesWithoutLogin && session.expiresAtEpochMs <= command.facts.nowEpochMs) {
+        issues.push(issue(
+            'read.authoritySession.expiresAtEpochMs',
+            'Durable client authority session is expired.'
+        ));
+    }
     return issues;
 }
 
