@@ -7,7 +7,8 @@ import { PSqlRtcTopologyReplayRepository } from '@shared-server/rallar-system/to
 import { readRtcTopologyDeliveryStreamLeases } from '@shared-server/rallar-system/topology/replay/postgres/read-rtc-topology-delivery-stream-leases.ts';
 
 const LIVE_LEASE_MS = 30_000;
-const LAPSE_MARGIN_MS = 1_000;
+/** Far wider than the reads and refused renewals a test makes, so a lapsing lease cannot lapse while it runs. */
+const LAPSE_MARGIN_MS = 60_000;
 const HOUR_MS = 3_600_000;
 const LONG_LAPSED_AT = '2020-01-02T03:04:05.678Z';
 const LONG_LAPSED_AT_EPOCH_MS = 1_577_934_245_678;
@@ -123,9 +124,9 @@ interface LapsedStream {
 interface LeaseStreams {
     readonly sql: PSqlSql;
     readonly live: string;
-    /** Lapsed half a second ago: inside the margin. */
+    /** Lapsed a second ago: well inside the margin. */
     readonly lapsing: string;
-    /** Lapsed a second and a half ago: past the margin. */
+    /** Lapsed two minutes ago: well past the margin. */
     readonly lapsed: LapsedStream;
     readonly longLapsed: string;
 }
@@ -148,12 +149,12 @@ async function withStreams(
         }
         await store.sql`
             update rtc_topology_delivery_stream
-            set lease_expires_at = clock_timestamp() - interval '500 milliseconds'
+            set lease_expires_at = clock_timestamp() - interval '1 second'
             where stream_id = ${lapsing}
         `;
         const [lapsedRow] = await store.sql<Array<{ lease_expires_at: Date; }>>`
             update rtc_topology_delivery_stream
-            set lease_expires_at = clock_timestamp() - interval '1500 milliseconds'
+            set lease_expires_at = clock_timestamp() - interval '120 seconds'
             where stream_id = ${lapsed}
             returning lease_expires_at
         `;
