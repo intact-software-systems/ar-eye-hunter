@@ -3097,6 +3097,41 @@
       "description": "No-browser API-v1 at-least-once room send on an undeclared (live-only) topic across processes. Alice's socket is on the primary, Bob's on the secondary. The broadcast is sent once and reaches Bob through the cluster live notice; the admitted receipt names Bob. Bob's ACK enters the secondary, which counts it in the receipt record every instance shares; the origin's receipt ends complete."
     },
     {
+      "id": "api-v1-cluster-room-less-unicast",
+      "recipe": "tests/api-v1/api-v1-cluster-room-less-unicast.json",
+      "category": "api-v1-black-box",
+      "mode": "run",
+      "tier": 1,
+      "profiles": [
+        "api-v1-black-box-cluster"
+      ],
+      "expectedExitCode": 0,
+      "artifactName": "api-v1-cluster-room-less-unicast",
+      "requires": {
+        "livePreflight": {
+          "timeoutMs": 10000
+        },
+        "httpServices": [
+          {
+            "name": "Rallar API primary",
+            "env": "RALLAR_API_BASE_URL",
+            "default": "http://127.0.0.1:18080"
+          },
+          {
+            "name": "Rallar API secondary",
+            "env": "RALLAR_API_BASE_URL_SECONDARY",
+            "default": "http://127.0.0.1:18081"
+          },
+          {
+            "name": "Rallar API tertiary",
+            "env": "RALLAR_API_BASE_URL_TERTIARY",
+            "default": "http://127.0.0.1:18082"
+          }
+        ]
+      },
+      "description": "No-browser API-v1 unicast that names no room, across processes on the three-server cluster: the pending finding R21, stated as it behaves today and turned by its fix. Alice's socket is on the primary, Bob's and Carol's on the secondary; no room exists. The WS server stores such a unicast as forward work in the inbound store every server shares, and the server that claims that work writes it only to a socket of its own, so whether the addressee is written depends on which server claims it. The recipe decides that with server suspensions. With the secondary suspended, Alice sends Bob a best-effort unicast and an at-least-once unicast with a receiver receipt; another server forwards both to nobody. Alice reads no receipt and no refusal, and Bob, once his server resumes, is written neither. With the primary and the tertiary suspended, Carol sends Bob the same receipted unicast and Bob receives it, so the frame is deliverable and Bob's socket is live. Bob acknowledges; Carol reads no receipt, because a unicast outside a room opens no receipt record and the server refuses the acknowledgement. The fix turns the first half: Bob receives both of Alice's unicasts with no server suspended."
+    },
+    {
       "id": "api-v1-cluster-instance-loss",
       "recipe": "tests/api-v1/api-v1-cluster-instance-loss.json",
       "category": "api-v1-black-box",

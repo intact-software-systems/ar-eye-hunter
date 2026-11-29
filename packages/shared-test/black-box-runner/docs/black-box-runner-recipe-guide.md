@@ -591,7 +591,9 @@ roster and the next receipt complete, and
 `tests/api-v1/api-v1-cluster-publisher-instance-loss.json`, which crashes the
 server that admitted a receipted broadcast and reads that the publisher,
 reconnected to a survivor, receives the complete receipt for it, counted by the
-survivors in the shared receipt record.
+survivors in the shared receipt record. `tests/api-v1/api-v1-cluster-room-less-unicast.json`
+suspends servers to decide which one claims a row every server may claim: a
+suspended process claims nothing, and its sockets receive again once it resumes.
 
 ## Safe Transforms
 

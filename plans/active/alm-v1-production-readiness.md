@@ -824,12 +824,23 @@ Notes on the rows that need them:
   message without a delivery, written as part of the second write path (A10); it widens the inbound
   store's direct write by one field. Its own slice, designed first, is queued (section 7). The API
   reference's Limits paragraph still names the four.
-- **R21.** [Probed in the two-instance fixture of #974; api-v1 read, not run.] The inbound plan
-  forwards a unicast outside a room straight to the addressee's socket on the admitting process.
-  The router's live publication never carries it, so no notice crosses to another instance, and an
-  addressee connected to another process reads nothing; api-v1's target resolver resolves only
-  local sockets. Found in part B-1, which states it under the WS server README's limit 11 as a
-  pending finding. Asked on 2026-11-29 with three options (fix it in its own slice (Recommended),
+- **R21.** [Run in api-v1 on the three-server PostgreSQL cluster, 2026-11-29; first probed in
+  the two-instance fixture of #974.] The inbound plan forwards a unicast outside a room to the
+  addressee's socket, and the router's live publication never carries it, so no notice crosses to
+  another instance; api-v1's target resolver resolves only local sockets. The run corrects one
+  part of the first reading: the forward is work in the inbound store every server shares, so the
+  server that claims it, not always the one that admitted the message, writes the socket. Of four
+  sends from the primary to a session on the secondary, three were claimed by the primary and
+  written to nobody, and one was claimed by the secondary and delivered. The sender reads nothing
+  either way: no `admitted` receipt, no refusal; the admitting server's own log line says
+  `admitted`. A unicast outside a room that asks a receiver receipt opens no receipt record on any
+  server: the addressee's ACK is refused (`unauthorized`, guard `aggregate-absent`) and the origin
+  reads no receipt, even when both sockets are on one server. The cluster recipe
+  `api-v1-cluster-room-less-unicast` pins all of it and decides the claim with server
+  suspensions; the fix turns it. Found in part B-1, which states it under the WS server README's
+  limit 11 as a pending finding; that limit's sentence "connected to another process is not
+  written it at all" is corrected with the fix, since this slice edits no WS server file before
+  #977 merges. Asked on 2026-11-29 with three options (fix it in its own slice (Recommended),
   state it as a limit for 1.0, refuse such messages for now), the maintainer ruled "Fix it in its
   own slice (Recommended)": design a cross-server path as room messages have, bring the design
   first; any write outside AppInbox it needs is asked separately with an AppInbox option. Asked
@@ -1965,8 +1976,10 @@ and added one row to the matrix.
 15. **A unicast outside a room to an addressee on another server (R21), a Blocker.** Ruled "Fix
     it in its own slice (Recommended)": a cross-server path as room messages have; then "Yes: both
     are Blockers (Recommended)"; and, asked again by mistake, "Reproduce, then fix now
-    (Recommended)". Started now: first a red cluster recipe on the three-server profile, which
-    touches no router file; then a design of the fix, put to the maintainer with its questions; any
+    (Recommended)". Started now: first a cluster recipe on the three-server profile, which
+    touches no router file and is on its pull request (`api-v1-cluster-room-less-unicast`, green
+    on today's behaviour, turned by the fix); then a design of the fix, put to the maintainer with
+    its questions; any
     write outside AppInbox it needs is asked separately with an AppInbox option. The build lands
     after live-path part B-2 (#977), which changes the same router folder. Unblocked by: nothing
     for the recipe; its design for the build. Meets: the cluster recipes of the three-server
