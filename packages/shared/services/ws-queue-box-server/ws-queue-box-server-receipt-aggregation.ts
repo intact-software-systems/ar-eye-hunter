@@ -46,6 +46,7 @@ import {
     resolveWsQueueBoxServerHeadAbsentAck,
     type WsQueueBoxServerHeadAbsentAck
 } from './receipt/resolve-ws-queue-box-server-head-absent-ack.ts';
+import { resolveWsQueueBoxServerTerminalReceiptStorage } from './receipt/resolve-ws-queue-box-server-terminal-receipt-storage.ts';
 import {
     isWsQueueBoxServerCountableAck,
     toWsQueueBoxServerAckConfirmation,
@@ -163,7 +164,10 @@ export namespace WsQueueBoxServerReceiptAggregation {
     export interface Dependencies {
         readonly serverPeerId: string;
         readonly receiptObserver?: WsQueueBoxServerReceiptObserver;
-        /** Counts every count the record drops and every head its deadline pass finds expired, observer or not. */
+        /**
+         * Counts every count the record drops, every head its deadline pass finds expired and every ended head that
+         * yields no terminal receipt row, observer or not.
+         */
         readonly receiptLosses: WsQueueBoxServerReceiptLosses;
         readonly clock: ALOutboundMessageRuntime.Clock;
         readonly random: () => number;
@@ -251,7 +255,9 @@ export class WsQueueBoxServerReceiptAggregation {
             clock,
             random: dependencies.random,
             writeEndedReceipt: (ended) => this.writeEndedReceipt(ended),
-            recordExpiredOpenReceipt: () => dependencies.receiptLosses.recordExpiredOpenReceipt()
+            recordExpiredOpenReceipt: () => dependencies.receiptLosses.recordExpiredOpenReceipt(),
+            recordAbsentEndedHead: () => dependencies.receiptLosses.recordAbsentEndedHead(),
+            recordAbandonedEndedReceipt: () => dependencies.receiptLosses.recordAbandonedEndedReceipt()
         });
     }
 
@@ -720,7 +726,7 @@ export class WsQueueBoxServerReceiptAggregation {
 
     /**
      * A receipt row outlives its message's deadline by the receipt grace, as the origin's receipt row does. A terminal
-     * receipt the outbox could not store, or the server's row could not take, throws so the ended work retries it.
+     * receipt the outbox has yet to store, or the server's row could not take, throws so the ended work retries it.
      */
     private async writeReceipt(issued: WsQueueBoxServerIssuedReceipt): Promise<void> {
         const { receipt, opening } = issued;
@@ -782,11 +788,18 @@ export class WsQueueBoxServerReceiptAggregation {
         return sent.sentCount > 0;
     }
 
-    /** Two commits: a crash between them leaves the server row unsettled until the ended work delivers again. */
+    /**
+     * Two commits: a crash between them leaves the server row unsettled until the ended work delivers again. Each
+     * ended head yields one terminal `WS_OUTBOX` row under its one control id, or one counted loss; the server's row
+     * is settled either way, since the record has ended the receipt.
+     */
     private async settleServerRow(message: ALMessage, enqueued: ALOutboundEnqueueResult): Promise<void> {
-        const kind = enqueued.verdict.kind;
-        if (kind === 'storage-unavailable' || kind === 'failed') {
-            throw new Error(`AL terminal receipt ${message.id.msgId} was not stored: ${kind}`);
+        const storage = resolveWsQueueBoxServerTerminalReceiptStorage(enqueued.verdict);
+        if (storage === 'retry') {
+            throw new Error(`AL terminal receipt ${message.id.msgId} was not stored: ${enqueued.verdict.kind}`);
+        }
+        if (storage === 'lost') {
+            this.#dependencies.receiptLosses.recordUnstoredTerminalReceipt();
         }
         await this.admitServerReceipt(message);
     }

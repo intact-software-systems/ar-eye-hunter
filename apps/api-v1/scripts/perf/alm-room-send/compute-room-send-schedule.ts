@@ -10,8 +10,11 @@ export interface RoomSendScheduledSession {
     readonly peerId: string;
     /** 0 for instance a, 1 for b, 2 for c. The sessions go round the instances in turn. */
     readonly instanceIndex: number;
-    /** Every session reads the sends of the others. A `publisher` also offers sends of its own. */
-    readonly role: 'publisher' | 'recipient';
+    /**
+     * Every session reads the sends of the others. A `publisher` also offers sends of its own. A `recipient` ACKs its
+     * first read of each copy; a `silent-recipient` reads every copy written to it and never ACKs one.
+     */
+    readonly role: 'publisher' | 'recipient' | 'silent-recipient';
     /**
      * How long after it first read a copy the session offers its ACK of it. The session's place in the room fixes it
      * inside the ACK spread, as a whole millisecond.
@@ -43,6 +46,8 @@ export interface RoomSendScheduledSend {
  */
 export interface RoomSendSchedule {
     readonly sessions: readonly RoomSendScheduledSession[];
+    /** The peer ids of the sessions whose role is `silent-recipient`, in the order of the sessions. */
+    readonly silentRecipientPeerIds: readonly string[];
     readonly sends: readonly RoomSendScheduledSend[];
 }
 
@@ -50,16 +55,17 @@ const MS_PER_SECOND = 1_000;
 
 /**
  * The schedule of a shape `validateRoomSendShape` finds no issue in. The publishers are the first sessions of the
- * room, so they go round the instances as the sessions do. Each publisher sends at the shape's rate from the start of
- * the window, and the publishers are staggered evenly inside one period: the window is cut into one slot for each
- * send, and the publishers take the slots in turn, so no two sends ever share a tick. The schedule reads nothing of
- * the shape's ordering: a run of unordered sends offers the sends of the same run on the ordering key, at the same
- * instants.
+ * room, so they go round the instances as the sessions do, and its silent recipients the last, so no session is both.
+ * A silent recipient is in every send's audience as any other recipient is. Each publisher sends at the shape's rate
+ * from the start of the window, and the publishers are staggered evenly inside one period: the window is cut into one
+ * slot for each send, and the publishers take the slots in turn, so no two sends ever share a tick. The schedule reads
+ * nothing of the shape's ordering: a run of unordered sends offers the sends of the same run on the ordering key, at
+ * the same instants.
  */
 export function computeRoomSendSchedule(shape: RoomSendShape): RoomSendSchedule {
     const sessions = Array.from(
         { length: ROOM_SEND_CELL_CONSTANTS.sessionCount },
-        (_, sessionIndex) => toScheduledSession(sessionIndex, shape.publishers)
+        (_, sessionIndex) => toScheduledSession(sessionIndex, shape)
     );
     const roomPeerIds = sessions.map(({ peerId }) => peerId);
     const publishers = sessions.slice(0, shape.publishers).map((session) => ({
@@ -81,17 +87,33 @@ export function computeRoomSendSchedule(shape: RoomSendShape): RoomSendSchedule 
             expectedRecipientPeerIds: publisher.expectedRecipientPeerIds
         };
     });
-    return { sessions, sends };
+    const silentRecipientPeerIds = sessions
+        .filter(({ role }) => role === 'silent-recipient')
+        .map(({ peerId }) => peerId);
+    return { sessions, silentRecipientPeerIds, sends };
 }
 
-function toScheduledSession(sessionIndex: number, publishers: number): RoomSendScheduledSession {
+/** The letter an instance is named by in the ids of its sessions and in a run's summary: a for 0, b for 1, c for 2. */
+export function toRoomSendInstanceLetter(instanceIndex: number): string {
+    return String.fromCharCode('a'.charCodeAt(0) + instanceIndex);
+}
+
+function toScheduledSession(sessionIndex: number, shape: RoomSendShape): RoomSendScheduledSession {
     const { sessionCount, instanceCount, ackSpreadMs } = ROOM_SEND_CELL_CONSTANTS;
     const instanceIndex = sessionIndex % instanceCount;
-    const instanceLetter = String.fromCharCode('a'.charCodeAt(0) + instanceIndex);
     return {
-        peerId: `session-${String(sessionIndex + 1).padStart(2, '0')}-${instanceLetter}`,
+        peerId: `session-${String(sessionIndex + 1).padStart(2, '0')}-${toRoomSendInstanceLetter(instanceIndex)}`,
         instanceIndex,
-        role: sessionIndex < publishers ? 'publisher' : 'recipient',
+        role: resolveRoomSendSessionRole(sessionIndex, shape),
         ackOffsetMs: Math.floor((sessionIndex * ackSpreadMs) / sessionCount)
     };
+}
+
+function resolveRoomSendSessionRole(sessionIndex: number, shape: RoomSendShape): RoomSendScheduledSession['role'] {
+    if (sessionIndex < shape.publishers) {
+        return 'publisher';
+    }
+    return sessionIndex >= ROOM_SEND_CELL_CONSTANTS.sessionCount - shape.silentRecipients
+        ? 'silent-recipient'
+        : 'recipient';
 }

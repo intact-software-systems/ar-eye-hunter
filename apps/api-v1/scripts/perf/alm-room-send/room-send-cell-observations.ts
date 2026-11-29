@@ -1,6 +1,7 @@
 import type { ALNackReason, ALReceiptPayload, ALRepairReason } from '@shared/al-contracts/al-control.ts';
 import type { ALMessageRejection } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import type { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
+import type { GroupFormationWsLiveResendCounts } from '@shared/rtc/group-formation-metrics.ts';
 
 import type { RoomSendOrdering } from './room-send-ordering.ts';
 
@@ -204,9 +205,30 @@ export interface RoomSendCellDeclinedRepair {
     readonly atMs: number;
 }
 
+/** One reading of a count, at the instant of the run's clock it was read. */
+export interface RoomSendCellCountSample {
+    readonly atMs: number;
+    readonly count: number;
+}
+
+/**
+ * What one instance's WS server counted of its live resend, through the delivery diagnostics sink the API installs:
+ * the group formation metrics recorder's `wsLiveResend` block as observation ended, and its `republished` read once at
+ * the window's opening and once a second after it while observation lasted. The live resend is the instance's that
+ * handed the send to its router: it remembers the send it published, and publishes again to the recipients that
+ * have not confirmed it.
+ */
+export interface RoomSendCellInstanceLiveResend {
+    readonly instanceIndex: number;
+    readonly wsLiveResend: GroupFormationWsLiveResendCounts;
+    /** In the order read, every reading a second or more after the one before it. */
+    readonly republishedSamples: readonly RoomSendCellCountSample[];
+}
+
 /**
  * What one run of the cell recorded. Every instant is an unrounded `performance.now()` reading of one clock. Every
- * list but `sends`, `resends` and `acks` is in the order observed, appended as it happened, and the report takes
+ * list of what was read or done but `sends`, `resends` and `acks` is in the order observed, appended as it happened,
+ * and the report takes
  * "first" and "before" from that order, never from comparing instants. `sends`, `resends` and `acks` are each in the
  * order offered. Every frame a session's socket read is in exactly one of `arrivals`, `receipts`, `controls` and
  * `unclassifiedControls`. Every offer the run made at the entry, of a send, of a send again and of an ACK, is in
@@ -218,6 +240,11 @@ export interface RoomSendCellObservations {
      * track for `ordering-key` alone. What the frames on the wire named is each arrival's own `namesOrderingKey`.
      */
     readonly ordering: RoomSendOrdering;
+    /**
+     * The sessions of the schedule's role `silent-recipient`, in the order of the sessions: each is an expected
+     * recipient of every send that reads every copy written to it and never ACKs one. Empty in a run with none.
+     */
+    readonly silentRecipientPeerIds: readonly string[];
     readonly sends: readonly RoomSendCellSend[];
     /** Empty in a run under the sender recovery `none`. */
     readonly resends: readonly RoomSendCellResend[];
@@ -231,6 +258,8 @@ export interface RoomSendCellObservations {
     readonly sendEnds: readonly RoomSendCellSendEnd[];
     /** Empty in a run under the sender recovery `none`. */
     readonly declinedRepairs: readonly RoomSendCellDeclinedRepair[];
+    /** One for each instance, in the order of the instances. */
+    readonly liveResendByInstance: readonly RoomSendCellInstanceLiveResend[];
     /** The instant the run stopped observing: nothing that happened later is in any list. */
     readonly observationEndedAtMs: number;
 }

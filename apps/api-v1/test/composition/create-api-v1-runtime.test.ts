@@ -223,7 +223,13 @@ test('real runtime counts a receipt whose head expired open in the counter its a
             return row?.status === EntityStatus.COMPLETED ? row : undefined;
         });
 
-        assert.deepEqual(fixture.runtime.almReceiptLosses.getCounts(), { droppedCounts: 0, expiredOpenReceipts: 1 });
+        assert.deepEqual(fixture.runtime.almReceiptLosses.getCounts(), {
+            droppedCounts: 0,
+            expiredOpenReceipts: 1,
+            unstoredTerminalReceipts: 0,
+            absentEndedHeads: 0,
+            abandonedEndedReceipts: 0
+        });
     }
     finally {
         await fixture.stop();
