@@ -84,7 +84,8 @@ function createWorkerInstance(input: WorkerInstanceInput, workerId: string): Wor
         queueEngine: engine,
         clock: { nowMs: () => workerClock.nowMs },
         random: () => 0,
-        writeEndedReceipt: input.writeEndedReceipt
+        writeEndedReceipt: input.writeEndedReceipt,
+        recordExpiredOpenReceipt: () => undefined
     });
     onTestFinished(() => worker.dispose());
     return { worker, engine };

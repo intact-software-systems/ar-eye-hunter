@@ -112,6 +112,7 @@ import {
     toWsQueueBoxServerReplayedAdmittedMessage,
     WsQueueBoxServerReceiptAggregation
 } from './ws-queue-box-server-receipt-aggregation.ts';
+import { WsQueueBoxServerReceiptLosses } from './ws-queue-box-server-receipt-losses.ts';
 import {
     recordWsQueueBoxServerReceiptObservation,
     toWsQueueBoxServerReceiptAckFacts,
@@ -174,6 +175,8 @@ export namespace WsQueueBoxServerService {
         readonly outboundSettlements?: ALDeliverySettlementSink;
         readonly inboundDiagnostics?: ALInboundRuntimeDiagnosticsSink;
         readonly receiptObserver?: WsQueueBoxServerReceiptObserver;
+        /** The receipts this server loses, counted in memory; a counter of its own when absent. */
+        readonly receiptLosses?: WsQueueBoxServerReceiptLosses;
         readonly dequeueTiming?: ALOutboundDequeuedAdmission.TimingSink;
         readonly dequeueResilience?: ResourceInboxResilience;
         readonly outboundDeliveryOutcome?: (outcome: WsOutboxDeliveryOutcome) => void;
@@ -243,6 +246,7 @@ export namespace WsQueueBoxServerService {
         readonly outboundSettlements: ALDeliverySettlementSink | undefined;
         readonly inboundDiagnostics: ALInboundRuntimeDiagnosticsSink | undefined;
         readonly receiptObserver?: WsQueueBoxServerReceiptObserver;
+        readonly receiptLosses: WsQueueBoxServerReceiptLosses;
         readonly dequeueTiming?: ALOutboundDequeuedAdmission.TimingSink;
         readonly outboundDeliveryOutcome: ((outcome: WsOutboxDeliveryOutcome) => void) | undefined;
         readonly deliveryDiagnostics: WsDeliveryDiagnosticsSink | undefined;
@@ -365,6 +369,7 @@ export class WsQueueBoxServerService {
         const receipts = new WsQueueBoxServerReceiptAggregation({
             serverPeerId: dependencies.name,
             receiptObserver: this.receiptObserver,
+            receiptLosses: dependencies.receiptLosses,
             clock: this.clock,
             random: dependencies.outboundRuntime.random,
             newControlId: inboundRuntime.effectPreparation.newControlId,
@@ -1225,6 +1230,7 @@ export function createDefaultWsQueueBoxServerService(input: WsQueueBoxServerServ
         outboundSettlements: input.outboundSettlements,
         inboundDiagnostics: input.inboundDiagnostics,
         receiptObserver: input.receiptObserver,
+        receiptLosses: input.receiptLosses ?? new WsQueueBoxServerReceiptLosses(),
         dequeueTiming: input.dequeueTiming,
         outboundDeliveryOutcome: input.outboundDeliveryOutcome,
         deliveryDiagnostics: input.deliveryDiagnostics,

@@ -29,7 +29,7 @@ const APPROVED_DIRECT_WRITE_IDS: readonly string[] = [];
  */
 const DIRECT_WRITE_EXCEPTION_STATES: readonly (readonly [string, string])[] = [
     ['alm-inbound-admission/parked-message', 'approved-pending-conditions'],
-    ['alm-receipt-record/confirmation-row', 'approved-pending-conditions']
+    ['alm-receipt-record/confirmation-row', 'approved']
 ];
 
 describe('direct-write registry contract', () => {

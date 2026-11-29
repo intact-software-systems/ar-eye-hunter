@@ -1,5 +1,6 @@
 import type {
     AdminOperationsAlmReceiptDiagnostics,
+    AdminOperationsAlmReceiptLosses,
     AdminOperationsCacheSizes,
     AdminOperationsRealtimeResponse
 } from '@shared/api/admin-operations-types.ts';
@@ -18,6 +19,8 @@ export namespace ReadAdminRealtime {
         readonly readRtcTopologyMetrics: () => RtcTopologyAdminMetrics;
         readonly readGroupFormationMetrics: () => RallarGroupFormationMetrics;
         readonly readAlmReceipts: () => AdminOperationsAlmReceiptDiagnostics;
+        /** The receipts the WS server's receipt aggregation lost in this process. */
+        readonly readAlmReceiptLosses: () => AdminOperationsAlmReceiptLosses;
         readonly readCacheSizes: () => AdminOperationsCacheSizes;
         /** The unexpired delivered markers the WS server's shared inbound store holds, read from the store. */
         readonly readAlmDeliveredMarkers: () => Promise<number>;
@@ -57,6 +60,7 @@ export class ReadAdminRealtime {
             },
             almReceipts: {
                 diagnostics: this.options.readAlmReceipts(),
+                losses: this.options.readAlmReceiptLosses(),
                 processLocal: true
             },
             caches: {

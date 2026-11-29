@@ -35,6 +35,7 @@ import type { WsServerInboundAuthorizer } from '@shared/services/ws-queue-box-se
 import { WsQueueBoxServerControlDelivery } from '@shared/services/ws-queue-box-server/ws-queue-box-server-control-delivery.ts';
 import { WsQueueBoxServerInboundAuthority } from '@shared/services/ws-queue-box-server/ws-queue-box-server-inbound-authority.ts';
 import { WsQueueBoxServerReceiptAggregation } from '@shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts';
+import { WsQueueBoxServerReceiptLosses } from '@shared/services/ws-queue-box-server/ws-queue-box-server-receipt-losses.ts';
 import {
     toWsQueueBoxServerReceiptAckFacts,
     type WsQueueBoxServerReceiptObservation,
@@ -856,6 +857,7 @@ async function createObservedAggregation(
     const recordStores = createInMemoryALReceiptRecordStores('server-ws-qbox:observation', () => clock.value);
     const aggregation = new WsQueueBoxServerReceiptAggregation({
         serverPeerId: 'server',
+        receiptLosses: new WsQueueBoxServerReceiptLosses(),
         clock: { nowMs: () => clock.value },
         random: () => 0,
         newControlId: () => 'receipt-control',

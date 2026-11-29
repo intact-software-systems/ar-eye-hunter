@@ -132,6 +132,7 @@ function toReceiptOwnerChildSource({ msgId, expectedRecipientPeerIds }: ReceiptO
     const source = (file: string) => JSON.stringify(path.resolve(file));
     return `
         import { WsQueueBoxServerReceiptAggregation } from ${source('packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts')};
+        import { WsQueueBoxServerReceiptLosses } from ${source('packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-losses.ts')};
         import { createInMemoryALReceiptRecordStores } from ${source('packages/shared/alm/receipt-record/al-receipt-record-stores.ts')};
         import { InboxOutboxEngine } from ${source('packages/shared/services/inbox-outbox-engine.ts')};
         import { newALAckControlMessage } from ${source('packages/shared/al-contracts/al-control.ts')};
@@ -152,6 +153,7 @@ function toReceiptOwnerChildSource({ msgId, expectedRecipientPeerIds }: ReceiptO
         const engine = new InboxOutboxEngine({ nowEpochMs: () => 1000, random: () => 0, reportTaskFailure: () => undefined });
         const owner = new WsQueueBoxServerReceiptAggregation({
             serverPeerId: 'server', clock: { nowMs: () => 1000 }, random: () => 0, newControlId: () => 'receipt-1',
+            receiptLosses: new WsQueueBoxServerReceiptLosses(),
             qosProvider: undefined, queueEngine: engine, recordStores, readIngressAudience: async () => undefined,
             enqueueOutbox: async (message) => ({
                 message, verdict: { kind: 'admitted', durable: true, queuedAttempts: 0 },

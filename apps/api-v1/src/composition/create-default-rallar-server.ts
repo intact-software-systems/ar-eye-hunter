@@ -1,6 +1,6 @@
+import { EventRoomAccessEffects } from '@shared-server/rallar-system/room-events/event-room-access-effects.ts';
 import { EventWebPush } from '@shared-server/rallar-system/room-events/event-web-push.ts';
 import { TemporaryEventService } from '@shared-server/rallar-system/room-events/temporary-event-service.ts';
-import { EventRoomAccessEffects } from '@shared-server/rallar-system/room-events/event-room-access-effects.ts';
 import type { Hono } from 'hono';
 import type { FriendsRouteDependencies } from '../friends/register-friends-routes.ts';
 import type { MatchmakingRouteDependencies } from '../matchmaking/register-matchmaking-routes.ts';
@@ -318,6 +318,7 @@ function createDefaultApiV1AdminServices(
         readGroupFormationMetrics: runtime.groupFormationMetrics.readMetrics,
         resetGroupFormationMetrics: runtime.groupFormationMetrics.resetMetrics,
         readAlmReceipts: runtime.almReceiptDiagnostics.readDiagnostics,
+        readAlmReceiptLosses: () => runtime.almReceiptLosses.getCounts(),
         readCacheSizes: () => ({ groupAudienceSnapshots: runtime.groupCurrentSnapshotCache.size() }),
         readAlmDeliveredMarkers: runtime.readAlmDeliveredMarkers,
         crdtAdminRepository: crdtLogRepository,
@@ -355,14 +356,24 @@ function createDefaultApiV1RestServices(rest: DefaultApiV1RestInput) {
         timing: toTimingOnSink(configuration.observability, timing)
     });
     const eventGroups = runtime.topologyServices.groupStateRepository;
-    const eventConfig = { serviceId: myServerId, finishedRetentionMs: configuration.appInbox.finishedRetentionMs,
+    const eventConfig = {
+        serviceId: myServerId,
+        finishedRetentionMs: configuration.appInbox.finishedRetentionMs,
         handoverWindowMs: configuration.group.eventHandoverWindowMs,
         organizerIdsByApplication: configuration.group.eventOrganizerIdsByApplication,
-        organizerIds: configuration.authentication.adminClientIds };
+        organizerIds: configuration.authentication.adminClientIds
+    };
     const roomEvents = new TemporaryEventService({
         webPush: configuration.webPush ? new EventWebPush(configuration.webPush, fetch, nowEpochMs) : undefined,
-        appInbox: runtime.appInbox, runtime: runtimeStateRepository, groups: eventGroups, authSessions: runtime.authSessionRepository,
-        roomAccess: new EventRoomAccessEffects({ ...eventConfig, groups: eventGroups, sessions: runtime.authSessionRepository }),
+        appInbox: runtime.appInbox,
+        runtime: runtimeStateRepository,
+        groups: eventGroups,
+        authSessions: runtime.authSessionRepository,
+        roomAccess: new EventRoomAccessEffects({
+            ...eventConfig,
+            groups: eventGroups,
+            sessions: runtime.authSessionRepository
+        }),
         nowEpochMs
     }, eventConfig);
     roomEvents.listen({ database: input.databaseLifecycle.database, outboxQueueReader: runtime.outboxQueueReader });

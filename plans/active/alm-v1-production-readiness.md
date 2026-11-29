@@ -827,7 +827,7 @@ Notes on the rows that need them:
   `plans/active/app-inbox-direct-writes-review.md`. Open: (1) rule on the older stores (the review
   gives the options and recommends a named second path with written requirements); (2) ruled on
   2026-11-28 for the receipt record's confirmation row, a written exception with conditions on all
-  three paths that write it, held in the registry as pending its dropped-count counter; the record's
+  three paths that write it, held in the registry as approved now that its dropped-count counter exists; the record's
   `open` is decided with (1) and its `end` after a measurement of the AppInbox `end`; the parked
   incoming message is a second written exception, pending a lost-park counter and the advisory NACK
   sent only after the park commits; the parked control has no exception; (3) rule on each miss the

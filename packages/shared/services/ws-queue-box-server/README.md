@@ -172,6 +172,39 @@ is the sole scalar timing allowlist. The wrapper owns exclusive private files,
 records do not prove missing ACKs, and capture does not verify durable request
 completion or native cross-instance behavior.
 
+## Receipt losses
+
+[`WsQueueBoxServerReceiptLosses`](./ws-queue-box-server-receipt-losses.ts) counts,
+in the process's memory and whether or not a receipt observer is wired, the
+receipts the aggregation loses. It writes nothing. The service takes it as
+`receiptLosses`, and `createDefaultWsQueueBoxServerService` builds one when none
+is given; API-v1 builds it at its composition root, and its admin realtime read
+reports it as `almReceipts.losses`, process-local. `metrics.reset` does not reset
+it: like the receipt diagnostics beside it, it has no reset category, and a loss
+is a stated limit an operator reads, not a rate to restart.
+
+- `droppedCounts`: dropped attempts, one per `count` or `countAhead` the record
+  answers `conflict`, from every caller in the process, not only the
+  confirmation row exception's three paths: a session's ACK and the server's
+  own `not-sent` (`acceptAck`, which the excluded not-sent callers reach too:
+  the dequeue, `sendPreparedRecipient`, the cluster notice and `sendHeldRow`),
+  a recipient's outside-audience NACK of a server publication
+  (`writeOutsideAudienceNack`), and a retry window's outside confirmations
+  (`writeUnrecordedOutside`). An attempt is not retried (the maintainer's
+  ruling "Lost count"), but a later count can still write that recipient: a
+  retry window counts a dropped outside confirmation again, and a NACK can take
+  both the not-sent path and `writeOutsideAudienceNack`. So one recipient can be
+  counted more than once.
+- `expiredOpenReceipts`: every deadline pass of the record's worker on this
+  process that finds no head, at its `end` or at the re-read after a conflict:
+  the head expired open with its deadline row, so no terminal receipt is sent.
+  A deadline row no instance claims before it expires is seen by no process and
+  is not counted, and each process counts only its own passes. It can
+  over-count: on a store whose clock runs ahead of the queue's, an ended head can
+  be gone by the time a late pass runs; and a pass that counts and then fails to
+  complete its queue row, or whose lease expires and is claimed again, counts
+  that receipt twice.
+
 ## A copy missed on the live path
 
 A room send on the live path is written once to each recipient's socket. A recipient
@@ -310,7 +343,8 @@ Follow these production paths directly when reviewing a change:
    → aggregation `writeEndedReceipt` → existing outbound enqueue for a client's
    send (a server publication's ended work enqueues nothing and admits the
    receipt into the server's row, probe 4) → server receipt settlement → guarded
-   outbox/count observations. A losing `end` does nothing;
+   outbox/count observations. A count the record answers `conflict` is counted
+   in `receiptLosses` (`recordDroppedCount`) and goes no further. A losing `end` does nothing;
    only `end`'s result is authoritative.
 3. Deadline: the record's worker task on the engine → worker `runClaim` on
    whichever instance claims the deadline work → `claimCommitted()`, then record
