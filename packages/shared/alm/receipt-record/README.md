@@ -132,7 +132,9 @@ server already runs: lease 10 s, a page of 16 claims run one at a time. The aggr
   complete. A head already ended answers `conflict` or `head-absent`, and nothing is written; a `conflict` is read
   again, and a head still open (a fence another write held) retries the row. Those retries are bounded by the work
   queue's attempts (20) and by the row's expiry, one grace past the deadline, after which the head expires open and
-  the receipt is lost with it. When the queue calls a
+  the receipt is lost with it. A pass that finds no head, at its `end` or at that re-read, completes the row and
+  tells the owner through `recordExpiredOpenReceipt`: an ended head outlives its deadline row on one clock, so a head
+  gone at its deadline pass expired open, and no terminal receipt is ever sent for it. When the queue calls a
   row due before the record does (the queue may read another clock; PostgreSQL's reads the database's), `end` answers
   `not-due` and the row waits what the instance still lacks, never less than 250 ms, with no attempt spent; a
   `timed-out` receipt can so be up to 250 ms late on an instance whose clock runs behind the queue's.
@@ -312,8 +314,10 @@ sends of those two bullets each state one, so they take the ordered inbound path
   rate is handed on at most a page of 16 a batch, and its lag climbs while the rate holds (under load the worst of each
   of three runs was 1.3, 5.1 and 7.7 s before the batch-age bound, 13.1, 3.1 and 3.4 s with it, not told apart); a lane
   whose batches are already full of other claimable work hands nothing on and behaves as before, a case no run covered.
-  Whether `order: 'edge'` carries a stream faster than one track carries is its plan's measurement still owed
-  (`plans/active/edge-ordered-room-sends.md`).
+  `order: 'edge'` carries a faster stream on the unordered path: sends sorted at the receiver kept up at 5 and at 10 a
+  second from one sender at +0 and +5 ms, and fell behind at 30 a second at +5 ms (the manual suite
+  `packages/tests/shared-server/integration/postgres/edge-order-measurement/`, run on `main` on 2026-11-27, with no
+  browser).
 - **A batch stops handing on at half its lease.** A claim's work row stays reserved until its batch ends, so a batch
   that runs longer than its 10 s lease lets another instance claim the rows it completed early: an ordered one reads
   `completed` and is not dispatched again, an unordered one is handed to the application a second time. A batch hands
@@ -366,7 +370,14 @@ sends of those two bullets each state one, so they take the ordered inbound path
 - **A crash between the last confirmation and `end`** leaves a complete set under an open head, and no further ACK
   comes. The deadline work ends it `complete`: exact, and late by at most the message's deadline.
 - **A deadline pass that no instance runs within one grace** of the deadline ends nothing: the head and its deadline
-  work expire together, and the receipt is lost with them.
+  work expire together, and the receipt is lost with them. A pass that claims the row and finds the head already gone
+  is counted (the worker's `recordExpiredOpenReceipt`; the WS server README's "Receipt losses"); a row no instance
+  claims before it expires is seen by no process and counted nowhere. On a store whose clock runs ahead of the
+  queue's, an ended head can also be gone at a pass that runs late, and is then counted too.
+- **A lost count.** A `count` or `countAhead` whose commit rolls back and whose re-read finds no row answers
+  `conflict` and is not retried: that recipient is missing from the tally, and the receipt can end `timed-out` without
+  it. It is a stated limit (the maintainer's ruling "Lost count"), and the WS server counts every one in its memory,
+  observer or not (its README's "Receipt losses"). No run or test outside a forced conflict has produced one.
 - **A server publication with no retry window** (`maxAttempts` 0) whose dequeue did not open its head is never opened
   by a window: its ACKs are counted ahead and never read, and its row reads `receipt-exhausted`. The dequeue's own
   retry usually opens it. The same holds from the window on which the row exhausts, since only a window that still
@@ -439,5 +450,7 @@ The WS server's own probes, from socket ingress to the outbox, are its README's 
   `timed-out`, since the lost subscriber cannot confirm. Both under `packages/shared-test/black-box-runner/tests/api-v1/`,
   run in the cluster profile of `npm run test:api-v1:black-box:postgres`.
 - The namespace's growth bound: `packages/tests/shared-test/alm-growth-proof/growth-surfaces.test.ts`.
+- A dropped count on each path that counts, and a deadline pass that finds its head gone, each counted with no
+  observer wired: `packages/tests/shared/services/ws-queue-box-server-receipt-losses.test.ts`.
 - `apps/api-v1/test/composition/create-api-v1-runtime.test.ts` fails if the runtime stops counting in the shared repository's record; the
   middleware option `receiptRecordStores` is required.

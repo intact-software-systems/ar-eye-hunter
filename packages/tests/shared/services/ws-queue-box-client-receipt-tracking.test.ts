@@ -690,6 +690,38 @@ describe('WS client receipt admission edges', () => {
         }
     );
 
+    // R17, a stated limit: on a cluster an instance that takes a receipt row without holding the sender's socket
+    // announces it and leaves the row to be taken again, so a sender can read the same terminal receipt more than once,
+    // and a later terminal phase after it. The first terminal settlement is the one the sender keeps.
+    it('keeps the first terminal settlement when a complete receipt is read twice and a timed-out receipt follows', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(1_000_000);
+        const fixture = await createReceiptTrackingFixture();
+        const message = roomMessage();
+        await fixture.service.enqueueOutboxIfAbsent(message);
+        await fixture.service.acceptIncomingMessage(receiptMessage('admitted', []));
+        const acknowledgements = () => fixture.settlements.filter((settlement) => settlement.kind === 'acknowledgement');
+        const admittedAcknowledgements = acknowledgements().length;
+        await fixture.service.acceptIncomingMessage(receiptMessage('complete', ['b', 'c']));
+        const settledReceipt = await readReceipt(fixture);
+
+        await fixture.service.acceptIncomingMessage(receiptMessage('complete', ['b', 'c']));
+        // Past the message deadline but inside the receipt grace, where a timed-out receipt on its own would settle.
+        vi.setSystemTime(message.constraints!.expiresAtMs! + 50);
+        await fixture.service.acceptIncomingMessage(receiptMessage('timed-out', ['b']));
+
+        expect(acknowledgements().slice(admittedAcknowledgements)).toEqual([
+            expect.objectContaining({
+                msgId: 'room-message-1',
+                confirmedRecipientPeerIds: ['b', 'c'],
+                unconfirmedRecipientPeerIds: [],
+                complete: true
+            })
+        ]);
+        expect(settledReceipt).toMatchObject({ expectedPeerIds: ['b', 'c'], ackedPeerIds: ['b', 'c'] });
+        expect(await readReceipt(fixture)).toEqual(settledReceipt);
+    });
+
     it.each([
         { name: 'after the admitted row it answers', admitted: true },
         { name: 'with no row at all', admitted: false }

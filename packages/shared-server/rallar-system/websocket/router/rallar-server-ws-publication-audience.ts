@@ -91,6 +91,14 @@ export async function readRallarServerWsPublicationAudience(
         : Either.ofLeft({ reason: audience.left.logMessage, refusal: audience.left.code });
 }
 
+/** A client's room send reaches the audience it was admitted to, never its own origin session. */
+export function toRallarServerWsClientDeliveryPeerIds(
+    message: ALMessage,
+    admittedPeerIds: readonly string[]
+): readonly string[] {
+    return admittedPeerIds.filter((peerId) => peerId !== message.id.senderId);
+}
+
 export interface ResolveAuthorizedRoomSessionIdsInput {
     readonly message: ALMessage;
     readonly audience: RallarServerWsRoomAudience;

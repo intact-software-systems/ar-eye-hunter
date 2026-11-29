@@ -52,7 +52,7 @@ export interface LiveRoomInstanceStores extends ReceiptInstanceStores {
 /** One WS server of the cluster: the real service with the real router installed on it, and its own stores. */
 export interface LiveRoomInstance extends ClusterInstance {
     readonly stores: LiveRoomInstanceStores;
-    /** The msgIds the room topic's handler was handed on this instance, in the order it was handed them. */
+    /** The msgIds the two topics' handlers were handed on this instance, in the order they were handed them. */
     readonly handledMsgIds: readonly string[];
     /** Stops the instance as a process stops: its service is disposed, its engine stopped, and it hears no notice. */
     stop(): Promise<void>;
@@ -106,6 +106,9 @@ export interface LiveRoomConfirmation {
     readonly recipient: string;
     readonly msgId: string;
 }
+
+/** An implicit topic that names no room, for a send outside any room: a unicast or a broadcast to the workspace. */
+export const LIVE_ROOM_OUTSIDE_TOPIC_ID = 'app.notice';
 
 /** The receipt fixture's `roomMessage` is a send on this implicit topic. */
 const ROOM_TOPIC_ID = 'room.notification';
@@ -174,9 +177,11 @@ export async function createLiveRoomInstance(input: CreateLiveRoomInstanceInput)
             : undefined,
         authorizeRoomMessage: (authorization) => input.room.authorize(authorization)
     }).install();
-    router.on({ topicId: ROOM_TOPIC_ID }, (message) => {
-        handledMsgIds.push(message.raw.id.msgId);
-    });
+    for (const topicId of [ROOM_TOPIC_ID, LIVE_ROOM_OUTSIDE_TOPIC_ID]) {
+        router.on({ topicId }, (message) => {
+            handledMsgIds.push(message.raw.id.msgId);
+        });
+    }
     await installLiveWsNoticeSubscriber({
         transport: input.noticeTransport,
         channel: NOTICE_CHANNEL,

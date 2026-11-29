@@ -81,6 +81,7 @@ import {
 import type { WsServerRoomAudience } from './ws-queue-box-server-contracts.ts';
 import type { WsQueueBoxServerLiveDelivery } from './ws-queue-box-server-live-delivery.ts';
 import type { WsQueueBoxServerPreparedMessage } from './ws-queue-box-server-outbound-planning.ts';
+import type { WsQueueBoxServerReceiptLosses } from './ws-queue-box-server-receipt-losses.ts';
 import {
     recordWsQueueBoxServerReceiptObservation,
     toImmutableWsQueueBoxServerReceipt,
@@ -162,6 +163,8 @@ export namespace WsQueueBoxServerReceiptAggregation {
     export interface Dependencies {
         readonly serverPeerId: string;
         readonly receiptObserver?: WsQueueBoxServerReceiptObserver;
+        /** Counts every count the record drops and every head its deadline pass finds expired, observer or not. */
+        readonly receiptLosses: WsQueueBoxServerReceiptLosses;
         readonly clock: ALOutboundMessageRuntime.Clock;
         readonly random: () => number;
         readonly newControlId: () => string;
@@ -247,7 +250,8 @@ export class WsQueueBoxServerReceiptAggregation {
             queueEngine: dependencies.queueEngine,
             clock,
             random: dependencies.random,
-            writeEndedReceipt: (ended) => this.writeEndedReceipt(ended)
+            writeEndedReceipt: (ended) => this.writeEndedReceipt(ended),
+            recordExpiredOpenReceipt: () => dependencies.receiptLosses.recordExpiredOpenReceipt()
         });
     }
 
@@ -402,7 +406,7 @@ export class WsQueueBoxServerReceiptAggregation {
             return view;
         }
         for (const confirmation of unrecorded) {
-            await this.#record.count(confirmation);
+            this.recordDroppedCount(toWsQueueBoxServerCountedAck(await this.#record.count(confirmation)));
         }
         return (await this.#record.read(view.head.opening)).right;
     }
@@ -417,6 +421,7 @@ export class WsQueueBoxServerReceiptAggregation {
             await this.#dependencies.acceptServerControl(message);
             return;
         }
+        this.recordDroppedCount(counted);
         try {
             if (counted.outcome === 'complete') {
                 await this.endReceipt(toReceiptRecordRef(ack));
@@ -525,8 +530,16 @@ export class WsQueueBoxServerReceiptAggregation {
         const view = toWsQueueBoxServerCountedAck(
             counted.left?.kind === 'head-absent' ? await this.#record.countAhead(confirmation) : counted
         );
+        this.recordDroppedCount(view);
         if (view.outcome === 'complete') {
             await this.endReceipt(confirmation);
+        }
+    }
+
+    /** A count the record dropped is not retried: it is a stated limit, counted whether or not an observer is wired. */
+    private recordDroppedCount(counted: WsQueueBoxServerCountedAck): void {
+        if (counted.outcome === 'conflict') {
+            this.#dependencies.receiptLosses.recordDroppedCount();
         }
     }
 

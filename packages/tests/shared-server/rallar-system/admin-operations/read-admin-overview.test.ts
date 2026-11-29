@@ -58,7 +58,11 @@ describe('ReadAdminOverview', () => {
                     },
                     rtcTopology: { metrics: topologyMetrics, processLocal: true },
                     groupFormation: { processLocal: true },
-                    almReceipts: { diagnostics: { capacity: 256, messages: [] }, processLocal: true },
+                    almReceipts: {
+                        diagnostics: { capacity: 256, messages: [] },
+                        losses: { droppedCounts: 0, expiredOpenReceipts: 0 },
+                        processLocal: true
+                    },
                     caches: { groupAudienceSnapshots: 0, processLocal: true },
                     alm: { deliveredMarkers: 0, processLocal: false }
                 })

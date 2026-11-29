@@ -19,7 +19,9 @@ import {
 } from './compute-ws-queue-box-server-live-resend-entry.ts';
 import {
     computeWsQueueBoxServerLiveResendNextEntry,
-    computeWsQueueBoxServerLiveResendTick
+    computeWsQueueBoxServerLiveResendTick,
+    resolveWsQueueBoxServerLiveResendNextEntry,
+    type WsQueueBoxServerLiveResendRepublication
 } from './compute-ws-queue-box-server-live-resend-tick.ts';
 
 export namespace WsQueueBoxServerLiveResend {
@@ -39,11 +41,15 @@ export namespace WsQueueBoxServerLiveResend {
         ) => Promise<Pick<ALInboundStoredPlanningRead, 'msg' | 'source'> | undefined>;
     }
 
-    /** The stored send to publish again, to the recipients the receipt owes, by a republication that clamps it. */
+    /** The stored send to publish again, to the recipients it is owed, by a republication that clamps it. */
     export interface DueResend {
         readonly message: ALMessage;
         readonly source: Extract<ALInboundMessageRuntime.Source, { kind: 'ws-client'; }>;
-        readonly recipientPeerIds: readonly string[];
+        /**
+         * In the send's room: the recipients its receipt owes, or, for a send nobody was written, the audience it was
+         * admitted to, its sender included, whom the republication leaves out. Undefined for a send that names no room.
+         */
+        readonly recipientPeerIds: readonly string[] | undefined;
         /** The member the resend's sender is judged as (D1); undefined when the first hand-on named none. */
         readonly senderPrincipalId: string | undefined;
         /** The message's deadline under its policy, at or before the one the first hand-on clamped it to. */
@@ -51,10 +57,10 @@ export namespace WsQueueBoxServerLiveResend {
     }
 
     /**
-     * Invoked by the engine's pass, one due resend at a time, at most the entry's attempts per message. Its rejection
-     * spends the attempt and is reported; it is never retried inside the pass.
+     * Invoked by the engine's pass, one due resend at a time, at most the entry's attempts per message. It answers what
+     * its notice met; its rejection spends the attempt and is reported, and is never retried inside the pass.
      */
-    export type Republish = (resend: DueResend) => Promise<void>;
+    export type Republish = (resend: DueResend) => Promise<WsQueueBoxServerLiveResendRepublication>;
 
     export type ScheduleResult =
         | WsQueueBoxServerLiveResendEntryRefusal
@@ -76,9 +82,10 @@ const MAX_REPUBLICATIONS_PER_SECOND = 50;
 const TOKEN_INTERVAL_MS = Math.ceil(1_000 / MAX_REPUBLICATIONS_PER_SECOND);
 
 /**
- * Remembers in process memory each receipted send the WS server handed on over the live path, and publishes the
- * stored copy again to the recipients its receipt has not counted, one due entry at a time on the service's engine.
- * The router decides what a resend does by the republication it registers; this owner decides when and how often.
+ * Remembers in process memory each receipted send the WS server handed on over the live path, and each send whose
+ * first notice the transport refused, and publishes the stored copy again to the recipients its receipt has not
+ * counted, or to whom it was first published, one due entry at a time on the service's engine. The router decides what
+ * a resend does by the republication it registers; this owner decides when and how often.
  */
 export class WsQueueBoxServerLiveResend {
     private readonly dependencies: WsQueueBoxServerLiveResend.Dependencies;
@@ -213,15 +220,16 @@ export class WsQueueBoxServerLiveResend {
     }
 
     /**
-     * Resolves to the entry to schedule again, or nothing when the tick dropped it. A tick still reading at dispose
-     * republishes nothing.
+     * Resolves to the entry to schedule again, or nothing when the tick dropped it. Only an `unconfirmed` entry reads its
+     * receipt. A tick still reading at dispose republishes nothing.
      */
     private async resendOnce(
         entry: WsQueueBoxServerLiveResendEntry,
         nowMs: number
     ): Promise<WsQueueBoxServerLiveResendEntry | undefined> {
         const { readReceipt, readStoredSend } = this.dependencies;
-        const tick = computeWsQueueBoxServerLiveResendTick(entry, await readReceipt(entry.ref), nowMs);
+        const view = entry.kind === 'unconfirmed' ? await readReceipt(entry.ref) : undefined;
+        const tick = computeWsQueueBoxServerLiveResendTick(entry, view, nowMs);
         if (tick.kind === 'drop') {
             return undefined;
         }
@@ -235,24 +243,22 @@ export class WsQueueBoxServerLiveResend {
         if (!this.rateLimiter.allowAt(nowMs)) {
             return entry;
         }
-        await this.republish({
+        const republication = await this.republish({
             ...stored,
-            recipientPeerIds: tick.recipientPeerIds,
+            recipientPeerIds: tick.kind === 'resend' ? tick.recipientPeerIds : stored.source.groupRecipientPeerIds,
             senderPrincipalId: entry.senderPrincipalId,
             deadlineAtMs: entry.deadlineAtMs
         });
-        return tick.next;
+        return resolveWsQueueBoxServerLiveResendNextEntry(tick, republication);
     }
 }
 
-/** A stored send that is gone, past its own deadline or without a room audience is not sent again. */
+/** A stored send that is gone, past its own deadline or not a WS client's is not sent again. */
 function toResendableStoredSend(
     stored: Pick<ALInboundStoredPlanningRead, 'msg' | 'source'> | undefined,
     nowMs: number
 ): Pick<WsQueueBoxServerLiveResend.DueResend, 'message' | 'source'> | undefined {
-    if (
-        stored === undefined || stored.source.kind !== 'ws-client' || stored.source.groupRecipientPeerIds === undefined
-    ) {
+    if (stored === undefined || stored.source.kind !== 'ws-client') {
         return undefined;
     }
     const storedDeadlineAtMs = resolveALMessageExpireAtMs(stored.msg);

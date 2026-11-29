@@ -117,6 +117,17 @@ export interface AdminOperationsAlmReceiptDiagnostics {
     readonly messages: readonly AdminOperationsAlmReceiptEntry[];
 }
 
+/** The receipts the WS server's receipt aggregation lost in this process since it started; none is retried. */
+export interface AdminOperationsAlmReceiptLosses {
+    /**
+     * Confirmation count attempts the receipt record answered `conflict`, one per conflict, from every caller in this
+     * process: that attempt wrote no row, and a later attempt for the same recipient may still write it.
+     */
+    readonly droppedCounts: number;
+    /** Deadline passes that found no head: the head expired open, so no terminal receipt was sent; can over-count. */
+    readonly expiredOpenReceipts: number;
+}
+
 /** Entries this process's in-memory caches hold, counted when read. */
 export interface AdminOperationsCacheSizes {
     /**
@@ -145,6 +156,7 @@ export type AdminOperationsRealtimeResponse =
         }>;
         almReceipts: Readonly<{
             diagnostics: AdminOperationsAlmReceiptDiagnostics;
+            losses: AdminOperationsAlmReceiptLosses;
             processLocal: boolean;
         }>;
         caches: AdminOperationsCacheSizes & Readonly<{ processLocal: boolean; }>;

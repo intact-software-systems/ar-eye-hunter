@@ -35,6 +35,7 @@ import { InboxOutboxEngine } from '../../shared/services/inbox-outbox-engine.ts'
 import { QueueBoxUtilities } from '../../shared/services/queue-box-utilities.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from '../../shared/services/ws-queue-box-server/decode-ws-queue-box-server-prepared-message.ts';
 import type { WsQueueBoxServerPreparedMessage } from '../../shared/services/ws-queue-box-server/ws-queue-box-server-outbound-planning.ts';
+import { WsQueueBoxServerReceiptLosses } from '../../shared/services/ws-queue-box-server/ws-queue-box-server-receipt-losses.ts';
 import type {
     WsQueueBoxServerReceiptObservation,
     WsQueueBoxServerReceiptObserver
@@ -220,6 +221,7 @@ class ReceiptOwnerFixture {
             receiptRecordStores: this.receiptRecordStores,
             dequeueResilience: createDefaultALOutboundDequeueResilience(),
             receiptObserver: this.observe,
+            receiptLosses: new WsQueueBoxServerReceiptLosses(),
             readAuthenticatedConnectionScope: () => ({ scope, expiresAtEpochMs: Number.MAX_SAFE_INTEGER }),
             targetResolver: {
                 requiresFrozenAudience: () => false,

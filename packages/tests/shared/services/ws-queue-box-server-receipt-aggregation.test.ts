@@ -38,6 +38,7 @@ import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue
 import type { WsQueueBoxServerLiveDelivery } from '@shared/services/ws-queue-box-server/ws-queue-box-server-live-delivery.ts';
 import type { WsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/ws-queue-box-server-outbound-planning.ts';
 import { WsQueueBoxServerReceiptAggregation } from '@shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts';
+import { WsQueueBoxServerReceiptLosses } from '@shared/services/ws-queue-box-server/ws-queue-box-server-receipt-losses.ts';
 import type { WsQueueBoxServerReceiptObservation } from '@shared/services/ws-queue-box-server/ws-queue-box-server-receipt-observation.ts';
 import { createDefaultWsQueueBoxServerService, type WsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
@@ -976,6 +977,7 @@ function createAggregation(
     const aggregation = new WsQueueBoxServerReceiptAggregation({
         serverPeerId: 'server',
         receiptObserver: observer === 'attached' ? (observation) => observations.push(observation) : undefined,
+        receiptLosses: new WsQueueBoxServerReceiptLosses(),
         clock: { nowMs: () => clock.nowMs },
         random: () => 0,
         newControlId: () => `receipt-${enqueued.length + live.length + 1}`,

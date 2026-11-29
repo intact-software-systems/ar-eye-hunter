@@ -172,12 +172,47 @@ is the sole scalar timing allowlist. The wrapper owns exclusive private files,
 records do not prove missing ACKs, and capture does not verify durable request
 completion or native cross-instance behavior.
 
+## Receipt losses
+
+[`WsQueueBoxServerReceiptLosses`](./ws-queue-box-server-receipt-losses.ts) counts,
+in the process's memory and whether or not a receipt observer is wired, the
+receipts the aggregation loses. It writes nothing. The service takes it as
+`receiptLosses`, and `createDefaultWsQueueBoxServerService` builds one when none
+is given; API-v1 builds it at its composition root, and its admin realtime read
+reports it as `almReceipts.losses`, process-local. `metrics.reset` does not reset
+it: like the receipt diagnostics beside it, it has no reset category, and a loss
+is a stated limit an operator reads, not a rate to restart.
+
+- `droppedCounts`: dropped attempts, one per `count` or `countAhead` the record
+  answers `conflict`, from every caller in the process, not only the
+  confirmation row exception's three paths: a session's ACK and the server's
+  own `not-sent` (`acceptAck`, which the excluded not-sent callers reach too:
+  the dequeue, `sendPreparedRecipient`, the cluster notice and `sendHeldRow`),
+  a recipient's outside-audience NACK of a server publication
+  (`writeOutsideAudienceNack`), and a retry window's outside confirmations
+  (`writeUnrecordedOutside`). An attempt is not retried (the maintainer's
+  ruling "Lost count"), but a later count can still write that recipient: a
+  retry window counts a dropped outside confirmation again, and a NACK can take
+  both the not-sent path and `writeOutsideAudienceNack`. So one recipient can be
+  counted more than once.
+- `expiredOpenReceipts`: every deadline pass of the record's worker on this
+  process that finds no head, at its `end` or at the re-read after a conflict:
+  the head expired open with its deadline row, so no terminal receipt is sent.
+  A deadline row no instance claims before it expires is seen by no process and
+  is not counted, and each process counts only its own passes. It can
+  over-count: on a store whose clock runs ahead of the queue's, an ended head can
+  be gone by the time a late pass runs; and a pass that counts and then fails to
+  complete its queue row, or whose lease expires and is claimed again, counts
+  that receipt twice.
+
 ## A copy missed on the live path
 
 A room send on the live path is written once to each recipient's socket. A recipient
 that misses that one write (its socket died, its server process never heard of the
 message, or its socket opened a moment later) is repaired from the publishing
-process's memory, for a send that asks a logical receipt. The contract:
+process's memory, for a send that asks a logical receipt. A send whose first notice
+the transport refused, so that nobody was written it, is published again from the
+same memory, whatever receipt it asked. The contract:
 
 > A room send over WS on a topic open to all room members whose fan-out is
 > `live-only` (a topic that declares no fan-out of its own while the router's
@@ -203,19 +238,32 @@ process's memory, for a send that asks a logical receipt. The contract:
 > otherwise. A page hands its application a message once, and may hand it twice
 > only if it reloaded in between. **If the send asks no logical receipt**, a
 > recipient that misses the one write is not sent the message again, and nothing
-> reports it. **A `live` send** is never sent again.
+> reports it. **If the NOTIFY of an at-least-once send's first publication throws**
+> (the live publication's transport refused the notice, so no process wrote a
+> copy), the server publishes it again one ACK timeout later, receipted or not, in
+> a room or with none, under the same floor, attempts and deadline, while its
+> policy keeps a retry: a room send that asks a logical receipt for its receipt, as
+> above, even one that asks an ACK timeout of 0; any other once, to the audience it
+> was admitted to less its sender, cut to the room as it is now and live, or, for a
+> send that names no room, to its addressees as they are now, nothing narrowed, so a
+> session that connected since the send is written it too. **A `live` send** is
+> never sent again.
 
 The resend writes to no database. It reads the receipt record (`read`, never
-`writeRepairView`, `open`, `count` or `end`) and the shared inbound store's stored
-send, and publishes with the live publication, which stores nothing. A topic
+`writeRepairView`, `open`, `count` or `end`) for a receipted room send only, and the
+shared inbound store's stored send, and publishes with the live publication, which
+stores nothing. A copy resent for a receipt brings its recipient's ACK to the receipt
+record's existing confirmation row, as a first copy's does; a send published again
+without a receipt brings none. A topic
 handler or proxy rule never runs a second time; the topic's own `validate` and
 `authorize` do, with the room's authorization.
 
 **Stated limits.**
 
 1. A send that asks no logical receipt is not sent again when a recipient misses
-   its copy, and nothing reports it. A `hop` or `subtree` receipt is the server's
-   own answer and counts as none here.
+   its copy, and nothing reports it; only a NOTIFY that threw is published again
+   (limit 13). A `hop` or `subtree` receipt is the server's own answer and counts as
+   none here.
 2. The schedule dies with the process that published. A message whose publisher
    stops or crashes is not sent again; its receipt reads `timed-out` naming who
    did not confirm, at its deadline, from a surviving process. The sender is not
@@ -239,24 +287,60 @@ handler or proxy rule never runs a second time; the topic's own `validate` and
    one ACK timeout after admission, before the first resend is due.
 10. A send whose origin id and message id together exceed 256 UTF-16 code units,
     or whose sender's member id exceeds 128, is not scheduled.
-11. A topic that needs a publication grant is not resent. Nor are what the server
-    application publishes itself and what a server rule forwards.
+11. A topic that needs a publication grant is not resent, and a send on one whose
+    NOTIFY failed is not published again. Nor are what the server application
+    publishes itself (its `publish` is told `failed` and can publish again) and what a
+    server rule forwards. A send that names no room, a broadcast to the workspace or
+    to a principal's sessions, has no receipt, so it is published again only after a
+    failed NOTIFY (limit 13). A unicast outside a room never takes the live
+    publication: the WS server forwards it to the addressee's socket on its own
+    process, so it has no NOTIFY to publish again. An addressee of such a unicast
+    connected to another process is not written it at all; this is a pending finding,
+    seen in a two-process test and read in the target resolver, with its own
+    follow-up.
 12. A resend of a message too large for an inline notice (8,000 bytes or more)
     travels as a key and is written to every session it was admitted to on the
     other processes: the ones that confirmed, and the ones that have left the room
     or been removed from it since, if they are still connected. On the publishing
     process the resend reaches only the owed recipients still in the room.
-13. The NOTIFY of an unreceipted send that fails is not yet published again; a
-    receipted one is, from the resend's schedule, because nobody confirmed it. A
-    first publication that fails for a deterministic reason (a notice that cannot
-    be encoded) is retried too, with one error line each time, up to the retry
-    count.
+13. A first publication whose NOTIFY throws is published again, receipted or not,
+    with a room or without: a receipted room send from the resend's schedule,
+    because nobody confirmed it; any other at-least-once send once, its entry ended
+    by the first republication the transport takes. A NOTIFY that throws again
+    spends an attempt, three at most, with one error line each time. A first
+    publication that fails for a deterministic reason (a notice that cannot be
+    encoded) is never published again, and prints one error line. A NOTIFY that
+    threw after the database delivered it gives a second copy, which a page drops as
+    a duplicate.
 14. One busy sender can want more resends than a process allows. At 20 receipted
     sends a second with one recipient that never confirms, 60 resends a second are
     wanted against 50. Repairs then come late for every sender on that process,
     a first resend can come later than 3 s (the wait a page holds a missing
     edge-order event for), and an entry that reaches its deadline in the queue is
     dropped unserved.
+15. When ACK counting on the server runs more than one ACK timeout behind, the
+    resend sends copies again to recipients that already have them; their pages
+    drop them as duplicates and answer nothing new. The room-send cell measured it
+    at 30 sends a second with 5 ms added to each database round trip: counting ran
+    about 22 s behind, and 987 of 8,400 copies were written a second time, while all
+    600 receipts completed and none timed out. The first resend stays 2 s after the
+    send, as the maintainer ruled ("Keep 2 s, state the limit"); the counters of the
+    next step watch it.
+16. On a cluster a sender can read a terminal receipt more than once. An instance
+    that takes a receipt row without holding the sender's socket announces it and
+    leaves the row to be taken again, until an instance holding the socket takes it
+    or the row expires
+    ([`ws-queue-box-server-cluster-publication.ts`](./ws-queue-box-server-cluster-publication.ts)).
+    The admitting instance writes `admitted` straight to the sender's socket when it
+    holds it; the terminal receipt still travels as a row. Measured on ordered
+    sends: in five-publisher runs with no database latency added, 118 to 161 of 200
+    sends read more than one terminal receipt. The sender keeps the first terminal
+    settlement: a repeated `complete`, or a `timed-out` after it, writes nothing and
+    settles nothing (pinned in
+    `packages/tests/shared/services/ws-queue-box-client-receipt-tracking.test.ts`,
+    "keeps the first terminal settlement when a complete receipt is read twice and a
+    timed-out receipt follows"). The maintainer ruled it a stated limit on
+    2026-11-27.
 
 **Bounds.** At most 4,096 scheduled messages a process and 128 an origin session;
 the scheduling refuses past either, and the send is then not resent. 50
@@ -268,7 +352,8 @@ time: a backlog is served in due order, and a slow database delays repairs
 without multiplying reads. An entry holds the message's reference, the sender's
 member id, the due time, the interval, the attempts left and the deadline, and
 no envelope or audience; with the 256 and 128 code-unit bounds the schedule holds
-at most about 5 to 7 MiB a process and under 256 KiB a sender.
+at most about 5 to 7 MiB a process and under 256 KiB a sender. An entry is
+`unconfirmed`, read against its receipt, or `unpublished`, a send whose NOTIFY threw.
 
 The refusals and the passes the limiter holds are return values only: no counter
 reports them yet. Counters for republications, sends not scheduled, held passes
@@ -310,7 +395,8 @@ Follow these production paths directly when reviewing a change:
    → aggregation `writeEndedReceipt` → existing outbound enqueue for a client's
    send (a server publication's ended work enqueues nothing and admits the
    receipt into the server's row, probe 4) → server receipt settlement → guarded
-   outbox/count observations. A losing `end` does nothing;
+   outbox/count observations. A count the record answers `conflict` is counted
+   in `receiptLosses` (`recordDroppedCount`) and goes no further. A losing `end` does nothing;
    only `end`'s result is authoritative.
 3. Deadline: the record's worker task on the engine → worker `runClaim` on
    whichever instance claims the deadline work → `claimCommitted()`, then record
@@ -374,19 +460,22 @@ Follow these production paths directly when reviewing a change:
 7. Live resend. Registration: router `install` → service `onLiveResendDueDo` →
    owner `onResendDueDo`, before the inbox hook, so no tick runs without a
    republication. Scheduling: router `route` → `publishDefaultFanout` →
-   `publishToFanout` (the first publication) → `toRallarServerWsFirstLivePublication`
-   (a members topic, the `live-only` fan-out, a live publication wired) → service
+   `publishToFanout` (the first publication, and whether its notice's transport threw)
+   → `toRallarServerWsFirstLivePublication` (a members topic, the `live-only` fan-out,
+   a live publication wired, a notice published or refused by the transport) → service
    `scheduleLiveResend` → owner `schedule`, which never throws → aggregation
    `resolveClientPolicy` → `computeWsQueueBoxServerLiveResendEntry` →
    `BoundedDueSchedule.schedule` and the engine's `wakeAt`. Tick: the engine's pass
    (`isTickReady`: an entry due and a token) → owner `runDueTicks` → `runTick` → `resendOrSpend`
-   → `resendOnce` → aggregation `readReceiptView` (the record's `read`) →
-   `computeWsQueueBoxServerLiveResendTick` → the inbound store's
+   → `resendOnce` → aggregation `readReceiptView` (the record's `read`, for an
+   `unconfirmed` entry only) → `computeWsQueueBoxServerLiveResendTick` → the inbound store's
    `readDeliverySurface` → the limiter's `allowAt` → the router's
    `republishRallarServerWsLiveCopy` → `computeAdmittedRallarServerWsMessage` (the
    clamp) → router `readAuthorizedIngress` with `resendSenderPrincipalId` (the room
    authorizer judges the sender as a member) → `publishLiveCopy` →
-   `publishToFanout` on the `live-only` fan-out. A refused authorization returns
+   `publishToFanout` on the `live-only` fan-out, whose answer
+   `resolveWsQueueBoxServerLiveResendNextEntry` reads: an `unpublished` entry ends
+   unless its notice's transport threw again. A refused authorization returns
    before `publishLiveCopy` and writes nothing, not even a NACK to the origin. A failed read
    or republication spends the attempt and is logged; the next tick reads afresh.
    There is no transaction, no durable result and no after-commit effect.

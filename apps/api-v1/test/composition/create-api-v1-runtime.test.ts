@@ -10,6 +10,8 @@ import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgre
 import { writeRuntimeStateConditionalBatch } from '@shared-server/runtime-state/postgres/write-runtime-state-conditional-batch.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { newALAckControlMessage } from '@shared/al-contracts/al-control.ts';
+import { toALReceiptRecordHeadKey } from '@shared/alm/receipt-record/al-receipt-record-keys.ts';
+import { toALReceiptRecordWorkKey } from '@shared/alm/receipt-record/al-receipt-record-work-entry.ts';
 import { ALReceiptRecord } from '@shared/alm/receipt-record/al-receipt-record.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
 import { decodeViewInvalidationMessage } from '@shared/api/views/view-invalidation.ts';
@@ -189,6 +191,39 @@ test('real runtime counts a receipt in the record on the shared runtime-state re
 
         assert.equal(accepted.left, undefined);
         assert.equal((await record.read(ref)).right?.head.phase, 'complete');
+    }
+    finally {
+        await fixture.stop();
+    }
+});
+
+// A WS server that built a counter of its own would count this pass where the admin read, which reads the runtime's
+// counter, never looks.
+test('real runtime counts a receipt whose head expired open in the counter its admin read reports', async () => {
+    const fixture = await createFixture();
+    try {
+        const stores = createServerWsQBoxALReceiptRecordStores(fixture.input.wsRuntimeName, new PSqlRuntimeStateRepository(fixture.sql));
+        const record = new ALReceiptRecord({ ...stores, nowMs: Date.now });
+        const ref = { originPeerId: 'composition-origin', msgId: 'composition-expired-open' };
+        const opened = await record.open({
+            ...ref,
+            traceId: 'composition-expired-open',
+            expectedRecipientPeerIds: ['composition-recipient'],
+            neverSentRecipientPeerIds: [],
+            snapshotVersion: 1,
+            deadlineAtMs: Date.now() + 200
+        });
+        assert.ok(opened.right);
+        // The head is gone before its deadline pass, as a head that expired open with its deadline row is.
+        await stores.backend.write(async (transaction) => await transaction.remove(toALReceiptRecordHeadKey(stores.namespace, ref)));
+
+        const deadlineKey = toALReceiptRecordWorkKey(stores.namespace, 'deadline', ref);
+        await waitFor('the deadline pass that finds no head', async () => {
+            const row = await stores.backend.workQueue.getItem(deadlineKey);
+            return row?.status === EntityStatus.COMPLETED ? row : undefined;
+        });
+
+        assert.deepEqual(fixture.runtime.almReceiptLosses.getCounts(), { droppedCounts: 0, expiredOpenReceipts: 1 });
     }
     finally {
         await fixture.stop();
