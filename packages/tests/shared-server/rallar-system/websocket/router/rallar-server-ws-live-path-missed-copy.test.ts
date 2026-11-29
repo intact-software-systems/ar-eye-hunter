@@ -243,8 +243,8 @@ describe('a room send on an undeclared topic, live-only across two instances', (
     });
 
     // D16 (a), ruled "Cover (a)": a send that names no room and whose NOTIFY failed is published again as it was first
-    // published, here to every session of the workspace, nothing narrowed. A unicast outside a room never takes the
-    // live publication: the WS server forwards it to the addressee's socket on its own process.
+    // published, here to every session of the workspace, nothing narrowed. A unicast outside a room takes the same
+    // republication (`rallar-server-ws-live-path-room-less-unicast.test.ts`).
     it('publishes a broadcast to the workspace again whose publication failed', async () => {
         vi.spyOn(console, 'error').mockImplementation(() => {});
         const fixture = await createLiveRoomClusterFixture({ room: new LiveRoom(LIVE_ROOM_SESSION_IDS), volatileInbound: false, livePublication: true });
