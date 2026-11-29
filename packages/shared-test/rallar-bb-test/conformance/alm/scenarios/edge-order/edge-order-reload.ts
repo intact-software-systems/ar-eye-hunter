@@ -54,7 +54,8 @@ const RELOAD_RESETTLE: AlmCellResettle = {
  * before send 4, and the budget is the longest that holds the sender, which arrives last
  * (`computeAlmCellResettleBudgetMs`). A reload slower than the deadline hands 3 over before the new sends and fails
  * the order. Send 3 outlives send 2 by a send's budget, so the receiver hands 3 over at send 2's end, not its own, and
- * the receiver's arrivals wait out send 2's lifetime, so they and every role's recipe run that budget longer. The
+ * the receiver's arrivals wait out send 2's lifetime, so they run that budget longer; every role's recipe does too, as
+ * every re-settled cell's does (`computeAlmCellResettlesBudgetMs`). The
  * lifetimes include the budget whether or not the cell re-settles, so its authored commands are the same either way.
  * Nothing is restored: edge order keeps no state across a document, and every send is volatile.
  */
@@ -67,7 +68,6 @@ export const edgeOrderReload: AlmConformanceScenarioDefinition = {
     laneFamily: 'two-agent',
     order: 'edge',
     resettles: [RELOAD_RESETTLE],
-    toRecipeRunExtensionMs: (step) => computeAlmCellResettleBudgetMs(step, RELOAD_RESETTLE),
     toSenderCommands: toEdgeOrderReloadSenderCommands,
     toRecipientCommands: toEdgeOrderReloadReceiverCommands,
     toReloadCheckpoint: (step) =>

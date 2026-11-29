@@ -10,6 +10,10 @@ import type { AlmConformanceCarrier } from '@shared-test/rallar-bb-test/conforma
 import type { AlmConformanceRole } from '@shared-test/rallar-bb-test/conformance/alm/alm-conformance-roles.ts';
 import { toAlmCellAuthoredCommands } from '@shared-test/rallar-bb-test/conformance/alm/cell/to-alm-cell-authored-commands.ts';
 import {
+    toAlmCellResettledRest,
+    type AlmCellResettleStepInput
+} from '@shared-test/rallar-bb-test/conformance/alm/cell/to-alm-cell-resettled-rest.ts';
+import {
     createAlmConformanceRecipes,
     toAlmConformanceRoleRecipe,
     type AlmConformanceScenario
@@ -39,7 +43,7 @@ const RESETTLED_CELLS: readonly ResettledCell[] = [
         scenarioKey: 'leader-confirms',
         carrier: 'rtc',
         name: 'appoint',
-        replans: false,
+        replans: true,
         joinsAfter: { receiver: 'director-appoint' },
         nextSend: { role: 'sender', name: 'send-1' }
     },
@@ -47,7 +51,7 @@ const RESETTLED_CELLS: readonly ResettledCell[] = [
         scenarioKey: 'paced-isolation-lists',
         carrier: 'rtc',
         name: 'appoint',
-        replans: false,
+        replans: true,
         joinsAfter: { receiver: 'director-appoint' },
         nextSend: { role: 'sender', name: 'send-0' }
     },
@@ -55,7 +59,7 @@ const RESETTLED_CELLS: readonly ResettledCell[] = [
         scenarioKey: 'granted-rtc-list-lane-roles',
         carrier: 'rtc',
         name: 'appoint',
-        replans: false,
+        replans: true,
         joinsAfter: { receiver: 'subscribe-receiver', 'recipient-b': 'subscribe-recipient-b' },
         nextSend: { role: 'sender', name: 'publication' }
     },
@@ -72,7 +76,7 @@ const RESETTLED_CELLS: readonly ResettledCell[] = [
         carrier: 'rtc',
         name: 'reopen',
         replans: true,
-        joinsAfter: { receiver: 'cue-revoked-sent', sender: 'cue-revoked-received', sibling: 'reasserted' },
+        joinsAfter: { receiver: 'cue-revoked-sent', sender: 'cue-revoked-received', sibling: 'reopened-presence' },
         nextSend: { role: 'sender', name: 'publication-2-send' }
     },
     {
@@ -295,13 +299,14 @@ describe('alm-conformance mid-cell re-settle', () => {
                     .toEqual(new Set([Math.max(...othersMs) + RALLAR_BLACK_BOX_BARRIER_RESOLUTION_GRACE_MS]));
             }
         }
-        // leader-confirms: the receiver's 5 000 ms appointment is all the others wait out at `appoint-changed`; at
-        // `appoint-applied` the first arrival waits out the two other pages' head reads, 5 000 ms each, and their 30 000 ms
-        // applied waits; each barrier adds the 10 000 ms grace.
+        // leader-confirms: the receiver's 5 000 ms appointment is all the others wait out at `appoint-changed`, and its
+        // 40 000 ms formation poll at `appoint-settled`, since the leader is a planning input; at `appoint-applied` the
+        // first arrival waits out the two other pages' head reads, 5 000 ms each, and their 30 000 ms applied waits; each
+        // barrier adds the 10 000 ms grace.
         const leaderConfirms = toBarrieredScenario({ scenarioKey: 'leader-confirms', carrier: 'rtc' });
         expect(
             toRecipe(leaderConfirms, 'sender').commands.filter((command) => command.kind === 'barrier').slice(3).map((barrier) => barrier.timeoutMs)
-        ).toEqual([15_000, 80_000]);
+        ).toEqual([15_000, 50_000, 80_000]);
     });
 
     it('a cell created without cellSettle carries no re-settle, and a barriered recipe\'s authored commands leave every one out', () => {
@@ -340,7 +345,9 @@ describe('alm-conformance mid-cell re-settle', () => {
             expect(send(2), `${barriered}`).toMatchObject({ ttlMs: deadlineMs + resettleBudgetMs });
             expect(send(3), `${barriered}`).toMatchObject({ ttlMs: deadlineMs + resettleBudgetMs + NON_EXPIRING_SEND_TIMEOUT_MS });
             expect(received, `${barriered}`).toMatchObject({ timeoutMs: deadlineMs + NON_EXPIRING_SEND_TIMEOUT_MS + resettleBudgetMs });
-            expect(toRecipe(scenario, 'receiver').metadata?.almRecipeRunExtensionMs, `${barriered}`).toBe(resettleBudgetMs);
+            // Only a barriered cell re-settles, so only its recipes run the re-settle's budget longer.
+            expect(toRecipe(scenario, 'receiver').metadata?.almRecipeRunExtensionMs, `${barriered}`)
+                .toBe(barriered ? resettleBudgetMs : undefined);
         }
     });
 
@@ -354,5 +361,53 @@ describe('alm-conformance mid-cell re-settle', () => {
             expect(send4, `${barriered}`).toMatchObject({ kind: 'messages.send', ttlMs: 30_000 + RELOAD_RESETTLE_BUDGET_MS });
             expect(RELOAD_RESETTLE_BUDGET_MS).toBe(105_000);
         }
+    });
+
+    it('every role recipe of a re-settled barriered cell runs each re-settle\'s budget past its own, and an unsettled one none of it', () => {
+        // A write's re-settle holds its last arrival for two graces and a page's 5 000 ms head read and 30 000 ms applied
+        // wait; a re-plan's adds the owner's 40 000 ms formation poll and a third grace.
+        const budgetMs = (cell: ResettledCell) => (cell.replans ? 3 : 2) * RALLAR_BLACK_BOX_BARRIER_RESOLUTION_GRACE_MS + (cell.replans ? 40_000 : 0) + 35_000;
+        for (const cell of RESETTLED_CELLS) {
+            const barriered = toBarrieredScenario(cell);
+            const plain = toScenario(cell, false);
+            for (const role of plain.roles) {
+                const ownMs = toRecipe(plain, role).metadata?.almRecipeRunExtensionMs;
+                const expectedMs = (typeof ownMs === 'number' ? ownMs : 0) + budgetMs(cell);
+
+                expect(toRecipe(barriered, role).metadata?.almRecipeRunExtensionMs, `${cell.scenarioKey} ${role}`).toBe(expectedMs);
+            }
+        }
+        // churn-bounded-tracks' own extension is its sender's body, which the re-settle's budget adds to.
+        const churn = toScenario({ scenarioKey: 'churn-bounded-tracks', carrier: 'rtc' }, false);
+        expect(toRecipe(churn, 'sender').metadata?.almRecipeRunExtensionMs).toBeGreaterThan(0);
+        expect(budgetMs(RESETTLED_CELLS.find((cell) => cell.scenarioKey === 'subscription-token-count')!)).toBe(55_000);
+        expect(RELOAD_RESETTLE_BUDGET_MS).toBe(budgetMs(RESETTLED_CELLS.find((cell) => cell.scenarioKey === 'edge-order-reload')!));
+    });
+
+    it('a cell\'s re-settles must be named apart from each other and from the start settle\'s barriers and commands', () => {
+        const toRest = (resettles: AlmCellResettleStepInput['resettles']) => {
+            const step: AlmCellResettleStepInput = {
+                input: { ...toConformanceInput('rtc'), cellSettle: CONFORMANCE_BARRIERED_SETTLE },
+                scenarioId: 'leader-confirms',
+                scenarioKey: 'leader-confirms',
+                role: 'receiver',
+                roles: ['sender', 'receiver'],
+                messages: {},
+                connect: undefined,
+                roomTopology: 'kept',
+                resettles
+            };
+            return () => toAlmCellResettledRest(step, []);
+        };
+        const resettleOf = (name: string) => ({ name, change: 'write' as const, after: {} });
+
+        expect(toRest([resettleOf('appoint'), resettleOf('grant')])).not.toThrow();
+        // `formation-settled` is the start settle's barrier, and `head-applied` its applied wait.
+        for (const taken of ['formation', 'head']) {
+            expect(toRest([resettleOf(taken)]), taken).toThrow(`taking the start settle's ids ["${taken}"]`);
+        }
+        expect(toRest([resettleOf('appoint'), resettleOf('appoint')])).toThrow('repeated ["appoint"]');
+        expect(toRest([{ name: 'appoint', change: 'write', after: { receiver: 'director-appoint' } }]))
+            .toThrow('The appoint re-settle follows alm-rtc-leader-confirms-receiver-director-appoint');
     });
 });

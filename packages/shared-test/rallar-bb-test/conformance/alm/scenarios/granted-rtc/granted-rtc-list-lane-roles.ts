@@ -28,12 +28,14 @@ import { LISTENER_AND_PUBLISHER_START_GRANTS } from './granted-rtc-start-grants.
 import { toConfirmingOwnerCommands } from './to-confirming-owner-commands.ts';
 
 /**
- * The receiver's appointment and both recipients' elections are group writes the sender's page may hold before a
- * recipient does, so in the lane every page applies the room's head after them before the publication.
+ * The receiver's appointment is a group write the sender's page may hold before a recipient does, and the leader is an
+ * input of the room's RTC plan, so it can re-plan the room's layout: in the lane the receiver polls until the room
+ * settled and every page applies the room's head before the publication. Each recipient arrives once it subscribed,
+ * which writes its subscription row but no revision of the room, so the publication finds both subscribed.
  */
 const ELECTED_LEADER_RESETTLE: AlmCellResettle = {
     name: 'appoint',
-    change: 'write',
+    change: 'replan',
     after: { receiver: 'subscribe-receiver', 'recipient-b': 'subscribe-recipient-b' }
 };
 

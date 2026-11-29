@@ -43,6 +43,7 @@ import {
 import { toAlmRecipeRunExtensionMetadata } from './alm-recipe-run-extension.ts';
 import type { AlmReloadCheckpoint } from './alm-reload-pair.ts';
 import { toAlmCellCommandPrefix } from './cell/to-alm-cell-command-prefix.ts';
+import { computeAlmCellResettlesBudgetMs } from './cell/to-alm-cell-resettled-rest.ts';
 import { toAlmCellSettledBody } from './cell/to-alm-cell-settled-body.ts';
 import { toCellHistoryMarkedCommands } from './cell/to-cell-history-marked-commands.ts';
 import { resolveAlmConformancePrincipals } from './resolve-alm-conformance-principals.ts';
@@ -543,7 +544,7 @@ function toRoleCells(
             relayedReceiptOrigins: role === 'sender' ? definition.relayedReceiptOrigins : undefined,
             relayedGapRenewalOrigins: role === 'sender' ? definition.relayedGapRenewalOrigins : undefined,
             unconfirmedReceiptRole: role === 'sender' ? definition.unconfirmedReceiptRole : undefined,
-            recipeRunExtensionMs: definition.toRecipeRunExtensionMs?.(step),
+            recipeRunExtensionMs: computeRecipeRunExtensionMs(definition, step),
             resettles: definition.resettles ?? []
         };
         return { recipeInput, parts: toAlmConformanceCellParts(recipeInput) };
@@ -553,6 +554,19 @@ function toRoleCells(
         recipeInput.role,
         toRoleCell(recipeInput, parts, toAlmCellSettledBody(recipeInput, partsByRole))
     ]));
+}
+
+/**
+ * What the role's recipe runs past the lane's ordinary budget: the cell's own longest step, and in a barriered cell
+ * every re-settle's budget, which no command of its body accounts for. Undefined when neither adds anything.
+ */
+function computeRecipeRunExtensionMs(
+    definition: AlmConformanceScenarioDefinition,
+    step: AlmConformanceStepInput
+): number | undefined {
+    const ownMs = definition.toRecipeRunExtensionMs?.(step);
+    const resettlesMs = computeAlmCellResettlesBudgetMs(step, definition.resettles ?? []);
+    return ownMs === undefined && resettlesMs === 0 ? undefined : (ownMs ?? 0) + resettlesMs;
 }
 
 /** The role's recipe, its prologue then its settled body, and its parts, all with the role's principals resolved. */

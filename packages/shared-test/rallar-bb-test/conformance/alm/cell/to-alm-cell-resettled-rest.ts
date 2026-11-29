@@ -22,6 +22,22 @@ export interface AlmCellResettleStage {
     readonly phase: AlmCellResettlePhase;
 }
 
+/**
+ * The ids the start settle gives its barriers and commands within a role (`toAlmCellSettledBody`, `toAlmCellSettle`): a
+ * re-settle whose barrier or command would take one of them is a programmer error.
+ */
+const START_SETTLE_NAMES: readonly string[] = [
+    'start',
+    'connected',
+    'formation-poll',
+    'formation-settled',
+    'head-read',
+    'head-applied',
+    'reshape-in-force',
+    'replaced-layout-forwarding',
+    'armed'
+];
+
 /** A role's body after its `armed` barrier, split at its cell's re-settles. */
 export interface AlmCellResettledRest {
     /** One stage per barrier of each re-settle, in order; the same phases for every settle role of the cell. */
@@ -34,12 +50,14 @@ export interface AlmCellResettledRest {
  * The role's rest split at each of its cell's re-settles (`AlmCellResettle`): its body up to the step the re-settle
  * names for it, then the re-settle's own commands between its barriers. The room's owner runs the formation poll after
  * a re-plan; every page reads the room's head and waits until it applied it, from its own cell's history. Every
- * command the re-settle adds is declared one of the settle, so a role's authored commands leave it out.
+ * command the re-settle adds is declared one of the settle, so a role's authored commands leave it out. Each name is
+ * the cell's own: two re-settles of one name, or one whose ids are the start settle's, are a programmer error.
  */
 export function toAlmCellResettledRest(
     step: AlmCellResettleStepInput,
     rest: readonly RallarBlackBoxTestCommand[]
 ): AlmCellResettledRest {
+    assertResettleNamesOwn(step);
     const split = step.resettles.reduce<{ stages: readonly AlmCellResettleStage[]; end: number; }>(
         (done, resettle) => {
             const end = done.end + computeArrivalOffset(step, resettle, rest.slice(done.end));
@@ -54,7 +72,8 @@ export function toAlmCellResettledRest(
  * The longest a re-settle holds the role that arrives last at `<name>-changed`, as the role that made the change does
  * once every other role waits there: its own arrival's verdict; after a re-plan the owner's formation poll and that
  * barrier's verdict; then a page's head read and applied wait, the same budget on every page, and the last verdict. A
- * cell whose timing must outlast that role's re-settle adds this to it.
+ * cell whose timing must outlast that role's re-settle adds this to it, and every role's recipe runs this much longer
+ * per re-settle (`computeAlmCellResettlesBudgetMs`).
  */
 export function computeAlmCellResettleBudgetMs(step: AlmConformanceStepInput, resettle: AlmCellResettle): number {
     const coveredBy = `the ${resettle.name} re-settle's budget`;
@@ -65,6 +84,19 @@ export function computeAlmCellResettleBudgetMs(step: AlmConformanceStepInput, re
     return RALLAR_BLACK_BOX_BARRIER_RESOLUTION_GRACE_MS + settledMs +
         computeCommandsTimeoutMs(toResettleHead(step, resettle), coveredBy) +
         RALLAR_BLACK_BOX_BARRIER_RESOLUTION_GRACE_MS;
+}
+
+/**
+ * What a barriered cell's re-settles add to each role's recipe run: every re-settle's budget, which no command of the
+ * role's body accounts for. A cell created without a barriered settle runs none of them.
+ */
+export function computeAlmCellResettlesBudgetMs(
+    step: AlmConformanceStepInput,
+    resettles: readonly AlmCellResettle[]
+): number {
+    return step.input.cellSettle === undefined
+        ? 0
+        : resettles.reduce((sum, resettle) => sum + computeAlmCellResettleBudgetMs(step, resettle), 0);
 }
 
 /**
@@ -82,13 +114,39 @@ function computeArrivalOffset(
     }
     const commandId = toCommandId(step, name);
     const index = remaining.findIndex((command) => command.commandId === commandId);
+    assertArrivalStepRemains(resettle, commandId, index);
+    return index + 1;
+}
+
+/** A re-settle names a step its role runs after its previous barrier, or the cell's recipes cannot be built. */
+function assertArrivalStepRemains(resettle: AlmCellResettle, commandId: string, index: number): void {
     if (index < 0) {
         throw new Error(
-            `${step.scenarioKey}'s ${resettle.name} re-settle follows ${commandId}, which the ${step.role}'s body does ` +
-                'not run after its previous barrier.'
+            `The ${resettle.name} re-settle follows ${commandId}, which its role's body does not run after its ` +
+                'previous barrier.'
         );
     }
-    return index + 1;
+}
+
+/** No two re-settles of a cell share a name, and none names a barrier or command the start settle's ids already take. */
+function assertResettleNamesOwn(step: AlmCellResettleStepInput): void {
+    const names = step.resettles.map((resettle) => resettle.name);
+    const repeated = names.filter((name, index) => names.indexOf(name) !== index);
+    const taken = step.resettles.filter((resettle) =>
+        toResettleNames(resettle).some((name) => START_SETTLE_NAMES.includes(name))
+    );
+    if (repeated.length > 0 || taken.length > 0) {
+        throw new Error(
+            `${step.scenarioKey} declares re-settles ${JSON.stringify(names)}: repeated ${JSON.stringify(repeated)}, ` +
+                `taking the start settle's ids ${JSON.stringify(taken.map((resettle) => resettle.name))}.`
+        );
+    }
+}
+
+/** The names a re-settle gives its barriers and commands within a role. */
+function toResettleNames(resettle: AlmCellResettle): readonly string[] {
+    return ['changed', 'settled', 'applied', 'formation-poll', 'head-read', 'head-applied']
+        .map((suffix) => `${resettle.name}-${suffix}`);
 }
 
 function toResettleStages(

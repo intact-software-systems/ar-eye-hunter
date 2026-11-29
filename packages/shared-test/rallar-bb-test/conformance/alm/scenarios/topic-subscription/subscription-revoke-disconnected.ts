@@ -22,7 +22,10 @@ import {
     toTokenReadCommand,
     toUnsubscribeCommands
 } from './topic-subscription-commands.ts';
-import { toGenerationChangePollCommand } from './topic-subscription-generation-polls.ts';
+import {
+    toGenerationChangePollCommand,
+    toPresenceGenerationPollCommand
+} from './topic-subscription-generation-polls.ts';
 import {
     toConfirmedCueWait,
     toCueListenCommands,
@@ -45,12 +48,12 @@ import {
  * The reopen re-asserts the sibling's room presence, which re-plans the room's layout, so the sender's page can hold a
  * layout or a revoke the receiver, publisher-b and the sibling do not hold yet: each of them would refuse
  * `publication-2` as not yet in sync and admit it only once it refreshed. So in the lane the cell re-settles the room
- * once the revoke and the reopen both committed: the receiver polls until the room settled, and every page applies
- * the room's head before the sender publishes. A cell created without a barriered settle, as the hosted recipe is, does
- * none of it: its sender only hears the `revoked` cue and applies no head, so its snapshot may still freeze the sibling
- * into `publication-2`, and what the cell asserts after the reopen holds either way. The sibling reopens only once the
- * revoke deleted its row and its re-assertion is refused, so it delivers neither publication and confirms no copy,
- * whether or not one is addressed to it. Nothing after the reopen reads a repair, an exact recipient list or an
+ * once the revoke committed and the room's snapshot names the sibling's reopened socket: the receiver polls until the
+ * room settled, and every page applies the room's head before the sender publishes. A cell created without a
+ * barriered settle does none of it: its sender only hears the `revoked` cue and applies no head, so its snapshot may
+ * still freeze the sibling into `publication-2`, and what the cell asserts after the reopen holds either way. The
+ * sibling reopens only once the revoke deleted its row and its re-assertion is refused, so it delivers neither
+ * publication and confirms no copy, whether or not one is addressed to it. Nothing after the reopen reads a repair, an exact recipient list or an
  * ordering position: the receiver's arrival waits hold whichever route its copy took, and the receipts, read once each
  * handle ended, are judged only on whether they confirm the sibling.
  */
@@ -72,7 +75,7 @@ export const subscriptionRevokeDisconnected: AlmConformanceScenarioDefinition = 
     resettles: [{
         name: 'reopen',
         change: 'replan',
-        after: { receiver: 'cue-revoked-sent', sender: 'cue-revoked-received', sibling: 'reasserted' }
+        after: { receiver: 'cue-revoked-sent', sender: 'cue-revoked-received', sibling: 'reopened-presence' }
     }],
     toSenderCommands: (producer) => producer.role === 'sender' ? toPublisherCommands(producer) : [],
     toRecipientCommands: (recipient) =>
@@ -105,7 +108,9 @@ function toOwnerCommands(owner: AlmConformanceStepInput): readonly RallarBlackBo
 
 /**
  * The revoke deletes the sibling's row, which its own read observes while its socket is down; only then does it
- * reopen, so its re-assertion meets the revoked grant.
+ * reopen, so its re-assertion meets the revoked grant. The reopened socket re-asserts the session's room presence
+ * through the page's room recovery, after the reopen returned, so the sibling reads the room's snapshot until a
+ * presence names its new socket's generation: the room's presence summary holds the reopen.
  */
 function toDroppedSubscriberCommands(sibling: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
     if (sibling.role !== 'sibling') {
@@ -137,6 +142,8 @@ function toDroppedSubscriberCommands(sibling: AlmConformanceStepInput): readonly
             before: 'tokens-before-drop',
             status: 'refused'
         }),
+        toTokenReadCommand(sibling, 'tokens-after-reopen'),
+        toPresenceGenerationPollCommand({ step: sibling, name: 'reopened-presence', tokens: 'tokens-after-reopen' }),
         toPublicationWait(sibling, 'publication-1', true),
         toPublicationWait(sibling, 'publication-2', true)
     ];

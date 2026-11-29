@@ -12,11 +12,13 @@ import { toCommandId, toRoomRef } from '../../alm-conformance-step-identities.ts
 /**
  * The receiver's appointment is a group write its own page holds first, and the sender sends once its snapshot reads
  * it, so every page applies the room's head after it before the sender's send: a recipient that does not hold the
- * appointment yet would refuse the send as not yet in sync.
+ * appointment yet would refuse the send as not yet in sync. The leader is an input of the room's RTC plan
+ * (`leaderSessionId` in its input fingerprint), so the appointment can re-plan the room's layout, and the receiver polls
+ * until the room settled first.
  */
 export const DIRECTOR_APPOINT_RESETTLE: AlmCellResettle = {
     name: 'appoint',
-    change: 'write',
+    change: 'replan',
     after: { receiver: 'director-appoint' }
 };
 

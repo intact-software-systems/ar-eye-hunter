@@ -57,19 +57,28 @@ export interface AlmCellBarrieredSettle {
  * room's owner polls until the room settled and every role meets at `<name>-settled`; every page reads the room's
  * head and waits until it applied it, and every role meets at `<name>-applied` before it runs its next step. A cell
  * created without a barriered settle runs none of it.
+ *
+ * The role that makes the change arrives only once the server's snapshot holds it, so the owner's formation poll
+ * judges the room the change left and every head read after it is at or past the change, never the head the start
+ * settle's wait already matched. A write's command returns once its AppInbox entry committed: an appointment and a
+ * grant each advance the group's revision in that commit. A lane connect, a reload's restored reconnect included, joins
+ * the cell's room and returns only once the room's snapshot lists the page's new presence: a presence commits before
+ * its summary, which is what advances `presenceRevision` and mints the re-plan. A product socket's reopen re-asserts
+ * the presence after it returns, so its role arrives after a poll that the room's snapshot names the new socket.
  */
 export interface AlmCellResettle {
     /** Names the re-settle's barriers and commands, unique within the cell. */
     readonly name: string;
     /**
-     * `write`: one group write, an appointment or a grant, which re-plans nothing. `replan`: a reconnect, a product
-     * socket's reopen or a reload, which re-plans the room's layout.
+     * `write`: one group write that is no input of the room's RTC plan, such as a grant, so it re-plans nothing.
+     * `replan`: a change of a planning input, which can re-plan the room's layout: a reconnect, a product socket's
+     * reopen or a reload changes its sessions, an appointment its leader.
      */
     readonly change: 'write' | 'replan';
     /**
-     * The step of each role's body its arrival at `<name>-changed` follows: the change itself for the role that makes
-     * it, and for another role the last step the change waits for or that must precede it. A role not named arrives
-     * right after its previous barrier.
+     * The step of each role's body its arrival at `<name>-changed` follows: for the role that makes the change, the
+     * change itself or the poll that proves the server's snapshot holds it; for another role, the last step the change
+     * waits for or that must precede it. A role not named arrives right after its previous barrier.
      */
     readonly after: Readonly<Partial<Record<AlmConformanceRole, string>>>;
 }

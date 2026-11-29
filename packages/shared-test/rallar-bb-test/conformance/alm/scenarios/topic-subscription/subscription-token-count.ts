@@ -31,9 +31,10 @@ import {
 } from './topic-subscription-publications.ts';
 
 /**
- * The receiver's grant to the sender and the sibling's election are group writes the sender's page may hold before
- * the receiver's or the sibling's does, so in the lane every page applies the room's head after them before the
- * sender's probe, which both must admit.
+ * The receiver's grant to the sender is a group write the sender's page may hold before the receiver's or the
+ * sibling's does, so in the lane every page applies the room's head after it before the sender's probe, which both must
+ * admit. A grant is no input of the room's RTC plan, so it re-plans nothing. The sibling arrives once it subscribed,
+ * which writes its subscription row but no revision of the room, so the probe finds it subscribed.
  */
 const SENDER_GRANT_RESETTLE: AlmCellResettle = {
     name: 'grant',
