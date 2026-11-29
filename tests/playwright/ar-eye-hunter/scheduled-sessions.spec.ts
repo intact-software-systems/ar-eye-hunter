@@ -74,10 +74,29 @@ roomBrowserTest('moves the only guest reservation while the original browser sta
         await source.getByLabel('Enter transfer code', { exact: true }).fill(returnCode);
         await source.getByRole('button', { name: 'Transfer my place' }).click();
         await expect(source).toContainText('Your lobby seat is reserved.');
+        // Force the mount preview to render before the returning observer's subscription is acknowledged.
+        const allowReady = Promise.withResolvers<void>();
+        let readyDelivered = false;
+        await receivingPage.routeWebSocket('**/session/guest/watch', socket => {
+            socket.connectToServer().onMessage(async frame => {
+                if (frame === 'ready') {
+                    await allowReady.promise;
+                    readyDelivered = true;
+                }
+                socket.send(frame);
+            });
+        });
         await receivingPage.goto(session.link);
         await openArenaOperations(receivingPage);
         await expect(destination).toContainText('Your place moved to another browser.');
         await expect(destination.getByRole('button', { name: 'Claim my lobby seat' })).toHaveCount(0);
+        const previewAfterSubscription = receivingPage.waitForRequest(request =>
+            readyDelivered && request.method() === 'POST' &&
+            new URL(request.url()).pathname.endsWith('/groups/' + session.groupId + '/session/guest/preview'));
+        allowReady.resolve();
+        const preview = await (await previewAfterSubscription).response();
+        expect(preview?.ok()).toBe(true);
+        expect(await preview?.json()).toMatchObject({ participation: 'transferred' });
         await assertIdleViewReads(receivingPage, 'guest-booking');
         await source.getByRole('button', { name: 'Claim my lobby seat' }).click();
         await expect(guest.getByText(`Entered ${session.groupId}.`, { exact: true })).toBeVisible();
