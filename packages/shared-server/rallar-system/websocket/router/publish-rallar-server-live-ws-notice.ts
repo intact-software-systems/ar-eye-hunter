@@ -82,20 +82,22 @@ async function publishLocalFirstOrLiveWsNotice(
     notice: LiveWsPublicationInput
 ): Promise<RallarServerWsPublication> {
     if (notice.audience.mode !== 'peer' || input.inbound !== undefined) {
-        return await publishLiveWsNotice(input, publication, notice, true);
+        const published = await publishLiveWsNotice(input, publication, notice);
+        return published.result.status === 'cluster-published'
+            ? withLocalWriteAfterPublication(input, notice, published)
+            : published;
     }
     const local = sendLocalLiveWsNotice(input, notice);
     return local.status === 'no-recipients'
-        ? await publishLiveWsNotice(input, publication, notice, false)
+        ? await publishLiveWsNotice(input, publication, notice)
         : { result: toLocalFirstPublishResult(input, local), noticeTransportFailed: false };
 }
 
-/** Publishes the notice to every process, then, unless the caller already tried, sends it to the recipients here. */
+/** Publishes the notice to every process; it writes nothing to a socket here. */
 async function publishLiveWsNotice(
     input: PublishRallarServerWsMessageInput,
     publication: NonNullable<PublishRallarServerWsMessageInput['livePublication']>,
-    notice: LiveWsPublicationInput,
-    sendsLocally: boolean
+    notice: LiveWsPublicationInput
 ): Promise<RallarServerWsPublication> {
     const encoded = toEncodedLiveWsNotices(notice);
     if (encoded.left !== undefined) {
@@ -109,17 +111,22 @@ async function publishLiveWsNotice(
     catch (error) {
         return { ...failedLivePublication(input, toError(error).message), noticeTransportFailed: true };
     }
-    const localFailureReason = sendsLocally ? sendLocalPublishedLiveWsNotice(input, notice) : undefined;
     return {
-        result: {
-            fanout: input.fanout,
-            status: 'cluster-published',
-            message: input.message,
-            entries: [],
-            ...(localFailureReason === undefined ? {} : { reason: localFailureReason })
-        },
+        result: { fanout: input.fanout, status: 'cluster-published', message: input.message, entries: [] },
         noticeTransportFailed: false
     };
+}
+
+/** Sends a published notice to the recipients here; a local failure is a diagnostic on the published result. */
+function withLocalWriteAfterPublication(
+    input: PublishRallarServerWsMessageInput,
+    notice: LiveWsPublicationInput,
+    published: RallarServerWsPublication
+): RallarServerWsPublication {
+    const localFailureReason = sendLocalPublishedLiveWsNotice(input, notice);
+    return localFailureReason === undefined
+        ? published
+        : { ...published, result: { ...published.result, reason: localFailureReason } };
 }
 
 /** Every part encodes before any is published, so an oversized part never leaves a partial publication. */
