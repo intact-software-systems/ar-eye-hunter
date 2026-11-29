@@ -32,6 +32,7 @@ import {
 } from '../../alm/inbound/al-inbound-message-runtime.ts';
 import type { ALInboundRuntimeDiagnosticsSink } from '../../alm/inbound/al-inbound-runtime-diagnostics.ts';
 import { createDefaultALInboundRuntimeResources } from '../../alm/inbound/create-default-al-inbound-message-runtime.ts';
+import { ALInboundParkLosses } from '../../alm/inbound/lane/al-inbound-park-losses.ts';
 import type { ALOutboundPlanningAuthority } from '../../alm/outbound/admission/al-outbound-admission-store.ts';
 import type { ALOutboundCapturedPolicy } from '../../alm/outbound/admission/al-outbound-admission-validation.ts';
 import {
@@ -178,6 +179,8 @@ export namespace WsQueueBoxServerService {
         readonly receiptObserver?: WsQueueBoxServerReceiptObserver;
         /** The receipts this server loses, counted in memory; a counter of its own when absent. */
         readonly receiptLosses?: WsQueueBoxServerReceiptLosses;
+        /** The parks this server loses, counted in memory; a counter of its own when absent. */
+        readonly parkLosses?: ALInboundParkLosses;
         readonly dequeueTiming?: ALOutboundDequeuedAdmission.TimingSink;
         readonly dequeueResilience?: ResourceInboxResilience;
         readonly outboundDeliveryOutcome?: (outcome: WsOutboxDeliveryOutcome) => void;
@@ -187,7 +190,7 @@ export namespace WsQueueBoxServerService {
         readonly readAuthenticatedConnectionScope:
             WsServerInboundConnectionScopeReader['readAuthenticatedConnectionScope'];
         /**
-         * Whether inbound ALM forwarding relays room-scoped messages and world broadcasts (default
+         * Whether inbound ALM forwarding relays room-scoped messages, world broadcasts and unicasts (default
          * true, the standalone service contract). A composition that installs a
          * topic router with a room authorizer must pass false: the router owns
          * that fanout behind its authorization and the topic's fanout, and relaying here would
@@ -238,6 +241,7 @@ export namespace WsQueueBoxServerService {
         readonly inboundDiagnostics: ALInboundRuntimeDiagnosticsSink | undefined;
         readonly receiptObserver?: WsQueueBoxServerReceiptObserver;
         readonly receiptLosses: WsQueueBoxServerReceiptLosses;
+        readonly parkLosses: ALInboundParkLosses;
         readonly dequeueTiming?: ALOutboundDequeuedAdmission.TimingSink;
         readonly outboundDeliveryOutcome: ((outcome: WsOutboxDeliveryOutcome) => void) | undefined;
         readonly deliveryDiagnostics: WsDeliveryDiagnosticsSink | undefined;
@@ -476,7 +480,7 @@ export class WsQueueBoxServerService {
             targetResolution: this.targetResolution,
             liveDelivery: this.liveDelivery,
             authority: this.inboundAuthority,
-            routerOwnsRoomFanout: !this.forwardsRoomScopedMessages
+            routerOwnsRoomAndUnicastFanout: !this.forwardsRoomScopedMessages
         });
     }
 
@@ -665,12 +669,15 @@ export class WsQueueBoxServerService {
                 this.readRelayedRepairRequestRejection(request, requesterPeerId),
             forwardMessage: (input) => this.inboundDelivery.forwardIncomingMessage(input),
             canForwardMessage: (message) =>
-                this.forwardsRoomScopedMessages || (!isRoomScopedALMessage(message) && !isALWorldBroadcast(message)),
+                this.forwardsRoomScopedMessages ||
+                (!isRoomScopedALMessage(message) && !isALWorldBroadcast(message) &&
+                    message.targets?.mode !== 'unicast'),
             readUpstreamPeerId: () => undefined,
             readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,
             isRoutedPeerReady: () => false,
             isLayoutChildPeer: () => false,
-            diagnostics: dependencies.inboundDiagnostics
+            diagnostics: dependencies.inboundDiagnostics,
+            parkLosses: dependencies.parkLosses
         });
     }
 
@@ -1146,6 +1153,7 @@ export function createDefaultWsQueueBoxServerService(input: WsQueueBoxServerServ
         inboundDiagnostics: input.inboundDiagnostics,
         receiptObserver: input.receiptObserver,
         receiptLosses: input.receiptLosses ?? new WsQueueBoxServerReceiptLosses(),
+        parkLosses: input.parkLosses ?? new ALInboundParkLosses(),
         dequeueTiming: input.dequeueTiming,
         outboundDeliveryOutcome: input.outboundDeliveryOutcome,
         deliveryDiagnostics: input.deliveryDiagnostics,

@@ -132,11 +132,12 @@ export function heartbeatCommand(
 
 export function disconnectCommand(
     commandId = 'disconnect-1',
-    generationId = 'generation-1'
+    generationId = 'generation-1',
+    operation: 'disconnectSession' | 'disconnectAuthorisedWsSession' = 'disconnectSession'
 ): ClientMutationCommand {
     return command(
         toDisconnectClientSessionMutationInput({
-            operation: 'disconnectSession',
+            operation,
             scope: TEST_SCOPE,
             principalId: 'alice',
             clientInstanceId: 'browser',

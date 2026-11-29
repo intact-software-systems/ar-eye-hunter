@@ -3164,7 +3164,7 @@
           }
         ]
       },
-      "description": "No-browser API-v1 unicast that names no room, across processes on the three-server cluster: the pending finding R21, stated as it behaves today and turned by its fix. Alice's socket is on the primary, Bob's and Carol's on the secondary; no room exists. The WS server stores such a unicast as forward work in the inbound store every server shares, and the server that claims that work writes it only to a socket of its own, so whether the addressee is written depends on which server claims it. The recipe decides that with server suspensions. With the secondary suspended, Alice sends Bob a best-effort unicast and an at-least-once unicast with a receiver receipt; another server forwards both to nobody. Alice reads no receipt and no refusal, and Bob, once his server resumes, is written neither. With the primary and the tertiary suspended, Carol sends Bob the same receipted unicast and Bob receives it, so the frame is deliverable and Bob's socket is live. Bob acknowledges; Carol reads no receipt, because a unicast outside a room opens no receipt record and the server refuses the acknowledgement. Last, Alice and Carol each send a unicast that names a room that does not exist and each is refused with a NACK, so the silence each read before came from a socket its server still answers. The fix turns the first half: Bob receives both of Alice's unicasts with no server suspended."
+      "description": "No-browser API-v1 unicast that names no room, across processes on the three-server cluster (R21). Alice's socket is on the primary, Bob's and Carol's on the secondary; no room exists. The WS server hands such a unicast to the router, which publishes it as a peer live notice that every server hears, so Bob is written it whichever server claims the stored send. First the secondary is suspended, so it claims nothing: Alice sends Bob a best-effort unicast, another server claims and publishes it within 3 s, the secondary resumes, and Bob receives it, which a forward written only to the claiming server's sockets never gives. Then, with no server suspended, Alice sends Bob a best-effort unicast and an at-least-once unicast with a receiver receipt, and Bob receives both. Carol, on Bob's own server, sends Bob the same receipted unicast and Bob receives it. Bob acknowledges Alice's and Carol's receipted unicasts. Such a unicast has no receipt yet: after every positive wait, Carol and then Alice read no ALM control frame since their sockets opened, no receipt and no ACK. Last, Alice and Carol each send a unicast that names a room that does not exist and each is refused with a NACK, so the silence each read came from a socket its server still answers."
     },
     {
       "id": "api-v1-cluster-instance-loss",
@@ -3269,7 +3269,42 @@
           }
         ]
       },
-      "description": "No-browser API-v1 loss of a subscriber's server on the three-server cluster; api-v1-cluster-subscriber-server-stop is its graceful reference. Alice's socket is on the primary, Bob's on the secondary and Carol's on the tertiary, and each declares room presence under its own socket's generation, read from its client snapshot, as a browser does. A presence connect is listed in the roster, and so in a send's audience, only once its queued summary has run, which is after the connect has answered; each roster read polls for it, and the step after it runs only once the read has passed. The primary's roster lists all three before the secondary is crashed, so the kill never lands on unapplied summary work. The secondary is crashed, and the roster the primary reads still lists Bob. Alice sends an at-least-once room broadcast with a receiver receipt. Its admitted receipt expects Bob and Carol: the audience is frozen from the room's presence, which still holds Bob. Carol receives and acknowledges; the receipt ends timed-out with Carol alone confirmed and Bob expected and unconfirmed, and no complete receipt arrives. The secondary is restarted. Dave registers, joins, opens his socket on it and declares presence under that socket's generation, and the roster then lists Dave and still lists Bob; broadcast two is sent only after that read, so its audience holds Dave. The next broadcast reaches Carol and Dave, who acknowledge; its receipt also ends timed-out, confirming both and still expecting Bob, whose presence stands because nothing ended it."
+      "description": "No-browser API-v1 loss of a subscriber's server on the three-server cluster; api-v1-cluster-subscriber-server-stop is its graceful reference. Alice's socket is on the primary, Bob's on the secondary and Carol's on the tertiary, and each declares room presence under its own socket's generation, read from its client snapshot, as a browser does. A presence connect is listed in the roster, and so in a send's audience, only once its queued summary has run, which is after the connect has answered; each roster read polls for it, and the step after it runs only once the read has passed. The primary's roster lists all three before the secondary is crashed, so the kill never lands on unapplied summary work. The secondary is crashed, and the roster the primary reads still lists Bob. Alice sends an at-least-once room broadcast with a receiver receipt. Its admitted receipt expects Bob and Carol: the audience is frozen from the room's presence, which still holds Bob. Carol receives and acknowledges; the receipt ends timed-out within 15 s, before the secondary's holder lease lapses 20 to 30 s after the crash, with Carol alone confirmed and Bob expected and unconfirmed, and no complete receipt arrives. A surviving server then closes Bob's socket, dated at the lapse: the roster the primary reads drops Bob within 90 s of the poll's start. The secondary is restarted. Dave registers, joins, opens his socket on it and declares presence under that socket's generation, and the roster then lists Dave and not Bob; broadcast two is sent only after that read, so its audience holds Dave. Broadcast two's admitted receipt expects Carol and Dave and not Bob; both receive and acknowledge, the receipt completes with both expected and confirmed and Bob neither, and no timed-out receipt arrives."
+    },
+    {
+      "id": "api-v1-cluster-lost-server-presence-bound",
+      "recipe": "tests/api-v1/api-v1-cluster-lost-server-presence-bound.json",
+      "category": "api-v1-black-box",
+      "mode": "run",
+      "tier": 1,
+      "profiles": [
+        "api-v1-black-box-cluster"
+      ],
+      "expectedExitCode": 0,
+      "artifactName": "api-v1-cluster-lost-server-presence-bound",
+      "requires": {
+        "livePreflight": {
+          "timeoutMs": 10000
+        },
+        "httpServices": [
+          {
+            "name": "Rallar API primary",
+            "env": "RALLAR_API_BASE_URL",
+            "default": "http://127.0.0.1:18080"
+          },
+          {
+            "name": "Rallar API secondary",
+            "env": "RALLAR_API_BASE_URL_SECONDARY",
+            "default": "http://127.0.0.1:18081"
+          },
+          {
+            "name": "Rallar API tertiary",
+            "env": "RALLAR_API_BASE_URL_TERTIARY",
+            "default": "http://127.0.0.1:18082"
+          }
+        ]
+      },
+      "description": "No-browser API-v1 bound on a lost server's presence on the three-server cluster. Alice's socket is on the primary, Bob's and Erin's on the secondary and Carol's on the tertiary, and each declares room presence under its own socket's generation; the primary's roster lists all four. The recipe captures the loss start and crashes the secondary. In parallel, Erin takes a new ticket, opens a socket on the tertiary, reads her new socket generation from her client snapshot and re-declares presence under it, while the roster the primary reads is polled until it lists Alice, Carol and Erin and not Bob, for at most 90 s; the poll's pollElapsedMs is recorded and Bob's close is observed within 90 s of the loss start. The roster then holds Erin on her new socket for 10 s: the survivor's close of her old generation ends nothing. Bob's client snapshot holds no session, and his client events hold one session-disconnected for his session with reason server-lost. The group events hold exactly one session-disconnected, the survivor's cleanup naming Bob's session and not Erin's. Erin's client snapshot holds her session active on the new generation, and her client events hold no session-disconnected."
     },
     {
       "id": "api-v1-cluster-subscriber-server-stop",

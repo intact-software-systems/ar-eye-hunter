@@ -235,6 +235,37 @@ record README's "The terminal receipt: two steps" states the invariant, its
 limits, its test and the measured cost of the second step. A row the ended work
 delivers again counts its loss again.
 
+## Parked messages
+
+A data frame its room authority cannot judge yet (`not-yet-in-sync`) is parked:
+the [socket ingress](./ingress/ws-queue-box-server-socket-ingress.ts) has the
+inbound runtime write one pending-admission work row through
+`ALInboundMessageAdmission.retainPending`, and its replay asks the authority
+again. The ingress sends the advisory NACK only when the park answers
+`pending-admission`, which includes a row an earlier arrival of the same message
+saved. That NACK ends a receipted send's wait for its first hop, so a park that
+throws or answers anything else sends none and that sender keeps retrying; an
+unreceipted send has no such wait, so its lost park loses it, and is counted.
+This is the
+order the maintainer's approval of the parked row named ("Written exception, fix
+the order (Recommended)"); the registry's exception
+`alm-inbound-admission/parked-message` holds it.
+
+[`ALInboundParkLosses`](../../alm/inbound/lane/al-inbound-park-losses.ts) counts, in
+the process's memory and whether or not inbound diagnostics are wired, each park
+whose work-row write failed, on both paths that park: a frame the authority
+cannot judge yet, and an admitted frame whose in-call attempts all lost their
+write or that waits for its first delivery. It writes nothing. The service takes
+it as `parkLosses`, and `createDefaultWsQueueBoxServerService` builds one when
+none is given; API-v1 builds it at its composition root, and its admin realtime
+read reports it as `almInbound.losses.lostParks`, process-local. `metrics.reset`
+does not reset it. It counts failed write calls, not lost messages, so it can
+over-count: a write whose call fails after its row committed is counted though
+the row exists, and a message whose park a later call saves (the sender's retry,
+or the next retention of a lost admission) was counted once for each call that
+failed. A park refused because a different message holds its slot fails closed
+and is not counted.
+
 ## Two steps before a final outbox row
 
 Question 6 of `plans/active/app-inbox-direct-writes-review.md` asked whether an
@@ -347,12 +378,15 @@ handler or proxy rule never runs a second time; the topic's own `validate` and
     publishes itself (its `publish` is told `failed` and can publish again) and what a
     server rule forwards. A send that names no room, a broadcast to the workspace or
     to a principal's sessions, has no receipt, so it is published again only after a
-    failed NOTIFY (limit 13). A unicast outside a room never takes the live
-    publication: the WS server forwards it to the addressee's socket on its own
-    process, so it has no NOTIFY to publish again. An addressee of such a unicast
-    connected to another process is not written it at all; this is a pending finding,
-    seen in a two-process test and read in the target resolver, with its own
-    follow-up.
+    failed NOTIFY (limit 13). A unicast that names no room is handed to the router
+    as a room unicast is, so the topic's fan-out governs it: on a `live-only` topic it
+    takes the live publication and reaches its addressee on whichever process the
+    addressee is connected to, on an `outbox` topic it is enqueued, and on a `none`
+    topic it is written to nobody. The topic's handlers and proxy rules are handed it.
+    One addressed to its own sender is handed to nobody. It has no receipt yet: one
+    that asks `receiver` is delivered, and its origin reads neither a receipt nor an
+    ACK; `hop` and `subtree` read the server's own `delivered` ACK, as for a room
+    unicast. It is published again only after a failed NOTIFY.
 12. A resend of a message too large for an inline notice (8,000 bytes or more)
     travels as a key and is written to every session it was admitted to on the
     other processes: the ones that confirmed, and the ones that have left the room

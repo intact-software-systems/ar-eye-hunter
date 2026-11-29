@@ -519,9 +519,11 @@ The WS server's own probes, from socket ingress to the outbox, are its README's 
   opened. `packages/tests/shared-server/integration/postgres/ws-own-publication-receipt.test.ts`; a failed dequeue
   hook retried, `packages/tests/shared/services/ws-queue-box-server-own-receipt.test.ts`.
 - The cluster recipe `api-v1-cluster-publisher-instance-loss` kills the admitting server's process, and the
-  publisher, reconnected to a survivor, reads `complete`; `api-v1-cluster-subscriber-instance-loss` keeps its
-  `timed-out`, since the lost subscriber cannot confirm. Both under `packages/shared-test/black-box-runner/tests/api-v1/`,
-  run in the cluster profile of `npm run test:api-v1:black-box:postgres`.
+  publisher, reconnected to a survivor, reads `complete`; `api-v1-cluster-subscriber-instance-loss` keeps its first
+  broadcast's `timed-out`, since the lost subscriber cannot confirm, and its second broadcast, sent after a survivor
+  has closed the lost subscriber's socket, expects only the live subscribers and reads `complete`. Both under
+  `packages/shared-test/black-box-runner/tests/api-v1/`, run in the cluster profile of
+  `npm run test:api-v1:black-box:postgres`.
 - The namespace's growth bound: `packages/tests/shared-test/alm-growth-proof/growth-surfaces.test.ts`.
 - A dropped count on each path that counts, a deadline pass that finds its head gone, and each way an ended head
   yields no terminal row, each counted with no observer wired, and an ended head that yields one row counted as no

@@ -420,6 +420,45 @@ describe('live WS notice subscriber', () => {
         expect(receiver.sent).toEqual([]);
     });
 
+    it('delivers a keyed unicast that names no room only in its sender\'s persisted scope, from its sender', async () => {
+        // Pins R21's large unicast outside a room, recovered with the RTC signal's rule.
+        const receiver = createReceiver();
+        const message: ALMessage = {
+            ...roomMessage(),
+            route: { ...roomMessage().route, topicId: 'app.notice' },
+            payload: { ...roomMessage().payload, typeId: 'app.notice' },
+            targets: { mode: 'unicast', toPeerId: 'remote-session' }
+        };
+        const canonical = {
+            msg: message,
+            source: { kind: 'ws-client' as const, peerId: 'sender', authenticatedScope: scope },
+            nowMs: 1,
+            supersedenceKey: null,
+            supersedence: {},
+            supersedenceTrackTtlMs: 1000
+        };
+        const notice: LiveWsNotice = {
+            kind: 'live-ws',
+            version: 1,
+            channel: 'ws-channel',
+            publisherId: 'publisher-a',
+            scope,
+            expiresAtMs: deadline,
+            delivery: 'inbound-key',
+            audienceMode: 'peer',
+            inbound: { namespace: 'ws', reference: { senderId: 'sender', msgId: 'message-1' } }
+        };
+        const otherScope = { ...canonical.source, authenticatedScope: { ...scope, workspaceId: 'other' } };
+        const sentPerRow: (readonly (readonly string[])[])[] = [];
+        for (const row of [canonical, { ...canonical, source: otherScope }, { ...canonical, source: { ...canonical.source, peerId: 'relay' } }]) {
+            receiver.readDeliverySurface.mockResolvedValue(row);
+            await receiver.receive(notice);
+            sentPerRow.push(receiver.sent.splice(0).map(({ ids }) => ids));
+        }
+
+        expect(sentPerRow).toEqual([[['remote-session']], [], []]);
+    });
+
     it('delivers a keyed RTC signal only with exact persisted sender scope and target', async () => {
         const receiver = createReceiver();
         const message: ALMessage = {

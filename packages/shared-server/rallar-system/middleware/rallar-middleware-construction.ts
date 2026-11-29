@@ -5,6 +5,7 @@ import type {
     ALVolatileInboundRuntimeStores
 } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import type { ALInboundRuntimeDiagnosticsSink } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
+import type { ALInboundParkLosses } from '@shared/alm/inbound/lane/al-inbound-park-losses.ts';
 import type { ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import type { ALOutboundRuntimeDiagnosticsSink } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import type { ALOutboundDequeuedAdmission } from '@shared/alm/outbound/lane/al-outbound-dequeued-admission.ts';
@@ -126,6 +127,8 @@ export interface CreateRallarMiddlewareOptions {
     readonly wsReceiptObserver?: WsQueueBoxServerReceiptObserver;
     /** The WS server's count of the receipts it loses; absent, the server counts them in a counter of its own. */
     readonly wsReceiptLosses?: WsQueueBoxServerReceiptLosses;
+    /** The WS server's count of the parks it loses; absent, the server counts them in a counter of its own. */
+    readonly wsParkLosses?: ALInboundParkLosses;
     readonly wsDequeueTiming?: ALOutboundDequeuedAdmission.TimingSink;
     /** The WS server's settlement sink; absent, the server's own receipts are settled but observed by nobody. */
     readonly wsOutboundSettlements?: ALDeliverySettlementSink;

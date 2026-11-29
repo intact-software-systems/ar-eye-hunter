@@ -92,10 +92,14 @@ export namespace WsQueueBoxServerInboundAuthority {
 
     export type SocketOriginDecision = { readonly kind: 'origin'; readonly value: SocketOrigin; } | FinishedDecision;
 
-    /** A room message its authority is behind on: retained, never refused, as its sender retries nothing. */
+    /**
+     * A room message its authority is behind on: retained, never refused. The advisory NACK it carries ends a
+     * receipted sender's retries, so it answers the sender only once the retained row is saved.
+     */
     export interface RetainDecision {
         readonly kind: 'retain';
         readonly message: ALMessage;
+        readonly authorization: Extract<WsServerInboundAuthorization, { authorized: false; }>;
         readonly source: Extract<ALInboundMessageRuntime.Source, { kind: 'ws-client'; }>;
         readonly socketFacts: WsQueueBoxServerReceiptSocketFacts | undefined;
     }
@@ -212,7 +216,7 @@ export class WsQueueBoxServerInboundAuthority {
         return { kind: 'candidate', value: { origin: origin.value, authorization } };
     }
 
-    /** The scope it is retained under is proven after authorization; the advisory NACK still answers the sender. */
+    /** The scope it is retained under is proven after authorization. */
     private async readRetainDecision(
         origin: WsQueueBoxServerInboundAuthority.SocketOrigin,
         authorization: Extract<WsServerInboundAuthorization, { authorized: false; }>
@@ -227,11 +231,11 @@ export class WsQueueBoxServerInboundAuthority {
                 socketFacts
             };
         }
-        await this.sendAdvisoryNack(message, authorization);
         const { applicationId, workspaceId } = scope.authorization.proof.scope;
         return {
             kind: 'retain',
             message,
+            authorization,
             source: { kind: 'ws-client', peerId: fromPeerId, authenticatedScope: { applicationId, workspaceId } },
             socketFacts
         };
@@ -457,7 +461,7 @@ export class WsQueueBoxServerInboundAuthority {
         });
     }
 
-    private async sendAdvisoryNack(
+    async sendAdvisoryNack(
         message: ALMessage,
         authorization: Extract<WsServerInboundAuthorization, { authorized: false; }>
     ): Promise<void> {
