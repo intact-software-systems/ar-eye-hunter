@@ -163,14 +163,14 @@ const LOCAL_POINTS: readonly LocalPoint[] = [
     },
     {
         name: 'one-room-churn',
-        description: 'The one-room point with one subscriber that leaves after 6 s and rejoins 3 s later, twice.',
+        description: 'One room of three on rtc for 45 s: one subscriber leaves after 6 s and rejoins 3 s later, twice.',
         parameters: {
             groups: [HETZNER_DISTRIBUTED_MANIFEST_GROUP],
             participantCount: 3,
             publisherCount: 1,
             carrier: 'rtc',
             publishIntervalMs: 500,
-            windowMs: 30_000,
+            windowMs: 45_000,
             publication: { cadenceMs: 100, retainNewest: 1, drain: { messages: 8, bytes: 65_536 } },
             payloadBytes: 256,
             ttlMs: 5_000,
@@ -183,14 +183,14 @@ const LOCAL_POINTS: readonly LocalPoint[] = [
     },
     {
         name: 'six-agent-churn',
-        description: 'One room of one publisher and five subscribers, two of which leave and rejoin twice.',
+        description: 'One room of one publisher and five subscribers for 45 s, two of which leave and rejoin twice.',
         parameters: {
             groups: [HETZNER_DISTRIBUTED_MANIFEST_GROUP],
             participantCount: 6,
             publisherCount: 1,
             carrier: 'rtc',
             publishIntervalMs: 500,
-            windowMs: 30_000,
+            windowMs: 45_000,
             publication: { cadenceMs: 100, retainNewest: 1, drain: { messages: 8, bytes: 65_536 } },
             payloadBytes: 256,
             ttlMs: 5_000,
