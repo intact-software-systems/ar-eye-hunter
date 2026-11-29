@@ -36,6 +36,8 @@ export interface WriteIndexedDbAdmissionMutationsInput {
     readonly mutations: readonly IndexedDbAdmissionMutation[];
     readonly queueMutations: readonly ComputedIndexedDbQueueMutation[];
     readonly storeName: string;
+    /** Measurement build: told which fenced row or work slot moved when the write conflicts. */
+    readonly onConflict?: (key: string) => void;
 }
 
 interface IndexedDbAdmissionWriteContext {
@@ -93,7 +95,7 @@ export async function writeIndexedDbAdmissionMutations(
         fence: input.fence,
         store,
         onMatched: () => continueIndexedDbAdmissionWrite(context),
-        onConflict: () => conflictIndexedDbAdmissionWrite(context),
+        onConflict: (key) => conflictIndexedDbAdmissionWrite(context, key),
         onCorruption: (key, error) => abortIndexedDbAdmissionWrite(context, key, error),
         settled: () => isIndexedDbAdmissionWriteSettled(context)
     });
@@ -126,6 +128,9 @@ function toIndexedDbAdmissionWriteFailure(
         return queueWrite.storedValueError;
     }
     if (context.conflict || queueWrite?.conflict) {
+        if (queueWrite?.conflictKey !== undefined) {
+            context.input.onConflict?.(queueWrite.conflictKey);
+        }
         return undefined;
     }
     return context.transaction.error ?? caught;
@@ -142,8 +147,9 @@ function continueIndexedDbAdmissionWrite(context: IndexedDbAdmissionWriteContext
     readGuardedIndexedDbAdmissionRemovals(context, context.guardedRemovals);
 }
 
-function conflictIndexedDbAdmissionWrite(context: IndexedDbAdmissionWriteContext): void {
+function conflictIndexedDbAdmissionWrite(context: IndexedDbAdmissionWriteContext, key: string): void {
     context.conflict = true;
+    context.input.onConflict?.(key);
     context.transaction.abort();
 }
 
@@ -174,7 +180,7 @@ function readGuardedIndexedDbAdmissionRemovals(
                 return;
             }
             if (currentWriteToken !== removal.expectedWriteToken) {
-                conflictIndexedDbAdmissionWrite(context);
+                conflictIndexedDbAdmissionWrite(context, removal.key);
                 return;
             }
             remaining -= 1;

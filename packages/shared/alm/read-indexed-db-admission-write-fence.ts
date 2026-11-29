@@ -29,7 +29,8 @@ export interface ReadIndexedDbAdmissionWriteFenceInput {
     readonly store: IDBObjectStore;
     /** Every re-read matched: the write may go on to its guarded removals and its mutations. */
     readonly onMatched: () => void;
-    readonly onConflict: () => void;
+    /** The fenced row, or a listed prefix suffixed `*`, whose re-read moved. */
+    readonly onConflict: (key: string) => void;
     readonly onCorruption: (key: string, error: Error) => void;
     /** Whether the write already decided its outcome, so a re-read that lands late does nothing. */
     readonly settled: () => boolean;
@@ -83,7 +84,7 @@ function completeFencedIndexedDbAdmissionRow(
     }
     isIndexedDbAdmissionObservationUnmoved(observed, current)
         ? completeFencedIndexedDbAdmissionRead(read)
-        : read.input.onConflict();
+        : read.input.onConflict(key);
 }
 
 /**
@@ -108,7 +109,7 @@ function readFencedIndexedDbAdmissionPrefix(
         const cursor = request.result;
         const key = typeof cursor?.key === 'string' ? cursor.key : undefined;
         if (key === undefined || !key.startsWith(prefix)) {
-            matched === keys.length ? completeFencedIndexedDbAdmissionRead(read) : read.input.onConflict();
+            matched === keys.length ? completeFencedIndexedDbAdmissionRead(read) : read.input.onConflict(`${prefix}*`);
             return;
         }
         if (isIndexedDbAdmissionBookkeepingKey(key)) {
@@ -116,7 +117,7 @@ function readFencedIndexedDbAdmissionPrefix(
             return;
         }
         if (keys[matched] !== key) {
-            read.input.onConflict();
+            read.input.onConflict(`${prefix}*`);
             return;
         }
         matched += 1;

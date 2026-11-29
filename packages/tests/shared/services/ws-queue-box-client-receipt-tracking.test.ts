@@ -749,7 +749,14 @@ describe('WS client receipt admission edges', () => {
         await fixture.service.acceptIncomingMessage(receiptMessage('admitted', []));
         await fixture.service.acceptIncomingMessage(receiptMessage('complete', ['b', 'c'], { msgId: 'unsent-message', expectedRecipientPeerIds: ['b', 'c'] }));
 
-        expect(fixture.diagnostics.filter((event) => event.kind === 'control-admission')).toEqual([
+        // Measurement build: each verdict appends its timing after the trace.
+        expect(fixture.diagnostics.flatMap((event) => {
+            if (event.kind !== 'control-admission') {
+                return [];
+            }
+            const { timing: _timing, ...untimed } = event;
+            return [untimed];
+        })).toEqual([
             {
                 kind: 'control-admission',
                 msgId: 'receipt-admitted',
@@ -786,11 +793,14 @@ describe('WS client receipt admission edges', () => {
 
         await fixture.service.acceptIncomingMessage(receiptMessage('admitted', []));
 
-        const [admission] = fixture.diagnostics.filter((event) => event.kind === 'control-admission');
+        const [timed] = fixture.diagnostics.filter((event) => event.kind === 'control-admission');
+        // Measurement build: the timing appends after the trace, so every prefix match still finds the event.
+        const { timing: _timing, ...admission } = timed!;
+        expect(JSON.stringify(timed)).toContain(JSON.stringify(admission).slice(0, -1));
         expect(JSON.stringify(admission)).toBe(
             '{"kind":"control-admission","msgId":"receipt-admitted","typeId":"al.control.receipt.v1","targetMsgId":"room-message-1","outcome":"committed","reason":"none","phase":"admitted","admission":"direct","traceId":"trace-receipt-tracking-test-fixture","corrId":"receipt-admitted"}'
         );
-        expect(Object.keys(admission!).slice(-4)).toEqual(['phase', 'admission', 'traceId', 'corrId']);
+        expect(Object.keys(admission).slice(-4)).toEqual(['phase', 'admission', 'traceId', 'corrId']);
     });
 });
 

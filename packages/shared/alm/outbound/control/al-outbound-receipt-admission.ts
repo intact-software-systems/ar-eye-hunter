@@ -13,6 +13,11 @@ import {
     type ALOutboundRuntimeDiagnosticsSink,
     type ALOutboundSettlementEmitter
 } from '../al-outbound-message-runtime.ts';
+import { toALOutboundPendingControlId } from '../al-outbound-pending-admission.ts';
+import {
+    ALOutboundControlAdmissionTiming,
+    withALOutboundControlAdmissionPhase
+} from './al-outbound-control-admission-timing.ts';
 import {
     AL_OUTBOUND_COMMIT_ATTEMPTS,
     type ALOutboundControlAdmission,
@@ -40,6 +45,14 @@ export interface ALOutboundReceiptAdmissionDependencies<TPrepared> {
     readonly diagnostics: ALOutboundRuntimeDiagnosticsSink | undefined;
     /** Where a receipt that kept conflicting waits as work, beside the peer controls that lost their commit. */
     readonly pendingControls: Pick<ALOutboundControlAdmission<TPrepared>, 'retainPendingControl'>;
+}
+
+/** One commit attempt of a receipt, numbered from 1, with the admission's timing when it is timed. */
+interface ALOutboundReceiptAdmissionAttempt {
+    readonly control: ALMessage;
+    readonly receipt: ALReceiptPayload;
+    readonly attempt: number;
+    readonly timing: ALOutboundControlAdmissionTiming | undefined;
 }
 
 /**
@@ -73,30 +86,51 @@ export class ALOutboundReceiptAdmission<TPrepared> {
         if (decoded?.type !== 'receipt') {
             return { kind: 'not-handled' };
         }
-        const admitted = await this.admitReceipt(control, decoded.payload);
+        const timing = this.createTiming(control);
+        const admitted = await this.admitReceipt(control, decoded.payload, timing);
         writeALOutboundControlAdmissionDiagnostic(this.dependencies.diagnostics, {
             control,
             parsed: decoded,
             admitted,
-            claimRun
+            claimRun,
+            timing: timing?.toFields()
         });
         return admitted;
     }
 
+    /** Measurement build: a lane without a diagnostics sink times nothing. */
+    private createTiming(control: ALMessage): ALOutboundControlAdmissionTiming | undefined {
+        if (this.dependencies.diagnostics === undefined) {
+            return undefined;
+        }
+        return new ALOutboundControlAdmissionTiming({
+            effectId: toALOutboundPendingControlId(control),
+            nowMs: () => this.dependencies.clock.nowMs(),
+            getReadOperationCount: () => this.dependencies.admissionStore.getReadOperationCount()
+        });
+    }
+
     private async admitReceipt(
         control: ALMessage,
-        receipt: ALReceiptPayload
+        receipt: ALReceiptPayload,
+        timing: ALOutboundControlAdmissionTiming | undefined
     ): Promise<ALOutboundControlAdmissionResult> {
         for (let attempt = 0; attempt < AL_OUTBOUND_COMMIT_ATTEMPTS; attempt += 1) {
-            const result = await this.admitOnce(control, receipt, attempt + 1);
+            const result = await this.admitOnce({ control, receipt, attempt: attempt + 1, timing });
             if (result !== 'conflict') {
                 return result;
             }
         }
-        await this.dependencies.pendingControls.retainPendingControl(
-            control,
-            'trusted-server',
-            this.dependencies.clock.nowMs()
+        timing?.park('receipt-conflicts');
+        await withALOutboundControlAdmissionPhase(
+            timing,
+            'retain',
+            () =>
+                this.dependencies.pendingControls.retainPendingControl(
+                    control,
+                    'trusted-server',
+                    this.dependencies.clock.nowMs()
+                )
         );
         return { kind: 'pending-control' };
     }
@@ -111,12 +145,15 @@ export class ALOutboundReceiptAdmission<TPrepared> {
     }
 
     private async admitOnce(
-        control: ALMessage,
-        receipt: ALReceiptPayload,
-        attempt: number
+        input: ALOutboundReceiptAdmissionAttempt
     ): Promise<ALOutboundControlAdmissionResult | 'conflict'> {
+        const { control, receipt, attempt, timing } = input;
         const { admissionStore, clock, diagnostics, settlements } = this.dependencies;
-        const surface = await admissionStore.readReceiptAdmission(receipt);
+        const surface = await withALOutboundControlAdmissionPhase(
+            timing,
+            'read',
+            () => admissionStore.readReceiptAdmission(receipt)
+        );
         const candidate = computeALOutboundReceiptAdmission({ ...surface, receipt, nowMs: clock.nowMs() });
         const issues = validateALOutboundReceiptAdmission(candidate);
         if (issues.length > 0 || candidate.write === undefined) {
@@ -134,8 +171,11 @@ export class ALOutboundReceiptAdmission<TPrepared> {
             }
             return { kind: 'rejected', reason: issues.map((issue) => issue.message).join('; ') };
         }
-        const status = await admissionStore.commitBundle(
-            toReceiptCommitBundle(candidate.read, candidate.write)
+        const bundle = toReceiptCommitBundle<TPrepared>(candidate.read, candidate.write);
+        const status = await withALOutboundControlAdmissionPhase(
+            timing,
+            'commit',
+            () => admissionStore.commitBundle(bundle)
         );
         const settlement = status === 'committed'
             ? toALOutboundReceiptSettlement(candidate.read, candidate.write, control.id.traceId)

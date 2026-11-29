@@ -568,7 +568,7 @@ describe('admission storage envelopes', () => {
         await expect(backend.write(async (transaction) => {
             expect(await transaction.read('version:recreated', decodeVersion)).toBe(7);
             await transaction.set('version:dependent', '8');
-        })).rejects.toMatchObject({ name: 'ALAdmissionBackendConflictError' });
+        })).rejects.toMatchObject({ name: 'ALAdmissionBackendConflictError', conflictKey: 'version:recreated' });
 
         expect(await backend.read('version:recreated', decodeVersion)).toBe(9);
         expect(await backend.read('version:dependent', decodeVersion)).toBeUndefined();
@@ -595,7 +595,7 @@ describe('admission storage envelopes', () => {
                 { key: 'version:listed', value: 7 }
             ]);
             await transaction.set('other:dependent', '8');
-        })).rejects.toMatchObject({ name: 'ALAdmissionBackendConflictError' });
+        })).rejects.toMatchObject({ name: 'ALAdmissionBackendConflictError', conflictKey: 'version:listed' });
 
         expect(await backend.read('other:dependent', decodeVersion)).toBeUndefined();
     });

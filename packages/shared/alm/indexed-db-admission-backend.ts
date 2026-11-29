@@ -1,6 +1,10 @@
 import { Temporal } from '@js-temporal/polyfill';
 
 import type { IndexedDbOperationObserver } from '../persistence/indexed-db-operation-observer.ts';
+import {
+    indexedDbTransactionTimings,
+    type IndexedDbTransactionLane
+} from '../persistence/indexed-db-transaction-timings.ts';
 import { KeyedWriteSet } from '../persistence/keyed-write-set.ts';
 import { IndexedDbConnection } from '../persistence/open-indexed-db.ts';
 import { NEVER_EXPIRE_AT_TIMESTAMP } from '../persistence/PersistenceProvider.ts';
@@ -81,6 +85,8 @@ export namespace IndexedDbAdmissionBackend {
         readonly onStorageReset: (event: ALStorageResetEvent) => void;
         /** Absent for a backend that serves no store of a connect. */
         readonly connectOpening?: ALStorageConnectStoreOpening;
+        /** Measurement build: the lane this backend's transactions are timed under; `other` when absent. */
+        readonly transactionLane?: IndexedDbTransactionLane;
     }
 }
 
@@ -107,6 +113,7 @@ export class IndexedDbAdmissionBackend implements ALAdmissionWorkBackend {
                 connectOpening: input.connectOpening
             });
             this.#opening = opened.opening;
+            indexedDbTransactionTimings.observe(opened.db, input.transactionLane ?? 'other');
             return opened.db;
         });
         this.workQueue = new IndexedDbQueueBox({
@@ -251,6 +258,7 @@ export class IndexedDbAdmissionBackend implements ALAdmissionWorkBackend {
             const deadline = executionExpiresAtMs === null
                 ? undefined
                 : { expiresAtMs: executionExpiresAtMs, nowMs: this.#nowMs };
+            let conflictKey: string | undefined;
             const committed = fenced.buffer.usedMetadata
                 ? await writeIndexedDbAdmissionMutations({
                     deadline,
@@ -258,7 +266,10 @@ export class IndexedDbAdmissionBackend implements ALAdmissionWorkBackend {
                     db,
                     storeName: this.#storeName,
                     fence: fenced.buffer.fence(),
-                    mutations: fenced.buffer.mutations()
+                    mutations: fenced.buffer.mutations(),
+                    onConflict: (key) => {
+                        conflictKey ??= key;
+                    }
                 })
                 : await writeComputedIndexedDbQueueMutations({
                     db,
@@ -267,7 +278,9 @@ export class IndexedDbAdmissionBackend implements ALAdmissionWorkBackend {
                     deadline
                 });
             if (!committed) {
-                throw new ALAdmissionBackendConflictError('IndexedDB AL admission write conflicted');
+                throw new ALAdmissionBackendConflictError('IndexedDB AL admission write conflicted', {
+                    conflictKey
+                });
             }
             return fenced.result;
         }

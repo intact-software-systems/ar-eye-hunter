@@ -12,6 +12,8 @@ import { validateComputedIndexedDbQueueMutations } from './indexed-db-queue-box-
 
 export interface IndexedDbQueueWriteState {
     conflict: boolean;
+    /** Measurement build: the work slot whose expected state moved. */
+    conflictKey?: string;
     storedValueError: Error | undefined;
 }
 
@@ -104,6 +106,7 @@ export function submitComputedIndexedDbQueueMutations(
             }
             if (!matches) {
                 state.conflict = true;
+                state.conflictKey = mutation.keyString;
                 store.transaction.abort();
                 return;
             }

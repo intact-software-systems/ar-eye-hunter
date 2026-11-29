@@ -20,10 +20,15 @@ import type {
     ALOutboundSettlementEmitter,
     ALOutboundSettlementFact
 } from './al-outbound-message-runtime.ts';
+import { toALOutboundPendingControlId } from './al-outbound-pending-admission.ts';
 import { computeALOutboundAttemptDeadline } from './attempt-deadline/compute-al-outbound-attempt-deadline.ts';
 import { readALOutboundSendAttemptHeld } from './attempt-deadline/read-al-outbound-send-attempt-held.ts';
 import type { ALOutboundControlSource } from './compute-al-outbound-control-admission.ts';
 import { toALOutboundAdmissionVerdict } from './compute-al-outbound-dispatch.ts';
+import {
+    ALOutboundControlAdmissionTiming,
+    withALOutboundControlAdmissionPhase
+} from './control/al-outbound-control-admission-timing.ts';
 import type { ALOutboundControlAdmission, ALOutboundPendingControl } from './control/al-outbound-control-admission.ts';
 import { isALOutboundRepairAuthorityControl } from './control/is-al-outbound-expected-repair-peer.ts';
 import type { ALOutboundControlAdmissionResult } from './control/read-al-outbound-recipient-proof.ts';
@@ -103,14 +108,17 @@ export class ALOutboundRepairAdmission<TPrepared> {
             return { kind: 'not-handled' };
         }
         const control = decoded.right!;
-        const admitted: ALOutboundControlAdmissionResult = await this.readRepairAuthority(control)
-            ? await this.dependencies.controlAdmission.admit(msg, source)
-            : { kind: 'not-handled' };
+        const timing = this.createControlAdmissionTiming(msg);
+        const admitted: ALOutboundControlAdmissionResult =
+            await withALOutboundControlAdmissionPhase(timing, 'authority', () => this.readRepairAuthority(control))
+                ? await this.dependencies.controlAdmission.admit(msg, source, timing)
+                : { kind: 'not-handled' };
         writeALOutboundControlAdmissionDiagnostic(this.dependencies.diagnostics, {
             control: msg,
             parsed: control,
             admitted,
-            claimRun: undefined
+            claimRun: undefined,
+            timing: timing?.toFields()
         });
         if (admitted.kind === 'committed') {
             await this.scheduleNotYetInSyncRetryIfRequired(control);
@@ -124,7 +132,8 @@ export class ALOutboundRepairAdmission<TPrepared> {
      * its commit is admitted here.
      */
     async replayControlAdmission(payload: ALOutboundPendingControl, claimRun: ALWorkClaimRun): Promise<ALWorkOutcome> {
-        const replayed = await this.dependencies.controlAdmission.replay(payload);
+        const timing = this.createControlAdmissionTiming(payload.msg);
+        const replayed = await this.dependencies.controlAdmission.replay(payload, timing);
         const control = decodeALPeerControlMessage(payload.msg).right;
         if (replayed.admitted === null || control === undefined) {
             return replayed.outcome;
@@ -133,12 +142,25 @@ export class ALOutboundRepairAdmission<TPrepared> {
             control: payload.msg,
             parsed: control,
             admitted: replayed.admitted,
-            claimRun
+            claimRun,
+            timing: timing?.toFields()
         });
         if (replayed.admitted.kind === 'committed') {
             await this.scheduleNotYetInSyncRetryIfRequired(control);
         }
         return replayed.outcome;
+    }
+
+    /** Measurement build: a lane without a diagnostics sink times nothing. */
+    private createControlAdmissionTiming(msg: ALMessage): ALOutboundControlAdmissionTiming | undefined {
+        if (this.dependencies.diagnostics === undefined) {
+            return undefined;
+        }
+        return new ALOutboundControlAdmissionTiming({
+            effectId: toALOutboundPendingControlId(msg),
+            nowMs: () => this.readNowMs(),
+            getReadOperationCount: () => this.admissionStore.getReadOperationCount()
+        });
     }
 
     private async readRepairAuthority(control: ALPeerControlMessage): Promise<boolean> {

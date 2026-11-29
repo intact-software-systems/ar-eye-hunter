@@ -220,6 +220,11 @@ function createIndexedDbAdmissionBackend(
         observer: input.observer,
         schemaId: input.schemaId,
         onStorageReset,
+        transactionLane: storeNamespace.endsWith(':outbound')
+            ? 'outbound'
+            : storeNamespace.endsWith(':inbound')
+            ? 'inbound'
+            : 'other',
         connectOpening: input.connectOpenings === undefined
             ? undefined
             : { openings: input.connectOpenings, storeNamespace }

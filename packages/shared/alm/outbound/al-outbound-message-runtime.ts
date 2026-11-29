@@ -49,6 +49,7 @@ import type { ALSessionInvalidationAuthority } from './admission/al-session-inva
 import type { ALOutboundDispatchAdmission } from './al-outbound-dispatch-admission.ts';
 import { controlTargetMsgId, type ALOutboundControlSource } from './compute-al-outbound-control-admission.ts';
 import type { ALOutboundComputedDto } from './compute-al-outbound-dispatch.ts';
+import type { ALOutboundControlAdmissionTimingFields } from './control/al-outbound-control-admission-timing.ts';
 import type { ALOutboundControlAdmissionResult } from './control/read-al-outbound-recipient-proof.ts';
 import type { ALOutboundRecipientAuthentication } from './control/read-al-outbound-recipient-proof.ts';
 import type { ALOutboundReceiptConfirmationDiagnostic } from './control/to-al-outbound-receipt-confirmation-diagnostic.ts';
@@ -438,6 +439,8 @@ export type ALOutboundRuntimeDiagnosticsEvent =
             admission: 'direct' | 'expedited' | 'replay';
             /** Which run of its claim the replay is, from 1; present exactly when the admission is not direct. */
             run?: number;
+            /** Measurement build: where the admission's time went and why it parked; absent when untimed. */
+            timing?: ALOutboundControlAdmissionTimingFields;
         }>
         /** The control's own trace and correlation; a receipt and an ACK carry the trace of the message they answer. */
         & ALMessageTrace

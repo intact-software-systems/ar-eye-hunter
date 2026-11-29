@@ -198,7 +198,10 @@ it.each(['memory', 'indexeddb'] as const)(
 
         const verdict = { kind: 'control-admission', typeId: AL_CONTROL_ACK_TYPE_ID, targetMsgId: message.id.msgId };
         const trace = { admission: 'direct', traceId: 'trace-outbound-commit-phase-diagnostics' };
-        expect(controlAdmissionsOf(diagnostics)).toEqual([
+        // Measurement build: each verdict appends its timing after the trace; the committed one made one commit attempt.
+        const untimed = controlAdmissionsOf(diagnostics).map(({ timing: _timing, ...event }) => event);
+        expect(controlAdmissionsOf(diagnostics).map((event) => event.timing?.commitAttemptCount)).toEqual([1, 0]);
+        expect(untimed).toEqual([
             { ...verdict, msgId: 'control-peer-1', outcome: 'committed', reason: 'none', ...trace, corrId: 'control-peer-1' },
             {
                 ...verdict,
@@ -210,7 +213,7 @@ it.each(['memory', 'indexeddb'] as const)(
             }
         ]);
         // Only a receipt has a phase: an ACK's verdict states none (R-S3a-9) and ends with its trace.
-        for (const admission of controlAdmissionsOf(diagnostics)) {
+        for (const admission of untimed) {
             expect(admission).not.toHaveProperty('phase');
             expect(Object.keys(admission).slice(-2)).toEqual(['traceId', 'corrId']);
         }

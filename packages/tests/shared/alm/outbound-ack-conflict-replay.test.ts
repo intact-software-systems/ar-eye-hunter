@@ -316,6 +316,13 @@ it.each(
             { admission: 'direct', run: undefined },
             ...replayRuns.map((run) => ({ admission: 'expedited', run }))
         ]);
+        // Measurement build: the parked admission names the fence it lost, joined to its claims by `effectId`.
+        const [direct] = diagnostics.flatMap((event) => event.kind === 'control-admission' && event.msgId === parkedMsgId ? [event] : []);
+        expect(direct?.timing).toMatchObject({
+            effectId: replays[0]!.effectId,
+            parkReason: path === 'peer ACK' ? 'version-moved' : 'receipt-conflicts',
+            commitAttemptCount: path === 'peer ACK' ? 1 : 3
+        });
     }
 );
 

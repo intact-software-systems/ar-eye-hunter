@@ -7,6 +7,7 @@ import {
     type ALOutboundRuntimeDiagnosticsSink
 } from '../al-outbound-message-runtime.ts';
 import { controlTargetMsgId } from '../compute-al-outbound-control-admission.ts';
+import type { ALOutboundControlAdmissionTimingFields } from './al-outbound-control-admission-timing.ts';
 import type { ALOutboundControlAdmissionResult } from './read-al-outbound-recipient-proof.ts';
 
 export interface ALOutboundControlAdmissionDiagnosticInput {
@@ -17,6 +18,8 @@ export interface ALOutboundControlAdmissionDiagnosticInput {
     readonly admitted: ALOutboundControlAdmissionResult;
     /** The work claim whose run replayed a control that parked, or undefined for an admission on the control's arrival. */
     readonly claimRun: ALWorkClaimRun | undefined;
+    /** Measurement build: where the admission's time went, appended after the trace; absent when untimed. */
+    readonly timing?: ALOutboundControlAdmissionTimingFields;
 }
 
 /** Every carrier discards the verdict on a control, so the diagnostics sink is the only place it is kept. */
@@ -24,7 +27,7 @@ export function writeALOutboundControlAdmissionDiagnostic(
     diagnostics: ALOutboundRuntimeDiagnosticsSink | undefined,
     input: ALOutboundControlAdmissionDiagnosticInput
 ): void {
-    const { control, parsed, admitted, claimRun } = input;
+    const { control, parsed, admitted, claimRun, timing } = input;
     writeALOutboundRuntimeDiagnostic(diagnostics, {
         kind: 'control-admission',
         msgId: control.id.msgId,
@@ -62,7 +65,8 @@ export function writeALOutboundControlAdmissionDiagnostic(
             }
             : {}),
         ...toALOutboundControlAdmissionRun(claimRun),
-        ...toALMessageTrace(control)
+        ...toALMessageTrace(control),
+        ...(timing === undefined ? {} : { timing })
     });
 }
 

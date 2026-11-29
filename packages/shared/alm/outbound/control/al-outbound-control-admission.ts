@@ -59,6 +59,11 @@ import {
 import { toALOutboundEffectId } from '../to-al-outbound-effect-id.ts';
 import { validateALOutboundControlAdmission } from '../validate-al-outbound-control-admission.ts';
 import {
+    withALOutboundControlAdmissionPhase,
+    type ALOutboundControlAdmissionTiming,
+    type ALOutboundControlParkReason
+} from './al-outbound-control-admission-timing.ts';
+import {
     readsALOutboundCanonicalRepairFacts,
     toALOutboundCanonicalRepairFacts
 } from './is-al-outbound-expected-repair-peer.ts';
@@ -147,25 +152,38 @@ export class ALOutboundControlAdmission<TPrepared> {
         this.recipientAuthentication = input.recipientAuthentication;
     }
 
-    async admit(msg: ALMessage, source: ALOutboundControlSource): Promise<ALOutboundControlAdmissionResult> {
+    async admit(
+        msg: ALMessage,
+        source: ALOutboundControlSource,
+        timing?: ALOutboundControlAdmissionTiming
+    ): Promise<ALOutboundControlAdmissionResult> {
         const decoded = decodeALPeerControlMessage(msg);
         if (decoded.left) {
             return { kind: 'not-handled' };
         }
         const nowMs = this.clock.nowMs();
-        const surface = await this.readControlAdmission({ parsed: decoded.right!, source, nowMs });
+        const surface = await withALOutboundControlAdmissionPhase(
+            timing,
+            'read',
+            () => this.readControlAdmission({ parsed: decoded.right!, source, nowMs })
+        );
         const read: ALControlAdmissionRead = {
             ...surface,
-            recipientProof: await readALOutboundRecipientProof({
-                parsed: surface.parsed,
-                sent: surface.sent,
-                unreceiptedRepairAudience: surface.unreceiptedRepairAudience,
-                recipientAuthentication: this.recipientAuthentication,
-                readSentMessage: async () =>
-                    (await this.backend.readWithin((session) =>
-                        this.reads.readSentMessage(session, surface.targetMsgId)
-                    ))?.msg
-            })
+            recipientProof: await withALOutboundControlAdmissionPhase(
+                timing,
+                'proof',
+                () =>
+                    readALOutboundRecipientProof({
+                        parsed: surface.parsed,
+                        sent: surface.sent,
+                        unreceiptedRepairAudience: surface.unreceiptedRepairAudience,
+                        recipientAuthentication: this.recipientAuthentication,
+                        readSentMessage: async () =>
+                            (await this.backend.readWithin((session) =>
+                                this.reads.readSentMessage(session, surface.targetMsgId)
+                            ))?.msg
+                    })
+            )
         };
         const computed = computeALOutboundControlAdmission(read, this.retention);
         const issues = validateALOutboundControlAdmission(computed);
@@ -173,8 +191,13 @@ export class ALOutboundControlAdmission<TPrepared> {
             return toALOutboundRefusedControlAdmission(issues, read.recipientProof);
         }
         const effects = this.effectStore.computeEffects(
-            await this.backend.readWithin((session) =>
-                this.effectStore.readEffects(session, computed.repairEffect ? [computed.repairEffect] : [])
+            await withALOutboundControlAdmissionPhase(
+                timing,
+                'read',
+                () =>
+                    this.backend.readWithin((session) =>
+                        this.effectStore.readEffects(session, computed.repairEffect ? [computed.repairEffect] : [])
+                    )
             ),
             nowMs
         );
@@ -182,27 +205,41 @@ export class ALOutboundControlAdmission<TPrepared> {
         if (workIssues.length > 0) {
             return { kind: 'rejected', reason: workIssues.map((issue) => issue.message).join('; ') };
         }
-        if (await this.writeControlAdmission(computed, effects)) {
+        if (
+            await withALOutboundControlAdmissionPhase(
+                timing,
+                'commit',
+                () => this.writeControlAdmission(computed, effects, timing)
+            )
+        ) {
             for (const settlement of toALOutboundControlSettlements(computed, msg.id.traceId)) {
                 this.settlements(settlement);
             }
             return { kind: 'committed' };
         }
-        await this.retainPendingControl(msg, source, nowMs);
+        await withALOutboundControlAdmissionPhase(
+            timing,
+            'retain',
+            () => this.retainPendingControl(msg, source, nowMs)
+        );
         return { kind: 'pending-control' };
     }
 
     /** The accepted control and the repair it forwards commit together; a conflict writes nothing. */
     private async writeControlAdmission(
         computed: ALControlAdmissionCandidate,
-        effects: readonly ALOutboundEffectCandidate<TPrepared>[]
+        effects: readonly ALOutboundEffectCandidate<TPrepared>[],
+        timing: ALOutboundControlAdmissionTiming | undefined
     ): Promise<boolean> {
         try {
             return await this.backend.write(async (tx) => {
-                if (!await this.hasCurrentControlFence(tx, computed)) {
+                const moved = await this.readMovedControlFence(tx, computed);
+                if (moved !== undefined) {
+                    timing?.park(moved);
                     throw new ALAdmissionBackendConflictError('AL control message moved before its commit');
                 }
                 if ((await this.effectStore.validateObservedWork(tx, effects)).length > 0) {
+                    timing?.park('work-moved');
                     throw new ALAdmissionBackendConflictError('AL control work moved before its commit');
                 }
                 this.effectStore.writeEffects(tx, effects);
@@ -212,6 +249,7 @@ export class ALOutboundControlAdmission<TPrepared> {
         }
         catch (error) {
             if (error instanceof ALAdmissionBackendConflictError) {
+                timing?.parkOnConflict(error);
                 return false;
             }
             throw error;
@@ -219,11 +257,14 @@ export class ALOutboundControlAdmission<TPrepared> {
     }
 
     /** A retained control admission is replayed until it commits or its deadline passes. */
-    async replay(payload: ALOutboundPendingControl): Promise<ALOutboundControlReplayResult> {
+    async replay(
+        payload: ALOutboundPendingControl,
+        timing?: ALOutboundControlAdmissionTiming
+    ): Promise<ALOutboundControlReplayResult> {
         if (payload.expiresAtMs <= this.clock.nowMs()) {
             return { outcome: { status: 'completed' }, admitted: null };
         }
-        const admitted = await this.admit(payload.msg, payload.source);
+        const admitted = await this.admit(payload.msg, payload.source, timing);
         return { outcome: { status: admitted.kind === 'pending-control' ? 'retry' : 'completed' }, admitted };
     }
 
@@ -405,18 +446,24 @@ export class ALOutboundControlAdmission<TPrepared> {
         }
     }
 
-    /** The message's owner and version are still the ones its decision read: no commit wrote one of its rows since. */
-    private async hasCurrentControlFence(
+    /**
+     * Which of the message's owner and version moved since its decision read, or none: a row moved means a commit
+     * wrote one of the message's rows since.
+     */
+    private async readMovedControlFence(
         tx: ALAdmissionWorkWriteContext,
         computed: ALControlAdmissionCandidate
-    ): Promise<boolean> {
+    ): Promise<Extract<ALOutboundControlParkReason, 'owner-moved' | 'version-moved'> | undefined> {
         const { read } = computed;
         const fence = computed.messageFence!;
         const [currentOwner, currentVersion] = await Promise.all([
             tx.read(toALOutboundMessageOwnerKey(this.namespace, read.targetMsgId), decodeALAdmissionString),
             this.reads.readMessageVersion(tx, fence)
         ]);
-        return currentOwner === read.owner && currentVersion?.version === fence.expectedVersion;
+        if (currentOwner !== read.owner) {
+            return 'owner-moved';
+        }
+        return currentVersion?.version === fence.expectedVersion ? undefined : 'version-moved';
     }
 
     private async applyControlAdmission(
