@@ -849,7 +849,12 @@ Notes on the rows that need them:
   maintainer answered "Reproduce, then fix now (Recommended)", which agrees with the first answer
   and adds an order: a red cluster recipe on the three-server profile comes first and touches no
   router file; then a design of the fix, put to the maintainer with its questions; the build lands
-  after live-path part B-2 (#977), which changes the same router folder.
+  after live-path part B-2 (#977), which changes the same router folder. Delivery is fixed by the
+  slice's first pull request (delivery): where the router owns the fan-out, the WS server hands
+  such a unicast to the router as it hands a room unicast, and it travels as the router's `peer`
+  live notice, as a key at 8,000 bytes or more. The recipe states delivery with no server
+  suspended. The receipt of one is the open part: until the second pull request a receipted one is
+  delivered and its origin reads no receipt.
 - **R22.** [Read.] A room unicast of 8,000 bytes or more, on an API with a live publication,
   reaches no addressee: its notice cannot be encoded for a peer audience, and the failure returns
   before the local write (`packages/shared-server/rallar-system/queue-pubsub/live-ws-notice.ts`).
@@ -1989,7 +1994,8 @@ and added one row to the matrix.
     the receipt. Unblocked by: #977. Meets: the cluster recipes of the three-server
     profile first; then what R21's note names, the inbound plan's forward to the addressee's
     socket, the router's live publication and api-v1's target resolver; the rest is the design's
-    to name.
+    to name. Delivery is fixed by the first pull request; the receipt of one, the second, is the
+    open part.
 16. **A room unicast of 8,000 bytes or more (R22), a Blocker.** Ruled "Fix it in its own slice
     (Recommended)"; then "Yes: both are Blockers (Recommended)"; and, asked again by mistake,
     "Design the fix now (Recommended)", which starts the design now and not after part B. First a

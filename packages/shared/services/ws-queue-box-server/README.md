@@ -347,12 +347,12 @@ handler or proxy rule never runs a second time; the topic's own `validate` and
     publishes itself (its `publish` is told `failed` and can publish again) and what a
     server rule forwards. A send that names no room, a broadcast to the workspace or
     to a principal's sessions, has no receipt, so it is published again only after a
-    failed NOTIFY (limit 13). A unicast outside a room never takes the live
-    publication: the WS server forwards it to the addressee's socket on its own
-    process, so it has no NOTIFY to publish again. An addressee of such a unicast
-    connected to another process is not written it at all; this is a pending finding,
-    seen in a two-process test and read in the target resolver, with its own
-    follow-up.
+    failed NOTIFY (limit 13). A unicast that names no room takes the live
+    publication as a room unicast does, so it reaches its addressee on whichever
+    process the addressee is connected to, and the topic's handlers and proxy rules
+    are handed it. It has no receipt yet: one that asks `receiver` is delivered, and
+    its origin reads neither a receipt nor an ACK. It is published again only after
+    a failed NOTIFY.
 12. A resend of a message too large for an inline notice (8,000 bytes or more)
     travels as a key and is written to every session it was admitted to on the
     other processes: the ones that confirmed, and the ones that have left the room
