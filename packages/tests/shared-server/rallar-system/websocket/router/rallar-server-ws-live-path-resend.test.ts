@@ -24,6 +24,8 @@ import { createLiveRoomSend, LIVE_ROOM_ORIGIN, LIVE_ROOM_REF, LIVE_ROOM_SESSION_
 const LIFETIME_MS = 10_000;
 /** The default receipt policy's ACK timeout, which is the interval between resends. */
 const ACK_TIMEOUT_MS = 2_000;
+/** Over the 8,000 bytes below which a notice carries the message inline, so a resend of it carries its key instead. */
+const LARGE_TEXT = 'x'.repeat(9_000);
 
 interface LiveRoomResendCase {
     readonly fixture: LiveRoomClusterFixture;
@@ -161,6 +163,27 @@ describe('the publishing server sends a receipted live-path room message again',
 
         expect(readMessageCopies(r2)).toEqual([]);
         expect(readLiveRoomReceiptLines(originOnB, 'm-1')).toContain('timed-out:r1');
+    });
+
+    it('writes a large message\'s resent copy to every admitted session on another instance but the origin\'s', async () => {
+        // Pins D3's stated limit: a resend of 8,000 bytes or more travels as a key, which names no recipients, so the
+        // receiving instance writes it to the owed recipient, to one that confirmed and to one that left the room but is
+        // still connected. On the publishing instance the resend reaches the owed recipients alone.
+        const room = new LiveRoom([...LIVE_ROOM_SESSION_IDS, 'r3', 'r4']);
+        const fixture = await createLiveRoomClusterFixture({ room, volatileInbound: false, livePublication: true });
+        const { a, b } = fixture.instances;
+        await connectLiveRoomSession(a, LIVE_ROOM_ORIGIN, undefined);
+        const r1 = await connectLiveRoomSession(a, 'r1', undefined);
+        const originOnB = await connectLiveRoomSession(b, LIVE_ROOM_ORIGIN, undefined);
+        const [r2, r3, r4] = await Promise.all(['r2', 'r3', 'r4'].map(async (sessionId) => await connectLiveRoomSession(b, sessionId, undefined)));
+        const send = createReceiptedSend(fixture, 'm-1', LIFETIME_MS);
+        await offerLiveRoomSends(fixture, [{ ...send, payload: { ...send.payload, resource: JSON.stringify({ text: LARGE_TEXT }) } }]);
+        await confirmLiveRoomSends(fixture, [{ instance: a, recipient: 'r1', msgId: 'm-1' }, { instance: b, recipient: 'r3', msgId: 'm-1' }]);
+
+        room.leave('r4');
+        await advanceLiveRoomClock(fixture, ACK_TIMEOUT_MS);
+
+        expect([r1, r2, r3, r4, originOnB].map(readMessageCopies)).toEqual([['m-1'], ['m-1', 'm-1'], ['m-1', 'm-1'], ['m-1', 'm-1'], []]);
     });
 
     // Turned by slice 4 (ruling M1 on a server with no live publication): such a server keeps no schedule today.
