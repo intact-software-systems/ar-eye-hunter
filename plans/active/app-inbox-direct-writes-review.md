@@ -1227,6 +1227,10 @@ Answered on 2026-11-29. Options: both incoming; neither; notice no, opening yes;
 no. Answer: "Both are incoming". A notice from another instance is a peer message and a socket
 opening is incoming; their writes (the outside-audience confirmations, the `WS_OUTBOX` retry
 rewrite, the topology replay cursor and the awaited session's confirmations) join the second write
-path. The registry's confirmation-row entry still lists the counts entered by a cluster notice or a
-socket opening as excluded, "question 10 of the AppInbox review is not answered"; this file does not
-change the registry.
+path. For the receipt record's two confirmation writes, entered by a cluster notice or by a socket
+opening, the maintainer then ruled on 2026-11-29, asked as "This writes outside AppInbox": "Incoming,
+store stays under review (Recommended)". They are incoming writes of the receipt record store, outside
+the confirmation-row exception, and stay with the store, under review, until its own ruling; nothing is
+approved or widened. (A first version of that question wrongly put these writes on the transport
+admission path, which the receipt record is not on; its answer is superseded.) The registry's
+confirmation-row entry now says so in its `excludedPaths`.
