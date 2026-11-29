@@ -96,8 +96,10 @@ it:
    ruled that the older ALM transport stores keep their direct writes as a named second mutation
    path in the doctrine, with written requirements, the registry, a contract test and the guard.
    #986 wrote it: the path is named "the transport admission path", with eight requirements in the
-   canonical service reference. That section and the review on `main` state questions 4, 7, 8 and
-   9 of the review as not answered, where this plan records rulings of them (A10).
+   canonical service reference. That section and the review on `main` stated questions 4, 7, 8 and
+   9 of the review as not answered, where this plan records rulings of them; the maintainer settled
+   the difference on the evening of 2026-11-29, "My answers here stand (Recommended)", and the review and
+   the doctrine now record the answers (A10).
 
 The plan in section 7 covers each. Landing #885 is done, and so are the three verdict fixes T2,
 T3 and S3, the torn read (R15, #955 and #963) and a defect found on 2026-11-28 that dropped a
@@ -153,7 +155,7 @@ quotes are the session's reading of the runs it names.
 | `playground/alm/alm-qos-product-plan.md`              | Durability tiers and storage budgets                       | Delivered (P1, I2a, I2b); four later outcomes open                                 |
 | `playground/alm/alm-first-hosted-campaign-targets.md` | Targets of the first hosted campaign (D643)                | Ruled; not started                                                                 |
 | `plans/backlog.md`                                    | Future outcomes, 237 lines, most of them ALM               | Current                                                                            |
-| `plans/active/app-inbox-direct-writes-review.md`      | The writes outside AppInbox and the questions (#954)       | Its status: questions 1, 2, 3, 5 and 6 answered, the rest await a ruling (A10)     |
+| `plans/active/app-inbox-direct-writes-review.md`      | The writes outside AppInbox and the questions (#954)       | Its status: all ten questions answered; the receipt's `open` and `end` open (A10)  |
 | `docs/app-inbox-direct-write-registry.md`             | The direct-write registry and its exceptions (#959, #971)  | Admission stores `approved` (#986); one exception `approved`, one pending (A10)    |
 | The edge-order plan, deleted by #972                  | Another author's plan for edge order (#914, #925)          | Finished: slices 1 to 7 and the follow-up on `main`, rulings 1 to 16 made          |
 
@@ -1556,18 +1558,24 @@ Notes on the rows that need them:
   - The contract test pins requirements 3 to 6 at each approved store's backend boundary, on memory
     and on PostgreSQL, and `npm run check:direct-writes` is the guard.
 
-  A difference to resolve: this plan records answers to questions 4, 7, 8 and 9 of 2026-11-29
+  A difference, now settled: this plan records answers to questions 4, 7, 8 and 9 of 2026-11-29
   ("Option 1", "One check per call (Recommended)", "Allow insert-if-absent (Recommended)", "Allow
   in-memory results (Recommended)"), and question 10 ("Both are incoming"), as the session that
-  asked them recorded them; the review's status line on `main` names questions 1, 2, 3, 5 and 6 as
-  answered and the others as awaiting a ruling, and the doctrine states questions 4, 7, 8 and 9 as
-  not answered. This reading does not settle which record is right; the maintainer's answer settles
-  it.
+  asked them recorded them; the review's status line on `main` named questions 1, 2, 3, 5 and 6 as
+  answered and the others as awaiting a ruling, and the doctrine stated questions 4, 7, 8 and 9 as
+  not answered. Asked which record is right, the maintainer ruled on the evening of 2026-11-29:
+  "My answers here stand (Recommended)". That option read: "Your answers from this session are the
+  rulings. I'll record them in the review document and in the transport admission path's doctrine
+  section, quoting your words, in a small docs PR." The review now records each answer word for
+  word, with its options, and its status names all ten questions answered; the doctrine's "The
+  transport admission path" states questions 4, 7, 8 and 9 as ruled requirements of the path (at
+  most three tries in one call, then the parked-work row; one authorization for an arrival's in-call
+  attempts; insert-if-absent final outbox and work rows; results answered from stored rows), and
+  question 10's notice and socket opening as incoming.
 
   Open: (1) the receipt record's `end`, after its measurement; (2) the work these rulings create,
-  which section 7 queues: the ledger in the registry, the fix slices of R1b's two gaps and of the
-  `deliveredLocally` correction, and, if the record above is right, the answers to questions 4, 7, 8
-  and 9 written into the path. The follow-up reviews of the row lock and of one transaction are done
+  which section 7 queues: the ledger in the registry and the fix slices of R1b's two gaps and of the
+  `deliveredLocally` correction. The answers to questions 4, 7, 8 and 9 are written into the path. The follow-up reviews of the row lock and of one transaction are done
   (#981, #983). Closed when the rule documents and the code say the same thing and a guard fails on
   a new writer outside the registry; the guard part is met since #959. Its class stays Decide until
   the `end` is ruled.
@@ -1820,9 +1828,10 @@ and none is met in full.
    is written since #986: "the transport admission path", with eight requirements in the canonical
    service reference, a contract test and the guard, and the inbound and outbound admission stores
    `approved` on it. The receipt record stays `under-review`. The review and the doctrine on `main`
-   state questions 4, 7, 8 and 9 as not answered, where this plan records answers (A10). So the
-   clause on AppInbox waits on the receipt record's `end`, which is ruled after its measurement, on
-   that difference, and on the ledger in the registry (section 7). The direct-write guard is a
+   stated questions 4, 7, 8 and 9 as not answered, where this plan records answers; the ruling
+   "My answers here stand (Recommended)" settled it, and both now record the answers (A10). So
+   the clause on AppInbox waits on the receipt record's `end`, which is ruled after its measurement,
+   and on the ledger in the registry (section 7). The direct-write guard is a
    governance-gate phase (#959).
 
 A note on criterion 2's wording, from the session of 2026-11-29: it still reads that R1 is read
@@ -2096,7 +2105,7 @@ AppInbox-backed count is measured before the revisit.
   mutation path in the doctrine with written requirements, a registry, a contract test and a guard";
   the misses, questions 4 to 9; question 10, "Both are incoming"; and the ledger, "In the registry,
   checked (Recommended)" (A10 quotes each, and the difference between this plan's record and the
-  review's on questions 4, 7, 8 and 9). The path is written as "the transport admission path"
+  review's on questions 4, 7, 8 and 9, settled by the ruling "My answers here stand (Recommended)"). The path is written as "the transport admission path"
   (#986), the row lock is reviewed and kept (#981), and question 6's two steps are kept with their
   invariant (#983). The record's `open` follows question 1's answer unless the maintainer rules
   otherwise. Still owed: the `end` measurement, then its ruling; and the rest of the work the
@@ -2216,9 +2225,12 @@ and added one row to the matrix.
     PostgreSQL, and the guard extended to every caller of a write method of `ALWorkQueuePort`. It
     states question 6's two steps as ruled and questions 4, 7, 8 and 9 as open, "each a question of
     the review that the maintainer has not answered", where this item had expected question 4's
-    in-call retry loops to be written in as allowed. Whether question 10's writes join the path is
-    not stated in that section, and the review on `main` shows question 10 unanswered. Both are the
-    difference A10 records, for the maintainer to settle.
+    in-call retry loops to be written in as allowed. Whether question 10's writes join the path was
+    not stated in that section, and the review on `main` showed question 10 unanswered. Both were
+    the difference A10 records, and the maintainer settled it on the evening of 2026-11-29:
+    "My answers here stand (Recommended)". The review and the doctrine now record the answers:
+    questions 4, 7, 8 and 9 as ruled requirements of the path, and question 10's notice and socket
+    opening as incoming.
 14. **The ledger in the registry (A10).** A departures list per store in
     `docs/app-inbox-direct-write-registry.md`, as ruled: each entry with the doctrine rule it
     departs from, the code, the evidence, the pinning test, the maintainer's quoted answer, an end
@@ -2229,7 +2241,7 @@ and added one row to the matrix.
     registry and `scripts/direct-write-check/`. A default-branch commit or push that changes the
     registry quotes its whole diff (`AGENTS.md`). After #986 the registry holds no departures list
     (checked after #989: it has no entry naming a departure, a ledger or "not a precedent"); the
-    doctrine's "The transport admission path" now states the ruled and the open differences.
+    doctrine's "The transport admission path" now states the four differences as ruled.
 15. **A unicast outside a room to an addressee on another server (R21), a Blocker.** Ruled "Fix it
     in its own slice (Recommended)": a cross-server path as room messages have; then "Yes: both are
     Blockers (Recommended)"; and, asked again by mistake, "Reproduce, then fix now (Recommended)".
@@ -2383,8 +2395,10 @@ reference set is not rerun on #885's later heads or on `main` as merged (R1).
    as "the transport admission path" and put the inbound and outbound admission stores on it; the
    row lock's review is done and the lock kept (#981); and after the one-transaction review the
    maintainer answered question 6 "Keep two steps (Recommended)" for both paths (#983). The review
-   and the doctrine on `main` state questions 4, 7, 8 and 9 as not answered, where the list below
-   records answers to them; A10 records the difference. Items 13, 19 and 20 are done.
+   and the doctrine on `main` stated questions 4, 7, 8 and 9 as not answered, where the list below
+   records answers to them. The maintainer settled that difference on the evening of 2026-11-29,
+   "My answers here stand (Recommended)" (below), and the review and the doctrine now record the
+   answers (A10). Items 13, 19 and 20 are done.
 3. **Sign every ordinary RTC room send?** Ruled on 2026-11-27: yes, for 1.0, in a slice of its own
    with a phone timing (S1, S2). Its design comes after the caps' (item 5 of the queue).
 4. **What 1.0 covers.** Ruled on 2026-11-27: the modes with consumers and evidence. Granted topics
@@ -2773,3 +2787,10 @@ an item's note holds the detail, the line names the item.
     "Fix both in their own slice (Recommended)": refuse a differing control with a NACK instead of
     dropping it, and re-check permission on each replay; design first; any write outside AppInbox
     asked separately with an AppInbox option (queue item 18).
+- **AppInbox (A10), the evening of 2026-11-29: which record of questions 4, 7, 8, 9 and 10 is
+  right.** Asked because the review and the doctrine on `main` (after the other session's #982 and
+  #986) said questions 4, 7, 8, 9 and 10 are unanswered, while this session recorded answers.
+  Options: "My answers here stand (Recommended)", "Ask them again", "Other session is right".
+  Ruled: "My answers here stand (Recommended)". That option read: "Your answers from this session are
+  the rulings. I'll record them in the review document and in the transport admission path's
+  doctrine section, quoting your words, in a small docs PR." Both now record them (A10).

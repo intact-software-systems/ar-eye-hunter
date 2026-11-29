@@ -1,9 +1,17 @@
 # Database writes outside AppInbox: what exists, how it came to be built, and what is asked
 
-Status: a review partly ruled on. Questions 1, 2, 3, 5 and 6 of section 11 are answered. The inbound
-and outbound admission stores are recorded as `approved` on the transport admission path in
-`docs/app-inbox-direct-write-registry.md`, and two single-row exceptions are recorded there; the
-other questions await the maintainer's ruling. It answers nothing on the maintainer's behalf.
+Status: a review ruled on but for the receipt record. All ten questions of section 11 are answered:
+1, 4, 5, 6, 7, 8, 9 and 10 on 2026-11-29, 2 and 3 on 2026-11-28. The receipt record's `open` and
+`end`, which question 2's answer left open, are not ruled: the `open` follows question 1's answer
+unless the maintainer rules otherwise, and the `end` is ruled after its measurement. The inbound and
+outbound admission stores are recorded as `approved` on the transport admission path in
+`docs/app-inbox-direct-write-registry.md`, and two single-row exceptions are recorded there. It
+answers nothing on the maintainer's behalf.
+
+The answers to questions 4, 7, 8, 9 and 10 were recorded by the session that asked them, while
+this file and the doctrine, written by the maintainer's other session (#982, #986), stated those
+questions as not answered. Asked which record is right, the maintainer ruled on the evening of
+2026-11-29: "My answers here stand (Recommended)". Section 11 records each answer word for word.
 
 Rulings already made, by the maintainer on 2026-11-27, after learning that database writes on
 incoming paths go outside AppInbox on the WS server and saying they were not aware of it:
@@ -370,8 +378,9 @@ a frame causes them; the registry is to list them with that trigger.
 
 Four writes are caused by a `WS_OUTBOX` row's dequeue on another instance, or by a socket opening,
 and are entered neither from a frame of the session they concern nor directly from a queue row or a
-timer on the instance that writes them. Whether the rule, with the maintainer's definition, counts
-them as incoming is not stated anywhere (question 10). `[read]`
+timer on the instance that writes them. Whether the rule, with the maintainer's definition, counted
+them as incoming was not stated anywhere (question 10). `[read]` Answered on 2026-11-29: "Both are
+incoming" (section 11, question 10).
 
 - An instance that receives another instance's outbox notice sends to its own sockets and then
   counts, in the receipt record (C6), each session it sent nothing as outside the audience
@@ -993,8 +1002,11 @@ Findings recorded under this question on 2026-11-28, by the maintainer's rulings
   other case the lost open is never repaired.
 
 Answered on 2026-11-29: option 1, "(d) Keep them, as a named second mutation path in the doctrine with
-written requirements, a registry, a contract test and a guard". The first confirmation that day
-offered options 1, 2, 4 and 5 by label and left out option 3, so it was asked again the same day before
+written requirements, a registry, a contract test and a guard". The first confirmation that day, asked
+as "This writes outside AppInbox today", was answered "A second write path (Recommended)": keep the
+direct writes as a named second mutation path in the doctrine, with written requirements, the
+registry, a contract test and the guard. It offered options 1, 2, 4 and 5 by label and left out
+option 3, so it was asked again the same day before
 any registry change: once, as "This writes outside AppInbox", quoting the rule, with the question text
 above, all five options word for word, AppInbox's cost "not measured" and option 4 as the AppInbox
 option. The tool that asked it offers four choices, so options 4 and 5 shared the fourth choice and a
@@ -1014,8 +1026,9 @@ What the answer ordered, done in the pull request that records it:
 - the doctrine's section "The transport admission path"
   (`.agents/skills/rallar-code-writing/references/convergent-service-writing.md`), with what the path
   may and may not carry, eight requirements, the intermediate work row that question 6 kept, and the
-  four open differences that questions 4, 7, 8 and 9 still decide; and one sentence after the rule in each of the eleven documents of section 1,
-  pinned by `packages/tests/repo/rallar-authoritative-mutation-guidance-integrity.test.ts`;
+  four differences that questions 4, 7, 8 and 9 decide, stated there as open until their answers
+  were written in after the evening ruling the status records; and one sentence after the rule in each
+  of the eleven documents of section 1, pinned by `packages/tests/repo/rallar-authoritative-mutation-guidance-integrity.test.ts`;
 - the contract test,
   `packages/tests/shared/alm/transport-admission-path/transport-admission-path-contract.ts`, run on
   memory and on PostgreSQL (`packages/tests/shared-server/integration/postgres/transport-admission-path-contract.test.ts`)
@@ -1025,8 +1038,8 @@ What the answer ordered, done in the pull request that records it:
   callers, now registered: six `transport-direct` under the two stores and nine `downstream-work`,
   and a sixteenth after #983 merged, the receipt worker's release (`downstream-work`).
 
-Questions 4, 7, 8 and 9 are still open; question 6 was answered on 2026-11-29 ("Keep two steps"). The receipt record (`alm-receipt-record`) stays
-`under-review` under question 2.
+Questions 4 to 10 are answered below, all on 2026-11-29. The receipt record (`alm-receipt-record`)
+stays `under-review` under question 2.
 
 **Question 2. The receipt record (C6 to C8).** Answered on 2026-11-28, narrowed to the confirmation
 row: option 2, a written exception for that row only, "A, a written exception (Recommended)" of the
@@ -1080,6 +1093,17 @@ Without the inbound loop, on #885's tree, five ordered publishers at +5 ms compl
 the loops as allowed on the direct path, or remove them so that a lost write goes straight to its
 retained work row?
 
+Answered on 2026-11-29. Options: allow the loops (Recommended); remove them. Answer:
+"Option 1. Should we keep a ledger of these algorithmic outliers? Brainstorm for me". The loops are
+allowed: at most three tries in one call, then the parked-work row, written into the transport
+admission path's requirements. The maintainer's question about a ledger was then asked, with the
+options: in the registry, checked (Recommended); a separate document; decision rows only. Answer:
+"In the registry, checked (Recommended)": a departures list per store in
+`docs/app-inbox-direct-write-registry.md`, each entry with the doctrine rule it departs from, the
+code, the evidence, the pinning test, the maintainer's quoted answer, an end trigger and "not a
+precedent"; `check:direct-writes` fails when the code moves without its entry or an entry has no
+code. The ledger is not built yet (queue item 14 of `plans/active/alm-v1-production-readiness.md`).
+
 **Question 5. The row lock on claimed queue rows.** The ALM dequeue commit holds each claimed
 `resource_inbox` row with `select ... for update`. The doctrine allows no such lock without explicit
 approval, measured evidence, a documented invariant, a bounded critical section and a review
@@ -1092,7 +1116,7 @@ plain `for update` outside those. The review makes no recommendation. Approve it
 remove it?
 
 Answered on 2026-11-29: "Option 1. But make a follow up task to review that it is actually the right
-choice and not just an agent that did something without checking around." The follow-up review found
+choice and not just an agent that did something without checking around." The follow-up review (#981) found
 the lock was added in #670 as part of D287, which removed a re-read of the claimed entry; neither the
 pull request nor D287 names the lock or weighs an alternative. It recommended keeping the lock, and
 the maintainer chose to record it with its five requirements in "Row locks" of
@@ -1116,7 +1140,10 @@ the outbound store are two backends behind one port, each with its own transacti
 alternative needs one transaction across both. The review makes no recommendation. Allow this on
 the direct path, or require the outbox row in the deciding transaction?
 
-Answered on 2026-11-29, after the one-transaction review, once for each path:
+First answered on 2026-11-29. Options: allow it as a ledger entry (Recommended); require one
+transaction. Answer: "Option 1. Make a follow up task to review if one transaction is
+beneficial." Answered again on 2026-11-29, after that one-transaction review (#983), once for each
+path:
 
 - The terminal receipt: "Keep two steps (Recommended)". The ended work row stays, and the worker
   writes the outbox row later. The invariant: each ended head yields exactly one terminal `WS_OUTBOX`
@@ -1144,6 +1171,11 @@ replay asks its authority again on each attempt. The doctrine re-checks authoriz
 every attempt. The review makes no recommendation. Accept one authorization for an arrival's
 in-call attempts, or require it on every attempt?
 
+Answered on 2026-11-29. Options: one check per call (Recommended); check on every attempt.
+Answer: "One check per call (Recommended)". A ledger entry; it ends if a retry can outlive the call.
+A parked control's replay, which trusts its first admission, stays a separate finding under question
+1.
+
 **Question 8. A final outbox row that answers a duplicate as a value.** The outbound runtime's
 `enqueueIfAbsent`, which writes the `WS_OUTBOX` row of a router publication, a control or a
 receipt, answers an existing row as a duplicate, and a repeated terminal receipt is "the outbox's
@@ -1152,11 +1184,24 @@ replaces an expired one. The doctrine says final outbox insertion is insert-only
 rolls back. The review makes no recommendation. Allow insert-if-absent on the direct path, or
 require insert-only?
 
+Answered on 2026-11-29. Options: allow insert-if-absent (Recommended); require insert-only.
+Answer: "Allow insert-if-absent (Recommended)". A ledger entry, pinned by a test that a repeat
+writes nothing new; it ends if a key can carry different content. The note added to it when it was
+recorded: the parked control (R1b) already lets a differing control be dropped under one key, so
+that entry must exclude it or carry it as the known gap under question 1, and the maintainer is
+told. The maintainer has since ruled that gap to be fixed in its own slice ("Fix both in their own slice
+(Recommended)").
+
 **Question 9. No durable result row.** The direct writes return their result in memory; AppInbox
 keeps a durable typed result that a retry replays. A repeated frame is answered from stored rows,
 not from a stored result: a re-sent message from its dedup row, a re-sent receipted send from the
 receipt's head (`packages/shared/alm/receipt-record/README.md:156-161`). The review makes no
 recommendation. Accept the in-memory result for the direct path, or require a durable result?
+
+Answered on 2026-11-29. Options: allow in-memory results (Recommended); require a durable
+result. Answer: "Allow in-memory results (Recommended)". A ledger entry; a repeat is answered from
+stored rows, pinned by tests that a repeat reads the same answer; it ends if a repeat cannot be
+answered from stored rows.
 
 **Question 10. Writes entered by a cluster notice or a socket opening.** Your definition settles
 half of this. These rows are database writes: a transport's own receipt and outbox rows count. It
@@ -1173,3 +1218,11 @@ recommendation. Is a notice from another server instance a peer message in your 
 a socket opening an incoming path? Where the answer is yes, the write joins the direct writes of
 questions 1 and 2; where it is no, the registry lists it as downstream work with the notice or the
 opening as its trigger.
+
+Answered on 2026-11-29. Options: both incoming; neither; notice no, opening yes; notice yes,
+opening no. Answer: "Both are incoming". A notice from another instance is a peer message
+and a socket opening is incoming; their writes (the outside-audience confirmations, the `WS_OUTBOX`
+retry rewrite, the topology replay cursor and the awaited session's confirmations) join the second
+write path. The registry's confirmation-row entry still lists the counts entered by a cluster notice
+or a socket opening as excluded, "question 10 of the AppInbox review is not answered"; this file does
+not change the registry.
