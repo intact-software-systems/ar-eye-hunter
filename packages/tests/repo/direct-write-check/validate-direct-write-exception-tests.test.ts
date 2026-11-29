@@ -107,6 +107,28 @@ describe('direct-write exception tests', () => {
         ]);
     });
 
+    it('refuses a test expected to fail or run only on a condition, though a describe may gate on its environment', () => {
+        const names = ['fails on a stale head', 'reads the head when asked', 'reads the tail when asked', 'counts in PostgreSQL'];
+        const registry = registryWith(names.map((name) => ({ path: STORE_TEST, name })));
+        const texts = new Map([[
+            STORE_TEST,
+            `
+                it.fails('fails on a stale head', async () => {});
+                it.skipIf(process.env.CI === '1')('reads the head when asked', async () => {});
+                test.runIf(process.env.CI !== '1')('reads the tail when asked', async () => {});
+                describe.skipIf(process.env.DATABASE_URL === undefined)('PostgreSQL', () => {
+                    it('counts in PostgreSQL', async () => {});
+                });
+            `
+        ]]);
+
+        expect(validateDirectWriteExceptionTests(registry, texts)).toEqual([
+            `exceptions ${EXCEPTION}: condition C1: the test "fails on a stale head" in ${STORE_TEST} is marked fails`,
+            `exceptions ${EXCEPTION}: condition C1: the test "reads the head when asked" in ${STORE_TEST} is marked skipIf`,
+            `exceptions ${EXCEPTION}: condition C1: the test "reads the tail when asked" in ${STORE_TEST} is marked runIf`
+        ]);
+    });
+
     it('reads no test of an open condition', () => {
         const registry = registryWith([], [{ path: STORE_TEST, name: 'counts a lost write' }]);
 

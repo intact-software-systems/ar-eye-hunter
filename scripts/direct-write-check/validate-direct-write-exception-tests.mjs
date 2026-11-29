@@ -3,7 +3,9 @@ import { ts } from 'ts-morph';
 const TEST_TREES = /^(?:packages\/tests\/|apps\/[^/]+\/test\/)/u;
 const TEST_CALLS = new Set(['it', 'test']);
 const SUITE_CALLS = new Set(['describe', 'suite']);
-const REFUSED_MODIFIERS = ['skip', 'todo', 'only'];
+const REFUSED_SUITE_MODIFIERS = ['skip', 'todo', 'only'];
+/** A test expected to fail, or run only on a condition, does not pin a condition; a suite may gate on its environment. */
+const REFUSED_TEST_MODIFIERS = [...REFUSED_SUITE_MODIFIERS, 'fails', 'skipIf', 'runIf'];
 
 /** The test files the met conditions of every exception name, each once, sorted. */
 export function toDirectWriteExceptionTestPaths(registry) {
@@ -13,8 +15,8 @@ export function toDirectWriteExceptionTestPaths(registry) {
 
 /**
  * Each test a met condition names must be a call `it(`, `test(`, `it.each(…)(` or `test.each(…)(` whose first argument
- * is the named title as a literal, in a file under `packages/tests/` or `apps/<app>/test/`, neither marked skip, todo
- * or only nor inside a describe so marked. `texts` maps each path to its text, undefined when it cannot be read.
+ * is the named title as a literal, in a file under `packages/tests/` or `apps/<app>/test/`, neither marked skip, todo,
+ * only, fails, skipIf or runIf nor inside a describe marked skip, todo or only. `texts` maps each path to its text, undefined when it cannot be read.
  * Returns every issue and never throws.
  */
 export function validateDirectWriteExceptionTests(registry, texts) {
@@ -83,9 +85,13 @@ function toRefusedModifier(call) {
             continue;
         }
         const chain = toCallChain(node.expression);
-        const isTestOrSuite = node === call || SUITE_CALLS.has(chain[0]);
-        const refused = REFUSED_MODIFIERS.find((modifier) => chain.includes(modifier));
-        if (isTestOrSuite && refused !== undefined) {
+        const modifiers = node === call
+            ? REFUSED_TEST_MODIFIERS
+            : SUITE_CALLS.has(chain[0])
+            ? REFUSED_SUITE_MODIFIERS
+            : [];
+        const refused = modifiers.find((modifier) => chain.includes(modifier));
+        if (refused !== undefined) {
             return refused;
         }
     }

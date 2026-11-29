@@ -223,13 +223,28 @@ describe('the committed direct-write registry', () => {
             .toEqual(DIRECT_WRITE_EXCEPTION_STATES);
         expect(validateDirectWriteExceptionTests(registry, texts)).toEqual([]);
     });
+
+    it('tracks the not-sent record\'s entry into the confirmation row, so a new call site of it is computed', () => {
+        const stores = (registry as CommittedRegistry).stores ?? [];
+        const confirmationRow = stores.flatMap((store) => store.exceptions ?? [])
+            .find((exception) => exception.id === 'alm-receipt-record/confirmation-row');
+
+        expect(confirmationRow?.writes?.map((write) => write.owner)).toContain(
+            'packages/shared/services/ws-queue-box-server/ws-queue-box-server-track-order.ts#' +
+                'WsQueueBoxServerTrackOrder.writeOutsideAudience'
+        );
+    });
 });
 
 interface CommittedRegistry {
     readonly stores?: readonly {
         readonly id: string;
         readonly review?: { readonly state?: string; };
-        readonly exceptions?: readonly { readonly id: string; readonly state: string; }[];
+        readonly exceptions?: readonly {
+            readonly id: string;
+            readonly state: string;
+            readonly writes?: readonly { readonly owner: string; }[];
+        }[];
     }[];
 }
 

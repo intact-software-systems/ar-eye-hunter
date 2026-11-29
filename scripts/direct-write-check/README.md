@@ -64,7 +64,10 @@ check holds each exception to what its approval and conditions say and to the wr
   "Writes outside AppInbox": `validateDirectWriteApproval`, for an approved store and an exception (the question
   contains "outside AppInbox", at least two `{ label, description }` options, one naming AppInbox as the path, the
   recommended option and the answer among their labels, the cost of AppInbox or "not measured", a date not before
-  2026-11-27), and `validateDirectWriteRuling`, for a ruling an exception rides on, which need not name AppInbox.
+  2026-11-27), and `validateDirectWriteRuling`, for a ruling an exception rides on, which need not name AppInbox: a
+  ruling records a scope or a limit inside its parent approval and never widens it, and a change that would widen an
+  exception needs its own approval, with an option that names AppInbox. The check cannot tell whether a ruling widens.
+  Because the answer must be an option's label, a free-text answer cannot be recorded.
 - [validate-direct-write-exceptions.mjs](./validate-direct-write-exceptions.mjs) holds each store's `exceptions` to
   their shape: an id under its store, a state that follows from its conditions (`approved` with none open,
   `approved-pending-conditions` with one or more), one row, row families and surfaces the registry holds for that
@@ -72,8 +75,8 @@ check holds each exception to what its approval and conditions say and to the wr
   slice that meets them, the approval and the rulings; a store whose review is `approved` holds none.
 - [validate-direct-write-exception-tests.mjs](./validate-direct-write-exception-tests.mjs) reads each test a met
   condition names: a call `it(`, `test(`, `it.each(…)(` or `test.each(…)(` whose first argument is the title literal,
-  in a file under `packages/tests/` or `apps/<app>/test/`, not marked skip, todo or only, nor inside a describe so
-  marked.
+  in a file under `packages/tests/` or `apps/<app>/test/`, not marked skip, todo, only, fails, skipIf or runIf, nor
+  inside a describe marked skip, todo or only; a describe may gate on its environment with `skipIf` or `runIf`.
 - [validate-direct-write-review-pins.mjs](./validate-direct-write-review-pins.mjs) compares the registry with
   [direct-write-review-pins.json](./direct-write-review-pins.json), read from the analysed tree: the approved store ids
   (none), the stores and their states, each exception's store, state, open conditions and writes, and for every
@@ -135,6 +138,13 @@ Tests live under [`packages/tests/repo/direct-write-check/`](../../packages/test
   rather than by the method's own symbol; a write the owner reaches through a free helper or another class's method,
   whose calls are not its own; a port call through an interface declared outside `packages/shared/alm` or not among
   the six it names; and whether a condition's statement is true or its tests prove it.
+- For an exception's writes, beyond one call: the check looks one call deep, so a new incoming route into a caller it
+  already lists passes. A seventh call site of `WsQueueBoxServerTrackOrder.writeOutsideAudience` fails only because
+  the confirmation row's exception tracks that method as a write owner; a new caller of `ALInboundStoreLane.retainData`
+  or of `WsQueueBoxServerReceiptAggregation.acceptControlMessage`, which no exception tracks, passes.
+- For an exception's writes, within a method: callers are compared by the method a call sits in, so a second
+  `count(...)` call inside a method already listed passes; and port calls are counted in the owner's own body only, so
+  a `set` added inside `readHead` or `writeUnlessConflict` does not change `writeConfirmation`'s `portCalls`.
 - The state of `main` itself: the check runs in the governance gate of each pull request at that pull request's head,
   not on a `main` push, so two pull requests that each pass alone can leave `main` with source and registry differing
   until the next pull request runs it.

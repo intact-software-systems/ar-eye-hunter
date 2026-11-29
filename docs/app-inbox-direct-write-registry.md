@@ -40,9 +40,12 @@ check does not compute. Every computed surface that belongs to one of them is cl
 
 An `under-review` store carries `state`, `since` and `raised` and nothing else: no question, options or answer. A store
 becomes `approved` only with the question put to the maintainer word for word (it contains "outside AppInbox"), every
-option word for word (at least two, one of them naming AppInbox as the path), the recommended option, what AppInbox
-would cost instead or "not measured", the answer word for word, and the date of that answer, which may not be before
-2026-11-27. An `under-review` store is dated 2026-11-27, the day the three stores were found.
+option word for word as a `{ label, description }` pair (at least two, one of them naming AppInbox as the path in its
+label), the recommended option, what AppInbox would cost instead or "not measured", the answer, and the date of that
+answer, which may not be before 2026-11-27. The recommended option and the answer must each be the label of one of the
+options, so an answer the maintainer gave as free text rather than as one of the options (an "Other" answer) cannot be
+recorded as an approval: the question is asked again with that answer among its options. An exception's approval
+follows the same rules. An `under-review` store is dated 2026-11-27, the day the three stores were found.
 
 The check also reads `scripts/direct-write-check/direct-write-review-pins.json`, which holds the approved store ids
 (none), the three stores and their states, each exception with its store, state, open conditions and writes, and the
@@ -84,10 +87,16 @@ for any other write, the store's other rows included. A store whose review is `a
 
 What the check enforces, before any analysis (`direct-write.registry-invalid`): the shape above; `approved` with an open
 condition and `approved-pending-conditions` with none are refused; the approval's question contains "outside AppInbox",
-one of its options names AppInbox as the path, and its answer is one of its options; a ruling rides on its parent
-approval and need not name AppInbox itself; every test a `met` condition names exists under `packages/tests/` or
-`apps/<app>/test/` as an `it`, `test`, `it.each` or `test.each` call with that exact title, not skipped, left to do or
-run alone. After the analysis it computes each write's callers, self calls and port calls from the source: a new one
+one of its options names AppInbox as the path, and its answer is the label of one of its options; every test a `met`
+condition names exists under `packages/tests/` or `apps/<app>/test/` as an `it`, `test`, `it.each` or `test.each` call
+with that exact title, not marked skip, todo, only, fails, skipIf or runIf, and not inside a describe marked skip, todo
+or only (a describe may still gate on its environment, as the PostgreSQL suites do with `describe.skipIf`).
+
+A ruling need not name AppInbox among its options, and only because of what a ruling may do: it records a scope or a
+limit inside its parent approval, as the scope rulings and the review's question 3 do, and never widens it. A change
+that would widen an exception, a new row, path, caller or policy, is not a ruling: it needs its own approval, asked as
+"This writes outside AppInbox" with an option that names AppInbox. The check cannot tell a ruling that widens from one
+that does not; the review of the pull request that records it must. After the analysis it computes each write's callers, self calls and port calls from the source: a new one
 fails with `direct-write.exception-changed`, which is the "write widens" end trigger, and an owner that is gone with
 `direct-write.exception-stale`. No check can tell whether a condition's statement is true or whether its tests prove it;
 the review of the pull request that marks it `met` does.
@@ -489,12 +498,24 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
                 "writeConfirmation"
               ],
               "portCalls": {}
+            },
+            {
+              "owner": "packages/shared/services/ws-queue-box-server/ws-queue-box-server-track-order.ts#WsQueueBoxServerTrackOrder.writeOutsideAudience",
+              "callers": [
+                "packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.createOutboundRuntime.readDequeueAuthority",
+                "packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.planRepairMessage",
+                "packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.sendHeldRow",
+                "packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.sendPreparedRecipient",
+                "packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.writeOutsideAudience"
+              ],
+              "selfCalls": [],
+              "portCalls": {}
             }
           ],
           "incomingPaths": [
             "A session's ACK frame: onControlMessage (packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts) -> packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.acceptControlMessage -> .acceptAck -> .writeConfirmation -> ALReceiptRecord.count, or ALReceiptRecord.countAhead for an ACK of a server publication that finds no head and that the server's pending row proves.",
             "A recipient's outside-audience NACK of a server publication: packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.acceptControlMessage -> .writeOutsideAudienceNack -> ALReceiptRecord.count, or countAhead when no head exists.",
-            "The server's own not-sent record, on an incoming NACK or repair control addressed to the server: acceptServerControl -> packages/shared/alm/outbound/al-outbound-repair-admission.ts#ALOutboundRepairAdmission.acceptControlMessage -> .readRepairAuthority -> packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.planRepairMessage -> packages/shared/services/ws-queue-box-server/ws-queue-box-server-track-order.ts#WsQueueBoxServerTrackOrder.writeOutsideAudience -> WsQueueBoxServerReceiptAggregation.acceptControlMessage -> .acceptAck -> .writeConfirmation -> ALReceiptRecord.count or countAhead. Of the six call sites of writeOutsideAudience this is the one on an incoming path; the others are excluded below."
+            "The server's own not-sent record, on an incoming NACK or repair control addressed to the server: acceptServerControl -> packages/shared/alm/outbound/al-outbound-repair-admission.ts#ALOutboundRepairAdmission.acceptControlMessage -> .readRepairAuthority -> packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.planRepairMessage -> packages/shared/services/ws-queue-box-server/ws-queue-box-server-track-order.ts#WsQueueBoxServerTrackOrder.writeOutsideAudience -> WsQueueBoxServerReceiptAggregation.acceptControlMessage -> .acceptAck -> .writeConfirmation -> ALReceiptRecord.count or countAhead. Of the six call sites of writeOutsideAudience, in five methods, this is the one on an incoming path; the others are excluded below. writeOutsideAudience is a tracked write owner, so a new method that calls it fails the check."
           ],
           "excludedPaths": [
             "The receipt record's open (head and AL_RECEIPT_DEADLINE row) and end (ended head and AL_RECEIPT_ENDED row), and their work rows: ruled R2 (decide with the inbound store) and R3 (measure first), not covered.",
@@ -600,7 +621,7 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
             },
             {
               "id": "C6",
-              "statement": "Budget: one transaction holding one insert, and two autocommit reads, five round trips with BEGIN and COMMIT for an ACK that finds its head and does not complete the set (the static review's 8 counted otherwise).",
+              "statement": "Budget: one transaction holding one insert, and two autocommit reads, five round trips with BEGIN and COMMIT for an ACK that finds its head and does not complete the set (the pilot's and the static review's 8 count the whole ACK, its reads after the count included).",
               "state": "met",
               "tests": [
                 {
@@ -643,7 +664,7 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
               }
             ],
             "recommended": "A, a written exception (Recommended)",
-            "costOfAppInbox": "Measured by the AppInbox ACK pilot, indicative only (one run per arm per point; P1 and P2 harness-limited): per ACK 3 transactions and 18 round trips through AppInbox against 1 and 8 today; recording one ACK, p50, 121 ms against 47 at P3 and 392 against 53 at P2; about 2 to 4 times the WAL per send; 2 rows kept per ACK for the one-day result retention.",
+            "costOfAppInbox": "Measured by the AppInbox ACK pilot, indicative only (one run per arm per point; P1 and P2 harness-limited): per ACK 3 transactions and 18 round trips through AppInbox against 1 and 8 today, counting the whole ACK with its reads after the count (condition C6 pins five round trips for the count of an ACK that finds its head and does not complete the set); recording one ACK, p50, 121 ms against 47 at P3 and 392 against 53 at P2; about 2 to 4 times the WAL per send; 2 rows kept per ACK for the one-day result retention.",
             "answer": "A, a written exception (Recommended)",
             "answeredOn": "2026-11-28"
           },
