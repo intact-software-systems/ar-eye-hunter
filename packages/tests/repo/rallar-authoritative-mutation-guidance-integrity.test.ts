@@ -511,6 +511,28 @@ describe('authoritative mutation guidance integrity', () => {
         }
     });
 
+    it('names the transport admission path after the rule in every document that states it, and its requirements in the doctrine', () => {
+        const secondPath = 'The only other path is the transport admission path: an ALM transport store that ' +
+            '`docs/app-inbox-direct-write-registry.md` holds as `approved`, under the requirements of "The transport ' +
+            'admission path"';
+        const ruleDocuments = ['AGENTS.md', 'CLAUDE.md', '.agents/skills/rallar-code-writing/SKILL.md', ...currentAppInboxGuidancePaths];
+
+        for (const filePath of ruleDocuments) {
+            expect(normalizeWhitespace(readRepo(filePath)), filePath).toContain(secondPath);
+        }
+        expectAllNormalized(readRepo(canonicalServiceWritingPath), [
+            '## The transport admission path',
+            '"(d) Keep them, as a named second mutation path in the doctrine with written requirements, a registry, ' +
+            'a contract test and a guard"',
+            'the path carries the frame, never the mutation.',
+            'Each is asked first, under "Writes outside AppInbox", and joins the path only with the maintainer\'s ' +
+            'approval of that write.',
+            'A store keeps each of these only where it exists today and adds none.',
+            'packages/tests/shared/alm/transport-admission-path/transport-admission-path-contract.ts',
+            '`npm run check:direct-writes` is the guard.'
+        ]);
+    });
+
     it('states the direct-write registry rule for commits and pushes, and claims neither completeness nor approval', () => {
         const agents = normalizeWhitespace(readRepo('AGENTS.md'));
         const claude = normalizeWhitespace(readRepo('CLAUDE.md'));

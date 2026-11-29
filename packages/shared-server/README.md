@@ -85,7 +85,11 @@ queue engine can be returned or started.
 
 **AppInbox is mandatory for incoming database mutations.** HTTP and WebSocket
 entry owners authenticate and decode a current typed command, then call the
-owning domain inbox service. There is no direct-write fallback.
+owning domain inbox service. There is no direct-write fallback. The only other
+path is the transport admission path: an ALM transport store that
+`docs/app-inbox-direct-write-registry.md` holds as `approved`, under the
+requirements of "The transport admission path" in
+`.agents/skills/rallar-code-writing/references/convergent-service-writing.md`.
 
 ```text
 HTTP or WebSocket entry
