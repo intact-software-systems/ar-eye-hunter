@@ -68,6 +68,15 @@ Every entry states `main` as of #990. Pull requests that are open are listed in
   - Removed by: Nothing planned.
   - Source: [API reference, the **Limits:** paragraph](rallar-api-reference.md#ordering-repair-and-resynchronization).
 
+- **Stated limit for 1.0.** Edge order promises one sender page's order only: no order between senders, none across a sender's reload or between two tabs of one login, none at the server, no history for a page that joins late (it waits its entry window, 500 ms by default), and nothing survives a crash. An edge-ordered channel is volatile; `group-leader`, a `qos.ack` other than `receiver` or `none`, `scope: 'world'`, `orderingKey` and `seq` are refused at the send.
+  - Applies to: Every carrier; room channels declared `order: 'edge'`.
+  - Removed by: Nothing planned.
+  - Source: [API reference, Edge Order](rallar-api-reference.md#edge-order) ("What it does not promise", "Refused `unsupported`"); [`validate-edge-order-send.ts`](../packages/shared-web/browser/messages/edge-order/validate-edge-order-send.ts). Ruled 2026-11-29: edge order is a 1.0 mode, "1.0 mode (Recommended)".
+- **Stated limit for 1.0.** A receiving page holds at most 256 messages and 1 MiB waiting in one edge-order stream and follows at most 256 streams. Past a hold cap the missing positions are skipped with a `held-message-cap` or `held-byte-cap` gap; a stream pushed out at the stream cap enters as new when it is heard again once its kept position is gone too. A message acknowledged by every recipient whose copy is held up more than 500 ms past that can still be skipped and dropped as late.
+  - Applies to: Every carrier; edge-ordered room channels.
+  - Removed by: Nothing planned.
+  - Source: `EDGE_ORDER_RECEIVER_DEFAULT_LIMITS` in [`edge-order-receiver-limits.ts`](../packages/shared-web/browser/messages/edge-order/edge-order-receiver-limits.ts); [API reference, Edge Order](rallar-api-reference.md#edge-order) ("Gaps", "An acknowledged message can still be skipped").
+
 The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
 
 ## Delivery and repeats
@@ -359,8 +368,10 @@ window below has been run against a previous build.
 ## Preview capabilities
 
 These ship labelled preview: granted topics and subscriptions, signed receipts through relays,
-ordered subscription entry, and `hop` and `subtree` receipts. Ruled 2026-11-27: each is promoted one
-by one, when it has a consumer, hosted evidence and its open items closed. What preview means for
+ordered subscription entry, and `hop` and `subtree` receipts (ruled 2026-11-27), and the `world`
+broadcast and the exclusive claim (ruled 2026-11-29, "Preview, both (Recommended)"). Ruled
+2026-11-27: each is promoted one by one, when it has a consumer, hosted evidence and its open items
+closed. What preview means for
 an application is in the [developer guide](rallar-alm-guide.md#preview-capabilities).
 
 - **Preview.** Granted topics and subscriptions have no consumer in a game and no hosted evidence. A send on a topic that needs a publication grant is not resent when a recipient misses it, and one whose NOTIFY failed is not published again. The granted unicast rows are under [Receipts](#receipts).
@@ -383,6 +394,14 @@ an application is in the [developer guide](rallar-alm-guide.md#preview-capabilit
   - Applies to: Every carrier.
   - Removed by: Promotion.
   - Source: [WS server README, limits 1 and 11](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path). [decision 4]
+- **Preview.** A `world` broadcast (`scope: 'world'`) reaches the whole workspace over WS only; RTC refuses it, and `rtc-with-ws-fallback` sends it on WS at once. No game sends one.
+  - Applies to: `ws`, `rtc-with-ws-fallback`.
+  - Removed by: Promotion: a consumer, hosted evidence, its open items closed.
+  - Source: [Carrier matrix](../packages/shared-test/rallar-bb-test/docs/alm-carrier-matrix.md), row `world-broadcast`. Ruled 2026-11-29: "Preview, both (Recommended)".
+- **Preview.** An exclusive claim (`ownership: 'exclusive'`) is decided by the WS server alone; RTC refuses it. No game sends one.
+  - Applies to: `ws`, `rtc-with-ws-fallback`.
+  - Removed by: Promotion: a consumer, hosted evidence, its open items closed.
+  - Source: [Carrier matrix](../packages/shared-test/rallar-bb-test/docs/alm-carrier-matrix.md), row `exclusive-claim`. Ruled 2026-11-29: "Preview, both (Recommended)".
 
 ## Changed by open pull requests
 
