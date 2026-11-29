@@ -6,7 +6,7 @@ import { pickupStatus } from './pickup-status.ts';
 const button = (id: string) => document.querySelector<HTMLButtonElement>('#' + id)!;
 export const controls = {
     join: button('join'), queue: button('queue'), enter: button('enter'), leave: button('leave'),
-    notify: button('notify'), disable: button('disable'), retry: button('retry'),
+    notify: button('notify'), disable: button('disable'), retry: button('retry'), recover: button('recover'),
     issue: button('issue'), cancel: button('cancel'), redeem: button('redeem'),
     status: document.querySelector<HTMLElement>('[role=status]')!,
     notice: document.querySelector<HTMLElement>('#notifications')!,
@@ -26,17 +26,19 @@ interface PickupEventFrame {
 }
 
 export function renderPickupEvent({ state, opened, serverTime, alerts, inCourt }: PickupEventFrame): void {
-    const { queue, enter, leave, notify, disable, retry, status, error, source } = controls;
+    const { queue, enter, leave, notify, disable, retry, status, error, source, target, redeem } = controls;
     const { view, busy: working, error: failure, retryPending } = state;
     retry.hidden = !retryPending;
     retry.disabled = working;
     if (failure) error.textContent = failure;
     if (!view || view.closed) {
-        source.hidden = queue.hidden = leave.hidden = enter.hidden = notify.hidden = disable.hidden = true;
+        target.hidden = source.hidden = queue.hidden = leave.hidden = enter.hidden = notify.hidden = disable.hidden = true;
         status.textContent = view?.closed ? 'Event closed.' : 'Recovering your event…';
         return;
     }
     const offered = view.offer;
+    target.hidden = !!view.queue || !!offered || view.proposals.length > 0;
+    redeem.disabled = working || retryPending;
     source.hidden = !view.queue && (!offered || offered.deadline === null);
     const alertStatus = courtAlertStatus(opened, view, serverTime);
     status.textContent = pickupStatus(view, alertStatus === 'expired');

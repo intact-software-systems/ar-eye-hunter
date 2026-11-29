@@ -378,21 +378,21 @@ test('staff on another court can recover only after the last organizer session l
     }
 });
 
-for (const oldBrowser of ['open', 'closed']) {
+for (const oldBrowser of ['open', 'closed', 'open with an idle recipient']) {
     test('a pickup guest moves a waiting place and recovers a lost offer redemption with the original browser ' + oldBrowser, async ({ page, browser, baseURL }) => {
         test.skip(!config.enabled, config.skipReason);
         const lobby = { applicationId: 'club', workspaceId: crypto.randomUUID(), groupId: 'pickup' };
         const operator = await openEvent(page, lobby, 'create');
-        const invitationSecret = await operator.evaluate(async ({ event, rallar, createRoomGuestSecret }, { lobby, invitationModule }) => {
+        const invitationSecret = await operator.evaluate(async ({ event, rallar, createRoomGuestSecret }, { lobby, invitationModule, capacity }) => {
             const { hashRoomInvitationSecret }: typeof import('@shared/api/room-guests/invitation.ts') = await import(invitationModule);
             const secret = createRoomGuestSecret();
-            await rallar.rooms.update({ roomRef: lobby, maxMembers: 2 });
+            await rallar.rooms.update({ roomRef: lobby, maxMembers: capacity });
             await rallar.rooms.update({ roomRef: lobby, guestInvitationVerifier: await hashRoomInvitationSecret(secret) });
             await event.act({ action: 'create', courts: [{ groupId: 'east', capacity: 1 }], claimWindowMs: 90_000, closesAt: Date.now() + 240_000 });
             await event.act({ action: 'propose', partyId: 'host', players: [rallar.session()!.clientId] });
             await event.enterCourt();
             return secret;
-        }, { lobby, invitationModule: '/@fs' + fileURLToPath(new URL('../../../packages/shared/api/room-guests/invitation.ts', import.meta.url)) });
+        }, { lobby, capacity: oldBrowser === 'open with an idle recipient' ? 3 : 2, invitationModule: '/@fs' + fileURLToPath(new URL('../../../packages/shared/api/room-guests/invitation.ts', import.meta.url)) });
         const source = await browser.newPage({ baseURL });
         const receiving = await browser.newPage({ baseURL });
         const exampleUrl = '/@fs' + fileURLToPath(new URL('../../../examples/pickup-event/index.html', import.meta.url));
@@ -412,6 +412,13 @@ for (const oldBrowser of ['open', 'closed']) {
                 await device.route('**/event.json', route => route.fulfill({ json: { lobby, invitationSecret, apiBaseUrl: config.apiBaseUrl } }));
                 await device.goto(exampleUrl);
             }
+            if (oldBrowser === 'open with an idle recipient') {
+                await receiving.getByRole('button', { name: 'Join event' }).click();
+                await receiving.getByRole('button', { name: 'Join queue' }).click();
+                await expect(receiving.getByRole('status')).toHaveText('Waiting for a court.');
+                await receiving.getByRole('button', { name: 'Leave queue' }).click();
+                await expect(receiving.getByRole('status')).toHaveText('Ready to join the queue.');
+            }
             await source.getByRole('button', { name: 'Join event' }).click();
             await source.getByRole('button', { name: 'Join queue' }).click();
             await expect(source.getByRole('status')).toHaveText('Waiting for a court.');
@@ -423,6 +430,25 @@ for (const oldBrowser of ['open', 'closed']) {
             await operator.evaluate(({ event }) => event.act({ action: 'release', groupId: 'east', occurrence: 1, requeue: false }));
             await expect(source.getByRole('status')).toHaveText('Your court is ready: east');
             if (oldBrowser === 'closed') await source.goto('about:blank');
+            if (oldBrowser === 'open with an idle recipient') {
+                await expect(receiving.getByLabel('Enter transfer code')).toBeVisible();
+                await receiving.getByLabel('Enter transfer code').fill(code);
+                await receiving.getByRole('button', { name: 'Transfer my place' }).click();
+                await expect(receiving.getByRole('status')).toHaveText('Your court is ready: east');
+                await assertIdleViewReads(receiving, 'guest-event');
+                let alertReads = 0;
+                receiving.on('request', request => {
+                    if (request.method() === 'GET' && new URL(request.url()).pathname.endsWith('/event')) alertReads++;
+                });
+                const previousOffer = { type: 'rallar-court-ready', lobby, offerRevision: 1, tag: 'a'.repeat(32) };
+                await receiving.evaluate(alert => { location.hash = new URLSearchParams({ courtAlert: JSON.stringify(alert) }).toString(); }, previousOffer);
+                await expect(receiving.getByRole('status')).toContainText('Your earlier offer has expired.');
+                expect(alertReads).toBe(1);
+                await receiving.getByRole('button', { name: 'Enter east' }).click();
+                await expect(receiving.getByRole('status')).toHaveText('Court assigned: east');
+                await expect(source.getByRole('status')).toContainText('Your place moved to another browser.');
+                return;
+            }
             const attempts: string[] = [];
             await receiving.route('**/event/guest/requests/*', async route => {
                 attempts.push(new URL(route.request().url()).pathname);
@@ -443,7 +469,14 @@ for (const oldBrowser of ['open', 'closed']) {
             expect(attempts[1]).toBe(attempts[0]);
             const alert = { type:'rallar-court-ready', lobby, offerRevision: 2, tag:'a'.repeat(32) };
             await source.goto('about:blank');
+            if (oldBrowser === 'closed') {
+                await source.route('**/event/guest/status', route => route.abort('internetdisconnected'), { times: 1 });
+            }
             await source.goto(exampleUrl + '#' + new URLSearchParams({ courtAlert: JSON.stringify(alert) }));
+            if (oldBrowser === 'closed') {
+                await expect(source.getByRole('button', { name: 'Retry event recovery' })).toBeVisible();
+                await source.evaluate(() => window.dispatchEvent(new Event('online')));
+            }
             await expect(source.getByRole('status')).toContainText('Your place moved to another browser.');
             await expect(source.getByRole('button', { name: 'Enter east' })).toBeHidden();
             await expect(receiving.getByRole('button', { name: 'Notify me when my court is ready' })).toBeVisible();

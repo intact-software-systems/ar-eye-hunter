@@ -45,6 +45,8 @@ async function open(): Promise<void> {
         if (recovery.moved) {
             // Release listeners for the former admission and mount the newly saved grant.
             location.reload();
+        } else if (event) {
+            await event.refresh();
         } else await joinEvent();
     });
 
@@ -84,7 +86,7 @@ async function open(): Promise<void> {
         });
     }
     if (await transfer.savedAccess()) {
-        if (!await recovery.check()) {
+        if (!await recovery.restore(controls.recover)) {
             try { await joinEvent(); }
             catch (failure) { if (!await recovery.check()) throw failure; }
         }
