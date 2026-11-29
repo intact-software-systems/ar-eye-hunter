@@ -398,6 +398,16 @@ Each question is recorded with the words it was asked in, the options offered, a
      - "Origin answers not-sent"
    - Answer: "Wait, bounded 1 s (Recommended)".
    - P2 stands. Limit 2 stands.
+4. 2026-11-29, question 4. Asked: "T1 design, question 4 of 7 (#1006). D64: a durable RTC send resumed after a reload
+   never hands over to WS, because its stored row records no strategy and it has no handle. The design stores
+   `fallbackCarrier` on the row so that the resumed send hands over. No API reads a send's outcome by id after a reload,
+   so the lane cannot witness the end. How should the resumed send's outcome be exposed?"
+   - Options:
+     - "Diagnostic event (Recommended)"
+     - "Public readOutcome(msgId)"
+     - "Keep D64 as a limit"
+   - Answer: "Diagnostic event (Recommended)".
+   - Slice 4 adds the event, and `hand-over-reload` reads it. No public API changes.
 
 ## 8. Slices, in order, and the files each meets
 
