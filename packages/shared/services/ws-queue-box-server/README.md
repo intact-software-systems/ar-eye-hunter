@@ -317,15 +317,37 @@ handler or proxy rule never runs a second time; the topic's own `validate` and
     wanted against 50. Repairs then come late for every sender on that process,
     a first resend can come later than 3 s (the wait a page holds a missing
     edge-order event for), and an entry that reaches its deadline in the queue is
-    dropped unserved.
+    dropped unserved. The allowance is the process's, not a sender's: one sender's
+    resends delay every other sender's on the same process. The room-send cell
+    measured it with one session of fifteen that never ACKs (`--silent-recipients=1`,
+    three processes, sends ordered by key, no sender recovery, 20 s, one run each):
+    - 5 publishers at 4 sends a second: at most 24 resends a second a process. Every
+      send was written to the silent session four times, the second write 2.00 s
+      after the first at p50 and 2.08 s at p99. No pass was held.
+    - 10 publishers at 6 sends a second, about 20 a second handed on by each
+      process: each process republished at the allowance, 546 at most in 10 s
+      (50 a second after a starting burst of 50), held 613 to 714 passes and took
+      114 to 305 ticks more than 1 s late. The second write came 2.33 s after the
+      first at p50 and 3.46 s at p99. Every send was still written four times, and
+      no entry reached its deadline.
+    - 1 publisher at 20 sends a second: the process that handed on 276 of the 400
+      sends republished at the allowance and held 194 passes; p99 2.54 s.
+    - 5 publishers at 4 sends a second with 5 ms added to each database round trip:
+      p50 2.03 s, p99 2.94 s; one entry reached its deadline and was dropped.
+
+    Each process republished three times the sends it handed on, so a process's
+    resends follow the sends that reach its application subscriber, not the
+    sessions connected to it. With a session that never ACKs, no receipt completed,
+    as expected, and no session that ACKs was written a copy again.
 15. When ACK counting on the server runs more than one ACK timeout behind, the
     resend sends copies again to recipients that already have them; their pages
     drop them as duplicates and answer nothing new. The room-send cell measured it
     at 30 sends a second with 5 ms added to each database round trip: counting ran
     about 22 s behind, and 987 of 8,400 copies were written a second time, while all
     600 receipts completed and none timed out. The first resend stays 2 s after the
-    send, as the maintainer ruled ("Keep 2 s, state the limit"); the counters of the
-    next step watch it.
+    send, as the maintainer ruled ("Keep 2 s, state the limit"). The admin reads'
+    `wsLiveResend` counters show how often it republishes, and the room-send cell
+    counts the copies written again at recipients that ACK.
 
 **Bounds.** At most 4,096 scheduled messages a process and 128 an origin session;
 the scheduling refuses past either, and the send is then not resent. 50
