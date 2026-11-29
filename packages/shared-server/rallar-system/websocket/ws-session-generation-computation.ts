@@ -37,6 +37,14 @@ export interface WsSessionGenerationCloseFacts extends WsSessionGenerationFacts 
     readonly expireAtEpochMs: number;
 }
 
+/** A session observed at an instant, on a WebSocket generation whose start is known, or `null` when it is not. */
+export interface WsSessionObservation extends WsSessionHighWaterIdentity {
+    readonly observedAtEpochMs: number;
+    readonly generation: WsSessionGenerationStart | null;
+}
+
+export type WsSessionGenerationStart = Pick<WsSessionGenerationFacts, 'generationId' | 'generationStartedAtEpochMs'>;
+
 export interface WsSessionGenerationGuardFacts extends WsSessionGenerationFacts {
     readonly expireAtEpochMs: number;
 }
@@ -101,18 +109,19 @@ export function isWsSessionGenerationClosed(
     return read.state?.status === 'closed' && compareGeneration(facts, read.state) <= 0;
 }
 
-/** An observation of a generation newer than the closed one is not refused by its time: that generation never closed. */
+/**
+ * An observation of a generation that started after the closed one is not refused by its time: that generation never
+ * closed. Without its start no generation is exempt, and an observation at or before the close is refused.
+ */
 export function isWsSessionObservedAtClosed(
-    facts: WsSessionGenerationFacts,
-    observedAtEpochMs: number,
+    observation: WsSessionObservation,
     read: WsSessionGenerationLifecycleRead
 ): boolean {
-    requireGenerationFacts(facts);
-    requireLifecycleRead(facts, read);
-    requireEpoch(observedAtEpochMs, 'WebSocket session observation');
+    requireObservation(observation);
+    requireLifecycleRead(observation, read);
     return read.state?.status === 'closed' &&
-        observedAtEpochMs <= read.state.disconnectedAtEpochMs &&
-        !isNewerGeneration(facts, read.state);
+        observation.observedAtEpochMs <= read.state.disconnectedAtEpochMs &&
+        (observation.generation === null || !isNewerGeneration(observation.generation, read.state));
 }
 
 export function computeWsSessionGenerationClosed(
@@ -126,9 +135,7 @@ export function computeWsSessionGenerationClosed(
         return toComputed('insert', read, incoming);
     }
     if (read.state.status === 'open') {
-        return isNewerGeneration(read.state, incoming)
-            ? toComputed('none', read, read.state)
-            : toComputed('update', read, incoming);
+        return toComputed('update', read, incoming);
     }
     const selected = selectClosedHighWater(read.state, incoming);
     return sameHighWaterState(read.state, selected)
@@ -306,20 +313,16 @@ function compareClose(
 }
 
 function compareGeneration(
-    left: Pick<WsSessionGenerationFacts, 'generationStartedAtEpochMs' | 'generationId'>,
-    right: Pick<WsSessionGenerationFacts, 'generationStartedAtEpochMs' | 'generationId'>
+    left: WsSessionGenerationStart,
+    right: WsSessionGenerationStart
 ): number {
     return left.generationStartedAtEpochMs - right.generationStartedAtEpochMs ||
         left.generationId.localeCompare(right.generationId);
 }
 
-/**
- * One generation id is one generation, whatever start a caller dated it at: a group guard dates a generation at its
- * presence, after the socket its close dates by its start, and that generation must not read as newer than itself.
- */
 function isNewerGeneration(
-    left: Pick<WsSessionGenerationFacts, 'generationStartedAtEpochMs' | 'generationId'>,
-    right: Pick<WsSessionGenerationFacts, 'generationStartedAtEpochMs' | 'generationId'>
+    left: WsSessionGenerationStart,
+    right: WsSessionGenerationStart
 ): boolean {
     return left.generationId !== right.generationId && compareGeneration(left, right) > 0;
 }
@@ -409,6 +412,15 @@ function requireGenerationFacts(facts: WsSessionGenerationFacts): void {
     requireIdentity(facts);
     requireString(facts.generationId, 'WebSocket generation id');
     requireEpoch(facts.generationStartedAtEpochMs, 'WebSocket generation start');
+}
+
+function requireObservation(observation: WsSessionObservation): void {
+    requireIdentity(observation);
+    requireEpoch(observation.observedAtEpochMs, 'WebSocket session observation');
+    if (observation.generation !== null) {
+        requireString(observation.generation.generationId, 'WebSocket generation id');
+        requireEpoch(observation.generation.generationStartedAtEpochMs, 'WebSocket generation start');
+    }
 }
 
 function requireGuardFacts(facts: WsSessionGenerationGuardFacts): void {

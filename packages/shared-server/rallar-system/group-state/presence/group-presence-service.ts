@@ -15,7 +15,8 @@ import {
     type WsSessionGenerationGuardFacts,
     type WsSessionGenerationLifecycleComputed,
     type WsSessionGenerationLifecycleRead,
-    type WsSessionHighWaterIdentity
+    type WsSessionHighWaterIdentity,
+    type WsSessionObservation
 } from '../../websocket/ws-session-generation-computation.ts';
 import type { WsSessionGenerationLifecycleService } from '../../websocket/ws-session-generation-lifecycle.ts';
 import type {
@@ -50,6 +51,13 @@ interface ReadAndComputeGroupPresenceConnectInput {
     readonly command: GroupStateMutationCommand;
     readonly mutationService: GroupStateMutationService;
     readonly sessionGenerationLifecycle: WsSessionGenerationLifecycleService;
+}
+
+interface ToGroupPresenceObservationInput {
+    readonly identity: WsSessionHighWaterIdentity;
+    readonly observedAtEpochMs: number;
+    readonly connectionGenerationId: string;
+    readonly mutationReading: PromiseSettledResult<GroupMutationRead>;
 }
 
 interface AssertGroupStateMutationValidInput {
@@ -101,12 +109,6 @@ export async function readAndComputeGroupPresenceConnect(
         principalId: operation.input.principalId,
         sessionId: operation.sessionId
     });
-    // The socket generation its cleanup closes, dated at the presence: the command does not carry the socket's start.
-    const generation = {
-        ...identity,
-        generationId: operation.input.connectionGenerationId,
-        generationStartedAtEpochMs: observedAtEpochMs
-    };
     const lifecycle = input.sessionGenerationLifecycle;
     // Settled rather than all: a closed session is inactive whatever its discarded mutation read did.
     const [lifecycleReading, mutationReading] = await Promise.allSettled([
@@ -114,7 +116,13 @@ export async function readAndComputeGroupPresenceConnect(
         input.mutationService.read(input.command)
     ]);
     const lifecycleRead = requireSettledValue(lifecycleReading);
-    if (lifecycle.isObservedAtClosed(generation, observedAtEpochMs, lifecycleRead)) {
+    const observation = toGroupPresenceObservation({
+        identity,
+        observedAtEpochMs,
+        connectionGenerationId: operation.input.connectionGenerationId,
+        mutationReading
+    });
+    if (lifecycle.isObservedAtClosed(observation, lifecycleRead)) {
         return {
             status: 'inactive',
             sessionId: operation.sessionId,
@@ -124,11 +132,33 @@ export async function readAndComputeGroupPresenceConnect(
     const read = requireSettledValue(mutationReading);
     const computed = input.mutationService.compute(input.command, read);
     const lifecycleGuardFacts = {
-        ...generation,
+        ...identity,
+        generationId: operation.input.generationId,
+        generationStartedAtEpochMs: observedAtEpochMs,
         expireAtEpochMs: resourceInboxRetryExpiryAtEpochMs(observedAtEpochMs)
     };
     const lifecycleGuard = lifecycle.computeConnectGuard(lifecycleGuardFacts, lifecycleRead);
     return { status: 'ready-to-commit', computed, read, lifecycleGuardFacts, lifecycleRead, lifecycleGuard };
+}
+
+/**
+ * The presence's socket generation starts when the session's client-state row holding it says, the instant its close
+ * is dated from. Without that row, or with a failed read, its start is unknown and the close's time alone decides.
+ */
+function toGroupPresenceObservation(input: ToGroupPresenceObservationInput): WsSessionObservation {
+    const reading = input.mutationReading;
+    const session = reading.status === 'fulfilled'
+        ? (reading.value.targetClientSessions ?? []).find(({ value }) =>
+            value.generationId === input.connectionGenerationId
+        )?.value
+        : undefined;
+    return {
+        ...input.identity,
+        observedAtEpochMs: input.observedAtEpochMs,
+        generation: session === undefined
+            ? null
+            : { generationId: session.generationId, generationStartedAtEpochMs: session.connectedAtEpochMs }
+    };
 }
 
 function requireSettledValue<Value>(result: PromiseSettledResult<Value>): Value {
