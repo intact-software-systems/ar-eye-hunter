@@ -30,6 +30,12 @@ const budgetsKiB = JSON.parse(readFileSync(path.join(scriptDir, '../bundle-budge
 
 const entries = [
     {
+        label: 'browser/rooms/events/guest-event-transfer.ts',
+        entry: 'packages/shared-web/browser/rooms/events/guest-event-transfer.ts',
+        output: 'guest-event-transfer.min.js',
+        brotliBudgetKiB: budgetsKiB['browser/rooms/events/guest-event-transfer.ts']
+    },
+    {
         label: 'browser/rooms/sessions/guest-session-booking.ts',
         entry: 'packages/shared-web/browser/rooms/sessions/guest-session-booking.ts',
         output: 'guest-session-booking.min.js',

@@ -1,3 +1,4 @@
+import { assertIdleViewReads } from '../assert-idle-view-reads.ts';
 import { controlRoomConnection } from './control-room-connection.ts';
 import { expect, test, type Page } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
@@ -376,3 +377,94 @@ test('staff on another court can recover only after the last organizer session l
         await Promise.all([secondOrganizer.close(), staffPage.close()]);
     }
 });
+
+for (const oldBrowser of ['open', 'closed']) {
+    test('a pickup guest moves a waiting place and recovers a lost offer redemption with the original browser ' + oldBrowser, async ({ page, browser, baseURL }) => {
+        test.skip(!config.enabled, config.skipReason);
+        const lobby = { applicationId: 'club', workspaceId: crypto.randomUUID(), groupId: 'pickup' };
+        const operator = await openEvent(page, lobby, 'create');
+        const invitationSecret = await operator.evaluate(async ({ event, rallar, createRoomGuestSecret }, { lobby, invitationModule }) => {
+            const { hashRoomInvitationSecret }: typeof import('@shared/api/room-guests/invitation.ts') = await import(invitationModule);
+            const secret = createRoomGuestSecret();
+            await rallar.rooms.update({ roomRef: lobby, maxMembers: 2 });
+            await rallar.rooms.update({ roomRef: lobby, guestInvitationVerifier: await hashRoomInvitationSecret(secret) });
+            await event.act({ action: 'create', courts: [{ groupId: 'east', capacity: 1 }], claimWindowMs: 90_000, closesAt: Date.now() + 240_000 });
+            await event.act({ action: 'propose', partyId: 'host', players: [rallar.session()!.clientId] });
+            await event.enterCourt();
+            return secret;
+        }, { lobby, invitationModule: '/@fs' + fileURLToPath(new URL('../../../packages/shared/api/room-guests/invitation.ts', import.meta.url)) });
+        const source = await browser.newPage({ baseURL });
+        const receiving = await browser.newPage({ baseURL });
+        const exampleUrl = '/@fs' + fileURLToPath(new URL('../../../examples/pickup-event/index.html', import.meta.url));
+        try {
+            // Model an installed browser that can prompt. No real push provider is contacted by this fixture.
+            await receiving.route('**/api/room-event-alerts/public-key', route => route.fulfill({ json: { publicKey: 'B' + 'A'.repeat(86) } }));
+            await receiving.addInitScript(() => {
+                Object.defineProperty(navigator.serviceWorker, 'register', { value: async () => ({
+                    update: async () => {}, active: { state: 'activated' }
+                }) });
+                Object.defineProperty(Notification, 'requestPermission', { value: async () => {
+                    document.documentElement.dataset.permissionRequests = String(Number(document.documentElement.dataset.permissionRequests ?? 0) + 1);
+                    return 'denied';
+                } });
+            });
+            for (const device of [source, receiving]) {
+                await device.route('**/event.json', route => route.fulfill({ json: { lobby, invitationSecret, apiBaseUrl: config.apiBaseUrl } }));
+                await device.goto(exampleUrl);
+            }
+            await source.getByRole('button', { name: 'Join event' }).click();
+            await source.getByRole('button', { name: 'Join queue' }).click();
+            await expect(source.getByRole('status')).toHaveText('Waiting for a court.');
+            await source.getByRole('button', { name: 'Get transfer code' }).click();
+            await expect(source.getByLabel('Your transfer code')).toBeVisible();
+            const code = await source.getByLabel('Your transfer code').inputValue();
+            expect(code.length).toBe(12);
+            if (oldBrowser === 'open') await assertIdleViewReads(source, 'guest-event');
+            await operator.evaluate(({ event }) => event.act({ action: 'release', groupId: 'east', occurrence: 1, requeue: false }));
+            await expect(source.getByRole('status')).toHaveText('Your court is ready: east');
+            if (oldBrowser === 'closed') await source.goto('about:blank');
+            const attempts: string[] = [];
+            await receiving.route('**/event/guest/requests/*', async route => {
+                attempts.push(new URL(route.request().url()).pathname);
+                if (attempts.length > 1) return route.continue();
+                expect((await route.fetch()).ok()).toBe(true);
+                await route.abort('failed');
+            });
+            await receiving.getByLabel('Enter transfer code').fill(code);
+            await receiving.getByRole('button', { name: 'Transfer my place' }).click();
+            await expect.poll(() => attempts.length).toBe(1);
+            await expect(receiving.getByRole('alert')).not.toBeEmpty();
+            if (oldBrowser === 'open') await expect(source.getByRole('status')).toContainText('Your place moved to another browser.');
+            await receiving.reload();
+            await receiving.getByLabel('Enter transfer code').fill(code);
+            await receiving.getByRole('button', { name: 'Transfer my place' }).click();
+            await expect(receiving.getByRole('status')).toHaveText('Your court is ready: east');
+            expect(attempts).toHaveLength(2);
+            expect(attempts[1]).toBe(attempts[0]);
+            const alert = { type:'rallar-court-ready', lobby, offerRevision: 2, tag:'a'.repeat(32) };
+            await source.goto('about:blank');
+            await source.goto(exampleUrl + '#' + new URLSearchParams({ courtAlert: JSON.stringify(alert) }));
+            await expect(source.getByRole('status')).toContainText('Your place moved to another browser.');
+            await expect(source.getByRole('button', { name: 'Enter east' })).toBeHidden();
+            await expect(receiving.getByRole('button', { name: 'Notify me when my court is ready' })).toBeVisible();
+            expect(await receiving.locator('html').getAttribute('data-permission-requests')).toBeNull();
+            await receiving.getByRole('button', { name: 'Notify me when my court is ready' }).click();
+            await expect(receiving.locator('html')).toHaveAttribute('data-permission-requests', '1');
+            await expect(receiving.getByText('Permission was declined. You can still join the queue.')).toBeVisible();
+            if (oldBrowser === 'closed') {
+                await receiving.getByRole('button', { name: 'Get transfer code' }).click();
+                const nextCode = receiving.getByLabel('Your transfer code');
+                await expect(nextCode).toBeVisible();
+                const codeEntry = source.getByLabel('Enter transfer code');
+                await expect(codeEntry).toBeVisible();
+                await codeEntry.fill(await nextCode.inputValue());
+                await source.getByRole('button', { name: 'Transfer my place' }).click();
+                await expect(source.getByRole('status')).toContainText('Your court is ready: east');
+                await expect(receiving.getByRole('status')).toContainText('Your place moved to another browser.');
+            }
+            const active = oldBrowser === 'closed' ? source : receiving;
+            await active.getByRole('button', { name: 'Enter east' }).click();
+            await expect(active.getByRole('status')).toHaveText('Court assigned: east');
+        } finally { await Promise.all([source.close(), receiving.close()]); }
+    });
+}

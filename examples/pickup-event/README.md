@@ -4,6 +4,12 @@ Installable guest client for a Rallar room event. An organizer creates an invite
 
 Run `node examples/pickup-event/build.mjs tmp/pickup-event` and serve the output directory over HTTPS. Place a private `event.json` beside the assets containing `lobby` (applicationId, workspaceId and groupId), `invitationSecret`, and optionally `apiBaseUrl`. Everyone with this invitation can redeem a guest seat. The example stores the issued guest credential in the browser's credential store.
 
+## Move a place to another browser
+
+While waiting or holding a court offer, select **Get transfer code**. Open the same event on the receiving device, enter that code and select **Transfer my place** before joining. The receiving device takes over the existing place even when the lobby is full. If the response is lost, return to the event on that device and enter the same code again. The original browser can cancel an unused code or request a replacement.
+
+The pickup example uses `GuestEventTransfer` from `packages/shared-web/browser/rooms/events/guest-event-transfer.ts`. It shares the scoped browser proof used by `GuestSessionBooking`. The original device shows that the place moved, including when an old court alert opens the event. The recipient can enable court alerts independently.
+
 ## Configure delivery
 
 Configure all API worker replicas with the same secret environment variable `RALLAR_WEB_PUSH_VAPID_JSON`, containing a JSON object with `subject` (operator contact mailto or HTTPS URL), `publicKey` and `privateKey`. Generate the P-256 key pair once with the web-push library and keep the private key in deployment secret storage. The public capability route returns the public key or null. Apple Push Notification service, Firefox's Mozilla push service and Google's FCM endpoint are supported. Provider redirects are rejected.

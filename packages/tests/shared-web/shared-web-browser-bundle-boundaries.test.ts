@@ -97,6 +97,12 @@ const budgetedEntries: readonly BundleBoundary[] = [
         brotliBudgetKiB: budgetFor('browser/rallar-media-calls.ts')
     },
     {
+        label: 'browser/rooms/events/guest-event-transfer.ts',
+        entry: 'packages/shared-web/browser/rooms/events/guest-event-transfer.ts',
+        output: 'guest-event-transfer.min.js',
+        brotliBudgetKiB: budgetFor('browser/rooms/events/guest-event-transfer.ts')
+    },
+    {
         label: 'browser/rooms/events/court-ready-notifications.ts',
         entry: 'packages/shared-web/browser/rooms/events/court-ready-notifications.ts',
         output: 'court-ready-notifications.min.js',
@@ -228,6 +234,7 @@ describe('shared-web browser bundle boundaries', () => {
     });
 
     it.each([
+        'browser/rooms/events/guest-event-transfer.ts',
         'browser/rooms/events/court-ready-notifications.ts',
         'browser/rooms/events/court-alert-click.ts',
         'browser/rooms/events/court-alert-notification.ts',
@@ -251,7 +258,8 @@ describe('shared-web browser bundle boundaries', () => {
             expect(inputs).not.toContainEqual(expect.stringContaining('packages/shared-server/'));
             expect(inputs).not.toContainEqual(expect.stringContaining('node_modules/react/'));
             expect(inputs).not.toContainEqual(expect.stringContaining('node_modules/@js-temporal/polyfill'));
-            const hasPrivateRecovery = label === 'browser/rooms/events/rallar-room-event.ts' ||
+            const hasPrivateRecovery = label === 'browser/rooms/events/guest-event-transfer.ts' ||
+                label === 'browser/rooms/events/rallar-room-event.ts' ||
                 label === 'browser/rooms/entry/temporary-room-creation.ts';
             const credentialStore = 'packages/shared-web/browser/auth/browser-credential-store.ts';
             expect(inputs.includes(credentialStore)).toBe(hasPrivateRecovery);

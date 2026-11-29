@@ -1,0 +1,61 @@
+import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
+import type { GroupRef } from '@shared/api/group-types.ts';
+import { toApiMutationRequestPath } from '@shared/api/mutation/api-mutation-request.ts';
+import { createGuestTransferCode, isGuestTransferCode } from '@shared/api/room-guests/guest-transfer-code.ts';
+import { readApiBaseUrl } from '../../api-client-config.ts';
+import { ApiHttpError } from '../../api/http-error.ts';
+import { sendApiHttpRequest } from '../../api/send-api-http-request.ts';
+import { browserCredentialStore } from '../../auth/browser-credential-store.ts';
+import { createRoomGuestSecret } from './redeem-guest-invitation.ts';
+
+export namespace GuestRoomRequests {
+    export interface Decision {
+        readonly key: string;
+        readonly attempt: string;
+        readonly requestId: string;
+        readonly transferCode: string;
+    }
+}
+
+/** A room-scoped anonymous browser identity and its encrypted retry state. */
+export class GuestRoomRequests {
+    readonly baseUrl = readApiBaseUrl();
+    readonly key: string;
+
+    constructor(room: GroupRef) {
+        this.key = 'rallar.session.guest.' + JSON.stringify([this.baseUrl, room.applicationId, room.workspaceId, room.groupId]);
+    }
+
+    proof(): Promise<string> {
+        return browserCredentialStore.readOrCreate(this.key, createRoomGuestSecret());
+    }
+
+    async decide(slot: string, action: string, enteredCode = ''): Promise<GuestRoomRequests.Decision> {
+        const code = enteredCode.trim().toUpperCase();
+        if (action === 'redeem-transfer' && !isGuestTransferCode(code)) throw new TypeError('Enter a 12-character transfer code.');
+        const key = this.key + slot;
+        const choice = action + '.' + code + '.';
+        const candidate = choice + crypto.randomUUID() + '.' + (action === 'issue-transfer' ? createGuestTransferCode() : '');
+        let attempt = await browserCredentialStore.readOrCreate(key, candidate);
+        while (!attempt.startsWith(choice)) {
+            await browserCredentialStore.removeIfEqual(key, attempt);
+            attempt = await browserCredentialStore.readOrCreate(key, candidate);
+        }
+        const [requestId, issued] = attempt.slice(choice.length).split('.');
+        return { key, attempt, requestId, transferCode: issued || code };
+    }
+
+    async request(path: string, key: string, attempt: string, requestId: string, fields: Record<string, string | number>, signal?: AbortSignal) {
+        try {
+            return await this.post(toApiMutationRequestPath(path, requestId), fields, signal);
+        } catch (error) {
+            if (error instanceof ApiHttpError && [400, 403, 404, 409, 410].includes(error.status)) await browserCredentialStore.removeIfEqual(key, attempt);
+            throw error;
+        }
+    }
+
+    async post(path: string, fields: Record<string, string | number>, signal?: AbortSignal): Promise<ApiJsonValue> {
+        const guestSecret = await this.proof();
+        return await sendApiHttpRequest({ baseUrl: this.baseUrl, path, method: 'POST', body: { ...fields, guestSecret }, options: { signal, authSession: null } });
+    }
+}
