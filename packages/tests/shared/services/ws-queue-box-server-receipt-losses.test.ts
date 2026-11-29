@@ -13,11 +13,18 @@ import { createInMemoryALAdmissionState, InMemoryAdmissionBackend } from '@share
 import type { ALAdmissionWorkBackend } from '@shared/alm/al-admission-work-backend.ts';
 import type { ALOutboundPendingAckSnapshot } from '@shared/alm/al-runtime-state-stores.ts';
 import { ALAdmissionBackendConflictError } from '@shared/alm/ALAdmissionBackendConflictError.ts';
+import type { ALDeliveryAdmissionVerdict } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { toALReceiptRecordNamespace } from '@shared/alm/receipt-record/al-receipt-record-keys.ts';
 import type { ALReceiptRecordStores } from '@shared/alm/receipt-record/al-receipt-record-stores.ts';
+import { toALReceiptRecordWorkKey } from '@shared/alm/receipt-record/al-receipt-record-work-entry.ts';
+import { AL_RECEIPT_RECORD_WORK_LEASE_MS } from '@shared/alm/receipt-record/al-receipt-record-worker.ts';
 import { ALReceiptRecord } from '@shared/alm/receipt-record/al-receipt-record.ts';
+import { AL_WORK_READINESS_MEMORY_MS } from '@shared/alm/work/al-work-handler.ts';
+import type { AdminOperationsAlmReceiptLosses } from '@shared/api/admin-operations-types.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
+import { EntityStatus, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
+import { toWsQueueBoxServerEndedReceiptControlId } from '@shared/services/ws-queue-box-server/receipt/to-ws-queue-box-server-receipt-control.ts';
 import { toWsQueueBoxServerOutsideAudienceAck } from '@shared/services/ws-queue-box-server/scope/to-ws-queue-box-server-outside-audience-ack.ts';
 import { WsQueueBoxServerReceiptAggregation } from '@shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts';
 import { WsQueueBoxServerReceiptLosses } from '@shared/services/ws-queue-box-server/ws-queue-box-server-receipt-losses.ts';
@@ -31,6 +38,18 @@ const ROOM = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room-1'
 const ROOM_MESSAGE_LIFETIME_MS = 30_000;
 const CLIENT_REF = { originPeerId: 'a', msgId: 'room-message-1' };
 const PUBLICATION_REF = { originPeerId: SERVER, msgId: 'delta-1' };
+const NO_LOSSES: AdminOperationsAlmReceiptLosses = {
+    droppedCounts: 0,
+    expiredOpenReceipts: 0,
+    unstoredTerminalReceipts: 0,
+    absentEndedHeads: 0,
+    abandonedEndedReceipts: 0
+};
+const STORAGE_UNAVAILABLE: ALDeliveryAdmissionVerdict = {
+    kind: 'storage-unavailable',
+    cause: 'transaction-failed',
+    detail: 'The outbox store lost its connection'
+};
 
 interface LossFixture {
     readonly aggregation: WsQueueBoxServerReceiptAggregation;
@@ -39,6 +58,15 @@ interface LossFixture {
     readonly record: ALReceiptRecord;
     /** The receipt controls the aggregation enqueued for an origin. */
     readonly enqueued: ALMessage[];
+    /** The outbox's rows, one per control id, as its insert-if-absent keeps them. */
+    readonly outboxRows: Map<string, ALMessage>;
+    /** The outbox's next answers, each given instead of storing the control it is asked to store. */
+    readonly outboxAnswers: ALDeliveryAdmissionVerdict[];
+    /** The control ids of the terminal receipts the server's own pending row took. */
+    readonly settledServerReceipts: string[];
+    /** The queue the record's work rows live in. */
+    readonly workQueue: InMemoryQueueBox;
+    readonly recordNamespace: string;
     readonly clock: { nowMs: number; };
     /** How far the clock the record's rows expire on runs ahead of the work queue's, as a store on another clock may. */
     readonly storeLead: { ms: number; };
@@ -63,11 +91,11 @@ function pendingPublicationRow(nowMs: number): ALOutboundPendingAckSnapshot {
 
 /** The record's stores: its rows expire on the store's clock, its work rows fall due on the queue's. */
 function createLosingRecordStores(
+    workQueue: InMemoryQueueBox,
     clock: LossFixture['clock'],
     storeLead: LossFixture['storeLead'],
     losingWrites: LossFixture['losingWrites']
 ): ALReceiptRecordStores {
-    const workQueue = new InMemoryQueueBox(new Map(), () => Temporal.Instant.fromEpochMilliseconds(clock.nowMs));
     const base = new InMemoryAdmissionBackend(
         createInMemoryALAdmissionState(workQueue),
         () => clock.nowMs + storeLead.ms
@@ -88,10 +116,14 @@ function createLossFixture(): LossFixture {
     const clock = { nowMs: 1_000 };
     const storeLead = { ms: 0 };
     const losingWrites = { remaining: 0 };
-    const recordStores = createLosingRecordStores(clock, storeLead, losingWrites);
+    const workQueue = new InMemoryQueueBox(new Map(), () => Temporal.Instant.fromEpochMilliseconds(clock.nowMs));
+    const recordStores = createLosingRecordStores(workQueue, clock, storeLead, losingWrites);
     const engine = new InboxOutboxEngine({ nowEpochMs: () => clock.nowMs, random: () => 0, reportTaskFailure: () => undefined });
     const losses = new WsQueueBoxServerReceiptLosses();
     const enqueued: ALMessage[] = [];
+    const outboxRows = new Map<string, ALMessage>();
+    const outboxAnswers: ALDeliveryAdmissionVerdict[] = [];
+    const settledServerReceipts: string[] = [];
     const aggregation = new WsQueueBoxServerReceiptAggregation({
         serverPeerId: SERVER,
         receiptObserver: undefined,
@@ -105,14 +137,18 @@ function createLossFixture(): LossFixture {
         readIngressAudience: async () => undefined,
         enqueueOutbox: async (message) => {
             enqueued.push(message);
-            return { verdict: { kind: 'admitted', durable: true, queuedAttempts: 0 }, message, entries: [], trackedReceiptAlgo: 'receiver' };
+            const verdict = outboxAnswers.shift() ?? writeOutboxRow(outboxRows, message);
+            return { verdict, message, entries: [], trackedReceiptAlgo: 'receiver' };
         },
         liveDelivery: {
             sendToResolvedPeer: () => 0,
             sendToResolvedPeerWithEvidence: () => ({ sentCount: 0, writes: [] })
         },
         acceptServerControl: async () => ({ kind: 'not-handled' }),
-        acceptServerReceipt: async () => ({ kind: 'not-handled' }),
+        acceptServerReceipt: async (control) => {
+            settledServerReceipts.push(control.id.msgId);
+            return { kind: 'committed' };
+        },
         readOwnPendingReceipt: async (msgId) =>
             msgId === PUBLICATION_REF.msgId
                 ? { message: serverPublication(1_000), pending: pendingPublicationRow(1_000) }
@@ -121,7 +157,30 @@ function createLossFixture(): LossFixture {
     });
     onTestFinished(() => aggregation.dispose());
     const record = new ALReceiptRecord({ ...recordStores, nowMs: () => clock.nowMs });
-    return { aggregation, losses, engine, record, enqueued, clock, storeLead, losingWrites };
+    return {
+        aggregation,
+        losses,
+        engine,
+        record,
+        enqueued,
+        outboxRows,
+        outboxAnswers,
+        settledServerReceipts,
+        workQueue,
+        recordNamespace: recordStores.namespace,
+        clock,
+        storeLead,
+        losingWrites
+    };
+}
+
+/** The outbox's insert-if-absent under the control id: one row per id, and a repeat is its duplicate. */
+function writeOutboxRow(rows: Map<string, ALMessage>, message: ALMessage): ALDeliveryAdmissionVerdict {
+    if (rows.has(message.id.msgId)) {
+        return { kind: 'duplicate' };
+    }
+    rows.set(message.id.msgId, message);
+    return { kind: 'admitted', durable: true, queuedAttempts: 0 };
 }
 
 describe('WS server receipt losses: a dropped count is counted, with no receipt observer', () => {
@@ -132,7 +191,7 @@ describe('WS server receipt losses: a dropped count is counted, with no receipt 
 
         await fixture.aggregation.acceptControlMessage(sessionAckControl(clientAck('b')));
 
-        expect(fixture.losses.getCounts()).toEqual({ droppedCounts: 1, expiredOpenReceipts: 0 });
+        expect(fixture.losses.getCounts()).toEqual({ ...NO_LOSSES, droppedCounts: 1 });
         expect((await fixture.record.read(CLIENT_REF)).right?.tally.confirmedRecipientPeerIds).toEqual([]);
     });
 
@@ -142,7 +201,7 @@ describe('WS server receipt losses: a dropped count is counted, with no receipt 
 
         await fixture.aggregation.acceptControlMessage(outsideAudienceNack('c'));
 
-        expect(fixture.losses.getCounts()).toEqual({ droppedCounts: 1, expiredOpenReceipts: 0 });
+        expect(fixture.losses.getCounts()).toEqual({ ...NO_LOSSES, droppedCounts: 1 });
     });
 
     it('counts the server\'s own not-sent record whose count the record drops', async () => {
@@ -158,7 +217,7 @@ describe('WS server receipt losses: a dropped count is counted, with no receipt 
             nowMs: fixture.clock.nowMs
         }));
 
-        expect(fixture.losses.getCounts()).toEqual({ droppedCounts: 1, expiredOpenReceipts: 0 });
+        expect(fixture.losses.getCounts()).toEqual({ ...NO_LOSSES, droppedCounts: 1 });
         expect((await fixture.record.read(CLIENT_REF)).right?.tally.outsideAudienceRecipientPeerIds).toEqual([]);
     });
 
@@ -173,7 +232,7 @@ describe('WS server receipt losses: a dropped count is counted, with no receipt 
 
         await fixture.aggregation.writeRepairView(serverPublication(1_000));
 
-        expect(fixture.losses.getCounts()).toEqual({ droppedCounts: 1, expiredOpenReceipts: 0 });
+        expect(fixture.losses.getCounts()).toEqual({ ...NO_LOSSES, droppedCounts: 1 });
     });
 
     it('counts nothing for a count the record writes, or one it answers as a repeat', async () => {
@@ -183,7 +242,7 @@ describe('WS server receipt losses: a dropped count is counted, with no receipt 
         await fixture.aggregation.acceptControlMessage(sessionAckControl(clientAck('b')));
         await fixture.aggregation.acceptControlMessage(sessionAckControl(clientAck('b')));
 
-        expect(fixture.losses.getCounts()).toEqual({ droppedCounts: 0, expiredOpenReceipts: 0 });
+        expect(fixture.losses.getCounts()).toEqual(NO_LOSSES);
         expect((await fixture.record.read(CLIENT_REF)).right?.tally.confirmedRecipientPeerIds).toEqual(['b']);
     });
 });
@@ -204,7 +263,7 @@ describe('WS server receipt losses: a receipt whose head expired open is counted
         await runWorker(fixture);
 
         expect(fixture.losingWrites.remaining).toBe(0);
-        expect(fixture.losses.getCounts()).toEqual({ droppedCounts: 0, expiredOpenReceipts: 1 });
+        expect(fixture.losses.getCounts()).toEqual({ ...NO_LOSSES, expiredOpenReceipts: 1 });
         expect(fixture.enqueued.map(toReceiptPhase)).toEqual(['admitted']);
     });
 
@@ -215,8 +274,107 @@ describe('WS server receipt losses: a receipt whose head expired open is counted
 
         await runWorker(fixture);
 
-        expect(fixture.losses.getCounts()).toEqual({ droppedCounts: 0, expiredOpenReceipts: 0 });
+        expect(fixture.losses.getCounts()).toEqual(NO_LOSSES);
         expect(fixture.enqueued.map(toReceiptPhase)).toEqual(['admitted', 'timed-out']);
+    });
+});
+
+/** How one ended head's work runs, from a receipt its deadline pass ends, and the loss it counts, if any. */
+interface EndedHeadCase {
+    readonly name: string;
+    readonly drive: (fixture: LossFixture) => Promise<void>;
+    /** Undefined when the outbox stores the terminal receipt. */
+    readonly loss: Exclude<keyof AdminOperationsAlmReceiptLosses, 'droppedCounts' | 'expiredOpenReceipts'> | undefined;
+    /** Whether the server's own pending row takes the terminal receipt. */
+    readonly settlesServerRow: boolean;
+}
+
+const ENDED_HEAD_CASES: readonly EndedHeadCase[] = [
+    { name: 'its first delivery is stored', drive: runWorker, loss: undefined, settlesServerRow: true },
+    {
+        name: 'its row is claimed again after the outbox stored it',
+        drive: async (fixture) => {
+            await runWorker(fixture);
+            await rewriteEndedWork(fixture, { status: EntityStatus.NEW, attempts: 0 });
+            await runWorkerLater(fixture, AL_WORK_READINESS_MEMORY_MS + 1);
+        },
+        loss: undefined,
+        settlesServerRow: true
+    },
+    {
+        name: 'the outbox retains its admission first, and stores it on the retry',
+        drive: async (fixture) => {
+            fixture.outboxAnswers.push({ kind: 'pending' });
+            await runWorker(fixture);
+            expect(fixture.settledServerReceipts).toEqual([]);
+            await runWorkerLater(fixture, AL_WORK_READINESS_MEMORY_MS + 1);
+        },
+        loss: undefined,
+        settlesServerRow: true
+    },
+    {
+        name: 'the outbox answers it expired',
+        drive: async (fixture) => {
+            fixture.outboxAnswers.push({ kind: 'expired', detail: 'Message expired or is too stale' });
+            await runWorker(fixture);
+        },
+        loss: 'unstoredTerminalReceipts',
+        settlesServerRow: true
+    },
+    {
+        name: 'its head expires before the claim that retries a failed delivery',
+        drive: async (fixture) => {
+            fixture.outboxAnswers.push(STORAGE_UNAVAILABLE);
+            await runWorker(fixture);
+            // The store's clock passes the ended head's grace; the queue's still holds the ended row.
+            fixture.storeLead.ms = AL_RECEIPT_DEADLINE_GRACE_MS;
+            await runWorkerLater(fixture, AL_WORK_READINESS_MEMORY_MS + 1);
+        },
+        loss: 'absentEndedHeads',
+        settlesServerRow: false
+    },
+    {
+        name: 'its delivery fails on its last attempt',
+        drive: async (fixture) => {
+            fixture.outboxAnswers.push(STORAGE_UNAVAILABLE, STORAGE_UNAVAILABLE);
+            await runWorker(fixture);
+            await rewriteEndedWork(fixture, { status: EntityStatus.RETRY, attempts: 19 });
+            await runWorkerLater(fixture, AL_WORK_READINESS_MEMORY_MS + 1);
+        },
+        loss: 'abandonedEndedReceipts',
+        settlesServerRow: false
+    },
+    {
+        name: 'its lease runs out on its last attempt',
+        drive: async (fixture) => {
+            fixture.outboxAnswers.push(STORAGE_UNAVAILABLE);
+            await runWorker(fixture);
+            await rewriteEndedWork(fixture, { status: EntityStatus.RESERVED, attempts: 20 });
+            await runWorkerLater(fixture, AL_RECEIPT_RECORD_WORK_LEASE_MS + 1);
+        },
+        loss: 'abandonedEndedReceipts',
+        settlesServerRow: false
+    }
+];
+
+describe('WS server receipt losses: an ended head yields one terminal receipt row or one counted loss', () => {
+    it.each(ENDED_HEAD_CASES)('when $name', async ({ drive, loss, settlesServerRow }) => {
+        const fixture = createLossFixture();
+        await openClientReceipt(fixture);
+        const deadlineAtMs = (await fixture.record.read(CLIENT_REF)).right?.head.opening.deadlineAtMs ?? 0;
+        fixture.clock.nowMs = deadlineAtMs + 1;
+
+        await drive(fixture);
+
+        const controlId = toWsQueueBoxServerEndedReceiptControlId(CLIENT_REF);
+        const terminalRowIds = [...fixture.outboxRows.values()]
+            .filter((row) => toReceiptPhase(row) !== 'admitted')
+            .map((row) => row.id.msgId);
+        const countedLosses = Object.values(fixture.losses.getCounts()).reduce((sum, count) => sum + count, 0);
+        expect(terminalRowIds.length + countedLosses).toBe(1);
+        expect(terminalRowIds).toEqual(loss === undefined ? [controlId] : []);
+        expect(fixture.losses.getCounts()).toEqual(loss === undefined ? NO_LOSSES : { ...NO_LOSSES, [loss]: 1 });
+        expect(fixture.settledServerReceipts.includes(controlId)).toBe(settlesServerRow);
     });
 });
 
@@ -237,6 +395,39 @@ async function runWorker(fixture: LossFixture): Promise<void> {
         await fixture.engine.executeOnce();
         await new Promise((resolve) => setTimeout(resolve, 0));
     }
+}
+
+/** Runs the worker once the clock has moved on, past a remembered readiness answer, a retry's wait or a lease. */
+async function runWorkerLater(fixture: LossFixture, afterMs: number): Promise<void> {
+    fixture.clock.nowMs += afterMs;
+    await runWorker(fixture);
+}
+
+/**
+ * Puts the client receipt's ended row back as a queue whose claim was lost or retried would hold it: due now, with
+ * `attempts` spent; a reserved row's lease started now.
+ */
+async function rewriteEndedWork(
+    fixture: LossFixture,
+    rewrite: { readonly status: EntityStatus; readonly attempts: number; }
+): Promise<void> {
+    const key = toALReceiptRecordWorkKey(fixture.recordNamespace, 'ended', CLIENT_REF);
+    const entry = await fixture.workQueue.getItem(key);
+    if (entry === undefined) {
+        throw new Error('The ended row is gone from the queue');
+    }
+    const now = Temporal.Instant.fromEpochMilliseconds(fixture.clock.nowMs);
+    const rewritten: ResourceEntry = {
+        ...entry,
+        status: rewrite.status,
+        dequeueAudit: {
+            startTs: rewrite.status === EntityStatus.RESERVED ? now : undefined,
+            endTs: undefined,
+            nextTs: rewrite.status === EntityStatus.RETRY ? now : undefined,
+            attempts: rewrite.attempts
+        }
+    };
+    await fixture.workQueue.setItem(key, rewritten, { expireAtTimestamp: entry.audit.expiryTs.epochMilliseconds });
 }
 
 function clientRoomMessage(nowMs: number): ALMessage {

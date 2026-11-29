@@ -3,12 +3,16 @@ import type { AdminOperationsAlmReceiptLosses } from '../../api/admin-operations
 /**
  * The receipts this process's receipt aggregation lost, in its memory since it started, whether or not a receipt
  * observer is wired. Each is a stated limit, not retried: a confirmation count that answered `conflict` (ruling
- * "Lost count"), and a head that expired open, so no terminal receipt was sent (ruling R3's interim count). It writes
- * nothing anywhere.
+ * "Lost count"), a head that expired open, so no terminal receipt was sent (ruling R3's interim count), and the three
+ * ways an ended head can yield no terminal `WS_OUTBOX` row (the ruling "Keep two steps" on the terminal receipt). It
+ * writes nothing anywhere.
  */
 export class WsQueueBoxServerReceiptLosses {
     #droppedCounts = 0;
     #expiredOpenReceipts = 0;
+    #unstoredTerminalReceipts = 0;
+    #absentEndedHeads = 0;
+    #abandonedEndedReceipts = 0;
 
     /** A count the record dropped: its confirmation row was not written, and the receipt may end without it. */
     recordDroppedCount(): void {
@@ -20,7 +24,28 @@ export class WsQueueBoxServerReceiptLosses {
         this.#expiredOpenReceipts += 1;
     }
 
+    /** A terminal receipt the outbox answered with a verdict that stores no row and that no later attempt can change. */
+    recordUnstoredTerminalReceipt(): void {
+        this.#unstoredTerminalReceipts += 1;
+    }
+
+    /** An ended work row whose claim read no ended head: the head expired before its terminal receipt was written. */
+    recordAbsentEndedHead(): void {
+        this.#absentEndedHeads += 1;
+    }
+
+    /** An ended work row the work queue gave up on: its last attempt failed, or its claim ended non-retryable. */
+    recordAbandonedEndedReceipt(): void {
+        this.#abandonedEndedReceipts += 1;
+    }
+
     getCounts(): AdminOperationsAlmReceiptLosses {
-        return { droppedCounts: this.#droppedCounts, expiredOpenReceipts: this.#expiredOpenReceipts };
+        return {
+            droppedCounts: this.#droppedCounts,
+            expiredOpenReceipts: this.#expiredOpenReceipts,
+            unstoredTerminalReceipts: this.#unstoredTerminalReceipts,
+            absentEndedHeads: this.#absentEndedHeads,
+            abandonedEndedReceipts: this.#abandonedEndedReceipts
+        };
     }
 }

@@ -73,7 +73,9 @@ its encodability and the ended receipt's derived control id;
 observation; [where an ACK that finds no head goes](./receipt/resolve-ws-queue-box-server-head-absent-ack.ts);
 [an outside-audience NACK as an `outside` confirmation](./receipt/to-ws-queue-box-server-outside-audience-confirmation.ts)
 and the retry window's reconciliation from the row;
-[a retry narrowed by the record](./receipt/to-ws-queue-box-server-unconfirmed-repair-request.ts); and
+[a retry narrowed by the record](./receipt/to-ws-queue-box-server-unconfirmed-repair-request.ts);
+[what the ended work does with the outbox's verdict on a terminal receipt](./receipt/resolve-ws-queue-box-server-terminal-receipt-storage.ts);
+and
 [the recipients a record has not answered](./receipt/compute-ws-queue-box-server-unconfirmed-recipients.ts),
 which that retry and the live resend both use. The `live-resend/` subfolder holds the
 [owner](./live-resend/ws-queue-box-server-live-resend.ts) and its two pure decisions:
@@ -204,6 +206,57 @@ is a stated limit an operator reads, not a rate to restart.
   be gone by the time a late pass runs; and a pass that counts and then fails to
   complete its queue row, or whose lease expires and is claimed again, counts
   that receipt twice.
+- `unstoredTerminalReceipts`: every ended head of a client's send whose terminal
+  receipt the outbox answered with a verdict that stores no row and that no later
+  attempt can change (`settleServerRow`, by
+  `resolveWsQueueBoxServerTerminalReceiptStorage`): `expired`, `superseded`,
+  `deferred`, a refusal other than `capacity` or `congested`, `unroutable`
+  `no-route`, and a skip other than `disposed`. The server's own pending row is
+  still settled with the receipt. Every other verdict that stores no row throws,
+  so the ended row retries.
+- `absentEndedHeads`: every ended row whose claim reads no ended head
+  (`ALReceiptRecordWorker.writeEnded`): the head expired before the row's
+  terminal receipt was written, so none is.
+- `abandonedEndedReceipts`: every ended row the work queue gives up on once this
+  process's release of it is written: a delivery that fails on the row's last
+  attempt, a lease that ran out on that attempt, or a claim that ended
+  non-retryable. An ended row that expires before a claim delivers it, never
+  claimed or between two attempts, is seen by no process and is not counted.
+
+Those three are the counts the maintainer's ruling of 2026-11-29 on the terminal
+receipt asked for, "Keep two steps (Recommended)": the receipt record's `end`
+keeps writing an `AL_RECEIPT_ENDED` work row, the record's worker writes the
+terminal `WS_OUTBOX` row in a later transaction, and each ended head of a
+client's send yields exactly one such row under its one control id
+(`toWsQueueBoxServerEndedReceiptControlId`), or one counted loss. The receipt
+record README's "The terminal receipt: two steps" states the invariant, its
+limits, its test and the measured cost of the second step. A row the ended work
+delivers again counts its loss again.
+
+## Two steps before a final outbox row
+
+Question 6 of `plans/active/app-inbox-direct-writes-review.md` asked whether an
+intermediate work row may come before a final `WS_OUTBOX` row on the direct path,
+or whether the outbox row must be written in the deciding transaction. The
+maintainer ruled on 2026-11-29, after the one-transaction review, on both paths
+that have that shape:
+
+- **The terminal receipt**: "Keep two steps (Recommended)" (above, and the
+  receipt record README).
+- **The inbound path**: "Keep two steps (Recommended)". An admission's
+  `AL_INBOUND` work row comes before the `WS_OUTBOX` row the router writes at
+  dispatch, and stays. The reason recorded with the ruling: the final outbox row
+  depends on what only dispatch decides, in
+  `RallarServerWsRouter.route`
+  (`packages/shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts`):
+  the authority read at dispatch (`readAuthorizedIngress`), the application's
+  handlers (`dispatchHandlers`), its proxy rules (`dispatchProxyRules`, which can
+  publish elsewhere and suppress the default fan-out), and the topic's fan-out
+  choice (`resolveRallarServerWsTopicFanout`). The admission's transaction holds
+  none of those, so it cannot write that row.
+
+Neither ruling adds or approves a database write outside AppInbox; each keeps a
+shape that already exists.
 
 ## A copy missed on the live path
 
