@@ -515,7 +515,6 @@ export class WsQueueBoxServerService {
         });
     }
 
-    /** Only an attached receipt observer has the outbound work collect receipt evidence. */
     private createReceiptWorkCapture():
         | ALOutboundReceiptWorkEvidence.Capture<WsQueueBoxServerPreparedMessage>
         | undefined {
@@ -530,7 +529,10 @@ export class WsQueueBoxServerService {
         };
     }
 
-    /** A committed row's own receipt opens first; its cluster copies and its held sends go out even when that throws. */
+    /**
+     * A logically receipted row of the server's own opens its receipt first; the row's cluster copies are written even
+     * when that throws, and then, with no cluster publisher, the sessions it awaits are held for.
+     */
     private async publishDequeuedRow(
         message: ALMessage,
         entry: ResourceEntry,
@@ -552,7 +554,7 @@ export class WsQueueBoxServerService {
      * A logically receipted publication of the server's own opens its receipt from the pending row its dequeue commit
      * wrote, before any copy a cluster notice publishes can be confirmed. A record failure propagates: the outbound
      * work dequeues the failed attempt again, which re-sends every copy and rewrites the pending row with its attempts
-     * reset, while the hook's `try`/`finally` still sends this attempt's cluster copies.
+     * reset, while `publishDequeuedRow`'s `try`/`finally` still sends this attempt's cluster copies.
      */
     private async writeOwnReceiptOpening(message: ALMessage): Promise<void> {
         if (

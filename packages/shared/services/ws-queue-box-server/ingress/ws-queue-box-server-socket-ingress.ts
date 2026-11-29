@@ -70,11 +70,11 @@ export class WsQueueBoxServerSocketIngress {
                 connectionId
             }
             : undefined;
-        const decision = await this.readSocketDecision(decoded, connectionId);
+        const decision = await this.acceptDecodedMessage(decoded, connectionId);
         return subject === undefined ? decision.result : this.recordSocketDecision(subject, decision);
     }
 
-    private async readSocketDecision(
+    private async acceptDecodedMessage(
         decoded: Either<ALMessageRejection, ALMessage>,
         connectionId: string
     ): Promise<WsQueueBoxServerSocketIngress.SocketDecision> {
@@ -97,11 +97,11 @@ export class WsQueueBoxServerSocketIngress {
                 roomNackReason: undefined
             };
         }
-        return await this.readCandidateDecision(decision.value, connectionId);
+        return await this.acceptAuthorizedCandidate(decision.value, connectionId);
     }
 
     /** The candidate's connection and scope are checked again, since its authorization may have awaited. */
-    private async readCandidateDecision(
+    private async acceptAuthorizedCandidate(
         candidate: WsQueueBoxServerInboundAuthority.AuthorizedCandidate,
         connectionId: string
     ): Promise<WsQueueBoxServerSocketIngress.SocketDecision> {
