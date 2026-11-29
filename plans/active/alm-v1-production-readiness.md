@@ -1261,8 +1261,8 @@ Notes on the rows that need them:
     a committed gap NACK numbered 2 or more that speaks for the sender.
   - On #989's observation run, at 40.46 ms/op, the lane waited 44,504 ms and the unreceipted cell
     passed.
-  - With the wait in place, the unreceipted cell has failed on 1 of 3 runs on record. The session
-    names two of the three runs; the third is not named in the sources read.
+  - With the wait in place, the unreceipted cell has failed on 1 of 3 runs on record: it failed on run 46263284694
+    (attempt 2) and passed on run 46273555841 (72.29 ms/op) and on #989's run.
 
   Between cells each page's runtime is closed and restored at the next connect, and on local runs
   the next cell claimed none of the failed cell's message ids, so nothing found outlives the wait
