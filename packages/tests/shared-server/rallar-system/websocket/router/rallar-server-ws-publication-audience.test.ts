@@ -194,7 +194,7 @@ describe('the audience a server or proxy publish is frozen to', () => {
         async (fanout) => {
             const fixture = createServerFixture(['b', 'c']);
 
-            const result = await publishRallarServerWsMessage({
+            const { result } = await publishRallarServerWsMessage({
                 service: fixture.service,
                 message: NOTIFICATION,
                 fanout,

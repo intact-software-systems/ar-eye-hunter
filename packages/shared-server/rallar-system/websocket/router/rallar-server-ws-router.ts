@@ -37,8 +37,10 @@ import {
 } from './decode-rallar-server-ws-ingress.ts';
 import {
     assertRallarServerWsPublishInput,
-    publishRallarServerWsMessage
+    publishRallarServerWsMessage,
+    type RallarServerWsPublication
 } from './publish-rallar-server-ws-message.ts';
+import { toRallarServerWsClientDeliveryPeerIds } from './rallar-server-ws-publication-audience.ts';
 import type {
     RallarServerWsBroadcastOptions,
     RallarServerWsFanout,
@@ -58,7 +60,8 @@ import { readRallarServerWsStatus, type RallarServerWsStatus } from './rallar-se
 import { RallarServerWsTopicRegistry, resolveRallarServerWsTopicFanout } from './rallar-server-ws-topic-registry.ts';
 import {
     republishRallarServerWsLiveCopy,
-    type RallarServerWsLiveCopy
+    type RallarServerWsLiveCopy,
+    type RallarServerWsLiveCopyAuthorization
 } from './republish-rallar-server-ws-live-copy.ts';
 import { toRallarServerWsFirstLivePublication } from './to-rallar-server-ws-first-live-publication.ts';
 
@@ -181,7 +184,10 @@ export class RallarServerWsRouter {
                         groupRecipientPeerIds: source.groupRecipientPeerIds,
                         inboundScope: source.authenticatedScope,
                         resendSenderPrincipalId
-                    })).foldRight((authorized) => authorized.audience),
+                    })).fold<RallarServerWsLiveCopyAuthorization>(
+                        () => ({ authorized: false }),
+                        (authorized) => ({ authorized: true, audience: authorized.audience })
+                    ),
                 publish: async (copy) => await this.publishLiveCopy(copy),
                 nowEpochMs: this.nowEpochMs()
             })
@@ -221,13 +227,14 @@ export class RallarServerWsRouter {
 
     async publish(input: RallarServerWsPublishInputDto): Promise<RallarServerWsPublishResult> {
         assertRallarServerWsPublishInput(input);
-        return await this.publishToFanout({
+        const publication = await this.publishToFanout({
             message: input.message,
             fanout: input.fanout ?? this.defaultFanout,
             inboundScope: input.scope,
             origin: 'server',
             producerId: input.producerId
         });
+        return publication.result;
     }
 
     status(): RallarServerWsStatus {
@@ -252,13 +259,13 @@ export class RallarServerWsRouter {
             context,
             topicFanout,
             publish: async (targetMessage, fanout) =>
-                await this.publishToFanout({
+                (await this.publishToFanout({
                     message: targetMessage,
                     fanout,
                     inboundScope: ingressInput.inboundScope,
                     origin: 'proxy',
                     senderId: message.id.senderId
-                })
+                })).result
         });
         if (!suppressDefaultFanout && this.publishesTopicFanout(message)) {
             await this.publishDefaultFanout({
@@ -275,16 +282,21 @@ export class RallarServerWsRouter {
     private async publishDefaultFanout(input: RallarServerWsRouter.DefaultFanoutInput): Promise<void> {
         const { ingress, source, fanout, audience, senderPrincipalId } = input;
         const { message, groupRecipientPeerIds, inboundScope } = ingress;
-        const result = await this.publishToFanout({
+        const publication = await this.publishToFanout({
             message,
             fanout,
-            audience: { current: audience, admittedPeerIds: toClientDeliveryPeerIds(message, groupRecipientPeerIds) },
+            audience: {
+                current: audience,
+                admittedPeerIds: groupRecipientPeerIds === undefined
+                    ? undefined
+                    : toRallarServerWsClientDeliveryPeerIds(message, groupRecipientPeerIds)
+            },
             inboundScope,
             origin: 'admitted',
             inbound: source?.kind === 'ws-client' ? this.toInboundReference(message) : undefined
         });
         this.service.scheduleLiveResend(toRallarServerWsFirstLivePublication({
-            result,
+            publication,
             source,
             senderPrincipalId,
             topic: this.registry.resolveAccess(message),
@@ -293,7 +305,7 @@ export class RallarServerWsRouter {
     }
 
     /** A resend goes out on the live-only fan-out like the first hand-on, with no handler and no proxy rule. */
-    private async publishLiveCopy(copy: RallarServerWsLiveCopy): Promise<RallarServerWsPublishResult> {
+    private async publishLiveCopy(copy: RallarServerWsLiveCopy): Promise<RallarServerWsPublication> {
         return await this.publishToFanout({
             message: copy.message,
             fanout: 'live-only',
@@ -514,9 +526,10 @@ export class RallarServerWsRouter {
         return Either.ofRight(serverMessage);
     }
 
+    /** The router's own publications learn whether the notice transport threw; every caller outside is told the result. */
     private async publishToFanout(
         input: RallarServerWsRouter.PublishToFanoutInputDto
-    ): Promise<RallarServerWsPublishResult> {
+    ): Promise<RallarServerWsPublication> {
         const { message, fanout, audience, inboundScope } = input;
         return await publishRallarServerWsMessage({
             service: this.service,
@@ -573,13 +586,13 @@ export class RallarServerWsRouter {
             message: ALMessage,
             selectedFanout: RallarServerWsFanout | undefined,
             scope: StateScope | null | undefined
-        ) => await this.publishToFanout({
+        ) => (await this.publishToFanout({
             message,
             fanout: selectedFanout ?? fanout,
             inboundScope: scope,
             origin: 'proxy',
             senderId
-        });
+        })).result;
         return {
             toTargets: async (targetMessage, selectedFanout) =>
                 await publish(targetMessage, selectedFanout, inboundScope),
@@ -700,12 +713,4 @@ function toRoutedIngressInput(
         inboundScope: client?.authenticatedScope,
         resendSenderPrincipalId: undefined
     };
-}
-
-/** A client's room send reaches the audience it was admitted to, never its own origin session. */
-function toClientDeliveryPeerIds(
-    message: ALMessage,
-    admittedPeerIds: readonly string[] | undefined
-): readonly string[] | undefined {
-    return admittedPeerIds?.filter((peerId) => peerId !== message.id.senderId);
 }
