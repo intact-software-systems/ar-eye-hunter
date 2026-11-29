@@ -335,7 +335,8 @@ The build starts after they merge, or is rebased onto them.
 
 ## 6. Questions for the maintainer
 
-Asked one at a time, recommended option first. Each answer is recorded here word for word.
+Asked one at a time, recommended option first, on 2026-11-29. Each answer is recorded here word for word.
+All four are ruled; the build waits for the pull requests named in section 5.
 
 1. **The differing control's NACK reason.**
    - (Recommended) A new reason, `identity-conflict`, not retryable. `duplicate` would tell the
@@ -394,4 +395,4 @@ Asked one at a time, recommended option first. Each answer is recorded here word
    - F1 only.
    - F1, F2 and F3.
 
-   Answer: not yet asked.
+   Answer, 2026-11-29: "F1 and F2 (Recommended)". The lane cell is rerun after the build, as in section 5.
