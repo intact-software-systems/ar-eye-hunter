@@ -10,10 +10,7 @@ import {
 } from '../../../runtime/decode-runtime-result-values.ts';
 
 import type { PublicationWorkloadArrival } from './compute-publication-workload-churn-figures.ts';
-import {
-    PUBLICATION_WORKLOAD_FRAME_TYPE_ID,
-    PUBLICATION_WORKLOAD_SENT_AT_FIELD
-} from './to-publication-workload-payload.ts';
+import { PUBLICATION_WORKLOAD_FRAME_TYPE_ID } from './to-publication-workload-payload.ts';
 
 /**
  * The rows of a recorder's `events.jsonl` that are `agentId`'s frame copies, in the file's order: an inbound message of
@@ -42,25 +39,24 @@ export function decodePublicationWorkloadArrivals(
     return issues.length > 0 ? Either.ofLeft(issues) : Either.ofRight(EitherCollectors.toListFoldRights(arrivals));
 }
 
-/** The row's own clock is the page runtime's when its log recorded the event; the stamp is the payload's. */
+/**
+ * The row's own clock is the page runtime's when its log recorded the event. A copy is timed at its send by its
+ * publisher's loop, so the payload's stamp is not read here.
+ */
 function decodeArrival(row: ApiJsonValue, path: string): Either<readonly string[], PublicationWorkloadArrival> {
     const record = decodeRecord(row);
     const payload = decodeRecord(decodeRecord(record.value).payload);
-    const framePayload = decodeRecord(decodeRecord(payload.data).payload);
     const atEpochMs = decodeFiniteNumber(record.atEpochMs);
     const senderId = decodeNonBlankText(payload.senderId);
-    const seq = decodePositiveInteger(framePayload.seq);
-    const sentAtEpochMs = decodeFiniteNumber(framePayload[PUBLICATION_WORKLOAD_SENT_AT_FIELD]);
-    if (atEpochMs === undefined || senderId === undefined || seq === undefined || sentAtEpochMs === undefined) {
-        const framePath = `${path}.value.payload.data.payload`;
+    const seq = decodePositiveInteger(decodeRecord(decodeRecord(payload.data).payload).seq);
+    if (atEpochMs === undefined || senderId === undefined || seq === undefined) {
         return Either.ofLeft([
             ...(atEpochMs === undefined ? [`${path}.atEpochMs must be a finite number`] : []),
             ...(senderId === undefined ? [`${path}.value.payload.senderId must name the sending session`] : []),
-            ...(seq === undefined ? [`${framePath}.seq must be a whole number of at least 1`] : []),
-            ...(sentAtEpochMs === undefined
-                ? [`${framePath}.${PUBLICATION_WORKLOAD_SENT_AT_FIELD} must be a finite number`]
+            ...(seq === undefined
+                ? [`${path}.value.payload.data.payload.seq must be a whole number of at least 1`]
                 : [])
         ]);
     }
-    return Either.ofRight({ senderId, seq, sentAtEpochMs, atEpochMs });
+    return Either.ofRight({ senderId, seq, atEpochMs });
 }

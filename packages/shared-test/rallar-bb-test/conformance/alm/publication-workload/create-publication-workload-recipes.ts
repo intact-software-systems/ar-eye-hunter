@@ -23,9 +23,7 @@ import { computePublicationWorkloadPlan, type PublicationWorkloadPlan } from './
 import {
     computePublicationWorkloadChurnerMinimumCount,
     createPublicationWorkloadChurnerCycles,
-    toPublicationWorkloadChurnCycleCommandIds,
-    toPublicationWorkloadLeavingConnect,
-    type PublicationWorkloadChurnCycleCommandIds
+    toPublicationWorkloadLeavingConnect
 } from './create-publication-workload-churner-commands.ts';
 import {
     createPublicationWorkloadLossCommands,
@@ -136,9 +134,29 @@ export function createPublicationWorkloadRecipes(
     });
 }
 
-/** The ids of a churner's cycle `cycle`, counted from 1: a caller reads the cycle's timing from their results. */
-export function toPublicationWorkloadChurnerCycleCommandIds(cycle: number): PublicationWorkloadChurnCycleCommandIds {
-    return toPublicationWorkloadChurnCycleCommandIds(toCohortRoleNames('subscriber'), cycle);
+/** The roles in the order a caller hands its agents out. */
+const ROOM_ROLE_ORDER: readonly PublicationWorkloadRecipeRole[] = [
+    'publisher',
+    'joining-publisher',
+    'subscriber',
+    'churning-subscriber'
+];
+
+/** A room's roles that have agents: one publisher writes the group, and a point has joining publishers or churners. */
+function createRoomRoles(room: PublicationWorkloadRoom): readonly PublicationWorkloadRoleRecipe[] {
+    const { parameters, plan } = room;
+    const agentCounts: Readonly<Record<PublicationWorkloadRecipeRole, number>> = {
+        publisher: 1,
+        'joining-publisher': parameters.publisherCount - 1,
+        subscriber: plan.stableSubscriberCount,
+        'churning-subscriber': plan.churningSubscriberCount
+    };
+    const windowCommands = createRoleWindowCommands(room);
+    return ROOM_ROLE_ORDER
+        .filter((role) => agentCounts[role] > 0)
+        .map((role) =>
+            createRoleRecipe(room, { role, agentCount: agentCounts[role], windowCommands: windowCommands[role] })
+        );
 }
 
 /**
@@ -147,7 +165,9 @@ export function toPublicationWorkloadChurnerCycleCommandIds(cycle: number): Publ
  * then counts, and one that churns runs its cycles before it waits there. The barrier's timeout holds the longer of the
  * publisher's window and the churner's cycles.
  */
-function createRoomRoles(room: PublicationWorkloadRoom): readonly PublicationWorkloadRoleRecipe[] {
+function createRoleWindowCommands(
+    room: PublicationWorkloadRoom
+): Readonly<Record<PublicationWorkloadRecipeRole, readonly RallarBlackBoxTestCommand[]>> {
     const { parameters, plan } = room;
     const lossCommands = createPublicationWorkloadLossCommands({
         parameters,
@@ -162,50 +182,31 @@ function createRoomRoles(room: PublicationWorkloadRoom): readonly PublicationWor
         computeCommandsTimeoutMs(window, 'the complete barrier'),
         computeCommandsTimeoutMs(churnerCycles, 'the complete barrier')
     );
+    const complete = createBarrier('subscriber', 'complete', completeTimeoutMs);
     const publisherCommands = [
         ...window,
         createBarrier('publisher', 'complete', completeTimeoutMs),
         createAcceptedSendsAssert(plan),
         ...lossCommands.asserts
     ];
-    const subscriberCommands = [
-        createBarrier('subscriber', 'complete', completeTimeoutMs),
-        ...createSubscriberCountCommands(parameters, plan, plan.minExpectedInboundMessages)
-    ];
-    const churningSubscriberCommands = parameters.churn.kind === 'cycles'
-        ? [
-            ...churnerCycles,
-            createBarrier('subscriber', 'complete', completeTimeoutMs),
-            ...createSubscriberCountCommands(
-                parameters,
-                plan,
-                computePublicationWorkloadChurnerMinimumCount(parameters, parameters.churn)
-            )
-        ]
+    return {
+        publisher: publisherCommands,
+        'joining-publisher': publisherCommands,
+        subscriber: [complete, ...createSubscriberCountCommands(parameters, plan, plan.minExpectedInboundMessages)],
+        'churning-subscriber': [...churnerCycles, complete, ...createChurnerCountCommands(room)]
+    };
+}
+
+/** A churner's count after the complete barrier; a point with no churn has no churner to run it. */
+function createChurnerCountCommands(room: PublicationWorkloadRoom): readonly RallarBlackBoxTestCommand[] {
+    const { parameters, plan } = room;
+    return parameters.churn.kind === 'cycles'
+        ? createSubscriberCountCommands(
+            parameters,
+            plan,
+            computePublicationWorkloadChurnerMinimumCount(parameters, parameters.churn)
+        )
         : [];
-    const joiningPublisherCount = parameters.publisherCount - 1;
-    return [
-        createRoleRecipe(room, { role: 'publisher', agentCount: 1, windowCommands: publisherCommands }),
-        ...(joiningPublisherCount > 0
-            ? [createRoleRecipe(room, {
-                role: 'joining-publisher',
-                agentCount: joiningPublisherCount,
-                windowCommands: publisherCommands
-            })]
-            : []),
-        createRoleRecipe(room, {
-            role: 'subscriber',
-            agentCount: plan.stableSubscriberCount,
-            windowCommands: subscriberCommands
-        }),
-        ...(plan.churningSubscriberCount > 0
-            ? [createRoleRecipe(room, {
-                role: 'churning-subscriber',
-                agentCount: plan.churningSubscriberCount,
-                windowCommands: churningSubscriberCommands
-            })]
-            : [])
-    ];
 }
 
 /**
@@ -273,13 +274,10 @@ function toCohortInput(room: PublicationWorkloadRoom, memberKind: PublicationWor
         participantCount: room.parameters.participantCount,
         readyTimeoutMs: room.parameters.readyTimeoutMs,
         almDiagnostics: ALM_DIAGNOSTICS,
-        ...toCohortRoleNames(memberKind),
+        scope: SCOPE,
+        roleNames: { owner: 'publisher', member: memberKind },
         channel: { typeId: PUBLICATION_WORKLOAD_FRAME_TYPE_ID, topicId: TOPIC_ID }
     };
-}
-
-function toCohortRoleNames(memberKind: PublicationWorkloadRoleKind): Pick<AlmCohortSetupInput, 'scope' | 'roleNames'> {
-    return { scope: SCOPE, roleNames: { owner: 'publisher', member: memberKind } };
 }
 
 /**

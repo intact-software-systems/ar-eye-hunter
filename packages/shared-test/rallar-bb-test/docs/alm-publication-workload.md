@@ -160,16 +160,19 @@ then, after the `setup-complete` barrier, `cycleCount` cycles under the ids
 2. `connect`, the setup's own member connect again, on the subscriber's connection: a room join with
    the restored session and its readiness.
 3. `audience-ready`, the cohort's audience wait for every agent of the room, matched only on events
-   since the cycle's `leave`, since the setup's audience is still on the log.
+   since the cycle's `connect`: the setup's audience is still on the log, and a full count logged
+   during the close is no rejoin. Every agent means every agent: in `six-agent-churn` a churner's
+   wait also holds until the other churner has rejoined, so its `rejoinToReadyMs` partly measures
+   the other's rejoin.
 4. `layout-accepted`, the cohort's accepted-layout gate, whose end is the cycle's ready point.
 
 The rejoin is the connect, the audience wait and the accepted-layout gate again, and no more. The
 cohort's stable-layout wait is not part of a cycle: it sits out a re-plan, which in one run of
 `six-agent-churn` took 17.1 s after the first rejoin and pushed the second cycle's leave past the
 window's end, so that cycle met no frame after its rejoin. The ready point is the accepted layout,
-not a stable one. No barrier stands in a cycle. It then waits at the `complete` barrier and counts as a subscriber does,
-under the same three guards, with `count` the frames every publisher is sure to have sent before its
-first leave, `floor(presentMs / publishIntervalMs)` each less those a `ws` loss drops among them, at
+not a stable one. No barrier stands in a cycle. It then waits at the `complete` barrier and counts
+as a subscriber does, under the same three guards, with `count` the frames every publisher's loop is
+sure to have submitted before its first leave, `floor(presentMs / publishIntervalMs)` each less those a `ws` loss drops among them, at
 `minReceiveRatio`. With churn, the `complete` barrier's timeout, the same for every role of every
 room, is the longer of the publisher's window and the churner's cycles summed from their own
 timeouts. For the two cycles of 6 s and 3 s of `one-room-churn` that is 503.9 s, against the
@@ -336,7 +339,8 @@ the script puts under `tmp/publication-workload/recorder` unless `RALLAR_BLACK_B
 names another directory. The default directory is reused from run to run and grows with each.
 
 The test asserts that the run passed and that the figures record could be read, then on the record,
-for each room: it holds the figures of every publisher and every subscriber; each publisher's stage
+for each room: it holds the figures of every publisher, every stable subscriber and every churner;
+each publisher's stage
 admitted at least `minAcceptedSends`; each subscriber observed at least `minExpectedInboundMessages`
 and at most `expectedInboundMessages`, left no sample unrecorded, and its oldest sample is younger
 than the window; the room's `delivered` figure states a sample age and counts the messages of all
@@ -346,7 +350,8 @@ gap, and its `stats` read `rallar.alm.overloaded` as `false`. Under a seeded los
 asserts that each publisher's `droppedSends` is at least 1, and for a `ws` point that each
 subscriber observed exactly its room's `published.admittedFrames` less `published.droppedSends`: two
 measured counts, which hold whatever frames the stage handed on, where a count against the plan
-would not. The test asserts no latency level, no percentile and no rate. The record is attached to
+would not. Under churn it asserts the gates of the next section's last part. The test asserts no
+latency level, no percentile and no rate. The record is attached to
 the test as `publication-workload-figures.json`, beside the operator's native evidence in
 `observation/`.
 
@@ -370,8 +375,8 @@ recorder's `events.jsonl` that are its page's frame copies, which
 `resolvePublicationWorkloadArrivalRows(rows, agentId)` selects (the agent's inbound messages of the
 frame type on `rallar.browser.ws.message` or `rallar.browser.messages.rtc.message`, in the file's
 order). Each churner also gives `cycles`, one `{ leave, rejoin, layoutAccepted }` per cycle: the whole
-command results, from `results.jsonl`, of the ids `toPublicationWorkloadChurnerCycleCommandIds(k)`
-names, whose start and end time the cycle. `rooms` holds one entry per group of the point, in the
+command results, from `results.jsonl`, of the ids
+`toPublicationWorkloadChurnerCycleCommandIds('publication-workload-subscriber', k)` names, whose start and end time the cycle. `rooms` holds one entry per group of the point, in the
 groups' order, and each names the `group` its results were read under. A room holds one result per
 publisher, per stable subscriber and per churner of the point, `publisherCount` and the plan's
 `stableSubscriberCount` and `churningSubscriberCount` of them: a run that left fewer is no run of the
@@ -380,23 +385,27 @@ recipe in one room: a result given twice would count its messages twice, in its 
 given to two rooms, in the point's. Its left is `readonly string[]`: every field it could not read,
 each starting with the field's path, which is `$.parameters...`, `$.rooms` for another number of
 rooms than the point's, `$.rooms[r].group` for a room that names another group than the point's at
-that place, `$.rooms[r].publishers` or `$.rooms[r].subscribers` for another number of results than
-the point has agents of that role, `...publishers[p].agentId` or `...subscribers[s].agentId` for
-each result that names an agent an earlier result of the run names,
+that place, `$.rooms[r].publishers`, `$.rooms[r].subscribers` or `$.rooms[r].churners` for another
+number of results than the point has agents of that role, `...publishers[p].agentId`,
+`...subscribers[s].agentId` or `...churners[c].agentId` for each result that names an agent an
+earlier result of the run names,
 `$.rooms[r].publishers[p].loop...`, `$.rooms[r].publishers[p].stats...`,
 `$.rooms[r].publishers[p].lossRelease...` (a seeded point's release with no readable `acted` counts,
 or a release for a point with no loss), `$.rooms[r].subscribers[s].received...`,
-`$.rooms[r].subscribers[s].arrivals[i]...` (a row with no readable clock, sender, sequence number or
-stamp), `$.rooms[r].subscribers[s].arrivals` (fewer rows than the count's `observed`: the page
+`$.rooms[r].subscribers[s].arrivals[i]...` (a row with no readable clock, sender or sequence
+number), `$.rooms[r].subscribers[s].arrivals` (fewer rows than the count's `observed`: the page
 forwarded every copy it logged, so a log with fewer lost some), and, in a room with churners,
 `$.rooms[r].publishers[p].connect.sessionId` and `$.rooms[r].publishers[p].loop.results[i]...` (the
 sends a churner is owed are read from them), `$.rooms[r].churners[c]...` as a subscriber's,
 `$.rooms[r].churners[c].cycles` (another number of cycles than the point's) and
 `$.rooms[r].churners[c].cycles[k]...` (a result with no time, or a cycle that does not leave, rejoin
 and turn ready in that order after the cycle before it). The issues come in that order: the point's,
-the rooms', the repeated agents', then the fields of each result. A run
-that breaks several has all of them in its left. A point that breaks a bound has no plan, so its
-results are not counted against it. The record keeps `configured` and `measured` apart, and it
+the rooms', the repeated agents', then the fields of each result. A run that breaks several has all
+of them in its left. A point that breaks a bound has no plan, so its results are not counted against
+it, and its churners are not split. Every point, the four without churn too, now refuses a run
+whose `events.jsonl` holds fewer copies for a subscriber than its count observed: that needs the
+script's recorder storage and its unbounded retention of events and results, both of which the
+script sets. The record keeps `configured` and `measured` apart, and it
 judges nothing: the recipes' asserts are the gates.
 
 `measured.rooms[]` holds one entry per room, each with its `group`: the group the run states for
@@ -422,25 +431,27 @@ table, `room` is one of them.
 | `measured.published`                      | measured   | The same as `room.published` over the publisher results of every room.                                                                                                                                                                                                                                  |
 | `measured.delivered`                      | measured   | The same as `room.delivered` over the stable subscriber results of every room.                                                                                                                                                                                                                          |
 
-A churner is owed a frame `(publisher's session, seq)` whose send, the start of the publisher's loop
-child for iteration `seq`, lies before its first leave (the start of cycle 1's `close`), between a
-cycle's ready point (the end of its accepted-layout gate) and the next leave, or after the last ready
-point. Over `ws` a frame the point's seeded loss drops is owed to no one: the sequence numbers are
-the seed's own draws, `computePublicationWorkloadLostSequenceNumbers`. The split,
-`computePublicationWorkloadChurnerSplit`, is pure and judges nothing; `churn` holds:
+A churner is owed a frame `(publisher's session, seq)` the publisher's loop submitted, whether its
+send command passed or not, as a stable subscriber's plan counts every frame. Every figure of the
+split times a frame by one reading, the start of the loop child for iteration `seq`, never by the
+payload's stamp. The frame is owed where that time lies before its first leave (the start of cycle
+1's `close`), between a cycle's ready point (the end of its accepted-layout gate) and the next
+leave, or after the last ready point. Over `ws` a frame the point's seeded loss drops is owed to no
+one: the sequence numbers are the seed's own draws, `computePublicationWorkloadLostSequenceNumbers`.
+The split, `computePublicationWorkloadChurnerSplit`, is pure and judges nothing; `churn` holds:
 
-| Field                                                   | Meaning                                                                                                                                                                                                                 |
-| ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `owedFrames`                                            | The frames it was owed, every publisher of its room together.                                                                                                                                                           |
-| `owedDelivered`                                         | The owed frames of which a copy is on its log.                                                                                                                                                                          |
-| `deliveredWhileAbsent`                                  | The copies its log recorded between a cycle's end of leave and its ready point.                                                                                                                                         |
-| `cycles[]`                                              | Per cycle: `leftAtEpochMs`, `rejoinStartedAtEpochMs`, `readyAtEpochMs`, `rejoinToReadyMs`, and `rejoinToFirstFrameMs`, from the rejoin to the first copy of a frame stamped at or after it (`null` where none arrived). |
-| `...cycles[].missedBeforeReady`, `deliveredBeforeReady` | Of the frames sent between the rejoin's start and the ready point, which are not owed, those that did not arrive and those that did.                                                                                    |
-| `...cycles[].owedAfterReady`                            | The owed frames sent after the cycle's ready point and before the next leave, or after it for the last cycle. 0 says the cycle measured nothing after its rejoin.                                                       |
-| `owedSampleAgeMs`                                       | The age of each owed frame's first copy on the family's bounds, with `owedUnrecordedSamples` those with a stamp later than the log's clock.                                                                             |
+| Field                                                   | Meaning                                                                                                                                                                                                                   |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `owedFrames`                                            | The frames the loops submitted that it was owed, every publisher of its room together.                                                                                                                                    |
+| `owedDelivered`                                         | The owed frames of which a copy is on its log.                                                                                                                                                                            |
+| `deliveredWhileAbsent`                                  | The copies its log recorded while it was away: from a cycle's end of leave to its rejoin's start.                                                                                                                         |
+| `cycles[]`                                              | Per cycle: `leftAtEpochMs`, `rejoinStartedAtEpochMs`, `readyAtEpochMs`, `rejoinToReadyMs`, and `rejoinToFirstFrameMs`, from the rejoin to the first copy of a frame submitted at or after it (`null` where none arrived). |
+| `...cycles[].missedBeforeReady`, `deliveredBeforeReady` | Of the frames submitted between the rejoin's start and the ready point, which are not owed, those that did not arrive and those that did.                                                                                 |
+| `...cycles[].owedAfterReady`                            | The owed frames submitted after the cycle's ready point and before the next leave, or after it for the last cycle. 0 says the cycle measured nothing after its rejoin.                                                    |
+| `owedSampleAgeMs`                                       | The age of each owed frame's first copy, its log's clock less its loop child's start, on the family's bounds, with `owedUnrecordedSamples` those with a negative age.                                                     |
 
-Every time of a cycle is the churner's clock and every send time the publisher's, so between two
-machines a stretch's edge moves by their offset.
+Every time of a cycle is the churner's clock and every submission time the publisher's, so between
+two machines a stretch's edge moves by their offset.
 
 Under churn, what is gated and what is reported:
 
@@ -455,12 +466,13 @@ Under churn, what is gated and what is reported:
 - **Reported.** Everything else of `churn`: `deliveredWhileAbsent`, every cycle's timings and
   `missedBeforeReady`, and the owed ages. A frame delivered while away is no failure: a live frame is
   best-effort, and the record says only what reached the page.
-  `configured.plan` holds `roomCount` and `agentCount`; one room's `subscriberCount`, and of them its
-  `stableSubscriberCount` and `churningSubscriberCount`; one publisher's
-  `frameCount`, `configuredRateHz`, `expectedAdmissions`, `expectedLostFrames` and `minAcceptedSends`;
-  one subscriber's `expectedInboundMessages` and `minExpectedInboundMessages`; and
-  `logicalFanoutMessages`, every publisher's expected admissions less its expected lost frames, to
-  every other member of its room, over all rooms.
+
+`configured.plan` holds `roomCount` and `agentCount`; one room's `subscriberCount`, and of them its
+`stableSubscriberCount` and `churningSubscriberCount`; one publisher's
+`frameCount`, `configuredRateHz`, `expectedAdmissions`, `expectedLostFrames` and `minAcceptedSends`;
+one subscriber's `expectedInboundMessages` and `minExpectedInboundMessages`; and
+`logicalFanoutMessages`, every publisher's expected admissions less its expected lost frames, to
+every other member of its room, over all rooms.
 
 Read each figure with these limits:
 

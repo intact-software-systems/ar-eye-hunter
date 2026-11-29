@@ -1,5 +1,7 @@
 import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
 
+import { FRAME_TYPE_ID } from './publication-workload-test-point.ts';
+
 export interface ArrivalRowInput {
     readonly agentId: string;
     readonly senderId: string;
@@ -11,8 +13,6 @@ export interface ArrivalRowInput {
     readonly carrier?: 'ws' | 'rtc';
     readonly typeId?: string;
 }
-
-const FRAME_TYPE_ID = 'room.publication-workload.frame.v1';
 
 /**
  * A row of the recorder's `events.jsonl` for one frame copy a subscriber's page logged, field for field as a run of the

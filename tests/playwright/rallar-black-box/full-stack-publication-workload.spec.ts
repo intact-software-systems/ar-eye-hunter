@@ -14,9 +14,9 @@ import {
 } from '../../../apps/rallar-black-box/src/hetzner/hetzner-manifest-entry.ts';
 import { decodeRallarBlackBoxTestResult } from '../../../packages/shared-test/rallar-bb-test/composite-results.ts';
 import { computePublicationWorkloadMinimumCount } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/compute-publication-workload-plan.ts';
+import { toPublicationWorkloadChurnerCycleCommandIds } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/create-publication-workload-churner-commands.ts';
 import {
     createPublicationWorkloadRecipes,
-    toPublicationWorkloadChurnerCycleCommandIds,
     type PublicationWorkloadRecipeRole,
     type PublicationWorkloadRecipes,
     type PublicationWorkloadRoleKind,
@@ -203,19 +203,22 @@ const LOCAL_POINTS: readonly LocalPoint[] = [
     }
 ];
 
+/** A subscriber's commands, a churner's among them, carry this prefix; its cycles' ids extend it. */
+const SUBSCRIBER_COMMAND_PREFIX = 'publication-workload-subscriber';
+
 /** The commands whose result values the figures record is read from. */
 const RESULT_COMMAND_IDS = {
     publisherConnect: 'publication-workload-publisher-connect',
     publisherFrames: 'publication-workload-publisher-frames',
     publisherStats: 'publication-workload-publisher-stats',
     publisherLossRelease: 'publication-workload-publisher-loss-release',
-    subscriberReceived: 'publication-workload-subscriber-received'
+    subscriberReceived: `${SUBSCRIBER_COMMAND_PREFIX}-received`
 } as const;
 
 /** Each role's last `stats`, read after its window. */
 const STATS_COMMAND_IDS: Readonly<Record<PublicationWorkloadRoleKind, string>> = {
     publisher: RESULT_COMMAND_IDS.publisherStats,
-    subscriber: 'publication-workload-subscriber-stats'
+    subscriber: `${SUBSCRIBER_COMMAND_PREFIX}-stats`
 };
 
 test('is asked for a point it holds', () => {
@@ -488,7 +491,7 @@ function toRoomResults(input: RoomResultsInput): PublicationWorkloadRoomResults 
         churners: runsOf(['churning-subscriber']).map((run) => ({
             ...toSubscriber(run),
             cycles: Array.from({ length: cycleCount }, (_, index) => {
-                const ids = toPublicationWorkloadChurnerCycleCommandIds(index + 1);
+                const ids = toPublicationWorkloadChurnerCycleCommandIds(SUBSCRIBER_COMMAND_PREFIX, index + 1);
                 return {
                     leave: readResult(run, ids.leave),
                     rejoin: readResult(run, ids.rejoin),

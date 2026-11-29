@@ -5,11 +5,14 @@ import {
     type BoundedHistogramRecorded
 } from '@shared/measurement/bounded-histogram.ts';
 
-/** One frame a publisher's loop sent: its page's session names it as the sender on a subscriber's page. */
+/**
+ * One frame a publisher's loop submitted, whether its send command passed or not: its page's session names it as the
+ * sender on a subscriber's page. Every figure of the split times a frame by this one clock reading.
+ */
 export interface PublicationWorkloadSend {
     readonly senderId: string;
     readonly seq: number;
-    /** The publisher's clock when its loop started the frame's send. */
+    /** The publisher's clock when its loop child for the frame started. */
     readonly sentAtEpochMs: number;
 }
 
@@ -17,8 +20,6 @@ export interface PublicationWorkloadSend {
 export interface PublicationWorkloadArrival {
     readonly senderId: string;
     readonly seq: number;
-    /** The payload's stamp, the publisher's clock at the send. */
-    readonly sentAtEpochMs: number;
     /** The subscriber's clock when its event log recorded the copy. */
     readonly atEpochMs: number;
 }
@@ -45,18 +46,19 @@ export interface PublicationWorkloadChurnerTimeline {
 }
 
 /**
- * What one churner was owed and got. It is owed a frame sent before its first leave or after a cycle's ready point,
- * unless the point's loss drops it; it is owed no frame sent between a leave and the next ready point. The split judges
- * nothing.
+ * What one churner was owed and got. It is owed a frame its room's loop submitted before its first leave or after a
+ * cycle's ready point, unless the point's loss drops it; it is owed no frame submitted between a leave and the next
+ * ready point. A copy of a frame no publisher of the room submitted counts as a copy, never as an owed frame. The split
+ * judges nothing.
  */
 export interface PublicationWorkloadChurnerSplit {
     readonly owedFrames: number;
     /** The owed frames of which a copy is on the log. */
     readonly owedDelivered: number;
-    /** The copies the log recorded between a cycle's end of leave and its ready point. */
+    /** The copies the log recorded while the page was away: from a cycle's end of leave to its rejoin's start. */
     readonly deliveredWhileAbsent: number;
     readonly cycles: readonly PublicationWorkloadChurnCycleFigures[];
-    /** The age of each owed frame's first copy: the log's clock less the frame's stamp. */
+    /** The age of each owed frame's first copy: the log's clock less the frame's loop child's start. */
     readonly owedAgeMs: BoundedHistogramRecorded;
 }
 
@@ -65,9 +67,9 @@ export interface PublicationWorkloadChurnCycleFigures {
     readonly rejoinStartedAtEpochMs: number;
     readonly readyAtEpochMs: number;
     readonly rejoinToReadyMs: number;
-    /** From the rejoin's start to the first copy of a frame sent at or after it; `null` where none arrived. */
+    /** From the rejoin's start to the first copy of a frame submitted at or after it; `null` where none arrived. */
     readonly rejoinToFirstFrameMs: number | null;
-    /** The frames sent between the rejoin's start and the ready point that arrived, and those that did not. */
+    /** The frames submitted between the rejoin's start and the ready point that arrived, and those that did not. */
     readonly deliveredBeforeReady: number;
     readonly missedBeforeReady: number;
     /**
@@ -83,6 +85,8 @@ interface CycleLog {
     readonly sends: readonly PublicationWorkloadSend[];
     readonly arrivals: readonly PublicationWorkloadArrival[];
     readonly firstArrivals: ReadonlyMap<string, PublicationWorkloadArrival>;
+    /** Each frame's loop child's start, by sender and sequence number. */
+    readonly sentAtEpochMs: ReadonlyMap<string, number>;
     /** The next cycle's leave, or no end after the last cycle. */
     readonly nextLeftAtEpochMs: number;
 }
@@ -93,15 +97,19 @@ export function computePublicationWorkloadChurnerSplit(
     const lost = new Set(timeline.lostSequenceNumbers);
     const sends = timeline.sends.filter((send) => !lost.has(send.seq));
     const firstArrivals = toFirstArrivals(timeline.arrivals);
+    const sentAtEpochMs = new Map(timeline.sends.map((send) => [toFrameKey(send), send.sentAtEpochMs]));
     const owed = sends.filter((send) => isOwed(send, timeline.cycles));
-    const owedArrivals = owed.flatMap((send) => firstArrivals.get(toFrameKey(send)) ?? []);
+    const owedAges = owed.flatMap((send) => {
+        const first = firstArrivals.get(toFrameKey(send));
+        return first === undefined ? [] : [first.atEpochMs - send.sentAtEpochMs];
+    });
     return {
         owedFrames: owed.length,
-        owedDelivered: owedArrivals.length,
+        owedDelivered: owedAges.length,
         deliveredWhileAbsent:
             timeline.arrivals.filter((arrival) =>
                 timeline.cycles.some((cycle) =>
-                    isWithin(arrival.atEpochMs, cycle.leftEndedAtEpochMs, cycle.readyAtEpochMs)
+                    isWithin(arrival.atEpochMs, cycle.leftEndedAtEpochMs, cycle.rejoinStartedAtEpochMs)
                 )
             ).length,
         cycles: timeline.cycles.map((cycle, index) =>
@@ -109,12 +117,13 @@ export function computePublicationWorkloadChurnerSplit(
                 sends,
                 arrivals: timeline.arrivals,
                 firstArrivals,
+                sentAtEpochMs,
                 nextLeftAtEpochMs: timeline.cycles[index + 1]?.leftAtEpochMs ?? Number.POSITIVE_INFINITY
             })
         ),
         owedAgeMs: computeBoundedHistogramRecorded(
             assertBoundedHistogram(AL_PUBLICATION_FIGURE_AGE_BOUNDS_MS, 'AL_PUBLICATION_FIGURE_AGE_BOUNDS_MS'),
-            owedArrivals.map((arrival) => arrival.atEpochMs - arrival.sentAtEpochMs)
+            owedAges
         )
     };
 }
@@ -142,7 +151,8 @@ function computeCycleFigures(
     const deliveredBeforeReady = beforeReady.filter((send) => log.firstArrivals.has(toFrameKey(send))).length;
     const firstFrameAtEpochMs = log.arrivals
         .filter((arrival) =>
-            arrival.atEpochMs >= rejoinStartedAtEpochMs && arrival.sentAtEpochMs >= rejoinStartedAtEpochMs
+            arrival.atEpochMs >= rejoinStartedAtEpochMs &&
+            (log.sentAtEpochMs.get(toFrameKey(arrival)) ?? Number.NEGATIVE_INFINITY) >= rejoinStartedAtEpochMs
         )
         .reduce<number | null>(
             (first, arrival) => first === null ? arrival.atEpochMs : Math.min(first, arrival.atEpochMs),

@@ -8,11 +8,7 @@ import { Either, EitherCollectors } from '@shared/resilience/Either.ts';
 import type { RallarBlackBoxDistributedGroupRef } from '../../../distributed-run.ts';
 
 import { computePublicationWorkloadLostSequenceNumbers } from './compute-publication-workload-lost-frame-count.ts';
-import {
-    computePublicationWorkloadFrameCount,
-    computePublicationWorkloadPlan,
-    type PublicationWorkloadPlan
-} from './compute-publication-workload-plan.ts';
+import { computePublicationWorkloadPlan, type PublicationWorkloadPlan } from './compute-publication-workload-plan.ts';
 import {
     decodePublicationWorkloadChurner,
     type DecodedPublicationWorkloadChurner,
@@ -149,7 +145,9 @@ export function toPublicationWorkloadFigures(
     const parameterIssues = validatePublicationWorkloadParameters(run.parameters)
         .map((issue) => `$.parameters${issue.path.slice(1)} is not valid: ${issue.message}`);
     const plan = parameterIssues.length > 0 ? undefined : computePublicationWorkloadPlan(run.parameters);
-    const rooms = run.rooms.map((room, index) => decodeRoom(room, `$.rooms[${index}]`, run.parameters));
+    const rooms = run.rooms.map((room, index) =>
+        decodeRoom(room, `$.rooms[${index}]`, { parameters: run.parameters, plan })
+    );
     const decodedRooms = EitherCollectors.toListFoldRights(rooms);
     const delivered = computeDeliveredFigures(decodedRooms.flatMap((room) => room.subscribers));
     const issues = [
@@ -235,18 +233,25 @@ function validateRunAgents(rooms: readonly PublicationWorkloadRoomResults[]): re
     });
 }
 
+/** The point beside its plan, which a point that breaks a bound of the family has none of. */
+interface DecodedPoint {
+    readonly parameters: PublicationWorkloadParameters;
+    readonly plan: PublicationWorkloadPlan | undefined;
+}
+
 function decodeRoom(
     room: PublicationWorkloadRoomResults,
     path: string,
-    parameters: PublicationWorkloadParameters
+    point: DecodedPoint
 ): Either<readonly string[], DecodedRoom> {
+    const { parameters } = point;
     const publishers = room.publishers
         .map((publisher, index) =>
             decodePublicationWorkloadPublisherFigures(publisher, `${path}.publishers[${index}]`, parameters.loss)
         );
     const subscribers = room.subscribers
         .map((subscriber, index) => decodePublicationWorkloadSubscriber(subscriber, `${path}.subscribers[${index}]`));
-    const churners = decodeChurners(room, path, parameters);
+    const churners = decodeChurners(room, path, point);
     const decodedSubscribers = EitherCollectors.toListFoldRights(subscribers);
     const delivered = computeDeliveredFigures(decodedSubscribers);
     const issues = [
@@ -271,14 +276,16 @@ function decodeRoom(
 
 /**
  * A churner is owed the frames of every publisher of its room, so a room with churners reads every publisher's sends;
- * a room without reads none. Over `ws` the frames the point's loss drops are owed to no one.
+ * a room without reads none, and neither does a point with no plan, whose frames are not counted. Over `ws` the frames
+ * the point's loss drops are owed to no one.
  */
 function decodeChurners(
     room: PublicationWorkloadRoomResults,
     path: string,
-    parameters: PublicationWorkloadParameters
+    point: DecodedPoint
 ): Either<readonly string[], readonly DecodedPublicationWorkloadChurner[]> {
-    if (room.churners.length === 0) {
+    const { parameters, plan } = point;
+    if (room.churners.length === 0 || plan === undefined) {
         return Either.ofRight([]);
     }
     const sends = room.publishers
@@ -289,10 +296,7 @@ function decodeChurners(
     }
     const churnerRoom = {
         sends: EitherCollectors.toListFoldRights(sends).flat(),
-        lostSequenceNumbers: computePublicationWorkloadLostSequenceNumbers(
-            parameters,
-            computePublicationWorkloadFrameCount(parameters)
-        ),
+        lostSequenceNumbers: computePublicationWorkloadLostSequenceNumbers(parameters, plan.frameCount),
         cycleCount: parameters.churn.kind === 'cycles' ? parameters.churn.cycleCount : undefined
     };
     const churners = room.churners

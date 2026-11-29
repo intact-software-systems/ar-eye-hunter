@@ -5,8 +5,8 @@ import { decodeFiniteNumber, decodeRecord } from '../../../runtime/decode-runtim
 
 import {
     computePublicationWorkloadChurnerSplit,
-    type PublicationWorkloadChurnCycleFigures,
     type PublicationWorkloadChurnCycleTimes,
+    type PublicationWorkloadChurnerSplit,
     type PublicationWorkloadSend
 } from './compute-publication-workload-churn-figures.ts';
 import {
@@ -39,18 +39,14 @@ export interface PublicationWorkloadChurnerFigures extends PublicationWorkloadSu
 }
 
 /** The split of `computePublicationWorkloadChurnerSplit`, its owed ages read as the family's sample age. */
-export interface PublicationWorkloadChurnFigures {
-    readonly owedFrames: number;
-    readonly owedDelivered: number;
-    readonly deliveredWhileAbsent: number;
-    readonly cycles: readonly PublicationWorkloadChurnCycleFigures[];
-    /** The age of each owed frame's first copy: the log's clock less the frame's stamp. */
+export interface PublicationWorkloadChurnFigures extends Omit<PublicationWorkloadChurnerSplit, 'owedAgeMs'> {
+    /** The age of each owed frame's first copy: the log's clock less the start of the frame's loop child. */
     readonly owedSampleAgeMs: PublicationWorkloadSampleAge;
-    /** The owed copies that gave no age: a stamp later than the log's clock. */
+    /** The owed copies that gave no age: a loop child's start later than the log's clock. */
     readonly owedUnrecordedSamples: number;
 }
 
-/** What the churner's room states: every frame its publishers sent, and those of their sequence numbers it loses. */
+/** What the churner's room states: every frame its publishers' loops submitted, and the sequence numbers it loses. */
 export interface PublicationWorkloadChurnerRoom {
     readonly sends: readonly PublicationWorkloadSend[];
     readonly lostSequenceNumbers: readonly number[];

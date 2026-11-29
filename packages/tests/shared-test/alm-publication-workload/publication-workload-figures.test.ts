@@ -719,6 +719,19 @@ const UNREADABLE_RUNS: readonly UnreadableRun[] = [
         paths: ['$.rooms[0].publishers[0].connect.sessionId', '$.rooms[0].publishers[0].loop.results[4].result.startedAtEpochMs']
     },
     {
+        // 0 ms between frames is no point, and its frame count would be infinite: the churner is then owed nothing.
+        unreadable: 'a churning point on ws under a seeded loss with no publish interval',
+        run: {
+            parameters: { ...WS_LOSS_POINT, churn: ONE_CHURNER, publishIntervalMs: 0 },
+            rooms: [{
+                ...CHURN_ROOM,
+                publishers: [{ ...toLossPublisher('agent-1', 60, 18), loop: CHURN_LOOP }],
+                subscribers: [toLossSubscriber('agent-2', 42)]
+            }]
+        },
+        paths: ['$.parameters.publishIntervalMs']
+    },
+    {
         unreadable: 'an agent named both as the room\'s stable subscriber and as its churner',
         run: toChurnRun({ ...CHURN_ROOM, churners: [{ ...CHURNER, agentId: 'agent-2' }] }),
         paths: ['$.rooms[0].churners[0].agentId']
@@ -1032,7 +1045,7 @@ describe('toPublicationWorkloadFigures for a point whose subscribers churn', () 
 
         expect(figures.left).toBeUndefined();
         expect(figures.right?.configured.plan).toMatchObject({ subscriberCount: 2, stableSubscriberCount: 1, churningSubscriberCount: 1 });
-        // 12 + 12 + 16 = 40 owed frames, all logged; frame 20 was logged in [6,200, 11,000), while away. The first cycle's
+        // 12 + 12 + 16 = 40 owed frames, all logged; frame 20 was logged at 9,520, after the rejoin at 9,000. The first cycle's
         // rejoin window [9,000, 11,000) holds frames 19 to 22, of which 20 arrived; the second's [20,000, 22,000) holds
         // frames 41 to 44, none of which arrived, and its first frame after the rejoin is 45, logged at 22,020.
         expect(figures.right?.measured.rooms[0].churners).toEqual([{
@@ -1052,7 +1065,8 @@ describe('toPublicationWorkloadFigures for a point whose subscribers churn', () 
             churn: {
                 owedFrames: 40,
                 owedDelivered: 40,
-                deliveredWhileAbsent: 1,
+                // Frame 20 was logged after the first rejoin started: before the ready point, not while away.
+                deliveredWhileAbsent: 0,
                 cycles: [
                     {
                         leftAtEpochMs: WINDOW_STARTED_AT_EPOCH_MS + 6_000,
@@ -1140,5 +1154,36 @@ describe('toPublicationWorkloadFigures for a point whose subscribers churn', () 
         // The second publisher's 40 owed frames never arrived: the churner's log holds the first publisher's alone.
         expect(figures.left).toBeUndefined();
         expect(figures.right?.measured.rooms[0].churners[0].churn).toMatchObject({ owedFrames: 80, owedDelivered: 40 });
+    });
+
+    it('times each frame by its loop child\'s start, not by its payload\'s stamp', () => {
+        // Frame 19's child started at the first rejoin, 9,000, and its payload carries a stamp a millisecond earlier; the
+        // copy was logged 50 ms after the child's start.
+        const stampedEarly = toArrivalRow({
+            agentId: 'agent-3',
+            senderId: PUBLISHER_SESSION,
+            seq: 19,
+            sentAtEpochMs: WINDOW_STARTED_AT_EPOCH_MS + 8_999,
+            atEpochMs: WINDOW_STARTED_AT_EPOCH_MS + 9_050
+        });
+        const loop = {
+            ...CHURN_LOOP,
+            results: CHURN_LOOP.results.map((child) =>
+                child.iteration === 19
+                    ? { ...child, result: { ...child.result, startedAtEpochMs: WINDOW_STARTED_AT_EPOCH_MS + 9_000 } }
+                    : child
+            )
+        };
+        const figures = toPublicationWorkloadFigures(toChurnRun({
+            ...CHURN_ROOM,
+            publishers: [{ ...CHURN_PUBLISHER, loop }],
+            churners: [{ ...CHURNER, received: toReceivedResult(42, { ...toAgesUpTo20Ms(42) }, 0), arrivals: [...CHURNER.arrivals, stampedEarly] }]
+        }));
+
+        expect(figures.left).toBeUndefined();
+        expect(figures.right?.measured.rooms[0].churners[0].churn.cycles[0]).toMatchObject({
+            rejoinToFirstFrameMs: 50,
+            deliveredBeforeReady: 2
+        });
     });
 });

@@ -54,10 +54,10 @@ describe('resolvePublicationWorkloadArrivalRows', () => {
 });
 
 describe('decodePublicationWorkloadArrivals', () => {
-    it('reads each copy\'s sender, sequence number, stamp and the clock of its page\'s log', () => {
+    it('reads each copy\'s sender, sequence number and the clock of its page\'s log', () => {
         expect(decodePublicationWorkloadArrivals([FIRST_COPY, WS_COPY], '$.arrivals').right).toEqual([
-            { senderId: PUBLISHER_SESSION, seq: 1, sentAtEpochMs: 1_795_981_271_040, atEpochMs: 1_795_981_271_053 },
-            { senderId: PUBLISHER_SESSION, seq: 2, sentAtEpochMs: 1_795_981_271_548, atEpochMs: 1_795_981_271_571 }
+            { senderId: PUBLISHER_SESSION, seq: 1, atEpochMs: 1_795_981_271_053 },
+            { senderId: PUBLISHER_SESSION, seq: 2, atEpochMs: 1_795_981_271_571 }
         ]);
     });
 
@@ -75,11 +75,9 @@ describe('decodePublicationWorkloadArrivals', () => {
             '$.rooms[0].subscribers[1].arrivals[1].atEpochMs',
             '$.rooms[0].subscribers[1].arrivals[1].value.payload.senderId',
             '$.rooms[0].subscribers[1].arrivals[1].value.payload.data.payload.seq',
-            '$.rooms[0].subscribers[1].arrivals[1].value.payload.data.payload.sentAtEpochMs',
             '$.rooms[0].subscribers[1].arrivals[2].atEpochMs',
             '$.rooms[0].subscribers[1].arrivals[2].value.payload.senderId',
-            '$.rooms[0].subscribers[1].arrivals[2].value.payload.data.payload.seq',
-            '$.rooms[0].subscribers[1].arrivals[2].value.payload.data.payload.sentAtEpochMs'
+            '$.rooms[0].subscribers[1].arrivals[2].value.payload.data.payload.seq'
         ]);
     });
 });

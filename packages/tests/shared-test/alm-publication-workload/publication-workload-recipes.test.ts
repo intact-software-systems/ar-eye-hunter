@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
+import { toPublicationWorkloadChurnerCycleCommandIds } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/create-publication-workload-churner-commands.ts';
 import {
     createPublicationWorkloadRecipes,
-    toPublicationWorkloadChurnerCycleCommandIds,
     type PublicationWorkloadRoleRecipe,
     type PublicationWorkloadRoomRecipes
 } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/create-publication-workload-recipes.ts';
@@ -530,7 +530,7 @@ describe('the recipes of a point whose subscribers churn', () => {
             .not.toHaveProperty('leaveRoomOnClose');
     });
 
-    it('waits after each rejoin for an audience of every agent, read only from the events since that cycle\'s leave', () => {
+    it('waits after each rejoin for an audience of every agent, read only from the events since that cycle\'s connect', () => {
         const window = toCommandsAfterBarrier(createChurnerRecipe(SIX_AGENT_CHURN_POINT), 'publication-workload-setup-complete');
 
         expect(window.filter((command) => command.kind === 'wait' && command.absent !== true)).toEqual([1, 2].map((cycle) => ({
@@ -546,7 +546,7 @@ describe('the recipes of a point whose subscribers churn', () => {
                     'data.roomRef.groupId': GROUP.groupId,
                     'data.activeSessionCount': 6
                 },
-                sinceCommandIdPrefix: `publication-workload-subscriber-cycle-${cycle}-leave`
+                sinceCommandIdPrefix: `publication-workload-subscriber-cycle-${cycle}-connect`
             }
         })));
     });
@@ -555,7 +555,7 @@ describe('the recipes of a point whose subscribers churn', () => {
         const commandIds = toNestedCommands(createChurnerRecipe(CHURN_POINT).commands).map((command) => command.commandId);
 
         for (const cycle of [1, 2]) {
-            const ids = toPublicationWorkloadChurnerCycleCommandIds(cycle);
+            const ids = toPublicationWorkloadChurnerCycleCommandIds('publication-workload-subscriber', cycle);
             expect(ids).toEqual({
                 leave: `publication-workload-subscriber-cycle-${cycle}-leave`,
                 rejoin: `publication-workload-subscriber-cycle-${cycle}-connect`,

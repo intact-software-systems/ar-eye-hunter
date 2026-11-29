@@ -40,14 +40,15 @@ export function createPublicationWorkloadChurnerCycles(
 }
 
 /**
- * Cycle `cycle`'s command ids, counted from 1, for the churner's role name in the cohort `scope`: the rejoin and the
- * gate are named as the cohort's setup names a member's connect and accepted-layout gate.
+ * Cycle `cycle`'s command ids, counted from 1, under the prefix of the churner's commands: `<prefix>-cycle-<k>-...`. The
+ * rejoin and the gate are named as the cohort's setup names a member's connect and accepted-layout gate under the
+ * cycle's role name, `<member>-cycle-<k>`, whose prefix this is.
  */
-export function toPublicationWorkloadChurnCycleCommandIds(
-    cohort: Pick<AlmCohortSetupInput, 'scope' | 'roleNames'>,
+export function toPublicationWorkloadChurnerCycleCommandIds(
+    churnerPrefix: string,
     cycle: number
 ): PublicationWorkloadChurnCycleCommandIds {
-    const prefix = toAlmCohortCommandPrefix(cohort.scope, toCycleRoleName(cohort, cycle));
+    const prefix = `${churnerPrefix}-cycle-${cycle}`;
     return { leave: `${prefix}-leave`, rejoin: `${prefix}-connect`, layoutAccepted: `${prefix}-layout-accepted` };
 }
 
@@ -81,10 +82,10 @@ function createCycle(
     cycle: number
 ): readonly RallarBlackBoxTestCommand[] {
     const { cohort, churn } = input;
-    const cycleRoleName = toCycleRoleName(cohort, cycle);
+    const cycleRoleName = `${cohort.roleNames.member}-cycle-${cycle}`;
     const prefix = toAlmCohortCommandPrefix(cohort.scope, cycleRoleName);
-    const ids = toPublicationWorkloadChurnCycleCommandIds(cohort, cycle);
-    const leaveCommandId = ids.leave;
+    const connection = toAlmCohortCommandPrefix(cohort.scope, cohort.roleNames.member);
+    const ids = toPublicationWorkloadChurnerCycleCommandIds(connection, cycle);
     const rejoin = createAlmCohortSetupCommands(
         { ...cohort, roleNames: { ...cohort.roleNames, member: cycleRoleName } },
         'member'
@@ -92,32 +93,28 @@ function createCycle(
     return [
         toPauseWait(`${prefix}-present`, churn.presentMs),
         // The page's leave runs under the SDK's timeout, and its disconnect after it.
-        { kind: 'close', commandId: leaveCommandId, timeoutMs: cohort.readyTimeoutMs + RESPONSE_MARGIN_MS },
+        { kind: 'close', commandId: ids.leave, timeoutMs: cohort.readyTimeoutMs + RESPONSE_MARGIN_MS },
         toPauseWait(`${prefix}-absent`, churn.absentMs),
         ...[
             ...rejoin.gathering.filter((command) => command.kind !== 'barrier'),
             ...rejoin.settling.filter((command) => command.commandId === ids.layoutAccepted)
-        ].map((command) => toCycleCommand(command, { cohort, leaveCommandId }))
+        ].map((command) => toCycleCommand(command, { connection, rejoinCommandId: ids.rejoin }))
     ];
 }
 
 /**
- * The connect keeps the subscriber's connection, so the page's one inbound log holds every stretch. The audience wait
- * reads only what follows the cycle's leave: the setup's audience is still on the log.
+ * The connect keeps the churner's connection, so the page's one inbound log holds every stretch. The audience wait
+ * reads only what follows the cycle's connect: the setup's audience is still on the log, and a full count logged
+ * during the close is no rejoin.
  */
 function toCycleCommand(
     command: RallarBlackBoxTestCommand,
-    cycle: Readonly<{ cohort: AlmCohortSetupInput; leaveCommandId: string; }>
+    cycle: Readonly<{ connection: string; rejoinCommandId: string; }>
 ): RallarBlackBoxTestCommand {
     if (command.kind === 'rtc.connect') {
-        const connection = toAlmCohortCommandPrefix(cycle.cohort.scope, cycle.cohort.roleNames.member);
-        return { ...toPublicationWorkloadLeavingConnect(command), connection };
+        return { ...toPublicationWorkloadLeavingConnect(command), connection: cycle.connection };
     }
     return command.kind === 'wait'
-        ? { ...command, match: { ...command.match, sinceCommandIdPrefix: cycle.leaveCommandId } }
+        ? { ...command, match: { ...command.match, sinceCommandIdPrefix: cycle.rejoinCommandId } }
         : command;
-}
-
-function toCycleRoleName(cohort: Pick<AlmCohortSetupInput, 'roleNames'>, cycle: number): string {
-    return `${cohort.roleNames.member}-cycle-${cycle}`;
 }

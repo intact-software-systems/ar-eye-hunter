@@ -18,9 +18,9 @@ function toSends(senderId: string, count: number, offsetMs = 0): readonly Public
     }));
 }
 
-/** A copy of a frame the page logged at `atEpochMs`; its stamp is the frame's send time. */
+/** A copy of a frame the page logged at `atEpochMs`. */
 function toArrival(send: PublicationWorkloadSend, atEpochMs: number): PublicationWorkloadArrival {
-    return { senderId: send.senderId, seq: send.seq, sentAtEpochMs: send.sentAtEpochMs, atEpochMs };
+    return { senderId: send.senderId, seq: send.seq, atEpochMs };
 }
 
 const PUBLISHER = 'session-publisher';
@@ -65,11 +65,12 @@ describe('computePublicationWorkloadChurnerSplit', () => {
             lostSequenceNumbers: []
         });
 
-        // Owed and delivered: 1, 2, 3, 7, 8 and 11; frame 12 never arrived. Logged in [3,700, 6,500): frames 4 and 6.
+        // Owed and delivered: 1, 2, 3, 7, 8 and 11; frame 12 never arrived. Logged while away, in [3,700, 5,200): frame
+        // 4; frame 6, logged after the rejoin started, is delivered before the ready point instead.
         expect({ ...split, owedAgeMs: undefined }).toEqual({
             owedFrames: 7,
             owedDelivered: 6,
-            deliveredWhileAbsent: 2,
+            deliveredWhileAbsent: 1,
             cycles: [
                 {
                     leftAtEpochMs: 3_500,
@@ -192,11 +193,26 @@ describe('computePublicationWorkloadChurnerSplit', () => {
         });
 
         // Owed: both frames 1 and 2 before 2,500, and from 3,200 the second's frame 3 and both frames 4. The first's frame
-        // 3, sent at 3,000, came before the ready point and arrived then.
-        expect(split).toMatchObject({ owedFrames: 7, owedDelivered: 6, deliveredWhileAbsent: 1 });
+        // 3, sent at 3,000, came before the ready point and arrived then, once the rejoin had started.
+        expect(split).toMatchObject({ owedFrames: 7, owedDelivered: 6, deliveredWhileAbsent: 0 });
         // After the ready point at 3,200: the second's frame 3 and both frames 4.
         expect(split.cycles[0])
             .toMatchObject({ deliveredBeforeReady: 1, missedBeforeReady: 0, rejoinToFirstFrameMs: 100, owedAfterReady: 3 });
+    });
+});
+
+describe('a churner\'s copies between its leave and its ready point', () => {
+    it('counts a copy logged once the rejoin started as delivered before the ready point, not while away', () => {
+        const send = { senderId: PUBLISHER, seq: 1, sentAtEpochMs: 9_600 };
+        const split = computePublicationWorkloadChurnerSplit({
+            sends: [send],
+            arrivals: [toArrival(send, 9_620)],
+            cycles: [{ leftAtEpochMs: 6_000, leftEndedAtEpochMs: 6_100, rejoinStartedAtEpochMs: 9_100, readyAtEpochMs: 10_800 }],
+            lostSequenceNumbers: []
+        });
+
+        expect(split.deliveredWhileAbsent).toBe(0);
+        expect(split.cycles[0]).toMatchObject({ deliveredBeforeReady: 1, missedBeforeReady: 0, rejoinToFirstFrameMs: 520 });
     });
 });
 
