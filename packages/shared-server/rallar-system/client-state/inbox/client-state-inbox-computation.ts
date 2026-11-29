@@ -84,22 +84,24 @@ interface ClientMutationDisconnectLifecycleInput {
     readonly holderRead: WsConnectionHolderRecordEntry | null;
 }
 
+export interface CompletedClientMutationOperationComputed {
+    readonly outcome: 'completed';
+    readonly mutation: Exclude<ClientMutationComputed, { outcome: 'idempotency-conflict'; }>;
+    readonly lifecycleComputed: WsSessionGenerationLifecycleComputed | undefined;
+    /** The disconnect's delete of its generation's holder record, written after the lifecycle row. */
+    readonly holderRelease: RuntimeStateGuardedBatchDelete | null;
+    readonly durableResult: ClientStateWritten;
+    readonly completion: AppInboxCompletionComputed<ClientStateWritten>;
+    readonly writes: readonly ClientMutationComputedWrite[];
+    readonly committedSnapshots: readonly ClientSnapshot[];
+}
+
 export type ClientMutationOperationComputed =
     | Readonly<{
         outcome: 'idempotency-conflict';
         mutation: Extract<ClientMutationComputed, { outcome: 'idempotency-conflict'; }>;
     }>
-    | Readonly<{
-        outcome: 'completed';
-        mutation: Exclude<ClientMutationComputed, { outcome: 'idempotency-conflict'; }>;
-        lifecycleComputed: WsSessionGenerationLifecycleComputed | undefined;
-        /** The disconnect's delete of its generation's holder record, written after the lifecycle row. */
-        holderRelease: RuntimeStateGuardedBatchDelete | null;
-        durableResult: ClientStateWritten;
-        completion: AppInboxCompletionComputed<ClientStateWritten>;
-        writes: readonly ClientMutationComputedWrite[];
-        committedSnapshots: readonly ClientSnapshot[];
-    }>;
+    | CompletedClientMutationOperationComputed;
 
 export type AuthorisedWsConnectOperationComputed =
     | Extract<ClientMutationOperationComputed, { outcome: 'idempotency-conflict'; }>
@@ -268,7 +270,7 @@ export function computeClientMutationOperation(
  */
 function computeEndedGenerationDisconnect(
     input: ComputeClientMutationOperationInput
-): Extract<ClientMutationOperationComputed, { outcome: 'completed'; }> {
+): CompletedClientMutationOperationComputed {
     const mutation = computeClientMutationNoOp({ command: input.command, read: input.read, persistIdempotency: false });
     const durableResult = toClientStateWritten(mutation);
     return {
