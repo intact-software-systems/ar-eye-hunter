@@ -423,6 +423,15 @@ Each question is recorded with the words it was asked in, the options offered, a
    - Answer: "Approve, written exception (Recommended)".
    - The maintainer approved the widened write on the dequeue path. Slice 3 records it as a written exception in
      `docs/app-inbox-direct-write-registry.md`, with this question and answer.
+6. 2026-11-29, question 6. Asked: "T1 design, question 6 of 7 (#1006). B4: a send handed over to WS whose WS leg is
+   never ready reads `submitted` until its deadline and `expired` after it, with nothing sent after a late lift. The run
+   showed the hold is the lane's fault on both carriers, not a server gate. A `ws`-only send held not-ready ends the same
+   way. What should the documented end of a held hand-over be?"
+   - Options:
+     - "Same as ws alone (Recommended)"
+     - "A new earlier terminal"
+   - Answer: "Same as ws alone (Recommended)".
+   - Slice 5 documents it in D630's row and the API reference.
 
 ## 8. Slices, in order, and the files each meets
 
