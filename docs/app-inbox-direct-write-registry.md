@@ -107,10 +107,10 @@ to this file as an entry's is, including whether any entry or exception moved to
 `DIRECT_WRITE_EXCEPTION_STATES` changed together. A write that widens beyond what an exception records needs the
 maintainer's ruling first, put as "This writes outside AppInbox"; an earlier exception never covers a new write.
 
-| Exception                              | State                         | Open conditions                                      | Approval and rulings, all answered 2026-11-28                                                                                                                           |
-| -------------------------------------- | ----------------------------- | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `alm-receipt-record/confirmation-row`  | `approved`                    | none                                                 | "A, a written exception (Recommended)"; scope "Yes, cover all three paths (Recommended)"; question 3 of the review "State it as a limit, always count it (Recommended)" |
-| `alm-inbound-admission/parked-message` | `approved-pending-conditions` | P5, a lost park counted; P6, the NACK after the park | "Written exception, fix the order (Recommended)"; scope "Yes, cover both paths (Recommended)"                                                                           |
+| Exception                              | State      | Open conditions | Approval and rulings, all answered 2026-11-28                                                                                                                           |
+| -------------------------------------- | ---------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `alm-receipt-record/confirmation-row`  | `approved` | none            | "A, a written exception (Recommended)"; scope "Yes, cover all three paths (Recommended)"; question 3 of the review "State it as a limit, always count it (Recommended)" |
+| `alm-inbound-admission/parked-message` | `approved` | none            | "Written exception, fix the order (Recommended)"; scope "Yes, cover both paths (Recommended)"                                                                           |
 
 The parked message's question was asked twice. The second asking, which names both paths and offers "Move it into
 AppInbox", supersedes the first answer and is the exception's approval. Its scope ruling ("Park scope") was asked
@@ -216,7 +216,7 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
       "exceptions": [
         {
           "id": "alm-inbound-admission/parked-message",
-          "state": "approved-pending-conditions",
+          "state": "approved",
           "rows": [
             "resource_inbox: one AL_INBOUND/<namespace>/<effectId> work row per parked message, effect id admit-message:<sender>:<msgId> (packages/shared/alm/inbound/al-inbound-pending-admission.ts#toALInboundPendingAdmissionId), keyed by toALInboundWorkKey and written by workPort.retainIfAbsent through the backend's own queue on the root handle, outside PSqlAdmissionWorkBackend.write; its first guard is insert-if-absent."
           ],
@@ -251,7 +251,7 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
             }
           ],
           "incomingPaths": [
-            "A WebSocket data frame its ingress authority cannot judge yet: packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.acceptIncomingMessage -> packages/shared/services/ws-queue-box-server/ingress/ws-queue-box-server-socket-ingress.ts#WsQueueBoxServerSocketIngress.acceptDecodedMessage -> packages/shared/services/ws-queue-box-server/ws-queue-box-server-inbound-authority.ts#WsQueueBoxServerInboundAuthority.readSocketAdmission -> .readRetainDecision (which sends the advisory NACK), then WsQueueBoxServerSocketIngress.acceptDecodedMessage -> packages/shared/alm/inbound/al-inbound-message-runtime.ts#ALInboundMessageRuntime.retainIncomingMessage -> packages/shared/alm/inbound/lane/al-inbound-store-lane.ts#ALInboundStoreLane.retainData -> ALInboundMessageAdmission.retainIncomingMessage -> .retainPending.",
+            "A WebSocket data frame its ingress authority cannot judge yet: packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.acceptIncomingMessage -> packages/shared/services/ws-queue-box-server/ingress/ws-queue-box-server-socket-ingress.ts#WsQueueBoxServerSocketIngress.acceptDecodedMessage -> packages/shared/services/ws-queue-box-server/ws-queue-box-server-inbound-authority.ts#WsQueueBoxServerInboundAuthority.readSocketAdmission -> .readRetainDecision, then WsQueueBoxServerSocketIngress.acceptDecodedMessage -> packages/shared/alm/inbound/al-inbound-message-runtime.ts#ALInboundMessageRuntime.retainIncomingMessage -> packages/shared/alm/inbound/lane/al-inbound-store-lane.ts#ALInboundStoreLane.retainData -> ALInboundMessageAdmission.retainIncomingMessage -> .retainPending; only once that answers pending-admission does WsQueueBoxServerSocketIngress.acceptDecodedMessage send the advisory NACK (WsQueueBoxServerInboundAuthority.sendAdvisoryNack).",
             "An admitted data frame whose three in-call attempts all lost their write, or that waits for its first delivery: packages/shared/alm/inbound/lane/al-inbound-store-lane.ts#ALInboundStoreLane.admitDataInStore -> ALInboundMessageAdmission.retainPending."
           ],
           "excludedPaths": [
@@ -265,7 +265,7 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
           "criteria": [
             "No policy at the park: each replay asks its authority, the deadline and the stored scope again (packages/shared/alm/inbound/al-inbound-message-admission.ts#ALInboundMessageAdmission.replay).",
             "Idempotent: retainIfAbsent writes the row only if absent; the same message keeps its first source, and a changed message or deadline at the slot fails closed (packages/shared/alm/inbound/al-inbound-message-admission.ts#ALInboundMessageAdmission.retainPending).",
-            "A lost park is visible only once condition P5 is met, and lets the sender retry only once P6 is met: today the advisory NACK is sent before the park is saved and stops the sender's retries (packages/shared/services/ws-queue-box-server/ws-queue-box-server-inbound-authority.ts#WsQueueBoxServerInboundAuthority.readRetainDecision).",
+            "A lost park lets the sender retry: the advisory NACK, which stops the sender's retries, is sent only once the park answers pending-admission (packages/shared/services/ws-queue-box-server/ingress/ws-queue-box-server-socket-ingress.ts#WsQueueBoxServerSocketIngress.acceptDecodedMessage).",
             "What AppInbox would cost is not measured (approval.costOfAppInbox).",
             "One narrow row: one AL_INBOUND work row per parked message (packages/shared/alm/inbound/al-inbound-pending-admission.ts#toALInboundPendingAdmissionId)."
           ],
@@ -332,17 +332,41 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
             },
             {
               "id": "P5",
-              "statement": "A lost park is counted, on both retainPending paths, in memory.",
-              "state": "open",
-              "tests": [],
-              "meetsIn": "Slice 2 after this pull request: the lost-park counter and the advisory NACK order."
+              "statement": "A lost park is counted, on both retainPending paths, in memory. packages/shared/alm/inbound/al-inbound-message-admission.ts#ALInboundMessageAdmission.retainPending, which both paths reach, records each rejected retainIfAbsent in the runtime's packages/shared/alm/inbound/lane/al-inbound-park-losses.ts#ALInboundParkLosses before it rethrows, whatever diagnostics are wired; the WS server always has one, and the admin realtime read reports it as almInbound.losses.lostParks. It counts failed write calls, not lost messages: a write whose call fails after its row committed is counted though the row exists, and a message a later call parks was counted once for each call that failed. A different message at the slot fails closed and is not counted.",
+              "state": "met",
+              "tests": [
+                {
+                  "path": "packages/tests/shared/alm/inbound/al-inbound-park-losses.test.ts",
+                  "name": "counts a lost park of a message its ingress authority cannot judge yet"
+                },
+                {
+                  "path": "packages/tests/shared/alm/inbound/al-inbound-park-losses.test.ts",
+                  "name": "counts a lost park of an admitted message whose every write was lost"
+                },
+                {
+                  "path": "packages/tests/shared/services/ws-queue-box-server-ingress.test.ts",
+                  "name": "counts a lost park at the WS server with no inbound diagnostics wired"
+                },
+                {
+                  "path": "apps/api-v1/test/composition/create-api-v1-runtime.test.ts",
+                  "name": "real runtime counts a lost park in the counter its admin read reports"
+                }
+              ]
             },
             {
               "id": "P6",
-              "statement": "The advisory NACK is sent only after the park commits. Today packages/shared/services/ws-queue-box-server/ws-queue-box-server-inbound-authority.ts#WsQueueBoxServerInboundAuthority.readRetainDecision sends it before the service parks, and it stops the sender's retries.",
-              "state": "open",
-              "tests": [],
-              "meetsIn": "Slice 2 after this pull request: the lost-park counter and the advisory NACK order."
+              "statement": "The advisory NACK is sent only after the park commits. packages/shared/services/ws-queue-box-server/ws-queue-box-server-inbound-authority.ts#WsQueueBoxServerInboundAuthority.readRetainDecision sends nothing; packages/shared/services/ws-queue-box-server/ingress/ws-queue-box-server-socket-ingress.ts#WsQueueBoxServerSocketIngress.acceptDecodedMessage parks the message and sends the NACK only when the park answers pending-admission, which includes a row an earlier arrival of the same message saved. A park that throws or answers anything else sends no NACK, so the sender keeps retrying.",
+              "state": "met",
+              "tests": [
+                {
+                  "path": "packages/tests/shared/services/ws-queue-box-server-ingress.test.ts",
+                  "name": "sends no advisory NACK for a send whose park fails, so its sender's retry parks it and is answered"
+                },
+                {
+                  "path": "packages/tests/shared/services/ws-queue-box-server-ingress.test.ts",
+                  "name": "retains a room send its authority is behind on, answers the advisory NACK, and delivers it once the authority catches up"
+                }
+              ]
             }
           ],
           "endTriggers": [
