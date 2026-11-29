@@ -33,6 +33,8 @@ import { createDefaultBackgroundTimers } from '../../shared/resilience/timers.ts
 import { toError } from '../../shared/resilience/to-error.ts';
 import { InboxOutboxEngine } from '../../shared/services/inbox-outbox-engine.ts';
 import { QueueBoxUtilities } from '../../shared/services/queue-box-utilities.ts';
+import { WsQueueBoxServerCapacityCounts } from '../../shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-counts.ts';
+import { WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS } from '../../shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from '../../shared/services/ws-queue-box-server/decode-ws-queue-box-server-prepared-message.ts';
 import type { WsQueueBoxServerPreparedMessage } from '../../shared/services/ws-queue-box-server/ws-queue-box-server-outbound-planning.ts';
 import { WsQueueBoxServerReceiptLosses } from '../../shared/services/ws-queue-box-server/ws-queue-box-server-receipt-losses.ts';
@@ -222,6 +224,8 @@ class ReceiptOwnerFixture {
             dequeueResilience: createDefaultALOutboundDequeueResilience(),
             receiptObserver: this.observe,
             receiptLosses: new WsQueueBoxServerReceiptLosses(),
+            capacityCounts: new WsQueueBoxServerCapacityCounts(WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS),
+            isExemptSignal: () => false,
             readAuthenticatedConnectionScope: () => ({ scope, expiresAtEpochMs: Number.MAX_SAFE_INTEGER }),
             targetResolver: {
                 requiresFrozenAudience: () => false,

@@ -85,6 +85,8 @@ import type {
 import type { RallarCrdtDocumentTypePolicy } from '@shared/crdt/mod.ts';
 import { createDefaultBackgroundTimers } from '@shared/resilience/timers.ts';
 import type { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
+import { WsQueueBoxServerCapacityCounts } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-counts.ts';
+import { WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
 import { WsQueueBoxServerReceiptLosses } from '@shared/services/ws-queue-box-server/ws-queue-box-server-receipt-losses.ts';
 import type { WsQueueBoxServerReceiptObserver } from '@shared/services/ws-queue-box-server/ws-queue-box-server-receipt-observation.ts';
 
@@ -206,6 +208,7 @@ interface CreateSharedMiddlewareInput {
     readonly wsReceiptObserver?: WsQueueBoxServerReceiptObserver;
     readonly almReceiptDiagnostics: RallarAlmReceiptDiagnosticsRecorder;
     readonly almReceiptLosses: WsQueueBoxServerReceiptLosses;
+    readonly almCapacityCounts: WsQueueBoxServerCapacityCounts;
     readonly inboundStores: ALInboundRuntimeStores;
     readonly grantedTopics: WsGrantedTopicSet;
     readonly nowEpochMs: () => number;
@@ -225,6 +228,7 @@ export function createApiV1Runtime(input: CreateApiV1RuntimeInput): ApiV1Runtime
         capacity: RALLAR_ALM_RECEIPT_DIAGNOSTICS_CAPACITY
     });
     const almReceiptLosses = new WsQueueBoxServerReceiptLosses();
+    const almCapacityCounts = new WsQueueBoxServerCapacityCounts(WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS);
     const appInboxCompletionNotices = createApiV1AppInboxCompletionNotices({
         mode: input.databasePubSubMode,
         notification: input.databaseNotification,
@@ -251,6 +255,7 @@ export function createApiV1Runtime(input: CreateApiV1RuntimeInput): ApiV1Runtime
         wsReceiptObserver: input.wsReceiptObserver,
         almReceiptDiagnostics,
         almReceiptLosses,
+        almCapacityCounts,
         inboundStores,
         grantedTopics: input.grantedTopics,
         nowEpochMs: input.nowEpochMs
@@ -306,6 +311,7 @@ export function createApiV1Runtime(input: CreateApiV1RuntimeInput): ApiV1Runtime
         groupFormationMetrics: mutation.groupFormationMetrics,
         almReceiptDiagnostics,
         almReceiptLosses,
+        almCapacityCounts,
         readAlmDeliveredMarkers: () => inboundStores.admissionStore.readDeliveredMarkerCount(input.nowEpochMs()),
         groupCurrentSnapshotCache: mutation.groupCurrentSnapshotCache,
         topologyServices: topology,
@@ -501,6 +507,7 @@ function createSharedMiddleware(
         wsOutboundSettlements: input.almReceiptDiagnostics.settlements,
         wsReceiptObserver: input.wsReceiptObserver,
         wsReceiptLosses: input.almReceiptLosses,
+        wsCapacityCounts: input.almCapacityCounts,
         createGroupStateInboxService: mutation.createGroupStateInboxService,
         createTopologyInboxService: ({ inboxQueueReader, wakeQueueEngine }) =>
             createTopologyInboxService(input, inboxQueueReader, wakeQueueEngine),

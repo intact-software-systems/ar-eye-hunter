@@ -1,8 +1,15 @@
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import type { ALNackPayload } from '../../../al-contracts/al-control.ts';
-import type { ALMessageRejection } from '../../../al-contracts/al-message-persistence-validation.ts';
+import {
+    decodeALMessageValue,
+    type ALMessageRejection
+} from '../../../al-contracts/al-message-persistence-validation.ts';
 import type { ALInboundMessageRuntime } from '../../../alm/inbound/al-inbound-message-runtime.ts';
 import { Either } from '../../../resilience/Either.ts';
+import type { ConnectionContext } from '../../../websocket/json-web-socket-server.ts';
+import type { WsQueueBoxServerFrame } from '../capacity/compute-ws-queue-box-server-frame-admission.ts';
+import type { WsQueueBoxServerConnectionCapacity } from '../capacity/ws-queue-box-server-connection-capacity.ts';
+import type { WsQueueBoxServerSenderCapacity } from '../capacity/ws-queue-box-server-sender-capacity.ts';
 import type { WsQueueBoxServerInboundAuthority } from '../ws-queue-box-server-inbound-authority.ts';
 import type { WsQueueBoxServerReceiptAggregation } from '../ws-queue-box-server-receipt-aggregation.ts';
 import {
@@ -21,7 +28,18 @@ export namespace WsQueueBoxServerSocketIngress {
         readonly receiptObserver: WsQueueBoxServerReceiptObserver | undefined;
         readonly inboundAuthority: WsQueueBoxServerInboundAuthority;
         readonly inboundRuntime: ALInboundMessageRuntime;
+        /** The clock the inbound admission reads, so the gates date a message as its admission does. */
+        readonly clock: ALInboundMessageRuntime.Clock;
         readonly receipts: WsQueueBoxServerReceiptAggregation;
+        readonly connectionCapacity: WsQueueBoxServerConnectionCapacity;
+        readonly senderCapacity: WsQueueBoxServerSenderCapacity;
+    }
+
+    /** A frame as the socket delivered it, beside the value the socket parsed its JSON to. */
+    export interface IncomingFrame {
+        readonly connection: ConnectionContext;
+        readonly frame: WsQueueBoxServerFrame;
+        readonly value: unknown;
     }
 
     /** What the receipt observer reads of a decoded frame before its authority decides it. */
@@ -42,7 +60,9 @@ export namespace WsQueueBoxServerSocketIngress {
 
 /**
  * A decoded socket frame's way in: the inbound authority decides it, the inbound runtime admits or retains what it
- * lets through, and an attached receipt observer records the decision the sender is answered with.
+ * lets through, and an attached receipt observer records the decision the sender is answered with. The two capacity
+ * gates judge the frame and its message on the way and only count what they would refuse: every frame and message gets
+ * the answer it got before them.
  */
 export class WsQueueBoxServerSocketIngress {
     readonly #serverPeerId: string;
@@ -50,6 +70,9 @@ export class WsQueueBoxServerSocketIngress {
     readonly #inboundAuthority: WsQueueBoxServerInboundAuthority;
     readonly #inboundRuntime: ALInboundMessageRuntime;
     readonly #receipts: WsQueueBoxServerReceiptAggregation;
+    readonly #clock: ALInboundMessageRuntime.Clock;
+    readonly #connectionCapacity: WsQueueBoxServerConnectionCapacity;
+    readonly #senderCapacity: WsQueueBoxServerSenderCapacity;
 
     constructor(dependencies: WsQueueBoxServerSocketIngress.Dependencies) {
         this.#serverPeerId = dependencies.serverPeerId;
@@ -57,6 +80,36 @@ export class WsQueueBoxServerSocketIngress {
         this.#inboundAuthority = dependencies.inboundAuthority;
         this.#inboundRuntime = dependencies.inboundRuntime;
         this.#receipts = dependencies.receipts;
+        this.#clock = dependencies.clock;
+        this.#connectionCapacity = dependencies.connectionCapacity;
+        this.#senderCapacity = dependencies.senderCapacity;
+    }
+
+    /**
+     * The socket's way in: the connection gate counts the frame, and holds an admitted one in flight until its
+     * admission has resolved, so the frames one connection has in flight together bound how late an admission dates
+     * a message the sender gate dated first.
+     */
+    async acceptIncomingFrame(
+        incoming: WsQueueBoxServerSocketIngress.IncomingFrame
+    ): Promise<Either<ALMessageRejection, ALInboundMessageRuntime.Acceptance>> {
+        const { connection } = incoming;
+        // A replaced connection keeps its id, so the gate keys a connection on its generation.
+        const settle = this.#connectionCapacity.admitFrame(
+            connection.generationId,
+            incoming.frame,
+            this.#clock.nowMs()
+        );
+        try {
+            return await this.acceptIncomingMessage(decodeALMessageValue(incoming.value), connection.id);
+        }
+        finally {
+            settle();
+        }
+    }
+
+    dropConnection(connection: ConnectionContext): void {
+        this.#connectionCapacity.dropConnection(connection.generationId);
     }
 
     async acceptIncomingMessage(
@@ -88,6 +141,7 @@ export class WsQueueBoxServerSocketIngress {
             };
         }
         if (decision.kind === 'retain') {
+            this.admitSenderCapacity(decision.message, decision.source.peerId);
             return {
                 result: Either.ofRight<ALMessageRejection, ALInboundMessageRuntime.Acceptance>(
                     await this.#inboundRuntime.retainIncomingMessage(decision.message, decision.source)
@@ -122,6 +176,7 @@ export class WsQueueBoxServerSocketIngress {
                 roomNackReason: undefined
             };
         }
+        this.admitSenderCapacity(current.value.message, current.value.fromPeerId);
         return {
             result: await this.admitAuthorizedMessage(current.value),
             socketFacts: current.value.socketFacts,
@@ -151,6 +206,17 @@ export class WsQueueBoxServerSocketIngress {
             neverSentRecipientPeerIds: []
         });
         return admitted;
+    }
+
+    /** Judged before the inbound runtime writes the message; counted only, so its decision is not read. */
+    private admitSenderCapacity(message: ALMessage, connectionPeerId: string): void {
+        this.#senderCapacity.admitSend({
+            message,
+            connectionPeerId,
+            effective: this.#receipts.resolveClientPolicy(message, connectionPeerId),
+            nowEpochMs: this.#clock.nowMs(),
+            durableEffectTtlMs: this.#inboundRuntime.resolveDurableEffectTtlMs(message)
+        });
     }
 
     private recordSocketDecision(

@@ -88,6 +88,11 @@ export class RateLimiter {
         return refillStartsInMs + Math.ceil(missingScaledTokens / this.policy.maxNumberToAllow);
     }
 
+    /** The tokens the bucket holds at `nowEpochMs`, read without spending: refilled since its last spend, up to its capacity. */
+    computeTokensAt(nowEpochMs: number): number {
+        return this.computeScaledTokensAt(nowEpochMs) / this.policy.timebasedFilterMs;
+    }
+
     isAllowed(): boolean {
         return this.isAllowedAt(Date.now());
     }

@@ -15,14 +15,7 @@ export function validateWsQueueBoxServerMessageKeys(
     message: ALMessage,
     maxCharacters: number
 ): readonly WsQueueBoxServerCapacityIdLengthRefusal[] {
-    const keys: readonly (readonly [WsQueueBoxServerCapacityKeyField, string | undefined])[] = [
-        ['message-id', message.id.msgId],
-        ['ordering-key', message.ordering?.orderingKey],
-        ['semantic-key', message.qos?.dedup?.opts?.semanticKey],
-        ['supersedence-key', message.qos?.supersedence?.opts?.supersedenceKey],
-        ['replaces-message-id', message.qos?.supersedence?.opts?.replacesMsgId]
-    ];
-    return keys.flatMap(([field, key]) =>
+    return toWsQueueBoxServerMessageKeys(message).flatMap(([field, key]) =>
         key === undefined || key.length <= maxCharacters ? [] : [{
             code: 'capacity' as const,
             limit: 'id-length' as const,
@@ -31,4 +24,17 @@ export function validateWsQueueBoxServerMessageKeys(
             message: `The ${field} is ${key.length} characters, over the limit of ${maxCharacters}.`
         }]
     );
+}
+
+/** The five sender-chosen keys of a message, each with the field the id rule names; an absent key is `undefined`. */
+export function toWsQueueBoxServerMessageKeys(
+    message: ALMessage
+): readonly (readonly [WsQueueBoxServerCapacityKeyField, string | undefined])[] {
+    return [
+        ['message-id', message.id.msgId],
+        ['ordering-key', message.ordering?.orderingKey],
+        ['semantic-key', message.qos?.dedup?.opts?.semanticKey],
+        ['supersedence-key', message.qos?.supersedence?.opts?.supersedenceKey],
+        ['replaces-message-id', message.qos?.supersedence?.opts?.replacesMsgId]
+    ];
 }

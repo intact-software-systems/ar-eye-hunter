@@ -18,6 +18,8 @@ import {
     type RallarAlmReceiptDiagnosticsRecorder
 } from '@shared-server/rallar-system/observability/alm-receipt-diagnostics.ts';
 import type { RallarGroupFormationMetricsRecorder } from '@shared-server/rallar-system/observability/formation-metrics.ts';
+import { WsQueueBoxServerCapacityCounts } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-counts.ts';
+import { WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
 import { WsQueueBoxServerReceiptLosses } from '@shared/services/ws-queue-box-server/ws-queue-box-server-receipt-losses.ts';
 
 import type { ApiV1BackgroundTaskLifecycle } from '../../src/composition/api-v1-background-task-lifecycle.ts';
@@ -57,6 +59,7 @@ test('requireApiV1Runtime preserves every complete API capability identity', () 
     assert.equal(complete.groupFormationMetrics, additions.groupFormationMetrics);
     assert.equal(complete.almReceiptDiagnostics, additions.almReceiptDiagnostics);
     assert.equal(complete.almReceiptLosses, additions.almReceiptLosses);
+    assert.equal(complete.almCapacityCounts, additions.almCapacityCounts);
     assert.equal(complete.readAlmDeliveredMarkers, additions.readAlmDeliveredMarkers);
     assert.equal(complete.groupCurrentSnapshotCache, additions.groupCurrentSnapshotCache);
     assert.equal(complete.backgroundTasks, additions.backgroundTasks);
@@ -131,6 +134,7 @@ interface RuntimeAdditions {
     readonly groupFormationMetrics: RallarGroupFormationMetricsRecorder;
     readonly almReceiptDiagnostics: RallarAlmReceiptDiagnosticsRecorder;
     readonly almReceiptLosses: WsQueueBoxServerReceiptLosses;
+    readonly almCapacityCounts: WsQueueBoxServerCapacityCounts;
     readonly readAlmDeliveredMarkers: () => Promise<number>;
     readonly groupCurrentSnapshotCache: GroupStateCurrentSnapshotCache;
     readonly backgroundTasks: ApiV1BackgroundTaskLifecycle;
@@ -178,6 +182,7 @@ function createRuntimeAdditions(): RuntimeAdditions {
             capacity: RALLAR_ALM_RECEIPT_DIAGNOSTICS_CAPACITY
         }),
         almReceiptLosses: new WsQueueBoxServerReceiptLosses(),
+        almCapacityCounts: new WsQueueBoxServerCapacityCounts(WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS),
         readAlmDeliveredMarkers: () => Promise.resolve(0),
         groupCurrentSnapshotCache: {} as GroupStateCurrentSnapshotCache,
         backgroundTasks: {} as ApiV1BackgroundTaskLifecycle,

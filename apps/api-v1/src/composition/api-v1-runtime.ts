@@ -25,6 +25,7 @@ import type {
 } from '@shared-server/rallar-system/topology/persistence/rtc-topology-execution-repository.ts';
 import { type RtcTopologyPublicationRepository } from '@shared-server/rallar-system/topology/publication/rtc-topology-publication-repository.ts';
 import type { ViewWatchService } from '@shared-server/rallar-system/view-watch/view-watch-service.ts';
+import type { WsQueueBoxServerCapacityCounts } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-counts.ts';
 import type { WsQueueBoxServerReceiptLosses } from '@shared/services/ws-queue-box-server/ws-queue-box-server-receipt-losses.ts';
 
 import type { ApiV1BackgroundTaskLifecycle } from './api-v1-background-task-lifecycle.ts';
@@ -58,6 +59,8 @@ export interface ApiV1Runtime extends
     readonly almReceiptDiagnostics: RallarAlmReceiptDiagnosticsRecorder;
     /** The receipts the WS server's receipt aggregation lost in this process, which its admin read reports. */
     readonly almReceiptLosses: WsQueueBoxServerReceiptLosses;
+    /** What the WS server's capacity gates count in this process, which its admin read reports. */
+    readonly almCapacityCounts: WsQueueBoxServerCapacityCounts;
     /** The unexpired delivered markers the WS server's shared inbound store holds, read from the store. */
     readonly readAlmDeliveredMarkers: () => Promise<number>;
     readonly groupCurrentSnapshotCache: GroupStateCurrentSnapshotCache;
@@ -76,6 +79,7 @@ export interface RequireApiV1RuntimeInput {
     readonly groupFormationMetrics: RallarGroupFormationMetricsRecorder;
     readonly almReceiptDiagnostics: RallarAlmReceiptDiagnosticsRecorder;
     readonly almReceiptLosses: WsQueueBoxServerReceiptLosses;
+    readonly almCapacityCounts: WsQueueBoxServerCapacityCounts;
     readonly readAlmDeliveredMarkers: () => Promise<number>;
     readonly groupCurrentSnapshotCache: GroupStateCurrentSnapshotCache;
     readonly backgroundTasks: ApiV1BackgroundTaskLifecycle;
@@ -124,6 +128,7 @@ export function requireApiV1Runtime(input: RequireApiV1RuntimeInput): ApiV1Runti
         groupFormationMetrics: input.groupFormationMetrics,
         almReceiptDiagnostics: input.almReceiptDiagnostics,
         almReceiptLosses: input.almReceiptLosses,
+        almCapacityCounts: input.almCapacityCounts,
         readAlmDeliveredMarkers: input.readAlmDeliveredMarkers,
         groupCurrentSnapshotCache: input.groupCurrentSnapshotCache,
         backgroundTasks: input.backgroundTasks,
