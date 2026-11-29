@@ -37,6 +37,14 @@ export interface WsSessionGenerationCloseFacts extends WsSessionGenerationFacts 
     readonly expireAtEpochMs: number;
 }
 
+/** A session observed at an instant, on a WebSocket generation whose start is known, or `null` when it is not. */
+export interface WsSessionObservation extends WsSessionHighWaterIdentity {
+    readonly observedAtEpochMs: number;
+    readonly generation: WsSessionGenerationStart | null;
+}
+
+export type WsSessionGenerationStart = Pick<WsSessionGenerationFacts, 'generationId' | 'generationStartedAtEpochMs'>;
+
 export interface WsSessionGenerationGuardFacts extends WsSessionGenerationFacts {
     readonly expireAtEpochMs: number;
 }
@@ -92,26 +100,44 @@ export type WsSessionGenerationLifecycleComputed =
         | Readonly<{ outcome: 'update'; expectedRevision: number; row: WsSessionGenerationLifecycleRow; }>
     );
 
+/** Orders generations by start, then id: negative when `left` is the older, zero only for the same generation. */
+export function compareWsSessionGeneration(
+    left: WsSessionGenerationStart,
+    right: WsSessionGenerationStart
+): number {
+    return left.generationStartedAtEpochMs - right.generationStartedAtEpochMs ||
+        left.generationId.localeCompare(right.generationId);
+}
+
 export function isWsSessionGenerationClosed(
     facts: WsSessionGenerationFacts,
     read: WsSessionGenerationLifecycleRead
 ): boolean {
     requireGenerationFacts(facts);
     requireLifecycleRead(facts, read);
-    return read.state?.status === 'closed' && compareGeneration(facts, read.state) <= 0;
+    return read.state?.status === 'closed' && compareWsSessionGeneration(facts, read.state) <= 0;
 }
 
+/**
+ * An observation of a generation that started after the closed one is not refused by its time: that generation never
+ * closed. Without its start no generation is exempt, and an observation at or before the close is refused.
+ */
 export function isWsSessionObservedAtClosed(
-    identity: WsSessionHighWaterIdentity,
-    observedAtEpochMs: number,
+    observation: WsSessionObservation,
     read: WsSessionGenerationLifecycleRead
 ): boolean {
-    requireLifecycleRead(identity, read);
-    requireEpoch(observedAtEpochMs, 'WebSocket session observation');
+    requireObservation(observation);
+    requireLifecycleRead(observation, read);
     return read.state?.status === 'closed' &&
-        observedAtEpochMs <= read.state.disconnectedAtEpochMs;
+        observation.observedAtEpochMs <= read.state.disconnectedAtEpochMs &&
+        (observation.generation === null || !isNewerGeneration(observation.generation, read.state));
 }
 
+/**
+ * A close always records over an open guard. Over a closed one, a close of the generation it already names is a no-op:
+ * the first close's instant, reason and expiry stand. Between closes of two generations the newer generation's close is
+ * kept, with the later of their expiries.
+ */
 export function computeWsSessionGenerationClosed(
     facts: WsSessionGenerationCloseFacts,
     read: WsSessionGenerationLifecycleRead
@@ -124,6 +150,9 @@ export function computeWsSessionGenerationClosed(
     }
     if (read.state.status === 'open') {
         return toComputed('update', read, incoming);
+    }
+    if (read.state.generationId === facts.generationId) {
+        return toComputed('none', read, read.state);
     }
     const selected = selectClosedHighWater(read.state, incoming);
     return sameHighWaterState(read.state, selected)
@@ -144,7 +173,7 @@ export function computeWsSessionConnectGuard(
     const state = read.state.status === 'closed'
         ? { ...read.state, expireAtEpochMs }
         : toOpenGuardState(
-            compareGeneration(facts, read.state) >= 0
+            compareWsSessionGeneration(facts, read.state) >= 0
                 ? { ...facts, expireAtEpochMs }
                 : { ...read.state, expireAtEpochMs }
         );
@@ -287,25 +316,16 @@ function selectClosedHighWater(
     current: WsSessionClosedHighWaterState,
     incoming: WsSessionClosedHighWaterState
 ): WsSessionClosedHighWaterState {
-    const winner = compareClose(incoming, current) > 0 ? incoming : current;
+    const winner = compareWsSessionGeneration(incoming, current) > 0 ? incoming : current;
     const expireAtEpochMs = Math.max(current.expireAtEpochMs, incoming.expireAtEpochMs);
     return expireAtEpochMs === winner.expireAtEpochMs ? winner : { ...winner, expireAtEpochMs };
 }
 
-function compareClose(
-    left: WsSessionGenerationCloseFacts,
-    right: WsSessionGenerationCloseFacts
-): number {
-    return compareGeneration(left, right) ||
-        left.disconnectedAtEpochMs - right.disconnectedAtEpochMs;
-}
-
-function compareGeneration(
-    left: Pick<WsSessionGenerationFacts, 'generationStartedAtEpochMs' | 'generationId'>,
-    right: Pick<WsSessionGenerationFacts, 'generationStartedAtEpochMs' | 'generationId'>
-): number {
-    return left.generationStartedAtEpochMs - right.generationStartedAtEpochMs ||
-        left.generationId.localeCompare(right.generationId);
+function isNewerGeneration(
+    left: WsSessionGenerationStart,
+    right: WsSessionGenerationStart
+): boolean {
+    return left.generationId !== right.generationId && compareWsSessionGeneration(left, right) > 0;
 }
 
 function toComputed(
@@ -393,6 +413,15 @@ function requireGenerationFacts(facts: WsSessionGenerationFacts): void {
     requireIdentity(facts);
     requireString(facts.generationId, 'WebSocket generation id');
     requireEpoch(facts.generationStartedAtEpochMs, 'WebSocket generation start');
+}
+
+function requireObservation(observation: WsSessionObservation): void {
+    requireIdentity(observation);
+    requireEpoch(observation.observedAtEpochMs, 'WebSocket session observation');
+    if (observation.generation !== null) {
+        requireString(observation.generation.generationId, 'WebSocket generation id');
+        requireEpoch(observation.generation.generationStartedAtEpochMs, 'WebSocket generation start');
+    }
 }
 
 function requireGuardFacts(facts: WsSessionGenerationGuardFacts): void {

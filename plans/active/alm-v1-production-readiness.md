@@ -53,10 +53,10 @@ it:
    server that admitted it (#885, on `main`). A crashed server's sessions still stay in room
    presence (D669): two of the four slices that end them are on `main` (#951, #958), and so is
    the first of the third slice's two pull requests (#975), with no behaviour change; the second,
-   which starts the survivor, is next. A send the server kept
-   and then lost in a restart is not recovered (D694), a stated limit by ruling (decision 6). The
-   live-path repair found two messages the server admits and nobody receives on a cluster, R21 and
-   R22; both are 1.0 Blockers by ruling, each to be fixed in its own slice.
+   #987, has a surviving server find a lost server and enqueue its sockets' closes within 90 s. A
+   send the server kept and then lost in a restart is not recovered (D694), a stated limit by ruling
+   (decision 6). The live-path repair found two messages the server admits and nobody receives on a
+   cluster, R21 and R22; both are 1.0 Blockers by ruling, each to be fixed in its own slice.
 3. **No gate blocks an ALM regression outside the smoke scope.** The full scope is an observation
    that nothing waits for (D702). It was green on all five legs at `main` `6ccebbb` (checked, run
    45815136110), and four cells are known intermittents. The `rtc` three-agent leg was red on 19
@@ -96,12 +96,12 @@ The plan in section 7 covers each. Landing #885 is done, and so are the three ve
 T3 and S3, the torn read (R15, #955 and #963) and a defect found on 2026-11-28 that dropped a
 relayed ordered copy with a false `acknowledged` (R20, #965). Section 7 holds the two slices the
 maintainer chose on 2026-11-27, the server's live path (R16; R15 is closed and R17 is a stated
-limit) and a crashed server's sessions leaving presence (R3), both in progress; then what remains
-of ordered sends under load, which decision 18 reduced to a stated ceiling and a typed refusal;
-then the queue as it stands. Section 8's eighteen decisions are all ruled. Two answers are still to
-come: the receipt record's `end` (decision 2), after its measurement, and the campaign's go-ahead
-(decision 13), asked again when the workload family runs hosted. The record's `open` follows the
-ruling on the older stores unless the maintainer rules otherwise (A10).
+limit) and a crashed server's sessions leaving presence (R3, #987), both in progress; then what
+remains of ordered sends under load, which decision 18 reduced to a stated ceiling and a typed
+refusal; then the queue as it stands. Section 8's eighteen decisions are all ruled. Two answers are
+still to come: the receipt record's `end` (decision 2), after its measurement, and the campaign's
+go-ahead (decision 13), asked again when the workload family runs hosted. The record's `open`
+follows the ruling on the older stores unless the maintainer rules otherwise (A10).
 
 ## 2. What was read
 
@@ -208,6 +208,7 @@ After Release 16, in the order D642 ruled:
 | A repeated terminal receipt pinned at the client, printed as a limit (R17)   | #979                                           |
 | Presence after a crash: two recipes, and the holder of each socket           | #951, #958, #967                               |
 | Presence after a crash: the lease read and a lost process's closes computed  | #975                                           |
+| Presence after a crash: a survivor closes a lost process's sockets           | #987                                           |
 | The WS server's capacity limits: contract and pure decisions, not yet called | #964                                           |
 | The lane: a call-refusal witness, the relayed gap cells, a slow reconnect    | #952, #966, #969                               |
 | AppInbox: the rule, the registry and its check, two written exceptions       | #954, #959, #962, #971, #973                   |
@@ -378,9 +379,13 @@ The edge-order plan's seven, which section 7 relates to:
 
 None of these is on `main`. Each is as the session that runs it described it on the afternoon of
 2026-11-29; the pull requests themselves were not read for this reading. #974 and #975, in flight
-at the earlier reading that day, are merged (above). Presence slice 3 pull request B, which starts
-the survivor, is next.
+at the earlier reading that day, are merged (above).
 
+- **#987, presence slice 3 pull request B (R3).** The survivor: every API process polls each 5 s
+  and, while its own lease is live, enqueues through AppInbox the closes of a lapsed holder's
+  sockets; a process that missed its own lease closes nothing; a lapsed stream is retired only
+  past a 120 s floor and once no live record names it. The crash recipe reads `complete` for a
+  broadcast sent after the close.
 - **#977, live-path repair part B-2 (R16).** The resend's counters, a cluster recipe, and the
   room-send cell's silent recipient.
 - **#978, caps slice 2 (S7).** The WS server's socket ingress moves to its own owner. No behaviour
@@ -487,7 +492,7 @@ Each item has an id for later reference, its source, and a class:
 | --- | --------------------------------------------------------------------------------- | ------------------------------------- | ------- |
 | R1  | Ordered sends under load: one fast track does not keep up; no refusal states it   | D784 to D786, #885, #927, decision 18 | Blocker |
 | R2  | A WS receipt was lost with the server that admitted it                            | #885, D700                            | Closed  |
-| R3  | A crashed server's sessions stay in room presence                                 | D669, #951, #958, #975                | Blocker |
+| R3  | A crashed server's sessions stay in room presence                                 | D669, #951, #958, #975, #987          | Blocker |
 | R4  | A send the server kept and lost in a restart reads `expired`                      | D694, decision 6                      | Should  |
 | R5  | Three stall windows under `rtc-with-ws-fallback`                                  | D525                                  | see T1  |
 | R6  | A relay does not re-send to a child that answered `not-yet-in-sync`               | D646                                  | Should  |
@@ -639,17 +644,23 @@ Notes on the rows that need them:
   survivor taking over a receipt record work row whose lease a killed process held. The
   PostgreSQL cluster cases lose an instance by disposing it, and only the black-box recipe kills
   a process (backlog).
-- **R3.** `api-v1-cluster-subscriber-instance-loss` pins it: a later broadcast's receipt still
-  expects the lost session and ends `timed-out`. What ends such a presence, and when, is not read
-  by any recipe. The same root shows as the "window of the durable judgement" backlog line (D568).
-  Since #951 the crash recipe declares presence as a browser does and waits for the roster to show
-  the subscriber before the kill, and `api-v1-cluster-subscriber-server-stop` is the graceful
-  reference. Since #958 every authorised socket generation records the process that holds it, in
-  the rows `client-state:ws-connection-holders`, written on the transaction AppInbox hands to
-  the service. Since #975 a holder's lease reads `live`, `lapsing`, `lapsed` or `absent`, a walk
-  finds the holders that have records, and a lapsed holder's closes are computed, with close
-  identities that name their reason; nothing calls the computation yet, and no presence behaviour
-  changes. Section 7 says what is next.
+- **R3.** `api-v1-cluster-subscriber-instance-loss` pins it: a broadcast sent at the crash still
+  expects the lost session and ends `timed-out`; since #987 the recipe reads the roster dropping
+  that session within 90 s, and a broadcast sent after that reads `complete`. The same root shows as
+  the "window of the durable judgement" backlog line (D568). Since #951 the crash recipe declares
+  presence as a browser does and waits for the roster to show the subscriber before the kill, and
+  `api-v1-cluster-subscriber-server-stop` is the graceful reference. Since #958 every authorised
+  socket generation records the process that holds it, in the rows
+  `client-state:ws-connection-holders`, written on the transaction AppInbox hands to the service.
+  Since #975 a holder's lease reads `live`, `lapsing`, `lapsed` or `absent`, a walk finds the
+  holders that have records, and a lapsed holder's closes are computed, with close identities that
+  name their reason. Since #987 every API process polls each 5 s and, while its own lease is live,
+  enqueues through AppInbox a lapsed holder's closes as `server-lost` at its lapse, the reason its
+  client session and each of its room presence rows then record; within 90 s of a loss a survivor
+  has found it and enqueued those closes, which AppInbox then runs (a local run of 1,000 sessions
+  took 87 s from the lapse to the last completed close).
+  `api-v1-cluster-lost-server-presence-bound` reads the bound, and a client reconnected through a
+  survivor keeps its presence. Section 7 says what is next.
 - **R4.** Ruled on 2026-11-27 (decision 6): a stated limit for 1.0 unless the restart recipes show
   it. Owed: the sentence in the limits page.
 - **R5.** A recipient the WS leg left out reads a gap the RTC origin cannot serve, and its track
@@ -1581,9 +1592,11 @@ and none is met in full.
    pinned runs; the knock-on and the slow-claim measurement are open (G2). The lane wait for the
    knock-on is open as #980, and whether it removes the knock-on is to be confirmed on CI.
 4. _A crash is survivable._ Half met. Receipts: the recipe that kills the admitting server reads
-   `complete` (#885, R2). Presence: open (R3); `api-v1-cluster-subscriber-instance-loss` still
-   ends `timed-out` (D779). Slices 1 and 2 of four are on `main` (#951, #958), and slice 3's pull
-   request A (#975), with no behaviour change; its pull request B, the survivor, is next.
+   `complete` (#885, R2). Presence: open (R3). Slices 1 and 2 of four are on `main` (#951,
+   #958), and slice 3's pull request A (#975), with no behaviour change; its pull request B
+   (#987) has a survivor close a lost server's sockets, and
+   `api-v1-cluster-subscriber-instance-loss` reads `complete` for a broadcast sent after that
+   close; one sent at the crash still ends `timed-out` (D779). Slice 4 is not started.
 5. _The first rung is passed._ Open. The workload family has four local points (#923, #933, #953)
    and nothing hosted. The campaign's fault leg 2 and its recovery rule for `live` are reworded by
    ruling (P1). No go-ahead now (decision 13).
@@ -1707,16 +1720,16 @@ Where it stands after #979:
   have records, the pure computation of a lost process's closes, and close identities that name
   their reason, so a survivor's close and a clean close of one generation are two AppInbox entries.
   By the ruling "Already closed = no-op (Recommended)", a close that finds its generation already
-  ended completes as a no-op inside AppInbox. No behaviour change; it says "Writes outside
-  AppInbox: none added or changed". Pull request B, next, starts the survivor: a 5 s poll, the fence on a process that missed its own lease,
-  retirement behind the reap, the three-instance PostgreSQL test and the recipes. The maintainer
-  ruled its two questions on 2026-11-29. Q-B, a lost server's close of a session whose login is
-  gone: "Yes, close it anyway (Recommended)"; the client disconnect stops requiring a live login,
-  as the room cleanup already does, and still checks the facts verified when the socket connected;
-  only that AppInbox command's validation changes, and nothing writes outside AppInbox. Q-A, a
-  connect the dying server accepted but never upgraded: "Keep 90 s, add a clause (Recommended)";
-  the constants stay, and slice 4's contract gains a clause that such a connect ends within 90 s
-  plus one close.
+  ended completes as a no-op inside AppInbox. No behaviour change; it says "Writes outside AppInbox:
+  none added or changed". Pull request B, #987, builds the survivor: a 5 s poll, the fence on a
+  process that missed its own lease, retirement behind the reap, the three-instance PostgreSQL test
+  and the recipes. The maintainer ruled its two questions on 2026-11-29. Q-B, a lost server's close
+  of a session whose login is gone: "Yes, close it anyway (Recommended)"; the client disconnect
+  stops requiring a live login, as the room cleanup already does, and still checks the facts
+  verified when the socket connected; only that AppInbox command's validation changes, and nothing
+  writes outside AppInbox. Q-A, a connect the dying server accepted but never upgraded: "Keep 90 s,
+  add a clause (Recommended)"; the constants stay, and slice 4's contract gains a clause that such a
+  connect ends within 90 s plus one close.
 - Slice 4: not started.
 
 Acceptance: `api-v1-cluster-subscriber-instance-loss` reads `complete` after the bound and no
@@ -2304,7 +2317,10 @@ an item's note holds the detail, the line names the item.
   close it anyway (Recommended)". Section 7 has both. A server-lost close after a clean close of the
   same connection, which failed as an idempotency conflict: "Already closed = no-op (Recommended)";
   the disconnect that finds its generation already closed completes as a no-op, inside AppInbox,
-  and only that command's compute step changes (#975).
+  and only that command's compute step changes (#975). Whether a room presence row ended by a lost
+  server's close records why it ended, when every room row a socket close ended read `closed`:
+  "Carry the reason (Recommended)"; the room cleanup records the close's reason, so a lost
+  server's rows read `server-lost` and a clean close's `socket-closed` (#987).
 - **The torn read's remaining case (R15), 2026-11-28.** How to take it on, with three options
   (design now; a stated limit; hold #955): "Design the fix now (Recommended)", with #955 merging
   first as the narrowed fix. How to close it, and whether R15 closes with the fix: "let's do

@@ -3,9 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
 import type { IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';
 import { AUTH_SESSIONS_BY_SESSION_NAMESPACE } from '@shared-server/rallar-system/auth/persistence/auth-storage-keys.ts';
-import { createWsConnectionHolderRecordReader } from '@shared-server/rallar-system/client-state/connection-holder/ws-connection-holder-record-reader.ts';
 import { PSqlRtcTopologyDeliveryRepository } from '@shared-server/rallar-system/topology/replay/postgres/p-sql-rtc-topology-delivery-repository.ts';
-import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 
 import { createApiV1WsConnectionHolderLeases } from '../../../../../apps/api-v1/src/composition/create-api-v1-ws-connection-holder-leases.ts';
@@ -29,6 +27,7 @@ import {
     type PostgresAppInboxWorkerRuntime
 } from './test-support/postgres-app-inbox-worker-runtime.ts';
 import { seedGroupFormation } from './test-support/postgres-group-formation-fixture.ts';
+import { readPostgresHeldGenerations } from './test-support/read-postgres-held-generations.ts';
 import {
     recordPostgresStatements,
     type PostgresStatementLog,
@@ -62,7 +61,7 @@ describe('Postgres authorised WebSocket connect statements', () => {
             const connect = await prepareConnect(runtime, toConnectScope(runId), toAuthSession('bob', Date.now(), runId));
 
             expect(await connect(runId)).toBe('inactive');
-            expect(await readHeldGenerations(setupSql, runId)).toEqual([]);
+            expect(await readPostgresHeldGenerations(setupSql, runId)).toEqual([]);
         });
     }, 60_000);
 
@@ -85,8 +84,8 @@ describe('Postgres authorised WebSocket connect statements', () => {
             }));
 
             expect(result.right?.status).toBe('ok');
-            expect(await readHeldGenerations(setupSql, runId)).toEqual([`${authSession.sessionId}-generation`]);
-            expect(await readHeldGenerations(setupSql, crypto.randomUUID())).toEqual([]);
+            expect(await readPostgresHeldGenerations(setupSql, runId)).toEqual([`${authSession.sessionId}-generation`]);
+            expect(await readPostgresHeldGenerations(setupSql, crypto.randomUUID())).toEqual([]);
         });
     }, 60_000);
 });
@@ -148,7 +147,7 @@ async function measureCoMemberConnect({ setupSql, sql, runId }: ConnectStatement
     expect(outboxInserts).toHaveLength(1);
     // Three outbox rows, the event's track index row and the three proofs.
     expect(outboxInserts[0]!.rowCount).toBe(7);
-    expect(await readHeldGenerations(setupSql, runId)).toEqual([
+    expect(await readPostgresHeldGenerations(setupSql, runId)).toEqual([
         `${toAuthSession('alice', atEpochMs, runId).sessionId}-generation`,
         `${bob.sessionId}-generation`
     ].toSorted());
@@ -172,12 +171,6 @@ async function registerHolderStream(sql: PSqlSql, holderId: string, leaseDuratio
         leaseDurationMs
     });
     expect(registered.status).toBe('registered');
-}
-
-async function readHeldGenerations(sql: PSqlSql, holderId: string): Promise<readonly string[]> {
-    const page = await createWsConnectionHolderRecordReader({ repository: new PSqlRuntimeStateRepository(sql), nowMs: Date.now })
-        .readHolderPage({ holderId, afterKey: null, limit: 100 });
-    return page.records.map((entry) => entry.record.connection.generationId);
 }
 
 function toConnectScope(runId: string): StateScope {

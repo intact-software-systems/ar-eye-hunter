@@ -2,6 +2,7 @@ import type {
     RtcTopologyReplayCursorRetirementInput,
     RtcTopologyReplayCursorRetirementResult,
     RtcTopologyReplayStreamRetirementInput,
+    RtcTopologyReplayStreamRetirementPolicy,
     RtcTopologyReplayStreamRetirementResult
 } from '../consumer/rtc-topology-replay-contracts.ts';
 import type {
@@ -13,6 +14,14 @@ import type {
     RtcTopologyDeliveryStreamRegistrationResult
 } from './rtc-topology-delivery-contracts.ts';
 import { assertRtcTopologyDeliveryStreamId } from './rtc-topology-delivery-validation.ts';
+
+/**
+ * Above the 60 s reservation lease of a connect the lapsed process accepted, so the holder record that connect writes,
+ * at most 55 s after the lapse, lands before the stream can go.
+ */
+export const RTC_TOPOLOGY_DELIVERY_STREAM_RETIRE_AFTER_LAPSE_MS = 120_000;
+export const RTC_TOPOLOGY_DELIVERY_STREAM_HOLDER_RETENTION_CAP_MS = 24 * 60 * 60 * 1_000;
+
 export interface RtcTopologyDeliveryStreamMaintenancePort {
     registerStream(
         input: RtcTopologyDeliveryStreamRegistrationInput
@@ -41,6 +50,7 @@ export interface RtcTopologyDeliveryStreamPolicy {
     readonly compactionIntervalMs: number;
     readonly compactionPageSize: number;
     readonly consumerRetentionMs: number;
+    readonly streamRetirement: RtcTopologyReplayStreamRetirementPolicy;
 }
 
 export class RtcTopologyDeliveryLeaseLostError extends Error {
@@ -171,6 +181,7 @@ export class RtcTopologyDeliveryStreamService {
                 pageSize: this.#policy.compactionPageSize
             });
             await this.#repository.retireEmptyStreams({
+                ...this.#policy.streamRetirement,
                 pageSize: this.#policy.compactionPageSize
             });
         }
