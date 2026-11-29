@@ -2290,6 +2290,19 @@ an item's note holds the detail, the line names the item.
   the cluster recipe, the README limits 12 and 13 and the plan entries, run the cluster and
   medium-scale gates, and only then mark it ready. Nothing merges before #977." (R22, queue item
   16).
+- **The large room unicast's fix (R22), question 1 corrected, 2026-11-29.** The premise of question
+  1 was wrong, and it was the session's, not the maintainer's: a client's broadcast to a
+  principal's sessions that names no room is not lost, it is refused at admission with a NACK
+  (`packages/shared/services/ws-queue-box-server/scope/to-ws-queue-box-server-scope-authorization.ts`,
+  "addresses a principal without the room it is addressed in"), so no stored message exists for a
+  principal key to read; only the server's own principal publication reaches that arm of the
+  encoder. Asked again with that evidence, "What replaces 'Cover it here'?", with the options
+  "Fold into the no-stored-row arm (Recommended)", "Build the key anyway" and "Admit room-less
+  principal sends": "Fold into the no-stored-row arm (Recommended)". That option read: "No
+  principal key notice is built: nothing a client sends can use it, and the server's own principal
+  publication has no stored message to read. It joins the arm you already ruled 'Pin it here, then
+  design', and the README restatement corrects limit 11, which today reads as if a client could
+  send to a principal's sessions with no room." (R22, queue item 16).
 - **The bundle budget, 2026-11-28.** The headless agent's budget rises from 441 to 442 KiB (#947,
   P9).
 - **The publication workload family (P1), 2026-11-27.** The campaign's fault leg 2 and its
