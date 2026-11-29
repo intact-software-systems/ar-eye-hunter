@@ -27,6 +27,7 @@ import type { ALInboundAcknowledgementEvidence } from './control/al-inbound-ackn
 import type { ALInboundControlAdmissionResult } from './control/al-inbound-control-admission.ts';
 import { isALOriginAcknowledgement } from './control/is-al-origin-acknowledgement.ts';
 import { admitALInboundVolatileBudget } from './lane/admit-al-inbound-volatile-budget.ts';
+import type { ALInboundParkLosses } from './lane/al-inbound-park-losses.ts';
 import { ALInboundStoreLane } from './lane/al-inbound-store-lane.ts';
 import { resolveALInboundStoreDurability } from './lane/resolve-al-inbound-store-durability.ts';
 import {
@@ -242,6 +243,8 @@ export namespace ALInboundMessageRuntime {
         /** How this composition authenticates the ACKs and NACKs its counted recipient sends about itself. */
         readonly receiptProofs: ALInboundReceiptProofs;
         readonly diagnostics: ALInboundRuntimeDiagnosticsSink | undefined;
+        /** Absence means this runtime counts no lost park: a browser's park is its own local record. */
+        readonly parkLosses?: ALInboundParkLosses;
     }
 }
 

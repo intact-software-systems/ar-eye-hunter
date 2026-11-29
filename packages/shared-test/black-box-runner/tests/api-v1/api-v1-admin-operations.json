@@ -367,6 +367,12 @@
               }
             }
           },
+          "almInbound": {
+            "processLocal": true,
+            "losses": {
+              "lostParks": "integer"
+            }
+          },
           "caches": {
             "processLocal": true,
             "groupAudienceSnapshots": "integer"

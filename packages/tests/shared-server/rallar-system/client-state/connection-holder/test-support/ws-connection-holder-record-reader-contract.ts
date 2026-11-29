@@ -7,16 +7,14 @@ import {
     type WsConnectionHolderRecordReader
 } from '@shared-server/rallar-system/client-state/connection-holder/ws-connection-holder-record-reader.ts';
 import {
-    computeWsConnectionHolderRecorded,
     computeWsConnectionHolderReleased,
     type WsConnectionHolderRecord,
     type WsConnectionHolderRecordRef
 } from '@shared-server/rallar-system/client-state/connection-holder/ws-connection-holder-record.ts';
-import type { ClientAuthorisedWsSessionConnectAppInboxPayload } from '@shared-server/rallar-system/client-state/inbox/app-client-inbox-contracts.ts';
-import { computeRuntimeStateGuardedBatchWrite } from '@shared-server/runtime-state/guarded-batch/compute-runtime-state-guarded-batch-write.ts';
 import { RuntimeStateWriteConflictError } from '@shared-server/runtime-state/optimistic-runtime-state-write.ts';
 import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
-import { writeRuntimeStateGuardedBatch } from '@shared-server/runtime-state/postgres/write-runtime-state-guarded-batch.ts';
+
+import { toTestWsConnectionHolderRecord, writeTestWsConnectionHolderRecord } from './test-ws-connection-holder.ts';
 
 const NAMESPACE = 'client-state:ws-connection-holders';
 
@@ -53,7 +51,7 @@ export function describeWsConnectionHolderRecordReaderContract(
                 record(fixture, { holderId: holderB, sessionId: 's9', generationId: 'g9' })
             ];
             for (const stored of records.toReversed()) {
-                await writeRecord(fixture.sql, stored);
+                await writeTestWsConnectionHolderRecord(fixture.sql, stored);
             }
             const reader = createReader(fixture.sql, () => Date.now());
 
@@ -87,8 +85,8 @@ export function describeWsConnectionHolderRecordReaderContract(
             // `:` sorts after `0`, so h10's records precede h1's; the escaped `%`, `:` and `;` sort before both.
             const holders = ['h1', 'h10', 'a:b', 'a;b', 'a%b'].map((holderId) => `${fixture.walkPrefix}${holderId}`);
             for (const [index, holderId] of holders.entries()) {
-                await writeRecord(fixture.sql, record(fixture, { holderId: holderId, sessionId: 's1', generationId: `g${index}` }));
-                await writeRecord(fixture.sql, record(fixture, { holderId: holderId, sessionId: 's2', generationId: `g${index}` }));
+                await writeTestWsConnectionHolderRecord(fixture.sql, record(fixture, { holderId: holderId, sessionId: 's1', generationId: `g${index}` }));
+                await writeTestWsConnectionHolderRecord(fixture.sql, record(fixture, { holderId: holderId, sessionId: 's2', generationId: `g${index}` }));
             }
             const reader = createReader(fixture.sql, () => Date.now());
 
@@ -103,8 +101,8 @@ export function describeWsConnectionHolderRecordReaderContract(
         await withHolderFixture(input, async (fixture) => {
             const kept = record(fixture, { holderId: fixture.holderA, sessionId: 's1', generationId: 'g1' });
             const released = record(fixture, { holderId: fixture.holderA, sessionId: 's2', generationId: 'g2' });
-            await writeRecord(fixture.sql, kept);
-            await writeRecord(fixture.sql, released);
+            await writeTestWsConnectionHolderRecord(fixture.sql, kept);
+            await writeTestWsConnectionHolderRecord(fixture.sql, released);
             const reader = createReader(fixture.sql, () => Date.now());
             const read = await reader.readGenerationRecord(toGeneration(released));
             const release = computeWsConnectionHolderReleased(read);
@@ -127,7 +125,7 @@ export function describeWsConnectionHolderRecordReaderContract(
     input.test('reads an expired record as absent from both reads', async () => {
         await withHolderFixture(input, async (fixture) => {
             const stored = record(fixture, { holderId: fixture.holderA, sessionId: 's1', generationId: 'g1' });
-            await writeRecord(fixture.sql, stored);
+            await writeTestWsConnectionHolderRecord(fixture.sql, stored);
             const reader = createReader(fixture.sql, () => fixture.expireAtEpochMs);
 
             expect(await reader.readGenerationRecord(toGeneration(stored))).toBeNull();
@@ -149,8 +147,8 @@ export function describeWsConnectionHolderRecordReaderContract(
                 expireAtTimestamp: fixture.expireAtEpochMs
             });
             const twice = record(fixture, { holderId: fixture.holderA, sessionId: 's5', generationId: 'g5' });
-            await writeRecord(fixture.sql, twice);
-            await writeRecord(fixture.sql, { ...twice, holderId: fixture.holderB });
+            await writeTestWsConnectionHolderRecord(fixture.sql, twice);
+            await writeTestWsConnectionHolderRecord(fixture.sql, { ...twice, holderId: fixture.holderB });
             const reader = createReader(fixture.sql, () => Date.now());
 
             await expect(reader.readGenerationRecord({ sessionId: 's1', generationId: 'g1' })).rejects.toThrow(
@@ -211,47 +209,7 @@ async function withHolderFixture(
 }
 
 function record(fixture: HolderFixture, ref: WsConnectionHolderRecordRef): WsConnectionHolderRecord {
-    return {
-        version: 1,
-        holderId: ref.holderId,
-        connection: connection(ref.sessionId, ref.generationId),
-        expireAtEpochMs: fixture.expireAtEpochMs
-    };
-}
-
-function connection(sessionId: string, generationId: string): ClientAuthorisedWsSessionConnectAppInboxPayload {
-    return {
-        authSession: {
-            clientId: 'alice',
-            username: 'alice',
-            sessionId,
-            issuedAtEpochMs: 1_700_000_000_000,
-            expiresAtEpochMs: 1_700_000_060_000
-        },
-        generationId,
-        generationStartedAtEpochMs: 1_700_000_001_000,
-        scope: { applicationId: 'app', workspaceId: 'default' },
-        principalId: 'alice',
-        clientInstanceId: 'alice-browser',
-        displayName: 'Alice',
-        userAgent: null,
-        platform: 'web',
-        capabilities: [],
-        expiresAtEpochMs: 1_700_000_060_000
-    };
-}
-
-/** Writes the row a connect writes: the computed insert, here as the guard of its own guarded batch statement. */
-async function writeRecord(sql: PSqlSql, stored: WsConnectionHolderRecord): Promise<void> {
-    const insert = computeWsConnectionHolderRecorded({ ...stored, current: null });
-    if (insert === null) {
-        throw new Error('Expected an insert of an absent record');
-    }
-    const result = await writeRuntimeStateGuardedBatch(
-        sql,
-        computeRuntimeStateGuardedBatchWrite({ guard: insert, effects: [] })
-    );
-    expect(result.guard.status).toBe('applied');
+    return toTestWsConnectionHolderRecord(ref, fixture.expireAtEpochMs);
 }
 
 function toGeneration(stored: WsConnectionHolderRecord): Readonly<{ sessionId: string; generationId: string; }> {

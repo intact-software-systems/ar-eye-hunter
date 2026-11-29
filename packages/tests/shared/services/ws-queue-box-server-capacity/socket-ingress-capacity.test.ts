@@ -15,6 +15,7 @@ import {
 import type { ALVolatileInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { readALInboundMessageOwner } from '@shared/alm/inbound/al-inbound-source-validation.ts';
 import { createDefaultALInboundRuntimeResources } from '@shared/alm/inbound/create-default-al-inbound-message-runtime.ts';
+import { ALInboundParkLosses } from '@shared/alm/inbound/lane/al-inbound-park-losses.ts';
 import {
     createDefaultALOutboundDequeueResilience,
     createDefaultALOutboundRuntimeResources
@@ -327,6 +328,7 @@ async function createCapacityService(input: CapacityServiceInput): Promise<Capac
         receiptLosses: new WsQueueBoxServerReceiptLosses(),
         capacityCounts: counts,
         isExemptSignal: () => false,
+        parkLosses: new ALInboundParkLosses(),
         dequeueResilience: createDefaultALOutboundDequeueResilience(),
         outboundDiagnostics: undefined,
         outboundSettlements: undefined,

@@ -19,6 +19,13 @@ import {
 } from '@shared-server/rallar-system/app-inbox/app-inbox-options.ts';
 import { AppOutboxType } from '@shared-server/rallar-system/app-outbox/app-outbox-type.ts';
 import { installDurableDeadline } from '@shared-server/rallar-system/app-outbox/install-durable-deadline.ts';
+import {
+    DEFAULT_LOST_WS_CONNECTION_HOLDER_POLL_INTERVAL_MSECS,
+    startLostWsConnectionHolderReconciliation
+} from '@shared-server/rallar-system/client-state/connection-holder/start-lost-ws-connection-holder-reconciliation.ts';
+import { WS_CONNECTION_HOLDER_LAPSE_MARGIN_MS } from '@shared-server/rallar-system/client-state/connection-holder/ws-connection-holder-lease.ts';
+import { validateWsConnectionHolderLossBound } from '@shared-server/rallar-system/client-state/connection-holder/ws-connection-holder-loss-bound.ts';
+import { createWsConnectionHolderRecordReader } from '@shared-server/rallar-system/client-state/connection-holder/ws-connection-holder-record-reader.ts';
 import { isInstanceLocalRtcSignal } from '@shared-server/rallar-system/communication/is-instance-local-rtc-signal.ts';
 import { GroupLobbyExpiry } from '@shared-server/rallar-system/group-state/lobby/group-lobby-expiry.ts';
 import type { GroupPolicyCapacityConfig } from '@shared-server/rallar-system/group-state/policy/group-membership-admission-policy.ts';
@@ -82,6 +89,7 @@ import type {
     ALInboundRuntimeStores,
     ALVolatileInboundRuntimeStores
 } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
+import { ALInboundParkLosses } from '@shared/alm/inbound/lane/al-inbound-park-losses.ts';
 import type { RallarCrdtDocumentTypePolicy } from '@shared/crdt/mod.ts';
 import { createDefaultBackgroundTimers } from '@shared/resilience/timers.ts';
 import type { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
@@ -139,6 +147,10 @@ import {
     type ApiV1TopologyServices,
     type CreateApiV1TopologyServicesInput
 } from './create-api-v1-topology-services.ts';
+import {
+    API_V1_RTC_TOPOLOGY_STREAM_RETIREMENT,
+    createApiV1WsConnectionHolderLeases
+} from './create-api-v1-ws-connection-holder-leases.ts';
 
 export interface CreateApiV1RuntimeInput {
     readonly roomOwnedAppDataBindings: readonly RoomOwnedAppData.Binding[];
@@ -211,6 +223,7 @@ interface CreateSharedMiddlewareInput {
     readonly almReceiptDiagnostics: RallarAlmReceiptDiagnosticsRecorder;
     readonly almReceiptLosses: WsQueueBoxServerReceiptLosses;
     readonly almCapacityCounts: WsQueueBoxServerCapacityCounts;
+    readonly almParkLosses: ALInboundParkLosses;
     readonly inboundStores: ALInboundRuntimeStores;
     readonly grantedTopics: WsGrantedTopicSet;
     readonly nowEpochMs: () => number;
@@ -223,7 +236,7 @@ interface ApiV1RuntimeTopology {
 
 export function createApiV1Runtime(input: CreateApiV1RuntimeInput): ApiV1Runtime {
     decodeRoomOwnedAppDataBindings(input.roomOwnedAppDataBindings);
-    requireRuntimeAppInboxDeadline(input);
+    requireRuntimeLeaseRelations(input);
     const startupGeneration = input.backgroundTasks.beginStartupGeneration();
     const almReceiptDiagnostics = createRallarAlmReceiptDiagnosticsRecorder({
         nowEpochMs: input.nowEpochMs,
@@ -231,6 +244,7 @@ export function createApiV1Runtime(input: CreateApiV1RuntimeInput): ApiV1Runtime
     });
     const almReceiptLosses = new WsQueueBoxServerReceiptLosses();
     const almCapacityCounts = createDefaultWsQueueBoxServerCapacityCounts();
+    const almParkLosses = new ALInboundParkLosses();
     const appInboxCompletionNotices = createApiV1AppInboxCompletionNotices({
         mode: input.databasePubSubMode,
         notification: input.databaseNotification,
@@ -258,6 +272,7 @@ export function createApiV1Runtime(input: CreateApiV1RuntimeInput): ApiV1Runtime
         almReceiptDiagnostics,
         almReceiptLosses,
         almCapacityCounts,
+        almParkLosses,
         inboundStores,
         grantedTopics: input.grantedTopics,
         nowEpochMs: input.nowEpochMs
@@ -314,6 +329,7 @@ export function createApiV1Runtime(input: CreateApiV1RuntimeInput): ApiV1Runtime
         almReceiptDiagnostics,
         almReceiptLosses,
         almCapacityCounts,
+        almParkLosses,
         readAlmDeliveredMarkers: () => inboundStores.admissionStore.readDeliveredMarkerCount(input.nowEpochMs()),
         groupCurrentSnapshotCache: mutation.groupCurrentSnapshotCache,
         topologyServices: topology,
@@ -333,13 +349,21 @@ function createRuntimeStateQueries(
     }, timing);
 }
 
-function requireRuntimeAppInboxDeadline(input: CreateApiV1RuntimeInput): void {
-    const deadlineIssues = validateAppInboxAttemptDeadlineMargin(
-        input.appInboxOptions,
-        input.resilience.inbox.reservationLeaseMs
-    );
-    if (deadlineIssues.length > 0) {
-        throw new Error(deadlineIssues.map((issue) => issue.message).join('; '));
+/** Each lease relation pairs values with different owners, so the runtime that is built with them checks it once. */
+function requireRuntimeLeaseRelations(input: CreateApiV1RuntimeInput): void {
+    const reservationLeaseMs = input.resilience.inbox.reservationLeaseMs;
+    const issues = [
+        ...validateAppInboxAttemptDeadlineMargin(input.appInboxOptions, reservationLeaseMs),
+        ...validateWsConnectionHolderLossBound({
+            holderLeaseMs: input.topologyDelivery.leaseDurationMs,
+            lapseMarginMs: WS_CONNECTION_HOLDER_LAPSE_MARGIN_MS,
+            pollIntervalMs: DEFAULT_LOST_WS_CONNECTION_HOLDER_POLL_INTERVAL_MSECS,
+            streamRetireAfterLapseMs: API_V1_RTC_TOPOLOGY_STREAM_RETIREMENT.retireAfterLapseMs,
+            reservationLeaseMs
+        })
+    ];
+    if (issues.length > 0) {
+        throw new Error(issues.map((issue) => issue.message).join('; '));
     }
 }
 
@@ -357,6 +381,23 @@ function startGroupMaintenance({ runtime, mutation, input }: StartGroupMaintenan
         nowEpochMs: input.nowEpochMs,
         intervalMs: DEFAULT_PRESENCE_EXPIRY_RECONCILIATION_INTERVAL_MSECS,
         onFailure: (error) => console.error('Presence expiry reconciliation failed:', error)
+    }));
+    input.backgroundTasks.register(startLostWsConnectionHolderReconciliation({
+        records: createWsConnectionHolderRecordReader({
+            repository: mutation.runtimeStateRepository,
+            nowMs: input.nowEpochMs
+        }),
+        leases: createApiV1WsConnectionHolderLeases(input.database),
+        ownHolderId: input.publisherStreamId,
+        closes: runtime,
+        timers: createDefaultBackgroundTimers(),
+        intervalMs: DEFAULT_LOST_WS_CONNECTION_HOLDER_POLL_INTERVAL_MSECS,
+        onAbsentHolder: (holderId) =>
+            console.warn(
+                'WebSocket connection holder has records and no lease; its sessions wait for expiry:',
+                holderId
+            ),
+        onFailure: (error) => console.error('Lost WebSocket connection holder reconciliation failed:', error)
     }));
     input.backgroundTasks.register(startGroupRetentionReconciliation({
         repository: mutation.groupsRepository,
@@ -432,6 +473,7 @@ function createRuntimeTopology(
         },
         replay: input.topologyReplay,
         delivery: input.topologyDelivery,
+        streamRetirement: API_V1_RTC_TOPOLOGY_STREAM_RETIREMENT,
         readHydrationIdentity: readAuthorisedWsConnectionIdentity
     });
     input.backgroundTasks.register(rtcTopology.stop);
@@ -510,6 +552,7 @@ function createSharedMiddleware(
         wsReceiptObserver: input.wsReceiptObserver,
         wsReceiptLosses: input.almReceiptLosses,
         wsCapacityCounts: input.almCapacityCounts,
+        wsParkLosses: input.almParkLosses,
         createGroupStateInboxService: mutation.createGroupStateInboxService,
         createTopologyInboxService: ({ inboxQueueReader, wakeQueueEngine }) =>
             createTopologyInboxService(input, inboxQueueReader, wakeQueueEngine),

@@ -12,6 +12,7 @@ import { decodePersistedALMessage } from '../../shared/al-contracts/al-message-p
 import { createInMemoryALAdmissionState, InMemoryAdmissionBackend } from '../../shared/alm/al-admission-backend.ts';
 import { normalizeALRuntimeStoreRetention } from '../../shared/alm/ALStoreRetention.ts';
 import { createDefaultALInboundRuntimeResources } from '../../shared/alm/inbound/create-default-al-inbound-message-runtime.ts';
+import { ALInboundParkLosses } from '../../shared/alm/inbound/lane/al-inbound-park-losses.ts';
 import { createALOutboundAdmissionStore, type ALOutboundAdmissionStore } from '../../shared/alm/outbound/admission/al-outbound-admission-store.ts';
 import { AL_OUTBOUND_COMMIT_ATTEMPTS } from '../../shared/alm/outbound/control/al-outbound-control-admission.ts';
 import {
@@ -225,6 +226,7 @@ class ReceiptOwnerFixture {
             receiptLosses: new WsQueueBoxServerReceiptLosses(),
             capacityCounts: createDefaultWsQueueBoxServerCapacityCounts(),
             isExemptSignal: () => false,
+            parkLosses: new ALInboundParkLosses(),
             readAuthenticatedConnectionScope: () => ({ scope, expiresAtEpochMs: Number.MAX_SAFE_INTEGER }),
             targetResolver: {
                 requiresFrozenAudience: () => false,

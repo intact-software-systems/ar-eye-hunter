@@ -1,4 +1,5 @@
 import type {
+    AdminOperationsAlmInboundLosses,
     AdminOperationsAlmReceiptDiagnostics,
     AdminOperationsAlmReceiptLosses,
     AdminOperationsCacheSizes,
@@ -24,6 +25,8 @@ export namespace ReadAdminRealtime {
         readonly readAlmReceiptLosses: () => AdminOperationsAlmReceiptLosses;
         /** What the WS server's capacity gates counted in this process; they refuse nothing. */
         readonly readAlmCapacity: () => WsQueueBoxServerCapacityCountsDto;
+        /** The pending admissions the WS server's inbound runtime lost in this process. */
+        readonly readAlmInboundLosses: () => AdminOperationsAlmInboundLosses;
         readonly readCacheSizes: () => AdminOperationsCacheSizes;
         /** The unexpired delivered markers the WS server's shared inbound store holds, read from the store. */
         readonly readAlmDeliveredMarkers: () => Promise<number>;
@@ -68,6 +71,10 @@ export class ReadAdminRealtime {
             },
             almCapacity: {
                 counts: this.options.readAlmCapacity(),
+                processLocal: true
+            },
+            almInbound: {
+                losses: this.options.readAlmInboundLosses(),
                 processLocal: true
             },
             caches: {

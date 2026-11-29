@@ -18,6 +18,7 @@ import {
     type RallarAlmReceiptDiagnosticsRecorder
 } from '@shared-server/rallar-system/observability/alm-receipt-diagnostics.ts';
 import type { RallarGroupFormationMetricsRecorder } from '@shared-server/rallar-system/observability/formation-metrics.ts';
+import { ALInboundParkLosses } from '@shared/alm/inbound/lane/al-inbound-park-losses.ts';
 import {
     createDefaultWsQueueBoxServerCapacityCounts,
     type WsQueueBoxServerCapacityCounts
@@ -62,6 +63,7 @@ test('requireApiV1Runtime preserves every complete API capability identity', () 
     assert.equal(complete.almReceiptDiagnostics, additions.almReceiptDiagnostics);
     assert.equal(complete.almReceiptLosses, additions.almReceiptLosses);
     assert.equal(complete.almCapacityCounts, additions.almCapacityCounts);
+    assert.equal(complete.almParkLosses, additions.almParkLosses);
     assert.equal(complete.readAlmDeliveredMarkers, additions.readAlmDeliveredMarkers);
     assert.equal(complete.groupCurrentSnapshotCache, additions.groupCurrentSnapshotCache);
     assert.equal(complete.backgroundTasks, additions.backgroundTasks);
@@ -137,6 +139,7 @@ interface RuntimeAdditions {
     readonly almReceiptDiagnostics: RallarAlmReceiptDiagnosticsRecorder;
     readonly almReceiptLosses: WsQueueBoxServerReceiptLosses;
     readonly almCapacityCounts: WsQueueBoxServerCapacityCounts;
+    readonly almParkLosses: ALInboundParkLosses;
     readonly readAlmDeliveredMarkers: () => Promise<number>;
     readonly groupCurrentSnapshotCache: GroupStateCurrentSnapshotCache;
     readonly backgroundTasks: ApiV1BackgroundTaskLifecycle;
@@ -185,6 +188,7 @@ function createRuntimeAdditions(): RuntimeAdditions {
         }),
         almReceiptLosses: new WsQueueBoxServerReceiptLosses(),
         almCapacityCounts: createDefaultWsQueueBoxServerCapacityCounts(),
+        almParkLosses: new ALInboundParkLosses(),
         readAlmDeliveredMarkers: () => Promise.resolve(0),
         groupCurrentSnapshotCache: {} as GroupStateCurrentSnapshotCache,
         backgroundTasks: {} as ApiV1BackgroundTaskLifecycle,

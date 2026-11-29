@@ -6285,7 +6285,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/AdminOperationBaseResponse'
         - type: object
-          required: [websocket, rtcTopology, groupFormation, almReceipts, almCapacity, caches, alm]
+          required: [websocket, rtcTopology, groupFormation, almReceipts, almInbound, almCapacity, caches, alm]
           properties:
             websocket:
               type: object
@@ -6324,6 +6324,14 @@ components:
                   type: boolean
                 counts:
                   $ref: '#/components/schemas/AdminOperationsAlmCapacityCounts'
+            almInbound:
+              type: object
+              required: [losses, processLocal]
+              properties:
+                processLocal:
+                  type: boolean
+                losses:
+                  $ref: '#/components/schemas/AdminOperationsAlmInboundLosses'
             caches:
               type: object
               description: Entries this process's in-memory caches hold, counted when read.
@@ -6946,6 +6954,23 @@ components:
           type: integer
           minimum: 0
           description: The id a supersedence replaces.
+
+    AdminOperationsAlmInboundLosses:
+      type: object
+      description: >-
+        The pending admissions the WS server's inbound runtime lost in this process since it started, counted in its
+        memory whether or not an inbound diagnostics sink is wired.
+      required: [lostParks]
+      properties:
+        lostParks:
+          type: integer
+          minimum: 0
+          description: >-
+            Parks whose work-row write failed, one per failed write, on both paths that park: a frame its ingress
+            authority cannot judge yet, and an admitted frame whose every write was lost or that waits for its first
+            delivery. It can over-count: a write whose call fails after its row committed is counted though the row
+            exists, and a park a later call saves (the sender's retry, or the next lost-write retention) was counted
+            once per failed call before it.
 
     AdminOperationsAlmReceiptEntry:
       type: object

@@ -46,8 +46,9 @@ authorised socket generation. Its owner is
 - **Writers:** only AppInbox. `CLIENT_AUTHORISED_WS_CONNECT` inserts the record
   as one effect of the guarded batch its completed connect already writes,
   including a no-op connect. `CLIENT_AUTHORISED_WS_DISCONNECT` deletes it at the
-  revision it read, in its own transaction, whether or not the session row is
-  still there. An `inactive` or `ticket-rejected` connect writes none.
+  revision it read, in its own transaction, whether or not the session row or
+  its login is still there. An `inactive` or `ticket-rejected` connect writes
+  none.
 - **Holder id and lease:** the holder id is the process's topology delivery
   stream id, so the stream's lease above is also the holder's liveness lease.
   The connect names the process that enqueued it, whichever server's worker runs
@@ -61,8 +62,41 @@ authorised socket generation. Its owner is
 - **Lifetime:** a record expires at the open-guard expiry its own connect
   computes, the connect's lease or the AppInbox retry horizon past the
   generation's start, whichever is later. An expired record reads as absent and
-  the runtime-state expiry worker removes it. Nothing yet ends the records of a
-  process lost without closing its sockets; they wait for that expiry.
+  the runtime-state expiry worker removes it.
+- **Clean close:** the holding process's WebSocket lifecycle reads its own lease
+  before each close attempt. While it is live, it stores
+  `GROUP_PRESENCE_SESSION_CLEANUP` and only then enqueues
+  `CLIENT_AUTHORISED_WS_DISCONNECT`, so a failed cleanup leaves the record for a
+  survivor. Once it is not live, the process enqueues neither and leaves the
+  record to a survivor.
+- **Lost holder:** every API process polls each 5 s
+  (`startLostWsConnectionHolderReconciliation`): it walks the holders that have
+  records, reads their leases and its own in one statement, and, while its own
+  is live, enqueues for each record of a `lapsed` holder the two commands a
+  clean close would have, `GROUP_PRESENCE_SESSION_CLEANUP` stored before
+  `CLIENT_AUTHORISED_WS_DISCONNECT`, as `server-lost` at the lapse (or the
+  generation's start, if later). It reads and enqueues and writes no row; the
+  disconnect releases the record. It skips `live` and `lapsing` holders,
+  reports an `absent` holder with records once (they wait for their expiry),
+  and remembers in memory the closes it stored so an unchanged record is not
+  enqueued again. A holder id that no stream can have reads `absent` without
+  being read, so one malformed record does not fail every pass.
+- **Close reason:** each row a close ends records the close's reason: the
+  client session's `disconnectReason`, and each room presence row's
+  `disconnectReason` and its room's `session-disconnected` event, read
+  `server-lost` for a survivor's close and `socket-closed` for a clean one.
+- **Loss bound:** within 90 s of a server's loss a survivor has found it lost
+  and enqueued the closes of every socket it held: one lease to the lapse, the
+  1 s margin, and one poll interval. The bound covers detection and enqueue
+  only; AppInbox then runs the closes at its own pace (a local run of 1,000
+  sessions took 87 s from the lapse to the last completed close). The API
+  runtime refuses to start when its stream lease, the margin and the poll
+  interval sum past 90 s.
+- **Second close:** two survivors' closes of one record share their keys and
+  are one entry each; a clean close and a survivor's close of one generation
+  are two. Whichever runs first ends the rows and closes the guards. A close of
+  a generation its guard already names closed completes as a no-op: it ends no
+  row and leaves the first close's instant, reason and expiry.
 
 ## Current-value boundaries
 
@@ -294,8 +328,20 @@ Current replay policy is:
 Compaction verifies physical contiguity under the stream guard, removes only
 expired prefix rows, and atomically advances the retained floor. Retention is
 not cursor-pinned; gap hydration is the correctness boundary for a lagging
-consumer. Maintenance retires expired consumer cursors and empty expired
-streams only when their remaining cursor and log relationships are safe.
+consumer. Maintenance retires expired consumer cursors. In the run that first
+releases the caught-up cursors on it, it deletes a lapsed stream with no log
+rows and no cursor only when both hold:
+
+- its lease lapsed at least 120 s ago (`retireAfterLapseMs`), longer than the
+  60 s AppInbox reservation lease, so a connect the lost process accepted
+  before its loss has committed its holder record first;
+- no live WebSocket connection holder record names the stream as its holder,
+  since that record's sessions still wait for a survivor's close, unless the
+  lease lapsed more than 24 h ago (`holderRetentionCapMs`), after which a stuck
+  record no longer holds it.
+
+The API runtime refuses to start when the retirement floor does not exceed the
+AppInbox reservation lease, as it does when the loss bound above is exceeded.
 
 ## Expiry and maintenance
 

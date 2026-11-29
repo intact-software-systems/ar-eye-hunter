@@ -1,7 +1,7 @@
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
 import { decodeALMessageValue, type ALMessageRejection } from '../../al-contracts/al-message-persistence-validation.ts';
 import { resolveALMessageExpireAtMs, type ALMessageHandlingPlan } from '../../al-contracts/al-policy.ts';
-import { NOT_COMPLETED_RETRYABLE_STATUSES } from '../../queuebox/ResourceEntry.ts';
+import { NOT_COMPLETED_RETRYABLE_STATUSES, type ResourceEntry } from '../../queuebox/ResourceEntry.ts';
 import { jsonEquals } from '../../repository/state-utils.ts';
 import { Either } from '../../resilience/Either.ts';
 import { ALAdmissionCorruptionError } from '../al-admission-decoder.ts';
@@ -88,6 +88,7 @@ export namespace ALInboundMessageAdmission {
             | 'orderingObserver'
             | 'receiptProofs'
             | 'diagnostics'
+            | 'parkLosses'
             | 'effectWorkerId'
         > {
         readonly workPort: ALWorkQueuePort;
@@ -358,7 +359,14 @@ export class ALInboundMessageAdmission {
             signsForRecipient: false
         });
         decodeALInboundWorkEntry(work.entry, admissionStore.namespace);
-        const observed = await this.dependencies.workPort.retainIfAbsent(work.entry);
+        let observed: ResourceEntry;
+        try {
+            observed = await this.dependencies.workPort.retainIfAbsent(work.entry);
+        }
+        catch (error) {
+            this.dependencies.parkLosses?.recordLostPark();
+            throw error;
+        }
         const stored = decodeALInboundWorkEntry(observed, admissionStore.namespace);
         // One message retained by an earlier arrival, over either carrier, is this same pending admission:
         // the row keeps that first arrival's source, and only a different message or deadline is corrupt.

@@ -130,6 +130,7 @@ function createInput(
         readAlmReceipts: () => ({ capacity: 256, messages: [] }),
         readAlmReceiptLosses: () => ({ droppedCounts: 0, expiredOpenReceipts: 0, unstoredTerminalReceipts: 0, absentEndedHeads: 0, abandonedEndedReceipts: 0 }),
         readAlmCapacity: () => createDefaultWsQueueBoxServerCapacityCounts().getCounts(),
+        readAlmInboundLosses: () => ({ lostParks: 0 }),
         readCacheSizes: () => ({ groupAudienceSnapshots: 3 }),
         readAlmDeliveredMarkers: () => Promise.resolve(0),
         crdtAdminRepository: new InMemoryRallarCrdtLogRepository({

@@ -31,7 +31,7 @@ const APPROVED_DIRECT_WRITE_IDS: readonly string[] = ['alm-inbound-admission', '
  * Owner: repository-governance maintainers. Removal condition: no store holds an exception.
  */
 const DIRECT_WRITE_EXCEPTION_STATES: readonly (readonly [string, string])[] = [
-    ['alm-inbound-admission/parked-message', 'approved-pending-conditions'],
+    ['alm-inbound-admission/parked-message', 'approved'],
     ['alm-receipt-record/confirmation-row', 'approved']
 ];
 

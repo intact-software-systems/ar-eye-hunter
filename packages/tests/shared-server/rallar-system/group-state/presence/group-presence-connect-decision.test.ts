@@ -6,17 +6,28 @@ import { readAndComputeGroupPresenceConnect } from '@shared-server/rallar-system
 import {
     WS_SESSION_CLOSE_HIGH_WATER_NAMESPACE,
     type WsSessionGenerationLifecycleComputed,
-    type WsSessionGenerationLifecycleRead
+    type WsSessionGenerationLifecycleRead,
+    type WsSessionObservation
 } from '@shared-server/rallar-system/websocket/ws-session-generation-computation.ts';
 import type { WsSessionGenerationLifecycleService } from '@shared-server/rallar-system/websocket/ws-session-generation-lifecycle.ts';
+import type { RuntimeStateEntryValue } from '@shared-server/runtime-state/runtime-state-json-store.ts';
+import type { ClientSession } from '@shared/api/client-types.ts';
+
+const OBSERVED_IDENTITY = {
+    scope: { kind: 'group', applicationId: 'ar-eye-hunter', workspaceId: 'default', principalId: 'owner' },
+    sessionId: 'session-1'
+} as const;
 
 describe('group presence connect read and compute', () => {
     it('returns inactive without computing a group mutation, whatever its discarded mutation read did', async () => {
         const phases: string[] = [];
+        const observations: WsSessionObservation[] = [];
         const dependencies = createDecisionDependencies({
             phases,
+            observations,
             closedAtObservation: true,
-            mutationReadFailure: new Error('Authenticated session is missing')
+            mutationReadFailure: new Error('Authenticated session is missing'),
+            clientSessions: []
         });
 
         const outcome = await readAndComputeGroupPresenceConnect({
@@ -27,14 +38,61 @@ describe('group presence connect read and compute', () => {
 
         expect(JSON.stringify(outcome)).toBe('{"status":"inactive","sessionId":"session-1","generationId":"generation-1"}');
         expect(phases).toEqual(['lifecycle-read', 'mutation-read', 'lifecycle-closed-check']);
+        // A failed read names no socket generation start, so the close's time alone decides.
+        expect(observations).toEqual([{ ...OBSERVED_IDENTITY, observedAtEpochMs: 1_000, generation: null }]);
+    });
+
+    it('observes the presence\'s socket generation at the start its client-state row records', async () => {
+        const observations: WsSessionObservation[] = [];
+        const dependencies = createDecisionDependencies({
+            phases: [],
+            observations,
+            closedAtObservation: true,
+            clientSessions: [
+                { generationId: 'ws-generation-0', connectedAtEpochMs: 500 },
+                { generationId: 'ws-generation-1', connectedAtEpochMs: 900 }
+            ]
+        });
+
+        await readAndComputeGroupPresenceConnect({
+            command: dependencies.command,
+            mutationService: dependencies.mutationService,
+            sessionGenerationLifecycle: dependencies.sessionGenerationLifecycle
+        });
+
+        expect(observations).toEqual([{
+            ...OBSERVED_IDENTITY,
+            observedAtEpochMs: 1_000,
+            generation: { generationId: 'ws-generation-1', generationStartedAtEpochMs: 900 }
+        }]);
+    });
+
+    it('observes no socket generation start when no client-state row holds the presence\'s generation', async () => {
+        const observations: WsSessionObservation[] = [];
+        const dependencies = createDecisionDependencies({
+            phases: [],
+            observations,
+            closedAtObservation: true,
+            clientSessions: [{ generationId: 'ws-generation-0', connectedAtEpochMs: 500 }]
+        });
+
+        await readAndComputeGroupPresenceConnect({
+            command: dependencies.command,
+            mutationService: dependencies.mutationService,
+            sessionGenerationLifecycle: dependencies.sessionGenerationLifecycle
+        });
+
+        expect(observations).toEqual([{ ...OBSERVED_IDENTITY, observedAtEpochMs: 1_000, generation: null }]);
     });
 
     it('fails with the mutation read once the session is live', async () => {
         const failure = new Error('Authenticated session is missing');
         const dependencies = createDecisionDependencies({
             phases: [],
+            observations: [],
             closedAtObservation: false,
-            mutationReadFailure: failure
+            mutationReadFailure: failure,
+            clientSessions: []
         });
 
         await expect(readAndComputeGroupPresenceConnect({
@@ -48,7 +106,9 @@ describe('group presence connect read and compute', () => {
         const phases: string[] = [];
         const dependencies = createDecisionDependencies({
             phases,
-            closedAtObservation: false
+            observations: [],
+            closedAtObservation: false,
+            clientSessions: []
         });
 
         const outcome = await readAndComputeGroupPresenceConnect({
@@ -89,8 +149,11 @@ describe('group presence connect read and compute', () => {
 
 interface CreateDecisionDependenciesInput {
     readonly phases: string[];
+    readonly observations: WsSessionObservation[];
     readonly closedAtObservation: boolean;
     readonly mutationReadFailure?: Error;
+    /** The session's client-state rows the mutation read returns. */
+    readonly clientSessions: readonly Pick<ClientSession, 'generationId' | 'connectedAtEpochMs'>[];
 }
 
 interface DecisionDependencies {
@@ -135,7 +198,11 @@ function createMutationServiceFixture(
     input: CreateDecisionDependenciesInput
 ): MutationServiceFixture {
     const phases = input.phases;
-    const read = {} as GroupMutationRead;
+    // The decision reads only the session's client-state rows; the rest of the read passes through untouched.
+    const read: GroupMutationRead = {
+        ...({} as GroupMutationRead),
+        targetClientSessions: input.clientSessions.map((session) => toClientSessionEntry(session))
+    };
     const computed = {
         outcome: 'no-op',
         receipt: {}
@@ -172,6 +239,40 @@ function createMutationServiceFixture(
     return { computed, read, service };
 }
 
+function toClientSessionEntry(
+    session: Pick<ClientSession, 'generationId' | 'connectedAtEpochMs'>
+): RuntimeStateEntryValue<ClientSession> {
+    const value: ClientSession = {
+        applicationId: 'ar-eye-hunter',
+        workspaceId: 'default',
+        principalId: 'owner',
+        clientInstanceId: 'owner',
+        sessionId: 'session-1',
+        generationId: session.generationId,
+        generationVersion: 1,
+        presenceState: 'online',
+        transport: 'ws',
+        connectionId: session.generationId,
+        authenticatedAtEpochMs: session.connectedAtEpochMs,
+        connectedAtEpochMs: session.connectedAtEpochMs,
+        lastHeartbeatAtEpochMs: session.connectedAtEpochMs,
+        expiresAtEpochMs: session.connectedAtEpochMs + 60_000,
+        status: 'active',
+        disconnectedAtEpochMs: null,
+        disconnectReason: null
+    };
+    return {
+        entry: {
+            key: `client-session:${session.generationId}`,
+            value: JSON.stringify(value),
+            expireAtTimestamp: value.expiresAtEpochMs,
+            updatedTimestamp: new Date(session.connectedAtEpochMs).toISOString(),
+            revision: 0
+        },
+        value
+    };
+}
+
 function createLifecycleServiceFixture(input: CreateDecisionDependenciesInput): LifecycleServiceFixture {
     const lifecycleRead = lifecycleReadFixture();
     const lifecycleGuard = lifecycleGuardFixture(lifecycleRead);
@@ -182,10 +283,9 @@ function createLifecycleServiceFixture(input: CreateDecisionDependenciesInput): 
             return lifecycleRead;
         },
         isGenerationClosed: () => false,
-        isObservedAtClosed: (identity, observedAtEpochMs, receivedRead) => {
-            expect(identity).toEqual(lifecycleRead.identity);
-            expect(observedAtEpochMs).toBe(1_000);
+        isObservedAtClosed: (observation, receivedRead) => {
             expect(receivedRead).toBe(lifecycleRead);
+            input.observations.push(observation);
             input.phases.push('lifecycle-closed-check');
             return input.closedAtObservation;
         },

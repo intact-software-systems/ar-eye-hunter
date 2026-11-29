@@ -25,6 +25,7 @@ import type {
 } from '@shared-server/rallar-system/topology/persistence/rtc-topology-execution-repository.ts';
 import { type RtcTopologyPublicationRepository } from '@shared-server/rallar-system/topology/publication/rtc-topology-publication-repository.ts';
 import type { ViewWatchService } from '@shared-server/rallar-system/view-watch/view-watch-service.ts';
+import type { ALInboundParkLosses } from '@shared/alm/inbound/lane/al-inbound-park-losses.ts';
 import type { WsQueueBoxServerCapacityCounts } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-counts.ts';
 import type { WsQueueBoxServerReceiptLosses } from '@shared/services/ws-queue-box-server/ws-queue-box-server-receipt-losses.ts';
 
@@ -61,6 +62,8 @@ export interface ApiV1Runtime extends
     readonly almReceiptLosses: WsQueueBoxServerReceiptLosses;
     /** What the WS server's capacity gates count in this process, which its admin read reports. */
     readonly almCapacityCounts: WsQueueBoxServerCapacityCounts;
+    /** The parks the WS server's inbound runtime lost in this process, which its admin read reports. */
+    readonly almParkLosses: ALInboundParkLosses;
     /** The unexpired delivered markers the WS server's shared inbound store holds, read from the store. */
     readonly readAlmDeliveredMarkers: () => Promise<number>;
     readonly groupCurrentSnapshotCache: GroupStateCurrentSnapshotCache;
@@ -80,6 +83,7 @@ export interface RequireApiV1RuntimeInput {
     readonly almReceiptDiagnostics: RallarAlmReceiptDiagnosticsRecorder;
     readonly almReceiptLosses: WsQueueBoxServerReceiptLosses;
     readonly almCapacityCounts: WsQueueBoxServerCapacityCounts;
+    readonly almParkLosses: ALInboundParkLosses;
     readonly readAlmDeliveredMarkers: () => Promise<number>;
     readonly groupCurrentSnapshotCache: GroupStateCurrentSnapshotCache;
     readonly backgroundTasks: ApiV1BackgroundTaskLifecycle;
@@ -129,6 +133,7 @@ export function requireApiV1Runtime(input: RequireApiV1RuntimeInput): ApiV1Runti
         almReceiptDiagnostics: input.almReceiptDiagnostics,
         almReceiptLosses: input.almReceiptLosses,
         almCapacityCounts: input.almCapacityCounts,
+        almParkLosses: input.almParkLosses,
         readAlmDeliveredMarkers: input.readAlmDeliveredMarkers,
         groupCurrentSnapshotCache: input.groupCurrentSnapshotCache,
         backgroundTasks: input.backgroundTasks,

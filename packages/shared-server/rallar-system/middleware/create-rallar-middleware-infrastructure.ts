@@ -193,6 +193,7 @@ function createMiddlewareWsQueueBoxServer(
         receiptLosses: options.wsReceiptLosses,
         capacityCounts: options.wsCapacityCounts,
         isExemptSignal: isInstanceLocalRtcSignal,
+        parkLosses: options.wsParkLosses,
         dequeueTiming: options.wsDequeueTiming,
         authorizeInboundMessage: authorizeMiddlewareALIngress,
         forwardsRoomScopedMessages: false
