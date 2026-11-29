@@ -29,6 +29,8 @@ import { TEST_APP_INBOX_FINISHED_RETENTION_MS } from './test-app-inbox-finished-
 // connect/heartbeat timestamps read as future-dated relative to processing.
 const NOW_EPOCH_MS = Date.now();
 const SCOPE: StateScope = { applicationId: 'ar-eye-hunter', workspaceId: 'default' };
+const SERVICE_ID = 'server-12345678';
+const SECOND_SERVICE_ID = 'server-87654321';
 
 interface AuthorisedWsConnectFacts extends StateScope {
     readonly connectedAtEpochMs: number;
@@ -41,6 +43,9 @@ export interface AppInboxWsCloseHarness {
     readonly authSession: IssuedAuthSession;
     readonly client: AppClientInboxService;
     readonly group: GroupStateInboxService;
+    /** A second process's inbox services, on the second reader under their own service id, as a survivor enqueues. */
+    readonly secondClient: AppClientInboxService;
+    readonly secondGroup: GroupStateInboxService;
     readonly clientState: ClientStateService;
     readonly groupState: GroupStateService;
     readonly clients: ClientStateRepository;
@@ -112,7 +117,7 @@ export async function createAppInboxWsCloseHarness(
         finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS,
         runtimeRepository,
         groupStateEventStore: database.groupEventStore,
-        serviceId: 'server-12345678',
+        serviceId: SERVICE_ID,
         readPlannedLayoutRow: async () => null,
         readAcceptedLayoutRow: async () => null,
         now: () => NOW_EPOCH_MS
@@ -120,11 +125,11 @@ export async function createAppInboxWsCloseHarness(
     const clientState = createClientStateService({
         runtimeRepository,
         clientStateEventStore: database.clientEventStore,
-        serviceId: 'server-12345678'
+        serviceId: SERVICE_ID
     });
     const dependencies = { queue, results, database, clientState, groupState, authSessions };
-    const { client, group } = installWsCloseReader(reader, dependencies);
-    installWsCloseReader(secondReader, dependencies);
+    const { client, group } = installWsCloseReader(reader, dependencies, SERVICE_ID);
+    const second = installWsCloseReader(secondReader, dependencies, SECOND_SERVICE_ID);
     return {
         queue,
         reader,
@@ -132,6 +137,8 @@ export async function createAppInboxWsCloseHarness(
         authSession,
         client,
         group,
+        secondClient: second.client,
+        secondGroup: second.group,
         clientState,
         groupState,
         clients: createTestClientStateRepository(runtimeRepository),
@@ -178,7 +185,8 @@ interface WsCloseReaderServices {
 
 function installWsCloseReader(
     reader: InboxQueueReader,
-    dependencies: WsCloseReaderDependencies
+    dependencies: WsCloseReaderDependencies,
+    serviceId: string
 ): WsCloseReaderServices {
     const shared = {
         inboxQueueReader: reader,
@@ -191,7 +199,7 @@ function installWsCloseReader(
             { ...shared, clientStateService: dependencies.clientState, holderLeases: LIVE_WS_CONNECTION_HOLDER_LEASES },
             {
                 finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS,
-                serviceId: 'server-12345678',
+                serviceId,
                 wsOutboundAdmissionNamespace: TEST_WS_OUTBOUND_ADMISSION_NAMESPACE,
                 disconnectedSessionRetentionMs: TEST_DISCONNECTED_SESSION_RETENTION_MS
             }
@@ -204,7 +212,7 @@ function installWsCloseReader(
                     readEvent: (ref, eventId) => dependencies.database.groupEventStore.readGroupEvent(ref, eventId)
                 }
             },
-            { finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS, serviceId: 'server-12345678' }
+            { finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS, serviceId }
         )
     };
 }
