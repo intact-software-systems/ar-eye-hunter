@@ -202,7 +202,7 @@ Asked one at a time, recommended option first. Answers are recorded here word fo
 1. **The room broadcast that names only its exclusions** (section 3). Ruled: freeze it at the origin (section 12). Freeze it at the origin like a listed broadcast
    (recommended); or refuse it `unsupported` on RTC, so WS carries it under the fallback and `rtc` alone rejects it;
    or sign it unfrozen, which needs a second admission rule bound to the room roster instead of a frozen audience.
-2. **The snapshot a receiver judges by.** Today a signed receipted frame is held `not-yet-in-sync` at a receiver whose
+2. **The snapshot a receiver judges by.** Ruled: the key alone for an ordinary send; granted frames keep `authority-ahead` (section 12). Today a signed receipted frame is held `not-yet-in-sync` at a receiver whose
    snapshot is older than the frame's freeze (`authority-ahead`, S3-R4). For a granted frame that ordering matters:
    the receiver must see the grant the origin saw. For an ordinary send it does not: the key the receiver's snapshot
    names is the proof. Recommended: judge an ordinary room send by its sender's key alone, so a receiver whose
@@ -311,3 +311,21 @@ receipted one is refused on RTC; under the new rule every one would be. How shou
   rule to prove."
 
 Answer: "Freeze it at the origin (Recommended)".
+
+### Q2, 2026-11-29
+
+Question: "S1/S2 signing, question 2 of 4 (PR #1005). Today a receiver holds a signed frame `not-yet-in-sync` when its
+room snapshot is older than the snapshot the frame was frozen at (`authority-ahead`, S3-R4). For a granted frame that
+order matters, because the receiver must see the grant the origin saw. For an ordinary send, the sender's key in the
+receiver's snapshot is the whole proof. Which snapshot rule should an ordinary signed room send meet?"
+
+- "Key alone; granted keeps it (Recommended)": "An ordinary room send is judged by its sender's key alone: a receiver
+  whose snapshot is behind the freeze still verifies and delivers it, as it delivers an unsigned one today. Granted
+  frames keep `authority-ahead`. Receipted ordinary sends also stop being held for a behind snapshot."
+- "Keep it for every signed frame": "Every signed frame keeps today's rule. During membership churn, a receiver whose
+  snapshot lags holds and then drops `ack: none` sends that it delivers today. One rule for all frames, but new
+  losses."
+- "Key alone only for unreceipted": "Only `ack: none`, `hop` and `subtree` sends skip `authority-ahead`. Receipted
+  sends keep it, so they keep today's behaviour exactly. The rule then splits by receipt mode."
+
+Answer: "Key alone; granted keeps it (Recommended)".
