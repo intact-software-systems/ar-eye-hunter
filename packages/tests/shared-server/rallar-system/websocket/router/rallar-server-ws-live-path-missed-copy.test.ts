@@ -14,6 +14,7 @@ import {
     confirmLiveRoomSends,
     connectLiveRoomSession,
     createLiveRoomClusterFixture,
+    LIVE_ROOM_OUTSIDE_TOPIC_ID,
     offerLiveRoomSends,
     readDeliveryWorkStatuses,
     readLiveRoomReceiptLines,
@@ -241,6 +242,27 @@ describe('a room send on an undeclared topic, live-only across two instances', (
         expect(errors.mock.calls).toEqual(Array.from({ length: 4 }, () => [PUBLICATION_FAILED_LINE]));
     });
 
+    // D16 (a), ruled "Cover (a)": a send that names no room and whose NOTIFY failed is published again as it was first
+    // published, here to every session of the workspace, nothing narrowed. A unicast outside a room never takes the
+    // live publication: the WS server forwards it to the addressee's socket on its own process.
+    it('publishes a broadcast to the workspace again whose publication failed', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const fixture = await createLiveRoomClusterFixture({ room: new LiveRoom(LIVE_ROOM_SESSION_IDS), volatileInbound: false, livePublication: true });
+        const { a, b } = fixture.instances;
+        const origin = await connectLiveRoomSession(a, LIVE_ROOM_ORIGIN, undefined);
+        const r1 = await connectLiveRoomSession(a, 'r1', undefined);
+        const r2 = await connectLiveRoomSession(b, 'r2', undefined);
+        fixture.bus.failNextPublish();
+
+        await offerAndConfirm(fixture, { sends: [createWorkspaceBroadcast(fixture)], confirmations: [] });
+        await advanceLiveRoomClock(fixture, ACK_TIMEOUT_MS);
+        expect([readMessageCopies(r1), readMessageCopies(r2)]).toEqual([['m-1'], ['m-1']]);
+
+        await advanceLiveRoomClock(fixture, LIFETIME_MS);
+        expect([readMessageCopies(r1), readMessageCopies(r2), readMessageCopies(origin)]).toEqual([['m-1'], ['m-1'], []]);
+        expect([...a.handledMsgIds, ...b.handledMsgIds]).toEqual(['m-1']);
+    });
+
     // P6. No ruling turns it: ruling M8 (option 1) keeps hop order on an undeclared topic a stated limit. Pins the
     // refusal of a recipient's gap NACK for a live-path message, which has no outbound row to repair from.
     it('refuses a recipient\'s gap NACK for a hop-ordered send on a default topic', async () => {
@@ -294,6 +316,16 @@ function createReceiptedSend(fixture: LiveRoomClusterFixture, msgId: string): AL
 /** The lane send: at-least-once, no receipt. */
 function createUnreceiptedSend(fixture: LiveRoomClusterFixture, msgId: string): ALMessage {
     return createLiveRoomSend({ msgId, nowMs: fixture.clock.nowMs, lifetimeMs: LIFETIME_MS, ack: 'none' });
+}
+
+/** An unreceipted at-least-once send `m-1` from the origin to every session of its workspace, on a topic outside rooms. */
+function createWorkspaceBroadcast(fixture: LiveRoomClusterFixture): ALMessage {
+    const send = createUnreceiptedSend(fixture, 'm-1');
+    return {
+        ...send,
+        route: { ...send.route, topicId: LIVE_ROOM_OUTSIDE_TOPIC_ID },
+        targets: { mode: 'broadcast', scope: 'world' }
+    };
 }
 
 /** The `seq`th unreceipted send of the origin's one ordering key, as `m-<seq>`. */

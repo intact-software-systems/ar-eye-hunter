@@ -59,7 +59,8 @@ import { readRallarServerWsStatus, type RallarServerWsStatus } from './rallar-se
 import { RallarServerWsTopicRegistry, resolveRallarServerWsTopicFanout } from './rallar-server-ws-topic-registry.ts';
 import {
     republishRallarServerWsLiveCopy,
-    type RallarServerWsLiveCopy
+    type RallarServerWsLiveCopy,
+    type RallarServerWsLiveCopyAuthorization
 } from './republish-rallar-server-ws-live-copy.ts';
 import { toRallarServerWsFirstLivePublication } from './to-rallar-server-ws-first-live-publication.ts';
 
@@ -182,7 +183,10 @@ export class RallarServerWsRouter {
                         groupRecipientPeerIds: source.groupRecipientPeerIds,
                         inboundScope: source.authenticatedScope,
                         resendSenderPrincipalId
-                    })).foldRight((authorized) => authorized.audience),
+                    })).fold<RallarServerWsLiveCopyAuthorization>(
+                        () => ({ authorized: false }),
+                        (authorized) => ({ authorized: true, audience: authorized.audience })
+                    ),
                 publish: async (copy) => await this.publishLiveCopy(copy),
                 nowEpochMs: this.nowEpochMs()
             })
