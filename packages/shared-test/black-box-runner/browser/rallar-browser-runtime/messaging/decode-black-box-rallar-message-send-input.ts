@@ -7,20 +7,19 @@ import type {
     BlackBoxRallarMessageReplayInput,
     BlackBoxRallarMessageReplayTarget,
     BlackBoxRallarMessageSendInput,
-    BlackBoxRallarMessageSnapshotFloor,
-    BlackBoxRallarRecipientPeer
+    BlackBoxRallarMessageSnapshotFloor
 } from '../black-box-rallar-operation-contracts.ts';
 import {
-    decodeBlackBoxCommandEnumList,
     decodeBlackBoxCommandNumber,
     decodeBlackBoxCommandRouting,
     decodeBlackBoxCommandString,
-    decodeBlackBoxCommandStringList,
     isBlackBoxCommandRecord,
+    isBlackBoxRallarInputIssue,
     isRallarMessagePayload,
     type BlackBoxRallarCommandRecord,
     type BlackBoxRallarInputIssue
 } from '../decode-black-box-rallar-command-input.ts';
+import { decodeBlackBoxRallarMessageAudience } from './decode-black-box-rallar-message-audience.ts';
 import {
     decodeBlackBoxRallarMessageChannel,
     type BlackBoxRallarMessageChannel
@@ -41,11 +40,6 @@ type MessageSendGuarantees = Pick<
     'reliability' | 'durability' | 'onStorageUnavailable'
 >;
 
-type MessageSendAudience = Pick<
-    BlackBoxRallarMessageSendInput,
-    'toPeer' | 'principalId' | 'recipientPeers' | 'recipientPrincipalIds'
->;
-
 /** Everything an ordinary send names but the channel it opens and what the harness observes of it. */
 type MessageSendFields = Omit<BlackBoxRallarMessageSendInput, keyof BlackBoxRallarMessageChannel | 'observe'>;
 
@@ -63,17 +57,6 @@ const ON_STORAGE_UNAVAILABLE: readonly NonNullable<BlackBoxRallarMessageSendInpu
 ];
 const REPLAY_CARRIERS: readonly ALDeliveryCarrier[] = ['ws', 'rtc'];
 const MESSAGE_SEND_OBSERVATIONS: readonly NonNullable<BlackBoxRallarMessageSendInput['observe']>[] = ['call-refused'];
-const MESSAGE_PEER_ROLES: readonly NonNullable<BlackBoxRallarMessageSendInput['toPeer']>[] = [
-    'server',
-    'receiver'
-];
-const MESSAGE_RECIPIENT_PEER_ROLES: readonly BlackBoxRallarRecipientPeer[] = [
-    'receiver',
-    'recipient-b'
-];
-const MAX_RECIPIENT_PRINCIPAL_IDS = 256;
-/** The audiences a send may name, at most one of them; `scope` counts only as `principal`. */
-const AUDIENCE_FIELDS = ['toPeer', 'recipientPeers', 'recipientPrincipalIds', 'scope'] as const;
 /** Every field an ordinary send names and a replay does not: the replayed envelope already fixes them all. */
 const REPLAY_REFUSED_FIELDS = [
     'carrier',
@@ -86,6 +69,7 @@ const REPLAY_REFUSED_FIELDS = [
     'scope',
     'principalId',
     'recipientPeers',
+    'exceptPeers',
     'recipientPrincipalIds',
     'ownership',
     'resourceId',
@@ -100,6 +84,7 @@ const REPLAY_REFUSED_FIELDS = [
     'minSnapshotVersion',
     'qos',
     'maxRepairs',
+    'supersedenceKey',
     'toPeer',
     'observe'
 ] as const;
@@ -141,7 +126,7 @@ function decodeOrdinarySend(
     value: BlackBoxRallarCommandRecord
 ): Either<BlackBoxRallarInputIssue, BlackBoxRallarMessageSendInput> {
     const observe = decodeKnownSendOption(value.observe, MESSAGE_SEND_OBSERVATIONS, 'observe must be call-refused');
-    if (isInputIssue(observe)) {
+    if (isBlackBoxRallarInputIssue(observe)) {
         return Either.ofLeft(observe);
     }
     return decodeBlackBoxRallarMessageChannel(value).flatMap(
@@ -162,10 +147,10 @@ function decodeMessageSendFields(
         MESSAGE_OWNERSHIPS,
         'ownership must be shared or exclusive'
     );
-    if (isInputIssue(ownership)) {
+    if (isBlackBoxRallarInputIssue(ownership)) {
         return Either.ofLeft(ownership);
     }
-    return decodeMessageAudience(value).flatMap(
+    return decodeBlackBoxRallarMessageAudience(value).flatMap(
         (issue) => Either.ofLeft(issue),
         (peer) =>
             decodeMessageSendIdentity(value).flatMap(
@@ -182,50 +167,11 @@ function decodeMessageSendFields(
                         ttlMs: decodeBlackBoxCommandNumber(value.ttlMs),
                         orderingKey: decodeBlackBoxCommandString(value.orderingKey),
                         seq: decodeBlackBoxCommandNumber(value.seq),
-                        maxRepairs: decodeBlackBoxCommandNumber(value.maxRepairs)
+                        maxRepairs: decodeBlackBoxCommandNumber(value.maxRepairs),
+                        supersedenceKey: decodeBlackBoxCommandString(value.supersedenceKey)
                     }))
             )
     );
-}
-
-function decodeMessageAudience(
-    record: BlackBoxRallarCommandRecord
-): Either<BlackBoxRallarInputIssue, MessageSendAudience> {
-    const toPeer = MESSAGE_PEER_ROLES.find((role) => role === record.toPeer);
-    if (record.toPeer !== undefined && toPeer === undefined) {
-        return Either.ofLeft({ message: 'messages.send.toPeer must be server or receiver.' });
-    }
-    const recipientPeers = decodeBlackBoxCommandEnumList(
-        record.recipientPeers,
-        MESSAGE_RECIPIENT_PEER_ROLES,
-        'messages.send.recipientPeers must list receiver or recipient-b, each once.'
-    );
-    const recipientPrincipalIds = decodeBlackBoxCommandStringList(
-        record.recipientPrincipalIds,
-        MAX_RECIPIENT_PRINCIPAL_IDS,
-        'messages.send.recipientPrincipalIds must list 1–256 distinct principal ids.'
-    );
-    if (isInputIssue(recipientPeers)) {
-        return Either.ofLeft(recipientPeers);
-    }
-    if (isInputIssue(recipientPrincipalIds)) {
-        return Either.ofLeft(recipientPrincipalIds);
-    }
-    const named = AUDIENCE_FIELDS.filter((field) =>
-        field === 'scope' ? record.scope === 'principal' : record[field] !== undefined
-    );
-    return named.length > 1
-        ? Either.ofLeft({
-            message:
-                `messages.send names ${named.join(' and ')}; a send names at most one of toPeer, recipientPeers, ` +
-                'recipientPrincipalIds and scope \'principal\'.'
-        })
-        : Either.ofRight({
-            toPeer,
-            principalId: decodeBlackBoxCommandString(record.principalId),
-            recipientPeers,
-            recipientPrincipalIds
-        });
 }
 
 function decodeMessageSendIdentity(
@@ -263,16 +209,16 @@ function decodeMessageSendOptions(
     return decodeBlackBoxCommandRouting(record).flatMap(
         (issue) => Either.ofLeft(issue),
         (routing) => {
-            if (isInputIssue(scope)) {
+            if (isBlackBoxRallarInputIssue(scope)) {
                 return Either.ofLeft(scope);
             }
             return decodeMessageSendGuarantees(record).flatMap(
                 (issue) => Either.ofLeft(issue),
                 (guarantees) => {
-                    if (isInputIssue(minSnapshotVersion)) {
+                    if (isBlackBoxRallarInputIssue(minSnapshotVersion)) {
                         return Either.ofLeft(minSnapshotVersion);
                     }
-                    return isInputIssue(qos)
+                    return isBlackBoxRallarInputIssue(qos)
                         ? Either.ofLeft(qos)
                         : Either.ofRight({ ...routing, ...guarantees, scope, minSnapshotVersion, qos });
                 }
@@ -299,13 +245,13 @@ function decodeMessageSendGuarantees(
         ON_STORAGE_UNAVAILABLE,
         'onStorageUnavailable must be refuse or volatile'
     );
-    if (isInputIssue(reliability)) {
+    if (isBlackBoxRallarInputIssue(reliability)) {
         return Either.ofLeft(reliability);
     }
-    if (isInputIssue(durability)) {
+    if (isBlackBoxRallarInputIssue(durability)) {
         return Either.ofLeft(durability);
     }
-    return isInputIssue(onStorageUnavailable)
+    return isBlackBoxRallarInputIssue(onStorageUnavailable)
         ? Either.ofLeft(onStorageUnavailable)
         : Either.ofRight({ reliability, durability, onStorageUnavailable });
 }
@@ -317,10 +263,6 @@ function decodeKnownSendOption<T extends string>(
 ): T | BlackBoxRallarInputIssue | undefined {
     const known = allowed.find((candidate) => candidate === value);
     return value === undefined || value === null || known !== undefined ? known : { message: `messages.send.${rule}.` };
-}
-
-function isInputIssue<T>(value: T | BlackBoxRallarInputIssue): value is BlackBoxRallarInputIssue {
-    return typeof value === 'object' && value !== null && 'message' in value;
 }
 
 /** Absent, the send states no floor of its own. */

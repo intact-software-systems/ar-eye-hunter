@@ -130,7 +130,11 @@ describe('the edge order lane cells', () => {
             expect(findCommand(receiver, 'no-order-gap')).toMatchObject({
                 kind: 'wait',
                 absent: true,
-                match: { kind: 'diagnostic', payloadFields: { 'data.kind': 'edge-order-gap', 'data.typeId': typeId } }
+                match: {
+                    kind: 'diagnostic',
+                    payloadFields: { 'data.kind': 'edge-order-gap', 'data.typeId': typeId },
+                    sinceCommandIdPrefix: `${receiver.recipeId}-`
+                }
             });
         }
     );
@@ -254,7 +258,10 @@ describe('edge-order-loss-stream', () => {
             expect(findCommand(receiver, `received-${LOSS_STREAM_SENDS + 1}`)).toMatchObject({ count: LOSS_STREAM_SENDS + 1, absent: true });
             expect(findCommand(receiver, 'no-order-gap')).toMatchObject({
                 absent: true,
-                match: { payloadFields: { 'data.kind': 'edge-order-gap', 'data.typeId': typeId } }
+                match: {
+                    payloadFields: { 'data.kind': 'edge-order-gap', 'data.typeId': typeId },
+                    sinceCommandIdPrefix: `${receiver.recipeId}-`
+                }
             });
         }
     );
@@ -386,7 +393,10 @@ describe('edge-order-late-join', () => {
             expect(findCommand(sender, `received-${secondRun + 1}`)).toMatchObject({ count: secondRun + 1, absent: true });
             expect(findCommand(sender, 'no-order-gap')).toMatchObject({
                 absent: true,
-                match: { payloadFields: { 'data.kind': 'edge-order-gap', 'data.typeId': typeId } }
+                match: {
+                    payloadFields: { 'data.kind': 'edge-order-gap', 'data.typeId': typeId },
+                    sinceCommandIdPrefix: `${sender.recipeId}-`
+                }
             });
         }
     );
@@ -488,6 +498,341 @@ describe('edge-order-unretried-loss-stream', () => {
             const claimed = receiver.commands.map((command) => (command.commandId ?? '').slice(receiver.recipeId.length + 1));
             expect(claimed.filter((name) => name.startsWith('received-'))).toEqual(['received-last-send', 'received-2']);
             expect(claimed.filter((name) => name.startsWith('gap-') || name.startsWith('late-'))).toEqual([]);
+        }
+    );
+});
+
+describe('edge-order-audiences', () => {
+    const KEY = 'edge-order-audiences';
+    const NARROWING_FIELDS = ['recipientPeers', 'scope', 'toPeer', 'exceptPeers'];
+    /** Each narrowed stream: its two sends, its audience, the recipient inside it, and whether `rtc` runs it. */
+    const STREAMS = [
+        { sends: [2, 8], audience: { recipientPeers: ['receiver'] }, role: 'receiver', onRtc: true },
+        { sends: [3, 9], audience: { scope: 'principal', principalId: '{auth.clientId}' }, role: 'sibling', onRtc: true },
+        { sends: [4, 10], audience: { toPeer: 'receiver' }, role: 'receiver', onRtc: true },
+        { sends: [5, 11], audience: { exceptPeers: ['receiver'] }, role: 'sibling', onRtc: false }
+    ] as const;
+    const ARRIVALS = {
+        ws: { receiver: 7, sibling: 7 },
+        rtc: { receiver: 7, sibling: 5 },
+        'rtc-with-ws-fallback': { receiver: 7, sibling: 7 }
+    } as const;
+    const RECIPIENT_CELLS = ALM_CONFORMANCE_CARRIERS.flatMap((carrier) => (['receiver', 'sibling'] as const).map((role) => [carrier, role] as const));
+
+    function toStreams(carrier: Carrier): readonly (typeof STREAMS)[number][] {
+        return STREAMS.filter((stream) => carrier !== 'rtc' || stream.onRtc);
+    }
+
+    function toSendNumbers(carrier: Carrier): readonly number[] {
+        return carrier === 'rtc' ? [1, 2, 3, 4, 6, 7, 8, 9, 10] : toNumbers(1, 11);
+    }
+
+    function requireRecipient(cell: AlmConformanceScenario, role: 'receiver' | 'sibling'): RallarBlackBoxTestRecipe {
+        const recipe = role === 'receiver' ? cell.receiver : cell.sibling;
+        if (recipe === undefined) {
+            throw new Error(`${cell.scenarioKey} declares no ${role}.`);
+        }
+        return recipe;
+    }
+
+    it.each(ALM_CONFORMANCE_CARRIERS)('over %s runs in the full scope on the sender\'s principal twice, every page edge-ordered', (carrier) => {
+        const cell = requireCell(KEY, carrier);
+
+        expect(cell.tags).toEqual(['full']);
+        expect(cell.laneFamily).toBe('same-principal');
+        expect(cell.roles).toEqual(['sender', 'receiver', 'sibling']);
+        for (const recipe of [cell.sender, requireRecipient(cell, 'receiver'), requireRecipient(cell, 'sibling')]) {
+            expect(findCommand(recipe, 'connect')).toMatchObject({ kind: 'rtc.connect', rallar: { channelOrder: 'edge' } });
+        }
+    });
+
+    it.each(ALM_CONFORMANCE_CARRIERS)(
+        'over %s sends receipted sends that state no hop order: to the room, the receiver\'s list, the sender\'s principal, the receiver as peer, and all but the receiver off rtc',
+        (carrier) => {
+            const sender = requireCell(KEY, carrier).sender;
+            const sends = toSends(sender);
+            const seqs = toSendNumbers(carrier);
+
+            expect(sends.map((send) => send.payload)).toEqual(seqs.map((seq) => ({ marker: KEY, seq })));
+            sends.forEach((send, index) => {
+                const stream = STREAMS.find((candidate) => (candidate.sends as readonly number[]).includes(seqs[index]));
+                expect(send).toMatchObject({ reliability: 'at-least-once', ack: 'receiver' });
+                expect(send).not.toHaveProperty('orderingKey');
+                expect(send).not.toHaveProperty('seq');
+                expect(send).not.toHaveProperty('purpose');
+                if (stream === undefined) {
+                    for (const field of NARROWING_FIELDS) {
+                        expect(send).not.toHaveProperty(field);
+                    }
+                }
+                else {
+                    expect(send).toMatchObject(stream.audience);
+                }
+            });
+            if (carrier === 'rtc') {
+                expect(() => findCommand(sender, 'send-5')).toThrow();
+                expect(() => findCommand(sender, 'send-11')).toThrow();
+            }
+        }
+    );
+
+    it.each(ALM_CONFORMANCE_CARRIERS)(
+        'over %s sends each stream\'s first send before it waits for them, holds room send 6 while 7 and each stream\'s second send are acknowledged, then releases it and sees it acknowledged',
+        (carrier) => {
+            const sender = requireCell(KEY, carrier).sender;
+            const faultCarriers = carrier === 'rtc-with-ws-fallback' ? ['rtc', 'ws'] : [carrier];
+            const firsts = [1, ...toStreams(carrier).map((stream) => stream.sends[0])];
+            const seconds = toStreams(carrier).map((stream) => stream.sends[1]);
+            const names = [
+                ...firsts.map((seq) => `send-${seq}`),
+                ...firsts.map((seq) => `observe-acknowledged-${seq}`),
+                'send-6',
+                ...faultCarriers.map((faultCarrier) => `hold-message-6-${faultCarrier}`),
+                'send-7',
+                'observe-acknowledged-7',
+                ...seconds.flatMap((seq) => [`send-${seq}`, `observe-acknowledged-${seq}`]),
+                ...faultCarriers.map((faultCarrier) => `release-message-6-${faultCarrier}`),
+                'observe-acknowledged-6'
+            ];
+            const places = names.map((name) => toPlace(sender, name));
+
+            expect(places).toEqual([...places].sort((left, right) => left - right));
+            for (const faultCarrier of faultCarriers) {
+                expect(findCommand(sender, `hold-message-6-${faultCarrier}`)).toMatchObject({
+                    kind: 'fault.inject',
+                    match: { msgId: `{resultCache.${sender.recipeId}-send-6.value.msgId}` },
+                    remaining: 'until-cleared'
+                });
+            }
+            for (const seq of toSendNumbers(carrier)) {
+                expect(findCommand(sender, `assert-acknowledged-${seq}`)).toMatchObject({ operator: 'equals', expected: 'acknowledged' });
+            }
+        }
+    );
+
+    it.each(RECIPIENT_CELLS)(
+        'over %s the %s held the room send that overtook, was handed the room stream and each of its own streams in send order, and states no gap',
+        (carrier, role) => {
+            const cell = requireCell(KEY, carrier);
+            const recipient = requireRecipient(cell, role);
+            const typeId = toTypeId(KEY, carrier);
+            const inside = toStreams(carrier).filter((stream) => stream.role === role).map((stream) => stream.sends);
+            const outside = STREAMS.filter((stream) => !inside.includes(stream.sends)).flatMap((stream) => stream.sends);
+            const arrivals = ARRIVALS[carrier][role];
+            const toOrdinal = (seq: number) => `resultCache.${recipient.recipeId}-received-seq-${seq}.value.event.history.ordinal`;
+
+            expect(findCommand(recipient, 'held-overtaking-send')).toMatchObject({
+                kind: 'wait',
+                match: { payloadFields: { 'data.kind': 'edge-order-arrival', 'data.outcome': 'held', 'data.typeId': typeId } }
+            });
+            for (const seq of [1, 6, 7, ...inside.flat()]) {
+                expect(findCommand(recipient, `received-seq-${seq}`)).toMatchObject({
+                    match: { equals: { marker: KEY, seq }, payloadFields: { 'data.typeId': typeId } }
+                });
+            }
+            for (const seq of outside) {
+                expect(() => findCommand(recipient, `received-seq-${seq}`)).toThrow();
+            }
+            const pairs = [[6, 1], [7, 6], ...inside.flatMap(([first, second]) => [[second, first], [7, second]])];
+            for (const [later, earlier] of pairs) {
+                expect(findCommand(recipient, `assert-seq-${later}-after-seq-${earlier}`)).toMatchObject({
+                    kind: 'assert',
+                    operator: 'gte',
+                    source: toOrdinal(later),
+                    comparisonSource: toOrdinal(earlier)
+                });
+            }
+            expect(findCommand(recipient, `received-${arrivals}`)).toMatchObject({ typeId, count: arrivals, absent: false });
+            expect(findCommand(recipient, `received-${arrivals}`)).not.toHaveProperty('ascendingBy');
+            expect(findCommand(recipient, `received-${arrivals + 1}`)).toMatchObject({ count: arrivals + 1, absent: true });
+            expect(findCommand(recipient, 'no-order-gap')).toMatchObject({
+                absent: true,
+                match: { sinceCommandIdPrefix: `${recipient.recipeId}-` }
+            });
+        }
+    );
+});
+
+describe('edge-order-supersedence', () => {
+    const KEY = 'edge-order-supersedence';
+    const SENDS = 4;
+    const KEYED_SENDS = [2, 3];
+
+    it.each(ALM_CONFORMANCE_CARRIERS)('over %s runs in the full scope with both pages edge-ordered', (carrier) => {
+        const cell = requireCell(KEY, carrier);
+
+        expect(cell.tags).toEqual(['full']);
+        for (const recipe of [cell.sender, cell.receiver]) {
+            expect(findCommand(recipe, 'connect')).toMatchObject({ kind: 'rtc.connect', rallar: { channelOrder: 'edge' } });
+        }
+    });
+
+    it.each(ALM_CONFORMANCE_CARRIERS)('over %s sends four receipted room sends that state no hop order, 2 and 3 under one latest-wins key', (carrier) => {
+        const sends = toSends(requireCell(KEY, carrier).sender);
+
+        expect(sends.map((send) => send.payload)).toEqual(toNumbers(1, SENDS).map((seq) => ({ marker: KEY, seq })));
+        sends.forEach((send, index) => {
+            expect(send).toMatchObject({ reliability: 'at-least-once', ack: 'receiver' });
+            expect(send).not.toHaveProperty('orderingKey');
+            expect(send).not.toHaveProperty('seq');
+            if (KEYED_SENDS.includes(index + 1)) {
+                expect(send).toMatchObject({ supersedenceKey: `${toTypeId(KEY, carrier)}.cursor` });
+            }
+            else {
+                expect(send).not.toHaveProperty('supersedenceKey');
+            }
+        });
+    });
+
+    it.each(ALM_CONFORMANCE_CARRIERS)(
+        'over %s holds send 2 until send 3 has superseded it and is acknowledged, then releases it and sends 4',
+        (carrier) => {
+            const sender = requireCell(KEY, carrier).sender;
+            const faultCarriers = carrier === 'rtc-with-ws-fallback' ? ['rtc', 'ws'] : [carrier];
+            const names = [
+                'observe-acknowledged-1',
+                'send-2',
+                ...faultCarriers.map((faultCarrier) => `hold-message-2-${faultCarrier}`),
+                'send-3',
+                'observe-superseded-2',
+                'observe-acknowledged-3',
+                ...faultCarriers.map((faultCarrier) => `release-message-2-${faultCarrier}`),
+                'send-4',
+                'observe-acknowledged-4'
+            ];
+            const places = names.map((name) => toPlace(sender, name));
+
+            expect(places).toEqual([...places].sort((left, right) => left - right));
+            expect(findCommand(sender, 'assert-superseded-2')).toMatchObject({ operator: 'equals', expected: 'superseded' });
+        }
+    );
+
+    it.each(ALM_CONFORMANCE_CARRIERS)(
+        'over %s the receiver records 1, 3 and 4 in send order, states 2 as a hole its sender ended, and held nothing',
+        (carrier) => {
+            const receiver = requireCell(KEY, carrier).receiver;
+            const typeId = toTypeId(KEY, carrier);
+
+            expect(findCommand(receiver, 'received-3')).toMatchObject({ typeId, count: 3, absent: false, ascendingBy: 'seq' });
+            expect(findCommand(receiver, 'gap-2-2')).toMatchObject({
+                kind: 'wait',
+                match: {
+                    payloadFields: {
+                        'data.kind': 'edge-order-gap',
+                        'data.typeId': typeId,
+                        'data.fromPosition': 2,
+                        'data.toPosition': 2,
+                        'data.reason': 'ended-at-sender'
+                    }
+                }
+            });
+            expect(findCommand(receiver, 'gap-2-2')).not.toHaveProperty('absent');
+            expect(findCommand(receiver, 'no-held-arrival')).toMatchObject({
+                absent: true,
+                match: {
+                    payloadFields: { 'data.kind': 'edge-order-arrival', 'data.outcome': 'held', 'data.typeId': typeId },
+                    sinceCommandIdPrefix: `${receiver.recipeId}-`
+                }
+            });
+            expect(findCommand(receiver, 'received-4')).toMatchObject({ count: 4, absent: true });
+            expect(toPlace(receiver, 'received-3')).toBeLessThan(toPlace(receiver, 'no-held-arrival'));
+        }
+    );
+});
+
+describe('edge-order-live-stream', () => {
+    const KEY = 'edge-order-live-stream';
+    const PUBLICATION = { cadenceMs: 2000, retainNewest: 2, drain: { messages: 8, bytes: 65536 } };
+
+    /** A count of arrivals spans the sender's send budget, its RTC layout wait, and one cadence past `opportunity`. */
+    function toArrivalWindow(carrier: Carrier, opportunity: number) {
+        const timeoutMs = 28_000 + (carrier === 'ws' ? 0 : 90_000) + (opportunity + 1) * PUBLICATION.cadenceMs;
+        return { windowMs: timeoutMs - 1_000, timeoutMs };
+    }
+
+    it.each(ALM_CONFORMANCE_CARRIERS)('over %s runs in the full scope with both pages edge-ordered', (carrier) => {
+        const cell = requireCell(KEY, carrier);
+
+        expect(cell.tags).toEqual(['full']);
+        for (const recipe of [cell.sender, cell.receiver]) {
+            expect(findCommand(recipe, 'connect')).toMatchObject({ kind: 'rtc.connect', rallar: { channelOrder: 'edge' } });
+        }
+    });
+
+    it.each(ALM_CONFORMANCE_CARRIERS)(
+        'over %s publishes three live values on one stream, 1 and 2 with the 30 s lifetime, so neither expires on the stage while held',
+        (carrier) => {
+            const sender = requireCell(KEY, carrier).sender;
+            const sends = toSends(sender);
+
+            expect(sends.map((send) => send.commandId)).toEqual([0, 1, 2].map((seq) => `${sender.recipeId}-send-${seq}`));
+            sends.forEach((send, seq) => {
+                expect(send).toMatchObject({ purpose: 'live', publication: PUBLICATION, resourceId: `alm-${KEY}` });
+                expect(send.payload).toEqual({ specimen: 'paced', seq });
+                expect(send).not.toHaveProperty('orderingKey');
+                expect(send).not.toHaveProperty('reliability');
+                expect(send).not.toHaveProperty('ack');
+            });
+            expect(sends[0]).not.toHaveProperty('ttlMs');
+            expect(sends[1]).toMatchObject({ ttlMs: 30000 });
+            expect(sends[2]).toMatchObject({ ttlMs: 30000 });
+        }
+    );
+
+    it.each(ALM_CONFORMANCE_CARRIERS)(
+        'over %s holds value 1 until value 2 is admitted and value 1 superseded, then releases it',
+        (carrier) => {
+            const sender = requireCell(KEY, carrier).sender;
+            const faultCarriers = carrier === 'rtc-with-ws-fallback' ? ['rtc', 'ws'] : [carrier];
+            const names = [
+                'observe-transport-accepted-0',
+                'send-1',
+                ...faultCarriers.map((faultCarrier) => `hold-message-1-${faultCarrier}`),
+                'send-2',
+                'observe-transport-accepted-2',
+                'observe-superseded-1',
+                ...faultCarriers.map((faultCarrier) => `release-message-1-${faultCarrier}`)
+            ];
+            const places = names.map((name) => toPlace(sender, name));
+
+            expect(places).toEqual([...places].sort((left, right) => left - right));
+            expect(findCommand(sender, 'assert-superseded-1')).toMatchObject({ operator: 'equals', expected: 'superseded' });
+        }
+    );
+
+    it.each(ALM_CONFORMANCE_CARRIERS)(
+        'over %s the receiver is handed values 0 and 2 in order, states value 1 as a hole its sender ended, and claims no late drop',
+        (carrier) => {
+            const receiver = requireCell(KEY, carrier).receiver;
+            const typeId = toTypeId(KEY, carrier);
+
+            expect(findCommand(receiver, 'received-1')).toMatchObject({ count: 1, absent: false, ...toArrivalWindow(carrier, 0) });
+            for (const seq of [0, 2]) {
+                expect(findCommand(receiver, `arrived-seq-${seq}`)).toMatchObject({
+                    match: { equals: { specimen: 'paced', seq }, payloadFields: { 'data.typeId': typeId } }
+                });
+            }
+            expect(findCommand(receiver, 'received-2')).toMatchObject({
+                count: 2,
+                absent: false,
+                ascendingBy: 'seq',
+                ...toArrivalWindow(carrier, 2)
+            });
+            expect(findCommand(receiver, 'gap-2-2')).toMatchObject({
+                kind: 'wait',
+                match: {
+                    payloadFields: {
+                        'data.kind': 'edge-order-gap',
+                        'data.typeId': typeId,
+                        'data.fromPosition': 2,
+                        'data.toPosition': 2,
+                        'data.reason': 'ended-at-sender'
+                    }
+                }
+            });
+            expect(findCommand(receiver, 'gap-2-2')).not.toHaveProperty('absent');
+            expect(findCommand(receiver, 'received-3')).toMatchObject({ count: 3, absent: true, windowMs: 4000, timeoutMs: 5000 });
+            expect(JSON.stringify(receiver.commands)).not.toContain('"data.outcome":"late"');
         }
     );
 });

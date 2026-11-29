@@ -454,6 +454,12 @@ const messagesReliabilitySchema: JsonSchema = {
 };
 const messagesScopeSchema: JsonSchema = { type: 'string', enum: RALLAR_BLACK_BOX_COMMAND_FIELD_VALUES.messagesScope };
 const messagesAckSchema: JsonSchema = { type: 'string', enum: RALLAR_BLACK_BOX_COMMAND_FIELD_VALUES.messagesAck };
+const messagesRecipientPeersSchema: JsonSchema = {
+    type: 'array',
+    items: { type: 'string', enum: RALLAR_BLACK_BOX_COMMAND_FIELD_VALUES.messagesRecipientPeer },
+    minItems: 1,
+    maxItems: 2
+};
 const messagesReplaySchema = strictObjectSchema(RALLAR_BLACK_BOX_COMMAND_OBJECT_FIELDS.messagesReplay, {
     handleId: stringSchema,
     carrier: { type: 'string', enum: RALLAR_BLACK_BOX_COMMAND_FIELD_VALUES.messagesCarrierLeg }
@@ -757,12 +763,8 @@ const COMMAND_SCHEMAS: Readonly<Record<RallarBlackBoxTestCommandKind, JsonSchema
         roomRef: recordSchema,
         scope: messagesScopeSchema,
         principalId: stringSchema,
-        recipientPeers: {
-            type: 'array',
-            items: { type: 'string', enum: RALLAR_BLACK_BOX_COMMAND_FIELD_VALUES.messagesRecipientPeer },
-            minItems: 1,
-            maxItems: 2
-        },
+        recipientPeers: messagesRecipientPeersSchema,
+        exceptPeers: messagesRecipientPeersSchema,
         recipientPrincipalIds: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 256 },
         ownership: { type: 'string', enum: RALLAR_BLACK_BOX_COMMAND_FIELD_VALUES.messagesOwnership },
         resourceId: stringSchema,
@@ -780,6 +782,7 @@ const COMMAND_SCHEMAS: Readonly<Record<RallarBlackBoxTestCommandKind, JsonSchema
         minSnapshotVersion: messagesSnapshotFloorSchema,
         qos: messagesQosSchema,
         maxRepairs: { type: 'integer', minimum: 1 },
+        supersedenceKey: stringSchema,
         toPeer: { type: 'string', enum: RALLAR_BLACK_BOX_COMMAND_FIELD_VALUES.messagesToPeer },
         observe: { type: 'string', enum: RALLAR_BLACK_BOX_COMMAND_FIELD_VALUES.messagesSendObserve },
         replayOnCarrier: messagesReplaySchema

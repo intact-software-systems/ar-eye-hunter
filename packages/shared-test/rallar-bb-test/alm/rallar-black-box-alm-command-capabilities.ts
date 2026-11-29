@@ -18,21 +18,25 @@ export const RALLAR_BLACK_BOX_ALM_COMMAND_CAPABILITIES: readonly Omit<
             'send time. qos: { ack: { algo } } passes a QoS ack algorithm request (none, hop, subtree, receiver) to ' +
             'the product as given. maxRepairs (an integer of at least 1) states the retransmits each receiver\'s ' +
             'gap requests may draw, sent as qos.repair retransmit beside any qos.ack; absent, the product\'s repair ' +
-            'budget. durability (volatile, local-checkpoint, local-outbox, local-inbox) declares the ' +
+            'budget. supersedenceKey makes the send latest-wins, sent as qos.supersedence beside any qos.ack and ' +
+            'qos.repair, so it replaces the earlier open sends of the key. durability (volatile, local-checkpoint, ' +
+            'local-outbox, local-inbox) declares the ' +
             'typed channel\'s ' +
             'durability; absent, the send is volatile. onStorageUnavailable (refuse, volatile) declares what the ' +
             'channel does when its durable storage is unavailable; absent, it refuses. ' +
             'toPeer (server or receiver) addresses one peer by its lane role, which the page resolves at send time to ' +
-            'the WS server\'s peer id or to the one other live session of the room; a role it cannot resolve fails ' +
+            'the WS server\'s peer id or to the one other live session of the room, or in a room of several to the ' +
+            'session recipientPeers names receiver; a role it cannot resolve fails ' +
             'the send and opens no handle. scope (room, world, principal) names the audience; with principal, ' +
             'principalId names the principal whose live sessions in the room it reaches. recipientPeers (receiver, ' +
             'recipient-b, one or two, each once) names a fixed audience inside the room by lane role, which the page ' +
             'resolves at send time among the room\'s other live sessions whose principal is not the sender\'s: receiver ' +
             'to the one such session, or the room\'s leader among several, recipient-b to the one that is not the ' +
-            'leader; a role it cannot resolve fails the send and opens no handle. recipientPrincipalIds names a fixed ' +
+            'leader; a role it cannot resolve fails the send and opens no handle. exceptPeers takes the same roles and ' +
+            'names the room\'s sessions the send skips. recipientPrincipalIds names a fixed ' +
             'audience by principal, which the page resolves at send time to the room\'s live sessions of the listed ' +
             'principals, its own session excluded; a list no live session answers fails the send. A send names at ' +
-            'most one of toPeer, recipientPeers, recipientPrincipalIds and scope principal. ' +
+            'most one of toPeer, recipientPeers, exceptPeers, recipientPrincipalIds and scope principal. ' +
             'ownership (shared, exclusive) passes the send\'s ownership to the product as given; ' +
             'resourceId names the route\'s resource, which an exclusive send claims for the sending session; absent, ' +
             'the product mints a fresh resource per send. ' +

@@ -418,8 +418,10 @@ Message ownership is concentrated under [`messages/`](./messages/):
     for an earlier retried send that is still missing, like any message. A stream none of whose sends is retried
     never makes a receiver wait, not even at its entry.
   - **Narrowed audiences.** A room send may narrow its room: `recipientPeerIds`, `scope: 'principal'` with
-    `principalId`, `exceptPeerIds`, or `peerId` for one browser session, over WS or RTC. A session left out of a
-    send must never wait for it, so one stream is one channel, room and audience
+    `principalId`, `exceptPeerIds`, or `peerId` for one browser session, over WS or RTC. RTC alone refuses as
+    `unsupported` a send that names only `exceptPeerIds` and asks a `receiver` or `all-logical-recipients` receipt,
+    since its origin never freezes that audience; under `rtc-with-ws-fallback` WS carries it instead. A session left out
+    of a send must never wait for it, so one stream is one channel, room and audience
     ([EdgeOrderSendStreams.openSend](./messages/edge-order/edge-order-send-streams.ts)): the whole room is one
     audience, each principal, each peer, each set of listed sessions and each set of skipped sessions another, in
     whatever order a send lists the sessions. A receiver needs no rule for this: it only ever sees the streams
@@ -517,7 +519,11 @@ Message ownership is concentrated under [`messages/`](./messages/):
     room, so it belongs to no stream; `late`, `duplicate`, `expired`), `edge-order-gap` for
     positions the receiver gave up, with its channel and reason, and `edge-order-held-dropped` when the
     connect goes away and the held messages with it (the `edge-order-held-messages` lifecycle participant). A
-    stream keeps its position across that, so a copy of a message already handed over stays late.
+    stream keeps its position across that, so a copy of a message already handed over stays late. On a live
+    channel and under a `supersedenceKey`, ALM's own latest-wins drops an older copy of the same stream or key
+    before the sorter sees it: the sender settles an older send that has not left `superseded`, and the
+    receiver's inbound admission drops an older copy that arrives after a newer one with the code `superseded`.
+    Such a copy is neither a `late` arrival nor counted in `lateDrops`, which counts only what reaches the sorter.
   - **Memory.** A receiver holds at most 256 messages and 1 MiB per stream, each until its own deadline at the
     latest, and follows 256 streams. A stream it follows is never forgotten for being quiet: one that resumes after
     a pause is still sorted by the gap rule, not entered anew. At the 256-stream cap the least recently heard

@@ -11,8 +11,11 @@ export interface ResolveBlackBoxRallarMessagePeerInput {
     readonly toPeer: NonNullable<BlackBoxRallarMessageSendInput['toPeer']>;
     readonly serverPeerId: string | undefined;
     readonly ownSessionId: string | undefined;
+    readonly ownPrincipalId: string | undefined;
     /** Undefined while the page holds no snapshot of the room. */
     readonly roomSessions: readonly GroupPresenceSession[] | undefined;
+    /** Undefined while the room has no active director. */
+    readonly leaderSessionId: string | undefined;
     readonly nowMs: number;
 }
 
@@ -28,8 +31,9 @@ export interface ResolveBlackBoxRallarRecipientPeerInput {
 }
 
 /**
- * The roster names no role, so `receiver` resolves only while exactly one other session is live; sessions are told
- * apart by id, since hosted agents may share one principal.
+ * The roster names no role. `receiver` is the one other live session when there is exactly one, whatever its
+ * principal, since hosted agents may share one principal; in a room of several it is the session `recipientPeers`
+ * names `receiver`: the one other live session of another principal, or the room's leader among several.
  */
 export function resolveBlackBoxRallarMessagePeer(
     input: ResolveBlackBoxRallarMessagePeerInput
@@ -44,9 +48,13 @@ export function resolveBlackBoxRallarMessagePeer(
     }
     const others = toOtherLiveSessions(input.roomSessions, input);
     const [receiver] = others;
-    return others.length === 1 && receiver !== undefined
-        ? Either.ofRight(receiver.sessionId)
-        : Either.ofLeft(`the room holds ${others.length} other live sessions, not exactly one`);
+    if (others.length === 1 && receiver !== undefined) {
+        return Either.ofRight(receiver.sessionId);
+    }
+    return resolveReceiver(
+        others.filter((session) => session.principalId !== input.ownPrincipalId),
+        input.leaderSessionId
+    );
 }
 
 /**

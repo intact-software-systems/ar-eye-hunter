@@ -351,6 +351,8 @@ export interface BlackBoxRallarMessageSendInput {
     readonly principalId: string | undefined;
     /** Absent, the send names no fixed audience by lane role; present, one or two distinct roles. */
     readonly recipientPeers: readonly BlackBoxRallarRecipientPeer[] | undefined;
+    /** Absent, the send skips no session by lane role; present, one or two distinct roles it skips. */
+    readonly exceptPeers: readonly BlackBoxRallarRecipientPeer[] | undefined;
     /** Absent, the send names no fixed audience by principal; present, the room's live sessions of these principals. */
     readonly recipientPrincipalIds: readonly string[] | undefined;
     /** Absent, the send is `shared`. */
@@ -375,6 +377,8 @@ export interface BlackBoxRallarMessageSendInput {
     readonly qos: Required<Pick<ALQosPolicyRequest, 'ack'>> | undefined;
     /** Absent, the product's repair budget; stated, the typed send requests `retransmit` with it beside any `qos.ack`. */
     readonly maxRepairs: number | undefined;
+    /** Absent, no supersedence; stated, the typed send requests `latest-wins` with it beside any other QoS. */
+    readonly supersedenceKey: string | undefined;
     /** Absent, the send's value is its handle's; `call-refused`, only a validation refusal of the call is its value. */
     readonly observe: 'call-refused' | undefined;
 }

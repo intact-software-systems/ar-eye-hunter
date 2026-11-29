@@ -734,6 +734,36 @@ describe('ALM recipe commands', () => {
         }
     });
 
+    it('accepts a string supersedence key and refuses a number', () => {
+        const send = (supersedenceKey: RallarBlackBoxTestJsonValue) => ({
+            kind: 'messages.send',
+            commandId: 'send-supersedence-key',
+            carrier: 'rtc',
+            typeId: 'alm.conformance',
+            payload: { n: 1 },
+            supersedenceKey
+        });
+        const schemaResult = validateJsonSchema(
+            RALLAR_BLACK_BOX_TEST_RECIPE_SCHEMA,
+            recipeWithCommand('send-supersedence-key', send('cursor'))
+        );
+        expect(schemaResult.ok, schemaResult.ok ? undefined : formatJsonSchemaValidationErrors(schemaResult.errors)).toBe(true);
+        expect(validateRallarBlackBoxTestCommand(send('cursor')).ok).toBe(true);
+        const refusedBySchema = validateJsonSchema(
+            RALLAR_BLACK_BOX_TEST_RECIPE_SCHEMA,
+            recipeWithCommand('send-supersedence-key', send(7))
+        );
+        expect(refusedBySchema.ok).toBe(false);
+        if (!refusedBySchema.ok) {
+            expect(formatJsonSchemaValidationErrors(refusedBySchema.errors)).toContain('supersedenceKey');
+        }
+        const refused = validateRallarBlackBoxTestCommand(send(7));
+        expect(refused.ok).toBe(false);
+        if (!refused.ok) {
+            expect(refused.messages.join('\n')).toContain('messages.send.supersedenceKey');
+        }
+    });
+
     it('accepts a live channel\'s purpose and publication and refuses an unknown purpose or a policy the product refuses', () => {
         const publication = { cadenceMs: 500, retainNewest: 1, drain: { messages: 8, bytes: 65_536 } };
         const send = (fields: RallarBlackBoxTestRecord) => ({
@@ -2089,6 +2119,49 @@ describe('ALM browser adapter execution', () => {
         });
     });
 
+    it('accepts an except-list by lane role on messages.send, and refuses an unknown role, an empty or repeated list and one beside a replay', () => {
+        const send = {
+            kind: 'messages.send',
+            commandId: 'send-except',
+            carrier: 'ws',
+            typeId: 'alm.conformance',
+            payload: { n: 1 }
+        };
+        for (const exceptPeers of [['receiver'], ['receiver', 'recipient-b']]) {
+            const command = { ...send, exceptPeers };
+            expect(validateJsonSchema(RALLAR_BLACK_BOX_TEST_RECIPE_SCHEMA, recipeWithCommand('send', command)).ok)
+                .toBe(true);
+            expect(validateRallarBlackBoxTestCommand(command)).toEqual({ ok: true });
+        }
+
+        // The schema states no uniqueness, so a repeated role is the validator's to refuse.
+        const refused: [string[], boolean][] = [[['sibling'], false], [[], false], [['receiver', 'receiver'], true]];
+        for (const [exceptPeers, schemaAccepts] of refused) {
+            const command = { ...send, exceptPeers };
+            expect(validateJsonSchema(RALLAR_BLACK_BOX_TEST_RECIPE_SCHEMA, recipeWithCommand('send', command)).ok)
+                .toBe(schemaAccepts);
+            const control = validateRallarBlackBoxTestCommand(command);
+            expect(control.ok).toBe(false);
+            if (!control.ok) {
+                expect(control.messages).toEqual([
+                    'messages.send.exceptPeers must list one or two of receiver, recipient-b, each once.'
+                ]);
+            }
+        }
+        const replay = validateRallarBlackBoxTestCommand({
+            kind: 'messages.send',
+            commandId: 'send-replay-except',
+            replayOnCarrier: { handleId: 'h-1', carrier: 'ws' },
+            exceptPeers: ['receiver']
+        });
+        expect(replay.ok).toBe(false);
+        if (!replay.ok) {
+            expect(replay.messages).toEqual([
+                'messages.send.exceptPeers is not allowed on a replay; a replay names only connection and replayOnCarrier.'
+            ]);
+        }
+    });
+
     it('classifies the page runtime rejections by their exported message prefixes', async () => {
         const cases = [
             {
@@ -2110,7 +2183,8 @@ describe('ALM browser adapter execution', () => {
             {
                 commandId: 'alm-receipts-peer-unresolved',
                 message: `${BLACK_BOX_RALLAR_DELIVERY_ERROR_MESSAGE_PREFIXES.peerUnresolved}: messages.send.toPeer ` +
-                    'receiver names no peer: the room holds 2 other live sessions, not exactly one.',
+                    'receiver names no peer: the room holds 2 other live sessions of another principal, not exactly one, ' +
+                    'and the room names no leader.',
                 code: 'RALLAR_BLACK_BOX_ALM_PEER_UNRESOLVED'
             },
             {

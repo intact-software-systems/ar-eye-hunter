@@ -697,6 +697,30 @@ it('merges a stated repair budget into the typed send\'s QoS beside a stated ack
     expect(facade.records.typedSends[2][1]).not.toHaveProperty('qos');
 });
 
+it('requests latest-wins for a stated supersedence key in the one QoS, beside a stated ack and repair budget', async () => {
+    const runtime = await loadDeliveryRuntime();
+    await runtime.connect(connection);
+    const rtcSend = { ...send, carrier: 'rtc', ack: 'receiver' };
+    await runtime.sendMessage({ ...rtcSend, handleId: 'h-key', supersedenceKey: 'cursor' });
+    await runtime.sendMessage({
+        ...rtcSend,
+        handleId: 'h-all',
+        supersedenceKey: 'cursor',
+        maxRepairs: 1,
+        qos: { ack: { algo: 'receiver' } }
+    });
+    await runtime.sendMessage({ ...rtcSend, handleId: 'h-none', maxRepairs: 1 });
+
+    const supersedence = { algo: 'latest-wins', opts: { supersedenceKey: 'cursor' } };
+    const repair = { algo: 'retransmit', opts: { maxRepairs: 1 } };
+    expect(facade.records.typedSends.map(([, options]) => options?.qos)).toEqual([
+        { supersedence },
+        { ack: { algo: 'receiver' }, repair, supersedence },
+        { repair }
+    ]);
+    expect(facade.records.typedSends[2][1]?.qos).not.toHaveProperty('supersedence');
+});
+
 it('passes an exclusive claim on a named resource to the typed send as given, and neither without one', async () => {
     const runtime = await loadDeliveryRuntime();
     await runtime.connect(connection);
@@ -757,7 +781,8 @@ it('fails a lane role the page cannot resolve with its own failure, before any h
         );
     await expect(runtime.sendMessage({ ...send, handleId: 'h-receiver', toPeer: 'receiver' }))
         .rejects.toThrow(
-            `${prefix}: messages.send.toPeer receiver names no peer: the room holds 2 other live sessions, not exactly one.`
+            `${prefix}: messages.send.toPeer receiver names no peer: the room holds 0 other live sessions of another ` +
+                'principal, not exactly one.'
         );
     await expect(runtime.sendMessage({ ...send, handleId: 'h-role', toPeer: 'recipient-b' }))
         .rejects.toThrow('messages.send.toPeer must be server or receiver.');
@@ -826,7 +851,7 @@ it('fails a fixed audience or a scope the page cannot send with its own failure,
     await expect(runtime.sendMessage({ ...send, handleId: 'h-two', toPeer: 'receiver', recipientPrincipalIds: ['bob'] }))
         .rejects.toThrow(
             'messages.send names toPeer and recipientPrincipalIds; a send names at most one of toPeer, recipientPeers, ' +
-                'recipientPrincipalIds and scope \'principal\'.'
+                'exceptPeers, recipientPrincipalIds and scope \'principal\'.'
         );
     await expect(runtime.sendMessage({ ...send, handleId: 'h-all', scope: 'all' }))
         .rejects.toThrow('messages.send.scope must be room, world, or principal.');
@@ -836,6 +861,77 @@ it('fails a fixed audience or a scope the page cannot send with its own failure,
             'messages.send names principalId beside replayOnCarrier; a replay names only the handle and its carrier.'
         );
     expect(facade.records.typedSends).toEqual([]);
+});
+
+it('passes an except-list by its role as the sessions the send skips, and toPeer receiver as the one session of another principal beside a sibling', async () => {
+    const runtime = await loadDeliveryRuntime();
+    await runtime.connect(connection);
+    facade.behavior.getRoomSessions.mockReturnValue([
+        toRoomRosterSession(facade.session.sessionId, { principalId: facade.session.clientId }),
+        toRoomRosterSession('sibling-session', { principalId: facade.session.clientId }),
+        toRoomRosterSession('bob-session', { principalId: 'bob' })
+    ]);
+
+    await runtime.sendMessage({ ...send, handleId: 'h-except', exceptPeers: ['receiver'] });
+    await runtime.sendMessage({ ...send, handleId: 'h-room' });
+    await runtime.sendMessage({ ...send, handleId: 'h-receiver', toPeer: 'receiver' });
+
+    const [except, room, receiver] = facade.records.typedSends.map(([, options]) => options);
+    expect(except).toMatchObject({ exceptPeerIds: ['bob-session'] });
+    expect(except).not.toHaveProperty('peerId');
+    expect(except).not.toHaveProperty('recipientPeerIds');
+    expect(room).not.toHaveProperty('exceptPeerIds');
+    expect(receiver?.peerId).toBe('bob-session');
+});
+
+it('sends toPeer receiver to the room\'s leader session in a room of two sessions of other principals', async () => {
+    const runtime = await loadDeliveryRuntime();
+    await runtime.connect(connection);
+    facade.behavior.getRoomSessions.mockReturnValue([
+        toRoomRosterSession(facade.session.sessionId, { principalId: facade.session.clientId }),
+        toRoomRosterSession('bob-session', { principalId: 'bob' }),
+        toRoomRosterSession('carol-session', { principalId: 'carol' })
+    ]);
+    facade.behavior.getRoomLeaderSessionId.mockReturnValue('carol-session');
+
+    await runtime.sendMessage({ ...send, handleId: 'h-leader-receiver', toPeer: 'receiver' });
+
+    expect(facade.records.typedSends.map(([, options]) => options?.peerId)).toEqual(['carol-session']);
+});
+
+it('decodes an except-list by its role, and refuses one that names no role once or sits beside another audience', async () => {
+    expect(decodeBlackBoxRallarMessageSendInput({ ...send, exceptPeers: ['receiver'] }).right)
+        .toMatchObject({ exceptPeers: ['receiver'] });
+    expect(decodeBlackBoxRallarMessageSendInput(send).right).toHaveProperty('exceptPeers', undefined);
+    const runtime = await loadDeliveryRuntime();
+    await runtime.connect(connection);
+    facade.behavior.getRoomSessions.mockReturnValue([
+        toRoomRosterSession('bob-session', { principalId: 'bob' }),
+        toRoomRosterSession('carol-session', { principalId: 'carol' })
+    ]);
+    const roleRule = 'messages.send.exceptPeers must list receiver or recipient-b, each once.';
+
+    for (const exceptPeers of [['sibling'], [], ['receiver', 'receiver']]) {
+        await expect(runtime.sendMessage({ ...send, handleId: 'h-role', exceptPeers })).rejects.toThrow(roleRule);
+    }
+    await expect(runtime.sendMessage({ ...send, handleId: 'h-two', toPeer: 'receiver', exceptPeers: ['receiver'] }))
+        .rejects.toThrow(
+            'messages.send names toPeer and exceptPeers; a send names at most one of toPeer, recipientPeers, ' +
+                'exceptPeers, recipientPrincipalIds and scope \'principal\'.'
+        );
+    await expect(runtime.sendMessage({ ...send, handleId: 'h-except', exceptPeers: ['receiver'] }))
+        .rejects.toThrow(
+            `${BLACK_BOX_RALLAR_DELIVERY_ERROR_MESSAGE_PREFIXES.peerUnresolved}: messages.send.exceptPeers receiver ` +
+                'names no peer: the room holds 2 other live sessions of another principal, not exactly one, and the ' +
+                'room names no leader.'
+        );
+    const replay = { connection: 'aliceAlm', timeoutMs: 100, replayOnCarrier: { handleId: 'h-except', carrier: 'ws' } };
+    await expect(runtime.sendMessage({ ...replay, exceptPeers: ['receiver'] }))
+        .rejects.toThrow(
+            'messages.send names exceptPeers beside replayOnCarrier; a replay names only the handle and its carrier.'
+        );
+    expect(facade.records.typedSends).toEqual([]);
+    expect(events.some((event) => JSON.stringify(event).includes('h-except')), 'no send_started').toBe(false);
 });
 
 it('lists recipient-b by its role as the one other session of another principal that is not the room\'s leader, and the receiver as the leader', async () => {
@@ -1021,6 +1117,32 @@ it('decodes a stated repair budget, and none without one', () => {
         }).left
     ).toEqual({
         message: 'messages.send names maxRepairs beside replayOnCarrier; a replay names only the handle and its carrier.'
+    });
+});
+
+it('decodes a stated supersedence key, and none without one', () => {
+    const send = {
+        kind: 'messages.send',
+        timeoutMs: 1_000,
+        connection: 'sender',
+        carrier: 'rtc',
+        typeId: 'alm.conformance',
+        handleId: 'handle-1',
+        payload: { n: 1 }
+    };
+
+    expect(decodeBlackBoxRallarMessageSendInput({ ...send, supersedenceKey: 'cursor' }).right)
+        .toMatchObject({ supersedenceKey: 'cursor' });
+    expect(decodeBlackBoxRallarMessageSendInput(send).right).toHaveProperty('supersedenceKey', undefined);
+    expect(
+        decodeBlackBoxRallarMessageSendInput({
+            connection: 'sender',
+            timeoutMs: 1_000,
+            supersedenceKey: 'cursor',
+            replayOnCarrier: { handleId: 'handle-1', carrier: 'ws' }
+        }).left
+    ).toEqual({
+        message: 'messages.send names supersedenceKey beside replayOnCarrier; a replay names only the handle and its carrier.'
     });
 });
 
