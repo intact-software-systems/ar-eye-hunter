@@ -384,15 +384,24 @@ every session the page opens. The event's `data` is the event itself:
 
 - `kind`: `commit-phases`, `effect-drain-started`, `effect-drain`, `readiness-probe`, `control-admission`,
   `relay-forward-not-enqueued`, `receipt-confirmation`, `congestion`, `rtc-ack-submission`,
-  `rtc-handoff-refusal`, `rtc-queued-bytes-high-water`, `track-index-end`,
+  `rtc-handoff-refusal`, `rtc-queued-bytes-high-water`, `track-index-end`, `message-end-stored`,
   `publication-staging` or `publication-opportunity` (the last two are described under
   **Publication stage diagnostics** below). `track-index-end` is the WS server's: the
   index end of a tracked row that ended unrecorded answered other than `deleted`. It
   carries `msgId`, `trackKey`, `seq` and `outcome` — `absent`, `other-message`,
   `conflict` (reported once, not retried) or `failed` (the end threw) — and no payload;
-  the row keeps the outcome it had
+  the row keeps the outcome it had. `message-end-stored` is a cancel's or a hand-over's
+  end of one message, stated once it is stored in the lane that holds the message. It
+  carries `msgId`, `endedReason` (`cancelled` or `handed-over`) and `landing` —
+  `committed` (its own commit marked the stored row ended or completed the retained
+  admission) or `retained` (its `end-message` row is stored, due before every other
+  row, so any later batch ends the message before it claims a copy) — and no payload.
+  An end that found nothing to end states nothing: every carrier's owner of the page
+  ends a cancelled message, whether it held it or not, so only the holder states it.
+  A retained end's later run states `committed` once it lands; a run that conflicts
+  states nothing
 - `durationMs`: how long that phase took, on every kind but `commit-phases`, `effect-drain-started`,
-  `control-admission`, `relay-forward-not-enqueued`, `receipt-confirmation`, `congestion`, the three `rtc-*` kinds, `track-index-end` and the two
+  `control-admission`, `relay-forward-not-enqueued`, `receipt-confirmation`, `congestion`, the three `rtc-*` kinds, `track-index-end`, `message-end-stored` and the two
   `publication-*` kinds, which are outcomes, not phases: `commit-phases` splits its own into the two halves
   below, and `control-admission` is a verdict, not a phase. On
   `readiness-probe` it is not a phase of a commit at all but what that owner's
@@ -417,7 +426,8 @@ every session the page opens. The event's `data` is the event itself:
   `receipt-confirmation` and `rtc-ack-submission` the pair is the control's
   own, and a control travels under the trace of the message it answers. The
   batch-scoped kinds (`effect-drain-started`, `effect-drain`, `readiness-probe`,
-  `rtc-handoff-refusal` and `rtc-queued-bytes-high-water`) carry neither.
+  `rtc-handoff-refusal` and `rtc-queued-bytes-high-water`) carry neither, nor does
+  `message-end-stored`, which the end states from its msgId alone.
   Because the pair is appended after every other field, a wait that matches
   earlier fields in their emitted order still matches; match the trace itself
   with a `payloadFields` entry on `data.traceId`, not a `contains` across it:

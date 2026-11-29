@@ -153,7 +153,8 @@ export class ALOutboundStoreLane<TPrepared> {
             admissionStore: stores.admissionStore,
             workPort,
             nowMs: () => runtime.workClock.nowMs(),
-            announce: (rows) => this.work.committed(rows)
+            announce: (rows) => this.work.committed(rows),
+            diagnostics: runtime.diagnostics
         });
         this.removeForeignCommitListener = input.durableWorkOwnership?.onForeignCommit(
             workType,

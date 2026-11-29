@@ -59,7 +59,11 @@ import {
 } from './lane/al-outbound-canonical-handoff.ts';
 import type { ALOutboundDequeuedAdmission } from './lane/al-outbound-dequeued-admission.ts';
 import type { ALOutboundReceiptWorkEvidence } from './lane/al-outbound-receipt-observation.ts';
-import { ALOutboundSendControls, type ALOutboundCancelOutcome } from './lane/al-outbound-send-controls.ts';
+import {
+    ALOutboundSendControls,
+    type ALOutboundCancelOutcome,
+    type ALOutboundEndedReason
+} from './lane/al-outbound-send-controls.ts';
 import { ALOutboundStoreLane } from './lane/al-outbound-store-lane.ts';
 import type { ALOrderingBatchSequences } from './lane/compute-al-outbound-group-sent-positions.ts';
 import type { ALOutboundClaimRun } from './lane/settle-al-outbound-claim.ts';
@@ -521,6 +525,19 @@ export type ALOutboundRuntimeDiagnosticsEvent =
         }>
         & ALMessageTrace
     )
+    | Readonly<{
+        /**
+         * A cancel's or hand-over's end of one message is stored, in the lane that holds the message. `committed`: its
+         * own commit landed, the stored row marked ended or the retained admission completed. `retained`: its
+         * `end-message` row is stored, due before every other row, so any batch ends the message before it claims a
+         * copy. An end that found nothing to end states nothing: every carrier's owner ends a cancelled message, held
+         * or not. The lane is not named: the message's admission already said which lane holds it.
+         */
+        kind: 'message-end-stored';
+        msgId: string;
+        endedReason: ALOutboundEndedReason;
+        landing: 'committed' | 'retained';
+    }>
     | ALOutboundCongestionDiagnostic;
 
 export type ALOutboundRuntimeDiagnosticsSink = (

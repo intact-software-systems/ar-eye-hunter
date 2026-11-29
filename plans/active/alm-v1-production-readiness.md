@@ -677,9 +677,11 @@ Notes on the rows that need them:
   developer guide (A5).
 - **R9.** The cancel: a hosted `durable-takeover` run failed `absent-cancelled` because the owner's
   page died about 65 ms after `cancel()` returned, before the cancel reached storage (limit 1 of
-  D754). The lane's owner pauses 750 ms after its cancel (#912, D763). The pause widens a margin;
-  it does not prove the cancel was stored. A diagnostic stated when the end's commit or its
-  `end-message` row lands is a product change (decision 9).
+  D754). Decision 9 is built: the outbound diagnostic `message-end-stored` is stated once an end
+  is committed or its `end-message` row is retained, and the lane's owner waits up to 750 ms for
+  it after its cancel in place of #912's fixed pause, so a cancel that is not stored in time fails
+  the owner's `cancel-stored-2` wait, not the receiver's `absent-cancelled`. It costs the browser
+  facade 102 bytes brotli (346,999 to 347,101 of 347,136).
 - **R10.** One requester's `repair-exhausted` ends the message for every receiver. A relay can
   spend a recipient's repair budget. One counted recipient's signed terminal NACK ends everyone's
   receipt. An at-least-once `ack: 'receiver'` send can read delivered when no handler saw it. A
@@ -1110,7 +1112,7 @@ Notes on the rows that need them:
 
   Decision 8 is ruled: recipes wait on the product signal `rallar.browser.group_state.applied`, not
   on a harness pre-start phase. Decision 9 is ruled: the product diagnostic for a stored cancel is
-  added, and the lane waits on it. Neither is built.
+  added, and the lane waits on it. Decision 9 is built (`message-end-stored`, R9).
 - **G3.** #797 says the Postgres integration suite had eight failures on ALM receipt and
   presence-lease paths; #799 covers `native-receiver-receipts`, which the backlog still records
   timing out at 5 s. Both predate the last three weeks of work. Triage them first: close, or fix.
