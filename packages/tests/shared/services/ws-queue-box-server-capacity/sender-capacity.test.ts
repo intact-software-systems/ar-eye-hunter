@@ -163,6 +163,16 @@ describe('the WS server sender gate, counting only', () => {
 
         expect(counts.getCounts().held.senders).toBe(2);
     });
+
+    it('drops every sender\'s state when disposed', () => {
+        const { gate, counts } = createGate();
+        admit(gate, { message: toSend({ msgId: 'a' }), peerId: 'first' });
+        admit(gate, { message: toSend({ msgId: 'b' }), peerId: 'second' });
+
+        gate.dispose();
+
+        expect(counts.getCounts().held.senders).toBe(0);
+    });
 });
 
 function createGate(limits: WsQueueBoxServerCapacityLimits = WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS): {

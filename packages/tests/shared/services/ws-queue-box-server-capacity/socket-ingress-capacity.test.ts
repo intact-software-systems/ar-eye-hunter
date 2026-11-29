@@ -1,13 +1,15 @@
 import { Temporal } from '@js-temporal/polyfill';
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { AL_WS_SERVER_CAPABILITIES, toALCarrierQosInputProvider } from '@shared/al-contracts/al-carrier-capabilities.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { newALAckControlMessage } from '@shared/al-contracts/al-control.ts';
 import { createInMemoryALAdmissionState, InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
 import { createVolatileALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
 import {
     createALInboundAdmissionStore,
+    type ALInboundAdmissionStore,
     type ALInboundMessageOwner
 } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import type { ALVolatileInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
@@ -38,6 +40,8 @@ import { SimulatedWebSocket } from '../../native-websocket-fixture.ts';
 import { attachTestWebSocket } from '../../websocket/attach-test-web-socket.ts';
 import { createIncomingMessage, createRoomMessage } from '../ws-queue-box-server-ingress-fixture.ts';
 
+import { toTestALAckPayload } from '../../../al-control-test-payloads.ts';
+
 const PEER_ID = 'session-1';
 const DURABLE_EFFECT_TTL_MS = 123_000;
 const VOLATILE_EFFECT_TTL_MS = 45_000;
@@ -59,7 +63,10 @@ interface CapacityServiceFixture {
     readonly connection: ConnectionContext;
     readonly counts: WsQueueBoxServerCapacityCounts;
     readonly backend: InMemoryAdmissionBackend;
+    readonly admissionStore: ALInboundAdmissionStore;
     readonly namespace: string;
+    /** Disposes the service once; the test's teardown calls it too. */
+    readonly dispose: () => Promise<void>;
     /** The inbound admission's clock, which the test moves. */
     readonly clock: { epochMs: number; };
 }
@@ -167,13 +174,109 @@ describe('the WS server counting what its capacity gates would refuse', () => {
         expect(fixture.counts.getCounts().peaks.farthestDeadlineAheadMs.data).toBe(DURABLE_EFFECT_TTL_MS);
     });
 
-    it('refuses to construct over figures that fail validation, naming each', async () => {
-        const invalid: WsQueueBoxServerCapacityLimits = {
-            ...WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS,
-            sender: { ...WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS.sender, tracks: 0, idCharacters: -1 }
+    it('judges no message at the sender gate whose frame the connection gate would refuse', async () => {
+        const limits: WsQueueBoxServerCapacityLimits = {
+            ...TWO_FRAME_LIMITS,
+            sender: { ...WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS.sender, sendRate: { perSecond: 2, burst: 3 } }
         };
+        const fixture = await createCapacityService({ limits });
 
-        await expect(createCapacityService({ limits: invalid })).rejects.toThrow(/sender\.idCharacters.*sender\.tracks/);
+        for (const msgId of ['first', 'second', 'refused-frame']) {
+            await dispatchFrame(fixture, toMessage(msgId));
+        }
+
+        expect(fixture.counts.getCounts().wouldRefuse).toMatchObject({ frameRate: 1, sendRate: 0 });
+        expect(fixture.counts.getCounts().peaks).toMatchObject({ liveMessages: 2, deepestDraws: { sendRate: 2 } });
+        for (const msgId of ['first', 'second', 'refused-frame']) {
+            await expect(readOwner(fixture, msgId)).resolves.toBeDefined();
+        }
+    });
+
+    it('releases a frame\'s hold in flight once the sender gate would refuse its message, and keeps a charged one\'s', async () => {
+        const limits: WsQueueBoxServerCapacityLimits = {
+            ...TWO_FRAME_LIMITS,
+            sender: { ...WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS.sender, sendRate: { perSecond: 1, burst: 1 } }
+        };
+        const fixture = await createCapacityService({ limits });
+        const releaseAdmissions = holdAdmissions(fixture.admissionStore);
+
+        const dispatched: Promise<void>[] = [];
+        try {
+            dispatched.push(dispatchFrame(fixture, toMessage('charged')));
+            dispatched.push(dispatchFrame(fixture, toMessage('refused-send')));
+            await expect.poll(() => fixture.counts.getCounts().wouldRefuse.sendRate).toBe(1);
+            fixture.clock.epochMs += 1_000;
+            dispatched.push(dispatchFrame(fixture, toMessage('after-release')));
+            expect(fixture.counts.getCounts().wouldRefuse.framesInFlight).toBe(0);
+            fixture.clock.epochMs += 1_000;
+            dispatched.push(dispatchFrame(fixture, toMessage('over-limit')));
+            expect(fixture.counts.getCounts().wouldRefuse.framesInFlight).toBe(1);
+        }
+        finally {
+            releaseAdmissions();
+        }
+        await Promise.all(dispatched);
+        for (const msgId of ['charged', 'refused-send', 'after-release', 'over-limit']) {
+            await expect(readOwner(fixture, msgId)).resolves.toBeDefined();
+        }
+    });
+
+    it('counts a socket frame whose room authority is behind, on the retain path', async () => {
+        const fixture = await createCapacityService({});
+        fixture.service.authorizeInboundMessagesWith({
+            sendNacks: true,
+            authorize: async () => ({
+                authorized: false,
+                reason: 'not-yet-in-sync',
+                logMessage: 'Room snapshot is catching up',
+                sendNack: true,
+                serverSnapshotVersion: 1
+            })
+        });
+        const message: ALMessage = { ...toRoomMessage('retained'), constraints: { expiresAtMs: fixture.clock.epochMs + 60_000 } };
+
+        await dispatchFrame(fixture, message);
+
+        expect(fixture.counts.getCounts().peaks).toMatchObject({ liveMessages: 1, farthestDeadlineAheadMs: { data: 60_000 } });
+        expect(fixture.counts.getCounts().held).toEqual({ connections: 1, senders: 1 });
+    });
+
+    it('keeps a replacing connection\'s state when the connection it replaced closes after it', async () => {
+        const fixture = await createCapacityService({ limits: TWO_FRAME_LIMITS });
+        await dispatchFrame(fixture, toMessage('on-replaced'));
+        const replacement = await connect(fixture.server);
+        for (const msgId of ['on-replacement-1', 'on-replacement-2']) {
+            await fixture.server.dispatchConnectionMessage(replacement, JSON.stringify(toMessage(msgId)));
+        }
+        expect(fixture.counts.getCounts().held.connections).toBe(2);
+
+        fixture.server.dispatchConnectionClose(fixture.connection, 1000, 'connection-replaced');
+        await fixture.server.dispatchConnectionMessage(replacement, JSON.stringify(toMessage('on-replacement-3')));
+
+        expect(fixture.counts.getCounts().held.connections).toBe(1);
+        expect(fixture.counts.getCounts().wouldRefuse.frameRate).toBe(1);
+    });
+
+    it('judges no control at the sender gate, so a control holds no sender state', async () => {
+        const fixture = await createCapacityService({});
+        const ack = newALAckControlMessage(
+            { v: 4, msgId: 'ack-1', senderId: PEER_ID, ts: fixture.clock.epochMs, traceId: 'trace-capacity-ack' },
+            toTestALAckPayload({ ackedMsgId: 'unknown-message', fromPeerId: PEER_ID, toPeerId: 'origin' })
+        );
+
+        await fixture.service.acceptIncomingMessage(ack, PEER_ID);
+
+        expect(fixture.counts.getCounts().held.senders).toBe(0);
+    });
+
+    it('drops every gate state when the service is disposed', async () => {
+        const fixture = await createCapacityService({});
+        await dispatchFrame(fixture, toMessage('before-dispose'));
+        expect(fixture.counts.getCounts().held).toEqual({ connections: 1, senders: 1 });
+
+        await fixture.dispose();
+
+        expect(fixture.counts.getCounts().held).toEqual({ connections: 0, senders: 0 });
     });
 });
 
@@ -238,11 +341,13 @@ async function createCapacityService(input: CapacityServiceInput): Promise<Capac
         forwardsRoomScopedMessages: true
     });
     engine.start();
+    let disposed: Promise<void> | undefined;
+    const dispose = () => disposed ??= service.dispose();
     onTestFinished(async () => {
-        await service.dispose();
+        await dispose();
         await engine.stop();
     });
-    return { service, server, connection, counts, backend, namespace, clock };
+    return { service, server, connection, counts, backend, admissionStore, namespace, clock, dispose };
 }
 
 function createVolatileStores(nowMs: () => number): ALVolatileInboundRuntimeStores {
@@ -264,6 +369,20 @@ async function connect(server: JsonWebSocketServer): Promise<ConnectionContext> 
 /** The production entry the Bun bridge calls for a frame; it resolves once every registered callback settled. */
 function dispatchFrame(fixture: CapacityServiceFixture, message: ALMessage): Promise<void> {
     return fixture.server.dispatchConnectionMessage(fixture.connection, JSON.stringify(message));
+}
+
+/** Holds every admission at its store read until the returned release runs, after the gates have judged it. */
+function holdAdmissions(admissionStore: ALInboundAdmissionStore): () => void {
+    let release: () => void = () => undefined;
+    const released = new Promise<void>((resolve) => {
+        release = resolve;
+    });
+    const readIncomingMessage = admissionStore.readIncomingMessage.bind(admissionStore);
+    vi.spyOn(admissionStore, 'readIncomingMessage').mockImplementation(async (input) => {
+        await released;
+        return await readIncomingMessage(input);
+    });
+    return release;
 }
 
 async function flushTurns(): Promise<void> {

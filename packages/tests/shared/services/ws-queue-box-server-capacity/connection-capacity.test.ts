@@ -22,16 +22,16 @@ describe('the WS server connection gate, counting only', () => {
     it('counts a frame past the frame burst once, spends nothing for it, and the next frame sees the same buckets', () => {
         const counts = new WsQueueBoxServerCapacityCounts(TWO_FRAME_LIMITS);
         const gate = new WsQueueBoxServerConnectionCapacity(counts);
-        gate.admitFrame('connection', '{}', T0)();
-        gate.admitFrame('connection', '{}', T0)();
+        gate.admitFrame('connection', '{}', T0).settle();
+        gate.admitFrame('connection', '{}', T0).settle();
 
-        gate.admitFrame('connection', '{"a":1}', T0)();
-        gate.admitFrame('connection', '{"a":1}', T0)();
+        gate.admitFrame('connection', '{"a":1}', T0).settle();
+        gate.admitFrame('connection', '{"a":1}', T0).settle();
 
         expect(counts.getCounts().wouldRefuse).toMatchObject({ frameRate: 2, frameBytes: 0, framesInFlight: 0 });
         expect(counts.getCounts().peaks.deepestDraws.frameRate).toBe(2);
         expect(counts.getCounts().peaks.deepestDraws.frameBytes).toBe(4);
-        gate.admitFrame('connection', '{}', T0 + 500)();
+        gate.admitFrame('connection', '{}', T0 + 500).settle();
         expect(counts.getCounts().wouldRefuse.frameRate).toBe(2);
     });
 
@@ -42,11 +42,12 @@ describe('the WS server connection gate, counting only', () => {
         gate.admitFrame('connection', 'x'.repeat(20), T0);
 
         const refused = gate.admitFrame('connection', 'x'.repeat(30), T0 + 1_000);
-        refused();
+        expect(refused.decision.left?.limit).toBe('frames-in-flight');
+        refused.settle();
 
         expect(counts.getCounts().wouldRefuse).toMatchObject({ frameRate: 0, framesInFlight: 1 });
         expect(counts.getCounts().peaks).toMatchObject({ framesInFlight: 2, bytesInFlight: 30 });
-        first();
+        first.settle();
         gate.admitFrame('connection', 'x'.repeat(40), T0 + 1_000);
         expect(counts.getCounts().wouldRefuse.framesInFlight).toBe(1);
         expect(counts.getCounts().peaks).toMatchObject({ framesInFlight: 2, bytesInFlight: 60 });
@@ -70,16 +71,16 @@ describe('the WS server connection gate, counting only', () => {
     it('keeps one state per connection and drops a closed connection\'s state, so the next connection starts full', () => {
         const counts = new WsQueueBoxServerCapacityCounts(TWO_FRAME_LIMITS);
         const gate = new WsQueueBoxServerConnectionCapacity(counts);
-        gate.admitFrame('first', '{}', T0)();
-        gate.admitFrame('first', '{}', T0)();
-        gate.admitFrame('second', '{}', T0)();
+        gate.admitFrame('first', '{}', T0).settle();
+        gate.admitFrame('first', '{}', T0).settle();
+        gate.admitFrame('second', '{}', T0).settle();
         expect(counts.getCounts().held.connections).toBe(2);
 
         gate.dropConnection('first');
 
         expect(counts.getCounts().held.connections).toBe(1);
-        gate.admitFrame('first', '{}', T0)();
-        gate.admitFrame('first', '{}', T0)();
+        gate.admitFrame('first', '{}', T0).settle();
+        gate.admitFrame('first', '{}', T0).settle();
         expect(counts.getCounts().wouldRefuse.frameRate).toBe(0);
         expect(counts.getCounts().held.connections).toBe(2);
     });
@@ -87,14 +88,40 @@ describe('the WS server connection gate, counting only', () => {
     it('releases a frame that settles after its connection closed without touching the next connection\'s state', () => {
         const counts = new WsQueueBoxServerCapacityCounts(TWO_FRAME_LIMITS);
         const gate = new WsQueueBoxServerConnectionCapacity(counts);
-        const settle = gate.admitFrame('connection', '{}', T0);
+        const held = gate.admitFrame('connection', '{}', T0);
         gate.dropConnection('connection');
         gate.admitFrame('connection', '{}', T0);
         gate.admitFrame('connection', '{}', T0);
 
-        settle();
+        held.settle();
         gate.admitFrame('connection', '{}', T0 + 1_000);
 
         expect(counts.getCounts().wouldRefuse.framesInFlight).toBe(1);
+    });
+
+    it('answers each frame\'s decision beside its settlement, and settles a frame once however often it is asked', () => {
+        const counts = new WsQueueBoxServerCapacityCounts(TWO_FRAME_LIMITS);
+        const gate = new WsQueueBoxServerConnectionCapacity(counts);
+        const first = gate.admitFrame('connection', '{}', T0);
+        gate.admitFrame('connection', '{}', T0);
+
+        expect(first.decision.right).toEqual({ frameBytes: 2 });
+        first.settle();
+        first.settle();
+        gate.admitFrame('connection', '{}', T0 + 1_000);
+        gate.admitFrame('connection', '{}', T0 + 1_000);
+
+        expect(counts.getCounts().wouldRefuse.framesInFlight).toBe(1);
+    });
+
+    it('drops every connection\'s state when disposed', () => {
+        const counts = new WsQueueBoxServerCapacityCounts(TWO_FRAME_LIMITS);
+        const gate = new WsQueueBoxServerConnectionCapacity(counts);
+        gate.admitFrame('first', '{}', T0);
+        gate.admitFrame('second', '{}', T0);
+
+        gate.dispose();
+
+        expect(counts.getCounts().held.connections).toBe(0);
     });
 });
