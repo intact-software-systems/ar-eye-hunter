@@ -410,7 +410,9 @@ the same sender never conflicts with it (ruling 24). So does a server receipt, u
 reads the shared-head rows, the sent positions and the room floor (ruling 26); a bundle states this as `fencesSender`,
 and a bundle without it that writes a row the sender's messages share is refused. A commit that names several fences
 writes them all; on PostgreSQL it writes every fence but the last alone, a compare-and-set in key order, then its rows
-on the last, so two commits always reach the fences they share in one order; no row is locked explicitly (ruling 25).
+on the last, so two commits always reach the fences they share in one order; no fence row is locked explicitly (ruling 25).
+A dequeue commit does lock one kind of row: each claimed queue row it does not rewrite, until COMMIT ("Row locks" in
+[`persistence-and-replay.md`](../../../shared-server/docs/persistence-and-replay.md#row-locks)).
 A group of one sender's bundles is written once per fence it takes (`toALOutboundFenceGroups` in
 [`lane/to-al-outbound-fence-groups.ts`](./lane/to-al-outbound-fence-groups.ts)): the bundles that fence the sender,
 which must have read one version of it, in one `commitBundles`, and those that fence their message alone in another,

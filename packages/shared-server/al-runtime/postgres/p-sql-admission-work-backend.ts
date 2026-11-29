@@ -247,8 +247,10 @@ function hasPSqlAdmissionWrites(computed: PSqlAdmissionCommit): boolean {
 
 /**
  * The state statements first, each fence a conditional write in key order before every other row, then one statement
- * for every held claim and one for every new work row; a row that moved since its observation rolls the commit back as
- * a conflict. No row is locked but by the conditional writes themselves.
+ * holding every claimed row the commit does not rewrite, one inserting every new work row and one replacing each
+ * rewritten row; a row that moved since its observation rolls the commit back as a conflict. A held row stays locked
+ * until COMMIT, so timed-out reservation recovery, which skips locked rows, cannot take that claim between its check
+ * and COMMIT ("Row locks" in `packages/shared-server/docs/persistence-and-replay.md`).
  */
 async function writePSqlAdmissionCommit(
     sql: PSqlSql,
