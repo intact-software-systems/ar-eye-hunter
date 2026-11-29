@@ -695,8 +695,37 @@ the director's ACK is the receipt. The result is `sent` once that ACK arrives,
 within 30 s; a send the carrier refuses `no-leader` returns
 `status: 'no-director'`. Before it sends, the relay itself returns
 `no-director` when no director is appointed, `stale-director` when the
-appointed director is not fresh, and `not-director` when the local session is
-the director. `sendIntent(intent, { resourceId, ttlMs })` claims that resource
+appointed director is not fresh, and `not-director` from `sendIntent(...)` when
+the local session is the director.
+
+The director answers a burst of sync requests with one snapshot per 250 ms
+window. The first request opens the window, and every request that comes in
+while it is open is answered by the one snapshot the relay reads with
+`readSnapshot` when the window closes; `onSyncRequest` still runs once per
+request. A request the room delivers joins the window whether or not the
+director is fresh. On the director's own page `requestSync(...)` sends no sync
+request while the director is fresh: it joins the same window and returns
+`sent`, so `sent` means the snapshot is read and sent when the window closes.
+The relay's `onSyncRequest` does not run for the director's own request; Rallar
+Game runs the match's itself. A stale director's own request is refused `stale-director`, as its command is,
+and opens no window. A relay whose config has no `readSnapshot` opens no window
+and answers no sync request with a snapshot; on the director's own page its
+`requestSync(...)` is then refused before sending as a command is,
+`not-director` for a fresh director. The snapshot comes from the relay's
+`readSnapshot`, so in Rallar Game, whose `readSnapshot` reads none for a
+session that holds no role or only a spectator's, it is sent only while the
+director's session holds a non-spectator role in the room. A relay stopped
+inside the window sends nothing when it closes. A director that lost the
+appointment sends nothing, because receivers accept a snapshot only from their
+current director. Instead, a running relay opens a window when its page becomes
+the director, so the requests its predecessor acknowledged are answered by the
+successor, with or without a periodic snapshot. A page appointed again after it
+resigned becomes the director again, though its new appointment restarts at
+epoch 1; an appointment the relay found already in place when it started opens
+nothing. A receiver that reads the succession only after
+that snapshot arrives drops it.
+
+`sendIntent(intent, { resourceId, ttlMs })` claims that resource
 for the intent (D176, see Exclusive Ownership): the intent goes out as
 `ownership: 'exclusive'` on that `resourceId` with that `ttlMs`, over WS, and an
 intent whose resource another session holds returns `status: 'held-by-other'`
@@ -2082,13 +2111,16 @@ minted in memory; a reload or another tab is a new one. Positions count from 1.
 **Gaps.** `onOrderGap(gap)` is called once for each run of positions the page
 gave up, in the stream's turn: after the handlers of the message before the gap
 and before those of the message after it. The `gap` is a
-`RallarMessageOrderGap`: `topicId`, `typeId`, `senderId`, `stream`,
+`RallarMessageOrderGap`: `topicId`, `typeId`, `senderId`, `roomRef`, `stream`,
 `fromPosition` and `toPosition` (both included), and `reason`. What the
 callback throws or rejects with is logged and does not stop the stream. Without
 `onOrderGap`, a gap is stated in the inbound diagnostics and counted in
 `readUsage()` only. The latest `onOrderGap` declared for a topic and type
-stands for every room on the page, and a gap names no room: its `senderId` and
-`stream` say whose messages were lost.
+stands for every room on the page, so the gap names the room, sender and
+stream whose messages were lost: `roomRef`, `senderId` and `stream`. A stream
+is per channel, sender and room, so one stream id that reaches the page in two
+rooms is two streams. A stamped arrival whose envelope names no room belongs
+to no stream and is dropped as `unwrapped`.
 
 | Reason                  | What happened                                                                                                                                                          |
 | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -2219,8 +2251,8 @@ output send names the director's room. How the relay sends outputs is in
 Director above, and what the match does with them is in Optional Match Support.
 In the code, `TOutput` is the application's output type, `topicId` and
 `outputTypeId` are the relay config's, and `notifyRelays(gap)` passes the gap
-to the `onOutputGap` of each of the page's relays whose director sent the lost
-outputs.
+to the `onOutputGap` of each of the page's relays of the gap's room whose
+director sent the lost outputs.
 
 ```ts
 const outputs = rallar.messages.room<RallarDirectorRelayEnvelope<TOutput>>({
