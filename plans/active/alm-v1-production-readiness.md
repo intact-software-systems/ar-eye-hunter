@@ -2350,6 +2350,20 @@ an item's note holds the detail, the line names the item.
   P9).
 - **The publication workload family (P1), 2026-11-27.** The campaign's fault leg 2 and its
   recovery rule for `live` (P1). P12: the drift is the contract for now (P12).
+- **Membership churn (P1), 2026-11-29.** Five questions, each answered with its recommended
+  option (queue item 4).
+  - How a churning member leaves and comes back. Options: "close, then connect (Recommended)";
+    "HTTP left/active, then connect"; "Both, as a parameter". Answer: "close, then connect
+    (Recommended)".
+  - Who churns, and at what rate. Options: "Subscribers, by cycles (Recommended)"; "Subscribers,
+    staggered"; "Publishers too". Answer: "Subscribers, by cycles (Recommended)".
+  - What is gated and what only reported. Options: "Gate owed frames and others (Recommended)";
+    "Gate the stable members only"; "Report everything". Answer: "Gate owed frames and others
+    (Recommended)".
+  - Receipts. Options: "Live only (Recommended)"; "Add a receipted send". Answer: "Live only
+    (Recommended)".
+  - The local points, and churn with seeded loss. Options: "Three and six agents (Recommended)";
+    "Add a loss-and-churn point"; "Six agents only". Answer: "Three and six agents (Recommended)".
 - **#939's four leftovers (T2), 2026-11-27.** Fix the first, test first, in its own pull request;
   state the other three as limits.
 - **Documents, 2026-11-27.** Criterion 4 of the product description is met with two notes and
