@@ -1163,7 +1163,7 @@ Notes on the rows that need them:
 | -- | ------------------------------------------------------------------- | ---------------------------- | ------- |
 | C1 | No version or upgrade policy beyond a coordinated deploy            | D8, D722 to D759, decision 5 | Blocker |
 | C2 | A mismatched browser store is refused and kept; nothing reclaims it | D663, F9, PC10               | Blocker |
-| C3 | No ALM operations runbook                                           | none exists                  | Blocker |
+| C3 | No ALM operations runbook                                           | #1001                        | Closed  |
 | C4 | Observability gaps an operator would hit                            | backlog                      | Should  |
 | C5 | Queue retries compare an application clock with the database's      | backlog                      | Should  |
 | C6 | A memory-only server loses the receipt record at a restart          | #885                         | Should  |
@@ -1179,12 +1179,16 @@ Notes on the rows that need them:
   ruled on 2026-11-27: no wire freeze, and a written upgrade rule, rehearsed once (web and API
   deploy together, an open tab is told to reload, the limits page lists what a skew costs, and an
   unreadable browser store is reclaimed, which is C2). Exit criterion 7 needs it, so the row is a
-  Blocker now. Nothing of it is written or built.
+  Blocker now. The rule is written since #1001, in `docs/rallar-alm-upgrade-rule.md`, with what a
+  skew costs in `docs/rallar-alm-limits.md`; the signal to an open tab, the reclaim (C2) and the
+  rehearsal (G5) are not built, so the row stays a Blocker.
 - **C2.** The only two "Partial" rows of the matrix. Every schema-id bump strands a store until
   the browser evicts it.
-- **C3.** Nothing tells an operator how to read receipt-record growth, a stuck track, a parked
-  control, or which diagnostics to turn on. `scripts/hosted-rallar/controller/README.md` carries
-  the deploy rule only.
+- **C3.** Closed by #1001: `docs/rallar-alm-operations-runbook.md` says what an operator reads
+  (the admin realtime read's `almReceipts.losses`, `almInbound.losses.lostParks` and
+  `wsLiveResend`, and the caps' counts once #994 lands), receipt-record growth, a stuck track, a
+  parked control and which diagnostics to turn on, and what to do for each. Before it, nothing
+  did; `scripts/hosted-rallar/controller/README.md` carried the deploy rule only.
 - **C4.** A relayed forward that later ends refused is not reported; `admission-outcome` carries
   no `fromPeerId`; a retained control's replay records no verdict; a lapsed held row states no
   `expired`; the WS server's socket-decision timing omits the `not-admitted` reason.
@@ -1197,7 +1201,7 @@ Notes on the rows that need them:
 | A2  | Each criterion of the product description carries a mark: one met, nine partial | product description, #950          | Closed  |
 | A3  | Rulings recorded as provisional or made for the maintainer                      | D513 to D641, D717, D770           | Decide  |
 | A4  | No consumer for anything delivered after Release 8                              | roadmap                            | Blocker |
-| A5  | No developer documentation outside `playground/`                                | none exists                        | Blocker |
+| A5  | No developer documentation outside `playground/`                                | #1001                              | Closed  |
 | A6  | Stale statements in current documents                                           | below, #950                        | Closed  |
 | A7  | A client cannot learn a topic's fanout or participation before it sends         | D482, D517                         | Blocker |
 | A8  | Public surface leftovers                                                        | backlog                            | Should  |
@@ -1236,6 +1240,11 @@ Notes on the rows that need them:
   No product topic is `granted` at all (D483). The consumers of those are an example, the Recipe
   Console and the lane. The roadmap's own rule, that each release changes a game, stopped at
   Release 9.
+- **A5.** Closed by #1001, documents only: `docs/rallar-alm-guide.md` (what an application can rely
+  on in each 1.0 mode, the at-least-once contract with idempotent handlers, the preview
+  capabilities) and `docs/rallar-alm-limits.md` (every stated limit with its source, its state and
+  what removes it), linked from `docs/README.md`, `docs/product.md`, the API reference and the WS
+  server README. The limits page changes as the open pull requests it names land.
 - **A6.** Closed by #950, documents only. It read the roadmap's header, release map and matrix again
   through Release 16 and added the S9-ii row and one matrix row per addendum slice; restated row
   D740 from #888, because the table formatter had cut it at a `||` before its first commit and no
@@ -1609,7 +1618,9 @@ and none is met in full.
    ruled and its contract is on `main` with nothing calling it (#964); slice 2, the socket ingress
    moved to its own owner, is open as #978. S1 and S2 are ruled
    (decision 3: sign every ordinary RTC room send for 1.0), and not built.
-7. _There is an upgrade rule._ Open. Ruled (decision 5); nothing written or built.
+7. _There is an upgrade rule._ Open. Ruled (decision 5); written since #1001
+   (`docs/rallar-alm-upgrade-rule.md`). The signal to an open tab, the reclaim (C2) and the
+   rehearsal are not built.
 8. _It is adopted._ Open. Of A3's list, D784 and D783 are now the maintainer's own rulings. The
    completion criteria are marked (#950): one met, nine partial; criterion 5 is ruled met
    since, and its mark is not changed yet (A2). A10: two written exceptions are in the registry,
@@ -1620,7 +1631,9 @@ and none is met in full.
    too. So the clause on AppInbox now waits on work, not on a question, except for the receipt
    record's `end`, which is ruled after its measurement. The second path's requirements,
    its ledger in the registry and its contract test are not written, so the doctrine and the code do
-   not agree yet (section 7). The direct-write guard is a governance-gate phase (#959).
+   not agree yet (section 7). The direct-write guard is a governance-gate phase (#959). The
+   developer guide, the limits page and the operations runbook exist outside `playground/` since
+   #1001 (A5, C3); no game runs a mode delivered after Release 8 yet (A4).
 
 ## 7. The plan
 
@@ -1949,10 +1962,13 @@ and added one row to the matrix.
    which decision 13 asks again with the run list and cost once the workload family runs hosted
    and the hosted fault step exists, and the hosted manifest of item 4. Its files are not read for
    this reading.
-8. **The upgrade rule, the reclaim and the rehearsal (C1, C2, G5).** Decision 5 is ruled: no wire
+8. **The upgrade rule, the reclaim and the rehearsal (C1, C2, G5).** The rule is written (#1001,
+   `docs/rallar-alm-upgrade-rule.md`); what is left is built here. Decision 5 is ruled: no wire
    freeze, a written rule, rehearsed once. Unblocked by: nothing. Its files are not read for this
    reading.
-9. **A consumer per 1.0 mode (A4)** and the developer guide, limits page and runbook (A5, C3).
+9. **A consumer per 1.0 mode (A4)** and the developer guide, limits page and runbook (A5, C3). The
+   three documents are written (#1001): `docs/rallar-alm-guide.md`, `docs/rallar-alm-limits.md`
+   and `docs/rallar-alm-operations-runbook.md`; the consumers are left.
    Decision 4 named the 1.0 modes. The limits page collects the limits the rulings state (R1's
    ceiling of item 21, R4, R17, R19, P10, P11, T2's three, the caps' and the live-path repair's;
    the live-path repair's and R17's are printed in the WS server README, by #968, #974 and #979),
@@ -2405,6 +2421,15 @@ an item's note holds the detail, the line names the item.
 - **Documents, 2026-11-27.** Criterion 4 of the product description is met with two notes and
   criterion 2 is partial. Criterion 5 was ruled partial until the pin's rise was ruled, which it
   was on 2026-11-28 (A2). Asked after #943 merged, criterion 6 stays partial.
+- **The ALM 1.0 documents (A5, C1, C3), 2026-11-29.** Asked one at a time, each with its options.
+  The files: four flat files in `docs/`, a folder `docs/alm/`, or three with the upgrade rule in
+  the runbook; ruled "Four flat files (Recommended)". How much of each limit the limits page
+  holds: one line with a link to its source, or the full text copied; ruled "One line, link source
+  (Recommended)". Which limits it lists: the ruled ones and the bounds the API reference states for
+  1.0 modes, the ruled ones only, or also the product description's `PARTIAL` markers; ruled
+  "Ruled + API bounds (Recommended)". How it shows the Blockers and what open pull requests change:
+  listed with a state that names the pull request, or left off; ruled "Listed, state names PR
+  (Recommended)". #1001 writes them.
 - **AppInbox (A10), 2026-11-28.** The two exceptions, their scopes, and the rulings on the parked
   control, the record's `open` and `end` and the review's question 3 (A10). The scope of the rule:
   "No: the rule is about the server's database (Recommended)". The guard's texts, each shown in
