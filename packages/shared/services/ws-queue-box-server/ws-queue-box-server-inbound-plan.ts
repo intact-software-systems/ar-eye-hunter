@@ -47,10 +47,12 @@ export function toWsQueueBoxServerInboundPlan(
         : plan;
 }
 
+/** A unicast to its own sender has no next hop and reaches nobody, so it is not handed on. */
 function isHandedToRouter(input: ToWsQueueBoxServerInboundPlanInput): boolean {
-    const { source } = input;
+    const { source, message } = input;
     return source.kind === 'ws-client' && (source.groupRecipientPeerIds !== undefined ||
-        (input.routerOwnsRoomAndUnicastFanout && input.message.targets?.mode === 'unicast'));
+        (input.routerOwnsRoomAndUnicastFanout && message.targets?.mode === 'unicast' &&
+            message.targets.toPeerId !== source.peerId));
 }
 
 function toRouterDeliveredPlan(input: ToWsQueueBoxServerInboundPlanInput): ALMessageHandlingPlan {

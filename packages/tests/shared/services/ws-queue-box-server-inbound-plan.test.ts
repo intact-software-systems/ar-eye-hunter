@@ -109,6 +109,18 @@ describe('the WS server plan of a unicast that names no room', () => {
         }
     );
 
+    it('leaves a unicast addressed to its own sender as planned', () => {
+        // Pins a unicast the planner gives no next hop being handed to the router and written back to its sender.
+        const { before, after } = planned({
+            targets: { mode: 'unicast', toPeerId: 'alice' },
+            ack: 'none',
+            routerOwnsRoomAndUnicastFanout: true,
+            connectedPeerIds: ['alice']
+        });
+
+        expect(after).toEqual(before);
+    });
+
     it('leaves a broadcast that names no room as planned', () => {
         // Pins the change reaching past unicasts: a principal or `all` broadcast keeps the WS server's forward.
         const { before, after } = planned({
