@@ -71,11 +71,13 @@ const PUBLISHER_AND_SUBSCRIBER: GroupPublicationTopicPermissions = { publish: tr
 
 /**
  * The addressees RTC cannot reach with a receipted granted unicast, and the cached room that says so: `c` with its grant
- * row dropped, and the sender's own session, which here holds `subscribe` so only the self check can refuse it.
+ * row dropped; the sender's own session, which here holds `subscribe` so only the self check can refuse it; and `c`
+ * holding `subscribe` with its session row in another workspace, which its room's authority refuses.
  */
 const UNREACHABLE_PEERS: readonly [string, string, (crypto: AvailablePublicationCrypto) => GroupSnapshot][] = [
     ['a session without subscribe', 'c', (crypto) => toWithoutGrantRow(createRoomSnapshot(PUBLISHER, crypto), 'c')],
-    ['its own session', SESSION_ID, (crypto) => createRoomSnapshot(PUBLISHER_AND_SUBSCRIBER, crypto)]
+    ['its own session', SESSION_ID, (crypto) => createRoomSnapshot(PUBLISHER_AND_SUBSCRIBER, crypto)],
+    ['a holder its room does not admit', 'c', (crypto) => toOtherScopeSession(createRoomSnapshot(PUBLISHER, crypto), 'c')]
 ];
 
 const mocks = getRallarFacadeMocks();
@@ -629,6 +631,14 @@ function createRoomSnapshot(
 /** The same room with `principalId`'s grant row on the granted topic dropped: it holds no `subscribe`. */
 function toWithoutGrantRow(snapshot: GroupSnapshot, principalId: string): GroupSnapshot {
     return { ...snapshot, publicationGrants: snapshot.publicationGrants.filter((grant) => grant.principalId !== principalId) };
+}
+
+/** The same room with `sessionId`'s session row in another workspace: it holds `subscribe`, and its room's authority refuses it. */
+function toOtherScopeSession(snapshot: GroupSnapshot, sessionId: string): GroupSnapshot {
+    return {
+        ...snapshot,
+        activeSessions: snapshot.activeSessions.map((session) => session.sessionId === sessionId ? { ...session, workspaceId: 'other-workspace' } : session)
+    };
 }
 
 function toGrantRow(principalId: string, permissions: GroupPublicationTopicPermissions): GroupPublicationGrant {

@@ -57,12 +57,15 @@ import {
 const GRANTED_ROUTE = { topicId: PUBLICATION_TOPIC_ID, resourceId: 'feed-1', contextId: ORIGIN_ROOM.groupId };
 
 /**
- * The addressees RTC cannot reach with a granted receiver unicast: a session that holds no `subscribe`, and the sender
- * itself, which here holds `subscribe` so only the self check can refuse it.
+ * The addressees RTC cannot reach with a granted receiver unicast, and the cached room that says so: a session that
+ * holds no `subscribe`; the sender itself, which here holds `subscribe` so only the self check can refuse it; and a
+ * holder of `subscribe` whose session row, or whose member row, the room's authority refuses as in another scope.
  */
-const UNREACHABLE_ADDRESSEES: readonly [string, Readonly<Record<string, GroupPublicationTopicPermissions>>, string][] = [
-    ['a non-holder', { b: PUBLISH_ONLY }, 'b'],
-    ['its own sender', { a: PUBLISH_AND_SUBSCRIBE, b: SUBSCRIBE_ONLY, c: SUBSCRIBE_ONLY }, 'a']
+const UNREACHABLE_ADDRESSEES: readonly [string, (crypto: AvailablePublicationCrypto) => GroupSnapshot, string][] = [
+    ['a non-holder', (crypto) => toKeyedSnapshot(crypto, { b: PUBLISH_ONLY }), 'b'],
+    ['its own sender', (crypto) => toKeyedSnapshot(crypto, { a: PUBLISH_AND_SUBSCRIBE, b: SUBSCRIBE_ONLY, c: SUBSCRIBE_ONLY }), 'a'],
+    ['a holder whose session its room does not admit', (crypto) => toOtherScopeSession(toKeyedSnapshot(crypto), 'b'), 'b'],
+    ['a holder whose member row its room does not admit', (crypto) => toOtherScopeMember(toKeyedSnapshot(crypto), 'b'), 'b']
 ];
 
 describe('the RTC origin of a granted publication', () => {
@@ -220,9 +223,9 @@ describe('the RTC origin of a granted publication', () => {
 
     it.each(UNREACHABLE_ADDRESSEES)(
         'refuses a granted receiver unicast to %s as unauthorized on a leg with no fallback carrier: nothing sent, nothing stored, no receipt',
-        async (_name, grants, toPeerId) => {
+        async (_name, toSnapshot, toPeerId) => {
             const crypto = await createAvailablePublicationCryptoFixture();
-            const fixture = createGrantedFixture(crypto, toKeyedSnapshot(crypto, grants));
+            const fixture = createGrantedFixture(crypto, toSnapshot(crypto));
             const message = createGrantedUnicast('receiver', toPeerId);
 
             const refused = await enqueueLegAndDrain(fixture, message, 'hold');
@@ -240,9 +243,9 @@ describe('the RTC origin of a granted publication', () => {
 
     it.each(UNREACHABLE_ADDRESSEES)(
         'answers a granted receiver unicast to %s unroutable no-route on a leg with a fallback carrier, naming the unicast its sender gave',
-        async (_name, grants, toPeerId) => {
+        async (_name, toSnapshot, toPeerId) => {
             const crypto = await createAvailablePublicationCryptoFixture();
-            const fixture = createGrantedFixture(crypto, toKeyedSnapshot(crypto, grants));
+            const fixture = createGrantedFixture(crypto, toSnapshot(crypto));
             const message = createGrantedUnicast('receiver', toPeerId);
 
             const handedOver = await enqueueLegAndDrain(fixture, message, 'hand-over');
@@ -643,6 +646,22 @@ function toKeyedSnapshot(
         keys: { a: toGroupPresencePublicationKey(crypto)!, b: ROOM_PUBLICATION_KEY, c: ROOM_PUBLICATION_KEY },
         grants: { a: PUBLISH_ONLY, ...grants }
     });
+}
+
+/** The room with `sessionId`'s session row in another workspace: it holds `subscribe`, and its room's authority refuses it. */
+function toOtherScopeSession(snapshot: GroupSnapshot, sessionId: string): GroupSnapshot {
+    return {
+        ...snapshot,
+        activeSessions: snapshot.activeSessions.map((session) => session.sessionId === sessionId ? { ...session, workspaceId: 'other-workspace' } : session)
+    };
+}
+
+/** The room with `principalId`'s member row in another workspace: it holds `subscribe`, and its room's authority refuses it. */
+function toOtherScopeMember(snapshot: GroupSnapshot, principalId: string): GroupSnapshot {
+    return {
+        ...snapshot,
+        members: snapshot.members.map((member) => member.principalId === principalId ? { ...member, workspaceId: 'other-workspace' } : member)
+    };
 }
 
 /**
