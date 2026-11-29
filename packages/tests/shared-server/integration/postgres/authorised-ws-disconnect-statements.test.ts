@@ -2,9 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
 import type { IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';
-import { createWsConnectionHolderRecordReader } from '@shared-server/rallar-system/client-state/connection-holder/ws-connection-holder-record-reader.ts';
 import { toAuthorisedWsClientConnection } from '@shared-server/rallar-system/client-state/inbox/authorised-ws-client-app-inbox.ts';
-import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 
 import { putAuthorisedWsTestTicket } from '../../rallar-system/client-state/authorised-ws-test-ticket.ts';
@@ -23,6 +21,7 @@ import {
     createPostgresAppInboxWorkerRuntime,
     createPostgresAppInboxWorkerTrace
 } from './test-support/postgres-app-inbox-worker-runtime.ts';
+import { readPostgresHeldGenerations } from './test-support/read-postgres-held-generations.ts';
 import {
     recordPostgresStatements,
     type PostgresStatementLog,
@@ -81,7 +80,7 @@ async function measureDisconnect(setupSql: PSqlSql, sql: PSqlSql, runId: string)
         })
     );
     expect(connected.right?.status).toBe('ok');
-    expect(await readHeldGenerations(setupSql, runId)).toEqual([connection.generationId]);
+    expect(await readPostgresHeldGenerations(setupSql, runId)).toEqual([connection.generationId]);
     log.statements.length = 0;
 
     await runtime.client.enqueueAuthorisedWsClientDisconnect({
@@ -100,7 +99,7 @@ async function measureDisconnect(setupSql: PSqlSql, sql: PSqlSql, runId: string)
         .toEqual(['delete']);
     expect(reads.length).toBe(UNRECORDED_DISCONNECT_RUNTIME_STATE_READS + 1);
     expect(transaction.length).toBe(UNRECORDED_DISCONNECT_TRANSACTION_STATEMENTS + 1);
-    expect(await readHeldGenerations(setupSql, runId)).toEqual([]);
+    expect(await readPostgresHeldGenerations(setupSql, runId)).toEqual([]);
 }
 
 function toAuthSession(runId: string): IssuedAuthSession {
@@ -126,12 +125,6 @@ function requireDisconnectTransaction(log: PostgresStatementLog): readonly Recor
 
 function namesValue(statement: RecordedPostgresStatement, value: string): boolean {
     return JSON.stringify(statement.values).includes(value);
-}
-
-async function readHeldGenerations(sql: PSqlSql, holderId: string): Promise<readonly string[]> {
-    const page = await createWsConnectionHolderRecordReader({ repository: new PSqlRuntimeStateRepository(sql), nowMs: Date.now })
-        .readHolderPage({ holderId, afterKey: null, limit: 100 });
-    return page.records.map((entry) => entry.record.connection.generationId);
 }
 
 async function waitUntilReleased(sql: PSqlSql, runId: string): Promise<void> {
