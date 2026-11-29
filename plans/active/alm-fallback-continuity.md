@@ -1,7 +1,8 @@
 # ALM fallback continuity: one send lifecycle across the hand-over (T1)
 
-This is queue item 2 of `plans/active/alm-v1-production-readiness.md`, finding T1, a 1.0 Blocker. It is a design. Nothing in
-it is built, and nothing gets built until the questions in section 7 are ruled and the files each slice names are free.
+This is queue item 2 of `plans/active/alm-v1-production-readiness.md`, finding T1, a 1.0 Blocker. It is a design. The seven
+questions in section 7 were ruled on 2026-11-29, each as recommended. Nothing is built yet. Each slice starts once the
+files it names are free.
 
 The design was read on `main` at `ba2b97dad`. It was also checked against #993 (branch `claude/alm-plan-records-evening`),
 which changes no line of T1, R5, T4 or T6.
@@ -432,6 +433,15 @@ Each question is recorded with the words it was asked in, the options offered, a
      - "A new earlier terminal"
    - Answer: "Same as ws alone (Recommended)".
    - Slice 5 documents it in D630's row and the API reference.
+7. 2026-11-29, question 7. Asked: "T1 design, question 7 of 7 (#1006). In a cluster, one instance dequeues a WS-leg row
+   and every instance sends to its own sockets, so the ordering report names only the dequeuing instance's drops. A
+   recipient on another instance that this instance drops between ingress and its send still reads a gap, held up to
+   10.5 s (D713) or until resync. How should 1.0 treat it?"
+   - Options:
+     - "Stated limit for 1.0 (Recommended)"
+     - "One report per instance"
+   - Answer: "Stated limit for 1.0 (Recommended)".
+   - Limit 1 stands. Slice 5 writes it beside the addendum's line that positions cover the dequeuing instance only.
 
 ## 8. Slices, in order, and the files each meets
 
