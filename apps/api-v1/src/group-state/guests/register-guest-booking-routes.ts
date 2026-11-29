@@ -1,5 +1,7 @@
+import { isGuestTransferCode } from '@shared/api/room-guests/guest-transfer-code.ts';
 import { computeSha256CanonicalJson } from '@shared-server/rallar-system/protocol/compute-sha256-canonical-json.ts';
 import type { GuestBookingCommand } from '@shared-server/rallar-system/group-state/schedule/guest-booking-command.ts';
+import type { GroupRef } from '@shared/api/group-types.ts';
 import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
 import { authorizationDenied } from '@shared-server/http/request-auth-service.ts';
 import { hashAuthSecret } from '@shared-server/rallar-system/auth/credentials/hash-auth-secret.ts';
@@ -41,31 +43,39 @@ export function registerGuestBookingRoutes(app: Hono, dependencies: GroupStateRo
             const roomRef = { ...toGroupStateRouteScope(context), groupId: context.req.param('groupId')! };
             requireGuestBookingApplication(dependencies, roomRef.applicationId);
             const body = await readGroupStateRouteRequest<ApiJsonObject & { requestId?: string }>(context);
-            const action = requireOneOf(body.action, ['reserve', 'withdraw', 'claim', 'issue-transfer', 'redeem-transfer', 'cancel-transfer'] as const, 'Guest booking action');
-            const usesCode = action === 'issue-transfer' || action === 'redeem-transfer';
-            requireExactKeys(body, ['requestId', 'action', 'expectedScheduleRevision', 'guestSecret', ...(usesCode ? ['transferCode'] : [])], 'Guest booking request');
-            requireString(body.guestSecret, 'Guest secret');
-            requirePositiveInteger(body.expectedScheduleRevision, 'Expected schedule revision');
-            const credential = await toRoomGuestCredential(roomRef, body.guestSecret);
-            dependencies.groupAdmissionQuota.require({ family: 'join-admission', groupRef: roomRef, principalId: credential.clientId });
-            const booking = { roomRef, principalId: credential.clientId, requestId: body.requestId,
-                expectedScheduleRevision: Number(body.expectedScheduleRevision), traceId: readApiRequestTraceId(context) };
-            let command: GuestBookingCommand;
-            if (action === 'claim') {
-                command = { ...booking, action, guestTransport: { sessionId: credential.sessionId, accessTokenDigest: await hashAuthSecret(credential.accessToken) } };
-            } else if (action === 'issue-transfer' || action === 'redeem-transfer') {
-                if (typeof body.transferCode !== 'string' || !/^[0-9A-HJKMNP-TV-Z]{12}$/.test(body.transferCode)) throw new TypeError('Invalid transfer code.');
-                const transferDigest = computeSha256CanonicalJson({ room: roomRef, code: body.transferCode });
-                command = action === 'issue-transfer'
-                    ? { ...booking, action, transferDigest, windowMs: dependencies.guestTransferWindowMsByApplication[roomRef.applicationId] ?? 300_000 }
-                    : { ...booking, action, transferDigest };
-            } else {
-                command = { ...booking, action };
-            }
-            const receipt = await dependencies.processGuestBooking({ ...command, traceId: booking.traceId });
+            const { credential, command } = await readGuestBookingMutation(roomRef, body, dependencies);
+            const receipt = await dependencies.processGuestBooking({ ...command, traceId: readApiRequestTraceId(context) });
             receipt.foldLeft(failure => { throw toApiMutationRouteFailure(failure); });
-            if (action !== 'claim') return context.json({ accepted: true });
+            if (command.action !== 'claim') return context.json({ accepted: true });
             return context.json(await readAdmittedGuestAccess(dependencies, roomRef, credential));
         } catch (error) { return toGroupMutationErrorResponse(context, error); }
     });
+}
+
+/** Bind the room and browser before issuing an internal command. Only digests cross the inbox boundary. */
+async function readGuestBookingMutation(
+    roomRef: GroupRef, body: ApiJsonObject & { requestId: string },
+    dependencies: Pick<GroupStateRouteDependencies, 'guestTransferWindowMsByApplication' | 'groupAdmissionQuota'>
+): Promise<{ credential: Awaited<ReturnType<typeof toRoomGuestCredential>>; command: GuestBookingCommand }> {
+    const action = requireOneOf(body.action, ['reserve', 'withdraw', 'claim', 'issue-transfer', 'redeem-transfer', 'cancel-transfer'] as const, 'Guest booking action');
+    const usesCode = action === 'issue-transfer' || action === 'redeem-transfer';
+    requireExactKeys(body, ['requestId', 'action', 'expectedScheduleRevision', 'guestSecret', ...(usesCode ? ['transferCode'] : [])], 'Guest booking request');
+    requireString(body.guestSecret, 'Guest secret');
+    requirePositiveInteger(body.expectedScheduleRevision, 'Expected schedule revision');
+    const credential = await toRoomGuestCredential(roomRef, body.guestSecret);
+    dependencies.groupAdmissionQuota.require({ family: 'join-admission', groupRef: roomRef, principalId: credential.clientId });
+    const booking = { roomRef, principalId: credential.clientId, requestId: body.requestId, expectedScheduleRevision: Number(body.expectedScheduleRevision) };
+    if (action === 'claim') {
+        return { credential, command: { ...booking, action, guestTransport: {
+            sessionId: credential.sessionId, accessTokenDigest: await hashAuthSecret(credential.accessToken)
+        } } };
+    }
+    if (action === 'issue-transfer' || action === 'redeem-transfer') {
+        if (!isGuestTransferCode(body.transferCode)) throw new TypeError('Invalid transfer code.');
+        const transferDigest = computeSha256CanonicalJson({ room: roomRef, code: body.transferCode });
+        const windowMs = dependencies.guestTransferWindowMsByApplication[roomRef.applicationId] ?? 300_000;
+        return { credential, command: action === 'issue-transfer' ? { ...booking, action, transferDigest, windowMs }
+            : { ...booking, action, transferDigest } };
+    }
+    return { credential, command: { ...booking, action } };
 }
