@@ -38,6 +38,15 @@
       "default": "api-v1-lrsc-password",
       "secret": true
     },
+    "adminUsername": {
+      "env": "RALLAR_BB_ADMIN_USERNAME",
+      "default": "admin"
+    },
+    "adminPassword": {
+      "env": "RALLAR_BB_ADMIN_PASSWORD",
+      "default": "admin",
+      "secret": true
+    },
     "runId": {
       "env": "RALLAR_BB_RUN_ID",
       "default": "local"
@@ -1194,6 +1203,169 @@
           "expectedBeyond": "MISSING",
           "confirmedBeyond": "MISSING"
         }
+      }
+    },
+    {
+      "name": "loginAdmin",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login/requests/lrsc-login-admin-{runId}",
+        "body": {
+          "username": "{adminUsername}",
+          "password": "{adminPassword}"
+        },
+        "outputs": {
+          "adminClientId": "body.clientId",
+          "adminAccessToken": {
+            "path": "body.accessToken",
+            "secret": true
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "clientId": "string",
+          "accessToken": "string"
+        }
+      }
+    },
+    {
+      "name": "deriveAdminAuthHeader",
+      "type": "set",
+      "output": "adminAuthHeader",
+      "secret": true,
+      "redactAs": "adminAuthHeader",
+      "transform": {
+        "concat": [
+          "Bearer ",
+          {
+            "path": "outputs.adminAccessToken"
+          }
+        ]
+      }
+    },
+    {
+      "name": "readPrimaryLiveResendCounters",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "GET",
+        "path": "/api/admin/operations/realtime",
+        "headers": {
+          "Authorization": "{adminAuthHeader}",
+          "x-client-id": "{adminClientId}"
+        },
+        "outputs": {
+          "primaryRepublished": "body.groupFormation.metrics.wsLiveResend.republished"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "groupFormation": {
+            "processLocal": true,
+            "metrics": {
+              "wsLiveResend": {
+                "republished": "integer"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "readSecondaryLiveResendCounters",
+      "type": "http",
+      "connection": "secondary",
+      "request": {
+        "method": "GET",
+        "path": "/api/admin/operations/realtime",
+        "headers": {
+          "Authorization": "{adminAuthHeader}",
+          "x-client-id": "{adminClientId}"
+        },
+        "outputs": {
+          "secondaryRepublished": "body.groupFormation.metrics.wsLiveResend.republished"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "groupFormation": {
+            "processLocal": true,
+            "metrics": {
+              "wsLiveResend": {
+                "republished": "integer"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "readTertiaryLiveResendCounters",
+      "type": "http",
+      "connection": "tertiary",
+      "request": {
+        "method": "GET",
+        "path": "/api/admin/operations/realtime",
+        "headers": {
+          "Authorization": "{adminAuthHeader}",
+          "x-client-id": "{adminClientId}"
+        },
+        "outputs": {
+          "tertiaryRepublished": "body.groupFormation.metrics.wsLiveResend.republished"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "groupFormation": {
+            "processLocal": true,
+            "metrics": {
+              "wsLiveResend": {
+                "republished": "integer"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "deriveRepublishedAcrossTheCluster",
+      "type": "set",
+      "output": "republishedAcrossTheCluster",
+      "transform": {
+        "add": [
+          {
+            "path": "outputs.primaryRepublished"
+          },
+          {
+            "path": "outputs.secondaryRepublished"
+          },
+          {
+            "path": "outputs.tertiaryRepublished"
+          }
+        ]
+      }
+    },
+    {
+      "name": "assertTheClusterCountedCarolsResend",
+      "type": "assert",
+      "actual": {
+        "republishedAcrossTheCluster": "{republishedAcrossTheCluster}"
+      },
+      "expect": {
+        "missingActualValue": "MISSING",
+        "comparators": [
+          {
+            "path": "republishedAcrossTheCluster",
+            "gte": 1
+          }
+        ]
       }
     },
     {
