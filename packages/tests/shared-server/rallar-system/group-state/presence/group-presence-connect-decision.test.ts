@@ -10,6 +10,7 @@ import {
     type WsSessionObservation
 } from '@shared-server/rallar-system/websocket/ws-session-generation-computation.ts';
 import type { WsSessionGenerationLifecycleService } from '@shared-server/rallar-system/websocket/ws-session-generation-lifecycle.ts';
+import type { RuntimeStateEntryValue } from '@shared-server/runtime-state/runtime-state-json-store.ts';
 import type { ClientSession } from '@shared/api/client-types.ts';
 
 const OBSERVED_IDENTITY = {
@@ -197,9 +198,11 @@ function createMutationServiceFixture(
     input: CreateDecisionDependenciesInput
 ): MutationServiceFixture {
     const phases = input.phases;
-    const read = {
-        targetClientSessions: input.clientSessions.map((value) => ({ value }))
-    } as unknown as GroupMutationRead;
+    // The decision reads only the session's client-state rows; the rest of the read passes through untouched.
+    const read: GroupMutationRead = {
+        ...({} as GroupMutationRead),
+        targetClientSessions: input.clientSessions.map((session) => toClientSessionEntry(session))
+    };
     const computed = {
         outcome: 'no-op',
         receipt: {}
@@ -234,6 +237,40 @@ function createMutationServiceFixture(
         }
     };
     return { computed, read, service };
+}
+
+function toClientSessionEntry(
+    session: Pick<ClientSession, 'generationId' | 'connectedAtEpochMs'>
+): RuntimeStateEntryValue<ClientSession> {
+    const value: ClientSession = {
+        applicationId: 'ar-eye-hunter',
+        workspaceId: 'default',
+        principalId: 'owner',
+        clientInstanceId: 'owner',
+        sessionId: 'session-1',
+        generationId: session.generationId,
+        generationVersion: 1,
+        presenceState: 'online',
+        transport: 'ws',
+        connectionId: session.generationId,
+        authenticatedAtEpochMs: session.connectedAtEpochMs,
+        connectedAtEpochMs: session.connectedAtEpochMs,
+        lastHeartbeatAtEpochMs: session.connectedAtEpochMs,
+        expiresAtEpochMs: session.connectedAtEpochMs + 60_000,
+        status: 'active',
+        disconnectedAtEpochMs: null,
+        disconnectReason: null
+    };
+    return {
+        entry: {
+            key: `client-session:${session.generationId}`,
+            value: JSON.stringify(value),
+            expireAtTimestamp: value.expiresAtEpochMs,
+            updatedTimestamp: new Date(session.connectedAtEpochMs).toISOString(),
+            revision: 0
+        },
+        value
+    };
 }
 
 function createLifecycleServiceFixture(input: CreateDecisionDependenciesInput): LifecycleServiceFixture {
