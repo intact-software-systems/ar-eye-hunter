@@ -1,3 +1,6 @@
+import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
+import { AppTopics } from '@shared/api/api-config.ts';
+import { decodeViewInvalidationMessage } from '@shared/api/views/view-invalidation.ts';
 import { toGuestBookingCommand } from '@shared-server/rallar-system/group-state/schedule/guest-booking-command.ts';
 import { AuthSessionRepository } from '@shared-server/rallar-system/auth/persistence/auth-session-repository.ts';
 import { mutationDescriptor } from '@shared-server/rallar-system/group-state/group-mutation-authority.ts';
@@ -179,6 +182,34 @@ describe('scheduled-session SQL concurrency and rollback', () => {
             expect(await run(target, redeem(replacement))).toBe('rejected');
             expect((await fixture.repository.findSessionReservationsEntry(ref))?.value.principalIds).toEqual([source]);
             expect((await fixture.repository.findLobbyCommitmentEntry(ref, target))?.value.seat?.status).toBe('waiting');
+        } finally { await fixture.storage.close(); }
+    });
+
+    it('sends a former guest the transfer notice but excludes prior holders from later reservation notices', async () => {
+        const fixture = await createScheduledFixture(1_200_000, false, true);
+        const [alice, bob, carol] = ['a', 'b', 'c'].map(letter => 'guest-' + letter.repeat(64));
+        const transfer = async (principalId: string, action: 'reserve' | 'issue-transfer' | 'redeem-transfer', digest: string) => {
+            const common = { roomRef: ref, principalId, expectedScheduleRevision: 1, requestId: crypto.randomUUID() };
+            const command = toGuestBookingCommand(action === 'reserve' ? { ...common, action }
+                : action === 'issue-transfer' ? { ...common, action, transferDigest: digest, windowMs: 300_000 }
+                : { ...common, action, transferDigest: digest });
+            const ingress = await fixture.mutations.captureGuestMembershipMutationIngress(command, fixture.nowEpochMs);
+            const write = requireMutationWrite(await retryMutation(fixture, ingress));
+            await commitMutation(fixture, write);
+            return write.outboxWrites.map(row => decodePersistedALMessage(row.entry.resource))
+                .filter(message => message.payload.typeId === AppTopics.viewInvalidated).map(decodeViewInvalidationMessage)
+                .filter(notice => notice.resource === 'sessions').map(notice => notice.principalId).sort();
+        };
+        try {
+            const first = '1'.repeat(64);
+            const second = '2'.repeat(64);
+            await transfer(alice, 'reserve', first);
+            await transfer(alice, 'issue-transfer', first);
+            expect(await transfer(bob, 'redeem-transfer', first)).toEqual([alice, bob, 'owner'].sort());
+            await transfer(bob, 'issue-transfer', second);
+            expect(await transfer(carol, 'redeem-transfer', second)).toEqual([bob, carol, 'owner'].sort());
+            expect(await transfer(carol, 'issue-transfer', '3'.repeat(64))).toEqual([carol, 'owner'].sort());
+            expect(await fixture.mutations.sessionDirectory.read(ref, alice, 'guest-booking')).toMatchObject({ participation: 'transferred' });
         } finally { await fixture.storage.close(); }
     });
 
