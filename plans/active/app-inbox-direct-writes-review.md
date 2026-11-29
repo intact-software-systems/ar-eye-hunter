@@ -42,8 +42,9 @@ those of the exception-candidate review of 2026-11-28, not the R-items of the 1.
    first answer. The question names both paths (a frame the WS server cannot judge yet, and an
    admission whose in-call attempts all lost their write); the scope ruling "Yes, cover both paths
    (Recommended)" agrees. The registry holds it as `alm-inbound-admission/parked-message`,
-   `approved-pending-conditions`: a lost park is not counted yet, and the advisory NACK is still sent
-   before the park commits.
+   `approved`: each failed park write is counted in the WS server's memory, and the admin realtime
+   read reports it as `almInbound.losses.lostParks`; the advisory NACK is sent only once the park
+   answers `pending-admission`.
 3. The parked incoming control (R1b), the `admit-control` work row, inbound and outbound: "No
    exception; log both gaps (Recommended)". Its two findings are recorded under question 1 below.
 4. The receipt record's `open` (R2), the head and its `AL_RECEIPT_DEADLINE` row: "Decide with the

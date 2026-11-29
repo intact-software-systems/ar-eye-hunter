@@ -16,7 +16,7 @@ import { toALOrderingTrackKey, type ALSeqRange } from '@shared/al-contracts/al-r
 import type { ALAdmissionMemoryState } from '@shared/alm/al-admission-backend.ts';
 import { readALInboundMessageOwner } from '@shared/alm/inbound/al-inbound-source-validation.ts';
 import { decodeALInboundWorkEntry } from '@shared/alm/inbound/al-inbound-work-entry.ts';
-import type { Key } from '@shared/queuebox/ResourceEntry.ts';
+import { EntityStatus, type Key } from '@shared/queuebox/ResourceEntry.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 
@@ -482,6 +482,58 @@ describe('WS server bounded and authorized admission', () => {
         await expect.poll(async () => (await fixture.admission.workQueue.getItem(keys[0]))?.status).toBe('COMPLETED');
         expect(fixture.delivered).toHaveLength(1);
         expect(fixture.socket.sent).toHaveLength(1);
+    });
+
+    it('sends no advisory NACK for a send whose park fails, so its sender\'s retry parks it and is answered', async () => {
+        const fixture = await createServerIngressFixture();
+        authorizeEveryMessageAsBehind(fixture);
+        const message = { ...createRoomMessage(), constraints: { expiresAtMs: Date.now() + 60_000 } };
+        vi.spyOn(fixture.admission.workQueue, 'enqueueIfAbsent').mockRejectedValueOnce(new Error('park write failed'));
+
+        await expect(fixture.service.acceptIncomingMessage(message, 'session-1')).rejects.toThrow('park write failed');
+        expect(fixture.socket.sent).toEqual([]);
+        expect(await fixture.admission.workQueue.getAllKeys()).toEqual([]);
+
+        expect((await fixture.service.acceptIncomingMessage(message, 'session-1')).right).toEqual({ kind: 'pending-admission' });
+        expect(await fixture.admission.workQueue.getAllKeys()).toHaveLength(1);
+        const controls = fixture.socket.sent.map((frame) => decodePersistedALMessage(String(frame)));
+        expect(controls).toHaveLength(1);
+        expect(decodeALNackPayload(JSON.parse(controls[0].payload.resource))).toMatchObject({
+            toPeerId: 'session-1',
+            msgId: 'message-1',
+            reason: 'not-yet-in-sync'
+        });
+    });
+
+    it('sends no advisory NACK for a send whose park finds its row already ended', async () => {
+        const fixture = await createServerIngressFixture();
+        authorizeEveryMessageAsBehind(fixture);
+        const message = { ...createRoomMessage(), constraints: { expiresAtMs: Date.now() + 60_000 } };
+        const enqueue = fixture.admission.workQueue.enqueueIfAbsent.bind(fixture.admission.workQueue);
+        vi.spyOn(fixture.admission.workQueue, 'enqueueIfAbsent').mockImplementationOnce(async (entry) => ({
+            ...await enqueue(entry),
+            status: EntityStatus.COMPLETED
+        }));
+
+        expect((await fixture.service.acceptIncomingMessage(message, 'session-1')).right).toEqual({
+            kind: 'not-admitted',
+            reason: 'pending admission has terminated'
+        });
+        expect(fixture.socket.sent).toEqual([]);
+        expect(fixture.parkLosses.getLostParks()).toBe(0);
+    });
+
+    // A park that fails leaves no row and, since its NACK waits for the park, sends nothing: the server's counter is
+    // the one record of it, and it must not wait for an inbound diagnostics sink.
+    it('counts a lost park at the WS server with no inbound diagnostics wired', async () => {
+        const fixture = await createServerIngressFixture();
+        authorizeEveryMessageAsBehind(fixture);
+        const message = { ...createRoomMessage(), constraints: { expiresAtMs: Date.now() + 60_000 } };
+        vi.spyOn(fixture.admission.workQueue, 'enqueueIfAbsent').mockRejectedValueOnce(new Error('park write failed'));
+
+        await expect(fixture.service.acceptIncomingMessage(message, 'session-1')).rejects.toThrow('park write failed');
+
+        expect(fixture.parkLosses.getLostParks()).toBe(1);
     });
 
     it('does not parse an oversized native wire message or admit its decoded equivalent', async () => {
@@ -1023,6 +1075,20 @@ function authorizeSessionOne(fixture: ServerIngressFixture): void {
     fixture.service.authorizeInboundMessagesWith({
         sendNacks: false,
         authorize: async () => ({ authorized: true, roomAudience: { recipientPeerIds: ['session-1'], snapshotVersion: 1 } })
+    });
+}
+
+/** Every message is refused as not yet in sync with an advisory NACK, so each arrival is parked. */
+function authorizeEveryMessageAsBehind(fixture: ServerIngressFixture): void {
+    fixture.service.authorizeInboundMessagesWith({
+        sendNacks: true,
+        authorize: async () => ({
+            authorized: false,
+            reason: 'not-yet-in-sync',
+            logMessage: 'Room snapshot is catching up',
+            sendNack: true,
+            serverSnapshotVersion: 1
+        })
     });
 }
 

@@ -9,11 +9,8 @@
     {
       "id": "alm-inbound-admission/parked-message",
       "store": "alm-inbound-admission",
-      "state": "approved-pending-conditions",
-      "openConditions": [
-        "P5",
-        "P6"
-      ],
+      "state": "approved",
+      "openConditions": [],
       "writes": [
         {
           "owner": "packages/shared/alm/inbound/al-inbound-message-admission.ts#ALInboundMessageAdmission.retainPending",

@@ -235,6 +235,37 @@ record README's "The terminal receipt: two steps" states the invariant, its
 limits, its test and the measured cost of the second step. A row the ended work
 delivers again counts its loss again.
 
+## Parked messages
+
+A data frame its room authority cannot judge yet (`not-yet-in-sync`) is parked:
+the [socket ingress](./ingress/ws-queue-box-server-socket-ingress.ts) has the
+inbound runtime write one pending-admission work row through
+`ALInboundMessageAdmission.retainPending`, and its replay asks the authority
+again. The ingress sends the advisory NACK only when the park answers
+`pending-admission`, which includes a row an earlier arrival of the same message
+saved. That NACK ends a receipted send's wait for its first hop, so a park that
+throws or answers anything else sends none and that sender keeps retrying; an
+unreceipted send has no such wait, so its lost park loses it, and is counted.
+This is the
+order the maintainer's approval of the parked row named ("Written exception, fix
+the order (Recommended)"); the registry's exception
+`alm-inbound-admission/parked-message` holds it.
+
+[`ALInboundParkLosses`](../../alm/inbound/lane/al-inbound-park-losses.ts) counts, in
+the process's memory and whether or not inbound diagnostics are wired, each park
+whose work-row write failed, on both paths that park: a frame the authority
+cannot judge yet, and an admitted frame whose in-call attempts all lost their
+write or that waits for its first delivery. It writes nothing. The service takes
+it as `parkLosses`, and `createDefaultWsQueueBoxServerService` builds one when
+none is given; API-v1 builds it at its composition root, and its admin realtime
+read reports it as `almInbound.losses.lostParks`, process-local. `metrics.reset`
+does not reset it. It counts failed write calls, not lost messages, so it can
+over-count: a write whose call fails after its row committed is counted though
+the row exists, and a message whose park a later call saves (the sender's retry,
+or the next retention of a lost admission) was counted once for each call that
+failed. A park refused because a different message holds its slot fails closed
+and is not counted.
+
 ## Two steps before a final outbox row
 
 Question 6 of `plans/active/app-inbox-direct-writes-review.md` asked whether an
