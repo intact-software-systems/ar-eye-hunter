@@ -273,23 +273,27 @@ or under 100 ms. That every run dropped 37 is what the seed gives when a fault i
 sends have passed, in a room of three where the publisher sends straight to both other members: it
 is an observation of that layout, not a property of the product, and no test asserts it.
 
-Three runs in a row of each churn point and one of `one-room`, from one committed tree, ran on one
-4-CPU machine that other work was loading heavily: a one-minute load average of 19 to 26 before each
-run. Every test took 1.1 min, and `one-room` 53.5 s. A rejoin's figures are the ranges over both
-cycles of every churner unless split by cycle.
+Three runs in a row of each churn point and one each of `one-room`, `two-rooms` and
+`one-room-ws-loss` ran from commit `6920c8ee9`, on one 4-CPU machine whose other work was ending: a
+one-minute load average of 18.4, 11.0 and 9.6 before the `one-room-churn` runs, 5.7, 4.5 and 3.0
+before the `six-agent-churn` runs, and 4.1 to 5.3 before the other three. The churn tests took 1.0
+min (`one-room-churn`) and 1.1 min (`six-agent-churn`) each; `one-room` 46.9 s, `two-rooms` 32.7 s and
+`one-room-ws-loss` 46.9 s. A rejoin's figures are ranges over every churner of the point's runs.
 
-- `one-room-churn` (loads 22.8, 21.4, 19.3): the stable subscriber observed 90 of 90 every run. The
-  churner was owed 72, 74 and 75 frames and got every one; it got none while away and no duplicate.
-  Rejoin to ready was 447 to 759 ms in cycle 1 and 515 to 1,234 ms in cycle 2; rejoin to the first
-  frame 451 to 929 ms and 676 to 1,508 ms; 0 to 2 frames sent before the ready point were missed. Each
-  cycle was owed 11 or 12 frames after cycle 1's ready point and 48 to 51 after cycle 2's.
-- `six-agent-churn` (loads 22.8, 24.9, 26.0): the stable subscribers observed 88, 90 and 90; 90, 90
-  and 90; and 88, 88 and 88 (the losses are the relay leave below). Each churner got every frame it
-  was owed: 55 and 55, 69 and 68, 70 and 70. Up to 3 copies arrived while away, and none twice.
-  Rejoin to ready was 1,684 to 3,639 ms in cycle 1 and 1,642 to 5,700 ms in cycle 2, rejoin to the
-  first frame 797 to 3,774 ms and 1,332 to 5,643 ms, and 1 to 11 frames sent before the ready point
-  were missed. Cycle 1 was owed 11 or 12 frames after its ready point and cycle 2 31 to 46.
-- `one-room` (load 23.4): both subscribers observed 60 of 60.
+- `one-room-churn`: the stable subscriber observed 90 of 90 every run. The churner was owed 76, 73
+  and 76 frames and got every one, none while away and none twice. Rejoin to ready was 356 to 433 ms
+  in cycle 1 and 356 to 1,645 ms in cycle 2; rejoin to the first frame 461 to 485 ms and 539 to
+  610 ms. Of the frames submitted between a rejoin and its ready point, 0 arrived and 0 were missed in
+  cycle 1, and 0 to 3 arrived and 1 was missed in cycle 2. Cycle 1 was owed 12 frames after its ready
+  point and cycle 2 49 to 52.
+- `six-agent-churn`: the stable subscribers observed 88, 88 and 88; 90, 88 and 90; and 88, 90 and
+  90 (each loss is the relay leave below). Each churner got every frame it was owed, 75, 75 and 72 in
+  the three runs, none while away and none twice. Rejoin to ready was 543 to 2,136 ms in cycle 1 and
+  393 to 1,919 ms in cycle 2; rejoin to the first frame 577 to 945 ms and 664 to 907 ms; before the
+  ready point 0 to 3 frames arrived and 0 or 1 was missed. Cycle 1 was owed 12 frames after its ready
+  point and cycle 2 48 to 51.
+- `one-room`, `two-rooms` and `one-room-ws-loss` passed under the record's new copy check: every
+  subscriber observed 60, 60 (two publishers of 30) and 42, and its log held at least as many copies.
 
 These are observations of those runs on one machine under that load; no test pins them.
 
@@ -307,12 +311,14 @@ window and closed with a layout accepted about a second later:
 | Round 2a | 04 behind 05 and 06                             | 14 at 04                     | 6,300-6,311 | 6,873, 6,938                 | 15 at 7,054       |
 | Round 2b | 02 and 04 behind 05                             | 14-17 at 02 and 04: 56 of 60 | 6,433-7,274 | 7,872, 8,057                 | 18 at 8,560-8,564 |
 | Round 2c | none                                            | none                         |             |                              |                   |
-| Round 3a | 02 behind 05                                    | 14, 15 at 02                 | 6,306-6,307 | 7,009, 7,102                 | 16 at 7,554       |
-| Round 3b | none                                            | none                         |             |                              |                   |
-| Round 3c | 02 and 04 behind 05, 03 behind 06 behind 05     | 14, 15 at 02, 03 and 04      | 6,272-6,290 | 7,047-7,050, 7,160-7,161     | 16 at 7,558       |
+| Final a  | 02, 03 and 04 behind 05                         | 14, 15 at 02, 03 and 04      | 6,145-6,148 | 7,082-7,084, 7,143           | 16 at 7,561-7,562 |
+| Final b  | 03 behind 05                                    | 14, 15 at 03                 | 6,133-6,134 | 7,064, 7,116                 | 16 at 7,558       |
+| Final c  | 02 behind 05                                    | 14, 15 at 02                 | 6,140-6,141 | 7,055, 7,109                 | 16 at 7,563       |
 
-Times are milliseconds from the publisher's first send; rounds 1 and 2 ran a 30 s window of 60
-frames, round 3 the 45 s window of 90. The gate is kept: a stable subscriber's count is
+Times are milliseconds from the publisher's first send. Round 1 ran from `9b664646e` and round 2
+from `bfe02f600`, both a 30 s window of 60 frames; the final round ran from `6920c8ee9`, the 45 s
+window of 90. In every final run a stable subscriber sat behind a churner and lost frames 14 and 15:
+the leave about 6.0 s into the window left about a second without a lane, at a 500 ms interval. The gate is kept: a stable subscriber's count is
 `minExpectedInboundMessages`, 57 of 60 or 86 of 90, so `six-agent-churn` fails whenever the gap
 costs a stable subscriber more than 3 of 60 frames, or more than 4 of 90, as round 2b did. A fix
 design is queued. Make-before-break covers a planned re-plan, whose old edges stay up through the
