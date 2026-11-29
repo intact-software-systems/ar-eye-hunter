@@ -15,6 +15,7 @@ import { createDefaultInMemoryALOutboundRuntimeStores, createVolatileALInboundRu
 import type { ALInboundAdmissionStore } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import type { ALVolatileInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import type { ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
+import type { StateScope } from '@shared/api/state-types.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/decode-ws-queue-box-server-prepared-message.ts';
@@ -109,6 +110,9 @@ export interface LiveRoomConfirmation {
 
 /** An implicit topic that names no room, for a send outside any room: a unicast or a broadcast to the workspace. */
 export const LIVE_ROOM_OUTSIDE_TOPIC_ID = 'app.notice';
+
+/** A session whose socket, on whichever instance it opens, is authenticated in another workspace than the room's. */
+export const LIVE_ROOM_OTHER_SCOPE_SESSION_ID = 'other-workspace-session';
 
 /** The receipt fixture's `roomMessage` is a send on this implicit topic. */
 const ROOM_TOPIC_ID = 'room.notification';
@@ -334,7 +338,7 @@ function createLiveRoomService({ instance, server, engine }: CreateLiveRoomServi
         forwardsRoomScopedMessages: false,
         readAuthenticatedConnectionScope: (connection) =>
             server.connections.get(connection.id) === connection
-                ? { scope: { applicationId: LIVE_ROOM_REF.applicationId, workspaceId: LIVE_ROOM_REF.workspaceId }, expiresAtEpochMs: Number.MAX_SAFE_INTEGER }
+                ? { scope: toAuthenticatedScope(connection.id), expiresAtEpochMs: Number.MAX_SAFE_INTEGER }
                 : undefined,
         targetResolver: {
             requiresFrozenAudience: () => false,
@@ -343,6 +347,13 @@ function createLiveRoomService({ instance, server, engine }: CreateLiveRoomServi
             resolveBroadcastRecipients: () => openRecipients().filter((recipient) => instance.room.getSessionIds().includes(recipient.peerId))
         }
     });
+}
+
+function toAuthenticatedScope(sessionId: string): StateScope {
+    return {
+        applicationId: LIVE_ROOM_REF.applicationId,
+        workspaceId: sessionId === LIVE_ROOM_OTHER_SCOPE_SESSION_ID ? 'other-workspace' : LIVE_ROOM_REF.workspaceId
+    };
 }
 
 /** Stops the engine first, so no pass starts on stores the service's disposal is releasing. */
