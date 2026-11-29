@@ -946,20 +946,29 @@ Notes on the rows that need them:
   - "Refuse ids over 128 characters (Recommended)", and "Same rule: refuse over 128 characters
     (Recommended)" twice more, for the five sender-chosen keys in all.
 
-  #964 is slice 1: the contract with those figures and the pure decisions, which nothing calls
-  yet. Slice 2 is open as #978: the WS server's socket ingress moves to its own owner, with no
-  behaviour change. The counting-only slice, whose peaks come back to the maintainer before anything
-  is enforced, is still to come.
+  #964 is slice 1: the contract with those figures and the pure decisions. #978 is slice 2: the WS
+  server's socket ingress moves to its own owner, with no behaviour change. #994 is slice 3, the
+  counting-only slice: the connection gate judges each socket frame and the sender gate each data
+  message the ingress admits or parks, in enforcement's order and with an enforcing gate's state,
+  and each counts what it would refuse; nothing is refused. The admin realtime read reports the
+  counts, peaks and longest keys as `almCapacity`. Its local peaks came back to the maintainer on
+  2026-11-29; the one figure a product send passes is the 128-character rule on `supersedenceKey`:
+  every live-channel send carries `toALPublicationStreamKey`, 237 characters in a three-agent room
+  and longer with a multicast's audience. No limit is enforced yet.
 
   Found by the slice's review: a second copy of a live message id is admitted again when it names
   another `semanticKey`, or `msg-id+sender` dedup after `msg-id`, which replaces the envelope row
-  and moves its expiry; #964's ledger charges every such copy, so the bound holds. Whether
-  recipients are handed the copy twice is not checked. Asked on 2026-11-29 whether that
-  re-admission is wanted, the maintainer answered "No: pin it, then refuse (Recommended)". It is a
-  slice of the caps work (queue item 10): first a red test that pins the re-admission and what a
-  recipient receives, then the WS server answers such a copy as a duplicate of the live id whatever
-  key it names. Design first; any change to what the inbound store writes is put to the maintainer
-  in the AppInbox rule's words, with an AppInbox option.
+  and moves its expiry; #964's ledger charges every such copy, so the bound holds. Asked on
+  2026-11-29 whether that re-admission is wanted, the maintainer answered "No: pin it, then refuse
+  (Recommended)". The pin is on branch `claude/alm-caps-readmission-pin` (`a3caca6cb`): a
+  recipient is handed the message once, but when the first delivery is still owed it carries the
+  second copy's payload; a receipted second copy gets no receipt at all. The refusal's design was
+  ruled the same day, each as recommended: the check sits in the inbound admission's planning for
+  every carrier ("Shared planning, all (Recommended)"), reading the owner row; the store-write
+  change and the receipt row a refused receipted copy writes were both put in the AppInbox rule's
+  words and answered "Approve it (Recommended)"; an id is live "While owner row lives
+  (Recommended)"; such a copy is answered "As a same-key duplicate (Recommended)"; and the ledger
+  keys a data copy "by id and sender (Recommended)". The refusal itself is still to build.
 
 ### 5.3 Scale, performance and overload
 
@@ -1957,16 +1966,14 @@ and added one row to the matrix.
    ceiling of item 21, R4, R17, R19, P10, P11, T2's three, the caps' and the live-path repair's;
    the live-path repair's and R17's are printed in the WS server README, by #968, #974 and #979),
    and the guide the at-least-once contract (R8). Meets: the two games' apps, and new documents outside `playground/`.
-10. **The WS server's caps and per-sender rate limit (S7).** Slice 1 is on `main` (#964). Slice 2
-    is open (#978): the WS server's socket ingress moves to its own owner, with no behaviour change.
-    Then the counting-only slice, which counts what the limits would refuse and refuses nothing,
-    and whose peaks and longest keys come back to the maintainer before enforcement. A slice of this work by
-    the ruling of 2026-11-29, "No: pin it, then refuse (Recommended)": a live message id admitted
-    again under another dedup key. First a red test that pins the re-admission and what a recipient
-    receives; then the WS server answers such a copy as a duplicate of the live id whatever key it
-    names. Design first; any change to what the inbound store writes is put to the maintainer in
-    the AppInbox rule's words, with an AppInbox option (S7). Unblocked by: nothing. Meets: what
-    #964 added to the WS server, which nothing calls yet.
+10. **The WS server's caps and per-sender rate limit (S7).** Slices 1 and 2 are on `main` (#964,
+    #978). Slice 3, the counting-only slice, is #994: it counts what each limit would refuse and
+    refuses nothing, and its local peaks and longest keys came back to the maintainer on
+    2026-11-29. Next: the refusal of a live message id admitted again under another dedup key, whose
+    pin is on branch `claude/alm-caps-readmission-pin` and whose design is ruled (S7); then
+    enforcement, after the maintainer rules on the 237-character `supersedenceKey` every live
+    channel sends. Unblocked by: nothing. Meets: the WS server's socket ingress, and the shared
+    inbound admission's planning.
 11. **The two receipt rules of R10 (decision 10).** Design first, after the caps. Unblocked by:
     nothing.
 12. **The small ruled fixes.** The fix for a grant holder the room authority does not admit
@@ -2396,6 +2403,14 @@ an item's note holds the detail, the line names the item.
   again": "Write the test that shows what a recipient and the stores see of the second copy, change
   nothing, and bring this question back with that evidence." Answer: "No: pin it, then refuse
   (Recommended)" (S7, queue item 10).
+- **The caps (S7), the live-id refusal's design, 2026-11-29.** Asked one at a time by the session of
+  #994, after the pin on branch `claude/alm-caps-readmission-pin`; the questions and every option
+  are recorded word for word in that pull request's description. Where the check sits: "Shared
+  planning, all (Recommended)". The inbound store's changed rows, in the AppInbox rule's words:
+  "Approve it (Recommended)". How long an id is live: "While owner row lives (Recommended)". The
+  ledger: "Key by id and sender (Recommended)". What such a copy is answered: "As a same-key
+  duplicate (Recommended)". The `WS_OUTBOX` receipt row that answer writes for a receipted copy, in
+  the AppInbox rule's words: "Approve it (Recommended)" (S7).
 - **The bundle budget, 2026-11-28.** The headless agent's budget rises from 441 to 442 KiB (#947,
   P9).
 - **The publication workload family (P1), 2026-11-27.** The campaign's fault leg 2 and its
