@@ -1176,16 +1176,17 @@ and it has no status list.
   in its sending page's order (`packages/shared-web/browser/README.md`, "Edge
   order"). Since #929 that covers sends nothing retries and `live` channels,
   as newest wins, and streams for listed, principal and peer audiences. Its
-  plan, "Edge order: ordered room sends, sorted at the two ends"
-  (`plans/active/edge-ordered-room-sends.md`), holds its measurement (section
-  2.5; the suite is on `main` since #915): on pull request 885's head
-  `8dece84d9`, unordered receipted sends sorted at the receiver kept up at 5
-  and at 10 a second from one sender and for five senders at 2 a second, at +0
-  and +5 ms, where one ordered track holds about 3 a second at +5 ms; at 30 a
-  second they fell behind at +5 ms. A read there is the instance's write to a
-  socket, with no browser. That plan lists as open: a real consumer, with the
-  measurement run again (#915 owes the full table on a quiet machine); and whether
-  hop order stays, which it leaves open.
+  plan, "Edge order: ordered room sends, sorted at the two ends", is finished
+  and deleted; Git history holds it. Its measurement suite is on `main` since
+  #915 (`packages/tests/shared-server/integration/postgres/edge-order-measurement/`,
+  a manual suite): run on `main` on 2026-11-27 on a quiet machine, unordered
+  receipted sends sorted at the receiver kept up at 5 and at 10 a second from
+  one sender and for five senders at 2 a second, at +0 and +5 ms, where one
+  ordered track holds about 3 a second at +5 ms; at 30 a second they fell
+  behind at +5 ms. A read there is the instance's write to a socket, with no
+  browser. What that plan listed as open is closed: the game director's event
+  stream is the real consumer (#947, #961), and the maintainer ruled on
+  2026-11-28 that hop order stays as it is.
 - Thirteen tests use a gap NACK that names no range as a whole-message resend,
   a shape no producer emits, so the decoder still accepts it (D692):
   `al-indexeddb-runtime-stores.test.ts`, `al-outbound-durable-effects.test.ts`

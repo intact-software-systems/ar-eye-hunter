@@ -312,8 +312,10 @@ sends of those two bullets each state one, so they take the ordered inbound path
   rate is handed on at most a page of 16 a batch, and its lag climbs while the rate holds (under load the worst of each
   of three runs was 1.3, 5.1 and 7.7 s before the batch-age bound, 13.1, 3.1 and 3.4 s with it, not told apart); a lane
   whose batches are already full of other claimable work hands nothing on and behaves as before, a case no run covered.
-  Whether `order: 'edge'` carries a stream faster than one track carries is its plan's measurement still owed
-  (`plans/active/edge-ordered-room-sends.md`).
+  `order: 'edge'` carries a faster stream on the unordered path: sends sorted at the receiver kept up at 5 and at 10 a
+  second from one sender at +0 and +5 ms, and fell behind at 30 a second at +5 ms (the manual suite
+  `packages/tests/shared-server/integration/postgres/edge-order-measurement/`, run on `main` on 2026-11-27, with no
+  browser).
 - **A batch stops handing on at half its lease.** A claim's work row stays reserved until its batch ends, so a batch
   that runs longer than its 10 s lease lets another instance claim the rows it completed early: an ordered one reads
   `completed` and is not dispatched again, an unordered one is handed to the application a second time. A batch hands
