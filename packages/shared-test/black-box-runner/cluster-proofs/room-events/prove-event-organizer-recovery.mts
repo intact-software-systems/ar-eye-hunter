@@ -55,7 +55,15 @@ export async function proveEventOrganizerRecovery(owner: ProofSession, staff: Pr
         const view = await requestJson(apiBaseUrl, event + '/organizer', { method: 'GET', session: staff });
         assert.equal(view.organizerId, staff.clientId);
         assert.deepEqual(view.courts, before.courts);
-        assert.deepEqual(clocks(await requestJson(apiBaseUrl, court, { method: 'GET', session: staff })), clocks(started));
+        for (const path of [lobby, court, groups + '/two']) {
+            const snapshot = await requestJson(apiBaseUrl, path, { method: 'GET', session: staff });
+            assert.equal(requireRecord(snapshot.group, 'event room').ownerPrincipalId, staff.clientId);
+            assert.ok(Array.isArray(snapshot.members));
+            const active = snapshot.members.map(row => requireRecord(row, 'event room member')).filter(row => row.status === 'active');
+            assert.equal(active.find(row => row.principalId === staff.clientId)?.role, 'owner');
+            assert.equal(active.find(row => row.principalId === owner.clientId)?.role, path === groups + '/two' ? undefined : 'member');
+            if (path === court) assert.deepEqual(clocks(snapshot), clocks(started));
+        }
         await requestJson(apiBaseUrl, event + '/organizer', { method: 'GET', session: owner, expectedStatus: 403 });
     }
 }
