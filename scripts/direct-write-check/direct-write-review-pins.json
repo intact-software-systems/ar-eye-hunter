@@ -41,10 +41,8 @@
     {
       "id": "alm-receipt-record/confirmation-row",
       "store": "alm-receipt-record",
-      "state": "approved-pending-conditions",
-      "openConditions": [
-        "C7"
-      ],
+      "state": "approved",
+      "openConditions": [],
       "writes": [
         {
           "owner": "packages/shared/alm/receipt-record/al-receipt-record.ts#ALReceiptRecord.writeConfirmation",

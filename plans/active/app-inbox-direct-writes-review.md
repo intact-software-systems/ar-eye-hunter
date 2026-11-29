@@ -33,8 +33,9 @@ those of the exception-candidate review of 2026-11-28, not the R-items of the 1.
    tests pin its invariants, a dropped count is counted, and it ends if the write widens, a receipt
    fails from a lost count, or at ALM feature-complete. Its scope ruling, "Yes, cover all three paths
    (Recommended)": an ACK, an outside-audience NACK of a server publication, and the server's own
-   `not-sent` record. The registry holds it as `alm-receipt-record/confirmation-row`,
-   `approved-pending-conditions`: the dropped-count counter is still to come.
+   `not-sent` record. The registry holds it as `alm-receipt-record/confirmation-row`, `approved`:
+   every dropped count is counted in the WS server's memory, observer or not, and the admin realtime
+   read reports it as `almReceipts.losses.droppedCounts`.
 2. The parked incoming message (R1a), the `admit-message` work row: asked again with an AppInbox
    option, it was answered "Written exception, fix the order (Recommended)", which supersedes the
    first answer. The question names both paths (a frame the WS server cannot judge yet, and an
@@ -50,7 +51,9 @@ those of the exception-candidate review of 2026-11-28, not the R-items of the 1.
 5. The receipt record's `end` (R3), the ended head and its `AL_RECEIPT_ENDED` row: "Measure first, then
    decide (Recommended)". The one-command-per-message AppInbox `end` is measured once on a quiet
    machine, then the choice between a written exception and AppInbox is put to the maintainer; in the
-   meantime receipts that expire without a final answer are counted.
+   meantime receipts that expire without a final answer are counted: each deadline pass that finds
+   its head already gone, in the WS server's memory, reported as `almReceipts.losses.expiredOpenReceipts`
+   (a deadline row no instance claims before it expires is seen nowhere and not counted).
 
 What removes this plan: the maintainer's ruling on the questions of section 11, and the work that
 ruling orders (the documents, the registry entries, a move behind AppInbox or the closing of the
@@ -668,9 +671,9 @@ _All ALM runtime writes (C1 to C5)._ Three things make this a different order of
   head can commit after another instance ended it
   (`packages/shared/alm/receipt-record/README.md:92-98`). An inbound arrival's three attempts "run
   inside the one call its carrier authorized" (#885's description).
-- **A retry for every conflict.** Today a `count` that answers `conflict` is dropped, and recorded
-  only where the receipt observer is enabled (section 2, C6; question 3 says when it can arise).
-  Under AppInbox it would be redelivered.
+- **A retry for every conflict.** A `count` that answers `conflict` is dropped, not retried, and
+  counted in the WS server's memory on every path, observer or not (section 2, C6; question 3 says
+  when it can arise). Under AppInbox it would be redelivered.
 - **A durable typed result and replay.** The direct writes return their result in memory.
 - **One doctrine that the existing gates cover.** The mutation route inventory
   (`packages/tests/repo/mutation-route-ownership/routing/mutation-routing-inventory.ts:15-35`) lists
@@ -1008,8 +1011,9 @@ instance ended the head; its confirmation is then ignored. The review makes no r
 such a count, or state it as a limit?
 
 Answered on 2026-11-28: "State it as a limit, always count it (Recommended)". A lost count is a stated
-limit, not retried; every one is counted with or without the observer, in the follow-up slice that adds
-that counter; a receipt failing because of a lost count ends the confirmation row's exception.
+limit, not retried; every one is counted with or without the observer, in the WS server's memory
+(`WsQueueBoxServerReceiptLosses`, which the admin realtime read reports as `almReceipts.losses`); a
+receipt failing because of a lost count ends the confirmation row's exception.
 
 **Question 4. The in-call retry loops.** The inbound runtime tries a lost write again at once, three
 attempts in one call (D784, whose row quotes the ruling "Retry-at-once only (Recommended)"); an

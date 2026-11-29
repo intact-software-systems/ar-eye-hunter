@@ -109,7 +109,7 @@ maintainer's ruling first, put as "This writes outside AppInbox"; an earlier exc
 
 | Exception                              | State                         | Open conditions                                      | Approval and rulings, all answered 2026-11-28                                                                                                                           |
 | -------------------------------------- | ----------------------------- | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `alm-receipt-record/confirmation-row`  | `approved-pending-conditions` | C7, every dropped count counted                      | "A, a written exception (Recommended)"; scope "Yes, cover all three paths (Recommended)"; question 3 of the review "State it as a limit, always count it (Recommended)" |
+| `alm-receipt-record/confirmation-row`  | `approved`                    | none                                                 | "A, a written exception (Recommended)"; scope "Yes, cover all three paths (Recommended)"; question 3 of the review "State it as a limit, always count it (Recommended)" |
 | `alm-inbound-admission/parked-message` | `approved-pending-conditions` | P5, a lost park counted; P6, the NACK after the park | "Written exception, fix the order (Recommended)"; scope "Yes, cover both paths (Recommended)"                                                                           |
 
 The parked message's question was asked twice. The second asking, which names both paths and offers "Move it into
@@ -445,7 +445,7 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
       "exceptions": [
         {
           "id": "alm-receipt-record/confirmation-row",
-          "state": "approved-pending-conditions",
+          "state": "approved",
           "rows": [
             "runtime_state_store: one confirmation row per recipient per receipted message in the receipt-record namespace, keyed by toALReceiptRecordConfirmationKey(namespace, ref, recipientPeerId), written by ALReceiptRecord.writeConfirmation in the transaction PSqlAdmissionWorkBackend.write opens; its first guard is insert-if-absent (the row is written only when the read finds none, or replaced once, as condition C1 states)."
           ],
@@ -632,10 +632,26 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
             },
             {
               "id": "C7",
-              "statement": "Every dropped count (conflict) on each of the three paths is counted, with or without an observer. Today only the ACK path records one, and only when a receipt observer is wired (packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.recordCountObservation); the NACK and not-sent counts record nothing.",
-              "state": "open",
-              "tests": [],
-              "meetsIn": "Slice 1 after this pull request: the dropped-count counter, in memory, read through the admin operations metrics."
+              "statement": "Every dropped count (conflict) on each of the three paths is counted, with or without an observer. Each path's count passes its answer to packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.recordDroppedCount, which counts a conflict in the process's packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-losses.ts#WsQueueBoxServerReceiptLosses, in memory, whatever the observer; the admin realtime read reports it as almReceipts.losses.droppedCounts.",
+              "state": "met",
+              "tests": [
+                {
+                  "path": "packages/tests/shared/services/ws-queue-box-server-receipt-losses.test.ts",
+                  "name": "counts a session's ACK whose count the record drops"
+                },
+                {
+                  "path": "packages/tests/shared/services/ws-queue-box-server-receipt-losses.test.ts",
+                  "name": "counts a recipient's outside-audience NACK of a server publication whose count the record drops"
+                },
+                {
+                  "path": "packages/tests/shared/services/ws-queue-box-server-receipt-losses.test.ts",
+                  "name": "counts the server's own not-sent record whose count the record drops"
+                },
+                {
+                  "path": "packages/tests/shared-server/rallar-system/admin-operations/read-admin-realtime.test.ts",
+                  "name": "reads the current websocket and process-local metric owners"
+                }
+              ]
             }
           ],
           "endTriggers": [
