@@ -63,6 +63,10 @@ interface GroupSessionCleanupResult extends InactiveGroupPresenceResult {
     readonly affectedGroups: number;
 }
 
+/**
+ * One cleanup command per generation and reason, as the client disconnect it pairs with: the enqueuing server is its
+ * sender, never part of its identity, so every survivor's cleanup of a lost server's generation is one entry.
+ */
 export function toGroupSessionCleanupEnqueue(
     input: GroupPresenceSessionCleanupAppInboxPayload,
     serviceId: string
@@ -73,7 +77,8 @@ export function toGroupSessionCleanupEnqueue(
         resourceId: [
             'group-presence-session-cleanup',
             connection.authSession.sessionId,
-            connection.generationId
+            connection.generationId,
+            input.reason
         ]
             .map(encodeURIComponent)
             .join(':'),

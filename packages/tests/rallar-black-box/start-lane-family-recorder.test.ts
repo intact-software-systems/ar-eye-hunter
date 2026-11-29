@@ -59,17 +59,19 @@ describe('the lane family recorder', () => {
         }]);
     });
 
-    it('records a passing scenario and one that adds a soft error, and leaves the rest not run', async () => {
+    it('records a passing scenario and one that adds a soft error, returns each outcome with the body\'s value, and leaves the rest not run', async () => {
         const family = await startFamily();
 
-        await family.recorder.runScenario('a', async () => {});
-        await family.recorder.runScenario('b', async () => {
+        const a = await family.recorder.runScenario('a', async () => 'a-roots');
+        const b = await family.recorder.runScenario('b', async () => {
             family.errors.push({ message: 'b failed softly' });
+            return 'b-roots';
         });
 
         const last = family.written.at(-1);
         expect(toOutcomes(last)).toEqual({ a: 'passed', b: 'failed', c: 'not-run' });
         expect(last?.familyOutcome).toBe('not-finished');
+        expect([a, b]).toEqual([{ outcome: 'passed', value: 'a-roots' }, { outcome: 'failed', value: 'b-roots' }]);
     });
 
     it('records a scenario that throws as failed and rethrows its error', async () => {

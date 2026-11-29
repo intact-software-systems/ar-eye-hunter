@@ -57,17 +57,24 @@ export function toAuthorisedWsClientConnectEnqueue(
     };
 }
 
+/**
+ * One close command per generation and reason: a clean close and a survivor's close of a lost server's generation are
+ * two entries, while every survivor's close of it is one, whichever server enqueues it.
+ */
 export function toAuthorisedWsClientDisconnectEnqueue(
     input: ToAuthorisedWsClientDisconnectEnqueueInput
 ): AppInboxEnqueue {
     const connection = input.connection;
     return {
         type: AppInboxType.CLIENT_AUTHORISED_WS_DISCONNECT,
-        resourceId: `authorised-ws-disconnect-${
-            encodeURIComponent(
-                connection.authSession.sessionId
-            )
-        }-${encodeURIComponent(connection.generationId)}`,
+        resourceId: [
+            'authorised-ws-disconnect',
+            connection.authSession.sessionId,
+            connection.generationId,
+            input.reason
+        ]
+            .map(encodeURIComponent)
+            .join(':'),
         contextId: toClientAppInboxContextId(connection.scope, connection.principalId),
         senderId: connection.authSession.sessionId,
         authority: toClientMutationIssuedSessionAuthority(

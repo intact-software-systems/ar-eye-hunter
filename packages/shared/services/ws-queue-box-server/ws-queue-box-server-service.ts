@@ -51,7 +51,8 @@ import {
 import type { ALOutboundDequeuedAdmission } from '../../alm/outbound/lane/al-outbound-dequeued-admission.ts';
 import {
     createALOutboundReceiptWorkEvidence,
-    toALOutboundReceiptFacts
+    toALOutboundReceiptFacts,
+    type ALOutboundReceiptWorkEvidence
 } from '../../alm/outbound/lane/al-outbound-receipt-observation.ts';
 import {
     createInMemoryALReceiptRecordStores,
@@ -68,11 +69,16 @@ import { Either } from '../../resilience/Either.ts';
 import { createDefaultBackgroundTimers, type Timers } from '../../resilience/timers.ts';
 import { toError } from '../../resilience/to-error.ts';
 import { HeldSendChain } from '../../websocket/held-send-chain.ts';
-import { JsonWebSocketServer, type ConnectionContext } from '../../websocket/json-web-socket-server.ts';
+import {
+    JsonWebSocketServer,
+    type ConnectionContext,
+    type EncodedJsonWebSocketMessage
+} from '../../websocket/json-web-socket-server.ts';
 import type { InboxOutboxEngine } from '../inbox-outbox-engine.ts';
 import { QueueBoxUtilities } from '../queue-box-utilities.ts';
 import type { OnWebSocketServerMessageCallback } from '../queue-message-callbacks.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from './decode-ws-queue-box-server-prepared-message.ts';
+import { WsQueueBoxServerSocketIngress } from './ingress/ws-queue-box-server-socket-ingress.ts';
 import type { WsQueueBoxServerFirstLivePublicationDto } from './live-resend/compute-ws-queue-box-server-live-resend-entry.ts';
 import { WsQueueBoxServerLiveResend } from './live-resend/ws-queue-box-server-live-resend.ts';
 import type { WsQueueBoxServerOwnPendingReceipt } from './receipt/to-ws-queue-box-server-own-receipt-opening.ts';
@@ -115,12 +121,7 @@ import {
 import { WsQueueBoxServerReceiptLosses } from './ws-queue-box-server-receipt-losses.ts';
 import {
     recordWsQueueBoxServerReceiptObservation,
-    toWsQueueBoxServerReceiptAckFacts,
-    toWsQueueBoxServerReceiptBusinessFacts,
-    type WsQueueBoxServerReceiptAckFacts,
-    type WsQueueBoxServerReceiptBusinessFacts,
-    type WsQueueBoxServerReceiptObserver,
-    type WsQueueBoxServerReceiptSocketFacts
+    type WsQueueBoxServerReceiptObserver
 } from './ws-queue-box-server-receipt-observation.ts';
 import { WsQueueBoxServerTargetResolution } from './ws-queue-box-server-target-resolution.ts';
 import { WsQueueBoxServerTrackOrder, type WsOutsideAudienceJudgement } from './ws-queue-box-server-track-order.ts';
@@ -194,16 +195,6 @@ export namespace WsQueueBoxServerService {
          * (and double-deliver the ones it accepts).
          */
         readonly forwardsRoomScopedMessages?: boolean;
-    }
-
-    export interface SocketObservation {
-        readonly ackFacts: WsQueueBoxServerReceiptAckFacts | undefined;
-        readonly businessFacts: WsQueueBoxServerReceiptBusinessFacts | undefined;
-        readonly connectionId: string;
-        readonly result: Either<ALMessageRejection, ALInboundMessageRuntime.Acceptance>;
-        readonly socketFacts: WsQueueBoxServerReceiptSocketFacts | undefined;
-        readonly currentnessRejection?: WsQueueBoxServerInboundAuthority.CurrentnessRejection;
-        readonly roomNackReason?: WsQueueBoxServerInboundAuthority.FinishedDecision['roomNackReason'];
     }
 
     export interface HeldRowSend {
@@ -282,6 +273,7 @@ export class WsQueueBoxServerService {
     private readonly trackOrder: WsQueueBoxServerTrackOrder;
     private readonly inboundAuthority: WsQueueBoxServerInboundAuthority;
     private readonly inboundDelivery: WsQueueBoxServerInboundDelivery;
+    private readonly socketIngress: WsQueueBoxServerSocketIngress;
     private readonly readAuthenticatedConnectionScope:
         WsServerInboundConnectionScopeReader['readAuthenticatedConnectionScope'];
     private readonly forwardsRoomScopedMessages: boolean;
@@ -310,19 +302,8 @@ export class WsQueueBoxServerService {
         this.clusterPublication = liveDeliveryOwners.clusterPublication;
         this.deliveryReporting = liveDeliveryOwners.deliveryReporting;
         this.liveDelivery = liveDeliveryOwners.liveDelivery;
-        this.outboundPlanning = new WsQueueBoxServerOutboundPlanning({
-            serverPeerId: dependencies.name,
-            qosProvider: dependencies.qosProvider,
-            targetResolution: this.targetResolution,
-            deliveryReporting: this.deliveryReporting
-        });
-        this.dequeueAuthority = new WsQueueBoxServerDequeueAuthority({
-            admissionStore: this.admissionStore,
-            readProducerProvenance: dependencies.readProducerProvenance,
-            targetResolution: this.targetResolution,
-            capturedRecipientEligibilityFilters: dependencies.capturedRecipientEligibilityFilters,
-            timers: dependencies.timers
-        });
+        this.outboundPlanning = this.createOutboundPlanning(dependencies);
+        this.dequeueAuthority = this.createDequeueAuthority(dependencies);
         this.outboundRuntime = this.createOutboundRuntime(dependencies);
         const receiptRouting = this.createReceiptRouting(dependencies);
         this.receipts = receiptRouting.receipts;
@@ -332,6 +313,7 @@ export class WsQueueBoxServerService {
         this.inboundAuthority = this.createInboundAuthority(dependencies);
         this.inboundDelivery = this.createInboundDelivery(dependencies);
         this.inboundRuntime = this.createInboundRuntime(dependencies);
+        this.socketIngress = this.createSocketIngress();
         this.registerSocketIngress();
     }
 
@@ -362,6 +344,29 @@ export class WsQueueBoxServerService {
             readAuthenticatedConnectionScope: this.readAuthenticatedConnectionScope
         });
         return { targetResolution, clusterPublication, deliveryReporting, liveDelivery };
+    }
+
+    private createOutboundPlanning(
+        dependencies: WsQueueBoxServerService.Dependencies
+    ): WsQueueBoxServerOutboundPlanning {
+        return new WsQueueBoxServerOutboundPlanning({
+            serverPeerId: dependencies.name,
+            qosProvider: dependencies.qosProvider,
+            targetResolution: this.targetResolution,
+            deliveryReporting: this.deliveryReporting
+        });
+    }
+
+    private createDequeueAuthority(
+        dependencies: WsQueueBoxServerService.Dependencies
+    ): WsQueueBoxServerDequeueAuthority {
+        return new WsQueueBoxServerDequeueAuthority({
+            admissionStore: this.admissionStore,
+            readProducerProvenance: dependencies.readProducerProvenance,
+            targetResolution: this.targetResolution,
+            capturedRecipientEligibilityFilters: dependencies.capturedRecipientEligibilityFilters,
+            timers: dependencies.timers
+        });
     }
 
     private createReceiptRouting(dependencies: WsQueueBoxServerService.Dependencies): WsQueueBoxServerReceiptRouting {
@@ -488,15 +493,7 @@ export class WsQueueBoxServerService {
                 resilience: dependencies.dequeueResilience
             },
             diagnostics: dependencies.outboundDiagnostics,
-            receiptWorkCapture: this.receiptObserver === undefined ? undefined : {
-                batchObservations: ALWorkBatchObservations,
-                createEvidence: createALOutboundReceiptWorkEvidence,
-                observer: (observation) =>
-                    recordWsQueueBoxServerReceiptObservation(this.receiptObserver, {
-                        ...observation,
-                        serverPeerId: this.name
-                    })
-            },
+            receiptWorkCapture: this.createReceiptWorkCapture(),
             dequeueTiming: dependencies.dequeueTiming,
             settlements: dependencies.outboundSettlements,
             toOutboxEntry: (message: ALMessage) =>
@@ -515,32 +512,54 @@ export class WsQueueBoxServerService {
             },
             planOutgoingMessage: (message, authority) => this.planWorkDispatch(message, authority, 'immediate'),
             planDequeuedMessage: (message, authority) => this.planWorkDispatch(message, authority, 'dequeue'),
-            afterDequeueAdmission: async (message, entry, admission) => {
-                try {
-                    await this.writeOwnReceiptOpening(message);
-                }
-                finally {
-                    await this.clusterPublication.writeDequeuedRow(message, entry, {
-                        committedPolicy: admission.committedPolicy,
-                        judgedDrops: toWsQueueBoxServerJudgedDrops(
-                            admission.committedPolicy,
-                            admission.dequeueAuthority
-                        )
-                    });
-                    await this.deferUnpublishedRowToAwaitedRecipients(message, entry, admission.committedPolicy);
-                }
-            },
+            afterDequeueAdmission: async (message, entry, admission) =>
+                await this.publishDequeuedRow(message, entry, admission),
             sendPreparedMessage: async (prepared, _phase, lifecycle) =>
                 await this.sendPreparedMessage(prepared, lifecycle),
             planRepairMessage: async (message, request) => await this.planRepairMessage(message, request)
         });
     }
 
+    private createReceiptWorkCapture():
+        | ALOutboundReceiptWorkEvidence.Capture<WsQueueBoxServerPreparedMessage>
+        | undefined {
+        return this.receiptObserver === undefined ? undefined : {
+            batchObservations: ALWorkBatchObservations,
+            createEvidence: createALOutboundReceiptWorkEvidence,
+            observer: (observation) =>
+                recordWsQueueBoxServerReceiptObservation(this.receiptObserver, {
+                    ...observation,
+                    serverPeerId: this.name
+                })
+        };
+    }
+
+    /**
+     * A logically receipted row of the server's own opens its receipt first; the row's cluster copies are written even
+     * when that throws, and then, with no cluster publisher, the sessions it awaits are held for.
+     */
+    private async publishDequeuedRow(
+        message: ALMessage,
+        entry: ResourceEntry,
+        admission: ALOutboundMessageRuntime.DequeuedAdmission
+    ): Promise<void> {
+        try {
+            await this.writeOwnReceiptOpening(message);
+        }
+        finally {
+            await this.clusterPublication.writeDequeuedRow(message, entry, {
+                committedPolicy: admission.committedPolicy,
+                judgedDrops: toWsQueueBoxServerJudgedDrops(admission.committedPolicy, admission.dequeueAuthority)
+            });
+            await this.deferUnpublishedRowToAwaitedRecipients(message, entry, admission.committedPolicy);
+        }
+    }
+
     /**
      * A logically receipted publication of the server's own opens its receipt from the pending row its dequeue commit
      * wrote, before any copy a cluster notice publishes can be confirmed. A record failure propagates: the outbound
      * work dequeues the failed attempt again, which re-sends every copy and rewrites the pending row with its attempts
-     * reset, while the hook's `try`/`finally` still sends this attempt's cluster copies.
+     * reset, while `publishDequeuedRow`'s `try`/`finally` still sends this attempt's cluster copies.
      */
     private async writeOwnReceiptOpening(message: ALMessage): Promise<void> {
         if (
@@ -683,6 +702,16 @@ export class WsQueueBoxServerService {
         };
     }
 
+    private createSocketIngress(): WsQueueBoxServerSocketIngress {
+        return new WsQueueBoxServerSocketIngress({
+            serverPeerId: this.name,
+            receiptObserver: this.receiptObserver,
+            inboundAuthority: this.inboundAuthority,
+            inboundRuntime: this.inboundRuntime,
+            receipts: this.receipts
+        });
+    }
+
     private registerSocketIngress(): void {
         this.socket.onMessageDo(this.name, {
             maxMessageBytes: AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes,
@@ -813,131 +842,7 @@ export class WsQueueBoxServerService {
         value: unknown,
         connectionId: string
     ): Promise<Either<ALMessageRejection, ALInboundMessageRuntime.Acceptance>> {
-        const decoded = decodeALMessageValue(value);
-        const subject = this.receiptObserver && decoded.right
-            ? {
-                ackFacts: toWsQueueBoxServerReceiptAckFacts(decoded.right),
-                businessFacts: toWsQueueBoxServerReceiptBusinessFacts(decoded.right),
-                connectionId
-            }
-            : undefined;
-        const decision = await this.inboundAuthority.readSocketAdmission(decoded, connectionId);
-        if (decision.kind === 'finished') {
-            return subject === undefined ? decision.result : this.recordSocketDecision({
-                ...subject,
-                result: decision.result,
-                socketFacts: decision.socketFacts,
-                currentnessRejection: decision.currentnessRejection,
-                roomNackReason: decision.roomNackReason
-            });
-        }
-        if (decision.kind === 'retain') {
-            const result = Either.ofRight<ALMessageRejection, ALInboundMessageRuntime.Acceptance>(
-                await this.inboundRuntime.retainIncomingMessage(decision.message, decision.source)
-            );
-            return subject === undefined
-                ? result
-                : this.recordSocketDecision({ ...subject, result, socketFacts: decision.socketFacts });
-        }
-        const current = this.inboundAuthority.resolveAuthorizedSocketAdmission(decision.value, connectionId);
-        if (current.kind === 'refused') {
-            const result = await this.inboundAuthority.rejectIncomingMessage(current.message, current.refusal);
-            return subject === undefined
-                ? result
-                : this.recordSocketDecision({ ...subject, result, socketFacts: current.socketFacts });
-        }
-        if (current.kind === 'finished') {
-            return subject === undefined ? current.result : this.recordSocketDecision({
-                ...subject,
-                result: current.result,
-                socketFacts: current.socketFacts,
-                currentnessRejection: current.currentnessRejection
-            });
-        }
-        const result = await this.admitAuthorizedMessage(current.value);
-        return subject === undefined
-            ? result
-            : this.recordSocketDecision({ ...subject, result, socketFacts: current.value.socketFacts });
-    }
-
-    private recordSocketDecision(
-        observation: WsQueueBoxServerService.SocketObservation
-    ): Either<ALMessageRejection, ALInboundMessageRuntime.Acceptance> {
-        const outcome = observation.result.left !== undefined ? 'rejected' : observation.result.right?.kind;
-        this.recordCurrentnessAckRejection(observation);
-        if (observation.ackFacts !== undefined && outcome !== undefined) {
-            recordWsQueueBoxServerReceiptObservation(this.receiptObserver, {
-                ...observation.ackFacts,
-                kind: 'socket-decision',
-                serverPeerId: this.name,
-                connectionId: observation.connectionId,
-                fromPeerId: observation.socketFacts?.fromPeerId,
-                authenticatedScope: observation.socketFacts?.authenticatedScope,
-                scopeDisposition: observation.socketFacts?.scopeDisposition ?? 'unobserved',
-                scopeAtEpochMs: observation.socketFacts?.scopeAtEpochMs,
-                outcome,
-                rejectionCode: observation.result.left?.code,
-                handled: observation.result.right?.kind === 'control' ? observation.result.right.handled : undefined
-            });
-        }
-        if (observation.businessFacts !== undefined && outcome !== undefined && outcome !== 'control') {
-            recordWsQueueBoxServerReceiptObservation(this.receiptObserver, {
-                ...observation.businessFacts,
-                kind: 'business-socket-decision',
-                ...(observation.roomNackReason && { roomNackReason: observation.roomNackReason }),
-                ...(observation.currentnessRejection && { currentnessRejection: observation.currentnessRejection }),
-                serverPeerId: this.name,
-                connectionId: observation.connectionId,
-                fromPeerId: observation.socketFacts?.fromPeerId,
-                authenticatedScope: observation.socketFacts?.authenticatedScope,
-                scopeDisposition: observation.socketFacts?.scopeDisposition ?? 'unobserved',
-                outcome,
-                rejectionCode: observation.result.left?.code
-            });
-        }
-        return observation.result;
-    }
-
-    private recordCurrentnessAckRejection(observation: WsQueueBoxServerService.SocketObservation): void {
-        const { ackFacts, currentnessRejection } = observation;
-        if (this.receiptObserver === undefined || currentnessRejection === undefined || ackFacts === undefined) {
-            return;
-        }
-        recordWsQueueBoxServerReceiptObservation(this.receiptObserver, {
-            kind: 'ack-rejection',
-            serverPeerId: this.name,
-            controlMsgId: ackFacts.controlMsgId,
-            controlSenderId: ackFacts.controlSenderId,
-            controlCreatedAtEpochMs: ackFacts.controlCreatedAtEpochMs,
-            traceId: ackFacts.traceId,
-            rejectionCode: 'unauthorized',
-            owner: 'inbound-authority',
-            connectionId: observation.connectionId,
-            ...currentnessRejection
-        });
-    }
-
-    private async admitAuthorizedMessage(
-        input: WsQueueBoxServerInboundAuthority.AuthorizedMessage
-    ): Promise<Either<ALMessageRejection, ALInboundMessageRuntime.Acceptance>> {
-        const { message, fromPeerId, authorization, proof } = input;
-        const admitted = await this.inboundRuntime.admitIncomingMessage(message, {
-            kind: 'ws-client',
-            peerId: fromPeerId,
-            authenticatedScope: { applicationId: proof.scope.applicationId, workspaceId: proof.scope.workspaceId },
-            ...(authorization.roomAudience === undefined
-                ? {}
-                : { groupRecipientPeerIds: [...authorization.roomAudience.recipientPeerIds] })
-        });
-        // An ACK that overtakes the head is counted ahead of it, and the head's open reads it.
-        await this.receipts.writeAdmittedReceipt({
-            message,
-            originPeerId: fromPeerId,
-            roomAudience: authorization.roomAudience,
-            acceptance: admitted.right,
-            neverSentRecipientPeerIds: []
-        });
-        return admitted;
+        return await this.socketIngress.acceptIncomingMessage(decodeALMessageValue(value), connectionId);
     }
 
     sendToTargets(message: ALMessage): number {
@@ -1139,20 +1044,7 @@ export class WsQueueBoxServerService {
                     reason: 'WS connection is not open before native submission'
                 };
             }
-            if (
-                (prepared.kind === 'scoped-recipient' || prepared.kind === 'room-recipient') &&
-                !this.isCurrentScopedRecipient(prepared, message)
-            ) {
-                return { status: 'no-targets', submissionAttempted: false };
-            }
-            if (
-                prepared.kind === 'invalidated-session' &&
-                (prepared.connectionId !== prepared.sessionInvalidation.sessionId ||
-                    this.socket.connections.get(prepared.connectionId)?.generationId !== prepared.generationId)
-            ) {
-                return { status: 'no-targets', submissionAttempted: false };
-            }
-            if (this.socket.connections.get(prepared.connectionId)?.socket.acceptsOutbound?.(encoded.text) === false) {
+            if (!this.isCurrentPreparedRecipient(prepared, message, encoded)) {
                 return { status: 'no-targets', submissionAttempted: false };
             }
             this.socket.sendEncoded(prepared.connectionId, encoded, transport);
@@ -1168,6 +1060,28 @@ export class WsQueueBoxServerService {
             });
             throw runtimeError;
         }
+    }
+
+    /** A recipient whose scope, session or socket no longer takes this copy is no target, not a failed send. */
+    private isCurrentPreparedRecipient(
+        prepared: WsQueueBoxServerPreparedRecipientInput['prepared'],
+        message: ALMessage,
+        encoded: EncodedJsonWebSocketMessage
+    ): boolean {
+        if (
+            (prepared.kind === 'scoped-recipient' || prepared.kind === 'room-recipient') &&
+            !this.isCurrentScopedRecipient(prepared, message)
+        ) {
+            return false;
+        }
+        if (
+            prepared.kind === 'invalidated-session' &&
+            (prepared.connectionId !== prepared.sessionInvalidation.sessionId ||
+                this.socket.connections.get(prepared.connectionId)?.generationId !== prepared.generationId)
+        ) {
+            return false;
+        }
+        return this.socket.connections.get(prepared.connectionId)?.socket.acceptsOutbound?.(encoded.text) !== false;
     }
 
     private recordPreparedRecipientSent(message: ALMessage, payloadBytes: number): void {

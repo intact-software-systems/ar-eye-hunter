@@ -9,7 +9,8 @@ import {
 import {
     computeWsConnectionHolderRecorded,
     computeWsConnectionHolderReleased,
-    type WsConnectionHolderRecord
+    type WsConnectionHolderRecord,
+    type WsConnectionHolderRecordRef
 } from '@shared-server/rallar-system/client-state/connection-holder/ws-connection-holder-record.ts';
 import type { ClientAuthorisedWsSessionConnectAppInboxPayload } from '@shared-server/rallar-system/client-state/inbox/app-client-inbox-contracts.ts';
 import { computeRuntimeStateGuardedBatchWrite } from '@shared-server/runtime-state/guarded-batch/compute-runtime-state-guarded-batch-write.ts';
@@ -33,6 +34,8 @@ interface HolderFixture {
     readonly sql: PSqlSql;
     readonly holderA: string;
     readonly holderB: string;
+    /** Sorts after every UUID holder another test may leave in a shared database, so the walk ends with this test's. */
+    readonly walkPrefix: string;
     readonly expireAtEpochMs: number;
 }
 
@@ -44,10 +47,10 @@ export function describeWsConnectionHolderRecordReaderContract(
         await withHolderFixture(input, async (fixture) => {
             const { holderA, holderB } = fixture;
             const records = [
-                record(fixture, holderA, 's1', 'g1'),
-                record(fixture, holderA, 's2', 'g2'),
-                record(fixture, holderA, 's3', 'g3'),
-                record(fixture, holderB, 's9', 'g9')
+                record(fixture, { holderId: holderA, sessionId: 's1', generationId: 'g1' }),
+                record(fixture, { holderId: holderA, sessionId: 's2', generationId: 'g2' }),
+                record(fixture, { holderId: holderA, sessionId: 's3', generationId: 'g3' }),
+                record(fixture, { holderId: holderB, sessionId: 's9', generationId: 'g9' })
             ];
             for (const stored of records.toReversed()) {
                 await writeRecord(fixture.sql, stored);
@@ -79,10 +82,27 @@ export function describeWsConnectionHolderRecordReaderContract(
         });
     });
 
+    input.test('walks the holders that have records, one at a time in key order, to the end', async () => {
+        await withHolderFixture(input, async (fixture) => {
+            // `:` sorts after `0`, so h10's records precede h1's; the escaped `%`, `:` and `;` sort before both.
+            const holders = ['h1', 'h10', 'a:b', 'a;b', 'a%b'].map((holderId) => `${fixture.walkPrefix}${holderId}`);
+            for (const [index, holderId] of holders.entries()) {
+                await writeRecord(fixture.sql, record(fixture, { holderId: holderId, sessionId: 's1', generationId: `g${index}` }));
+                await writeRecord(fixture.sql, record(fixture, { holderId: holderId, sessionId: 's2', generationId: `g${index}` }));
+            }
+            const reader = createReader(fixture.sql, () => Date.now());
+
+            const walk = await readHolderWalk(reader);
+
+            expect(walk.slice(-holders.length)).toEqual(['a%b', 'a:b', 'a;b', 'h10', 'h1'].map((holderId) => `${fixture.walkPrefix}${holderId}`));
+            expect(await reader.readNextHolderId(holders[0]!)).toBeNull();
+        });
+    });
+
     input.test('releases a generation once: the delete at a stale revision conflicts', async () => {
         await withHolderFixture(input, async (fixture) => {
-            const kept = record(fixture, fixture.holderA, 's1', 'g1');
-            const released = record(fixture, fixture.holderA, 's2', 'g2');
+            const kept = record(fixture, { holderId: fixture.holderA, sessionId: 's1', generationId: 'g1' });
+            const released = record(fixture, { holderId: fixture.holderA, sessionId: 's2', generationId: 'g2' });
             await writeRecord(fixture.sql, kept);
             await writeRecord(fixture.sql, released);
             const reader = createReader(fixture.sql, () => Date.now());
@@ -106,7 +126,7 @@ export function describeWsConnectionHolderRecordReaderContract(
 
     input.test('reads an expired record as absent from both reads', async () => {
         await withHolderFixture(input, async (fixture) => {
-            const stored = record(fixture, fixture.holderA, 's1', 'g1');
+            const stored = record(fixture, { holderId: fixture.holderA, sessionId: 's1', generationId: 'g1' });
             await writeRecord(fixture.sql, stored);
             const reader = createReader(fixture.sql, () => fixture.expireAtEpochMs);
 
@@ -121,14 +141,14 @@ export function describeWsConnectionHolderRecordReaderContract(
     input.test('fails closed on a row that names another generation or a generation held twice', async () => {
         await withHolderFixture(input, async (fixture) => {
             const repository = new PSqlRuntimeStateRepository(fixture.sql);
-            const misplaced = record(fixture, fixture.holderA, 's1', 'g2');
+            const misplaced = record(fixture, { holderId: fixture.holderA, sessionId: 's1', generationId: 'g2' });
             await repository.upsert({
                 namespace: NAMESPACE,
                 key: `holder=${fixture.holderA}:session=s1:generation=g1`,
                 value: JSON.stringify(misplaced),
                 expireAtTimestamp: fixture.expireAtEpochMs
             });
-            const twice = record(fixture, fixture.holderA, 's5', 'g5');
+            const twice = record(fixture, { holderId: fixture.holderA, sessionId: 's5', generationId: 'g5' });
             await writeRecord(fixture.sql, twice);
             await writeRecord(fixture.sql, { ...twice, holderId: fixture.holderB });
             const reader = createReader(fixture.sql, () => Date.now());
@@ -145,6 +165,20 @@ export function describeWsConnectionHolderRecordReaderContract(
     });
 }
 
+/** Every holder id the reader walks to from the start, bounded so that a walk that never ends fails. */
+async function readHolderWalk(reader: WsConnectionHolderRecordReader): Promise<readonly string[]> {
+    const walk: string[] = [];
+    let next = await reader.readNextHolderId(null);
+    while (next !== null) {
+        walk.push(next);
+        if (walk.length > 1_000) {
+            throw new Error(`The holder walk did not end: ${walk.slice(-3).join(', ')}`);
+        }
+        next = await reader.readNextHolderId(next);
+    }
+    return walk;
+}
+
 function createReader(sql: PSqlSql, nowMs: () => number): WsConnectionHolderRecordReader {
     return createWsConnectionHolderRecordReader({ repository: new PSqlRuntimeStateRepository(sql), nowMs });
 }
@@ -158,30 +192,31 @@ async function withHolderFixture(
         sql: store.sql,
         holderA: crypto.randomUUID(),
         holderB: crypto.randomUUID(),
+        walkPrefix: `~${crypto.randomUUID()}-`,
         expireAtEpochMs: Date.now() + 600_000
     };
     try {
         await test(fixture);
     }
     finally {
-        for (const holderId of [fixture.holderA, fixture.holderB]) {
+        for (const holderPrefix of [fixture.holderA, fixture.holderB, fixture.walkPrefix]) {
             await store.sql`
                 delete from runtime_state_store
                 where store_namespace = ${NAMESPACE}
-                  and store_key like ${`holder=${holderId}:%`}
+                  and store_key like ${`holder=${encodeURIComponent(holderPrefix)}%`}
             `;
         }
         await store.close();
     }
 }
 
-function record(
-    fixture: HolderFixture,
-    holderId: string,
-    sessionId: string,
-    generationId: string
-): WsConnectionHolderRecord {
-    return { version: 1, holderId, connection: connection(sessionId, generationId), expireAtEpochMs: fixture.expireAtEpochMs };
+function record(fixture: HolderFixture, ref: WsConnectionHolderRecordRef): WsConnectionHolderRecord {
+    return {
+        version: 1,
+        holderId: ref.holderId,
+        connection: connection(ref.sessionId, ref.generationId),
+        expireAtEpochMs: fixture.expireAtEpochMs
+    };
 }
 
 function connection(sessionId: string, generationId: string): ClientAuthorisedWsSessionConnectAppInboxPayload {

@@ -5,6 +5,8 @@ import {
     decodeWsConnectionHolderRecordEntry,
     toWsConnectionHolderGenerationKeySuffix,
     toWsConnectionHolderKeyPrefix,
+    toWsConnectionHolderKeyPrefixEnd,
+    WS_CONNECTION_HOLDERS_KEY_PREFIX,
     type WsConnectionHolderGenerationRef,
     type WsConnectionHolderRecordEntry
 } from './ws-connection-holder-record.ts';
@@ -32,6 +34,11 @@ export interface WsConnectionHolderRecordReader {
     readGenerationRecord(ref: WsConnectionHolderGenerationRef): Promise<WsConnectionHolderRecordEntry | null>;
     /** One page of the live records one process holds, in storage-key order. */
     readHolderPage(input: WsConnectionHolderPageInput): Promise<WsConnectionHolderPage>;
+    /**
+     * The first holder in storage-key order after the given one, or the first of all after null, that has a stored
+     * record, expired or not: one one-row read per holder, however many records each holds. Null after the last.
+     */
+    readNextHolderId(afterHolderId: string | null): Promise<string | null>;
 }
 
 export function createWsConnectionHolderRecordReader(
@@ -71,6 +78,17 @@ export function createWsConnectionHolderRecordReader(
                 records: toLiveRecords(entries),
                 nextAfterKey: entries.length === input.limit ? entries.at(-1)?.key ?? null : null
             };
+        },
+        readNextHolderId: async (afterHolderId) => {
+            const [entry] = await repository.findEntriesByPrefixPage(
+                CLIENT_STATE_WS_CONNECTION_HOLDERS_NAMESPACE,
+                WS_CONNECTION_HOLDERS_KEY_PREFIX,
+                {
+                    ...(afterHolderId === null ? {} : { afterKey: toWsConnectionHolderKeyPrefixEnd(afterHolderId) }),
+                    limit: 1
+                }
+            );
+            return entry === undefined ? null : decodeWsConnectionHolderRecordEntry(entry).record.holderId;
         }
     };
 }

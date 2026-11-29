@@ -107,8 +107,10 @@ interface StateWriteTopologyServiceInput extends StateWriteDomainServiceInput {
  * neither that module nor this dependency, which its service then ignores.
  */
 const UNEXERCISED_HOLDER_LEASES: AppClientInboxService.Dependencies['holderLeases'] = {
-    readHolderLease: async (holderId) => {
-        throw new Error(`The state-write workload sends no authorised WebSocket connect; it read holder ${holderId}.`);
+    readHolderLeases: async (holderIds) => {
+        throw new Error(
+            `The state-write workload sends no authorised WebSocket connect; it read holders ${holderIds.join(', ')}.`
+        );
     }
 };
 

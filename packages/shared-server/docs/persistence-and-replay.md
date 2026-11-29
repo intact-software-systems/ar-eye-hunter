@@ -36,7 +36,9 @@ authorised socket generation. Its owner is
 - **Key:** `holder=<holderId>:session=<sessionId>:generation=<generationId>`,
   each part escaped as the other client-state keys are. One holder's records
   are one key range, paged with `readHolderPage`; one generation's record is
-  found by its key's suffix with `readGenerationRecord`.
+  found by its key's suffix with `readGenerationRecord`. `readNextHolderId`
+  walks the holders that have records, one one-row read per holder, by reading
+  after the end of the previous holder's range.
 - **Value:** `{ version: 1, holderId, connection, expireAtEpochMs }`, where
   `connection` is the authorised connect payload the holding process keeps in
   memory. A row whose key, value and expiry do not name one record is
@@ -51,7 +53,11 @@ authorised socket generation. Its owner is
   The connect names the process that enqueued it, whichever server's worker runs
   it, and reads that stream's lease in its read phase on the database clock: a
   holder whose lease is not live answers the connect `inactive`. The upgrade
-  route builds no connect before its process's runtime is ready.
+  route builds no connect before its process's runtime is ready. One statement
+  reads any number of holders' leases on one database instant and answers each
+  `live` (the renewal's own predicate), `lapsing` (expired less than the 1 s
+  lapse margin ago, within which a racing renewal commits), `lapsed` with the
+  instant it expired, or `absent` (no stream row, as after its retirement).
 - **Lifetime:** a record expires at the open-guard expiry its own connect
   computes, the connect's lease or the AppInbox retry horizon past the
   generation's start, whichever is later. An expired record reads as absent and
@@ -191,6 +197,53 @@ they expire and the runtime-state expiry worker evicts them, up to 24 hours.
 Queue locks are coordination only. `FOR UPDATE SKIP LOCKED` is confined to
 bounded ResourceInbox reservation, overdue retry, and timed-out reservation
 recovery. Domain authority uses conditional row guards rather than queue locks.
+
+### Row locks
+
+One plain row lock is approved outside those three: the ALM dequeue commit's
+hold on each claimed `resource_inbox` row it does not rewrite
+(`lockObservedResourceInboxEntries` in
+`queuebox/postgres/replace-observed-resource-inbox-entry.ts`, called from
+`writePSqlAdmissionCommit` in `al-runtime/postgres/p-sql-admission-work-backend.ts`).
+The maintainer approved it on 2026-11-29 (question 5 of
+`plans/active/app-inbox-direct-writes-review.md`), and a review of it on the
+same day recommended keeping it.
+
+- **Invariant.** A dequeue commit writes its effects only if every claimed row
+  it relies on but does not rewrite still holds exactly this attempt's claim
+  when it commits: the same status, attempts, start time and content, and still
+  live. The compare in the statement's predicate fails a commit whose claim
+  moved; the lock keeps the row from moving between that compare and COMMIT.
+  Timed-out reservation recovery skips locked rows, so it cannot reclaim the row
+  in that window. Without the lock it could, and two attempts of one message,
+  whose effect ids differ by attempt, would both commit.
+- **Bounded hold.** The lock is taken after the commit's state statements and is
+  followed only by SQL: one insert statement, one replace per rewritten row, and
+  COMMIT. It holds the claimed rows of one sender's group commit, so it lasts
+  about two round trips plus one per rewritten row.
+- **Evidence.** The room-send cell (`apps/api-v1/scripts/perf/alm-room-send/`),
+  five ordered publishers at 2 sends a second for 20 s, two runs at +0 ms and two
+  at +5 ms on local PostgreSQL 16: 789 commits held a claimed row and none failed
+  on the hold; no deadlock and no lock wait over 20 ms; the lock statement's
+  server time at most 3.4 ms; rows held per commit 1.03 on average and 2 at most;
+  the lock held until commit at most 17.4 ms at +0 ms and 36.9 ms at +5 ms. The
+  cell never lets a lease lapse, so these runs measure the lock's cost, not how
+  often the race it closes occurs. A guarded no-op update of the claimed row
+  would lock the row the same way and also write a row version; `SKIP LOCKED` on
+  the hold would only add conflicts with lockers that do not move the row; a
+  compare on the rewritten rows alone misses the reclaim.
+- **Review condition.** Revisit the lock when any of these happens: a measured
+  run shows hold conflicts above 1% of held commits, or any deadlock or lock wait
+  on `resource_inbox`; any claimer of reserved rows stops using `SKIP LOCKED`, or
+  a new writer of claimed rows appears that waits on locks; anything other than
+  SQL statements is placed between the lock and COMMIT; the dequeue re-reads its
+  claimed entry instead of handing the claim to the commit; the ALM transport
+  stores move under AppInbox.
+- **Pinning test.**
+  `packages/tests/shared-server/integration/postgres/al-admission-claimed-row-hold.test.ts`
+  holds a dequeue commit open after its hold on real PostgreSQL, runs timed-out
+  recovery with no lease left, and expects it to reclaim nothing until the
+  commit ends and the row afterwards. It fails when the lock clause is removed.
 
 ## Durable topology replay
 

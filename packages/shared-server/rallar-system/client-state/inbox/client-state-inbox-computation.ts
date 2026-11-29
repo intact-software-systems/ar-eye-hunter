@@ -63,7 +63,9 @@ import type {
     ClientMutationRead
 } from '../mutation/client-mutation-contracts.ts';
 import { computeClientExpirySequence } from '../mutation/compute/compute-client-expiry-sequence.ts';
+import { computeClientMutationNoOp } from '../mutation/compute/compute-client-mutation-result.ts';
 import { computeClientMutation } from '../mutation/compute/compute-client-mutation.ts';
+import { isAuthorisedWsDisconnectOfEndedGeneration } from '../mutation/compute/compute-client-session-disconnect.ts';
 import { assertClientMutationInvariants } from '../mutation/result-validation/assert-client-mutation.ts';
 import type {
     ClientAuthorisedWsSessionConnectAppInboxPayload,
@@ -82,22 +84,24 @@ interface ClientMutationDisconnectLifecycleInput {
     readonly holderRead: WsConnectionHolderRecordEntry | null;
 }
 
+export interface CompletedClientMutationOperationComputed {
+    readonly outcome: 'completed';
+    readonly mutation: Exclude<ClientMutationComputed, { outcome: 'idempotency-conflict'; }>;
+    readonly lifecycleComputed: WsSessionGenerationLifecycleComputed | undefined;
+    /** The disconnect's delete of its generation's holder record, written after the lifecycle row. */
+    readonly holderRelease: RuntimeStateGuardedBatchDelete | null;
+    readonly durableResult: ClientStateWritten;
+    readonly completion: AppInboxCompletionComputed<ClientStateWritten>;
+    readonly writes: readonly ClientMutationComputedWrite[];
+    readonly committedSnapshots: readonly ClientSnapshot[];
+}
+
 export type ClientMutationOperationComputed =
     | Readonly<{
         outcome: 'idempotency-conflict';
         mutation: Extract<ClientMutationComputed, { outcome: 'idempotency-conflict'; }>;
     }>
-    | Readonly<{
-        outcome: 'completed';
-        mutation: Exclude<ClientMutationComputed, { outcome: 'idempotency-conflict'; }>;
-        lifecycleComputed: WsSessionGenerationLifecycleComputed | undefined;
-        /** The disconnect's delete of its generation's holder record, written after the lifecycle row. */
-        holderRelease: RuntimeStateGuardedBatchDelete | null;
-        durableResult: ClientStateWritten;
-        completion: AppInboxCompletionComputed<ClientStateWritten>;
-        writes: readonly ClientMutationComputedWrite[];
-        committedSnapshots: readonly ClientSnapshot[];
-    }>;
+    | CompletedClientMutationOperationComputed;
 
 export type AuthorisedWsConnectOperationComputed =
     | Extract<ClientMutationOperationComputed, { outcome: 'idempotency-conflict'; }>
@@ -239,7 +243,9 @@ export function computeClientMutationOperation(
 ): ClientMutationOperationComputed {
     const mutation = computeClientMutation({ command: input.command, read: input.read });
     if (mutation.outcome === 'idempotency-conflict') {
-        return { outcome: 'idempotency-conflict', mutation };
+        return isAuthorisedWsDisconnectOfEndedGeneration(input.command, input.read)
+            ? computeEndedGenerationDisconnect(input)
+            : { outcome: 'idempotency-conflict', mutation };
     }
     const lifecycleComputed = input.lifecycle === undefined
         ? undefined
@@ -253,6 +259,28 @@ export function computeClientMutationOperation(
         durableResult,
         completion: computeCompletion(input.completionFacts, durableResult),
         writes: requiresClientWrite(mutation) ? [mutation] : [],
+        committedSnapshots: [mutation.snapshot]
+    };
+}
+
+/**
+ * A close of a generation an earlier close already ended, by the maintainer's ruling "Already closed = no-op": it ends
+ * no row and writes no client row, event, idempotency record or lifecycle guard, so the first close's instant stands.
+ * The first close released the generation's holder record; a record still there would be released as by any close.
+ */
+function computeEndedGenerationDisconnect(
+    input: ComputeClientMutationOperationInput
+): CompletedClientMutationOperationComputed {
+    const mutation = computeClientMutationNoOp({ command: input.command, read: input.read, persistIdempotency: false });
+    const durableResult = toClientStateWritten(mutation);
+    return {
+        outcome: 'completed',
+        mutation,
+        lifecycleComputed: undefined,
+        holderRelease: computeWsConnectionHolderReleased(input.lifecycle?.holderRead ?? null),
+        durableResult,
+        completion: computeCompletion(input.completionFacts, durableResult),
+        writes: [],
         committedSnapshots: [mutation.snapshot]
     };
 }
@@ -367,12 +395,15 @@ function computeInactiveConnect(
     };
 }
 
-/** A connect names a holder that must still hold its lease, so that a survivor can end what it holds. */
+/**
+ * A connect names a holder that must still hold its lease, so that a survivor can end what it holds. A lapsing lease is
+ * not live: its renewal is refused from the instant it expired.
+ */
 function isHolderLeaseLive(input: ComputeAuthorisedWsConnectOperationInput): boolean {
     if (input.holderLease.holderId !== input.holderId) {
         throw new TypeError('Authorised WebSocket connect read another holder\'s lease');
     }
-    return input.holderLease.live;
+    return input.holderLease.state === 'live';
 }
 
 export function assertAuthorisedWsConnectOperation(
