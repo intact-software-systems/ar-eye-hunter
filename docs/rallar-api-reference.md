@@ -1251,15 +1251,17 @@ cached check is advisory: a cache older than a grant refuses the send until the
 grant's delta lands.
 
 **Limits:** the sending page judges a receipted peer send by the receipt it
-states and by grants, never by subscriptions, and from its cached room. Over
-RTC a peer send that states no receipt and takes `receiver` from a carrier's QoS
-provider default is not judged: it is frozen to nobody and reads `acknowledged`
-with zero recipients. The facade installs no provider and every facade send
-states its `ack`, so only a carrier composed from the package entry can send
-one. Over RTC, on either strategy, a peer that holds `subscribe` but no active
-subscription is sent the frame, delivers nothing and answers `not-subscribed`,
-so the receipt records it outside and runs out (`receipt-exhausted`), where WS
-refuses the send `unauthorized`. Under `rtc` alone a cache older than the
+states and by grants, never by subscriptions, and from its cached room. Over RTC
+a peer send that states no receipt and takes `receiver` from a carrier's QoS
+provider default is not judged: one to an addressee the check would refuse is
+frozen to nobody and reads `acknowledged` with zero recipients. The facade
+installs no provider and every facade send states its `ack`, so only a carrier
+composed from the package entry can send one. Over RTC, on either strategy, a
+peer that holds `subscribe` but no active subscription is sent the frame,
+delivers nothing and answers `not-subscribed`, so the receipt records it outside
+and runs out (`receipt-exhausted`): under `rtc` the handle ends `failed` there,
+and under `rtc-with-ws-fallback` the send then moves to WS. WS refuses such a
+send `unauthorized` at once. Under `rtc` alone a cache older than the
 addressee's grant refuses a send the server would deliver, until the grant's
 delta or the next snapshot reaches the page; under `rtc-with-ws-fallback` the
 server decides.

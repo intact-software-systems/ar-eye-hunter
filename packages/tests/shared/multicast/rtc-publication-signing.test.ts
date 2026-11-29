@@ -44,6 +44,8 @@ import {
     ORIGIN_ROOM,
     toOriginDirectedSnapshot,
     toOriginFrozenTargets,
+    toOtherScopeMember,
+    toOtherScopeSession,
     type RtcOriginOverlayFixture
 } from './rtc-origin-overlay-fixture.ts';
 import {
@@ -680,22 +682,6 @@ function toKeyedSnapshot(
         keys: { a: toGroupPresencePublicationKey(crypto)!, b: ROOM_PUBLICATION_KEY, c: ROOM_PUBLICATION_KEY },
         grants: { a: PUBLISH_ONLY, ...grants }
     });
-}
-
-/** The room with `sessionId`'s session row in another workspace: it holds `subscribe`, and its room's authority refuses it. */
-function toOtherScopeSession(snapshot: GroupSnapshot, sessionId: string): GroupSnapshot {
-    return {
-        ...snapshot,
-        activeSessions: snapshot.activeSessions.map((session) => session.sessionId === sessionId ? { ...session, workspaceId: 'other-workspace' } : session)
-    };
-}
-
-/** The room with `principalId`'s member row in another workspace: it holds `subscribe`, and its room's authority refuses it. */
-function toOtherScopeMember(snapshot: GroupSnapshot, principalId: string): GroupSnapshot {
-    return {
-        ...snapshot,
-        members: snapshot.members.map((member) => member.principalId === principalId ? { ...member, workspaceId: 'other-workspace' } : member)
-    };
 }
 
 /**

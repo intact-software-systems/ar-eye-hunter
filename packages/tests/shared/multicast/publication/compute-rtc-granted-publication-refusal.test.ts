@@ -17,7 +17,14 @@ import {
     type ResolveRtcGrantedAddresseeRefusalInput
 } from '@shared/multicast/publication/compute-rtc-granted-publication-refusal.ts';
 
-import { createOriginSnapshot, ORIGIN_PRINCIPAL_REF, ORIGIN_ROOM, toOriginFrozenTargets } from '../rtc-origin-overlay-fixture.ts';
+import {
+    createOriginSnapshot,
+    ORIGIN_PRINCIPAL_REF,
+    ORIGIN_ROOM,
+    toOriginFrozenTargets,
+    toOtherScopeMember,
+    toOtherScopeSession
+} from '../rtc-origin-overlay-fixture.ts';
 
 const ROUTE = { topicId: 'room.granted-feed', resourceId: 'feed-1', contextId: ORIGIN_ROOM.groupId };
 const PROOF = { alg: 'ES256', keyId: 'k'.repeat(43), signature: 's'.repeat(86) } as const;
@@ -150,22 +157,6 @@ describe('resolveRtcGrantedAddresseeRefusal', () => {
 
 function toAddresseeInput(msg: ALMessage, holders: readonly string[], snapshot: GroupSnapshot): ResolveRtcGrantedAddresseeRefusalInput {
     return { msg, selfSessionId: 'a', subscribeHolders: new Set(holders), snapshot, nowEpochMs: Date.now() };
-}
-
-/** The room with `sessionId`'s session row in another workspace. */
-function toOtherScopeSession(snapshot: GroupSnapshot, sessionId: string): GroupSnapshot {
-    return {
-        ...snapshot,
-        activeSessions: snapshot.activeSessions.map((session) => session.sessionId === sessionId ? { ...session, workspaceId: 'other-workspace' } : session)
-    };
-}
-
-/** The room with `principalId`'s member row in another workspace. */
-function toOtherScopeMember(snapshot: GroupSnapshot, principalId: string): GroupSnapshot {
-    return {
-        ...snapshot,
-        members: snapshot.members.map((member) => member.principalId === principalId ? { ...member, workspaceId: 'other-workspace' } : member)
-    };
 }
 
 function createMulticast(ack: ALAckMode): ALMessage {

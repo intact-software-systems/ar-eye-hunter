@@ -256,6 +256,15 @@ const T2_UNSUBSCRIBED_HOLDER_PIN = {
         'A unicast to a holder of `subscribe` whose subscription is pending is admitted on either leg and frozen to it; it delivers nothing and answers `not-subscribed`, and the receipt records it outside and runs out.'
 } as const satisfies AlmCarrierProof;
 
+const T2_UNSUBSCRIBED_HOLDER_FALLBACK_PIN = {
+    kind: 'unit-test',
+    testFile: 'packages/tests/shared-web/messages/browser-granted-channel.test.ts',
+    testName:
+        'to a subscribe holder with no active subscription runs out on RTC, hands over to WS and ends on the server',
+    because:
+        'At the facade the receipt that runs out hands the send to WS, and it ends `rejected` on the server\'s `unauthorized`, with `carrierFallback` `receipt-exhausted`; the test injects the exhaustion and the NACK.'
+} as const satisfies AlmCarrierProof;
+
 /** T2: under rtc alone the cached room decides. */
 const T2_STALE_CACHE_REFUSES_UNDER_RTC = {
     kind: 'documented-limit',
@@ -665,7 +674,8 @@ export const ALM_CARRIER_MATRIX = {
                     T2_PROVIDER_DEFAULT_RECEIPT_NOT_JUDGED,
                     T2_PROVIDER_DEFAULT_RECEIPT_PIN,
                     T2_UNSUBSCRIBED_HOLDER_ADMITTED,
-                    T2_UNSUBSCRIBED_HOLDER_PIN
+                    T2_UNSUBSCRIBED_HOLDER_PIN,
+                    T2_UNSUBSCRIBED_HOLDER_FALLBACK_PIN
                 ]
             }
         }

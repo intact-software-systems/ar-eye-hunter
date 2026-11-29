@@ -1451,7 +1451,8 @@ These should be closed:
   stated in the API reference's granted-channel **Limits** paragraph and as proofs on the matrix
   row, each pinned: the provider default and the unsubscribed holder by a new test each, the
   stale cache by #939's tests. On RTC the unsubscribed holder is not `acknowledged`: it answers
-  `not-subscribed`, the receipt records it outside and runs out (`receipt-exhausted`).
+  `not-subscribed`, the receipt records it outside and runs out (`receipt-exhausted`), and under
+  `rtc-with-ws-fallback` the send then moves to WS, which refuses it.
 - **T3.** Closed by #930 (D787). `awaitReply` on a request whose topic WS cannot carry resolves
   `unanswerable` at once, with the `$.topicId` issue the responder's `reply()` would be refused
   with, and arms no timer. Before, it read `timeout` after the full wait. `awaitReply` still
