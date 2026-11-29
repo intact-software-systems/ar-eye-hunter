@@ -397,6 +397,24 @@ the active session IDs, missing/extra IDs, observed/expected counts, and statuse
 such as `ready`, `partial`, `empty`, `timeout`, `over-capacity`, `aborted`, and
 `not-found`.
 
+A session's room presence follows its socket. When the server that holds a
+session's socket is lost, a surviving server finds the loss and enqueues the
+session's close within 90 s, and the close then runs at room-cleanup
+throughput: the session leaves every room's active sessions with
+`disconnectReason: 'server-lost'`, and a send admitted afterwards does not
+expect it. A session whose page reconnects through another server in time keeps
+its presence on its new socket. A server that was only slow, suspended past its
+liveness lease, is treated as lost: its sessions leave presence in the same way,
+and the server closes its own sockets with `1012`
+(`rtc-topology-delivery-lease-lost`) when it runs again, so the page
+reconnects elsewhere and restores its presence. With one server, its
+replacement closes the old sessions once the old lease has lapsed. A connect
+the lost server accepted but never upgraded ends within 90 s plus the time to
+run one close. Presence declared without a socket ends by the lease its client
+named, 24 h when it named none. See "WebSocket connection holders" in
+`packages/shared-server/docs/persistence-and-replay.md` for the bound's parts
+and the stated limits.
+
 `rooms.current()` returns the current room snapshot.
 
 `rooms.onChange(listener, options?)` subscribes to derived room state.

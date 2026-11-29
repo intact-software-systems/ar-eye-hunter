@@ -96,7 +96,7 @@ The plan in section 7 covers each. Landing #885 is done, and so are the three ve
 T3 and S3, the torn read (R15, #955 and #963) and a defect found on 2026-11-28 that dropped a
 relayed ordered copy with a false `acknowledged` (R20, #965). Section 7 holds the two slices the
 maintainer chose on 2026-11-27, the server's live path (R16; R15 is closed and R17 is a stated
-limit) and a crashed server's sessions leaving presence (R3, #987), both in progress; then what
+limit), in progress, and a crashed server's sessions leaving presence (R3), closed by #1004; then what
 remains of ordered sends under load, which decision 18 reduced to a stated ceiling and a typed
 refusal; then the queue as it stands. Section 8's eighteen decisions are all ruled. Two answers are
 still to come: the receipt record's `end` (decision 2), after its measurement, and the campaign's
@@ -492,7 +492,7 @@ Each item has an id for later reference, its source, and a class:
 | --- | --------------------------------------------------------------------------------- | ------------------------------------- | ------- |
 | R1  | Ordered sends under load: one fast track does not keep up; no refusal states it   | D784 to D786, #885, #927, decision 18 | Blocker |
 | R2  | A WS receipt was lost with the server that admitted it                            | #885, D700                            | Closed  |
-| R3  | A crashed server's sessions stay in room presence                                 | D669, #951, #958, #975, #987          | Blocker |
+| R3  | A crashed server's sessions stay in room presence                                 | D669, #951, #958, #975, #987, #1004   | Closed  |
 | R4  | A send the server kept and lost in a restart reads `expired`                      | D694, decision 6                      | Should  |
 | R5  | Three stall windows under `rtc-with-ws-fallback`                                  | D525                                  | see T1  |
 | R6  | A relay does not re-send to a child that answered `not-yet-in-sync`               | D646                                  | Should  |
@@ -660,7 +660,19 @@ Notes on the rows that need them:
   has found it and enqueued those closes, which AppInbox then runs (a local run of 1,000 sessions
   took 87 s from the lapse to the last completed close).
   `api-v1-cluster-lost-server-presence-bound` reads the bound, and a client reconnected through a
-  survivor keeps its presence. Section 7 says what is next.
+  survivor keeps its presence. Slice 4 (#1004) closes R3. `api-v1-cluster-suspended-server-fenced`
+  suspends a server past its lease: a survivor drops its session from the roster within 90 s,
+  the resumed server fences itself as a whole (its socket closes `1012`
+  `rtc-topology-delivery-lease-lost`), and the session, reconnected through a survivor, is
+  present again with one `server-lost` disconnect. The recipe passed on `main` as it was: the
+  resumed process's overdue renewal is refused and the existing shutdown fences it. By the
+  maintainer's ruling of 2026-11-29 (section 8), a process also fences itself on its own clock
+  at its last answered renewal's send time plus the lease, so a renewal that gets no answer (one
+  in flight at a suspension, or a database partition) no longer leaves it serving. A PostgreSQL
+  test pins the lone restart with no product change: a replacement closes the old process's
+  sockets once, dated at the old lapse, whether it starts before or after that lapse. The
+  contract's words are in `packages/shared-server/docs/persistence-and-replay.md` and the API
+  reference's Rooms section, with Q-A's clause and the detection-bound wording.
 - **R4.** Ruled on 2026-11-27 (decision 6): a stated limit for 1.0 unless the restart recipes show
   it. Owed: the sentence in the limits page.
 - **R5.** A recipient the WS leg left out reads a gap the RTC origin cannot serve, and its track
@@ -1587,7 +1599,7 @@ and none is met in full.
    them on a granted publication, a preview capability (T4; checked after #973, and no pull
    request up to #979 changed the matrix).
 2. _No silent loss or duplication._ Open. Of the Blockers in 5.1 and 5.7, R2, R15 and R20 are
-   closed (#885; #955 and #963; #965); R1, R3, R21, R22, T1 and T4 are open. R17 is closed as a
+   closed (#885; #955 and #963; #965), and R3 by #1004; R1, R21, R22, T1 and T4 are open. R17 is closed as a
    stated limit. T2 and T3, both Should, are closed (#939, #930). R21 and R22, found since #948, are
    silent losses on a cluster and for a large room unicast; each was ruled on 2026-11-29 a Blocker,
    to be fixed in its own slice, and neither is started. R1 is not read closed: decision 18 makes its close a
@@ -1596,11 +1608,13 @@ and none is met in full.
    pinned runs; the knock-on and the slow-claim measurement are open (G2). The lane wait for the
    knock-on is open as #980, and whether it removes the knock-on is to be confirmed on CI.
 4. _A crash is survivable._ Half met. Receipts: the recipe that kills the admitting server reads
-   `complete` (#885, R2). Presence: open (R3). Slices 1 and 2 of four are on `main` (#951,
-   #958), and slice 3's pull request A (#975), with no behaviour change; its pull request B
-   (#987) has a survivor close a lost server's sockets, and
-   `api-v1-cluster-subscriber-instance-loss` reads `complete` for a broadcast sent after that
-   close; one sent at the crash still ends `timed-out` (D779). Slice 4 is not started.
+   `complete` (#885, R2). Presence: met by slice 4 (#1004, R3), the last of four after #951,
+   #958, #975 and #987. A survivor closes a lost server's sockets within the 90 s detection
+   bound, and `api-v1-cluster-subscriber-instance-loss` reads `complete` for a broadcast sent
+   after that close; one sent at the crash still ends `timed-out` (D779), a stated limit.
+   `api-v1-cluster-suspended-server-fenced` reads a server suspended past its lease fenced and
+   its client present again elsewhere; a PostgreSQL test pins the lone restart. With R2 and
+   R3 met, criterion 4 is met once #1004 merges.
 5. _The first rung is passed._ Open. The workload family has four local points (#923, #933, #953)
    and nothing hosted. The campaign's fault leg 2 and its recovery rule for `live` are reworded by
    ruling (P1). No go-ahead now (decision 13).
@@ -1630,7 +1644,7 @@ all.
 | Milestone            | Outcome                                                                       | Closes                          | State after #979                                                                    |
 | -------------------- | ----------------------------------------------------------------------------- | ------------------------------- | ----------------------------------------------------------------------------------- |
 | A. In flight         | #885 on `main`, as #923 and #927 are; documents state the truth               | R2, A6                          | Done: #885 is on `main`, R2 is closed and A6 is closed (#950).                      |
-| B. Reliability       | No Blocker left in 5.1; each Decide ruled; one lifecycle across the hand-over | R1, R3 to R22, T1 to T3, T5, T6 | R15, R17, R20, T2, T3 closed. R16, R3 in progress. R21, R22 Blockers. Rest open.    |
+| B. Reliability       | No Blocker left in 5.1; each Decide ruled; one lifecycle across the hand-over | R1, R3 to R22, T1 to T3, T5, T6 | R3, R15, R17, R20, T2, T3 closed. R16 in progress. R21, R22 Blockers. Rest open.    |
 | C. A lane that gates | Full scope required on three carriers; no `unproven` proof in a 1.0 mode      | G1 to G3, G6, G9, T4            | Open. 7 of 16 `unproven` proofs remain. Recipe fixed (#966); lane wait open (#980). |
 | D. Trust             | Authorization debts closed; signing ruled; server limits enforced             | S1 to S8                        | S3 closed (#937, #943). Signing ruled. Caps: contract (#964), slice 2 open (#978).  |
 | E. Measured envelope | Workload family past its first point, probes, first rung, levels set          | P1 to P12, G4                   | The family has four local points, two under seeded loss (#953). Nothing hosted.     |
@@ -1734,7 +1748,9 @@ Where it stands after #979:
   writes outside AppInbox. Q-A, a connect the dying server accepted but never upgraded: "Keep 90 s,
   add a clause (Recommended)"; the constants stay, and slice 4's contract gains a clause that such a
   connect ends within 90 s plus one close.
-- Slice 4: not started.
+- Slice 4, #1004: the suspended server's fence on its own clock (the ruling of 2026-11-29 in
+  section 8), the recipe `api-v1-cluster-suspended-server-fenced`, the lone restart pinned on
+  PostgreSQL with no product change, and the contract's words. It closes R3.
 
 Acceptance: `api-v1-cluster-subscriber-instance-loss` reads `complete` after the bound and no
 longer expects the lost session; a recipe that kills a process reads every session it held
@@ -2354,6 +2370,22 @@ an item's note holds the detail, the line names the item.
   server's close records why it ended, when every room row a socket close ended read `closed`:
   "Carry the reason (Recommended)"; the room cleanup records the close's reason, so a lost
   server's rows read `server-lost` and a clean close's `socket-closed` (#987).
+- **Presence slice 4 (R3), 2026-11-29.** The question, word for word: "R3 slice 4, the fence. A
+  process fences itself today only when the database answers that its lease is lost. The suspension
+  recipe passes on main: on resume the overdue renewal is refused, and 55 ms later the process has
+  stopped its workers, closed its sockets with 1012 and exited. It never fences when a renewal gets
+  no answer: one in flight when the process was suspended (up to one 10 s heartbeat of serving), or
+  a database partition, where the renewal can hang with no statement timeout while survivors have
+  already closed its sessions. Should the process also fence itself on a local deadline: its last
+  answered renewal's send time plus the 30 s lease, by its own monotonic clock?" Options: "Fence on
+  the local deadline too (Recommended)": "A timer per process fences it, with the same shutdown and
+  1012 close, when its own clock passes its last answered renewal's send time plus the lease,
+  answered or not. That is never later than the database's expiry, so it fences before a survivor
+  closes its sockets. No new constant, no database write. A renewal slower than 30 s fences a live
+  process."; "Keep the database's answer only": "No code change. The contract states the limit: a
+  process whose renewal gets no answer keeps serving its open sockets after survivors have closed
+  their presence, for up to one heartbeat (10 s) after a suspension, or for as long as a partition
+  makes the renewal hang." Answer: "Fence on the local deadline too (Recommended)" (#1004).
 - **The torn read's remaining case (R15), 2026-11-28.** How to take it on, with three options
   (design now; a stated limit; hold #955): "Design the fix now (Recommended)", with #955 merging
   first as the narrowed fix. How to close it, and whether R15 closes with the fix: "let's do
