@@ -14,6 +14,7 @@ import type { ALAdmissionWorkBackend } from '@shared/alm/al-admission-work-backe
 import type { ALOutboundPendingAckSnapshot } from '@shared/alm/al-runtime-state-stores.ts';
 import { ALAdmissionBackendConflictError } from '@shared/alm/ALAdmissionBackendConflictError.ts';
 import { toALReceiptRecordNamespace } from '@shared/alm/receipt-record/al-receipt-record-keys.ts';
+import type { ALReceiptRecordStores } from '@shared/alm/receipt-record/al-receipt-record-stores.ts';
 import { ALReceiptRecord } from '@shared/alm/receipt-record/al-receipt-record.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
@@ -60,10 +61,12 @@ function pendingPublicationRow(nowMs: number): ALOutboundPendingAckSnapshot {
     };
 }
 
-function createLossFixture(): LossFixture {
-    const clock = { nowMs: 1_000 };
-    const storeLead = { ms: 0 };
-    const losingWrites = { remaining: 0 };
+/** The record's stores: its rows expire on the store's clock, its work rows fall due on the queue's. */
+function createLosingRecordStores(
+    clock: LossFixture['clock'],
+    storeLead: LossFixture['storeLead'],
+    losingWrites: LossFixture['losingWrites']
+): ALReceiptRecordStores {
     const workQueue = new InMemoryQueueBox(new Map(), () => Temporal.Instant.fromEpochMilliseconds(clock.nowMs));
     const base = new InMemoryAdmissionBackend(
         createInMemoryALAdmissionState(workQueue),
@@ -78,7 +81,14 @@ function createLossFixture(): LossFixture {
             return await base.write(operation, executionExpiresAtMs);
         }
     });
-    const recordStores = { backend, namespace: toALReceiptRecordNamespace('server-ws-qbox:test') };
+    return { backend, namespace: toALReceiptRecordNamespace('server-ws-qbox:test') };
+}
+
+function createLossFixture(): LossFixture {
+    const clock = { nowMs: 1_000 };
+    const storeLead = { ms: 0 };
+    const losingWrites = { remaining: 0 };
+    const recordStores = createLosingRecordStores(clock, storeLead, losingWrites);
     const engine = new InboxOutboxEngine({ nowEpochMs: () => clock.nowMs, random: () => 0, reportTaskFailure: () => undefined });
     const losses = new WsQueueBoxServerReceiptLosses();
     const enqueued: ALMessage[] = [];
