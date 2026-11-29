@@ -6628,7 +6628,7 @@ components:
       description: >-
         The receipts the WS server's receipt aggregation lost in this process since it started, counted in its memory
         whether or not a receipt observer is wired. None is retried.
-      required: [droppedCounts, expiredOpenReceipts]
+      required: [droppedCounts, expiredOpenReceipts, unstoredTerminalReceipts, absentEndedHeads, abandonedEndedReceipts]
       properties:
         droppedCounts:
           type: integer
@@ -6647,6 +6647,28 @@ components:
             clock runs ahead of the queue's, an ended head can be gone by the time a late pass runs; and a pass that
             counts and then fails to complete its queue row, or whose lease expires and is claimed again, counts that
             receipt twice.
+        unstoredTerminalReceipts:
+          type: integer
+          minimum: 0
+          description: >-
+            Ended heads of a client's send whose terminal receipt the outbox answered with a verdict that stores no row
+            and that no later attempt can change: `expired`, `superseded`, `deferred`, a refusal other than `capacity`
+            or `congested`, an `unroutable` `no-route`, and a skip other than `disposed`. The server's own pending row
+            is still settled. A row the ended work delivers again counts it again.
+        absentEndedHeads:
+          type: integer
+          minimum: 0
+          description: >-
+            Ended work rows whose claim read no ended head: the head expired before the row's terminal receipt was
+            written, so none is written. A row delivered again counts it again.
+        abandonedEndedReceipts:
+          type: integer
+          minimum: 0
+          description: >-
+            Ended work rows the work queue gave up on once this process's release of them was written: a delivery that
+            failed on the row's last attempt (of 20), a lease that ran out on that attempt, or a claim that ended
+            non-retryable. An ended row that expires before a claim delivers it, unclaimed or between two attempts, is
+            seen by no process and is not counted.
 
     AdminOperationsAlmReceiptEntry:
       type: object

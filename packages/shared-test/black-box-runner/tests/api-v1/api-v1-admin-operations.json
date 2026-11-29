@@ -296,7 +296,10 @@
             },
             "losses": {
               "droppedCounts": "integer",
-              "expiredOpenReceipts": "integer"
+              "expiredOpenReceipts": "integer",
+              "unstoredTerminalReceipts": "integer",
+              "absentEndedHeads": "integer",
+              "abandonedEndedReceipts": "integer"
             }
           },
           "caches": {
