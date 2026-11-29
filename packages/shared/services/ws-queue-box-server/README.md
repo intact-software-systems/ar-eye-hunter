@@ -340,10 +340,30 @@ no envelope or audience; with the 256 and 128 code-unit bounds the schedule hold
 at most about 5 to 7 MiB a process and under 256 KiB a sender. An entry is
 `unconfirmed`, read against its receipt, or `unpublished`, a send whose NOTIFY threw.
 
-The refusals and the passes the limiter holds are return values only: no counter
-reports them yet. Counters for republications, sends not scheduled, held passes
-and failed republications, read through the admin operations read, are the next
-step of this work.
+**Counters.** The resend owner tells the service's WS delivery diagnostics sink one
+`live-resend` event for each thing it does, and API-v1's group formation metrics
+recorder counts them as `wsLiveResend` in `RallarGroupFormationMetrics`, read as
+`realtime.groupFormationMetrics` by the admin overview and as
+`groupFormation.metrics` by the admin realtime read. They count both entry kinds,
+`unconfirmed` and `unpublished`, in process memory: the figures are those of the
+process that answers the read, and the admin metrics reset's `group-formation`
+category resets them with the rest of the formation metrics.
+
+- `republished`: republications whose notice was published (settled).
+- `recipientsResent`: the recipients those republications named; a send with no
+  room names none and adds 0.
+- `failed`: ticks whose receipt read, stored-send read or republication threw, or
+  whose republication's transport threw again.
+- `heldPasses`: passes that found a due entry and stopped for want of a
+  rate-limiter token.
+- `lateResends`: ticks taken more than 1,000 ms after their due time. A late tick
+  is counted besides whatever it then did, so the counters are not mutually
+  exclusive.
+- `droppedAtDeadline`: ticks dropped because the entry's own deadline had passed.
+- `notScheduled.full`, `.ownerFull`, `.referenceTooLong`, `.memberIdTooLong` and
+  `.failed`: first publications the schedule refused, for the 4,096 or 128 bound,
+  the 256 or 128 code-unit bound, or a policy or schedule that threw. A send the
+  resend does not cover (`not-covered`) is ordinary and not counted.
 
 ## Navigation probes and failure boundaries
 
