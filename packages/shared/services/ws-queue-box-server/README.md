@@ -445,14 +445,20 @@ handler or proxy rule never runs a second time; the topic's own `validate` and
 17. What the server application publishes itself and what a handler replies, on
     the live-only fan-out, has no stored send, so no key can name it. A unicast is
     written to its addressee's socket on the publishing process when that socket is
-    open and authorized there, and then no notice is published; `publish` reads
-    `sent-live`. For an addressee elsewhere, and for every other audience, a notice
-    of 8,000 bytes up to 256 KiB crosses as fragments: one NOTIFY per 5,500 bytes to
-    every process, 12 for a 64 KiB reply. A lost fragment loses the message on that
-    process, with no repair and no error line, as a lost NOTIFY does. Fragments are
-    staged apart from a room snapshot's, at most 64 transfers and 4 MiB a process;
-    past either a new transfer is dropped. During a deploy a process on the earlier
-    version ignores them. Over 256 KiB, `publish` is told `failed`.
+    open and authorized there; when the socket written is the session's current
+    connection (the client snapshot's session entry names its generation), no notice
+    is published and `publish` reads `sent-live`. When it is not current, when the
+    write failed, or when the addressee has no socket here, the notice is published
+    as for any other audience. A notice of 8,000 bytes or more crosses as fragments:
+    one NOTIFY per 5,500 bytes to every process, 13 for a reply of 64 KiB of text,
+    and about 16 for 64 KiB of JSON, which the notice escapes again. A lost fragment
+    loses the message on that process, with no repair and no error line, as a lost
+    NOTIFY does. Fragments are staged apart from a room snapshot's, at most 64
+    transfers and 4 MiB a process; past either a new transfer is dropped. During a
+    deploy a process on the earlier version ignores them. A message over the AL
+    limits (a 64 KiB payload, a 128 KiB envelope) is told `failed` before any write;
+    only a room or principal audience with a long session list can make a notice
+    reach 256 KiB, past which `publish` is told `failed` too.
 
 **Bounds.** At most 4,096 scheduled messages a process and 128 an origin session;
 the scheduling refuses past either, and the send is then not resent. 50
