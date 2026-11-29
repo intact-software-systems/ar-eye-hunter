@@ -69,7 +69,70 @@ on its build.
 
 ## The measurement on `main` as merged
 
-[Filled in from the runs of 2026-11-29; see the table below.]
+**What ran.** The room-send cell (`apps/api-v1/scripts/perf/alm-room-send/`) at `ba2b97dad`, a clean tree, on
+2026-11-29 from 21:34 to 22:05 UTC. Each run used a fresh database made from one migrated template, on the pinned
+perf-bench PostgreSQL 16.14 container (port 5433). Every run had `--ordering=ordering-key`, 20 s of sends, the client
+stand-in, and the API's default pool of 5. It was one publisher, so one track, unless the table says otherwise. Three
+controls ran too: five publishers at 2 a second (the reference shape that kept up on #885's tree), the same shape
+unordered, and repeats at +5 ms near the boundary. The host was an Apple M2 Max with 12 cores, 96 GiB, macOS 27.2.0
+and Bun 1.4.5.
+
+**The machine was not quiet.** The 1-minute load average was 13 to 58 at the runs' starts and ends, rising through
+the session. The load came from other sessions' test processes on the same machine and from the Docker VM, which held
+up to 2.2 cores. The cell's own process used 0.24 cores while offering. Each figure below is one run on a loaded host.
+A quiet host may hold more, as #885's harness did.
+
+**What "keeps up" means here.** Every expected copy is written to every recipient's socket, every receipt completes,
+and the stand-in ends every send on its terminal receipt, with none `first-hop-exhausted` or `expired`.
+
+| #  | Start (UTC) | Shape              | Added | Load at start → end | Copies written | First write, p50 / p95 | Receipts complete | Kept up                      |
+| -- | ----------- | ------------------ | ----- | ------------------- | -------------- | ---------------------- | ----------------- | ---------------------------- |
+| 1  | 21:34       | 1 × 2/s            | +5 ms | 29.3 → 24.4         | 560 / 560      | 21.08 s / 22.15 s      | 40 / 40           | no: 10 `first-hop-exhausted` |
+| 2  | 21:36       | 1 × 3/s            | +5 ms | 23.3 → 18.1         | 840 / 840      | 1.00 s / 2.10 s        | 60 / 60           | yes                          |
+| 3  | 21:37       | 1 × 3/s            | +0    | 18.1 → 13.1         | 840 / 840      | 20 ms / 37 ms          | 60 / 60           | yes                          |
+| 4  | 21:39       | 1 × 4/s            | +5 ms | 13.1 → 26.9         | 238 / 1,120    | not reached            | 17 / 80           | no                           |
+| 5  | 21:40       | 1 × 5/s            | +5 ms | 26.9 → 21.9         | 140 / 1,400    | not reached            | 10 / 100          | no                           |
+| 6  | 21:42       | 1 × 5/s            | +0    | 21.9 → 21.1         | 1,400 / 1,400  | 24 ms / 168 ms         | 100 / 100         | yes                          |
+| 7  | 21:44       | 1 × 10/s           | +5 ms | 20.4 → 24.1         | 56 / 2,800     | not reached            | 4 / 200           | no                           |
+| 8  | 21:45       | 1 × 10/s           | +0    | 24.1 → 25.1         | 70 / 2,800     | not reached            | 5 / 200           | no                           |
+| 9  | 21:47       | 5 × 2/s            | +5 ms | 24.3 → 26.8         | 2,800 / 2,800  | 0.60 s / 2.02 s        | 200 / 200         | yes                          |
+| 10 | 21:48       | 1 × 1/s            | +5 ms | 26.8 → 32.6         | 280 / 280      | 0.42 s / 0.50 s        | 20 / 20           | yes                          |
+| 11 | 21:50       | 1 × 2/s            | +0    | 32.6 → 40.5         | 560 / 560      | 0.19 s / 0.39 s        | 40 / 40           | yes                          |
+| 12 | 21:52       | 1 × 2/s            | +5 ms | 40.5 → 29.6         | 560 / 560      | 0.73 s / 1.05 s        | 40 / 40           | yes                          |
+| 13 | 21:53       | 5 × 2/s, unordered | +5 ms | 29.9 → 23.6         | 2,800 / 2,800  | 0.34 s / 0.49 s        | 200 / 200         | yes                          |
+| 14 | 21:55       | 1 × 3/s            | +5 ms | 23.3 → 43.7         | 672 / 840      | 24.13 s / not reached  | 47 / 60           | no                           |
+| 15 | 21:57       | 1 × 4/s            | +5 ms | 43.7 → 54.7         | 154 / 1,120    | not reached            | 11 / 80           | no                           |
+| 16 | 21:58       | 1 × 2/s            | +5 ms | 54.7 → 46.4         | 560 / 560      | 0.38 s / 0.60 s        | 40 / 40           | yes                          |
+| 17 | 22:00       | 1 × 3/s            | +5 ms | 46.1 → 58.4         | 322 / 840      | not reached            | 23 / 60           | no                           |
+| 18 | 22:01       | 1 × 4/s            | +5 ms | 58.4 → 53.2         | 126 / 1,120    | not reached            | 8 / 80            | no                           |
+| 19 | 22:03       | 1 × 5/s            | +5 ms | 53.2 → 52.5         | 84 / 1,400     | not reached            | 6 / 100           | no                           |
+
+No run wrote a copy ahead of a lower sequence of its track, wrote a copy twice, or handed a send to its subscriber
+more than once. Where a track fell behind, most of its sends were answered `pending-admission` (24 of 40 in run 1,
+188 of 200 in run 7). The server sent one gap NACK and one repair request per send that drew one, and the sends that
+were not written ended `expired` or `first-hop-exhausted`.
+
+**What it reads, one track at +5 ms:**
+
+| Rate | Kept up                                                                    |
+| ---- | -------------------------------------------------------------------------- |
+| 1/s  | 1 of 1                                                                     |
+| 2/s  | 3 of 4 (the one miss, run 1, was the session's first run, at a load of 29) |
+| 3/s  | 1 of 3                                                                     |
+| 4/s  | 0 of 3                                                                     |
+| 5/s  | 0 of 2                                                                     |
+| 10/s | 0 of 1                                                                     |
+
+With no latency added, one track kept up at 2, 3 and 5 a second and not at 10 (70 of 2,800 copies). The
+five-publisher shape kept up at +5 ms, ordered and unordered.
+
+**Against the record.** The ceiling on record is about 3 a second at +5 ms, in #885's harness on a quiet host. On
+`main` as merged, in the cell and on this loaded host, 3 a second held in one run of three, and 2 a second in three of
+four. The one track at 10 a second with no latency added wrote 70 of 2,800. On `main` before #885 that shape wrote
+2,800 of 2,800 in one run, and on #885's tree at `29e4c50c` it kept up in one run of three. That fits the candidate
+cause #885's comment named, more statements per message, but one run on a loaded host does not establish it. No
+reading of `main` as merged on a quiet host exists. The artifacts of all 19 runs are kept in the session group's
+notes folder (`r1-cell-artifacts/`), not in the repository.
 
 ## The design
 
@@ -84,9 +147,15 @@ rate cannot take is refused before any carrier attempt. The rule covers every ho
 - an ordered world broadcast over WS.
 
 The check runs where the sequence is minted: in the session's outbound, at stage `admission`, before the IndexedDB
-commit. It is charged once per `msgId`. A replan, a dequeue, a commit retried after a moved head, and a copy handed
-over to WS after its RTC admission spend nothing. The ledger is in memory and shared by both carriers of one session,
-as the volatile budget is, so `rtc-with-ws-fallback` cannot pass the rate by splitting a track across carriers.
+commit. It is charged once per `msgId`. These spend nothing:
+
+- a replan, a dequeue, or a commit retried after a moved head;
+- a copy handed over to WS after its RTC admission, at stage `hand-over`;
+- the WS admission that follows an RTC leg refused at admission (`no-route`, `circuit-open`, `rate-limited`,
+  `unsupported`, `congested`). That leg calls `enqueueOutboxIfAbsent` again at stage `admission`
+  (`writeCarrierOutboxAdmission`, `browser-rallar-message-dispatch.ts:490`), with the same `msgId`.
+  The ledger is in memory and shared by both carriers of one session,
+  as the volatile budget is, so `rtc-with-ws-fallback` cannot pass the rate by splitting a track across carriers.
 
 Why the browser and every carrier:
 
@@ -118,7 +187,7 @@ asked with R (question 3).
 
 The handle ends `rejected` with
 `evidence.failure = { kind: 'refused', reason: 'capacity', limit: 'ordered-track-rate' }`, before any carrier attempt.
-Its `reason` names the figure and the wait (`"... 3 sends a second on this track, burst 3; next in 210 ms"`).
+Its `reason` names the figure and the wait (`"... 2 sends a second on this track, burst 2; next in 210 ms"`).
 
 - `capacity` is not a fallback trigger, so no other carrier is tried: both carriers share the ledger.
 - The refusal is retryable. The same send offered again after the bucket refills is admitted. A send that named no
@@ -131,14 +200,14 @@ Its `reason` names the figure and the wait (`"... 3 sends a second on this track
 
 ### 4. Per carrier
 
-| Strategy                    | Who decides                                                          | What the sender reads                              |
-| --------------------------- | -------------------------------------------------------------------- | -------------------------------------------------- |
-| `ws`                        | the session's outbound, before the WS client's commit                | `rejected`, `capacity`, `ordered-track-rate`       |
-| `rtc`                       | the session's outbound, before the RTC origin's commit               | the same                                           |
-| `rtc-with-ws-fallback`      | the first admission, on the RTC leg; the WS hand-over spends nothing | the same; no fallback                              |
-| `ws-then-rtc`               | the first admission, on its first carrier                            | the same                                           |
-| a modified client, over WS  | the WS server, only if question 4 adds a per-track limit to the caps | the caps' `overloaded` NACK                        |
-| a modified client, over RTC | nobody                                                               | nothing: a stated limit, as S3's RTC receivers are |
+| Strategy                    | Who decides                                                                      | What the sender reads                              |
+| --------------------------- | -------------------------------------------------------------------------------- | -------------------------------------------------- |
+| `ws`                        | the session's outbound, before the WS client's commit                            | `rejected`, `capacity`, `ordered-track-rate`       |
+| `rtc`                       | the session's outbound, before the RTC origin's commit                           | the same                                           |
+| `rtc-with-ws-fallback`      | the first admission, on the RTC leg; a WS leg of the same `msgId` spends nothing | the same; no fallback                              |
+| `ws-then-rtc`               | the first admission, on its first carrier                                        | the same                                           |
+| a modified client, over WS  | the WS server, only if question 4 adds a per-track limit to the caps             | the caps' `overloaded` NACK                        |
+| a modified client, over RTC | nobody                                                                           | nothing: a stated limit, as S3's RTC receivers are |
 
 ### 5. How it meets the caps' rate limit
 
@@ -245,7 +314,8 @@ Each is asked one at a time, with the recommended option first. The answers are 
 
 1. Where the refusal is decided, and on which carriers.
 2. What the sender reads: the refusal value, and whether `readUsage()` states the figure.
-3. The figures R and B, from the measurement.
+3. The figures R and B. The measurement leads to 2 a second, with a burst of 2: the highest rate that kept up in
+   most runs at +5 ms on `main`. The cell offers a steady rate, so no burst is measured.
 4. A client that skips the browser's check: a per-track limit in the caps, or a stated limit.
 5. The limits page: started here with R1's entry, or a sentence in the API reference until queue item 9.
 
