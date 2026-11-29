@@ -1,6 +1,6 @@
 # R1: the ceiling of one hop-ordered track, and its typed refusal
 
-Design only. Queue item 21 of `plans/active/alm-v1-production-readiness.md` (finding R1, a 1.0 Blocker). Written
+Design only, all five questions ruled on 2026-11-29 (below). Queue item 21 of `plans/active/alm-v1-production-readiness.md` (finding R1, a 1.0 Blocker). Written
 2026-11-29 against `origin/main` `ba2b97dad`. Nothing here is built until its questions are ruled and the files it
 names are free.
 
@@ -167,7 +167,7 @@ Why the browser and every carrier:
 
 What it rests on: the server's ceiling is measured only over WS on PostgreSQL. Over pure RTC, ordering runs in each
 receiver's page, and no measurement shows a ceiling there. Refusing it on RTC too follows from the fallback hand-over
-and from the ruling's "a fast ordered stream uses edge order". It is not a measured RTC limit. Question 1 asks this.
+and from the ruling's "a fast ordered stream uses edge order". It is not a measured RTC limit. Ruling 1 chose it.
 
 ### 2. What is measured: a token bucket per track
 
@@ -180,8 +180,8 @@ This counts what the sender offers, at the call. It does not count a declared ra
 declaration would not stop the burst that stalls the track. It does not count the observed rate at the server either:
 the server does not see RTC sends, and a server refusal arrives after the sequence is taken.
 
-The burst B allows a short run of sends above R that the server absorbs as backlog, then drains. The figure for B is
-asked with R (question 3).
+The burst B allows a short run of sends above R that the server absorbs as backlog, then drains. Ruling 3 set R to
+2 a second and B to 2. B is not measured: the cell offers a steady rate.
 
 ### 3. What the sender reads
 
@@ -196,7 +196,7 @@ Its `reason` names the figure and the wait (`"... 2 sends a second on this track
 - `limit` widens from `ALVolatileSessionLimit | ALPublicationStageLimit` to include `'ordered-track-rate'`. Code
   that switches on `failure.limit` sees one more value.
 - `rallar.messages.readUsage()` adds `orderedTrackRate: { sendsPerSecond, burst }` to its report, so a page can pace
-  itself without sending to learn the figure. Whether to add it is part of question 2.
+  itself without sending to learn the figure (ruling 2).
 
 ### 4. Per carrier
 
@@ -206,7 +206,7 @@ Its `reason` names the figure and the wait (`"... 2 sends a second on this track
 | `rtc`                       | the session's outbound, before the RTC origin's commit                           | the same                                           |
 | `rtc-with-ws-fallback`      | the first admission, on the RTC leg; a WS leg of the same `msgId` spends nothing | the same; no fallback                              |
 | `ws-then-rtc`               | the first admission, on its first carrier                                        | the same                                           |
-| a modified client, over WS  | the WS server, only if question 4 adds a per-track limit to the caps             | the caps' `overloaded` NACK                        |
+| a modified client, over WS  | the WS server, once the caps work adds its per-track limit (ruling 4)            | the caps' `overloaded` NACK                        |
 | a modified client, over RTC | nobody                                                                           | nothing: a stated limit, as S3's RTC receivers are |
 
 ### 5. How it meets the caps' rate limit
@@ -221,7 +221,8 @@ The two limits measure different things and do not overlap:
 A browser send is checked by the track rate first, at the call. If admitted, it is counted again by the caps at the
 server's socket ingress, as every WS frame is. The track rate's R is below the caps' 20, so a well-behaved browser
 never meets the caps' rate on account of one track. A modified client skips the browser's check. The caps then bound
-its total rate, but not one track's. Question 4 asks whether the caps also hold a per-track rate.
+its total rate, but not one track's. Ruling 4: the caps add a per-track send rate in their own slices (queue item 10), counted first and then refused
+with their `overloaded` NACK. It is not built here, and R1 does not wait for it.
 
 ### 6. Contract and configuration
 
@@ -236,12 +237,11 @@ the figure at connect. That is not in this slice.
 
 - **The limits page** (`docs/alm-limits.md`, new). Its first entry is R1's sentence. It gives the ceiling as measured
   on `main`, the figure the browser refuses at, and the instruction: "for a stream faster than this, use edge order
-  (`order: 'edge'`)". Queue item 9 adds the other stated limits to the same page. Question 5 asks whether to start
-  the page here.
+  (`order: 'edge'`)". Queue item 9 adds the other stated limits to the same page. Ruling 5 starts the page here.
 - **The API reference** (`docs/rallar-api-reference.md`). In "Ordering, Repair And Resynchronization": the rule,
   the refusal value, retry with the same `seq`, and per-carrier behaviour. In the edge/hop/neither table: a row "Rate
   of one track" (unordered: the caps' 20 a second; edge: the unordered path's; hop: R, refused above). In
-  `readUsage()`: the new field, if question 2 adds it.
+  `readUsage()`: the new `orderedTrackRate` field.
 - **The outbound README** (`packages/shared/alm/outbound/README.md`). Beside `toALOutboundMintingPlan`: where the
   charge runs, once per `msgId`, and that a hand-over spends nothing.
 - **The inbound README.** "Under load" keeps #885's figures and points to the limits page for the figure on `main`.
@@ -266,7 +266,7 @@ Test first, in this order:
    - The refusal triggers no fallback.
    - An unordered send and an edge-ordered send are never charged.
 3. **The browser facade.** The handle ends `rejected` with `limit: 'ordered-track-rate'` on `ws`, `rtc` and
-   `rtc-with-ws-fallback`. It also covers `readUsage()`, if question 2 adds the field. This is a public surface
+   `rtc-with-ws-fallback`. It also covers `readUsage()`'s `orderedTrackRate`. This is a public surface
    change, so it carries the public API snapshots (`shared-web-public-api-snapshots.test.ts`) and the bundle boundary
    checks.
 4. **A lane cell, `ordered-track-rate`**, in the volatile-bound family's folder or beside `ordering-resync`, on `ws`,
@@ -285,24 +285,24 @@ changes.
 ### 9. Database writes
 
 This writes nothing to any database. The ledger is in memory in the browser, and a refused send writes nothing to
-IndexedDB. No incoming path on the server changes. If question 4 adds a per-track limit to the caps, it is the caps'
+IndexedDB. No incoming path on the server changes. The per-track limit ruling 4 gives the caps is the caps'
 in-memory sender gate, which writes nothing.
 
 ### 10. Files it meets
 
-| File                                                                                                                    | Change                               | Open pull requests that touch it |
-| ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------ | -------------------------------- |
-| `packages/shared/alm/outbound/admission/sequencing/` (a new ledger file)                                                | new                                  | none                             |
-| `packages/shared/alm/outbound/al-outbound-message-runtime.ts`                                                           | the charge at first admission        | #999                             |
-| `packages/shared/alm/al-runtime-stores.ts`, `packages/shared-web/browser/al-runtime/browser-al-runtime-stores.ts`       | carry the ledger beside the budget   | none                             |
-| `packages/shared/alm/delivery/al-delivery-failure.ts`, `al-delivery-lifecycle.ts`                                       | the `limit` union                    | none                             |
-| `packages/shared-web/browser/composition/browser-session-composition.ts`, `connection/initialise-browser-middleware.ts` | the seam                             | none                             |
-| `packages/shared-web/browser/messages/rallar-message-operations.ts`                                                     | `readUsage()`, if question 2 adds it | none                             |
-| `packages/shared/resilience/rate-limiter.ts`                                                                            | read, not changed                    | #994 changes it                  |
-| `docs/rallar-api-reference.md`                                                                                          | the ordering section and the table   | #992                             |
-| `packages/shared/alm/outbound/README.md`                                                                                | the charge                           | #999, #997, #992                 |
-| `docs/alm-limits.md`                                                                                                    | new                                  | none                             |
-| `packages/shared-test/rallar-bb-test/conformance/alm/scenarios/...` and the lane catalogs                               | the cell                             | none checked                     |
+| File                                                                                                                    | Change                             | Open pull requests that touch it |
+| ----------------------------------------------------------------------------------------------------------------------- | ---------------------------------- | -------------------------------- |
+| `packages/shared/alm/outbound/admission/sequencing/` (a new ledger file)                                                | new                                | none                             |
+| `packages/shared/alm/outbound/al-outbound-message-runtime.ts`                                                           | the charge at first admission      | #999                             |
+| `packages/shared/alm/al-runtime-stores.ts`, `packages/shared-web/browser/al-runtime/browser-al-runtime-stores.ts`       | carry the ledger beside the budget | none                             |
+| `packages/shared/alm/delivery/al-delivery-failure.ts`, `al-delivery-lifecycle.ts`                                       | the `limit` union                  | none                             |
+| `packages/shared-web/browser/composition/browser-session-composition.ts`, `connection/initialise-browser-middleware.ts` | the seam                           | none                             |
+| `packages/shared-web/browser/messages/rallar-message-operations.ts`                                                     | `readUsage()`'s `orderedTrackRate` | none                             |
+| `packages/shared/resilience/rate-limiter.ts`                                                                            | read, not changed                  | #994 changes it                  |
+| `docs/rallar-api-reference.md`                                                                                          | the ordering section and the table | #992                             |
+| `packages/shared/alm/outbound/README.md`                                                                                | the charge                         | #999, #997, #992                 |
+| `docs/alm-limits.md`                                                                                                    | new                                | none                             |
+| `packages/shared-test/rallar-bb-test/conformance/alm/scenarios/...` and the lane catalogs                               | the cell                           | none checked                     |
 
 The browser facade budget is 339.06 of 340 KiB. The ledger is shared code that reaches `browser/rallar.ts`. Its
 size is measured when built and not estimated here. If it passes 340, the rise is put to the maintainer then, with
@@ -318,6 +318,24 @@ Each is asked one at a time, with the recommended option first. The answers are 
    most runs at +5 ms on `main`. The cell offers a steady rate, so no burst is measured.
 4. A client that skips the browser's check: a per-track limit in the caps, or a stated limit.
 5. The limits page: started here with R1's entry, or a sentence in the API reference until queue item 9.
+
+All five were ruled on 2026-11-29, each on its recommended option.
+
+## Before the build starts
+
+- **The files it meets must be free.** `al-outbound-message-runtime.ts` and the outbound README are changed by #999,
+  and the API reference by #992. The build starts on `main` once those merge, or rebases onto them. #994 changes
+  `rate-limiter.ts`, which this slice only reads.
+- **The bundle.** The browser facade is at 339.06 of 340 KiB. The build measures the ledger's cost and puts any rise
+  past 340 to the maintainer with the figure.
+- **The 1.0 plan** records these rulings under decision 18 and queue item 21. Ruling 4 adds a per-track send rate to
+  queue item 10, the caps. That is for the session that keeps the plan's records (#993), not this pull request.
+- **The build** goes test first, by subagents, in this pull request or a successor. The order is:
+  1. the ledger;
+  2. the runtime charge on both carriers;
+  3. the facade, `readUsage()` and the snapshots;
+  4. the lane cell and the matrix row;
+  5. the documents and the limits page.
 
 ## Rulings
 
@@ -400,3 +418,18 @@ on the server sees the send. What should bound such a client? R1 closes on the b
   files of the open caps and R21/R22 pull requests, so this slice waits for #994."
 
 Answer: "A caps limit, in caps work (Recommended)".
+
+### Ruling 5, 2026-11-29: the limits page
+
+Question: "R1, question 5 of 5: decision 18 says \"State the ceiling in the limits page\". No limits page exists yet;
+queue item 9 (A5) is to write it, collecting R4, R17, R19, P10, P11, T2's three, the caps' and the live-path repair's
+limits. Where does R1's ceiling go in this slice?"
+
+- "Start docs/alm-limits.md (Recommended)": "Create the limits page now, as docs/alm-limits.md, with R1's entry: the
+  ceiling of about 2 a second at +5 ms on main, with the runs and their loaded host; the figures the browser refuses
+  at; the refusal value; and \"for a faster stream, use edge order (order: 'edge')\". Queue item 9 adds the other
+  stated limits to the same page. The API reference links to it."
+- "API reference only, for now": "State the ceiling and the refusal in the API reference's ordering section only.
+  Queue item 9 creates the limits page and moves the sentence there. R1 closes on that sentence."
+
+Answer: "Start docs/alm-limits.md (Recommended)".
