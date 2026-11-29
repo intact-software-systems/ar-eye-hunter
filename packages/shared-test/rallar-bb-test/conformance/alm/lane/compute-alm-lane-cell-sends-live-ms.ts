@@ -1,4 +1,3 @@
-import { isRallarBlackBoxTestMessagesSendCommand } from '../../../alm/is-rallar-black-box-test-messages-send-command.ts';
 import { isRallarBlackBoxTestResult } from '../../../composite-results.ts';
 import type { ControlResultEnvelope } from '../../../control-protocol.ts';
 import type {
@@ -6,11 +5,10 @@ import type {
     RallarBlackBoxTestRecipe,
     RallarBlackBoxTestResult
 } from '../../../rallar-black-box-test-contracts.ts';
-import { toNestedRecipeCommands } from '../../../recipe/to-nested-recipe-commands.ts';
 import { isJsonRecordValue } from '../../../schema/json-schema-validation.ts';
-import { NON_EXPIRING_TTL_MS } from '../alm-conformance-budgets.ts';
+import { computeAlmRecipeLongestSendLifetimeMs } from './compute-alm-recipe-longest-send-lifetime-ms.ts';
 
-/** One role's recipe in a cell and the envelope its root recorded; none when the root never started. */
+/** One role's recipe in a cell and the envelope its root recorded, if the run holds one. */
 export interface AlmLaneCellRoleRun {
     readonly recipe: RallarBlackBoxTestRecipe;
     readonly result: ControlResultEnvelope | undefined;
@@ -28,13 +26,20 @@ interface AlmLaneRecordedCommand {
     readonly result: RallarBlackBoxTestResult;
 }
 
+/** The commands a root recorded, in order from the first, and whether its recipe stopped at a deadline or a cancel. */
+interface AlmLaneRecordedRoot {
+    readonly recorded: readonly AlmLaneRecordedCommand[];
+    readonly cutOff: boolean;
+}
+
 /**
- * How long, from now, a cell's sends may still live: until the last of them expires. A send's message is created while
- * its command runs and lives its stated `ttlMs`, or the browser's default, so it expires no later than that lifetime
- * after the end of the top-level command that sent it, a loop or a parallel group included. A recipe runs its commands in
- * order and records each it started, so the commands past its recorded results sent nothing, and a root that recorded
- * no envelope never started. A recorded result that is not the recipe's commands in order from the first (a reload
- * segment, a compacted result) is read as if every send of the recipe were sent now.
+ * How long, from now, a cell's sends may still live: until the last of them expires. A message lives its lifetime
+ * (`computeAlmRecipeLongestSendLifetimeMs`) from its creation. A command that passed created its messages before its
+ * recorded end. One that did not pass, cut off by its timeout or a cancel, may still create one after it, as may the
+ * command after a root's last recorded one when the root stopped at its deadline or was cancelled, so both count from
+ * now. A recipe runs its commands in order and records each it starts, so a failed root's later commands sent nothing.
+ * A root the run holds no result for, and, defensively, one whose results are not its commands in order from the
+ * first, count every send from now.
  */
 export function computeAlmLaneCellSendsLiveMs(input: ComputeAlmLaneCellSendsLiveMsInput): number {
     const expiries = input.roleRuns.map((roleRun) => computeRoleSendsExpireAtEpochMs(roleRun, input.nowEpochMs));
@@ -42,39 +47,32 @@ export function computeAlmLaneCellSendsLiveMs(input: ComputeAlmLaneCellSendsLive
 }
 
 function computeRoleSendsExpireAtEpochMs(roleRun: AlmLaneCellRoleRun, nowEpochMs: number): number {
-    if (roleRun.result === undefined) {
-        return nowEpochMs;
+    const root = roleRun.result === undefined ? undefined : toRecordedRoot(roleRun.recipe, roleRun.result);
+    if (root === undefined) {
+        return nowEpochMs + computeAlmRecipeLongestSendLifetimeMs(roleRun.recipe.commands);
     }
-    const recorded = toRecordedCommands(roleRun.recipe, roleRun.result);
-    if (recorded === undefined) {
-        return nowEpochMs + Math.max(0, ...roleRun.recipe.commands.map(computeLongestSendLifetimeMs));
-    }
+    const next = root.cutOff ? roleRun.recipe.commands.slice(root.recorded.length, root.recorded.length + 1) : [];
     return Math.max(
-        nowEpochMs,
-        ...recorded.map(({ command, result }) => result.endedAtEpochMs + computeLongestSendLifetimeMs(command))
+        nowEpochMs + computeAlmRecipeLongestSendLifetimeMs(next),
+        ...root.recorded.map(({ command, result }) =>
+            (result.ok ? result.endedAtEpochMs : nowEpochMs) + computeAlmRecipeLongestSendLifetimeMs([command])
+        )
     );
 }
 
-/** The recipe's commands its root recorded, in order from the first; undefined when the results are not those. */
-function toRecordedCommands(
+/** The root's recorded commands in order from the first; undefined when its results are not those. */
+function toRecordedRoot(
     recipe: RallarBlackBoxTestRecipe,
     envelope: ControlResultEnvelope
-): readonly AlmLaneRecordedCommand[] | undefined {
+): AlmLaneRecordedRoot | undefined {
     const value = envelope.result?.value;
     if (!isJsonRecordValue(value) || value.recipeId !== recipe.recipeId || !Array.isArray(value.results)) {
         return undefined;
     }
-    const results = value.results.filter(isRallarBlackBoxTestResult);
-    const commands = recipe.commands.slice(0, results.length);
-    const inOrder = results.length === value.results.length && commands.length === results.length &&
-        commands.every((command, index) => command.commandId === results[index]?.commandId);
-    return inOrder ? commands.map((command, index) => ({ command, result: results[index]! })) : undefined;
-}
-
-/** The longest lifetime of a send the command makes, itself or nested; 0 for a command that sends nothing. */
-function computeLongestSendLifetimeMs(command: RallarBlackBoxTestCommand): number {
-    if (isRallarBlackBoxTestMessagesSendCommand(command)) {
-        return command.ttlMs ?? NON_EXPIRING_TTL_MS;
-    }
-    return Math.max(0, ...toNestedRecipeCommands(command).map(computeLongestSendLifetimeMs));
+    const recorded = value.results.filter(isRallarBlackBoxTestResult).flatMap((result, index) => {
+        const command = recipe.commands[index];
+        return command?.commandId === result.commandId ? [{ command, result }] : [];
+    });
+    const cutOff = value.timedOut === true || value.cancelled === true || envelope.result?.status === 'cancelled';
+    return recorded.length === value.results.length ? { recorded, cutOff } : undefined;
 }
