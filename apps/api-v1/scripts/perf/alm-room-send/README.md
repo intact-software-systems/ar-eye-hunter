@@ -338,7 +338,11 @@ orderings unless it says otherwise below: two lines are worded by the ordering, 
   The repeats and the order on the wire, three counts on one line.
   - _More than once._ A hand-off comes before the compare-and-set that completes a delivery; when
     that write loses, the send is handed off again and the router publishes its copies again. It is
-    counted the same way under both orderings.
+    counted the same way under both orderings. In a run with silent recipients the count also holds
+    each silent recipient's copy that the live resend wrote again, which is most of it there;
+    `silentRecipients.otherRecipientCopiesWrittenAgain` is the rest, the copies of the recipients
+    that ACK, which the live resend writes again only when ACK counting runs more than an ACK timeout
+    behind (limit 15 of [the WS server's "A copy missed on the live path"](../../../../../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path)).
   - _Out of the order offered._ `delivery.copiesReadOutOfOfferOrder` in the artifact, counted the
     same way under both orderings: the copies first written to a socket before the first write, to
     the same socket, of a send the same publisher offered earlier. A copy counts once however many
@@ -354,7 +358,8 @@ orderings unless it says otherwise below: two lines are worded by the ordering, 
     unordered sends have no track` in its place, and the artifact states no number. A copy of an
     unordered send that was never written is still counted, in copies written of expected.
 - **Sends a server instance handed to its application subscriber.** Counted where the router is
-  called, on the server; "more than once" is the cause of the repeated copies above. "Answered
+  called, on the server; "more than once" is the cause of the repeated copies above, but for those
+  the live resend wrote again: in a run with silent recipients, the silent recipients' copies. "Answered
   pending-admission and never handed" counts the sends whose first offer the entry answered
   `pending-admission`, retaining the admission as a work row, and that neither a replay nor a later
   offer admitted before observation ended: no instance handed such a send to its application, and
@@ -408,7 +413,9 @@ orderings unless it says otherwise below: two lines are worded by the ordering, 
   which are the ones its live resend remembers; the republications it published, with the most
   between two readings a second apart; its held passes, its late resends, the entries it dropped at
   their deadline, and the sends it would not schedule because their sender already had 128 scheduled
-  (`notScheduled.ownerFull`).
+  (`notScheduled.ownerFull`). The count of copies written more than once, on the line of the repeats,
+  holds the silent recipients' copies the live resend wrote again too; the copies written again at
+  the recipients that ACK are the rest of it.
 
 Three more lines appear only when a count of theirs is above zero: what the run recorded beside the
 sends it knows, delays that came out below zero, and copies written before their send's offer was
