@@ -866,8 +866,9 @@ Notes on the rows that need them:
   built. A publication with no stored send, the server application's own and a handler's reply,
   was told `failed` at 8,000 bytes, and the durable CRDT catch-up response of that size reached
   nobody, pinned red in #984; it now crosses as fragments up to 256 KiB, under a part kind and a
-  staging of its own, lost silently when a fragment is lost, and a server or handler unicast is
-  written on the publishing process first and then publishes nothing. The WS server README's
+  staging of its own, lost silently when a fragment is lost, and a server or handler unicast whose
+  addressee holds its current connection on the publishing process is written there and publishes
+  nothing. The WS server README's
   limits 11 to 13 are restated and limit 17 added; the cluster recipe is
   `api-v1-websocket-large-room-unicast-cluster`.
 
@@ -2339,6 +2340,17 @@ an item's note holds the detail, the line names the item.
   authorized there, and then no notice is published at all, small or large. Only an addressee on
   another process costs the notice or its fragments. A change in the router's live publication
   (allowed now that #977 has merged), test first, in #984." (R22, queue item 16).
+- **The large room unicast's fix (R22), local first and a stale socket, 2026-11-29.** Found by the
+  final review of #984: the local write accepts any open, authorized socket, so when a session has
+  reconnected to another process and its old socket is not yet reaped, the reply is written to the
+  dead socket and nothing is published; `main` publishes first and delivers it. RTC signalling
+  already guards this with a currentness read of the client snapshot. Asked "What should local
+  first do?", with the options "Guard it as RTC does (Recommended)", "Drop local first" and "State
+  it as a limit": "Guard it as RTC does (Recommended)". That option read: "After the local write,
+  read whether the socket written is the session's current connection (the client snapshot read
+  RTC signalling's relay already makes, a read, no write). Publish the notice when it is not
+  current or when the local write failed. Cost: one snapshot read for each reply written locally.
+  Test first, in #984." (R22, queue item 16).
 - **The bundle budget, 2026-11-28.** The headless agent's budget rises from 441 to 442 KiB (#947,
   P9).
 - **The publication workload family (P1), 2026-11-27.** The campaign's fault leg 2 and its
