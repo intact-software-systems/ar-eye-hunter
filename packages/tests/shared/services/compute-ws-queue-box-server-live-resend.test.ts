@@ -248,7 +248,7 @@ describe('which first live publication the server schedules a resend for', () =>
 describe('one tick of a scheduled resend', () => {
     const TICK_AT_MS = PUBLISHED_AT_MS + 2_000;
 
-    it('drops an entry whose receipt has ended or is absent', () => {
+    it('drops an entry whose receipt has ended, owing nobody, or is absent', () => {
         const ended: ALReceiptRecord.View = {
             head: {
                 phase: 'timed-out',
@@ -262,7 +262,7 @@ describe('one tick of a scheduled resend', () => {
         expect([
             computeWsQueueBoxServerLiveResendTick(entry(), ended, TICK_AT_MS),
             computeWsQueueBoxServerLiveResendTick(entry(), undefined, TICK_AT_MS)
-        ]).toEqual([{ kind: 'drop' }, { kind: 'drop' }]);
+        ]).toEqual([{ kind: 'drop', reason: 'nobody-owed' }, { kind: 'drop', reason: 'no-receipt' }]);
     });
 
     it('resends to the expected recipients the receipt has not confirmed, and schedules the next one interval on', () => {
@@ -297,7 +297,7 @@ describe('one tick of a scheduled resend', () => {
     it('drops an entry whose every recipient answered under a head still open', () => {
         // Pins D11: the tick does not end that receipt, and it does not resend to recipients that have the message.
         const view = openView(opening(), { confirmedRecipientPeerIds: ['r1'], outsideAudienceRecipientPeerIds: ['r2'], complete: true });
-        expect(computeWsQueueBoxServerLiveResendTick(entry(), view, TICK_AT_MS)).toEqual({ kind: 'drop' });
+        expect(computeWsQueueBoxServerLiveResendTick(entry(), view, TICK_AT_MS)).toEqual({ kind: 'drop', reason: 'nobody-owed' });
     });
 
     it('resends on its last attempt and when the next would reach the deadline, with no next entry either time', () => {
@@ -313,7 +313,7 @@ describe('one tick of a scheduled resend', () => {
 
     it('drops an entry whose own deadline has passed while it waited', () => {
         expect(computeWsQueueBoxServerLiveResendTick(entry({ deadlineAtMs: TICK_AT_MS }), openView(opening()), TICK_AT_MS))
-            .toEqual({ kind: 'drop' });
+            .toEqual({ kind: 'drop', reason: 'deadline' });
     });
 
     it('republishes an unpublished entry without its receipt, and keeps the next attempt for a NOTIFY that fails again', () => {
@@ -324,7 +324,7 @@ describe('one tick of a scheduled resend', () => {
             computeWsQueueBoxServerLiveResendTick(entry({ kind: 'unpublished', deadlineAtMs: TICK_AT_MS }), undefined, TICK_AT_MS)
         ]).toEqual([
             { kind: 'republish', next: entry({ kind: 'unpublished', dueAtMs: TICK_AT_MS + 2_000, attemptsLeft: 2 }) },
-            { kind: 'drop' }
+            { kind: 'drop', reason: 'deadline' }
         ]);
     });
 
@@ -344,6 +344,6 @@ describe('one tick of a scheduled resend', () => {
     it('drops the first tick of a send that names no deadline, whose receipt ended one ACK timeout after admission', () => {
         // Pins the stated limit: such a receipt is already past its deadline when the first resend is due.
         const view = openView(opening({ deadlineAtMs: PUBLISHED_AT_MS + 2_000 }));
-        expect(computeWsQueueBoxServerLiveResendTick(entry(), view, TICK_AT_MS)).toEqual({ kind: 'drop' });
+        expect(computeWsQueueBoxServerLiveResendTick(entry(), view, TICK_AT_MS)).toEqual({ kind: 'drop', reason: 'nobody-owed' });
     });
 });

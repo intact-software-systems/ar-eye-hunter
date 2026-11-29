@@ -162,6 +162,13 @@ export type WsDeliveryDiagnosticsEvent =
     | Readonly<{
         kind: 'no-local-recipient';
         topicId: string;
+    }>
+    | Readonly<{ kind: 'live-resend'; outcome: 'republished'; recipientCount: number; }>
+    | Readonly<{ kind: 'live-resend'; outcome: 'failed' | 'held-pass' | 'late-resend' | 'dropped-at-deadline'; }>
+    | Readonly<{
+        kind: 'live-resend';
+        outcome: 'not-scheduled';
+        reason: 'full' | 'owner-full' | 'reference-too-long' | 'member-id-too-long' | 'failed';
     }>;
 
 export type WsDeliveryDiagnosticsSink = (event: WsDeliveryDiagnosticsEvent) => void;

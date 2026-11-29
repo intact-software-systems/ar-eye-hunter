@@ -4,12 +4,13 @@ import { computeWsQueueBoxServerUnconfirmedRecipients } from '../receipt/compute
 import type { WsQueueBoxServerLiveResendEntry } from './compute-ws-queue-box-server-live-resend-entry.ts';
 
 /**
- * `resend` names the recipients an `unconfirmed` entry's receipt owes; `republish` publishes an `unpublished` entry's
- * send again to whom it was first published. `next` is the entry to schedule again, absent when this was the last
- * attempt the attempts or the deadline allow.
+ * `drop` names why the entry ends: its own `deadline` passed, its receipt is absent (`no-receipt`), or the receipt owes
+ * nobody any more (`nobody-owed`). `resend` names the recipients an `unconfirmed` entry's receipt owes; `republish`
+ * publishes an `unpublished` entry's send again to whom it was first published. `next` is the entry to schedule again,
+ * absent when this was the last attempt the attempts or the deadline allow.
  */
 export type WsQueueBoxServerLiveResendTick =
-    | { readonly kind: 'drop'; }
+    | { readonly kind: 'drop'; readonly reason: 'deadline' | 'no-receipt' | 'nobody-owed'; }
     | {
         readonly kind: 'resend';
         readonly recipientPeerIds: readonly string[];
@@ -23,8 +24,6 @@ export type WsQueueBoxServerLiveResendTick =
  */
 export type WsQueueBoxServerLiveResendRepublication = 'transport-failed' | 'settled';
 
-const DROP: WsQueueBoxServerLiveResendTick = { kind: 'drop' };
-
 /**
  * What one due entry does at `nowMs`. An `unpublished` entry reads no receipt and is published again until its
  * deadline. An `unconfirmed` one is resent, from its receipt as read, to the expected recipients the server sent and
@@ -37,13 +36,13 @@ export function computeWsQueueBoxServerLiveResendTick(
     nowMs: number
 ): WsQueueBoxServerLiveResendTick {
     if (entry.deadlineAtMs <= nowMs) {
-        return DROP;
+        return { kind: 'drop', reason: 'deadline' };
     }
     if (entry.kind === 'unpublished') {
         return { kind: 'republish', next: computeWsQueueBoxServerLiveResendNextEntry(entry, nowMs) };
     }
     if (view === undefined) {
-        return DROP;
+        return { kind: 'drop', reason: 'no-receipt' };
     }
     const { expectedRecipientPeerIds, neverSentRecipientPeerIds } = view.head.opening;
     const sentPeerIds = [...new Set(expectedRecipientPeerIds)].filter((peerId) =>
@@ -51,7 +50,7 @@ export function computeWsQueueBoxServerLiveResendTick(
     );
     const owed = computeWsQueueBoxServerUnconfirmedRecipients(sentPeerIds, view, nowMs);
     if (owed === undefined || owed.length === 0) {
-        return DROP;
+        return { kind: 'drop', reason: 'nobody-owed' };
     }
     return { kind: 'resend', recipientPeerIds: owed, next: computeWsQueueBoxServerLiveResendNextEntry(entry, nowMs) };
 }
