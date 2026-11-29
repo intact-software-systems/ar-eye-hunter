@@ -15,10 +15,18 @@ export interface WsQueueBoxServerFirstLivePublicationDto {
     readonly source: ALInboundMessageRuntime.Source | undefined;
     /** The principal the room authorizer admitted the sender as; undefined when it names none. */
     readonly senderPrincipalId: string | undefined;
+    /** `transport-failed`: the notice's transport threw, so no process was told and nobody was written a copy. */
+    readonly notice: 'published' | 'transport-failed';
 }
 
-/** One scheduled resend of a receipted send: the receipt it reads, when it is next due, and what it has left. */
+/**
+ * One scheduled resend: what it repairs, the send it names, when it is next due, and what it has left. `unconfirmed`
+ * is a receipted room send, resent to the recipients its receipt has not counted. `unpublished` is a send whose first
+ * notice the transport refused and that no receipt counts, published again to whom it was first published.
+ */
 export interface WsQueueBoxServerLiveResendEntry {
+    readonly kind: 'unconfirmed' | 'unpublished';
+    /** The send's reference, which is also its receipt's when the entry is `unconfirmed`. */
     readonly ref: ALReceiptRecordRef;
     /** The member a resend's sender is judged as (D1); undefined leaves a resend judged as the first hand-on is. */
     readonly senderPrincipalId: string | undefined;
@@ -41,25 +49,23 @@ const WS_QUEUE_BOX_SERVER_LIVE_RESEND_MAX_MEMBER_ID_LENGTH = 128;
 
 /**
  * The resend a first live publication at `publishedAtMs` is scheduled for, under the server's normalised policy for
- * its message: an at-least-once room send from a WS client that asks a logical receipt and keeps its own first-hop
- * wait on.
+ * its message: an at-least-once send from a WS client whose policy keeps a retry, and either a room send that asks a
+ * logical receipt and keeps its own first-hop wait on, or any such send whose notice the transport refused (M7).
  */
 export function computeWsQueueBoxServerLiveResendEntry(
     publication: WsQueueBoxServerFirstLivePublicationDto,
     effective: ALQosEffectivePolicy,
     publishedAtMs: number
 ): Either<WsQueueBoxServerLiveResendEntryRefusal, WsQueueBoxServerLiveResendEntry> {
-    const { message, source, senderPrincipalId } = publication;
+    const { message, senderPrincipalId } = publication;
     const ref = { originPeerId: message.id.senderId, msgId: message.id.msgId };
     // A server topic's timeout is any number; the engine wakes on whole milliseconds only.
     const intervalMs = Math.ceil(
         Math.max(effective.ack.opts.timeoutMs, WS_QUEUE_BOX_SERVER_LIVE_RESEND_MIN_INTERVAL_MS)
     );
     const deadlineAtMs = resolveALMessageExpireAtMs(message, effective);
-    if (
-        source?.kind !== 'ws-client' || source.groupRecipientPeerIds === undefined ||
-        !isResentByPolicy(effective) || deadlineAtMs === undefined || publishedAtMs + intervalMs >= deadlineAtMs
-    ) {
+    const kind = resolveWsQueueBoxServerLiveResendKind(publication, effective);
+    if (kind === undefined || deadlineAtMs === undefined || publishedAtMs + intervalMs >= deadlineAtMs) {
         return Either.ofLeft('not-covered');
     }
     if (ref.originPeerId.length + ref.msgId.length > WS_QUEUE_BOX_SERVER_LIVE_RESEND_MAX_REFERENCE_LENGTH) {
@@ -69,6 +75,7 @@ export function computeWsQueueBoxServerLiveResendEntry(
         return Either.ofLeft('member-id-too-long');
     }
     return Either.ofRight({
+        kind,
         ref,
         senderPrincipalId,
         dueAtMs: publishedAtMs + intervalMs,
@@ -79,11 +86,32 @@ export function computeWsQueueBoxServerLiveResendEntry(
 }
 
 /**
- * The ACK timeout, retry algorithm and retry count conditions are a WS client's own first-hop wait's
+ * A receipted room send is resent for its receipt, whether its first notice was published or not; a send no receipt
+ * counts, a room unicast or broadcast or one with no room, only when nobody was written it.
+ */
+function resolveWsQueueBoxServerLiveResendKind(
+    { source, notice }: WsQueueBoxServerFirstLivePublicationDto,
+    effective: ALQosEffectivePolicy
+): WsQueueBoxServerLiveResendEntry['kind'] | undefined {
+    if (source?.kind !== 'ws-client' || !isRetriedByPolicy(effective)) {
+        return undefined;
+    }
+    if (source.groupRecipientPeerIds !== undefined && isConfirmedByReceipt(effective)) {
+        return 'unconfirmed';
+    }
+    return notice === 'transport-failed' ? 'unpublished' : undefined;
+}
+
+/**
+ * The retry algorithm and retry count conditions, and the ACK timeout's below, are a WS client's own first-hop wait's
  * (`toWsQueueBoxClientFirstHopTrackingPlan`), written again here: that module is bundled for the browser, and its rule
  * also holds conditions only a client has.
  */
-function isResentByPolicy(effective: ALQosEffectivePolicy): boolean {
-    return effective.delivery.algo === 'at-least-once' && isALLogicalReceiptMode(effective.ack.algo) &&
-        effective.ack.opts.timeoutMs > 0 && effective.retry.algo !== 'none' && effective.retry.opts.maxAttempts > 0;
+function isRetriedByPolicy(effective: ALQosEffectivePolicy): boolean {
+    return effective.delivery.algo === 'at-least-once' && effective.retry.algo !== 'none' &&
+        effective.retry.opts.maxAttempts > 0;
+}
+
+function isConfirmedByReceipt(effective: ALQosEffectivePolicy): boolean {
+    return isALLogicalReceiptMode(effective.ack.algo) && effective.ack.opts.timeoutMs > 0;
 }

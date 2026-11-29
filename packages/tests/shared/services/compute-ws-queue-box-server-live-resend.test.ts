@@ -8,9 +8,13 @@ import type { ALReceiptRecordOpening } from '@shared/alm/receipt-record/al-recei
 import type { ALReceiptRecord } from '@shared/alm/receipt-record/al-receipt-record.ts';
 import {
     computeWsQueueBoxServerLiveResendEntry,
+    type WsQueueBoxServerFirstLivePublicationDto,
     type WsQueueBoxServerLiveResendEntry
 } from '@shared/services/ws-queue-box-server/live-resend/compute-ws-queue-box-server-live-resend-entry.ts';
-import { computeWsQueueBoxServerLiveResendTick } from '@shared/services/ws-queue-box-server/live-resend/compute-ws-queue-box-server-live-resend-tick.ts';
+import {
+    computeWsQueueBoxServerLiveResendTick,
+    resolveWsQueueBoxServerLiveResendNextEntry
+} from '@shared/services/ws-queue-box-server/live-resend/compute-ws-queue-box-server-live-resend-tick.ts';
 
 const ROOM = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room-1' };
 const PUBLISHED_AT_MS = 1_800_000_000_000;
@@ -41,21 +45,37 @@ function roomSendAsking(qos: ALQosPolicyRequest): ALMessage {
     return roomSend({ qos });
 }
 
-/** The entry the server schedules for `message` from `source`, under the policy it normalises for it, or why none. */
-function scheduleFrom(source: ALInboundMessageRuntime.Source | undefined, message: ALMessage, senderPrincipalId = ORIGIN) {
+/**
+ * The entry the server schedules for a published room send from the origin, or for the publication `overrides` names,
+ * under the policy it normalises for the message, or why none.
+ */
+function schedule(overrides: Partial<WsQueueBoxServerFirstLivePublicationDto>) {
+    const publication: WsQueueBoxServerFirstLivePublicationDto = {
+        message: roomSend(),
+        source: SOURCE,
+        senderPrincipalId: ORIGIN,
+        notice: 'published',
+        ...overrides
+    };
     return computeWsQueueBoxServerLiveResendEntry(
-        { message, source, senderPrincipalId },
-        normalizeALQosPolicy(message).effective,
+        publication,
+        normalizeALQosPolicy(publication.message).effective,
         PUBLISHED_AT_MS
     );
 }
 
 function scheduleFor(message: ALMessage) {
-    return scheduleFrom(SOURCE, message);
+    return schedule({ message });
+}
+
+/** The entry the server schedules for `message` from `source` once its first NOTIFY threw, or why none. */
+function scheduleTransportFailed(message: ALMessage, source: ALInboundMessageRuntime.Source | undefined = SOURCE) {
+    return schedule({ message, source, notice: 'transport-failed' });
 }
 
 function entry(overrides: Partial<WsQueueBoxServerLiveResendEntry> = {}): WsQueueBoxServerLiveResendEntry {
     return {
+        kind: 'unconfirmed',
         ref: { originPeerId: ORIGIN, msgId: 'm-1' },
         senderPrincipalId: ORIGIN,
         dueAtMs: PUBLISHED_AT_MS + 2_000,
@@ -92,6 +112,7 @@ function openView(
 describe('which first live publication the server schedules a resend for', () => {
     it('schedules a receipted send with the default policy one ACK timeout after its publication, three times', () => {
         expect(scheduleFor(roomSend()).right).toEqual({
+            kind: 'unconfirmed',
             ref: { originPeerId: ORIGIN, msgId: 'm-1' },
             senderPrincipalId: ORIGIN,
             dueAtMs: PUBLISHED_AT_MS + 2_000,
@@ -126,7 +147,13 @@ describe('which first live publication the server schedules a resend for', () =>
         const message = roomSend();
         const effective = normalizeALQosPolicy(message).effective;
         const fractional = { ...effective, ack: { ...effective.ack, opts: { timeoutMs: 2_500.5 } } };
-        expect(computeWsQueueBoxServerLiveResendEntry({ message, source: SOURCE, senderPrincipalId: ORIGIN }, fractional, PUBLISHED_AT_MS).right)
+        expect(
+            computeWsQueueBoxServerLiveResendEntry(
+                { message, source: SOURCE, senderPrincipalId: ORIGIN, notice: 'published' },
+                fractional,
+                PUBLISHED_AT_MS
+            ).right
+        )
             .toMatchObject({ dueAtMs: PUBLISHED_AT_MS + 2_501, intervalMs: 2_501 });
     });
 
@@ -155,12 +182,45 @@ describe('which first live publication the server schedules a resend for', () =>
         });
     });
 
-    it('schedules nothing for a send whose source captured no room audience or is not a WS client', () => {
-        // Pins a send with no room, which part B republishes only after a failed NOTIFY, being resent here.
+    it('schedules nothing for a published send whose source captured no room audience or is not a WS client', () => {
+        // Pins a send with no room, which is published again only after a failed NOTIFY, being resent here.
         const noRoom: ALInboundMessageRuntime.Source = { ...SOURCE, groupRecipientPeerIds: undefined };
         const rtcPeer: ALInboundMessageRuntime.Source = { kind: 'rtc-peer', peerId: ORIGIN, groupRecipientPeerIds: ['r1'] };
-        expect([noRoom, rtcPeer, undefined].map((source) => scheduleFrom(source, roomSend()).left))
+        expect([noRoom, rtcPeer, undefined].map((source) => schedule({ source }).left))
             .toEqual(['not-covered', 'not-covered', 'not-covered']);
+    });
+
+    it('schedules an at-least-once send whose NOTIFY failed, whatever receipt it asked, as unpublished', () => {
+        // Pins ruling M7 and D16 (a): the send nobody was written is published again, in a room or not.
+        const unreceipted = roomSend({ delivery: { reliability: 'at-least-once', ack: 'none' } });
+        const noRoom: ALInboundMessageRuntime.Source = { ...SOURCE, groupRecipientPeerIds: undefined };
+        expect(scheduleTransportFailed(unreceipted).right).toEqual({
+            kind: 'unpublished',
+            ref: { originPeerId: ORIGIN, msgId: 'm-1' },
+            senderPrincipalId: ORIGIN,
+            dueAtMs: PUBLISHED_AT_MS + 2_000,
+            intervalMs: 2_000,
+            attemptsLeft: 3,
+            deadlineAtMs: PUBLISHED_AT_MS + LIFETIME_MS
+        });
+        expect([scheduleTransportFailed(roomSend(), noRoom).right?.kind, scheduleTransportFailed(roomSend()).right?.kind])
+            .toEqual(['unpublished', 'unconfirmed']);
+    });
+
+    it('schedules nothing for a send whose NOTIFY failed that is best-effort, keeps no retry or is not a WS client\'s', () => {
+        const unreceipted = { reliability: 'at-least-once', ack: 'none' } as const;
+        const uncovered = {
+            'best-effort': scheduleTransportFailed(roomSend({ delivery: { reliability: 'best-effort', ack: 'none' } })),
+            'no retry algorithm': scheduleTransportFailed(roomSend({ delivery: unreceipted, qos: { retry: { algo: 'none' } } })),
+            'no retries': scheduleTransportFailed(
+                roomSend({ delivery: unreceipted, qos: { retry: { algo: 'exp-backoff', opts: { maxAttempts: 0 } } } })
+            ),
+            'an RTC peer': scheduleTransportFailed(roomSend({ delivery: unreceipted }), { kind: 'rtc-peer', peerId: ORIGIN }),
+            'first republication at the deadline': scheduleTransportFailed(
+                roomSend({ delivery: unreceipted, constraints: { expiresAtMs: PUBLISHED_AT_MS + 2_000 } })
+            )
+        };
+        expect(Object.values(uncovered).map((result) => result.left)).toEqual(Array(5).fill('not-covered'));
     });
 
     it('refuses a reference longer than 256 UTF-16 code units and schedules one of 256', () => {
@@ -173,7 +233,7 @@ describe('which first live publication the server schedules a resend for', () =>
 
     it('refuses a sender\'s member id longer than 128 UTF-16 code units and schedules one of 128', () => {
         // Pins the memory bound on the member each entry carries for D1's check.
-        expect([scheduleFrom(SOURCE, roomSend(), 'p'.repeat(128)).left, scheduleFrom(SOURCE, roomSend(), 'p'.repeat(129)).left])
+        expect([schedule({ senderPrincipalId: 'p'.repeat(128) }).left, schedule({ senderPrincipalId: 'p'.repeat(129) }).left])
             .toEqual([undefined, 'member-id-too-long']);
     });
 });
@@ -247,6 +307,31 @@ describe('one tick of a scheduled resend', () => {
     it('drops an entry whose own deadline has passed while it waited', () => {
         expect(computeWsQueueBoxServerLiveResendTick(entry({ deadlineAtMs: TICK_AT_MS }), openView(opening()), TICK_AT_MS))
             .toEqual({ kind: 'drop' });
+    });
+
+    it('republishes an unpublished entry without its receipt, and keeps the next attempt for a NOTIFY that fails again', () => {
+        // Pins an unpublished send dropped for the receipt it never had, or published again before its due time.
+        const unpublished = entry({ kind: 'unpublished' });
+        expect([
+            computeWsQueueBoxServerLiveResendTick(unpublished, undefined, TICK_AT_MS),
+            computeWsQueueBoxServerLiveResendTick(entry({ kind: 'unpublished', deadlineAtMs: TICK_AT_MS }), undefined, TICK_AT_MS)
+        ]).toEqual([
+            { kind: 'republish', next: entry({ kind: 'unpublished', dueAtMs: TICK_AT_MS + 2_000, attemptsLeft: 2 }) },
+            { kind: 'drop' }
+        ]);
+    });
+
+    it('ends an unpublished entry at its first republication the transport took, and keeps a resend for the receipt', () => {
+        // Pins an unpublished send published again after its copies went out, or a resend dropped before its receipt
+        // completed.
+        const next = entry({ dueAtMs: TICK_AT_MS + 2_000, attemptsLeft: 2 });
+        const republish = { kind: 'republish', next: { ...next, kind: 'unpublished' } } as const;
+        const resend = { kind: 'resend', recipientPeerIds: ['r2'], next } as const;
+        expect([
+            resolveWsQueueBoxServerLiveResendNextEntry(republish, 'settled'),
+            resolveWsQueueBoxServerLiveResendNextEntry(republish, 'transport-failed'),
+            resolveWsQueueBoxServerLiveResendNextEntry(resend, 'settled')
+        ]).toEqual([undefined, republish.next, next]);
     });
 
     it('drops the first tick of a send that names no deadline, whose receipt ended one ACK timeout after admission', () => {

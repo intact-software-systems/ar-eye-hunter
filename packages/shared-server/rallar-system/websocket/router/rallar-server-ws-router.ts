@@ -295,8 +295,8 @@ export class RallarServerWsRouter {
     }
 
     /** A resend goes out on the live-only fan-out like the first hand-on, with no handler and no proxy rule. */
-    private async publishLiveCopy(copy: RallarServerWsLiveCopy): Promise<RallarServerWsPublishResult> {
-        const publication = await this.publishToFanout({
+    private async publishLiveCopy(copy: RallarServerWsLiveCopy): Promise<RallarServerWsPublication> {
+        return await this.publishToFanout({
             message: copy.message,
             fanout: 'live-only',
             audience: { current: copy.audience, admittedPeerIds: copy.recipientPeerIds },
@@ -304,7 +304,6 @@ export class RallarServerWsRouter {
             origin: 'admitted',
             inbound: this.toInboundReference(copy.message)
         });
-        return publication.result;
     }
 
     /** The key a receiving instance reads a client's stored send by, when its notice is too large to carry it. */

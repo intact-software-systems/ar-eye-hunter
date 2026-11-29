@@ -40,8 +40,8 @@ describe('the first live publication the router reports to the resend', () => {
             noticeTransportFailed: true
         };
         expect([reportMembersTopic(LIVE_ONLY), reportMembersTopic(transportFailed)]).toEqual([
-            { message: SEND, source: SOURCE, senderPrincipalId: LIVE_ROOM_ORIGIN },
-            { message: SEND, source: SOURCE, senderPrincipalId: LIVE_ROOM_ORIGIN }
+            { message: SEND, source: SOURCE, senderPrincipalId: LIVE_ROOM_ORIGIN, notice: 'published' },
+            { message: SEND, source: SOURCE, senderPrincipalId: LIVE_ROOM_ORIGIN, notice: 'transport-failed' }
         ]);
     });
 

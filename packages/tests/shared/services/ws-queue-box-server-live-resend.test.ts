@@ -23,7 +23,7 @@ const SOURCE: ALInboundMessageRuntime.Source = {
 interface Republication {
     readonly msgId: string;
     readonly atMs: number;
-    readonly recipientPeerIds: readonly string[];
+    readonly recipientPeerIds: readonly string[] | undefined;
 }
 
 /** The owner on a real engine, schedule and limiter, its three ports recording what they were asked. */
@@ -40,8 +40,12 @@ interface ResendHarness {
     readonly failNextPolicy: Set<string>;
     readonly failNextReceiptRead: Set<string>;
     readonly failNextRepublication: Set<string>;
+    /** The msgIds whose every republication meets a notice transport that throws. */
+    readonly noticeTransportFails: Set<string>;
     /** The msgIds the inbound store no longer holds. */
     readonly storedSendGone: Set<string>;
+    /** The source each stored send was admitted from, when it is not the room send's. */
+    readonly sourceByMsgId: Map<string, ALInboundMessageRuntime.Source>;
     /** When each scheduled send was sent, so its stored copy and receipt carry its own times. */
     readonly sentAtByMsgId: Map<string, number>;
 }
@@ -113,9 +117,10 @@ function createHarness(nowMs: () => number, clock: { nowMs: number; }, registers
             },
             readStoredSend: async (reference) => {
                 harness.storedSendReads.push(reference.msgId);
-                return harness.storedSendGone.has(reference.msgId)
-                    ? undefined
-                    : { msg: roomSend(reference.msgId, harness.sentAtByMsgId.get(reference.msgId) ?? START_MS), source: SOURCE };
+                return harness.storedSendGone.has(reference.msgId) ? undefined : {
+                    msg: roomSend(reference.msgId, harness.sentAtByMsgId.get(reference.msgId) ?? START_MS),
+                    source: harness.sourceByMsgId.get(reference.msgId) ?? SOURCE
+                };
             }
         }),
         republications: [],
@@ -125,7 +130,9 @@ function createHarness(nowMs: () => number, clock: { nowMs: number; }, registers
         failNextPolicy: new Set(),
         failNextReceiptRead: new Set(),
         failNextRepublication: new Set(),
+        noticeTransportFails: new Set(),
         storedSendGone: new Set(),
+        sourceByMsgId: new Map(),
         sentAtByMsgId: new Map()
     };
     if (registersRepublication) {
@@ -138,6 +145,7 @@ function createHarness(nowMs: () => number, clock: { nowMs: number; }, registers
             if (harness.failNextRepublication.delete(resend.message.id.msgId)) {
                 throw new Error('republication failed');
             }
+            return harness.noticeTransportFails.has(resend.message.id.msgId) ? 'transport-failed' : 'settled';
         });
     }
     return harness;
@@ -152,7 +160,24 @@ function createHandClockHarness(registersRepublication = true): ResendHarness {
 /** Schedules the receipted send `msgId`, sent and published now, as the router reports its first publication. */
 function scheduleSend(harness: ResendHarness, msgId: string, sentAtMs: number) {
     harness.sentAtByMsgId.set(msgId, sentAtMs);
-    return harness.owner.schedule({ message: roomSend(msgId, sentAtMs), source: SOURCE, senderPrincipalId: ORIGIN });
+    return harness.owner.schedule({
+        message: roomSend(msgId, sentAtMs),
+        source: SOURCE,
+        senderPrincipalId: ORIGIN,
+        notice: 'published'
+    });
+}
+
+/** Schedules the unreceipted send `msgId` from `source`, sent now, as the router reports a first NOTIFY that threw. */
+function scheduleUnpublishedSend(harness: ResendHarness, msgId: string, source: ALInboundMessageRuntime.Source) {
+    harness.sentAtByMsgId.set(msgId, START_MS);
+    harness.sourceByMsgId.set(msgId, source);
+    return harness.owner.schedule({
+        message: { ...roomSend(msgId, START_MS), delivery: { reliability: 'at-least-once', ack: 'none' } },
+        source,
+        senderPrincipalId: ORIGIN,
+        notice: 'transport-failed'
+    });
 }
 
 /** One engine pass at the clock's time, and the macrotask after it, so the runnable it started drains. */
@@ -199,6 +224,37 @@ describe('the live resend owner on its engine', () => {
 
         expect(await runPass(harness)).toBe(true);
         expect(harness.republications.map(({ msgId }) => msgId)).toEqual(['m-1', 'm-2', 'm-3']);
+    });
+
+    it('publishes a send whose NOTIFY failed again once, one interval on, to whom it was first published, reading no receipt', async () => {
+        // Pins ruling M7 and D16 (a): the room's admitted audience less the sender, or nothing narrowed with no room.
+        const harness = createHandClockHarness();
+        expect([
+            scheduleUnpublishedSend(harness, 'm-room', SOURCE),
+            scheduleUnpublishedSend(harness, 'm-no-room', { ...SOURCE, groupRecipientPeerIds: undefined })
+        ]).toEqual(['scheduled', 'scheduled']);
+
+        for (let atMs = START_MS + INTERVAL_MS; atMs < START_MS + LIFETIME_MS; atMs += INTERVAL_MS) {
+            await settleAt(harness, atMs);
+        }
+
+        expect(harness.republications).toEqual([
+            { msgId: 'm-room', atMs: START_MS + INTERVAL_MS, recipientPeerIds: ['r1', 'r2'] },
+            { msgId: 'm-no-room', atMs: START_MS + INTERVAL_MS, recipientPeerIds: undefined }
+        ]);
+        expect(harness.receiptReads).toEqual([]);
+    });
+
+    it('publishes a send whose NOTIFY failed again while its notice\'s transport keeps throwing, three times', async () => {
+        const harness = createHandClockHarness();
+        scheduleUnpublishedSend(harness, 'm-1', SOURCE);
+        harness.noticeTransportFails.add('m-1');
+
+        for (let atMs = START_MS + INTERVAL_MS; atMs < START_MS + LIFETIME_MS; atMs += INTERVAL_MS) {
+            await settleAt(harness, atMs);
+        }
+
+        expect(republishedAt(harness, 'm-1')).toEqual([START_MS + 2_000, START_MS + 4_000, START_MS + 6_000]);
     });
 
     it('refuses a send scheduled before any republication is registered, without throwing', () => {

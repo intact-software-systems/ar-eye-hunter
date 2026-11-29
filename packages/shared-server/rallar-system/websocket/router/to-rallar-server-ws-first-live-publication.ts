@@ -24,10 +24,19 @@ export interface ToRallarServerWsFirstLivePublicationInput {
 export function toRallarServerWsFirstLivePublication(
     input: ToRallarServerWsFirstLivePublicationInput
 ): WsQueueBoxServerFirstLivePublicationDto | undefined {
-    const { publication: { result, noticeTransportFailed }, source, senderPrincipalId, topic, livePublication } = input;
-    const resendable = result.status === 'cluster-published' || noticeTransportFailed;
-    return result.fanout === 'live-only' && topic.participation === 'members' && livePublication !== undefined &&
-            resendable
-        ? { message: result.message, source, senderPrincipalId }
+    const { publication, source, senderPrincipalId, topic, livePublication } = input;
+    const notice = toFirstLiveNotice(publication);
+    return publication.result.fanout === 'live-only' && topic.participation === 'members' &&
+            livePublication !== undefined && notice !== undefined
+        ? { message: publication.result.message, source, senderPrincipalId, notice }
         : undefined;
+}
+
+function toFirstLiveNotice(
+    { result, noticeTransportFailed }: RallarServerWsPublication
+): WsQueueBoxServerFirstLivePublicationDto['notice'] | undefined {
+    if (noticeTransportFailed) {
+        return 'transport-failed';
+    }
+    return result.status === 'cluster-published' ? 'published' : undefined;
 }

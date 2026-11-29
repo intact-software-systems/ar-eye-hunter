@@ -174,9 +174,9 @@ describe('a room send on an undeclared topic, live-only across two instances', (
         expect([readMessageCopies(r1), readMessageCopies(r2)]).toEqual([['m-1'], ['m-1']]);
     });
 
-    // P4, unreceipted. Turned by ruling M7 (option 1), slice 3: an at-least-once send whose NOTIFY failed is
-    // published again, receipted or not. Pins today's loss, which no receipt reports.
-    it('completes the delivery work of an unreceipted send whose publication failed and writes no copy', async () => {
+    // P4, unreceipted, turned by ruling M7 (option 1): an at-least-once send whose NOTIFY failed is published again,
+    // receipted or not, one ACK timeout later and once, and its topic handler is not run again.
+    it('publishes an unreceipted send again whose publication failed', async () => {
         const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
         const fixture = await createLiveRoomClusterFixture({ room: new LiveRoom(LIVE_ROOM_SESSION_IDS), volatileInbound: false, livePublication: true });
         const { a, b } = fixture.instances;
@@ -186,15 +186,16 @@ describe('a room send on an undeclared topic, live-only across two instances', (
         fixture.bus.failNextPublish();
 
         await offerAndConfirm(fixture, { sends: [createUnreceiptedSend(fixture, 'm-1')], confirmations: [] });
-        await advanceLiveRoomClock(fixture, ACK_TIMEOUT_MS);
-
+        await advanceLiveRoomClock(fixture, ACK_TIMEOUT_MS - 500);
         expect([readMessageCopies(r1), readMessageCopies(r2)]).toEqual([[], []]);
+
+        await advanceLiveRoomClock(fixture, 500);
+        expect([readMessageCopies(r1), readMessageCopies(r2)]).toEqual([['m-1'], ['m-1']]);
         expect([...a.handledMsgIds, ...b.handledMsgIds]).toEqual(['m-1']);
         expect(await readDeliveryWorkStatuses(fixture)).toEqual(['COMPLETED']);
         expect(errors.mock.calls).toEqual([[PUBLICATION_FAILED_LINE]]);
         await advanceLiveRoomClock(fixture, LIFETIME_MS);
-        expect([readMessageCopies(r1), readMessageCopies(r2)]).toEqual([[], []]);
-        expect([...a.handledMsgIds, ...b.handledMsgIds]).toEqual(['m-1']);
+        expect([readMessageCopies(r1), readMessageCopies(r2)]).toEqual([['m-1'], ['m-1']]);
         expect(readLiveRoomReceiptLines(origin, 'm-1')).toEqual([]);
     });
 
@@ -219,6 +220,25 @@ describe('a room send on an undeclared topic, live-only across two instances', (
 
         expect([readMessageCopies(r2), fixture.bus.notices]).toEqual([[], []]);
         expect(errors.mock.calls).toEqual([[expect.stringMatching(OVERSIZED_NOTICE_LINE)]]);
+    });
+
+    // Ruling M7 and D14: a send whose NOTIFY keeps failing is published again up to three times, like any resend.
+    it('stops publishing an unreceipted send again after three resends whose NOTIFY failed too', async () => {
+        const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const fixture = await createLiveRoomClusterFixture({ room: new LiveRoom(LIVE_ROOM_SESSION_IDS), volatileInbound: false, livePublication: true });
+        const { a, b } = fixture.instances;
+        await connectLiveRoomSession(a, LIVE_ROOM_ORIGIN, undefined);
+        const r1 = await connectLiveRoomSession(a, 'r1', undefined);
+        const r2 = await connectLiveRoomSession(b, 'r2', undefined);
+        for (let attempt = 0; attempt < 4; attempt += 1) {
+            fixture.bus.failNextPublish();
+        }
+
+        await offerAndConfirm(fixture, { sends: [createUnreceiptedSend(fixture, 'm-1')], confirmations: [] });
+        await advanceLiveRoomClock(fixture, LIFETIME_MS);
+
+        expect([readMessageCopies(r1), readMessageCopies(r2), fixture.bus.notices]).toEqual([[], [], []]);
+        expect(errors.mock.calls).toEqual(Array.from({ length: 4 }, () => [PUBLICATION_FAILED_LINE]));
     });
 
     // P6. No ruling turns it: ruling M8 (option 1) keeps hop order on an undeclared topic a stated limit. Pins the

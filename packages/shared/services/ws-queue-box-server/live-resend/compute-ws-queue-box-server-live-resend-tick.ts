@@ -3,28 +3,46 @@ import { computeWsQueueBoxServerUnconfirmedRecipients } from '../receipt/compute
 
 import type { WsQueueBoxServerLiveResendEntry } from './compute-ws-queue-box-server-live-resend-entry.ts';
 
-/** `next` is the entry to schedule again, absent when this was the last resend the attempts or the deadline allow. */
+/**
+ * `resend` names the recipients an `unconfirmed` entry's receipt owes; `republish` publishes an `unpublished` entry's
+ * send again to whom it was first published. `next` is the entry to schedule again, absent when this was the last
+ * attempt the attempts or the deadline allow.
+ */
 export type WsQueueBoxServerLiveResendTick =
     | { readonly kind: 'drop'; }
     | {
         readonly kind: 'resend';
         readonly recipientPeerIds: readonly string[];
         readonly next: WsQueueBoxServerLiveResendEntry | undefined;
-    };
+    }
+    | { readonly kind: 'republish'; readonly next: WsQueueBoxServerLiveResendEntry | undefined; };
+
+/**
+ * What a republication's own notice met: `transport-failed` when the transport threw again, so nobody was written the
+ * copy; `settled` when it was published, refused, or owed to nobody.
+ */
+export type WsQueueBoxServerLiveResendRepublication = 'transport-failed' | 'settled';
 
 const DROP: WsQueueBoxServerLiveResendTick = { kind: 'drop' };
 
 /**
- * What one due entry does at `nowMs`, from its receipt as read: a resend to the expected recipients the server sent
- * and the record has not answered, or a drop when the receipt is absent or over, the entry's own deadline has passed,
- * or nobody is owed. The tick never ends the receipt (D11): a head every recipient answered is dropped as it is.
+ * What one due entry does at `nowMs`. An `unpublished` entry reads no receipt and is published again until its
+ * deadline. An `unconfirmed` one is resent, from its receipt as read, to the expected recipients the server sent and
+ * the record has not answered, or dropped when the receipt is absent or over, the entry's own deadline has passed, or
+ * nobody is owed. The tick never ends the receipt (D11): a head every recipient answered is dropped as it is.
  */
 export function computeWsQueueBoxServerLiveResendTick(
     entry: WsQueueBoxServerLiveResendEntry,
     view: ALReceiptRecord.View | undefined,
     nowMs: number
 ): WsQueueBoxServerLiveResendTick {
-    if (view === undefined || entry.deadlineAtMs <= nowMs) {
+    if (entry.deadlineAtMs <= nowMs) {
+        return DROP;
+    }
+    if (entry.kind === 'unpublished') {
+        return { kind: 'republish', next: computeWsQueueBoxServerLiveResendNextEntry(entry, nowMs) };
+    }
+    if (view === undefined) {
         return DROP;
     }
     const { expectedRecipientPeerIds, neverSentRecipientPeerIds } = view.head.opening;
@@ -36,6 +54,18 @@ export function computeWsQueueBoxServerLiveResendTick(
         return DROP;
     }
     return { kind: 'resend', recipientPeerIds: owed, next: computeWsQueueBoxServerLiveResendNextEntry(entry, nowMs) };
+}
+
+/**
+ * The entry to schedule once a tick's republication answered `republication`: a resend's next entry whatever it
+ * answered, since the next tick reads the receipt afresh; a republication's only when the transport threw again, so an
+ * `unpublished` entry ends at its first notice the transport took (M7).
+ */
+export function resolveWsQueueBoxServerLiveResendNextEntry(
+    tick: Exclude<WsQueueBoxServerLiveResendTick, { readonly kind: 'drop'; }>,
+    republication: WsQueueBoxServerLiveResendRepublication
+): WsQueueBoxServerLiveResendEntry | undefined {
+    return tick.kind === 'resend' || republication === 'transport-failed' ? tick.next : undefined;
 }
 
 /**
