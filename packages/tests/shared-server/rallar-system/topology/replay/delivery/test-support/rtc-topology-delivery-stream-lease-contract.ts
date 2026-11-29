@@ -37,7 +37,7 @@ export function describeRtcTopologyDeliveryStreamLeaseContract(
             expect(await readLeases(sql, [live, lapsing, lapsed.streamId, longLapsed, never])).toEqual([
                 { streamId: live, state: 'live' },
                 { streamId: lapsing, state: 'lapsing' },
-                { streamId: lapsed.streamId, state: 'lapsed', lapsedAtEpochMs: lapsed.leaseExpiresAt.getTime() },
+                { streamId: lapsed.streamId, state: 'lapsed', lapsedAtEpochMs: lapsed.lapsedAtEpochMs },
                 { streamId: longLapsed, state: 'lapsed', lapsedAtEpochMs: LONG_LAPSED_AT_EPOCH_MS },
                 { streamId: never, state: 'absent' }
             ]);
@@ -116,9 +116,35 @@ export function describeRtcTopologyDeliveryStreamLeaseDatabaseClock(
     });
 }
 
+/** Registers each stream with a live lease, as a process registers its own at start. */
+export async function registerTestRtcTopologyDeliveryStreams(sql: PSqlSql, streamIds: readonly string[]): Promise<void> {
+    const streams = new PSqlRtcTopologyDeliveryRepository(sql);
+    for (const streamId of streamIds) {
+        expect((await streams.registerStream({ streamId, leaseDurationMs: LIVE_LEASE_MS })).status).toBe('registered');
+    }
+}
+
+/** Moves a stream's lease expiry the given seconds before the database clock; answers the instant it lapsed. */
+export async function lapseTestRtcTopologyDeliveryStream(
+    sql: PSqlSql,
+    streamId: string,
+    lapsedSecondsAgo: number
+): Promise<number> {
+    const [row] = await sql<Array<{ lease_expires_at: Date; }>>`
+        update rtc_topology_delivery_stream
+        set lease_expires_at = clock_timestamp() - make_interval(secs => ${lapsedSecondsAgo})
+        where stream_id = ${streamId}
+        returning lease_expires_at
+    `;
+    if (row === undefined) {
+        throw new Error(`Expected the stream row of ${streamId}`);
+    }
+    return new Date(row.lease_expires_at).getTime();
+}
+
 interface LapsedStream {
     readonly streamId: string;
-    readonly leaseExpiresAt: Date;
+    readonly lapsedAtEpochMs: number;
 }
 
 interface LeaseStreams {
@@ -143,36 +169,15 @@ async function withStreams(
     const ids = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
     const [live, lapsing, lapsed, longLapsed] = ids as [string, string, string, string];
     try {
-        const streams = new PSqlRtcTopologyDeliveryRepository(store.sql);
-        for (const streamId of ids) {
-            expect((await streams.registerStream({ streamId, leaseDurationMs: LIVE_LEASE_MS })).status).toBe('registered');
-        }
-        await store.sql`
-            update rtc_topology_delivery_stream
-            set lease_expires_at = clock_timestamp() - interval '1 second'
-            where stream_id = ${lapsing}
-        `;
-        const [lapsedRow] = await store.sql<Array<{ lease_expires_at: Date; }>>`
-            update rtc_topology_delivery_stream
-            set lease_expires_at = clock_timestamp() - interval '120 seconds'
-            where stream_id = ${lapsed}
-            returning lease_expires_at
-        `;
+        await registerTestRtcTopologyDeliveryStreams(store.sql, ids);
+        await lapseTestRtcTopologyDeliveryStream(store.sql, lapsing, 1);
+        const lapsedAtEpochMs = await lapseTestRtcTopologyDeliveryStream(store.sql, lapsed, 120);
         await store.sql`
             update rtc_topology_delivery_stream
             set lease_expires_at = ${LONG_LAPSED_AT}::timestamptz
             where stream_id = ${longLapsed}
         `;
-        if (lapsedRow === undefined) {
-            throw new Error('Expected the lapsed stream row');
-        }
-        await test({
-            sql: store.sql,
-            live,
-            lapsing,
-            lapsed: { streamId: lapsed, leaseExpiresAt: new Date(lapsedRow.lease_expires_at) },
-            longLapsed
-        });
+        await test({ sql: store.sql, live, lapsing, lapsed: { streamId: lapsed, lapsedAtEpochMs }, longLapsed });
     }
     finally {
         await store.sql`delete from rtc_topology_delivery_stream where stream_id = any(${ids}::uuid[])`;

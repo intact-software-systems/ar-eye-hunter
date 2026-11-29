@@ -1,8 +1,4 @@
 import { createServerWsQBoxALReceiptRecordStores } from '@shared-server/al-runtime/postgres/create-p-sql-al-receipt-record-stores.ts';
-import { decodeGroupGuestSeatDeadline, GROUP_GUEST_SEAT_DEADLINE_TOPIC, groupGuestSeatDeadlineRoute } from '@shared-server/rallar-system/group-state/schedule/group-guest-seat-deadline.ts';
-import { installDurableDeadline } from '@shared-server/rallar-system/app-outbox/install-durable-deadline.ts';
-import { AppOutboxType } from '@shared-server/rallar-system/app-outbox/app-outbox-type.ts';
-import { decodeGroupTimelineDeadline, GROUP_TIMELINE_DEADLINE_TOPIC, groupTimelineDeadlineRoute, toTimelineSettlementCommand } from '@shared-server/rallar-system/group-state/schedule/group-timeline-deadline.ts';
 import {
     configureServerWsQBoxALRuntimeStores,
     resolveServerWsQBoxALInboundRuntimeStores,
@@ -21,6 +17,13 @@ import {
     validateAppInboxAttemptDeadlineMargin,
     type AppInboxOptions
 } from '@shared-server/rallar-system/app-inbox/app-inbox-options.ts';
+import { AppOutboxType } from '@shared-server/rallar-system/app-outbox/app-outbox-type.ts';
+import { installDurableDeadline } from '@shared-server/rallar-system/app-outbox/install-durable-deadline.ts';
+import {
+    DEFAULT_LOST_WS_CONNECTION_HOLDER_POLL_INTERVAL_MSECS,
+    startLostWsConnectionHolderReconciliation
+} from '@shared-server/rallar-system/client-state/connection-holder/start-lost-ws-connection-holder-reconciliation.ts';
+import { createWsConnectionHolderRecordReader } from '@shared-server/rallar-system/client-state/connection-holder/ws-connection-holder-record-reader.ts';
 import { isInstanceLocalRtcSignal } from '@shared-server/rallar-system/communication/is-instance-local-rtc-signal.ts';
 import { GroupLobbyExpiry } from '@shared-server/rallar-system/group-state/lobby/group-lobby-expiry.ts';
 import type { GroupPolicyCapacityConfig } from '@shared-server/rallar-system/group-state/policy/group-membership-admission-policy.ts';
@@ -31,8 +34,19 @@ import {
 import {
     startGroupRetentionReconciliation
 } from '@shared-server/rallar-system/group-state/retention/reconcile-group-retention.ts';
+import {
+    decodeGroupGuestSeatDeadline,
+    GROUP_GUEST_SEAT_DEADLINE_TOPIC,
+    groupGuestSeatDeadlineRoute
+} from '@shared-server/rallar-system/group-state/schedule/group-guest-seat-deadline.ts';
 import { GroupSessionDeadlineService } from '@shared-server/rallar-system/group-state/schedule/group-session-deadline-service.ts';
 import { GroupSessionViewWatch } from '@shared-server/rallar-system/group-state/schedule/group-session-view-watch.ts';
+import {
+    decodeGroupTimelineDeadline,
+    GROUP_TIMELINE_DEADLINE_TOPIC,
+    groupTimelineDeadlineRoute,
+    toTimelineSettlementCommand
+} from '@shared-server/rallar-system/group-state/schedule/group-timeline-deadline.ts';
 import { installGroupSessionDeadline } from '@shared-server/rallar-system/group-state/schedule/install-group-session-deadline.ts';
 import { createRallarMiddleware } from '@shared-server/rallar-system/middleware/create-rallar-middleware.ts';
 import type { CreateRallarMiddlewareOptions } from '@shared-server/rallar-system/middleware/rallar-middleware-construction.ts';
@@ -125,6 +139,7 @@ import {
     type ApiV1TopologyServices,
     type CreateApiV1TopologyServicesInput
 } from './create-api-v1-topology-services.ts';
+import { createApiV1WsConnectionHolderLeases } from './create-api-v1-ws-connection-holder-leases.ts';
 
 export interface CreateApiV1RuntimeInput {
     readonly roomOwnedAppDataBindings: readonly RoomOwnedAppData.Binding[];
@@ -256,17 +271,30 @@ export function createApiV1Runtime(input: CreateApiV1RuntimeInput): ApiV1Runtime
     });
     lobbyExpiry.listen(runtime.outboxQueueReader);
     installDurableDeadline({
-        typeId: AppOutboxType.ROOM_TIMELINE_DEADLINE, topicId: GROUP_TIMELINE_DEADLINE_TOPIC,
-        outboxQueueReader: runtime.outboxQueueReader, database: input.database, retentionMs: input.appInboxFinishedRetentionMs,
-        nowEpochMs: input.nowEpochMs, route: groupTimelineDeadlineRoute, decode: decodeGroupTimelineDeadline,
-        enqueue: (deadline, traceId) => runtime.groupStateInboxService.enqueueTimelineSettlement({
-            command: toTimelineSettlementCommand(deadline), atEpochMs: input.nowEpochMs(), traceId
-        })
+        typeId: AppOutboxType.ROOM_TIMELINE_DEADLINE,
+        topicId: GROUP_TIMELINE_DEADLINE_TOPIC,
+        outboxQueueReader: runtime.outboxQueueReader,
+        database: input.database,
+        retentionMs: input.appInboxFinishedRetentionMs,
+        nowEpochMs: input.nowEpochMs,
+        route: groupTimelineDeadlineRoute,
+        decode: decodeGroupTimelineDeadline,
+        enqueue: (deadline, traceId) =>
+            runtime.groupStateInboxService.enqueueTimelineSettlement({
+                command: toTimelineSettlementCommand(deadline),
+                atEpochMs: input.nowEpochMs(),
+                traceId
+            })
     });
     installDurableDeadline({
-        typeId: AppOutboxType.ROOM_GUEST_SEAT_DEADLINE, topicId: GROUP_GUEST_SEAT_DEADLINE_TOPIC,
-        outboxQueueReader: runtime.outboxQueueReader, database: input.database, retentionMs: input.appInboxFinishedRetentionMs,
-        nowEpochMs: input.nowEpochMs, route: groupGuestSeatDeadlineRoute, decode: decodeGroupGuestSeatDeadline,
+        typeId: AppOutboxType.ROOM_GUEST_SEAT_DEADLINE,
+        topicId: GROUP_GUEST_SEAT_DEADLINE_TOPIC,
+        outboxQueueReader: runtime.outboxQueueReader,
+        database: input.database,
+        retentionMs: input.appInboxFinishedRetentionMs,
+        nowEpochMs: input.nowEpochMs,
+        route: groupGuestSeatDeadlineRoute,
+        decode: decodeGroupGuestSeatDeadline,
         enqueue: (deadline, traceId) => runtime.groupStateInboxService.enqueueGuestSeatExpiry(deadline, traceId)
     });
     const viewWatches = createViewWatchService(appInbox, mutation, input.nowEpochMs);
@@ -322,6 +350,23 @@ function startGroupMaintenance({ runtime, mutation, input }: StartGroupMaintenan
         nowEpochMs: input.nowEpochMs,
         intervalMs: DEFAULT_PRESENCE_EXPIRY_RECONCILIATION_INTERVAL_MSECS,
         onFailure: (error) => console.error('Presence expiry reconciliation failed:', error)
+    }));
+    input.backgroundTasks.register(startLostWsConnectionHolderReconciliation({
+        records: createWsConnectionHolderRecordReader({
+            repository: mutation.runtimeStateRepository,
+            nowMs: input.nowEpochMs
+        }),
+        leases: createApiV1WsConnectionHolderLeases(input.database),
+        ownHolderId: input.publisherStreamId,
+        closes: runtime,
+        timers: createDefaultBackgroundTimers(),
+        intervalMs: DEFAULT_LOST_WS_CONNECTION_HOLDER_POLL_INTERVAL_MSECS,
+        onAbsentHolder: (holderId) =>
+            console.warn(
+                'WebSocket connection holder has records and no lease; its sessions wait for expiry:',
+                holderId
+            ),
+        onFailure: (error) => console.error('Lost WebSocket connection holder reconciliation failed:', error)
     }));
     input.backgroundTasks.register(startGroupRetentionReconciliation({
         repository: mutation.groupsRepository,

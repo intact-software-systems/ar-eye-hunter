@@ -62,8 +62,18 @@ authorised socket generation. Its owner is
 - **Lifetime:** a record expires at the open-guard expiry its own connect
   computes, the connect's lease or the AppInbox retry horizon past the
   generation's start, whichever is later. An expired record reads as absent and
-  the runtime-state expiry worker removes it. Nothing yet ends the records of a
-  process lost without closing its sockets; they wait for that expiry.
+  the runtime-state expiry worker removes it.
+- **Lost holder:** every API process polls each 5 s
+  (`startLostWsConnectionHolderReconciliation`): it walks the holders that have
+  records, reads their leases and its own in one statement, and, while its own
+  is live, enqueues for each record of a `lapsed` holder the two commands a
+  clean close would have, `GROUP_PRESENCE_SESSION_CLEANUP` stored before
+  `CLIENT_AUTHORISED_WS_DISCONNECT`, as `server-lost` at the lapse (or the
+  generation's start, if later). It reads and enqueues and writes no row; the
+  disconnect releases the record. It skips `live` and `lapsing` holders,
+  reports an `absent` holder with records once (they wait for their expiry),
+  and remembers in memory the closes it stored so an unchanged record is not
+  enqueued again.
 
 ## Current-value boundaries
 
