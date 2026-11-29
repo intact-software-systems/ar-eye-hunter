@@ -64,7 +64,7 @@ export function decodeGroupSessionPreview(value: unknown): GroupSessionPreview {
         availableSeats: preview.availableSeats,
         participation: requireOneOf(
             preview.participation,
-            ['none', 'reserved', 'admitted', 'needs-confirmation'],
+            ['none', 'reserved', 'admitted', 'needs-confirmation', 'transferred'],
             'Session participation'
         ),
         isOrganizer: preview.isOrganizer,

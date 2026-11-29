@@ -1,3 +1,4 @@
+import { isGuestBookingTransfer, requireGuestTransferDigest, requireGuestTransferWindow } from '../../schedule/guest-booking-transfer.ts';
 import { assertGuestInvitationVerifier } from '../membership/group-guest-admission.ts';
 import { requireEpoch } from '@shared/api/exact-object-decoding.ts';
 import { decodeRoomDirectorSuccessionCommand } from '@shared/api/room-directors/room-director-succession-record.ts';
@@ -63,7 +64,10 @@ export function assertGroupMutationCommand(
     validateGroupRef(value.aggregateRef);
     // The command already passed requireJsonSafe, so its input record holds JSON values only.
     const input = requireRecord(value.input, 'Group mutation input') as JsonWireObject;
-    assertExactKeys(input, GROUP_MUTATION_INPUT_KEYS[operation], `Group ${operation} input`);
+    const allowed = GROUP_MUTATION_INPUT_KEYS[operation];
+    const transferKeys = operation !== 'changeGroupSession' ? [] : input.action === 'issue-transfer' ? ['transferDigest', 'windowMs']
+        : input.action === 'redeem-transfer' ? ['transferDigest'] : [];
+    assertExactKeys(input, [...allowed, ...transferKeys], `Group ${operation} input`);
     for (const key of ['actorPrincipalId', 'actorSessionId', 'reason']) {
         assertNullableString(input, key, `Group mutation ${key}`);
     }
@@ -145,6 +149,13 @@ function assertAggregateOperationInput(
             requirePositiveSafeInteger(input.heartbeatTtlMs, 'Group heartbeatTtlMs');
             return;
         case 'changeGroupSession':
+            if (isGuestBookingTransfer(input.action)) {
+                requirePositiveSafeInteger(input.expectedScheduleRevision, 'Expected schedule revision');
+                if (input.startsAtEpochMs !== null) throw new TypeError('Guest transfer cannot change the schedule.');
+                if (input.action !== 'cancel-transfer') requireGuestTransferDigest(input.transferDigest);
+                if (input.action === 'issue-transfer') requireGuestTransferWindow(input.windowMs);
+                return;
+            }
             assertGroupSessionChange(input);
             return;
         case 'rotateGroupJoinCode':

@@ -86,6 +86,7 @@ export interface ApiV1StateSnapshotRouteOperations<Runtime extends ApiV1StateSna
 }
 
 export interface ApiV1StateSnapshotRoutePolicy {
+    readonly guestTransferWindowMsByApplication: GroupStateRouteDependencies['guestTransferWindowMsByApplication'];
     readonly guestBookingByApplication: GroupStateRouteDependencies['guestBookingByApplication'];
     readonly temporaryRoomPolicies: GroupStateRouteDependencies['temporaryRoomPolicies'];
     readonly groupAdmission: ApiV1GroupAdmissionConfiguration;
@@ -135,6 +136,7 @@ export function createStateSnapshotReadRouteRegistrars<Runtime extends ApiV1Stat
                     runtime.groupStateInboxService.processGroupMoveUntilCompletion(input, authority),
                 listGroupMoves: (scope, principalId) =>
                     runtime.groupStateService.move.listForPrincipal(scope, principalId),
+                guestTransferWindowMsByApplication: policy.guestTransferWindowMsByApplication,
                 guestBookingByApplication: policy.guestBookingByApplication,
                 temporaryRoomPolicies: policy.temporaryRoomPolicies,
                 processGuestBooking: input => runtime.groupStateInboxService.processGuestBookingUntilCompletion(input),

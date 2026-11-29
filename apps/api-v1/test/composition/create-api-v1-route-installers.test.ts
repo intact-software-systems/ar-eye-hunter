@@ -248,6 +248,7 @@ function createInput(): CreateApiV1RouteInstallersInput<ApiV1RouteInstallerRunti
             cacheTtlMs: 300_000,
             rateLimit: { windowMs: 60_000, requests: 20 }
         },
+        guestTransferWindowMsByApplication: {},
         guestBookingByApplication: {},
         temporaryRoomPolicies: {},
         groupAdmission: {

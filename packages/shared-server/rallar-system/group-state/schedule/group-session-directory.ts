@@ -112,6 +112,7 @@ function toGroupSessionPreview(
         availableSeats: Math.max(0, snapshot.group.maxMembers - occupied),
         participation: admitted ? 'admitted' : reserved && !expired
             ? 'reserved'
+            : entries.sessionIntent?.value.transferred ? 'transferred'
             : entries.sessionIntent !== null &&
                     entries.sessionIntent.value.reviewedScheduleRevision < schedule.revision &&
                     timing.phase !== 'cancelled'

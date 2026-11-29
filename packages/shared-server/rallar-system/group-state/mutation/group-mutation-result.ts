@@ -67,7 +67,7 @@ export interface GroupMutationWriteInput {
     readonly eventGuestTransportSession?: GroupMutationDomainWrite['guestTransportSession'];
     readonly directorPresenceGroup?: Group;
     readonly revisedLobby?: RoomLobby;
-    readonly sessionIntentEffect?: RuntimeStateGuardedBatchEffect;
+    readonly sessionIntentEffects?: readonly RuntimeStateGuardedBatchEffect[];
     readonly sessionReservationWrite?: GroupSessionReservationWrite;
     readonly command: GroupMutationCommand;
     readonly read: GroupMutationRead;
@@ -200,7 +200,7 @@ export function computeGroupMutationWriteResult(
         ...(input.directorPresenceGroup ? { directorPresenceGroup: input.directorPresenceGroup } : {}),
         directorAuthorityFences: directorAuthorityFences(command, read, group),
         lobbyEffects: lobby.effects,
-        sessionIntentEffect: input.sessionIntentEffect ?? sessionEffects.sessionIntentEffect,
+        sessionIntentEffects: input.sessionIntentEffects ?? sessionEffects.sessionIntentEffects,
         sessionReservationWrite,
         guard: input.guard,
         members: input.members,

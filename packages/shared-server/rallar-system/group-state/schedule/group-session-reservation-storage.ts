@@ -1,4 +1,5 @@
-import { requireExactKeys, requireRecord, requireString } from '@shared/api/exact-object-decoding.ts';
+import { decodePendingTransfers, type PendingGuestBookingTransfer } from './guest-booking-transfer.ts';
+import { requireExactOptionalKeys, requireRecord, requireString } from '@shared/api/exact-object-decoding.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 
 import type { RuntimeStateEntryValue } from '../../../runtime-state/runtime-state-json-store.ts';
@@ -11,7 +12,17 @@ import {
 } from '../persistence/group-state-persistence-contracts.ts';
 import { decodeGroupSessionReservations, type GroupSessionReservations } from './group-session-reservations.ts';
 
-export interface StoredGroupSessionReservations extends GroupRef, GroupSessionReservations {}
+export interface StoredGroupSessionReservations extends GroupRef, GroupSessionReservations {
+    readonly pendingTransfers?: readonly PendingGuestBookingTransfer[];
+}
+
+/** Only reservations with outstanding transfer authority persist that field. */
+export function withPendingTransfers(
+    reservations: StoredGroupSessionReservations, pendingTransfers: readonly PendingGuestBookingTransfer[]
+): StoredGroupSessionReservations {
+    const { pendingTransfers: previous, ...seats } = reservations;
+    return pendingTransfers.length === 0 ? seats : { ...seats, pendingTransfers };
+}
 
 export const GROUP_SESSION_RESERVATIONS_NAMESPACE = 'group-state:session-reservations';
 
@@ -35,21 +46,17 @@ export function canonicalStoredGroupSessionReservations(
 
 function decodeStoredGroupSessionReservations(value: JsonWireValue): StoredGroupSessionReservations {
     const stored = requireRecord(value, 'Stored session reservations');
-    requireExactKeys(
-        stored,
-        ['applicationId', 'workspaceId', 'groupId', 'scheduleRevision', 'principalIds'],
-        'Stored session reservations'
-    );
+    requireExactOptionalKeys({ value: stored, required: ['applicationId', 'workspaceId', 'groupId', 'scheduleRevision', 'principalIds'],
+        optional: ['pendingTransfers'], label: 'Stored session reservations' });
     requireString(stored.applicationId, 'Reservation application');
     requireString(stored.workspaceId, 'Reservation workspace');
     requireString(stored.groupId, 'Reservation group');
+    const reservations = decodeGroupSessionReservations({ scheduleRevision: stored.scheduleRevision, principalIds: stored.principalIds });
     return {
         applicationId: stored.applicationId,
         workspaceId: stored.workspaceId,
         groupId: stored.groupId,
-        ...decodeGroupSessionReservations({
-            scheduleRevision: stored.scheduleRevision,
-            principalIds: stored.principalIds
-        })
+        ...reservations,
+        ...(stored.pendingTransfers !== undefined && { pendingTransfers: decodePendingTransfers(stored.pendingTransfers, reservations.principalIds) })
     };
 }

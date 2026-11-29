@@ -183,9 +183,7 @@ function computeSessionEffects(computed: GroupMutationDomainWrite): RuntimeState
             });
         }
     }
-    if (computed.sessionIntentEffect !== null) {
-        effects.push(computed.sessionIntentEffect);
-    }
+    effects.push(...computed.sessionIntentEffects);
     if (computed.sessionReservationWrite !== null) {
         effects.push({
             effectId: 'session-reservations',

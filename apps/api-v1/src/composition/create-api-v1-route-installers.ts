@@ -133,6 +133,7 @@ export interface CreateApiV1RouteInstallersInput<
     readonly operatorToken: ApiV1OperatorTokenConfiguration;
     readonly publicConfiguration: ApiConfigResponse;
     readonly ice: ApiV1IceConfiguration;
+    readonly guestTransferWindowMsByApplication: ApiV1GroupConfiguration['guestTransferWindowMsByApplication'];
     readonly guestBookingByApplication: ApiV1GroupConfiguration['guestBookingByApplication'];
     readonly temporaryRoomPolicies: ApiV1GroupConfiguration['temporaryRoomPoliciesByApplication'];
     readonly groupAdmission: ApiV1GroupAdmissionConfiguration;
@@ -241,6 +242,7 @@ function createApiV1RouteConstruction<
         readLobbyOccupancy: (rooms, now) => input.topology.groupStateRepository.readLobbyOccupancy(rooms, now),
         requireApiAuthSession: operations.requireApiAuthSession
     }, {
+        guestTransferWindowMsByApplication: input.guestTransferWindowMsByApplication,
         guestBookingByApplication: input.guestBookingByApplication,
         temporaryRoomPolicies: input.temporaryRoomPolicies,
         groupAdmission: input.groupAdmission,

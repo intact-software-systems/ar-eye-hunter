@@ -1,14 +1,10 @@
 import { allocateLobbyPlaces } from '@shared/api/room-lobbies/room-lobby-allocation.ts';
 import {
     readGroupSessionSchedule,
-    toGroupSessionTiming,
-    type GroupSessionSchedule
+    toGroupSessionTiming
 } from '@shared/api/group-sessions/group-session-schedule.ts';
 import { isGroupSpectator } from '@shared/api/group-spectating.ts';
-import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
-import type { RuntimeStateGuardedBatchEffect } from '../../../runtime-state/guarded-batch/runtime-state-guarded-batch.ts';
-import { GROUP_SESSION_INTENTS_NAMESPACE, groupSessionIntentKey } from './group-session-intent-storage.ts';
 
 import { toPolicySnapshot } from '../mutation/aggregate/group-aggregate-mutation-policy.ts';
 import type {
@@ -18,8 +14,6 @@ import type {
     GroupMutationRead
 } from '../mutation/group-mutation-contracts.ts';
 import {
-    auditStamp,
-    computeGroupMutationWriteResult,
     noOp,
     rejected,
     rejectedByGroupPolicy,
@@ -27,25 +21,10 @@ import {
 } from '../mutation/group-mutation-result.ts';
 import { canMutateActiveGroup } from '../policy/group-lifecycle-policy.ts';
 import { canUseGroupAdmissionCredentials } from '../policy/group-membership-admission-policy.ts';
+import { withPendingTransfers } from './group-session-reservation-storage.ts';
+import { computeReservationTransfer } from './compute-reservation-transfer.ts';
+import { computeSessionInterestEffect, computeSessionWrite, type GroupSessionMutation } from './group-session-write.ts';
 import { computeGroupSessionReservation } from './group-session-reservations.ts';
-
-interface GroupSessionMutation {
-    readonly command: Extract<GroupMutationCommand, { operation: 'changeGroupSession'; }>;
-    readonly read: GroupMutationRead;
-    readonly facts: GroupMutationFacts;
-    readonly stored: NonNullable<GroupMutationRead['group']>;
-    readonly schedule: GroupSessionSchedule;
-    readonly reservations: NonNullable<GroupMutationRead['sessionReservations']>;
-    readonly activeMembers: NonNullable<GroupMutationRead['activeMembers']>;
-    readonly principalId: string;
-}
-
-interface GroupSessionChanges {
-    readonly schedule: GroupSessionSchedule;
-    readonly reservations: NonNullable<GroupMutationRead['sessionReservations']>['value'];
-    readonly intentEffect: RuntimeStateGuardedBatchEffect | null;
-    readonly editsSchedule: boolean;
-}
 
 /** Schedule edits and account intent share the same group CAS as admission and retirement. */
 export function computeGroupSessionMutation(
@@ -77,6 +56,9 @@ export function computeGroupSessionMutation(
         reservations: read.sessionReservations,
         activeMembers: read.activeMembers
     };
+    if (command.input.action === 'issue-transfer' || command.input.action === 'redeem-transfer' || command.input.action === 'cancel-transfer') {
+        return computeReservationTransfer(mutation, command.input);
+    }
     return command.input.action === 'reschedule' || command.input.action === 'cancel'
         ? computeOrganizerScheduleChange(mutation)
         : computeAccountReservationChange(mutation);
@@ -107,7 +89,7 @@ function computeOrganizerScheduleChange(mutation: GroupSessionMutation): GroupMu
     return computeSessionWrite(mutation, {
         schedule: nextSchedule,
         reservations: { ...command.aggregateRef, scheduleRevision: nextSchedule.revision, principalIds: [] },
-        intentEffect: null,
+        intentEffects: [],
         editsSchedule: true
     });
 }
@@ -163,76 +145,15 @@ function computeAccountReservationChange(mutation: GroupSessionMutation): GroupM
             message: `Reservation refused: ${result.reason}.`
         });
     }
-    const nextReservations = { ...command.aggregateRef, ...result.reservations };
+    const pendingTransfers = (reservations.value.pendingTransfers ?? []).filter(offer => result.reservations.principalIds.includes(offer.principalId));
+    const nextReservations = withPendingTransfers({ ...command.aggregateRef, ...result.reservations }, pendingTransfers);
     const intentEffect = computeSessionInterestEffect(mutation);
     return intentEffect === null && jsonEquals(nextReservations, reservations.value)
         ? noOp(command, read, facts)
         : computeSessionWrite(mutation, {
             schedule,
             reservations: nextReservations,
-            intentEffect,
+            intentEffects: intentEffect ? [intentEffect] : [],
             editsSchedule: false
         });
-}
-
-function computeSessionInterestEffect(mutation: GroupSessionMutation): RuntimeStateGuardedBatchEffect | null {
-    const { command, read, principalId, schedule } = mutation;
-    const intent = read.sessionIntent;
-    const key = groupSessionIntentKey(command.aggregateRef, principalId);
-    if (command.input.action === 'withdraw' && intent !== null && read.actorMember?.status !== 'active') {
-        return {
-            effectId: 'session-interest',
-            operation: 'delete',
-            namespace: GROUP_SESSION_INTENTS_NAMESPACE,
-            key,
-            expectedRevision: intent.entry.revision
-        };
-    }
-    if (command.input.action !== 'reserve' || intent?.value.reviewedScheduleRevision === schedule.revision) {
-        return null;
-    }
-    const common = {
-        effectId: 'session-interest',
-        namespace: GROUP_SESSION_INTENTS_NAMESPACE,
-        key,
-        value: JSON.stringify({ ...command.aggregateRef, principalId, reviewedScheduleRevision: schedule.revision }),
-        expireAtTimestamp: NEVER_EXPIRE_AT_TIMESTAMP
-    };
-    return intent === null
-        ? { ...common, operation: 'insert' }
-        : { ...common, operation: 'update', expectedRevision: intent.entry.revision };
-}
-
-function computeSessionWrite(mutation: GroupSessionMutation, changes: GroupSessionChanges): GroupMutationComputed {
-    const { command, read, facts, stored, principalId } = mutation;
-    return computeGroupMutationWriteResult({
-        command,
-        read,
-        facts,
-        guard: {
-            kind: 'group',
-            operation: 'update',
-            expectedRevision: stored.entry.revision,
-            value: {
-                ...stored.value,
-                metadata: { ...stored.value.metadata, rallarSessionSchedule: { ...changes.schedule } },
-                snapshotVersion: stored.value.snapshotVersion + 1,
-                metadataVersion: stored.value.metadataVersion + (changes.editsSchedule ? 1 : 0),
-                updated: changes.editsSchedule ? auditStamp(command, facts, principalId) : stored.value.updated
-            }
-        },
-        ...(changes.intentEffect === null ? {} : { sessionIntentEffect: changes.intentEffect }),
-        sessionReservationWrite: {
-            value: changes.reservations,
-            expectedRevision: mutation.reservations.entry.revision
-        },
-        members: [],
-        initialPresenceSummary: null,
-        eventType: 'group-updated',
-        lifecyclePolicy: null,
-        publicationGrantEffects: [],
-        subscriptionEffects: [],
-        subscriptionOutcome: null,
-        presenceSummaryWork: 'enqueue'
-    });
 }

@@ -51,6 +51,7 @@ export interface GroupStateRouteTestRuntimeInput {
     readonly processGroupAppInbox?: GroupStateRouteDependencies[
         'processGroupAppInbox'
     ];
+    readonly guestTransferWindowMsByApplication?: GroupStateRouteDependencies['guestTransferWindowMsByApplication'];
     readonly guestBookingByApplication?: GroupStateRouteDependencies['guestBookingByApplication'];
     readonly temporaryRoomPolicies?: GroupStateRouteDependencies['temporaryRoomPolicies'];
     readonly processGuestBooking?: GroupStateRouteDependencies['processGuestBooking'];
@@ -123,6 +124,7 @@ export function createGroupStateRouteTestDependencies(
         processGroupAppInbox: input.processGroupAppInbox ?? defaultProcessGroupAppInbox,
         processGroupMove: input.processGroupMove ?? (() => Promise.reject(new Error('Unexpected group move mutation'))),
         listGroupMoves: input.listGroupMoves ?? (() => Promise.reject(new Error('Unexpected group move recovery'))),
+        guestTransferWindowMsByApplication: input.guestTransferWindowMsByApplication ?? {},
         guestBookingByApplication: input.guestBookingByApplication ?? {},
         temporaryRoomPolicies: input.temporaryRoomPolicies ?? {},
         processGuestBooking: input.processGuestBooking ?? (() => Promise.reject(new Error('Unexpected guest booking'))),

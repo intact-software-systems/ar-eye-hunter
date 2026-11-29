@@ -36,6 +36,8 @@ describe('private session reservation storage', () => {
         { ...value, groupId: 'foreign' },
         { ...value, principalIds: ['alice', 'alice'] },
         { ...value, scheduleRevision: 0 },
+        { ...value, pendingTransfers: [] },
+        { ...value, pendingTransfers: [{ principalId: 'foreign', digest: 'a'.repeat(64), expiresAtEpochMs: 100, intentRevision: 0 }] },
         { ...value, extra: true }
     ])('fails as typed corruption for an invalid stored row %j', async (corrupt) => {
         const harness = await createAuthorityHarness([]);

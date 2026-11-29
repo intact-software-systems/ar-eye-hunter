@@ -6,6 +6,7 @@ import type {
     GroupMutationDomainWrite,
     GroupMutationRead
 } from '../mutation/group-mutation-contracts.ts';
+import { withPendingTransfers } from './group-session-reservation-storage.ts';
 import { groupSessionIntentPrincipal } from '../mutation/read/group-mutation-read-scope.ts';
 import { GROUP_SESSION_INTENTS_NAMESPACE, groupSessionIntentKey } from './group-session-intent-storage.ts';
 
@@ -14,10 +15,10 @@ export function computeGroupSessionMembershipEffects(
     command: GroupMutationCommand,
     read: GroupMutationRead,
     members: readonly GroupMember[]
-): Pick<GroupMutationDomainWrite, 'sessionIntentEffect' | 'sessionReservationWrite'> {
+): Pick<GroupMutationDomainWrite, 'sessionIntentEffects' | 'sessionReservationWrite'> {
     const reservations = read.sessionReservations;
     if (reservations === null) {
-        return { sessionIntentEffect: null, sessionReservationWrite: null };
+        return { sessionIntentEffects: [], sessionReservationWrite: null };
     }
     // Joining claims a seat; leaving or revoked access releases an unclaimed seat. Watching alone does neither.
     const released = new Set(
@@ -33,9 +34,9 @@ export function computeGroupSessionMembershipEffects(
     return {
         sessionReservationWrite: principalIds.length === reservations.value.principalIds.length
             ? null
-            : { value: { ...reservations.value, principalIds }, expectedRevision: reservations.entry.revision },
-        sessionIntentEffect: needsInterest
-            ? {
+            : { value: withPendingTransfers({ ...reservations.value, principalIds }, (reservations.value.pendingTransfers ?? []).filter(offer => !released.has(offer.principalId))), expectedRevision: reservations.entry.revision },
+        sessionIntentEffects: needsInterest
+            ? [{
                 effectId: 'session-interest',
                 operation: 'insert',
                 namespace: GROUP_SESSION_INTENTS_NAMESPACE,
@@ -46,7 +47,7 @@ export function computeGroupSessionMembershipEffects(
                     principalId,
                     reviewedScheduleRevision: reservations.value.scheduleRevision
                 })
-            }
-            : null
+            }]
+            : []
     };
 }

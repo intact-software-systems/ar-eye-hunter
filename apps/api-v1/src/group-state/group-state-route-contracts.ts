@@ -380,6 +380,7 @@ export interface GroupStateRouteDependencies {
         request: GroupStateRouteRequest
     ) => Promise<GroupStateRouteAuthSession>;
     readonly processGroupAppInbox: ProcessGroupAppInbox;
+    readonly guestTransferWindowMsByApplication: Readonly<Record<string, number>>;
     readonly guestBookingByApplication: Readonly<Record<string, boolean>>;
     readonly temporaryRoomPolicies: Readonly<Record<string, TemporaryRoomPolicy>>;
     readonly processGuestBooking: GroupStateInboxService['processGuestBookingUntilCompletion'];

@@ -1,3 +1,4 @@
+import { isGuestBookingTransfer } from '../../schedule/guest-booking-transfer.ts';
 import { assertGuestBookingCommand } from '../../schedule/guest-booking-command.ts';
 import { assertTemporaryGroupCreation } from '../membership/temporary-group-creation.ts';
 import { assertGuestAdmissionAuthority, assertGuestAdmissionCommand, assertGuestExpiryCommand } from '../membership/group-guest-admission.ts';
@@ -12,6 +13,9 @@ export function assertGroupMutationAuthority(
     assertGuestAdmissionAuthority(command, facts);
     if (command.operation === 'createGroup' && command.input.temporaryCreator && facts.internalAuthority !== 'temporary-room-creation') {
         throw new TypeError('A temporary creator requires verified guest creation authority.');
+    }
+    if (command.operation === 'changeGroupSession' && isGuestBookingTransfer(command.input.action) && facts.internalAuthority !== 'guest-booking') {
+        throw new TypeError('Reservation transfer requires a scoped browser proof.');
     }
     const authority = facts.authenticatedAuthority;
     if (facts.internalAuthority === 'none' && authority === null) {
