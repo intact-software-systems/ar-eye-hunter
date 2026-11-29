@@ -371,11 +371,7 @@ export class ALInboundMessageRuntime {
      * own `durableEffectTtlMs`. The lane is the one `admitIncomingMessage` and `retainIncomingMessage` choose.
      */
     resolveDurableEffectTtlMs(msg: ALMessage): number {
-        const { volatileStores } = this.dependencies;
-        const stores = volatileStores !== undefined && this.resolveDataLane(msg) === this.volatile
-            ? volatileStores
-            : this.dependencies;
-        return stores.admissionStore.retention.durableEffectTtlMs;
+        return this.resolveDataLane(msg).getDurableEffectTtlMs();
     }
 
     /** A value that never decoded has no identity to record. */

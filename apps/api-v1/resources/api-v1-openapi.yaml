@@ -6722,7 +6722,9 @@ components:
       properties:
         connection:
           type: object
-          description: What one socket may send, judged on the raw frame before anything decodes it.
+          description: >-
+            What one socket may send, judged on each frame's raw size once the socket has parsed and decoded it, before
+            any authority reads it.
           required: [frameRate, frameBytes, framesInFlight, bytesInFlight]
           properties:
             frameRate:
@@ -6739,7 +6741,9 @@ components:
               description: The bytes of those frames, a text frame measured in UTF-16 code units.
         sender:
           type: object
-          description: What one sender session may make the server hold, judged on a decoded, authorized message.
+          description: >-
+            What one sender session may make the server hold, judged on a decoded message before its admission writes
+            it: an authorized one, and a retained one whose application authorization is still pending.
           required: [idCharacters, dataHorizonMs, signalHorizonMs, sendRate, sendBytes, liveMessages, liveBytes, tracks]
           properties:
             idCharacters:
@@ -6789,8 +6793,9 @@ components:
       type: object
       description: >-
         The decisions that would have refused, one per decision, under the first limit it fails. The connection gate
-        judges each frame; the sender gate judges each decoded, authorized message before its admission writes it, and
-        passes every control.
+        judges each frame by its raw size. The sender gate judges each decoded message before its admission writes it,
+        authorized or retained while its application authorization is still pending, and judges no control and no
+        message whose frame the connection gate would refuse, as enforcement would have answered that frame already.
       required:
         - frameRate
         - frameBytes

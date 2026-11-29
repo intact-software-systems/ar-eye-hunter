@@ -2,7 +2,7 @@ import type { ALReceiptMode } from '../al-contracts/al-policy.ts';
 import type { ALDeliverySettlement } from '../alm/delivery/al-delivery-lifecycle.ts';
 import type { RallarGroupFormationMetrics } from '../rtc/group-formation-metrics.ts';
 import type { RtcTopologyAdminMetrics } from '../rtc/rtc-topology-admin-metrics.ts';
-import type { WsQueueBoxServerCapacityLimits } from '../services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
+import type { WsQueueBoxServerCapacityCountsDto } from '../services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-counts.ts';
 import type { GroupTopologyConfigPatch } from './graph-topology-management-types.ts';
 import type { GroupRef } from './group-types.ts';
 import type { StateScope } from './state-types.ts';
@@ -141,60 +141,6 @@ export interface AdminOperationsAlmReceiptLosses {
     readonly abandonedEndedReceipts: number;
 }
 
-/**
- * What the WS server's capacity gates would have refused, and the most they saw held, in this process since it
- * started. The gates count and refuse nothing: each count is what enforcement would refuse if the client offered
- * nothing again, since a refused frame or message spends and holds nothing.
- */
-export interface AdminOperationsAlmCapacityCounts {
-    /** `false`: every limit only counts. */
-    readonly enforced: boolean;
-    /** The figures the gates judge by. */
-    readonly limits: WsQueueBoxServerCapacityLimits;
-    readonly wouldRefuse: AdminOperationsAlmCapacityRefusals;
-    readonly peaks: AdminOperationsAlmCapacityPeaks;
-    readonly longestKeys: AdminOperationsAlmCapacityLongestKeys;
-    /** The gate states held now: one per open connection, one per sender seen and not yet evicted as idle. */
-    readonly held: Readonly<{ connections: number; senders: number; }>;
-}
-
-/** The decisions that would have refused, one per decision, under the first limit it fails. */
-export interface AdminOperationsAlmCapacityRefusals {
-    readonly frameRate: number;
-    readonly frameBytes: number;
-    readonly framesInFlight: number;
-    readonly bytesInFlight: number;
-    readonly sendRate: number;
-    readonly sendBytes: number;
-    readonly liveMessages: number;
-    readonly liveBytes: number;
-    readonly tracks: number;
-    readonly deadlineHorizon: number;
-    readonly idLength: number;
-}
-
-/** The highest each gate held for one connection or one sender, read after each admitted spend. */
-export interface AdminOperationsAlmCapacityPeaks {
-    readonly framesInFlight: number;
-    readonly bytesInFlight: number;
-    readonly liveMessages: number;
-    readonly liveBytes: number;
-    readonly tracks: number;
-    /** The most tokens each bucket had spent below its burst. */
-    readonly deepestDraws: Readonly<{ frameRate: number; frameBytes: number; sendRate: number; sendBytes: number; }>;
-    /** The farthest deadline ahead of the admission's clock the gate admitted, for a data message and an exempt signal. */
-    readonly farthestDeadlineAheadMs: Readonly<{ data: number; signal: number; }>;
-}
-
-/** The longest of each sender-chosen key, in characters, on a message that reached the sender gate. */
-export interface AdminOperationsAlmCapacityLongestKeys {
-    readonly messageId: number;
-    readonly orderingKey: number;
-    readonly semanticKey: number;
-    readonly supersedenceKey: number;
-    readonly replacesMessageId: number;
-}
-
 /** Entries this process's in-memory caches hold, counted when read. */
 export interface AdminOperationsCacheSizes {
     /**
@@ -227,7 +173,7 @@ export type AdminOperationsRealtimeResponse =
             processLocal: boolean;
         }>;
         almCapacity: Readonly<{
-            counts: AdminOperationsAlmCapacityCounts;
+            counts: WsQueueBoxServerCapacityCountsDto;
             processLocal: boolean;
         }>;
         caches: AdminOperationsCacheSizes & Readonly<{ processLocal: boolean; }>;

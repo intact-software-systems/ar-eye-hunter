@@ -1,5 +1,4 @@
 import type {
-    AdminOperationsAlmCapacityCounts,
     AdminOperationsAlmReceiptDiagnostics,
     AdminOperationsAlmReceiptLosses,
     AdminOperationsCacheSizes,
@@ -7,6 +6,7 @@ import type {
 } from '@shared/api/admin-operations-types.ts';
 import type { RallarGroupFormationMetrics } from '@shared/rtc/group-formation-metrics.ts';
 import type { RtcTopologyAdminMetrics } from '@shared/rtc/rtc-topology-admin-metrics.ts';
+import type { WsQueueBoxServerCapacityCountsDto } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-counts.ts';
 
 import type { RallarServerWsStatus } from '../websocket/router/rallar-server-ws-status.ts';
 import type { AdminOperationReadRequest } from './admin-operation-request.ts';
@@ -23,7 +23,7 @@ export namespace ReadAdminRealtime {
         /** The receipts the WS server's receipt aggregation lost in this process. */
         readonly readAlmReceiptLosses: () => AdminOperationsAlmReceiptLosses;
         /** What the WS server's capacity gates counted in this process; they refuse nothing. */
-        readonly readAlmCapacity: () => AdminOperationsAlmCapacityCounts;
+        readonly readAlmCapacity: () => WsQueueBoxServerCapacityCountsDto;
         readonly readCacheSizes: () => AdminOperationsCacheSizes;
         /** The unexpired delivered markers the WS server's shared inbound store holds, read from the store. */
         readonly readAlmDeliveredMarkers: () => Promise<number>;

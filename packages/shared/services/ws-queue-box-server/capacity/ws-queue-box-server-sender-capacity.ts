@@ -60,7 +60,10 @@ export class WsQueueBoxServerSenderCapacity {
         this.#isExemptSignal = dependencies.isExemptSignal;
     }
 
-    /** The decision an enforcing gate would act on; this slice counts it and its caller never reads it. */
+    /**
+     * The decision an enforcing gate would act on. This slice counts it; its caller reads it only to release, at a
+     * refusal, the hold of the frame the message came in, as an enforcing gate would answer that frame at once.
+     */
     admitSend(
         send: WsQueueBoxServerSenderCapacity.Send
     ): Either<WsQueueBoxServerCapacityRefusal, WsQueueBoxServerSendAdmission> {
@@ -82,6 +85,12 @@ export class WsQueueBoxServerSenderCapacity {
             (admission) => this.recordAdmission(state, admission, nowEpochMs)
         );
         return decision;
+    }
+
+    /** Drops every sender's state, as the server stops admitting. */
+    dispose(): void {
+        this.#statesByPeerId.clear();
+        this.#counts.setHeldSenders(0);
     }
 
     private recordAdmission(

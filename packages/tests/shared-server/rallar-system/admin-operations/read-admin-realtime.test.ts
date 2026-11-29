@@ -2,8 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { ReadAdminRealtime } from '@shared-server/rallar-system/admin-operations/read-admin-realtime.ts';
 import { emptyGroupFormationMetrics } from '@shared-server/rallar-system/observability/formation-metrics.ts';
-import { WsQueueBoxServerCapacityCounts } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-counts.ts';
-import { WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
+import { createDefaultWsQueueBoxServerCapacityCounts } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-counts.ts';
 import { WsQueueBoxServerReceiptLosses } from '@shared/services/ws-queue-box-server/ws-queue-box-server-receipt-losses.ts';
 
 import { createRtcTopologyAdminMetrics } from './test-support/create-rtc-topology-admin-metrics.ts';
@@ -27,7 +26,7 @@ describe('ReadAdminRealtime', () => {
         receiptLosses.recordAbandonedEndedReceipt();
         receiptLosses.recordAbandonedEndedReceipt();
         receiptLosses.recordAbandonedEndedReceipt();
-        const capacityCounts = new WsQueueBoxServerCapacityCounts(WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS);
+        const capacityCounts = createDefaultWsQueueBoxServerCapacityCounts();
         capacityCounts.recordRefusal({ code: 'capacity', limit: 'send-rate', retryAfterMs: 50, message: 'send-rate' });
         const readRealtime = new ReadAdminRealtime({
             nowEpochMs: () => NOW_EPOCH_MS,

@@ -1,15 +1,66 @@
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
-import type {
-    AdminOperationsAlmCapacityCounts,
-    AdminOperationsAlmCapacityLongestKeys,
-    AdminOperationsAlmCapacityRefusals
-} from '../../../api/admin-operations-types.ts';
 import { toWsQueueBoxServerMessageKeys } from './validate-ws-queue-box-server-message-keys.ts';
-import type {
-    WsQueueBoxServerCapacityKeyField,
-    WsQueueBoxServerCapacityLimits,
-    WsQueueBoxServerCapacityRefusal
+import {
+    validateWsQueueBoxServerCapacityLimits,
+    WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS,
+    type WsQueueBoxServerCapacityKeyField,
+    type WsQueueBoxServerCapacityLimits,
+    type WsQueueBoxServerCapacityRefusal
 } from './ws-queue-box-server-capacity-limits.ts';
+
+/**
+ * What the capacity gates would have refused, and the most they saw held, in this process since it started. The gates
+ * count and refuse nothing: each count is what enforcement would refuse if the client offered nothing again, since a
+ * refused frame or message spends and holds nothing.
+ */
+export interface WsQueueBoxServerCapacityCountsDto {
+    /** `false`: every limit only counts. */
+    readonly enforced: boolean;
+    /** The figures the gates judge by. */
+    readonly limits: WsQueueBoxServerCapacityLimits;
+    readonly wouldRefuse: WsQueueBoxServerCapacityRefusalCounts;
+    readonly peaks: WsQueueBoxServerCapacityPeaks;
+    readonly longestKeys: WsQueueBoxServerCapacityLongestKeys;
+    /** The gate states held now: one per open connection, one per sender seen and not yet evicted as idle. */
+    readonly held: Readonly<{ connections: number; senders: number; }>;
+}
+
+/** The decisions that would have refused, one per decision, under the first limit it fails. */
+export interface WsQueueBoxServerCapacityRefusalCounts {
+    readonly frameRate: number;
+    readonly frameBytes: number;
+    readonly framesInFlight: number;
+    readonly bytesInFlight: number;
+    readonly sendRate: number;
+    readonly sendBytes: number;
+    readonly liveMessages: number;
+    readonly liveBytes: number;
+    readonly tracks: number;
+    readonly deadlineHorizon: number;
+    readonly idLength: number;
+}
+
+/** The highest each gate held for one connection or one sender, read after each admitted spend. */
+export interface WsQueueBoxServerCapacityPeaks {
+    readonly framesInFlight: number;
+    readonly bytesInFlight: number;
+    readonly liveMessages: number;
+    readonly liveBytes: number;
+    readonly tracks: number;
+    /** The most tokens each bucket had spent below its burst. */
+    readonly deepestDraws: Readonly<{ frameRate: number; frameBytes: number; sendRate: number; sendBytes: number; }>;
+    /** The farthest deadline ahead of the admission's clock the gate admitted, for a data message and an exempt signal. */
+    readonly farthestDeadlineAheadMs: Readonly<{ data: number; signal: number; }>;
+}
+
+/** The longest of each sender-chosen key, in characters, on a message that reached the sender gate. */
+export interface WsQueueBoxServerCapacityLongestKeys {
+    readonly messageId: number;
+    readonly orderingKey: number;
+    readonly semanticKey: number;
+    readonly supersedenceKey: number;
+    readonly replacesMessageId: number;
+}
 
 /** A frame the connection gate admitted, read after its spend and its hold. */
 export interface WsQueueBoxServerFrameCapacityPeak {
@@ -30,7 +81,7 @@ export interface WsQueueBoxServerSendCapacityPeak {
 }
 
 const REFUSAL_COUNT_BY_LIMIT: Readonly<
-    Record<WsQueueBoxServerCapacityRefusal['limit'], keyof AdminOperationsAlmCapacityRefusals>
+    Record<WsQueueBoxServerCapacityRefusal['limit'], keyof WsQueueBoxServerCapacityRefusalCounts>
 > = {
     'frame-rate': 'frameRate',
     'frame-bytes': 'frameBytes',
@@ -46,7 +97,7 @@ const REFUSAL_COUNT_BY_LIMIT: Readonly<
 };
 
 const LONGEST_KEY_BY_FIELD: Readonly<
-    Record<WsQueueBoxServerCapacityKeyField, keyof AdminOperationsAlmCapacityLongestKeys>
+    Record<WsQueueBoxServerCapacityKeyField, keyof WsQueueBoxServerCapacityLongestKeys>
 > = {
     'message-id': 'messageId',
     'ordering-key': 'orderingKey',
@@ -58,11 +109,12 @@ const LONGEST_KEY_BY_FIELD: Readonly<
 /**
  * What the WS server's capacity gates counted in this process's memory since it started: the decisions that would
  * have refused, the peaks they held, the longest sender-chosen keys and the states they hold now. It carries the
- * figures the gates judge by, so its read is self-explanatory. Nothing is enforced and nothing is written anywhere.
+ * figures the gates judge by, so its read is self-explanatory, and refuses to construct over figures that fail
+ * validation, so no server starts on them. Nothing is enforced and nothing is written anywhere.
  */
 export class WsQueueBoxServerCapacityCounts {
     readonly limits: WsQueueBoxServerCapacityLimits;
-    readonly #wouldRefuse: Record<keyof AdminOperationsAlmCapacityRefusals, number> = {
+    readonly #wouldRefuse: Record<keyof WsQueueBoxServerCapacityRefusalCounts, number> = {
         frameRate: 0,
         frameBytes: 0,
         framesInFlight: 0,
@@ -88,7 +140,7 @@ export class WsQueueBoxServerCapacityCounts {
         dataDeadlineAheadMs: 0,
         signalDeadlineAheadMs: 0
     };
-    readonly #longestKeys: Record<keyof AdminOperationsAlmCapacityLongestKeys, number> = {
+    readonly #longestKeys: Record<keyof WsQueueBoxServerCapacityLongestKeys, number> = {
         messageId: 0,
         orderingKey: 0,
         semanticKey: 0,
@@ -99,6 +151,10 @@ export class WsQueueBoxServerCapacityCounts {
     #heldSenders = 0;
 
     constructor(limits: WsQueueBoxServerCapacityLimits) {
+        const issues = validateWsQueueBoxServerCapacityLimits(limits);
+        if (issues.length > 0) {
+            throw new Error(`WS server capacity limits: ${issues.map((issue) => issue.message).join(' ')}`);
+        }
         this.limits = limits;
     }
 
@@ -146,7 +202,7 @@ export class WsQueueBoxServerCapacityCounts {
         this.#heldSenders = count;
     }
 
-    getCounts(): AdminOperationsAlmCapacityCounts {
+    getCounts(): WsQueueBoxServerCapacityCountsDto {
         const peaks = this.#peaks;
         return {
             enforced: false,
@@ -170,4 +226,9 @@ export class WsQueueBoxServerCapacityCounts {
             held: { connections: this.#heldConnections, senders: this.#heldSenders }
         };
     }
+}
+
+/** Counts over the ruled default figures. */
+export function createDefaultWsQueueBoxServerCapacityCounts(): WsQueueBoxServerCapacityCounts {
+    return new WsQueueBoxServerCapacityCounts(WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS);
 }

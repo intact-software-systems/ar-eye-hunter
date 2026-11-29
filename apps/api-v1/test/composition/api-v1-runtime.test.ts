@@ -18,8 +18,10 @@ import {
     type RallarAlmReceiptDiagnosticsRecorder
 } from '@shared-server/rallar-system/observability/alm-receipt-diagnostics.ts';
 import type { RallarGroupFormationMetricsRecorder } from '@shared-server/rallar-system/observability/formation-metrics.ts';
-import { WsQueueBoxServerCapacityCounts } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-counts.ts';
-import { WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
+import {
+    createDefaultWsQueueBoxServerCapacityCounts,
+    type WsQueueBoxServerCapacityCounts
+} from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-counts.ts';
 import { WsQueueBoxServerReceiptLosses } from '@shared/services/ws-queue-box-server/ws-queue-box-server-receipt-losses.ts';
 
 import type { ApiV1BackgroundTaskLifecycle } from '../../src/composition/api-v1-background-task-lifecycle.ts';
@@ -182,7 +184,7 @@ function createRuntimeAdditions(): RuntimeAdditions {
             capacity: RALLAR_ALM_RECEIPT_DIAGNOSTICS_CAPACITY
         }),
         almReceiptLosses: new WsQueueBoxServerReceiptLosses(),
-        almCapacityCounts: new WsQueueBoxServerCapacityCounts(WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS),
+        almCapacityCounts: createDefaultWsQueueBoxServerCapacityCounts(),
         readAlmDeliveredMarkers: () => Promise.resolve(0),
         groupCurrentSnapshotCache: {} as GroupStateCurrentSnapshotCache,
         backgroundTasks: {} as ApiV1BackgroundTaskLifecycle,

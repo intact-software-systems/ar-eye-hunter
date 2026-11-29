@@ -255,26 +255,31 @@ the one limit it names (the first it fails) and the frame or message then
 proceeds unchanged. So each count is what enforcement would refuse if the client
 offered nothing again; a client that retries a refused send would be counted
 again under enforcement, and a slice that enforces changes only what happens on
-a refusal.
+a refusal. The gates also judge in enforcement's order: a message whose frame the
+connection gate would refuse reaches no sender gate, since enforcement would have
+answered the frame already, and a message the sender gate would refuse releases
+its frame's hold in flight at once, since enforcement would answer it there.
 
 - **The connection gate**
   ([`WsQueueBoxServerConnectionCapacity`](./capacity/ws-queue-box-server-connection-capacity.ts))
   sits in the socket callback the service registers in `registerSocketIngress`:
-  the ingress's `acceptIncomingFrame` judges the raw frame (the socket event's
-  `data`) beside the message it decoded to. One state per connection, keyed by its
+  the ingress's `acceptIncomingFrame` judges the raw frame's size (the socket
+  event's `data`) once the socket has parsed it and the callback has decoded the
+  message, before any authority reads it. One state per connection, keyed by its
   generation, since a replaced connection keeps its id: the frame-rate and
   frame-bytes buckets and the frames and bytes in flight. An admitted frame is
   held in flight until `acceptIncomingMessage` has resolved for it; Bun fires
   message events without awaiting, so many frames of one connection can be in
   flight together. The state leaves when its socket closes, through an `onClose`
-  callback the service registers under its name and removes on `dispose`. A
+  callback the service registers under its name and removes on `dispose`, which
+  also drops both gates' states. A
   frame over 256 KiB is still dropped silently before the callback, as ruled.
 - **The sender gate**
   ([`WsQueueBoxServerSenderCapacity`](./capacity/ws-queue-box-server-sender-capacity.ts))
-  sits in the ingress on a decoded, authorized message before the inbound runtime
-  writes it: before `admitIncomingMessage` on the authorized path, and before
-  `retainIncomingMessage` on the retain path, since that writes a pending row
-  too. One state per proven peer id (`fromPeerId`, or the retained source's
+  sits in the ingress on a decoded message before the inbound runtime writes it:
+  before `admitIncomingMessage` on the authorized path, and before
+  `retainIncomingMessage` on the retain path, for a message whose application
+  authorization is still pending, since that writes a pending row too. One state per proven peer id (`fromPeerId`, or the retained source's
   `peerId`), kept across that peer's connections on this server: the send-rate
   and send-bytes buckets, the session ledger and the tracks. It judges the
   message under the policy the admission plans it under (the receipt
@@ -284,22 +289,25 @@ a refusal.
   either lane's store keeps it (the stores' `orderingTrackTtlMs`, an hour by
   default). A sender that holds nothing (an empty ledger, no track the stores
   still keep, both buckets full) is evicted, at most once a minute, on a later
-  call of the gate. Controls pass.
+  call of the gate. A control is not judged at all: the ingress passes it before
+  it resolves any policy.
 
 The three wiring conditions `resolveWsQueueBoxServerMessageDeadline` states hold:
 the gates read the inbound runtime's own clock (`inboundRuntime.clock`, which the
 admission reads, not the service's outbound clock); the sender gate receives the
 `durableEffectTtlMs` of the store the message's lane writes it to, which
 `ALInboundMessageRuntime.resolveDurableEffectTtlMs` answers from the same lane
-choice the admission makes; and the connection gate settles a frame only after
+choice the admission makes, asking that lane for its store's retention; and the
+connection gate settles a frame the sender gate charged only after
 `acceptIncomingMessage` has resolved for it. A test pins each.
 
 The figures come in with the counts: the service takes
 [`WsQueueBoxServerCapacityCounts`](./capacity/ws-queue-box-server-capacity-counts.ts)
-as `capacityCounts`, built over the limits, and refuses to construct when
-`validateWsQueueBoxServerCapacityLimits` answers any issue.
-`createDefaultWsQueueBoxServerService` builds counts of its own over
-`WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS` when none is given; API-v1 builds
+as `capacityCounts`. The counts are built over the limits and refuse to
+construct when `validateWsQueueBoxServerCapacityLimits` answers any issue, so no
+server starts on such figures. `createDefaultWsQueueBoxServerCapacityCounts`
+builds them over `WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS`, and
+`createDefaultWsQueueBoxServerService` uses it when none is given; API-v1 builds
 them at its composition root, and its admin realtime read reports them as
 `almCapacity.counts`, process-local, in the process's memory since it started.
 Nothing resets them. They hold:

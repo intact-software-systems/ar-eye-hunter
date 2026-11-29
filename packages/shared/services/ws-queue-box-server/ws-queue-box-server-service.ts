@@ -77,11 +77,10 @@ import {
 import type { InboxOutboxEngine } from '../inbox-outbox-engine.ts';
 import { QueueBoxUtilities } from '../queue-box-utilities.ts';
 import type { OnWebSocketServerMessageCallback } from '../queue-message-callbacks.ts';
-import { WsQueueBoxServerCapacityCounts } from './capacity/ws-queue-box-server-capacity-counts.ts';
 import {
-    validateWsQueueBoxServerCapacityLimits,
-    WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS
-} from './capacity/ws-queue-box-server-capacity-limits.ts';
+    createDefaultWsQueueBoxServerCapacityCounts,
+    type WsQueueBoxServerCapacityCounts
+} from './capacity/ws-queue-box-server-capacity-counts.ts';
 import { WsQueueBoxServerConnectionCapacity } from './capacity/ws-queue-box-server-connection-capacity.ts';
 import { WsQueueBoxServerSenderCapacity } from './capacity/ws-queue-box-server-sender-capacity.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from './decode-ws-queue-box-server-prepared-message.ts';
@@ -249,7 +248,6 @@ export namespace WsQueueBoxServerService {
         readonly inboundDiagnostics: ALInboundRuntimeDiagnosticsSink | undefined;
         readonly receiptObserver?: WsQueueBoxServerReceiptObserver;
         readonly receiptLosses: WsQueueBoxServerReceiptLosses;
-        /** Its figures must validate, or the server refuses to construct. */
         readonly capacityCounts: WsQueueBoxServerCapacityCounts;
         readonly isExemptSignal: (message: ALMessage) => boolean;
         readonly dequeueTiming?: ALOutboundDequeuedAdmission.TimingSink;
@@ -301,10 +299,6 @@ export class WsQueueBoxServerService {
     private readonly inboundNamespace: string;
 
     constructor(dependencies: WsQueueBoxServerService.Dependencies) {
-        const limitIssues = validateWsQueueBoxServerCapacityLimits(dependencies.capacityCounts.limits);
-        if (limitIssues.length > 0) {
-            throw new Error(`WS server capacity limits: ${limitIssues.map((issue) => issue.message).join(' ')}`);
-        }
         this.clock = dependencies.outboundRuntime.clock;
         this.creationNow = dependencies.creationNow;
         this.receiptObserver = dependencies.receiptObserver;
@@ -764,6 +758,7 @@ export class WsQueueBoxServerService {
         this.inboundAuthority.dispose();
         this.socket.removeOnMessageCallbackById(this.name);
         this.socket.removeWebsocketCallbackById(this.name);
+        this.socketIngress.dispose();
         const inboundDisposed = this.inboundRuntime.dispose();
         const receiptsDisposed = this.receipts.dispose();
         const outboundDisposed = this.outboundRuntime.dispose();
@@ -1184,8 +1179,7 @@ export function createDefaultWsQueueBoxServerService(input: WsQueueBoxServerServ
         inboundDiagnostics: input.inboundDiagnostics,
         receiptObserver: input.receiptObserver,
         receiptLosses: input.receiptLosses ?? new WsQueueBoxServerReceiptLosses(),
-        capacityCounts: input.capacityCounts ??
-            new WsQueueBoxServerCapacityCounts(WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS),
+        capacityCounts: input.capacityCounts ?? createDefaultWsQueueBoxServerCapacityCounts(),
         isExemptSignal: input.isExemptSignal ?? (() => false),
         dequeueTiming: input.dequeueTiming,
         outboundDeliveryOutcome: input.outboundDeliveryOutcome,

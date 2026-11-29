@@ -1,16 +1,23 @@
+import type { Either } from '../../../resilience/Either.ts';
 import type { RateLimiter } from '../../../resilience/rate-limiter.ts';
 import {
     computeWsQueueBoxServerFrameAdmission,
-    type WsQueueBoxServerFrame
+    type WsQueueBoxServerFrame,
+    type WsQueueBoxServerFrameAdmission
 } from './compute-ws-queue-box-server-frame-admission.ts';
 import type { WsQueueBoxServerCapacityCounts } from './ws-queue-box-server-capacity-counts.ts';
 import {
     createWsQueueBoxServerRateLimiter,
+    type WsQueueBoxServerCapacityRefusal,
     type WsQueueBoxServerConnectionCapacityLimits
 } from './ws-queue-box-server-capacity-limits.ts';
 
-/** Releases what an admitted frame holds in flight; it releases nothing for a frame the gate counted as refused. */
-export type WsQueueBoxServerFrameSettlement = () => void;
+/** The gate's decision on one frame, and the release of what an admitted one holds in flight. */
+export interface WsQueueBoxServerFrameHold {
+    readonly decision: Either<WsQueueBoxServerCapacityRefusal, WsQueueBoxServerFrameAdmission>;
+    /** Releases the frame's hold once, however often it runs; a refused frame holds nothing to release. */
+    readonly settle: () => void;
+}
 
 /** One connection's gate state: its two buckets, and the frames and bytes whose handling has not settled. */
 interface WsQueueBoxServerConnectionFrameState {
@@ -36,22 +43,26 @@ export class WsQueueBoxServerConnectionCapacity {
     }
 
     /**
-     * Judges a frame as the socket delivered it. An admitted frame spends a frame token and its bytes and is held in
-     * flight until the returned settlement runs, which its caller runs once its handling has resolved.
+     * Judges a frame by its raw size as the socket delivered it. An admitted frame spends a frame token and its bytes
+     * and is held in flight until its settlement runs, which its caller runs once its handling has resolved, or once
+     * the sender gate would refuse its message.
      */
-    admitFrame(
-        connectionKey: string,
-        frame: WsQueueBoxServerFrame,
-        nowEpochMs: number
-    ): WsQueueBoxServerFrameSettlement {
+    admitFrame(connectionKey: string, frame: WsQueueBoxServerFrame, nowEpochMs: number): WsQueueBoxServerFrameHold {
         const state = this.#statesByConnectionKey.get(connectionKey) ?? this.createState(connectionKey, nowEpochMs);
-        return computeWsQueueBoxServerFrameAdmission({ limits: this.#limits, frame, reading: state, nowEpochMs }).fold(
+        const decision = computeWsQueueBoxServerFrameAdmission({
+            limits: this.#limits,
+            frame,
+            reading: state,
+            nowEpochMs
+        });
+        const settle = decision.fold(
             (refusal) => {
                 this.#counts.recordRefusal(refusal);
                 return () => undefined;
             },
             (admission) => this.holdFrame(state, admission.frameBytes, nowEpochMs)
         );
+        return { decision, settle };
     }
 
     /** A frame that settles after its connection closed releases the dropped state, never a later connection's. */
@@ -60,11 +71,17 @@ export class WsQueueBoxServerConnectionCapacity {
         this.#counts.setHeldConnections(this.#statesByConnectionKey.size);
     }
 
+    /** Drops every connection's state, as the server stops holding its sockets. */
+    dispose(): void {
+        this.#statesByConnectionKey.clear();
+        this.#counts.setHeldConnections(0);
+    }
+
     private holdFrame(
         state: WsQueueBoxServerConnectionFrameState,
         frameBytes: number,
         nowEpochMs: number
-    ): WsQueueBoxServerFrameSettlement {
+    ): () => void {
         // The decision read both buckets at this instant in this turn, with no `await` since, so both spends succeed.
         state.frameRate.allowAt(nowEpochMs);
         state.frameBytes.allowAt(nowEpochMs, frameBytes);
@@ -76,9 +93,13 @@ export class WsQueueBoxServerConnectionCapacity {
             frameRateDraw: this.#limits.frameRate.burst - state.frameRate.computeTokensAt(nowEpochMs),
             frameBytesDraw: this.#limits.frameBytes.burst - state.frameBytes.computeTokensAt(nowEpochMs)
         });
+        let settled = false;
         return () => {
-            state.framesInFlight -= 1;
-            state.bytesInFlight -= frameBytes;
+            if (!settled) {
+                settled = true;
+                state.framesInFlight -= 1;
+                state.bytesInFlight -= frameBytes;
+            }
         };
     }
 

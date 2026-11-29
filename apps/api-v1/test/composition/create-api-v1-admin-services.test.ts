@@ -5,8 +5,7 @@ import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
 import { InMemoryRallarCrdtLogRepository } from '@shared-server/rallar-system/crdt/persistence/in-memory-crdt-log-repository.ts';
 import { emptyGroupFormationMetrics } from '@shared-server/rallar-system/observability/formation-metrics.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
-import { WsQueueBoxServerCapacityCounts } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-counts.ts';
-import { WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
+import { createDefaultWsQueueBoxServerCapacityCounts } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-counts.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
 import { createRtcTopologyAdminMetrics } from '../../../../packages/tests/shared-server/rallar-system/admin-operations/test-support/create-rtc-topology-admin-metrics.ts';
@@ -130,7 +129,7 @@ function createInput(
         resetGroupFormationMetrics: () => {},
         readAlmReceipts: () => ({ capacity: 256, messages: [] }),
         readAlmReceiptLosses: () => ({ droppedCounts: 0, expiredOpenReceipts: 0, unstoredTerminalReceipts: 0, absentEndedHeads: 0, abandonedEndedReceipts: 0 }),
-        readAlmCapacity: () => new WsQueueBoxServerCapacityCounts(WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS).getCounts(),
+        readAlmCapacity: () => createDefaultWsQueueBoxServerCapacityCounts().getCounts(),
         readCacheSizes: () => ({ groupAudienceSnapshots: 3 }),
         readAlmDeliveredMarkers: () => Promise.resolve(0),
         crdtAdminRepository: new InMemoryRallarCrdtLogRepository({

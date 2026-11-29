@@ -1,11 +1,15 @@
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
+import { isALControlTypeId } from '../../../al-contracts/al-control-type-ids.ts';
 import type { ALNackPayload } from '../../../al-contracts/al-control.ts';
 import type { ALMessageRejection } from '../../../al-contracts/al-message-persistence-validation.ts';
 import type { ALInboundMessageRuntime } from '../../../alm/inbound/al-inbound-message-runtime.ts';
 import { Either } from '../../../resilience/Either.ts';
 import type { ConnectionContext } from '../../../websocket/json-web-socket-server.ts';
 import type { WsQueueBoxServerFrame } from '../capacity/compute-ws-queue-box-server-frame-admission.ts';
-import type { WsQueueBoxServerConnectionCapacity } from '../capacity/ws-queue-box-server-connection-capacity.ts';
+import type {
+    WsQueueBoxServerConnectionCapacity,
+    WsQueueBoxServerFrameHold
+} from '../capacity/ws-queue-box-server-connection-capacity.ts';
 import type { WsQueueBoxServerSenderCapacity } from '../capacity/ws-queue-box-server-sender-capacity.ts';
 import type { WsQueueBoxServerInboundAuthority } from '../ws-queue-box-server-inbound-authority.ts';
 import type { WsQueueBoxServerReceiptAggregation } from '../ws-queue-box-server-receipt-aggregation.ts';
@@ -85,23 +89,20 @@ export class WsQueueBoxServerSocketIngress {
     /**
      * The socket's way in: the connection gate counts the frame, and holds an admitted one in flight until its
      * admission has resolved, so the frames one connection has in flight together bound how late an admission dates
-     * a message the sender gate dated first.
+     * a message the sender gate charged first. A frame the gate would refuse reaches no sender gate, as under
+     * enforcement it would be answered there.
      */
     async acceptIncomingFrame(
         incoming: WsQueueBoxServerSocketIngress.IncomingFrame
     ): Promise<Either<ALMessageRejection, ALInboundMessageRuntime.Acceptance>> {
         const { connection } = incoming;
         // A replaced connection keeps its id, so the gate keys a connection on its generation.
-        const settle = this.#connectionCapacity.admitFrame(
-            connection.generationId,
-            incoming.frame,
-            this.#clock.nowMs()
-        );
+        const frame = this.#connectionCapacity.admitFrame(connection.generationId, incoming.frame, this.#clock.nowMs());
         try {
-            return await this.acceptIncomingMessage(incoming.decoded, connection.id);
+            return await this.acceptGatedMessage(incoming.decoded, connection.id, frame);
         }
         finally {
-            settle();
+            frame.settle();
         }
     }
 
@@ -109,9 +110,25 @@ export class WsQueueBoxServerSocketIngress {
         this.#connectionCapacity.dropConnection(connection.generationId);
     }
 
+    /** Drops both gates' states, as the server stops admitting. */
+    dispose(): void {
+        this.#connectionCapacity.dispose();
+        this.#senderCapacity.dispose();
+    }
+
+    /** A message handed in directly, not as a socket frame: no connection gate held it. */
     async acceptIncomingMessage(
         decoded: Either<ALMessageRejection, ALMessage>,
         connectionId: string
+    ): Promise<Either<ALMessageRejection, ALInboundMessageRuntime.Acceptance>> {
+        return await this.acceptGatedMessage(decoded, connectionId, undefined);
+    }
+
+    /** `frame` is the connection gate's hold on the frame the message came in; `undefined` for one handed in directly. */
+    private async acceptGatedMessage(
+        decoded: Either<ALMessageRejection, ALMessage>,
+        connectionId: string,
+        frame: WsQueueBoxServerFrameHold | undefined
     ): Promise<Either<ALMessageRejection, ALInboundMessageRuntime.Acceptance>> {
         const subject = this.#receiptObserver && decoded.right
             ? {
@@ -120,13 +137,14 @@ export class WsQueueBoxServerSocketIngress {
                 connectionId
             }
             : undefined;
-        const decision = await this.acceptDecodedMessage(decoded, connectionId);
+        const decision = await this.acceptDecodedMessage(decoded, connectionId, frame);
         return subject === undefined ? decision.result : this.recordSocketDecision(subject, decision);
     }
 
     private async acceptDecodedMessage(
         decoded: Either<ALMessageRejection, ALMessage>,
-        connectionId: string
+        connectionId: string,
+        frame: WsQueueBoxServerFrameHold | undefined
     ): Promise<WsQueueBoxServerSocketIngress.SocketDecision> {
         const decision = await this.#inboundAuthority.readSocketAdmission(decoded, connectionId);
         if (decision.kind === 'finished') {
@@ -138,7 +156,7 @@ export class WsQueueBoxServerSocketIngress {
             };
         }
         if (decision.kind === 'retain') {
-            this.admitSenderCapacity(decision.message, decision.source.peerId);
+            this.admitSenderCapacity(decision.message, decision.source.peerId, frame);
             return {
                 result: Either.ofRight<ALMessageRejection, ALInboundMessageRuntime.Acceptance>(
                     await this.#inboundRuntime.retainIncomingMessage(decision.message, decision.source)
@@ -148,13 +166,14 @@ export class WsQueueBoxServerSocketIngress {
                 roomNackReason: undefined
             };
         }
-        return await this.acceptAuthorizedCandidate(decision.value, connectionId);
+        return await this.acceptAuthorizedCandidate(decision.value, connectionId, frame);
     }
 
     /** The candidate's connection and scope are checked again, since its authorization may have awaited. */
     private async acceptAuthorizedCandidate(
         candidate: WsQueueBoxServerInboundAuthority.AuthorizedCandidate,
-        connectionId: string
+        connectionId: string,
+        frame: WsQueueBoxServerFrameHold | undefined
     ): Promise<WsQueueBoxServerSocketIngress.SocketDecision> {
         const current = this.#inboundAuthority.resolveAuthorizedSocketAdmission(candidate, connectionId);
         if (current.kind === 'refused') {
@@ -173,7 +192,7 @@ export class WsQueueBoxServerSocketIngress {
                 roomNackReason: undefined
             };
         }
-        this.admitSenderCapacity(current.value.message, current.value.fromPeerId);
+        this.admitSenderCapacity(current.value.message, current.value.fromPeerId, frame);
         return {
             result: await this.admitAuthorizedMessage(current.value),
             socketFacts: current.value.socketFacts,
@@ -205,15 +224,29 @@ export class WsQueueBoxServerSocketIngress {
         return admitted;
     }
 
-    /** Judged before the inbound runtime writes the message; counted only, so its decision is not read. */
-    private admitSenderCapacity(message: ALMessage, connectionPeerId: string): void {
-        this.#senderCapacity.admitSend({
+    /**
+     * Judged before the inbound runtime writes the message, and counted only. The gate passes a control, so one is not
+     * judged at all. A message whose frame the connection gate would refuse is not judged either, and one the sender
+     * gate would refuse releases its frame's hold at once: enforcement would answer both before their admission.
+     */
+    private admitSenderCapacity(
+        message: ALMessage,
+        connectionPeerId: string,
+        frame: WsQueueBoxServerFrameHold | undefined
+    ): void {
+        if (isALControlTypeId(message.payload.typeId) || frame?.decision.left !== undefined) {
+            return;
+        }
+        const decision = this.#senderCapacity.admitSend({
             message,
             connectionPeerId,
             effective: this.#receipts.resolveClientPolicy(message, connectionPeerId),
             nowEpochMs: this.#clock.nowMs(),
             durableEffectTtlMs: this.#inboundRuntime.resolveDurableEffectTtlMs(message)
         });
+        if (decision.left !== undefined) {
+            frame?.settle();
+        }
     }
 
     private recordSocketDecision(

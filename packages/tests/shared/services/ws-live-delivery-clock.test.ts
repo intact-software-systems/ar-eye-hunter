@@ -18,8 +18,7 @@ import { EnqueuedType } from '@shared/api/api-config.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { createDefaultBackgroundTimers } from '@shared/resilience/timers.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
-import { WsQueueBoxServerCapacityCounts } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-counts.ts';
-import { WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
+import { createDefaultWsQueueBoxServerCapacityCounts } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-counts.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/decode-ws-queue-box-server-prepared-message.ts';
 import { WsQueueBoxServerDeliveryReporting } from '@shared/services/ws-queue-box-server/ws-queue-box-server-delivery-reporting.ts';
 import { WsQueueBoxServerLiveDelivery } from '@shared/services/ws-queue-box-server/ws-queue-box-server-live-delivery.ts';
@@ -177,7 +176,7 @@ function createClockService(fixture: LiveClockFixture): WsQueueBoxServerService 
         }),
         receiptRecordStores: createInMemoryALReceiptRecordStores('server', () => fixture.clock.nowMs()),
         receiptLosses: new WsQueueBoxServerReceiptLosses(),
-        capacityCounts: new WsQueueBoxServerCapacityCounts(WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS),
+        capacityCounts: createDefaultWsQueueBoxServerCapacityCounts(),
         isExemptSignal: () => false,
         dequeueResilience: createDefaultALOutboundDequeueResilience(),
         outboundDiagnostics: undefined,
