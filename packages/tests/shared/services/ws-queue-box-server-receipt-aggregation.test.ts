@@ -54,6 +54,8 @@ import { attachTestWebSocket } from '../websocket/attach-test-web-socket.ts';
 
 const ROOM = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room-1' };
 const SNAPSHOT_VERSION = 7;
+/** The scope every ACK's sender and every origin authenticated in. */
+const SENDER_SCOPE = { applicationId: ROOM.applicationId, workspaceId: ROOM.workspaceId };
 /** The room message's lifetime: its deadline is this long after it was sent. */
 const ROOM_MESSAGE_LIFETIME_MS = 30_000;
 /** The ack timeout an at-least-once message resolves to: the server's own retry window. */
@@ -597,7 +599,7 @@ describe('WS server receipt aggregation over the receipt record', () => {
         });
     });
 
-    // Its `readIngressAudience` answers `undefined`, as for a send no admission committed.
+    // Its `readIngressAdmission` answers `undefined`, as for a send no admission committed.
     it('starts no receipt for a message kept for admission', async () => {
         const fixture = createAggregation();
 
@@ -801,7 +803,7 @@ describe('WS server receipt aggregation of recipients never sent the message (D7
         const ack = aggregateAck({ fromPeerId: 'c', logicalRecipientPeerId: 'c' });
         const control = aggregateAckControl(ack);
 
-        expect(await fixture.aggregation.readRelayedAckRejection(ack, { stage: 'runtime-protocol', controlIdentity: control.id })).toEqual({
+        expect(await fixture.aggregation.readRelayedAckRejection(ack, SENDER_SCOPE, { stage: 'runtime-protocol', controlIdentity: control.id })).toEqual({
             code: 'unauthorized',
             message: 'AL acknowledgement comes from a recipient this server never sent the message'
         });
@@ -984,7 +986,8 @@ function createAggregation(
         qosProvider: undefined,
         queueEngine: engine,
         recordStores,
-        readIngressAudience: async () => options.ingressAudience,
+        readIngressAdmission: async () =>
+            options.ingressAudience === undefined ? undefined : { recipientPeerIds: options.ingressAudience, authenticatedScope: SENDER_SCOPE },
         enqueueOutbox: async (message) => {
             enqueued.push(message);
             return { verdict: { kind: 'admitted', durable: true, queuedAttempts: 0 }, message, entries: [], trackedReceiptAlgo: 'receiver' };
@@ -1015,7 +1018,7 @@ async function runWorker(fixture: AggregationFixture): Promise<void> {
 }
 
 async function readRuntimeRejection(fixture: AggregationFixture, ack: ALAckPayload): Promise<ALMessageRejection | undefined> {
-    return await fixture.aggregation.readRelayedAckRejection(ack, { stage: 'runtime-protocol', controlIdentity: undefined });
+    return await fixture.aggregation.readRelayedAckRejection(ack, SENDER_SCOPE, { stage: 'runtime-protocol', controlIdentity: undefined });
 }
 
 function readReceipts(fixture: AggregationFixture): readonly ALReceiptPayload[] {

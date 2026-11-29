@@ -9,6 +9,7 @@ import {
 import { resolveALFrozenMulticastAudience } from '../../al-contracts/al-frozen-multicast-audience.ts';
 import type { ALMessageRejection } from '../../al-contracts/al-message-persistence-validation.ts';
 import { isALOwnWord } from '../../al-contracts/receipt-proof/al-receipt-proof.ts';
+import type { StateScope } from '../../api/state-types.ts';
 import { Either } from '../../resilience/Either.ts';
 import type { ALInboundMessageRuntime } from './al-inbound-message-runtime.ts';
 
@@ -16,12 +17,14 @@ import type { ALInboundMessageRuntime } from './al-inbound-message-runtime.ts';
 export interface ALInboundReceiver {
     readonly selfPeerId: string;
     /**
-     * Why a receiver's ACK addressed to its origin may not be admitted here as that origin's aggregating
-     * relay hop; undefined admits it. The WS server answers for the broadcasts it aggregates.
+     * Why a receiver's ACK addressed to its origin, from a WS session authenticated in `senderScope`, may not be
+     * admitted here as that origin's aggregating relay hop; undefined admits it. The WS server answers for the
+     * messages it aggregates.
      */
     readonly readRelayedAckRejection: (
         ack: ALAckPayload,
-        controlIdentity?: ALMessage['id']
+        controlIdentity: ALMessage['id'],
+        senderScope: StateScope
     ) => Promise<ALMessageRejection | undefined>;
     /**
      * Why a session's NACK or repair addressed to another session, the origin of a track this receiver relays, may
@@ -119,6 +122,6 @@ async function readALInboundControlRejection(
         return NOT_THIS_RECEIVER;
     }
     return control.type === 'ack'
-        ? await receiver.readRelayedAckRejection(control.payload, msg.id)
+        ? await receiver.readRelayedAckRejection(control.payload, msg.id, source.authenticatedScope)
         : await receiver.readRelayedRepairRequestRejection(control.payload, msg.id.senderId);
 }

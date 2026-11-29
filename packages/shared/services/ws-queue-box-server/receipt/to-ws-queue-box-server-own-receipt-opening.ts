@@ -4,6 +4,7 @@ import { isALLogicalReceiptMode } from '../../../al-contracts/validate-al-ack-su
 import type { ALOutboundPendingAckSnapshot } from '../../../alm/al-runtime-state-stores.ts';
 import type { ALReceiptRecordOpening } from '../../../alm/receipt-record/al-receipt-record-rows.ts';
 import { AL_RECEIPT_RECORD_WINDOW_MS } from '../../../alm/receipt-record/validate-al-receipt-record-opening.ts';
+import { WS_QUEUE_BOX_SERVER_NO_ROOM_SNAPSHOT_VERSION } from './to-ws-queue-box-server-receipt-audience.ts';
 
 /** A logically receipted publication of the server's own, as its pending receipt row and its sent row hold it. */
 export interface WsQueueBoxServerOwnPendingReceipt {
@@ -39,7 +40,7 @@ export function toWsQueueBoxServerOwnReceiptOpening(
         traceId: message.id.traceId,
         expectedRecipientPeerIds: pending.expectedPeerIds,
         neverSentRecipientPeerIds: [],
-        snapshotVersion: 0,
+        snapshotVersion: WS_QUEUE_BOX_SERVER_NO_ROOM_SNAPSHOT_VERSION,
         deadlineAtMs: Math.min(
             budgetEndAtMs - Math.floor(pending.timeoutMs / 2),
             resolveALMessageExpireAtMs(message) ?? Number.POSITIVE_INFINITY,

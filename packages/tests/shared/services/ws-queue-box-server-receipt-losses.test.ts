@@ -134,7 +134,7 @@ function createLossFixture(): LossFixture {
         qosProvider: undefined,
         queueEngine: engine,
         recordStores,
-        readIngressAudience: async () => undefined,
+        readIngressAdmission: async () => undefined,
         enqueueOutbox: async (message) => {
             enqueued.push(message);
             const verdict = outboxAnswers.shift() ?? writeOutboxRow(outboxRows, message);

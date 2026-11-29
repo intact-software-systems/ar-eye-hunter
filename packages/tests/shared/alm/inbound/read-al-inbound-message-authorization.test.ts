@@ -12,6 +12,7 @@ import {
 } from '@shared/al-contracts/al-control.ts';
 import type { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { readALInboundMessageAuthorization, toALInboundReceiver } from '@shared/alm/inbound/read-al-inbound-message-authorization.ts';
+import type { StateScope } from '@shared/api/state-types.ts';
 
 import { toTestALAckPayload, toTestALNackPayload } from '../../../al-control-test-payloads.ts';
 
@@ -50,31 +51,21 @@ describe('inbound control addressing', () => {
         expect(relayObservations).toEqual([]);
     });
 
-    it('supplies the original decoded control identity while preserving payload-only relay callers', async () => {
+    it('supplies the original decoded control identity and the scope its WS sender authenticated in', async () => {
         const message = createReceiverAcknowledgement('stranger');
-        const identities: Array<ALMessage['id'] | undefined> = [];
-        const receiver = toALInboundReceiver('server', (_ack, controlIdentity) => {
-            identities.push(controlIdentity);
+        const calls: Array<readonly [ALMessage['id'], StateScope]> = [];
+        const receiver = toALInboundReceiver('server', (_ack, controlIdentity, senderScope) => {
+            calls.push([controlIdentity, senderScope]);
             return Promise.resolve({ code: 'unauthorized', message: 'closed relay refusal' });
         }, undefined);
         expect((await readALInboundMessageAuthorization(message, toWsClientSource('recipient'), receiver)).left).toEqual({
             code: 'unauthorized',
             message: 'closed relay refusal'
         });
-        expect(identities).toEqual([{ v: 4, msgId: 'ack-1', senderId: 'recipient', ts: 1, traceId: 'trace-read-al-inbound-message-authorization' }]);
-        expect(
-            await receiver.readRelayedAckRejection(toTestALAckPayload({
-                ackedMsgId: 'message-1',
-                fromPeerId: 'recipient',
-                toPeerId: 'origin',
-                originPeerId: 'origin',
-                logicalRecipientPeerId: 'recipient',
-                carrier: 'ws',
-                status: 'delivered',
-                observedAtEpochMs: 1
-            }))
-        ).toEqual({ code: 'unauthorized', message: 'closed relay refusal' });
-        expect(identities[1]).toBeUndefined();
+        expect(calls).toEqual([[
+            { v: 4, msgId: 'ack-1', senderId: 'recipient', ts: 1, traceId: 'trace-read-al-inbound-message-authorization' },
+            { applicationId: 'app', workspaceId: 'workspace' }
+        ]]);
     });
 
     it('waits for the receiver\'s answer about a relayed acknowledgement', async () => {

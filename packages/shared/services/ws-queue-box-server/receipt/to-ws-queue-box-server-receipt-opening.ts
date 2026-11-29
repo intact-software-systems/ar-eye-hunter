@@ -2,7 +2,7 @@ import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import { resolveALFrozenMulticastAudience } from '../../../al-contracts/al-frozen-multicast-audience.ts';
 import type { ALReceiptRecordOpening } from '../../../alm/receipt-record/al-receipt-record-rows.ts';
 import { AL_RECEIPT_RECORD_WINDOW_MS } from '../../../alm/receipt-record/validate-al-receipt-record-opening.ts';
-import type { WsServerRoomAudience } from '../ws-queue-box-server-contracts.ts';
+import type { WsQueueBoxServerReceiptAudience } from './to-ws-queue-box-server-receipt-audience.ts';
 
 /** The receipt a message asks the server for: its own deadline, else the ACK timeout its policy resolves to. */
 export interface WsQueueBoxServerReceiptTerms {
@@ -15,7 +15,7 @@ export interface WsQueueBoxServerReceiptOpeningInput {
     readonly message: ALMessage;
     readonly originPeerId: string;
     readonly neverSentRecipientPeerIds: readonly string[];
-    readonly roomAudience: WsServerRoomAudience;
+    readonly audience: WsQueueBoxServerReceiptAudience;
     readonly terms: WsQueueBoxServerReceiptTerms;
     readonly nowMs: number;
 }
@@ -30,8 +30,7 @@ export interface WsQueueBoxServerCopyReceiptOpeningInput extends WsQueueBoxServe
  * record's window, whatever deadline the client named.
  */
 export function toWsQueueBoxServerReceiptOpening(
-    { message, originPeerId, neverSentRecipientPeerIds, roomAudience, terms, nowMs }:
-        WsQueueBoxServerReceiptOpeningInput
+    { message, originPeerId, neverSentRecipientPeerIds, audience, terms, nowMs }: WsQueueBoxServerReceiptOpeningInput
 ): ALReceiptRecordOpening {
     return {
         msgId: message.id.msgId,
@@ -40,10 +39,10 @@ export function toWsQueueBoxServerReceiptOpening(
         expectedRecipientPeerIds: toWsQueueBoxServerFrozenAudience(
             message,
             originPeerId,
-            roomAudience.recipientPeerIds
+            audience.recipientPeerIds
         ),
         neverSentRecipientPeerIds,
-        snapshotVersion: roomAudience.snapshotVersion,
+        snapshotVersion: audience.snapshotVersion,
         deadlineAtMs: Math.min(terms.ownDeadlineAtMs ?? nowMs + terms.ackTimeoutMs, nowMs + AL_RECEIPT_RECORD_WINDOW_MS)
     };
 }
@@ -57,7 +56,7 @@ export function toWsQueueBoxServerReceiptOpening(
 export function toWsQueueBoxServerCopyReceiptOpening(
     input: WsQueueBoxServerCopyReceiptOpeningInput
 ): ALReceiptRecordOpening | undefined {
-    const { message, roomAudience, ingressAudience, terms, nowMs } = input;
+    const { message, audience, ingressAudience, terms, nowMs } = input;
     const { ownDeadlineAtMs } = terms;
     if (
         ingressAudience === undefined || ownDeadlineAtMs === undefined ||
@@ -69,13 +68,13 @@ export function toWsQueueBoxServerCopyReceiptOpening(
     const opening = toWsQueueBoxServerReceiptOpening({
         ...input,
         neverSentRecipientPeerIds: [],
-        roomAudience: { recipientPeerIds: ingressAudience, snapshotVersion: roomAudience.snapshotVersion }
+        audience: { recipientPeerIds: ingressAudience, snapshotVersion: audience.snapshotVersion }
     });
     return opening.expectedRecipientPeerIds.length === 0 ? undefined : opening;
 }
 
 /**
- * The unicast addressee alone when the room admitted it (D53); a room send's authorized sessions but its origin.
+ * The unicast addressee alone when its audience admitted it (D53); a room send's authorized sessions but its origin.
  * A multicast the origin froze (an RTC leg handed to WS) keeps that audience verbatim, so a session that left since
  * reads unconfirmed (Q12); delivery stays the authorized sessions, so the expected set may exceed the delivered set by
  * design.

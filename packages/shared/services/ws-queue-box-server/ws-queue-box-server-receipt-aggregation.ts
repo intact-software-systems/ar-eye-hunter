@@ -40,8 +40,11 @@ import {
     validateALReceiptRecordOpening,
     type ALReceiptRecordOpeningIssue
 } from '../../alm/receipt-record/validate-al-receipt-record-opening.ts';
+import { isSameGroupScope } from '../../api/api-type-utils.ts';
+import type { StateScope } from '../../api/state-types.ts';
 import type { Either } from '../../resilience/Either.ts';
 import type { InboxOutboxEngine } from '../inbox-outbox-engine.ts';
+import type { WsQueueBoxServerIngressAdmission } from './receipt/read-ws-queue-box-server-ingress-admission.ts';
 import {
     resolveWsQueueBoxServerHeadAbsentAck,
     type WsQueueBoxServerHeadAbsentAck
@@ -64,6 +67,11 @@ import {
     toWsQueueBoxServerOwnReceiptOpening,
     type WsQueueBoxServerOwnPendingReceipt
 } from './receipt/to-ws-queue-box-server-own-receipt-opening.ts';
+import {
+    isWsQueueBoxServerRoomLessReceipt,
+    toWsQueueBoxServerReceiptAudience,
+    type WsQueueBoxServerReceiptAudience
+} from './receipt/to-ws-queue-box-server-receipt-audience.ts';
 import {
     isWsQueueBoxServerHeadBackedAdmittedReceipt,
     isWsQueueBoxServerReceiptEncodable,
@@ -177,10 +185,14 @@ export namespace WsQueueBoxServerReceiptAggregation {
         readonly queueEngine: InboxOutboxEngine;
         readonly recordStores: ALReceiptRecordStores;
         /**
-         * The audience the origin's message was admitted under, from the store that admitted it; undefined when no
-         * admission of it committed. It proves an ACK that finds no head and is the audience a re-sent copy opens with.
+         * The origin's message as the store that admitted it holds its admission; undefined when no admission of it
+         * committed. It proves an ACK that finds no head, and the scope of an ACK of a receipt that read no room, and its
+         * audience is the one a re-sent copy opens with.
          */
-        readonly readIngressAudience: (msgId: string, originPeerId: string) => Promise<readonly string[] | undefined>;
+        readonly readIngressAdmission: (
+            msgId: string,
+            originPeerId: string
+        ) => Promise<WsQueueBoxServerIngressAdmission | undefined>;
         /**
          * The service's outbound owner admitting one receipt as a durable `WS_OUTBOX` row, so its dequeue reaches the
          * origin through the cluster publisher wherever the origin is connected. An `admitted` receipt with a head
@@ -228,7 +240,7 @@ export namespace WsQueueBoxServerReceiptAggregation {
 }
 
 /**
- * The receipts of the `receiver` room messages the server admitted, counted in the receipt record every instance
+ * The receipts of the `receiver` room messages and unicasts that name no room the server admitted, counted in the receipt record every instance
  * shares and answered to the origin as one durable outbox row per phase. An `admitted` receipt with a head behind it,
  * which a re-sent copy is answered again from, goes to the origin's sockets on this instance first, and is a row only
  * when no socket here took it; every other receipt is always a row. The terminal receipt is written by the
@@ -266,18 +278,20 @@ export class WsQueueBoxServerReceiptAggregation {
     }
 
     /**
-     * The typed reason a receiver ACK may not count. Ingress checks only what needs no store; the runtime's check reads
-     * the record, and proves an ACK that finds no head against the admission its sender was sent.
+     * The typed reason a receiver ACK, from a session authenticated in `senderScope`, may not count. Ingress checks only
+     * what needs no store; the runtime's check reads the record, and proves an ACK that finds no head, or that answers a
+     * receipt that read no room, against the admission its sender was sent.
      */
     async readRelayedAckRejection(
         ack: ALAckPayload,
+        senderScope: StateScope,
         observation: WsQueueBoxServerReceiptAggregation.ProtocolObservation
     ): Promise<ALMessageRejection | undefined> {
         const nowMs = this.#dependencies.clock.nowMs();
         const refusal: WsQueueBoxServerAckRefusal | undefined = ack.toPeerId !== ack.originPeerId
             ? { issues: [ORIGIN_ADDRESSEE_MISMATCH], deadlineAtMs: undefined }
             : observation.stage === 'runtime-protocol'
-            ? await this.readRecordRefusal(ack, nowMs)
+            ? await this.readRecordRefusal(ack, senderScope, nowMs)
             : undefined;
         if (refusal === undefined) {
             return undefined;
@@ -293,8 +307,9 @@ export class WsQueueBoxServerReceiptAggregation {
      * silence; a copy that finds no head opens the record its admission never opened.
      */
     async writeAdmittedReceipt(admitted: WsQueueBoxServerReceiptAggregation.AdmittedMessage): Promise<void> {
-        const { message, originPeerId, neverSentRecipientPeerIds, roomAudience, acceptance } = admitted;
-        if (roomAudience === undefined) {
+        const { message, originPeerId, neverSentRecipientPeerIds, acceptance } = admitted;
+        const audience = toWsQueueBoxServerReceiptAudience(message, originPeerId, admitted.roomAudience);
+        if (audience === undefined) {
             return;
         }
         const terms = this.resolveReceiptTerms(admitted);
@@ -306,13 +321,13 @@ export class WsQueueBoxServerReceiptAggregation {
                 message,
                 originPeerId,
                 neverSentRecipientPeerIds,
-                roomAudience,
+                audience,
                 terms,
                 nowMs: this.nowMs()
             }));
         }
         else if (acceptance?.kind === 'duplicate' || acceptance?.kind === 'pending-admission') {
-            await this.answerCopy(admitted, roomAudience, terms);
+            await this.answerCopy(admitted, audience, terms);
         }
     }
 
@@ -438,13 +453,20 @@ export class WsQueueBoxServerReceiptAggregation {
         }
     }
 
-    private async readRecordRefusal(ack: ALAckPayload, nowMs: number): Promise<WsQueueBoxServerAckRefusal | undefined> {
+    private async readRecordRefusal(
+        ack: ALAckPayload,
+        senderScope: StateScope,
+        nowMs: number
+    ): Promise<WsQueueBoxServerAckRefusal | undefined> {
         const head = (await this.#record.read(toReceiptRecordRef(ack))).right?.head;
+        if (head === undefined || isWsQueueBoxServerRoomLessReceipt(head.opening, this.#dependencies.serverPeerId)) {
+            const admission = await this.#dependencies.readIngressAdmission(ack.ackedMsgId, ack.originPeerId);
+            if (!isAdmittedSender(admission, ack.fromPeerId, senderScope)) {
+                return { issues: [UNPROVEN_SENDER], deadlineAtMs: undefined };
+            }
+        }
         if (head === undefined) {
-            const audience = await this.#dependencies.readIngressAudience(ack.ackedMsgId, ack.originPeerId);
-            return audience?.includes(ack.fromPeerId) === true
-                ? undefined
-                : { issues: [UNPROVEN_SENDER], deadlineAtMs: undefined };
+            return undefined;
         }
         const issues = validateALReceiptRecordConfirmation(
             head,
@@ -643,7 +665,7 @@ export class WsQueueBoxServerReceiptAggregation {
 
     private async answerCopy(
         { message, originPeerId, neverSentRecipientPeerIds }: WsQueueBoxServerReceiptAggregation.AdmittedMessage,
-        roomAudience: WsServerRoomAudience,
+        audience: WsQueueBoxServerReceiptAudience,
         terms: WsQueueBoxServerReceiptTerms
     ): Promise<void> {
         const ref = { originPeerId, msgId: message.id.msgId };
@@ -652,13 +674,13 @@ export class WsQueueBoxServerReceiptAggregation {
             await this.answerFromView(read.right);
             return;
         }
-        const ingressAudience = await this.#dependencies.readIngressAudience(ref.msgId, ref.originPeerId);
+        const ingress = await this.#dependencies.readIngressAdmission(ref.msgId, ref.originPeerId);
         const opening = toWsQueueBoxServerCopyReceiptOpening({
             message,
             originPeerId,
             neverSentRecipientPeerIds,
-            roomAudience,
-            ingressAudience,
+            audience,
+            ingressAudience: ingress?.recipientPeerIds,
             terms,
             nowMs: this.nowMs()
         });
@@ -852,6 +874,16 @@ function resolveCapturedRecipientPeerIds(
             toWsQueueBoxServerFrozenAudience(msg, originPeerId, captured).length > 0
         ? captured
         : undefined;
+}
+
+/** An ACK's sender was admitted the origin's message: in its audience, and authenticated in the origin's scope. */
+function isAdmittedSender(
+    admission: WsQueueBoxServerIngressAdmission | undefined,
+    senderPeerId: string,
+    senderScope: StateScope
+): boolean {
+    return admission !== undefined && admission.recipientPeerIds.includes(senderPeerId) &&
+        isSameGroupScope(admission.authenticatedScope, senderScope);
 }
 
 function isOpenReceiptIssueList(

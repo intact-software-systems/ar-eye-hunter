@@ -154,7 +154,7 @@ function toReceiptOwnerChildSource({ msgId, expectedRecipientPeerIds }: ReceiptO
         const owner = new WsQueueBoxServerReceiptAggregation({
             serverPeerId: 'server', clock: { nowMs: () => 1000 }, random: () => 0, newControlId: () => 'receipt-1',
             receiptLosses: new WsQueueBoxServerReceiptLosses(),
-            qosProvider: undefined, queueEngine: engine, recordStores, readIngressAudience: async () => undefined,
+            qosProvider: undefined, queueEngine: engine, recordStores, readIngressAdmission: async () => undefined,
             enqueueOutbox: async (message) => ({
                 message, verdict: { kind: 'admitted', durable: true, queuedAttempts: 0 },
                 entries: [], trackedReceiptAlgo: 'none'
