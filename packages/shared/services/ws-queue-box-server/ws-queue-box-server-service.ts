@@ -69,7 +69,11 @@ import { Either } from '../../resilience/Either.ts';
 import { createDefaultBackgroundTimers, type Timers } from '../../resilience/timers.ts';
 import { toError } from '../../resilience/to-error.ts';
 import { HeldSendChain } from '../../websocket/held-send-chain.ts';
-import { JsonWebSocketServer, type ConnectionContext } from '../../websocket/json-web-socket-server.ts';
+import {
+    JsonWebSocketServer,
+    type ConnectionContext,
+    type EncodedJsonWebSocketMessage
+} from '../../websocket/json-web-socket-server.ts';
 import type { InboxOutboxEngine } from '../inbox-outbox-engine.ts';
 import { QueueBoxUtilities } from '../queue-box-utilities.ts';
 import type { OnWebSocketServerMessageCallback } from '../queue-message-callbacks.ts';
@@ -1039,7 +1043,7 @@ export class WsQueueBoxServerService {
                     reason: 'WS connection is not open before native submission'
                 };
             }
-            if (!this.isCurrentPreparedRecipient(prepared, message, encoded.text)) {
+            if (!this.isCurrentPreparedRecipient(prepared, message, encoded)) {
                 return { status: 'no-targets', submissionAttempted: false };
             }
             this.socket.sendEncoded(prepared.connectionId, encoded, transport);
@@ -1061,7 +1065,7 @@ export class WsQueueBoxServerService {
     private isCurrentPreparedRecipient(
         prepared: WsQueueBoxServerPreparedRecipientInput['prepared'],
         message: ALMessage,
-        encodedText: string
+        encoded: EncodedJsonWebSocketMessage
     ): boolean {
         if (
             (prepared.kind === 'scoped-recipient' || prepared.kind === 'room-recipient') &&
@@ -1076,7 +1080,7 @@ export class WsQueueBoxServerService {
         ) {
             return false;
         }
-        return this.socket.connections.get(prepared.connectionId)?.socket.acceptsOutbound?.(encodedText) !== false;
+        return this.socket.connections.get(prepared.connectionId)?.socket.acceptsOutbound?.(encoded.text) !== false;
     }
 
     private recordPreparedRecipientSent(message: ALMessage, payloadBytes: number): void {
