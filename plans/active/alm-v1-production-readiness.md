@@ -2314,6 +2314,17 @@ an item's note holds the detail, the line names the item.
   travels. No database write. A lost fragment loses the message, as a lost NOTIFY does. Cost: one
   NOTIFY per 5,500 bytes to every process, 12 for a 64 KiB response. Meets queue-pubsub and
   api-v1's notice transport; built in #984 test first." (R22, queue item 16).
+- **The large room unicast's fix (R22), what a server reply costs, 2026-11-29.** Found by the
+  second review of #984: a large server reply (the CRDT catch-up response) is fanned out to every
+  process as up to 24 NOTIFYs although its requester usually sits on the process that wrote it, and
+  one session may send 20 requests a second, so it can drive about 480 NOTIFYs a second across the
+  cluster. Asked "How should that cost be handled?", with the options "Local first for a server
+  reply (Recommended)", "State the cost as a limit" and "Cap fragmented publications": "Local
+  first for a server reply (Recommended)". That option read: "A server or handler unicast with no
+  stored row is written to its addressee's socket on the publishing process when it is open and
+  authorized there, and then no notice is published at all, small or large. Only an addressee on
+  another process costs the notice or its fragments. A change in the router's live publication
+  (allowed now that #977 has merged), test first, in #984." (R22, queue item 16).
 - **The bundle budget, 2026-11-28.** The headless agent's budget rises from 441 to 442 KiB (#947,
   P9).
 - **The publication workload family (P1), 2026-11-27.** The campaign's fault leg 2 and its
