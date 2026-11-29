@@ -86,8 +86,8 @@ it:
    rulings are recorded as provisional or made on the maintainer's behalf, the upgrade rule is
    ruled and not written (decision 5), and no game uses a capability delivered after Release 8.
    The database writes outside AppInbox are recorded in a registry that a blocking check reads
-   (#959). Two single rows among them are written exceptions the maintainer approved, one
-   `approved` and one `approved-pending-conditions` (#971, #973). On 2026-11-29 the maintainer
+   (#959). Two single rows among them are written exceptions the maintainer approved, both
+   `approved` (#971, #973, #988). On 2026-11-29 the maintainer
    ruled that the older ALM transport stores keep their direct writes as a named second mutation
    path in the doctrine, with written requirements, the registry, a contract test and the guard,
    and ruled the review's remaining questions; none of that is written yet (A10).
@@ -138,7 +138,7 @@ pull requests opened since. A statement that rests on that part names its pull r
 | `playground/alm/alm-first-hosted-campaign-targets.md` | Targets of the first hosted campaign (D643)                | Ruled; not started                                                                 |
 | `plans/backlog.md`                                    | Future outcomes, 237 lines, most of them ALM               | Current                                                                            |
 | `plans/active/app-inbox-direct-writes-review.md`      | The writes outside AppInbox and the questions (#954)       | Questions 1 to 10 answered by 2026-11-29; the record's `end` waits (A10)           |
-| `docs/app-inbox-direct-write-registry.md`             | The direct-write registry and its exceptions (#959, #971)  | Current; one exception `approved`, one `approved-pending-conditions` (A10)         |
+| `docs/app-inbox-direct-write-registry.md`             | The direct-write registry and its exceptions (#959, #971)  | Current; both exceptions `approved` (A10)                                          |
 | The edge-order plan, deleted by #972                  | Another author's plan for edge order (#914, #925)          | Finished: slices 1 to 7 and the follow-up on `main`, rulings 1 to 16 made          |
 
 The pull requests this plan followed while they were open are all merged; section 4 lists them.
@@ -388,7 +388,7 @@ the survivor, is next.
 - **#980, the lane wait after a failed cell (G2).** The `rtc` leg's knock-on, where a failed
   receipted cell's sends can fail the next cell's first send. Whether it removes the knock-on on CI
   is still to be confirmed.
-- **AppInbox exceptions, slice 2 (A10).** Meets conditions P5 and P6 of
+- **AppInbox exceptions, slice 2 (A10), #988.** Meets conditions P5 and P6 of
   `alm-inbound-admission/parked-message`: a lost park counted on both paths, and the advisory NACK
   sent only after the park commits. That moves one write outside AppInbox, the NACK's `WS_OUTBOX`
   row, to after the park; the parked message's approval named that order, and the slice states the
@@ -1280,13 +1280,14 @@ Notes on the rows that need them:
     fails from a lost count, or at ALM feature-complete. #973 met its last open condition, C7: the
     WS server counts every dropped count, and every receipt that expires with no head, and the
     admin realtime read reports both as `almReceipts.losses`.
-  - `alm-inbound-admission/parked-message` is `approved-pending-conditions`, with P5 and P6 open.
+  - `alm-inbound-admission/parked-message` is `approved` since #988, which met P5 and P6.
     The parked incoming message on both `retainPending` paths: a frame the WS server cannot judge
     yet, and an admission whose in-call attempts all lost their write. Approval, asked a second
     time with an option that names AppInbox: "Written exception, fix the order (Recommended)",
     which supersedes the first answer; scope: "Yes, cover both paths (Recommended)". P5 is a lost
-    park counted; P6 is the advisory NACK sent only after the park commits, since today it is sent
-    before and stops the sender's retries. Slice 2, in flight, meets both.
+    park counted; P6 is the advisory NACK sent only after the park commits, since it stops the
+    sender's retries. #988 met both: the WS server counts each failed park write, reported as
+    `almInbound.losses.lostParks`, and sends the NACK only once the park answers `pending-admission`.
 
   Ruled on 2026-11-28, and not exceptions (the labels are the exception-candidate review's, not
   this plan's R-items):
@@ -1597,8 +1598,8 @@ and none is met in full.
 8. _It is adopted._ Open. Of A3's list, D784 and D783 are now the maintainer's own rulings. The
    completion criteria are marked (#950): one met, nine partial; criterion 5 is ruled met
    since, and its mark is not changed yet (A2). A10: two written exceptions are in the registry,
-   `alm-receipt-record/confirmation-row` `approved` and `alm-inbound-admission/parked-message`
-   `approved-pending-conditions`. Question 1 of the review is answered since 2026-11-29: the older
+   `alm-receipt-record/confirmation-row` and `alm-inbound-admission/parked-message`, both
+   `approved`. Question 1 of the review is answered since 2026-11-29: the older
    stores' direct writes become a named second mutation path in the doctrine, with written
    requirements, the registry, a contract test and the guard, and questions 3 to 10 are answered
    too. So the clause on AppInbox now waits on work, not on a question, except for the receipt
@@ -1735,7 +1736,7 @@ seeded loss, the first pull request of queue item 4, on `main` (#953).
 Started beside them since, each by a ruling: the `rtc` leg's recipe (#966) and the defect it
 found (R20, #965), with the lane wait after a failed cell in flight (#980); the WS server's caps
 (S7, slice 1 #964, with slice 2 in flight as #978); and the AppInbox guard and exceptions (A10:
-#959, #962, #971, #973, with slice 2 and the `end` measurement in flight).
+#959, #962, #971, #973, with slice 2 as #988 and the `end` measurement in flight).
 
 ### What remains of ordered room sends under load
 
@@ -1853,7 +1854,7 @@ AppInbox-backed count is measured before the revisit.
 - **The AppInbox revisit (A10, second half).** In progress. The receipt record's confirmation row
   was ruled on 2026-11-28 without the full measurement, on a static review and the AppInbox ACK
   pilot's figures: a written exception, `approved` since #973. The parked incoming message is a
-  second written exception, `approved-pending-conditions` until slice 2 meets P5 and P6. On
+  second written exception, `approved` since #988 met P5 and P6. On
   2026-11-29 the maintainer ruled the older stores, question 1: "A second write path
   (Recommended)"; the misses, questions 4 to 9; question 10, "Both are incoming"; and the ledger,
   "In the registry, checked (Recommended)" (A10 quotes each). The record's `open` follows question
