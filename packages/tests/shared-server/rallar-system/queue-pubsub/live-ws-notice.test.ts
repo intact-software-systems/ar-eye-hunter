@@ -142,6 +142,32 @@ describe('live WS notice codec', () => {
         expect(encoded).toMatchObject({ kind: 'oversize', keyBytes: undefined });
     });
 
+    // R22 pin, turned by the fix: a room unicast takes a peer audience, and a peer notice has a key form for RTC
+    // signalling alone, so at 8,000 bytes it has no form at all; the key is never tried (`keyBytes` is undefined).
+    it('refuses a room unicast at 8,000 bytes that carries its inbound reference, where the same room broadcast takes the key', () => {
+        const inbound = { namespace: 'ws', reference: { senderId: 'sender', msgId: 'message-1' } };
+        const unicast = (resource: string) => ({
+            ...publication(),
+            audience: { mode: 'peer' as const, recipientSessionIds: ['session-1'] },
+            message: { ...message(resource), targets: { mode: 'unicast' as const, toPeerId: 'session-1', groupRef } },
+            inbound
+        });
+        const empty = encodeLiveWsNotice(unicast(''));
+        if (empty.kind !== 'inline') {
+            throw new Error('Expected inline fixture');
+        }
+        const baselineBytes = new TextEncoder().encode(empty.serialized).length;
+        const atLimit = 'x'.repeat(8_000 - baselineBytes);
+
+        expect(encodeLiveWsNotice(unicast('x'.repeat(7_999 - baselineBytes)))).toMatchObject({ kind: 'inline' });
+        expect(encodeLiveWsNotice(unicast(atLimit))).toEqual({ kind: 'oversize', inlineBytes: 8_000, keyBytes: undefined });
+        expect(encodeLiveWsNotice({
+            ...publication(),
+            message: { ...message(atLimit), targets: { mode: 'broadcast', scope: 'room', groupRef, recipientPeerIds: ['session-1'] } },
+            inbound
+        })).toMatchObject({ kind: 'inbound-key', notice: { audienceMode: 'room' } });
+    });
+
     it('uses a canonical key at the exact RTC peer notice boundary', () => {
         const rtcMessage: ALMessage = {
             ...message('x'.repeat(8_000)),

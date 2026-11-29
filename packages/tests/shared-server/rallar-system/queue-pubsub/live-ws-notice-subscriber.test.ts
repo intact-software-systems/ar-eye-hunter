@@ -420,6 +420,33 @@ describe('live WS notice subscriber', () => {
         expect(receiver.sent).toEqual([]);
     });
 
+    // R22 pin, turned by the fix: the stored row of a room unicast names its admitted audience, the addressee
+    // included, yet a key notice for a peer is honoured for RTC signalling alone.
+    it('drops a key-only peer notice of a room unicast whose stored admitted audience names the addressee', async () => {
+        const receiver = createReceiver();
+        const message: ALMessage = { ...roomMessage(), targets: { mode: 'unicast', toPeerId: 'remote-session', groupRef } };
+        receiver.readDeliverySurface.mockResolvedValue({
+            msg: message,
+            source: { kind: 'ws-client', peerId: 'sender', authenticatedScope: scope, groupRecipientPeerIds: ['sender', 'remote-session'] },
+            nowMs: 1,
+            supersedenceKey: null,
+            supersedence: {},
+            supersedenceTrackTtlMs: 1000
+        });
+        await receiver.receive({
+            kind: 'live-ws',
+            version: 1,
+            channel: 'ws-channel',
+            publisherId: 'publisher-a',
+            scope,
+            expiresAtMs: deadline,
+            delivery: 'inbound-key',
+            audienceMode: 'peer',
+            inbound: { namespace: 'ws', reference: { senderId: 'sender', msgId: 'message-1' } }
+        });
+        expect(receiver.sent).toEqual([]);
+    });
+
     it('delivers a keyed RTC signal only with exact persisted sender scope and target', async () => {
         const receiver = createReceiver();
         const message: ALMessage = {
