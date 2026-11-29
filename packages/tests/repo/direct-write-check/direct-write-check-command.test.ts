@@ -18,6 +18,11 @@ const CONSTRUCTION_ID = `${STORES_PATH}#createPSqlALInboundRuntimeStores@\`\${st
 const WRITER_PATH = 'packages/shared-server/rallar-system/app-inbox/app-inbox-transaction-writer.ts';
 const HOLDER_PATH = 'packages/shared-server/rallar-system/holder/write-holder-mutation.ts';
 const BASIS = 'Read the construction, the call site and the trigger in the named file.';
+const KEYS_PATH = 'packages/shared/alm/inbound/al-inbound-admission-keys.ts';
+const KEY_BUILDER_ID = `${KEYS_PATH}#toALInboundAdmittedKey`;
+const EXCEPTION_ID = 'alm-inbound-admission/admitted-row';
+const EXCEPTION_TEST_PATH = 'packages/tests/shared/alm/inbound/al-inbound-admission-store.test.ts';
+const ADMIT_OWNER = `${INBOUND_PATH}#ALInboundAdmissionStore.admit`;
 const fixtureRoots: string[] = [];
 
 afterEach(() => {
@@ -35,7 +40,8 @@ describe('direct-write check command', () => {
         expect(result.stderr).toBe('');
         expect(result.status).toBe(0);
         expect(result.stdout).toContain(
-            'direct-write registry: 1 transport-direct store (1 under review, 0 approved); 7 surfaces'
+            'direct-write registry: 1 transport-direct store (1 under review, 0 approved); 7 surfaces; ' +
+                '0 exceptions (0 approved, 0 pending conditions; 0 conditions open)'
         );
         expect(result.stdout).toContain('against origin/main: base not available');
         expect(result.stdout.trim().split('\n').at(-1)).toMatch(/^PASS: direct-write check \(\d+ files analysed\)$/u);
@@ -143,10 +149,13 @@ describe('direct-write check command', () => {
         const approval = {
             state: 'approved',
             question: 'This writes outside AppInbox: may the inbound store keep its own transaction?',
-            options: ['Keep the direct write.', 'Move the write through AppInbox.'],
-            recommended: 'Move the write through AppInbox.',
+            options: [
+                { label: 'Keep the direct write', description: 'The inbound store keeps the transaction it opens.' },
+                { label: 'Move the write through AppInbox', description: 'The write becomes an AppInbox command.' }
+            ],
+            recommended: 'Move the write through AppInbox',
             costOfAppInbox: 'not measured',
-            answer: 'Keep the direct write.',
+            answer: 'Keep the direct write',
             answeredOn: '2026-11-28'
         };
         const displayedStore = { ...store, id: 'alm-displayed-record' };
@@ -197,6 +206,59 @@ describe('direct-write check command', () => {
         expect(results[3]?.stderr).toContain(`direct-write.registry-invalid ${PINS_PATH} cannot be read as JSON`);
     });
 
+    it('passes with an exception whose write the source holds as registered, and fails when the write gains a caller', () => {
+        const callerPath = 'packages/shared/services/inbound-relay.ts';
+        const holds = createTree(exceptionSources(), exceptionRegistry(), exceptionPins());
+        const widened = createTree(
+            {
+                ...exceptionSources(),
+                [callerPath]: `
+                import type { ALInboundAdmissionStore } from '../alm/inbound/al-inbound-admission-store.ts';
+                export async function relayAdmission(store: ALInboundAdmissionStore): Promise<void> { await store.admit(); }
+            `
+            },
+            exceptionRegistry(),
+            exceptionPins()
+        );
+
+        const [held, widenedResult] = [holds, widened].map((root) => runCheck(root));
+
+        expect(held?.stderr).toBe('');
+        expect(held?.stdout).toContain(
+            '8 surfaces; 1 exception (0 approved, 1 pending conditions; 1 condition open)'
+        );
+        expect(widenedResult?.status).toBe(1);
+        expect(widenedResult?.stderr).toContain(
+            `direct-write.exception-changed exceptions ${EXCEPTION_ID}: write ${ADMIT_OWNER}: callers registered [], ` +
+                `found ["${callerPath}#relayAdmission"]`
+        );
+        expect(widenedResult?.stderr).toContain('it needs the maintainer\'s ruling first');
+    });
+
+    it('fails before any analysis when a met condition names a test the tree does not hold', () => {
+        const sources: Record<string, string> = exceptionSources();
+        delete sources[EXCEPTION_TEST_PATH];
+        const missingFile = createTree(sources, exceptionRegistry(), exceptionPins());
+        const renamed = createTree(
+            { ...exceptionSources(), [EXCEPTION_TEST_PATH]: 'it(\'admits a message twice\', async () => {});\n' },
+            exceptionRegistry(),
+            exceptionPins()
+        );
+
+        const results = [missingFile, renamed].map((root) => runCheck(root));
+
+        expect(results.map((result) => result.status)).toEqual([1, 1]);
+        expect(results.map((result) => `${result.stdout}${result.stderr}`.includes('analysed'))).toEqual([false, false]);
+        expect(results[0]?.stderr).toContain(
+            `direct-write.registry-invalid exceptions ${EXCEPTION_ID}: condition C1 names ${EXCEPTION_TEST_PATH}, ` +
+                'which cannot be read'
+        );
+        expect(results[1]?.stderr).toContain(
+            `direct-write.registry-invalid exceptions ${EXCEPTION_ID}: condition C1: ${EXCEPTION_TEST_PATH} holds no ` +
+                'test "admits a message once"'
+        );
+    });
+
     it('fails with a finding, not a stack trace, when the schema it reads table names from is missing', () => {
         const root = createTree(baseSources(), baseRegistry());
         rmSync(path.join(root, 'apps/api-v1/prisma/schema.prisma'));
@@ -231,6 +293,39 @@ describe('direct-write check command', () => {
         expect(result.stdout).toContain(
             `- transactionOpeners ${WRITER_PATH}#AppInboxTransactionWriter.inTransaction (app-inbox)`
         );
+    });
+
+    it('prints each exception added, and one whose state moved, against the base registry', () => {
+        const root = createCommittedTree();
+        writeTree(root, {
+            ...exceptionSources(),
+            [REGISTRY_PATH]: toRegistryDocument(exceptionRegistry()),
+            [PINS_PATH]: JSON.stringify(exceptionPins())
+        });
+        commitAll(root, 'an exception');
+        git(root, ['branch', 'base']);
+        const registry = exceptionRegistry();
+        const [store] = registry.stores;
+        const [exception] = store?.exceptions ?? [];
+        const approved = {
+            ...exception,
+            state: 'approved',
+            conditions: exception?.conditions.filter((condition) => condition.state === 'met')
+        };
+        writeTree(root, {
+            [REGISTRY_PATH]: toRegistryDocument({ ...registry, stores: [{ ...store, exceptions: [approved] }] }),
+            [PINS_PATH]: JSON.stringify({
+                ...exceptionPins(),
+                exceptions: [{ ...exceptionPins().exceptions[0], state: 'approved', openConditions: [] }]
+            })
+        });
+
+        const added = runCheck(root, 'HEAD~1');
+        const moved = runCheck(root, 'base');
+
+        expect(added.stdout).toContain(`+ exception ${EXCEPTION_ID} (approved)\n`);
+        expect(moved.stdout).toContain(`~ exception ${EXCEPTION_ID}: state approved-pending-conditions -> approved\n`);
+        expect(moved.stdout).toContain('1 exception (1 approved, 0 pending conditions; 0 conditions open)');
     });
 
     it('prints a change to a list that decides what the check computes', () => {
@@ -292,7 +387,8 @@ function baseRegistry() {
             class: 'transport-direct',
             rows: ['The dedup key and owner row of each admitted message in runtime_state_store.'],
             incomingPaths: ['A WebSocket frame admitted by the socket handler.'],
-            review: { state: 'under-review', since: '2026-11-27', raised: 'The maintainer revisit of 2026-11-27.' }
+            review: { state: 'under-review', since: '2026-11-27', raised: 'The maintainer revisit of 2026-11-27.' },
+            exceptions: []
         }],
         admissionBackendImplementations: [
             { id: `${BACKEND_PATH}#PSqlAdmissionWorkBackend`, backend: 'postgres', ...transport },
@@ -323,6 +419,7 @@ function basePins() {
     return {
         approvedStoreIds: [],
         stores: [{ id: 'alm-inbound-admission', state: 'under-review' }],
+        exceptions: [],
         surfaces: {
             [`admissionBackendConstructions ${CONSTRUCTION_ID}`]: { ...transport, count: 1 },
             [`admissionBackendImplementations ${BACKEND_PATH}#PSqlAdmissionWorkBackend`]: { ...transport, backend: 'postgres' },
@@ -335,11 +432,88 @@ function basePins() {
     };
 }
 
+function exceptionSources(): Record<string, string> {
+    return {
+        ...baseSources(),
+        [KEYS_PATH]: 'export function toALInboundAdmittedKey(msgId: string): string { return msgId; }\n',
+        [EXCEPTION_TEST_PATH]: 'it(\'admits a message once\', async () => {});\n'
+    };
+}
+
+/** The base registry whose inbound store holds one exception, for the admitted row its `admit` writes. */
+function exceptionRegistry() {
+    const registry = baseRegistry();
+    const [store] = registry.stores;
+    const exception = {
+        id: EXCEPTION_ID,
+        state: 'approved-pending-conditions',
+        rows: ['One admitted row per message in runtime_state_store, keyed by toALInboundAdmittedKey.'],
+        rowFamilies: [KEY_BUILDER_ID],
+        surfaces: [`admissionBackendWrites ${ADMIT_OWNER}`],
+        writes: [{ owner: ADMIT_OWNER, callers: [], selfCalls: [], portCalls: { write: 1 } }],
+        incomingPaths: ['A WebSocket frame admitted by the socket handler: ALInboundAdmissionStore.admit.'],
+        excludedPaths: ['The worker that replays a retained admission: it runs from a queue row, downstream.'],
+        criteria: ['No policy to re-check at the write: the socket fixes the sender (al-inbound-admission-store.ts).'],
+        conditions: [
+            {
+                id: 'C1',
+                statement: 'One admitted row per message.',
+                state: 'met',
+                tests: [{ path: EXCEPTION_TEST_PATH, name: 'admits a message once' }]
+            },
+            {
+                id: 'C2',
+                statement: 'A lost admission is counted.',
+                state: 'open',
+                tests: [],
+                meetsIn: 'The first slice after this pull request.'
+            }
+        ],
+        endTriggers: ['The write widens: a new caller, self call or port call.'],
+        approval: {
+            question: 'This writes outside AppInbox: the admitted row on an incoming frame. Which way should it go?',
+            options: [
+                { label: 'A written exception (Recommended)', description: 'Keep the direct write for this one row.' },
+                { label: 'Move it into AppInbox', description: 'The admission becomes an AppInbox command.' }
+            ],
+            recommended: 'A written exception (Recommended)',
+            costOfAppInbox: 'not measured',
+            answer: 'A written exception (Recommended)',
+            answeredOn: '2026-11-28'
+        },
+        rulings: []
+    };
+    return {
+        ...registry,
+        stores: [{ ...store, exceptions: [exception] }],
+        rowFamilies: [{ id: KEY_BUILDER_ID, class: 'transport-direct', basis: BASIS, stores: ['alm-inbound-admission'] }]
+    };
+}
+
+function exceptionPins() {
+    const pins = basePins();
+    const [exception] = exceptionRegistry().stores[0]?.exceptions ?? [];
+    return {
+        ...pins,
+        exceptions: [{
+            id: EXCEPTION_ID,
+            store: 'alm-inbound-admission',
+            state: 'approved-pending-conditions',
+            openConditions: ['C2'],
+            writes: exception?.writes
+        }],
+        surfaces: {
+            ...pins.surfaces,
+            [`rowFamilies ${KEY_BUILDER_ID}`]: { class: 'transport-direct', stores: ['alm-inbound-admission'] }
+        }
+    };
+}
+
 function withoutPinnedSurface(pins: ReturnType<typeof basePins>, label: string) {
     return { ...pins, surfaces: Object.fromEntries(Object.entries(pins.surfaces).filter(([pinned]) => pinned !== label)) };
 }
 
-function createTree(sources: Readonly<Record<string, string>>, registry: object): string {
+function createTree(sources: Readonly<Record<string, string>>, registry: object, pins: object = basePins()): string {
     const root = mkdtempSync(path.join(tmpdir(), 'rallar-direct-write-check-'));
     fixtureRoots.push(root);
     writeTree(root, {
@@ -356,7 +530,7 @@ function createTree(sources: Readonly<Record<string, string>>, registry: object)
         }),
         'apps/api-v1/prisma/schema.prisma': 'model resource_inbox {\n}\nmodel runtime_state_store {\n}\n',
         [REGISTRY_PATH]: toRegistryDocument(registry),
-        [PINS_PATH]: JSON.stringify(basePins(), null, 2)
+        [PINS_PATH]: JSON.stringify(pins, null, 2)
     });
     return root;
 }
