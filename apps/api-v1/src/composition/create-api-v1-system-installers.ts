@@ -28,8 +28,8 @@ import { DEFAULT_RESOURCE_INBOX_RETRY_POLICY } from '@shared/queuebox/ResourceIn
 import type { ApiV1GrantedWsTopicConfiguration } from '../configuration/api-v1-configuration.ts';
 import { toAuthorisedWsClientDisconnectInput, toGroupPresenceSessionCleanupInput } from '../routes/ws-routes.ts';
 import {
+    createCurrentAuthorisedWsConnectionReader,
     hasAuthorisedWsCloseFacts,
-    readAuthorisedWsConnectionCurrentness,
     releaseAuthorisedWsCloseFacts
 } from '../runtime/rtc-topology/authorised-ws-connection-registry.ts';
 import type { ApiV1Runtime } from './api-v1-runtime.ts';
@@ -82,8 +82,7 @@ function installApiV1SystemTopics(
     installRtcSignalingWsTopic({
         service: runtime.wsQBoxServerService,
         publication: input.livePublication,
-        readConnectionCurrentness: (connection) =>
-            readAuthorisedWsConnectionCurrentness(connection, (ref) => runtime.clientStateService.readSnapshot(ref)),
+        readConnectionCurrentness: createCurrentAuthorisedWsConnectionReader(runtime.clientStateService),
         nowEpochMs: input.nowEpochMs,
         timing: input.timing
     });

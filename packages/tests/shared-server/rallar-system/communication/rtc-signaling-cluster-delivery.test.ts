@@ -12,13 +12,13 @@ import { installLiveWsNoticeSubscriber } from '@shared-server/rallar-system/queu
 import type { LiveWsNotice, LiveWsNoticeTransport } from '@shared-server/rallar-system/queue-pubsub/live-ws-notice.ts';
 import { newALEventRoute, newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
-import type { ClientPrincipalRef, ClientSession, ClientSnapshot } from '@shared/api/client-types.ts';
+import type { ClientSession, ClientSnapshot } from '@shared/api/client-types.ts';
 import { RepositoryManager } from '@shared/cache/RepositoryManager.ts';
 import { configureClientStateSnapshotRepository } from '@shared/repository/client-state-snapshots-repository.ts';
 import { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 
 import {
-    readAuthorisedWsConnectionCurrentness,
+    createCurrentAuthorisedWsConnectionReader,
     rememberAuthorisedWsConnection
 } from '../../../../../apps/api-v1/src/runtime/rtc-topology/authorised-ws-connection-registry.ts';
 
@@ -122,43 +122,37 @@ describe('the RTC signaling relay', () => {
         expect(bus.published).toHaveLength(1);
     });
 
-    it.each([
-        ['the uncached read', (states: CachedClientStateService) => states.readCurrentSnapshot],
-        ['the read-through cache, as api-v1 composes the relay today', (states: CachedClientStateService) => states.readSnapshot]
-    ])(
-        'publishes a signal a socket here took after its session reconnected on another server, reading currentness from %s',
-        async (_read, selectRead) => {
-            const durable = createSharedClientSnapshotRow(snapshotNaming('generation-old'));
-            const clientStatesA = createProcessClientStates(durable);
-            const readSnapshotA = selectRead(clientStatesA);
-            const bus = createLiveWsNoticeBus();
-            const serverA = await createServerIngressFixture(undefined, 'sender');
-            const serverB = await createServerIngressFixture(undefined, 'peer-b');
-            const staleReceiver = await connectAuthorisedReceiver(serverA, 'generation-old');
-            const readCurrentnessA = (connection: ConnectionContext) => readAuthorisedWsConnectionCurrentness(connection, (ref) => readSnapshotA(ref));
-            // Server A once read the old generation as current, as a relayed signal or a REST read of the principal does.
-            expect(await readCurrentnessA(staleReceiver.connection)).toBe(true);
-            // The session reconnects to server B, whose connect commits the new generation; nothing tells server A.
-            durable.row = snapshotNaming('generation-new');
-            const liveReceiver = await connectAuthorisedReceiver(serverB, 'generation-new');
-            await installSubscriber(serverA, bus, 'publisher-a');
-            await installSubscriber(serverB, bus, 'publisher-b');
-            installRtcSignalingWsTopic({
-                service: serverA.service,
-                publication: { transport: bus, channel: CHANNEL, publisherId: 'publisher-a' },
-                readConnectionCurrentness: readCurrentnessA,
-                nowEpochMs: Date.now,
-                timing: undefined
-            });
-            const message = signalingMessage('offer-1');
+    it('publishes a signal a socket here took after its session reconnected on another server, read uncached', async () => {
+        const durable = createSharedClientSnapshotRow(snapshotNaming('generation-old'));
+        const clientStatesA = createProcessClientStates(durable);
+        const bus = createLiveWsNoticeBus();
+        const serverA = await createServerIngressFixture(undefined, 'sender');
+        const serverB = await createServerIngressFixture(undefined, 'peer-b');
+        const staleReceiver = await connectAuthorisedReceiver(serverA, 'generation-old');
+        // Server A's cache holds the old generation as current, as an earlier signal or REST read leaves it.
+        expect(await clientStatesA.readSnapshot(snapshotNaming('generation-old').principal)).toEqual(
+            snapshotNaming('generation-old')
+        );
+        // The session reconnects to server B, whose connect commits the new generation; nothing tells server A.
+        durable.row = snapshotNaming('generation-new');
+        const liveReceiver = await connectAuthorisedReceiver(serverB, 'generation-new');
+        await installSubscriber(serverA, bus, 'publisher-a');
+        await installSubscriber(serverB, bus, 'publisher-b');
+        installRtcSignalingWsTopic({
+            service: serverA.service,
+            publication: { transport: bus, channel: CHANNEL, publisherId: 'publisher-a' },
+            readConnectionCurrentness: createCurrentAuthorisedWsConnectionReader(clientStatesA),
+            nowEpochMs: Date.now,
+            timing: undefined
+        });
+        const message = signalingMessage('offer-1');
 
-            expect((await serverA.service.acceptIncomingMessage(message, 'sender')).right?.kind).toBe('admitted');
+        expect((await serverA.service.acceptIncomingMessage(message, 'sender')).right?.kind).toBe('admitted');
 
-            await expect.poll(() => staleReceiver.socket.sent).toEqual([JSON.stringify(message)]);
-            await expect.poll(() => liveReceiver.socket.sent, { timeout: 2_000 }).toEqual([JSON.stringify(message)]);
-            expect(bus.published).toHaveLength(1);
-        }
-    );
+        await expect.poll(() => liveReceiver.socket.sent, { timeout: 2_000 }).toEqual([JSON.stringify(message)]);
+        expect(staleReceiver.socket.sent).toEqual([JSON.stringify(message)]);
+        expect(bus.published).toHaveLength(1);
+    });
 
     it('publishes a signal whose local recipient is not current for its scope', async () => {
         const fixture = await createServerIngressFixture(
@@ -347,7 +341,7 @@ function createSharedClientSnapshotRow(row: ClientSnapshot): SharedClientSnapsho
 function createProcessClientStates(durable: SharedClientSnapshotRow): CachedClientStateService {
     const manager = new RepositoryManager();
     configureClientStateSnapshotRepository({ ttlMs: 120_000 }, manager);
-    const readSnapshot = async (_ref: ClientPrincipalRef): Promise<ClientSnapshot> => durable.row;
+    const readSnapshot = async (): Promise<ClientSnapshot> => durable.row;
     return createCachedClientStateService({
         durable: { ...createClientStateServiceFixture(), readSnapshot },
         cache: new ClientStateSnapshotReadThroughCache({ clientsRepository: { readSnapshot }, manager })
