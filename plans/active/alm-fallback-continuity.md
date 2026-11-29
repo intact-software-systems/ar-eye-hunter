@@ -408,6 +408,21 @@ Each question is recorded with the words it was asked in, the options offered, a
      - "Keep D64 as a limit"
    - Answer: "Diagnostic event (Recommended)".
    - Slice 4 adds the event, and `hand-over-reload` reads it. No public API changes.
+5. 2026-11-29, question 5. Asked: "T1 design, question 5 of 7 (#1006). B6: a frozen recipient that holds no
+   subscription, handed over to WS, stays expected and unconfirmed, so the receipt reads timed-out. Over RTC such a
+   recipient answers not-subscribed and is recorded outside. The fix writes outside AppInbox. It departs from the rule
+   \"AppInbox is mandatory for incoming database mutations\". It widens the receipt-record confirmation rows (store
+   alm-receipt-record, under review) that WsQueueBoxServerTrackOrder.writeOutsideAudience writes at a dequeue, to the
+   frozen sessions that the delivery narrowing excludes. The registry lists that dequeue path among the excluded paths of
+   the approved exception alm-receipt-record/confirmation-row, so no approval covers it today. AppInbox instead: one
+   AppInbox transaction per narrowed frozen recipient, not measured. How should B6 close?"
+   - Options:
+     - "Approve, written exception (Recommended)"
+     - "Through AppInbox"
+     - "No write, a stated limit"
+   - Answer: "Approve, written exception (Recommended)".
+   - The maintainer approved the widened write on the dequeue path. Slice 3 records it as a written exception in
+     `docs/app-inbox-direct-write-registry.md`, with this question and answer.
 
 ## 8. Slices, in order, and the files each meets
 
