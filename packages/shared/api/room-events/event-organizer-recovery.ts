@@ -1,3 +1,4 @@
+import type { PlainJsonRecord } from '../../repository/compare-plain-json.ts';
 import { requireEpoch, requireExactKeys, requireExactOptionalKeys, requireRecord } from '../exact-object-decoding.ts';
 import { assertValidRallarRouteId } from '../rallar-validation.ts';
 import type { EventRecoveryPriority } from './event-recovery-priority.ts';
@@ -20,7 +21,7 @@ export interface EventOrganizerRecovery extends EventOrganizerRecovery.Policy {
     readonly loss: EventOrganizerRecovery.Loss | null;
 }
 
-function windowMs(value: unknown): number {
+function decodeRecoveryDuration(value: unknown): number {
     requireEpoch(value, 'Organizer recovery duration');
     if (value === 0 || value > Math.floor((Number.MAX_SAFE_INTEGER - 8_640_000_000_000_000) / 3)) {
         throw new TypeError('Organizer recovery duration exceeds supported time.');
@@ -28,21 +29,21 @@ function windowMs(value: unknown): number {
     return value;
 }
 
-export function eventRecoveryPolicy(value: unknown): EventOrganizerRecovery.Policy {
+export function decodeEventRecoveryPolicy(value: unknown): EventOrganizerRecovery.Policy {
     const row = requireRecord(value, 'Organizer recovery policy');
     requireExactOptionalKeys({ value: row, required: [], optional: ['replacementId', 'deputyId', 'graceMs', 'tierWindowMs'], label: 'Organizer recovery policy' });
     const replacementId = row.replacementId == null ? null : assertValidRallarRouteId(row.replacementId);
     const deputyId = row.deputyId == null ? null : assertValidRallarRouteId(row.deputyId);
     if (replacementId !== null && replacementId === deputyId) throw new TypeError('Organizer priority tiers must name different staff.');
-    return { replacementId, deputyId, graceMs: windowMs(row.graceMs === undefined ? 120_000 : row.graceMs),
-        tierWindowMs: windowMs(row.tierWindowMs === undefined ? 60_000 : row.tierWindowMs) };
+    return { replacementId, deputyId, graceMs: decodeRecoveryDuration(row.graceMs === undefined ? 120_000 : row.graceMs),
+        tierWindowMs: decodeRecoveryDuration(row.tierWindowMs === undefined ? 60_000 : row.tierWindowMs) };
 }
 
 export function decodeEventOrganizerRecovery(value: unknown): EventOrganizerRecovery {
     const row = requireRecord(value, 'Stored organizer recovery');
     requireExactKeys(row, ['replacementId', 'deputyId', 'graceMs', 'tierWindowMs', 'loss'], 'Stored organizer recovery');
     const { loss, ...policy } = row;
-    const settings = eventRecoveryPolicy(policy);
+    const settings = decodeEventRecoveryPolicy(policy);
     if (loss === null) return { ...settings, loss };
     const observed = requireRecord(loss, 'Organizer loss');
     requireExactKeys(observed, ['lossId', 'absentSince', 'opened', 'nextTierAt', 'eligibleDigest'], 'Organizer loss');
@@ -54,7 +55,7 @@ export function decodeEventOrganizerRecovery(value: unknown): EventOrganizerReco
     return { ...settings, loss: { lossId: assertValidRallarRouteId(observed.lossId), eligibleDigest: assertValidRallarRouteId(observed.eligibleDigest), absentSince: observed.absentSince, opened, nextTierAt } };
 }
 
-export function decodeEventRecoveryFields(row: Readonly<Record<string, unknown>>) {
+export function decodeEventRecoveryFields(row: PlainJsonRecord) {
     if (row.organizerWakeAt !== undefined) {
         requireEpoch(row.organizerWakeAt, 'Organizer recovery wake');
         if (!row.organizerRecovery || row.organizerWakeAt > Number(row.closesAt)) throw new TypeError('Invalid organizer recovery wake.');

@@ -1,5 +1,5 @@
 import { acceptParty, proposeParty, withoutPlayers } from './room-event-parties.ts';
-import { eventRecoveryPolicy, type EventOrganizerRecovery } from './event-organizer-recovery.ts';
+import { decodeEventRecoveryPolicy, type EventOrganizerRecovery } from './event-organizer-recovery.ts';
 import { changeGuestEventTransfer, forgetGuestTransfer, retainCurrentGuestTransfers } from './room-event-guest-transfer.ts';
 import type { GuestTransferCommand } from '../room-guests/guest-transfer-command.ts';
 import { enableEventAlerts, withoutEventAlerts, type EventAlertConsent, type EventPushSubscription } from './room-event-alerts.ts';
@@ -107,7 +107,7 @@ export function createRoomEvent(input: {
         ids.add(groupId);
         return { groupId, capacity, occurrence: 1, seats: [] };
     });
-    return { lobby, organizerId, ...(command.organizerRecovery && { organizerWakeAt: nowEpochMs, organizerRecovery: { ...eventRecoveryPolicy(command.organizerRecovery), loss: null } }), createdAt: nowEpochMs, emptyReturnWindowMs, closesAt: command.closesAt, revision: 1, claimWindowMs, closed: false,
+    return { lobby, organizerId, ...(command.organizerRecovery && { organizerWakeAt: nowEpochMs, organizerRecovery: { ...decodeEventRecoveryPolicy(command.organizerRecovery), loss: null } }), createdAt: nowEpochMs, emptyReturnWindowMs, closesAt: command.closesAt, revision: 1, claimWindowMs, closed: false,
         courts, queue: [], proposals: [], removed: [] };
 }
 

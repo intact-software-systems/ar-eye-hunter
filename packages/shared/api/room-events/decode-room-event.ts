@@ -1,5 +1,5 @@
 import { assertStoredGuestTransfers } from './room-event-guest-transfer.ts';
-import { decodeEventRecoveryFields, eventRecoveryPolicy } from './event-organizer-recovery.ts';
+import { decodeEventRecoveryFields, decodeEventRecoveryPolicy } from './event-organizer-recovery.ts';
 import { decodeGuestTransferCommand, decodeGuestTransferDigest, isGuestTransferCommand } from '../room-guests/guest-transfer-command.ts';
 import { decodeEventAlertConsent, decodeEventPushSubscription, decodePushEndpoint } from './room-event-alerts.ts';
 import { assertStoredHandover, decodeEventHandover } from './room-event-handover.ts';
@@ -71,7 +71,7 @@ export function decodeRoomEventCommand(value: unknown): RoomEvent.Command {
             requireExactOptionalKeys({ value: c, required: ['action','courts','closesAt'], optional: ['claimWindowMs','emptyReturnWindowMs','organizerRecovery'], label: 'Event creation' });
             requireEpoch(c.closesAt, 'Closing time');
             return { action: c.action, courts: rows(c.courts, courtSetup), closesAt: c.closesAt,
-                ...(c.organizerRecovery !== undefined && { organizerRecovery: eventRecoveryPolicy(c.organizerRecovery) }),
+                ...(c.organizerRecovery !== undefined && { organizerRecovery: decodeEventRecoveryPolicy(c.organizerRecovery) }),
                 ...(c.emptyReturnWindowMs !== undefined && { emptyReturnWindowMs: positive(c.emptyReturnWindowMs, 'Event return window') }),
                 ...(c.claimWindowMs !== undefined && { claimWindowMs: positive(c.claimWindowMs, 'Court claim window') }) };
         }

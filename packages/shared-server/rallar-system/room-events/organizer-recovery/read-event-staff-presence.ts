@@ -24,8 +24,13 @@ export interface RecoveryRead extends RoomEventAuthority.Dependencies {
     readonly actor?: RoomEventActor;
 }
 
+interface EventStaffPresenceRead {
+    readonly presence: ReadonlyMap<string, EventStaffPresence>;
+    readonly fences: readonly RuntimeStateGuardedBatchEffect[];
+}
+
 /** Each room read is consistent. Admission, session and membership fences join them at the event commit. */
-export async function readEventStaffPresence(input: RecoveryRead) {
+export async function readEventStaffPresence(input: RecoveryRead): Promise<EventStaffPresenceRead> {
     const { event, permitted } = input;
     const principals = new Set([event.organizerId]);
     for (const id of permitted) {
