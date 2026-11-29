@@ -79,3 +79,81 @@ test('oversized native frame crosses bounded PostgreSQL notifications and emits 
     assert.deepEqual(received, [encoded.notice]);
     assert.equal(repairs, repairsBeforeLateDelivery);
 });
+
+/** A server's own unicast of 9,000 bytes: no inbound reference, so its inline notice is split by the transport. */
+async function createPeerNoticeTransfer(noticeLifetimeMs: number) {
+    const scope = { applicationId: 'game-a', workspaceId: 'region-a' };
+    const base = newALBroadcastMessage({
+        createdAtEpochMs: Date.now(),
+        senderId: PRODUCER_ID,
+        route: newALRoute('app.reply', 'reply', 'game'),
+        scope: 'all',
+        typeId: 'app.reply.v1',
+        resource: { data: 'x'.repeat(9_000) },
+        options: { ttlMs: 5000 }
+    });
+    const encoded = encodeLiveWsNotice({
+        channel: 'test',
+        publisherId: 'serverA',
+        expiresAtMs: Date.now() + noticeLifetimeMs,
+        message: { ...base, targets: { mode: 'unicast', toPeerId: 'alice' } },
+        scope,
+        audience: { mode: 'peer', recipientSessionIds: ['alice'] }
+    });
+    if (encoded.kind !== 'fragmented') {
+        throw Error('Expected a fragmented peer notice');
+    }
+    const payloads: string[] = [];
+    let receive: (text: string) => void | Promise<void> = () => {};
+    const transport = createPostgresLiveWsNoticeTransport({
+        notify: async (_channel, fragment) => {
+            payloads.push(JSON.stringify(fragment));
+        },
+        listen: async (_channel, onMessage) => {
+            receive = onMessage;
+        }
+    }, Date.now);
+    const received: LiveWsNotice[] = [];
+    const gaps = { count: 0 };
+    await transport.subscribe('test', (value) => {
+        received.push(value);
+    }, () => {
+        gaps.count++;
+    });
+    await transport.publish(encoded.notice);
+    return { notice: encoded.notice, payloads, receive: (text: string) => receive(text), received, gaps, transport };
+}
+
+test('a non-snapshot inline notice crosses as parts and is emitted once, complete, a duplicate part ignored', async () => {
+    const transfer = await createPeerNoticeTransfer(5000);
+    assert.equal(transfer.payloads.length, 2);
+    await transfer.receive(transfer.payloads[0]);
+    await transfer.receive(transfer.payloads[0]);
+    assert.deepEqual(transfer.received, []);
+    await transfer.receive(transfer.payloads[1]);
+    await transfer.receive(transfer.payloads[1]);
+    assert.deepEqual(transfer.received, [transfer.notice]);
+    assert.equal(transfer.gaps.count, 0);
+    await transfer.transport.stop();
+});
+
+test('a non-snapshot inline notice whose part is tampered is not emitted and reports a gap', async () => {
+    const transfer = await createPeerNoticeTransfer(5000);
+    const part = JSON.parse(transfer.payloads[1]);
+    part.data = part.data.replace(/^./u, part.data.startsWith('A') ? 'B' : 'A');
+    await transfer.receive(transfer.payloads[0]);
+    await transfer.receive(JSON.stringify(part));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.deepEqual(transfer.received, []);
+    assert.equal(transfer.gaps.count, 1);
+    await transfer.transport.stop();
+});
+
+test('a non-snapshot inline notice whose part is lost is not emitted and reports a gap when its transfer stalls', async () => {
+    const transfer = await createPeerNoticeTransfer(200);
+    await transfer.receive(transfer.payloads[0]);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    assert.deepEqual(transfer.received, []);
+    assert.equal(transfer.gaps.count, 1);
+    await transfer.transport.stop();
+});

@@ -12,10 +12,11 @@ import { decodeBase64Url, toBase64Url } from '@shared/encoding/base64url.ts';
 import { createDefaultBackgroundTimers } from '@shared/resilience/timers.ts';
 
 const PART_BYTES = 5_500; // 7,334 base64 characters leave room for the closed header below PostgreSQL's 8,000-byte cap.
-const FRAGMENT_KIND = 'server-room-fragment';
+/** The wire value predates other audiences: processes of an older deploy on the same bus still read it. */
+const INLINE_NOTICE_PART_KIND = 'server-room-fragment';
 
 interface NativeFramePart {
-    readonly kind: typeof FRAGMENT_KIND;
+    readonly kind: typeof INLINE_NOTICE_PART_KIND;
     readonly hash: string;
     readonly index: number;
     readonly totalBytes: number;
@@ -37,7 +38,7 @@ export function fragmentPostgresNativeFrame(text: string, expiresAtMs: number): 
     }
     const hash = computeSha256CanonicalJson(text);
     return Array.from({ length: Math.ceil(bytes.length / PART_BYTES) }, (_, index) => ({
-        kind: FRAGMENT_KIND,
+        kind: INLINE_NOTICE_PART_KIND,
         hash,
         index,
         totalBytes: bytes.length,
@@ -72,7 +73,7 @@ export class PostgresNativeFrameFragments {
     }
 
     read(value: JsonWireValue, nowMs: number): JsonWireValue | undefined {
-        if (!isNoticeWireRecord(value) || value.kind !== FRAGMENT_KIND) {
+        if (!isNoticeWireRecord(value) || value.kind !== INLINE_NOTICE_PART_KIND) {
             return value;
         }
         const part = decodeNativeFramePart(value, nowMs);
@@ -108,13 +109,12 @@ export class PostgresNativeFrameFragments {
             if (computeSha256CanonicalJson(text) !== part.hash) {
                 throw new TypeError('Native notice digest differs');
             }
-            const restored = decodeJsonWireValue(JSON.parse(text), 'Reassembled server room notice');
+            const restored = decodeJsonWireValue(JSON.parse(text), 'Reassembled live WS notice');
             if (
                 !isNoticeWireRecord(restored) || restored.delivery !== 'inline' ||
-                restored.expiresAtMs !== part.expiresAtMs ||
-                !isNoticeWireRecord(restored.audience) || restored.audience.mode !== 'generation-room'
+                restored.expiresAtMs !== part.expiresAtMs || !isNoticeWireRecord(restored.audience)
             ) {
-                throw new TypeError('Fragmented notice is not the authorized room publication');
+                throw new TypeError('Fragmented notice is not an inline live WS notice');
             }
             // A late duplicate must not start a partial transfer and report a false delivery gap.
             this.completed.acceptAt({
@@ -179,14 +179,14 @@ function decodeNativeFramePart(value: JsonWireValue, nowMs: number): NativeFrame
         requireString(part.hash, 'Native frame digest');
         requireString(part.data, 'Native frame part data');
         if (
-            part.kind !== FRAGMENT_KIND || !/^[a-f0-9]{64}$/u.test(part.hash) || part.expiresAtMs <= nowMs ||
+            part.kind !== INLINE_NOTICE_PART_KIND || !/^[a-f0-9]{64}$/u.test(part.hash) || part.expiresAtMs <= nowMs ||
             part.totalBytes < MAX_LIVE_WS_NOTICE_BYTES || part.totalBytes > MAX_FRAGMENTED_LIVE_WS_NOTICE_BYTES ||
             part.index >= Math.ceil(part.totalBytes / PART_BYTES) || part.data.length > Math.ceil(PART_BYTES * 4 / 3)
         ) {
             return undefined;
         }
         return {
-            kind: FRAGMENT_KIND,
+            kind: INLINE_NOTICE_PART_KIND,
             hash: part.hash,
             index: part.index,
             totalBytes: part.totalBytes,

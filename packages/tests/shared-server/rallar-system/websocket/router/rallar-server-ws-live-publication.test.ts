@@ -661,6 +661,71 @@ describe('Rallar server WS live cluster publication', () => {
         expect(fixture.sockets.get('foreign')!.sent).toEqual([]);
     });
 
+    it('publishes a server unicast of 8,000 bytes or more as one inline notice and writes it to its addressee here', async () => {
+        const notices: LiveWsNotice[] = [];
+        const fixture = createScopedSocketsFixture(notices);
+        const base = newALBroadcastMessage({
+            createdAtEpochMs: Date.now(),
+            senderId: 'server-a',
+            route: newALRoute('app.live', 'message', 'reply'),
+            scope: 'all',
+            typeId: 'app.live.v1',
+            resource: { text: 'x'.repeat(9_000) }
+        });
+        const message: ALMessage = { ...base, targets: { mode: 'unicast', toPeerId: 'in-scope' } };
+
+        const result = await fixture.router.publish({ message, fanout: 'live-only', scope: SCOPE });
+
+        expect(result.status).toBe('cluster-published');
+        expect(notices).toMatchObject([{ delivery: 'inline', scope: SCOPE, audience: { mode: 'peer', recipientSessionIds: ['in-scope'] } }]);
+        expect(fixture.sockets.get('in-scope')!.sent).toHaveLength(1);
+        expect(fixture.sockets.get('foreign')!.sent).toEqual([]);
+    });
+
+    it('fails a server principal publication whose notice exceeds 256 KiB and publishes nothing', async () => {
+        const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+        onTestFinished(() => errors.mockRestore());
+        const notices: LiveWsNotice[] = [];
+        const service = createDefaultWsQueueBoxServerService({
+            inboundVolatileStores: undefined,
+            readAuthenticatedConnectionScope: () => undefined,
+            outbox: new InMemoryQueueBox(new Map()),
+            socket: new JsonWebSocketServer(),
+            name: 'server-a'
+        });
+        onTestFinished(() => service.dispose());
+        const router = new RallarServerWsRouter(service, {
+            grantedTopics: new WsGrantedTopicSet(),
+            nowEpochMs: () => 100,
+            livePublication: {
+                transport: {
+                    publish: async (notice) => {
+                        notices.push(notice);
+                    },
+                    subscribe: async () => {}
+                },
+                channel: 'ws-channel',
+                publisherId: 'server-a',
+                readPrincipalSessionIds: async () => Array.from({ length: 15_000 }, (_, index) => `session-${String(index).padStart(6, '0')}`)
+            }
+        });
+        const principalRef = { ...SCOPE, principalId: 'alice' };
+        const base = newALBroadcastMessage({
+            createdAtEpochMs: Date.now(),
+            senderId: 'server-a',
+            route: newALRoute('app.alert', 'message', 'all'),
+            scope: 'all',
+            typeId: 'app.alert.v1',
+            resource: { text: 'x'.repeat(10_000) }
+        });
+        const message = { ...base, targets: { mode: 'broadcast' as const, scope: 'principal' as const, principalRef } };
+
+        const result = await router.publish({ message, fanout: 'live-only' });
+
+        expect(result).toMatchObject({ status: 'failed', reason: expect.stringContaining('oversized') });
+        expect(notices).toEqual([]);
+    });
+
     it.each(['live-only', 'outbox', 'none'] as const)('fails a %s world publication that names no scope and publishes nothing', async (fanout) => {
         const notices: LiveWsNotice[] = [];
         const fixture = createScopedSocketsFixture(notices);

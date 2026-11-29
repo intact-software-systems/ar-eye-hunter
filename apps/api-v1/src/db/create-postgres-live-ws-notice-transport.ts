@@ -41,7 +41,7 @@ export function createPostgresLiveWsNoticeTransport(
                 const pending = repair.mark();
                 if (pending !== observedRepair) {
                     observedRepair = pending;
-                    void pending.catch((error) => console.error('Room snapshot receiver recovery failed', error));
+                    void pending.catch((error) => console.error('Live WS notice receiver recovery failed', error));
                 }
             });
             subscriptions.push(async () => {

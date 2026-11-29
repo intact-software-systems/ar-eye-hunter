@@ -9,7 +9,7 @@ import { decodeJsonWireValue } from '../protocol/json-wire-identity.ts';
 import { decodeLiveWsNoticeShape } from './decode-live-ws-notice-shape.ts';
 
 export const MAX_LIVE_WS_NOTICE_BYTES = 8_000;
-// The AL envelope is already bounded at 128 KiB. The private notice also carries the frozen room generations.
+// The AL envelope is already bounded at 128 KiB. An inline notice also carries its frozen audience and room generations.
 export const MAX_FRAGMENTED_LIVE_WS_NOTICE_BYTES = 256 * 1024;
 
 /** A server topic's room audience: each recipient session with the connection generation admission captured. */
@@ -135,16 +135,10 @@ export function encodeLiveWsNotice(input: LiveWsPublicationInput): EncodeLiveWsN
         return { kind: 'inline', ...inlineEncoded };
     }
 
-    if (input.audience.mode === 'generation-room') {
+    if (input.inbound === undefined || !hasKeyForm(input)) {
         return inlineBytes <= MAX_FRAGMENTED_LIVE_WS_NOTICE_BYTES
             ? { kind: 'fragmented', ...inlineEncoded }
             : { kind: 'oversize', inlineBytes, keyBytes: undefined };
-    }
-    if (
-        input.inbound === undefined || input.audience.mode === 'principal' ||
-        (input.audience.mode === 'peer' && !isKeyablePeerNotice(input))
-    ) {
-        return { kind: 'oversize', inlineBytes, keyBytes: undefined };
     }
     if (
         input.inbound.reference.senderId !== input.message.id.senderId ||
@@ -198,6 +192,17 @@ function toKeyLiveWsNotice(input: LiveWsPublicationInput, inbound: LiveWsInbound
     };
 }
 
+/**
+ * A receiving process rebuilds the audience from the stored row for a room, a broad audience and these unicasts. A room
+ * snapshot keeps its generation fence and a principal audience its frozen session list only inline.
+ */
+function hasKeyForm(input: LiveWsPublicationInput): boolean {
+    if (input.audience.mode === 'generation-room' || input.audience.mode === 'principal') {
+        return false;
+    }
+    return input.audience.mode !== 'peer' || isKeyablePeerNotice(input);
+}
+
 /** A receiving process recovers a peer audience from the stored row only for these unicasts. */
 function isKeyablePeerNotice(input: LiveWsPublicationInput): boolean {
     return isRtcSignalingMessage(input.message) || isRoomUnicast(input.message);
@@ -236,10 +241,8 @@ export function decodeLiveWsNotice(value: unknown, expectedChannel: string, nowM
         return undefined;
     }
     const notice = decodeLiveWsNoticeShape(value, expectedChannel, nowMs);
-    return size < MAX_LIVE_WS_NOTICE_BYTES ||
-            notice?.delivery === 'inline' && notice.audience.mode === 'generation-room'
-        ? notice
-        : undefined;
+    // The transport splits only an inline notice; a key notice is always carried whole.
+    return size < MAX_LIVE_WS_NOTICE_BYTES || notice?.delivery === 'inline' ? notice : undefined;
 }
 
 function toEncodedLiveWsNotice(

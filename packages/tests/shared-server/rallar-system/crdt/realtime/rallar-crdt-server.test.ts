@@ -508,15 +508,13 @@ describe('installRallarCrdtWsTopics', () => {
         expect(notices.map((notice) => notice.delivery)).toEqual(['inline']);
     });
 
-    // Pins a defect, not a requirement (R22's arm with no stored row): the response is the server's own unicast, so it
-    // has no stored message a key could name, and at 8,000 bytes its notice has no form. The requester's own socket on
-    // the handling process is written nothing either.
-    it('writes a durable catch-up response of 8,000 bytes or more to nobody on a server with a live publication', async () => {
-        vi.spyOn(console, 'error').mockImplementation(() => {});
-
+    // The response is the server's own unicast, with no stored message a key could name, so its notice travels inline
+    // and the transport splits it.
+    it('writes a durable catch-up response of 8,000 bytes or more to its requester on a server with a live publication', async () => {
         const { responses, notices } = await requestDurableCatchUp('x'.repeat(9_000));
 
-        expect([responses, notices]).toEqual([[], []]);
+        expect(responses.map((entry) => entry.connectionId)).toEqual([REQUESTER_SESSION_ID]);
+        expect(notices.map((notice) => notice.delivery)).toEqual(['inline']);
     });
 
     it('hands principal updates to durable mutation ingress without live fanout', async () => {

@@ -180,6 +180,25 @@ describe('live WS notice subscriber', () => {
         expect(receiver.sent).toEqual([]);
     });
 
+    it('delivers a server unicast of 8,000 bytes or more, carried inline, to its local addressee', async () => {
+        const receiver = createReceiver();
+        const message: ALMessage = { ...roomMessage(JSON.stringify('x'.repeat(9_000))), targets: { mode: 'unicast', toPeerId: 'remote-session' } };
+        const encoded = encodeLiveWsNotice({
+            channel: 'ws-channel',
+            publisherId: 'publisher-a',
+            scope,
+            expiresAtMs: deadline,
+            audience: { mode: 'peer', recipientSessionIds: ['remote-session'] },
+            message
+        });
+        if (encoded.kind !== 'fragmented') {
+            throw new Error('Expected fragmented fixture');
+        }
+        await receiver.receive(JSON.parse(encoded.serialized));
+
+        expect(receiver.sent).toEqual([{ message, ids: ['remote-session'] }]);
+    });
+
     it('resolves a broad notice against the local audience at receipt', async () => {
         const receiver = createReceiver();
         const message: ALMessage = { ...roomMessage(), targets: { mode: 'broadcast', scope: 'all', exceptPeerIds: ['excluded'] } };
