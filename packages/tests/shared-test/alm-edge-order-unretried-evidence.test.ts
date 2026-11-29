@@ -15,6 +15,7 @@ import {
 } from '@shared-web/browser/messages/edge-order/edge-order-sender.ts';
 import type { EdgeOrderStamp } from '@shared-web/browser/messages/edge-order/edge-order-stamp.ts';
 import { EDGE_ORDER_DEFAULT_STREAM_WAITS } from '@shared-web/browser/messages/edge-order/edge-order-stream-waits.ts';
+import type { GroupRef } from '@shared/api/group-types.ts';
 
 import { EDGE_ORDER_TEST_ROOM } from '../shared-web/messages/edge-order/edge-order-page-fixture.ts';
 import { createManualTimers } from '../shared/resilience/manual-timers.ts';
@@ -136,7 +137,7 @@ function toMessageEvent(channel: StreamChannel, seq: number): RallarBlackBoxBrow
     };
 }
 
-function toDiagnosticEvent(data: Readonly<Record<string, unknown>>): RallarBlackBoxBrowserRallarEvent {
+function toDiagnosticEvent(data: Readonly<Record<string, string | number | GroupRef>>): RallarBlackBoxBrowserRallarEvent {
     return { kind: 'diagnostic', topic: 'rallar.browser.alm.inbound_diagnostics', data };
 }
 
