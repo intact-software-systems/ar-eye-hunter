@@ -174,10 +174,11 @@ The maintainer ruled on 2026-11-29, after the one-transaction review (question 6
 `plans/active/app-inbox-direct-writes-review.md`): "Keep two steps (Recommended)". `end` keeps writing the
 `AL_RECEIPT_ENDED` work row in the transaction that ends the head, and the worker writes the terminal receipt's
 `WS_OUTBOX` row later, in the outbound store's own transaction. The doctrine's rule that the final outbox row is
-written in the deciding transaction, with no intermediate outbox, is not met here, by that ruling: the record and the
-outbound store are two backends behind one port, each with its own transaction. The ruling added three things: the
-invariant below, a test that pins it, and counters for the gaps where it was silent. No database write was added for
-them; the counters live in the WS server's memory.
+written in the deciding transaction, with no intermediate outbox, is not met here, and the ruling keeps it so. The
+record and the outbound store are two backends behind one port, each with its own transaction, so writing the row in
+the deciding transaction would need one transaction across both. The ruling added three things: the invariant below,
+a test that pins it, and counters for the gaps where it was silent. No database write was added for them; the
+counters live in the WS server's memory.
 
 **The invariant.** Each ended head of a client's send yields exactly one terminal `WS_OUTBOX` row under its one
 control id (`toWsQueueBoxServerEndedReceiptControlId`), or one counted loss. A server publication's ended head yields
