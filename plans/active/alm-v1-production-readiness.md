@@ -86,20 +86,19 @@ it:
    #973). Most differences between WS and RTC follow from what each
    carrier is and should stay. The ones that do not sit on the hand-over of `rtc-with-ws-fallback`,
    the default strategy (section 5.7).
-7. **The product contract is not adopted.** Each of the ten completion criteria carries a mark
-   since #950, one met and nine partial, and criterion 5 is ruled met since 2026-11-28; dozens of
-   rulings are recorded as provisional or made on the maintainer's behalf, the upgrade rule is
-   ruled and not written (decision 5), and no game uses a capability delivered after Release 8.
-   The database writes outside AppInbox are recorded in a registry that a blocking check reads
-   (#959). Two single rows among them are written exceptions the maintainer approved, one
-   `approved` and one `approved-pending-conditions` (#971, #973). On 2026-11-29 the maintainer
-   ruled that the older ALM transport stores keep their direct writes as a named second mutation
-   path in the doctrine, with written requirements, the registry, a contract test and the guard.
-   #986 wrote it: the path is named "the transport admission path", with eight requirements in the
-   canonical service reference. That section and the review on `main` stated questions 4, 7, 8 and
-   9 of the review as not answered, where this plan records rulings of them; the maintainer settled
-   the difference on the evening of 2026-11-29, "My answers here stand (Recommended)", and the review and
-   the doctrine now record the answers (A10).
+7. **The product contract is not adopted.** Each of the ten completion criteria carries a mark since
+   #950, one met and nine partial, and criterion 5 is ruled met since 2026-11-28; dozens of rulings
+   are recorded as provisional or made on the maintainer's behalf, the upgrade rule is ruled and not
+   written (decision 5), and no game uses a capability delivered after Release 8. The database
+   writes outside AppInbox are recorded in a registry that a blocking check reads (#959). Two single
+   rows among them are written exceptions the maintainer approved, both `approved` (#971, #973,
+   #988). On 2026-11-29 the maintainer ruled that the older ALM transport stores keep their direct
+   writes as a named second mutation path in the doctrine, with written requirements, the registry,
+   a contract test and the guard. #986 wrote it: the path is named "the transport admission path",
+   with eight requirements in the canonical service reference. That section and the review on `main`
+   stated questions 4, 7, 8 and 9 of the review as not answered, where this plan records rulings of
+   them; the maintainer settled the difference on the evening of 2026-11-29, "My answers here stand
+   (Recommended)", and the review and the doctrine now record the answers (A10).
 
 The plan in section 7 covers each. Landing #885 is done, and so are the three verdict fixes T2,
 T3 and S3, the torn read (R15, #955 and #963) and a defect found on 2026-11-28 that dropped a
@@ -138,14 +137,15 @@ session that asked them recorded them, with the options and the answers word for
 pull requests opened since. A statement that rests on that part names its pull request or says
 "checked after #979". No figure was measured for it. The same evening it was carried to `main` as
 #989 left it: the ten pull requests that merged after #975 (#981, #976, #982, #978, #980, #977,
-#983, #985, #986 and #989, in the order they merged; #976 is this plan's own update), each read
-from its own title and body, for #982 and #986 from the commit message `main` holds, and for #976
-from its title; the review file and the canonical service reference on `main` for the second write
-path; the three open pull requests #984, #987 and #988, read from their bodies; the maintainer's
-rulings of that evening as the session that asked them recorded them, with the options and the
-answers word for word; and three notes of that session. A statement that rests on that part names
-its pull request or says "checked after #989". No figure was measured for it; the CI figures it
-quotes are the session's reading of the runs it names.
+#983, #985, #986 and #989, in the order they merged; #976 is this plan's own update), each read from
+its own title and body, for #982 and #986 from the commit message `main` holds, and for #976 from
+its title; the review file and the canonical service reference on `main` for the second write path;
+the three open pull requests #984, #987 and #988, read from their bodies (#988 merged after this
+reading, and section 4 and A10 are carried to its commit message and diff on `main`); the
+maintainer's rulings of that evening as the session that asked them recorded them, with the options
+and the answers word for word; and three notes of that session. A statement that rests on that part
+names its pull request or says "checked after #989". No figure was measured for it; the CI figures
+it quotes are the session's reading of the runs it names.
 
 | Document                                              | Role                                                       | State                                                                              |
 | ----------------------------------------------------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------- |
@@ -156,7 +156,7 @@ quotes are the session's reading of the runs it names.
 | `playground/alm/alm-first-hosted-campaign-targets.md` | Targets of the first hosted campaign (D643)                | Ruled; not started                                                                 |
 | `plans/backlog.md`                                    | Future outcomes, 237 lines, most of them ALM               | Current                                                                            |
 | `plans/active/app-inbox-direct-writes-review.md`      | The writes outside AppInbox and the questions (#954)       | Its status: all ten questions answered; the receipt's `open` and `end` open (A10)  |
-| `docs/app-inbox-direct-write-registry.md`             | The direct-write registry and its exceptions (#959, #971)  | Admission stores `approved` (#986); one exception `approved`, one pending (A10)    |
+| `docs/app-inbox-direct-write-registry.md`             | The direct-write registry and its exceptions (#959, #971)  | Admission stores `approved` (#986); both exceptions `approved` (#988, A10)         |
 | The edge-order plan, deleted by #972                  | Another author's plan for edge order (#914, #925)          | Finished: slices 1 to 7 and the follow-up on `main`, rulings 1 to 16 made          |
 
 The pull requests this plan followed while they were open are all merged; section 4 lists them.
@@ -246,7 +246,8 @@ each `Delivered`, and says that its requirement rows name slices of Releases 2 t
 Everything this plan followed while it was open is on `main` at `e30b2c9` (checked in `git log`),
 and the last three lines of the first list below at `5593e6a`. The second list is what merged after
 #949, up to #989 (checked after #973, after #979 for #974, #979 and #975, and after #989 for its
-last ten lines).
+last ten lines), and #988, which merged after #989, read from its commit message and its diff on
+`main`.
 Each line says what the pull request delivered. Section 5 says what each left.
 
 - **#923** (`6bae949`). Publication workload family, first slice: one parameterised point, a
@@ -441,6 +442,19 @@ the approval it records and adds no write; #976's text was not read for this rea
 - **#989.** The flake ledger's entry for `relayed-unreceipted-gap-renewal` records the first CI run
   after #980's wait, why nothing found outlives the wait, the leading candidate, not established,
   and the maintainer's ruling that folds the fix into R1b's slice (G2). Ledger text only.
+- **#988.** AppInbox exceptions, slice 2 (A10): meets P5 and P6 of
+  `alm-inbound-admission/parked-message`. The WS server sends the advisory "not yet" NACK for a data
+  frame its room authority cannot judge yet only after the park answers `pending-admission`, so a
+  park that fails sends no NACK and a receipted sender keeps retrying (P6).
+  `ALInboundMessageAdmission.retainPending` counts each failed park write in an in-memory
+  `ALInboundParkLosses`, on both parking paths, and the admin realtime read reports it as
+  `almInbound.losses.lostParks`, in the OpenAPI document and the admin black-box recipe (P5). The
+  exception moves to `approved`, in the registry, its review pins and
+  `DIRECT_WRITE_EXCEPTION_STATES` together. Its commit message says "This writes outside AppInbox":
+  it moves one write of `alm-outbound-admission`, the advisory NACK's cluster `WS_OUTBOX` row, from
+  before the park's commit to after it, as approved by "Written exception, fix the order
+  (Recommended)"; what AppInbox would cost is not measured; none added or widened. The browser
+  facade's bundle budget rises to 340 KiB, measured at 339.06 KiB (P9).
 
 The edge-order plan's seven, which section 7 relates to:
 
@@ -460,9 +474,9 @@ The edge-order plan's seven, which section 7 relates to:
 
 ### In flight on 2026-11-29
 
-None of these is on `main`. The three pull requests are as their bodies state them on the evening
+None of these is on `main`. The two pull requests are as their bodies state them on the evening
 of 2026-11-29 (checked after #989). #977, #978 and #980, in flight at the afternoon reading, are
-merged (above).
+merged (above), and so is #988, open at the evening reading (above).
 
 - **#984, R22's fix (draft).** A room unicast of 8,000 bytes or more reaches its addressee as the
   key of its stored row. Done, as its body states: the pins, red first and green on `main`'s code;
@@ -486,15 +500,6 @@ merged (above).
   close throughput at scale and slice 4. Its body says it adds no write outside AppInbox; the
   timer-driven stream retirement, registered `downstream-work`, gains predicates and deletes fewer
   rows. Its rulings are in section 8 (R3).
-- **#988, AppInbox exceptions slice 2 (open, not a draft at this reading, A10).** Meets P5 and P6 of
-  `alm-inbound-admission/parked-message`: a rejected park is counted in `ALInboundParkLosses` and
-  reported as `almInbound.losses.lostParks`, and the advisory "not yet" NACK is sent only after the
-  park answers `pending-admission`. The exception moves from `approved-pending-conditions` to
-  `approved`. Its body states "This writes outside AppInbox": it moves one write of
-  `alm-outbound-admission`, the advisory NACK's `WS_OUTBOX` row, from before the park's commit to
-  after it, under the approval "Written exception, fix the order (Recommended)", and adds or widens
-  nothing. It raises the `browser/rallar.ts` budget from 339 to 340 KiB for 339.06 KiB measured
-  (P9).
 - **The receipt record's `end`, measured (A10).** As described at the afternoon reading, not read
   again: the one-command-per-message AppInbox `end`, measured once on a quiet machine, before the
   maintainer chooses between a written exception and AppInbox.
@@ -1188,8 +1193,8 @@ Notes on the rows that need them:
   the headless budget is 442 KiB: #947 measured 441.109 KiB, because #952 and that slice together
   passed 441, and the maintainer ruled the rise on 2026-11-28 (#947). `browser/rallar.ts` stays at
   339: 338.2 KiB measured by #947 and 338.9 by #961; the headless agent measured 441.5 by #960
-  (each pull request's figure). #988, open, measures `browser/rallar.ts` at 339.06 KiB with its
-  lost-park count, which ships in the browser's inbound runtime, and raises that budget to 340 KiB;
+  (each pull request's figure). #988 measured `browser/rallar.ts` at 339.06 KiB with its
+  lost-park count, which ships in the browser's inbound runtime, and raised that budget to 340 KiB;
   its body says budgets are adjustable by the maintainer's ruling and quotes no ruling on this rise.
 - **P10.** Ruled on 2026-11-27 (decision 12): one phone and one second browser engine are run in
   the first rung and reported, not gated.
@@ -1449,15 +1454,21 @@ Notes on the rows that need them:
     fails from a lost count, or at ALM feature-complete. #973 met its last open condition, C7: the
     WS server counts every dropped count, and every receipt that expires with no head, and the
     admin realtime read reports both as `almReceipts.losses`.
-  - `alm-inbound-admission/parked-message` is `approved-pending-conditions`, with P5 and P6 open.
-    The parked incoming message on both `retainPending` paths: a frame the WS server cannot judge
-    yet, and an admission whose in-call attempts all lost their write. Approval, asked a second
-    time with an option that names AppInbox: "Written exception, fix the order (Recommended)",
-    which supersedes the first answer; scope: "Yes, cover both paths (Recommended)". P5 is a lost
-    park counted; P6 is the advisory NACK sent only after the park commits, since today it is sent
-    before and stops the sender's retries. Slice 2, open as #988, meets both and moves the exception
-    to `approved`, as its body states (section 4, "In flight"). Since #986 the exception sits under
-    an approved store, by the ruling "Keep it under the approved store (Recommended)" (below).
+  - `alm-inbound-admission/parked-message` is `approved` since #988, which met P5 and P6. The parked
+    incoming message on both `retainPending` paths: a frame the WS server cannot judge yet, and an
+    admission whose in-call attempts all lost their write. Approval, asked a second time with an
+    option that names AppInbox: "Written exception, fix the order (Recommended)", which supersedes
+    the first answer; scope: "Yes, cover both paths (Recommended)". P5 is a lost park counted; P6 is
+    the advisory NACK sent only after the park commits, since it stops the sender's retries. #988
+    met both: the WS server counts each failed park write, reported as
+    `almInbound.losses.lostParks`, and sends the NACK only once the park answers
+    `pending-admission`. It moved the exception to `approved` in the registry, its review pins and
+    `DIRECT_WRITE_EXCEPTION_STATES` together, with P5 and P6 `met`, each with its tests, and no open
+    condition. Its commit message says "This writes outside AppInbox": it moves one write of
+    `alm-outbound-admission`, the advisory NACK's cluster `WS_OUTBOX` row, from before the park's
+    commit to after it, as approved by "Written exception, fix the order (Recommended)", and adds or
+    widens none. Since #986 the exception sits under an approved store, by the ruling "Keep it under
+    the approved store (Recommended)" (below).
 
   Ruled on 2026-11-28, and not exceptions (the labels are the exception-candidate review's, not
   this plan's R-items):
@@ -1575,10 +1586,10 @@ Notes on the rows that need them:
 
   Open: (1) the receipt record's `end`, after its measurement; (2) the work these rulings create,
   which section 7 queues: the ledger in the registry and the fix slices of R1b's two gaps and of the
-  `deliveredLocally` correction. The answers to questions 4, 7, 8 and 9 are written into the path. The follow-up reviews of the row lock and of one transaction are done
-  (#981, #983). Closed when the rule documents and the code say the same thing and a guard fails on
-  a new writer outside the registry; the guard part is met since #959. Its class stays Decide until
-  the `end` is ruled.
+  `deliveredLocally` correction. The answers to questions 4, 7, 8 and 9 are written into the path.
+  The follow-up reviews of the row lock and of one transaction are done (#981, #983). Closed when
+  the rule documents and the code say the same thing and a guard fails on a new writer outside the
+  registry; the guard part is met since #959. Its class stays Decide until the `end` is ruled.
 
 ### 5.7 Carrier parity between WS and RTC
 
@@ -1823,8 +1834,8 @@ and none is met in full.
 8. _It is adopted._ Open. Of A3's list, D784 and D783 are now the maintainer's own rulings. The
    completion criteria are marked (#950): one met, nine partial; criterion 5 is ruled met
    since, and its mark is not changed yet (A2). A10: two written exceptions are in the registry,
-   `alm-receipt-record/confirmation-row` `approved` and `alm-inbound-admission/parked-message`
-   `approved-pending-conditions` on `main`, which #988, open, moves to `approved`. The second path
+   `alm-receipt-record/confirmation-row` and `alm-inbound-admission/parked-message`, both
+   `approved`, the second since #988 met P5 and P6. The second path
    is written since #986: "the transport admission path", with eight requirements in the canonical
    service reference, a contract test and the guard, and the inbound and outbound admission stores
    `approved` on it. The receipt record stays `under-review`. The review and the doctrine on `main`
@@ -1980,8 +1991,8 @@ seeded loss, the first pull request of queue item 4, on `main` (#953).
 Started beside them since, each by a ruling: the `rtc` leg's recipe (#966) and the defect it
 found (R20, #965), with the lane wait after a failed cell (#980) and its ledger note (#989); the
 WS server's caps (S7, slices 1 and 2, #964 and #978); and the AppInbox guard, exceptions and second
-path (A10: #959, #962, #971, #973, #981, #982, #983, #986, with slice 2 open as #988 and the `end`
-measurement in flight).
+path (A10: #959, #962, #971, #973, #981, #982, #983, #986 and #988, with the `end` measurement in
+flight).
 
 ### What remains of ordered room sends under load
 
@@ -2099,18 +2110,18 @@ AppInbox-backed count is measured before the revisit.
 - **The AppInbox revisit (A10, second half).** In progress. The receipt record's confirmation row
   was ruled on 2026-11-28 without the full measurement, on a static review and the AppInbox ACK
   pilot's figures: a written exception, `approved` since #973. The parked incoming message is a
-  second written exception, `approved-pending-conditions` until slice 2 meets P5 and P6; slice 2
-  is open as #988. On 2026-11-29 the maintainer ruled the older stores, question 1: "A second write
-  path (Recommended)", and, asked again with all five options, "(d) Keep them, as a named second
-  mutation path in the doctrine with written requirements, a registry, a contract test and a guard";
-  the misses, questions 4 to 9; question 10, "Both are incoming"; and the ledger, "In the registry,
-  checked (Recommended)" (A10 quotes each, and the difference between this plan's record and the
-  review's on questions 4, 7, 8 and 9, settled by the ruling "My answers here stand (Recommended)"). The path is written as "the transport admission path"
-  (#986), the row lock is reviewed and kept (#981), and question 6's two steps are kept with their
-  invariant (#983). The record's `open` follows question 1's answer unless the maintainer rules
-  otherwise. Still owed: the `end` measurement, then its ruling; and the rest of the work the
-  rulings create, queue items 14 to 18. Before criterion 8 is marked, and before any pull request
-  that builds on the receipt record's storage.
+  second written exception, `approved` since #988 met P5 and P6. On 2026-11-29 the maintainer ruled
+  the older stores, question 1: "A second write path (Recommended)", and, asked again with all five
+  options, "(d) Keep them, as a named second mutation path in the doctrine with written
+  requirements, a registry, a contract test and a guard"; the misses, questions 4 to 9; question 10,
+  "Both are incoming"; and the ledger, "In the registry, checked (Recommended)" (A10 quotes each,
+  and the difference between this plan's record and the review's on questions 4, 7, 8 and 9, settled
+  by the ruling "My answers here stand (Recommended)"). The path is written as "the transport
+  admission path" (#986), the row lock is reviewed and kept (#981), and question 6's two steps are
+  kept with their invariant (#983). The record's `open` follows question 1's answer unless the
+  maintainer rules otherwise. Still owed: the `end` measurement, then its ruling; and the rest of
+  the work the rulings create, queue items 14 to 18. Before criterion 8 is marked, and before any
+  pull request that builds on the receipt record's storage.
 
 ### The queue after the two slices
 
@@ -2129,8 +2140,8 @@ the later ruling that 1.0 waits for both. Item 21, the ceiling and the typed ref
 ordered track, is added by decision 18, and the re-admission of a live message id joins item 10;
 both were ruled the same afternoon. By the evening of 2026-11-29 items 13, 19 and 20 are done
 (#986, #981, #983), and the ruling "Fold into the R1b slice (Recommended)" adds to item 18 the
-design of why control replays lose their version fence. #988, open, measures `browser/rallar.ts`
-at 339.06 KiB and raises its budget to 340 (P9).
+design of why control replays lose their version fence. #988, merged since, measured
+`browser/rallar.ts` at 339.06 KiB and raised its budget to 340 (P9).
 
 The refusal at the call of a room send routed in another room (S3), in flight at the last
 reading, is on `main` (#943). It changed `packages/shared-web/browser/messages/` (the sender,
@@ -2209,7 +2220,7 @@ and added one row to the matrix.
     the AppInbox rule's words, with an AppInbox option (S7). Unblocked by: nothing. Meets: what
     #964 added to the WS server, which nothing calls yet, and the socket ingress owner of #978,
     `packages/shared/services/ws-queue-box-server/ingress/ws-queue-box-server-socket-ingress.ts`,
-    which #988, open, also changes.
+    which #988 also changed.
 11. **The two receipt rules of R10 (decision 10).** Design first, after the caps. Unblocked by:
     nothing.
 12. **The small ruled fixes.** The fix for a grant holder the room authority does not admit
@@ -2790,7 +2801,7 @@ an item's note holds the detail, the line names the item.
 - **AppInbox (A10), the evening of 2026-11-29: which record of questions 4, 7, 8, 9 and 10 is
   right.** Asked because the review and the doctrine on `main` (after the other session's #982 and
   #986) said questions 4, 7, 8, 9 and 10 are unanswered, while this session recorded answers.
-  Options: "My answers here stand (Recommended)", "Ask them again", "Other session is right".
-  Ruled: "My answers here stand (Recommended)". That option read: "Your answers from this session are
-  the rulings. I'll record them in the review document and in the transport admission path's
-  doctrine section, quoting your words, in a small docs PR." Both now record them (A10).
+  Options: "My answers here stand (Recommended)", "Ask them again", "Other session is right". Ruled:
+  "My answers here stand (Recommended)". That option read: "Your answers from this session are the
+  rulings. I'll record them in the review document and in the transport admission path's doctrine
+  section, quoting your words, in a small docs PR." Both now record them (A10).

@@ -2671,7 +2671,9 @@ A receiver judges a room send against the room snapshot it holds:
   catches up on the existing bounded path: an RTC receiver NACKs its hop,
   refreshes the room once and re-admits the message once, and the sender
   retries; the WS server retains the send as a pending admission, answers an
-  advisory NACK, and re-authorizes it every 50 ms
+  advisory NACK once that pending admission is saved (a send it fails to save
+  is answered nothing, so the sender of a receipted send retries), and
+  re-authorizes it every 50 ms
   until its room meets the floor or the message's deadline passes. Over WS
   that NACK ends the sender's wait for its server to answer, so the sender
   writes the send no more and states nothing. A send the server retains this

@@ -5,8 +5,9 @@ Status: a review ruled on but for the receipt record. All ten questions of secti
 `end`, which question 2's answer left open, are not ruled: the `open` follows question 1's answer
 unless the maintainer rules otherwise, and the `end` is ruled after its measurement. The inbound and
 outbound admission stores are recorded as `approved` on the transport admission path in
-`docs/app-inbox-direct-write-registry.md`, and two single-row exceptions are recorded there. It
-answers nothing on the maintainer's behalf.
+`docs/app-inbox-direct-write-registry.md`, and two single-row exceptions are recorded there, both
+`approved` since #988 met the parked message's conditions P5 and P6. It answers nothing on the
+maintainer's behalf.
 
 The answers to questions 4, 7, 8, 9 and 10 were recorded by the session that asked them, while
 this file and the doctrine, written by the maintainer's other session (#982, #986), stated those
@@ -50,8 +51,9 @@ those of the exception-candidate review of 2026-11-28, not the R-items of the 1.
    first answer. The question names both paths (a frame the WS server cannot judge yet, and an
    admission whose in-call attempts all lost their write); the scope ruling "Yes, cover both paths
    (Recommended)" agrees. The registry holds it as `alm-inbound-admission/parked-message`,
-   `approved-pending-conditions`: a lost park is not counted yet, and the advisory NACK is still sent
-   before the park commits.
+   `approved`: each failed park write is counted in the WS server's memory, and the admin realtime
+   read reports it as `almInbound.losses.lostParks`; the advisory NACK is sent only once the park
+   answers `pending-admission`.
 3. The parked incoming control (R1b), the `admit-control` work row, inbound and outbound: "No
    exception; log both gaps (Recommended)". Its two findings are recorded under question 1 below.
 4. The receipt record's `open` (R2), the head and its `AL_RECEIPT_DEADLINE` row: "Decide with the
@@ -1001,34 +1003,36 @@ Findings recorded under this question on 2026-11-28, by the maintainer's rulings
   committed, it names its own deadline within the window, and it is younger than the window; in every
   other case the lost open is never repaired.
 
-Answered on 2026-11-29: option 1, "(d) Keep them, as a named second mutation path in the doctrine with
-written requirements, a registry, a contract test and a guard". The first confirmation that day, asked
-as "This writes outside AppInbox today", was answered "A second write path (Recommended)": keep the
-direct writes as a named second mutation path in the doctrine, with written requirements, the
-registry, a contract test and the guard. It offered options 1, 2, 4 and 5 by label and left out
-option 3, so it was asked again the same day before
-any registry change: once, as "This writes outside AppInbox", quoting the rule, with the question text
-above, all five options word for word, AppInbox's cost "not measured" and option 4 as the AppInbox
-option. The tool that asked it offers four choices, so options 4 and 5 shared the fourth choice and a
-part 2 would have chosen between them; the answer was option 1, word for word, and part 2 was not
-needed. `docs/app-inbox-direct-write-registry.md` holds that question, its options, the recommended
-option, the cost and the answer word for word, and records `alm-inbound-admission` and
+Answered on 2026-11-29: option 1, "(d) Keep them, as a named second mutation path in the doctrine
+with written requirements, a registry, a contract test and a guard". The first confirmation that
+day, asked as "This writes outside AppInbox today", was answered "A second write path
+(Recommended)": keep the direct writes as a named second mutation path in the doctrine, with written
+requirements, the registry, a contract test and the guard. It offered options 1, 2, 4 and 5 by label
+and left out option 3, so it was asked again the same day before any registry change: once, as "This
+writes outside AppInbox", quoting the rule, with the question text above, all five options word for
+word, AppInbox's cost "not measured" and option 4 as the AppInbox option. The tool that asked it
+offers four choices, so options 4 and 5 shared the fourth choice and a part 2 would have chosen
+between them; the answer was option 1, word for word, and part 2 was not needed.
+`docs/app-inbox-direct-write-registry.md` holds that question, its options, the recommended option,
+the cost and the answer word for word, and records `alm-inbound-admission` and
 `alm-outbound-admission` as `approved`.
 
 A second question followed, because the registry's rule then said that an approved store holds no
 exception and `alm-inbound-admission` holds the parked-message exception with conditions P5 and P6
 open. Answered on 2026-11-29: "Keep it under the approved store (Recommended)". The check now accepts
 an exception under an approved store; the exception, its open conditions and its end triggers stay in
-force on that row, and the registry records the question and answer among its rulings.
+force on that row, and the registry records the question and answer among its rulings. #988 has
+since met P5 and P6 and moved the exception to `approved`.
 
 What the answer ordered, done in the pull request that records it:
 
 - the doctrine's section "The transport admission path"
-  (`.agents/skills/rallar-code-writing/references/convergent-service-writing.md`), with what the path
-  may and may not carry, eight requirements, the intermediate work row that question 6 kept, and the
-  four differences that questions 4, 7, 8 and 9 decide, stated there as open until their answers
-  were written in after the evening ruling the status records; and one sentence after the rule in each
-  of the eleven documents of section 1, pinned by `packages/tests/repo/rallar-authoritative-mutation-guidance-integrity.test.ts`;
+  (`.agents/skills/rallar-code-writing/references/convergent-service-writing.md`), with what the
+  path may and may not carry, eight requirements, the intermediate work row that question 6 kept,
+  and the four differences that questions 4, 7, 8 and 9 decide, stated there as open until their
+  answers were written in after the evening ruling the status records; and one sentence after the
+  rule in each of the eleven documents of section 1, pinned by
+  `packages/tests/repo/rallar-authoritative-mutation-guidance-integrity.test.ts`;
 - the contract test,
   `packages/tests/shared/alm/transport-admission-path/transport-admission-path-contract.ts`, run on
   memory and on PostgreSQL (`packages/tests/shared-server/integration/postgres/transport-admission-path-contract.test.ts`)
@@ -1116,10 +1120,10 @@ plain `for update` outside those. The review makes no recommendation. Approve it
 remove it?
 
 Answered on 2026-11-29: "Option 1. But make a follow up task to review that it is actually the right
-choice and not just an agent that did something without checking around." The follow-up review (#981) found
-the lock was added in #670 as part of D287, which removed a re-read of the claimed entry; neither the
-pull request nor D287 names the lock or weighs an alternative. It recommended keeping the lock, and
-the maintainer chose to record it with its five requirements in "Row locks" of
+choice and not just an agent that did something without checking around." The follow-up review
+(#981) found the lock was added in #670 as part of D287, which removed a re-read of the claimed
+entry; neither the pull request nor D287 names the lock or weighs an alternative. It recommended
+keeping the lock, and the maintainer chose to record it with its five requirements in "Row locks" of
 `packages/shared-server/docs/persistence-and-replay.md` and to pin it on real PostgreSQL
 (`packages/tests/shared-server/integration/postgres/al-admission-claimed-row-hold.test.ts`).
 
@@ -1184,13 +1188,13 @@ replaces an expired one. The doctrine says final outbox insertion is insert-only
 rolls back. The review makes no recommendation. Allow insert-if-absent on the direct path, or
 require insert-only?
 
-Answered on 2026-11-29. Options: allow insert-if-absent (Recommended); require insert-only.
-Answer: "Allow insert-if-absent (Recommended)". A ledger entry, pinned by a test that a repeat
-writes nothing new; it ends if a key can carry different content. The note added to it when it was
+Answered on 2026-11-29. Options: allow insert-if-absent (Recommended); require insert-only. Answer:
+"Allow insert-if-absent (Recommended)". A ledger entry, pinned by a test that a repeat writes
+nothing new; it ends if a key can carry different content. The note added to it when it was
 recorded: the parked control (R1b) already lets a differing control be dropped under one key, so
 that entry must exclude it or carry it as the known gap under question 1, and the maintainer is
-told. The maintainer has since ruled that gap to be fixed in its own slice ("Fix both in their own slice
-(Recommended)").
+told. The maintainer has since ruled that gap to be fixed in its own slice ("Fix both in their own
+slice (Recommended)").
 
 **Question 9. No durable result row.** The direct writes return their result in memory; AppInbox
 keeps a durable typed result that a retry replays. A repeated frame is answered from stored rows,
@@ -1219,10 +1223,10 @@ a socket opening an incoming path? Where the answer is yes, the write joins the 
 questions 1 and 2; where it is no, the registry lists it as downstream work with the notice or the
 opening as its trigger.
 
-Answered on 2026-11-29. Options: both incoming; neither; notice no, opening yes; notice yes,
-opening no. Answer: "Both are incoming". A notice from another instance is a peer message
-and a socket opening is incoming; their writes (the outside-audience confirmations, the `WS_OUTBOX`
-retry rewrite, the topology replay cursor and the awaited session's confirmations) join the second
-write path. The registry's confirmation-row entry still lists the counts entered by a cluster notice
-or a socket opening as excluded, "question 10 of the AppInbox review is not answered"; this file does
-not change the registry.
+Answered on 2026-11-29. Options: both incoming; neither; notice no, opening yes; notice yes, opening
+no. Answer: "Both are incoming". A notice from another instance is a peer message and a socket
+opening is incoming; their writes (the outside-audience confirmations, the `WS_OUTBOX` retry
+rewrite, the topology replay cursor and the awaited session's confirmations) join the second write
+path. The registry's confirmation-row entry still lists the counts entered by a cluster notice or a
+socket opening as excluded, "question 10 of the AppInbox review is not answered"; this file does not
+change the registry.

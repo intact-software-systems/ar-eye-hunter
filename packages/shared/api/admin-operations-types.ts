@@ -140,6 +140,15 @@ export interface AdminOperationsAlmReceiptLosses {
     readonly abandonedEndedReceipts: number;
 }
 
+/** The pending admissions the WS server's inbound runtime lost in this process since it started. */
+export interface AdminOperationsAlmInboundLosses {
+    /**
+     * Parks whose work-row write failed, on either path that parks: can over-count, since a write that fails after its
+     * row committed is counted, and a park a later call saves was counted once per failed call before it.
+     */
+    readonly lostParks: number;
+}
+
 /** Entries this process's in-memory caches hold, counted when read. */
 export interface AdminOperationsCacheSizes {
     /**
@@ -169,6 +178,10 @@ export type AdminOperationsRealtimeResponse =
         almReceipts: Readonly<{
             diagnostics: AdminOperationsAlmReceiptDiagnostics;
             losses: AdminOperationsAlmReceiptLosses;
+            processLocal: boolean;
+        }>;
+        almInbound: Readonly<{
+            losses: AdminOperationsAlmInboundLosses;
             processLocal: boolean;
         }>;
         caches: AdminOperationsCacheSizes & Readonly<{ processLocal: boolean; }>;
