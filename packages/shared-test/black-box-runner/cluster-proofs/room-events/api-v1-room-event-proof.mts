@@ -1,3 +1,4 @@
+import { proveEventOrganizerRecovery } from './prove-event-organizer-recovery.mts';
 import { proveEventGuestTransfers } from './prove-event-guest-transfers.mts';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
@@ -27,6 +28,7 @@ async function runEventNight({ plans, controls, databaseUrl }: ManagedClusterPro
             createdByPrincipalId: organizer.clientId, maxMembers: 10 } });
     const successor = await users.login({ principal: 'bob', label: 'recipient', apiBaseUrl: second.baseUrl,
         wsBaseUrl: second.baseUrl.replace(/^http/, 'ws') });
+    await proveEventOrganizerRecovery(organizer, successor);
     await requestJson(first.baseUrl, toApiMutationRequestPath(lobby + '/invites/' + successor.clientId, crypto.randomUUID()), {
         method: 'POST', session: organizer, body: {}
     });

@@ -1,3 +1,4 @@
+import { readOrganizerRecovery } from './read-organizer-recovery.ts';
 import { fenceRuntimeStateEntry } from '../../runtime-state/guarded-batch/fence-runtime-state-entry.ts';
 import { readHandoverPresence } from './read-handover-presence.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
@@ -32,14 +33,20 @@ export namespace RoomEventAuthority {
 /** The roster and session that authorized the command are fenced in the event transaction. */
 export class RoomEventAuthority {
     private readonly dependencies: RoomEventAuthority.Dependencies;
-    private readonly organizers: readonly string[];
+    private readonly organizers: ReadonlySet<string>;
 
     private readonly organizersByApplication: Readonly<Record<string, readonly string[]>>;
 
     constructor(dependencies: RoomEventAuthority.Dependencies, organizers: readonly string[], organizersByApplication: Readonly<Record<string, readonly string[]>> = {}) {
         this.organizersByApplication = organizersByApplication;
         this.dependencies = dependencies;
-        this.organizers = organizers;
+        this.organizers = new Set(organizers);
+    }
+
+    async recovery(event: RoomEvent, now: number, actor?: RoomEventActor) {
+        if (!event.organizerRecovery || event.closed || now >= event.closesAt) return null;
+        const permitted = new Set([...this.organizers, ...this.applicationOrganizers(event.lobby.applicationId)]);
+        return await readOrganizerRecovery({ ...this.dependencies, event, policy: event.organizerRecovery, permitted, now, actor });
     }
 
     async read(input: RoomEventActor & {lobby: GroupRef; command?: RoomEvent.Command}, event: RoomEvent | null, now: number): Promise<RoomEventAuthority.Verified & { readonly members: readonly GroupMember[] }> {
@@ -113,9 +120,12 @@ export class RoomEventAuthority {
         return { fences: previous.fences, audience: [...new Set([...previous.audience, input.principalId])], guestLease: previous.guestLease };
     }
 
+    private applicationOrganizers(applicationId: string): readonly string[] {
+        return Object.hasOwn(this.organizersByApplication, applicationId) ? this.organizersByApplication[applicationId] : [];
+    }
+
     private canOrganize(applicationId: string, principalId: string): boolean {
-        return this.organizers.includes(principalId) || (Object.hasOwn(this.organizersByApplication, applicationId) &&
-            this.organizersByApplication[applicationId].includes(principalId));
+        return this.organizers.has(principalId) || this.applicationOrganizers(applicationId).includes(principalId);
     }
 
     private async directorFences(court: GroupRef, actor: RoomEventActor, now: number): Promise<RuntimeStateGuardedBatchEffect[]> {

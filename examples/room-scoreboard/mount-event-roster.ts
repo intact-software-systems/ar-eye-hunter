@@ -30,6 +30,14 @@ export function mountEventRoster(browser: RallarFacade, form: HTMLFormElement, o
             if (!view) return;
             const offer = view.handover;
             const rosterView = roster.getState().view;
+            if (view.recoveryClaim) {
+                const lossId = view.recoveryClaim;
+                const button = document.createElement('button');
+                button.textContent = 'Take over event';
+                button.disabled = busy;
+                button.onclick = () => void player.act({ action: 'claim-organizer', lossId });
+                controls.append(button);
+            }
             if (offer) {
                 const receiving = offer.recipientId === view.principalId;
                 const button = document.createElement('button');

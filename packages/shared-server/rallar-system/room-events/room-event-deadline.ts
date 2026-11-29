@@ -11,7 +11,7 @@ import { computeSha256CanonicalJson } from '../protocol/compute-sha256-canonical
 
 export interface RoomEventDeadline {
     readonly lobby: GroupRef;
-    readonly kind: 'allocation' | 'idle' | 'departure';
+    readonly kind: 'allocation' | 'idle' | 'departure' | 'organizer';
     readonly causeId: string;
     readonly dueAtEpochMs: number;
 }
@@ -22,7 +22,7 @@ export function decodeRoomEventDeadline(value: unknown): RoomEventDeadline {
     const row = requireRecord(value, 'Room event deadline');
     requireExactKeys(row, ['lobby', 'kind', 'causeId', 'dueAtEpochMs'], 'Room event deadline');
     requireEpoch(row.dueAtEpochMs, 'Room event deadline time');
-    if (!['allocation', 'idle', 'departure'].includes(String(row.kind)) || typeof row.causeId !== 'string' || !row.causeId) throw new TypeError('Invalid event wake.');
+    if (!['allocation', 'idle', 'departure', 'organizer'].includes(String(row.kind)) || typeof row.causeId !== 'string' || !row.causeId) throw new TypeError('Invalid event wake.');
     return { lobby: decodeExactGroupRef(row.lobby, 'Event lobby'), kind: row.kind as RoomEventDeadline['kind'], causeId: row.causeId, dueAtEpochMs: row.dueAtEpochMs };
 }
 
@@ -52,6 +52,9 @@ export function computeRoomEventWake(before: RoomEvent | null, after: RoomEvent,
     if (nextRoomEventDeadline(before) !== dueAtEpochMs) signals.push(roomEventSignal({
         lobby: after.lobby, kind: 'allocation', causeId: String(after.revision), dueAtEpochMs
     }, facts));
+    if (after.organizerWakeAt !== undefined && (after.organizerWakeAt !== before?.organizerWakeAt || after.organizerId !== before?.organizerId)) {
+        signals.push(roomEventSignal({ lobby: after.lobby, kind: 'organizer', causeId: String(after.revision), dueAtEpochMs: after.organizerWakeAt }, facts));
+    }
     const initialIdle = after.createdAt + after.emptyReturnWindowMs;
     if (!before && initialIdle < after.closesAt) signals.push(roomEventSignal({
         lobby: after.lobby, kind: 'idle', causeId: String(after.revision), dueAtEpochMs: initialIdle

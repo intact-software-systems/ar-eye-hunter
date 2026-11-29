@@ -79,6 +79,19 @@ export function computeGroupPresenceWrite({
     const revised = metadata === current.metadata ? undefined : {
         ...current, metadata, snapshotVersion: current.snapshotVersion + 1, metadataVersion: current.metadataVersion + 1
     };
+    const eventSignals = [];
+    if (current.eventRoom) {
+        const lobby = { ...command.aggregateRef, groupId: current.eventRoom.lobbyGroupId };
+        const signalFacts = { createdAtEpochMs: facts.nowEpochMs, traceId: facts.traceId, serviceId: facts.serviceId };
+        if (session.disconnectedAtEpochMs !== null) {
+            eventSignals.push(roomEventSignal({ kind: 'departure', causeId: command.commandId, lobby,
+                dueAtEpochMs: Math.min(current.expiresAtEpochMs ?? Number.MAX_SAFE_INTEGER,
+                    session.disconnectedAtEpochMs + current.eventRoom.emptyReturnWindowMs) }, signalFacts).entry);
+        }
+        if (current.eventRoom.recoverOrganizer && command.operation !== 'heartbeatPresence') {
+            eventSignals.push(roomEventSignal({ kind: 'organizer', causeId: command.commandId, lobby, dueAtEpochMs: facts.nowEpochMs }, signalFacts).entry);
+        }
+    }
     return computeGroupMutationWriteResult({
         command,
         read,
@@ -93,14 +106,7 @@ export function computeGroupPresenceWrite({
         publicationGrantEffects: [],
         subscriptionEffects: [],
         subscriptionOutcome: null,
-        extraOutboxEntries: current.eventRoom && session.disconnectedAtEpochMs !== null ? [
-            roomEventSignal({ kind: 'departure', causeId: command.commandId, lobby: {
-                ...command.aggregateRef, groupId: current.eventRoom.lobbyGroupId
-            }, dueAtEpochMs: Math.min(current.expiresAtEpochMs ?? Number.MAX_SAFE_INTEGER,
-                session.disconnectedAtEpochMs + current.eventRoom.emptyReturnWindowMs) }, {
-                createdAtEpochMs: facts.nowEpochMs, traceId: facts.traceId, serviceId: facts.serviceId
-            }).entry
-        ] : [],
+        extraOutboxEntries: eventSignals,
         presenceAdmission,
         presenceSummaryWork: revised ? 'enqueue' : presenceSummaryWork
     });

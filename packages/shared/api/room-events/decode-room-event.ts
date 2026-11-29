@@ -1,4 +1,5 @@
 import { assertStoredGuestTransfers } from './room-event-guest-transfer.ts';
+import { decodeEventRecoveryFields, eventRecoveryPolicy } from './event-organizer-recovery.ts';
 import { decodeGuestTransferCommand, decodeGuestTransferDigest, isGuestTransferCommand } from '../room-guests/guest-transfer-command.ts';
 import { decodeEventAlertConsent, decodeEventPushSubscription, decodePushEndpoint } from './room-event-alerts.ts';
 import { decodeEventHandover } from './room-event-handover.ts';
@@ -67,9 +68,10 @@ export function decodeRoomEventCommand(value: unknown): RoomEvent.Command {
     if (isGuestTransferCommand(c.action)) return decodeGuestTransferCommand(c, c.action);
     switch (c.action) {
         case 'create': {
-            requireExactOptionalKeys({ value: c, required: ['action','courts','closesAt'], optional: ['claimWindowMs','emptyReturnWindowMs'], label: 'Event creation' });
+            requireExactOptionalKeys({ value: c, required: ['action','courts','closesAt'], optional: ['claimWindowMs','emptyReturnWindowMs','organizerRecovery'], label: 'Event creation' });
             requireEpoch(c.closesAt, 'Closing time');
             return { action: c.action, courts: rows(c.courts, courtSetup), closesAt: c.closesAt,
+                ...(c.organizerRecovery !== undefined && { organizerRecovery: eventRecoveryPolicy(c.organizerRecovery) }),
                 ...(c.emptyReturnWindowMs !== undefined && { emptyReturnWindowMs: positive(c.emptyReturnWindowMs, 'Event return window') }),
                 ...(c.claimWindowMs !== undefined && { claimWindowMs: positive(c.claimWindowMs, 'Court claim window') }) };
         }
@@ -79,6 +81,9 @@ export function decodeRoomEventCommand(value: unknown): RoomEvent.Command {
         case 'disable-court-alerts':
             requireExactKeys(c, ['action','endpoint'], 'Disable court alerts');
             return { action: c.action, endpoint: decodePushEndpoint(c.endpoint) };
+        case 'claim-organizer':
+            requireExactKeys(c, ['action', 'lossId'], 'Organizer recovery claim');
+            return { action: c.action, lossId: assertValidRallarRouteId(c.lossId) };
         case 'offer-handover':
             requireExactKeys(c, ['action', 'recipientId'], 'Offer handover');
             return { action: c.action, recipientId: assertValidRallarRouteId(c.recipientId) };
@@ -145,9 +150,10 @@ export function decodeEventCourt(value: PlainJsonValue): RoomEvent.Court {
 
 export function decodeRoomEvent(value: unknown): RoomEvent {
     const e = decodeEventRecord(value, 'Room event');
-    requireExactOptionalKeys({ value: e, required: ['lobby','organizerId','createdAt','emptyReturnWindowMs','revision','closesAt','claimWindowMs','closed','courts','queue','proposals','removed'], optional: ['handover', 'alerts', 'expiredOffers', 'guestTransfers', 'transferred'], label: 'Room event' });
+    requireExactOptionalKeys({ value: e, required: ['lobby','organizerId','createdAt','emptyReturnWindowMs','revision','closesAt','claimWindowMs','closed','courts','queue','proposals','removed'], optional: ['organizerWakeAt', 'organizerRecovery', 'handover', 'alerts', 'expiredOffers', 'guestTransfers', 'transferred'], label: 'Room event' });
     requireEpoch(e.createdAt, 'Event creation time');
-    const event = { ...(e.handover === undefined ? {} : { handover: decodeEventHandover(e.handover) }), createdAt: e.createdAt, emptyReturnWindowMs: positive(e.emptyReturnWindowMs, 'Event return window'),
+    const event = { ...decodeEventRecoveryFields(e),
+        ...(e.handover === undefined ? {} : { handover: decodeEventHandover(e.handover) }), createdAt: e.createdAt, emptyReturnWindowMs: positive(e.emptyReturnWindowMs, 'Event return window'),
         lobby: decodeExactGroupRef(e.lobby, 'Event lobby'), organizerId: assertValidRallarRouteId(e.organizerId),
         revision: positive(e.revision, 'Event revision'), closesAt: positive(e.closesAt, 'Event closing time'),
         claimWindowMs: positive(e.claimWindowMs, 'Court claim window'), closed: boolean(e.closed),

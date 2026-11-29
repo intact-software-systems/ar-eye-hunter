@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict';
+import { setTimeout as delay } from 'node:timers/promises';
+import { toApiMutationRequestPath } from '@shared/api/mutation/api-mutation-request.ts';
+import { requestJson, requireRecord, type ProofSession } from '../../topology-replay/api-v1-rtc-topology-proof-api.mts';
+
+/** A deliberate handover stays valid during recovery. The event CAS and presence fences decide the three-way race. */
+export async function proveEventOrganizerRecovery(owner: ProofSession, staff: ProofSession): Promise<void> {
+    const groups = '/api/state/apps/event-qualification/workspaces/' + crypto.randomUUID() + '/groups';
+    const lobby = groups + '/recovery';
+    const event = lobby + '/event';
+    const command = (path: string) => toApiMutationRequestPath(path, crypto.randomUUID());
+    const post = (session: ProofSession, path: string, body: object, expectedStatus: number | number[] = 200) =>
+        requestJson(session.apiBaseUrl, command(path), { method: 'POST', session, body, expectedStatus });
+    const enter = (session: ProofSession, room: string, generationId: string) => requestJson(session.apiBaseUrl,
+        command(room + '/sessions/' + session.sessionId), { method: 'PUT', session,
+            body: { principalId: session.clientId, generationId, connectionGenerationId: generationId, publicationKey: null } });
+    const getEvent = (session: ProofSession) => requestJson(session.apiBaseUrl, event, { method: 'GET', session });
+
+    await post(owner, groups, { groupId: 'recovery', kind: 'room', joinMode: 'invite-only', displayName: 'Recovery',
+        createdByPrincipalId: owner.clientId, maxMembers: 8 }, 201);
+    await post(owner, lobby + '/invites/' + staff.clientId, {});
+    await post(staff, lobby + '/invites/accept', {});
+    await post(owner, event, { action: 'create', closesAt: Date.now() + 180_000,
+        courts: [{ groupId: 'one', capacity: 1 }, { groupId: 'two', capacity: 1 }], organizerRecovery: {
+            replacementId: staff.clientId, graceMs: 150, tierWindowMs: 500
+        } });
+    for (const player of [owner, staff]) {
+        await post(player, event, { action: 'propose', partyId: player.clientId, players: [player.clientId] });
+        const { groupId, occurrence, offerRevision, partyId } = requireRecord((await getEvent(player)).offer, 'court offer');
+        await post(player, event, { action: 'claim', groupId, occurrence, offerRevision, partyId });
+    }
+    const court = groups + '/one';
+    const generation = crypto.randomUUID();
+    await enter(owner, court, generation);
+    await enter(staff, groups + '/two', crypto.randomUUID());
+    await post(owner, court + '/director/appoint', {});
+    const started = await requestJson(owner.apiBaseUrl, command(court), { method: 'PUT', session: owner,
+        body: { roomClock: { name: 'match', operation: 'advance-phase', phase: 'play', durationMs: 120_000, expectedRevision: 0, expectedDirectorEpoch: 1 } } });
+    const clocks = (value: typeof started) => requireRecord(requireRecord(value.group, 'group').metadata, 'metadata').rallarRoomClocks;
+    assert.ok(Array.isArray(clocks(started)));
+    const before = await requestJson(owner.apiBaseUrl, event + '/organizer', { method: 'GET', session: owner });
+    await post(owner, event, { action: 'offer-handover', recipientId: staff.clientId });
+    const { offerId } = requireRecord((await getEvent(staff)).handover, 'deliberate handover');
+    await post(owner, court + '/sessions/' + owner.sessionId + '/disconnect', { generationId: generation, principalId: owner.clientId });
+    await delay(180);
+    const lossId = (await getEvent(staff)).recoveryClaim;
+    assert.equal(typeof lossId, 'string');
+    const [recovered, accepted] = await Promise.all([
+        post({ ...staff, apiBaseUrl: owner.apiBaseUrl }, event, { action: 'claim-organizer', lossId }, [200, 400, 403]),
+        post(staff, event, { action: 'accept-handover', offerId }, [200, 400, 403]),
+        enter(owner, court, crypto.randomUUID())
+    ]);
+    assert.equal(Number(typeof recovered.revision === 'number') + Number(typeof accepted.revision === 'number'), 1);
+    for (const apiBaseUrl of [owner.apiBaseUrl, staff.apiBaseUrl]) {
+        const view = await requestJson(apiBaseUrl, event + '/organizer', { method: 'GET', session: staff });
+        assert.equal(view.organizerId, staff.clientId);
+        assert.deepEqual(view.courts, before.courts);
+        assert.deepEqual(clocks(await requestJson(apiBaseUrl, court, { method: 'GET', session: staff })), clocks(started));
+        await requestJson(apiBaseUrl, event + '/organizer', { method: 'GET', session: owner, expectedStatus: 403 });
+    }
+}

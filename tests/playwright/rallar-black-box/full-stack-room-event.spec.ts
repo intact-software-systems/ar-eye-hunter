@@ -340,7 +340,7 @@ test('staff on another court can recover only after the last organizer session l
     const secondOrganizer = await browser.newPage({ baseURL });
     const staffPage = await browser.newPage({ baseURL });
     try {
-        await openEvent(secondOrganizer, lobby, 'return');
+        const reserveSession = await openEvent(secondOrganizer, lobby, 'return');
         await organizer.evaluate(({ rallar }, { lobby, staffId }) => rallar.rooms.invite(lobby, staffId), {
             lobby, staffId: config.userB.clientId
         });
@@ -364,10 +364,24 @@ test('staff on another court can recover only after the last organizer session l
         await staffPage.getByLabel('Event lobby').fill(lobby.groupId);
         await staffPage.getByRole('button', { name: 'Watch event' }).click();
         await expect.poll(() => staff.evaluate(({ rallar }) => rallar.rooms.selected()?.groupId)).toBe('south');
+        await organizer.evaluate(({ rallar }) => rallar.disconnect());
         await page.close();
+        // Wait until the first court really lost its organizer session, then cross the entire grace period.
+        // The live organizer in the lobby alone must keep this staff member from acquiring control.
+        await expect.poll(() => reserveSession.evaluate(async ({ rallar }, { lobby, apiBaseUrl }) => {
+            const session = rallar.session()!;
+            const response = await fetch(apiBaseUrl + '/api/state/apps/' + lobby.applicationId + '/workspaces/' + lobby.workspaceId + '/groups/north', {
+                headers: { authorization: 'Bearer ' + session.accessToken, 'x-client-id': session.clientId }
+            });
+            if (!response.ok) throw new Error('Court snapshot failed: ' + response.status);
+            const snapshot = await response.json();
+            return snapshot.activeSessions.some((row: { principalId: string }) => row.principalId === session.clientId);
+        }, { lobby, apiBaseUrl: config.apiBaseUrl }), { timeout: 75_000 }).toBe(false);
+        await new Promise(resolve => setTimeout(resolve, 1_100));
         await staff.evaluate(({ event }) => event.refresh());
         const claim = staffPage.getByRole('button', { name: 'Take over event' });
         await expect(claim).toBeHidden();
+        expect(await staff.evaluate(({ event }) => event.getState().view?.recoveryClaim)).toBeUndefined();
         await secondOrganizer.close();
         await expect(claim).toBeVisible({ timeout: 75_000 });
         await claim.click();

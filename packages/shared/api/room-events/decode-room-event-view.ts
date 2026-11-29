@@ -18,7 +18,7 @@ function decodeCourt(value: PlainJsonValue): RoomEvent.View['courts'][number] {
 }
 
 export function decodeRoomEventView(value: unknown): RoomEvent.View {
-    const row = decodeEventRecord(value, 'Private event view');
+    const { recoveryClaim, ...row } = decodeEventRecord(value, 'Private event view');
     requireExactKeys(row, ['principalId', 'lobby', 'revision', 'closesAt', 'closed', 'courts', 'queue', 'proposals', 'offer', 'handover', 'lastExpiredOffer'], 'Private event view');
     const lobby = decodeExactGroupRef(row.lobby, 'Event lobby');
     const principalId = assertValidRallarRouteId(row.principalId);
@@ -47,5 +47,5 @@ export function decodeRoomEventView(value: unknown): RoomEvent.View {
         (row.closed && (offer || queue || proposals.length || courts.some(c => c.availableSeats > 0)))) {
         throw new TypeError('Inconsistent private event view.');
     }
-    return { principalId, handover, lastExpiredOffer, lobby, courts, proposals, queue, offer, closed: row.closed, revision: row.revision, closesAt: row.closesAt };
+    return { ...(recoveryClaim !== undefined && { recoveryClaim: assertValidRallarRouteId(recoveryClaim) }), principalId, handover, lastExpiredOffer, lobby, courts, proposals, queue, offer, closed: row.closed, revision: row.revision, closesAt: row.closesAt };
 }
