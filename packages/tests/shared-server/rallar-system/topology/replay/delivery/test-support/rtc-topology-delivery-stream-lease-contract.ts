@@ -5,6 +5,7 @@ import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
 import { PSqlRtcTopologyDeliveryRepository } from '@shared-server/rallar-system/topology/replay/postgres/p-sql-rtc-topology-delivery-repository.ts';
 import { PSqlRtcTopologyReplayRepository } from '@shared-server/rallar-system/topology/replay/postgres/p-sql-rtc-topology-replay-repository.ts';
 import { readRtcTopologyDeliveryStreamLeases } from '@shared-server/rallar-system/topology/replay/postgres/read-rtc-topology-delivery-stream-leases.ts';
+import { API_V1_RTC_TOPOLOGY_STREAM_RETIREMENT } from '../../../../../../../../apps/api-v1/src/composition/create-api-v1-ws-connection-holder-leases.ts';
 
 const LIVE_LEASE_MS = 30_000;
 /** Far wider than the reads and refused renewals a test makes, so a lapsing lease cannot lapse while it runs. */
@@ -77,7 +78,10 @@ export function describeRtcTopologyDeliveryStreamLeaseContract(
 
     input.test('reads a lapsed empty stream absent once it is retired, and a live one live', async () => {
         await withStreams(input, async ({ sql, live, longLapsed }) => {
-            await new PSqlRtcTopologyReplayRepository(sql).retireEmptyStreams({ pageSize: 100 });
+            await new PSqlRtcTopologyReplayRepository(sql).retireEmptyStreams({
+                ...API_V1_RTC_TOPOLOGY_STREAM_RETIREMENT,
+                pageSize: 100
+            });
 
             const remaining = await sql<Array<{ stream_id: string; }>>`
                 select stream_id::text from rtc_topology_delivery_stream

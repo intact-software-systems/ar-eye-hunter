@@ -4,8 +4,32 @@ import {
     type WsConnectionHolderLease,
     type WsConnectionHolderLeaseReader
 } from '@shared-server/rallar-system/client-state/connection-holder/ws-connection-holder-lease.ts';
+import { WS_CONNECTION_HOLDERS_KEY_PREFIX } from '@shared-server/rallar-system/client-state/connection-holder/ws-connection-holder-record.ts';
+import { CLIENT_STATE_WS_CONNECTION_HOLDERS_NAMESPACE } from '@shared-server/rallar-system/client-state/persistence/client-state-runtime-namespaces.ts';
+import type {
+    RtcTopologyReplayStreamRetirementPolicy
+} from '@shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-contracts.ts';
+import {
+    RTC_TOPOLOGY_REPLAY_HOLDER_RETENTION_CAP_MS,
+    RTC_TOPOLOGY_REPLAY_RETIRE_AFTER_LAPSE_MS
+} from '@shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-policy.ts';
 import type { RtcTopologyDeliveryStreamLease } from '@shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-contracts.ts';
 import { readRtcTopologyDeliveryStreamLeases } from '@shared-server/rallar-system/topology/replay/postgres/read-rtc-topology-delivery-stream-leases.ts';
+
+/**
+ * A holder's lease is its stream's row, so a lapsed stream is kept while a live record of that holder remains: the
+ * lease reads `lapsed` until the survivors' poll has closed those records, never `absent` before.
+ */
+export const API_V1_RTC_TOPOLOGY_STREAM_RETIREMENT: RtcTopologyReplayStreamRetirementPolicy = {
+    retireAfterLapseMs: RTC_TOPOLOGY_REPLAY_RETIRE_AFTER_LAPSE_MS,
+    holderRetentionCapMs: RTC_TOPOLOGY_REPLAY_HOLDER_RETENTION_CAP_MS,
+    holdingRows: {
+        namespace: CLIENT_STATE_WS_CONNECTION_HOLDERS_NAMESPACE,
+        keyPrefixBeforeStreamId: WS_CONNECTION_HOLDERS_KEY_PREFIX,
+        keyPrefixAfterStreamId: ':',
+        keyPrefixEndAfterStreamId: ';'
+    }
+};
 
 /**
  * A connection holder is the process whose topology delivery stream the holder id names, so its liveness lease is

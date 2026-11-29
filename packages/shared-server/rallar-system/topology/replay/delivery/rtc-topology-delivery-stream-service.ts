@@ -2,6 +2,7 @@ import type {
     RtcTopologyReplayCursorRetirementInput,
     RtcTopologyReplayCursorRetirementResult,
     RtcTopologyReplayStreamRetirementInput,
+    RtcTopologyReplayStreamRetirementPolicy,
     RtcTopologyReplayStreamRetirementResult
 } from '../consumer/rtc-topology-replay-contracts.ts';
 import type {
@@ -41,6 +42,7 @@ export interface RtcTopologyDeliveryStreamPolicy {
     readonly compactionIntervalMs: number;
     readonly compactionPageSize: number;
     readonly consumerRetentionMs: number;
+    readonly streamRetirement: RtcTopologyReplayStreamRetirementPolicy;
 }
 
 export class RtcTopologyDeliveryLeaseLostError extends Error {
@@ -171,6 +173,7 @@ export class RtcTopologyDeliveryStreamService {
                 pageSize: this.#policy.compactionPageSize
             });
             await this.#repository.retireEmptyStreams({
+                ...this.#policy.streamRetirement,
                 pageSize: this.#policy.compactionPageSize
             });
         }

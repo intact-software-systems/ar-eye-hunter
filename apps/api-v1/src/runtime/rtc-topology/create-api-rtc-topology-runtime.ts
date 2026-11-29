@@ -8,6 +8,9 @@ import {
     RtcTopologySnapshotRepository
 } from '@shared-server/rallar-system/topology/persistence/rtc-topology-snapshot-repository.ts';
 import { RtcTopologyPublicationRepository } from '@shared-server/rallar-system/topology/publication/rtc-topology-publication-repository.ts';
+import type {
+    RtcTopologyReplayStreamRetirementPolicy
+} from '@shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-contracts.ts';
 import {
     createRtcTopologyReplayDiagnostics,
     type RtcTopologyReplayDiagnosticsSink
@@ -52,6 +55,7 @@ export interface CreateApiRtcTopologyRuntimeInput {
     readonly onCompactionFailure: (error: Error) => void;
     readonly replay: ApiV1TopologyReplayConfiguration;
     readonly delivery: ApiV1TopologyDeliveryConfiguration;
+    readonly streamRetirement: RtcTopologyReplayStreamRetirementPolicy;
     readonly readHydrationIdentity: (
         connection: ConnectionContext
     ) => RtcTopologyHydrationIdentity | undefined;
@@ -191,6 +195,7 @@ function startTopologyDelivery(
             retireEmptyStreams: (retirement) => repositories.replay.retireEmptyStreams(retirement)
         },
         configuration: input.delivery,
+        streamRetirement: input.streamRetirement,
         onCompactionFailure: input.onCompactionFailure
     });
 }

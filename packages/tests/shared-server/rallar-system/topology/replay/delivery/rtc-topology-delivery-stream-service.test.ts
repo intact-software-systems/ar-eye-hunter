@@ -21,7 +21,17 @@ const DELIVERY_POLICY = {
     leaseDurationMs: RTC_TOPOLOGY_REPLAY_LEASE_DURATION_MS,
     compactionIntervalMs: RTC_TOPOLOGY_REPLAY_COMPACTION_INTERVAL_MS,
     compactionPageSize: RTC_TOPOLOGY_REPLAY_COMPACTION_PAGE_SIZE,
-    consumerRetentionMs: RTC_TOPOLOGY_REPLAY_RETENTION_MS
+    consumerRetentionMs: RTC_TOPOLOGY_REPLAY_RETENTION_MS,
+    streamRetirement: {
+        retireAfterLapseMs: 3_000,
+        holderRetentionCapMs: 7_000,
+        holdingRows: {
+            namespace: 'holding-rows',
+            keyPrefixBeforeStreamId: 'held-by=',
+            keyPrefixAfterStreamId: '/',
+            keyPrefixEndAfterStreamId: '0'
+        }
+    }
 } as const;
 
 interface DeliveryRepositoryCalls {
@@ -87,7 +97,17 @@ describe('RTC topology delivery stream service', () => {
             }
         ]);
         expect(repository.calls.retireEmptyStreams).toEqual([
-            { pageSize: RTC_TOPOLOGY_REPLAY_COMPACTION_PAGE_SIZE }
+            {
+                pageSize: RTC_TOPOLOGY_REPLAY_COMPACTION_PAGE_SIZE,
+                retireAfterLapseMs: 3_000,
+                holderRetentionCapMs: 7_000,
+                holdingRows: {
+                    namespace: 'holding-rows',
+                    keyPrefixBeforeStreamId: 'held-by=',
+                    keyPrefixAfterStreamId: '/',
+                    keyPrefixEndAfterStreamId: '0'
+                }
+            }
         ]);
     });
 

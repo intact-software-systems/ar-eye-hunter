@@ -140,7 +140,10 @@ import {
     type ApiV1TopologyServices,
     type CreateApiV1TopologyServicesInput
 } from './create-api-v1-topology-services.ts';
-import { createApiV1WsConnectionHolderLeases } from './create-api-v1-ws-connection-holder-leases.ts';
+import {
+    API_V1_RTC_TOPOLOGY_STREAM_RETIREMENT,
+    createApiV1WsConnectionHolderLeases
+} from './create-api-v1-ws-connection-holder-leases.ts';
 
 export interface CreateApiV1RuntimeInput {
     readonly roomOwnedAppDataBindings: readonly RoomOwnedAppData.Binding[];
@@ -447,6 +450,7 @@ function createRuntimeTopology(
         },
         replay: input.topologyReplay,
         delivery: input.topologyDelivery,
+        streamRetirement: API_V1_RTC_TOPOLOGY_STREAM_RETIREMENT,
         readHydrationIdentity: readAuthorisedWsConnectionIdentity
     });
     input.backgroundTasks.register(rtcTopology.stop);
