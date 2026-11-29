@@ -191,7 +191,8 @@ with the same content stays `pending-control` and writes nothing.
   control's socket is therefore usually on this instance, and `WsQueueBoxServerControlDelivery`
   sends live, with no row written. Only when that socket is gone does the same call write a cluster
   `WS_OUTBOX` row through the outbound admission store's `enqueueIfAbsent`. That would be a new
-  caller of a store's write. It is question 2.
+  caller of a store's write. Question 2 ruled it out: the NACK is sent live only, and with no socket here it
+  is dropped and counted in memory.
 
 ### 3.2 Check permission again on each replay
 
@@ -276,8 +277,8 @@ The ruled differences:
 - **Question 7.** As stated in 3.2.
 - **Question 4.** F2, if ruled.
 
-No new write, row family, caller or incoming path is proposed, except the cluster `WS_OUTBOX` row of
-question 2, which is asked in the rule's words with an AppInbox option.
+No new write, row family, caller or incoming path is proposed. The cluster `WS_OUTBOX` row was asked
+in the rule's words with an AppInbox option (question 2), and the answer writes no row.
 
 ## 5. Files and validation
 
@@ -296,8 +297,8 @@ question 2, which is asked in the rule's words with an AppInbox option.
 - `packages/shared/alm/work/al-work-handler.ts` (F1).
 - The NACK reason, if question 1 adds one: `packages/shared/al-contracts/al-control.ts` and its
   codec and validation.
-- On the WS server: the NACK's delivery in `packages/shared/services/ws-queue-box-server/`
-  (3.1, question 2).
+- On the WS server: a live-only send of the NACK, with an in-memory count of the NACKs dropped for
+  want of a socket, in `packages/shared/services/ws-queue-box-server/` (3.1, question 2).
 - `docs/app-inbox-direct-write-registry.md` and
   `.agents/skills/rallar-code-writing/references/convergent-service-writing.md` (question 8's
   exclusion).
@@ -351,7 +352,32 @@ Asked one at a time, recommended option first. Each answer is recorded here word
      measured.
    - Through AppInbox.
 
-   Answer: not yet asked.
+   Asked on 2026-11-29 in the rule's words, as below.
+
+   The question: "R1b, question 2 of 4. On the WS server the identity-conflict NACK is sent in the
+   arrival's own call. When the control's socket is on this instance it is a live send, with no row
+   written. When that socket is gone, the existing control delivery would write a cluster WS_OUTBOX
+   row through the outbound admission store's enqueueIfAbsent. That row is a new caller of the
+   store's write. This writes outside AppInbox: it departs from 'AppInbox is mandatory for every
+   incoming database mutation'. Rows written: one WS_OUTBOX row for the NACK, on the
+   identity-conflict refusal path of the inbound and outbound control admission, only on a cluster
+   and only when the sender's socket is not here. What AppInbox would cost instead: not measured.
+   What should the NACK do when the sender's socket is not on this instance?"
+
+   The options, word for word:
+
+   - "Live only, no row (Recommended)": "Send the NACK live when the socket is here. Otherwise drop
+     it and count it in memory. No row is written, and nothing new leaves AppInbox. The sender
+     cannot act on the NACK anyway, since it keeps no row for its control."
+   - "Cluster outbox (writes outside AppInbox)": "Send it as the advisory NACK does: when the socket
+     is not here, write a WS_OUTBOX row through the outbound admission store. This is a new direct
+     write on the transport admission path, recorded in the registry."
+   - "Through AppInbox": "When the socket is not here, hand the NACK to AppInbox as a command whose
+     transaction writes the WS_OUTBOX row. This adds an AppInbox command for this NACK; its cost is
+     not measured."
+
+   Answer, 2026-11-29: "Live only, no row (Recommended)". The fix writes no row for this NACK, and
+   no write outside AppInbox is added.
 3. **The socket's checks on replay.**
    - (Recommended) Leave them to the first admission. The receiver's audience checks run on each
      replay, so a requester who leaves the room or loses the grant is refused. A session that only
