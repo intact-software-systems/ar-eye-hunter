@@ -1,4 +1,4 @@
-import { changeGuestEventTransfer, retainCurrentGuestTransfers } from './room-event-guest-transfer.ts';
+import { changeGuestEventTransfer, forgetGuestTransfer, retainCurrentGuestTransfers } from './room-event-guest-transfer.ts';
 import type { GuestTransferCommand } from '../room-guests/guest-transfer-command.ts';
 import { enableEventAlerts, withoutEventAlerts, type EventAlertConsent, type EventPushSubscription } from './room-event-alerts.ts';
 import { changeEventHandover, clearEventHandover } from './room-event-handover.ts';
@@ -170,7 +170,7 @@ function applyCommand(input: RoomEvent.ChangeInput): RoomEvent {
         case 'remove': {
             if (command.targetId === event.organizerId) throw new TypeError('The organizer cannot be removed.');
             const remaining = event.handover?.recipientId === command.targetId ? clearEventHandover(event) : event;
-            return { ...withoutEventAlerts(forgetExpiredOffers(remaining, [command.targetId]), consent => consent.principalId === command.targetId), removed: [...new Set([...event.removed, command.targetId])],
+            return { ...withoutEventAlerts(forgetExpiredOffers(forgetGuestTransfer(remaining, command.targetId), [command.targetId]), consent => consent.principalId === command.targetId), removed: [...new Set([...event.removed, command.targetId])],
                 queue: withoutPlayers(event.queue, [command.targetId]), proposals: event.proposals.filter(p => !p.players.includes(command.targetId)),
                 courts: event.courts.map(court => removeCourtPlayer(court, command.targetId)) };
         }

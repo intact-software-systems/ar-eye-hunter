@@ -92,3 +92,14 @@ it('honors cancellation, newest issue and the exclusive transfer deadline indepe
     expect(() => act('new', {action:'redeem-transfer', transferDigest}, 16)).toThrow();
     expect(view('old').queue?.id).toBe('waiting');
 });
+
+it('moderation supersedes the former holder’s moved status and prevents a return transfer', () => {
+    const { act, view, event, transferDigest } = waitingEvent();
+    act('new', {action:'redeem-transfer', transferDigest}, 5);
+    act('host', {action:'remove', targetId:'old'}, 6);
+    expect(decodeRoomEvent(event()).removed).toContain('old');
+    expect(() => view('old')).toThrow(/access has ended/);
+    act('new', {action:'issue-transfer', transferDigest, windowMs:30}, 7);
+    expect(() => act('old', {action:'redeem-transfer', transferDigest}, 8)).toThrow(/access has ended/);
+    expect(view('new').queue?.players).toEqual(['new']);
+});

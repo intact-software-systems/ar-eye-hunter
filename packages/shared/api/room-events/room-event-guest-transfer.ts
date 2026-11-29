@@ -52,3 +52,11 @@ function movePlayer(event: RoomEvent, previous: string, next: string): RoomEvent
         courts: event.courts.map(court => ({ ...court, seats: court.seats.map(seat => ({ ...seat, principalId: replace(seat.principalId) })) })),
         ...(event.expiredOffers && { expiredOffers: event.expiredOffers.map(entry => ({ ...entry, principalId: replace(entry.principalId) })) }) };
 }
+
+/** An organizer's removal replaces the historical move and prevents a transfer back to this device. */
+export function forgetGuestTransfer(event: RoomEvent, principalId: string): RoomEvent {
+    if (!event.transferred?.includes(principalId)) return event;
+    const { transferred, ...rest } = event;
+    const remaining = transferred.filter(id => id !== principalId);
+    return remaining.length ? { ...rest, transferred: remaining } : rest;
+}

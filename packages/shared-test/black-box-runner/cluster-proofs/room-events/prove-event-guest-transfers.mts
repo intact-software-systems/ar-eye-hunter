@@ -79,7 +79,15 @@ export async function proveEventGuestTransfers(owner: ProofSession, second: stri
     }
     await waitForProofCondition(() => closeCode !== 0, 'original socket revoked');
     assert.equal(closeCode, 1008);
-    if (holdExpiryDatabase) return;
+    if (holdExpiryDatabase) {
+        await host({ action: 'remove', targetId: original.clientId });
+        assert.deepEqual(await requestJson(second, guest + '/status', { method: 'POST', body: {guestSecret: oldSecret} }), {transferred: false});
+        const replacement = createGuestTransferCode();
+        await transfer(second, crypto.randomUUID(), {action:'issue-transfer', guestSecret:newSecret, transferCode:replacement});
+        await transfer(first, crypto.randomUUID(), {action:'redeem-transfer', guestSecret:oldSecret, transferCode:replacement}, [400,403]);
+        assert.deepEqual((await requestJson(second, event, {method:'GET', headers:next})).lastExpiredOffer, offered);
+        return;
+    }
     const nextCode = createGuestTransferCode();
     await transfer(second, crypto.randomUUID(), {action:'issue-transfer', guestSecret:newSecret, transferCode:nextCode});
     const { groupId, occurrence, offerRevision, partyId } = offered;
