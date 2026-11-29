@@ -99,23 +99,10 @@ describe('A lost server\'s sockets on PostgreSQL with three instances', () => {
         async () => {
             await withLostHolderCluster(async (cluster) => {
                 const { a, b, c } = cluster;
-                const lost = toHeldSockets(cluster, 'player', LOST_HOLDER_SESSIONS);
-                const survivors = [
-                    ...toHeldSockets(cluster, 'survivor-a', SURVIVOR_HOLDER_SESSIONS),
-                    ...toHeldSockets(cluster, 'survivor-c', SURVIVOR_HOLDER_SESSIONS)
-                ];
-                const [reconnecting] = lost;
-                if (reconnecting === undefined) {
-                    throw new Error('Expected a socket to reconnect');
-                }
-                const reconnected = toReconnectedSocket(reconnecting);
-                await seedRooms(cluster, [...lost, ...survivors]);
-                await connectThrough(cluster, b, lost);
-                await connectThrough(cluster, a, survivors.slice(0, SURVIVOR_HOLDER_SESSIONS));
-                await connectThrough(cluster, c, [...survivors.slice(SURVIVOR_HOLDER_SESSIONS), reconnected]);
-
+                const { lost, survivors, reconnected } = await connectRunSockets(cluster);
                 const observations: SurvivorObservations = { failures: [], absentHolderIds: [] };
-                const stopPolls = [a, c].map((survivor) => startSurvivorPoll(survivor, observations));
+                const polls = createSurvivorPolls([a, c], observations);
+                polls.start();
                 try {
                     // B's last renewal: it is lost here, and its lease lapses 2 s later, never renewed again.
                     await new PSqlRtcTopologyDeliveryRepository(cluster.setupSql).renewStreamLease({ streamId: b.holderId, leaseDurationMs: LOST_LEASE_MS });
@@ -127,17 +114,14 @@ describe('A lost server\'s sockets on PostgreSQL with three instances', () => {
                     ]);
                     expect(lastClosedAtEpochMs - lapsedAtEpochMs).toBeLessThan(WS_CONNECTION_HOLDER_LOSS_BOUND_MS);
 
-                    // A connect B accepted before it was lost commits only now, past the floor: its record keeps B.
-                    await waitForDatabaseClock(cluster.setupSql, lapsedAtEpochMs + RETIRE_AFTER_LAPSE_MS);
-                    const late = toHeldSocket(cluster, 'late-0');
-                    await connectLate(cluster, late);
-                    await retireLapsedStreams(cluster.setupSql);
-                    expect(await readRemainingStreams(cluster)).toEqual([a.holderId, b.holderId, c.holderId]);
-                    const closedLate = waitForServerLostCloses(cluster, lost.length + 1);
-                    await Promise.all([a.runtime.dequeueUntilSettled(closedLate), c.runtime.dequeueUntilSettled(closedLate)]);
-                    await retireLapsedStreams(cluster.setupSql);
-                    expect(await readRemainingStreams(cluster)).toEqual([a.holderId, c.holderId]);
-
+                    const late = await expectLateRecordHoldsLostStream(cluster, polls, { lapsedAtEpochMs, closedBefore: lost.length });
+                    const closes = lost.length + 1;
+                    expect(await readServerLostCommandCounts(cluster)).toMatchObject({
+                        disconnects: closes,
+                        cleanups: closes,
+                        disconnectsOfAnyStatus: closes,
+                        cleanupsOfAnyStatus: closes
+                    });
                     await expectSessionsClosedAtLapse(cluster, [...lost.slice(1), late], lapsedAtEpochMs);
                     await expectPresenceClosedAtLapse(cluster, lost.slice(1), lapsedAtEpochMs);
                     await expectReconnectedUnderC(cluster, reconnected);
@@ -147,7 +131,7 @@ describe('A lost server\'s sockets on PostgreSQL with three instances', () => {
                     expect(observations.absentHolderIds).not.toContain(b.holderId);
                 }
                 finally {
-                    await Promise.all(stopPolls.map(async (stop) => await stop()));
+                    await polls.stop();
                 }
             });
         },
@@ -192,6 +176,32 @@ async function withLostHolderCluster(test: (cluster: LostHolderCluster) => Promi
         expect(await readPostgresRunRowCounts(setupSql, runId)).toEqual(NO_POSTGRES_RUN_ROWS);
         await Promise.all([setupSql, ...holders.map((holder) => holder.sql)].map(async (sql) => await sql.end()));
     }
+}
+
+interface RunSockets {
+    /** B's sockets; the first of them reconnected through C before B is lost, as `reconnected`. */
+    readonly lost: readonly HeldSocket[];
+    readonly survivors: readonly HeldSocket[];
+    readonly reconnected: HeldSocket;
+}
+
+/** Every socket of the run connected through its holder, each with its presence in both rooms. */
+async function connectRunSockets(cluster: LostHolderCluster): Promise<RunSockets> {
+    const lost = toHeldSockets(cluster, 'player', LOST_HOLDER_SESSIONS);
+    const survivors = [
+        ...toHeldSockets(cluster, 'survivor-a', SURVIVOR_HOLDER_SESSIONS),
+        ...toHeldSockets(cluster, 'survivor-c', SURVIVOR_HOLDER_SESSIONS)
+    ];
+    const [reconnecting] = lost;
+    if (reconnecting === undefined) {
+        throw new Error('Expected a socket to reconnect');
+    }
+    const reconnected = toReconnectedSocket(reconnecting);
+    await seedRooms(cluster, [...lost, ...survivors]);
+    await connectThrough(cluster, cluster.b, lost);
+    await connectThrough(cluster, cluster.a, survivors.slice(0, SURVIVOR_HOLDER_SESSIONS));
+    await connectThrough(cluster, cluster.c, [...survivors.slice(SURVIVOR_HOLDER_SESSIONS), reconnected]);
+    return { lost, survivors, reconnected };
 }
 
 /** One API process: its holder id is its stream, and its connects read holder leases as the API reads them. */
@@ -340,6 +350,52 @@ function startSurvivorPoll(instance: LostHolderInstance, observations: SurvivorO
     });
 }
 
+/** Both survivors' polls, which a phase stops while it needs B's records to stay as they are. */
+interface SurvivorPolls {
+    start(): void;
+    /** Resolves once each poll's pass in flight has settled; a stopped poll can be started again. */
+    stop(): Promise<void>;
+}
+
+function createSurvivorPolls(survivors: readonly LostHolderInstance[], observations: SurvivorObservations): SurvivorPolls {
+    let running: readonly (() => Promise<void>)[] = [];
+    return {
+        start: () => {
+            running = survivors.map((survivor) => startSurvivorPoll(survivor, observations));
+        },
+        stop: async () => {
+            const stopping = running;
+            running = [];
+            await Promise.all(stopping.map(async (stop) => await stop()));
+        }
+    };
+}
+
+/**
+ * A connect B accepted before it was lost commits only past the retirement floor. With no survivor polling, its record
+ * is written and keeps B's stream through a retirement run; once a survivor's poll has closed it, B's stream retires.
+ */
+async function expectLateRecordHoldsLostStream(
+    cluster: LostHolderCluster,
+    polls: SurvivorPolls,
+    { lapsedAtEpochMs, closedBefore }: Readonly<{ lapsedAtEpochMs: number; closedBefore: number; }>
+): Promise<HeldSocket> {
+    const { a, b, c } = cluster;
+    await waitForDatabaseClock(cluster.setupSql, lapsedAtEpochMs + RETIRE_AFTER_LAPSE_MS);
+    const late = toHeldSocket(cluster, 'late-0');
+    await polls.stop();
+    await connectLate(cluster, late);
+    await retireLapsedStreams(cluster.setupSql);
+    expect(await readRemainingStreams(cluster)).toEqual([a.holderId, b.holderId, c.holderId]);
+
+    polls.start();
+    const closedLate = waitForServerLostCloses(cluster, closedBefore + 1);
+    await Promise.all([a.runtime.dequeueUntilSettled(closedLate), c.runtime.dequeueUntilSettled(closedLate)]);
+    await retireLapsedStreams(cluster.setupSql);
+    expect(await readRemainingStreams(cluster)).toEqual([a.holderId, c.holderId]);
+    return late;
+}
+
 /** The instant B lapsed at, from the first lease read that finds it lapsed. */
 async function readFirstLapse(cluster: LostHolderCluster): Promise<number> {
     const leases = createApiV1WsConnectionHolderLeases(cluster.setupSql);
@@ -360,7 +416,7 @@ async function readFirstLapse(cluster: LostHolderCluster): Promise<number> {
  */
 async function waitForServerLostCloses(cluster: LostHolderCluster, closes: number): Promise<number> {
     const deadline = Date.now() + WS_CONNECTION_HOLDER_LOSS_BOUND_MS;
-    let completed = await readCompletedServerLostCommands(cluster);
+    let completed = await readServerLostCommandCounts(cluster);
     while (Date.now() < deadline) {
         if (completed.disconnects > closes || completed.cleanups > closes) {
             throw new Error(`More server-lost commands completed than closes: ${JSON.stringify(completed)}`);
@@ -372,29 +428,36 @@ async function waitForServerLostCloses(cluster: LostHolderCluster, closes: numbe
             return completed.atEpochMs;
         }
         await waitMs(20);
-        completed = await readCompletedServerLostCommands(cluster);
+        completed = await readServerLostCommandCounts(cluster);
     }
     throw new Error(`The ${closes} server-lost closes did not complete: ${JSON.stringify(completed)}`);
 }
 
-interface CompletedServerLostCommands {
+/** The run's server-lost commands: those completed, and every stored entry whatever its status. */
+interface ServerLostCommandCounts {
     readonly disconnects: number;
     readonly cleanups: number;
+    readonly disconnectsOfAnyStatus: number;
+    readonly cleanupsOfAnyStatus: number;
     readonly atEpochMs: number;
 }
 
 /** A long key is stored as a sanitised prefix and a hash, so a command is found by the type and ids its message names. */
-async function readCompletedServerLostCommands(cluster: LostHolderCluster): Promise<CompletedServerLostCommands> {
-    const [row] = await cluster.setupSql<CompletedServerLostCommands[]>`
-        select count(*) filter (where ri_resource like '%CLIENT_AUTHORISED_WS_DISCONNECT%')::int as disconnects,
-               count(*) filter (where ri_resource like '%GROUP_PRESENCE_SESSION_CLEANUP%')::int as cleanups,
+async function readServerLostCommandCounts(cluster: LostHolderCluster): Promise<ServerLostCommandCounts> {
+    const [row] = await cluster.setupSql<ServerLostCommandCounts[]>`
+        select count(*) filter (where ri_resource like '%CLIENT_AUTHORISED_WS_DISCONNECT%' and ri_status = 'COMPLETED')::int
+                 as disconnects,
+               count(*) filter (where ri_resource like '%GROUP_PRESENCE_SESSION_CLEANUP%' and ri_status = 'COMPLETED')::int
+                 as cleanups,
+               count(*) filter (where ri_resource like '%CLIENT_AUTHORISED_WS_DISCONNECT%')::int as "disconnectsOfAnyStatus",
+               count(*) filter (where ri_resource like '%GROUP_PRESENCE_SESSION_CLEANUP%')::int as "cleanupsOfAnyStatus",
                floor(extract(epoch from clock_timestamp()) * 1000)::double precision as "atEpochMs"
         from resource_inbox
-        where ri_type_id = 'APP_INBOX' and ri_status = 'COMPLETED'
+        where ri_type_id = 'APP_INBOX'
           and ri_resource like ${`%${cluster.runId}%`} and ri_resource like ${`%:${SERVER_LOST}%`}
     `;
     if (row === undefined) {
-        throw new Error('The completed command count returned no row');
+        throw new Error('The server-lost command count returned no row');
     }
     return row;
 }
