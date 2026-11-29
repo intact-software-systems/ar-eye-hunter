@@ -974,6 +974,14 @@ Findings recorded under this question on 2026-11-28, by the maintainer's rulings
   committed, it names its own deadline within the window, and it is younger than the window; in every
   other case the lost open is never repaired.
 
+Answered on 2026-11-29: option 1, "(d) Keep them, as a named second mutation path in the doctrine with
+written requirements, a registry, a contract test and a guard". The answer was confirmed on 2026-11-29
+in a question that offered options 1, 2, 4 and 5 by label and left out option 3, so it is not the
+word-for-word record that `docs/app-inbox-direct-write-registry.md` needs for an approval; the three
+stores stay `under-review` there. The work this answer opens (the second path's section in the
+doctrine with its requirements, the registry approval asked again with all five options word for word,
+the contract test and the guard) is a follow-up task of its own.
+
 **Question 2. The receipt record (C6 to C8).** Answered on 2026-11-28, narrowed to the confirmation
 row: option 2, a written exception for that row only, "A, a written exception (Recommended)" of the
 question the maintainer was asked, with conditions, on all three paths that write it (the rulings at
@@ -1044,6 +1052,14 @@ pull request nor D287 names the lock or weighs an alternative. It recommended ke
 the maintainer chose to record it with its five requirements in "Row locks" of
 `packages/shared-server/docs/persistence-and-replay.md` and to pin it on real PostgreSQL
 (`packages/tests/shared-server/integration/postgres/al-admission-claimed-row-hold.test.ts`).
+
+Not measured, by the maintainer's choice on 2026-11-29 ("Note it, measure later"): how often the race
+the lock closes occurs, a timed-out recovery reaching a claimed row while its dequeue commit is open.
+The review's runs never let a lease lapse, so they measured the lock's cost alone. The measurement is
+the room-send cell (`apps/api-v1/scripts/perf/alm-room-send/`) run with a lease short enough, or a stall
+in the dequeue long enough, that recovery reaches claimed rows during their commits, counting per run
+the commits that held a claimed row, the holds that failed because the row moved, and the reclaims
+recovery made; a hold failure rate above 1% of held commits meets the lock's review condition.
 
 **Question 6. The intermediate work row before the terminal receipt's outbox row.** The receipt
 record's `end` writes an `AL_RECEIPT_ENDED` work row, and a worker writes the terminal receipt's
