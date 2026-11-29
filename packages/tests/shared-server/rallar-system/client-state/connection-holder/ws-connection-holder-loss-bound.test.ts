@@ -26,7 +26,7 @@ describe('the loss bound and retirement floor of a WebSocket connection holder',
         expect(validateWsConnectionHolderLossBound({ ...SHIPPED, holderLeaseMs: 84_001 })).toEqual([{
             code: 'ws-connection-holder-loss-bound-exceeded',
             message:
-                'A lost server\'s sockets close up to 90001 ms after it is lost (lease 84001 ms + lapse margin 1000 ms + poll 5000 ms), past the 90000 ms bound'
+                'A survivor finds a lost server and enqueues its sockets\' closes up to 90001 ms after it is lost (lease 84001 ms + lapse margin 1000 ms + poll 5000 ms), past the 90000 ms bound'
         }]);
     });
 

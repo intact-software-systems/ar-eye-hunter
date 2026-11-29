@@ -79,7 +79,15 @@ authorised socket generation. Its owner is
   disconnect releases the record. It skips `live` and `lapsing` holders,
   reports an `absent` holder with records once (they wait for their expiry),
   and remembers in memory the closes it stored so an unchanged record is not
-  enqueued again.
+  enqueued again. A holder id that no stream can have reads `absent` without
+  being read, so one malformed record does not fail every pass.
+- **Loss bound:** within 90 s of a server's loss a survivor has found it lost
+  and enqueued the closes of every socket it held: one lease to the lapse, the
+  1 s margin, and one poll interval. The bound covers detection and enqueue
+  only; AppInbox then runs the closes at its own pace (a local run of 1,000
+  sessions took 87 s from the lapse to the last completed close). The API
+  runtime refuses to start when its stream lease, the margin and the poll
+  interval sum past 90 s.
 - **Second close:** two survivors' closes of one record share their keys and
   are one entry each; a clean close and a survivor's close of one generation
   are two. Whichever runs first ends the rows and closes the guards. A close of
@@ -316,8 +324,20 @@ Current replay policy is:
 Compaction verifies physical contiguity under the stream guard, removes only
 expired prefix rows, and atomically advances the retained floor. Retention is
 not cursor-pinned; gap hydration is the correctness boundary for a lagging
-consumer. Maintenance retires expired consumer cursors and empty expired
-streams only when their remaining cursor and log relationships are safe.
+consumer. Maintenance retires expired consumer cursors. In the run that first
+releases the caught-up cursors on it, it deletes a lapsed stream with no log
+rows and no cursor only when both hold:
+
+- its lease lapsed at least 120 s ago (`retireAfterLapseMs`), longer than the
+  60 s AppInbox reservation lease, so a connect the lost process accepted
+  before its loss has committed its holder record first;
+- no live WebSocket connection holder record names the stream as its holder,
+  since that record's sessions still wait for a survivor's close, unless the
+  lease lapsed more than 24 h ago (`holderRetentionCapMs`), after which a stuck
+  record no longer holds it.
+
+The API runtime refuses to start when the retirement floor does not exceed the
+AppInbox reservation lease, as it does when the loss bound above is exceeded.
 
 ## Expiry and maintenance
 

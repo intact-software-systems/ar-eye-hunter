@@ -77,7 +77,10 @@ test('runtime refuses a holder lease past the loss bound and a reservation lease
     const longLease = { ...input, topologyDelivery: { ...TEST_TOPOLOGY_DELIVERY, leaseDurationMs: 85_000 } };
     const longReservation = new ResourceInboxResilience({ ...input.resilience.inbox, reservationLeaseMs: 120_000 });
 
-    assert.throws(() => createApiV1Runtime(longLease), /^Error: A lost server's sockets close up to 91000 ms after it is lost/);
+    assert.throws(
+        () => createApiV1Runtime(longLease),
+        /^Error: A survivor finds a lost server and enqueues its sockets' closes up to 91000 ms after it is lost/
+    );
     assert.throws(
         () => createApiV1Runtime({ ...longLease, resilience: { ...input.resilience, inbox: longReservation } }),
         /past the 90000 ms bound; A lapsed stream retired 120000 ms after its lapse must wait longer than the 120000 ms reservation lease$/
