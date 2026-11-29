@@ -389,6 +389,15 @@ Each question is recorded with the words it was asked in, the options offered, a
      - "Durable, through AppInbox"
    - Answer: "Live only (Recommended)".
    - The report writes no row. Limit 3 stands.
+3. 2026-11-29, question 3. Asked: "T1 design, question 3 of 7 (#1006). An RTC frame sent on a track while a WS-leg send's
+   ordering report is still pending must stamp the floor, so a recipient left out of that pending sequence would still
+   read a gap. What should such an RTC frame do?"
+   - Options:
+     - "Wait, bounded 1 s (Recommended)"
+     - "Stamp the floor at once"
+     - "Origin answers not-sent"
+   - Answer: "Wait, bounded 1 s (Recommended)".
+   - P2 stands. Limit 2 stands.
 
 ## 8. Slices, in order, and the files each meets
 
