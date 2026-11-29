@@ -17,6 +17,7 @@ import { AppClientInboxService } from '@shared-server/rallar-system/client-state
 import {
     toAuthorisedWsClientConnectEnqueue,
     toAuthorisedWsClientConnection,
+    toAuthorisedWsClientDisconnectEnqueue,
     type ToAuthorisedWsClientConnectionInput
 } from '@shared-server/rallar-system/client-state/inbox/authorised-ws-client-app-inbox.ts';
 import {
@@ -135,6 +136,42 @@ it('stores the enqueuing process as the connect\'s holder, under the resource id
         ticketDigest: 'ticket-digest',
         holderId: HOLDER_ID
     });
+});
+
+it('keys a clean close and a server-lost close of one generation apart, each by its session, generation and reason', () => {
+    const connection = toAuthorisedWsClientConnection({
+        authSession: issuedSession('alice', 'alice-ws:session'),
+        generationId: 'generation-1'
+    });
+    const close = { connection, disconnectedAtEpochMs: 1_700_000_030_000 };
+
+    const clean = toAuthorisedWsClientDisconnectEnqueue({ ...close, reason: 'socket-closed' });
+    const lost = toAuthorisedWsClientDisconnectEnqueue({ ...close, reason: 'server-lost' });
+
+    expect(clean.resourceId).toBe('authorised-ws-disconnect:alice-ws%3Asession:generation-1:socket-closed');
+    expect(lost.resourceId).toBe('authorised-ws-disconnect:alice-ws%3Asession:generation-1:server-lost');
+});
+
+it('stores one server-lost close of a generation however many servers enqueue it', async () => {
+    const queue = new TestResourceInbox();
+    const reader = new InboxQueueReader(queue, { newLaneConcurrency: 1 });
+    const results = new TestResourceInboxResults();
+    const runtimeRepository = new FakeRuntimeStateRepository();
+    const database = createAppInboxTestDatabase(queue, results, { runtimeRepository });
+    const [first, second] = ['server-aaaaaaaa', 'server-bbbbbbbb'].map((serviceId) =>
+        createAuthorisedWsService({ database, queue, reader, results, runtimeRepository, serviceId })
+    ) as [AppClientInboxService, AppClientInboxService];
+    const close = {
+        connection: toAuthorisedWsClientConnection({ authSession: issuedSession('alice', 'alice-ws-session'), generationId: 'g1' }),
+        disconnectedAtEpochMs: 1_700_000_030_000,
+        reason: 'server-lost'
+    };
+
+    const stored = await first.enqueueAuthorisedWsClientDisconnect(close);
+    const again = await second.enqueueAuthorisedWsClientDisconnect(close);
+
+    expect(again).toEqual(stored);
+    expect(await queue.readEntries()).toEqual([stored]);
 });
 
 it('consumes the upgrade ticket in the connect transaction so a replayed ticket is rejected and writes nothing', async () => {
