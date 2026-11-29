@@ -2,10 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { RallarTopicSubscription } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import { BrowserTopicSubscriptions } from '@shared-web/browser/messages/topic-subscription/browser-topic-subscriptions.ts';
-import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { newALMulticastMessage, newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { decodeALControlMessage, newALNackControlMessage, type ALPeerControlMessage } from '@shared/al-contracts/al-control.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import type { ALOutboundSettlementFact } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
+import type { RtcCarrierGapAdmission } from '@shared/multicast/compute-rtc-outbound-carrier-availability.ts';
 import type { RtcTopicSubscriptionReader } from '@shared/multicast/publication/rtc-topic-subscription-reader.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
@@ -558,6 +559,57 @@ describe('a receipted granted send its own RTC origin signs', () => {
             complete: true
         });
     });
+
+    // A stated limit: the origin judges the addressee's grant, never its subscription, which only the receiver reads.
+    it.each<RtcCarrierGapAdmission>(['hold', 'hand-over'])(
+        'admits a granted receiver unicast under %s to a subscribe holder whose own subscription is pending: it delivers nothing and answers not-subscribed, and the receipt records it outside and runs out',
+        async (carrierGap) => {
+            const chain = await createRelayChain(['a', 'b', 'c', 'd'], { a: PUBLISH_ONLY, b: SUBSCRIBE_ONLY, c: SUBSCRIBE_ONLY });
+            const origin = createRtcOriginOverlayFixture({
+                snapshot: chain.snapshot,
+                nextHopPeerIds: ['b', 'c', 'd'],
+                grantedTopics: createRtcGrantedTopicsFixture([PUBLICATION_TOPIC_ID]),
+                publicationCrypto: chain.keys.a
+            });
+            const tokens = createPendingTopicSubscriptions();
+            const pending = createChainHop(chain, { selfPeerId: 'c', neighbourPeerIds: ['a'], topicSubscriptions: tokens.reader });
+            const message = newALUnicastMessage({
+                createdAtEpochMs: Date.now(),
+                senderId: 'a',
+                route: { topicId: PUBLICATION_TOPIC_ID, resourceId: 'feed-1', contextId: ORIGIN_ROOM.groupId },
+                toPeerId: 'c',
+                typeId: 'room.granted-feed.v1',
+                resource: { text: 'feed' },
+                options: { ack: 'receiver', groupRef: ORIGIN_ROOM, ttlMs: 30_000, traceId: 'trace-origin-signed-unicast' }
+            });
+
+            const admitted = await origin.manager.enqueueLegIfAbsent(message, carrierGap);
+            await vi.advanceTimersByTimeAsync(0);
+            await pending.receive(origin.channels.c!.sent[0]!, 'a');
+            for (const control of await pending.readSent('a')) {
+                await origin.manager.acceptControlMessage(control);
+            }
+
+            expect(admitted.verdict.kind, admitted.reason).toBe('admitted');
+            expect(admitted.message.targets).toMatchObject({ mode: 'multicast', recipientPeerIds: ['c'] });
+            expect([tokens.token.status(), pending.delivered]).toEqual(['pending', []]);
+            expect(toControlTuples(await pending.readSentControls('a'))).toContainEqual(['nack', 'c', 'not-subscribed']);
+            expect(await origin.resources.admissionStore.readPendingAck({ originPeerId: 'a', msgId: message.id.msgId }))
+                .toMatchObject({ mode: 'receiver', expectedPeerIds: ['c'], ackedPeerIds: [], outsideAudiencePeerIds: ['c'] });
+            expect(toDeliveryReceiptStatement(origin.settlements)).toEqual({
+                expected: ['c'],
+                confirmed: [],
+                outside: ['c'],
+                complete: false
+            });
+
+            await vi.advanceTimersByTimeAsync(60_000);
+
+            expect(origin.settlements.filter((settlement) => settlement.kind === 'receipt-exhausted')).toEqual([
+                expect.objectContaining({ msgId: message.id.msgId, confirmedPeerIds: [], outsideAudiencePeerIds: ['c'] })
+            ]);
+        }
+    );
 });
 
 /** A receipted granted frame as the origin `a` signs it. */

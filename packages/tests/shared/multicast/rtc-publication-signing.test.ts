@@ -272,6 +272,40 @@ describe('the RTC origin of a granted publication', () => {
         expect([...fixture.channels.b!.sent, ...fixture.channels.c!.sent]).toEqual([]);
     });
 
+    // A stated limit: the addressee refusal reads the receipt the sender states, never one its provider defaults to.
+    it.each<RtcCarrierGapAdmission>(['hold', 'hand-over'])(
+        'admits a granted unicast that states no receipt and takes receiver from its provider default under %s: frozen to nobody, acknowledged with zero recipients',
+        async (carrierGap) => {
+            const crypto = await createAvailablePublicationCryptoFixture();
+            const fixture = createRtcOriginOverlayFixture({
+                snapshot: toKeyedSnapshot(crypto, { b: PUBLISH_ONLY }),
+                nextHopPeerIds: ['b', 'c'],
+                grantedTopics: createRtcGrantedTopicsFixture([PUBLICATION_TOPIC_ID]),
+                publicationCrypto: crypto,
+                qosProvider: { defaultsForMessage: () => ({ ack: { algo: 'receiver', opts: { timeoutMs: 2_000 } } }) }
+            });
+            const message = newALUnicastMessage({
+                createdAtEpochMs: Date.now(),
+                senderId: 'a',
+                route: GRANTED_ROUTE,
+                toPeerId: 'b',
+                typeId: 'room.granted-feed.v1',
+                resource: { text: 'feed' },
+                options: { groupRef: ORIGIN_ROOM, ttlMs: 30_000 }
+            });
+
+            const admitted = await enqueueLegAndDrain(fixture, message, carrierGap);
+
+            expect(message.delivery).toBeUndefined();
+            expect(admitted.verdict.kind, admitted.reason).toBe('admitted');
+            expect(admitted.message.targets).toEqual(toOriginFrozenTargets([], 3));
+            expect([...fixture.channels.b!.sent, ...fixture.channels.c!.sent]).toEqual([]);
+            expect(fixture.settlements.filter((settlement) => settlement.kind === 'acknowledgement')).toEqual([
+                expect.objectContaining({ msgId: message.id.msgId, mode: 'receiver', expectedRecipientPeerIds: [], complete: true })
+            ]);
+        }
+    );
+
     it('freezes a granted principal broadcast in its room to that principal\'s subscribing sessions', async () => {
         const crypto = await createAvailablePublicationCryptoFixture();
         const { principalId } = ORIGIN_PRINCIPAL_REF;
