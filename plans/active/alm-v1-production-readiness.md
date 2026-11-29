@@ -345,8 +345,8 @@ changed".
   again, receipted or not, in a room or with none; a first publication that fails for a
   deterministic reason, a notice that cannot be encoded, is not scheduled and prints one error line.
   The WS server README's limit 13 is rewritten for it, and its new limit 15 states the overloaded
-  case by the ruling "Keep 2 s, state the limit". It found R21, which the README's limit 11 states
-  as a pending finding.
+  case by the ruling "Keep 2 s, state the limit". It found R21, which the README's limit 11 stated
+  as a pending finding until R21's delivery pull request rewrote that limit.
 - **#979.** R17 pinned at the client: a complete receipt read twice, then a timed-out one, gives one
   terminal settlement. The WS server README prints the limit as its limit 16. Tests and documents
   only.
@@ -836,11 +836,9 @@ Notes on the rows that need them:
   `admitted`. A unicast outside a room that asks a receiver receipt opens no receipt record on any
   server: the addressee's ACK is refused (`unauthorized`, guard `aggregate-absent`) and the origin
   reads no receipt, even when both sockets are on one server. The cluster recipe
-  `api-v1-cluster-room-less-unicast` pins all of it and decides the claim with server
-  suspensions; the fix turns it. Found in part B-1, which states it under the WS server README's
-  limit 11 as a pending finding; that limit's sentence "connected to another process is not
-  written it at all" is corrected with the fix, since this slice edits no WS server file before
-  #977 merges. Asked on 2026-11-29 with three options (fix it in its own slice (Recommended),
+  `api-v1-cluster-room-less-unicast` pinned all of it and decided the claim with server
+  suspensions; the delivery pull request turned it. Found in part B-1, which stated it under the
+  WS server README's limit 11 as a pending finding; the delivery pull request rewrote that limit. Asked on 2026-11-29 with three options (fix it in its own slice (Recommended),
   state it as a limit for 1.0, refuse such messages for now), the maintainer ruled "Fix it in its
   own slice (Recommended)": design a cross-server path as room messages have, bring the design
   first; any write outside AppInbox it needs is asked separately with an AppInbox option. Asked
@@ -852,8 +850,9 @@ Notes on the rows that need them:
   after live-path part B-2 (#977), which changes the same router folder. Delivery is fixed by the
   slice's first pull request (delivery): where the router owns the fan-out, the WS server hands
   such a unicast to the router as it hands a room unicast, and it travels as the router's `peer`
-  live notice, as a key at 8,000 bytes or more. The recipe states delivery with no server
-  suspended. The receipt of one is the open part: until the second pull request a receipted one is
+  live notice, as a key at 8,000 bytes or more. The recipe states delivery with the addressee's
+  server suspended while another server claims the send, which main fails every time, and with no
+  server suspended. The receipt of one is the open part: until the second pull request a receipted one is
   delivered and its origin reads no receipt.
 - **R22.** [Read.] A room unicast of 8,000 bytes or more, on an API with a live publication,
   reaches no addressee: its notice cannot be encoded for a peer audience, and the failure returns
