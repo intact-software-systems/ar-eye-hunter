@@ -6,7 +6,10 @@ import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { createInMemoryALAdmissionState, InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
 import { createVolatileALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
-import { createALInboundAdmissionStore } from '@shared/alm/inbound/al-inbound-admission-store.ts';
+import {
+    createALInboundAdmissionStore,
+    type ALInboundMessageOwner
+} from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import type { ALVolatileInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { readALInboundMessageOwner } from '@shared/alm/inbound/al-inbound-source-validation.ts';
 import { createDefaultALInboundRuntimeResources } from '@shared/alm/inbound/create-default-al-inbound-message-runtime.ts';
@@ -269,7 +272,7 @@ async function flushTurns(): Promise<void> {
     }
 }
 
-async function readOwner(fixture: CapacityServiceFixture, msgId: string): Promise<unknown> {
+async function readOwner(fixture: CapacityServiceFixture, msgId: string): Promise<ALInboundMessageOwner | undefined> {
     return await readALInboundMessageOwner({
         database: fixture.backend,
         namespace: fixture.namespace,

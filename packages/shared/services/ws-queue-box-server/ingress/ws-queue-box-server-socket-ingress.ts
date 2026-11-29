@@ -1,9 +1,6 @@
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import type { ALNackPayload } from '../../../al-contracts/al-control.ts';
-import {
-    decodeALMessageValue,
-    type ALMessageRejection
-} from '../../../al-contracts/al-message-persistence-validation.ts';
+import type { ALMessageRejection } from '../../../al-contracts/al-message-persistence-validation.ts';
 import type { ALInboundMessageRuntime } from '../../../alm/inbound/al-inbound-message-runtime.ts';
 import { Either } from '../../../resilience/Either.ts';
 import type { ConnectionContext } from '../../../websocket/json-web-socket-server.ts';
@@ -35,11 +32,11 @@ export namespace WsQueueBoxServerSocketIngress {
         readonly senderCapacity: WsQueueBoxServerSenderCapacity;
     }
 
-    /** A frame as the socket delivered it, beside the value the socket parsed its JSON to. */
+    /** A frame as the socket delivered it, beside the message its JSON decoded to. */
     export interface IncomingFrame {
         readonly connection: ConnectionContext;
         readonly frame: WsQueueBoxServerFrame;
-        readonly value: unknown;
+        readonly decoded: Either<ALMessageRejection, ALMessage>;
     }
 
     /** What the receipt observer reads of a decoded frame before its authority decides it. */
@@ -101,7 +98,7 @@ export class WsQueueBoxServerSocketIngress {
             this.#clock.nowMs()
         );
         try {
-            return await this.acceptIncomingMessage(decodeALMessageValue(incoming.value), connection.id);
+            return await this.acceptIncomingMessage(incoming.decoded, connection.id);
         }
         finally {
             settle();

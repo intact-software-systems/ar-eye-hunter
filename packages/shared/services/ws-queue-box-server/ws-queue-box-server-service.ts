@@ -746,7 +746,11 @@ export class WsQueueBoxServerService {
         this.socket.onMessageDo(this.name, {
             maxMessageBytes: AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes,
             onMessage: async (connection: ConnectionContext, value, event) => {
-                await this.socketIngress.acceptIncomingFrame({ connection, frame: event.data, value });
+                await this.socketIngress.acceptIncomingFrame({
+                    connection,
+                    frame: event.data,
+                    decoded: decodeALMessageValue(value)
+                });
             }
         });
         this.socket.onWebsocketCallbacksDo(this.name, {
