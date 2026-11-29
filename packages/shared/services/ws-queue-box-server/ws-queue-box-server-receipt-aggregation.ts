@@ -10,6 +10,7 @@ import {
     normalizeALQosPolicy,
     resolveALMessageExpireAtMs,
     resolveALQosNormalizationInput,
+    type ALQosEffectivePolicy,
     type ALQosInputProvider
 } from '../../al-contracts/al-policy.ts';
 import { isALUnicastAddressedTo } from '../../al-contracts/is-al-unicast-addressed-to.ts';
@@ -343,6 +344,22 @@ export class WsQueueBoxServerReceiptAggregation {
             : await this.writeUnrecordedOutside(read.right);
     }
 
+    /** The record's view of a receipt as it stands, for a reader that writes nothing: absent when no head exists. */
+    async readReceiptView(ref: ALReceiptRecordRef): Promise<ALReceiptRecord.View | undefined> {
+        return (await this.#record.read(ref)).right;
+    }
+
+    /** The policy the server holds a client's message to: its receipt terms and its live resend both read it. */
+    resolveClientPolicy(message: ALMessage, originPeerId: string): ALQosEffectivePolicy {
+        const { serverPeerId, qosProvider } = this.#dependencies;
+        const qos = resolveALQosNormalizationInput(
+            message,
+            { selfPeerId: serverPeerId, fromPeerId: originPeerId, direction: 'inbound' },
+            qosProvider
+        );
+        return normalizeALQosPolicy(message, qos).effective;
+    }
+
     /**
      * Opens the record of a server publication from its pending row; answers the view it opened, or undefined. An
      * `open` that answers `conflict` (the head exists: a row dequeued again) writes nothing and tells the worker nothing.
@@ -544,14 +561,9 @@ export class WsQueueBoxServerReceiptAggregation {
     private resolveReceiptTerms(
         { message, originPeerId }: WsQueueBoxServerReceiptAggregation.AdmittedMessage
     ): WsQueueBoxServerReceiptTerms | undefined {
-        const { serverPeerId, qosProvider } = this.#dependencies;
-        const qos = resolveALQosNormalizationInput(
-            message,
-            { selfPeerId: serverPeerId, fromPeerId: originPeerId, direction: 'inbound' },
-            qosProvider
-        );
-        const effective = normalizeALQosPolicy(message, qos).effective;
-        return !isALLogicalReceiptMode(effective.ack.algo) || isALUnicastAddressedTo(message, serverPeerId)
+        const effective = this.resolveClientPolicy(message, originPeerId);
+        return !isALLogicalReceiptMode(effective.ack.algo) ||
+                isALUnicastAddressedTo(message, this.#dependencies.serverPeerId)
             ? undefined
             : {
                 ownDeadlineAtMs: resolveALMessageExpireAtMs(message, effective),

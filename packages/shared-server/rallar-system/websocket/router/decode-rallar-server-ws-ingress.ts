@@ -43,12 +43,16 @@ export interface AuthorizeRallarServerWsIngressInput {
     /** The session whose publication this is: the sender, or the original sender of a proxy rule's result (D497). */
     readonly senderId: string;
     readonly authorizeRoomMessage: RallarServerWsRoomAuthorizer | undefined;
+    /** The member a resend's sender is judged as; undefined for every first hand-on. */
+    readonly resendSenderPrincipalId: string | undefined;
 }
 
 export type RallarServerWsAuthorizationResult =
     | {
         readonly authorized: true;
         readonly audience: RallarServerWsRoomAudience | undefined;
+        /** The principal the room authorizer admitted the sender as; undefined when it names none. */
+        readonly senderPrincipalId: string | undefined;
     }
     | {
         readonly authorized: false;
@@ -116,7 +120,7 @@ export async function authorizeRallarServerWsIngress(
         };
     }
     if (input.definition?.scope !== 'room' && !isRoomScopedALMessage(input.message)) {
-        return { authorized: true, audience: undefined };
+        return { authorized: true, audience: undefined, senderPrincipalId: undefined };
     }
     const roomId = readRallarServerWsRoomId(input.message);
     if (!roomId || !input.authorizeRoomMessage) {
@@ -147,7 +151,8 @@ export async function authorizeRallarServerWsIngress(
             senderId: input.senderId,
             topicId: input.message.route.topicId,
             typeId: input.message.payload.typeId,
-            ...toRallarServerWsRoomFloors(input.message)
+            ...toRallarServerWsRoomFloors(input.message),
+            resendSenderPrincipalId: input.resendSenderPrincipalId
         }),
         input.message
     );
@@ -207,7 +212,8 @@ function normalizeRoomAuthorizationDecision(
                 serverSnapshotVersion: undefined
             };
         }
-        return { authorized: true, audience: decision === true ? undefined : decision.audience };
+        const allowed = decision === true ? undefined : decision;
+        return { authorized: true, audience: allowed?.audience, senderPrincipalId: allowed?.senderPrincipalId };
     }
     const denial = decision === false ? undefined : decision;
     return {

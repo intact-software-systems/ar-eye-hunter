@@ -1401,11 +1401,16 @@ describe('alm-conformance recipe family', () => {
             expect(fallback.refusal).toContain('"msgId":"alm-rtc-with-ws-fallback-unknown-ack-version-retired-ack-');
         });
 
-        it('holds the ACK of recipient-b until the retried copy arrives over RTC, and proves over ws that no copy is retried', () => {
+        it('holds the ACK of recipient-b until the retried copy arrives, over RTC from the origin and over ws from the server\'s live resend', () => {
+            // Over ws the resent copy reaches recipient-b alone, as a duplicate that draws no ACK, so the receipt of the
+            // short-lived send ends expired with recipient-b unconfirmed (limit 7 of the WS server README).
             expect(bodyOf(receiptedOf('rtc', 'missing-recipient-retry').recipientB).map(shapeOf))
                 .toEqual(['fault.inject:rtc:until-cleared', 'received:1', 'wait:diagnostic', 'fault.inject:rtc:0']);
             expect(bodyOf(receiptedOf('ws', 'missing-recipient-retry').recipientB).map(shapeOf))
-                .toEqual(['fault.inject:ws:until-cleared', 'received:1', 'wait:diagnostic:absent', 'fault.inject:ws:0']);
+                .toEqual(['fault.inject:ws:until-cleared', 'received:1', 'wait:diagnostic', 'fault.inject:ws:0']);
+            expect(receiptedOf('ws', 'missing-recipient-retry').sender.commands).toContainEqual(
+                expect.objectContaining({ kind: 'messages.send', ack: 'all-logical-recipients', ttlMs: 7_500 })
+            );
             for (const carrier of ALM_CONFORMANCE_CARRIERS) {
                 expect(bodyOf(receiptedOf(carrier, 'missing-recipient-retry').receiver).map(shapeOf), carrier)
                     .toEqual(['received:1', 'wait:diagnostic:absent']);

@@ -610,7 +610,9 @@ scope over every carrier, and `test:rallar:full-stack:postgres:alm` sets `full`.
 the lane's API with `RALLAR_RTC_TOPOLOGY_RTT_REPLAN_MINIMUM_LAYOUT_AGE_MS` at `120000`, the most the
 server accepts, unless the caller sets it: far longer than any hold the lane's cells were measured
 to make, so an RTT re-plan is not expected to replace a cell's layout while it holds a send; a
-presence change still re-plans at once. In CI the
+presence change still re-plans at once. The memory API has no live publication, so a `full` cell
+that expects the WS server's live resend (`missing-recipient-retry` over `ws`) runs only with
+`test:rallar:full-stack:postgres:alm`. In CI the
 `.github/actions/alm-conformance-lane` action sets the scope and one carrier per runner, and for a
 carrier split by family (`ws` and `rtc` in the `full` scope) `RALLAR_BLACK_BOX_ALM_FAMILIES` with
 the job's family list. A value outside the accepted set, `RALLAR_BLACK_BOX_ALM_SCOPE` and

@@ -680,6 +680,30 @@ describe('ALM ordered subscription entry conformance', () => {
         }
     );
 
+    // Run 46182623552 (82.5 ms/op): `a-p5` of the reconnect cell expired at the 30 s default lifetime with the
+    // receiver's ACK on the sender's page, unadmitted: the observe, not the lifetime, must end a slow copy's wait.
+    it.each(ALM_CONFORMANCE_CARRIERS)(
+        'gives each ordered publication a lifetime that outlasts its send\'s window and its observe\'s, while the probe and cue sends keep the default over %s',
+        (carrier) => {
+            for (const scenarioId of ORDERED_SCENARIO_IDS) {
+                for (const [role, track] of PRODUCER_TRACKS) {
+                    const producer = requireRoleRecipe(findOrderedScenario(carrier, scenarioId), role);
+                    const sends = toNestedCommands(producer.commands).filter((command) => command.kind === 'messages.send');
+                    const isPublication = ({ commandId }: RallarBlackBoxTestCommand): boolean =>
+                        new RegExp(`^${producer.recipeId}-${track}-p\\d+-send$`).test(commandId ?? '');
+                    const publications = sends.filter(isPublication);
+                    const others = sends.filter((send) => !isPublication(send));
+
+                    expect(publications.length, `${scenarioId} ${role}`).toBeGreaterThan(0);
+                    expect(publications.map((send) => 'ttlMs' in send ? send.ttlMs : undefined))
+                        .toEqual(publications.map(() => 15_000 + SUBSCRIPTION_PHASE_MS));
+                    expect(others.map((send) => 'ttlMs' in send ? send.ttlMs : undefined))
+                        .toEqual(others.map(() => 30_000));
+                }
+            }
+        }
+    );
+
     it.each(ALM_CONFORMANCE_CARRIERS)(
         'the readiness probe observes each attempt for the durable-lane admission window and starts attempts for one phase over %s',
         (carrier) => {
