@@ -48,7 +48,11 @@ export interface AppInboxWsCloseHarness {
     /** Deletes the harness auth session, as a logout or an auth expiry does while its socket is still open. */
     revokeAuthSession(): Promise<void>;
     /** Starts an upgrade's connect with a fresh ticket; it waits for its result while the test drives the queue. */
-    startAuthorisedWsConnect(input: ToAuthorisedWsClientConnectionInput): Promise<ResourceEntry>;
+    startAuthorisedWsConnect(input: StartAuthorisedWsConnectInput): Promise<ResourceEntry>;
+}
+export interface StartAuthorisedWsConnectInput extends ToAuthorisedWsClientConnectionInput {
+    /** The process holding the socket; absent when the test is not about which process holds it. */
+    readonly holderId?: string;
 }
 interface AppInboxWsCloseHarnessOptions {
     readonly onRollback?: () => void;
@@ -137,7 +141,7 @@ export async function createAppInboxWsCloseHarness(
             void client.writeAuthorisedWsClientConnect({
                 ...input,
                 ticketDigest,
-                holderId: TEST_WS_CONNECTION_HOLDER_ID,
+                holderId: input.holderId ?? TEST_WS_CONNECTION_HOLDER_ID,
                 traceId: 'trace-app-inbox-ws-close-harness'
             });
             return await waitForNewQueuedEntry(queue, queuedKeys);

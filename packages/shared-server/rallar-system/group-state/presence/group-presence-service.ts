@@ -101,6 +101,12 @@ export async function readAndComputeGroupPresenceConnect(
         principalId: operation.input.principalId,
         sessionId: operation.sessionId
     });
+    // The socket generation its cleanup closes, dated at the presence: the command does not carry the socket's start.
+    const generation = {
+        ...identity,
+        generationId: operation.input.connectionGenerationId,
+        generationStartedAtEpochMs: observedAtEpochMs
+    };
     const lifecycle = input.sessionGenerationLifecycle;
     // Settled rather than all: a closed session is inactive whatever its discarded mutation read did.
     const [lifecycleReading, mutationReading] = await Promise.allSettled([
@@ -108,7 +114,7 @@ export async function readAndComputeGroupPresenceConnect(
         input.mutationService.read(input.command)
     ]);
     const lifecycleRead = requireSettledValue(lifecycleReading);
-    if (lifecycle.isObservedAtClosed(identity, observedAtEpochMs, lifecycleRead)) {
+    if (lifecycle.isObservedAtClosed(generation, observedAtEpochMs, lifecycleRead)) {
         return {
             status: 'inactive',
             sessionId: operation.sessionId,
@@ -118,9 +124,7 @@ export async function readAndComputeGroupPresenceConnect(
     const read = requireSettledValue(mutationReading);
     const computed = input.mutationService.compute(input.command, read);
     const lifecycleGuardFacts = {
-        ...identity,
-        generationId: operation.input.generationId,
-        generationStartedAtEpochMs: observedAtEpochMs,
+        ...generation,
         expireAtEpochMs: resourceInboxRetryExpiryAtEpochMs(observedAtEpochMs)
     };
     const lifecycleGuard = lifecycle.computeConnectGuard(lifecycleGuardFacts, lifecycleRead);

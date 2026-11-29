@@ -38,6 +38,11 @@ const SCOPE: StateScope = {
     applicationId: 'ar-eye-hunter',
     workspaceId: 'default'
 };
+// A browser joins a room after its socket opened, so its presence is dated after the generation's start.
+const PRESENCE_AFTER_SOCKET_MS = 50;
+const CLOSE_AFTER_SOCKET_MS = 500;
+const HOLDER_B = '00000000-0000-4000-8000-00000000000b';
+const HOLDER_C = '00000000-0000-4000-8000-00000000000c';
 describe('AppInbox websocket close convergence', () => {
     it('rolls back a client connect when close commits after its lifecycle read', async () => {
         let rollbacks = 0;
@@ -107,8 +112,8 @@ describe('AppInbox websocket close convergence', () => {
         });
         await createRoom(harness, 'interleaved-cleanup-room');
         rollbacks = 0;
-        const facts = closeFacts(harness.authSession, 'group-interleaved-cleanup', 6);
-        const presence = groupPresenceFacts(facts, 'interleaved-presence', -50);
+        const facts = closedAfterPresence(closeFacts(harness.authSession, 'group-interleaved-cleanup', 6));
+        const presence = groupPresenceFacts(facts, 'interleaved-presence', PRESENCE_AFTER_SOCKET_MS);
         const pause = pauseNextLifecycleRead(harness.groupState);
 
         const pending = enqueueGroupConnect({
@@ -244,6 +249,30 @@ describe('AppInbox websocket close convergence', () => {
         expect(await activeGroupSessionCount(harness, 'revoked-session-room')).toBe(0);
     });
 
+    it('refuses a late presence of a closed generation, though the presence came after its socket opened', async () => {
+        const harness = await createHarness();
+        await createRoom(harness, 'own-close-room');
+        const facts = closedAfterPresence(closeFacts(harness.authSession, 'group-own-close', 36));
+        await connectGroupPresence({
+            harness,
+            groupId: 'own-close-room',
+            facts,
+            presence: groupPresenceFacts(facts, 'presence-own-close', PRESENCE_AFTER_SOCKET_MS)
+        });
+
+        await enqueueGroupClose(harness.group, facts);
+        await processNext(harness.reader);
+        const late = await connectGroupPresence({
+            harness,
+            groupId: 'own-close-room',
+            facts,
+            presence: groupPresenceFacts(facts, 'presence-own-close-late', 2 * PRESENCE_AFTER_SOCKET_MS)
+        });
+
+        expect(late).toMatchObject({ status: 'inactive' });
+        expect(await activeGroupSessionCount(harness, 'own-close-room')).toBe(0);
+    });
+
     it('does not let an older socket\'s late cleanup close the presence its reconnected socket owns', async () => {
         const harness = await createHarness();
         await createRoom(harness, 'reconnected-socket-room');
@@ -283,8 +312,8 @@ describe('AppInbox websocket close convergence', () => {
         async () => {
             const harness = await createHarness();
             await createRoom(harness, 'cleanup-first-room');
-            const facts = closeFacts(harness.authSession, 'group-cleanup-first', 40);
-            const presence = groupPresenceFacts(facts, 'presence-cleanup-first', -50);
+            const facts = closedAfterPresence(closeFacts(harness.authSession, 'group-cleanup-first', 40));
+            const presence = groupPresenceFacts(facts, 'presence-cleanup-first', PRESENCE_AFTER_SOCKET_MS);
 
             const pending = enqueueGroupConnect({
                 harness,
@@ -423,7 +452,86 @@ describe('AppInbox websocket close convergence', () => {
             newer.generationId
         ]);
     });
+
+    it.each(
+        [
+            { closeRuns: 'before-g2-connect', disconnectedEvents: 1 },
+            { closeRuns: 'before-g2-presence', disconnectedEvents: 0 },
+            { closeRuns: 'after-g2-presence', disconnectedEvents: 0 }
+        ] as const
+    )(
+        'keeps a session that reconnected elsewhere active when its lost server\'s close runs $closeRuns',
+        async ({ closeRuns, disconnectedEvents }) => {
+            const harness = await createHarness();
+            await createRoom(harness, 'reconnect-room');
+            const g1 = closeFacts(harness.authSession, 'client-g1-holder-b', 120);
+            const g2 = closeFacts(harness.authSession, 'client-g2-holder-c', 220);
+            // The survivor dates the close at the lapse, after the client reconnected through holder C.
+            const lostG1 = {
+                ...g1,
+                disconnectedAtEpochMs: g2.input.connectedAtEpochMs + CLOSE_AFTER_SOCKET_MS,
+                reason: 'server-lost'
+            };
+            await harness.startAuthorisedWsConnect({ ...g1, holderId: HOLDER_B });
+            await processNext(harness.reader);
+            await connectGroupPresence({
+                harness,
+                groupId: 'reconnect-room',
+                facts: g1,
+                presence: groupPresenceFacts(g1, 'presence-g1', PRESENCE_AFTER_SOCKET_MS)
+            });
+
+            if (closeRuns === 'before-g2-connect') {
+                await runServerLostClose(harness, lostG1);
+            }
+            await harness.startAuthorisedWsConnect({ ...g2, holderId: HOLDER_C });
+            await processNext(harness.reader);
+            if (closeRuns === 'before-g2-presence') {
+                await runServerLostClose(harness, lostG1);
+            }
+            const presence = await connectGroupPresence({
+                harness,
+                groupId: 'reconnect-room',
+                facts: g2,
+                presence: groupPresenceFacts(g2, 'presence-g2', PRESENCE_AFTER_SOCKET_MS)
+            });
+            if (closeRuns === 'after-g2-presence') {
+                await runServerLostClose(harness, lostG1);
+            }
+            const renewed = await connectGroupPresence({
+                harness,
+                groupId: 'reconnect-room',
+                facts: g2,
+                presence: groupPresenceFacts(g2, 'presence-g2-renewed', 2 * PRESENCE_AFTER_SOCKET_MS)
+            });
+
+            const ref = { ...SCOPE, principalId: harness.authSession.clientId };
+            const snapshot = await harness.clients.readSnapshot(ref);
+            expect(snapshot?.activeSessions.map((session) => session.generationId)).toEqual([g2.generationId]);
+            expect(await readHeldGenerations(harness, HOLDER_B)).toEqual([]);
+            expect(await readHeldGenerations(harness, HOLDER_C)).toEqual([g2.generationId]);
+            expect(presence).not.toMatchObject({ status: 'inactive' });
+            expect(renewed).not.toMatchObject({ status: 'inactive' });
+            expect(await readActiveConnectionGenerations(harness, 'reconnect-room')).toEqual([g2.generationId]);
+            expect(await readDisconnectStatuses(harness)).toEqual([EntityStatus.COMPLETED]);
+            expect(
+                (await harness.clientState.listEvents(ref)).filter((event) => event.eventType === 'session-disconnected')
+            ).toHaveLength(disconnectedEvents);
+        }
+    );
 });
+
+/** A lost server's close, enqueued as a survivor enqueues it: the cleanup is stored and run before the disconnect. */
+async function runServerLostClose(harness: AppInboxWsCloseHarness, facts: AuthorisedWsCloseFacts): Promise<void> {
+    await enqueueGroupClose(harness.group, facts);
+    await processNext(harness.reader);
+    await enqueueClientClose(harness.client, facts);
+    await processNext(harness.reader);
+}
+
+function closedAfterPresence(facts: AuthorisedWsCloseFacts): AuthorisedWsCloseFacts {
+    return { ...facts, disconnectedAtEpochMs: facts.input.connectedAtEpochMs + CLOSE_AFTER_SOCKET_MS };
+}
 async function readDisconnectStatuses(harness: AppInboxWsCloseHarness): Promise<readonly EntityStatus[]> {
     const entries = await harness.queue.readEntries();
     const types = await queuedTypes(harness.queue);
@@ -531,27 +639,41 @@ function enqueueGroupConnect(input: EnqueueGroupConnectInput): Promise<Either<Ap
     }, harness.authSession);
 }
 
-async function connectGroupPresence(input: EnqueueGroupConnectInput): Promise<void> {
+async function connectGroupPresence(input: EnqueueGroupConnectInput): Promise<GroupStateInboxDurableResult> {
     const { harness } = input;
     const pending = enqueueGroupConnect(input);
     await waitForQueuedType(harness.queue, AppInboxType.GROUP_PRESENCE_CONNECT);
     await processNext(harness.reader);
-    expect((await pending).right).toBeDefined();
+    const result = await pending;
+    if (result.right === undefined) {
+        throw new Error('Expected a group presence connect result');
+    }
+    return result.right;
 }
 
 async function activeGroupSessionCount(
     harness: AppInboxWsCloseHarness,
     groupId: string
 ): Promise<number> {
-    return (await harness.groups.listAllPresenceSessions()).filter(
-        (session) => session.groupId === groupId && session.disconnectedAtEpochMs === null
-    ).length;
+    return (await readActiveConnectionGenerations(harness, groupId)).length;
 }
 
-/** The generations the harness's connects recorded under their holder, as a survivor would page them. */
-async function readHeldGenerations(harness: AppInboxWsCloseHarness): Promise<readonly string[]> {
+async function readActiveConnectionGenerations(
+    harness: AppInboxWsCloseHarness,
+    groupId: string
+): Promise<readonly string[]> {
+    return (await harness.groups.listAllPresenceSessions())
+        .filter((session) => session.groupId === groupId && session.disconnectedAtEpochMs === null)
+        .map((session) => session.connectionGenerationId);
+}
+
+/** The generations the harness's connects recorded under a holder, as a survivor would page them. */
+async function readHeldGenerations(
+    harness: AppInboxWsCloseHarness,
+    holderId: string = TEST_WS_CONNECTION_HOLDER_ID
+): Promise<readonly string[]> {
     const page = await harness.clientState.connectionHolders.readHolderPage({
-        holderId: TEST_WS_CONNECTION_HOLDER_ID,
+        holderId,
         afterKey: null,
         limit: 100
     });

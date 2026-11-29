@@ -101,15 +101,18 @@ export function isWsSessionGenerationClosed(
     return read.state?.status === 'closed' && compareGeneration(facts, read.state) <= 0;
 }
 
+/** An observation of a generation newer than the closed one is not refused by its time: that generation never closed. */
 export function isWsSessionObservedAtClosed(
-    identity: WsSessionHighWaterIdentity,
+    facts: WsSessionGenerationFacts,
     observedAtEpochMs: number,
     read: WsSessionGenerationLifecycleRead
 ): boolean {
-    requireLifecycleRead(identity, read);
+    requireGenerationFacts(facts);
+    requireLifecycleRead(facts, read);
     requireEpoch(observedAtEpochMs, 'WebSocket session observation');
     return read.state?.status === 'closed' &&
-        observedAtEpochMs <= read.state.disconnectedAtEpochMs;
+        observedAtEpochMs <= read.state.disconnectedAtEpochMs &&
+        !isNewerGeneration(facts, read.state);
 }
 
 export function computeWsSessionGenerationClosed(
@@ -123,7 +126,9 @@ export function computeWsSessionGenerationClosed(
         return toComputed('insert', read, incoming);
     }
     if (read.state.status === 'open') {
-        return toComputed('update', read, incoming);
+        return isNewerGeneration(read.state, incoming)
+            ? toComputed('none', read, read.state)
+            : toComputed('update', read, incoming);
     }
     const selected = selectClosedHighWater(read.state, incoming);
     return sameHighWaterState(read.state, selected)
@@ -306,6 +311,17 @@ function compareGeneration(
 ): number {
     return left.generationStartedAtEpochMs - right.generationStartedAtEpochMs ||
         left.generationId.localeCompare(right.generationId);
+}
+
+/**
+ * One generation id is one generation, whatever start a caller dated it at: a group guard dates a generation at its
+ * presence, after the socket its close dates by its start, and that generation must not read as newer than itself.
+ */
+function isNewerGeneration(
+    left: Pick<WsSessionGenerationFacts, 'generationStartedAtEpochMs' | 'generationId'>,
+    right: Pick<WsSessionGenerationFacts, 'generationStartedAtEpochMs' | 'generationId'>
+): boolean {
+    return left.generationId !== right.generationId && compareGeneration(left, right) > 0;
 }
 
 function toComputed(

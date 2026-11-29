@@ -63,7 +63,7 @@ describe('group presence connect read and compute', () => {
             read: dependencies.read,
             lifecycleGuardFacts: {
                 ...dependencies.lifecycleRead.identity,
-                generationId: 'generation-1',
+                generationId: 'ws-generation-1',
                 generationStartedAtEpochMs: 1_000,
                 expireAtEpochMs: 422_240
             },
@@ -182,8 +182,12 @@ function createLifecycleServiceFixture(input: CreateDecisionDependenciesInput): 
             return lifecycleRead;
         },
         isGenerationClosed: () => false,
-        isObservedAtClosed: (identity, observedAtEpochMs, receivedRead) => {
-            expect(identity).toEqual(lifecycleRead.identity);
+        isObservedAtClosed: (facts, observedAtEpochMs, receivedRead) => {
+            expect(facts).toEqual({
+                ...lifecycleRead.identity,
+                generationId: 'ws-generation-1',
+                generationStartedAtEpochMs: 1_000
+            });
             expect(observedAtEpochMs).toBe(1_000);
             expect(receivedRead).toBe(lifecycleRead);
             input.phases.push('lifecycle-closed-check');
@@ -195,7 +199,7 @@ function createLifecycleServiceFixture(input: CreateDecisionDependenciesInput): 
         computeConnectGuard: (facts, receivedRead) => {
             expect(facts).toEqual({
                 ...lifecycleRead.identity,
-                generationId: 'generation-1',
+                generationId: 'ws-generation-1',
                 generationStartedAtEpochMs: 1_000,
                 expireAtEpochMs: 422_240
             });
@@ -233,7 +237,7 @@ function lifecycleGuardFixture(lifecycleRead: WsSessionGenerationLifecycleRead):
         version: 3,
         status: 'open',
         ...lifecycleRead.identity,
-        generationId: 'generation-1',
+        generationId: 'ws-generation-1',
         generationStartedAtEpochMs: 1_000,
         expireAtEpochMs: 422_240
     } as const;

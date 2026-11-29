@@ -29,7 +29,7 @@ export interface WsSessionGenerationLifecycleService {
         read: WsSessionGenerationLifecycleRead
     ): boolean;
     isObservedAtClosed(
-        identity: WsSessionHighWaterIdentity,
+        facts: WsSessionGenerationFacts,
         observedAtEpochMs: number,
         read: WsSessionGenerationLifecycleRead
     ): boolean;
