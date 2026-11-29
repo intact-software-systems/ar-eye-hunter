@@ -426,6 +426,94 @@
       }
     },
     {
+      "name": "theSecondaryIsSuspendedSoAnotherServerClaimsTheSend",
+      "type": "server.suspend",
+      "request": {
+        "target": "secondary"
+      }
+    },
+    {
+      "name": "aliceOnThePrimarySendsBobABestEffortUnicastWhileHisServerIsSuspended",
+      "type": "ws.send",
+      "connection": "wsAlicePrimary",
+      "request": {
+        "send": {
+          "id": {
+            "v": 4,
+            "msgId": "rluc-suspended-claimer-best-effort-{runId}",
+            "ts": 0,
+            "senderId": "{aliceSessionId}",
+            "sessionId": "{aliceSessionId}",
+            "traceId": "rluc-suspended-claimer-best-effort-trace-{runId}"
+          },
+          "route": {
+            "topicId": "app.notice",
+            "resourceId": "rluc-suspended-claimer-best-effort-{runId}",
+            "contextId": "rluc-context-{runId}"
+          },
+          "targets": {
+            "mode": "unicast",
+            "toPeerId": "{bobSessionId}"
+          },
+          "delivery": {
+            "reliability": "best-effort",
+            "ack": "none"
+          },
+          "payload": {
+            "typeId": "app.notice.v1",
+            "contentType": "application/json",
+            "resource": "{\"text\":\"outside any room\",\"runId\":\"{runId}\"}"
+          }
+        }
+      }
+    },
+    {
+      "name": "anotherServerClaimsAndPublishesWhileBobsServerIsSuspended",
+      "type": "ws.wait",
+      "connection": "wsAlicePrimary",
+      "expect": {
+        "connection": "wsAlicePrimary",
+        "withinMs": 3000,
+        "absent": {
+          "route": {
+            "topicId": "al-control"
+          }
+        }
+      }
+    },
+    {
+      "name": "theSecondaryResumes",
+      "type": "server.resume",
+      "request": {
+        "target": "secondary"
+      }
+    },
+    {
+      "name": "bobReceivesTheUnicastAnotherServerPublishedOnceHisServerResumes",
+      "type": "ws.wait",
+      "connection": "wsBobSecondary",
+      "expect": {
+        "connection": "wsBobSecondary",
+        "withinMs": 10000,
+        "message": {
+          "id": {
+            "msgId": "rluc-suspended-claimer-best-effort-{runId}",
+            "senderId": "{aliceSessionId}"
+          },
+          "route": {
+            "topicId": "app.notice"
+          },
+          "targets": {
+            "mode": "unicast"
+          },
+          "delivery": {
+            "reliability": "best-effort",
+            "ack": "none"
+          }
+        }
+      }
+    },
+    {
       "name": "aliceOnThePrimarySendsBobABestEffortUnicastThatNamesNoRoom",
       "type": "ws.send",
       "connection": "wsAlicePrimary",
