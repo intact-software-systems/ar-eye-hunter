@@ -1,11 +1,7 @@
+import { decodeGuestTransferDigest, decodeGuestTransferWindow, isGuestTransferCommand } from '@shared/api/room-guests/guest-transfer-command.ts';
 import { assertGroupSessionChange } from '@shared/api/group-sessions/group-session-schedule.ts';
-import type { JsonWireValue, JsonWireObject } from '../../protocol/json-wire-identity.ts';
+import type { JsonWireObject } from '../../protocol/json-wire-identity.ts';
 import { requireEpoch, requireExactKeys, requirePositiveInteger, requireRecord, requireString } from '@shared/api/exact-object-decoding.ts';
-
-export type GuestBookingTransfer =
-    | { readonly action: 'issue-transfer'; readonly transferDigest: string; readonly windowMs: number }
-    | { readonly action: 'redeem-transfer'; readonly transferDigest: string }
-    | { readonly action: 'cancel-transfer' };
 
 export interface PendingGuestBookingTransfer {
     readonly principalId: string;
@@ -14,24 +10,9 @@ export interface PendingGuestBookingTransfer {
     readonly intentRevision: number;
 }
 
-export function isGuestBookingTransfer(action: JsonWireValue): action is GuestBookingTransfer['action'] {
-    return action === 'issue-transfer' || action === 'redeem-transfer' || action === 'cancel-transfer';
-}
-
-export function decodeGuestTransferWindow(value: unknown): number {
-    requirePositiveInteger(value, 'Guest transfer window');
-    if (typeof value !== 'number' || value > 86_400_000) throw new TypeError('Guest transfer window must fit within one day.');
-    return value;
-}
-
-export function decodeGuestTransferDigest(value: unknown): string {
-    if (typeof value !== 'string' || !/^[a-f0-9]{64}$/.test(value)) throw new TypeError('Invalid guest transfer digest.');
-    return value;
-}
-
 /** Internal transfers carry only digest and policy facts. Ordinary account requests retain their own action grammar. */
 export function assertSessionMutationInput(input: JsonWireObject): void {
-    if (!isGuestBookingTransfer(input.action)) {
+    if (!isGuestTransferCommand(input.action)) {
         assertGroupSessionChange(input);
         if ('transferDigest' in input || 'windowMs' in input) throw new TypeError('Unexpected guest transfer fields.');
         return;

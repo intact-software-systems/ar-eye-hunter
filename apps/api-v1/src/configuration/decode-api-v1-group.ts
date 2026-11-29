@@ -1,4 +1,4 @@
-import { decodeGuestTransferWindow } from '@shared-server/rallar-system/group-state/schedule/guest-booking-transfer.ts';
+import { decodeGuestTransferWindow } from '@shared/api/room-guests/guest-transfer-command.ts';
 import { assertValidRallarRouteId } from '@shared/api/rallar-validation.ts';
 import { decodeTemporaryRoomPolicy } from '@shared/api/room-guests/temporary-room-policy.ts';
 import { decodeRoomLobbyPolicy } from '@shared/api/room-lobbies/room-lobby-policy.ts';

@@ -1,3 +1,4 @@
+import { decodeGuestTransferDigest, decodeGuestTransferWindow } from '../room-guests/guest-transfer-command.ts';
 import { decodeEventAlertConsent, decodeEventPushSubscription, decodePushEndpoint } from './room-event-alerts.ts';
 import { decodeEventHandover } from './room-event-handover.ts';
 import { isPlainJsonValue, type PlainJsonRecord, type PlainJsonValue } from '../../repository/compare-plain-json.ts';
@@ -63,6 +64,15 @@ function courtSetup(value: PlainJsonValue): RoomEvent.CourtSetup {
 export function decodeRoomEventCommand(value: unknown): RoomEvent.Command {
     const c = decodeEventRecord(value, 'Room event command');
     switch (c.action) {
+        case 'issue-transfer':
+            requireExactKeys(c, ['action', 'windowMs', 'transferDigest'], 'Guest transfer');
+            return { action: c.action, windowMs: decodeGuestTransferWindow(c.windowMs), transferDigest: decodeGuestTransferDigest(c.transferDigest) };
+        case 'redeem-transfer':
+            requireExactKeys(c, ['action', 'transferDigest'], 'Guest redemption');
+            return { action: c.action, transferDigest: decodeGuestTransferDigest(c.transferDigest) };
+        case 'cancel-transfer':
+            requireExactKeys(c, ['action'], 'Guest transfer cancellation');
+            return { action: c.action };
         case 'create': {
             requireExactOptionalKeys({ value: c, required: ['action','courts','closesAt'], optional: ['claimWindowMs','emptyReturnWindowMs'], label: 'Event creation' });
             requireEpoch(c.closesAt, 'Closing time');
@@ -142,12 +152,19 @@ export function decodeEventCourt(value: PlainJsonValue): RoomEvent.Court {
 
 export function decodeRoomEvent(value: unknown): RoomEvent {
     const e = decodeEventRecord(value, 'Room event');
-    requireExactOptionalKeys({ value: e, required: ['lobby','organizerId','createdAt','emptyReturnWindowMs','revision','closesAt','claimWindowMs','closed','courts','queue','proposals','removed'], optional: ['handover', 'alerts', 'expiredOffers'], label: 'Room event' });
+    requireExactOptionalKeys({ value: e, required: ['lobby','organizerId','createdAt','emptyReturnWindowMs','revision','closesAt','claimWindowMs','closed','courts','queue','proposals','removed'], optional: ['handover', 'alerts', 'expiredOffers', 'guestTransfers', 'transferred'], label: 'Room event' });
     requireEpoch(e.createdAt, 'Event creation time');
     const event = { ...(e.handover === undefined ? {} : { handover: decodeEventHandover(e.handover) }), createdAt: e.createdAt, emptyReturnWindowMs: positive(e.emptyReturnWindowMs, 'Event return window'),
         lobby: decodeExactGroupRef(e.lobby, 'Event lobby'), organizerId: assertValidRallarRouteId(e.organizerId),
         revision: positive(e.revision, 'Event revision'), closesAt: positive(e.closesAt, 'Event closing time'),
         claimWindowMs: positive(e.claimWindowMs, 'Court claim window'), closed: boolean(e.closed),
+        ...(e.transferred !== undefined && { transferred: ids(e.transferred) }),
+        ...(e.guestTransfers !== undefined && { guestTransfers: rows(e.guestTransfers, value => {
+            const row = decodeEventRecord(value, 'Guest event transfer');
+            requireExactKeys(row, ['principalId', 'digest', 'partyId', 'expiresAtEpochMs'], 'Guest event transfer');
+            return { principalId: assertValidRallarRouteId(row.principalId), partyId: assertValidRallarRouteId(row.partyId),
+                digest: decodeGuestTransferDigest(row.digest), expiresAtEpochMs: positive(row.expiresAtEpochMs, 'Transfer deadline') };
+        }) }),
         ...(e.alerts !== undefined && { alerts: rows(e.alerts, decodeEventAlertConsent) }),
         ...(e.expiredOffers !== undefined && { expiredOffers: rows(e.expiredOffers, value => {
             const row = decodeEventRecord(value, 'Expired player offer');
@@ -155,6 +172,11 @@ export function decodeRoomEvent(value: unknown): RoomEvent {
             return { principalId: assertValidRallarRouteId(row.principalId), offer: decodeExpiredEventOffer(row.offer) };
         }) }),
         courts: rows(e.courts, decodeEventCourt), queue: rows(e.queue, decodeEventParty), proposals: rows(e.proposals, decodeEventProposal), removed: ids(e.removed) };
+    if (event.guestTransfers && (event.closed || !event.guestTransfers.length ||
+        new Set(event.guestTransfers.map(code => code.digest)).size !== event.guestTransfers.length ||
+        new Set(event.guestTransfers.map(code => code.principalId)).size !== event.guestTransfers.length ||
+        event.guestTransfers.some(code => code.expiresAtEpochMs > event.closesAt))) throw new TypeError('Inconsistent event transfers.');
+    if (event.transferred && !event.transferred.length) throw new TypeError('Expected transferred players.');
     if (event.alerts && (event.closed || !event.alerts.length ||
         new Set(event.alerts.map(consent => consent.subscription.endpoint)).size !== event.alerts.length ||
         event.alerts.some(consent => consent.revision > event.revision || event.removed.includes(consent.principalId)))) {
@@ -164,7 +186,7 @@ export function decodeRoomEvent(value: unknown): RoomEvent {
         event.removed.includes(event.handover.recipientId))) throw new TypeError('Inconsistent stored handover.');
     if (!event.courts.length) throw new TypeError('Stored event has no courts.');
     ids([event.lobby.groupId, ...event.courts.map(c => c.groupId)]);
-    ids([...(event.expiredOffers ?? []).map(row => row.principalId), ...event.queue.flatMap(p => p.players), ...event.courts.flatMap(c => c.seats.map(s => s.principalId)), ...event.removed]);
+    ids([...(event.expiredOffers ?? []).map(row => row.principalId), ...event.queue.flatMap(p => p.players), ...event.courts.flatMap(c => c.seats.map(s => s.principalId)), ...event.removed, ...(event.transferred ?? [])]);
     ids([...event.queue, ...event.proposals].map(p => p.id));
     if (event.expiredOffers?.length === 0 || event.expiredOffers?.some(({ offer }) => event.closed || offer.offerRevision > event.revision || offer.deadline > event.closesAt ||
         !event.courts.some(court => court.groupId === offer.groupId && court.occurrence >= offer.occurrence))) {

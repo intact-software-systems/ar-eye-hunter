@@ -42,6 +42,8 @@ export function groupGuestTransportEffects(computed: GroupMutationDomainWrite, r
             effects.push({ ...identity, operation: 'delete' });
             continue;
         }
+        // An explicit admission writes its lease and token together under this row's predecessor.
+        if (computed.guestTransportSession?.sessionId === value.sessionId) continue;
         const expiresAtEpochMs = roomGuestCredentialExpiresAt(computed.guard.value, { principalId: value.clientId,
             guestLease: { admittedAtEpochMs: value.issuedAtEpochMs, expiresAtEpochMs: value.issuedAtEpochMs + ROOM_GUEST_LIFETIME_MS } });
         if (expiresAtEpochMs !== value.expiresAtEpochMs) {

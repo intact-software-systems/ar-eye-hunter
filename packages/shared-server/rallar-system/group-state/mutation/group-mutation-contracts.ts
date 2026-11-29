@@ -21,7 +21,7 @@ import type {
     GroupTopicSubscription,
     GroupTopicSubscriptionOutcome
 } from '@shared/api/group-publication/group-topic-subscriptions.ts';
-import type { GuestBookingTransfer } from '../schedule/guest-booking-transfer.ts';
+import type { GuestTransferCommand } from '@shared/api/room-guests/guest-transfer-command.ts';
 import type { GroupSessionChange } from '@shared/api/group-sessions/group-session-schedule.ts';
 import type {
     AuditStamp,
@@ -94,7 +94,7 @@ export type GroupMutationCommand =
         & GroupMutationCommandBase
         & Readonly<{
             operation: 'changeGroupSession';
-            input: NullableActorInput & (GroupSessionChange | GuestBookingTransfer & { readonly startsAtEpochMs: null; readonly expectedScheduleRevision: number });
+            input: NullableActorInput & (GroupSessionChange | GuestTransferCommand & { readonly startsAtEpochMs: null; readonly expectedScheduleRevision: number });
         }>
     )
     | (

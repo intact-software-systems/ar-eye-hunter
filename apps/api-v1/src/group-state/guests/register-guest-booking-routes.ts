@@ -1,5 +1,4 @@
-import { isGuestTransferCode } from '@shared/api/room-guests/guest-transfer-code.ts';
-import { computeSha256CanonicalJson } from '@shared-server/rallar-system/protocol/compute-sha256-canonical-json.ts';
+import { readGuestTransferCommand } from './read-guest-transfer-command.ts';
 import type { GuestBookingCommand } from '@shared-server/rallar-system/group-state/schedule/guest-booking-command.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
@@ -52,11 +51,16 @@ export function registerGuestBookingRoutes(app: Hono, dependencies: GroupStateRo
     });
 }
 
+interface GuestBookingMutation {
+    readonly credential: Awaited<ReturnType<typeof toRoomGuestCredential>>;
+    readonly command: GuestBookingCommand;
+}
+
 /** Bind the room and browser before issuing an internal command. Only digests cross the inbox boundary. */
 async function readGuestBookingMutation(
     roomRef: GroupRef, body: ApiJsonObject & { requestId: string },
     dependencies: Pick<GroupStateRouteDependencies, 'guestTransferWindowMsByApplication' | 'groupAdmissionQuota'>
-): Promise<{ credential: Awaited<ReturnType<typeof toRoomGuestCredential>>; command: GuestBookingCommand }> {
+): Promise<GuestBookingMutation> {
     const action = requireOneOf(body.action, ['reserve', 'withdraw', 'claim', 'issue-transfer', 'redeem-transfer', 'cancel-transfer'] as const, 'Guest booking action');
     const usesCode = action === 'issue-transfer' || action === 'redeem-transfer';
     requireExactKeys(body, ['requestId', 'action', 'expectedScheduleRevision', 'guestSecret', ...(usesCode ? ['transferCode'] : [])], 'Guest booking request');
@@ -71,11 +75,7 @@ async function readGuestBookingMutation(
         } } };
     }
     if (action === 'issue-transfer' || action === 'redeem-transfer') {
-        if (!isGuestTransferCode(body.transferCode)) throw new TypeError('Invalid transfer code.');
-        const transferDigest = computeSha256CanonicalJson({ room: roomRef, code: body.transferCode });
-        const windowMs = dependencies.guestTransferWindowMsByApplication[roomRef.applicationId] ?? 300_000;
-        return { credential, command: action === 'issue-transfer' ? { ...booking, action, transferDigest, windowMs }
-            : { ...booking, action, transferDigest } };
+        return { credential, command: { ...booking, ...readGuestTransferCommand(roomRef, action, body.transferCode, dependencies.guestTransferWindowMsByApplication) } };
     }
     return { credential, command: { ...booking, action } };
 }

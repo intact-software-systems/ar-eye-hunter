@@ -9,9 +9,9 @@ import { canUseGroupAdmissionCredentials } from '../policy/group-membership-admi
 import { GROUP_SESSION_INTENTS_NAMESPACE, groupSessionIntentKey } from './group-session-intent-storage.ts';
 import { withPendingTransfers } from './group-session-reservation-storage.ts';
 import { computeSessionInterestEffect, computeSessionWrite, type GroupSessionMutation } from './group-session-write.ts';
-import type { GuestBookingTransfer } from './guest-booking-transfer.ts';
+import type { GuestTransferCommand } from '@shared/api/room-guests/guest-transfer-command.ts';
 
-export function computeReservationTransfer(mutation: GroupSessionMutation, transfer: GuestBookingTransfer): GroupMutationComputed {
+export function computeReservationTransfer(mutation: GroupSessionMutation, transfer: GuestTransferCommand): GroupMutationComputed {
     const { command, read, facts, schedule, principalId, reservations } = mutation;
     const stored = reservations.value;
     const now = facts.attemptAtEpochMs;

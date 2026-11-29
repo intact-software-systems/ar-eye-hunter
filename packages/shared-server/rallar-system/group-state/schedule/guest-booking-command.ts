@@ -1,4 +1,4 @@
-import { isGuestBookingTransfer, type GuestBookingTransfer } from './guest-booking-transfer.ts';
+import { isGuestTransferCommand, type GuestTransferCommand } from '@shared/api/room-guests/guest-transfer-command.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { computeSha256CanonicalJson } from '../../protocol/compute-sha256-canonical-json.ts';
 import type { GroupMutationCommand } from '../mutation/group-mutation-contracts.ts';
@@ -9,7 +9,7 @@ export type GuestBookingCommand = {
     readonly principalId: string;
     readonly expectedScheduleRevision: number;
     readonly requestId: string;
-} & (GuestBookingTransfer | { readonly action: 'reserve' | 'withdraw' } | { readonly action: 'claim'; readonly guestTransport: GroupGuestAdmission.Transport });
+} & (GuestTransferCommand | { readonly action: 'reserve' | 'withdraw' } | { readonly action: 'claim'; readonly guestTransport: GroupGuestAdmission.Transport });
 
 export function toGuestBookingCommand(booking: GuestBookingCommand): GroupMutationCommand {
     const requestId = computeSha256CanonicalJson({ room: booking.roomRef, principalId: booking.principalId, requestId: booking.requestId });
@@ -31,7 +31,7 @@ export function toGuestBookingCommand(booking: GuestBookingCommand): GroupMutati
 export function assertGuestBookingCommand(command: GroupMutationCommand): void {
     if (command.operation !== 'changeGroupSession' || command.input.actorSessionId !== null ||
         !/^guest-[a-f0-9]{64}$/.test(command.input.actorPrincipalId ?? '') ||
-        (!isGuestBookingTransfer(command.input.action) && command.input.action !== 'reserve' && command.input.action !== 'withdraw')) {
+        (!isGuestTransferCommand(command.input.action) && command.input.action !== 'reserve' && command.input.action !== 'withdraw')) {
         throw new TypeError('A guest booking requires a scoped identity and reservation decision.');
     }
 }

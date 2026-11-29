@@ -102,6 +102,7 @@ export function createStateSnapshotReadRouteRegistrars<Runtime extends ApiV1Stat
 ) {
     const groupAdmissionQuota = createGroupAdmissionQuota(policy.groupAdmission);
     return {
+        groupAdmissionQuota,
         client: (app: Hono) =>
             clientStateRoutes.registerClientStateRoutes(app, {
                 clientStateService: runtime.clientStateService,

@@ -1,3 +1,4 @@
+import { registerEventGuestTransferRoutes } from '../room-events/register-event-guest-transfer-routes.ts';
 import { registerGuestBookingWatch } from '../group-state/guests/register-guest-booking-watch.ts';
 import { availableGuestSnapshot } from '@shared-server/http/available-guest-snapshot.ts';
 import { readRoomGuestSession } from '@shared-server/http/room-guest-request.ts';
@@ -126,7 +127,7 @@ export interface CreateApiV1RouteInstallersInput<
     readonly crdtMutations: CrdtAdminMutations;
     readonly friends: Omit<FriendsRouteDependencies, 'requireSession'>;
     readonly matchmaking: Omit<MatchmakingRouteDependencies, 'requireSession'>;
-    readonly roomEvents: RoomEventRouteDependencies['events'];
+    readonly roomEvents: RoomEventRouteDependencies['events'] & Pick<import('@shared-server/rallar-system/room-events/temporary-event-service.ts').TemporaryEventService, 'guestTransferred'>;
     readonly tournaments: Omit<TournamentRouteDependencies, 'requireSession'>;
     readonly parties: Omit<PartyRouteDependencies, 'requireSession'>;
     readonly authUserRepository: AuthUserRepository;
@@ -211,6 +212,8 @@ export function constructApiV1RouteInstallers<
             }
         });
         registerMatchmakingRoutes(app, { ...input.matchmaking, requireSession: construction.requireSession });
+        registerEventGuestTransferRoutes(app, { events: input.roomEvents, readRoom: construction.readGuestRoom, nowEpochMs: input.nowEpochMs,
+            groupAdmissionQuota: construction.snapshots.groupAdmissionQuota, guestTransferWindowMsByApplication: input.guestTransferWindowMsByApplication });
         registerRoomEventRoutes(app, {
             events: input.roomEvents,
             requireSession: construction.requireSession,

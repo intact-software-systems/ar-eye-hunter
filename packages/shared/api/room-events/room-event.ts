@@ -1,3 +1,5 @@
+import { changeGuestEventTransfer, retainCurrentGuestTransfers } from './room-event-guest-transfer.ts';
+import type { GuestTransferCommand } from '../room-guests/guest-transfer-command.ts';
 import { enableEventAlerts, withoutEventAlerts, type EventAlertConsent, type EventPushSubscription } from './room-event-alerts.ts';
 import { changeEventHandover, clearEventHandover } from './room-event-handover.ts';
 import { assertCourtCapacity, changeCourt, closeEvent, forgetExpiredOffers, offerCourts, playerOffer, projectPlayerOffers, removeCourtPlayer, settleOffers } from './room-event-courts.ts';
@@ -21,10 +23,13 @@ export interface RoomEvent {
     readonly queue: readonly RoomEvent.Party[];
     readonly proposals: readonly RoomEvent.Proposal[];
     readonly alerts?: readonly EventAlertConsent[];
+    readonly guestTransfers?: readonly RoomEvent.GuestTransfer[];
+    readonly transferred?: readonly string[];
     readonly removed: readonly string[];
 }
 
 export namespace RoomEvent {
+    export interface GuestTransfer { readonly principalId: string; readonly digest: string; readonly expiresAtEpochMs: number; readonly partyId: string; }
     export interface Party { readonly id: string; readonly players: readonly string[]; }
     export interface Proposal extends Party { readonly proposalRevision: number; readonly accepted: readonly string[]; }
     export interface CourtSetup { readonly groupId: string; readonly capacity: number; }
@@ -63,14 +68,7 @@ export namespace RoomEvent {
         readonly nowEpochMs: number;
         readonly handoverWindowMs?: number;
     }
-    export interface ChangeInput {
-        readonly event: RoomEvent;
-        readonly principalId: string;
-        readonly command: Command;
-        readonly nowEpochMs: number;
-        readonly handoverWindowMs?: number;
-    }
-    export type Command =
+    export type Command = GuestTransferCommand
         | { readonly action: 'create'; readonly courts: readonly CourtSetup[]; readonly closesAt: number; readonly claimWindowMs?: number; readonly emptyReturnWindowMs?: number }
         | { readonly action: 'enable-court-alerts'; readonly subscription: EventPushSubscription }
         | { readonly action: 'disable-court-alerts'; readonly endpoint: string }
@@ -108,6 +106,7 @@ export function createRoomEvent(input: {
 }
 
 export function projectRoomEvent(event: RoomEvent, principalId: string, nowEpochMs?: number): RoomEvent.View {
+    if (event.transferred?.includes(principalId)) throw new TypeError('Event participation has transferred.');
     if (event.removed.includes(principalId)) throw new TypeError('Event access has ended.');
     const courts = event.courts.map(({ groupId, capacity, occurrence, seats }) =>
         ({ groupId, capacity, occurrence, availableSeats: event.closed ? 0 : capacity - seats.length }));
@@ -151,6 +150,8 @@ function proposeParty(event: RoomEvent, command: Extract<RoomEvent.Command, { ac
 function applyCommand(input: RoomEvent.ChangeInput): RoomEvent {
     const { event, command, principalId: player } = input;
     switch (command.action) {
+        case 'issue-transfer': case 'cancel-transfer': case 'redeem-transfer':
+            return changeGuestEventTransfer(event, player, command, input.nowEpochMs);
         case 'offer-handover': case 'accept-handover': case 'cancel-handover':
             return changeEventHandover({ ...input, command });
         case 'create': throw new TypeError('Event already exists.');
@@ -181,8 +182,9 @@ function applyCommand(input: RoomEvent.ChangeInput): RoomEvent {
 export function changeRoomEvent(input: RoomEvent.ChangeInput): RoomEvent {
     const { event, command, principalId, nowEpochMs } = input;
     const settled = settleOffers(event.handover && nowEpochMs >= event.handover.expiresAt ? clearEventHandover(event) : event, nowEpochMs);
-    if (command.action !== 'settle' && (settled.closed || event.removed.includes(principalId))) throw new TypeError('Event access has ended.');
+    if (command.action !== 'settle' && (settled.closed || event.removed.includes(principalId) ||
+        (event.transferred?.includes(principalId) && command.action !== 'redeem-transfer'))) throw new TypeError('Event access has ended.');
     if ((command.action === 'close' || command.action === 'remove') && principalId !== event.organizerId) throw new TypeError('Organizer permission required.');
     const next = command.action === 'settle' ? settled : offerCourts(applyCommand({ ...input, event: settled }), nowEpochMs);
-    return next === event ? event : { ...next, revision: event.revision + 1 };
+    return next === event ? event : { ...retainCurrentGuestTransfers(next, nowEpochMs), revision: event.revision + 1 };
 }

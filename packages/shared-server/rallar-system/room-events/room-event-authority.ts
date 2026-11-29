@@ -14,7 +14,8 @@ import { GroupMutationAuthorizationError } from '../group-state/group-mutation-a
 import { isExactlyAdmitted } from '../group-state/mutation/aggregate/group-aggregate-mutation-policy.ts';
 import type { GroupStateRepository } from '../group-state/persistence/group-state-repository.ts';
 import { GROUPS_NAMESPACE, PRESENCE_ADMISSIONS_NAMESPACE, SESSIONS_NAMESPACE } from '../group-state/persistence/group-state-runtime-namespaces.ts';
-import type { RoomEventActor } from './room-event-command.ts';
+import { roomGuestTransportSessionId } from '../auth/credentials/room-guest-credential.ts';
+import type { RoomEventMutation, RoomEventActor } from './room-event-command.ts';
 
 export namespace RoomEventAuthority {
     export interface Dependencies {
@@ -91,6 +92,20 @@ export class RoomEventAuthority {
             throw new GroupMutationAuthorizationError('This guest credential belongs to another room.');
         }
         return { fences, audience, members: active, guestLease: actor.guestLease };
+    }
+
+    async redeem(input: RoomEventMutation, event: RoomEvent | null, digest: string, now: number): Promise<RoomEventAuthority.Verified> {
+        const source = event?.guestTransfers?.find(candidate => candidate.digest === digest && candidate.expiresAtEpochMs > now);
+        if (!event || !source || !input.guestTransport || input.guestTransport.sessionId !== input.sessionId ||
+            input.sessionId !== await roomGuestTransportSessionId(input.principalId)) {
+            throw new GroupMutationAuthorizationError('Event transfer unavailable.');
+        }
+        const previous = await this.read({ lobby: input.lobby, principalId: source.principalId,
+            sessionId: await roomGuestTransportSessionId(source.principalId) }, event, now);
+        if (!previous.guestLease || previous.guestLease.temporaryManager) {
+            throw new GroupMutationAuthorizationError('Event transfer unavailable.');
+        }
+        return { fences: previous.fences, audience: [...new Set([...previous.audience, input.principalId])], guestLease: previous.guestLease };
     }
 
     private canOrganize(applicationId: string, principalId: string): boolean {

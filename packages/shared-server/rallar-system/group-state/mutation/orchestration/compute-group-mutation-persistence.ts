@@ -94,9 +94,11 @@ function computeGroupMutationGuardedBatch(
     effects.push(...computePresenceAndMembershipEffects(computed), ...groupGuestTransportEffects(computed, read));
     const guestSession = computed.guestTransportSession;
     if (guestSession) {
+        const previous = read.guestTransportRows?.find(entry => entry.value.sessionId === guestSession.sessionId);
         effects.push({
             effectId: 'room-guest-transport',
-            operation: 'insert',
+            ...(previous ? { operation: 'update-exact' as const, expectedRevision: previous.entry.revision, expectedValue: previous.entry.value }
+                : { operation: 'insert' as const }),
             namespace: AUTH_SESSIONS_BY_SESSION_NAMESPACE,
             key: authSessionKey(guestSession.sessionId),
             value: encodeRuntimeStateJsonValue(guestSession),

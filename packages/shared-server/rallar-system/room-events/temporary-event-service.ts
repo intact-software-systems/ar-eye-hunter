@@ -56,7 +56,7 @@ interface EventTransition {
     readonly requestId: string;
     readonly traceId: string;
     readonly nowEpochMs: number;
-    readonly courtTransport?: RoomEventMutation['courtTransport'];
+    readonly guestTransport?: RoomEventMutation['guestTransport'];
 }
 
 /** One event guard serializes party consent and court allocation. Room membership changes and wakes share its commit. */
@@ -122,6 +122,11 @@ export class TemporaryEventService {
         return stored ? projectRoomEvent(stored.value, actor.principalId, this.dependencies.nowEpochMs()) : null;
     }
 
+    async guestTransferred(lobby: GroupRef, principalId: string): Promise<boolean> {
+        const event = await this.repository.read(lobby);
+        return event?.value.transferred?.includes(principalId) === true;
+    }
+
     async readOrganizer(lobby: GroupRef, actor: RoomEventActor): Promise<RoomEvent.OrganizerView> {
         const stored = await this.repository.read(lobby);
         if (!stored || stored.value.organizerId !== actor.principalId) {
@@ -139,16 +144,21 @@ export class TemporaryEventService {
     private async execute(input: RoomEventMutation, context: AppInboxMessageContext<TemporaryEventService.Result>) {
         const before = await this.repository.read(input.lobby);
         const nowEpochMs = this.dependencies.nowEpochMs();
-        const authority = await this.authority.read(input, before?.value ?? null, nowEpochMs);
+        const authority = input.command.action === 'redeem-transfer'
+            ? await this.authority.redeem(input, before?.value ?? null, input.command.transferDigest, nowEpochMs)
+            : await this.authority.read(input, before?.value ?? null, nowEpochMs);
+        if ((input.command.action === 'issue-transfer' || input.command.action === 'cancel-transfer') && !authority.guestLease) {
+            throw new GroupMutationAuthorizationError('A current guest membership is required.');
+        }
         validateEventAlertConsent(input.command, this.dependencies.webPush);
-        if (input.command.action === 'claim' && !!authority.guestLease !== !!input.courtTransport) {
+        if (input.command.action === 'claim' && !!authority.guestLease !== !!input.guestTransport) {
             throw new TypeError('A guest claiming a court must bind its own court session.');
         }
         const after = nextEventForPlayer({ before: before?.value ?? null, input, nowEpochMs, handoverWindowMs: this.config.handoverWindowMs });
         const result = { revision: after.revision };
         if (after === before?.value) return await this.dependencies.appInbox.commit(context, result, async () => {});
         return await this.commit({ before, after, actor: input, command: input.command, authority, requestId: input.requestId,
-            traceId: context.message.id.traceId, nowEpochMs, courtTransport: input.courtTransport }, context, result);
+            traceId: context.message.id.traceId, nowEpochMs, guestTransport: input.guestTransport }, context, result);
     }
 
     private async settle(deadline: RoomEventDeadline, context: AppInboxMessageContext<RoomEventDeadline>) {
@@ -189,7 +199,7 @@ export class TemporaryEventService {
         const { before, after, authority, nowEpochMs, traceId } = transition;
         decodeRoomEvent(after);
         const writes = await this.dependencies.roomAccess.prepare({ before: before?.value ?? null, after, lobbyRef: after.lobby,
-            command: transition.command, actor: transition.actor, guestTransport: transition.courtTransport, actorGuestLease: authority.guestLease,
+            command: transition.command, actor: transition.actor, guestTransport: transition.guestTransport, actorGuestLease: authority.guestLease,
             requestId: transition.requestId, nowEpochMs, traceId });
         const publication = this.repository.prepare(before, after, remainingAuthorityFences(authority.fences, writes), {
             createdAtEpochMs: nowEpochMs, retentionMs: this.config.finishedRetentionMs, serviceId: this.config.serviceId, traceId, audience: authority.audience

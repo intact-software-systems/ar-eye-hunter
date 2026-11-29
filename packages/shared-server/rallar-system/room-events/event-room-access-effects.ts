@@ -107,6 +107,12 @@ function eventRoomChanges(input: EventRoomAccessEffects.Input): Map<string, Room
         for (const principal of current) if (!previous.has(principal)) add(court.groupId, { kind: 'admit', principal });
         if (after.closed && !before.closed) add(court.groupId, { kind: 'close' });
     }
+    if (command.action === 'redeem-transfer' && input.actor) {
+        const source = before.guestTransfers?.find(candidate => candidate.digest === command.transferDigest);
+        if (!source) throw new TypeError('No guest transfer to commit.');
+        add(lobbyRef.groupId, { kind: 'remove', principal: source.principalId });
+        add(lobbyRef.groupId, { kind: 'admit', principal: input.actor.principalId });
+    }
     if (command.action === 'remove') {
         add(lobbyRef.groupId, { kind: 'remove', principal: command.targetId });
         if (command.rotateVerifier) add(lobbyRef.groupId, { kind: 'rotate', verifier: command.rotateVerifier });
