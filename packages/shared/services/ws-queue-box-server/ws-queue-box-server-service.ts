@@ -405,6 +405,7 @@ export class WsQueueBoxServerService {
         return new WsQueueBoxServerLiveResend({
             engine: inboundRuntime.queueEngine,
             clock: this.clock,
+            deliveryReporting: this.deliveryReporting,
             resolvePolicy: (message, originPeerId) => this.receipts.resolveClientPolicy(message, originPeerId),
             readReceipt: (ref) => this.receipts.readReceiptView(ref),
             readStoredSend: (reference, nowMs) => inboundRuntime.admissionStore.readDeliverySurface(reference, nowMs)

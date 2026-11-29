@@ -7026,6 +7026,7 @@ components:
         - wsOutboundRejectedWorkCount
         - rttAcceptedWriteCount
         - rttTopologyEffectCount
+        - wsLiveResend
       properties:
         groupMutationCount:
           type: object
@@ -7184,6 +7185,65 @@ components:
         rttTopologyEffectCount:
           type: integer
           minimum: 0
+        wsLiveResend:
+          type: object
+          description: >-
+            What the WS server's live resend did on the process that answers the read, for both entry kinds:
+            `unconfirmed` (a receipted room send) and `unpublished` (a send whose first NOTIFY threw). The outcomes are
+            not mutually exclusive. The admin metrics reset's `group-formation` category resets them.
+          required: [republished, recipientsResent, failed, heldPasses, lateResends, droppedAtDeadline, notScheduled]
+          properties:
+            republished:
+              type: integer
+              minimum: 0
+              description: >-
+                Republications that published a copy. A resend refused at authorization or owed to nobody live counts in
+                none of these counters.
+            recipientsResent:
+              type: integer
+              minimum: 0
+              description: Recipients the router published those copies to, the owed ones still live in the room; 0 for a send with no room.
+            failed:
+              type: integer
+              minimum: 0
+              description: Ticks whose receipt read, stored-send read or republication threw, or whose republication's transport threw again.
+            heldPasses:
+              type: integer
+              minimum: 0
+              description: Passes that found a due entry and stopped for want of a rate-limiter token.
+            lateResends:
+              type: integer
+              minimum: 0
+              description: Ticks taken more than 1,000 ms after their due time, counted in addition to whatever the tick then did.
+            droppedAtDeadline:
+              type: integer
+              minimum: 0
+              description: Ticks dropped because the entry's own deadline had passed.
+            notScheduled:
+              type: object
+              description: First publications the live-resend schedule refused, by reason; `not-covered` is ordinary and not counted.
+              required: [full, ownerFull, referenceTooLong, memberIdTooLong, failed]
+              properties:
+                full:
+                  type: integer
+                  minimum: 0
+                  description: First publications refused because the process already held 4,096 scheduled sends.
+                ownerFull:
+                  type: integer
+                  minimum: 0
+                  description: First publications refused because their origin session already held 128 scheduled sends.
+                referenceTooLong:
+                  type: integer
+                  minimum: 0
+                  description: First publications refused because their origin id and message id exceed 256 UTF-16 code units.
+                memberIdTooLong:
+                  type: integer
+                  minimum: 0
+                  description: First publications refused because their sender's member id exceeds 128 UTF-16 code units.
+                failed:
+                  type: integer
+                  minimum: 0
+                  description: First publications refused because their policy or the schedule threw.
 
     AdminMetricsResetSnapshot:
       type: object

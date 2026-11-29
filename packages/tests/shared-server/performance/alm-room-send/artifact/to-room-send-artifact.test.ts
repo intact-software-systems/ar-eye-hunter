@@ -55,6 +55,7 @@ const INPUT: ToRoomSendArtifactInput = {
         durationS: 1,
         delayMs: 5,
         senderRecovery: 'none',
+        silentRecipients: 0,
         applicationPoolMaxConnections: 10
     },
     observationTailMs: 75_000,
@@ -62,6 +63,7 @@ const INPUT: ToRoomSendArtifactInput = {
     run: {
         observations: {
             ordering: 'ordering-key',
+            silentRecipientPeerIds: [],
             sends: [
                 {
                     msgId: 'session-01-a-send-1',
@@ -93,10 +95,26 @@ const INPUT: ToRoomSendArtifactInput = {
             unclassifiedControls: [],
             sendEnds: [],
             declinedRepairs: [],
+            liveResendByInstance: [],
             observationEndedAtMs: 76_500.25
         },
         runtime: { sendWindow: SEND_WINDOW, tail: TAIL, applicationPoolMaxConnections: 10 }
     }
+};
+
+/** What one instance's live resend did: it published one copy again, read in the second second. */
+const LIVE_RESEND = {
+    instanceIndex: 0,
+    wsLiveResend: {
+        republished: 1,
+        recipientsResent: 1,
+        failed: 0,
+        heldPasses: 0,
+        lateResends: 0,
+        droppedAtDeadline: 0,
+        notScheduled: { full: 0, ownerFull: 0, referenceTooLong: 0, memberIdTooLong: 0, failed: 0 }
+    },
+    republishedSamples: [{ atMs: 1_000, count: 0 }, { atMs: 2_001, count: 1 }]
 };
 
 describe('toRoomSendArtifact', () => {
@@ -192,7 +210,8 @@ describe('toRoomSendArtifact', () => {
             controls: [{ type: 'nack', msgId: admitted.msgId, reason: 'gap', atMs: 1_700 } as const],
             unclassifiedControls: [{ typeId: 'al.control.ack.v3', atMs: 1_800 }],
             sendEnds: [{ msgId: admitted.msgId, cause: 'first-hop-exhausted', atMs: 9_010 } as const],
-            declinedRepairs: [{ msgId: admitted.msgId, reason: 'send-ended', atMs: 9_500 } as const]
+            declinedRepairs: [{ msgId: admitted.msgId, reason: 'send-ended', atMs: 9_500 } as const],
+            liveResendByInstance: [LIVE_RESEND]
         };
 
         const artifact = toRoomSendArtifact({ ...INPUT, run: { ...INPUT.run, observations } });
@@ -217,6 +236,9 @@ describe('toRoomSendArtifact', () => {
             controls: observations.controls,
             unclassifiedControls: observations.unclassifiedControls,
             sendEnds: observations.sendEnds,
+            silentRecipientPeerIds: [],
+            silentRecipientArrivals: [],
+            liveResendByInstance: [LIVE_RESEND],
             declinedRepairs: {
                 countByReason: { 'send-ended': 1, 'send-expired': 0, 'named-send-expired': 0 },
                 firstDeclined: [{ msgId: 'session-01-a-send-1', reason: 'send-ended', atMs: 9_500 }],
@@ -225,6 +247,21 @@ describe('toRoomSendArtifact', () => {
                 ]
             }
         });
+    });
+
+    it('keeps every write to a silent recipient with its instant, and no other arrival', () => {
+        const arrivals = [
+            { msgId: 'session-01-a-send-1', recipientPeerId: 'session-02-b', atMs: 1_040.5, namesOrderingKey: true },
+            { msgId: 'session-01-a-send-1', recipientPeerId: 'session-15-c', atMs: 1_041, namesOrderingKey: true },
+            { msgId: 'session-01-a-send-1', recipientPeerId: 'session-15-c', atMs: 3_041, namesOrderingKey: true }
+        ];
+        const observations = { ...INPUT.run.observations, silentRecipientPeerIds: ['session-15-c'], arrivals };
+
+        const artifact = toRoomSendArtifact({ ...INPUT, run: { ...INPUT.run, observations } });
+
+        expect(artifact.observations.silentRecipientPeerIds).toEqual(['session-15-c']);
+        expect(artifact.observations.silentRecipientArrivals).toEqual(arrivals.slice(1));
+        expect(artifact.observations.counts.arrivals).toBe(3);
     });
 
     it('holds nothing URL-shaped anywhere, built from an invocation that named its database and a run whose offer threw a URL', () => {

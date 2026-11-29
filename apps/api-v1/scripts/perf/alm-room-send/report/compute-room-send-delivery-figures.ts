@@ -39,7 +39,11 @@ export interface RoomSendDeliveryFigures {
     readonly copiesExpected: number;
     /** Expected copies the server wrote to their recipient's socket at least once. */
     readonly copiesRead: number;
-    /** Expected copies the server wrote to their recipient's socket more than once; a client drops the repeat. */
+    /**
+     * Expected copies the server wrote to their recipient's socket more than once; a client drops the repeat. In a run
+     * with silent recipients it also holds each silent recipient's copy the live resend wrote again;
+     * `silentRecipients.otherRecipientCopiesWrittenAgain` is the rest, the copies of the recipients that ACK.
+     */
     readonly copiesReadMoreThanOnce: number;
     /**
      * Copies first written to a socket before the first write, to the same socket, of a send the same publisher

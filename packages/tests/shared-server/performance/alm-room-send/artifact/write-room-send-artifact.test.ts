@@ -18,6 +18,7 @@ const RUN = {
         durationS: 20,
         delayMs: 5,
         senderRecovery: 'client-stand-in',
+        silentRecipients: 0,
         applicationPoolMaxConnections: 10
     }
 } as const;
@@ -45,6 +46,7 @@ const ARTIFACT = toRoomSendArtifact({
     run: {
         observations: {
             ordering: 'ordering-key',
+            silentRecipientPeerIds: [],
             sends: [],
             resends: [],
             acks: [],
@@ -55,6 +57,7 @@ const ARTIFACT = toRoomSendArtifact({
             unclassifiedControls: [],
             sendEnds: [],
             declinedRepairs: [],
+            liveResendByInstance: [],
             observationEndedAtMs: 0
         },
         runtime: { sendWindow: NO_PROCESS_FIGURES, tail: NO_PROCESS_FIGURES, applicationPoolMaxConnections: 10 }
@@ -64,14 +67,15 @@ const ARTIFACT = toRoomSendArtifact({
 describe('resolveRoomSendArtifactPath', () => {
     it('names a run\'s file after its start and every field of its shape, its ordering first, under tmp/perf', () => {
         expect(resolveRoomSendArtifactPath({ kind: 'named-by-run' }, RUN)).toBe(
-            'tmp/perf/alm-room-send/2026-11-26T19-24-04-123Z-ordering-key-p5-2hz-d5ms-20s-client-stand-in-pool10.json'
+            'tmp/perf/alm-room-send/2026-11-26T19-24-04-123Z-ordering-key-p5-2hz-d5ms-20s-client-stand-in-silent0-' +
+                'pool10.json'
         );
         expect(
             resolveRoomSendArtifactPath({ kind: 'named-by-run' }, {
                 ...RUN,
-                shape: { ...RUN.shape, ordering: 'unordered' }
+                shape: { ...RUN.shape, ordering: 'unordered', senderRecovery: 'none', silentRecipients: 1 }
             })
-        ).toBe('tmp/perf/alm-room-send/2026-11-26T19-24-04-123Z-unordered-p5-2hz-d5ms-20s-client-stand-in-pool10.json');
+        ).toBe('tmp/perf/alm-room-send/2026-11-26T19-24-04-123Z-unordered-p5-2hz-d5ms-20s-none-silent1-pool10.json');
     });
 
     it('takes the file the invocation named as it is', () => {

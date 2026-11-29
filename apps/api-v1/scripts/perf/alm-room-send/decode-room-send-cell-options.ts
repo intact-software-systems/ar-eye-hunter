@@ -56,6 +56,7 @@ export const ROOM_SEND_REFERENCE_SHAPE: RoomSendShapeWithoutOrdering = {
     durationS: 20,
     delayMs: 0,
     senderRecovery: 'client-stand-in',
+    silentRecipients: 0,
     applicationPoolMaxConnections: ROOM_SEND_API_V1_DEFAULTS.applicationPoolMaxConnections
 };
 
@@ -94,12 +95,13 @@ const OPTION_NAMES = [
     'duration-s',
     'delay-ms',
     'sender-recovery',
+    'silent-recipients',
     'application-pool',
     'database-url',
     'out'
 ];
 const OPTION_LIST = '--ordering, --publishers, --sends-per-second, --duration-s, --delay-ms, --sender-recovery, ' +
-    '--application-pool, --database-url and --out';
+    '--silent-recipients, --application-pool, --database-url and --out';
 const ONE_TOKEN_OPTION = /^--([^=]+)=(.*)$/s;
 const DATABASE_URL_PROTOCOLS = ['postgres:', 'postgresql:'];
 /**
@@ -176,6 +178,7 @@ function decodeShape(values: ReadonlyMap<string, string>): ShapeDecoded {
     const durationS = decodeNumber(values, 'duration-s', ROOM_SEND_REFERENCE_SHAPE.durationS);
     const delayMs = decodeNumber(values, 'delay-ms', ROOM_SEND_REFERENCE_SHAPE.delayMs);
     const senderRecovery = decodeSenderRecovery(values.get('sender-recovery'));
+    const silentRecipients = decodeNumber(values, 'silent-recipients', ROOM_SEND_REFERENCE_SHAPE.silentRecipients);
     const applicationPool = decodeNumber(
         values,
         'application-pool',
@@ -187,6 +190,7 @@ function decodeShape(values: ReadonlyMap<string, string>): ShapeDecoded {
         durationS: durationS.value,
         delayMs: delayMs.value,
         senderRecovery: senderRecovery.value,
+        silentRecipients: silentRecipients.value,
         applicationPoolMaxConnections: applicationPool.value
     };
     return {
@@ -198,6 +202,7 @@ function decodeShape(values: ReadonlyMap<string, string>): ShapeDecoded {
             ...durationS.issues,
             ...delayMs.issues,
             ...senderRecovery.issues,
+            ...silentRecipients.issues,
             ...applicationPool.issues,
             ...validateRoomSendShapeWithoutOrdering(shapeWithoutOrdering)
         ]

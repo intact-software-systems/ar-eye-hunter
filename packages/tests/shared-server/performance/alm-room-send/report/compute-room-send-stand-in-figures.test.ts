@@ -22,6 +22,7 @@ function toSend(seq: number): RoomSendCellSend {
 /** Five sends of one publisher, and what its stand-in ended and declined of them and of two sends the cell never offered. */
 const OBSERVATIONS: RoomSendCellObservations = {
     ordering: 'ordering-key',
+    silentRecipientPeerIds: [],
     sends: [1, 2, 3, 4, 5].map(toSend),
     resends: [],
     acks: [],
@@ -47,6 +48,7 @@ const OBSERVATIONS: RoomSendCellObservations = {
         { msgId: 'unknown-1', reason: 'send-ended', atMs: 31_002 },
         { msgId: 'unknown-1', reason: 'send-ended', atMs: 31_003 }
     ],
+    liveResendByInstance: [],
     observationEndedAtMs: 95_000
 };
 

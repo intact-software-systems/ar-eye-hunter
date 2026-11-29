@@ -319,15 +319,52 @@ handler or proxy rule never runs a second time; the topic's own `validate` and
     wanted against 50. Repairs then come late for every sender on that process,
     a first resend can come later than 3 s (the wait a page holds a missing
     edge-order event for), and an entry that reaches its deadline in the queue is
-    dropped unserved.
+    dropped unserved. The allowance is the process's, not a sender's: one sender's
+    resends delay every other sender's on the same process. A sender at 20 a second
+    also fills its own 128 scheduled entries, since each lives about 6 s and longer
+    while passes are held; its next sends are then not resent at all. The room-send
+    cell measured it with one session of fifteen that never ACKs
+    (`--silent-recipients=1`, three processes, sends ordered by key, no sender
+    recovery, 20 s, one run each, on a machine at a one-minute load average of
+    4.8 to 5.8 from other work):
+    - 5 publishers at 4 sends a second: at most 25 resends a second a process, no
+      pass held. Every send was written to the silent session four times, the
+      second write 2.00 s after the first at p50 and 2.08 s at p99.
+    - 10 publishers at 6 sends a second, 370 to 427 sends handed on by each process:
+      each republished at the allowance, 539 to 549 in 10 s (50 a second after a
+      starting burst of 50), held 248 to 797 passes and ran up to 507 ticks more than
+      1 s late. The second write came 2.01 s after the first at p50 and 3.82 s at
+      p99. Every send was still written four times, and no entry reached its
+      deadline.
+    - 1 publisher at 20 sends a second, all 400 handed on by one process: it
+      republished at the allowance and held 491 passes, and the sender's bound
+      refused 24 sends (`notScheduled.ownerFull`), each written to the silent
+      session once. The second write came 2.15 s after the first at p50 and 2.59 s
+      at p99.
+    - 5 publishers at 4 sends a second with 5 ms added to each database round trip:
+      24 sends answered `pending-admission`, and without sender recovery three of
+      the five ordered tracks waited for a repair, so first writes came 12.31 s
+      late at p50 (the same wait happens with no silent session). A send handed on
+      that late has less of its deadline left: 23 sends were written to the silent
+      session once, 29 twice and 12 three times. No pass was held; the second write
+      came 2.03 s after the first at p50 and 3.80 s at p99, and the one entry that
+      reached its deadline did so without a held pass.
+
+    In the first two runs each process republished exactly three times the sends it
+    handed on, and in the third every resend came from the one process that handed
+    the sends on: a process's resends follow the sends that reach its application
+    subscriber, not the sessions connected to it.
+    With a session that never ACKs, no receipt completed, as expected, and no session
+    that ACKs was written a copy again.
 15. When ACK counting on the server runs more than one ACK timeout behind, the
     resend sends copies again to recipients that already have them; their pages
     drop them as duplicates and answer nothing new. The room-send cell measured it
     at 30 sends a second with 5 ms added to each database round trip: counting ran
     about 22 s behind, and 987 of 8,400 copies were written a second time, while all
     600 receipts completed and none timed out. The first resend stays 2 s after the
-    send, as the maintainer ruled ("Keep 2 s, state the limit"); the counters of the
-    next step watch it.
+    send, as the maintainer ruled ("Keep 2 s, state the limit"). The admin reads'
+    `wsLiveResend` counters show how often it republishes, and the room-send cell
+    counts the copies written again at recipients that ACK.
 16. On a cluster a sender can read a terminal receipt more than once. An instance
     that takes a receipt row without holding the sender's socket announces it and
     leaves the row to be taken again, until an instance holding the socket takes it
@@ -357,10 +394,32 @@ no envelope or audience; with the 256 and 128 code-unit bounds the schedule hold
 at most about 5 to 7 MiB a process and under 256 KiB a sender. An entry is
 `unconfirmed`, read against its receipt, or `unpublished`, a send whose NOTIFY threw.
 
-The refusals and the passes the limiter holds are return values only: no counter
-reports them yet. Counters for republications, sends not scheduled, held passes
-and failed republications, read through the admin operations read, are the next
-step of this work.
+**Counters.** The resend owner tells the service's WS delivery diagnostics sink one
+`live-resend` event for each thing it does, and API-v1's group formation metrics
+recorder counts them as `wsLiveResend` in `RallarGroupFormationMetrics`, read as
+`realtime.groupFormationMetrics` by the admin overview and as
+`groupFormation.metrics` by the admin realtime read. They count both entry kinds,
+`unconfirmed` and `unpublished`, in process memory: the figures are those of the
+process that answers the read, and the admin metrics reset's `group-formation`
+category resets them with the rest of the formation metrics.
+
+- `republished`: republications that published a copy. A resend refused at
+  authorization, or owed to nobody still live in the room, wrote nobody a copy
+  and counts in none of these counters.
+- `recipientsResent`: the recipients the router published those copies to, the
+  owed ones still live in the room; a send with no room names none and adds 0.
+- `failed`: ticks whose receipt read, stored-send read or republication threw, or
+  whose republication's transport threw again.
+- `heldPasses`: passes that found a due entry and stopped for want of a
+  rate-limiter token.
+- `lateResends`: ticks taken more than 1,000 ms after their due time. A late tick
+  is counted besides whatever it then did, so the counters are not mutually
+  exclusive.
+- `droppedAtDeadline`: ticks dropped because the entry's own deadline had passed.
+- `notScheduled.full`, `.ownerFull`, `.referenceTooLong`, `.memberIdTooLong` and
+  `.failed`: first publications the schedule refused, for the 4,096 or 128 bound,
+  the 256 or 128 code-unit bound, or a policy or schedule that threw. A send the
+  resend does not cover (`not-covered`) is ordinary and not counted.
 
 ## Navigation probes and failure boundaries
 
