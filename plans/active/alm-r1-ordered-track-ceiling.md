@@ -362,3 +362,22 @@ sends are never charged."
   does not.)"
 
 Answer: "Capacity + limit, usage (Recommended)".
+
+### Ruling 3, 2026-11-29: the figures
+
+Question: "R1, question 3 of 5: the figures of the per-track token bucket (rate R a second, burst B). Measured on main
+ba2b97dad: one track at +5 ms kept up at 1/s in 1 of 1 runs, 2/s in 3 of 4 (the miss was the first run, at load 29),
+3/s in 1 of 3, 4/s in 0 of 3, and 5/s in 0 of 2. The host's load was 13 to 58 on 12 cores. The record is about 3/s in
+#885's harness on a quiet host. The cell offers a steady rate, so no burst is measured. The figures are configuration:
+a default constant with a composition seam, as the volatile limits are. Which figures?"
+
+- "2 a second, burst 2 (Recommended)": "The highest rate that kept up in most runs at +5 ms on main as merged. The
+  burst is one second's sends; it is not measured. The limits page states the ceiling as about 2 a second at +5 ms and
+  gives the figures of the runs, the loaded host included."
+- "3 a second, burst 3": "The figure on record, from #885's harness on a quiet host. On main as merged in the cell on
+  a loaded host it held in only 1 of 3 runs."
+- "1 a second, burst 1": "The only rate with no miss, from one run. It leaves the most margin and refuses the most."
+- "Measure on a quiet host first": "Rerun the boundary cells (2 to 4 a second at +5 ms, three runs each) on a quiet
+  host or hosted runner before fixing a figure. R1 stays a Blocker meanwhile."
+
+Answer: "2 a second, burst 2 (Recommended)".
