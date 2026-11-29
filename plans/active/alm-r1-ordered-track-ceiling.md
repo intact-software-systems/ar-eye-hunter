@@ -321,4 +321,22 @@ Each is asked one at a time, with the recommended option first. The answers are 
 
 ## Rulings
 
-None yet.
+### Ruling 1, 2026-11-29: where the refusal is decided
+
+Question: "R1 (decision 18), question 1 of 5: a hop-ordered track (one that names an orderingKey, or over RTC a seq)
+faster than the ceiling is to be refused with a typed value. On main as merged, one track at +5 ms kept up at 2/s in 3
+of 4 runs and at 3/s in 1 of 3 (19 runs, loaded host). Over pure RTC no ceiling is measured; the WS server never sees
+those sends. Where should the refusal be decided, and on which carriers?"
+
+- "Browser, every carrier (Recommended)": "At the send's first admission in the browser, where its sequence is minted,
+  on ws, rtc, rtc-with-ws-fallback and ws-then-rtc. A token bucket per track, in memory, shared by the session's
+  carriers and charged once per msgId. A refused send takes no sequence, so the track has no gap.
+  rtc-with-ws-fallback can move a track onto the WS server at any send, so a fast RTC track would stall the server at
+  fallback. The WS server adds no refusal here; a client that skips the check is asked later (question 4)."
+- "Browser, WS-bound only": "The same browser check, but only for sends that can reach the WS server: ws, ws-then-rtc
+  and rtc-with-ws-fallback. A send on pure rtc is not rated, because no ceiling is measured there."
+- "WS server only": "At the WS server's socket ingress, per track, in memory beside the caps' sender gate. The sender
+  reads the caps' overloaded NACK after its sequence is taken, so receivers see a gap. Pure rtc is not rated. Meets the
+  ws-queue-box-server files of four open pull requests (#984, #994, #997 and the caps work)."
+
+Answer: "Browser, every carrier (Recommended)".
