@@ -23,6 +23,8 @@ import {
     DEFAULT_LOST_WS_CONNECTION_HOLDER_POLL_INTERVAL_MSECS,
     startLostWsConnectionHolderReconciliation
 } from '@shared-server/rallar-system/client-state/connection-holder/start-lost-ws-connection-holder-reconciliation.ts';
+import { WS_CONNECTION_HOLDER_LAPSE_MARGIN_MS } from '@shared-server/rallar-system/client-state/connection-holder/ws-connection-holder-lease.ts';
+import { validateWsConnectionHolderLossBound } from '@shared-server/rallar-system/client-state/connection-holder/ws-connection-holder-loss-bound.ts';
 import { createWsConnectionHolderRecordReader } from '@shared-server/rallar-system/client-state/connection-holder/ws-connection-holder-record-reader.ts';
 import { isInstanceLocalRtcSignal } from '@shared-server/rallar-system/communication/is-instance-local-rtc-signal.ts';
 import { GroupLobbyExpiry } from '@shared-server/rallar-system/group-state/lobby/group-lobby-expiry.ts';
@@ -227,7 +229,7 @@ interface ApiV1RuntimeTopology {
 
 export function createApiV1Runtime(input: CreateApiV1RuntimeInput): ApiV1Runtime {
     decodeRoomOwnedAppDataBindings(input.roomOwnedAppDataBindings);
-    requireRuntimeAppInboxDeadline(input);
+    requireRuntimeLeaseRelations(input);
     const startupGeneration = input.backgroundTasks.beginStartupGeneration();
     const almReceiptDiagnostics = createRallarAlmReceiptDiagnosticsRecorder({
         nowEpochMs: input.nowEpochMs,
@@ -334,13 +336,21 @@ function createRuntimeStateQueries(
     }, timing);
 }
 
-function requireRuntimeAppInboxDeadline(input: CreateApiV1RuntimeInput): void {
-    const deadlineIssues = validateAppInboxAttemptDeadlineMargin(
-        input.appInboxOptions,
-        input.resilience.inbox.reservationLeaseMs
-    );
-    if (deadlineIssues.length > 0) {
-        throw new Error(deadlineIssues.map((issue) => issue.message).join('; '));
+/** Each lease relation pairs values with different owners, so the runtime that is built with them checks it once. */
+function requireRuntimeLeaseRelations(input: CreateApiV1RuntimeInput): void {
+    const reservationLeaseMs = input.resilience.inbox.reservationLeaseMs;
+    const issues = [
+        ...validateAppInboxAttemptDeadlineMargin(input.appInboxOptions, reservationLeaseMs),
+        ...validateWsConnectionHolderLossBound({
+            holderLeaseMs: input.topologyDelivery.leaseDurationMs,
+            lapseMarginMs: WS_CONNECTION_HOLDER_LAPSE_MARGIN_MS,
+            pollIntervalMs: DEFAULT_LOST_WS_CONNECTION_HOLDER_POLL_INTERVAL_MSECS,
+            streamRetireAfterLapseMs: API_V1_RTC_TOPOLOGY_STREAM_RETIREMENT.retireAfterLapseMs,
+            reservationLeaseMs
+        })
+    ];
+    if (issues.length > 0) {
+        throw new Error(issues.map((issue) => issue.message).join('; '));
     }
 }
 
