@@ -221,6 +221,8 @@ export interface CreateInboundTestRuntimeInput {
     readonly isRoutedPeerReady?: ALInboundMessageRuntime.Dependencies['isRoutedPeerReady'];
     /** Absent, every gap NACK is granted the wire limit, as on a runtime with no overlay. */
     readonly readGapNackRelayHops?: ALInboundMessageRuntime.Dependencies['readGapNackRelayHops'];
+    /** Absent, the runtime relays no origin-addressed ACK, as a browser session does. */
+    readonly readRelayedAckRejection?: ALInboundMessageRuntime.Dependencies['readRelayedAckRejection'];
 }
 
 /** The runtime never owns its engine here: a test drives every round it runs beyond a commit's own. */
@@ -260,6 +262,7 @@ export function createInboundTestRuntime(input: CreateInboundTestRuntimeInput): 
         isLayoutChildPeer: () => false,
         isRoutedPeerReady: input.isRoutedPeerReady ?? (() => false),
         readPendingAdmissionAuthority: input.readPendingAdmissionAuthority,
+        readRelayedAckRejection: input.readRelayedAckRejection,
         onReplayAdmitted: input.onReplayAdmitted,
         dispatchInboxEntry: async (entry) => {
             const msg = decodePersistedALMessage(entry.resource);
