@@ -6,6 +6,7 @@ import type { ApiV1DatabaseConfiguration } from '../configuration/api-v1-configu
 import type { ApiV1DatabaseNotificationPort } from '../db/api-v1-database-lifecycle.ts';
 import { API_V1_LIVE_WS_NOTICE_CHANNEL } from '../db/api-v1-live-ws-notice-transport.ts';
 import { createPostgresLiveWsNoticeTransport } from '../db/create-postgres-live-ws-notice-transport.ts';
+import { readAuthorisedWsConnectionCurrentness } from '../runtime/rtc-topology/authorised-ws-connection-registry.ts';
 import { myPublisherId } from '../runtime/runtime-identity.ts';
 
 export interface CreateApiV1WsLivePublicationInput {
@@ -28,6 +29,8 @@ export function createApiV1WsLivePublication(
         transport: createPostgresLiveWsNoticeTransport(input.notification, input.nowEpochMs),
         channel: API_V1_LIVE_WS_NOTICE_CHANNEL,
         publisherId: myPublisherId,
-        readPrincipalSessionIds: (ref) => readPrincipalSessionIds(ref, input)
+        readPrincipalSessionIds: (ref) => readPrincipalSessionIds(ref, input),
+        readConnectionCurrentness: (connection) =>
+            readAuthorisedWsConnectionCurrentness(connection, input.readClientSnapshot)
     };
 }

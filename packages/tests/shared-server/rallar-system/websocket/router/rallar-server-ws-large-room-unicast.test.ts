@@ -3,13 +3,15 @@
 // limit, and the same bytes to the same session as a room broadcast.
 import { describe, expect, it } from 'vitest';
 
-import type { ALMessage, ALTargets } from '@shared/al-contracts/al-contract.ts';
+import { newALBroadcastMessage, newALRoute, type ALMessage, type ALTargets } from '@shared/al-contracts/al-contract.ts';
+import type { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 
 import {
     advanceLiveRoomClock,
     confirmLiveRoomSends,
     connectLiveRoomSession,
     createLiveRoomClusterFixture,
+    LIVE_ROOM_OUTSIDE_TOPIC_ID,
     offerLiveRoomSends,
     readLiveRoomReceiptLines,
     readMessageCopies,
@@ -26,6 +28,7 @@ interface RoomSendInput {
 const LIFETIME_MS = 10_000;
 /** The default receipt policy's ACK timeout, after which an unconfirmed copy is sent again. */
 const ACK_TIMEOUT_MS = 2_000;
+const LIVE_ROOM_SCOPE = { applicationId: LIVE_ROOM_REF.applicationId, workspaceId: LIVE_ROOM_REF.workspaceId };
 /** A payload whose notice stays under the 8,000 bytes below which a notice carries the message inline. */
 const INLINE_NOTICE_TEXT = 'x'.repeat(1_000);
 /** A payload whose inline notice is over 8,000 bytes, so the message can only cross as the key of its stored row. */
@@ -123,6 +126,30 @@ describe('a room unicast on an undeclared topic, live-only across two instances'
     });
 });
 
+describe('a server unicast with no stored row, live-only across two instances', () => {
+    it('reaches its session\'s current socket on instance b when instance a still holds the session\'s stale socket', async () => {
+        const current = new Set<ConnectionContext>();
+        const fixture = await createLiveRoomClusterFixture({
+            room: new LiveRoom(LIVE_ROOM_SESSION_IDS),
+            volatileInbound: false,
+            livePublication: true,
+            readConnectionCurrentness: async (connection) => current.has(connection)
+        });
+        const { a, b } = fixture.instances;
+        // The session reconnected to instance b; its old socket on instance a is not yet reaped.
+        const stale = await connectLiveRoomSession(a, 'r1', undefined);
+        const live = await connectLiveRoomSession(b, 'r1', undefined);
+        current.add(b.server.connections.get('r1')!);
+        const message = createServerUnicast(fixture, 'r1');
+
+        const result = await a.router.publish({ message, fanout: 'live-only', scope: LIVE_ROOM_SCOPE });
+
+        expect(result.status).toBe('cluster-published');
+        expect([readMessageCopies(live), readMessageCopies(stale)]).toEqual([['s-1'], ['s-1']]);
+        expect(fixture.bus.notices.map((notice) => notice.delivery)).toEqual(['inline']);
+    });
+});
+
 function createFixture(): Promise<LiveRoomClusterFixture> {
     return createLiveRoomClusterFixture({ room: new LiveRoom(LIVE_ROOM_SESSION_IDS), volatileInbound: false, livePublication: true });
 }
@@ -135,4 +162,17 @@ function toRoomUnicast(toPeerId: string): ALTargets {
 function createRoomSend(fixture: LiveRoomClusterFixture, input: RoomSendInput): ALMessage {
     const send = createLiveRoomSend({ msgId: 'm-1', nowMs: fixture.clock.nowMs, lifetimeMs: LIFETIME_MS, ack: input.ack });
     return { ...send, targets: input.targets, payload: { ...send.payload, resource: JSON.stringify({ text: input.text }) } };
+}
+
+/** A server reply `s-1` to `toPeerId` outside any room, as a handler sends one. */
+function createServerUnicast(fixture: LiveRoomClusterFixture, toPeerId: string): ALMessage {
+    const base = newALBroadcastMessage({
+        createdAtEpochMs: fixture.clock.nowMs,
+        senderId: 'server',
+        route: newALRoute(LIVE_ROOM_OUTSIDE_TOPIC_ID, 'reply', 's-1'),
+        scope: 'all',
+        typeId: `${LIVE_ROOM_OUTSIDE_TOPIC_ID}.v1`,
+        resource: { text: 'reply' }
+    });
+    return { ...base, id: { ...base.id, msgId: 's-1' }, targets: { mode: 'unicast', toPeerId } };
 }

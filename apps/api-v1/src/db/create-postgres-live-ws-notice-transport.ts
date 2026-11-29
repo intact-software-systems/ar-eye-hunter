@@ -62,7 +62,7 @@ export function createPostgresLiveWsNoticeTransport(
                 catch {
                     return;
                 }
-                const stage = stages.find((candidate) => candidate.reads(value));
+                const stage = stages.find((candidate) => candidate.isOwnPart(value));
                 const complete = stage === undefined ? value : stage.read(value, nowMs());
                 const notice = complete === undefined ? undefined : decodeLiveWsNotice(complete, channel, nowMs());
                 if (notice) {

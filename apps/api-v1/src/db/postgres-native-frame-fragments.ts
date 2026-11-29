@@ -76,7 +76,8 @@ export class PostgresNativeFrameFragments {
         this.onGap = onGap;
     }
 
-    reads(value: JsonWireValue): boolean {
+    /** Whether the value is a part of this stage's kind, which only this stage reads. */
+    isOwnPart(value: JsonWireValue): boolean {
         return isNoticeWireRecord(value) && value.kind === this.kind;
     }
 

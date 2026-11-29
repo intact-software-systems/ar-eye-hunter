@@ -502,11 +502,12 @@ describe('installRallarCrdtWsTopics', () => {
     });
 
     it.each([{ size: 'below the notice limit', title: 'Inspect north entrance' }, { size: 'of 8,000 bytes or more', title: 'x'.repeat(9_000) }])(
-        'writes a durable catch-up response $size to its requester here and publishes no notice on a server with a live publication',
+        'writes a durable catch-up response $size to its requester\'s current connection here and publishes no notice on a server with a live publication',
         async ({ title }) => {
-            const { responses, notices } = await requestDurableCatchUp(title);
+            const { responses, notices, currentnessReads } = await requestDurableCatchUp(title);
 
             expect(responses.map((entry) => entry.connectionId)).toEqual([REQUESTER_SESSION_ID]);
+            expect(currentnessReads).toEqual([REQUESTER_SESSION_ID]);
             expect(notices).toEqual([]);
         }
     );
@@ -597,10 +598,23 @@ describe('installRallarCrdtWsTopics', () => {
 /** A session's id is its connection's id, as on api-v1; a live publication's local write resolves it no other way. */
 const REQUESTER_SESSION_ID = 'conn-1';
 
-/** One stored update whose title is `title`, then the requester's durable catch-up request for it on a live publication. */
+/**
+ * One stored update whose title is `title`, then the requester's durable catch-up request for it on a live publication
+ * that reads the requester's socket here as its current connection.
+ */
 async function requestDurableCatchUp(title: string) {
     const recording = createRecordingLiveWsPublication();
-    const { router, socket } = createRouter({ authorizeRoomMessage: () => true, livePublication: recording.livePublication });
+    const currentnessReads: string[] = [];
+    const { router, socket } = createRouter({
+        authorizeRoomMessage: () => true,
+        livePublication: {
+            ...recording.livePublication,
+            readConnectionCurrentness: async (connection) => {
+                currentnessReads.push(connection.id);
+                return true;
+            }
+        }
+    });
     const logRepository = new InMemoryRallarCrdtLogRepository({ now: () => 2_000, serverId: 'server-1' });
     await logRepository.append({
         update: createUpdateEnvelope({
@@ -635,7 +649,8 @@ async function requestDurableCatchUp(title: string) {
 
     return {
         responses: socket.sent.filter((entry) => entry.data.payload.typeId === RALLAR_CRDT_CATCH_UP_RESPONSE_TYPE_ID),
-        notices: recording.notices
+        notices: recording.notices,
+        currentnessReads
     };
 }
 
