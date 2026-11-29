@@ -1126,6 +1126,39 @@
       }
     },
     {
+      "name": "theRosterDropsBobWithinTheLossBound",
+      "type": "http.poll-until",
+      "connection": "primary",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "poll": {
+          "maxAttempts": 120,
+          "maxDurationMs": 90000,
+          "backoffMs": 1000,
+          "backoffMultiplier": 1
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "activeSessions": [
+            {
+              "sessionId": "{aliceSessionId}"
+            },
+            {
+              "sessionId": "{carolSessionId}"
+            }
+          ]
+        }
+      }
+    },
+    {
       "name": "theSecondaryRestarts",
       "type": "server.restart",
       "request": {
@@ -1333,7 +1366,7 @@
       }
     },
     {
-      "name": "theRosterListsDaveAndStillBobAfterTheRestart",
+      "name": "theRosterListsDaveAndNotBobAfterTheRestart",
       "type": "http.poll-until",
       "connection": "primary",
       "request": {
@@ -1357,9 +1390,6 @@
           "activeSessions": [
             {
               "sessionId": "{aliceSessionId}"
-            },
-            {
-              "sessionId": "{bobSessionId}"
             },
             {
               "sessionId": "{carolSessionId}"
@@ -1411,6 +1441,118 @@
             "contentType": "application/json",
             "resource": "{\"text\":\"after the subscriber server returned\",\"runId\":\"{runId}\"}"
           }
+        }
+      }
+    },
+    {
+      "name": "aliceReceivesTheAdmittedReceiptTwo",
+      "type": "ws.wait",
+      "connection": "wsAlicePrimary",
+      "request": {
+        "outputs": {
+          "admittedReceiptTwoResource": "matchedMessage.data.payload.resource"
+        }
+      },
+      "expect": {
+        "connection": "wsAlicePrimary",
+        "withinMs": 15000,
+        "message": {
+          "route": {
+            "topicId": "al-control"
+          },
+          "targets": {
+            "mode": "unicast",
+            "toPeerId": "{aliceSessionId}"
+          },
+          "payload": {
+            "typeId": "al.control.receipt.v1",
+            "resource": {
+              "msgId": "csil-broadcast-two-{runId}",
+              "phase": "admitted"
+            }
+          }
+        },
+        "consume": true,
+        "decodeJsonPaths": [
+          "payload.resource"
+        ]
+      }
+    },
+    {
+      "name": "parseAdmittedReceiptTwo",
+      "type": "set",
+      "output": "admittedReceiptTwo",
+      "transform": {
+        "jsonParse": {
+          "path": "outputs.admittedReceiptTwoResource"
+        }
+      }
+    },
+    {
+      "name": "deriveBobExpectedAdmittedReceiptTwo",
+      "type": "set",
+      "output": "bobExpectedAdmittedReceiptTwo",
+      "transform": {
+        "includes": [
+          {
+            "path": "outputs.admittedReceiptTwo.expectedRecipientPeerIds"
+          },
+          {
+            "path": "outputs.bobSessionId"
+          }
+        ]
+      }
+    },
+    {
+      "name": "deriveCarolExpectedAdmittedReceiptTwo",
+      "type": "set",
+      "output": "carolExpectedAdmittedReceiptTwo",
+      "transform": {
+        "includes": [
+          {
+            "path": "outputs.admittedReceiptTwo.expectedRecipientPeerIds"
+          },
+          {
+            "path": "outputs.carolSessionId"
+          }
+        ]
+      }
+    },
+    {
+      "name": "deriveDaveExpectedAdmittedReceiptTwo",
+      "type": "set",
+      "output": "daveExpectedAdmittedReceiptTwo",
+      "transform": {
+        "includes": [
+          {
+            "path": "outputs.admittedReceiptTwo.expectedRecipientPeerIds"
+          },
+          {
+            "path": "outputs.daveSessionId"
+          }
+        ]
+      }
+    },
+    {
+      "name": "assertTheAdmittedReceiptTwo",
+      "type": "assert",
+      "actual": {
+        "phase": "{admittedReceiptTwo.phase}",
+        "bobExpectedAdmittedReceiptTwo": "{bobExpectedAdmittedReceiptTwo}",
+        "carolExpectedAdmittedReceiptTwo": "{carolExpectedAdmittedReceiptTwo}",
+        "daveExpectedAdmittedReceiptTwo": "{daveExpectedAdmittedReceiptTwo}",
+        "expectedBeyond": "{admittedReceiptTwo.expectedRecipientPeerIds.2}",
+        "confirmedBeyond": "{admittedReceiptTwo.confirmedRecipientPeerIds.0}"
+      },
+      "expect": {
+        "missingActualValue": "MISSING",
+        "body": {
+          "phase": "admitted",
+          "bobExpectedAdmittedReceiptTwo": false,
+          "carolExpectedAdmittedReceiptTwo": true,
+          "daveExpectedAdmittedReceiptTwo": true,
+          "expectedBeyond": "MISSING",
+          "confirmedBeyond": "MISSING"
         }
       }
     },
@@ -1545,12 +1687,12 @@
       }
     },
     {
-      "name": "aliceReceivesTheTimedOutReceiptTwo",
+      "name": "aliceReceivesTheCompleteReceiptTwo",
       "type": "ws.wait",
       "connection": "wsAlicePrimary",
       "request": {
         "outputs": {
-          "timedOutReceiptTwoResource": "matchedMessage.data.payload.resource"
+          "completeReceiptTwoResource": "matchedMessage.data.payload.resource"
         }
       },
       "expect": {
@@ -1568,7 +1710,7 @@
             "typeId": "al.control.receipt.v1",
             "resource": {
               "msgId": "csil-broadcast-two-{runId}",
-              "phase": "timed-out"
+              "phase": "complete"
             }
           }
         },
@@ -1579,23 +1721,23 @@
       }
     },
     {
-      "name": "parseTimedOutReceiptTwo",
+      "name": "parseCompleteReceiptTwo",
       "type": "set",
-      "output": "timedOutReceiptTwo",
+      "output": "completeReceiptTwo",
       "transform": {
         "jsonParse": {
-          "path": "outputs.timedOutReceiptTwoResource"
+          "path": "outputs.completeReceiptTwoResource"
         }
       }
     },
     {
-      "name": "deriveBobExpectedTimedOutReceiptTwo",
+      "name": "deriveBobExpectedCompleteReceiptTwo",
       "type": "set",
-      "output": "bobExpectedTimedOutReceiptTwo",
+      "output": "bobExpectedCompleteReceiptTwo",
       "transform": {
         "includes": [
           {
-            "path": "outputs.timedOutReceiptTwo.expectedRecipientPeerIds"
+            "path": "outputs.completeReceiptTwo.expectedRecipientPeerIds"
           },
           {
             "path": "outputs.bobSessionId"
@@ -1604,13 +1746,13 @@
       }
     },
     {
-      "name": "deriveCarolExpectedTimedOutReceiptTwo",
+      "name": "deriveCarolExpectedCompleteReceiptTwo",
       "type": "set",
-      "output": "carolExpectedTimedOutReceiptTwo",
+      "output": "carolExpectedCompleteReceiptTwo",
       "transform": {
         "includes": [
           {
-            "path": "outputs.timedOutReceiptTwo.expectedRecipientPeerIds"
+            "path": "outputs.completeReceiptTwo.expectedRecipientPeerIds"
           },
           {
             "path": "outputs.carolSessionId"
@@ -1619,13 +1761,13 @@
       }
     },
     {
-      "name": "deriveDaveExpectedTimedOutReceiptTwo",
+      "name": "deriveDaveExpectedCompleteReceiptTwo",
       "type": "set",
-      "output": "daveExpectedTimedOutReceiptTwo",
+      "output": "daveExpectedCompleteReceiptTwo",
       "transform": {
         "includes": [
           {
-            "path": "outputs.timedOutReceiptTwo.expectedRecipientPeerIds"
+            "path": "outputs.completeReceiptTwo.expectedRecipientPeerIds"
           },
           {
             "path": "outputs.daveSessionId"
@@ -1634,43 +1776,13 @@
       }
     },
     {
-      "name": "deriveCarolConfirmedTimedOutReceiptTwo",
+      "name": "deriveBobConfirmedCompleteReceiptTwo",
       "type": "set",
-      "output": "carolConfirmedTimedOutReceiptTwo",
+      "output": "bobConfirmedCompleteReceiptTwo",
       "transform": {
         "includes": [
           {
-            "path": "outputs.timedOutReceiptTwo.confirmedRecipientPeerIds"
-          },
-          {
-            "path": "outputs.carolSessionId"
-          }
-        ]
-      }
-    },
-    {
-      "name": "deriveDaveConfirmedTimedOutReceiptTwo",
-      "type": "set",
-      "output": "daveConfirmedTimedOutReceiptTwo",
-      "transform": {
-        "includes": [
-          {
-            "path": "outputs.timedOutReceiptTwo.confirmedRecipientPeerIds"
-          },
-          {
-            "path": "outputs.daveSessionId"
-          }
-        ]
-      }
-    },
-    {
-      "name": "deriveBobConfirmedTimedOutReceiptTwo",
-      "type": "set",
-      "output": "bobConfirmedTimedOutReceiptTwo",
-      "transform": {
-        "includes": [
-          {
-            "path": "outputs.timedOutReceiptTwo.confirmedRecipientPeerIds"
+            "path": "outputs.completeReceiptTwo.confirmedRecipientPeerIds"
           },
           {
             "path": "outputs.bobSessionId"
@@ -1679,36 +1791,66 @@
       }
     },
     {
-      "name": "assertTheTimedOutReceiptTwo",
+      "name": "deriveCarolConfirmedCompleteReceiptTwo",
+      "type": "set",
+      "output": "carolConfirmedCompleteReceiptTwo",
+      "transform": {
+        "includes": [
+          {
+            "path": "outputs.completeReceiptTwo.confirmedRecipientPeerIds"
+          },
+          {
+            "path": "outputs.carolSessionId"
+          }
+        ]
+      }
+    },
+    {
+      "name": "deriveDaveConfirmedCompleteReceiptTwo",
+      "type": "set",
+      "output": "daveConfirmedCompleteReceiptTwo",
+      "transform": {
+        "includes": [
+          {
+            "path": "outputs.completeReceiptTwo.confirmedRecipientPeerIds"
+          },
+          {
+            "path": "outputs.daveSessionId"
+          }
+        ]
+      }
+    },
+    {
+      "name": "assertTheCompleteReceiptTwo",
       "type": "assert",
       "actual": {
-        "phase": "{timedOutReceiptTwo.phase}",
-        "bobExpectedTimedOutReceiptTwo": "{bobExpectedTimedOutReceiptTwo}",
-        "carolExpectedTimedOutReceiptTwo": "{carolExpectedTimedOutReceiptTwo}",
-        "daveExpectedTimedOutReceiptTwo": "{daveExpectedTimedOutReceiptTwo}",
-        "carolConfirmedTimedOutReceiptTwo": "{carolConfirmedTimedOutReceiptTwo}",
-        "daveConfirmedTimedOutReceiptTwo": "{daveConfirmedTimedOutReceiptTwo}",
-        "bobConfirmedTimedOutReceiptTwo": "{bobConfirmedTimedOutReceiptTwo}",
-        "expectedBeyond": "{timedOutReceiptTwo.expectedRecipientPeerIds.3}",
-        "confirmedBeyond": "{timedOutReceiptTwo.confirmedRecipientPeerIds.2}"
+        "phase": "{completeReceiptTwo.phase}",
+        "bobExpectedCompleteReceiptTwo": "{bobExpectedCompleteReceiptTwo}",
+        "carolExpectedCompleteReceiptTwo": "{carolExpectedCompleteReceiptTwo}",
+        "daveExpectedCompleteReceiptTwo": "{daveExpectedCompleteReceiptTwo}",
+        "bobConfirmedCompleteReceiptTwo": "{bobConfirmedCompleteReceiptTwo}",
+        "carolConfirmedCompleteReceiptTwo": "{carolConfirmedCompleteReceiptTwo}",
+        "daveConfirmedCompleteReceiptTwo": "{daveConfirmedCompleteReceiptTwo}",
+        "expectedBeyond": "{completeReceiptTwo.expectedRecipientPeerIds.2}",
+        "confirmedBeyond": "{completeReceiptTwo.confirmedRecipientPeerIds.2}"
       },
       "expect": {
         "missingActualValue": "MISSING",
         "body": {
-          "phase": "timed-out",
-          "bobExpectedTimedOutReceiptTwo": true,
-          "carolExpectedTimedOutReceiptTwo": true,
-          "daveExpectedTimedOutReceiptTwo": true,
-          "carolConfirmedTimedOutReceiptTwo": true,
-          "daveConfirmedTimedOutReceiptTwo": true,
-          "bobConfirmedTimedOutReceiptTwo": false,
+          "phase": "complete",
+          "bobExpectedCompleteReceiptTwo": false,
+          "carolExpectedCompleteReceiptTwo": true,
+          "daveExpectedCompleteReceiptTwo": true,
+          "bobConfirmedCompleteReceiptTwo": false,
+          "carolConfirmedCompleteReceiptTwo": true,
+          "daveConfirmedCompleteReceiptTwo": true,
           "expectedBeyond": "MISSING",
           "confirmedBeyond": "MISSING"
         }
       }
     },
     {
-      "name": "aliceReceivesNoCompleteReceiptTwo",
+      "name": "aliceReceivesNoTimedOutReceiptTwo",
       "type": "ws.wait",
       "connection": "wsAlicePrimary",
       "expect": {
@@ -1722,7 +1864,7 @@
             "typeId": "al.control.receipt.v1",
             "resource": {
               "msgId": "csil-broadcast-two-{runId}",
-              "phase": "complete"
+              "phase": "timed-out"
             }
           }
         },
