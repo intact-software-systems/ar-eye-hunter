@@ -2,6 +2,7 @@ import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { resolveALMessageExpireAtMs, type ALQosEffectivePolicy } from '@shared/al-contracts/al-policy.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import { Either } from '@shared/resilience/Either.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 import {
     encodeLiveWsNotice,
     type LiveWsAudience,
@@ -13,8 +14,10 @@ import {
     isRoomSnapshotPublication,
     partitionRoomSnapshotPublication
 } from '../../queue-pubsub/partition-room-snapshot-publication.ts';
-import type { PublishRallarServerWsMessageInput } from './publish-rallar-server-ws-message.ts';
-import type { RallarServerWsPublishResult } from './rallar-server-ws-router-contracts.ts';
+import type {
+    PublishRallarServerWsMessageInput,
+    RallarServerWsPublication
+} from './publish-rallar-server-ws-message.ts';
 import { readLiveWsPublicationAudience, resolveLiveWsPublicationScope } from './read-live-ws-publication-audience.ts';
 
 interface ToLiveWsPublicationInput {
@@ -30,7 +33,7 @@ interface ToLiveWsPublicationInput {
 export async function publishRallarServerLiveWsNotice(
     input: PublishRallarServerWsMessageInput,
     effective: ALQosEffectivePolicy
-): Promise<RallarServerWsPublishResult> {
+): Promise<RallarServerWsPublication> {
     const publication = input.livePublication;
     if (!publication) {
         return failedLivePublication(input, 'The live WS publication has no authorized audience.');
@@ -42,7 +45,10 @@ export async function publishRallarServerLiveWsNotice(
         }
         const expiresAtMs = resolveALMessageExpireAtMs(input.message, effective) ?? Number.MAX_SAFE_INTEGER;
         if (expiresAtMs <= input.nowEpochMs) {
-            return { fanout: input.fanout, status: 'expired', message: input.message, entries: [] };
+            return {
+                result: { fanout: input.fanout, status: 'expired', message: input.message, entries: [] },
+                noticeTransportFailed: false
+            };
         }
         const notice = toLiveWsPublicationInput({
             message: input.message,
@@ -58,7 +64,7 @@ export async function publishRallarServerLiveWsNotice(
             : failedLivePublication(input, notice.left);
     }
     catch (error) {
-        return failedLivePublication(input, error instanceof Error ? error.message : String(error));
+        return failedLivePublication(input, toError(error).message);
     }
 }
 
@@ -67,21 +73,29 @@ async function writeLiveWsNotice(
     input: PublishRallarServerWsMessageInput,
     publication: NonNullable<PublishRallarServerWsMessageInput['livePublication']>,
     notice: LiveWsPublicationInput
-): Promise<RallarServerWsPublishResult> {
+): Promise<RallarServerWsPublication> {
     const encoded = toEncodedLiveWsNotices(notice);
     if (encoded.left !== undefined) {
         return failedLivePublication(input, encoded.left);
     }
-    for (const part of encoded.right!) {
-        await publication.transport.publish(part);
+    try {
+        for (const part of encoded.right!) {
+            await publication.transport.publish(part);
+        }
+    }
+    catch (error) {
+        return { ...failedLivePublication(input, toError(error).message), noticeTransportFailed: true };
     }
     const localFailureReason = sendLocalPublishedLiveWsNotice(input, notice);
     return {
-        fanout: input.fanout,
-        status: 'cluster-published',
-        message: input.message,
-        entries: [],
-        ...(localFailureReason === undefined ? {} : { reason: localFailureReason })
+        result: {
+            fanout: input.fanout,
+            status: 'cluster-published',
+            message: input.message,
+            entries: [],
+            ...(localFailureReason === undefined ? {} : { reason: localFailureReason })
+        },
+        noticeTransportFailed: false
     };
 }
 
@@ -148,16 +162,20 @@ function sendLocalPublishedLiveWsNotice(
             : undefined;
     }
     catch (error) {
-        return `Local WS send failed after publication: ${error instanceof Error ? error.message : String(error)}`;
+        return `Local WS send failed after publication: ${toError(error).message}`;
     }
 }
 
-function failedLivePublication(input: PublishRallarServerWsMessageInput, reason: string): RallarServerWsPublishResult {
+/** A failed publication that never reached the transport, printed once for an admitted, proxied or server message. */
+function failedLivePublication(input: PublishRallarServerWsMessageInput, reason: string): RallarServerWsPublication {
     if (input.origin) {
         console.error(
             `Rallar server WS ${input.origin} publication failed for ` +
                 `${input.message.route.topicId} (${input.message.id.msgId}): ${reason}`
         );
     }
-    return { fanout: input.fanout, status: 'failed', message: input.message, entries: [], reason };
+    return {
+        result: { fanout: input.fanout, status: 'failed', message: input.message, entries: [], reason },
+        noticeTransportFailed: false
+    };
 }

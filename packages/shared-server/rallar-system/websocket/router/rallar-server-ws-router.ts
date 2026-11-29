@@ -37,7 +37,8 @@ import {
 } from './decode-rallar-server-ws-ingress.ts';
 import {
     assertRallarServerWsPublishInput,
-    publishRallarServerWsMessage
+    publishRallarServerWsMessage,
+    type RallarServerWsPublication
 } from './publish-rallar-server-ws-message.ts';
 import type {
     RallarServerWsBroadcastOptions,
@@ -221,13 +222,14 @@ export class RallarServerWsRouter {
 
     async publish(input: RallarServerWsPublishInputDto): Promise<RallarServerWsPublishResult> {
         assertRallarServerWsPublishInput(input);
-        return await this.publishToFanout({
+        const publication = await this.publishToFanout({
             message: input.message,
             fanout: input.fanout ?? this.defaultFanout,
             inboundScope: input.scope,
             origin: 'server',
             producerId: input.producerId
         });
+        return publication.result;
     }
 
     status(): RallarServerWsStatus {
@@ -252,13 +254,13 @@ export class RallarServerWsRouter {
             context,
             topicFanout,
             publish: async (targetMessage, fanout) =>
-                await this.publishToFanout({
+                (await this.publishToFanout({
                     message: targetMessage,
                     fanout,
                     inboundScope: ingressInput.inboundScope,
                     origin: 'proxy',
                     senderId: message.id.senderId
-                })
+                })).result
         });
         if (!suppressDefaultFanout && this.publishesTopicFanout(message)) {
             await this.publishDefaultFanout({
@@ -275,7 +277,7 @@ export class RallarServerWsRouter {
     private async publishDefaultFanout(input: RallarServerWsRouter.DefaultFanoutInput): Promise<void> {
         const { ingress, source, fanout, audience, senderPrincipalId } = input;
         const { message, groupRecipientPeerIds, inboundScope } = ingress;
-        const result = await this.publishToFanout({
+        const publication = await this.publishToFanout({
             message,
             fanout,
             audience: { current: audience, admittedPeerIds: toClientDeliveryPeerIds(message, groupRecipientPeerIds) },
@@ -284,7 +286,7 @@ export class RallarServerWsRouter {
             inbound: source?.kind === 'ws-client' ? this.toInboundReference(message) : undefined
         });
         this.service.scheduleLiveResend(toRallarServerWsFirstLivePublication({
-            result,
+            publication,
             source,
             senderPrincipalId,
             topic: this.registry.resolveAccess(message),
@@ -294,7 +296,7 @@ export class RallarServerWsRouter {
 
     /** A resend goes out on the live-only fan-out like the first hand-on, with no handler and no proxy rule. */
     private async publishLiveCopy(copy: RallarServerWsLiveCopy): Promise<RallarServerWsPublishResult> {
-        return await this.publishToFanout({
+        const publication = await this.publishToFanout({
             message: copy.message,
             fanout: 'live-only',
             audience: { current: copy.audience, admittedPeerIds: copy.recipientPeerIds },
@@ -302,6 +304,7 @@ export class RallarServerWsRouter {
             origin: 'admitted',
             inbound: this.toInboundReference(copy.message)
         });
+        return publication.result;
     }
 
     /** The key a receiving instance reads a client's stored send by, when its notice is too large to carry it. */
@@ -514,9 +517,10 @@ export class RallarServerWsRouter {
         return Either.ofRight(serverMessage);
     }
 
+    /** The router's own publications learn whether the notice transport threw; every caller outside is told the result. */
     private async publishToFanout(
         input: RallarServerWsRouter.PublishToFanoutInputDto
-    ): Promise<RallarServerWsPublishResult> {
+    ): Promise<RallarServerWsPublication> {
         const { message, fanout, audience, inboundScope } = input;
         return await publishRallarServerWsMessage({
             service: this.service,
@@ -573,13 +577,13 @@ export class RallarServerWsRouter {
             message: ALMessage,
             selectedFanout: RallarServerWsFanout | undefined,
             scope: StateScope | null | undefined
-        ) => await this.publishToFanout({
+        ) => (await this.publishToFanout({
             message,
             fanout: selectedFanout ?? fanout,
             inboundScope: scope,
             origin: 'proxy',
             senderId
-        });
+        })).result;
         return {
             toTargets: async (targetMessage, selectedFanout) =>
                 await publish(targetMessage, selectedFanout, inboundScope),

@@ -50,6 +50,17 @@ export interface PublishRallarServerWsMessageInput {
     readonly authorizeRoomMessage?: RallarServerWsRouterOptions['authorizeRoomMessage'];
 }
 
+/**
+ * One publication as the router learns it: the result its caller is told, and whether the live notice's transport threw,
+ * so no process was told and nobody was written a copy. That failure is the one the live resend publishes again (M7);
+ * every other failure is the same at every attempt. The fact stays off the public result: what the server application
+ * publishes itself is not published again (D16 c).
+ */
+export interface RallarServerWsPublication {
+    readonly result: RallarServerWsPublishResult;
+    readonly noticeTransportFailed: boolean;
+}
+
 /** A malformed call is a programmer error, before operational audience reads can fail. */
 export function assertRallarServerWsPublishInput(input: RallarServerWsPublishInputDto): void {
     const message = input?.message;
@@ -66,7 +77,7 @@ export function assertRallarServerWsPublishInput(input: RallarServerWsPublishInp
 
 export async function publishRallarServerWsMessage(
     input: PublishRallarServerWsMessageInput
-): Promise<RallarServerWsPublishResult> {
+): Promise<RallarServerWsPublication> {
     if (input.topic.participation === 'server' && input.fanout === 'outbox') {
         return toFailedPublishResult(input, 'A server topic publishes only on its live carrier.');
     }
@@ -97,14 +108,14 @@ export async function publishRallarServerWsMessage(
     if (audience.left !== undefined) {
         return audience.left.refusal === undefined
             ? toFailedPublishResult(input, audience.left.reason)
-            : {
+            : toPublication({
                 fanout: input.fanout,
                 status: 'refused',
                 message: input.message,
                 entries: [],
                 reason: audience.left.reason,
                 refusal: audience.left.refusal
-            };
+            });
     }
     return await publishAuthorizedRallarServerWsMessage({ ...input, audience: audience.right!.frozen });
 }
@@ -112,7 +123,7 @@ export async function publishRallarServerWsMessage(
 /** The topic's fanout alone picks the carrier; the message's QoS never moves it to another one. */
 async function publishAuthorizedRallarServerWsMessage(
     input: PublishRallarServerWsMessageInput
-): Promise<RallarServerWsPublishResult> {
+): Promise<RallarServerWsPublication> {
     const scopeIssues = validateRallarServerWsPublishScope(input);
     if (scopeIssues.length > 0) {
         return toFailedPublishResult(input, scopeIssues.join('; '));
@@ -124,7 +135,7 @@ async function publishAuthorizedRallarServerWsMessage(
         );
     }
     if (input.fanout === 'none') {
-        return await publishRallarServerWsFanout(input);
+        return toPublication(await publishRallarServerWsFanout(input));
     }
     const targets = input.message.targets;
     const roomTarget = targets?.mode === 'multicast' ||
@@ -144,7 +155,7 @@ async function publishAuthorizedRallarServerWsMessage(
             input.service.resolveOutboundPolicy(input.message).effective
         );
     }
-    return await publishRallarServerWsFanout(input);
+    return toPublication(await publishRallarServerWsFanout(input));
 }
 
 async function publishRallarServerWsFanout(
@@ -203,8 +214,13 @@ function isUnmintedServerSequence(input: PublishRallarServerWsMessageInput): boo
         toALSequenceMintTrackKey(input.message) !== undefined;
 }
 
-function toFailedPublishResult(input: PublishRallarServerWsMessageInput, reason: string): RallarServerWsPublishResult {
-    return { fanout: input.fanout, status: 'failed', message: input.message, entries: [], reason };
+function toFailedPublishResult(input: PublishRallarServerWsMessageInput, reason: string): RallarServerWsPublication {
+    return toPublication({ fanout: input.fanout, status: 'failed', message: input.message, entries: [], reason });
+}
+
+/** A publication that never reached the notice transport. */
+function toPublication(result: RallarServerWsPublishResult): RallarServerWsPublication {
+    return { result, noticeTransportFailed: false };
 }
 
 interface AdmittedOutboxAudience {
