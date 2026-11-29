@@ -142,9 +142,7 @@ describe('live WS notice codec', () => {
         expect(encoded).toMatchObject({ kind: 'oversize', keyBytes: undefined });
     });
 
-    // R22 pin, turned by the fix: a room unicast takes a peer audience, and a peer notice has a key form for RTC
-    // signalling alone, so at 8,000 bytes it has no form at all; the key is never tried (`keyBytes` is undefined).
-    it('refuses a room unicast at 8,000 bytes that carries its inbound reference, where the same room broadcast takes the key', () => {
+    it('carries a room unicast inline below 8,000 bytes and as its peer inbound key at 8,000 bytes', () => {
         const inbound = { namespace: 'ws', reference: { senderId: 'sender', msgId: 'message-1' } };
         const unicast = (resource: string) => ({
             ...publication(),
@@ -157,15 +155,13 @@ describe('live WS notice codec', () => {
             throw new Error('Expected inline fixture');
         }
         const baselineBytes = new TextEncoder().encode(empty.serialized).length;
-        const atLimit = 'x'.repeat(8_000 - baselineBytes);
 
         expect(encodeLiveWsNotice(unicast('x'.repeat(7_999 - baselineBytes)))).toMatchObject({ kind: 'inline' });
-        expect(encodeLiveWsNotice(unicast(atLimit))).toEqual({ kind: 'oversize', inlineBytes: 8_000, keyBytes: undefined });
-        expect(encodeLiveWsNotice({
-            ...publication(),
-            message: { ...message(atLimit), targets: { mode: 'broadcast', scope: 'room', groupRef, recipientPeerIds: ['session-1'] } },
-            inbound
-        })).toMatchObject({ kind: 'inbound-key', notice: { audienceMode: 'room' } });
+        const key = encodeLiveWsNotice(unicast('x'.repeat(8_000 - baselineBytes)));
+        expect(key).toMatchObject({ kind: 'inbound-key', notice: { scope, delivery: 'inbound-key', audienceMode: 'peer', inbound } });
+        if (key.kind === 'inbound-key') {
+            expect(decodeLiveWsNotice(JSON.parse(key.serialized), 'ws-channel', 1)).toEqual(key.notice);
+        }
     });
 
     it('uses a canonical key at the exact RTC peer notice boundary', () => {

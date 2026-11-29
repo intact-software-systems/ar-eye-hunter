@@ -6218,21 +6218,6 @@ moved or changed test.
       }
     },
     {
-      "id": "ws-live-path-unencodable-notice-not-published-again",
-      "domain": "WS server live-path room publication",
-      "owner": "Rallar realtime maintainers",
-      "summary": "A receipted room unicast on an undeclared topic whose live notice cannot be encoded fails its first publication for a reason no retry changes, so the live resend never schedules it, and the server reports the failure in exactly one error line.",
-      "semanticCoverage": "packages/tests/shared-server/rallar-system/websocket/router/rallar-server-ws-live-path-missed-copy.test.ts#does not publish again a receipted room unicast whose notice is too large to encode",
-      "coverageRelation": "The test offers a receipted room unicast of 9,000 characters on a real two-instance cluster, moves the clock past the message's lifetime, and reads the addressee's socket, the notice bus and the console error port the router's publication writes to.",
-      "interactionRequirement": {
-        "interactionKind": "count",
-        "ownedPort": "console.error, the process log the router's live publication writes a failed publication to",
-        "observableEffect": "Each failed publication attempt prints one line; a scheduled resend of a notice that cannot be encoded would print one more line at each ACK timeout and still write nothing.",
-        "requiredConstraint": "Exactly one error line, naming the topic, the msgId and the oversized notice, over the message's whole lifetime.",
-        "failureRationale": "An empty socket and an empty notice bus look the same whether the resend retried the encoding or not, since every retry fails before the transport; only the count of lines on the log port shows that the deterministic failure was not scheduled."
-      }
-    },
-    {
       "id": "ws-live-path-failed-notify-published-again-three-times",
       "domain": "WS server live-path room publication",
       "owner": "Rallar realtime maintainers",
@@ -13225,17 +13210,6 @@ moved or changed test.
     },
     {
       "id": "test-structure-coupling-fb667291865c9d73",
-      "path": "packages/tests/shared-server/rallar-system/websocket/router/rallar-server-ws-live-path-missed-copy.test.ts",
-      "kind": "mock-invocation-count-or-order",
-      "contract": "ws-live-path-unencodable-notice-not-published-again",
-      "disposition": "durable-boundary",
-      "boundary": "interaction",
-      "owner": "Rallar realtime maintainers",
-      "rationale": "The one line on the log port is the requirement itself: every attempt to publish a notice that cannot be encoded fails before the transport and writes nothing, so only the count of lines shows the failure was not scheduled again.",
-      "semanticCoverage": "packages/tests/shared-server/rallar-system/websocket/router/rallar-server-ws-live-path-missed-copy.test.ts#does not publish again a receipted room unicast whose notice is too large to encode"
-    },
-    {
-      "id": "test-structure-coupling-30b3dd19292b3b70",
       "path": "packages/tests/shared-server/rallar-system/websocket/router/rallar-server-ws-live-path-missed-copy.test.ts",
       "kind": "mock-invocation-count-or-order",
       "contract": "ws-live-path-failed-notify-published-again-three-times",

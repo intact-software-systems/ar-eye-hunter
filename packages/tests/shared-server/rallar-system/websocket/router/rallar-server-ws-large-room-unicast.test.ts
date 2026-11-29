@@ -1,8 +1,7 @@
 // R22 of plans/active/alm-v1-production-readiness.md: a room unicast of 8,000 bytes or more, on a server with a live
-// publication, reaches no addressee while its sender reads `admitted`. The cases marked "R22 pin" hold today's behaviour
-// and are turned by the fix; the two unmarked cases are controls: the same send below the limit, and the same bytes to
-// the same session as a room broadcast.
-import { describe, expect, it, vi } from 'vitest';
+// publication, crosses as the key of its stored row and reaches its addressee on either instance. Two controls keep the
+// size the only difference: the same send below the limit, and the same bytes to the same session as a room broadcast.
+import { describe, expect, it } from 'vitest';
 
 import type { ALMessage, ALTargets } from '@shared/al-contracts/al-contract.ts';
 
@@ -25,6 +24,8 @@ interface RoomSendInput {
 }
 
 const LIFETIME_MS = 10_000;
+/** The default receipt policy's ACK timeout, after which an unconfirmed copy is sent again. */
+const ACK_TIMEOUT_MS = 2_000;
 /** A payload whose notice stays under the 8,000 bytes below which a notice carries the message inline. */
 const INLINE_NOTICE_TEXT = 'x'.repeat(1_000);
 /** A payload whose inline notice is over 8,000 bytes, so the message can only cross as the key of its stored row. */
@@ -60,26 +61,23 @@ describe('a room unicast on an undeclared topic, live-only across two instances'
         expect(fixture.bus.notices.map((notice) => notice.delivery)).toEqual(['inbound-key']);
     });
 
-    // R22 pin. `offerLiveRoomSends` expects the server's answer to the origin's offer to be `admitted`. The server's own
-    // topic handler is handed the message, so only the addressee misses it.
-    it('writes a large unicast to nobody when its addressee is on the other instance, and tells no instance', async () => {
-        vi.spyOn(console, 'error').mockImplementation(() => {});
+    it('delivers a large unicast to its addressee on the other instance through one key notice', async () => {
         const fixture = await createFixture();
         const { a, b } = fixture.instances;
         const origin = await connectLiveRoomSession(a, LIVE_ROOM_ORIGIN, undefined);
+        const r1 = await connectLiveRoomSession(a, 'r1', undefined);
         const r2 = await connectLiveRoomSession(b, 'r2', undefined);
 
         await offerLiveRoomSends(fixture, [createRoomSend(fixture, { ack: 'none', text: LARGE_NOTICE_TEXT, targets: toRoomUnicast('r2') })]);
         await advanceLiveRoomClock(fixture, LIFETIME_MS);
 
-        expect([readMessageCopies(r2), fixture.bus.notices]).toEqual([[], []]);
+        expect([readMessageCopies(r2), readMessageCopies(r1)]).toEqual([['m-1'], []]);
+        expect(fixture.bus.notices.map((notice) => notice.delivery)).toEqual(['inbound-key']);
         expect([...a.handledMsgIds, ...b.handledMsgIds]).toEqual(['m-1']);
         expect(origin.sent).toEqual([]);
     });
 
-    // R22 pin: the failure returns before the publishing instance writes to its own sockets.
-    it('writes a large unicast to nobody when its addressee is on the instance that admitted it', async () => {
-        vi.spyOn(console, 'error').mockImplementation(() => {});
+    it('delivers a large unicast to its addressee on the instance that admitted it', async () => {
         const fixture = await createFixture();
         const { a } = fixture.instances;
         await connectLiveRoomSession(a, LIVE_ROOM_ORIGIN, undefined);
@@ -88,25 +86,40 @@ describe('a room unicast on an undeclared topic, live-only across two instances'
         await offerLiveRoomSends(fixture, [createRoomSend(fixture, { ack: 'none', text: LARGE_NOTICE_TEXT, targets: toRoomUnicast('r1') })]);
         await advanceLiveRoomClock(fixture, LIFETIME_MS);
 
-        expect([readMessageCopies(r1), fixture.bus.notices]).toEqual([[], []]);
+        expect(readMessageCopies(r1)).toEqual(['m-1']);
+        expect(fixture.bus.notices.map((notice) => notice.delivery)).toEqual(['inbound-key']);
     });
 
-    // R22 pin: the origin of a receipted large unicast reads `admitted`, and only at the message's deadline a receipt
-    // that ends `timed-out`, the same one a silent addressee that was written its copy ends.
-    it('ends the receipt of a large unicast as timed-out at its deadline, its addressee written nothing', async () => {
-        vi.spyOn(console, 'error').mockImplementation(() => {});
+    it('completes the receipt of a large unicast once its addressee\'s ACK is counted', async () => {
         const fixture = await createFixture();
         const { a, b } = fixture.instances;
         const origin = await connectLiveRoomSession(a, LIVE_ROOM_ORIGIN, undefined);
         const r2 = await connectLiveRoomSession(b, 'r2', undefined);
 
         await offerLiveRoomSends(fixture, [createRoomSend(fixture, { ack: 'receiver', text: LARGE_NOTICE_TEXT, targets: toRoomUnicast('r2') })]);
-        await advanceLiveRoomClock(fixture, LIFETIME_MS - 500);
-        expect(readLiveRoomReceiptLines(origin, 'm-1')).toEqual(['admitted:']);
+        await confirmLiveRoomSends(fixture, [{ instance: b, recipient: 'r2', msgId: 'm-1' }]);
+
+        expect(readMessageCopies(r2)).toEqual(['m-1']);
+        expect(readLiveRoomReceiptLines(origin, 'm-1')).toEqual(['admitted:', 'complete:r2']);
+    });
+
+    it('sends a large unicast again as a second key notice once its addressee\'s socket lost the first copy', async () => {
+        const fixture = await createFixture();
+        const { a, b } = fixture.instances;
+        const origin = await connectLiveRoomSession(a, LIVE_ROOM_ORIGIN, undefined);
+        const r1 = await connectLiveRoomSession(b, 'r1', undefined);
+        const r2 = await connectLiveRoomSession(b, 'r2', { msgId: 'm-1', copies: 1 });
+
+        await offerLiveRoomSends(fixture, [createRoomSend(fixture, { ack: 'receiver', text: LARGE_NOTICE_TEXT, targets: toRoomUnicast('r2') })]);
+        await advanceLiveRoomClock(fixture, ACK_TIMEOUT_MS - 500);
+        expect([readMessageCopies(r2), fixture.bus.notices.length]).toEqual([[], 1]);
 
         await advanceLiveRoomClock(fixture, 500);
-        expect(readLiveRoomReceiptLines(origin, 'm-1')).toEqual(['admitted:', 'timed-out:']);
-        expect(readMessageCopies(r2)).toEqual([]);
+        expect([readMessageCopies(r2), readMessageCopies(r1)]).toEqual([['m-1'], []]);
+        expect(fixture.bus.notices.map((notice) => notice.delivery)).toEqual(['inbound-key', 'inbound-key']);
+
+        await confirmLiveRoomSends(fixture, [{ instance: b, recipient: 'r2', msgId: 'm-1' }]);
+        expect(readLiveRoomReceiptLines(origin, 'm-1')).toEqual(['admitted:', 'complete:r2']);
     });
 });
 

@@ -34,6 +34,36 @@ function roomNotice(recipientSessionIds: readonly string[] = ['remote-session'])
     return encoded.notice;
 }
 
+function peerKeyNotice(): LiveWsNotice {
+    return {
+        kind: 'live-ws',
+        version: 1,
+        channel: 'ws-channel',
+        publisherId: 'publisher-a',
+        scope,
+        expiresAtMs: deadline,
+        delivery: 'inbound-key',
+        audienceMode: 'peer',
+        inbound: { namespace: 'ws', reference: { senderId: 'sender', msgId: 'message-1' } }
+    };
+}
+
+function roomUnicastSurface(message: ALMessage, groupRecipientPeerIds: readonly string[] | undefined): ALInboundStoredPlanningRead {
+    return {
+        msg: message,
+        source: {
+            kind: 'ws-client',
+            peerId: 'sender',
+            authenticatedScope: scope,
+            ...(groupRecipientPeerIds === undefined ? {} : { groupRecipientPeerIds })
+        },
+        nowMs: 1,
+        supersedenceKey: null,
+        supersedence: {},
+        supersedenceTrackTtlMs: 1000
+    };
+}
+
 function createReceiver(eligibleSessionIds: readonly string[] = ['remote-session', 'late-joiner']) {
     let callback: ((notice: LiveWsNotice) => Promise<void> | void) | undefined;
     const transport: LiveWsNoticeTransport = {
@@ -420,30 +450,34 @@ describe('live WS notice subscriber', () => {
         expect(receiver.sent).toEqual([]);
     });
 
-    // R22 pin, turned by the fix: the stored row of a room unicast names its admitted audience, the addressee
-    // included, yet a key notice for a peer is honoured for RTC signalling alone.
-    it('drops a key-only peer notice of a room unicast whose stored admitted audience names the addressee', async () => {
+    it('delivers a key-only peer notice of a room unicast to the addressee its stored admitted audience names', async () => {
         const receiver = createReceiver();
         const message: ALMessage = { ...roomMessage(), targets: { mode: 'unicast', toPeerId: 'remote-session', groupRef } };
-        receiver.readDeliverySurface.mockResolvedValue({
-            msg: message,
-            source: { kind: 'ws-client', peerId: 'sender', authenticatedScope: scope, groupRecipientPeerIds: ['sender', 'remote-session'] },
-            nowMs: 1,
-            supersedenceKey: null,
-            supersedence: {},
-            supersedenceTrackTtlMs: 1000
-        });
-        await receiver.receive({
-            kind: 'live-ws',
-            version: 1,
-            channel: 'ws-channel',
-            publisherId: 'publisher-a',
-            scope,
-            expiresAtMs: deadline,
-            delivery: 'inbound-key',
-            audienceMode: 'peer',
-            inbound: { namespace: 'ws', reference: { senderId: 'sender', msgId: 'message-1' } }
-        });
+        receiver.readDeliverySurface.mockResolvedValue(roomUnicastSurface(message, ['sender', 'remote-session']));
+        await receiver.receive(peerKeyNotice());
+        expect(receiver.sent).toEqual([{ message, ids: ['remote-session'] }]);
+    });
+
+    it.each([
+        {
+            refusal: 'the stored admitted audience does not name the addressee',
+            targets: { mode: 'unicast' as const, toPeerId: 'remote-session', groupRef },
+            groupRecipientPeerIds: ['sender', 'late-joiner']
+        },
+        {
+            refusal: 'the room\'s scope differs from the notice\'s',
+            targets: { mode: 'unicast' as const, toPeerId: 'remote-session', groupRef: { ...groupRef, workspaceId: 'other' } },
+            groupRecipientPeerIds: ['sender', 'remote-session']
+        },
+        {
+            refusal: 'the stored row has no admitted audience',
+            targets: { mode: 'unicast' as const, toPeerId: 'remote-session', groupRef },
+            groupRecipientPeerIds: undefined
+        }
+    ])('drops a key-only peer notice of a room unicast when $refusal', async ({ targets, groupRecipientPeerIds }) => {
+        const receiver = createReceiver();
+        receiver.readDeliverySurface.mockResolvedValue(roomUnicastSurface({ ...roomMessage(), targets }, groupRecipientPeerIds));
+        await receiver.receive(peerKeyNotice());
         expect(receiver.sent).toEqual([]);
     });
 

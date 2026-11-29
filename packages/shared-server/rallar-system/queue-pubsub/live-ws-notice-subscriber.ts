@@ -121,14 +121,7 @@ function toRecoveredAudience(
 ): LiveWsAudience | undefined {
     const targets = message.targets;
     if (notice.audienceMode === 'peer') {
-        if (
-            message.route.topicId !== AppTopics.rtcSignaling ||
-            message.payload.typeId !== AppTopics.rtcSignaling ||
-            targets?.mode !== 'unicast' || !isSameGroupScope(source.authenticatedScope, notice.scope)
-        ) {
-            return undefined;
-        }
-        return { mode: 'peer', recipientSessionIds: [targets.toPeerId] };
+        return toRecoveredPeerAudience(message, notice.scope, source);
     }
     if (notice.audienceMode === 'room') {
         return toRecoveredRoomAudience(message, notice.scope, source);
@@ -142,6 +135,26 @@ function toRecoveredAudience(
     return isSameGroupScope(source.authenticatedScope, notice.scope)
         ? { mode: 'broad', targetMode: 'world' }
         : undefined;
+}
+
+/** An RTC signal is bound to its sender's scope; a room unicast to its room's scope and its admitted audience. */
+function toRecoveredPeerAudience(
+    message: ALMessage,
+    scope: GroupScope,
+    source: Extract<ALInboundMessageRuntime.Source, { kind: 'ws-client'; }>
+): LiveWsAudience | undefined {
+    const targets = message.targets;
+    if (targets?.mode !== 'unicast') {
+        return undefined;
+    }
+    const isRtcSignal = message.route.topicId === AppTopics.rtcSignaling &&
+        message.payload.typeId === AppTopics.rtcSignaling;
+    const isAdmittedRoomUnicast = targets.groupRef !== undefined && isSameGroupScope(targets.groupRef, scope) &&
+        source.groupRecipientPeerIds?.includes(targets.toPeerId) === true;
+    const isRecovered = isRtcSignal
+        ? isSameGroupScope(source.authenticatedScope, scope)
+        : isAdmittedRoomUnicast;
+    return isRecovered ? { mode: 'peer', recipientSessionIds: [targets.toPeerId] } : undefined;
 }
 
 /** The audience rebuilt from the stored admitted list leaves the origin's own session out, as the publisher's does. */

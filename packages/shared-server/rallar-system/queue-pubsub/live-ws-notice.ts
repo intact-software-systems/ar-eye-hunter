@@ -142,7 +142,7 @@ export function encodeLiveWsNotice(input: LiveWsPublicationInput): EncodeLiveWsN
     }
     if (
         input.inbound === undefined || input.audience.mode === 'principal' ||
-        (input.audience.mode === 'peer' && !isRtcSignalingPeerNotice(input))
+        (input.audience.mode === 'peer' && !hasKeyedPeerNotice(input))
     ) {
         return { kind: 'oversize', inlineBytes, keyBytes: undefined };
     }
@@ -198,9 +198,18 @@ function toKeyLiveWsNotice(input: LiveWsPublicationInput, inbound: LiveWsInbound
     };
 }
 
+/** A receiving process recovers a peer audience from the stored row only for these unicasts. */
+function hasKeyedPeerNotice(input: LiveWsPublicationInput): boolean {
+    return isRtcSignalingPeerNotice(input) || isRoomUnicast(input.message);
+}
+
 function isRtcSignalingPeerNotice(input: LiveWsPublicationInput): boolean {
     return input.audience.mode === 'peer' && input.message.route.topicId === AppTopics.rtcSignaling &&
         input.message.payload.typeId === AppTopics.rtcSignaling;
+}
+
+function isRoomUnicast(message: ALMessage): boolean {
+    return message.targets?.mode === 'unicast' && message.targets.groupRef !== undefined;
 }
 
 function toLiveWsNoticeBase(input: LiveWsPublicationInput): LiveWsNoticeBase {
