@@ -1,5 +1,7 @@
 import { createServerWsQBoxALReceiptRecordStores } from '@shared-server/al-runtime/postgres/create-p-sql-al-receipt-record-stores.ts';
+import { resolveServerWsQBoxALInboundRuntimeStores } from '@shared-server/al-runtime/postgres/create-p-sql-al-runtime-stores.ts';
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
+import { PSqlQueueBox } from '@shared-server/queuebox/postgres/p-sql-queue-box.ts';
 import { computeAppOutboxInsert, writeAppOutboxInserts } from '@shared-server/rallar-system/app-outbox/app-outbox-insert.ts';
 import type { PersistedAuthSession } from '@shared-server/rallar-system/auth/persistence/persisted-auth-session.ts';
 import { toAuthorisedWsClientConnection } from '@shared-server/rallar-system/client-state/inbox/authorised-ws-client-app-inbox.ts';
@@ -10,6 +12,9 @@ import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgre
 import { writeRuntimeStateConditionalBatch } from '@shared-server/runtime-state/postgres/write-runtime-state-conditional-batch.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { newALAckControlMessage } from '@shared/al-contracts/al-control.ts';
+import type { ALInboundAdmissionStore } from '@shared/alm/inbound/al-inbound-admission-store.ts';
+import { toALInboundPendingAdmissionId } from '@shared/alm/inbound/al-inbound-pending-admission.ts';
+import { toALInboundWorkKey } from '@shared/alm/inbound/al-inbound-work-entry.ts';
 import { toALReceiptRecordHeadKey } from '@shared/alm/receipt-record/al-receipt-record-keys.ts';
 import { toALReceiptRecordWorkKey } from '@shared/alm/receipt-record/al-receipt-record-work-entry.ts';
 import { ALReceiptRecord } from '@shared/alm/receipt-record/al-receipt-record.ts';
@@ -17,7 +22,7 @@ import { AppTopics } from '@shared/api/api-config.ts';
 import { decodeViewInvalidationMessage } from '@shared/api/views/view-invalidation.ts';
 import { EntityStatus, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
-import { test } from 'bun:test';
+import { spyOn, test } from 'bun:test';
 import assert from 'node:assert/strict';
 import { TEST_APP_INBOX_FINISHED_RETENTION_MS } from '../../../../packages/tests/shared-server/rallar-system/app-inbox/test-support/test-app-inbox-finished-retention.ts';
 import { putAuthorisedWsTestTicket } from '../../../../packages/tests/shared-server/rallar-system/client-state/authorised-ws-test-ticket.ts';
@@ -232,6 +237,43 @@ test('real runtime counts a receipt whose head expired open in the counter its a
         });
     }
     finally {
+        await fixture.stop();
+    }
+});
+
+// A WS server that built a counter of its own would count this lost park where the admin read, which reads the
+// runtime's counter, never looks.
+test('real runtime counts a lost park in the counter its admin read reports', async () => {
+    const fixture = await createFixture();
+    // The runtime's inbound stores are its own instances, so its admission writes and its park are lost at their classes.
+    const stores = resolveServerWsQBoxALInboundRuntimeStores(fixture.input.wsRuntimeName);
+    const admissionStorePrototype: ALInboundAdmissionStore = Object.getPrototypeOf(stores.admissionStore);
+    const commitBundle = admissionStorePrototype.commitBundle;
+    const enqueueIfAbsent = PSqlQueueBox.prototype.enqueueIfAbsent;
+    const alice = await connectAccount(fixture.runtime, 'alice', fixture.releases);
+    const message: ALMessage = {
+        id: { v: 4, msgId: 'composition-lost-park', ts: Date.now(), senderId: alice.session.sessionId, traceId: 'composition-lost-park' },
+        route: { topicId: 'composition.lost-park', resourceId: 'resource', contextId: 'context' },
+        payload: { typeId: 'composition.lost-park.v1', contentType: 'application/json', resource: '{}' },
+        constraints: { expiresAtMs: Date.now() + 60_000 }
+    };
+    const parkKey = toALInboundWorkKey(stores.admissionStore.namespace, toALInboundPendingAdmissionId(message));
+    const lostWrites = spyOn(admissionStorePrototype, 'commitBundle').mockImplementation(function (this: ALInboundAdmissionStore, bundle) {
+        return bundle.observations.msgId === message.id.msgId ? Promise.resolve('conflict') : commitBundle.call(this, bundle);
+    });
+    const lostPark = spyOn(PSqlQueueBox.prototype, 'enqueueIfAbsent').mockImplementation(function (this: PSqlQueueBox, entry) {
+        return entry.key.contextId === parkKey.contextId && entry.key.resourceId === parkKey.resourceId
+            ? Promise.reject(new Error('park write failed'))
+            : enqueueIfAbsent.call(this, entry);
+    });
+    try {
+        await assert.rejects(fixture.runtime.wsQBoxServerService.acceptIncomingMessage(message, alice.connection.id), /park write failed/);
+
+        assert.equal(fixture.runtime.almParkLosses.getLostParks(), 1);
+    }
+    finally {
+        lostWrites.mockRestore();
+        lostPark.mockRestore();
         await fixture.stop();
     }
 });

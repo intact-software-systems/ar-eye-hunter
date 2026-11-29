@@ -190,6 +190,7 @@ function createMiddlewareWsQueueBoxServer(
         inboundDiagnostics: options.wsInboundDiagnostics,
         receiptObserver: options.wsReceiptObserver,
         receiptLosses: options.wsReceiptLosses,
+        parkLosses: options.wsParkLosses,
         dequeueTiming: options.wsDequeueTiming,
         authorizeInboundMessage: authorizeMiddlewareALIngress,
         forwardsRoomScopedMessages: false
