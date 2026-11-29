@@ -8,7 +8,6 @@ import {
 import { randomInt } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { setTimeout as sleep } from 'node:timers/promises';
 
 import type { ControlRunSnapshot } from '@shared-test/rallar-bb-test/control-snapshots.ts';
 import { decodeApiConfigResponse } from '@shared-web/browser/connection/decode-api-config-response.ts';
@@ -118,7 +117,11 @@ import {
 } from './start-lane-family-recorder.ts';
 import type { PageDiagnosticsCapture } from './start-page-diagnostics-capture.ts';
 import { toPageDiagnosticsFile, type PageDiagnosticsFile } from './to-page-diagnostics-file.ts';
-import { waitOutFailedCellSends, type CellRoleRoot } from './wait-out-failed-cell-sends.ts';
+import {
+    createDefaultWaitOutFailedCellSendsPorts,
+    waitOutFailedCellSends,
+    type CellRoleRoot
+} from './wait-out-failed-cell-sends.ts';
 
 type TwoAgentScenarioFamily = Extract<AlmConformanceLaneFamily, 'two-agent' | 'addressed'>;
 
@@ -695,11 +698,10 @@ async function waitOutFailedCell(
     scenarioKey: string,
     ran: LaneScenarioRun<readonly CellRoleRoot[]>
 ): Promise<void> {
-    await waitOutFailedCellSends({ scenarioKey, outcome: ran.outcome, roleRoots: ran.value }, {
-        readSnapshot: async () => await run.readSnapshot(),
-        sleep: async (ms) => await sleep(ms),
-        now: () => Date.now()
-    });
+    await waitOutFailedCellSends(
+        { scenarioKey, outcome: ran.outcome, roleRoots: ran.value },
+        createDefaultWaitOutFailedCellSendsPorts(run)
+    );
 }
 
 /** The cell's two roots, which a failed cell's wait reads. */

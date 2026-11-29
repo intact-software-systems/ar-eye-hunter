@@ -6,7 +6,7 @@ import type { RallarBlackBoxTestRecipe } from '@shared-test/rallar-bb-test/ralla
 
 import {
     waitOutFailedCellSends,
-    type FailedCellSendsPorts
+    type WaitOutFailedCellSendsPorts
 } from '../../../tests/playwright/rallar-black-box/wait-out-failed-cell-sends.ts';
 
 const LIFETIME_MS = 114_000;
@@ -67,7 +67,7 @@ function toSnapshot(results: readonly ControlResultEnvelope[]): ControlRunSnapsh
     };
 }
 
-interface RecordingPorts extends FailedCellSendsPorts {
+interface RecordingPorts extends WaitOutFailedCellSendsPorts {
     readonly snapshotReads: number[];
     readonly sleeps: number[];
 }
