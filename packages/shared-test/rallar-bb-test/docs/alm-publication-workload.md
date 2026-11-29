@@ -195,24 +195,27 @@ npm run test:rallar:full-stack:memory:publication-workload
 RALLAR_BLACK_BOX_PUBLICATION_WORKLOAD_POINT=two-rooms npm run test:rallar:full-stack:memory:publication-workload
 RALLAR_BLACK_BOX_PUBLICATION_WORKLOAD_POINT=one-room-ws-loss npm run test:rallar:full-stack:memory:publication-workload
 RALLAR_BLACK_BOX_PUBLICATION_WORKLOAD_POINT=one-room-rtc-loss npm run test:rallar:full-stack:memory:publication-workload
+RALLAR_BLACK_BOX_PUBLICATION_WORKLOAD_POINT=one-room-churn npm run test:rallar:full-stack:memory:publication-workload
+RALLAR_BLACK_BOX_PUBLICATION_WORKLOAD_POINT=six-agent-churn npm run test:rallar:full-stack:memory:publication-workload
 ```
 
-`tests/playwright/rallar-black-box/full-stack-publication-workload.spec.ts` holds four points, one
-test each, and a fifth test that fails the run when `RALLAR_BLACK_BOX_PUBLICATION_WORKLOAD_POINT`
+`tests/playwright/rallar-black-box/full-stack-publication-workload.spec.ts` holds six points, one
+test each, and a seventh test that fails the run when `RALLAR_BLACK_BOX_PUBLICATION_WORKLOAD_POINT`
 names none of them. A run of the script runs the point the variable names, `one-room` where it is
 unset, and skips the other points' tests. A point is a distributed run on headless agents against
 the in-memory API. Every point sends 500 ms apart, 256-byte payloads with a 5 s lifetime. The two
 loss points are `one-room` under the conformance lane's seeded loss, a quarter from seed 7, whose
-first lost frames the lane already pins.
+first lost frames the lane already pins. The two churn points are `one-room` and a room of six with
+one, then two, subscribers churning.
 
-| Point                                                                   | Carrier | Loss             | Rooms | Agents a room                 | Publishers a room | Window | Frames a publisher | `minSendSuccessRatio` | `minReceiveRatio` |
-| ----------------------------------------------------------------------- | ------- | ---------------- | ----- | ----------------------------- | ----------------- | ------ | ------------------ | --------------------- | ----------------- |
-| `one-room`                                                              | `rtc`   | none             | 1     | 3                             | 1                 | 30 s   | 60                 | 0.95                  | 0.95              |
-| `two-rooms`                                                             | `rtc`   | none             | 2     | 3                             | 2                 | 15 s   | 30                 | 0.95                  | 0.9               |
-| `one-room-ws-loss`                                                      | `ws`    | 0.25 from seed 7 | 1     | 3                             | 1                 | 30 s   | 60                 | 1                     | 1                 |
-| `one-room-rtc-loss`                                                     | `rtc`   | 0.25 from seed 7 | 1     | 3                             | 1                 | 30 s   | 60                 | 0.95                  | 0.95              |
-| `one-room-churn` (TODO: not yet in the spec; runs and figures to come)  | `rtc`   | none             | 1     | 3, 1 churning 2 x (6 s + 3 s) | 1                 | 30 s   | 60                 | 0.95                  | 0.95              |
-| `six-agent-churn` (TODO: not yet in the spec; runs and figures to come) | `rtc`   | none             | 1     | 6, 2 churning 2 x (6 s + 3 s) | 1                 | 30 s   | 60                 | 0.95                  | 0.95              |
+| Point                                     | Carrier | Loss             | Rooms | Agents a room                 | Publishers a room | Window | Frames a publisher | `minSendSuccessRatio` | `minReceiveRatio` |
+| ----------------------------------------- | ------- | ---------------- | ----- | ----------------------------- | ----------------- | ------ | ------------------ | --------------------- | ----------------- |
+| `one-room`                                | `rtc`   | none             | 1     | 3                             | 1                 | 30 s   | 60                 | 0.95                  | 0.95              |
+| `two-rooms`                               | `rtc`   | none             | 2     | 3                             | 2                 | 15 s   | 30                 | 0.95                  | 0.9               |
+| `one-room-ws-loss`                        | `ws`    | 0.25 from seed 7 | 1     | 3                             | 1                 | 30 s   | 60                 | 1                     | 1                 |
+| `one-room-rtc-loss`                       | `rtc`   | 0.25 from seed 7 | 1     | 3                             | 1                 | 30 s   | 60                 | 0.95                  | 0.95              |
+| `one-room-churn` (TODO: figures to come)  | `rtc`   | none             | 1     | 3, 1 churning 2 x (6 s + 3 s) | 1                 | 30 s   | 60                 | 0.95                  | 0.95              |
+| `six-agent-churn` (TODO: figures to come) | `rtc`   | none             | 1     | 6, 2 churning 2 x (6 s + 3 s) | 1                 | 30 s   | 60                 | 0.95                  | 0.95              |
 
 Over `ws` the seed decides which frames are lost, so `one-room-ws-loss` asks for exactly what it
 expects: the stage hands on all 60 frames, and each subscriber counts exactly the 42 the loss lets
@@ -285,7 +288,7 @@ the test as `publication-workload-figures.json`, beside the operator's native ev
 
 No CI lane runs the tests. The app browser lane's `npm run test:rallar` lists the file, as it lists
 every full-stack spec, and skips every test because it does not set the opt-in environment. Only
-these four points have a test that runs them. A `ws` point without loss, an `rtc-with-ws-fallback`
+these six points have a test that runs them. A `ws` point without loss, an `rtc-with-ws-fallback`
 point with or without loss, points of two publishers on every carrier with or without loss, five
 rooms of ten, and churn in a room of three with one churner, in a room of six with two, and under a
 seeded loss on `ws` and on `rtc` are checked against the recipe schema, the control validation and

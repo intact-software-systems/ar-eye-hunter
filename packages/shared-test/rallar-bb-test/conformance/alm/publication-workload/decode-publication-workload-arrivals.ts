@@ -1,6 +1,7 @@
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { Either, EitherCollectors } from '@shared/resilience/Either.ts';
 
+import { ALM_INBOUND_MESSAGE_TOPICS } from '../../../alm/messages-received/observe-alm-matching-messages.ts';
 import {
     decodeFiniteNumber,
     decodeNonBlankText,
@@ -14,9 +15,6 @@ import {
     PUBLICATION_WORKLOAD_SENT_AT_FIELD
 } from './to-publication-workload-payload.ts';
 
-/** The topics of a page's inbound log a count reads, one for each carrier that brought the copy. */
-const INBOUND_MESSAGE_TOPICS: readonly string[] = ['rallar.browser.ws.message', 'rallar.browser.messages.rtc.message'];
-
 /**
  * The rows of a recorder's `events.jsonl` that are `agentId`'s frame copies, in the file's order: an inbound message of
  * the family's frame type on either carrier. Every other row is another kind of event, so it is left out, not refused.
@@ -29,7 +27,7 @@ export function resolvePublicationWorkloadArrivalRows(
         const record = decodeRecord(row);
         const value = decodeRecord(record.value);
         return record.agentId === agentId && typeof value.topic === 'string' &&
-            INBOUND_MESSAGE_TOPICS.includes(value.topic) &&
+            ALM_INBOUND_MESSAGE_TOPICS.includes(value.topic) &&
             decodeRecord(decodeRecord(value.payload).data).typeId === PUBLICATION_WORKLOAD_FRAME_TYPE_ID;
     });
 }
