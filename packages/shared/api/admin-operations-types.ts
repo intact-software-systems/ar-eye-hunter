@@ -153,6 +153,7 @@ export type AdminOperationsRealtimeResponse =
         }>;
         almReceipts: Readonly<{
             diagnostics: AdminOperationsAlmReceiptDiagnostics;
+            losses: AdminOperationsAlmReceiptLosses;
             processLocal: boolean;
         }>;
         caches: AdminOperationsCacheSizes & Readonly<{ processLocal: boolean; }>;

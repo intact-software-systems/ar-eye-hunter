@@ -276,6 +276,10 @@
             "processLocal": true,
             "diagnostics": {
               "capacity": 256
+            },
+            "losses": {
+              "droppedCounts": "integer",
+              "expiredOpenReceipts": "integer"
             }
           },
           "caches": {

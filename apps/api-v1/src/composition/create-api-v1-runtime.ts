@@ -85,6 +85,7 @@ import type {
 import type { RallarCrdtDocumentTypePolicy } from '@shared/crdt/mod.ts';
 import { createDefaultBackgroundTimers } from '@shared/resilience/timers.ts';
 import type { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
+import { WsQueueBoxServerReceiptLosses } from '@shared/services/ws-queue-box-server/ws-queue-box-server-receipt-losses.ts';
 import type { WsQueueBoxServerReceiptObserver } from '@shared/services/ws-queue-box-server/ws-queue-box-server-receipt-observation.ts';
 
 import type {
@@ -204,6 +205,7 @@ interface CreateSharedMiddlewareInput {
     readonly outboxStageTiming?: RallarTimingSink;
     readonly wsReceiptObserver?: WsQueueBoxServerReceiptObserver;
     readonly almReceiptDiagnostics: RallarAlmReceiptDiagnosticsRecorder;
+    readonly almReceiptLosses: WsQueueBoxServerReceiptLosses;
     readonly inboundStores: ALInboundRuntimeStores;
     readonly grantedTopics: WsGrantedTopicSet;
     readonly nowEpochMs: () => number;
@@ -222,6 +224,7 @@ export function createApiV1Runtime(input: CreateApiV1RuntimeInput): ApiV1Runtime
         nowEpochMs: input.nowEpochMs,
         capacity: RALLAR_ALM_RECEIPT_DIAGNOSTICS_CAPACITY
     });
+    const almReceiptLosses = new WsQueueBoxServerReceiptLosses();
     const appInboxCompletionNotices = createApiV1AppInboxCompletionNotices({
         mode: input.databasePubSubMode,
         notification: input.databaseNotification,
@@ -247,6 +250,7 @@ export function createApiV1Runtime(input: CreateApiV1RuntimeInput): ApiV1Runtime
         outboxStageTiming: input.outboxStageTiming,
         wsReceiptObserver: input.wsReceiptObserver,
         almReceiptDiagnostics,
+        almReceiptLosses,
         inboundStores,
         grantedTopics: input.grantedTopics,
         nowEpochMs: input.nowEpochMs
@@ -301,6 +305,7 @@ export function createApiV1Runtime(input: CreateApiV1RuntimeInput): ApiV1Runtime
         ...createRuntimeStateQueries(mutation, input.timing),
         groupFormationMetrics: mutation.groupFormationMetrics,
         almReceiptDiagnostics,
+        almReceiptLosses,
         readAlmDeliveredMarkers: () => inboundStores.admissionStore.readDeliveredMarkerCount(input.nowEpochMs()),
         groupCurrentSnapshotCache: mutation.groupCurrentSnapshotCache,
         topologyServices: topology,
@@ -495,6 +500,7 @@ function createSharedMiddleware(
         wsOutboundDiagnostics: mutation.groupFormationMetrics.outboundWork,
         wsOutboundSettlements: input.almReceiptDiagnostics.settlements,
         wsReceiptObserver: input.wsReceiptObserver,
+        wsReceiptLosses: input.almReceiptLosses,
         createGroupStateInboxService: mutation.createGroupStateInboxService,
         createTopologyInboxService: ({ inboxQueueReader, wakeQueueEngine }) =>
             createTopologyInboxService(input, inboxQueueReader, wakeQueueEngine),
