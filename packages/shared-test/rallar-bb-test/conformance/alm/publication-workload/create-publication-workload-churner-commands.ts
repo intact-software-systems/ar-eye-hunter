@@ -12,6 +12,13 @@ import { computePublicationWorkloadMinimumCount } from './compute-publication-wo
 import type { PublicationWorkloadChurnCycles } from './validate-publication-workload-churn.ts';
 import type { PublicationWorkloadParameters } from './validate-publication-workload-parameters.ts';
 
+/** The commands of one cycle whose results time it. */
+export interface PublicationWorkloadChurnCycleCommandIds {
+    readonly leave: string;
+    readonly rejoin: string;
+    readonly layoutAccepted: string;
+}
+
 export interface PublicationWorkloadChurnerCyclesInput {
     /** The room's cohort as a subscriber's setup names it: the member is the subscriber. */
     readonly cohort: AlmCohortSetupInput;
@@ -29,6 +36,18 @@ export function createPublicationWorkloadChurnerCycles(
     input: PublicationWorkloadChurnerCyclesInput
 ): readonly RallarBlackBoxTestCommand[] {
     return Array.from({ length: input.churn.cycleCount }, (_, index) => createCycle(input, index + 1)).flat();
+}
+
+/**
+ * Cycle `cycle`'s command ids, counted from 1, for the churner's role name in the cohort `scope`: the rejoin and the
+ * gate are named as the cohort's setup names a member's connect and accepted-layout gate.
+ */
+export function toPublicationWorkloadChurnCycleCommandIds(
+    cohort: Pick<AlmCohortSetupInput, 'scope' | 'roleNames'>,
+    cycle: number
+): PublicationWorkloadChurnCycleCommandIds {
+    const prefix = toAlmCohortCommandPrefix(cohort.scope, toCycleRoleName(cohort, cycle));
+    return { leave: `${prefix}-leave`, rejoin: `${prefix}-connect`, layoutAccepted: `${prefix}-layout-accepted` };
 }
 
 /**
@@ -61,9 +80,9 @@ function createCycle(
     cycle: number
 ): readonly RallarBlackBoxTestCommand[] {
     const { cohort, churn } = input;
-    const cycleRoleName = `${cohort.roleNames.member}-cycle-${cycle}`;
+    const cycleRoleName = toCycleRoleName(cohort, cycle);
     const prefix = toAlmCohortCommandPrefix(cohort.scope, cycleRoleName);
-    const leaveCommandId = `${prefix}-leave`;
+    const leaveCommandId = toPublicationWorkloadChurnCycleCommandIds(cohort, cycle).leave;
     const rejoin = createAlmCohortSetupCommands(
         { ...cohort, roleNames: { ...cohort.roleNames, member: cycleRoleName } },
         'member'
@@ -94,4 +113,8 @@ function toCycleCommand(
     return command.kind === 'wait'
         ? { ...command, match: { ...command.match, sinceCommandIdPrefix: cycle.leaveCommandId } }
         : command;
+}
+
+function toCycleRoleName(cohort: Pick<AlmCohortSetupInput, 'roleNames'>, cycle: number): string {
+    return `${cohort.roleNames.member}-cycle-${cycle}`;
 }

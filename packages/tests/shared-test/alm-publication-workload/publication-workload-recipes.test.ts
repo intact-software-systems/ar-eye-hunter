@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
     createPublicationWorkloadRecipes,
+    toPublicationWorkloadChurnerCycleCommandIds,
     type PublicationWorkloadRoleRecipe,
     type PublicationWorkloadRoomRecipes
 } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/create-publication-workload-recipes.ts';
@@ -548,6 +549,20 @@ describe('the recipes of a point whose subscribers churn', () => {
                 sinceCommandIdPrefix: `publication-workload-subscriber-cycle-${cycle}-leave`
             }
         })));
+    });
+
+    it('names each cycle\'s leave, rejoin and accepted-layout gate by the ids a caller reads the cycle\'s times from', () => {
+        const commandIds = toNestedCommands(createChurnerRecipe(CHURN_POINT).commands).map((command) => command.commandId);
+
+        for (const cycle of [1, 2]) {
+            const ids = toPublicationWorkloadChurnerCycleCommandIds(cycle);
+            expect(ids).toEqual({
+                leave: `publication-workload-subscriber-cycle-${cycle}-leave`,
+                rejoin: `publication-workload-subscriber-cycle-${cycle}-connect`,
+                layoutAccepted: `publication-workload-subscriber-cycle-${cycle}-layout-accepted`
+            });
+            expect(commandIds).toEqual(expect.arrayContaining(Object.values(ids)));
+        }
     });
 
     it('gates each rejoin on an accepted layout read by its own cycle\'s result ids, then on a stable one', () => {

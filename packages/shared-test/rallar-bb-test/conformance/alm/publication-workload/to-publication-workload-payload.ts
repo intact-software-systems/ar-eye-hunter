@@ -5,6 +5,9 @@ import type { RallarBlackBoxTestRecord } from '../../../rallar-black-box-test-co
 import { computePublicationWorkloadFrameCount } from './compute-publication-workload-plan.ts';
 import type { PublicationWorkloadParameters } from './validate-publication-workload-parameters.ts';
 
+/** No other command of a run sends this type: a subscriber counts every message of it on its page's inbound log. */
+export const PUBLICATION_WORKLOAD_FRAME_TYPE_ID = 'room.publication-workload.frame.v1';
+
 /** The payload field that carries the publisher's clock at the send, which a receiver's sample age is read from. */
 export const PUBLICATION_WORKLOAD_SENT_AT_FIELD = 'sentAtEpochMs';
 

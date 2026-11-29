@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { AlmConformanceCarrier } from '@shared-test/rallar-bb-test/conformance/alm/alm-conformance-carriers.ts';
+import { computePublicationWorkloadLostSequenceNumbers } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/compute-publication-workload-lost-frame-count.ts';
 import {
     computePublicationWorkloadMinimumCount,
     computePublicationWorkloadPlan
@@ -554,6 +555,13 @@ describe('publication workload parameters', () => {
             logicalFanoutMessages: 84
         });
         expect(validatePublicationWorkloadParameters(WS_LOSS_POINT)).toEqual([]);
+    });
+
+    it('names the 18 sequence numbers seed 7 drops of 60 frames on ws, and none on rtc or without loss', () => {
+        expect(computePublicationWorkloadLostSequenceNumbers(WS_LOSS_POINT, 60))
+            .toEqual([1, 2, 8, 12, 15, 21, 23, 24, 25, 29, 38, 39, 42, 43, 53, 54, 57, 60]);
+        expect(computePublicationWorkloadLostSequenceNumbers({ ...WS_LOSS_POINT, carrier: 'rtc' }, 60)).toEqual([]);
+        expect(computePublicationWorkloadLostSequenceNumbers({ ...WS_LOSS_POINT, loss: { kind: 'none' } }, 60)).toEqual([]);
     });
 
     it.each(['rtc', 'rtc-with-ws-fallback'] as const)(

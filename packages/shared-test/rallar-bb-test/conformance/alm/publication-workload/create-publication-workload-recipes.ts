@@ -23,13 +23,16 @@ import { computePublicationWorkloadPlan, type PublicationWorkloadPlan } from './
 import {
     computePublicationWorkloadChurnerMinimumCount,
     createPublicationWorkloadChurnerCycles,
-    toPublicationWorkloadLeavingConnect
+    toPublicationWorkloadChurnCycleCommandIds,
+    toPublicationWorkloadLeavingConnect,
+    type PublicationWorkloadChurnCycleCommandIds
 } from './create-publication-workload-churner-commands.ts';
 import {
     createPublicationWorkloadLossCommands,
     type PublicationWorkloadLossCommands
 } from './create-publication-workload-loss-commands.ts';
 import {
+    PUBLICATION_WORKLOAD_FRAME_TYPE_ID,
     PUBLICATION_WORKLOAD_SENT_AT_FIELD,
     toPublicationWorkloadPayload
 } from './to-publication-workload-payload.ts';
@@ -103,8 +106,6 @@ const RECIPE_ROLES: Readonly<Record<PublicationWorkloadRecipeRole, PublicationWo
 /** A subscriber's count reads its page's whole inbound log, so the page keeps all of it. */
 const SUBSCRIBER_EVENT_HISTORY = { mode: 'full' } as const;
 const TOPIC_ID = 'room.publication-workload';
-/** No other command of a run sends this type: a subscriber counts every message of it on its page's inbound log. */
-const FRAME_TYPE_ID = 'room.publication-workload.frame.v1';
 /** A live send names its stream. Every publisher names this one: a stream's key holds its sender, so each has its own. */
 const STREAM_RESOURCE_ID = 'publication-workload';
 /**
@@ -135,6 +136,11 @@ export function createPublicationWorkloadRecipes(
     });
 }
 
+/** The ids of a churner's cycle `cycle`, counted from 1: a caller reads the cycle's timing from their results. */
+export function toPublicationWorkloadChurnerCycleCommandIds(cycle: number): PublicationWorkloadChurnCycleCommandIds {
+    return toPublicationWorkloadChurnCycleCommandIds(toCohortRoleNames('subscriber'), cycle);
+}
+
 /**
  * Every publisher runs the same window, meets the subscribers at the complete barrier and then answers its own gates,
  * under a loss the loss's too; a subscriber that stays waits at that barrier through a publisher's whole window and
@@ -146,7 +152,7 @@ function createRoomRoles(room: PublicationWorkloadRoom): readonly PublicationWor
     const lossCommands = createPublicationWorkloadLossCommands({
         parameters,
         commandPrefix: toCommandPrefix('publisher'),
-        typeId: FRAME_TYPE_ID
+        typeId: PUBLICATION_WORKLOAD_FRAME_TYPE_ID
     });
     const window = createPublisherWindowCommands(room, lossCommands);
     const churnerCycles = parameters.churn.kind === 'cycles'
@@ -267,10 +273,13 @@ function toCohortInput(room: PublicationWorkloadRoom, memberKind: PublicationWor
         participantCount: room.parameters.participantCount,
         readyTimeoutMs: room.parameters.readyTimeoutMs,
         almDiagnostics: ALM_DIAGNOSTICS,
-        scope: SCOPE,
-        roleNames: { owner: 'publisher', member: memberKind },
-        channel: { typeId: FRAME_TYPE_ID, topicId: TOPIC_ID }
+        ...toCohortRoleNames(memberKind),
+        channel: { typeId: PUBLICATION_WORKLOAD_FRAME_TYPE_ID, topicId: TOPIC_ID }
     };
+}
+
+function toCohortRoleNames(memberKind: PublicationWorkloadRoleKind): Pick<AlmCohortSetupInput, 'scope' | 'roleNames'> {
+    return { scope: SCOPE, roleNames: { owner: 'publisher', member: memberKind } };
 }
 
 /**
@@ -335,7 +344,7 @@ function createPublishLoop(room: PublicationWorkloadRoom): RallarBlackBoxTestLoo
             carrier: parameters.carrier,
             roomRef: { ...group },
             topicId: TOPIC_ID,
-            typeId: FRAME_TYPE_ID,
+            typeId: PUBLICATION_WORKLOAD_FRAME_TYPE_ID,
             purpose: 'live',
             publication: parameters.publication,
             resourceId: STREAM_RESOURCE_ID,
@@ -362,7 +371,7 @@ function createSubscriberCountCommands(
             kind: 'messages.received',
             commandId: `${prefix}-received`,
             connection: prefix,
-            typeId: FRAME_TYPE_ID,
+            typeId: PUBLICATION_WORKLOAD_FRAME_TYPE_ID,
             count,
             ageFrom: PUBLICATION_WORKLOAD_SENT_AT_FIELD,
             windowMs: parameters.ttlMs,
