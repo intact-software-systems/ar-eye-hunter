@@ -89,7 +89,12 @@ describe('A lost server\'s closes converge with each other and with clean closes
     it.each([{ runsFirst: 'clean' }, { runsFirst: 'survivor\'s' }] as const)(
         'ends a generation once when its clean close and a survivor\'s close are both stored, the $runsFirst running first',
         async ({ runsFirst }) => {
-            const harness = await createHarness();
+            const runtimeWrites: string[] = [];
+            const harness = await createHarness({
+                onConditionalWrite: (_operation, namespace) => {
+                    runtimeWrites.push(namespace);
+                }
+            });
             const rooms = ['stored-twice-room'];
             const clean = closedAfterPresence(closeFacts(harness.authSession, 'client-stored-twice', 20));
             const lost = {
@@ -110,8 +115,11 @@ describe('A lost server\'s closes converge with each other and with clean closes
             for (const entry of secondEntries) {
                 await releaseEntry(harness.queue, entry);
             }
+            runtimeWrites.length = 0;
             await processReady(harness, secondEntries.length);
 
+            // No session, presence, idempotency or guard row: the second close writes nothing at all.
+            expect(runtimeWrites).toEqual([]);
             expect(await readCloseState(harness, rooms)).toEqual(afterFirst);
             expect(afterFirst.session).toMatchObject({ status: 'disconnected', disconnectReason: first.reason });
             expect(afterFirst.clientDisconnectedEvents).toBe(1);
