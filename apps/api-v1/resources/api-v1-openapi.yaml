@@ -6634,14 +6634,19 @@ components:
           type: integer
           minimum: 0
           description: >-
-            Confirmation counts the receipt record answered `conflict`: the recipient's row was not written, so the
-            receipt can end `timed-out` without that recipient.
+            Confirmation count attempts the receipt record answered `conflict`, one per conflict, from every caller in
+            this process: the attempt wrote no row. A later attempt can still write that recipient (a retry window
+            counts a dropped outside confirmation again, and a NACK can reach two counting paths), so one recipient
+            can be counted more than once.
         expiredOpenReceipts:
           type: integer
           minimum: 0
           description: >-
             Deadline passes that found no head: the head expired open, so no terminal receipt was sent. A deadline row
-            no process claims within its grace expires unseen and is not counted.
+            no process claims within its grace expires unseen and is not counted. It can over-count: on a store whose
+            clock runs ahead of the queue's, an ended head can be gone by the time a late pass runs; and a pass that
+            counts and then fails to complete its queue row, or whose lease expires and is claimed again, counts that
+            receipt twice.
 
     AdminOperationsAlmReceiptEntry:
       type: object

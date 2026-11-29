@@ -119,9 +119,12 @@ export interface AdminOperationsAlmReceiptDiagnostics {
 
 /** The receipts the WS server's receipt aggregation lost in this process since it started; none is retried. */
 export interface AdminOperationsAlmReceiptLosses {
-    /** Confirmation counts the receipt record answered `conflict`: the recipient's row was not written. */
+    /**
+     * Confirmation count attempts the receipt record answered `conflict`, one per conflict, from every caller in this
+     * process: that attempt wrote no row, and a later attempt for the same recipient may still write it.
+     */
     readonly droppedCounts: number;
-    /** Deadline passes that found no head: the head expired open, so no terminal receipt was sent. */
+    /** Deadline passes that found no head: the head expired open, so no terminal receipt was sent; can over-count. */
     readonly expiredOpenReceipts: number;
 }
 

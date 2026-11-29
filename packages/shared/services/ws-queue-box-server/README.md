@@ -183,17 +183,27 @@ reports it as `almReceipts.losses`, process-local. `metrics.reset` does not rese
 it: like the receipt diagnostics beside it, it has no reset category, and a loss
 is a stated limit an operator reads, not a rate to restart.
 
-- `droppedCounts`: every `count` or `countAhead` the record answers `conflict`,
-  on each path that counts: a session's ACK and the server's own `not-sent`
-  (`acceptAck`), a recipient's outside-audience NACK of a server publication
+- `droppedCounts`: dropped attempts, one per `count` or `countAhead` the record
+  answers `conflict`, from every caller in the process, not only the
+  confirmation row exception's three paths: a session's ACK and the server's
+  own `not-sent` (`acceptAck`, which the excluded not-sent callers reach too:
+  the dequeue, `sendPreparedRecipient`, the cluster notice and `sendHeldRow`),
+  a recipient's outside-audience NACK of a server publication
   (`writeOutsideAudienceNack`), and a retry window's outside confirmations
-  (`writeUnrecordedOutside`). The count is not retried, so the recipient is
-  missing from the tally (the maintainer's ruling "Lost count").
+  (`writeUnrecordedOutside`). An attempt is not retried (the maintainer's
+  ruling "Lost count"), but a later count can still write that recipient: a
+  retry window counts a dropped outside confirmation again, and a NACK can take
+  both the not-sent path and `writeOutsideAudienceNack`. So one recipient can be
+  counted more than once.
 - `expiredOpenReceipts`: every deadline pass of the record's worker on this
   process that finds no head, at its `end` or at the re-read after a conflict:
   the head expired open with its deadline row, so no terminal receipt is sent.
   A deadline row no instance claims before it expires is seen by no process and
-  is not counted, and each process counts only its own passes.
+  is not counted, and each process counts only its own passes. It can
+  over-count: on a store whose clock runs ahead of the queue's, an ended head can
+  be gone by the time a late pass runs; and a pass that counts and then fails to
+  complete its queue row, or whose lease expires and is claimed again, counts
+  that receipt twice.
 
 ## A copy missed on the live path
 
