@@ -2260,6 +2260,36 @@ an item's note holds the detail, the line names the item.
   again": "Write the test that shows what a recipient and the stores see of the second copy, change
   nothing, and bring this question back with that evidence." Answer: "No: pin it, then refuse
   (Recommended)" (S7, queue item 10).
+- **The large room unicast's fix (R22), its design, 2026-11-29.** Asked one at a time on draft
+  #984, after its pins. The design as put: a room unicast that carries its inbound reference takes
+  the key notice a peer already has for RTC signalling, and the receiving process delivers it when
+  the stored row's admitted audience names the addressee and the room's scope is the notice's; two
+  files in `queue-pubsub`, and no database write, only the read of the stored row a room
+  broadcast's key makes today. Question 1, "a broadcast to a principal's sessions that names no
+  room, of 8,000 bytes or more, is lost the same way as the large room unicast (sender reads
+  admitted, nobody is written). Should this fix cover it too?", with the options "Cover it here
+  (Recommended)", "State it as a limit" and "Its own finding": "Cover it here (Recommended)". That
+  option read: "Same pull request, own commit, pinned red first. Its key notice carries the
+  publisher's frozen session list beside the key (a small addition to the notice shape; the inline
+  notice already carries that list). The receiving process reads the stored message by key and
+  sends to the listed sessions it holds. No database write." Question 2, "a server publication or
+  a handler's reply (proxy.*) of 8,000 bytes or more on the live-only fan-out has no stored row, so
+  it cannot travel as a key; its caller is told `failed` (run). The CRDT catch-up response, up to
+  64 KiB, is sent this way and does not read the result (read, not run). How should this arm be
+  taken on?", with the options "Pin it here, then design (Recommended)", "State it as a limit" and
+  "Its own finding": "Pin it here, then design (Recommended)". That option read: "In this pull
+  request: a red test for whether a CRDT catch-up response of 8,000 bytes or more reaches its
+  requester on a server with a live publication. If it does not, its design is put to you with
+  options (fragments, as server room snapshots travel, or the outbox fan-out, which is a write and
+  would be asked in the AppInbox rule's words). The room unicast and principal fix does not wait
+  for it." Question 3, the build's order, since the fix changes only `queue-pubsub` and tests that
+  #977, #978 and #983 do not touch, while its README limits and its cluster recipe collide with
+  #977, with the options "Code now, rest after #977 (Recommended)" and "Wait for #977 as ruled":
+  "Code now, rest after #977 (Recommended)". That option read: "Build the fix test first in draft
+  #984 now: the two queue-pubsub files, the turned pins, a PostgreSQL case. After #977 merges, add
+  the cluster recipe, the README limits 12 and 13 and the plan entries, run the cluster and
+  medium-scale gates, and only then mark it ready. Nothing merges before #977." (R22, queue item
+  16).
 - **The bundle budget, 2026-11-28.** The headless agent's budget rises from 441 to 442 KiB (#947,
   P9).
 - **The publication workload family (P1), 2026-11-27.** The campaign's fault leg 2 and its
