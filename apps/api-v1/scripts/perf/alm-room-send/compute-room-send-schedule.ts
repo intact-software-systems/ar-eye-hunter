@@ -46,6 +46,8 @@ export interface RoomSendScheduledSend {
  */
 export interface RoomSendSchedule {
     readonly sessions: readonly RoomSendScheduledSession[];
+    /** The peer ids of the sessions whose role is `silent-recipient`, in the order of the sessions. */
+    readonly silentRecipientPeerIds: readonly string[];
     readonly sends: readonly RoomSendScheduledSend[];
 }
 
@@ -54,11 +56,11 @@ const MS_PER_SECOND = 1_000;
 /**
  * The schedule of a shape `validateRoomSendShape` finds no issue in. The publishers are the first sessions of the
  * room, so they go round the instances as the sessions do, and its silent recipients the last, so no session is both.
- * A silent recipient is in every send's audience as any other recipient is. Each publisher sends at the shape's rate from the start of
- * the window, and the publishers are staggered evenly inside one period: the window is cut into one slot for each
- * send, and the publishers take the slots in turn, so no two sends ever share a tick. The schedule reads nothing of
- * the shape's ordering: a run of unordered sends offers the sends of the same run on the ordering key, at the same
- * instants.
+ * A silent recipient is in every send's audience as any other recipient is. Each publisher sends at the shape's rate
+ * from the start of the window, and the publishers are staggered evenly inside one period: the window is cut into one
+ * slot for each send, and the publishers take the slots in turn, so no two sends ever share a tick. The schedule reads
+ * nothing of the shape's ordering: a run of unordered sends offers the sends of the same run on the ordering key, at
+ * the same instants.
  */
 export function computeRoomSendSchedule(shape: RoomSendShape): RoomSendSchedule {
     const sessions = Array.from(
@@ -85,7 +87,10 @@ export function computeRoomSendSchedule(shape: RoomSendShape): RoomSendSchedule 
             expectedRecipientPeerIds: publisher.expectedRecipientPeerIds
         };
     });
-    return { sessions, sends };
+    const silentRecipientPeerIds = sessions
+        .filter(({ role }) => role === 'silent-recipient')
+        .map(({ peerId }) => peerId);
+    return { sessions, silentRecipientPeerIds, sends };
 }
 
 /** The letter an instance is named by in the ids of its sessions and in a run's summary: a for 0, b for 1, c for 2. */

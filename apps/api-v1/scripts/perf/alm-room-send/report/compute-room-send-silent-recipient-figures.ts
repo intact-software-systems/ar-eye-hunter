@@ -33,7 +33,8 @@ export type RoomSendSilentRecipientFigures =
     };
 
 /** The buckets of 0, 1, 2 and 3 writes; a copy written 4 or more times is in the one past them. */
-const NO_WRITES_PER_COPY = assertBoundedHistogram([0, 1, 2, 3], 'ROOM_SEND_WRITES_PER_COPY_BOUNDS');
+const ROOM_SEND_WRITES_PER_COPY_BOUNDS: readonly number[] = [0, 1, 2, 3];
+const NO_WRITES_PER_COPY = assertBoundedHistogram(ROOM_SEND_WRITES_PER_COPY_BOUNDS, 'ROOM_SEND_WRITES_PER_COPY_BOUNDS');
 
 export function computeRoomSendSilentRecipientFigures(
     silentRecipientPeerIds: readonly string[],

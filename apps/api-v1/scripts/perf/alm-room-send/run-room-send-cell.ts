@@ -321,9 +321,7 @@ async function observeRoomSends(
     return {
         observations: {
             ordering: run.ordering,
-            silentRecipientPeerIds: run.schedule.sessions
-                .filter((session) => session.role === 'silent-recipient')
-                .map((session) => session.peerId),
+            silentRecipientPeerIds: run.schedule.silentRecipientPeerIds,
             ...offers,
             ...reads,
             ...standInRecord,

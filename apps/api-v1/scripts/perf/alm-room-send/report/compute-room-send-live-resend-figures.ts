@@ -13,8 +13,9 @@ export interface RoomSendLiveResendInstanceFigures {
     /** Sends the cell knows that the instance handed to its application at least once. */
     readonly sendsHandedOn: number;
     /**
-     * The most republications between two readings a second apart, each a second or more after the one before it;
-     * null for an instance read fewer than twice.
+     * The largest rise in republications between two consecutive readings, taken at least a second apart; null for an
+     * instance read fewer than twice. A reading interval longer than a second, and the rate limiter's starting burst of
+     * 50, can put it above the allowance of 50 a second.
      */
     readonly peakRepublishedPerSecond: number | null;
     readonly wsLiveResend: RoomSendCellInstanceLiveResend['wsLiveResend'];

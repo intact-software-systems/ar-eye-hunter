@@ -410,8 +410,8 @@ orderings unless it says otherwise below: two lines are worded by the ordering, 
   or more times and never; from its first write to its second, the median and the 99th percentile;
   the receipts `complete` and `timed out` again; and how many copies of the recipients that ACK were
   written more than once. Then one line for each instance: the sends it handed to its application,
-  which are the ones its live resend remembers; the republications it published, with the most
-  between two readings a second apart; its held passes, its late resends, the entries it dropped at
+  which are the ones its live resend remembers; the republications it published, with the largest
+  rise between two consecutive readings, taken at least a second apart; its held passes, its late resends, the entries it dropped at
   their deadline, and the sends it would not schedule because their sender already had 128 scheduled
   (`notScheduled.ownerFull`). The count of copies written more than once, on the line of the repeats,
   holds the silent recipients' copies the live resend wrote again too; the copies written again at
@@ -436,15 +436,17 @@ one of them is no resend of the live resend, which names only the recipients sti
 
 The sends of the cell carry their own deadline, the 30 s of their lifetime: a receipted send without
 one is never resent (limit 9 of [the WS server's "A copy missed on the live path"](../../../../../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path)),
-and a silent recipient would read one copy of it. The role works under either sender recovery; the
-measured runs use `none`.
+and a silent recipient would read one copy of it. `--silent-recipients` is not restricted to
+`--sender-recovery=none`, but only `none` has been measured with it: no run or test has yet put
+silent recipients beside `client-stand-in`.
 
 Each instance's counts come from the group formation metrics recorder the API installs as the WS
 server's delivery diagnostics sink (`createGroupFormationMetricsRecorder`), one recorder for each
 instance. The counts are what the API's admin reads state as `wsLiveResend`, and the run reads them
-in memory, at the end of observation and once a second while it lasts; the peak a second is the most
-republications between two readings, each a second or more after the one before it as the timer
-fires.
+in memory, at the end of observation and once a second while it lasts. The peak a second is the
+largest rise in republications between two consecutive readings, taken at least a second apart as
+the timer fires; a reading interval longer than a second, and the rate limiter's starting burst of
+50, can put it above the allowance of 50 a second.
 
 ## Sender recovery
 
