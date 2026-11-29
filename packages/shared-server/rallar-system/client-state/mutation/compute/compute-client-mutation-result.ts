@@ -26,6 +26,8 @@ import { ClientMutationRejectedError } from '../../validation/client-mutation-re
 import type {
     ClientMutationCommand,
     ClientMutationComputed,
+    ClientMutationComputedNonPersistedNoOp,
+    ClientMutationComputedPersistedNoOp,
     ClientMutationDomainAppliedWrite,
     ClientMutationDomainPersistedNoOp,
     ClientMutationRead,
@@ -127,7 +129,7 @@ export function computeClientMutationNoOp(
         read: ClientMutationRead;
         persistIdempotency?: boolean;
     }>
-): ClientMutationComputed {
+): ClientMutationComputedPersistedNoOp | ClientMutationComputedNonPersistedNoOp {
     const { command, read, persistIdempotency = true } = input;
     const principal = read.principal?.value;
     if (!principal) {

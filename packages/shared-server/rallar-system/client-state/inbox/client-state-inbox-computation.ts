@@ -63,7 +63,9 @@ import type {
     ClientMutationRead
 } from '../mutation/client-mutation-contracts.ts';
 import { computeClientExpirySequence } from '../mutation/compute/compute-client-expiry-sequence.ts';
+import { computeClientMutationNoOp } from '../mutation/compute/compute-client-mutation-result.ts';
 import { computeClientMutation } from '../mutation/compute/compute-client-mutation.ts';
+import { isAuthorisedWsDisconnectOfEndedGeneration } from '../mutation/compute/compute-client-session-disconnect.ts';
 import { assertClientMutationInvariants } from '../mutation/result-validation/assert-client-mutation.ts';
 import type {
     ClientAuthorisedWsSessionConnectAppInboxPayload,
@@ -239,7 +241,9 @@ export function computeClientMutationOperation(
 ): ClientMutationOperationComputed {
     const mutation = computeClientMutation({ command: input.command, read: input.read });
     if (mutation.outcome === 'idempotency-conflict') {
-        return { outcome: 'idempotency-conflict', mutation };
+        return isAuthorisedWsDisconnectOfEndedGeneration(input.command, input.read)
+            ? computeEndedGenerationDisconnect(input)
+            : { outcome: 'idempotency-conflict', mutation };
     }
     const lifecycleComputed = input.lifecycle === undefined
         ? undefined
@@ -253,6 +257,28 @@ export function computeClientMutationOperation(
         durableResult,
         completion: computeCompletion(input.completionFacts, durableResult),
         writes: requiresClientWrite(mutation) ? [mutation] : [],
+        committedSnapshots: [mutation.snapshot]
+    };
+}
+
+/**
+ * A close of a generation an earlier close already ended, by the maintainer's ruling "Already closed = no-op": it ends
+ * no row and writes no client row, event, idempotency record or lifecycle guard, so the first close's instant stands.
+ * The first close released the generation's holder record; a record still there would be released as by any close.
+ */
+function computeEndedGenerationDisconnect(
+    input: ComputeClientMutationOperationInput
+): Extract<ClientMutationOperationComputed, { outcome: 'completed'; }> {
+    const mutation = computeClientMutationNoOp({ command: input.command, read: input.read, persistIdempotency: false });
+    const durableResult = toClientStateWritten(mutation);
+    return {
+        outcome: 'completed',
+        mutation,
+        lifecycleComputed: undefined,
+        holderRelease: computeWsConnectionHolderReleased(input.lifecycle?.holderRead ?? null),
+        durableResult,
+        completion: computeCompletion(input.completionFacts, durableResult),
+        writes: [],
         committedSnapshots: [mutation.snapshot]
     };
 }
