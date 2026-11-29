@@ -1,6 +1,7 @@
 // The rulings M1 and M2 cited below are the maintainer's rulings on R16 of plans/active/alm-v1-production-readiness.md (a
-// room copy missed on the default fan-out, resent by the publishing server from memory); ruling 11 is the edge-order
-// plan's (plans/active/edge-ordered-room-sends.md): a page holds a later event for a missing one for 3 s.
+// room copy missed on the default fan-out, resent by the publishing server from memory); ruling 11 is edge order's, whose
+// plan is finished and in Git history: a page holds a later director event for a missing one for 3 s
+// (DIRECTOR_OUTPUT_GAP_WAIT_MS in packages/shared-web/browser/director/browser-director-output-channels.ts).
 import { describe, expect, it } from 'vitest';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
