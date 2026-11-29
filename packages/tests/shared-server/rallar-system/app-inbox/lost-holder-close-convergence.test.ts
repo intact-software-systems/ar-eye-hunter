@@ -78,6 +78,7 @@ describe('A lost server\'s closes converge with each other and with clean closes
         expect(await readStatuses(harness, AppInboxType.CLIENT_AUTHORISED_WS_DISCONNECT)).toEqual([EntityStatus.COMPLETED]);
         const state = await readCloseState(harness, rooms);
         expect(state.session).toMatchObject({ status: 'disconnected', disconnectReason: 'server-lost' });
+        expect(state.presenceSessions.map(toEndedPresence)).toEqual(rooms.map((groupId) => [groupId, 'server-lost']));
         expect(state.clientDisconnectedEvents).toBe(1);
         expect(state.groupDisconnectedEvents).toEqual([1, 1]);
         expect(state.activeGenerations).toEqual([[], []]);
@@ -122,6 +123,7 @@ describe('A lost server\'s closes converge with each other and with clean closes
             expect(runtimeWrites).toEqual([]);
             expect(await readCloseState(harness, rooms)).toEqual(afterFirst);
             expect(afterFirst.session).toMatchObject({ status: 'disconnected', disconnectReason: first.reason });
+            expect(afterFirst.presenceSessions.map(toEndedPresence)).toEqual([['stored-twice-room', first.reason]]);
             expect(afterFirst.clientDisconnectedEvents).toBe(1);
             expect(afterFirst.groupDisconnectedEvents).toEqual([1]);
             expect(afterFirst.activeGenerations).toEqual([[]]);
@@ -321,6 +323,11 @@ async function readCloseState(harness: AppInboxWsCloseHarness, rooms: readonly s
             group: { revision: group.revision, state: group.state }
         }
     };
+}
+
+/** A room row as a close leaves it: its room and the reason it ended with, or null while it is still live. */
+function toEndedPresence(session: Readonly<{ groupId: string; disconnectReason: string | null; }>): readonly [string, string | null] {
+    return [session.groupId, session.disconnectReason];
 }
 
 function countDisconnected(events: readonly Readonly<{ eventType: string; }>[]): number {

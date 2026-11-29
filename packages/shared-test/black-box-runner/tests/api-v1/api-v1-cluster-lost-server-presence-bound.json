@@ -1322,7 +1322,8 @@
         "body": {
           "events": [
             {
-              "eventType": "session-disconnected"
+              "eventType": "session-disconnected",
+              "reason": "server-lost"
             }
           ],
           "hasMore": false

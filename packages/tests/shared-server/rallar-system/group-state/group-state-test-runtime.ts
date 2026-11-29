@@ -256,7 +256,8 @@ function createTestGroupStateMaintenanceService({
         const results: GroupStateWritten[] = [];
         for (const session of sessions) {
             const computed = await mutationExecutor.executeInternal(
-                toSessionCleanupCommand(session, disconnectedAtEpochMs),
+                // As the WebSocket lifecycle names a socket's own close.
+                toSessionCleanupCommand(session, disconnectedAtEpochMs, 'socket-closed'),
                 'session-cleanup',
                 disconnectedAtEpochMs,
                 attemptCount

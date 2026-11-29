@@ -9,6 +9,8 @@ export interface GroupSessionCleanupInput {
     readonly principalId: string;
     readonly connectionGenerationId: string;
     readonly disconnectedAtEpochMs: number;
+    /** The close's reason, which each row the cleanup ends records as its disconnect reason. */
+    readonly reason: string;
 }
 
 /**

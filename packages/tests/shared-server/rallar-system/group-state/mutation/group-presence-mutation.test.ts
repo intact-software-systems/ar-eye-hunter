@@ -1,7 +1,14 @@
 import { mutationDescriptor } from '@shared-server/rallar-system/group-state/group-mutation-authority.ts';
-import type { GroupMutationFacts, GroupMutationRead } from '@shared-server/rallar-system/group-state/mutation/group-mutation-contracts.ts';
+import { toSessionCleanupCommand } from '@shared-server/rallar-system/group-state/group-presence-mutation-command.ts';
+import type {
+    GroupMutationCommand,
+    GroupMutationComputed,
+    GroupMutationFacts,
+    GroupMutationRead
+} from '@shared-server/rallar-system/group-state/mutation/group-mutation-contracts.ts';
 import { computeGroupMutation } from '@shared-server/rallar-system/group-state/mutation/orchestration/compute-group-mutation.ts';
 import { validateGroupMutation } from '@shared-server/rallar-system/group-state/mutation/state-validation/validate-group-mutation.ts';
+import type { GroupPresenceSession } from '@shared/api/group-types.ts';
 import { describe, expect, it } from 'vitest';
 import { GroupBarrierRepository } from '../group-barrier-repository.ts';
 import { createMutationCommand, createMutationFacts, createMutationRead } from '../group-state-concurrency-test-fixtures.ts';
@@ -71,6 +78,29 @@ describe('group presence mutation computation', () => {
                 facts: createMutationFacts()
             })
         ).toThrow(/target presence principal.*command|command slot identity/i);
+    });
+
+    it.each(['socket-closed', 'server-lost'])(
+        'ends a room row a WebSocket close cleans up with that close\'s reason %s, on the row and its event',
+        (reason) => {
+            const computed = requireWrite(computeAliceCleanup((presence) => toSessionCleanupCommand(presence, 2_000, reason)));
+
+            expect(computed.guard.value).toMatchObject({
+                status: 'disconnected',
+                disconnectedAtEpochMs: 2_000,
+                disconnectReason: reason
+            });
+            expect(computed.event).toMatchObject({ eventType: 'session-disconnected', reason });
+        }
+    );
+
+    it('refuses a WebSocket close cleanup that names no close reason', () => {
+        expect(() =>
+            computeAliceCleanup((presence) => {
+                const command = toSessionCleanupCommand(presence, 2_000, 'socket-closed');
+                return { ...command, input: { ...command.input, reason: null } } as GroupMutationCommand;
+            })
+        ).toThrow('requires a disconnect carrying its close\'s reason');
     });
 });
 
@@ -264,4 +294,26 @@ async function computeBobConnect(runtime: GroupBarrierRepository, connectionGene
         }),
         nowEpochMs: SUBSCRIPTION_NOW_EPOCH_MS
     });
+}
+
+/** Alice's live row in the seeded room, ended by a WebSocket close's internal cleanup command. */
+function computeAliceCleanup(toCommand: (presence: GroupPresenceSession) => GroupMutationCommand): GroupMutationComputed {
+    const presence = presenceFor('alice', 'alice-session', 'generation-1');
+    const seeded = createMutationRead();
+    // An internal cleanup has no actor: the closing principal's member is the command's target.
+    const read: GroupMutationRead = {
+        ...seeded,
+        actorMember: null,
+        actorMemberEntry: null,
+        targetMember: seeded.actorMember,
+        targetMemberEntry: seeded.actorMemberEntry,
+        activeMembers: null,
+        targetPresence: storedEntry(groupSessionStorageKey('alice-session'), presence)
+    };
+    const facts: GroupMutationFacts = {
+        ...createMutationFacts(),
+        internalAuthority: 'session-cleanup',
+        authenticatedAuthority: null
+    };
+    return computeGroupMutation({ command: toCommand(presence), read, facts });
 }

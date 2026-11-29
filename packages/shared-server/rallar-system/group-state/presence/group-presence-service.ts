@@ -188,7 +188,8 @@ export async function writeGroupSessionCleanup(
         authSession: input.facts.connection.authSession,
         principalId: input.facts.connection.principalId,
         connectionGenerationId: input.facts.connection.generationId,
-        disconnectedAtEpochMs: input.facts.disconnectedAtEpochMs
+        disconnectedAtEpochMs: input.facts.disconnectedAtEpochMs,
+        reason: input.facts.reason
     });
     const mutations = await Promise.all(
         ingresses.map(async (ingress) => {

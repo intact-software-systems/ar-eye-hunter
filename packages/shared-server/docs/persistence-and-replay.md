@@ -81,6 +81,10 @@ authorised socket generation. Its owner is
   and remembers in memory the closes it stored so an unchanged record is not
   enqueued again. A holder id that no stream can have reads `absent` without
   being read, so one malformed record does not fail every pass.
+- **Close reason:** each row a close ends records the close's reason: the
+  client session's `disconnectReason`, and each room presence row's
+  `disconnectReason` and its room's `session-disconnected` event, read
+  `server-lost` for a survivor's close and `socket-closed` for a clean one.
 - **Loss bound:** within 90 s of a server's loss a survivor has found it lost
   and enqueued the closes of every socket it held: one lease to the lapse, the
   1 s margin, and one poll interval. The bound covers detection and enqueue

@@ -168,7 +168,8 @@ export function toExpiryCommand(
 
 export function toSessionCleanupCommand(
     session: GroupPresenceSession,
-    disconnectedAtEpochMs: number
+    disconnectedAtEpochMs: number,
+    reason: string
 ): GroupMutationCommand {
     const semanticCommand = {
         operation: 'disconnectPresence',
@@ -188,7 +189,7 @@ export function toSessionCleanupCommand(
             expiresAtEpochMs: null,
             actorPrincipalId: null,
             actorSessionId: null,
-            reason: null
+            reason
         }
     } as const;
     const commandId = groupStateMaintenanceRequestId('session-cleanup', semanticCommand);

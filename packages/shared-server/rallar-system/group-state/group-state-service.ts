@@ -1,5 +1,4 @@
 import { readGroupSessionSchedule } from '@shared/api/group-sessions/group-session-schedule.ts';
-import { assertGroupGuestPermission } from './mutation/membership/assert-group-guest-permission.ts';
 import { AuthSessionPersistence } from '../auth/persistence/auth-session-persistence.ts';
 import { PartyRepository } from '../parties/persistence/party-repository.ts';
 import { computeSha256CanonicalJson } from '../protocol/compute-sha256-canonical-json.ts';
@@ -35,6 +34,7 @@ import type {
     GroupMutationRead,
     GroupMutationSnapshotRead
 } from './mutation/group-mutation-contracts.ts';
+import { assertGroupGuestPermission } from './mutation/membership/assert-group-guest-permission.ts';
 import { readGroupGuestTransportRows } from './mutation/membership/group-guest-transport-lifecycle.ts';
 import { computeGroupMutation } from './mutation/orchestration/compute-group-mutation.ts';
 import { readsAcceptedLayoutRow, readsGroupLayoutRows } from './mutation/read/group-mutation-read-scope.ts';
@@ -245,8 +245,13 @@ function createIngressCaptureOperations(
         captureGuestMembershipMutationIngress: async (command, atEpochMs) =>
             captureInternalMutationIngress(
                 command,
-                command.operation === 'createGroup' ? 'temporary-room-creation' : command.operation === 'removeGroupMember' ? 'guest-expiry' :
-                    command.operation === 'changeGroupSession' ? 'guest-booking' : 'guest-redemption',
+                command.operation === 'createGroup'
+                    ? 'temporary-room-creation'
+                    : command.operation === 'removeGroupMember'
+                    ? 'guest-expiry'
+                    : command.operation === 'changeGroupSession'
+                    ? 'guest-booking'
+                    : 'guest-redemption',
                 atEpochMs
             ),
         captureTimelineDeadlineMutationIngress: async (command, atEpochMs) =>
@@ -257,7 +262,7 @@ function createIngressCaptureOperations(
             const candidates = await readGroupSessionCleanupCandidates(repository, input);
             return candidates.map((session) =>
                 captureInternalMutationIngress(
-                    toSessionCleanupCommand(session, input.disconnectedAtEpochMs),
+                    toSessionCleanupCommand(session, input.disconnectedAtEpochMs, input.reason),
                     'session-cleanup',
                     input.disconnectedAtEpochMs
                 )

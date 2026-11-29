@@ -590,8 +590,9 @@ survivor drop the subscriber from the roster within the loss bound,
 stops that server with `mode: graceful` and reads the subscriber leave the
 roster and the next receipt complete,
 `tests/api-v1/api-v1-cluster-lost-server-presence-bound.json`, which records the
-roster poll's `pollElapsedMs` until a survivor closes the lost server's socket
-while a client reconnected elsewhere keeps its presence, and
+roster poll's `pollElapsedMs` until a survivor closes the lost server's socket,
+reads the room's disconnect event name `server-lost`, and reads a client
+reconnected elsewhere keep its presence, and
 `tests/api-v1/api-v1-cluster-publisher-instance-loss.json`, which crashes the
 server that admitted a receipted broadcast and reads that the publisher,
 reconnected to a survivor, receives the complete receipt for it, counted by the

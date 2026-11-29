@@ -477,8 +477,9 @@ async function expectSessionsClosedAtLapse(
 }
 
 /**
- * Each closed socket's presence in each room ended with it at the lapse. A cleanup's event names no session, so each
- * room's count of session-disconnected events, one per ended row, shows that each row ended once and no other did.
+ * Each closed socket's presence in each room ended with it at the lapse, as server-lost. A cleanup's event names no
+ * session, so each room's count of session-disconnected events, one per ended row, shows that each row ended once and
+ * no other did.
  */
 async function expectPresenceClosedAtLapse(
     cluster: LostHolderCluster,
@@ -487,7 +488,9 @@ async function expectPresenceClosedAtLapse(
 ): Promise<void> {
     const sessionIds = closed.map((socket) => socket.authSession.sessionId);
     const expected = ROOM_IDS.flatMap((groupId) =>
-        sessionIds.map((sessionId) => toPresenceRow({ groupId, sessionId, status: 'disconnected', disconnectedAtEpochMs: lapsedAtEpochMs }))
+        sessionIds.map((sessionId) =>
+            toPresenceRow({ groupId, sessionId, status: 'disconnected', disconnectedAtEpochMs: lapsedAtEpochMs, disconnectReason: SERVER_LOST })
+        )
     );
     const presence = await readPresenceSessions(cluster, sessionIds);
     expect(presence.map(toPresenceRow).toSorted()).toEqual(expected.toSorted());
@@ -503,8 +506,10 @@ function toServerLostState(lapsedAtEpochMs: number): ClosedState {
 }
 
 /** One room's presence of one session, compared as a whole row. */
-function toPresenceRow(row: Pick<GroupPresenceSession, 'groupId' | 'sessionId' | 'status' | 'disconnectedAtEpochMs'>): string {
-    return JSON.stringify([row.groupId, row.sessionId, row.status, row.disconnectedAtEpochMs]);
+function toPresenceRow(
+    row: Pick<GroupPresenceSession, 'groupId' | 'sessionId' | 'status' | 'disconnectedAtEpochMs' | 'disconnectReason'>
+): string {
+    return JSON.stringify([row.groupId, row.sessionId, row.status, row.disconnectedAtEpochMs, row.disconnectReason]);
 }
 
 /** The login that reconnected through C before B was lost keeps its new socket, C's record of it and its presence. */

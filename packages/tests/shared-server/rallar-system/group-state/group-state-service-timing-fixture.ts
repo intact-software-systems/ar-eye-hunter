@@ -309,7 +309,8 @@ const timingCleanup = {
     authSession: {} as never,
     principalId: 'cleanup-principal',
     connectionGenerationId: 'cleanup-ws-generation',
-    disconnectedAtEpochMs: 1_000
+    disconnectedAtEpochMs: 1_000,
+    reason: 'socket-closed'
 };
 const timingSnapshotPageOptions = { limit: 1 };
 const timingRecentEventsQuery = { limit: 1 };

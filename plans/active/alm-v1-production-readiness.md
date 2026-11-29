@@ -655,9 +655,10 @@ Notes on the rows that need them:
   Since #975 a holder's lease reads `live`, `lapsing`, `lapsed` or `absent`, a walk finds the
   holders that have records, and a lapsed holder's closes are computed, with close identities that
   name their reason. Since #987 every API process polls each 5 s and, while its own lease is live,
-  enqueues through AppInbox a lapsed holder's closes as `server-lost` at its lapse; within 90 s of a
-  loss a survivor has found it and enqueued those closes, which AppInbox then runs (a local run of
-  1,000 sessions took 87 s from the lapse to the last completed close).
+  enqueues through AppInbox a lapsed holder's closes as `server-lost` at its lapse, the reason its
+  client session and each of its room presence rows then record; within 90 s of a loss a survivor
+  has found it and enqueued those closes, which AppInbox then runs (a local run of 1,000 sessions
+  took 87 s from the lapse to the last completed close).
   `api-v1-cluster-lost-server-presence-bound` reads the bound, and a client reconnected through a
   survivor keeps its presence. Section 7 says what is next.
 - **R4.** Ruled on 2026-11-27 (decision 6): a stated limit for 1.0 unless the restart recipes show
@@ -2229,7 +2230,10 @@ an item's note holds the detail, the line names the item.
   close it anyway (Recommended)". Section 7 has both. A server-lost close after a clean close of the
   same connection, which failed as an idempotency conflict: "Already closed = no-op (Recommended)";
   the disconnect that finds its generation already closed completes as a no-op, inside AppInbox,
-  and only that command's compute step changes (#975).
+  and only that command's compute step changes (#975). Whether a room presence row ended by a lost
+  server's close records why it ended, when every room row a socket close ended read `closed`:
+  "Carry the reason (Recommended)"; the room cleanup records the close's reason, so a lost
+  server's rows read `server-lost` and a clean close's `socket-closed` (#987).
 - **The torn read's remaining case (R15), 2026-11-28.** How to take it on, with three options
   (design now; a stated limit; hold #955): "Design the fix now (Recommended)", with #955 merging
   first as the narrowed fix. How to close it, and whether R15 closes with the fix: "let's do

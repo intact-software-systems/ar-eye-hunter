@@ -82,7 +82,8 @@ describe('group-state service timing boundary', () => {
                 },
                 principalId: 'missing-owner',
                 connectionGenerationId: 'timing-ws-generation',
-                disconnectedAtEpochMs: 1_000
+                disconnectedAtEpochMs: 1_000,
+                reason: 'socket-closed'
             })
         ).rejects.toThrow('Runtime state is unreadable');
         expect(timingEvents).toEqual([
@@ -160,7 +161,8 @@ async function invokeIngressCaptureOperations(runtime: ServiceTimingRuntime) {
             },
             principalId: 'owner',
             connectionGenerationId: 'timing-ws-generation',
-            disconnectedAtEpochMs: 1_000
+            disconnectedAtEpochMs: 1_000,
+            reason: 'socket-closed'
         })
     ).resolves.toEqual([]);
 }
