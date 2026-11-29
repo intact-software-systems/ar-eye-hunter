@@ -1607,14 +1607,13 @@ and none is met in full.
 3. _The gate holds._ Open. The `rtc` three-agent leg's recipe is fixed by #966 and passed 7 of 10
    pinned runs; the knock-on and the slow-claim measurement are open (G2). The lane wait for the
    knock-on is open as #980, and whether it removes the knock-on is to be confirmed on CI.
-4. _A crash is survivable._ Half met. Receipts: the recipe that kills the admitting server reads
+4. _A crash is survivable._ Met with #1004. Receipts: the recipe that kills the admitting server reads
    `complete` (#885, R2). Presence: met by slice 4 (#1004, R3), the last of four after #951,
    #958, #975 and #987. A survivor closes a lost server's sockets within the 90 s detection
    bound, and `api-v1-cluster-subscriber-instance-loss` reads `complete` for a broadcast sent
-   after that close; one sent at the crash still ends `timed-out` (D779), a stated limit.
+   after that close; one sent at the crash still ends `timed-out` (D779).
    `api-v1-cluster-suspended-server-fenced` reads a server suspended past its lease fenced and
-   its client present again elsewhere; a PostgreSQL test pins the lone restart. With R2 and
-   R3 met, criterion 4 is met once #1004 merges.
+   its client present again elsewhere; a PostgreSQL test pins the lone restart.
 5. _The first rung is passed._ Open. The workload family has four local points (#923, #933, #953)
    and nothing hosted. The campaign's fault leg 2 and its recovery rule for `live` are reworded by
    ruling (P1). No go-ahead now (decision 13).

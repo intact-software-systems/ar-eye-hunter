@@ -175,6 +175,7 @@ export class RtcTopologyDeliveryStreamService {
             if (this.#stopped) {
                 return;
             }
+            this.stop();
             this.#onHealthFailure(
                 error instanceof Error
                     ? error
@@ -187,8 +188,9 @@ export class RtcTopologyDeliveryStreamService {
     }
 
     /**
-     * The database sets the expiry at its own execution time, at or after the send, so a deadline counted from the
-     * send by this process's clock never passes later than the expiry a surviving process acts on.
+     * The database sets the expiry at its own execution time, at or after the send, so while this process's clock
+     * keeps pace with the database's a deadline counted from the send never passes later than the expiry a surviving
+     * process acts on.
      */
     #armLeaseDeadline(sentAtMs: number): void {
         this.#cancelLeaseDeadline();

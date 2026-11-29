@@ -228,6 +228,24 @@ describe('RTC topology delivery stream service', () => {
             expect(repository.calls.compactExpiredEntries).toEqual([]);
         });
 
+        it('fences once when a renewal throws, and its deadline then reports nothing more', async () => {
+            const timers = createTimers();
+            const scheduler = createScheduler([]);
+            const failure = new Error('database connection reset');
+            const renewals = [Promise.reject<RtcTopologyDeliveryStreamLeaseRenewalResult>(failure)];
+            const repository = createRepository({ renewStreamLease: renewInOrder(renewals) });
+            const healthFailures: Error[] = [];
+            const service = createService({ repository, scheduler, timers, healthFailures });
+            await service.start();
+
+            timers.advanceTo(10_000);
+            await scheduler.run(HEARTBEAT);
+            timers.advanceTo(10 * LEASE);
+
+            expect(healthFailures).toEqual([failure]);
+            expect(scheduler.cancelledIntervals()).toEqual([HEARTBEAT, COMPACTION]);
+        });
+
         it('moves the deadline with each answered renewal, counted from its send', async () => {
             const timers = createTimers();
             const scheduler = createScheduler([]);

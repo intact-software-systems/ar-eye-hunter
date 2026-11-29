@@ -94,7 +94,7 @@ export async function writeSocketConnectTicket(run: LostHolderRun, instance: Los
             generationId: socket.generationId,
             ticketDigest,
             holderId: instance.holderId,
-            traceId: 'trace-lost-ws-connection-holder-closes',
+            traceId: 'trace-lost-ws-connection-holder',
             input: { ...run.scope, clientInstanceId: 'browser', connectedAtEpochMs: socket.connectedAtEpochMs }
         });
 }

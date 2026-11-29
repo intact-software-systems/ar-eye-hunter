@@ -106,17 +106,21 @@ authorised socket generation. Its owner is
   last answered renewal plus the lease, whether or not a renewal is still in
   flight. It then stops its queue workers, closes every socket with `1012`
   `rtc-topology-delivery-lease-lost`, stops its background tasks and its HTTP
-  server. The local deadline is never later than the database's expiry, so a
-  process fences itself before a survivor closes its sockets; a renewal slower
-  than the lease fences a live process.
+  server. While the process's monotonic clock keeps pace with the database's,
+  as it does through a suspension of the process, the local deadline is never
+  later than the database's expiry, so a process fences itself before a
+  survivor closes its sockets; a renewal slower than the lease fences a live
+  process.
 - **A false positive:** a server that was slow and not dead, suspended past its
   lease, is treated as lost: a survivor closes its sockets' presence as
   `server-lost`, dated at the lapse, and the server fences itself when it runs
   again, before or as it reaches the database. Its clients reconnect through
   another server, as after any close they did not ask for, and are present
   again under their session ids on their new sockets; a send admitted in
-  between does not expect them. The fenced process closes nothing a second
-  time. `api-v1-cluster-suspended-server-fenced` reads it end to end.
+  between does not expect them. The fenced process's own close of each socket
+  is dropped by its lease check, and a second close of a generation already
+  closed would end nothing. `api-v1-cluster-suspended-server-fenced` reads it
+  end to end.
 - **The lone restart:** with one replica there is no survivor while the server
   is down. Its replacement, a new process with a new holder id, closes the old
   process's sockets at its first pass once its own lease is live and the old
@@ -129,7 +133,10 @@ authorised socket generation. Its owner is
   lost server had claimed can lag by the outbox lease, five minutes; a delayed
   presence of a generation stamped between a survivor's close at the lapse and a
   later-dated clean close of that generation is not refused, and presence
-  expiry removes it; the client-state row's 30-day lease stays as a backstop.
+  expiry removes it; when the whole host sleeps or its virtual machine is
+  paused, the process's monotonic clock can stop with it, and the process then
+  fences at its first refused renewal after it runs again, not at its local
+  deadline; the client-state row's 30-day lease stays as a backstop.
 - **Second close:** two survivors' closes of one record share their keys and
   are one entry each; a clean close and a survivor's close of one generation
   are two. Whichever runs first ends the rows and closes the guards. A close of

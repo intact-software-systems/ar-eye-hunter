@@ -406,8 +406,9 @@ expect it. A session whose page reconnects through another server in time keeps
 its presence on its new socket. A server that was only slow, suspended past its
 liveness lease, is treated as lost: its sessions leave presence in the same way,
 and the server closes its own sockets with `1012`
-(`rtc-topology-delivery-lease-lost`) when it runs again, so the page
-reconnects elsewhere and restores its presence. With one server, its
+(`rtc-topology-delivery-lease-lost`) when it runs again; the page reconnects,
+to whichever server its configured address reaches, and restores its
+presence. With one server, its
 replacement closes the old sessions once the old lease has lapsed. A connect
 the lost server accepted but never upgraded ends within 90 s plus the time to
 run one close. Presence declared without a socket ends by the lease its client
