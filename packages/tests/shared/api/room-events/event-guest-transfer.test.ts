@@ -2,13 +2,14 @@ import { expect, it } from 'vitest';
 import { decodeRoomEvent } from '@shared/api/room-events/decode-room-event.ts';
 import { changeRoomEvent, createRoomEvent, projectRoomEvent, type RoomEvent } from '@shared/api/room-events/room-event.ts';
 
-function waitingEvent() {
+function waitingEvent(capacity = 1) {
     let event = createRoomEvent({ lobby: { applicationId: 'app', workspaceId: 'w', groupId: 'event' }, organizerId: 'host',
-        command: { action: 'create', courts: [{ groupId: 'court', capacity: 1 }], closesAt: 400, claimWindowMs: 20 }, nowEpochMs: 1 });
+        command: { action: 'create', courts: [{ groupId: 'court', capacity }], closesAt: 400, claimWindowMs: 20 }, nowEpochMs: 1 });
     const act = (principalId: string, command: RoomEvent.Command, nowEpochMs: number) => {
         event = decodeRoomEvent(changeRoomEvent({ event, principalId, command, nowEpochMs }));
     };
     act('host', { action: 'propose', partyId: 'busy', players: ['host'] }, 2);
+    for (let i = 1; i < capacity; i++) act('filler-' + i, {action:'propose', partyId:'busy-' + i, players:['filler-' + i]}, 2);
     act('old', { action: 'propose', partyId: 'waiting', players: ['old'] }, 3);
     const transferDigest = 'a'.repeat(64);
     act('old', { action: 'issue-transfer', transferDigest, windowMs: 100 }, 4);
@@ -109,4 +110,37 @@ it('refuses a stored pending transfer that names another party or an unallocated
     const issued = stored.guestTransfers![0]!;
     expect(() => decodeRoomEvent({...stored, guestTransfers:[{...issued, partyId:'foreign'}]})).toThrow();
     expect(() => decodeRoomEvent({...stored, guestTransfers:[{...issued, principalId:'unknown'}]})).toThrow();
+});
+
+it.each([false, true])('a fresh participation using the expired party name retires its old code (teammate completes: %s)', teammate => {
+    const {act, view, transferDigest} = waitingEvent(2);
+    act('host', {action:'release', groupId:'court', occurrence:1, requeue:false}, 5);
+    act('host', {action:'settle'}, 25);
+    expect(view('old').lastExpiredOffer?.partyId).toBe('waiting');
+    act('old', {action:'propose', partyId:'waiting', players:teammate ? ['old','teammate'] : ['old']}, 26);
+    if (teammate) {
+        const proposal = view('old').proposals[0]!;
+        act('teammate', {action:'accept', partyId:proposal.id, proposalRevision:proposal.proposalRevision}, 27);
+    }
+    expect(() => act('new', {action:'redeem-transfer', transferDigest}, 28)).toThrow(/unavailable/);
+    expect(view('old').offer).toMatchObject({partyId:'waiting', deadline:teammate ? 47 : 46});
+    expect(view('new').offer).toBeNull();
+});
+
+it('an unsolicited invitation permits receiving a transfer without merging the two players of a proposal', () => {
+    const {act, view, transferDigest} = waitingEvent(2);
+    act('friend', {action:'propose', partyId:'invitation', players:['friend','new']}, 5);
+    act('old', {action:'propose', partyId:'both-devices', players:['old','new']}, 6);
+    act('new', {action:'redeem-transfer', transferDigest}, 7);
+    expect(view('new').queue).toEqual({id:'waiting', players:['new']});
+    expect(view('new').proposals.map(p => [p.id,p.accepted])).toEqual([['invitation',['friend']]]);
+    expect(() => view('old')).toThrow(/transferred/);
+});
+
+it('a receiver who consented to a pending party retains that consent and the source retains its queue place', () => {
+    const {act, view, transferDigest} = waitingEvent(2);
+    act('new', {action:'propose', partyId:'consented', players:['new','friend']}, 5);
+    expect(() => act('new', {action:'redeem-transfer', transferDigest}, 6)).toThrow(/already has a place/);
+    expect(view('new').proposals[0]?.accepted).toEqual(['new']);
+    expect(view('old').queue?.players).toEqual(['old']);
 });

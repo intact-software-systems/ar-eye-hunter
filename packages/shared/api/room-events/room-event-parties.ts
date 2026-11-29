@@ -1,3 +1,4 @@
+import { retireQueueTransferCodes } from './room-event-guest-transfer.ts';
 import type { RoomEvent } from './room-event.ts';
 import { forgetExpiredOffers, playerOffer } from './room-event-courts.ts';
 
@@ -15,7 +16,7 @@ export function acceptParty(event: RoomEvent, proposal: RoomEvent.Proposal, play
         return { ...event, proposals: event.proposals.map(p => p.id === proposal.id ? { ...p, accepted } : p) };
     }
     if (proposal.players.some(id => playerOffer(event, id))) throw new TypeError('A party member has an outstanding assignment.');
-    return { ...forgetExpiredOffers(event, proposal.players),
+    return { ...retireQueueTransferCodes(forgetExpiredOffers(event, proposal.players), proposal.players),
         queue: [...withoutPlayers(event.queue, proposal.players), { id: proposal.id, players: proposal.players }],
         proposals: event.proposals.filter(p => p.id !== proposal.id && !p.accepted.some(id => proposal.players.includes(id))) };
 }

@@ -15,6 +15,13 @@ function withTransfers(event: RoomEvent, transfers: readonly RoomEvent.GuestTran
     return transfers.length ? { ...rest, guestTransfers: transfers } : rest;
 }
 
+/** Final party consent creates a new queue participation, even when its caller reuses a prior party name. */
+export function retireQueueTransferCodes(event: RoomEvent, players: readonly string[]): RoomEvent {
+    if (!event.guestTransfers) return event;
+    const retained = event.guestTransfers.filter(code => !players.includes(code.principalId));
+    return retained.length === event.guestTransfers.length ? event : withTransfers(event, retained);
+}
+
 /** A code follows its original party through allocation and expiry, until play, departure or requeue. */
 export function retainCurrentGuestTransfers(event: RoomEvent, now: number): RoomEvent {
     if (!event.guestTransfers) return event;
@@ -28,7 +35,7 @@ export function changeGuestEventTransfer({ event, principalId: player, nowEpochM
     if (command.action === 'redeem-transfer') {
         const source = pending.find(candidate => candidate.digest === command.transferDigest && candidate.expiresAtEpochMs > now);
         if (!source || transferableParty(event, source.principalId) !== source.partyId) throw new TypeError('Event transfer is unavailable.');
-        if (source.principalId === player || playerOffer(event, player) || event.queue.some(party => party.players.includes(player)) || event.proposals.some(p => p.players.includes(player))) {
+        if (source.principalId === player || playerOffer(event, player) || event.queue.some(party => party.players.includes(player)) || event.proposals.some(p => p.accepted.includes(player))) {
             throw new TypeError('The receiving player already has a place.');
         }
         const receiving = forgetExpiredOffers(event, [player]);
@@ -48,7 +55,8 @@ function movePlayer(event: RoomEvent, previous: string, next: string): RoomEvent
     return { ...withoutEventAlerts(event, consent => consent.principalId === previous || consent.principalId === next),
         transferred: [...(event.transferred ?? []).filter(id => id !== next), previous],
         queue: event.queue.map(party => ({ ...party, players: party.players.map(replace) })),
-        proposals: event.proposals.map(party => ({ ...party, players: party.players.map(replace), accepted: party.accepted.map(replace) })),
+        // A proposal naming both devices cannot preserve its distinct players and consent after the move.
+        proposals: event.proposals.filter(party => !(party.players.includes(previous) && party.players.includes(next))).map(party => ({ ...party, players: party.players.map(replace), accepted: party.accepted.map(replace) })),
         courts: event.courts.map(court => ({ ...court, seats: court.seats.map(seat => ({ ...seat, principalId: replace(seat.principalId) })) })),
         ...(event.expiredOffers && { expiredOffers: event.expiredOffers.map(entry => ({ ...entry, principalId: replace(entry.principalId) })) }) };
 }
