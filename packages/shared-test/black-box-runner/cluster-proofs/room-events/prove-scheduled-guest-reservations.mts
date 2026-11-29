@@ -1,3 +1,4 @@
+import { watchBookingTransfer } from './watch-booking-transfer.mts';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { toApiMutationRequestPath } from '@shared/api/mutation/api-mutation-request.ts';
@@ -68,9 +69,17 @@ async function proveScheduledGuestTransfer(owner: ProofSession, player: ProofSes
         origin, path: command(guest), body: { guestSecret: randomBytes(32).toString('hex'), action: 'redeem-transfer',
             expectedScheduleRevision: 1, transferCode }
     }));
-    const responses = await Promise.all(contenders.map(({ origin, path, body }) =>
-        requestJson(origin, path, { method: 'POST', body, expectedStatus: [200, 400] })));
-    const winners = contenders.filter((_, index) => responses[index].accepted === true);
+    const watches: Awaited<ReturnType<typeof watchBookingTransfer>>[] = [];
+    const winners = [];
+    try {
+        for (const { origin } of contenders) watches.push(await watchBookingTransfer(origin, guest, guestSecret));
+        const responses = await Promise.all(contenders.map(({ origin, path, body }) =>
+            requestJson(origin, path, { method: 'POST', body, expectedStatus: [200, 400] })));
+        winners.push(...contenders.filter((_, index) => responses[index].accepted === true));
+        await Promise.all(watches.map(watch => watch.moved));
+    } finally {
+        watches.forEach(watch => watch.close());
+    }
     assert.equal(winners.length, 1);
     const winner = winners[0];
     const replay = await requestJson(player.apiBaseUrl, winner.path, { method: 'POST', body: winner.body });

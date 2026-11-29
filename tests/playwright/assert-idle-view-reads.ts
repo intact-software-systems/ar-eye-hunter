@@ -4,19 +4,21 @@ export const socialViewReadPath = /^\/api\/(friends|parties|matchmaking)\/apps\/
 
 export async function assertIdleViewReads(
     page: Page,
-    view: 'social' | 'sessions' | 'tournaments' | 'moves'
+    view: 'social' | 'sessions' | 'tournaments' | 'moves' | 'guest-booking'
 ): Promise<void> {
     const reads: string[] = [];
     const record = (request: Request): void => {
         const path = new URL(request.url()).pathname;
-        const matches = view === 'moves'
+        const matches = view === 'guest-booking'
+            ? path.endsWith('/session/guest/preview')
+            : view === 'moves'
             ? /^\/api\/state\/apps\/[^/]+\/workspaces\/[^/]+\/group-moves$/.test(path)
             : view === 'tournaments'
             ? /^\/api\/tournaments\/apps\//.test(path)
             : view === 'social'
             ? socialViewReadPath.test(path)
             : /^\/api\/state\/apps\/[^/]+\/workspaces\/[^/]+\/(group-sessions|groups\/[^/]+\/session)$/.test(path);
-        if (request.method() === 'GET' && matches) {
+        if (request.method() === (view === 'guest-booking' ? 'POST' : 'GET') && matches) {
             reads.push(new URL(request.url()).pathname);
         }
     };

@@ -19,6 +19,7 @@ export function writeViewResync(service: WsQueueBoxServerService, input: ViewRes
             resource: { version: 1 }
         }
     );
+    service.sessionViewObservers.resync();
     service.sendToTargetsWithResult({
         message: { ...message, id: { ...message.id, msgId: input.messageId, ts: input.createdAtEpochMs } },
         sentPositions: null,

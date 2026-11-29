@@ -56,7 +56,8 @@ it('authenticates a watch in its first frame and rereads after connecting withou
     class Socket extends EventTarget {
         readonly send = vi.fn();
         readonly close = vi.fn();
-        constructor(readonly url: string) { super(); sockets.push(this); }
+        readonly url: string;
+        constructor(url: string | URL) { super(); this.url = String(url); sockets.push(this); }
     }
     vi.stubGlobal('WebSocket', Socket);
     vi.stubGlobal('location', new URL('https://example.test/'));

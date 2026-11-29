@@ -47,67 +47,48 @@ export class GuestSessionBooking {
     }
 
     async change(action: 'reserve' | 'withdraw', revision: number, signal?: AbortSignal): Promise<void> {
-        const key = this.key + '.' + action + '.' + revision;
-        const opposite = this.key + '.' + (action === 'reserve' ? 'withdraw' : 'reserve') + '.' + revision;
-        const competing = await browserCredentialStore.read(opposite);
-        const issueKey = this.key + '.issue-transfer.' + revision;
-        const pendingIssue = action === 'withdraw' ? await browserCredentialStore.read(issueKey) : null;
-        const requestId = await browserCredentialStore.readOrCreate(key, crypto.randomUUID());
-        const result = await this.submit(key, requestId, action, revision, signal);
-        assertGuestBookingAccepted(result);
-        if (competing) await browserCredentialStore.removeIfEqual(opposite, competing);
-        if (pendingIssue) await browserCredentialStore.removeIfEqual(issueKey, pendingIssue);
-        await browserCredentialStore.removeIfEqual(key, requestId);
+        await this.decide(action, revision, signal);
     }
 
-    async issueTransfer(revision: number, signal?: AbortSignal): Promise<string> {
-        const key = this.key + '.issue-transfer.' + revision;
-        const cancelKey = this.key + '.cancel-transfer.' + revision;
-        const pendingCancel = await browserCredentialStore.read(cancelKey);
-        // A single encrypted row keeps the request identity and plaintext code paired across tabs and retries.
-        const attempt = await browserCredentialStore.readOrCreate(key, crypto.randomUUID() + '.' + createGuestTransferCode());
-        const [requestId, transferCode] = attempt.split('.');
-        if (!requestId || !isGuestTransferCode(transferCode)) throw new TypeError('Invalid stored transfer request.');
-        await this.transfer(key, attempt, requestId, { action: 'issue-transfer', transferCode, expectedScheduleRevision: revision }, signal);
-        if (pendingCancel) await browserCredentialStore.removeIfEqual(cancelKey, pendingCancel);
-        return transferCode;
+    issueTransfer(revision: number, signal?: AbortSignal): Promise<string> {
+        return this.decide('issue-transfer', revision, signal);
     }
 
     async cancelTransfer(revision: number, signal?: AbortSignal): Promise<void> {
-        const key = this.key + '.cancel-transfer.' + revision;
-        const issueKey = this.key + '.issue-transfer.' + revision;
-        const pendingIssue = await browserCredentialStore.read(issueKey);
-        const requestId = await browserCredentialStore.readOrCreate(key, crypto.randomUUID());
-        await this.transfer(key, requestId, requestId, { action: 'cancel-transfer', expectedScheduleRevision: revision }, signal);
-        if (pendingIssue) await browserCredentialStore.removeIfEqual(issueKey, pendingIssue);
+        await this.decide('cancel-transfer', revision, signal);
     }
 
     async redeemTransfer(code: string, revision: number, signal?: AbortSignal): Promise<void> {
-        const transferCode = code.trim().toUpperCase();
-        if (!isGuestTransferCode(transferCode)) throw new TypeError('Enter a 12-character transfer code.');
-        const bytes = new TextEncoder().encode(transferCode);
-        const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), byte => byte.toString(16).padStart(2, '0')).join('');
-        const key = this.key + '.redeem-transfer.' + revision + '.' + digest;
-        const requestId = await browserCredentialStore.readOrCreate(key, crypto.randomUUID());
-        await this.transfer(key, requestId, requestId, { action: 'redeem-transfer', transferCode, expectedScheduleRevision: revision }, signal);
+        const normalized = code.trim().toUpperCase();
+        if (!isGuestTransferCode(normalized)) throw new TypeError('Enter a 12-character transfer code.');
+        await this.decide('redeem-transfer', revision, signal, normalized);
     }
 
-    private async transfer(key: string, attempt: string, requestId: string, fields: Record<string, string | number>, signal?: AbortSignal) {
-        const result = await this.request(key, attempt, requestId, fields, signal);
-        assertGuestBookingAccepted(result);
+    /** The encrypted pending decision survives a lost response. A different choice supersedes the previous retry. */
+    private async decide(action: 'reserve' | 'withdraw' | 'issue-transfer' | 'cancel-transfer' | 'redeem-transfer',
+        revision: number, signal?: AbortSignal, code = ''): Promise<string> {
+        const key = this.key + '.decision.' + revision;
+        const choice = action + '.' + code + '.';
+        const candidate = choice + crypto.randomUUID() + '.' + (action === 'issue-transfer' ? createGuestTransferCode() : '');
+        let attempt = await browserCredentialStore.readOrCreate(key, candidate);
+        while (!attempt.startsWith(choice)) {
+            await browserCredentialStore.removeIfEqual(key, attempt);
+            attempt = await browserCredentialStore.readOrCreate(key, candidate);
+        }
+        const [requestId, issued] = attempt.slice(choice.length).split('.');
+        const transferCode = issued || code;
+        const fields = { action, expectedScheduleRevision: revision, ...(transferCode ? { transferCode } : {}) };
+        assertGuestBookingAccepted(await this.request(key, attempt, requestId, fields, signal));
         await browserCredentialStore.removeIfEqual(key, attempt);
+        return issued;
     }
 
     async claim(revision: number, signal?: AbortSignal): Promise<RoomGuestAccess> {
         const key = this.key + '.claim.' + revision;
         const requestId = await browserCredentialStore.readOrCreate(key, crypto.randomUUID());
-        const result = await this.submit(key, requestId, 'claim', revision, signal);
+        const result = await this.request(key, requestId, requestId, { action: 'claim', expectedScheduleRevision: revision }, signal);
         if (!isRoomGuestAccess(result)) throw new TypeError('Invalid guest lobby admission.');
         return result;
-    }
-
-    private async submit(key: string, requestId: string, action: 'reserve' | 'withdraw' | 'claim', revision: number, signal?: AbortSignal) {
-        return await this.request(key, requestId, requestId, { action, expectedScheduleRevision: revision }, signal);
     }
 
     private async request(key: string, attempt: string, requestId: string, fields: Record<string, string | number>, signal?: AbortSignal) {
@@ -123,12 +104,12 @@ export class GuestSessionBooking {
 
     private async post(path: string, fields: Record<string, string | number>, signal?: AbortSignal): Promise<ApiJsonValue> {
         const guestSecret = await this.proof();
-        return await sendApiHttpRequest({ baseUrl: this.baseUrl, path, method: 'POST', body: { ...fields, guestSecret }, options: { authSession: null, signal } });
+        return await sendApiHttpRequest({ baseUrl: this.baseUrl, path, method: 'POST', body: { ...fields, guestSecret }, options: { signal, authSession: null } });
     }
 }
 
 function assertGuestBookingAccepted(result: ApiJsonValue): void {
-    if (!result || typeof result !== 'object' || !('accepted' in result) || result.accepted !== true) {
+    if (typeof result !== 'object' || result === null || !('accepted' in result) || result.accepted !== true) {
         throw new TypeError('Invalid guest reservation acknowledgement.');
     }
 }

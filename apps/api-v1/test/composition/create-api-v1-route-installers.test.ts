@@ -1,3 +1,4 @@
+import { SessionViewObservers } from '@shared/services/ws-queue-box-server/session-view-observers.ts';
 import { test } from 'bun:test';
 import { Hono } from 'hono';
 import assert from 'node:assert/strict';
@@ -286,7 +287,7 @@ function createAuthentication(): CreateApiV1RouteInstallersInput['authentication
 
 function createRuntime(): ApiV1RouteInstallerRuntime {
     return {
-        wsQBoxServerService: { socket: new JsonWebSocketServer() },
+        wsQBoxServerService: { socket: new JsonWebSocketServer(), sessionViewObservers: new SessionViewObservers() },
         rtcTopologyDelivery: { publisherStreamId: TEST_WS_CONNECTION_HOLDER_ID },
         readiness: Promise.resolve(),
         viewWatches: { mutate: { submit: rejectUnusedOperation } },

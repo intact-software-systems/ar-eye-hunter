@@ -1,3 +1,4 @@
+import { assertIdleViewReads } from '../assert-idle-view-reads.ts';
 import { expect } from '@playwright/test';
 import { openArenaOperations, signInRoomPlayer } from '../room-player-journey.ts';
 import { roomBrowserTest } from '../room-browser-fixture.ts';
@@ -53,11 +54,20 @@ roomBrowserTest('moves the only guest reservation while the original browser sta
         await expect(destination).toContainText('Your lobby seat is reserved.');
         await expect(source).toContainText('Your place moved to another browser.');
         await expect(source.getByRole('button', { name: 'Claim my lobby seat' })).toHaveCount(0);
-        await destination.getByRole('button', { name: 'Claim my lobby seat' }).click();
-        await expect(receivingPage.getByText(`Entered ${session.groupId}.`, { exact: true })).toBeVisible();
-        await guest.reload();
-        await openArenaOperations(guest);
-        await expect(source).toContainText('Your place moved to another browser.');
+        // A fresh owner may offer the same seat back. Go away before redemption so the returning view must recover it.
+        await destination.getByRole('button', { name: 'Get transfer code' }).click();
+        const returnCode = await destination.getByLabel('Your transfer code', { exact: true }).innerText();
+        await receivingPage.goto('about:blank');
+        await source.getByLabel('Enter transfer code', { exact: true }).fill(returnCode);
+        await source.getByRole('button', { name: 'Transfer my place' }).click();
+        await expect(source).toContainText('Your lobby seat is reserved.');
+        await receivingPage.goto(session.link);
+        await openArenaOperations(receivingPage);
+        await expect(destination).toContainText('Your place moved to another browser.');
+        await expect(destination.getByRole('button', { name: 'Claim my lobby seat' })).toHaveCount(0);
+        await assertIdleViewReads(receivingPage, 'guest-booking');
+        await source.getByRole('button', { name: 'Claim my lobby seat' }).click();
+        await expect(guest.getByText(`Entered ${session.groupId}.`, { exact: true })).toBeVisible();
     } finally {
         await receivingPage.close();
     }

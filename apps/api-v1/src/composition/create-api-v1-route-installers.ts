@@ -1,3 +1,4 @@
+import { registerGuestBookingWatch } from '../group-state/guests/register-guest-booking-watch.ts';
 import { availableGuestSnapshot } from '@shared-server/http/available-guest-snapshot.ts';
 import { readRoomGuestSession } from '@shared-server/http/room-guest-request.ts';
 import type { ReadAdminRoomTopologyPlans } from '@shared-server/rallar-system/admin-operations/rooms/read-admin-room-topology-plans.ts';
@@ -63,7 +64,7 @@ export interface ApiV1RouteAuthRequest {
 
 export interface ApiV1RouteInstallerRuntime extends ApiV1StateSnapshotRouteRuntime {
     readonly viewWatches: { readonly mutate: ViewWatchRouteDependencies['mutation']; };
-    readonly wsQBoxServerService: Pick<ApiV1Runtime['wsQBoxServerService'], 'socket'>;
+    readonly wsQBoxServerService: Pick<ApiV1Runtime['wsQBoxServerService'], 'socket' | 'sessionViewObservers'>;
     readonly rtcTopologyDelivery: Pick<ApiV1Runtime['rtcTopologyDelivery'], 'publisherStreamId'>;
     /** Resolves once the process holds the liveness lease its connects name. */
     readonly readiness: ApiV1Runtime['readiness'];
@@ -277,7 +278,13 @@ function createApiV1WsRouteInstaller<
     construction: ApiV1RouteConstruction<Runtime, Topology>
 ): RallarServerRouteInstaller<Hono> {
     const { input, operations } = construction;
-    return (app) =>
+    return (app) => {
+        registerGuestBookingWatch(app, {
+            applications: input.guestBookingByApplication,
+            directory: input.runtime.groupStateService.sessionDirectory,
+            observers: input.runtime.wsQBoxServerService.sessionViewObservers,
+            upgrade: operations.upgradeWebSocket
+        });
         wsRoutes.registerWsRoutes(app, {
             serverPeerId: input.publicConfiguration.clockPeerId ?? input.publicConfiguration.serverPeerId,
             holderId: input.runtime.rtcTopologyDelivery.publisherStreamId,
@@ -292,6 +299,7 @@ function createApiV1WsRouteInstaller<
             upgradeWebSocket: operations.upgradeWebSocket,
             nowEpochMs: input.nowEpochMs
         });
+    };
 }
 
 function registerApiV1StateRoutes<
