@@ -172,8 +172,8 @@ under the same three guards, with `count` the frames every publisher is sure to 
 first leave, `floor(presentMs / publishIntervalMs)` each less those a `ws` loss drops among them, at
 `minReceiveRatio`. With churn, the `complete` barrier's timeout, the same for every role of every
 room, is the longer of the publisher's window and the churner's cycles summed from their own
-timeouts. For two cycles of 6 s and 3 s in a room of three that is 503.9 s, against the publisher's
-68.1 s: each cycle's 9 s of pauses, its 46 s leave, its connect of 95 s and readiness of 46.95 s,
+timeouts. For the two cycles of 6 s and 3 s of `one-room-churn` that is 503.9 s, against the
+publisher's 98.1 s for its 45 s window: each cycle's 9 s of pauses, its 46 s leave, its connect of 95 s and readiness of 46.95 s,
 its 45 s audience wait and its 10 s gate. These are the allowances of the rejoins, not their
 expected time.
 
@@ -210,17 +210,19 @@ names none of them. A run of the script runs the point the variable names, `one-
 unset, and skips the other points' tests. A point is a distributed run on headless agents against
 the in-memory API. Every point sends 500 ms apart, 256-byte payloads with a 5 s lifetime. The two
 loss points are `one-room` under the conformance lane's seeded loss, a quarter from seed 7, whose
-first lost frames the lane already pins. The two churn points are `one-room` and a room of six with
-one, then two, subscribers churning.
+first lost frames the lane already pins. The two churn points are a room of three and a room of six,
+with one, then two, subscribers churning twice, over a 45 s window: two cycles of 6 s and 3 s and
+their rejoins do not reliably fit in 30 s, where a rejoin of 4.5 s left a second cycle no frame after
+its ready point.
 
-| Point                                     | Carrier | Loss             | Rooms | Agents a room                 | Publishers a room | Window | Frames a publisher | `minSendSuccessRatio` | `minReceiveRatio` |
-| ----------------------------------------- | ------- | ---------------- | ----- | ----------------------------- | ----------------- | ------ | ------------------ | --------------------- | ----------------- |
-| `one-room`                                | `rtc`   | none             | 1     | 3                             | 1                 | 30 s   | 60                 | 0.95                  | 0.95              |
-| `two-rooms`                               | `rtc`   | none             | 2     | 3                             | 2                 | 15 s   | 30                 | 0.95                  | 0.9               |
-| `one-room-ws-loss`                        | `ws`    | 0.25 from seed 7 | 1     | 3                             | 1                 | 30 s   | 60                 | 1                     | 1                 |
-| `one-room-rtc-loss`                       | `rtc`   | 0.25 from seed 7 | 1     | 3                             | 1                 | 30 s   | 60                 | 0.95                  | 0.95              |
-| `one-room-churn` (TODO: figures to come)  | `rtc`   | none             | 1     | 3, 1 churning 2 x (6 s + 3 s) | 1                 | 30 s   | 60                 | 0.95                  | 0.95              |
-| `six-agent-churn` (TODO: figures to come) | `rtc`   | none             | 1     | 6, 2 churning 2 x (6 s + 3 s) | 1                 | 30 s   | 60                 | 0.95                  | 0.95              |
+| Point               | Carrier | Loss             | Rooms | Agents a room                 | Publishers a room | Window | Frames a publisher | `minSendSuccessRatio` | `minReceiveRatio` |
+| ------------------- | ------- | ---------------- | ----- | ----------------------------- | ----------------- | ------ | ------------------ | --------------------- | ----------------- |
+| `one-room`          | `rtc`   | none             | 1     | 3                             | 1                 | 30 s   | 60                 | 0.95                  | 0.95              |
+| `two-rooms`         | `rtc`   | none             | 2     | 3                             | 2                 | 15 s   | 30                 | 0.95                  | 0.9               |
+| `one-room-ws-loss`  | `ws`    | 0.25 from seed 7 | 1     | 3                             | 1                 | 30 s   | 60                 | 1                     | 1                 |
+| `one-room-rtc-loss` | `rtc`   | 0.25 from seed 7 | 1     | 3                             | 1                 | 30 s   | 60                 | 0.95                  | 0.95              |
+| `one-room-churn`    | `rtc`   | none             | 1     | 3, 1 churning 2 x (6 s + 3 s) | 1                 | 45 s   | 90                 | 0.95                  | 0.95              |
+| `six-agent-churn`   | `rtc`   | none             | 1     | 6, 2 churning 2 x (6 s + 3 s) | 1                 | 45 s   | 90                 | 0.95                  | 0.95              |
 
 Over `ws` the seed decides which frames are lost, so `one-room-ws-loss` asks for exactly what it
 expects: the stage hands on all 60 frames, and each subscriber counts exactly the 42 the loss lets
@@ -267,6 +269,63 @@ the largest age 181, 174 and 172 ms, where the two points without loss had their
 or under 100 ms. That every run dropped 37 is what the seed gives when a fault is asked until 120
 sends have passed, in a room of three where the publisher sends straight to both other members: it
 is an observation of that layout, not a property of the product, and no test asserts it.
+
+Three runs in a row of each churn point and one of `one-room`, from one committed tree, ran on one
+4-CPU machine that other work was loading heavily: a one-minute load average of 19 to 26 before each
+run. Every test took 1.1 min, and `one-room` 53.5 s. A rejoin's figures are the ranges over both
+cycles of every churner unless split by cycle.
+
+- `one-room-churn` (loads 22.8, 21.4, 19.3): the stable subscriber observed 90 of 90 every run. The
+  churner was owed 72, 74 and 75 frames and got every one; it got none while away and no duplicate.
+  Rejoin to ready was 447 to 759 ms in cycle 1 and 515 to 1,234 ms in cycle 2; rejoin to the first
+  frame 451 to 929 ms and 676 to 1,508 ms; 0 to 2 frames sent before the ready point were missed. Each
+  cycle was owed 11 or 12 frames after cycle 1's ready point and 48 to 51 after cycle 2's.
+- `six-agent-churn` (loads 22.8, 24.9, 26.0): the stable subscribers observed 88, 90 and 90; 90, 90
+  and 90; and 88, 88 and 88 (the losses are the relay leave below). Each churner got every frame it
+  was owed: 55 and 55, 69 and 68, 70 and 70. Up to 3 copies arrived while away, and none twice.
+  Rejoin to ready was 1,684 to 3,639 ms in cycle 1 and 1,642 to 5,700 ms in cycle 2, rejoin to the
+  first frame 797 to 3,774 ms and 1,332 to 5,643 ms, and 1 to 11 frames sent before the ready point
+  were missed. Cycle 1 was owed 11 or 12 frames after its ready point and cycle 2 31 to 46.
+- `one-room` (load 23.4): both subscribers observed 60 of 60.
+
+These are observations of those runs on one machine under that load; no test pins them.
+
+### A relay that leaves
+
+In a room of six the accepted layout is a tree, and a stable subscriber can be fed only through a
+churner. When that churner leaves, the subscriber's lane to it closes, and frames sent until the new
+layout is accepted and its lanes open never reach it: a live frame is best-effort and is not
+submitted again. In every run of `six-agent-churn` the gap opened at the leave about 6.0 s into the
+window and closed with a layout accepted about a second later:
+
+| Run      | Stable subscribers behind a churner (v1 layout) | Lost frames                  | Lane closed | New layout planned, accepted | Next frame        |
+| -------- | ----------------------------------------------- | ---------------------------- | ----------- | ---------------------------- | ----------------- |
+| Round 1  | 04 behind 05                                    | 14, 15 at 04                 | 6,132-6,134 | 7,041, 7,100                 | 16 at 7,563       |
+| Round 2a | 04 behind 05 and 06                             | 14 at 04                     | 6,300-6,311 | 6,873, 6,938                 | 15 at 7,054       |
+| Round 2b | 02 and 04 behind 05                             | 14-17 at 02 and 04: 56 of 60 | 6,433-7,274 | 7,872, 8,057                 | 18 at 8,560-8,564 |
+| Round 2c | none                                            | none                         |             |                              |                   |
+| Round 3a | 02 behind 05                                    | 14, 15 at 02                 | 6,306-6,307 | 7,009, 7,102                 | 16 at 7,554       |
+| Round 3b | none                                            | none                         |             |                              |                   |
+| Round 3c | 02 and 04 behind 05, 03 behind 06 behind 05     | 14, 15 at 02, 03 and 04      | 6,272-6,290 | 7,047-7,050, 7,160-7,161     | 16 at 7,558       |
+
+Times are milliseconds from the publisher's first send; rounds 1 and 2 ran a 30 s window of 60
+frames, round 3 the 45 s window of 90. The gate is kept: a stable subscriber's count is
+`minExpectedInboundMessages`, 57 of 60 or 86 of 90, so `six-agent-churn` fails whenever the gap
+costs a stable subscriber more than 3 of 60 frames, or more than 4 of 90, as round 2b did. A fix
+design is queued. Make-before-break covers a planned re-plan, whose old edges stay up through the
+transition; it does not cover a relay that leaves, whose edges close with it.
+
+The churn points have these limits:
+
+- **An absence of 3 s stays inside the edges' transition grace.** A peer's old edges close only
+  after `DEFAULT_WEBRTC_OVERLAY_TRANSITION_GRACE_MS`, 15 s
+  (`packages/shared/services/group-dial/web-rtc-group-peer-ledger.ts:38`), so a churner that rejoins
+  within it may find edges the room kept. A longer absence, which closes them, is not run.
+- **The ready point is the churner's own accepted layout**, read by its own gate, not the
+  publisher's reading of the rejoin: a publisher can accept the layout that routes to the churner
+  later.
+- **One machine, one clock.** A stretch's edges are the churner's clock and a send time the
+  publisher's; between machines every edge moves by their offset, which nothing measures.
 
 A run of the script runs one point. Playwright always starts the in-memory API itself and refuses to
 run while its port already answers. It starts the headless SPA and the control server only when
@@ -527,7 +586,8 @@ And with these limits:
   refused (`publish-interval-below-cadence`). The stage's boundary follows the previous opportunity,
   so what a point above cadence should admit depends on measured lateness, and the family has no
   such measurement yet.
-- Subscription churn as a parameter: the family's next pull request.
+- Subscription churn as a parameter: the family's next pull request. It needs a granted-topic point
+  first, and the family has none (#933).
 - Churn and loss in one browser run: the pair is validated and builds recipes, but no local point
   runs both.
 - A clean part of the window after the loss. A live frame is never repaired after the fault ends,
