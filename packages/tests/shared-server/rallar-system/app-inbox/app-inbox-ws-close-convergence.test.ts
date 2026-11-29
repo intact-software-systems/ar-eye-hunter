@@ -1,7 +1,9 @@
 import {
+    afterEach,
     describe,
     expect,
-    it
+    it,
+    vi
 } from 'vitest';
 
 import { AppInboxType } from '@shared-server/rallar-system/app-inbox/app-inbox-contracts.ts';
@@ -47,6 +49,10 @@ const CLOSE_AFTER_SOCKET_MS = 500;
 const HOLDER_B = '00000000-0000-4000-8000-00000000000b';
 const HOLDER_C = '00000000-0000-4000-8000-00000000000c';
 describe('AppInbox websocket close convergence', () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
     it('rolls back a client connect when close commits after its lifecycle read', async () => {
         let rollbacks = 0;
         const authoritativeWrites: string[] = [];
@@ -489,6 +495,32 @@ describe('AppInbox websocket close convergence', () => {
         expect(runtimeWrites).toEqual([]);
     });
 
+    it.each([{ login: 'was logged out' }, { login: 'has expired' }] as const)(
+        'ends the session of a lost server\'s generation whose login $login, and releases its holder record',
+        async ({ login }) => {
+            const loginExpiresAtEpochMs = Date.now() + 10_000;
+            const harness = await createHarness({ authSessionExpiresAtEpochMs: loginExpiresAtEpochMs });
+            const facts = closeFacts(harness.authSession, `client-login-${login.replaceAll(' ', '-')}`, 115);
+            const ref = { ...SCOPE, principalId: harness.authSession.clientId };
+            await harness.startAuthorisedWsConnect({ ...facts, holderId: HOLDER_B });
+            await processNext(harness.reader);
+            if (login === 'was logged out') {
+                await harness.revokeAuthSession();
+            }
+            else {
+                setClockTo(loginExpiresAtEpochMs);
+            }
+
+            await runServerLostClose(harness, { ...facts, reason: 'server-lost' });
+
+            expect(await readDisconnectStatuses(harness)).toEqual([EntityStatus.COMPLETED]);
+            expect(await harness.clientState.findSessionBySessionId(harness.authSession.sessionId))
+                .toMatchObject({ status: 'disconnected', disconnectReason: 'server-lost' });
+            expect((await harness.clients.readSnapshot(ref))?.activeSessions).toEqual([]);
+            expect(await readHeldGenerations(harness, HOLDER_B)).toEqual([]);
+        }
+    );
+
     it('does not let an older close disconnect a newer active client generation', async () => {
         const harness = await createHarness();
         const older = closeFacts(harness.authSession, 'client-generation-a', 70);
@@ -635,6 +667,13 @@ async function heartbeatClientSession(
     await waitForQueuedType(harness.queue, AppInboxType.CLIENT_SESSION_HEARTBEAT);
     await processNext(harness.reader);
     return await pending;
+}
+
+/** Moves the clock the AppInbox stamps its messages with to an instant, from where it keeps running. */
+function setClockTo(epochMs: number): void {
+    const realNow = Date.now;
+    const skewMs = epochMs - realNow();
+    vi.spyOn(Date, 'now').mockImplementation(() => realNow() + skewMs);
 }
 
 function closedAfterPresence(facts: AuthorisedWsCloseFacts): AuthorisedWsCloseFacts {

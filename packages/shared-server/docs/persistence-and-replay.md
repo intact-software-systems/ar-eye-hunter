@@ -46,8 +46,9 @@ authorised socket generation. Its owner is
 - **Writers:** only AppInbox. `CLIENT_AUTHORISED_WS_CONNECT` inserts the record
   as one effect of the guarded batch its completed connect already writes,
   including a no-op connect. `CLIENT_AUTHORISED_WS_DISCONNECT` deletes it at the
-  revision it read, in its own transaction, whether or not the session row is
-  still there. An `inactive` or `ticket-rejected` connect writes none.
+  revision it read, in its own transaction, whether or not the session row or
+  its login is still there. An `inactive` or `ticket-rejected` connect writes
+  none.
 - **Holder id and lease:** the holder id is the process's topology delivery
   stream id, so the stream's lease above is also the holder's liveness lease.
   The connect names the process that enqueued it, whichever server's worker runs

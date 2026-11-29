@@ -450,7 +450,7 @@ it('asserts the connect read in its computation and in the recompute that valida
     expect(clientMutationReadAssertions.count).toBe(2);
 });
 
-it('rejects authorised websocket disconnect after durable auth revocation', async () => {
+it('ends an authorised websocket session whose login was logged out before its socket closed', async () => {
     const queue = new TestResourceInbox();
     const reader = new InboxQueueReader(queue, { newLaneConcurrency: 1 });
     const results = new TestResourceInboxResults();
@@ -459,45 +459,22 @@ it('rejects authorised websocket disconnect after durable auth revocation', asyn
     const authSessions = new AuthSessionRepository(runtimeRepository);
     await authSessions.putSession(authSession);
     const database = createAppInboxTestDatabase(queue, results, { runtimeRepository });
-    const service = createAuthorisedWsService({
-        database,
-        queue,
-        reader,
-        results,
-        runtimeRepository
-    });
-
-    const connectInput = {
-        authSession,
-        generationId: 'generation-1',
-        input: {
-            expiresAtEpochMs: Date.now() + 60_000,
-            userAgent: 'Browser'
-        }
-    } as const;
-    const connected = await connectAuthorisedWs({ queue, reader, service }, {
+    const service = createAuthorisedWsService({ database, queue, reader, results, runtimeRepository });
+    const connectInput = { authSession, generationId: 'generation-1', input: AUDIENCE_SCOPE } as const;
+    await connectAuthorisedWs({ queue, reader, service }, {
         ...connectInput,
         ticketDigest: await putAuthorisedWsTestTicket(authSessions, authSession)
     });
     await authSessions.deleteSession(authSession);
-    const disconnected = await drainAuthorisedWsEntry({ queue, reader, results }, () =>
-        service.enqueueAuthorisedWsClientDisconnect({
-            connection: toAuthorisedWsClientConnection(connectInput),
-            disconnectedAtEpochMs: Date.now(),
-            reason: 'socket-closed'
-        }));
-    expect(disconnected.left).toMatchObject({
-        type: 'app-inbox-failure',
-        code: 'client-mutation-rejected',
-        status: 400
-    });
 
-    expect(requireRightSnapshot(connected).activeSessions).toHaveLength(1);
-    expect(requireRightSnapshot(connected).instances[0]).toMatchObject({
-        clientInstanceId: 'alice',
-        userAgent: 'Browser'
-    });
-    expect(requireRightSnapshot(connected).activeSessions).toHaveLength(1);
+    const disconnected = await disconnectAuthorisedWs(
+        { queue, reader, results, service },
+        toAuthorisedWsClientConnection(connectInput)
+    );
+
+    expect(requireRightSnapshot(disconnected).activeSessions).toEqual([]);
+    expect(requireRightWritten(disconnected).event?.eventType).toBe('session-disconnected');
+    expect(await readHeldConnections(runtimeRepository, TEST_WS_CONNECTION_HOLDER_ID)).toEqual([]);
 });
 
 it('serves an authorised websocket disconnect after its own connect behind a backlog of the principal', async () => {

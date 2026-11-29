@@ -153,7 +153,7 @@ describe('an authorised WebSocket disconnect of a generation an earlier close al
         const connect = connectCommand();
         const connected = requireWrite(computeClientMutation({ command: connect, read: emptyRead(connect) }));
         const httpDisconnect = disconnectCommand('authorised-ws:disconnect:session-1:generation-1');
-        const clean = toAuthorisedDisconnect(httpDisconnect);
+        const clean = disconnectCommand(httpDisconnect.commandId, 'generation-1', 'disconnectAuthorisedWsSession');
         const cleanRead = readAfterWrite(clean, connected);
         const ended = requireWrite(computeClientMutation({ command: clean, read: cleanRead }));
         const lost: ClientMutationCommand = { ...clean, facts: { ...clean.facts, commandHash: `sha256:${'b'.repeat(64)}` } };
@@ -177,11 +177,6 @@ describe('an authorised WebSocket disconnect of a generation an earlier close al
         expect(isAuthorisedWsDisconnectOfEndedGeneration(connect, { ...afterClose, idempotency: stored })).toBe(false);
     });
 });
-
-function toAuthorisedDisconnect(command: ClientMutationCommand): ClientMutationCommand {
-    const disconnect = requireDisconnect(command);
-    return { ...disconnect, operation: 'disconnectAuthorisedWsSession' };
-}
 
 describe('client mutation durable session ordering', () => {
     it('returns canonical durable ordering for same-principal websocket sessions', async () => {

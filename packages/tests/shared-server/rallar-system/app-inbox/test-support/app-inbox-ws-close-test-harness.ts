@@ -57,6 +57,8 @@ export interface StartAuthorisedWsConnectInput extends ToAuthorisedWsClientConne
 interface AppInboxWsCloseHarnessOptions {
     readonly onRollback?: () => void;
     readonly onConditionalWrite?: FakeRuntimeStateRepository['beforeConditionalWrite'];
+    /** When the harness login expires; a minute after the seed clock when the test is not about its expiry. */
+    readonly authSessionExpiresAtEpochMs?: number;
 }
 interface PausedLifecycleRead {
     readonly reached: Promise<void>;
@@ -104,7 +106,7 @@ export async function createAppInboxWsCloseHarness(
         onTransactionRollback: options.onRollback
     });
     const authSessions = new AuthSessionRepository(runtimeRepository);
-    const authSession = issuedSession('owner', 'owner-session');
+    const authSession = issuedSession('owner', 'owner-session', options.authSessionExpiresAtEpochMs ?? NOW_EPOCH_MS + 60_000);
     await authSessions.putSession(authSession);
     const groupState = createGroupStateService({
         finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS,
@@ -247,13 +249,13 @@ function pauseOnce(): PausedLifecycleRead & Readonly<{ after<T>(read: T): Promis
     };
 }
 
-function issuedSession(clientId: string, sessionId: string): IssuedAuthSession {
+function issuedSession(clientId: string, sessionId: string, expiresAtEpochMs: number): IssuedAuthSession {
     return {
         clientId,
         sessionId,
         accessToken: `${clientId}-token`,
         username: clientId,
         issuedAtEpochMs: NOW_EPOCH_MS - 1_000,
-        expiresAtEpochMs: NOW_EPOCH_MS + 60_000
+        expiresAtEpochMs
     };
 }
