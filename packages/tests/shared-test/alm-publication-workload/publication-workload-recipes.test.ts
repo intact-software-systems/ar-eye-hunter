@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
     createPublicationWorkloadRecipes,
+    type PublicationWorkloadRoleRecipe,
     type PublicationWorkloadRoomRecipes
 } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/create-publication-workload-recipes.ts';
 import { validateRallarBlackBoxTestCommand } from '@shared-test/rallar-bb-test/control/validate-rallar-black-box-test-command.ts';
@@ -18,14 +19,18 @@ import { validateJsonSchema } from '@shared-test/rallar-bb-test/schema/json-sche
 
 import { toNestedCommands } from '../to-nested-commands.ts';
 import {
+    CHURN_POINT,
+    createChurnerRecipe,
     createRecipes,
     createRoles,
     createRooms,
     FILLER,
     FRAME_TYPE_ID,
     GROUP,
+    ONE_CHURNER,
     POINT,
     QUARTER_LOSS,
+    SIX_AGENT_CHURN_POINT,
     toCommandsAfterBarrier,
     WS_LOSS_POINT
 } from './publication-workload-test-point.ts';
@@ -411,5 +416,198 @@ describe('the frame limit of the family against the loop\'s own limit', () => {
             .toBe('RALLAR_BLACK_BOX_LOOP_LIMIT_EXCEEDED');
         expect(createPublicationWorkloadRecipes({ ...POINT, windowMs: 1_000_500 }).left?.map((issue) => issue.code))
             .toEqual(['frame-count-above-limit']);
+    });
+});
+
+function toCompleteBarrierTimeouts(roles: readonly PublicationWorkloadRoleRecipe[]): readonly (number | undefined)[] {
+    return roles.map(({ recipe }) =>
+        recipe.commands.find((command) => command.kind === 'barrier' && command.barrierId === 'publication-workload-complete')
+            ?.timeoutMs
+    );
+}
+
+/** A recipe's commands with the complete barrier's timeout left out, the one value churn changes for a stable role. */
+function withoutCompleteTimeout(recipe: RallarBlackBoxTestRecipe): readonly RallarBlackBoxTestCommand[] {
+    return recipe.commands.map((command) =>
+        command.kind === 'barrier' && command.barrierId === 'publication-workload-complete'
+            ? { ...command, timeoutMs: 0 }
+            : command
+    );
+}
+
+/** The cycle's commands of the churner in the order it runs them. */
+function toCycleCommandIds(cycle: number): readonly string[] {
+    return ['present', 'leave', 'absent', 'connect', 'audience-ready', 'layout-accepted', 'layout-stable']
+        .map((step) => `publication-workload-subscriber-cycle-${cycle}-${step}`);
+}
+
+describe('the recipes of a point whose subscribers churn', () => {
+    it.each([
+        { point: 'one-room-churn', parameters: CHURN_POINT, stable: 1, churning: 1 },
+        { point: 'six-agent-churn', parameters: SIX_AGENT_CHURN_POINT, stable: 3, churning: 2 }
+    ])(
+        'gives the $point point its publisher, its stable subscribers and its churning subscribers, the churners a subscriber\'s kind',
+        ({ parameters, stable, churning }) => {
+            const roles = createRoles(parameters);
+
+            expect(roles.map(({ kind, role, agentCount, recipe }) => ({ kind, role, agentCount, recipeId: recipe.recipeId })))
+                .toEqual([
+                    { kind: 'publisher', role: 'publisher', agentCount: 1, recipeId: 'publication-workload-room-1-publisher' },
+                    { kind: 'subscriber', role: 'subscriber', agentCount: stable, recipeId: 'publication-workload-room-1-subscriber' },
+                    {
+                        kind: 'subscriber',
+                        role: 'churning-subscriber',
+                        agentCount: churning,
+                        recipeId: 'publication-workload-room-1-churning-subscriber'
+                    }
+                ]);
+            expect(roles[2].recipe.name).toBe('Publication workload room 1 churning subscriber');
+            expect(roles[2].recipe.eventHistory).toEqual({ mode: 'full' });
+        }
+    );
+
+    it('names each role of a point with no churn by its own role, and gives it no churning subscriber', () => {
+        expect(createRoles({ ...POINT, publisherCount: 2, participantCount: 4 }).map(({ role }) => role))
+            .toEqual(['publisher', 'joining-publisher', 'subscriber']);
+    });
+
+    it('has the churner run two cycles after the setup-complete barrier, each a stay, a leave, an absence, a rejoin and its settling, and then count like a subscriber', () => {
+        const window = toCommandsAfterBarrier(createChurnerRecipe(CHURN_POINT), 'publication-workload-setup-complete');
+
+        expect(window.map((command) => command.commandId)).toEqual([
+            ...toCycleCommandIds(1),
+            ...toCycleCommandIds(2),
+            'publication-workload-subscriber-complete',
+            'publication-workload-subscriber-received',
+            'publication-workload-subscriber-assert-every-copy-aged',
+            'publication-workload-subscriber-assert-ages-cover-copies',
+            'publication-workload-subscriber-assert-copies-within-frames',
+            'publication-workload-subscriber-stats'
+        ]);
+        expect(window.filter((command) => command.kind === 'barrier')).toHaveLength(1);
+        expect(window.slice(0, 3)).toEqual([
+            {
+                kind: 'wait',
+                commandId: 'publication-workload-subscriber-cycle-1-present',
+                match: { kind: 'diagnostic', topic: 'rallar.black-box.alm.pause' },
+                absent: true,
+                timeoutMs: 6_000
+            },
+            // The page's leave runs under the SDK's 45,000 ms, and the close gets a 1,000 ms margin above it.
+            { kind: 'close', commandId: 'publication-workload-subscriber-cycle-1-leave', timeoutMs: 46_000 },
+            {
+                kind: 'wait',
+                commandId: 'publication-workload-subscriber-cycle-1-absent',
+                match: { kind: 'diagnostic', topic: 'rallar.black-box.alm.pause' },
+                absent: true,
+                timeoutMs: 3_000
+            }
+        ]);
+    });
+
+    it('rejoins under the setup\'s own member connect, on the subscriber\'s connection, and leaves the room on every close', () => {
+        const recipe = createChurnerRecipe(CHURN_POINT);
+        const connects = recipe.commands.filter((command) => command.kind === 'rtc.connect');
+
+        expect(connects.map((command) => command.commandId)).toEqual([
+            'publication-workload-subscriber-connect',
+            'publication-workload-subscriber-cycle-1-connect',
+            'publication-workload-subscriber-cycle-2-connect'
+        ]);
+        for (const connect of connects) {
+            expect({ ...connect, commandId: undefined }).toEqual({ ...connects[0], commandId: undefined });
+        }
+        expect(connects[0]).toMatchObject({
+            connection: 'publication-workload-subscriber',
+            transport: 'messages.rtc',
+            roomRef: GROUP,
+            readiness: { minReadyPeers: 1 },
+            rallar: { restoreSession: true, leaveRoomOnClose: true, typeId: FRAME_TYPE_ID, topicId: 'room.publication-workload' }
+        });
+        // A stable subscriber's connect keeps the page's own setting, which a headless worker sets to stay in the room.
+        expect(createRecipes(CHURN_POINT).subscriber.recipe.commands.find((command) => command.kind === 'rtc.connect')?.rallar)
+            .not.toHaveProperty('leaveRoomOnClose');
+    });
+
+    it('waits after each rejoin for an audience of every agent, read only from the events since that cycle\'s leave', () => {
+        const window = toCommandsAfterBarrier(createChurnerRecipe(SIX_AGENT_CHURN_POINT), 'publication-workload-setup-complete');
+
+        expect(window.filter((command) => command.kind === 'wait' && command.absent !== true)).toEqual([1, 2].map((cycle) => ({
+            kind: 'wait',
+            commandId: `publication-workload-subscriber-cycle-${cycle}-audience-ready`,
+            timeoutMs: 45_000,
+            match: {
+                kind: 'diagnostic',
+                topic: 'rallar.browser.formation.changed',
+                payloadFields: {
+                    'data.roomRef.applicationId': GROUP.applicationId,
+                    'data.roomRef.workspaceId': GROUP.workspaceId,
+                    'data.roomRef.groupId': GROUP.groupId,
+                    'data.activeSessionCount': 6
+                },
+                sinceCommandIdPrefix: `publication-workload-subscriber-cycle-${cycle}-leave`
+            }
+        })));
+    });
+
+    it('gates each rejoin on an accepted layout read by its own cycle\'s result ids, then on a stable one', () => {
+        const window = toCommandsAfterBarrier(createChurnerRecipe(CHURN_POINT), 'publication-workload-setup-complete');
+        const gate = window.find((command) => command.commandId === 'publication-workload-subscriber-cycle-2-layout-accepted');
+
+        expect(gate?.kind).toBe('loop');
+        expect(gate?.kind === 'loop' ? gate.commands.map((command) => command.kind === 'assert' ? command.source : command.commandId) : [])
+            .toEqual([
+                'publication-workload-subscriber-cycle-2-layout-accepted-readiness',
+                'resultCache.publication-workload-subscriber-cycle-2-layout-accepted:i{loop.iteration}:c1:' +
+                'publication-workload-subscriber-cycle-2-layout-accepted-readiness.value.acceptedHeldSinceEpochMs'
+            ]);
+        expect(window.find((command) => command.commandId === 'publication-workload-subscriber-cycle-2-layout-stable'))
+            .toMatchObject({ kind: 'loop', until: 'first-success', timeoutMs: 105_000 });
+    });
+
+    it.each([
+        // floor(6,000 / 500) = 12 frames of one publisher are sent before the first leave, and 12 of 12 reach 0.95.
+        { point: 'one publisher', parameters: CHURN_POINT, count: 12 },
+        // 12 frames of each of two publishers are 24, and 23 of 24 reach 0.95.
+        { point: 'two publishers', parameters: { ...CHURN_POINT, participantCount: 4, publisherCount: 2 }, count: 23 },
+        // Seed 7 drops 1, 2, 8 and 12 of the first 12 frames on ws: 8 remain, and 8 of 8 reach 0.95.
+        { point: 'one publisher on ws under a quarter loss', parameters: { ...WS_LOSS_POINT, churn: ONE_CHURNER }, count: 8 },
+        { point: 'one publisher on rtc under a quarter loss', parameters: { ...CHURN_POINT, loss: QUARTER_LOSS }, count: 12 },
+        // floor(400 / 500) = 0 frames are sure to be sent before a leave 400 ms into the window, so none is owed.
+        { point: 'one publisher that leaves within one interval', parameters: { ...CHURN_POINT, churn: { ...ONE_CHURNER, presentMs: 400 } }, count: 0 }
+    ])('has the churner of $point count the frames it is owed before its first leave, under the guards of a stable subscriber', ({ parameters, count }) => {
+        const { subscriber } = createRecipes(parameters);
+        const counts = toCommandsAfterBarrier(createChurnerRecipe(parameters), 'publication-workload-complete');
+        const stableCounts = toCommandsAfterBarrier(subscriber.recipe, 'publication-workload-complete');
+
+        expect(counts[0]).toEqual({ ...stableCounts[0], count });
+        expect(counts.slice(1)).toEqual(stableCounts.slice(1));
+    });
+
+    it('meets every role at the complete barrier under a timeout that holds the churner\'s two cycles, the longest timeline of the room', () => {
+        // A cycle: 6,000 ms present, a 46,000 ms leave, 3,000 ms absent, a connect of 95,000 ms and a readiness of
+        // 45,000 + 3 x 650 = 46,950 ms, a 45,000 ms audience wait, a 10,000 ms accepted-layout gate and a 105,000 ms
+        // stable-layout wait: 356,950 ms. Two of them are 713,900 ms, above the publisher's 68,100 ms.
+        expect(toCompleteBarrierTimeouts(createRoles(CHURN_POINT))).toEqual([713_900, 713_900, 713_900]);
+    });
+
+    it('keeps the commands of the publisher and of a stable subscriber, but for the complete barrier\'s timeout, those of the point with no churn', () => {
+        const churning = createRecipes(SIX_AGENT_CHURN_POINT);
+        const still = createRecipes({ ...SIX_AGENT_CHURN_POINT, churn: { kind: 'none' } });
+
+        expect(withoutCompleteTimeout(churning.publisher.recipe)).toEqual(withoutCompleteTimeout(still.publisher.recipe));
+        expect(withoutCompleteTimeout(churning.subscriber.recipe)).toEqual(withoutCompleteTimeout(still.subscriber.recipe));
+    });
+
+    it.each([
+        { point: 'three agents with one churner', parameters: CHURN_POINT },
+        { point: 'six agents with two churners', parameters: SIX_AGENT_CHURN_POINT },
+        { point: 'a ws point under a seeded loss with one churner', parameters: { ...WS_LOSS_POINT, churn: ONE_CHURNER } },
+        { point: 'an rtc point under a seeded loss with one churner', parameters: { ...CHURN_POINT, loss: QUARTER_LOSS } }
+    ])('gives $point recipes the schema, the control validation and the preflight all admit', ({ parameters }) => {
+        const roles = createRoles(parameters);
+
+        expect(roles.map(({ role }) => role)).toEqual(['publisher', 'subscriber', 'churning-subscriber']);
+        roles.forEach(({ recipe }) => expectRecipeAdmitted(recipe));
     });
 });

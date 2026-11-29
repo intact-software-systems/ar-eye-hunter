@@ -87,7 +87,8 @@ const LOCAL_POINTS: readonly LocalPoint[] = [
             minReceiveRatio: 0.95,
             minSendSuccessRatio: 0.95,
             readyTimeoutMs: 45_000,
-            loss: { kind: 'none' }
+            loss: { kind: 'none' },
+            churn: { kind: 'none' }
         }
     },
     {
@@ -107,7 +108,8 @@ const LOCAL_POINTS: readonly LocalPoint[] = [
             minReceiveRatio: 0.9,
             minSendSuccessRatio: 0.95,
             readyTimeoutMs: 45_000,
-            loss: { kind: 'none' }
+            loss: { kind: 'none' },
+            churn: { kind: 'none' }
         }
     },
     {
@@ -128,7 +130,8 @@ const LOCAL_POINTS: readonly LocalPoint[] = [
             minReceiveRatio: 1,
             minSendSuccessRatio: 1,
             readyTimeoutMs: 45_000,
-            loss: { kind: 'seeded', ratio: 0.25, seed: 7 }
+            loss: { kind: 'seeded', ratio: 0.25, seed: 7 },
+            churn: { kind: 'none' }
         }
     },
     {
@@ -150,7 +153,8 @@ const LOCAL_POINTS: readonly LocalPoint[] = [
             minReceiveRatio: 0.95,
             minSendSuccessRatio: 0.95,
             readyTimeoutMs: 45_000,
-            loss: { kind: 'seeded', ratio: 0.25, seed: 7 }
+            loss: { kind: 'seeded', ratio: 0.25, seed: 7 },
+            churn: { kind: 'none' }
         }
     }
 ];

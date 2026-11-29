@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import type { AlmConformanceCarrier } from '@shared-test/rallar-bb-test/conformance/alm/alm-conformance-carriers.ts';
-import { computePublicationWorkloadPlan } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/compute-publication-workload-plan.ts';
+import {
+    computePublicationWorkloadMinimumCount,
+    computePublicationWorkloadPlan
+} from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/compute-publication-workload-plan.ts';
 import {
     PUBLICATION_WORKLOAD_SENT_AT_FIELD,
     toPublicationWorkloadPayload
@@ -29,11 +32,16 @@ const POINT: PublicationWorkloadParameters = {
     minReceiveRatio: 0.95,
     minSendSuccessRatio: 0.99,
     readyTimeoutMs: 45_000,
-    loss: { kind: 'none' }
+    loss: { kind: 'none' },
+    churn: { kind: 'none' }
 };
 
 const UNKNOWN_CARRIER: string = 'sctp';
 const UNKNOWN_LOSS_KIND: string = 'scripted';
+const UNKNOWN_CHURN_KIND: string = 'flapping';
+
+/** Two subscribers of each room leave after 6 s and rejoin 3 s later, twice: 2 x 9,000 ms, inside every window here. */
+const TWO_CYCLES = { kind: 'cycles', churnersPerRoom: 2, cycleCount: 2, presentMs: 6_000, absentMs: 3_000 } as const;
 
 /** The conformance lane's seeded loss: a quarter of the frames, from seed 7. */
 const QUARTER_LOSS = { kind: 'seeded', ratio: 0.25, seed: 7 } as const;
@@ -246,6 +254,79 @@ const BROKEN_BOUNDS: readonly BrokenBound[] = [
         bound: 'a window that is no multiple of the interval, which the loss is then not held to',
         change: { windowMs: 3_250, loss: LATE_FIRST_DROP_LOSS },
         issue: { path: '$.windowMs', code: 'window-not-multiple-of-publish-interval' }
+    },
+    {
+        bound: 'a churn of neither kind',
+        change: { churn: { kind: UNKNOWN_CHURN_KIND } as PublicationWorkloadParameters['churn'] },
+        issue: { path: '$.churn', code: 'invalid-churn' }
+    },
+    {
+        bound: 'no churner',
+        change: { churn: { ...TWO_CYCLES, churnersPerRoom: 0 } },
+        issue: { path: '$.churn.churnersPerRoom', code: 'invalid-churners-per-room' }
+    },
+    {
+        bound: 'one and a half churners',
+        change: { churn: { ...TWO_CYCLES, churnersPerRoom: 1.5 } },
+        issue: { path: '$.churn.churnersPerRoom', code: 'invalid-churners-per-room' }
+    },
+    {
+        // 15 agents with 1 publisher have 14 subscribers; 14 churners would leave no subscriber that stays.
+        bound: '14 churners among 14 subscribers, which leaves no stable subscriber',
+        change: { churn: { ...TWO_CYCLES, churnersPerRoom: 14 } },
+        issue: { path: '$.churn.churnersPerRoom', code: 'churners-leave-no-stable-subscriber' }
+    },
+    {
+        // 3 agents with 2 publishers have 1 subscriber, which may not churn: no subscriber would stay.
+        bound: 'the one subscriber of a room of two publishers churning',
+        change: { participantCount: 3, publisherCount: 2, churn: { ...TWO_CYCLES, churnersPerRoom: 1 } },
+        issue: { path: '$.churn.churnersPerRoom', code: 'churners-leave-no-stable-subscriber' }
+    },
+    {
+        // The churners are more than the subscribers, and the agents are the wrong value: a room has at least 2.
+        bound: 'one agent, which the churners are then not held to',
+        change: { participantCount: 1, churn: { ...TWO_CYCLES, churnersPerRoom: 14 } },
+        issue: { path: '$.participantCount', code: 'invalid-participant-count' }
+    },
+    {
+        // The churners are as many as the subscribers, and the publishers are the wrong value: a room has one at least.
+        bound: 'no publisher, which the churners are then not held to',
+        change: { publisherCount: 0, churn: { ...TWO_CYCLES, churnersPerRoom: 15 } },
+        issue: { path: '$.publisherCount', code: 'invalid-publisher-count' }
+    },
+    {
+        bound: 'no cycle',
+        change: { churn: { ...TWO_CYCLES, cycleCount: 0 } },
+        issue: { path: '$.churn.cycleCount', code: 'invalid-cycle-count' }
+    },
+    {
+        bound: 'a zero present time',
+        change: { churn: { ...TWO_CYCLES, presentMs: 0 } },
+        issue: { path: '$.churn.presentMs', code: 'invalid-present-ms' }
+    },
+    {
+        bound: 'a non-integer absent time',
+        change: { churn: { ...TWO_CYCLES, absentMs: 2.5 } },
+        issue: { path: '$.churn.absentMs', code: 'invalid-absent-ms' }
+    },
+    {
+        // 18,000 / 500 = 36 frames; the two cycles of 6,000 + 3,000 ms end at the window's end, so the last rejoin
+        // starts after it.
+        bound: 'two cycles that take the whole window',
+        change: { windowMs: 18_000, churn: TWO_CYCLES },
+        issue: { path: '$.churn', code: 'churn-outside-window' }
+    },
+    {
+        // The cycles are longer than this window, and the window is the wrong value: it holds no frame.
+        bound: 'a zero window, which the cycles are then not held to',
+        change: { windowMs: 0, churn: { ...TWO_CYCLES, cycleCount: 100 } },
+        issue: { path: '$.windowMs', code: 'invalid-window-ms' }
+    },
+    {
+        // The cycles are longer than the window, and a cycle's time is the wrong value: it has no present time.
+        bound: 'a zero present time, which the window then does not hold the cycles to',
+        change: { churn: { ...TWO_CYCLES, cycleCount: 100, presentMs: 0 } },
+        issue: { path: '$.churn.presentMs', code: 'invalid-present-ms' }
     }
 ];
 
@@ -334,6 +415,60 @@ describe('publication workload parameters', () => {
             .toEqual([]);
     });
 
+    it('returns no issue for a point whose two churners of each room cycle twice, and none for one that churns under a seeded loss on each carrier', () => {
+        expect(validatePublicationWorkloadParameters({ ...POINT, churn: TWO_CYCLES })).toEqual([]);
+        for (const carrier of ['ws', 'rtc', 'rtc-with-ws-fallback'] as const) {
+            expect(validatePublicationWorkloadParameters({ ...WS_LOSS_POINT, carrier, churn: { ...TWO_CYCLES, churnersPerRoom: 1 } }))
+                .toEqual([]);
+        }
+    });
+
+    it('returns every issue of a churn whose fields all break their bounds, each under its own path', () => {
+        expect(toPathsAndCodes({
+            ...POINT,
+            churn: { kind: 'cycles', churnersPerRoom: 0, cycleCount: -1, presentMs: 1.5, absentMs: Number.NaN }
+        })).toEqual([
+            { path: '$.churn.churnersPerRoom', code: 'invalid-churners-per-room' },
+            { path: '$.churn.cycleCount', code: 'invalid-cycle-count' },
+            { path: '$.churn.presentMs', code: 'invalid-present-ms' },
+            { path: '$.churn.absentMs', code: 'invalid-absent-ms' }
+        ]);
+    });
+
+    it('returns the issues of a point and of its churn together: the churn\'s come last', () => {
+        expect(toPathsAndCodes({ ...POINT, ttlMs: 0, churn: { ...TWO_CYCLES, churnersPerRoom: 14, cycleCount: 0 } }))
+            .toEqual([
+                { path: '$.ttlMs', code: 'invalid-ttl-ms' },
+                { path: '$.churn.churnersPerRoom', code: 'churners-leave-no-stable-subscriber' },
+                { path: '$.churn.cycleCount', code: 'invalid-cycle-count' }
+            ]);
+    });
+
+    it('returns no issue at the last valid value of each bound of a churn', () => {
+        // 13 churners leave one of the 14 subscribers stable; two cycles of 9,000 ms end 500 ms inside an 18,500 ms
+        // window, so the last rejoin starts in it.
+        expect(validatePublicationWorkloadParameters({
+            ...POINT,
+            windowMs: 18_500,
+            churn: { ...TWO_CYCLES, churnersPerRoom: 13 }
+        })).toEqual([]);
+        expect(validatePublicationWorkloadParameters({
+            ...POINT,
+            churn: { kind: 'cycles', churnersPerRoom: 1, cycleCount: 1, presentMs: 1, absentMs: 1 }
+        })).toEqual([]);
+    });
+
+    it('splits the 14 subscribers of a churning room into 12 that stay and 2 that churn, and derives every other number as without churn', () => {
+        const plan = computePublicationWorkloadPlan({ ...POINT, churn: TWO_CYCLES });
+
+        expect(plan).toEqual({
+            ...computePublicationWorkloadPlan(POINT),
+            stableSubscriberCount: 12,
+            churningSubscriberCount: 2
+        });
+        expect(plan.subscriberCount).toBe(14);
+    });
+
     it('derives 600 frames, 2 Hz, 14 subscribers, at least 570 inbound messages each and 8,400 fan-out messages', () => {
         // 300,000 / 500 = 600 frames, each an expected admission; 1,000 / 500 = 2 Hz; 15 - 1 = 14 subscribers; 570 of
         // 600 is 0.95 and 594 of 600 is 0.99; 600 x 14 = 8,400 fan-out messages.
@@ -343,6 +478,8 @@ describe('publication workload parameters', () => {
             roomCount: 1,
             agentCount: 15,
             subscriberCount: 14,
+            stableSubscriberCount: 14,
+            churningSubscriberCount: 0,
             expectedAdmissions: 600,
             expectedLostFrames: 0,
             expectedInboundMessages: 600,
@@ -362,6 +499,8 @@ describe('publication workload parameters', () => {
             roomCount: 1,
             agentCount: 15,
             subscriberCount: 10,
+            stableSubscriberCount: 10,
+            churningSubscriberCount: 0,
             expectedAdmissions: 600,
             expectedLostFrames: 0,
             expectedInboundMessages: 3_000,
@@ -383,6 +522,8 @@ describe('publication workload parameters', () => {
             roomCount: 5,
             agentCount: 50,
             subscriberCount: 9,
+            stableSubscriberCount: 9,
+            churningSubscriberCount: 0,
             expectedAdmissions: 600,
             expectedLostFrames: 0,
             expectedInboundMessages: 600,
@@ -403,6 +544,8 @@ describe('publication workload parameters', () => {
             roomCount: 1,
             agentCount: 3,
             subscriberCount: 2,
+            stableSubscriberCount: 2,
+            churningSubscriberCount: 0,
             expectedAdmissions: 60,
             expectedLostFrames: 18,
             expectedInboundMessages: 42,
@@ -492,6 +635,10 @@ describe('publication workload parameters', () => {
 
         expect(plan.minExpectedInboundMessages).toBe(minimum);
         expect(plan.minAcceptedSends).toBe(minimum);
+    });
+
+    it('needs none of no expected frame, at any ratio', () => {
+        expect([0.5, 0.95, 1].map((ratio) => computePublicationWorkloadMinimumCount(0, ratio))).toEqual([0, 0, 0]);
     });
 
     it('serialises to the declared byte size at the widest sequence number and at most three bytes less at sequence 1', () => {

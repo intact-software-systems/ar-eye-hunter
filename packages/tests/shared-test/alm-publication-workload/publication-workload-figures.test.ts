@@ -33,7 +33,8 @@ const POINT: PublicationWorkloadParameters = {
     minReceiveRatio: 0.95,
     minSendSuccessRatio: 0.95,
     readyTimeoutMs: 45_000,
-    loss: { kind: 'none' }
+    loss: { kind: 'none' },
+    churn: { kind: 'none' }
 };
 
 /**
@@ -565,6 +566,8 @@ describe('toPublicationWorkloadFigures', () => {
                     roomCount: 1,
                     agentCount: 3,
                     subscriberCount: 2,
+                    stableSubscriberCount: 2,
+                    churningSubscriberCount: 0,
                     expectedAdmissions: 60,
                     expectedLostFrames: 0,
                     expectedInboundMessages: 60,

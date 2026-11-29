@@ -25,7 +25,8 @@ export const POINT: PublicationWorkloadParameters = {
     minReceiveRatio: 0.95,
     minSendSuccessRatio: 0.95,
     readyTimeoutMs: 45_000,
-    loss: { kind: 'none' }
+    loss: { kind: 'none' },
+    churn: { kind: 'none' }
 };
 
 /** `{"seq":60,"sentAtEpochMs":9999999999999,"pad":""}` is 49 bytes, so 256 bytes take 207 of filler. */
@@ -38,6 +39,19 @@ export const QUARTER_LOSS = { kind: 'seeded', ratio: 0.25, seed: 7 } as const;
 
 /** The point on ws under that loss: seed 7 drops 18 of the 60 frames, so a subscriber expects 42 and counts 40. */
 export const WS_LOSS_POINT: PublicationWorkloadParameters = { ...POINT, carrier: 'ws', loss: QUARTER_LOSS };
+
+/** One subscriber of each room leaves after 6 s and rejoins 3 s later, twice: 2 x 9,000 ms of the 30,000 ms window. */
+export const ONE_CHURNER = { kind: 'cycles', churnersPerRoom: 1, cycleCount: 2, presentMs: 6_000, absentMs: 3_000 } as const;
+
+/** The `one-room-churn` local point: of the two subscribers one stays and one churns. */
+export const CHURN_POINT: PublicationWorkloadParameters = { ...POINT, churn: ONE_CHURNER };
+
+/** The `six-agent-churn` local point: of the five subscribers three stay and two churn. */
+export const SIX_AGENT_CHURN_POINT: PublicationWorkloadParameters = {
+    ...POINT,
+    participantCount: 6,
+    churn: { ...ONE_CHURNER, churnersPerRoom: 2 }
+};
 
 export function createRooms(parameters: PublicationWorkloadParameters): readonly PublicationWorkloadRoomRecipes[] {
     const created = createPublicationWorkloadRecipes(parameters);
@@ -63,6 +77,15 @@ export function createRecipes(
         throw new Error(`The room holds no publisher or no subscriber: ${roles.map((role) => role.kind).join(', ')}`);
     }
     return { publisher, subscriber };
+}
+
+/** The recipe of the first room's churning subscriber. */
+export function createChurnerRecipe(parameters: PublicationWorkloadParameters): RallarBlackBoxTestRecipe {
+    const churner = createRoles(parameters).find((role) => role.role === 'churning-subscriber');
+    if (churner === undefined) {
+        throw new Error(`The room holds no churning subscriber: ${createRoles(parameters).map((role) => role.role).join(', ')}`);
+    }
+    return churner.recipe;
 }
 
 /** The commands a role runs after the barrier `afterBarrierId`, to the end of its recipe. */

@@ -21,6 +21,11 @@ import { toAlmCohortCommandPrefix } from '../cohort/to-alm-cohort-command-prefix
 import { toPauseWait } from '../to-pause-command.ts';
 import { computePublicationWorkloadPlan, type PublicationWorkloadPlan } from './compute-publication-workload-plan.ts';
 import {
+    computePublicationWorkloadChurnerMinimumCount,
+    createPublicationWorkloadChurnerCycles,
+    toPublicationWorkloadLeavingConnect
+} from './create-publication-workload-churner-commands.ts';
+import {
     createPublicationWorkloadLossCommands,
     type PublicationWorkloadLossCommands
 } from './create-publication-workload-loss-commands.ts';
@@ -40,7 +45,8 @@ export interface PublicationWorkloadRecipes {
 
 /**
  * A room's roles in the order a caller hands its agents out: the publisher that writes the group, the publishers that
- * join it where the point has more than one, the subscribers.
+ * join it where the point has more than one, the subscribers that stay, and the subscribers that churn where the point
+ * has churn.
  */
 export interface PublicationWorkloadRoomRecipes {
     readonly group: RallarBlackBoxDistributedGroupRef;
@@ -50,6 +56,7 @@ export interface PublicationWorkloadRoomRecipes {
 /** One role's recipe and how many agents of the room run it. */
 export interface PublicationWorkloadRoleRecipe {
     readonly kind: PublicationWorkloadRoleKind;
+    readonly role: PublicationWorkloadRecipeRole;
     readonly recipe: RallarBlackBoxTestRecipe;
     readonly agentCount: number;
 }
@@ -57,8 +64,11 @@ export interface PublicationWorkloadRoleRecipe {
 /** What a role does in the window. Its commands and its connection are named by it, whichever recipe holds them. */
 export type PublicationWorkloadRoleKind = 'publisher' | 'subscriber';
 
-/** A recipe of a room: one of the two kinds, and for a publisher whether it writes the group or joins it. */
-type PublicationWorkloadRecipeRole = 'publisher' | 'joining-publisher' | 'subscriber';
+/**
+ * A recipe of a room: one of the two kinds; for a publisher whether it writes the group or joins it, and for a
+ * subscriber whether it stays or churns. A recipe's id ends in it.
+ */
+export type PublicationWorkloadRecipeRole = 'publisher' | 'joining-publisher' | 'subscriber' | 'churning-subscriber';
 
 interface PublicationWorkloadRecipeRoleShape {
     readonly kind: PublicationWorkloadRoleKind;
@@ -87,7 +97,8 @@ const SCOPE = 'publication-workload';
 const RECIPE_ROLES: Readonly<Record<PublicationWorkloadRecipeRole, PublicationWorkloadRecipeRoleShape>> = {
     publisher: { kind: 'publisher', cohortRole: 'owner', title: 'publisher' },
     'joining-publisher': { kind: 'publisher', cohortRole: 'member', title: 'joining publisher' },
-    subscriber: { kind: 'subscriber', cohortRole: 'member', title: 'subscriber' }
+    subscriber: { kind: 'subscriber', cohortRole: 'member', title: 'subscriber' },
+    'churning-subscriber': { kind: 'subscriber', cohortRole: 'member', title: 'churning subscriber' }
 };
 /** A subscriber's count reads its page's whole inbound log, so the page keeps all of it. */
 const SUBSCRIBER_EVENT_HISTORY = { mode: 'full' } as const;
@@ -126,7 +137,9 @@ export function createPublicationWorkloadRecipes(
 
 /**
  * Every publisher runs the same window, meets the subscribers at the complete barrier and then answers its own gates,
- * under a loss the loss's too; a subscriber waits at that barrier through a publisher's whole window and then counts.
+ * under a loss the loss's too; a subscriber that stays waits at that barrier through a publisher's whole window and
+ * then counts, and one that churns runs its cycles before it waits there. The barrier's timeout holds the longer of the
+ * publisher's window and the churner's cycles.
  */
 function createRoomRoles(room: PublicationWorkloadRoom): readonly PublicationWorkloadRoleRecipe[] {
     const { parameters, plan } = room;
@@ -136,7 +149,13 @@ function createRoomRoles(room: PublicationWorkloadRoom): readonly PublicationWor
         typeId: FRAME_TYPE_ID
     });
     const window = createPublisherWindowCommands(room, lossCommands);
-    const completeTimeoutMs = computeCommandsTimeoutMs(window, 'the complete barrier');
+    const churnerCycles = parameters.churn.kind === 'cycles'
+        ? createPublicationWorkloadChurnerCycles({ cohort: toCohortInput(room, 'subscriber'), churn: parameters.churn })
+        : [];
+    const completeTimeoutMs = Math.max(
+        computeCommandsTimeoutMs(window, 'the complete barrier'),
+        computeCommandsTimeoutMs(churnerCycles, 'the complete barrier')
+    );
     const publisherCommands = [
         ...window,
         createBarrier('publisher', 'complete', completeTimeoutMs),
@@ -145,8 +164,19 @@ function createRoomRoles(room: PublicationWorkloadRoom): readonly PublicationWor
     ];
     const subscriberCommands = [
         createBarrier('subscriber', 'complete', completeTimeoutMs),
-        ...createSubscriberCountCommands(parameters, plan)
+        ...createSubscriberCountCommands(parameters, plan, plan.minExpectedInboundMessages)
     ];
+    const churningSubscriberCommands = parameters.churn.kind === 'cycles'
+        ? [
+            ...churnerCycles,
+            createBarrier('subscriber', 'complete', completeTimeoutMs),
+            ...createSubscriberCountCommands(
+                parameters,
+                plan,
+                computePublicationWorkloadChurnerMinimumCount(parameters, parameters.churn)
+            )
+        ]
+        : [];
     const joiningPublisherCount = parameters.publisherCount - 1;
     return [
         createRoleRecipe(room, { role: 'publisher', agentCount: 1, windowCommands: publisherCommands }),
@@ -159,9 +189,16 @@ function createRoomRoles(room: PublicationWorkloadRoom): readonly PublicationWor
             : []),
         createRoleRecipe(room, {
             role: 'subscriber',
-            agentCount: plan.subscriberCount,
+            agentCount: plan.stableSubscriberCount,
             windowCommands: subscriberCommands
-        })
+        }),
+        ...(plan.churningSubscriberCount > 0
+            ? [createRoleRecipe(room, {
+                role: 'churning-subscriber',
+                agentCount: plan.churningSubscriberCount,
+                windowCommands: churningSubscriberCommands
+            })]
+            : [])
     ];
 }
 
@@ -176,6 +213,7 @@ function createRoleRecipe(
     const { kind, title } = RECIPE_ROLES[input.role];
     return {
         kind,
+        role: input.role,
         agentCount: input.agentCount,
         recipe: {
             schemaVersion: 1,
@@ -205,24 +243,34 @@ function createBarrier(
  * The cohort settles on one layout whatever the carrier, and its setup-complete barrier is the one gate before the
  * window: a publisher's first send and a subscriber's wait both follow it directly. Each role's connect opens the one
  * typed channel of the frame, under the connection its send or its count names. The cohort names only a role's own
- * commands, a member's by its kind: a joining publisher's commands and its connection are a publisher's.
+ * commands, a member's by its kind: a joining publisher's commands and its connection are a publisher's, and a
+ * churner's a subscriber's. A churner's connect also leaves the room when its page closes.
  */
 function createSetupCommands(
     room: PublicationWorkloadRoom,
     role: PublicationWorkloadRecipeRole
 ): readonly RallarBlackBoxTestCommand[] {
     const { kind, cohortRole } = RECIPE_ROLES[role];
-    const cohort: AlmCohortSetupInput = {
+    const setup = createAlmCohortSetupCommands(toCohortInput(room, kind), cohortRole);
+    const commands = [...setup.entry, ...setup.gathering, ...setup.settling];
+    return role === 'churning-subscriber'
+        ? commands.map((command) =>
+            command.kind === 'rtc.connect' ? toPublicationWorkloadLeavingConnect(command) : command
+        )
+        : commands;
+}
+
+/** The room's cohort, its member named by the kind whose commands and connection it runs. */
+function toCohortInput(room: PublicationWorkloadRoom, memberKind: PublicationWorkloadRoleKind): AlmCohortSetupInput {
+    return {
         group: room.group,
         participantCount: room.parameters.participantCount,
         readyTimeoutMs: room.parameters.readyTimeoutMs,
         almDiagnostics: ALM_DIAGNOSTICS,
         scope: SCOPE,
-        roleNames: { owner: 'publisher', member: kind },
+        roleNames: { owner: 'publisher', member: memberKind },
         channel: { typeId: FRAME_TYPE_ID, topicId: TOPIC_ID }
     };
-    const setup = createAlmCohortSetupCommands(cohort, cohortRole);
-    return [...setup.entry, ...setup.gathering, ...setup.settling];
 }
 
 /**
@@ -299,12 +347,14 @@ function createPublishLoop(room: PublicationWorkloadRoom): RallarBlackBoxTestLoo
 }
 
 /**
- * The count starts once the publishers have drained and settles at once when enough messages are on the log; short of
- * them it waits one more lifetime, the longest a message still on its way is worth waiting for.
+ * The count starts once the publishers have drained and settles at once when `count` messages are on the log; short of
+ * them it waits one more lifetime, the longest a message still on its way is worth waiting for. A churner's guards are
+ * a stable subscriber's: no frame reaches it twice, whenever it was present.
  */
 function createSubscriberCountCommands(
     parameters: PublicationWorkloadParameters,
-    plan: PublicationWorkloadPlan
+    plan: PublicationWorkloadPlan,
+    count: number
 ): readonly RallarBlackBoxTestCommand[] {
     const prefix = toCommandPrefix('subscriber');
     return [
@@ -313,7 +363,7 @@ function createSubscriberCountCommands(
             commandId: `${prefix}-received`,
             connection: prefix,
             typeId: FRAME_TYPE_ID,
-            count: plan.minExpectedInboundMessages,
+            count,
             ageFrom: PUBLICATION_WORKLOAD_SENT_AT_FIELD,
             windowMs: parameters.ttlMs,
             timeoutMs: parameters.ttlMs + RESPONSE_MARGIN_MS
