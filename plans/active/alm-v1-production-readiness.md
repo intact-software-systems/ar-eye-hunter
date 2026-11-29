@@ -505,7 +505,7 @@ Each item has an id for later reference, its source, and a class:
 | R18 | Retained admissions stop being replayed short of their allowed attempts           | #927                                  | see R1  |
 | R19 | The first-hop wait gives up on a send the server has admitted                     | #927, #885, decision 17               | Should  |
 | R20 | A relayed ordered copy was dropped at its release with a false `acknowledged`     | 2026-11-28, #965                      | Closed  |
-| R21 | A unicast outside a room does not reach an addressee on another server            | #974, 2026-11-29                      | Blocker |
+| R21 | A unicast outside a room does not reach an addressee on another server            | #974, 2026-11-29, #990, #997          | Blocker |
 | R22 | A room unicast of 8,000 bytes or more reaches nobody; its sender reads `admitted` | #968, #974, 2026-11-29                | Blocker |
 
 R1 was "ordered receipted room sends do not keep up at +5 ms of database latency" until #885. Its
@@ -857,7 +857,10 @@ Notes on the rows that need them:
   version 0; the addressee's ACK counts on any server, proven against the stored admission in the
   origin's authenticated scope, and the receipt ends `complete` or `timed-out`. A receipted one is
   sent again to an unconfirmed addressee, as a receipted room send is. The recipe reads both
-  receipts. R21 closes with this pull request; nothing of it remains open.
+  receipts. The client's rule now lets a browser ask for it, and on an `outbox` topic such a
+  unicast is enqueued and its terminal receipt settles the server's own pending row, as ruled
+  ("R21's receipt: the ACK support rule and the outbox settlement"). R21 closes when #990 and
+  #997 are on `main`.
 - **R22.** [Read.] A room unicast of 8,000 bytes or more, on an API with a live publication,
   reaches no addressee: its notice cannot be encoded for a peer audience, and the failure returns
   before the local write (`packages/shared-server/rallar-system/queue-pubsub/live-ws-notice.ts`).
@@ -1582,7 +1585,8 @@ and none is met in full.
    closed (#885; #955 and #963; #965); R1, R3, R21, R22, T1 and T4 are open. R17 is closed as a
    stated limit. T2 and T3, both Should, are closed (#939, #930). R21 and R22, found since #948, are
    silent losses on a cluster and for a large room unicast; each was ruled on 2026-11-29 a Blocker,
-   to be fixed in its own slice, and neither is started. R1 is not read closed: decision 18 makes its close a
+   to be fixed in its own slice. R21's two pull requests are open: delivery (#990) and the receipt
+   of one (#997). R1 is not read closed: decision 18 makes its close a
    stated ceiling and a typed refusal of a faster ordered track, not yet built (section 7).
 3. _The gate holds._ Open. The `rtc` three-agent leg's recipe is fixed by #966 and passed 7 of 10
    pinned runs; the knock-on and the slow-claim measurement are open (G2). The lane wait for the
@@ -1617,14 +1621,14 @@ and none is met in full.
 Six milestones. A and D can start now; B and C run beside each other; E needs B and C; F needs
 all.
 
-| Milestone            | Outcome                                                                       | Closes                          | State after #979                                                                    |
-| -------------------- | ----------------------------------------------------------------------------- | ------------------------------- | ----------------------------------------------------------------------------------- |
-| A. In flight         | #885 on `main`, as #923 and #927 are; documents state the truth               | R2, A6                          | Done: #885 is on `main`, R2 is closed and A6 is closed (#950).                      |
-| B. Reliability       | No Blocker left in 5.1; each Decide ruled; one lifecycle across the hand-over | R1, R3 to R22, T1 to T3, T5, T6 | R15, R17, R20, T2, T3 closed. R16, R3 in progress. R21, R22 Blockers. Rest open.    |
-| C. A lane that gates | Full scope required on three carriers; no `unproven` proof in a 1.0 mode      | G1 to G3, G6, G9, T4            | Open. 7 of 16 `unproven` proofs remain. Recipe fixed (#966); lane wait open (#980). |
-| D. Trust             | Authorization debts closed; signing ruled; server limits enforced             | S1 to S8                        | S3 closed (#937, #943). Signing ruled. Caps: contract (#964), slice 2 open (#978).  |
-| E. Measured envelope | Workload family past its first point, probes, first rung, levels set          | P1 to P12, G4                   | The family has four local points, two under seeded loss (#953). Nothing hosted.     |
-| F. Product           | Upgrade rule, runbook, guide, a consumer per mode, adoption                   | C1 to C6, A1 to A8, A10, G5     | Open. A2, A6 closed (#950). A10: two exceptions; a second path ruled, not written.  |
+| Milestone            | Outcome                                                                       | Closes                          | State after #979                                                                                   |
+| -------------------- | ----------------------------------------------------------------------------- | ------------------------------- | -------------------------------------------------------------------------------------------------- |
+| A. In flight         | #885 on `main`, as #923 and #927 are; documents state the truth               | R2, A6                          | Done: #885 is on `main`, R2 is closed and A6 is closed (#950).                                     |
+| B. Reliability       | No Blocker left in 5.1; each Decide ruled; one lifecycle across the hand-over | R1, R3 to R22, T1 to T3, T5, T6 | R15, R17, R20, T2, T3 closed. R16, R3 in progress. R21 (#990, #997 open), R22 Blockers. Rest open. |
+| C. A lane that gates | Full scope required on three carriers; no `unproven` proof in a 1.0 mode      | G1 to G3, G6, G9, T4            | Open. 7 of 16 `unproven` proofs remain. Recipe fixed (#966); lane wait open (#980).                |
+| D. Trust             | Authorization debts closed; signing ruled; server limits enforced             | S1 to S8                        | S3 closed (#937, #943). Signing ruled. Caps: contract (#964), slice 2 open (#978).                 |
+| E. Measured envelope | Workload family past its first point, probes, first rung, levels set          | P1 to P12, G4                   | The family has four local points, two under seeded loss (#953). Nothing hosted.                    |
+| F. Product           | Upgrade rule, runbook, guide, a consumer per mode, adoption                   | C1 to C6, A1 to A8, A10, G5     | Open. A2, A6 closed (#950). A10: two exceptions; a second path ruled, not written.                 |
 
 ### The next two slices
 
@@ -1998,7 +2002,7 @@ and added one row to the matrix.
     profile first; then what R21's note names, the inbound plan's forward to the addressee's
     socket, the router's live publication and api-v1's target resolver; the rest is the design's
     to name. Delivery is fixed by the first pull request (#990); the receipt of one by the second.
-    The item closes with the second pull request; nothing of it remains open.
+    The second pull request is #997. R21 closes when #990 and #997 are on `main`.
 16. **A room unicast of 8,000 bytes or more (R22), a Blocker.** Ruled "Fix it in its own slice
     (Recommended)"; then "Yes: both are Blockers (Recommended)"; and, asked again by mistake,
     "Design the fix now (Recommended)", which starts the design now and not after part B. First a

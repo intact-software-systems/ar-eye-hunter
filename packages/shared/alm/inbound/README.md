@@ -305,8 +305,13 @@ inbound runtime the hook reads the record once: an ACK the record's validator re
 the server never sent the message) is refused as a typed value and writes nothing. An ACK
 that finds no record must be proven by the inbound admission row every instance shares:
 the row holds the message under the origin the ACK names, with the ACK's sender in the
-audience admission ran under (the volatile store's answer first, then the durable one's).
-A proven one is counted ahead of the record; an unproven one is refused. A repeated ACK
+audience admission ran under and authenticated in the origin's scope (the volatile store's
+answer first, then the durable one's). A room send's audience is on the row's source; a
+unicast that names no room stored none, so its addressee is read from the stored message,
+and only when that message asks the server for a logical receipt
+([`readWsQueueBoxServerIngressAdmission`](../../services/ws-queue-box-server/receipt/read-ws-queue-box-server-ingress-admission.ts)).
+A proven one is counted ahead of the record; an unproven one is refused. A record of such a
+unicast holds no scope, so an ACK its validator admits is proven against the row the same way. A repeated ACK
 is counted as a no-op, not refused (outbound README, "Server receipts on WS"). The
 inbound authority does not keep a control message for admission while its room view
 is behind; the production authorizer authorizes every control.

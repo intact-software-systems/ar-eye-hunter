@@ -191,6 +191,10 @@ export type WsServerInboundAuthorization =
 /** The authorized room sessions, read at one snapshot version. */
 export interface WsServerRoomAudience {
     readonly recipientPeerIds: readonly string[];
+    /**
+     * 1 or more: a group's first snapshot is version 1 (`nextInitialGroupSnapshotVersion`), and a receipt that read no
+     * room carries 0 (`WS_QUEUE_BOX_SERVER_NO_ROOM_SNAPSHOT_VERSION`).
+     */
     readonly snapshotVersion: number;
 }
 
