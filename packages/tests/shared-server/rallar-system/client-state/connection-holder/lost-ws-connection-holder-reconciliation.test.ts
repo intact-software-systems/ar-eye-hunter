@@ -195,6 +195,27 @@ describe('the poll that closes a lost holder\'s WebSocket generations', () => {
         });
     });
 
+    it('reports a holder id no stream can have once, and still closes a lapsed holder\'s generations', async () => {
+        await withPollFixture(async (fixture) => {
+            const malformed = 'not-a-stream-id';
+            const lost = crypto.randomUUID();
+            await registerTestRtcTopologyDeliveryStreams(fixture.sql, [fixture.ownHolderId, lost]);
+            await lapseTestRtcTopologyDeliveryStream(fixture.sql, lost, LAPSED_SECONDS_AGO);
+            await writeHolderRecords(fixture, malformed, 1);
+            const [stored] = await writeHolderRecords(fixture, lost, 1);
+            const sessionId = stored!.connection.authSession.sessionId;
+
+            const poll = await startPoll(fixture);
+            await poll.nextPass();
+            await poll.nextPass();
+
+            expect(fixture.absentHolderIds).toEqual([malformed]);
+            expect(toCapturedSessions(fixture)).toEqual([['cleanup', sessionId], ['disconnect', sessionId]]);
+            expect(fixture.failures).toEqual([]);
+            await poll.stop();
+        });
+    });
+
     it('stops only after the pass in flight has stored both commands, and runs no further pass', async () => {
         await withPollFixture(async (fixture) => {
             const lost = crypto.randomUUID();

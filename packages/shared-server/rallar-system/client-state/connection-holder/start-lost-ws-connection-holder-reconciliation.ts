@@ -31,7 +31,10 @@ export interface LostWsConnectionHolderReconciliationInput {
     readonly timers: Timers;
     /** Between passes, and after a failed one: a failure does not lengthen the wait a lost holder's closes have. */
     readonly intervalMs: number;
-    /** A holder that has records but no lease row; reported once while its records remain, and closed by none. */
+    /**
+     * A holder that has records but no lease row, its id one no lease can have included; reported once while its
+     * records remain, and closed by none.
+     */
     readonly onAbsentHolder: (holderId: string) => void;
     readonly onFailure: (error: Error) => void;
 }
@@ -51,7 +54,8 @@ interface LostWsConnectionHolderPass {
 }
 
 interface LapsedWsConnectionHolderClosesInput {
-    readonly reconciliation: LostWsConnectionHolderReconciliationInput;
+    readonly records: LostWsConnectionHolderReconciliationInput['records'];
+    readonly closes: LostWsConnectionHolderCloseServices;
     readonly lease: LapsedWsConnectionHolderLease;
     readonly storedCloseIds: ReadonlySet<string>;
     readonly stopping: AbortSignal;
@@ -124,7 +128,8 @@ async function enqueueLostWsConnectionHolderCloses(
         if (lease.state === 'lapsed' && !stopping.aborted) {
             outcomes.push(
                 ...await enqueueLapsedWsConnectionHolderCloses({
-                    reconciliation: input,
+                    records: input.records,
+                    closes: input.closes,
                     lease,
                     storedCloseIds: memory.storedCloseIds,
                     stopping
@@ -142,7 +147,7 @@ async function enqueueLapsedWsConnectionHolderCloses(
     const outcomes: LostWsConnectionHolderCloseOutcome[] = [];
     let afterKey: string | null = null;
     do {
-        const page: WsConnectionHolderPage = await holder.reconciliation.records.readHolderPage({
+        const page: WsConnectionHolderPage = await holder.records.readHolderPage({
             holderId: holder.lease.holderId,
             afterKey,
             limit: LOST_WS_CONNECTION_HOLDER_PAGE_LIMIT
@@ -153,7 +158,7 @@ async function enqueueLapsedWsConnectionHolderCloses(
             ...await Promise.all(closes.map(async (close) =>
                 holder.storedCloseIds.has(close.closeId)
                     ? Either.ofRight<Error, string>(close.closeId)
-                    : await enqueueLostWsConnectionHolderClose(holder.reconciliation.closes, close)
+                    : await enqueueLostWsConnectionHolderClose(holder.closes, close)
             ))
         );
         afterKey = page.nextAfterKey;
