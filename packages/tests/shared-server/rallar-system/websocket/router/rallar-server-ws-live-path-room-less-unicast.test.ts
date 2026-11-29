@@ -3,37 +3,27 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
-import { AL_CONTROL_ACK_TYPE_ID } from '@shared/al-contracts/al-control-type-ids.ts';
-import { decodeALAckPayload } from '@shared/al-contracts/al-control-value-codec.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 
-import type { SimulatedWebSocket } from '../../../../shared/native-websocket-fixture.ts';
+import { receiverAck } from '../../../../shared/services/ws-queue-box-server-receipt-fixture.ts';
 import {
     advanceLiveRoomClock,
     connectLiveRoomSession,
     createLiveRoomClusterFixture,
+    LIVE_ROOM_HOLD_SESSION_ID,
     LIVE_ROOM_OTHER_SCOPE_SESSION_ID,
-    LIVE_ROOM_OUTSIDE_TOPIC_ID,
+    offerLiveRoomSendClaimedByB,
     offerLiveRoomSends,
     readLiveRoomReceiptLines,
     readMessageCopies,
     type LiveRoomClusterFixture
 } from './live-room-cluster-fixture.ts';
-import { createLiveRoomSend, LIVE_ROOM_ORIGIN, LIVE_ROOM_SESSION_IDS, LiveRoom } from './live-room.ts';
+import { LIVE_ROOM_ORIGIN, LIVE_ROOM_SESSION_IDS, LiveRoom } from './live-room.ts';
+import { createRoomLessUnicast, readOriginAcks, ROOM_LESS_UNICAST_LIFETIME_MS as LIFETIME_MS, type RoomLessUnicastInput } from './room-less-unicast.ts';
 
-const LIFETIME_MS = 10_000;
 /** The default receipt policy's ACK timeout: the wait before a send whose NOTIFY failed is published again. */
 const ACK_TIMEOUT_MS = 2_000;
 /** Over the 8,000 bytes below which a notice carries the message inline, so it carries the message's key instead. */
 const KEY_NOTICE_TEXT = 'x'.repeat(9_000);
-
-interface RoomLessUnicastInput {
-    readonly msgId: string;
-    readonly toPeerId: string;
-    /** `hop` is asked as the QoS ACK algorithm, the server's own answer; the others as the delivery's receipt. */
-    readonly ack: 'none' | 'hop' | 'receiver';
-    readonly text?: string;
-}
 
 describe('a unicast that names no room, across two instances', () => {
     it.each(['none', 'receiver'] as const)('is written once to its addressee on the other instance, `%s`', async (ack) => {
@@ -43,7 +33,7 @@ describe('a unicast that names no room, across two instances', () => {
         const origin = await connectLiveRoomSession(a, LIVE_ROOM_ORIGIN, undefined);
         const r2 = await connectLiveRoomSession(b, 'r2', undefined);
 
-        await offerLiveRoomSends(fixture, [createRoomLessUnicast(fixture, { msgId: 'm-1', toPeerId: 'r2', ack })]);
+        await offerLiveRoomSends(fixture, [createSend(fixture, { msgId: 'm-1', toPeerId: 'r2', ack })]);
         await advanceLiveRoomClock(fixture, LIFETIME_MS);
 
         expect([readMessageCopies(r2), readMessageCopies(origin)]).toEqual([['m-1'], []]);
@@ -57,7 +47,7 @@ describe('a unicast that names no room, across two instances', () => {
         const origin = await connectLiveRoomSession(a, LIVE_ROOM_ORIGIN, undefined);
         const r1 = await connectLiveRoomSession(a, 'r1', undefined);
 
-        await offerLiveRoomSends(fixture, [createRoomLessUnicast(fixture, { msgId: 'm-1', toPeerId: 'r1', ack: 'receiver' })]);
+        await offerLiveRoomSends(fixture, [createSend(fixture, { msgId: 'm-1', toPeerId: 'r1', ack: 'receiver' })]);
         await advanceLiveRoomClock(fixture, LIFETIME_MS);
 
         expect([readMessageCopies(r1), readMessageCopies(origin)]).toEqual([['m-1'], []]);
@@ -70,12 +60,16 @@ describe('a unicast that names no room, across two instances', () => {
         await connectLiveRoomSession(a, LIVE_ROOM_ORIGIN, undefined);
         const otherOnA = await connectLiveRoomSession(a, LIVE_ROOM_OTHER_SCOPE_SESSION_ID, undefined);
         const otherOnB = await connectLiveRoomSession(b, LIVE_ROOM_OTHER_SCOPE_SESSION_ID, undefined);
-        const sent = createRoomLessUnicast(fixture, { msgId: 'm-1', toPeerId: LIVE_ROOM_OTHER_SCOPE_SESSION_ID, ack: 'none' });
+        const r2 = await connectLiveRoomSession(b, 'r2', undefined);
+        const sends = [
+            createSend(fixture, { msgId: 'm-1', toPeerId: LIVE_ROOM_OTHER_SCOPE_SESSION_ID, ack: 'none' }),
+            createSend(fixture, { msgId: 'm-2', toPeerId: 'r2', ack: 'none' })
+        ];
 
-        await offerLiveRoomSends(fixture, [sent]);
+        await offerLiveRoomSends(fixture, sends);
         await advanceLiveRoomClock(fixture, LIFETIME_MS);
 
-        expect([readMessageCopies(otherOnA), readMessageCopies(otherOnB)]).toEqual([[], []]);
+        expect([readMessageCopies(otherOnA), readMessageCopies(otherOnB), readMessageCopies(r2)]).toEqual([[], [], ['m-2']]);
     });
 
     it('is handed to the server application\'s topic handler once, on the instance that admitted it', async () => {
@@ -85,7 +79,7 @@ describe('a unicast that names no room, across two instances', () => {
         await connectLiveRoomSession(a, LIVE_ROOM_ORIGIN, undefined);
         await connectLiveRoomSession(b, 'r2', undefined);
 
-        await offerLiveRoomSends(fixture, [createRoomLessUnicast(fixture, { msgId: 'm-1', toPeerId: 'r2', ack: 'receiver' })]);
+        await offerLiveRoomSends(fixture, [createSend(fixture, { msgId: 'm-1', toPeerId: 'r2', ack: 'receiver' })]);
         await advanceLiveRoomClock(fixture, LIFETIME_MS);
 
         expect([[...a.handledMsgIds], [...b.handledMsgIds]]).toEqual([['m-1'], []]);
@@ -100,7 +94,7 @@ describe('a unicast that names no room, across two instances', () => {
         const r2 = await connectLiveRoomSession(b, 'r2', undefined);
         fixture.bus.failNextPublish();
 
-        await offerLiveRoomSends(fixture, [createRoomLessUnicast(fixture, { msgId: 'm-1', toPeerId: 'r2', ack: 'none' })]);
+        await offerLiveRoomSends(fixture, [createSend(fixture, { msgId: 'm-1', toPeerId: 'r2', ack: 'none' })]);
         expect(readMessageCopies(r2)).toEqual([]);
         await advanceLiveRoomClock(fixture, ACK_TIMEOUT_MS);
         expect(readMessageCopies(r2)).toEqual(['m-1']);
@@ -117,7 +111,7 @@ describe('a unicast that names no room, across two instances', () => {
         const fixture = await createFixture();
         const origin = await connectLiveRoomSession(fixture.instances.a, LIVE_ROOM_ORIGIN, undefined);
         const recipient = await connectLiveRoomSession(fixture.instances[instance], addressee, undefined);
-        const sent = createRoomLessUnicast(fixture, { msgId: 'm-1', toPeerId: addressee, ack: 'none', text: KEY_NOTICE_TEXT });
+        const sent = createSend(fixture, { msgId: 'm-1', toPeerId: addressee, ack: 'none', text: KEY_NOTICE_TEXT });
 
         await offerLiveRoomSends(fixture, [sent]);
         await advanceLiveRoomClock(fixture, LIFETIME_MS);
@@ -127,21 +121,74 @@ describe('a unicast that names no room, across two instances', () => {
     });
 
     it.each([
-        { ack: 'none' as const, controls: [] },
-        { ack: 'hop' as const, controls: ['ack:server'] },
-        { ack: 'receiver' as const, controls: [] }
-    ])('answers the origin of an `$ack` send only for the server, never for its addressee', async ({ ack, controls }) => {
-        // Pins the server's own ACK standing in for the addressee's: a `receiver` send has no receipt yet.
+        { ack: 'none' as const, acks: [] },
+        { ack: 'hop' as const, acks: ['ack:server:delivered'] },
+        { ack: 'subtree' as const, acks: ['ack:server:delivered'] },
+        { ack: 'receiver' as const, acks: [] }
+    ])('answers the origin of an `$ack` send only for the server, never for its addressee', async ({ ack, acks }) => {
+        // Pins the server's own ACK standing in for the addressee's: a `receiver` send has no receipt yet. `hop` and
+        // `subtree` read the server's `delivered`, as a room unicast's do.
         const fixture = await createFixture();
         const { a, b } = fixture.instances;
         const origin = await connectLiveRoomSession(a, LIVE_ROOM_ORIGIN, undefined);
         const r2 = await connectLiveRoomSession(b, 'r2', undefined);
 
-        await offerLiveRoomSends(fixture, [createRoomLessUnicast(fixture, { msgId: 'm-1', toPeerId: 'r2', ack })]);
+        await offerLiveRoomSends(fixture, [createSend(fixture, { msgId: 'm-1', toPeerId: 'r2', ack })]);
         await advanceLiveRoomClock(fixture, LIFETIME_MS);
 
         expect(readMessageCopies(r2)).toEqual(['m-1']);
-        expect([readControlSenders(origin, 'm-1'), readLiveRoomReceiptLines(origin, 'm-1')]).toEqual([controls, []]);
+        expect([readOriginAcks(origin, 'm-1'), readLiveRoomReceiptLines(origin, 'm-1')]).toEqual([acks, []]);
+    });
+
+    it('refuses the addressee\'s ACK of a `receiver` send, and its origin still reads nothing', async () => {
+        // Pins the addressee's ACK reaching the origin, or opening a receipt this pull request does not build.
+        const fixture = await createFixture();
+        const { a, b } = fixture.instances;
+        const origin = await connectLiveRoomSession(a, LIVE_ROOM_ORIGIN, undefined);
+        const r2 = await connectLiveRoomSession(b, 'r2', undefined);
+        await offerLiveRoomSends(fixture, [createSend(fixture, { msgId: 'm-1', toPeerId: 'r2', ack: 'receiver' })]);
+
+        const ack = receiverAck({ msgId: 'm-1', originPeerId: LIVE_ROOM_ORIGIN, recipient: 'r2', nowMs: fixture.clock.nowMs });
+        const answer = await b.service.acceptIncomingMessage(ack, 'r2');
+        await advanceLiveRoomClock(fixture, LIFETIME_MS);
+
+        expect([readMessageCopies(r2), answer.left?.code]).toEqual([['m-1'], 'unauthorized']);
+        expect([readOriginAcks(origin, 'm-1'), readLiveRoomReceiptLines(origin, 'm-1')]).toEqual([[], []]);
+    });
+
+    it.each([
+        { addressee: 'r1', instance: 'a' as const },
+        { addressee: 'r2', instance: 'b' as const }
+    ])('is written once to its addressee on $instance when instance b claims the stored send', async ({ addressee, instance }) => {
+        // Pins the R21 mechanism: the instance that claims the work, not the one that admitted it, decides delivery.
+        const fixture = await createLiveRoomClusterFixture({
+            room: new LiveRoom([...LIVE_ROOM_SESSION_IDS, LIVE_ROOM_HOLD_SESSION_ID]),
+            volatileInbound: false,
+            livePublication: true
+        });
+        const { a, b } = fixture.instances;
+        const origin = await connectLiveRoomSession(a, LIVE_ROOM_ORIGIN, undefined);
+        const recipient = await connectLiveRoomSession(fixture.instances[instance], addressee, undefined);
+
+        await offerLiveRoomSendClaimedByB(fixture, createSend(fixture, { msgId: 'm-1', toPeerId: addressee, ack: 'none' }));
+        await advanceLiveRoomClock(fixture, LIFETIME_MS);
+
+        expect([readMessageCopies(recipient), readMessageCopies(origin)]).toEqual([['m-1'], []]);
+        expect([a.handledMsgIds.filter((id) => id === 'm-1'), [...b.handledMsgIds]]).toEqual([[], ['m-1']]);
+    });
+
+    it('addressed to its own sender is written to nobody and handed to no handler', async () => {
+        // Pins a unicast to its own sender, which the planner gives no next hop, being handed to the router.
+        const fixture = await createFixture();
+        const { a, b } = fixture.instances;
+        const originOnA = await connectLiveRoomSession(a, LIVE_ROOM_ORIGIN, undefined);
+        const originOnB = await connectLiveRoomSession(b, LIVE_ROOM_ORIGIN, undefined);
+
+        await offerLiveRoomSends(fixture, [createSend(fixture, { msgId: 'm-1', toPeerId: LIVE_ROOM_ORIGIN, ack: 'none' })]);
+        await advanceLiveRoomClock(fixture, LIFETIME_MS);
+
+        expect([readMessageCopies(originOnA), readMessageCopies(originOnB), [...a.handledMsgIds, ...b.handledMsgIds]])
+            .toEqual([[], [], []]);
     });
 });
 
@@ -149,26 +196,7 @@ async function createFixture(): Promise<LiveRoomClusterFixture> {
     return await createLiveRoomClusterFixture({ room: new LiveRoom(LIVE_ROOM_SESSION_IDS), volatileInbound: false, livePublication: true });
 }
 
-/** An at-least-once send of the origin's to one session, outside any room, asking the receipt `ack`. */
-function createRoomLessUnicast(fixture: LiveRoomClusterFixture, input: RoomLessUnicastInput): ALMessage {
-    const send = createLiveRoomSend({ msgId: input.msgId, nowMs: fixture.clock.nowMs, lifetimeMs: LIFETIME_MS, ack: 'none' });
-    return {
-        ...send,
-        route: { ...send.route, topicId: LIVE_ROOM_OUTSIDE_TOPIC_ID },
-        targets: { mode: 'unicast', toPeerId: input.toPeerId },
-        ...(input.ack === 'hop'
-            ? { delivery: { reliability: 'at-least-once', ack: 'none' }, qos: { ack: { algo: 'hop' } } }
-            : { delivery: { reliability: 'at-least-once', ack: input.ack } }),
-        payload: input.text === undefined ? send.payload : { ...send.payload, resource: JSON.stringify({ text: input.text }) }
-    };
-}
-
-/** Each ACK the origin's socket was written for `msgId`, as `ack:<the peer it speaks for>`. */
-function readControlSenders(origin: SimulatedWebSocket, msgId: string): readonly string[] {
-    return origin.sent
-        .map((frame) => decodePersistedALMessage(frame))
-        .filter((message) => message.payload.typeId === AL_CONTROL_ACK_TYPE_ID)
-        .map((message) => decodeALAckPayload(JSON.parse(message.payload.resource)))
-        .filter((ack) => ack.ackedMsgId === msgId)
-        .map((ack) => `ack:${ack.fromPeerId}`);
+/** A room-less unicast of the origin's, sent now. */
+function createSend(fixture: LiveRoomClusterFixture, input: Omit<RoomLessUnicastInput, 'nowMs'>): ALMessage {
+    return createRoomLessUnicast({ ...input, nowMs: fixture.clock.nowMs });
 }

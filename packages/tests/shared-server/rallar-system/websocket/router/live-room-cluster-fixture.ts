@@ -39,7 +39,7 @@ import {
     type ReceiptInstanceStores
 } from '../../../../shared/services/ws-queue-box-server-receipt-fixture.ts';
 import { createLiveNoticeBus, type LiveNoticeBus } from './live-notice-bus.ts';
-import { LIVE_ROOM_ORIGIN, LIVE_ROOM_REF, type LiveRoom } from './live-room.ts';
+import { createLiveRoomSend, LIVE_ROOM_ORIGIN, LIVE_ROOM_REF, type LiveRoom } from './live-room.ts';
 
 export type LiveRoomInstanceName = 'a' | 'b';
 
@@ -53,6 +53,8 @@ export interface LiveRoomInstanceStores extends ReceiptInstanceStores {
 /** One WS server of the cluster: the real service with the real router installed on it, and its own stores. */
 export interface LiveRoomInstance extends ClusterInstance {
     readonly stores: LiveRoomInstanceStores;
+    /** The router installed on the service, for a case that defines a topic or a proxy rule of its own. */
+    readonly router: RallarServerWsRouter;
     /** The msgIds the two topics' handlers were handed on this instance, in the order they were handed them. */
     readonly handledMsgIds: readonly string[];
     /** Stops the instance as a process stops: its service is disposed, its engine stopped, and it hears no notice. */
@@ -197,7 +199,7 @@ export async function createLiveRoomInstance(input: CreateLiveRoomInstanceInput)
         sendToTargetsWithResult: (delivery) => stopped === undefined && sendReceivedLiveWsNotice(service, delivery)
     });
     await installQueueBoxPubSubBridge({ wsQBoxServerService: service, bridge: input.bridge, channel: BRIDGE_CHANNEL, publisherId: input.publisherId });
-    return { service, engine, server, stores, handledMsgIds, stop, isStopped: () => stopped !== undefined };
+    return { service, engine, server, stores, router, handledMsgIds, stop, isStopped: () => stopped !== undefined };
 }
 
 /**
@@ -231,6 +233,40 @@ export async function offerLiveRoomSends(fixture: LiveRoomClusterFixture, sends:
         expect((await fixture.instances.a.service.acceptIncomingMessage(message, LIVE_ROOM_ORIGIN)).right).toEqual({ kind: 'admitted' });
         await settleLiveRoomCluster(fixture);
     }
+}
+
+/**
+ * A room member no case connects: a room unicast to it is handed to the router and written to nobody, so instance a's
+ * handler can hold a's work batch on it. A case that uses `offerLiveRoomSendClaimedByB` lists it in its room.
+ */
+export const LIVE_ROOM_HOLD_SESSION_ID = 'held-batch-session';
+
+/**
+ * Offers one send from the origin on instance a while a's work batch is held in a topic handler, so that instance b
+ * claims the work the send stored, as another api-v1 process does while the admitting one is busy; then releases a
+ * and settles the cluster.
+ */
+export async function offerLiveRoomSendClaimedByB(fixture: LiveRoomClusterFixture, message: ALMessage): Promise<void> {
+    const { a, b } = fixture.instances;
+    const hold = {
+        ...createLiveRoomSend({ msgId: 'held-batch', nowMs: fixture.clock.nowMs, lifetimeMs: 10_000, ack: 'none' }),
+        targets: { mode: 'unicast' as const, toPeerId: LIVE_ROOM_HOLD_SESSION_ID, groupRef: LIVE_ROOM_REF }
+    };
+    const released = Promise.withResolvers<void>();
+    const holding = Promise.withResolvers<void>();
+    const unsubscribe = a.router.on({ topicId: ROOM_TOPIC_ID }, async (held) => {
+        if (held.raw.id.msgId === hold.id.msgId) {
+            holding.resolve();
+            await released.promise;
+        }
+    });
+    expect((await a.service.acceptIncomingMessage(hold, LIVE_ROOM_ORIGIN)).right).toEqual({ kind: 'admitted' });
+    await holding.promise;
+    expect((await a.service.acceptIncomingMessage(message, LIVE_ROOM_ORIGIN)).right).toEqual({ kind: 'admitted' });
+    await settleLiveRoomCluster({ instances: { a: b, b } });
+    released.resolve();
+    await settleLiveRoomCluster(fixture);
+    unsubscribe();
 }
 
 /** Offers each recipient's ACK on the instance its socket is on, expects each counted, then settles the cluster. */
