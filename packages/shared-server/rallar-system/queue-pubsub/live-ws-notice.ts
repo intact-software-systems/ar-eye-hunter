@@ -135,10 +135,14 @@ export function encodeLiveWsNotice(input: LiveWsPublicationInput): EncodeLiveWsN
         return { kind: 'inline', ...inlineEncoded };
     }
 
-    if (input.inbound === undefined || !hasKeyForm(input)) {
+    // A live-only publication with no stored row, or a room snapshot, which keeps its generation fence only inline.
+    if (input.inbound === undefined || input.audience.mode === 'generation-room') {
         return inlineBytes <= MAX_FRAGMENTED_LIVE_WS_NOTICE_BYTES
             ? { kind: 'fragmented', ...inlineEncoded }
             : { kind: 'oversize', inlineBytes, keyBytes: undefined };
+    }
+    if (!hasKeyForm(input)) {
+        return { kind: 'oversize', inlineBytes, keyBytes: undefined };
     }
     if (
         input.inbound.reference.senderId !== input.message.id.senderId ||
@@ -193,11 +197,11 @@ function toKeyLiveWsNotice(input: LiveWsPublicationInput, inbound: LiveWsInbound
 }
 
 /**
- * A receiving process rebuilds the audience from the stored row for a room, a broad audience and these unicasts. A room
- * snapshot keeps its generation fence and a principal audience its frozen session list only inline.
+ * A receiving process rebuilds the audience from the stored row for a room, a broad audience and these unicasts. A
+ * principal audience keeps its frozen session list only inline.
  */
 function hasKeyForm(input: LiveWsPublicationInput): boolean {
-    if (input.audience.mode === 'generation-room' || input.audience.mode === 'principal') {
+    if (input.audience.mode === 'principal') {
         return false;
     }
     return input.audience.mode !== 'peer' || isKeyablePeerNotice(input);

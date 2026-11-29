@@ -164,7 +164,7 @@ describe('live WS notice codec', () => {
         expect(decodeLiveWsNotice({ kind: 'live-ws', version: 1, delivery: 'inline', ...broad }, 'ws-channel', 1)).toBeUndefined();
     });
 
-    it.each(['peer', 'principal'] as const)('carries a %s notice with no key form as fragments, its inbound reference unused', (mode) => {
+    it.each(['peer', 'principal'] as const)('refuses a %s notice of 8,000 bytes or more that carries an inbound reference but has no key form', (mode) => {
         const principalRef = { ...scope, principalId: 'principal-1' };
         const audience = mode === 'peer'
             ? { mode, recipientSessionIds: ['session-1'] }
@@ -178,7 +178,7 @@ describe('live WS notice codec', () => {
             message: { ...message('x'.repeat(8_000)), targets },
             inbound: { namespace: 'ws', reference: { senderId: 'sender', msgId: 'message-1' } }
         });
-        expect(encoded).toMatchObject({ kind: 'fragmented', notice: { delivery: 'inline', audience } });
+        expect(encoded).toMatchObject({ kind: 'oversize', keyBytes: undefined });
     });
 
     it.each(NO_KEY_FORM_MODES)('carries a $mode publication with no inbound reference inline below 8,000 bytes and as fragments from it', ({ mode }) => {
@@ -210,7 +210,7 @@ describe('live WS notice codec', () => {
         }
     });
 
-    it.each(['peer', 'all'] as const)('refuses a %s publication whose message exceeds the AL envelope, so its notice never reaches 256 KiB', (mode) => {
+    it.each(['peer', 'all'] as const)('throws for a %s publication whose message of 140,000 characters exceeds the AL envelope', (mode) => {
         expect(() => encodeLiveWsNotice(noKeyFormPublication(mode, 'x'.repeat(140_000)))).toThrow(TypeError);
     });
 

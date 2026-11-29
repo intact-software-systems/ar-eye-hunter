@@ -49,8 +49,6 @@ interface LiveWsDelivery {
 type LiveWsKeyNotice = Extract<LiveWsNotice, { delivery: 'inbound-key'; }>;
 type WsClientSource = Extract<ALInboundMessageRuntime.Source, { kind: 'ws-client'; }>;
 
-const UNREBUILDABLE_AUDIENCE = 'audience cannot be rebuilt from the stored row';
-
 /** Why a key notice delivers nothing on this process, printed once for each such notice. */
 type UnresolvedLiveWsKeyReason =
     | 'unknown store namespace'
@@ -59,7 +57,7 @@ type UnresolvedLiveWsKeyReason =
     | 'stored row names another sender'
     | 'stored row names another msgId'
     | 'stored row expires before the notice'
-    | typeof UNREBUILDABLE_AUDIENCE;
+    | 'audience cannot be rebuilt from the stored row';
 
 export function installLiveWsNoticeSubscriber(input: InstallLiveWsNoticeSubscriberInput): Promise<void> {
     return input.transport.subscribe(input.channel, async (notice) => {
@@ -130,7 +128,7 @@ async function readCanonicalLiveWsDelivery(
         return Either.ofLeft('unknown store namespace');
     }
     if (notice.audienceMode === 'principal') {
-        return Either.ofLeft(UNREBUILDABLE_AUDIENCE);
+        return Either.ofLeft('audience cannot be rebuilt from the stored row');
     }
     const surface = await store.readDeliverySurface(notice.inbound.reference, nowMs);
     if (!surface) {
@@ -147,7 +145,7 @@ async function readCanonicalLiveWsDelivery(
     const audience = toRecoveredAudience(message, notice, surface.source);
     return audience && matchesLiveWsAudience(message, audience)
         ? Either.ofRight({ message, audience })
-        : Either.ofLeft(UNREBUILDABLE_AUDIENCE);
+        : Either.ofLeft('audience cannot be rebuilt from the stored row');
 }
 
 function resolveStoredRowMismatch(
