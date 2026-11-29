@@ -16,7 +16,7 @@ import { attachTestWebSocket } from '../../../shared/websocket/attach-test-web-s
 import { readHoldsLiveLease } from './test-support/read-holds-live-lease.ts';
 
 describe('real websocket close lifecycle retry ownership', () => {
-    it('ignores an old in-flight failure after a newer generation succeeds', async () => {
+    it('retries an old in-flight close that fails after a newer generation succeeds', async () => {
         const server = new JsonWebSocketServer();
         const oldSocket = new CloseSocket();
         const newSocket = new CloseSocket();
@@ -32,6 +32,8 @@ describe('real websocket close lifecycle retry ownership', () => {
         const oldStarted = Promise.withResolvers<void>();
         const trusted = new Set(['session-1:generation-old', 'session-1:generation-new']);
         const scheduled: Array<() => Promise<void>> = [];
+        const disconnected: string[] = [];
+        const oldDisconnectStores = [() => oldFailure.promise];
         const unhandled: Error[] = [];
         const onUnhandled = (reason: unknown) => unhandled.push(toError(reason));
         const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -43,8 +45,9 @@ describe('real websocket close lifecycle retry ownership', () => {
                 enqueueClientSessionDisconnect: async (input) => {
                     if (input.generationId === 'generation-old') {
                         oldStarted.resolve();
-                        await oldFailure.promise;
+                        await (oldDisconnectStores.shift() ?? (() => Promise.resolve()))();
                     }
+                    disconnected.push(input.generationId);
                 },
                 enqueueGroupSessionCleanup: () => Promise.resolve(),
                 hasCloseFacts: (input) => trusted.has(closeKey(input)),
@@ -81,10 +84,21 @@ describe('real websocket close lifecycle retry ownership', () => {
             );
             newSocket.dispatchClose();
             await flushAsyncEvents();
+            expect(disconnected).toEqual(['generation-new']);
+            expect(trusted).toEqual(new Set(['session-1:generation-old']));
+
             oldFailure.reject(new Error('late old failure'));
             await flushAsyncEvents();
 
+            expect(runtime.getPendingCloseCount()).toBe(1);
+            expect(scheduled).toHaveLength(1);
+            expect(trusted).toEqual(new Set(['session-1:generation-old']));
+
+            await scheduled.shift()?.();
+            await flushAsyncEvents();
+
             expect(unhandled).toEqual([]);
+            expect(disconnected).toEqual(['generation-new', 'generation-old']);
             expect(runtime.getPendingCloseCount()).toBe(0);
             expect(scheduled).toEqual([]);
             expect(trusted).toEqual(new Set());

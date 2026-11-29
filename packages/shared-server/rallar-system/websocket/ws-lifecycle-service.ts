@@ -107,9 +107,9 @@ class WsLifecycleCloseRuntime implements RallarWsLifecycleRuntime {
 
     async stop(): Promise<void> {
         this.stopped = true;
-        // A close waiting for a scheduled retry is dropped; one without a scheduled retry is in flight and is joined
-        // below: it finishes its lease read and the enqueues that follow, then releases its facts itself.
-        for (const entry of [...this.pending.values()].filter((pending) => pending.cancelScheduledRetry)) {
+        // A close waiting for a scheduled retry is dropped; one in flight is joined below: it finishes its lease read
+        // and the enqueues that follow, then releases its facts itself.
+        for (const entry of [...this.pending.values()].filter(isWaitingForRetry)) {
             this.release(entry.input);
         }
         this.wsQBoxServerService.socket.removeWebsocketCallbackById(WS_LIFECYCLE_CALLBACK_ID);
@@ -124,10 +124,13 @@ class WsLifecycleCloseRuntime implements RallarWsLifecycleRuntime {
     }
 
     private observeClose(input: RallarWsLifecycleCloseInput): void {
+        // A newer generation supersedes an older close only while that one waits for a scheduled retry. One in flight
+        // finishes: its disconnect is what releases its own holder record.
         for (const existing of [...this.pending.values()]) {
             if (
                 existing.input.sessionId === input.sessionId &&
-                compareGeneration(existing.input, input) < 0
+                compareGeneration(existing.input, input) < 0 &&
+                isWaitingForRetry(existing)
             ) {
                 this.release(existing.input);
             }
@@ -258,6 +261,11 @@ function compareGeneration(
 ): number {
     return left.generationStartedAtEpochMs - right.generationStartedAtEpochMs ||
         left.generationId.localeCompare(right.generationId);
+}
+
+/** A close with a scheduled retry has no attempt running; one without is in flight from its first attempt on. */
+function isWaitingForRetry(close: PendingClose): boolean {
+    return close.cancelScheduledRetry !== null;
 }
 
 function closeKey(input: RallarWsLifecycleCloseInput): string {

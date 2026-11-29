@@ -22,6 +22,11 @@ const CLOSE_FACTS: RallarWsLifecycleCloseInput = {
     disconnectedAtEpochMs: 2_000,
     reason: 'socket-closed'
 };
+const NEWER_CLOSE_FACTS: RallarWsLifecycleCloseInput = {
+    ...CLOSE_FACTS,
+    generationId: 'generation-2',
+    generationStartedAtEpochMs: 1_001
+};
 const GROUP_CLEANUP = ['group-cleanup', CLOSE_FACTS] as const;
 const CLIENT_DISCONNECT = ['client-disconnect', CLOSE_FACTS] as const;
 
@@ -43,6 +48,60 @@ describe('ws lifecycle service', () => {
         await flushLifecycle();
 
         expect(effects).toEqual({ enqueued: [GROUP_CLEANUP, CLIENT_DISCONNECT], released: [CLOSE_FACTS] });
+        expect(runtime.getPendingCloseCount()).toBe(0);
+    });
+
+    it('lets an older close in flight finish when a newer generation of its session closes', async () => {
+        const olderCleanup = Promise.withResolvers<void>();
+        const cleanupStores = [() => olderCleanup.promise];
+        const { callbacks, runtime, effects } = startRecordingLifecycle({
+            readHoldsLease: readHoldsLiveLease,
+            storeGroupCleanup: () => (cleanupStores.shift() ?? storesEnqueue)(),
+            storeClientDisconnect: storesEnqueue,
+            scheduled: []
+        });
+
+        closeLifecycleSocket(callbacks, 'generation-1', 1_000);
+        await flushLifecycle();
+        closeLifecycleSocket(callbacks, 'generation-2', 1_001);
+        await flushLifecycle();
+        olderCleanup.resolve();
+        await flushLifecycle();
+
+        expect(enqueuedFor(effects, 'generation-1')).toEqual([GROUP_CLEANUP, CLIENT_DISCONNECT]);
+        expect(enqueuedFor(effects, 'generation-2')).toEqual([
+            ['group-cleanup', NEWER_CLOSE_FACTS],
+            ['client-disconnect', NEWER_CLOSE_FACTS]
+        ]);
+        expect(effects.released).toHaveLength(2);
+        expect(new Set(effects.released)).toEqual(new Set([CLOSE_FACTS, NEWER_CLOSE_FACTS]));
+        expect(runtime.getPendingCloseCount()).toBe(0);
+    });
+
+    it('drops an older close waiting on a scheduled retry when a newer generation of its session closes', async () => {
+        const scheduled: Array<() => Promise<void>> = [];
+        silenceCloseFailureLogs();
+        const disconnectStores = [failsToStore];
+        const { callbacks, runtime, effects } = startRecordingLifecycle({
+            readHoldsLease: readHoldsLiveLease,
+            storeGroupCleanup: storesEnqueue,
+            storeClientDisconnect: () => (disconnectStores.shift() ?? storesEnqueue)(),
+            scheduled
+        });
+
+        closeLifecycleSocket(callbacks, 'generation-1', 1_000);
+        await flushLifecycle();
+        expect(scheduled).toHaveLength(1);
+        closeLifecycleSocket(callbacks, 'generation-2', 1_001);
+        await flushLifecycle();
+        await scheduled.shift()?.();
+
+        expect(enqueuedFor(effects, 'generation-1')).toEqual([GROUP_CLEANUP, CLIENT_DISCONNECT]);
+        expect(enqueuedFor(effects, 'generation-2')).toEqual([
+            ['group-cleanup', NEWER_CLOSE_FACTS],
+            ['client-disconnect', NEWER_CLOSE_FACTS]
+        ]);
+        expect(effects.released).toEqual([CLOSE_FACTS, NEWER_CLOSE_FACTS]);
         expect(runtime.getPendingCloseCount()).toBe(0);
     });
 
@@ -257,24 +316,38 @@ interface RecordingLifecycle {
 function startRecordingLifecycle(input: RecordingLifecycleInput): RecordingLifecycle {
     const callbacks = new Map<string, WebSocketServerCallbacks>();
     const effects: RecordedCloseEffects = { enqueued: [], released: [] };
+    const releasedKeys = new Set<string>();
+    const hasCloseFacts = (close: RallarWsLifecycleCloseInput) => !releasedKeys.has(toCloseFactsKey(close));
+    // Like the API's enqueues, which build each command from the close facts when called, an enqueue whose facts
+    // were already released fails before it sends anything.
+    const enqueue = (command: RecordedEnqueue[0], close: RallarWsLifecycleCloseInput, store: () => Promise<void>) => {
+        if (!hasCloseFacts(close)) {
+            return Promise.reject(new Error(`${command} enqueued after its close facts were released`));
+        }
+        effects.enqueued.push([command, close]);
+        return store();
+    };
     const runtime = initWsLifecycle(createLifecycleSocketService(callbacks), {
         now: () => 2_000,
-        enqueueClientSessionDisconnect: (close) => {
-            effects.enqueued.push(['client-disconnect', close]);
-            return input.storeClientDisconnect();
-        },
-        enqueueGroupSessionCleanup: (close) => {
-            effects.enqueued.push(['group-cleanup', close]);
-            return input.storeGroupCleanup();
-        },
-        hasCloseFacts: () => true,
+        enqueueClientSessionDisconnect: (close) => enqueue('client-disconnect', close, input.storeClientDisconnect),
+        enqueueGroupSessionCleanup: (close) => enqueue('group-cleanup', close, input.storeGroupCleanup),
+        hasCloseFacts,
         releaseCloseFacts: (close) => {
+            releasedKeys.add(toCloseFactsKey(close));
             effects.released.push(close);
         },
         readHoldsLease: input.readHoldsLease,
         retry: retryConfig(input.scheduled)
     });
     return { callbacks, runtime, effects };
+}
+
+function toCloseFactsKey(close: RallarWsLifecycleCloseInput): string {
+    return `${close.sessionId}:${close.generationId}`;
+}
+
+function enqueuedFor(effects: RecordedCloseEffects, generationId: string): RecordedEnqueue[] {
+    return effects.enqueued.filter(([, close]) => close.generationId === generationId);
 }
 
 function storesEnqueue(): Promise<void> {
