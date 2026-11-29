@@ -19,7 +19,7 @@ describe.each([
         throw new Error(`Lifecycle mutation route is absent: ${enqueueMarker}`);
     }
     const source = readFileSync(item.sourcePath, 'utf8');
-    const live = readFlexibleAnchor(source, `(async () => await this.handlers.${enqueueMarker}(input))()`);
+    const live = readFlexibleAnchor(source, `this.handlers.${enqueueMarker}(input)`);
     const routeKey = `${item.transport}:${item.entrypoint}:${item.type}`;
 
     it.each(
