@@ -1,6 +1,6 @@
 import { readPrivateEvent, readOrganizerRoster } from './read-private-event.ts';
 import { observeRecovery, nextEventForPlayer } from './compute-organizer-recovery-change.ts';
-import { remainingAuthorityFences } from './event-room-authority-fences.ts';
+import { remainingAuthorityFences } from './remaining-authority-fences.ts';
 import { EventAlertWorker } from './event-alert-worker.ts';
 import { validateEventAlertConsent, type EventWebPush } from './event-web-push.ts';
 import { requireExactKeys, requirePositiveInteger, requireRecord } from '@shared/api/exact-object-decoding.ts';
