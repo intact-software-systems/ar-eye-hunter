@@ -326,6 +326,21 @@ handler or proxy rule never runs a second time; the topic's own `validate` and
     600 receipts completed and none timed out. The first resend stays 2 s after the
     send, as the maintainer ruled ("Keep 2 s, state the limit"); the counters of the
     next step watch it.
+16. On a cluster a sender can read a terminal receipt more than once. An instance
+    that takes a receipt row without holding the sender's socket announces it and
+    leaves the row to be taken again, until an instance holding the socket takes it
+    or the row expires
+    ([`ws-queue-box-server-cluster-publication.ts`](./ws-queue-box-server-cluster-publication.ts)).
+    The admitting instance writes `admitted` straight to the sender's socket when it
+    holds it; the terminal receipt still travels as a row. Measured on ordered
+    sends: in five-publisher runs with no database latency added, 118 to 161 of 200
+    sends read more than one terminal receipt. The sender keeps the first terminal
+    settlement: a repeated `complete`, or a `timed-out` after it, writes nothing and
+    settles nothing (pinned in
+    `packages/tests/shared/services/ws-queue-box-client-receipt-tracking.test.ts`,
+    "keeps the first terminal settlement when a complete receipt is read twice and a
+    timed-out receipt follows"). The maintainer ruled it a stated limit on
+    2026-11-27.
 
 **Bounds.** At most 4,096 scheduled messages a process and 128 an origin session;
 the scheduling refuses past either, and the send is then not resent. 50
