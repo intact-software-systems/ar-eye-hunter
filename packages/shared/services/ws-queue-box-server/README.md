@@ -318,27 +318,42 @@ handler or proxy rule never runs a second time; the topic's own `validate` and
     a first resend can come later than 3 s (the wait a page holds a missing
     edge-order event for), and an entry that reaches its deadline in the queue is
     dropped unserved. The allowance is the process's, not a sender's: one sender's
-    resends delay every other sender's on the same process. The room-send cell
-    measured it with one session of fifteen that never ACKs (`--silent-recipients=1`,
-    three processes, sends ordered by key, no sender recovery, 20 s, one run each):
-    - 5 publishers at 4 sends a second: at most 24 resends a second a process. Every
-      send was written to the silent session four times, the second write 2.00 s
-      after the first at p50 and 2.08 s at p99. No pass was held.
-    - 10 publishers at 6 sends a second, about 20 a second handed on by each
-      process: each process republished at the allowance, 546 at most in 10 s
-      (50 a second after a starting burst of 50), held 613 to 714 passes and took
-      114 to 305 ticks more than 1 s late. The second write came 2.33 s after the
-      first at p50 and 3.46 s at p99. Every send was still written four times, and
-      no entry reached its deadline.
-    - 1 publisher at 20 sends a second: the process that handed on 276 of the 400
-      sends republished at the allowance and held 194 passes; p99 2.54 s.
+    resends delay every other sender's on the same process. A sender at 20 a second
+    also fills its own 128 scheduled entries, since each lives about 6 s and longer
+    while passes are held; its next sends are then not resent at all. The room-send
+    cell measured it with one session of fifteen that never ACKs
+    (`--silent-recipients=1`, three processes, sends ordered by key, no sender
+    recovery, 20 s, one run each, on a machine at load average 5 to 6 from other
+    work):
+    - 5 publishers at 4 sends a second: at most 25 resends a second a process, no
+      pass held. Every send was written to the silent session four times, the
+      second write 2.00 s after the first at p50 and 2.08 s at p99.
+    - 10 publishers at 6 sends a second, 370 to 427 sends handed on by each process:
+      each republished at the allowance, 539 to 549 in 10 s (50 a second after a
+      starting burst of 50), held 248 to 797 passes and ran up to 507 ticks more than
+      1 s late. The second write came 2.01 s after the first at p50 and 3.82 s at
+      p99. Every send was still written four times, and no entry reached its
+      deadline.
+    - 1 publisher at 20 sends a second, all 400 handed on by one process: it
+      republished at the allowance and held 491 passes, and the sender's bound
+      refused 24 sends (`notScheduled.ownerFull`), each written to the silent
+      session once. The second write came 2.15 s after the first at p50 and 2.59 s
+      at p99.
     - 5 publishers at 4 sends a second with 5 ms added to each database round trip:
-      p50 2.03 s, p99 2.94 s; one entry reached its deadline and was dropped.
+      24 sends answered `pending-admission`, and without sender recovery three of
+      the five ordered tracks waited for a repair, so first writes came 12.31 s
+      late at p50 (the same wait happens with no silent session). A send handed on
+      that late has less of its deadline left: 23 sends were written to the silent
+      session once, 29 twice and 12 three times. No pass was held; the second write
+      came 2.03 s after the first at p50 and 3.80 s at p99, and the one entry that
+      reached its deadline did so without a held pass.
 
-    Each process republished three times the sends it handed on, so a process's
-    resends follow the sends that reach its application subscriber, not the
-    sessions connected to it. With a session that never ACKs, no receipt completed,
-    as expected, and no session that ACKs was written a copy again.
+    In the first two runs each process republished exactly three times the sends it
+    handed on, and in the third every resend came from the one process that handed
+    the sends on: a process's resends follow the sends that reach its application
+    subscriber, not the sessions connected to it.
+    With a session that never ACKs, no receipt completed, as expected, and no session
+    that ACKs was written a copy again.
 15. When ACK counting on the server runs more than one ACK timeout behind, the
     resend sends copies again to recipients that already have them; their pages
     drop them as duplicates and answer nothing new. The room-send cell measured it
