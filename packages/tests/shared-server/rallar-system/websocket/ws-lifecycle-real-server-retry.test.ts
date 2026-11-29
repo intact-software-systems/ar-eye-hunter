@@ -13,6 +13,7 @@ import { toError } from '@shared/resilience/to-error.ts';
 import { createDefaultWsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
 import { JsonWebSocketServer, type ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 import { attachTestWebSocket } from '../../../shared/websocket/attach-test-web-socket.ts';
+import { readHoldsLiveLease } from './test-support/read-holds-live-lease.ts';
 
 describe('real websocket close lifecycle retry ownership', () => {
     it('ignores an old in-flight failure after a newer generation succeeds', async () => {
@@ -48,6 +49,7 @@ describe('real websocket close lifecycle retry ownership', () => {
                 enqueueGroupSessionCleanup: () => Promise.resolve(),
                 hasCloseFacts: (input) => trusted.has(closeKey(input)),
                 releaseCloseFacts: (input) => trusted.delete(closeKey(input)),
+                readHoldsLease: readHoldsLiveLease,
                 retry: {
                     delaysMs: [1, 2, 4],
                     schedule: (_delayMs, retry) => {
@@ -135,6 +137,7 @@ describe('real websocket close lifecycle retry ownership', () => {
                 releaseCloseFacts: (input) => {
                     trusted.delete(closeKey(input));
                 },
+                readHoldsLease: readHoldsLiveLease,
                 retry: {
                     delaysMs: [1, 2, 4],
                     schedule: (_delayMs: number, retry: () => Promise<void>) => {
@@ -200,6 +203,7 @@ describe('real websocket close lifecycle retry ownership', () => {
             },
             hasCloseFacts: () => true,
             releaseCloseFacts: () => undefined,
+            readHoldsLease: readHoldsLiveLease,
             retry: {
                 delaysMs: [1],
                 schedule: () => () => undefined

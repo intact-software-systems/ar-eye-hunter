@@ -11,6 +11,15 @@ import {
     type RallarWsLifecycleSocketService
 } from '@shared-server/rallar-system/websocket/ws-lifecycle-service.ts';
 import { ConnectionContext, type WebSocketServerCallbacks } from '@shared/websocket/json-web-socket-server.ts';
+import { readHoldsLiveLease } from './test-support/read-holds-live-lease.ts';
+
+const CLOSE_FACTS: RallarWsLifecycleCloseInput = {
+    sessionId: 'session-1',
+    generationId: 'generation-1',
+    generationStartedAtEpochMs: 1_000,
+    disconnectedAtEpochMs: 2_000,
+    reason: 'socket-closed'
+};
 
 describe('ws lifecycle service', () => {
     it.each([false, true])('joins both started close enqueues when one fails: %s', async (fails) => {
@@ -26,12 +35,11 @@ describe('ws lifecycle service', () => {
             enqueueGroupSessionCleanup: () => group.promise,
             hasCloseFacts: () => true,
             releaseCloseFacts: (input) => released.push(input.sessionId),
+            readHoldsLease: readHoldsLiveLease,
             retry: retryConfig(scheduled)
         });
-        callbacks.get('handle-ws-lifecycle')?.onClose?.(
-            createConnection('session-1', 'generation-1', 1_000),
-            new CloseEvent('close')
-        );
+        closeLifecycleSocket(callbacks, 'generation-1', 1_000);
+        await flushLifecycle();
         let completed = false;
         const stopping = Promise.resolve(runtime.stop()).then(() => {
             completed = true;
@@ -60,34 +68,152 @@ describe('ws lifecycle service', () => {
         }
     });
 
-    it('disconnects client and group session state when the websocket closes', async () => {
+    it('reads its own lease before enqueuing both closes of a socket it holds', async () => {
         const callbacks = new Map<string, WebSocketServerCallbacks>();
-        const wsQBoxServerService = createLifecycleSocketService(callbacks);
+        const lease = Promise.withResolvers<boolean>();
         const handlers = {
             now: () => 2_000,
             enqueueClientSessionDisconnect: vi.fn(() => Promise.resolve()),
             enqueueGroupSessionCleanup: vi.fn(() => Promise.resolve()),
             hasCloseFacts: () => true,
             releaseCloseFacts: vi.fn(),
+            readHoldsLease: () => lease.promise,
             retry: retryConfig()
         };
+        const runtime = initWsLifecycle(createLifecycleSocketService(callbacks), handlers);
 
-        initWsLifecycle(wsQBoxServerService, handlers);
-        await callbacks.get('handle-ws-lifecycle')?.onClose?.(
-            createConnection('session-1', 'generation-1', 1_000),
-            new CloseEvent('close')
-        );
+        closeLifecycleSocket(callbacks, 'generation-1', 1_000);
+        await flushLifecycle();
+        expect(handlers.enqueueClientSessionDisconnect).not.toHaveBeenCalled();
+        expect(handlers.enqueueGroupSessionCleanup).not.toHaveBeenCalled();
+
+        lease.resolve(true);
         await flushLifecycle();
 
-        const closeFacts = {
-            sessionId: 'session-1',
-            generationId: 'generation-1',
-            generationStartedAtEpochMs: 1_000,
-            disconnectedAtEpochMs: 2_000,
-            reason: 'socket-closed'
+        expect(handlers.enqueueGroupSessionCleanup).toHaveBeenCalledWith(CLOSE_FACTS);
+        expect(handlers.enqueueClientSessionDisconnect).toHaveBeenCalledWith(CLOSE_FACTS);
+        expect(handlers.releaseCloseFacts).toHaveBeenCalledWith(CLOSE_FACTS);
+        expect(runtime.getPendingCloseCount()).toBe(0);
+    });
+
+    it('releases the close facts and enqueues no close when its own lease is not live', async () => {
+        const callbacks = new Map<string, WebSocketServerCallbacks>();
+        const scheduled: Array<() => Promise<void>> = [];
+        const handlers = {
+            now: () => 2_000,
+            enqueueClientSessionDisconnect: vi.fn(() => Promise.resolve()),
+            enqueueGroupSessionCleanup: vi.fn(() => Promise.resolve()),
+            hasCloseFacts: () => true,
+            releaseCloseFacts: vi.fn(),
+            readHoldsLease: () => Promise.resolve(false),
+            retry: retryConfig(scheduled)
         };
-        expect(handlers.enqueueClientSessionDisconnect).toHaveBeenCalledWith(closeFacts);
-        expect(handlers.enqueueGroupSessionCleanup).toHaveBeenCalledWith(closeFacts);
+        const runtime = initWsLifecycle(createLifecycleSocketService(callbacks), handlers);
+
+        closeLifecycleSocket(callbacks, 'generation-1', 1_000);
+        await flushLifecycle();
+
+        expect(handlers.enqueueClientSessionDisconnect).not.toHaveBeenCalled();
+        expect(handlers.enqueueGroupSessionCleanup).not.toHaveBeenCalled();
+        expect(handlers.releaseCloseFacts).toHaveBeenCalledWith(CLOSE_FACTS);
+        expect(runtime.getPendingCloseCount()).toBe(0);
+        expect(scheduled).toEqual([]);
+    });
+
+    it('retries a throwing lease read on the enqueue retry schedule', async () => {
+        const callbacks = new Map<string, WebSocketServerCallbacks>();
+        const scheduled: Array<() => Promise<void>> = [];
+        const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const handlers = {
+            now: () => 2_000,
+            enqueueClientSessionDisconnect: vi.fn(() => Promise.resolve()),
+            enqueueGroupSessionCleanup: vi.fn(() => Promise.resolve()),
+            hasCloseFacts: () => true,
+            releaseCloseFacts: vi.fn(),
+            readHoldsLease: vi.fn<() => Promise<boolean>>()
+                .mockRejectedValueOnce(new Error('lease read failed'))
+                .mockResolvedValueOnce(true),
+            retry: retryConfig(scheduled)
+        };
+        const runtime = initWsLifecycle(createLifecycleSocketService(callbacks), handlers);
+        try {
+            closeLifecycleSocket(callbacks, 'generation-1', 1_000);
+            await flushLifecycle();
+
+            expect(handlers.enqueueClientSessionDisconnect).not.toHaveBeenCalled();
+            expect(handlers.enqueueGroupSessionCleanup).not.toHaveBeenCalled();
+            expect(handlers.releaseCloseFacts).not.toHaveBeenCalled();
+            expect(runtime.getPendingCloseCount()).toBe(1);
+            expect(scheduled).toHaveLength(1);
+
+            await scheduled.shift()?.();
+
+            expect(handlers.enqueueGroupSessionCleanup).toHaveBeenCalledWith(CLOSE_FACTS);
+            expect(handlers.enqueueClientSessionDisconnect).toHaveBeenCalledWith(CLOSE_FACTS);
+            expect(handlers.releaseCloseFacts).toHaveBeenCalledWith(CLOSE_FACTS);
+            expect(runtime.getPendingCloseCount()).toBe(0);
+        }
+        finally {
+            errors.mockRestore();
+        }
+    });
+
+    it('reads its own lease again on a retry and enqueues no more once it is lost', async () => {
+        const callbacks = new Map<string, WebSocketServerCallbacks>();
+        const scheduled: Array<() => Promise<void>> = [];
+        const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const handlers = {
+            now: () => 2_000,
+            enqueueClientSessionDisconnect: vi.fn(() => Promise.reject(new Error('client enqueue failed'))),
+            enqueueGroupSessionCleanup: vi.fn(() => Promise.resolve()),
+            hasCloseFacts: () => true,
+            releaseCloseFacts: vi.fn(),
+            readHoldsLease: vi.fn<() => Promise<boolean>>()
+                .mockResolvedValueOnce(true)
+                .mockResolvedValueOnce(false),
+            retry: retryConfig(scheduled)
+        };
+        const runtime = initWsLifecycle(createLifecycleSocketService(callbacks), handlers);
+        try {
+            closeLifecycleSocket(callbacks, 'generation-1', 1_000);
+            await flushLifecycle();
+            expect(scheduled).toHaveLength(1);
+
+            await scheduled.shift()?.();
+
+            expect(handlers.enqueueClientSessionDisconnect).toHaveBeenCalledTimes(1);
+            expect(handlers.enqueueGroupSessionCleanup).toHaveBeenCalledTimes(1);
+            expect(handlers.releaseCloseFacts).toHaveBeenCalledWith(CLOSE_FACTS);
+            expect(runtime.getPendingCloseCount()).toBe(0);
+            expect(scheduled).toEqual([]);
+        }
+        finally {
+            errors.mockRestore();
+        }
+    });
+
+    it('enqueues no close when it stops during the lease read', async () => {
+        const callbacks = new Map<string, WebSocketServerCallbacks>();
+        const lease = Promise.withResolvers<boolean>();
+        const handlers = {
+            now: () => 2_000,
+            enqueueClientSessionDisconnect: vi.fn(() => Promise.resolve()),
+            enqueueGroupSessionCleanup: vi.fn(() => Promise.resolve()),
+            hasCloseFacts: () => true,
+            releaseCloseFacts: vi.fn(),
+            readHoldsLease: () => lease.promise,
+            retry: retryConfig()
+        };
+        const runtime = initWsLifecycle(createLifecycleSocketService(callbacks), handlers);
+
+        closeLifecycleSocket(callbacks, 'generation-1', 1_000);
+        const stopping = runtime.stop();
+        lease.resolve(true);
+        await stopping;
+
+        expect(handlers.enqueueClientSessionDisconnect).not.toHaveBeenCalled();
+        expect(handlers.enqueueGroupSessionCleanup).not.toHaveBeenCalled();
+        expect(handlers.releaseCloseFacts).toHaveBeenCalledWith(CLOSE_FACTS);
     });
 
     it('schedules durable enqueue failure after attempting both cleanup commands', async () => {
@@ -95,6 +221,7 @@ describe('ws lifecycle service', () => {
         const failure = new Error('durable client cleanup unavailable');
         const scheduled: Array<() => Promise<void>> = [];
         const groupCleanupInputs: RallarWsLifecycleCloseInput[] = [];
+        const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
         const handlers = {
             now: () => 2_000,
             enqueueClientSessionDisconnect: vi.fn(() => Promise.reject(failure)),
@@ -104,24 +231,20 @@ describe('ws lifecycle service', () => {
             },
             hasCloseFacts: () => true,
             releaseCloseFacts: vi.fn(),
+            readHoldsLease: readHoldsLiveLease,
             retry: retryConfig(scheduled)
         };
-        const service = createLifecycleSocketService(callbacks);
-        initWsLifecycle(service, handlers);
+        initWsLifecycle(createLifecycleSocketService(callbacks), handlers);
+        try {
+            closeLifecycleSocket(callbacks, 'generation-1', 1_000);
+            await flushLifecycle();
 
-        await callbacks.get('handle-ws-lifecycle')?.onClose?.(
-            createConnection('session-1', 'generation-1', 1_000),
-            new CloseEvent('close')
-        );
-        await flushLifecycle();
-        expect(groupCleanupInputs).toEqual([{
-            sessionId: 'session-1',
-            generationId: 'generation-1',
-            generationStartedAtEpochMs: 1_000,
-            disconnectedAtEpochMs: 2_000,
-            reason: 'socket-closed'
-        }]);
-        expect(scheduled).toHaveLength(1);
+            expect(groupCleanupInputs).toEqual([CLOSE_FACTS]);
+            expect(scheduled).toHaveLength(1);
+        }
+        finally {
+            errors.mockRestore();
+        }
     });
 
     it('clamps close capture time to each monotonic websocket generation start', async () => {
@@ -129,27 +252,22 @@ describe('ws lifecycle service', () => {
         const captured: number[] = [];
         const handlers = {
             now: () => 900,
-            enqueueClientSessionDisconnect: vi.fn((input: { disconnectedAtEpochMs: number; }) => {
+            enqueueClientSessionDisconnect: vi.fn((input: RallarWsLifecycleCloseInput) => {
                 captured.push(input.disconnectedAtEpochMs);
                 return Promise.resolve();
             }),
             enqueueGroupSessionCleanup: vi.fn(() => Promise.resolve()),
             hasCloseFacts: () => true,
             releaseCloseFacts: vi.fn(),
+            readHoldsLease: readHoldsLiveLease,
             retry: retryConfig()
         };
-        const service = createLifecycleSocketService(callbacks);
-        initWsLifecycle(service, handlers);
+        initWsLifecycle(createLifecycleSocketService(callbacks), handlers);
 
-        await callbacks.get('handle-ws-lifecycle')?.onClose?.(
-            createConnection('session-1', 'generation-a', 1_000),
-            new CloseEvent('close')
-        );
+        closeLifecycleSocket(callbacks, 'generation-a', 1_000);
         await flushLifecycle();
-        await callbacks.get('handle-ws-lifecycle')?.onClose?.(
-            createConnection('session-1', 'generation-b', 1_001),
-            new CloseEvent('close')
-        );
+        closeLifecycleSocket(callbacks, 'generation-b', 1_001);
+        await flushLifecycle();
 
         expect(captured).toEqual([1_000, 1_001]);
     });
@@ -168,14 +286,15 @@ function createLifecycleSocketService(
     };
 }
 
-function createConnection(
-    id: string,
+function closeLifecycleSocket(
+    callbacks: Map<string, WebSocketServerCallbacks>,
     generationId: string,
     generationStartedAtEpochMs: number
-): ConnectionContext {
-    return new ConnectionContext(
-        { id, socket: new LifecycleTestWebSocket(), generationId, generationStartedAtEpochMs }
+): void {
+    const connection = new ConnectionContext(
+        { id: 'session-1', socket: new LifecycleTestWebSocket(), generationId, generationStartedAtEpochMs }
     );
+    callbacks.get('handle-ws-lifecycle')?.onClose?.(connection, new CloseEvent('close'));
 }
 
 class LifecycleTestWebSocket extends EventTarget implements WebSocket {
@@ -212,6 +331,5 @@ function retryConfig(scheduled: Array<() => Promise<void>> = []) {
 }
 
 async function flushLifecycle(): Promise<void> {
-    await Promise.resolve();
-    await Promise.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 0));
 }
