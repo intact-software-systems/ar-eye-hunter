@@ -31,7 +31,7 @@ export namespace WsQueueBoxServerInboundDelivery {
         readonly targetResolution: WsQueueBoxServerTargetResolution;
         readonly liveDelivery: WsQueueBoxServerLiveDelivery;
         readonly authority: WsQueueBoxServerInboundAuthority;
-        readonly routerOwnsRoomFanout: boolean;
+        readonly routerOwnsRoomAndUnicastFanout: boolean;
     }
 }
 
@@ -46,7 +46,7 @@ export class WsQueueBoxServerInboundDelivery {
     readonly #targetResolution: WsQueueBoxServerTargetResolution;
     readonly #liveDelivery: WsQueueBoxServerLiveDelivery;
     readonly #authority: WsQueueBoxServerInboundAuthority;
-    readonly #routerOwnsRoomFanout: boolean;
+    readonly #routerOwnsRoomAndUnicastFanout: boolean;
     readonly #callbacks = new Map<string, OnWebSocketServerMessageCallback<ALMessage>>();
     readonly #observers = new Map<string, OnWebSocketServerMessageCallback<ALMessage>>();
 
@@ -59,7 +59,7 @@ export class WsQueueBoxServerInboundDelivery {
         this.#targetResolution = dependencies.targetResolution;
         this.#liveDelivery = dependencies.liveDelivery;
         this.#authority = dependencies.authority;
-        this.#routerOwnsRoomFanout = dependencies.routerOwnsRoomFanout;
+        this.#routerOwnsRoomAndUnicastFanout = dependencies.routerOwnsRoomAndUnicastFanout;
     }
 
     dispose(): void {
@@ -133,7 +133,7 @@ export class WsQueueBoxServerInboundDelivery {
             message,
             source,
             serverPeerId: this.#serverPeerId,
-            routerOwnsRoomFanout: this.#routerOwnsRoomFanout
+            routerOwnsRoomAndUnicastFanout: this.#routerOwnsRoomAndUnicastFanout
         });
     }
 
