@@ -1,12 +1,26 @@
 import { describe, expect, it } from 'vitest';
 
+import type { ClientAuthorisedWsSessionConnectAppInboxPayload } from '@shared-server/rallar-system/client-state/inbox/app-client-inbox-contracts.ts';
+import {
+    createCachedClientStateService,
+    type CachedClientStateService
+} from '@shared-server/rallar-system/client-state/snapshot/cached-client-state-service.ts';
+import { ClientStateSnapshotReadThroughCache } from '@shared-server/rallar-system/client-state/snapshot/client-state-snapshot-read-through-cache.ts';
 import { installRtcSignalingWsTopic } from '@shared-server/rallar-system/communication/install-rtc-signaling-ws-topic.ts';
 import type { RallarTimingEvent } from '@shared-server/rallar-system/observability/timing.ts';
 import { installLiveWsNoticeSubscriber } from '@shared-server/rallar-system/queue-pubsub/live-ws-notice-subscriber.ts';
 import type { LiveWsNotice, LiveWsNoticeTransport } from '@shared-server/rallar-system/queue-pubsub/live-ws-notice.ts';
 import { newALEventRoute, newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
+import type { ClientPrincipalRef, ClientSession, ClientSnapshot } from '@shared/api/client-types.ts';
+import { RepositoryManager } from '@shared/cache/RepositoryManager.ts';
+import { configureClientStateSnapshotRepository } from '@shared/repository/client-state-snapshots-repository.ts';
 import { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
+
+import {
+    readAuthorisedWsConnectionCurrentness,
+    rememberAuthorisedWsConnection
+} from '../../../../../apps/api-v1/src/runtime/rtc-topology/authorised-ws-connection-registry.ts';
 
 import { SimulatedWebSocket } from '../../../shared/native-websocket-fixture.ts';
 import {
@@ -14,6 +28,7 @@ import {
     type ServerIngressFixture
 } from '../../../shared/services/ws-queue-box-server-ingress-fixture.ts';
 import { attachTestWebSocket } from '../../../shared/websocket/attach-test-web-socket.ts';
+import { createClientStateServiceFixture } from '../client-state/create-client-state-service-fixture.ts';
 
 const scope = { applicationId: 'app', workspaceId: 'workspace' };
 const CHANNEL = 'ws-channel';
@@ -106,6 +121,44 @@ describe('the RTC signaling relay', () => {
         expect(staleReceiver.sent).toEqual([JSON.stringify(message)]);
         expect(bus.published).toHaveLength(1);
     });
+
+    it.each([
+        ['the uncached read', (states: CachedClientStateService) => states.readCurrentSnapshot],
+        ['the read-through cache, as api-v1 composes the relay today', (states: CachedClientStateService) => states.readSnapshot]
+    ])(
+        'publishes a signal a socket here took after its session reconnected on another server, reading currentness from %s',
+        async (_read, selectRead) => {
+            const durable = createSharedClientSnapshotRow(snapshotNaming('generation-old'));
+            const clientStatesA = createProcessClientStates(durable);
+            const readSnapshotA = selectRead(clientStatesA);
+            const bus = createLiveWsNoticeBus();
+            const serverA = await createServerIngressFixture(undefined, 'sender');
+            const serverB = await createServerIngressFixture(undefined, 'peer-b');
+            const staleReceiver = await connectAuthorisedReceiver(serverA, 'generation-old');
+            const readCurrentnessA = (connection: ConnectionContext) => readAuthorisedWsConnectionCurrentness(connection, (ref) => readSnapshotA(ref));
+            // Server A once read the old generation as current, as a relayed signal or a REST read of the principal does.
+            expect(await readCurrentnessA(staleReceiver.connection)).toBe(true);
+            // The session reconnects to server B, whose connect commits the new generation; nothing tells server A.
+            durable.row = snapshotNaming('generation-new');
+            const liveReceiver = await connectAuthorisedReceiver(serverB, 'generation-new');
+            await installSubscriber(serverA, bus, 'publisher-a');
+            await installSubscriber(serverB, bus, 'publisher-b');
+            installRtcSignalingWsTopic({
+                service: serverA.service,
+                publication: { transport: bus, channel: CHANNEL, publisherId: 'publisher-a' },
+                readConnectionCurrentness: readCurrentnessA,
+                nowEpochMs: Date.now,
+                timing: undefined
+            });
+            const message = signalingMessage('offer-1');
+
+            expect((await serverA.service.acceptIncomingMessage(message, 'sender')).right?.kind).toBe('admitted');
+
+            await expect.poll(() => staleReceiver.socket.sent).toEqual([JSON.stringify(message)]);
+            await expect.poll(() => liveReceiver.socket.sent, { timeout: 2_000 }).toEqual([JSON.stringify(message)]);
+            expect(bus.published).toHaveLength(1);
+        }
+    );
 
     it('publishes a signal whose local recipient is not current for its scope', async () => {
         const fixture = await createServerIngressFixture(
@@ -279,6 +332,118 @@ async function connectReceiver(fixture: ServerIngressFixture): Promise<Simulated
     await receiver.open();
     attachTestWebSocket(fixture.server, new ConnectionContext({ id: 'receiver', socket: receiver }));
     return receiver;
+}
+
+interface SharedClientSnapshotRow {
+    row: ClientSnapshot;
+}
+
+/** The one durable client row every server reads, as PostgreSQL is. */
+function createSharedClientSnapshotRow(row: ClientSnapshot): SharedClientSnapshotRow {
+    return { row };
+}
+
+/** One server's client states: the durable row behind that server's own read-through cache. */
+function createProcessClientStates(durable: SharedClientSnapshotRow): CachedClientStateService {
+    const manager = new RepositoryManager();
+    configureClientStateSnapshotRepository({ ttlMs: 120_000 }, manager);
+    const readSnapshot = async (_ref: ClientPrincipalRef): Promise<ClientSnapshot> => durable.row;
+    return createCachedClientStateService({
+        durable: { ...createClientStateServiceFixture(), readSnapshot },
+        cache: new ClientStateSnapshotReadThroughCache({ clientsRepository: { readSnapshot }, manager })
+    });
+}
+
+interface AuthorisedReceiver {
+    readonly socket: SimulatedWebSocket;
+    readonly connection: ConnectionContext;
+}
+
+async function connectAuthorisedReceiver(
+    fixture: ServerIngressFixture,
+    generationId: string
+): Promise<AuthorisedReceiver> {
+    const socket = new SimulatedWebSocket('ws://receiver');
+    await socket.open();
+    rememberAuthorisedWsConnection('receiver', generationId, authorisedConnectFacts(generationId));
+    const connection = new ConnectionContext({ id: 'receiver', socket, generationId, generationStartedAtEpochMs: 100 });
+    attachTestWebSocket(fixture.server, connection);
+    return { socket, connection };
+}
+
+function authorisedConnectFacts(generationId: string): ClientAuthorisedWsSessionConnectAppInboxPayload {
+    return {
+        authSession: {
+            clientId: 'client',
+            username: 'alice',
+            sessionId: 'receiver',
+            issuedAtEpochMs: 1,
+            expiresAtEpochMs: 1_800_000_000_000
+        },
+        generationId,
+        generationStartedAtEpochMs: 100,
+        scope,
+        principalId: 'alice',
+        clientInstanceId: 'instance-1',
+        displayName: 'Alice',
+        userAgent: null,
+        platform: 'web',
+        capabilities: [],
+        expiresAtEpochMs: 1_800_000_000_000
+    };
+}
+
+function snapshotNaming(generationId: string): ClientSnapshot {
+    const audit = { atEpochMs: 1, actor: { kind: 'service', serviceId: 'test' }, reason: null, traceId: null, requestId: null } as const;
+    return {
+        stateRevision: generationId === 'generation-old' ? 1 : 2,
+        principal: {
+            ...scope,
+            principalId: 'alice',
+            username: 'alice',
+            displayName: 'Alice',
+            avatarUrl: null,
+            authProvider: null,
+            externalSubjectId: null,
+            status: 'active',
+            disabled: null,
+            deleted: null,
+            roles: [],
+            metadata: {},
+            snapshotVersion: 1,
+            profileVersion: 1,
+            presenceVersion: 1,
+            created: audit,
+            updated: audit,
+            lastSeenAtEpochMs: null
+        },
+        instances: [],
+        activeSessions: [receiverSession(generationId)],
+        isOnline: true,
+        activeSessionCount: 1,
+        lastSeenAtEpochMs: null
+    };
+}
+
+function receiverSession(generationId: string): ClientSession {
+    return {
+        ...scope,
+        principalId: 'alice',
+        clientInstanceId: 'instance-1',
+        sessionId: 'receiver',
+        generationId,
+        generationVersion: 1,
+        presenceState: 'online',
+        transport: 'ws',
+        connectionId: null,
+        authenticatedAtEpochMs: 1,
+        connectedAtEpochMs: 1,
+        lastHeartbeatAtEpochMs: 1,
+        expiresAtEpochMs: 1_800_000_000_000,
+        status: 'active',
+        disconnectedAtEpochMs: null,
+        disconnectReason: null
+    };
 }
 
 function signalingMessage(
