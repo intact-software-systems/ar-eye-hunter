@@ -1,0 +1,29 @@
+# Moving between browsers and keeping an event running
+
+A guest who starts in Safari can move one event to the installed app without losing their reservation, queue position or outstanding offer. Authorized staff can keep an event running when its organizer disappears. Rallar owns the commands, access checks and recovery reads. Apps decide how to present them.
+
+## Transfer a guest reservation
+
+The browser holding the reservation explicitly issues a one-time code. The guest enters it in the receiving browser. Issuing a code leaves the original browser in control. Cancellation, replacement and expiry invalidate that code. The newest issued code is the only valid one. Codes last five minutes by default, configurable by the app independently of participation deadlines. Limit failed guesses, avoid leaking codes through notices or logs, and keep the ordinary invitation independent of the handoff.
+
+Redeeming the code transfers control of the existing reservation for the selected event. Competing redemptions yield one winner, and the winner can recover a lost response. Reject a receiving browser that already holds a place in the event, preserving both places. Preserve other events, capacity, arrival rights and deadlines. Once accepted, the former browser sees that the place moved and loses the ability to act on it.
+
+Prove the last-seat case through two server instances sharing storage. Race two receiving browsers, discard the winning response, retry, and exercise both the old and new browser's claim rights. Verify the public SDK journey and private WebSocket updates, including recovery after a missed notice.
+
+## Carry a queue place or court offer across browsers
+
+Transfer the guest's current event participation at redemption. If an offer arrives while the guest enters the code, show its original deadline. If it expired, show the actual outcome. If play has started, end the handoff and leave the player in the game on the original browser. Preserve queue order and verify the race between a claim and transfer. Stop future court alerts to the old browser at successful transfer. Opening an already-delivered alert explains the move and offers no claim action. The new browser explicitly opts in to alerts. Use authoritative reads on reconnect and foreground WebSocket notices without idle HTTP polling.
+
+## Recover an unattended event
+
+Recovery is opt-in per event. Expiry of the organizer's last event session starts a configurable grace period, two minutes by default. Moving between event rooms preserves authority. A return before a successor claims closes recovery, even after grace expires. An app-authorized replacement has first opportunity, followed by a designated deputy and then any other participant with event organizer permission. Skip empty tiers. Each eligible tier has a configurable one-minute head start by default and remains eligible when the next tier opens.
+
+Eligible staff receive a private claim action from any event room and can recover it after missing a notice. An outstanding deliberate handover remains valid until its own expiry. Serialize return, acceptance and recovery claims against current authority. One outcome controls the event, and court membership, games and clocks continue. Prove the race across nodes and verify it through browsers on separate courts.
+
+## Qualify Android on a physical device
+
+Join in the Android browser, transfer to the installed app, opt in and close it. Open one current notification and claim exactly once. Open another after its offer has expired and verify the expired outcome and requeue action. Record the device, browser, delivery conditions and observed results. Hardware, device permission and a reachable HTTPS installation are prerequisites for this proof. This exercise can proceed as soon as the queue and offer slice ships.
+
+## Delivery
+
+Publish this design first. On the same branch, plan the reservation implementation against the current owners and drive changes through failing behavior tests. Follow with queue and offer continuity, organizer recovery, and the device qualification. Use the existing mutation authority, shared contracts, SDK and black-box harness. Keep only the next two slices concrete. Validate changed packages, public SDK boundaries, distributed races and browser journeys. Review each implementation batch before publication.
