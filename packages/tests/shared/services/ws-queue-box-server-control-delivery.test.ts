@@ -139,15 +139,16 @@ describe('the cluster hand-off row of a server control', () => {
         expect(await handOff.readRowExpiry('ack-lasting')).toBe(HAND_OFF_NOW_MS + 5_000);
     });
 
-    it('writes one row for a control handed off twice, deduplicated by its msgId', async () => {
+    it('hands a control off again later as the same row, as a retried send re-sends it', async () => {
         const handOff = createHandOffFixture();
         vi.spyOn(console, 'log').mockImplementation(() => undefined);
 
-        await handOff.delivery.sendControlMessage(serverAck('ack-twice'));
+        await handOff.delivery.sendControlMessage(serverAck('ack-again'));
         const rowsAfterFirst = await handOff.readRowKeys();
-        await handOff.delivery.sendControlMessage(serverAck('ack-twice'));
+        handOff.advanceClock(5_000);
+        await expect(handOff.delivery.sendControlMessage(serverAck('ack-again'))).resolves.toBeUndefined();
 
-        expect(await handOff.readRowExpiry('ack-twice')).toBe(HAND_OFF_NOW_MS + 30_000);
+        expect(await handOff.readRowExpiry('ack-again')).toBe(HAND_OFF_NOW_MS + 30_000);
         expect(rowsAfterFirst.length).toBeGreaterThan(0);
         expect(await handOff.readRowKeys()).toEqual(rowsAfterFirst);
     });
@@ -157,31 +158,37 @@ const HAND_OFF_NOW_MS = 1_800_000_000_000;
 
 interface HandOffFixture {
     readonly delivery: WsQueueBoxServerControlDelivery;
+    advanceClock(ms: number): void;
     readRowExpiry(msgId: string): Promise<number | undefined>;
     readRowKeys(): Promise<readonly string[]>;
 }
 
 /** A control delivery on an instance without the target's socket, whose outbound owner is real. */
 function createHandOffFixture(): HandOffFixture {
+    let currentMs = HAND_OFF_NOW_MS;
+    const nowMs = () => currentMs;
     const stores = createDefaultInMemoryALOutboundRuntimeStores({
-        nowMs: () => HAND_OFF_NOW_MS,
+        nowMs,
         decodePrepared: decodeWsQueueBoxServerPreparedMessage
     });
     const runtime = createOutboundTestRuntimeFor<WsQueueBoxServerPreparedMessage>({
         decodePreparedMessage: decodeWsQueueBoxServerPreparedMessage,
         stores,
-        nowMs: () => HAND_OFF_NOW_MS,
+        nowMs,
         planOutgoingMessage: (msg) => ({ msg, dropReasonCode: undefined, lane: 'durable', preparedMessages: [] }),
         sendPreparedMessage: async () => ({ status: 'sent', submissionAttempted: true })
     });
     const delivery = new WsQueueBoxServerControlDelivery({
-        clock: { nowMs: () => HAND_OFF_NOW_MS },
+        clock: { nowMs },
         liveDelivery: { sendToResolvedPeer: () => 0 },
         clusterPublication: { hasPublisher: () => true },
         outbound: runtime
     });
     return {
         delivery,
+        advanceClock: (ms) => {
+            currentMs += ms;
+        },
         readRowExpiry: async (msgId) => (await stores.admissionStore.readSentMessage(msgId))?.msg.constraints?.expiresAtMs,
         readRowKeys: async () => (await stores.workQueue.getAllKeys()).map((key) => JSON.stringify(key))
     };
