@@ -17,6 +17,7 @@ import { toAppInboxEntryCompletionAwaitability } from '../app-inbox/app-inbox-co
 import { isAppInboxRetryableConflict } from '../app-inbox/app-inbox-error-classification.ts';
 import { AppInboxDequeuePassTiming } from '../app-inbox/handler/app-inbox-dequeue-pass-timing.ts';
 import { validateRtcSignalingMessage } from '../communication/decode-rtc-signaling-route.ts';
+import { isInstanceLocalRtcSignal } from '../communication/is-instance-local-rtc-signal.ts';
 import { nowMs } from '../observability/timing.ts';
 import { installAppInboxCompletionNoticeSubscriber } from '../queue-pubsub/app-inbox-completion-notice.ts';
 import { installLiveWsNoticeSubscriber, sendReceivedLiveWsNotice } from '../queue-pubsub/live-ws-notice-subscriber.ts';
@@ -190,6 +191,8 @@ function createMiddlewareWsQueueBoxServer(
         inboundDiagnostics: options.wsInboundDiagnostics,
         receiptObserver: options.wsReceiptObserver,
         receiptLosses: options.wsReceiptLosses,
+        capacityCounts: options.wsCapacityCounts,
+        isExemptSignal: isInstanceLocalRtcSignal,
         parkLosses: options.wsParkLosses,
         dequeueTiming: options.wsDequeueTiming,
         authorizeInboundMessage: authorizeMiddlewareALIngress,

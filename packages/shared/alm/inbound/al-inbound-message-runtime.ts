@@ -369,6 +369,14 @@ export class ALInboundMessageRuntime {
         return broughtDue.flat();
     }
 
+    /**
+     * The lifetime the store a data message's lane writes it to gives a message that names no deadline: that store's
+     * own `durableEffectTtlMs`. The lane is the one `admitIncomingMessage` and `retainIncomingMessage` choose.
+     */
+    resolveDurableEffectTtlMs(msg: ALMessage): number {
+        return this.resolveDataLane(msg).getDurableEffectTtlMs();
+    }
+
     /** A value that never decoded has no identity to record. */
     private recordAdmissionOutcome(
         msg: ALMessage,

@@ -451,6 +451,8 @@ export interface CreateALInboundAdmissionStoreInput {
 export interface ALInboundAdmissionStore extends ALReadyable {
     readonly namespace: string;
     readonly retention: NormalizedALRuntimeStoreRetentionConfig;
+    /** How long the store keeps an ordering track after its last message. */
+    readonly orderingTrackTtlMs: number;
     readonly durability: ALStoreDurability;
     readIncomingMessage(input: ReadALInboundMessageInput): Promise<ALInboundAdmissionRead>;
 
@@ -569,7 +571,7 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
     readonly namespace: string;
     readonly retention: NormalizedALRuntimeStoreRetentionConfig;
     readonly durability: ALStoreDurability;
-    private readonly orderingTrackTtlMs: number;
+    readonly orderingTrackTtlMs: number;
     private readonly supersedenceTrackTtlMs: number;
     private readonly backend: ALAdmissionWorkBackend;
     private readonly effects: ALInboundDurableEffectStore;
