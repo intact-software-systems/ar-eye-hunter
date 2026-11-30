@@ -57,7 +57,7 @@ it:
    #987, has a surviving server find a lost server and enqueue its sockets' closes within 90 s. A
    send the server kept and then lost in a restart is not recovered (D694), a stated limit by ruling
    (decision 6). The live-path repair found two messages the server admits and nobody receives on a
-   cluster, R21 and R22; both are 1.0 Blockers by ruling, each to be fixed in its own slice. R21's cluster recipe is on `main` (#985), and R22 is fixed (#984).
+   cluster, R21 and R22; both are 1.0 Blockers by ruling, each to be fixed in its own slice. R21's recipe (#985) and delivery (#990) are on `main` and its receipt of one is #997; R22 is fixed (#984).
 3. **No gate blocks an ALM regression outside the smoke scope.** The full scope is an observation
    that nothing waits for (D702). It was green on all five legs at `main` `6ccebbb` (checked, run
    45815136110), and four cells are known intermittents. The `rtc` three-agent leg was red on 19
@@ -597,7 +597,7 @@ Each item has an id for later reference, its source, and a class:
 | R18 | Retained admissions stop being replayed short of their allowed attempts          | #927                                  | see R1  |
 | R19 | The first-hop wait gives up on a send the server has admitted                    | #927, #885, decision 17               | Should  |
 | R20 | A relayed ordered copy was dropped at its release with a false `acknowledged`    | 2026-11-28, #965                      | Closed  |
-| R21 | A unicast outside a room does not reach an addressee on another server           | #974, 2026-11-29, #985                | Blocker |
+| R21 | A unicast outside a room does not reach an addressee on another server           | #974, 2026-11-29, #985, #990, #997    | Blocker |
 | R22 | A room unicast of 8,000 bytes or more reached nobody; its sender read `admitted` | #968, #974, 2026-11-29, #984          | Closed  |
 
 R1 was "ordered receipted room sends do not keep up at +5 ms of database latency" until #885. Its
@@ -972,21 +972,15 @@ Notes on the rows that need them:
   such a unicast to the router as it hands a room unicast, and it travels as the router's `peer`
   live notice, as a key at 8,000 bytes or more. The recipe states delivery with the addressee's
   server suspended while another server claims the send, which main fails every time, and with no
-  server suspended. The receipt of one is the open part: until the second pull request a receipted one is
-  delivered and its origin reads no receipt.
-
-  That recipe step is on `main` (#985): `api-v1-cluster-room-less-unicast`, in the cluster profile.
-  It is written to pass on today's behaviour, so that it can sit on `main`, and the fix turns it; it
-  fails when Bob is written one of Alice's unicasts, which is what the fix does. What it pins, from
-  its commit message and body, with Alice's socket on the primary and Bob's and Carol's on the
-  secondary: with the secondary suspended, Alice's best-effort and receipted unicasts are forwarded
-  to nobody, she reads no receipt and no refusal, and Bob is written neither once his server
-  resumes; with the primary and the tertiary suspended, Carol's receipted unicast reaches Bob, who
-  acknowledges, and Carol reads no receipt; last, Alice and Carol each send a unicast naming a room
-  that does not exist and each reads the NACK that refuses it, so the absences it reads cannot pass
-  on a dead socket. It is the first recipe to suspend servers. Its body adds that two sockets on one
-  server are not safe either, since another server may claim the forward (not seen in four sends),
-  and that a frame with no `route.contextId` is dropped with no answer and no log line.
+  server suspended. The receipt of one is fixed by the second pull request: a unicast that names no
+  room and asks a logical receipt opens a receipt that expects its addressee alone, at snapshot
+  version 0; the addressee's ACK counts on any server, proven against the stored admission in the
+  origin's authenticated scope, and the receipt ends `complete` or `timed-out`. A receipted one is
+  sent again to an unconfirmed addressee, as a receipted room send is. The recipe reads both
+  receipts. The client's rule now lets a browser ask for it, and on an `outbox` topic such a
+  unicast is enqueued and its terminal receipt settles the server's own pending row, as ruled
+  ("R21's receipt: the ACK support rule and the outbox settlement"). R21 closes when #997 is on `main`;
+  #990 is.
 - **R22.** [Read.] A room unicast of 8,000 bytes or more, on an API with a live publication,
   reaches no addressee: its notice cannot be encoded for a peer audience, and the failure returns
   before the local write (`packages/shared-server/rallar-system/queue-pubsub/live-ws-notice.ts`).
@@ -1856,8 +1850,8 @@ and none is met in full.
    closed (#885; #955 and #963; #965), R3 by #1004 and R22 by #984; R1, R21, T1 and T4 are open. R17 is closed as a
    stated limit. T2 and T3, both Should, are closed (#939, #930). R21 and R22, found since #948, are
    silent losses on a cluster and for a large room unicast; each was ruled on 2026-11-29 a Blocker,
-   to be fixed in its own slice. R21's cluster recipe is on `main` (#985) and its build is
-   unblocked; R22's fix is #984. R1 is not read closed: decision 18 makes its
+   to be fixed in its own slice. R21's recipe (#985) and delivery (#990) are on `main` and the
+   receipt of one (#997) is open; R22's fix is #984. R1 is not read closed: decision 18 makes its
    close a stated ceiling and a typed refusal of a faster ordered track, not yet built (section 7).
 3. _The gate holds._ Open. The `rtc` three-agent leg's recipe is fixed by #966 and passed 7 of 10
    pinned runs. The lane wait for the knock-on is on `main` (#980). With it in place,
@@ -1911,7 +1905,7 @@ all.
 | Milestone            | Outcome                                                                       | Closes                          | State after #989                                                                         |
 | -------------------- | ----------------------------------------------------------------------------- | ------------------------------- | ---------------------------------------------------------------------------------------- |
 | A. In flight         | #885 on `main`, as #923 and #927 are; documents state the truth               | R2, A6                          | Done: #885 is on `main`, R2 is closed and A6 is closed (#950).                           |
-| B. Reliability       | No Blocker left in 5.1; each Decide ruled; one lifecycle across the hand-over | R1, R3 to R22, T1 to T3, T5, T6 | R3, R15, R17, R20, R22, T2, T3 closed. R16, R21 in progress. Rest open.                  |
+| B. Reliability       | No Blocker left in 5.1; each Decide ruled; one lifecycle across the hand-over | R1, R3 to R22, T1 to T3, T5, T6 | R3, R15, R17, R20, R22, T2, T3 closed. R16, R21 (#997 open) in progress. Rest open.      |
 | C. A lane that gates | Full scope required on three carriers; no `unproven` proof in a 1.0 mode      | G1 to G3, G6, G9, T4            | Open. 7 of 16 `unproven` proofs left. Recipe (#966), lane wait (#980) on `main`.         |
 | D. Trust             | Authorization debts closed; signing ruled; server limits enforced             | S1 to S8                        | S3 closed (#937, #943). Signing ruled. Caps: contract (#964), slice 2 (#978).            |
 | E. Measured envelope | Workload family past its first point, probes, first rung, levels set          | P1 to P12, G4                   | The family has six local points, two under seeded loss, two under churn. Nothing hosted. |
@@ -2321,8 +2315,8 @@ and added one row to the matrix.
     the receipt. Unblocked by: #977. Meets: the cluster recipes of the three-server
     profile first; then what R21's note names, the inbound plan's forward to the addressee's
     socket, the router's live publication and api-v1's target resolver; the rest is the design's
-    to name. Delivery is fixed by the first pull request; the receipt of one, the second, is the
-    open part.
+    to name. Delivery is fixed by the first pull request (#990); the receipt of one by the second.
+    The second pull request is #997. #990 is on `main`; R21 closes when #997 is.
 16. **A room unicast of 8,000 bytes or more (R22), a Blocker. Done: #984.** Ruled "Fix it in its own slice
     (Recommended)"; then "Yes: both are Blockers (Recommended)"; and, asked again by mistake,
     "Design the fix now (Recommended)", which starts the design now and not after part B. First a
@@ -2741,6 +2735,70 @@ an item's note holds the detail, the line names the item.
   AppInbox command. No write outside AppInbox. Cost not measured: a transaction and a queue wait
   per unicast, and a second enqueue path beside the one room sends on outbox topics keep using."
   Answer: "Approve: the topic's fan-out governs (Recommended)". The store stays `under-review`.
+- **R21's receipt: the ACK support rule and the outbox settlement, 2026-11-29.** Found by the final
+  review of #997 and asked before it was marked ready, each with its options and the answer word for
+  word.
+  - "R21 receipt (PR 997), from its final review: one rule (`validateALAckSupport`) refuses `ack:
+    receiver` on a WS unicast that names no room. The WS client applies it, so a browser cannot ask
+    for the receipt of one; only a raw frame gets it. The server's outbound planner applies it too,
+    so on an `outbox` topic such a unicast is dropped while its origin reads `admitted`, then
+    `timed-out`. What should happen?" Options: "Lift it for a WS unicast (Recommended)": "A WS
+    unicast that names no room has its addressee as its receipt audience, as one that names its
+    room has. `rallar.messages.ws.send({ peerId, ack: 'receiver' })` in world scope then works (an
+    RTC leg of it is still handed to WS, as today). On an outbox topic the unicast is enqueued and
+    delivered, and its terminal receipt settles the server's own pending row, as for a room unicast
+    there. That settlement writes outside AppInbox, so I ask it next in the rule's words before any
+    code."; "Keep the client refusal": "Browsers keep refusing such a send before it leaves the
+    page; the server's receipt of one answers only other clients and raw frames. On an outbox topic,
+    a receipted room-less unicast is refused at admission with a NACK instead of being dropped. No
+    new write. The README and the limits page state that the browser cannot ask for it.";
+    "Withdraw the receipt of one": "A room-less unicast that asks a receiver receipt is refused at
+    admission with a NACK everywhere, as the client already refuses it. PR 997 is reduced to that
+    refusal; delivery from PR 990 stands. No database write." Answer: "Lift it for a WS unicast
+    (Recommended)".
+  - "This writes outside AppInbox. It departs from the rule "AppInbox is mandatory for every
+    incoming database mutation". With the rule lifted, a receipted room-less unicast on an `outbox`
+    topic is enqueued as a room unicast there is, and its terminal receipt then settles the server's
+    own pending receipt row: one runtime_state_store row of `alm-outbound-admission` (under review)
+    is replaced with the expected, confirmed and outside sets and a retention expiry. If that write
+    loses three commit conflicts, the receipt is retained as one parked control, an AL_OUTBOUND
+    resource_inbox work row, and replayed until it commits or expires. Path: the receipt record's
+    worker ends the head -> the aggregation's writeEndedReceipt -> acceptServerReceipt ->
+    outboundRuntime.acceptReceipt, in PSqlAdmissionWorkBackend.write's own transaction; AppInbox is
+    not involved. Today these rows are written only for room sends on an outbox topic. No topic in
+    the repository takes this path for a normal client. What AppInbox would cost instead: not
+    measured. Do you approve this write?" Options: "Approve, same review (Recommended)": "The
+    settlement and its parked control are written outside AppInbox on the existing paths, as for a
+    room send on an outbox topic, and stay under the review with the store. One receipt
+    implementation. The pull request and the registry's path text state the widening."; "Through
+    AppInbox": "The settlement of a room-less unicast's pending row runs as an AppInbox command. No
+    write outside AppInbox. Cost not measured: a transaction and a queue wait per ended receipt, and
+    a second settlement path beside the one room sends keep using."; "Refuse on an outbox topic":
+    "Lift the rule for live-only topics only: a receipted room-less unicast on an outbox topic is
+    refused at admission with a NACK. No new write; the receipt of one works wherever api-v1 and the
+    games send today." Answer: "Approve, same review (Recommended)". The store stays
+    `under-review`.
+- **#997's two unrun checks, 2026-11-30.** Asked by the maintainer's other session and relayed to
+  the R21 session: "R21's last piece, #997 (the receipt of one), is ready with its release gate
+  green at `31625c5`. Its session says two things were not run: an end-to-end test where a send
+  that goes RTC first falls back to WS (the RTC refusal is tested, the hand-over is not), and the
+  ALM conformance lane over `rtc`. Should they run before you merge #997?" Options: "Run both first
+  (Recommended)": "The R21 session runs the lane's full scope over `rtc` and
+  `rtc-with-ws-fallback` against `main`, and adds the fallback hand-over test if the lane has no
+  cell for it. It runs once the machine's load is low, since earlier runs failed only under load.";
+  "Lane only"; "Merge on the gate". Answer: "Run both first (Recommended)". The relay gave the
+  other two options' labels only. The test is kept to what #997 changes; the fallback continuity
+  design (T1, #1006) owns hand-over behaviour beyond it.
+  What the work found: a browser never hands such a send from RTC to WS. On `rtc` and
+  `rtc-with-ws-fallback` the page refuses a peer send that names no room at the call (`$.scope`,
+  `unsupported`), before any leg exists, so there is no hand-over to test, and the option text of
+  the ACK support question, "(an RTC leg of it is still handed to WS, as today)", was wrong about
+  the browser. #997 pins that refusal on both strategies, states it in limit 11 and the API
+  reference, and adds the lane cell `room-less-unicast-receipt` over `ws`, full scope: it fails with
+  the rule as it was on `main` and passes with #997.
+- **Final reviews while Fable is limited, 2026-11-30.** Relayed from the same round: the maintainer
+  accepted the Opus final reviews done while Fable is limited ("Accept the Opus reviews
+  (Recommended)"); from 2026-12-02 final reviews go back to Fable.
 - **Presence slice 3 (R3), 2026-11-29.** Q-A: "Keep 90 s, add a clause (Recommended)". Q-B: "Yes,
   close it anyway (Recommended)". Section 7 has both. A server-lost close after a clean close of the
   same connection, which failed as an idempotency conflict: "Already closed = no-op (Recommended)";

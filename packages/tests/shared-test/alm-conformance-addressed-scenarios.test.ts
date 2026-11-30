@@ -32,9 +32,16 @@ import { toConformanceInput } from './alm-conformance-test-input.ts';
 import { toFaultInjectShape } from './to-fault-inject-shape.ts';
 
 const VOLATILE_BOUND_KEYS = ['capacity', 'capacity-age', 'capacity-tracks'];
-const ADDRESSED_KEYS = ['ws-unicast-receipt', 'unicast-fallback', 'server-command', ...VOLATILE_BOUND_KEYS];
+const ADDRESSED_KEYS = [
+    'ws-unicast-receipt',
+    'room-less-unicast-receipt',
+    'unicast-fallback',
+    'server-command',
+    ...VOLATILE_BOUND_KEYS
+];
 const ADDRESSED_KEYS_BY_CARRIER: Readonly<Record<AlmConformanceCarrier, readonly string[]>> = {
-    ws: ['ws-unicast-receipt', 'server-command', ...VOLATILE_BOUND_KEYS],
+    // An RTC peer send names its room, so a send outside one is refused at the call on both RTC strategies.
+    ws: ['ws-unicast-receipt', 'room-less-unicast-receipt', 'server-command', ...VOLATILE_BOUND_KEYS],
     // An RTC page cannot author the ordered world broadcast that capacity-tracks fills the track bound with (D641).
     rtc: ['ws-unicast-receipt', 'capacity', 'capacity-age'],
     'rtc-with-ws-fallback': ['ws-unicast-receipt', 'unicast-fallback', ...VOLATILE_BOUND_KEYS]
@@ -47,6 +54,7 @@ const REFUSED_AT_THE_BOUND = (limit: string) => [
     'attempts equals 0',
     `failure.limit equals ${limit}`
 ];
+const WORLD_TOPIC_ID = 'app.alm-conformance.world';
 const ADDRESSEE_RECEIPT = [
     'state equals acknowledged',
     'receiptMode equals receiver',
@@ -149,6 +157,43 @@ describe('the addressed-send family (C11)', () => {
             ]);
             expect(bodyOf(scenario.receiver).map(shapeOf), carrier).toEqual(['received:1']);
         }
+    });
+
+    it('sends a receipted command to the receiver outside any room over ws, and reads the server\'s admitted then complete receipt (R21)', () => {
+        const scenario = scenarioOf('ws', 'room-less-unicast-receipt');
+        const body = bodyOf(scenario.sender);
+
+        expect(body.map(shapeOf)).toEqual([
+            'messages.send:receiver',
+            'messages.observe',
+            'assert',
+            'wait:diagnostic',
+            'wait:diagnostic',
+            'messages.observe',
+            'assert',
+            'assert',
+            'assert',
+            'assert',
+            'messages.receipts'
+        ]);
+        const send = body[0];
+        expect(send).toMatchObject({ scope: 'world', toPeer: 'receiver', ack: 'receiver', topicId: WORLD_TOPIC_ID });
+        expect(send).not.toHaveProperty('roomRef');
+        expect(body.flatMap((command) =>
+            command.kind === 'wait' && command.match.kind === 'diagnostic'
+                ? [command.match.contains?.match(/"phase":"([a-z-]+)"$/u)?.[1]]
+                : []
+        )).toEqual(['admitted', 'complete']);
+        expect(assertionsOf(scenario.sender)).toEqual([ADMITTED, ...ADDRESSEE_RECEIPT]);
+        expect(scenario.sender.metadata?.almReceiptRoles).toEqual([
+            {
+                handleId: 'alm-ws-room-less-unicast-receipt-send-1',
+                confirmed: ['receiver'],
+                unconfirmed: [],
+                outsideAudience: []
+            }
+        ]);
+        expect(bodyOf(scenario.receiver).map(shapeOf)).toEqual(['received:1', 'received:2:absent']);
     });
 
     it('drops the RTC leg of a unicast until WS delivers it, and reads the hand-over from carrierFallback', () => {

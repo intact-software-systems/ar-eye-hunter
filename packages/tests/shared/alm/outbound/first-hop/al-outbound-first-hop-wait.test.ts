@@ -355,9 +355,10 @@ describe('a WS client\'s receipted unicast when the server answers not-yet-in-sy
         expect((await fixture.stores.admissionStore.readStoredMessage(only.id.msgId))?.ended).toBe(false);
     });
 
-    it('has no form outside a room: a receiver unicast that names no room is refused at admission', async () => {
+    it('a receiver unicast that names no room leaves the page, as one that names its room does (R21)', async () => {
         const fixture = createFirstHopFixture('memory');
-        const result = await fixture.ws.enqueueIfAbsent(
+        await admitAndDrain(
+            fixture,
             newALUnicastMessage({
                 createdAtEpochMs: Date.now(),
                 senderId: SESSION_ID,
@@ -373,8 +374,7 @@ describe('a WS client\'s receipted unicast when the server answers not-yet-in-sy
             })
         );
 
-        expect(result.verdict).toMatchObject({ kind: 'refused' });
-        expect(fixture.written).toEqual([]);
+        expect(fixture.written).toHaveLength(1);
     });
 });
 

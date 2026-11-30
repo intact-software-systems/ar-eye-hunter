@@ -116,6 +116,7 @@ export interface ALReceiptPayload {
     readonly expectedRecipientPeerIds: readonly string[];
     readonly confirmedRecipientPeerIds: readonly string[];
     readonly outsideAudienceRecipientPeerIds: readonly string[];
+    /** The room snapshot version the expected set was read at; 0 when no room was read, as for a room-less unicast. */
     readonly snapshotVersion: number;
     readonly phase: 'admitted' | 'complete' | 'timed-out';
     readonly observedAtEpochMs: number;

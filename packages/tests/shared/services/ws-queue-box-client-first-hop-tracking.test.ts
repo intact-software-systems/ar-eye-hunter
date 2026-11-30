@@ -31,7 +31,8 @@ describe('the first hop a WS client waits on for its receipted send', () => {
     it.each([
         ['a receiver room broadcast', roomBroadcast('receiver')],
         ['a leader room broadcast', roomBroadcast('group-leader')],
-        ['a receiver unicast to a session that names its room', sessionUnicast('receiver', ROOM)]
+        ['a receiver unicast to a session that names its room', sessionUnicast('receiver', ROOM)],
+        ['a receiver unicast to a session that names no room', sessionUnicast('receiver', undefined)]
     ])('waits on the server for %s within its receipt timeout and retries', (_name, msg) => {
         expect(toWsQueueBoxClientFirstHopTrackingPlan(toEffective(msg), msg, SERVER_PEER_ID))
             .toEqual({ timeoutMs: 2_000, maxAttempts: 3 });
@@ -49,13 +50,6 @@ describe('the first hop a WS client waits on for its receipted send', () => {
         ['the audience is frozen to nobody', frozenToNobody(), SERVER_PEER_ID]
     ])('waits on no first hop when %s', (_name, msg, serverPeerId) => {
         expect(toWsQueueBoxClientFirstHopTrackingPlan(toEffective(msg), msg, serverPeerId)).toBeUndefined();
-    });
-
-    it('plans no wait for a receiver unicast that names no room, which it refuses unsupported', () => {
-        const plan = toWsQueueBoxClientDispatchPlan(sessionUnicast('receiver', undefined), CONTEXT);
-
-        expect(plan.dropReasonCode).toBe('unsupported');
-        expect(plan.firstHopTracking).toBeUndefined();
     });
 });
 

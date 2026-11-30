@@ -1,10 +1,10 @@
 # The receipt record
 
 [`ALReceiptRecord`](./al-receipt-record.ts) is the durable count of who confirmed a receipted WS send. The WS server
-counts every receipt it answers for in it: a client's `receiver` or `leader` room send and the server's own logically
-receipted publications. Every instance of a server reads and writes the same record, so any instance counts any ACK,
-ends any receipt and answers any re-sent copy, and a receipt stays exact when the instance that admitted the send
-crashes or restarts. A receipt after such a loss is exact: it keeps every ACK counted before the crash.
+counts every receipt it answers for in it: a client's `receiver` or `leader` room send, a client's unicast that names
+no room and asks such a receipt, and the server's own logically receipted publications. Every instance of a server
+reads and writes the same record, so any instance counts any ACK, ends any receipt and answers any re-sent copy, and a
+receipt stays exact when the instance that admitted the send crashes or restarts. A receipt after such a loss is exact: it keeps every ACK counted before the crash.
 Two other builds were weighed: the server's durable `receiver` pending row, correct but too slow at hosted latency
 (D779), and a checkpointed memory count a survivor adopts, dropped because it needs instance liveness and ownership
 transfer and still loses the ACKs inside the checkpoint window.
@@ -237,12 +237,14 @@ The probe was a trigger on a scratch database, not kept in the tree.
 
 - **A client's send.** The admission that admits the message, at ingress or at a kept send's replay, opens the head
   for its frozen audience and writes the `admitted` receipt, to the origin's sockets on that instance, and as a
-  durable row only when no socket there took it; its deadline is the message's own, else its ACK timeout
-  from now, never beyond the window. An empty audience is complete as admitted and opens nothing. After `open`
-  commits, the view it returns may already be complete (ACKs counted ahead), and is ended at once.
-- **A re-sent copy that finds no head** opens it from the inbound admission row's audience, frozen as a first
-  admission freezes it, with the message's own deadline, no never-sent recipient and the copy's snapshot version. It
-  covers an admitting instance lost between its admission's commit and its `open`. An `open` that loses to another
+  durable row only when no socket there took it. A unicast that names no room opens for its addressee alone, at
+  snapshot version 0, since no room was read; its deadline is the message's own, else its ACK timeout from now,
+  never beyond the window. An empty audience is complete as admitted and opens nothing. After `open` commits, the view
+  it returns may already be complete (ACKs counted ahead), and is ended at once.
+- **A re-sent copy that finds no head** opens it from the inbound admission row's audience (for a unicast that names no
+  room, the addressee its stored message names), frozen as a first admission freezes it, with the message's own
+  deadline, no never-sent recipient and the copy's snapshot version. It covers an admitting instance lost between its
+  admission's commit and its `open`. An `open` that loses to another
   instance's is answered from `read`. The path cannot reopen an ended receipt: `read` comes first, `open` is fenced on
   the head's absence, and an expired head whose deadline was the message's own is refused `receipt-expired`.
 - **A server publication** opens at its dequeue, first in the outbound runtime's `afterDequeueAdmission`, from the

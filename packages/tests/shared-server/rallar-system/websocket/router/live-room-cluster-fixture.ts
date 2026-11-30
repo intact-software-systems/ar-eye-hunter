@@ -19,6 +19,7 @@ import type { StateScope } from '@shared/api/state-types.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/decode-ws-queue-box-server-prepared-message.ts';
+import { readWsQueueBoxServerIngressAdmission } from '@shared/services/ws-queue-box-server/receipt/read-ws-queue-box-server-ingress-admission.ts';
 import type { WsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/ws-queue-box-server-outbound-planning.ts';
 import { createDefaultWsQueueBoxServerService, type WsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
 import { JsonWebSocketServer, type ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
@@ -346,7 +347,7 @@ export async function readDeliveryWorkStatuses(fixture: LiveRoomClusterFixture):
 
 /** Each send as `store` reads it at `readAtMs`, through the two reads the repair will use. */
 export async function readLiveRoomStoredCopies(
-    store: Pick<ALInboundAdmissionStore, 'readDeliverySurface' | 'readIngressAudience'>,
+    store: Pick<ALInboundAdmissionStore, 'readDeliverySurface' | 'readMessageProvenance'>,
     sends: readonly ALMessage[],
     readAtMs: number
 ): Promise<readonly LiveRoomStoredCopy[]> {
@@ -355,7 +356,8 @@ export async function readLiveRoomStoredCopies(
         return {
             envelope: surface?.msg,
             sourceAudience: surface?.source.kind === 'ws-client' ? surface.source.groupRecipientPeerIds : undefined,
-            ingressAudience: await store.readIngressAudience(id.msgId, id.senderId)
+            ingressAudience: (await readWsQueueBoxServerIngressAdmission({ stores: [store], reference: id, nowMs: readAtMs, asksReceipt: () => true }))
+                ?.recipientPeerIds
         };
     }));
 }
