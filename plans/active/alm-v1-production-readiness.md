@@ -2411,6 +2411,29 @@ an item's note holds the detail, the line names the item.
   ledger: "Key by id and sender (Recommended)". What such a copy is answered: "As a same-key
   duplicate (Recommended)". The `WS_OUTBOX` receipt row that answer writes for a receipted copy, in
   the AppInbox rule's words: "Approve it (Recommended)" (S7).
+- **The caps (S7), the `supersedenceKey` length, 2026-11-30.** Asked: "Caps (S7), from #994's
+  measurements. Your ruling 'Refuse ids over 128 characters (Recommended)' covers `supersedenceKey`.
+  But the browser builds that key itself (`toALPublicationStreamKey`): 237 characters in a
+  three-agent room, growing with a multicast's audience. Once enforced, the rule would refuse every
+  live-channel send over WS; on the WS loss point, all 42 frames. Nothing is enforced yet (#994 only
+  counts). What should the enforcement slice do?" Options: "Hash it in the browser (Recommended)":
+  "The browser sends a fixed-length digest of the stream key, so the 128-character rule stands for
+  every sender-chosen key. A browser change: it costs bundle bytes against a 340 KiB budget at
+  339.06, and the server compares digests."; "Exempt the built key"; "Raise its bound". Answer:
+  "Hash it in the browser (Recommended)". It comes before the enforcement slice, with its bundle
+  cost measured against `main` (S7).
+- **The caps (S7), the frame-size drop, 2026-11-30.** Asked: "In the caps design you ruled 'Keep
+  dropping it silently, as today (Recommended)' for a frame over 256 KiB. The 1.0 documents session
+  (#1001) found that `main` drops frames over 128 KiB, not 256 KiB; its limits page states 128 KiB
+  and notes the difference. The router's default message payload limit is also 64 KiB
+  (`RALLAR_DEFAULT_MAX_MESSAGE_PAYLOAD_BYTES`), which I have not traced against that frame limit.
+  Does the ruling stand with the size `main` actually enforces?" Options: "Stands; trace the sizes
+  (Recommended)": "The ruling meant 'keep today's behaviour', so it holds at whatever size main
+  enforces. The caps session traces which limit drops what (the 128 KiB frame, the 64 KiB payload),
+  and the limits page and the caps contract state each one exactly."; "Refuse with a NACK"; "Set it
+  to 256 KiB". Answer: "Stands; trace the sizes (Recommended)" (S7).
+- **Final reviews while Fable is limited, 2026-11-30.** "Accept the Opus reviews (Recommended)";
+  from 2026-12-02 final reviews go back to Fable. #994 merges on its Opus review and gate.
 - **The bundle budget, 2026-11-28.** The headless agent's budget rises from 441 to 442 KiB (#947,
   P9).
 - **The publication workload family (P1), 2026-11-27.** The campaign's fault leg 2 and its
