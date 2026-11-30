@@ -307,13 +307,8 @@
       "name": "delayBeforePresencePoll2",
       "type": "set",
       "output": "presencePollDelay2",
-      "value": {
-        "attempt": 2,
-        "delayMs": 500
-      },
-      "request": {
-        "delayMs": 500
-      }
+      "value": { "attempt": 2, "delayMs": 500 },
+      "request": { "delayMs": 500 }
     },
     {
       "name": "pollGroupPresenceAttempt2",
@@ -358,13 +353,8 @@
       "name": "delayBeforeFinalPresencePoll",
       "type": "set",
       "output": "presenceFinalPollDelay",
-      "value": {
-        "attempt": 3,
-        "delayMs": 1000
-      },
-      "request": {
-        "delayMs": 1000
-      }
+      "value": { "attempt": 3, "delayMs": 1000 },
+      "request": { "delayMs": 1000 }
     },
     {
       "name": "readGroupSnapshot",
