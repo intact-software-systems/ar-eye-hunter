@@ -34,6 +34,7 @@ import {
 } from '../runtime/rtc-topology/authorised-ws-connection-registry.ts';
 import type { ApiV1Runtime } from './api-v1-runtime.ts';
 import type { ApiV1TopologyServices } from './create-api-v1-topology-services.ts';
+import { createApiV1WsConnectionHolderLeases } from './create-api-v1-ws-connection-holder-leases.ts';
 
 export interface CreateApiV1SystemInstallersInput {
     readonly database: PSqlSql;
@@ -192,6 +193,8 @@ function installApiV1WebSocketLifecycle(
     input: CreateApiV1SystemInstallersInput,
     runtime: ApiV1Runtime
 ): void {
+    const holderLeases = createApiV1WsConnectionHolderLeases(input.database);
+    const ownHolderId = runtime.rtcTopologyDelivery.publisherStreamId;
     const lifecycle = initWsLifecycle(runtime.wsQBoxServerService, {
         now: input.nowEpochMs,
         enqueueClientSessionDisconnect: async (close) => {
@@ -206,6 +209,16 @@ function installApiV1WebSocketLifecycle(
         },
         hasCloseFacts: hasAuthorisedWsCloseFacts,
         releaseCloseFacts: releaseAuthorisedWsCloseFacts,
+        readHoldsLease: async () => {
+            const [ownLease] = await holderLeases.readHolderLeases([ownHolderId]);
+            return ownLease?.state === 'live';
+        },
+        onFirstCloseDroppedWithoutLease: (close) =>
+            console.warn(
+                'WebSocket close dropped: this process no longer holds its connection lease, so a surviving process ' +
+                    'closes its sockets; later drops are not logged. First session:',
+                close.sessionId
+            ),
         retry: {
             delaysMs: [
                 ...DEFAULT_RESOURCE_INBOX_RETRY_POLICY.delaysAfterAttemptMs,
