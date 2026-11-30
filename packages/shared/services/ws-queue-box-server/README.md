@@ -269,16 +269,16 @@ its frame's hold in flight at once, since enforcement would answer it there.
   sits in the socket callback the service registers in `registerSocketIngress`:
   the ingress's `acceptIncomingFrame` judges the raw frame's size (the socket
   event's `data`) once the socket has parsed it and the callback has decoded the
-  message, before any authority reads it. One state per connection, keyed by its
-  generation, since a replaced connection keeps its id: the frame-rate and
-  frame-bytes buckets and the frames and bytes in flight. An admitted frame is
-  held in flight until `acceptIncomingMessage` has resolved for it; Bun fires
-  message events without awaiting, so many frames of one connection can be in
-  flight together. The state leaves when its socket closes, through an `onClose`
+  message, whether or not it decoded, before any authority reads it. One state
+  per connection, keyed by its generation, since a replaced connection keeps its
+  id: the frame-rate and frame-bytes buckets and the frames and bytes in flight.
+  An admitted frame is held in flight until `acceptIncomingMessage` has
+  resolved for it; Bun fires message events without awaiting, so many frames of
+  one connection can be in flight together. The state leaves when its socket closes, through an `onClose`
   callback the service registers under its name and removes on `dispose`, which
-  also drops both gates' states. A
-  frame over 128 KiB is still dropped silently before the callback, as ruled
-  (see [the sizes a frame meets first](#the-sizes-a-frame-meets-before-the-gates)).
+  also drops both gates' states. A frame over 128 KiB is still dropped silently
+  before the callback, as ruled (see
+  [the sizes a frame meets](#the-sizes-a-frame-meets)).
 - **The sender gate**
   ([`WsQueueBoxServerSenderCapacity`](./capacity/ws-queue-box-server-sender-capacity.ts))
   sits in the ingress on a decoded message before the inbound runtime writes it:
@@ -335,16 +335,19 @@ Nothing resets them. They hold:
 
 The gates write nothing to any database.
 
-### The sizes a frame meets before the gates
+### The sizes a frame meets
 
 The maintainer ruled "Keep dropping it silently, as today (Recommended)" for an
 oversized frame, and on 2026-11-30, asked whether that stands at the size `main`
 enforces, "Stands; trace the sizes (Recommended)". A frame a client builds meets
-four size limits on the server, in this order (traced on `main` at `9d9613766`):
+four size limits on the server. Limits 1 and 2 come before the connection gate,
+limit 3 is acted on after the connection gate counted the frame, and limit 4
+between the connection gate and the sender gate:
 
 1. **Bun's transport, 16 MiB.** The API sets no `maxPayloadLength`, so Bun's
    default of 16,777,216 wire bytes applies: a larger frame closes the
-   connection with code 1009.
+   connection. The client sees close code 1009; the server's own close handler
+   sees 1006.
 2. **The socket server, 128 KiB.** The service registers its callback with
    `maxMessageBytes` of `AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes`, 131,072
    bytes, measured as the UTF-8 length of the raw frame text, whitespace
@@ -352,28 +355,34 @@ four size limits on the server, in this order (traced on `main` at `9d9613766`):
    larger frame before it parses it, with no reply and no log, since the
    callback names no `onRejected`. This is the drop the ruling keeps. A guest
    socket applies the same limit earlier, in its own gate.
-3. **The AL decoder, 64 KiB of payload and 128 KiB of envelope.**
-   `decodeALMessageValue` refuses a payload whose `payload.resource` is over
-   65,536 UTF-8 bytes, and an envelope whose canonical JSON, measured again
-   after the parse, is over 131,072 UTF-8 bytes; re-escaping can take a payload
-   under 64 KiB over the envelope limit. It also refuses route ids over 128
+
+   The connection gate then judges, counts and holds every frame that passed
+   limits 1 and 2, including one the decoder refuses.
+3. **The AL decoder, 64 KiB of payload and 128 KiB of envelope.** The callback
+   decodes the frame before the connection gate judges it, but the ingress acts
+   on a refusal only after the gate counted the frame. `decodeALMessageValue`
+   refuses a payload whose `payload.resource` is over 65,536 UTF-8 bytes, and an
+   envelope whose compact JSON, counted in UTF-8 bytes after the parse, is over
+   131,072. On the socket path the raw frame already carries a payload's
+   re-escaped form, so limit 2 drops such a frame first; the decoder's envelope
+   check matters for the other carriers. It also refuses route ids over 128
    characters, collections over 256 entries, and a `ttlHops` or visited list
    over 64. The socket ingress records nothing for a frame that does not decode,
    and the service discards the answer, so this drop is silent too.
-4. **The router's payload limit, per topic.** A topic's own `maxPayloadBytes`
-   refuses a larger payload before admission, and the sender gets a NACK with
-   reason `overloaded`. The router's default of 65,536 bytes
-   (`RALLAR_DEFAULT_MAX_MESSAGE_PAYLOAD_BYTES`, which is
-   `AL_MESSAGE_RESOURCE_LIMITS.payloadBytes`) never fires, since the decoder
-   applies the same figure first; only a topic cap below it refuses here, such
-   as the CRDT update topic's 16 KiB.
+4. **The router's payload limit, per topic.** The router's
+   `authorizeBeforeAdmission` refuses a payload over its topic's
+   `maxPayloadBytes`, before the sender gate, and the sender gets a NACK with
+   reason `overloaded`. The router's default,
+   `RALLAR_DEFAULT_MAX_MESSAGE_PAYLOAD_BYTES` (65,536 bytes, which
+   `AL_MESSAGE_RESOURCE_LIMITS.payloadBytes` is defined from), never fires, since the decoder applies the same figure first; only a
+   topic cap below it refuses here, such as the CRDT update topic's 16 KiB.
 
-None of these is configurable without a code change, and the capacity gates
-judge only a frame that passed limits 1 to 3. Rallar Web refuses a payload over
+None of these is configurable without a code change, and the sender gate judges
+only a message that passed limits 1 to 4. Rallar Web refuses a payload over
 64 KiB or an envelope over 128 KiB before it sends, with
 `{ kind: 'refused', reason: 'oversized' }`, so only a raw or modified client
 reaches the silent drops. The server caps no outgoing frame on an ordinary
-socket beyond Bun's own; the receiving browser drops a frame over 128 KiB.
+socket; the receiving browser drops a frame over 128 KiB.
 
 ## Parked messages
 
