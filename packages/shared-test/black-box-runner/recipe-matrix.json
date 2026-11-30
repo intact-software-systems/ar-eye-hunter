@@ -3097,6 +3097,41 @@
       "description": "No-browser API-v1 at-least-once room send on an undeclared (live-only) topic across processes. Alice's socket is on the primary, Bob's on the secondary. The broadcast is sent once and reaches Bob through the cluster live notice; the admitted receipt names Bob. Bob's ACK enters the secondary, which counts it in the receipt record every instance shares; the origin's receipt ends complete."
     },
     {
+      "id": "api-v1-websocket-large-room-unicast-cluster",
+      "recipe": "tests/api-v1/api-v1-websocket-large-room-unicast-cluster.json",
+      "category": "api-v1-black-box",
+      "mode": "run",
+      "tier": 1,
+      "profiles": [
+        "api-v1-black-box-cluster"
+      ],
+      "expectedExitCode": 0,
+      "artifactName": "api-v1-websocket-large-room-unicast-cluster",
+      "requires": {
+        "livePreflight": {
+          "timeoutMs": 10000
+        },
+        "httpServices": [
+          {
+            "name": "Rallar API primary",
+            "env": "RALLAR_API_BASE_URL",
+            "default": "http://127.0.0.1:18080"
+          },
+          {
+            "name": "Rallar API secondary",
+            "env": "RALLAR_API_BASE_URL_SECONDARY",
+            "default": "http://127.0.0.1:18081"
+          },
+          {
+            "name": "Rallar API tertiary",
+            "env": "RALLAR_API_BASE_URL_TERTIARY",
+            "default": "http://127.0.0.1:18082"
+          }
+        ]
+      },
+      "description": "No-browser API-v1 at-least-once room unicast of 9,000 characters on an undeclared (live-only) topic across processes. Alice's socket is on the primary, Bob's on the secondary. The message is too large for an inline cluster notice, so it crosses as the key of its stored row; Bob is written the whole payload once, the admitted receipt names Bob alone, and Bob's ACK on the secondary completes the origin's receipt."
+    },
+    {
       "id": "api-v1-websocket-live-resend-cluster",
       "recipe": "tests/api-v1/api-v1-websocket-live-resend-cluster.json",
       "category": "api-v1-black-box",
