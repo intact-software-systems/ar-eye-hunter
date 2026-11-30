@@ -908,6 +908,11 @@ rallar.people.onChange((state) => {
 
 ### WS And RTC Messages
 
+What an application can rely on in each ALM 1.0 mode, and that delivery is
+at-least-once, is in the [ALM Developer Guide](./rallar-alm-guide.md). Every
+stated ALM limit, including the `**Limits:**` paragraphs below, is listed with
+its state in [ALM Limits](./rallar-alm-limits.md).
+
 Rallar has two generic message lanes:
 
 - `messages.ws` sends AL messages through websocket routing.
