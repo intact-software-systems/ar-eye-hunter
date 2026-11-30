@@ -2497,6 +2497,17 @@ an item's note holds the detail, the line names the item.
   elsewhere is seen. One query per reply written here, awaited before `publish` returns. A test
   pins which read api-v1 composes, and the README names the cost. The relay's own cached read gets
   its own follow-up." (R22, queue item 16).
+- **The large room unicast's fix (R22), a review of its merge with R21, 2026-11-30.** Asked by the
+  maintainer's planning session: "R22 (#984) is ready and its release gate passed on `3cc9154fa`.
+  That head merges R21's #990, which changed the same two notice functions; the R22 session
+  resolved the conflict itself, keeping both rules side by side, and no independent review has
+  read that merge. Should it be reviewed before you merge #984?" Options: "Review it first
+  (Recommended)": "The R22 session runs one independent review of the merge resolution in the two
+  notice functions (Opus, since Fable is limited until 2026-12-02) and fixes what it finds. A code
+  change sends #984 back to draft for one more gate run."; "Merge on the gate". Answer: "Review it
+  first (Recommended)". In the same round the maintainer accepted the Opus final reviews done while
+  Fable is limited, "Accept the Opus reviews (Recommended)"; from 2026-12-02 final reviews go back
+  to Fable (R22, queue item 16).
 - **The bundle budget, 2026-11-28.** The headless agent's budget rises from 441 to 442 KiB (#947,
   P9).
 - **The publication workload family (P1), 2026-11-27.** The campaign's fault leg 2 and its
