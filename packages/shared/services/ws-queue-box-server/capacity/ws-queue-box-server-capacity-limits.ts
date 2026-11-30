@@ -7,7 +7,13 @@ export interface WsQueueBoxServerCapacityRate {
     readonly burst: number;
 }
 
-/** What one socket may send, judged on each frame's raw size once the socket has parsed and decoded it. */
+/**
+ * What one socket may send, judged on each frame's raw size once the socket has parsed and decoded it. A frame reaches
+ * these limits only after the size limits before them, each a silent drop (README, "The sizes a frame meets before the
+ * gates"): Bun closes the connection past 16 MiB, the socket server drops a frame over
+ * `AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes`, and the decoder drops a payload over `payloadBytes` or a canonical
+ * envelope over `envelopeBytes`.
+ */
 export interface WsQueueBoxServerConnectionCapacityLimits {
     readonly frameRate: WsQueueBoxServerCapacityRate;
     readonly frameBytes: WsQueueBoxServerCapacityRate;
