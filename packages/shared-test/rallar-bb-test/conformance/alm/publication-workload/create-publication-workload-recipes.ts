@@ -300,14 +300,17 @@ function createGrantedSetupCommands(
         ...toApplied('excluded'),
         createPublicationWorkloadDiagnosticsOnWait(toPublicationWorkloadCommandPrefix('excluded'))
     ];
+    const subscriberPrefix = toPublicationWorkloadCommandPrefix('subscriber');
+    // A churner of a granted topic churns its election: before its cycles it subscribes as a stable subscriber does.
+    const subscriber = [
+        ...toApplied('subscriber'),
+        createPublicationWorkloadSubscribeCommand(subscriberPrefix, subscriberPrefix)
+    ];
     return {
         publisher: [...grants, ...toApplied('publisher')],
         'joining-publisher': toApplied('publisher'),
-        subscriber: [
-            ...toApplied('subscriber'),
-            createPublicationWorkloadSubscribeCommand(toPublicationWorkloadCommandPrefix('subscriber'))
-        ],
-        'churning-subscriber': [],
+        subscriber,
+        'churning-subscriber': subscriber,
         'unsubscribed-holder': excluded,
         'non-holder': excluded
     };
@@ -432,7 +435,8 @@ function createSetupCommands(
     const { kind, cohortRole } = RECIPE_ROLES[role];
     const setup = createAlmCohortSetupCommands(toCohortInput(room, kind), cohortRole);
     const commands = [...setup.entry, ...setup.gathering, ...grantedSetupCommands, ...setup.settling];
-    return role === 'churning-subscriber'
+    return role === 'churning-subscriber' && room.parameters.churn.kind === 'cycles' &&
+            room.parameters.churn.of === 'membership'
         ? commands.map((command) =>
             command.kind === 'rtc.connect' ? toPublicationWorkloadLeavingConnect(command) : command
         )

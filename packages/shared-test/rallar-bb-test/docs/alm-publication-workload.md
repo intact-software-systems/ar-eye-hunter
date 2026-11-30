@@ -16,23 +16,23 @@ path. A field reports the first bound it breaks; each group, under `$.groups[n]`
 only when that field holds its own bound; a group with an issue of its own is held to no rule among
 the groups.
 
-| Field                 | Bound                                                                                                                                 |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `groups`              | One or more valid group references, no two alike, all in one application and workspace: the rooms of the point.                       |
-| `participantCount`    | A whole number from 2 to 50: the agents of each room.                                                                                 |
-| `publisherCount`      | A whole number of at least 1 and at most `participantCount - 1`: the agents of each room that publish. Every other agent subscribes.  |
-| `carrier`             | `ws`, `rtc` or `rtc-with-ws-fallback`.                                                                                                |
-| `publishIntervalMs`   | A positive whole number of milliseconds, at least `publication.cadenceMs`.                                                            |
-| `windowMs`            | A positive multiple of `publishIntervalMs`; the frame count `windowMs / publishIntervalMs` is at most 2,000.                          |
-| `publication`         | An `ALPublicationPolicy` that `validateALPublicationPolicy` passes.                                                                   |
-| `payloadBytes`        | A whole number of UTF-8 bytes: at least the payload with no filler, at most 65,536 and at most `publication.drain.bytes`.             |
-| `ttlMs`               | A positive whole number of milliseconds.                                                                                              |
-| `minReceiveRatio`     | A share above 0 and at most 1.                                                                                                        |
-| `minSendSuccessRatio` | A share above 0 and at most 1: the share of its frames each publisher's publication stage must hand to a carrier.                     |
-| `readyTimeoutMs`      | A positive whole number of milliseconds: the setup's allowance.                                                                       |
-| `loss`                | `{ kind: 'none' }`, or `{ kind: 'seeded', ratio, seed }`: a ratio and a seed the platform's seeded loss accepts, the ratio below 1.   |
-| `churn`               | `{ kind: 'none' }`, or `{ kind: 'cycles', churnersPerRoom, cycleCount, presentMs, absentMs }`: the subscribers that leave and rejoin. |
-| `topic`               | `{ kind: 'room' }`, or `{ kind: 'granted', unsubscribedHolderCount, nonHolderCount }`: the topic the publishers send on.              |
+| Field                 | Bound                                                                                                                                                                          |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `groups`              | One or more valid group references, no two alike, all in one application and workspace: the rooms of the point.                                                                |
+| `participantCount`    | A whole number from 2 to 50: the agents of each room.                                                                                                                          |
+| `publisherCount`      | A whole number of at least 1 and at most `participantCount - 1`: the agents of each room that publish. Every other agent subscribes.                                           |
+| `carrier`             | `ws`, `rtc` or `rtc-with-ws-fallback`.                                                                                                                                         |
+| `publishIntervalMs`   | A positive whole number of milliseconds, at least `publication.cadenceMs`.                                                                                                     |
+| `windowMs`            | A positive multiple of `publishIntervalMs`; the frame count `windowMs / publishIntervalMs` is at most 2,000.                                                                   |
+| `publication`         | An `ALPublicationPolicy` that `validateALPublicationPolicy` passes.                                                                                                            |
+| `payloadBytes`        | A whole number of UTF-8 bytes: at least the payload with no filler, at most 65,536 and at most `publication.drain.bytes`.                                                      |
+| `ttlMs`               | A positive whole number of milliseconds.                                                                                                                                       |
+| `minReceiveRatio`     | A share above 0 and at most 1.                                                                                                                                                 |
+| `minSendSuccessRatio` | A share above 0 and at most 1: the share of its frames each publisher's publication stage must hand to a carrier.                                                              |
+| `readyTimeoutMs`      | A positive whole number of milliseconds: the setup's allowance.                                                                                                                |
+| `loss`                | `{ kind: 'none' }`, or `{ kind: 'seeded', ratio, seed }`: a ratio and a seed the platform's seeded loss accepts, the ratio below 1.                                            |
+| `churn`               | `{ kind: 'none' }`, or `{ kind: 'cycles', of, churnersPerRoom, cycleCount, presentMs, absentMs }`: the subscribers that leave and return, `of` `membership` or `subscription`. |
+| `topic`               | `{ kind: 'room' }`, or `{ kind: 'granted', unsubscribedHolderCount, nonHolderCount }`: the topic the publishers send on.                                                       |
 
 Every room has the same shape, so a point has `groups.length x participantCount` agents, and at
 most 50: more is `agent-count-above-limit` at `$.groups`, checked when `participantCount` holds its
@@ -58,19 +58,24 @@ only where the fields it depends on hold their own bounds:
 A point states its churn the same way: no churn is `{ kind: 'none' }`, never an absent field, and a
 point with it builds the commands it built before the field existed. Under `{ kind: 'cycles' }`,
 `churnersPerRoom` subscribers of each room, once the window opens, each run `cycleCount` cycles: stay
-`presentMs`, leave the room, stay away `absentMs`, rejoin it. A room's other subscribers stay through
-the window. Churn and loss are independent: a point may hold both. Every churn issue is under
+`presentMs`, leave, stay away `absentMs`, return. What they leave is `of`: `membership` leaves the room
+and rejoins it, `subscription` ends the churner's election on a granted topic and takes it again,
+while the churner stays in the room. A membership churn point states `of: 'membership'` and builds byte
+for byte the commands it built before `of` existed. A room's other subscribers stay through the
+window. Churn and loss are independent: a point may hold both. Every churn issue is under
 `$.churn`, each checked only where the fields it depends on hold their own bounds:
 
-| Code                                  | Path                      | When                                                                                                                                                                                                                                     |
-| ------------------------------------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `invalid-churn`                       | `$.churn`                 | The churn is of neither kind.                                                                                                                                                                                                            |
-| `invalid-churners-per-room`           | `$.churn.churnersPerRoom` | Not a whole number of at least 1.                                                                                                                                                                                                        |
-| `churners-leave-no-stable-subscriber` | `$.churn.churnersPerRoom` | More than `participantCount - publisherCount - 1`: at least one subscriber of a room stays, as a witness of what churn costs the members who stay. Needs both counts.                                                                    |
-| `invalid-cycle-count`                 | `$.churn.cycleCount`      | Not a whole number of at least 1.                                                                                                                                                                                                        |
-| `invalid-present-ms`                  | `$.churn.presentMs`       | Not a positive whole number of milliseconds.                                                                                                                                                                                             |
-| `invalid-absent-ms`                   | `$.churn.absentMs`        | Not a positive whole number of milliseconds.                                                                                                                                                                                             |
-| `churn-outside-window`                | `$.churn`                 | `cycleCount x (presentMs + absentMs)` is not below `windowMs`, so the last rejoin would start after the window. Needs the window and the three cycle fields. The rejoins themselves take longer, so this is the floor, not the timeline. |
+| Code                                     | Path                      | When                                                                                                                                                                                                                                                   |
+| ---------------------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `invalid-churn`                          | `$.churn`                 | The churn is of neither kind.                                                                                                                                                                                                                          |
+| `invalid-churn-of`                       | `$.churn.of`              | `of` is neither `membership` nor `subscription`.                                                                                                                                                                                                       |
+| `subscription-churn-needs-granted-topic` | `$.churn.of`              | `of` is `subscription` on the room topic, which holds no election to end.                                                                                                                                                                              |
+| `invalid-churners-per-room`              | `$.churn.churnersPerRoom` | Not a whole number of at least 1.                                                                                                                                                                                                                      |
+| `churners-leave-no-stable-subscriber`    | `$.churn.churnersPerRoom` | More than the room's subscribers less one, `participantCount - publisherCount - 1` less on a granted topic the members it excludes: at least one subscriber of a room stays, as a witness of what churn costs the members who stay. Needs both counts. |
+| `invalid-cycle-count`                    | `$.churn.cycleCount`      | Not a whole number of at least 1.                                                                                                                                                                                                                      |
+| `invalid-present-ms`                     | `$.churn.presentMs`       | Not a positive whole number of milliseconds.                                                                                                                                                                                                           |
+| `invalid-absent-ms`                      | `$.churn.absentMs`        | Not a positive whole number of milliseconds.                                                                                                                                                                                                           |
+| `churn-outside-window`                   | `$.churn`                 | `cycleCount x (presentMs + absentMs)` is not below `windowMs`, so the last rejoin would start after the window. Needs the window and the three cycle fields. The rejoins themselves take longer, so this is the floor, not the timeline.               |
 
 A point states its topic the same way: the room's members topic is `{ kind: 'room' }`, never an
 absent field, and a point with it builds byte for byte the commands it built before the field
@@ -84,13 +89,13 @@ the rest hold `subscribe` and subscribe. The plan's `subscriberCount` counts onl
 topic). On a granted topic `logicalFanoutMessages` counts the subscribers alone as recipients, where
 the room topic counts every other member. Its issues:
 
-| Code                                | Path                              | When                                                                                                                                                                                                                         |
-| ----------------------------------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `invalid-topic`                     | `$.topic`                         | The topic is of neither kind.                                                                                                                                                                                                |
-| `invalid-unsubscribed-holder-count` | `$.topic.unsubscribedHolderCount` | Not a whole number of at least 0.                                                                                                                                                                                            |
-| `invalid-non-holder-count`          | `$.topic.nonHolderCount`          | Not a whole number of at least 0.                                                                                                                                                                                            |
-| `topic-leaves-no-subscriber`        | `$.topic`                         | The two counts together are not below `participantCount - publisherCount`, so no member of a room subscribes and the delivery gates hold no one. Needs both counts and the room's.                                           |
-| `granted-topic-with-churn`          | `$.topic`                         | The point also churns. A churner's election ends with the connection it leaves, so its rejoin would need an election of its own: that is subscription churn's subject, not this point's, and the pair is refused until then. |
+| Code                                  | Path                              | When                                                                                                                                                                                              |
+| ------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `invalid-topic`                       | `$.topic`                         | The topic is of neither kind.                                                                                                                                                                     |
+| `invalid-unsubscribed-holder-count`   | `$.topic.unsubscribedHolderCount` | Not a whole number of at least 0.                                                                                                                                                                 |
+| `invalid-non-holder-count`            | `$.topic.nonHolderCount`          | Not a whole number of at least 0.                                                                                                                                                                 |
+| `topic-leaves-no-subscriber`          | `$.topic`                         | The two counts together are not below `participantCount - publisherCount`, so no member of a room subscribes and the delivery gates hold no one. Needs both counts and the room's.                |
+| `granted-topic-with-membership-churn` | `$.topic`                         | The point also churns membership. A churner's election ends with the connection it leaves, so its rejoin would need an election of its own; churn of the election itself is `of: 'subscription'`. |
 
 The interval, the window and the frame count are one publisher's: every publisher of a point sends
 `frameCount` frames. The rate is the integer interval, so `configuredRateHz`
@@ -269,6 +274,22 @@ publisher's 98.1 s for its 45 s window: each cycle's 9 s of pauses, its 46 s lea
 its 45 s audience wait and its 10 s gate. These are the allowances of the rejoins, not their
 expected time.
 
+A subscription churner runs a subscriber's setup on a granted topic: it is granted `subscribe` and
+elects before the window, and its connect stays in the room. After the `setup-complete` barrier it
+runs `cycleCount` cycles under `publication-workload-subscriber-cycle-<k>-...`:
+
+1. `present`, a pause of `presentMs`; `leave`, a `messages.unsubscribe` of the election
+   `publication-workload`, and `assert-lapsed`, that the release ended it `lapsed`; `absent`, a
+   pause of `absentMs`.
+2. `subscribe`, the setup's own subscribe until the election is `active`: a new token under the same
+   id, since the old one lapsed. Its start is the cycle's return and its end the ready point.
+
+No close, connect or layout wait stands in a subscription cycle, and no barrier. It then waits at the
+`complete` barrier and counts as a membership churner does, the frames of its first stretch, before
+its first unsubscribe: the page's connection never closes and its inbound log keeps every stretch,
+so the count needed no change. Of the cycle's results, `toPublicationWorkloadChurnerCycleCommandIds`
+names the unsubscribe as `leave` and the subscribe as both `rejoin` and `ready`.
+
 Three facts of the runtime decide this shape. A headless worker's page closes without leaving the
 room (`leaveRoomOnClose` is false there, and a close then only disconnects), and a connect's own
 `rallar` block overrides the page's setting, so the churner's connects carry it. A close neither logs
@@ -295,10 +316,12 @@ RALLAR_BLACK_BOX_PUBLICATION_WORKLOAD_POINT=one-room-rtc-loss npm run test:ralla
 RALLAR_BLACK_BOX_PUBLICATION_WORKLOAD_POINT=one-room-churn npm run test:rallar:full-stack:memory:publication-workload
 RALLAR_BLACK_BOX_PUBLICATION_WORKLOAD_POINT=six-agent-churn npm run test:rallar:full-stack:memory:publication-workload
 RALLAR_BLACK_BOX_PUBLICATION_WORKLOAD_POINT=granted-one-room npm run test:rallar:full-stack:memory:publication-workload
+RALLAR_BLACK_BOX_PUBLICATION_WORKLOAD_POINT=granted-subscription-churn npm run test:rallar:full-stack:memory:publication-workload
+RALLAR_BLACK_BOX_PUBLICATION_WORKLOAD_POINT=granted-subscription-churn-ws npm run test:rallar:full-stack:memory:publication-workload
 ```
 
-`tests/playwright/rallar-black-box/full-stack-publication-workload.spec.ts` holds seven points, one
-test each, and an eighth test that fails the run when `RALLAR_BLACK_BOX_PUBLICATION_WORKLOAD_POINT`
+`tests/playwright/rallar-black-box/full-stack-publication-workload.spec.ts` holds nine points, one
+test each, and a tenth test that fails the run when `RALLAR_BLACK_BOX_PUBLICATION_WORKLOAD_POINT`
 names none of them. A run of the script runs the point the variable names, `one-room` where it is
 unset, and skips the other points' tests. A point is a distributed run on headless agents against
 the in-memory API. Every point sends 500 ms apart, 256-byte payloads with a 5 s lifetime. The two
@@ -309,17 +332,21 @@ their rejoins do not reliably fit in 30 s, where a rejoin of 4.5 s left a second
 its ready point. The granted point is `one-room` on the granted topic in a room of five: one
 publisher, two subscribed members, one unsubscribed holder and one non-holder. Its spec registers
 each agent's user before the worker starts and resolves the owner's grants to their principals, and
-checks the record's excluded members as the recipes' gates do.
+checks the record's excluded members as the recipes' gates do. The two subscription churn points
+are that room over a 45 s window, one of its two subscribers churning its election twice, 6 s
+subscribed and 3 s not, over `rtc` and over `ws`.
 
-| Point               | Carrier | Loss             | Rooms | Agents a room                                                                 | Publishers a room | Window | Frames a publisher | `minSendSuccessRatio` | `minReceiveRatio` |
-| ------------------- | ------- | ---------------- | ----- | ----------------------------------------------------------------------------- | ----------------- | ------ | ------------------ | --------------------- | ----------------- |
-| `one-room`          | `rtc`   | none             | 1     | 3                                                                             | 1                 | 30 s   | 60                 | 0.95                  | 0.95              |
-| `two-rooms`         | `rtc`   | none             | 2     | 3                                                                             | 2                 | 15 s   | 30                 | 0.95                  | 0.9               |
-| `one-room-ws-loss`  | `ws`    | 0.25 from seed 7 | 1     | 3                                                                             | 1                 | 30 s   | 60                 | 1                     | 1                 |
-| `one-room-rtc-loss` | `rtc`   | 0.25 from seed 7 | 1     | 3                                                                             | 1                 | 30 s   | 60                 | 0.95                  | 0.95              |
-| `one-room-churn`    | `rtc`   | none             | 1     | 3, 1 churning 2 x (6 s + 3 s)                                                 | 1                 | 45 s   | 90                 | 0.95                  | 0.95              |
-| `six-agent-churn`   | `rtc`   | none             | 1     | 6, 2 churning 2 x (6 s + 3 s)                                                 | 1                 | 45 s   | 90                 | 0.95                  | 0.95              |
-| `granted-one-room`  | `rtc`   | none             | 1     | 5, granted: 2 subscribed, 1 unsubscribed holder, 1 non-holder (TODO: figures) | 1                 | 30 s   | 60                 | 0.95                  | 0.95              |
+| Point                           | Carrier | Loss             | Rooms | Agents a room                                                                                  | Publishers a room | Window | Frames a publisher | `minSendSuccessRatio` | `minReceiveRatio` |
+| ------------------------------- | ------- | ---------------- | ----- | ---------------------------------------------------------------------------------------------- | ----------------- | ------ | ------------------ | --------------------- | ----------------- |
+| `one-room`                      | `rtc`   | none             | 1     | 3                                                                                              | 1                 | 30 s   | 60                 | 0.95                  | 0.95              |
+| `two-rooms`                     | `rtc`   | none             | 2     | 3                                                                                              | 2                 | 15 s   | 30                 | 0.95                  | 0.9               |
+| `one-room-ws-loss`              | `ws`    | 0.25 from seed 7 | 1     | 3                                                                                              | 1                 | 30 s   | 60                 | 1                     | 1                 |
+| `one-room-rtc-loss`             | `rtc`   | 0.25 from seed 7 | 1     | 3                                                                                              | 1                 | 30 s   | 60                 | 0.95                  | 0.95              |
+| `one-room-churn`                | `rtc`   | none             | 1     | 3, 1 churning 2 x (6 s + 3 s)                                                                  | 1                 | 45 s   | 90                 | 0.95                  | 0.95              |
+| `six-agent-churn`               | `rtc`   | none             | 1     | 6, 2 churning 2 x (6 s + 3 s)                                                                  | 1                 | 45 s   | 90                 | 0.95                  | 0.95              |
+| `granted-one-room`              | `rtc`   | none             | 1     | 5, granted: 2 subscribed, 1 unsubscribed holder, 1 non-holder (TODO: figures)                  | 1                 | 30 s   | 60                 | 0.95                  | 0.95              |
+| `granted-subscription-churn`    | `rtc`   | none             | 1     | 5, granted as `granted-one-room`, 1 of the 2 subscribers churning its election 2 x (6 s + 3 s) | 1                 | 45 s   | 90                 | 0.95                  | 0.95              |
+| `granted-subscription-churn-ws` | `ws`    | none             | 1     | as `granted-subscription-churn`                                                                | 1                 | 45 s   | 90                 | 0.95                  | 0.95              |
 
 Over `ws` the seed decides which frames are lost, so `one-room-ws-loss` asks for exactly what it
 expects: the stage hands on all 60 frames, and each subscriber counts exactly the 42 the loss lets
@@ -475,9 +502,12 @@ one beside its `agentId`. Each subscriber, a churner too, also gives `arrivals`:
 recorder's `events.jsonl` that are its page's frame copies, which
 `resolvePublicationWorkloadArrivalRows(rows, agentId)` selects (the agent's inbound messages of the
 frame type on `rallar.browser.ws.message` or `rallar.browser.messages.rtc.message`, in the file's
-order). Each churner also gives `cycles`, one `{ leave, rejoin, layoutAccepted }` per cycle: the whole
+order). Each churner also gives `cycles`, one `{ leave, rejoin, ready }` per cycle: the whole
 command results, from `results.jsonl`, of the ids
-`toPublicationWorkloadChurnerCycleCommandIds('publication-workload-subscriber', k)` names, whose start and end time the cycle. `rooms` holds one entry per group of the point, in the
+`toPublicationWorkloadChurnerCycleCommandIds('publication-workload-subscriber', k, of)` names, whose
+start and end time the cycle: the leave's start and end, the return's start and the ready command's
+end. Of membership those are the close, the connect and the accepted-layout gate; of subscription the
+unsubscribe and the subscribe, twice. `rooms` holds one entry per group of the point, in the
 groups' order, and each names the `group` its results were read under. A room holds one result per
 publisher, per stable subscriber and per churner of the point, `publisherCount` and the plan's
 `stableSubscriberCount` and `churningSubscriberCount` of them: a run that left fewer is no run of the
@@ -545,7 +575,7 @@ The split, `computePublicationWorkloadChurnerSplit`, is pure and judges nothing;
 | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `owedFrames`                                            | The frames the loops submitted that it was owed, every publisher of its room together.                                                                                                                                    |
 | `owedDelivered`                                         | The owed frames of which a copy is on its log.                                                                                                                                                                            |
-| `deliveredWhileAbsent`                                  | The copies its log recorded while it was away: from a cycle's end of leave to its rejoin's start.                                                                                                                         |
+| `copiesWhileAway`                                       | The rows of copies its log recorded while it was away, one per copy: from a cycle's end of leave, the close's end or the unsubscribe's return, to its return's start, the connect's or the subscribe's.                   |
 | `cycles[]`                                              | Per cycle: `leftAtEpochMs`, `rejoinStartedAtEpochMs`, `readyAtEpochMs`, `rejoinToReadyMs`, and `rejoinToFirstFrameMs`, from the rejoin to the first copy of a frame submitted at or after it (`null` where none arrived). |
 | `...cycles[].missedBeforeReady`, `deliveredBeforeReady` | Of the frames submitted between the rejoin's start and the ready point, which are not owed, those that did not arrive and those that did.                                                                                 |
 | `...cycles[].owedAfterReady`                            | The owed frames submitted after the cycle's ready point and before the next leave, or after it for the last cycle. 0 says the cycle measured nothing after its rejoin.                                                    |
@@ -563,9 +593,14 @@ Under churn, what is gated and what is reported:
   `computePublicationWorkloadMinimumCount(owedFrames, minReceiveRatio)`; every cycle of every churner
   with `owedAfterReady` at least 1, so a point cannot pass having measured nothing after a rejoin;
   and every subscriber page's `duplicateArrivals`, a churner's too, 0. `churn-outside-window` only
-  bounds the cycles' pauses, so this gate is what holds the rejoins inside the window.
-- **Reported.** Everything else of `churn`: `deliveredWhileAbsent`, every cycle's timings and
-  `missedBeforeReady`, and the owed ages. A frame delivered while away is no failure: a live frame is
+  bounds the cycles' pauses, so this gate is what holds the rejoins inside the window. A
+  subscription churner over `rtc` has `copiesWhileAway` 0: its page delivers a granted RTC copy only
+  under an active election, and it is in each frame's frozen audience while away, so it only
+  forwards.
+- **Reported.** Everything else of `churn`: `copiesWhileAway` of a membership churner and, over
+  `ws`, of a subscription churner, every cycle's timings and `missedBeforeReady`, and the owed ages.
+  Over `ws` the server may still send a copy it had in flight when the election ended, the server's
+  declared leak of one send, so the count is reported there, not gated. A frame delivered while away is no failure: a live frame is
   best-effort, and the record says only what reached the page.
 
 `configured.plan` holds `roomCount` and `agentCount`; one room's `subscriberCount`, and of them its
@@ -716,8 +751,10 @@ And with these limits:
   refused (`publish-interval-below-cadence`). The stage's boundary follows the previous opportunity,
   so what a point above cadence should admit depends on measured lateness, and the family has no
   such measurement yet.
-- Subscription churn as a parameter: the family's next pull request, on the granted topic. Until
-  then a granted point refuses membership churn (`granted-topic-with-churn`).
+- Membership churn on a granted topic: refused (`granted-topic-with-membership-churn`). A rejoining
+  churner would need an election of its own, which no cycle takes.
+- Subscription churn over `rtc-with-ws-fallback` in the browser: built and admitted, run nowhere.
+- Hosted subscription churn points, and a subscription churn point under loss in the browser.
 - A granted point a hosted runner starts: its owner's grants name principals a run must resolve
   before it starts, and only the local spec, which registers its agents' users first, knows them.
   The `ws` and `rtc-with-ws-fallback` granted points are built and admitted by the recipe schema, the

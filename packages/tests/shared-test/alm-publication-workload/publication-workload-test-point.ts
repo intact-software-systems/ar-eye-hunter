@@ -42,7 +42,7 @@ export const QUARTER_LOSS = { kind: 'seeded', ratio: 0.25, seed: 7 } as const;
 export const WS_LOSS_POINT: PublicationWorkloadParameters = { ...POINT, carrier: 'ws', loss: QUARTER_LOSS };
 
 /** One subscriber of each room leaves after 6 s and rejoins 3 s later, twice: 2 x 9,000 ms, as the local churn points do. */
-export const ONE_CHURNER = { kind: 'cycles', churnersPerRoom: 1, cycleCount: 2, presentMs: 6_000, absentMs: 3_000 } as const;
+export const ONE_CHURNER = { kind: 'cycles', of: 'membership', churnersPerRoom: 1, cycleCount: 2, presentMs: 6_000, absentMs: 3_000 } as const;
 
 /** The point with one of its two subscribers churning: of the 30 s window, the cycles take 18 s and their rejoins. */
 export const CHURN_POINT: PublicationWorkloadParameters = { ...POINT, churn: ONE_CHURNER };

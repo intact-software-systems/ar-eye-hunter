@@ -309,7 +309,7 @@ const CHURN_LOOP = {
 
 const CHURN_PUBLISHER: PublicationWorkloadPublisherResults = { ...PUBLISHER, loop: CHURN_LOOP };
 
-const ONE_CHURNER = { kind: 'cycles', churnersPerRoom: 1, cycleCount: 2, presentMs: 6_000, absentMs: 3_000 } as const;
+const ONE_CHURNER = { kind: 'cycles', of: 'membership', churnersPerRoom: 1, cycleCount: 2, presentMs: 6_000, absentMs: 3_000 } as const;
 
 /** The point's room of three: one publisher, one subscriber that stays and one that churns twice. */
 const CHURN_POINT: PublicationWorkloadParameters = { ...POINT, churn: ONE_CHURNER };
@@ -336,7 +336,7 @@ function toCycleResults(index: number, offsetsMs: readonly [number, number, numb
             startedAtEpochMs: rejoinStarted,
             endedAtEpochMs: rejoinStarted + 800
         },
-        layoutAccepted: { commandId: `${prefix}-layout-accepted`, kind: 'loop', status: 'ok', ok: true, startedAtEpochMs: ready - 10, endedAtEpochMs: ready }
+        ready: { commandId: `${prefix}-layout-accepted`, kind: 'loop', status: 'ok', ok: true, startedAtEpochMs: ready - 10, endedAtEpochMs: ready }
     };
 }
 
@@ -684,12 +684,12 @@ const UNREADABLE_RUNS: readonly UnreadableRun[] = [
         unreadable: 'a cycle whose leave and gate left no times',
         run: toChurnRun({
             ...CHURN_ROOM,
-            churners: [{ ...CHURNER, cycles: [CHURNER.cycles[0], { ...CHURNER.cycles[1], leave: { ok: true }, layoutAccepted: undefined }] }]
+            churners: [{ ...CHURNER, cycles: [CHURNER.cycles[0], { ...CHURNER.cycles[1], leave: { ok: true }, ready: undefined }] }]
         }),
         paths: [
             '$.rooms[0].churners[0].cycles[1].leave.startedAtEpochMs',
             '$.rooms[0].churners[0].cycles[1].leave.endedAtEpochMs',
-            '$.rooms[0].churners[0].cycles[1].layoutAccepted.endedAtEpochMs'
+            '$.rooms[0].churners[0].cycles[1].ready.endedAtEpochMs'
         ]
     },
     {
@@ -1076,7 +1076,7 @@ describe('toPublicationWorkloadFigures for a point whose subscribers churn', () 
                 owedFrames: 40,
                 owedDelivered: 40,
                 // Frame 20 was logged after the first rejoin started: before the ready point, not while away.
-                deliveredWhileAbsent: 0,
+                copiesWhileAway: 0,
                 cycles: [
                     {
                         leftAtEpochMs: WINDOW_STARTED_AT_EPOCH_MS + 6_000,

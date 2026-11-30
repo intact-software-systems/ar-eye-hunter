@@ -42,9 +42,10 @@ const UNKNOWN_CARRIER: string = 'sctp';
 const UNKNOWN_LOSS_KIND: string = 'scripted';
 const UNKNOWN_CHURN_KIND: string = 'flapping';
 const UNKNOWN_TOPIC_KIND: string = 'world';
+const UNKNOWN_CHURN_OF: string = 'presence';
 
 /** Two subscribers of each room leave after 6 s and rejoin 3 s later, twice: 2 x 9,000 ms, inside every window here. */
-const TWO_CYCLES = { kind: 'cycles', churnersPerRoom: 2, cycleCount: 2, presentMs: 6_000, absentMs: 3_000 } as const;
+const TWO_CYCLES = { kind: 'cycles', of: 'membership', churnersPerRoom: 2, cycleCount: 2, presentMs: 6_000, absentMs: 3_000 } as const;
 
 /** One member of each room holds `subscribe` and never subscribes, and one holds no grant. */
 const GRANTED_TOPIC = { kind: 'granted', unsubscribedHolderCount: 1, nonHolderCount: 1 } as const;
@@ -290,9 +291,26 @@ const BROKEN_BOUNDS: readonly BrokenBound[] = [
     },
     {
         // A churner's election ends with the connection it leaves, so its rejoin would need one of its own.
-        bound: 'a granted topic under churn',
+        bound: 'a granted topic under membership churn',
         change: { topic: GRANTED_TOPIC, churn: TWO_CYCLES },
-        issue: { path: '$.topic', code: 'granted-topic-with-churn' }
+        issue: { path: '$.topic', code: 'granted-topic-with-membership-churn' }
+    },
+    {
+        bound: 'a churn of neither membership nor subscription',
+        change: { churn: { ...TWO_CYCLES, of: UNKNOWN_CHURN_OF } as PublicationWorkloadParameters['churn'] },
+        issue: { path: '$.churn.of', code: 'invalid-churn-of' }
+    },
+    {
+        // The room topic holds no election to end.
+        bound: 'subscription churn on the room topic',
+        change: { churn: { ...TWO_CYCLES, of: 'subscription' } },
+        issue: { path: '$.churn.of', code: 'subscription-churn-needs-granted-topic' }
+    },
+    {
+        // 15 agents less 1 publisher and the 2 excluded members are 12 subscribers; 12 churners leave none stable.
+        bound: 'as many churners as a granted room has subscribers',
+        change: { topic: GRANTED_TOPIC, churn: { ...TWO_CYCLES, of: 'subscription', churnersPerRoom: 12 } },
+        issue: { path: '$.churn.churnersPerRoom', code: 'churners-leave-no-stable-subscriber' }
     },
     {
         bound: 'a churn of neither kind',
@@ -465,7 +483,7 @@ describe('publication workload parameters', () => {
     it('returns every issue of a churn whose fields all break their bounds, each under its own path', () => {
         expect(toPathsAndCodes({
             ...POINT,
-            churn: { kind: 'cycles', churnersPerRoom: 0, cycleCount: -1, presentMs: 1.5, absentMs: Number.NaN }
+            churn: { kind: 'cycles', of: 'membership', churnersPerRoom: 0, cycleCount: -1, presentMs: 1.5, absentMs: Number.NaN }
         })).toEqual([
             { path: '$.churn.churnersPerRoom', code: 'invalid-churners-per-room' },
             { path: '$.churn.cycleCount', code: 'invalid-cycle-count' },
@@ -493,7 +511,7 @@ describe('publication workload parameters', () => {
         })).toEqual([]);
         expect(validatePublicationWorkloadParameters({
             ...POINT,
-            churn: { kind: 'cycles', churnersPerRoom: 1, cycleCount: 1, presentMs: 1, absentMs: 1 }
+            churn: { kind: 'cycles', of: 'membership', churnersPerRoom: 1, cycleCount: 1, presentMs: 1, absentMs: 1 }
         })).toEqual([]);
     });
 
@@ -519,6 +537,17 @@ describe('publication workload parameters', () => {
                 { path: '$.topic.unsubscribedHolderCount', code: 'invalid-unsubscribed-holder-count' },
                 { path: '$.topic.nonHolderCount', code: 'invalid-non-holder-count' }
             ]);
+    });
+
+    it('returns no issue for subscription churn on a granted topic on each carrier, at the most churners that leave one subscriber stable', () => {
+        for (const carrier of ['ws', 'rtc', 'rtc-with-ws-fallback'] as const) {
+            expect(validatePublicationWorkloadParameters({
+                ...POINT,
+                carrier,
+                topic: GRANTED_TOPIC,
+                churn: { ...TWO_CYCLES, of: 'subscription', churnersPerRoom: 11 }
+            })).toEqual([]);
+        }
     });
 
     it('splits the 14 members of a granted room that do not publish into 12 that subscribe, 1 unsubscribed holder and 1 non-holder, whose frames reach only the 12', () => {

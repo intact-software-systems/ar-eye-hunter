@@ -1,7 +1,7 @@
 import type { RallarValidationIssue } from '@shared/api/rallar-validation.ts';
 
 import { toPublicationWorkloadIssue } from './to-publication-workload-issue.ts';
-import type { PublicationWorkloadChurn } from './validate-publication-workload-churn.ts';
+import type { PublicationWorkloadChurnOf } from './validate-publication-workload-churn.ts';
 
 /**
  * The family's granted topic. A server grants a topic over WS only if it declared the topic when it started, so the
@@ -34,7 +34,8 @@ export interface PublicationWorkloadGrantedTopic {
 export interface PublicationWorkloadTopicBounds {
     /** One room's agents less its publishers. */
     readonly nonPublisherCount: number | undefined;
-    readonly churnKind: PublicationWorkloadChurn['kind'];
+    /** What the point's churn churns; `undefined` for a point with no churn. */
+    readonly churnOf: PublicationWorkloadChurnOf | undefined;
 }
 
 type PublicationWorkloadTopicCountField = Exclude<keyof PublicationWorkloadGrantedTopic, 'kind'>;
@@ -53,9 +54,9 @@ const TOPIC_COUNT_ISSUES: Readonly<
 
 /**
  * Every issue of the topic: each count's own, then the rules against the room and the churn. A room keeps one member
- * that subscribes, so the family's delivery gates hold someone; and a granted topic refuses churn, since a churner's
- * election ends with the connection it leaves and its rejoin would need an election of its own, which is subscription
- * churn's subject and not this point's.
+ * that subscribes, so the family's delivery gates hold someone; and a granted topic refuses membership churn, since a
+ * churner's election ends with the connection it leaves and its rejoin would need an election of its own. Churn of
+ * the election itself is subscription churn.
  */
 export function validatePublicationWorkloadTopic(
     topic: PublicationWorkloadTopic,
@@ -76,10 +77,10 @@ export function validatePublicationWorkloadTopic(
     return [
         ...countIssues,
         ...(countIssues.length === 0 ? validateTopicLeavesSubscriber(topic, bounds.nonPublisherCount) : []),
-        ...(bounds.churnKind === 'none' ? [] : [toPublicationWorkloadIssue(
+        ...(bounds.churnOf !== 'membership' ? [] : [toPublicationWorkloadIssue(
             '$.topic',
-            'granted-topic-with-churn',
-            'Expected no churn on a granted topic: a rejoining churner would need an election of its own.'
+            'granted-topic-with-membership-churn',
+            'Expected no membership churn on a granted topic: a rejoining churner would need an election of its own.'
         )])
     ];
 }
@@ -87,6 +88,19 @@ export function validatePublicationWorkloadTopic(
 /** The members a granted topic leaves out of the audience: they hold `subscribe` and never subscribe, or hold nothing. */
 export function computePublicationWorkloadExcludedCount(topic: PublicationWorkloadTopic): number {
     return topic.kind === 'granted' ? topic.unsubscribedHolderCount + topic.nonHolderCount : 0;
+}
+
+/** The same count, or `undefined` where a count breaks its own bound or the topic is of neither kind. */
+export function resolvePublicationWorkloadExcludedCount(topic: PublicationWorkloadTopic): number | undefined {
+    if (topic.kind === 'room') {
+        return 0;
+    }
+    return topic.kind === 'granted' &&
+            [topic.unsubscribedHolderCount, topic.nonHolderCount].every((count) =>
+                Number.isInteger(count) && count >= 0
+            )
+        ? computePublicationWorkloadExcludedCount(topic)
+        : undefined;
 }
 
 function validateTopicLeavesSubscriber(

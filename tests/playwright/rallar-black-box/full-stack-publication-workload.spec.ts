@@ -74,6 +74,28 @@ interface AgentRecipeRun {
 const SECOND_ROOM_GROUP = { ...HETZNER_DISTRIBUTED_MANIFEST_GROUP, groupId: 'hetzner-headless-room-2' };
 
 /**
+ * One room of five on the granted topic on rtc: one publisher, two subscribed members, one member that holds subscribe
+ * and never subscribes, and one that holds no grant; 60 live frames 500 ms apart.
+ */
+const GRANTED_ONE_ROOM_PARAMETERS: PublicationWorkloadParameters = {
+    groups: [HETZNER_DISTRIBUTED_MANIFEST_GROUP],
+    participantCount: 5,
+    publisherCount: 1,
+    carrier: 'rtc',
+    publishIntervalMs: 500,
+    windowMs: 30_000,
+    publication: { cadenceMs: 100, retainNewest: 1, drain: { messages: 8, bytes: 65_536 } },
+    payloadBytes: 256,
+    ttlMs: 5_000,
+    minReceiveRatio: 0.95,
+    minSendSuccessRatio: 0.95,
+    readyTimeoutMs: 45_000,
+    loss: { kind: 'none' },
+    churn: { kind: 'none' },
+    topic: { kind: 'granted', unsubscribedHolderCount: 1, nonHolderCount: 1 }
+};
+
+/**
  * The family has no default, so every value is this proof's own choice. The second point's six agents are the most a
  * recorded 4-CPU run of the headless worker passed with (`docs/github-actions-black-box-headless-runbook.md`), and its
  * delivery level is the first hosted campaign's for several publishers
@@ -189,7 +211,14 @@ const LOCAL_POINTS: readonly LocalPoint[] = [
             minSendSuccessRatio: 0.95,
             readyTimeoutMs: 45_000,
             loss: { kind: 'none' },
-            churn: { kind: 'cycles', churnersPerRoom: 1, cycleCount: 2, presentMs: 6_000, absentMs: 3_000 },
+            churn: {
+                kind: 'cycles',
+                of: 'membership',
+                churnersPerRoom: 1,
+                cycleCount: 2,
+                presentMs: 6_000,
+                absentMs: 3_000
+            },
             topic: { kind: 'room' }
         }
     },
@@ -210,7 +239,14 @@ const LOCAL_POINTS: readonly LocalPoint[] = [
             minSendSuccessRatio: 0.95,
             readyTimeoutMs: 45_000,
             loss: { kind: 'none' },
-            churn: { kind: 'cycles', churnersPerRoom: 2, cycleCount: 2, presentMs: 6_000, absentMs: 3_000 },
+            churn: {
+                kind: 'cycles',
+                of: 'membership',
+                churnersPerRoom: 2,
+                cycleCount: 2,
+                presentMs: 6_000,
+                absentMs: 3_000
+            },
             topic: { kind: 'room' }
         }
     },
@@ -219,22 +255,41 @@ const LOCAL_POINTS: readonly LocalPoint[] = [
         description:
             'One room of five on the granted topic on rtc: one publisher, two subscribed members, one member ' +
             'that holds subscribe and never subscribes, one that holds no grant; 60 live frames 500 ms apart.',
+        parameters: GRANTED_ONE_ROOM_PARAMETERS
+    },
+    {
+        name: 'granted-subscription-churn',
+        description:
+            'The granted-one-room room on rtc for 45 s: one of its two subscribers unsubscribes after 6 s and ' +
+            'subscribes again 3 s later, twice.',
         parameters: {
-            groups: [HETZNER_DISTRIBUTED_MANIFEST_GROUP],
-            participantCount: 5,
-            publisherCount: 1,
-            carrier: 'rtc',
-            publishIntervalMs: 500,
-            windowMs: 30_000,
-            publication: { cadenceMs: 100, retainNewest: 1, drain: { messages: 8, bytes: 65_536 } },
-            payloadBytes: 256,
-            ttlMs: 5_000,
-            minReceiveRatio: 0.95,
-            minSendSuccessRatio: 0.95,
-            readyTimeoutMs: 45_000,
-            loss: { kind: 'none' },
-            churn: { kind: 'none' },
-            topic: { kind: 'granted', unsubscribedHolderCount: 1, nonHolderCount: 1 }
+            ...GRANTED_ONE_ROOM_PARAMETERS,
+            windowMs: 45_000,
+            churn: {
+                kind: 'cycles',
+                of: 'subscription',
+                churnersPerRoom: 1,
+                cycleCount: 2,
+                presentMs: 6_000,
+                absentMs: 3_000
+            }
+        }
+    },
+    {
+        name: 'granted-subscription-churn-ws',
+        description: 'The granted-subscription-churn point on ws.',
+        parameters: {
+            ...GRANTED_ONE_ROOM_PARAMETERS,
+            carrier: 'ws',
+            windowMs: 45_000,
+            churn: {
+                kind: 'cycles',
+                of: 'subscription',
+                churnersPerRoom: 1,
+                cycleCount: 2,
+                presentMs: 6_000,
+                absentMs: 3_000
+            }
         }
     }
 ];
@@ -456,14 +511,21 @@ function expectLossFigures(figures: PublicationWorkloadFigures): void {
 /**
  * Every subscriber page, a churner's too, logged each frame once; a churner got enough of the frames it was owed: those
  * sent before its first leave and after each ready point. Every cycle was owed a frame after its ready point, so no
- * cycle passes having measured nothing after its rejoin. What it got while away, and how long each rejoin took, is
- * reported, not asserted.
+ * cycle passes having measured nothing after its rejoin. A subscription churner over `rtc` logged no copy between an
+ * unsubscribe's return and the next subscribe's start: its page delivers a granted copy only under an active election.
+ * Over `ws` that count is reported, not asserted: the server may still send the one copy it had in flight when the
+ * election ended. What a membership churner got while away, and how long each rejoin took, is reported, not asserted.
  */
 function expectChurnFigures(figures: PublicationWorkloadFigures): void {
     const { configured: { parameters }, measured } = figures;
+    const gatesAway = parameters.churn.kind === 'cycles' && parameters.churn.of === 'subscription' &&
+        parameters.carrier === 'rtc';
     for (const room of measured.rooms) {
         for (const { agentId, duplicateArrivals } of [...room.subscribers, ...room.churners]) {
             expect(duplicateArrivals, `The page of ${agentId} logged no frame twice`).toBe(0);
+        }
+        for (const { agentId, churn } of gatesAway ? room.churners : []) {
+            expect(churn.copiesWhileAway, `The page of ${agentId} logged no copy while it held no election`).toBe(0);
         }
         for (const { agentId, churn } of room.churners) {
             expect(churn.owedDelivered, `${agentId} received enough of the ${churn.owedFrames} frames it was owed`)
@@ -579,6 +641,7 @@ function toRoomResults(input: RoomResultsInput): PublicationWorkloadRoomResults 
         arrivals: resolvePublicationWorkloadArrivalRows(eventRows, run.agentId)
     });
     const cycleCount = parameters.churn.kind === 'cycles' ? parameters.churn.cycleCount : 0;
+    const churnOf = parameters.churn.kind === 'cycles' ? parameters.churn.of : 'membership';
     return {
         group: room.group,
         publishers: runsOf(['publisher', 'joining-publisher']).map((run) => ({
@@ -592,11 +655,11 @@ function toRoomResults(input: RoomResultsInput): PublicationWorkloadRoomResults 
         churners: runsOf(['churning-subscriber']).map((run) => ({
             ...toSubscriber(run),
             cycles: Array.from({ length: cycleCount }, (_, index) => {
-                const ids = toPublicationWorkloadChurnerCycleCommandIds(SUBSCRIBER_COMMAND_PREFIX, index + 1);
+                const ids = toPublicationWorkloadChurnerCycleCommandIds(SUBSCRIBER_COMMAND_PREFIX, index + 1, churnOf);
                 return {
                     leave: readResult(run, ids.leave),
                     rejoin: readResult(run, ids.rejoin),
-                    layoutAccepted: readResult(run, ids.layoutAccepted)
+                    ready: readResult(run, ids.ready)
                 };
             })
         })),

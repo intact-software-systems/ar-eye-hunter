@@ -37,8 +37,8 @@ export interface PublicationWorkloadGrantsAppliedInput {
     readonly readyTimeoutMs: number;
 }
 
-/** A subscriber's election on the granted topic, one per page. */
-const SUBSCRIPTION_ID = 'publication-workload';
+/** A subscriber's election on the granted topic, one per page, which a subscription churner ends and takes again. */
+export const PUBLICATION_WORKLOAD_SUBSCRIPTION_ID = 'publication-workload';
 
 /**
  * The owner's grant of each agent of the room that holds one, in hand-out order, each one request: every member is
@@ -87,14 +87,20 @@ export function createPublicationWorkloadGrantsAppliedCommands(
     });
 }
 
-/** A subscriber elects its connection to receive the granted topic, until the election is active. */
-export function createPublicationWorkloadSubscribeCommand(commandPrefix: string): RallarBlackBoxTestCommand {
+/**
+ * A subscriber elects its connection to receive the granted topic, until the election is active: its commands carry
+ * `commandPrefix`, which is the connection's own name but in a subscription churner's cycle.
+ */
+export function createPublicationWorkloadSubscribeCommand(
+    commandPrefix: string,
+    connection: string
+): RallarBlackBoxTestCommand {
     return toSubscribeUntilActiveCommand({
         pollCommandId: `${commandPrefix}-subscribe`,
         subscribeCommandId: `${commandPrefix}-subscribe-token`,
         assertCommandId: `${commandPrefix}-assert-subscribed`,
-        connection: commandPrefix,
-        subscriptionId: SUBSCRIPTION_ID
+        connection,
+        subscriptionId: PUBLICATION_WORKLOAD_SUBSCRIPTION_ID
     });
 }
 

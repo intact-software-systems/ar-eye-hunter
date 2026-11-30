@@ -26,6 +26,7 @@ import {
 } from './validate-publication-workload-churn.ts';
 import { validatePublicationWorkloadLoss, type PublicationWorkloadLoss } from './validate-publication-workload-loss.ts';
 import {
+    resolvePublicationWorkloadExcludedCount,
     validatePublicationWorkloadTopic,
     type PublicationWorkloadTopic
 } from './validate-publication-workload-topic.ts';
@@ -116,11 +117,26 @@ export function validatePublicationWorkloadParameters(
                 : computePublicationWorkloadMinimumCount(frameCount, parameters.minSendSuccessRatio)
         }),
         ...validatePublicationWorkloadChurn(parameters.churn, {
-            subscriberCount: nonPublisherCount,
-            windowMs: decodePositiveInteger(parameters.windowMs)
+            subscriberCount: computeSubscriberCount(nonPublisherCount, parameters.topic),
+            windowMs: decodePositiveInteger(parameters.windowMs),
+            grantedTopic: parameters.topic.kind === 'granted'
         }),
-        ...validatePublicationWorkloadTopic(parameters.topic, { nonPublisherCount, churnKind: parameters.churn.kind })
+        ...validatePublicationWorkloadTopic(parameters.topic, {
+            nonPublisherCount,
+            churnOf: parameters.churn.kind === 'cycles' ? parameters.churn.of : undefined
+        })
     ].filter((issue) => issue !== undefined);
+}
+
+/** One room's subscribers, where the room's counts and the topic's hold their own bounds. */
+function computeSubscriberCount(
+    nonPublisherCount: number | undefined,
+    topic: PublicationWorkloadTopic
+): number | undefined {
+    const excludedCount = resolvePublicationWorkloadExcludedCount(topic);
+    return nonPublisherCount === undefined || excludedCount === undefined
+        ? undefined
+        : nonPublisherCount - excludedCount;
 }
 
 function validateGroups(parameters: PublicationWorkloadParameters): readonly RallarValidationIssue[] {
