@@ -23,6 +23,7 @@ import type {
     AuthPersistenceOperation,
     AuthSessionEntries
 } from '../auth-mutation-contracts.ts';
+import { toUpgradedAuthUser } from './compute-auth-user-verifier-upgrade.ts';
 import { toAuthLogoutProvenanceFacts } from './to-auth-logout-provenance-facts.ts';
 
 export function computeAuthPersistence(
@@ -45,6 +46,8 @@ function computeAuthPersistenceOperations(
     switch (kind) {
         case 'register-user':
             return computeUserRegistration(computed, kind);
+        case 'upgrade-user-verifier':
+            return computeUserVerifierUpgrade(computed, kind);
         case 'issue-session':
             return computeSessionWrites(
                 computed.sessions[0].session,
@@ -52,7 +55,7 @@ function computeAuthPersistenceOperations(
             );
         case 'logout-session':
             return computeLogoutDeletes(computed, kind);
-        case 'issue-ws-ticket':
+        case 'issue-ws-ticket': {
             const issueWsCommand = authCommand(computed, kind);
             const issueWsRead = requireAuthRead(computed, kind);
             return [runtimeWrite({
@@ -62,6 +65,7 @@ function computeAuthPersistenceOperations(
                 expireAtEpochMs: issueWsCommand.ticketRecord.expiresAtEpochMs,
                 expectedRevision: issueWsRead.expiredTicketEntry?.revision ?? null
             })];
+        }
         case 'issue-agent-tickets': {
             const issueAgentRead = requireAuthRead(computed, kind);
             return computed.sessions.flatMap((session, index) => [
@@ -110,6 +114,33 @@ function computeUserRegistration(
             expireAtIsoTimestamp,
             expectedRevision: null
         }
+    ];
+}
+
+function computeUserVerifierUpgrade(
+    computed: AuthMutationDomainComputed,
+    kind: 'upgrade-user-verifier'
+): readonly AuthPersistenceOperation[] {
+    const read = requireAuthRead(computed, kind);
+    if (read.byUsername === null || read.byClientId === null) {
+        throw new TypeError('Auth verifier upgrade persistence requires both user rows');
+    }
+    const user = toUpgradedAuthUser(read.byUsername.value, authCommand(computed, kind));
+    return [
+        runtimeWrite({
+            namespace: AUTH_USERS_BY_USERNAME_NAMESPACE,
+            key: authNormalizedUsernameKey(user.normalizedUsername),
+            value: user,
+            expireAtEpochMs: NEVER_EXPIRE_AT_TIMESTAMP,
+            expectedRevision: read.byUsername.entry.revision
+        }),
+        runtimeWrite({
+            namespace: AUTH_USERS_BY_CLIENT_ID_NAMESPACE,
+            key: authClientIdKey(user.clientId),
+            value: user,
+            expireAtEpochMs: NEVER_EXPIRE_AT_TIMESTAMP,
+            expectedRevision: read.byClientId.entry.revision
+        })
     ];
 }
 

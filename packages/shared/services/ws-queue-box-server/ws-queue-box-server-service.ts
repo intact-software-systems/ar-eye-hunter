@@ -88,6 +88,8 @@ import { decodeWsQueueBoxServerPreparedMessage } from './decode-ws-queue-box-ser
 import { WsQueueBoxServerSocketIngress } from './ingress/ws-queue-box-server-socket-ingress.ts';
 import type { WsQueueBoxServerFirstLivePublicationDto } from './live-resend/compute-ws-queue-box-server-live-resend-entry.ts';
 import { WsQueueBoxServerLiveResend } from './live-resend/ws-queue-box-server-live-resend.ts';
+import { readWsQueueBoxServerIngressAdmission } from './receipt/read-ws-queue-box-server-ingress-admission.ts';
+import { resolveWsQueueBoxServerReceiptTerms } from './receipt/resolve-ws-queue-box-server-receipt-terms.ts';
 import type { WsQueueBoxServerOwnPendingReceipt } from './receipt/to-ws-queue-box-server-own-receipt-opening.ts';
 import { toWsQueueBoxServerUnconfirmedRepairRequest } from './receipt/to-ws-queue-box-server-unconfirmed-repair-request.ts';
 import {
@@ -397,9 +399,20 @@ export class WsQueueBoxServerService {
             qosProvider: dependencies.qosProvider,
             queueEngine: inboundRuntime.queueEngine,
             recordStores: dependencies.receiptRecordStores,
-            readIngressAudience: async (msgId, originPeerId) =>
-                await inboundRuntime.volatileStores?.admissionStore.readIngressAudience(msgId, originPeerId) ??
-                    await inboundRuntime.admissionStore.readIngressAudience(msgId, originPeerId),
+            readIngressAdmission: async (msgId, originPeerId) =>
+                await readWsQueueBoxServerIngressAdmission({
+                    stores: [inboundRuntime.volatileStores?.admissionStore, inboundRuntime.admissionStore]
+                        .filter((store) => store !== undefined),
+                    reference: { senderId: originPeerId, msgId },
+                    nowMs: this.clock.nowMs(),
+                    asksReceipt: (message, senderId) =>
+                        resolveWsQueueBoxServerReceiptTerms({
+                            message,
+                            originPeerId: senderId,
+                            serverPeerId: dependencies.name,
+                            qosProvider: dependencies.qosProvider
+                        }) !== undefined
+                }),
             enqueueOutbox: (message, plan) => this.outboundRuntime.enqueueIfAbsent(message, plan),
             liveDelivery: this.liveDelivery,
             acceptServerControl: (message) => this.outboundRuntime.acceptControlMessage(message, 'peer'),
@@ -675,8 +688,8 @@ export class WsQueueBoxServerService {
                     await this.receipts.writeAdmittedReceipt(admitted);
                 }
             },
-            readRelayedAckRejection: (ack, controlIdentity) =>
-                this.readRuntimeProtocolAckRejection(ack, controlIdentity),
+            readRelayedAckRejection: (ack, controlIdentity, senderScope) =>
+                this.readRuntimeProtocolAckRejection(ack, controlIdentity, senderScope),
             readRelayedRepairRequestRejection: (request, requesterPeerId) =>
                 this.readRelayedRepairRequestRejection(request, requesterPeerId),
             forwardMessage: (input) => this.inboundDelivery.forwardIncomingMessage(input),
@@ -695,9 +708,10 @@ export class WsQueueBoxServerService {
 
     private async readRuntimeProtocolAckRejection(
         ack: ALAckPayload,
-        controlIdentity?: ALMessage['id']
+        controlIdentity: ALMessage['id'],
+        senderScope: StateScope
     ): Promise<ALMessageRejection | undefined> {
-        return await this.receipts.readRelayedAckRejection(ack, {
+        return await this.receipts.readRelayedAckRejection(ack, senderScope, {
             stage: 'runtime-protocol',
             controlIdentity: this.receiptObserver === undefined ? undefined : controlIdentity
         });

@@ -6188,6 +6188,21 @@ moved or changed test.
       }
     },
     {
+      "id": "live-ws-unresolved-key-notice-reported-once",
+      "domain": "Live WS notice subscriber key recovery",
+      "owner": "Rallar realtime maintainers",
+      "summary": "A receiving process that cannot resolve an inbound-key notice from its stored row prints exactly one error line naming the notice's audience mode, the stored reference's sender and msgId, and the reason; a key notice that resolves, even with no eligible local session, or that expired during the read prints nothing.",
+      "semanticCoverage": "packages/tests/shared-server/rallar-system/queue-pubsub/live-ws-notice-subscriber.test.ts#prints one line for each key notice it cannot resolve, naming why, and none for one it resolves or one that expired",
+      "coverageRelation": "The test hands the subscriber one key notice per reason it cannot resolve (unknown namespace, absent row, a row that is not a ws-client's, another sender, another msgId, an earlier stored expiry, an audience it cannot rebuild), one that resolves to a session not held here and one that expires during its read, then reads the sockets it wrote and every call it made to the error log.",
+      "interactionRequirement": {
+        "interactionKind": "count",
+        "ownedPort": "console.error, the process log the live WS notice subscriber writes an unresolved key notice to",
+        "observableEffect": "An operator reads the line in the process's error output; an unresolved key notice writes no socket and leaves no other trace on the receiving process.",
+        "requiredConstraint": "Exactly one line per unresolved key notice, in order, each naming the audience mode, senderId, msgId and reason; none for a resolved notice with no eligible local session or an expired notice.",
+        "failureRationale": "The sockets are written nothing in every case, resolved or not, so only the log port shows that an unresolved key is reported, why, and that a resolved or expired one is not."
+      }
+    },
+    {
       "id": "ws-live-path-failed-publication-reported-once",
       "domain": "WS server live-path room publication",
       "owner": "Rallar realtime maintainers",
@@ -6215,21 +6230,6 @@ moved or changed test.
         "observableEffect": "With no receipt to report it, the single log line is the only trace anyone has that the first publication of the room message failed and its copies came one ACK timeout late.",
         "requiredConstraint": "Exactly one error line, naming the topic and the msgId, for one failed first publication whose republication succeeded.",
         "failureRationale": "Copies that arrive one ACK timeout late and a completed work row look the same whether the failed first publication was reported or silent; only the line on the log port shows it was reported, and only its count shows the republication did not fail again."
-      }
-    },
-    {
-      "id": "ws-live-path-unencodable-notice-not-published-again",
-      "domain": "WS server live-path room publication",
-      "owner": "Rallar realtime maintainers",
-      "summary": "A receipted room unicast on an undeclared topic whose live notice cannot be encoded fails its first publication for a reason no retry changes, so the live resend never schedules it, and the server reports the failure in exactly one error line.",
-      "semanticCoverage": "packages/tests/shared-server/rallar-system/websocket/router/rallar-server-ws-live-path-missed-copy.test.ts#does not publish again a receipted room unicast whose notice is too large to encode",
-      "coverageRelation": "The test offers a receipted room unicast of 9,000 characters on a real two-instance cluster, moves the clock past the message's lifetime, and reads the addressee's socket, the notice bus and the console error port the router's publication writes to.",
-      "interactionRequirement": {
-        "interactionKind": "count",
-        "ownedPort": "console.error, the process log the router's live publication writes a failed publication to",
-        "observableEffect": "Each failed publication attempt prints one line; a scheduled resend of a notice that cannot be encoded would print one more line at each ACK timeout and still write nothing.",
-        "requiredConstraint": "Exactly one error line, naming the topic, the msgId and the oversized notice, over the message's whole lifetime.",
-        "failureRationale": "An empty socket and an empty notice bus look the same whether the resend retried the encoding or not, since every retry fails before the transport; only the count of lines on the log port shows that the deterministic failure was not scheduled."
       }
     },
     {
@@ -13202,6 +13202,17 @@ moved or changed test.
       "semanticCoverage": "packages/tests/shared/alm/work/al-work-handler.test.ts#prints one line naming the row and the corruption when a claim ends on a corrupt record"
     },
     {
+      "id": "test-structure-coupling-5f408c8178c52364",
+      "path": "packages/tests/shared-server/rallar-system/queue-pubsub/live-ws-notice-subscriber.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "live-ws-unresolved-key-notice-reported-once",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Rallar realtime maintainers",
+      "rationale": "The line is the requirement and nothing else observes it: the exact call list proves one line naming the reason for each unresolved key notice and none for the resolved or expired ones.",
+      "semanticCoverage": "packages/tests/shared-server/rallar-system/queue-pubsub/live-ws-notice-subscriber.test.ts#prints one line for each key notice it cannot resolve, naming why, and none for one it resolves or one that expired"
+    },
+    {
       "id": "test-structure-coupling-79bbf89d6c9529cc",
       "path": "packages/tests/shared-server/rallar-system/websocket/router/rallar-server-ws-live-path-missed-copy.test.ts",
       "kind": "mock-invocation-count-or-order",
@@ -13225,17 +13236,6 @@ moved or changed test.
     },
     {
       "id": "test-structure-coupling-fb667291865c9d73",
-      "path": "packages/tests/shared-server/rallar-system/websocket/router/rallar-server-ws-live-path-missed-copy.test.ts",
-      "kind": "mock-invocation-count-or-order",
-      "contract": "ws-live-path-unencodable-notice-not-published-again",
-      "disposition": "durable-boundary",
-      "boundary": "interaction",
-      "owner": "Rallar realtime maintainers",
-      "rationale": "The one line on the log port is the requirement itself: every attempt to publish a notice that cannot be encoded fails before the transport and writes nothing, so only the count of lines shows the failure was not scheduled again.",
-      "semanticCoverage": "packages/tests/shared-server/rallar-system/websocket/router/rallar-server-ws-live-path-missed-copy.test.ts#does not publish again a receipted room unicast whose notice is too large to encode"
-    },
-    {
-      "id": "test-structure-coupling-30b3dd19292b3b70",
       "path": "packages/tests/shared-server/rallar-system/websocket/router/rallar-server-ws-live-path-missed-copy.test.ts",
       "kind": "mock-invocation-count-or-order",
       "contract": "ws-live-path-failed-notify-published-again-three-times",

@@ -26,6 +26,8 @@ session: a bearer token and the `x-client-id` header of a client named in `AUTH_
   [`alm-receipt-diagnostics.ts`](../packages/shared-server/rallar-system/observability/alm-receipt-diagnostics.ts)).
 - `almInbound.losses.lostParks`: parked messages whose park failed ([Parked messages](#parked-messages)).
 - `groupFormation.metrics.wsLiveResend`: what the live resend did ([Live resends](#live-resends)).
+- `almCapacity.counts`: what each capacity limit would refuse, counted and not enforced
+  ([Capacity counters](#capacity-counters)).
 - `alm.deliveredMarkers`: the unexpired delivered markers in the shared inbound store. This one is
   read from the database, so it is the same on every instance.
 
@@ -220,12 +222,16 @@ signal (`WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS` in
 merged in #964). The [limits page](rallar-alm-limits.md#capacity) states what each means for an
 application.
 
-On `main` the limits are a contract and pure decisions only. No server code calls them, so today
-nothing is counted and nothing is refused by them, and the admin realtime read has no capacity
-part. Enforcement is not started.
+Since #994 the WS server counts what each limit would refuse and refuses nothing: a connection gate
+judges each frame, and a sender gate each decoded message before the inbound store writes it
+([Capacity gates: counting only](../packages/shared/services/ws-queue-box-server/README.md#capacity-gates-counting-only)
+in the WS server README). Every frame and message gets the answer it got before. Enforcement is not
+started. The server does not start on figures that
+`validateWsQueueBoxServerCapacityLimits` refuses
+([`ws-queue-box-server-capacity-counts.ts`](../packages/shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-counts.ts)).
 
-Open: #994 adds counting only. Its gates judge every frame and message and refuse nothing, and the
-admin realtime read gains `almCapacity.counts`, process-local, with no reset:
+The admin realtime read reports the counts as `almCapacity.counts`, process-local, since the
+process started; nothing resets them:
 
 - `enforced`: `false`, and `limits`, the figures the gates judge by.
 - `wouldRefuse`: one count per decision that would refuse, under `frameRate`, `frameBytes`,
@@ -238,9 +244,10 @@ admin realtime read gains `almCapacity.counts`, process-local, with no reset:
   message id seen, in characters.
 - `held`: the connection and sender states held now.
 
-Once #994 is on `main`, a `wouldRefuse` count is what enforcement would refuse from the traffic as
-it is. Read it before enforcement lands: a count that is not zero means some clients would
-start to see `capacity` refusals.
+A `wouldRefuse` count is what enforcement would refuse from the traffic as it is, if no client
+retried. Read it before enforcement lands: a count that is not zero means some clients would start
+to be refused. A frame the socket drops for its size never reaches the gates and is not counted
+(the limits page's [Capacity](rallar-alm-limits.md#capacity) lists the frame and payload sizes).
 
 ## Symptoms
 

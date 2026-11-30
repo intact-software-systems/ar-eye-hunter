@@ -202,7 +202,7 @@ function createDefaultRallarServerWsOptions(
             mode: input.configuration.database.pubSub,
             notification: input.databaseLifecycle.notification,
             nowEpochMs,
-            readClientSnapshot: (ref) => runtime.clientStateService.readCurrentSnapshot(ref)
+            clientStates: runtime.clientStateService
         }),
         ...input.ws
     };

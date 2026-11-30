@@ -74,8 +74,8 @@ The `ws-then-rtc` strategy is not a column of the carrier matrix. The limits pag
 1.0 is not yet called. The readiness plan's reading of 2026-11-29 has the scope ruled and none of
 the other exit criteria met in full. Still open: the blockers for loss and duplication (a room
 unicast of 8,000 bytes or more, open in #984; a receipt for a unicast that names no room, open in
-#997; the ceiling of one hop-ordered track, designed in #1002; presence after a server is lost,
-open in #1004; continuity across a fallback hand-over; and the matrix's `unproven` cells); the
+#997; the ceiling of one hop-ordered track, designed in #1002; continuity across a fallback
+hand-over, designed in #1006; and the matrix's `unproven` cells); the
 lane's `full` scope as a required gate on all three carriers; the first hosted load rung; the trust
 contract, which signs every ordinary RTC room send and is not built; the upgrade rule's reload
 signal, store reclaim and rehearsal; and a game consumer for each mode.

@@ -484,9 +484,6 @@ export interface ALInboundAdmissionStore extends ALReadyable {
     /** Absent when the owner index names no single original sender for the acknowledging peer. */
     readControlDecisionSurface(subject: ALInboundControlSubject): Promise<ALInboundControlDecisionSurface | undefined>;
 
-    /** The audience a WS client's message was frozen to at ingress; absent for any other message or a missing row. */
-    readIngressAudience(msgId: string, originPeerId: string): Promise<readonly string[] | undefined>;
-
     /** The provenance the message's admission recorded; absent when the store holds none. */
     readMessageProvenance(reference: ALInboundMessageReference): Promise<ALInboundMessageOwner | undefined>;
 
@@ -1149,13 +1146,6 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
         subject: ALInboundControlSubject
     ): Promise<ALInboundControlDecisionSurface | undefined> {
         return await this.backend.readWithin((session) => readControlDecisionSurface(session, this.namespace, subject));
-    }
-
-    async readIngressAudience(msgId: string, originPeerId: string): Promise<readonly string[] | undefined> {
-        const owner = await this.readMessageProvenance({ msgId, senderId: originPeerId });
-        return owner?.source.kind === 'ws-client' && owner.source.peerId === originPeerId
-            ? owner.source.groupRecipientPeerIds
-            : undefined;
     }
 
     async readMessageProvenance(reference: ALInboundMessageReference): Promise<ALInboundMessageOwner | undefined> {

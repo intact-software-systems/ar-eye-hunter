@@ -83,6 +83,7 @@ export function findMutationRouteReachabilityIssues({
 }
 const AUTH_COMMAND_KIND_BY_TYPE: Readonly<Partial<Record<AppInboxType, string>>> = {
     [AppInboxType.AUTH_USER_REGISTER]: 'register-user',
+    [AppInboxType.AUTH_USER_VERIFIER_UPGRADE]: 'upgrade-user-verifier',
     [AppInboxType.AUTH_SESSION_ISSUE]: 'issue-session',
     [AppInboxType.AUTH_SESSION_LOGOUT]: 'logout-session',
     [AppInboxType.AUTH_WS_TICKET_ISSUE]: 'issue-ws-ticket',
@@ -184,7 +185,7 @@ function findMaintenanceHandlers({
     program
 }: Pick<FindRegisteredHandlersInput, 'item' | 'program'>): readonly MutationRoutingAstNode[] {
     if (item.registrationMarker === 'installDurableDeadline') {
-        const delivery = findAstNode(program, node => node.type === 'CallExpression' && decodeAstName(node.callee) === item.registrationMarker);
+        const delivery = findAstNode(program, (node) => node.type === 'CallExpression' && decodeAstName(node.callee) === item.registrationMarker);
         const options = delivery && decodeAstNodes(delivery.arguments)[0];
         const enqueue = options && readObjectCallback(options, 'enqueue');
         return enqueue ? [enqueue] : [];
@@ -310,8 +311,10 @@ function hasOwnerDispatch({
     loadProgram
 }: HasOwnerDispatchInput): boolean {
     const application = type.startsWith('app:');
-    const calls = findAll(program, node => {
-        if (node.type !== 'CallExpression') return false;
+    const calls = findAll(program, (node) => {
+        if (node.type !== 'CallExpression') {
+            return false;
+        }
         const callee = decodeAstNode(node.callee);
         return application ? readMemberPath(callee).endsWith('.appInbox.register') : readMemberName(callee) === 'registerHandler';
     });

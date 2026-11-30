@@ -5,6 +5,10 @@ import {
 } from '../../protocol/json-wire-identity.ts';
 import { decodePersistedAuthSession } from '../persistence/persisted-auth-session.ts';
 import type { AuthMutationIntent } from './auth-mutation-contracts.ts';
+import {
+    decodeAuthPasswordVerifier,
+    decodeAuthUserVerifierUpgradeExpected
+} from './decode-auth-user-verifier-upgrade.ts';
 
 type AuthMutationIntentCandidate = JsonWireValue | AuthMutationIntent;
 
@@ -27,6 +31,11 @@ function validateAuthMutationIntent(intent: JsonWireObject): void {
         case 'register-user':
             requireExactKeys(intent, ['version', 'kind', 'requestId', 'registration']);
             validatePreparedRegistration(intent.registration);
+            return;
+        case 'upgrade-user-verifier':
+            requireExactKeys(intent, ['version', 'kind', 'requestId', 'expected', 'verifier']);
+            decodeAuthUserVerifierUpgradeExpected(intent.expected);
+            decodeAuthPasswordVerifier(intent.verifier);
             return;
         case 'issue-session':
             validateIssueAuthSessionIntent(intent);
