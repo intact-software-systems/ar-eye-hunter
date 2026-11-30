@@ -2397,6 +2397,20 @@ an item's note holds the detail, the line names the item.
     refused at admission with a NACK. No new write; the receipt of one works wherever api-v1 and the
     games send today." Answer: "Approve, same review (Recommended)". The store stays
     `under-review`.
+- **#997's two unrun checks, 2026-11-30.** Asked by the maintainer's other session and relayed to
+  the R21 session: "R21's last piece, #997 (the receipt of one), is ready with its release gate
+  green at `31625c5`. Its session says two things were not run: an end-to-end test where a send
+  that goes RTC first falls back to WS (the RTC refusal is tested, the hand-over is not), and the
+  ALM conformance lane over `rtc`. Should they run before you merge #997?" Options: "Run both first
+  (Recommended)": "The R21 session runs the lane's full scope over `rtc` and
+  `rtc-with-ws-fallback` against `main`, and adds the fallback hand-over test if the lane has no
+  cell for it. It runs once the machine's load is low, since earlier runs failed only under load.";
+  "Lane only"; "Merge on the gate". Answer: "Run both first (Recommended)". The relay gave the
+  other two options' labels only. The test is kept to what #997 changes; the fallback continuity
+  design (T1, #1006) owns hand-over behaviour beyond it.
+- **Final reviews while Fable is limited, 2026-11-30.** Relayed from the same round: the maintainer
+  accepted the Opus final reviews done while Fable is limited ("Accept the Opus reviews
+  (Recommended)"); from 2026-12-02 final reviews go back to Fable.
 - **Presence slice 3 (R3), 2026-11-29.** Q-A: "Keep 90 s, add a clause (Recommended)". Q-B: "Yes,
   close it anyway (Recommended)". Section 7 has both. A server-lost close after a clean close of the
   same connection, which failed as an idempotency conflict: "Already closed = no-op (Recommended)";
