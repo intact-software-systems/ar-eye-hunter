@@ -96,6 +96,24 @@ describe('RTC topology group-revision work', () => {
             computeRtcTopologyHopEccentricity(accepted.snapshot.nextHopsBySessionId, 'peer-12')
         );
     });
+
+    it('replans an accepted layout without a session that started draining, past its stored input fingerprint', () => {
+        const room = createRtcTopologyGroupSnapshot('group-1', ['peer-1', 'peer-2', 'peer-3', 'peer-4']);
+        const accepted = acceptPlannedLayout(room);
+
+        const decision = computeRtcTopologyWork(
+            toGroupRevisionWorkInput({ stored: accepted, current: toDrainingRevision(room, 'peer-2'), nowEpochMs: ACCEPTED_AT_EPOCH_MS })
+        ).right?.accepted;
+
+        expect(accepted.snapshot.activeSessionIds).toContain('peer-2');
+        if (decision?.decision !== 'accepted' || decision.mutationInput.candidate === null) {
+            throw new Error(`The drain must produce an accepted layout, not ${decision?.decision}`);
+        }
+        const candidate = decision.mutationInput.candidate;
+        expect(candidate.activeSessionIds).toEqual(['peer-1', 'peer-3', 'peer-4']);
+        expect(Object.values(candidate.nextHopsBySessionId).flat()).not.toContain('peer-2');
+        expect(decision.inputFingerprint).not.toBe(accepted.inputFingerprint);
+    });
 });
 
 describe('RTC topology work publication record', () => {
@@ -1244,6 +1262,18 @@ function createPlanningAuthority(group: GroupSnapshot, nowEpochMs: number): Grou
         replanning: 'auto',
         reshapeBounds: toTopologyReshapeBounds({ status: 'absent' }),
         nowEpochMs
+    };
+}
+
+/** The presence revision a drain writes: the session stays, marked draining. */
+function toDrainingRevision(group: GroupSnapshot, drainingSessionId: string): GroupSnapshot {
+    return {
+        ...group,
+        causalRevision: { ...group.causalRevision, presenceRevision: group.causalRevision.presenceRevision + 1 },
+        group: { ...group.group, presenceVersion: group.group.presenceVersion + 1 },
+        activeSessions: group.activeSessions.map((session) =>
+            session.sessionId === drainingSessionId ? { ...session, drainingAtEpochMs: ACCEPTED_AT_EPOCH_MS } : session
+        )
     };
 }
 

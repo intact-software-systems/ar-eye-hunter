@@ -45,6 +45,7 @@ import {
     type TopologyWorkOrigin
 } from './resolve-topology-plan-action.ts';
 import { selectGroupTopologyPlanningSnapshot } from './select-group-topology-planning-snapshot.ts';
+import { toTopologyPlanningGroup } from './to-topology-planning-group.ts';
 
 interface MeasuredGroupTopologyPlan {
     readonly computed: ReconcileGroupTopologyResult;
@@ -211,10 +212,11 @@ export class GroupTopologyPlanningService {
                 published: false
             });
         }
+        const planningGroup = toTopologyPlanningGroup(group);
         const result = this.dependencies.topologyService.updateGroupTopology(
-            group,
+            planningGroup,
             this.filterRttMeasurementsForGroup({
-                group,
+                group: planningGroup,
                 rttMeasurements: await this.dependencies.readRttMeasurements(group),
                 topologyOptions: config.effective,
                 overlaySnapshot: previous

@@ -18,6 +18,7 @@ import {
 } from './resolve-topology-plan-action.ts';
 import { computeRtcTopologyPlan } from './rtc-topology-planner.ts';
 import { isGroupTopologyActiveAt } from './select-group-topology-planning-snapshot.ts';
+import { toTopologyPlanningGroup } from './to-topology-planning-group.ts';
 
 export interface TopologyPlanningRequest {
     readonly intent: RtcTopologyPlanningIntent;
@@ -45,6 +46,7 @@ export function computeGroupTopologyFromAuthority(
     if (action === 'freeze') {
         return { action: 'frozen', current: requireFrozenTopology(previous) };
     }
+    const group = toTopologyPlanningGroup(authority.group);
     const result = computeRtcTopologyPlan(
         {
             ...authority.config.effective,
@@ -52,9 +54,9 @@ export function computeGroupTopologyFromAuthority(
             rttReportingDegreeLimit: authority.rttReportingDegreeLimit
         },
         {
-            group: authority.group,
+            group,
             rttMeasurements: filterRtcRttMeasurementsForGroup({
-                group: authority.group,
+                group,
                 rttMeasurements: authority.rttMeasurements,
                 overlaySnapshot: previous,
                 degreeLimit: authority.rttReportingDegreeLimit

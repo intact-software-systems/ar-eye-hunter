@@ -172,6 +172,23 @@ describe('RTC topology input fingerprint inputs', () => {
         expect(fingerprintOf(rotated)).toBe(fingerprintOf(group));
     });
 
+    // A drain is no duplicate of the input it leaves: the planner drops the session, so the digest drops it too.
+    it('changes when a session starts draining, to the digest of the room without that session', () => {
+        const group = createRtcTopologyGroupSnapshot('room-1', ['peer-1', 'peer-2', 'peer-3']);
+        const draining = {
+            ...group,
+            activeSessions: group.activeSessions.map((session) => session.sessionId === 'peer-2' ? { ...session, drainingAtEpochMs: 5_000 } : session)
+        };
+        const withoutPeer2 = {
+            ...group,
+            activeSessions: group.activeSessions.filter((session) => session.sessionId !== 'peer-2')
+        };
+        const fingerprintOf = (snapshot: GroupSnapshot) => computeRtcTopologyInputFingerprint({ ...fingerprintFacts({}), group: snapshot });
+
+        expect(fingerprintOf(draining)).not.toBe(fingerprintOf(group));
+        expect(fingerprintOf(draining)).toBe(fingerprintOf(withoutPeer2));
+    });
+
     it('changes when a planning input changes', () => {
         const narrow = computeRtcTopologyInputFingerprint(fingerprintFacts({}));
         const wide = computeRtcTopologyInputFingerprint({

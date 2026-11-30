@@ -499,6 +499,57 @@ describe('GroupTopologyPlanningService', () => {
     });
 });
 
+describe('a draining session in the topology plan', () => {
+    const ROOM_OF_FOUR = ['session-a', 'session-b', 'session-c', 'session-d'];
+
+    function planActive(group: ReturnType<typeof createTopologyTestGroupSnapshot>) {
+        return requirePlannedTopology(computeGroupTopologyFromAuthority(
+            planningAuthority(group),
+            undefined,
+            { intent: 'full-rebuild', origin: 'automatic', reshape: UNGATED_RESHAPE }
+        )).snapshot;
+    }
+
+    it('plans a room of a, b, c and d with no place for the draining b', () => {
+        const planned = planActive(toDrainingGroup(groupWithSessionsIn('active', ROOM_OF_FOUR), 'session-b'));
+
+        expect(planned.activeSessionIds).toEqual(['session-a', 'session-c', 'session-d']);
+        expect(Object.keys(planned.nextHopsBySessionId).sort()).toEqual(['session-a', 'session-c', 'session-d']);
+        expect(Object.values(planned.nextHopsBySessionId).flat()).not.toContain('session-b');
+        expect(validateComputedTopologySnapshot(planned)).toEqual([]);
+    });
+
+    it('plans a room whose only session that is not draining is one session', () => {
+        const planned = planActive(toDrainingGroup(groupWithSessionsIn('active'), 'session-b'));
+
+        expect(planned.activeSessionIds).toEqual(['session-a']);
+        expect(planned.nextHopsBySessionId).toEqual({ 'session-a': [] });
+        expect(validateComputedTopologySnapshot(planned)).toEqual([]);
+    });
+
+    it('leaves the draining session out of a local reconfigure', async () => {
+        const group = toDrainingGroup(groupWithSessionsIn('active', ROOM_OF_FOUR), 'session-b');
+
+        const response = await createPlanningService({ group }).reconfigureGroupTopology({
+            groupRef: group.group,
+            groupSnapshot: group,
+            publish: false
+        });
+
+        expect(response.snapshot.activeSessionIds).toEqual(['session-a', 'session-c', 'session-d']);
+        expect(Object.values(response.snapshot.nextHopsBySessionId).flat()).not.toContain('session-b');
+    });
+
+    it('keeps the draining session in the cleanup audience of a removal', () => {
+        const group = toDrainingGroup(groupWithSessionsIn('dormant', ROOM_OF_FOUR), 'session-b');
+
+        const removed = planActive(group);
+
+        expect(removed.state).toBe('removed');
+        expect(removed.activeSessionIds).toEqual(ROOM_OF_FOUR);
+    });
+});
+
 async function readLocalPublicationTraces(): Promise<readonly string[]> {
     const traces: string[] = [];
     const group = groupWithSessionsIn('active');
@@ -514,10 +565,11 @@ async function readLocalPublicationTraces(): Promise<readonly string[]> {
 }
 
 function groupWithSessionsIn(
-    lifecycleState: GroupLifecycleState
+    lifecycleState: GroupLifecycleState,
+    sessionIds: readonly string[] = ['session-a', 'session-b']
 ): ReturnType<typeof createTopologyTestGroupSnapshot> {
     const base = createTopologyTestGroupSnapshot();
-    const sessions = ['session-a', 'session-b'].map((sessionId) => ({
+    const sessions = sessionIds.map((sessionId) => ({
         ...createTopologyTestGroupRef(),
         principalId: sessionId,
         sessionId,
@@ -538,6 +590,16 @@ function groupWithSessionsIn(
         group: { ...base.group, lifecycleState, formationEpoch: 1 },
         activeSessions: sessions,
         onlineMemberCount: sessions.length
+    };
+}
+
+function toDrainingGroup(
+    group: ReturnType<typeof createTopologyTestGroupSnapshot>,
+    drainingSessionId: string
+): ReturnType<typeof createTopologyTestGroupSnapshot> {
+    return {
+        ...group,
+        activeSessions: group.activeSessions.map((session) => session.sessionId === drainingSessionId ? { ...session, drainingAtEpochMs: 1_500 } : session)
     };
 }
 

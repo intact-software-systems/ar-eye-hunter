@@ -289,6 +289,33 @@ describe('browser overlay topology role adoption', () => {
         }]);
     });
 
+    // A draining session is still an active member, so it takes the layout planned without it and keeps relaying
+    // over the one that layout replaced.
+    it('a draining own session adopts the accepted layout that leaves it out and records the layout it replaced', async () => {
+        const group = toDrainingSnapshot(groupSnapshot(2), 'session-a');
+        const held = topologyOverlay(group, ['session-b'], 1);
+        const topology: RallarOverlayTopologySnapshot = {
+            ...topologySnapshot(group, { groupRevision: 2, presenceRevision: 2 }, 3),
+            activeSessionIds: ['session-b', 'session-c'],
+            nextHopsBySessionId: { 'session-b': ['session-c'], 'session-c': ['session-b'] }
+        };
+        setAcceptedOverlayById(held.overlayId, held);
+        groupStateSnapshotsRepository.setGroupStateSnapshot({
+            ...group,
+            group: { ...group.group, acceptedLayoutIdentity: toGroupLayoutIdentity(topology) }
+        });
+
+        const publication = await adoptPublication(topology, webRtcGroupManager());
+
+        expect(publication).toMatchObject({ role: 'accepted', outcome: 'adopted', changed: true });
+        expect(findAcceptedOverlayById(topology.overlayId)?.nextHopSessionIds).toEqual([]);
+        expect(readableLayoutTransitionsCache().read(topology.overlayId)).toEqual([{
+            replaced: held,
+            replacedBy: toGroupLayoutIdentity(topology),
+            replacedAtEpochMs: ADOPTION_EPOCH_MS
+        }]);
+    });
+
     it('notifies RTC ownership before publishing an accepted overlay change to browser observers', async () => {
         const group = groupSnapshot(2);
         const topology = topologySnapshot(group, group.causalRevision, 3);
@@ -670,6 +697,13 @@ function groupSnapshot(
         memberCount: sessionIds.length,
         onlineMemberCount: sessionIds.length,
         publicationGrants: []
+    };
+}
+
+function toDrainingSnapshot(snapshot: GroupSnapshot, drainingSessionId: string): GroupSnapshot {
+    return {
+        ...snapshot,
+        activeSessions: snapshot.activeSessions.map((session) => session.sessionId === drainingSessionId ? { ...session, drainingAtEpochMs: 1_500 } : session)
     };
 }
 
