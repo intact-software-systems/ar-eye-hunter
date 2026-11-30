@@ -1,3 +1,4 @@
+import { fnv1a64 } from '../../queuebox/AppQueueIdentity.ts';
 import type { ALMessage } from '../al-contract.ts';
 
 /**
@@ -5,6 +6,10 @@ import type { ALMessage } from '../al-contract.ts';
  * absent fields as `null`, so absent values and delimiter look-alikes never collide. The stage keys a
  * message before admission, when `recipientPeerIds` on a multicast is still the sender's own fixed list (A1);
  * the RTC origin writes the frozen audience and `snapshotVersion` only when it plans the message.
+ *
+ * The key is `live-stream-` and the tuple's 64-bit FNV-1a digest, at most 25 characters however wide the audience,
+ * since a live envelope carries it as its `supersedenceKey` and the WS server holds every sender-chosen key to 128
+ * characters. Two streams of one sender share a key with odds near 2^-64 a pair; a sender could already name any key.
  */
 export function toALPublicationStreamKey(msg: ALMessage): string {
     const targets = msg.targets;
@@ -14,7 +19,7 @@ export function toALPublicationStreamKey(msg: ALMessage): string {
     const principalRef = broadcast?.principalRef;
     const exceptPeerIds = broadcast?.exceptPeerIds;
 
-    return JSON.stringify([
+    const identity = JSON.stringify([
         msg.id.senderId,
         targets?.mode ?? null,
         groupRef?.applicationId ?? null,
@@ -32,6 +37,8 @@ export function toALPublicationStreamKey(msg: ALMessage): string {
         msg.payload.typeId,
         msg.route.resourceId
     ]);
+
+    return `live-stream-${fnv1a64(identity)}`;
 }
 
 /** A live channel is one lane: its topic and message type (D467). */

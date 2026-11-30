@@ -1425,7 +1425,10 @@ sends; a control hand-off answers an inbound message its admission already bound
 `topicId/typeId`), each with the channel's `ALPublicationPolicy`, its streams (`toALPublicationStreamKey`, in
 first-staged order, each holding at most `retainNewest` values oldest first) and its next opportunity. A staged
 value ([`ALOutboundStagedPublication`](./publication/al-outbound-staged-publication.ts)) keeps the `msgId`,
-`traceId` and deadline of the message the sender built.
+`traceId` and deadline of the message the sender built. A stream key is `live-stream-` and the 64-bit FNV-1a digest
+of the stream's identity (sender, audience, room, route and type), at most 25 characters however many sessions a
+fixed list names: the browser's live envelope carries the same key as its `supersedenceKey`, which the WS server
+holds to its 128-character rule for sender-chosen keys.
 
 `stage()` refuses a value heavier than `drain.bytes` as `oversized` and settles nothing, so the caller settles the
 refusal. [`ALOutboundPublicationLedger`](./publication/al-outbound-publication-ledger.ts) counts the streams, staged
