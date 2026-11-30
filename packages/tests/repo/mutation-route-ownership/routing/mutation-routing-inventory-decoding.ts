@@ -29,6 +29,7 @@ const PATHS = {
     config: 'apps/api-v1/src/routes/config-route.ts',
     authCredentials: 'apps/api-v1/src/routes/auth/register-auth-credential-mutation-routes.ts',
     authUsers: 'apps/api-v1/src/routes/auth/register-auth-user-mutation-routes.ts',
+    authLogin: 'apps/api-v1/src/services/api-login-service.ts',
     webSocketRoutes: 'apps/api-v1/src/routes/ws-routes.ts',
     adminMutations: 'apps/api-v1/src/admin-operations/register-admin-operation-mutation-routes.ts',
     crdtAdminRoutes: 'apps/api-v1/src/crdt/register-crdt-admin-routes.ts',

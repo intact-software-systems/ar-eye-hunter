@@ -1,4 +1,9 @@
+import { test } from 'bun:test';
+import assert from 'node:assert/strict';
+
+import { toUnexpectedAppInboxFailure } from '@shared-server/rallar-system/app-inbox/app-inbox-failure.ts';
 import { AuthPasswordDerivationAdmission } from '@shared-server/rallar-system/auth/credentials/auth-password-derivation-admission.ts';
+import { prepareAuthUserRegistration } from '@shared-server/rallar-system/auth/login/prepare-auth-user-registration.ts';
 import { AuthUserRepository } from '@shared-server/rallar-system/auth/persistence/auth-user-repository.ts';
 import type { RuntimeStateReadBatchSelection, RuntimeStateReadBatchSelector } from '@shared-server/runtime-state/read-batch/runtime-state-read-batch.ts';
 import { selectRuntimeStateReadBatch } from '@shared-server/runtime-state/read-batch/select-runtime-state-read-batch.ts';
@@ -8,118 +13,124 @@ import type {
     RuntimeStateTransactionalRepositoryLike,
     RuntimeStateWriteInput
 } from '@shared-server/runtime-state/runtime-state-repository.ts';
-import { test } from 'bun:test';
-import assert from 'node:assert/strict';
-import { login, register } from '../src/services/api-login-service.ts';
+import { Either } from '@shared/resilience/Either.ts';
+
+import { createLegacyAuthPasswordVerifier } from '../../../packages/tests/shared-server/rallar-system/auth/legacy-auth-password-verifier.ts';
+import { login, type LoginInput } from '../src/services/api-login-service.ts';
 
 const STATIC_CLIENTS = [{ username: 'admin', password: 'admin', clientId: 'admin' }];
+const LOGIN_IDENTITY = { requestId: 'LoginServiceRequest_0001', traceId: 'trace-login-service' };
+const UNUSED_UPGRADE: LoginInput['appAuthInbox'] = {
+    upgradeUserVerifier: () => Promise.reject(new Error('A current verifier needs no upgrade'))
+};
 
-test('register prepares a mandatory user command without writing before AppInbox', async () => {
-    const runtimeRepository = new FakeRuntimeStateRepository();
-    const registered = await register({
-        request: {
-            username: 'new-user',
-            password: 'secret',
-            displayName: 'New User'
-        },
-        staticClients: STATIC_CLIENTS,
-        capturedAtEpochMs: 1_234,
-        clientId: 'client-1'
-    });
-
-    assert.equal(registered.username, 'new-user');
-    assert.equal(registered.displayName, 'New User');
-    assert.equal(registered.createdAtEpochMs, 1_234);
-    assert.equal(runtimeRepository.data.size, 0);
-
-    const userRepository = new AuthUserRepository(runtimeRepository);
+test('a registered user with a current verifier logs in without an upgrade', async () => {
+    const userRepository = new AuthUserRepository(new FakeRuntimeStateRepository());
+    const registered = await prepareAuthUserRegistration(
+        { username: 'new-user', password: 'secret', displayName: 'New User' },
+        { clientId: 'client-1', capturedAtEpochMs: 1_234 },
+        STATIC_CLIENTS
+    );
     await userRepository.putUser(registered);
-    const session = await login({
-        request: {
-            username: 'new-user',
-            password: 'secret'
-        },
-        userRepository,
-        staticClients: STATIC_CLIENTS,
-        passwordDerivationAdmission: new AuthPasswordDerivationAdmission({ maxConcurrentDerivations: 1 })
-    });
+
+    const session = await login(loginInput(userRepository, { username: 'new-user', password: 'secret' }));
 
     assert.ok(session);
     assert.equal(session.clientId, registered.clientId);
     assert.equal(session.username, 'new-user');
-
-    assert.equal(
-        await login({
-            request: {
-                username: 'new-user',
-                password: 'wrong'
-            },
-            userRepository,
-            staticClients: STATIC_CLIENTS,
-            passwordDerivationAdmission: new AuthPasswordDerivationAdmission({ maxConcurrentDerivations: 1 })
-        }),
-        undefined
-    );
-});
-
-test('register rejects usernames reserved by static dev clients', async () => {
-    await assert.rejects(
-        () =>
-            register({
-                request: {
-                    username: 'admin',
-                    password: 'secret'
-                },
-                staticClients: STATIC_CLIENTS,
-                capturedAtEpochMs: 1_234,
-                clientId: 'client-1'
-            }),
-        /Auth user already exists: admin/
-    );
+    assert.equal(await login(loginInput(userRepository, { username: 'new-user', password: 'wrong' })), undefined);
 });
 
 test('an explicitly empty static-client policy frees demo client names', async () => {
-    const runtimeRepository = new FakeRuntimeStateRepository();
-    const registered = await register({
-        request: {
-            username: 'admin',
-            password: 'secret',
-            displayName: 'Runtime Admin'
-        },
-        staticClients: [],
-        capturedAtEpochMs: 1_234,
-        clientId: 'client-1'
-    });
-
-    assert.equal(registered.username, 'admin');
-
-    const userRepository = new AuthUserRepository(runtimeRepository);
-    await userRepository.putUser(registered);
-    assert.equal(
-        await login({
-            request: {
-                username: 'admin',
-                password: 'admin'
-            },
-            userRepository,
-            staticClients: [],
-            passwordDerivationAdmission: new AuthPasswordDerivationAdmission({ maxConcurrentDerivations: 1 })
-        }),
-        undefined
+    const userRepository = new AuthUserRepository(new FakeRuntimeStateRepository());
+    const registered = await prepareAuthUserRegistration(
+        { username: 'admin', password: 'secret', displayName: 'Runtime Admin' },
+        { clientId: 'client-1', capturedAtEpochMs: 1_234 },
+        []
     );
+    await userRepository.putUser(registered);
 
-    const session = await login({
-        request: {
-            username: 'admin',
-            password: 'secret'
-        },
-        userRepository,
-        staticClients: [],
-        passwordDerivationAdmission: new AuthPasswordDerivationAdmission({ maxConcurrentDerivations: 1 })
+    const staticPassword = await login({
+        ...loginInput(userRepository, { username: 'admin', password: 'admin' }),
+        staticClients: []
     });
+    const session = await login({
+        ...loginInput(userRepository, { username: 'admin', password: 'secret' }),
+        staticClients: []
+    });
+
+    assert.equal(staticPassword, undefined);
     assert.ok(session);
     assert.equal(session.clientId, registered.clientId);
 });
+
+test('a failed verifier upgrade still logs in on the verified 120,000 row', async () => {
+    const userRepository = new AuthUserRepository(new FakeRuntimeStateRepository());
+    await userRepository.putUser(await legacyUser());
+    const verified = await userRepository.findByNormalizedUsernameEntry('legacy-user');
+
+    const session = await login({
+        ...loginInput(userRepository, { username: 'legacy-user', password: 'secret' }),
+        appAuthInbox: { upgradeUserVerifier: () => Promise.resolve(Either.ofLeft(toUnexpectedAppInboxFailure())) }
+    });
+
+    assert.ok(session && verified);
+    assert.deepEqual(session.authority, {
+        kind: 'registered-user',
+        clientId: 'legacy-client',
+        normalizedUsername: 'legacy-user',
+        userRevision: verified.entry.revision
+    });
+});
+
+test('a superseded verifier upgrade verifies once more against the row that won', async () => {
+    const userRepository = new AuthUserRepository(new FakeRuntimeStateRepository());
+    const winner = await prepareAuthUserRegistration(
+        { username: 'legacy-user', password: 'secret' },
+        { clientId: 'legacy-client', capturedAtEpochMs: 2_000 }
+    );
+    await userRepository.putUser(await legacyUser());
+
+    const session = await login({
+        ...loginInput(userRepository, { username: 'legacy-user', password: 'secret' }),
+        appAuthInbox: {
+            upgradeUserVerifier: async () => {
+                await userRepository.putUser(winner);
+                return Either.ofRight({ outcome: 'superseded', passwordHash: 'unwritten-verifier' });
+            }
+        }
+    });
+
+    const current = await userRepository.findByNormalizedUsernameEntry('legacy-user');
+    assert.ok(session && current);
+    assert.equal(current.value.passwordHash, winner.passwordHash);
+    assert.deepEqual(session.verifiedUser, current);
+});
+
+function loginInput(userRepository: AuthUserRepository, request: LoginInput['request']): LoginInput {
+    return {
+        identity: LOGIN_IDENTITY,
+        request,
+        userRepository,
+        staticClients: STATIC_CLIENTS,
+        passwordDerivationAdmission: new AuthPasswordDerivationAdmission({ maxConcurrentDerivations: 1 }),
+        appAuthInbox: UNUSED_UPGRADE
+    };
+}
+
+async function legacyUser() {
+    return {
+        clientId: 'legacy-client',
+        username: 'legacy-user',
+        normalizedUsername: 'legacy-user',
+        displayName: null,
+        ...(await createLegacyAuthPasswordVerifier('secret')),
+        roles: ['member'],
+        status: 'active' as const,
+        createdAtEpochMs: 1_000,
+        updatedAtEpochMs: 1_000
+    };
+}
 
 class FakeRuntimeStateRepository implements RuntimeStateTransactionalRepositoryLike {
     readonly data = new Map<string, RuntimeStateEntry>();
