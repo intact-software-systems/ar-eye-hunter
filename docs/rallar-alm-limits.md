@@ -428,12 +428,14 @@ Each line names the open pull request and the entries on this page it changes. N
 - #1002: the ceiling of one hop-ordered track and its typed refusal ([Ordering](#ordering)); a
   design, nothing built.
 - #1003: the parked control's two gaps ([Receipts](#receipts)); a design and pins, nothing built.
+- #1004: presence after a server is lost ([Delivery and repeats](#delivery-and-repeats), slice 4 of
+  a Blocker): a fence, the lone-restart case and the written presence contract with its stated
+  limits.
 - #1005: signing every ordinary RTC room send ([Carriers](#carriers), a Blocker); a design and a
   desktop measurement, nothing built.
 - #1006: one lifecycle across the hand-over of `rtc-with-ws-fallback` ([Carriers](#carriers),
   three Blockers); a design, nothing built.
 
 Open and changing no entry here: #995 (membership churn in the publication
-workload family), #998 (lane recipes wait on `rallar.browser.group_state.applied`), #999 (a new
-`message-end-stored` outbound diagnostic), #1004 (presence after a server is lost, slice 4: a
-recipe for a server suspended past its lease).
+workload family), #998 (lane recipes wait on `rallar.browser.group_state.applied`), and #999 (a new
+`message-end-stored` outbound diagnostic).
