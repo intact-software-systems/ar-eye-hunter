@@ -1,3 +1,5 @@
+import { createDefaultBackgroundTimers, type Timers } from '@shared/resilience/timers.ts';
+
 import type {
     RtcTopologyReplayCursorRetirementInput,
     RtcTopologyReplayCursorRetirementResult,
@@ -67,6 +69,7 @@ interface RtcTopologyDeliveryStreamServiceOptions {
     readonly repository: RtcTopologyDeliveryStreamMaintenancePort;
     readonly policy: RtcTopologyDeliveryStreamPolicy;
     readonly scheduler?: RtcTopologyDeliveryStreamScheduler;
+    readonly timers?: Timers;
     readonly onHealthFailure: (error: Error) => void;
     readonly onCompactionFailure?: (error: Error) => void;
 }
@@ -76,10 +79,12 @@ export class RtcTopologyDeliveryStreamService {
     readonly #repository: RtcTopologyDeliveryStreamMaintenancePort;
     readonly #policy: RtcTopologyDeliveryStreamPolicy;
     readonly #scheduler: RtcTopologyDeliveryStreamScheduler;
+    readonly #timers: Timers;
     readonly #onHealthFailure: (error: Error) => void;
     readonly #onCompactionFailure: (error: Error) => void;
     #startPromise: Promise<void> | undefined;
     #stops: Array<() => void> = [];
+    #cancelLeaseDeadline: () => void = () => undefined;
     #stopped = false;
     #heartbeatRunning = false;
     #compactionRunning = false;
@@ -90,6 +95,7 @@ export class RtcTopologyDeliveryStreamService {
         this.#repository = options.repository;
         this.#policy = options.policy;
         this.#scheduler = options.scheduler ?? intervalScheduler;
+        this.#timers = options.timers ?? createMonotonicBackgroundTimers();
         this.#onHealthFailure = options.onHealthFailure;
         this.#onCompactionFailure = options.onCompactionFailure ?? (() => undefined);
     }
@@ -104,6 +110,7 @@ export class RtcTopologyDeliveryStreamService {
             return;
         }
         this.#stopped = true;
+        this.#cancelLeaseDeadline();
         const stops = this.#stops;
         this.#stops = [];
         for (const stop of stops) {
@@ -112,6 +119,7 @@ export class RtcTopologyDeliveryStreamService {
     }
 
     async #registerAndSchedule(): Promise<void> {
+        const sentAtMs = this.#timers.nowMs();
         const registration = await this.#repository.registerStream({
             streamId: this.#streamId,
             leaseDurationMs: this.#policy.leaseDurationMs
@@ -125,6 +133,7 @@ export class RtcTopologyDeliveryStreamService {
             return;
         }
 
+        this.#armLeaseDeadline(sentAtMs);
         this.#stops.push(
             this.#scheduler.repeat(
                 async () => await this.#runHeartbeat(),
@@ -143,11 +152,18 @@ export class RtcTopologyDeliveryStreamService {
         }
         this.#heartbeatRunning = true;
         try {
+            const sentAtMs = this.#timers.nowMs();
             const renewal = await this.#repository.renewStreamLease({
                 streamId: this.#streamId,
                 leaseDurationMs: this.#policy.leaseDurationMs
             });
-            if (renewal.status === 'lease-lost') {
+            if (this.#stopped) {
+                return;
+            }
+            if (renewal.status === 'renewed') {
+                this.#armLeaseDeadline(sentAtMs);
+            }
+            else {
                 const error = new RtcTopologyDeliveryLeaseLostError(
                     `RTC topology delivery stream ${this.#streamId} lost its lease`
                 );
@@ -156,6 +172,10 @@ export class RtcTopologyDeliveryStreamService {
             }
         }
         catch (error) {
+            if (this.#stopped) {
+                return;
+            }
+            this.stop();
             this.#onHealthFailure(
                 error instanceof Error
                     ? error
@@ -165,6 +185,32 @@ export class RtcTopologyDeliveryStreamService {
         finally {
             this.#heartbeatRunning = false;
         }
+    }
+
+    /**
+     * The database sets the expiry at its own execution time, at or after the send, so while this process's clock
+     * keeps pace with the database's a deadline counted from the send never passes later than the expiry a surviving
+     * process acts on.
+     */
+    #armLeaseDeadline(sentAtMs: number): void {
+        this.#cancelLeaseDeadline();
+        const deadlineMs = sentAtMs + this.#policy.leaseDurationMs;
+        this.#cancelLeaseDeadline = this.#timers.schedule(
+            () => this.#fenceAtLeaseDeadline(),
+            Math.max(0, deadlineMs - this.#timers.nowMs())
+        );
+    }
+
+    #fenceAtLeaseDeadline(): void {
+        if (this.#stopped) {
+            return;
+        }
+        this.stop();
+        this.#onHealthFailure(
+            new RtcTopologyDeliveryLeaseLostError(
+                `RTC topology delivery stream ${this.#streamId} lease ran out by the process's own clock without an answered renewal`
+            )
+        );
     }
 
     async #runCompaction(): Promise<void> {
@@ -206,3 +252,8 @@ const intervalScheduler: RtcTopologyDeliveryStreamScheduler = {
         return () => clearInterval(timer);
     }
 };
+
+/** The deadline counts elapsed time, so it reads a monotonic clock: a wall-clock step must not move it. */
+function createMonotonicBackgroundTimers(): Timers {
+    return { ...createDefaultBackgroundTimers(), nowMs: () => performance.now() };
+}

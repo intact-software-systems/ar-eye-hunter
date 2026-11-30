@@ -599,7 +599,14 @@ reconnected to a survivor, receives the complete receipt for it, counted by the
 survivors in the shared receipt record. `tests/api-v1/api-v1-cluster-room-less-unicast.json`
 suspends the addressee's server so that another server claims a row every server
 may claim: a suspended process claims nothing, and its sockets receive again once
-it resumes.
+it resumes. `tests/api-v1/api-v1-cluster-suspended-server-fenced.json` suspends a
+subscriber's server past its liveness lease, reads a survivor drop the
+subscriber from the roster within the loss bound, resumes the server and reads
+it fence itself (the socket closes with `1012`
+`rtc-topology-delivery-lease-lost`), then reads the subscriber, reconnected to
+a survivor, present again with one `server-lost` disconnect. A fenced server
+stops serving but the run still counts it running, so the recipe crashes and
+restarts it before it ends.
 
 ## Safe Transforms
 

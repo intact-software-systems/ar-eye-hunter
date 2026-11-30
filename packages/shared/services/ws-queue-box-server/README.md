@@ -180,6 +180,10 @@ completion or native cross-instance behavior.
 
 ## Receipt losses
 
+The [ALM operations runbook](../../../../docs/rallar-alm-operations-runbook.md)
+says what an operator does about each count below and about the live-resend
+counters.
+
 [`WsQueueBoxServerReceiptLosses`](./ws-queue-box-server-receipt-losses.ts) counts,
 in the process's memory and whether or not a receipt observer is wired, the
 receipts the aggregation loses. It writes nothing. The service takes it as
@@ -439,7 +443,9 @@ without a receipt brings none. A topic
 handler or proxy rule never runs a second time; the topic's own `validate` and
 `authorize` do, with the room's authorization.
 
-**Stated limits.**
+**Stated limits.** The [ALM limits page](../../../../docs/rallar-alm-limits.md)
+lists each of them, with every other ALM limit and its state; this section stays
+their full text.
 
 1. A send that asks no logical receipt is not sent again when a recipient misses
    its copy, and nothing reports it; only a NOTIFY that threw is published again
