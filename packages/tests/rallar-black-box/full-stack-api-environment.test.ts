@@ -40,7 +40,10 @@ exec node -e 'process.stdout.write(JSON.stringify({api:process.env.RALLAR_API_BA
             api: 'http://localhost:18080/$(printf injected)?a=1&b=2',
             ws: 'ws://localhost:18080/$(printf%20injected)?a=1&b=2',
             cors,
-            topics: [{ topicId: 'room.alm-conformance-granted', fanout: 'outbox', serverProducerIds: [] }]
+            topics: [
+                { topicId: 'room.alm-conformance-granted', fanout: 'outbox', serverProducerIds: [] },
+                { topicId: 'room.publication-workload.granted', fanout: 'outbox', serverProducerIds: [] }
+            ]
         });
     });
 });

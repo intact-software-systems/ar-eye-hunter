@@ -322,11 +322,12 @@ describe('rallar-black-box full-stack API server mode', () => {
         expect(rateLimits.loginUsername).toBe(100);
     });
 
-    it('the profile block configures the granted conformance topic', async () => {
+    it('the profile block configures the granted conformance topic and the publication workload\'s granted topic', async () => {
         const configuration = await readProfileConfiguration();
 
         expect(configuration.grantedWsTopics).toEqual([
-            { topicId: 'room.alm-conformance-granted', fanout: 'outbox', serverProducerIds: [] }
+            { topicId: 'room.alm-conformance-granted', fanout: 'outbox', serverProducerIds: [] },
+            { topicId: 'room.publication-workload.granted', fanout: 'outbox', serverProducerIds: [] }
         ]);
     });
 

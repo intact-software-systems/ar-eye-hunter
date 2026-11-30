@@ -24,6 +24,10 @@ import {
     type PublicationWorkloadChurn
 } from './validate-publication-workload-churn.ts';
 import { validatePublicationWorkloadLoss, type PublicationWorkloadLoss } from './validate-publication-workload-loss.ts';
+import {
+    validatePublicationWorkloadTopic,
+    type PublicationWorkloadTopic
+} from './validate-publication-workload-topic.ts';
 
 /** One point of the publication workload family. The family has no default for any field. */
 export interface PublicationWorkloadParameters {
@@ -32,9 +36,12 @@ export interface PublicationWorkloadParameters {
      * group's application and workspace, because a run signs every one of its agents into one.
      */
     readonly groups: readonly RallarBlackBoxDistributedGroupRef[];
-    /** The agents of each room: its publishers and its subscribers. */
+    /** The agents of each room: its publishers, its subscribers and, on a granted topic, the members it excludes. */
     readonly participantCount: number;
-    /** The agents of each room that publish. Every other agent only subscribes, and at least one does. */
+    /**
+     * The agents of each room that publish. Every other agent only subscribes, but for the members a granted topic
+     * excludes, and at least one does.
+     */
     readonly publisherCount: number;
     readonly carrier: AlmConformanceCarrier;
     readonly publishIntervalMs: number;
@@ -52,6 +59,7 @@ export interface PublicationWorkloadParameters {
     readonly readyTimeoutMs: number;
     readonly loss: PublicationWorkloadLoss;
     readonly churn: PublicationWorkloadChurn;
+    readonly topic: PublicationWorkloadTopic;
 }
 
 const PUBLICATION_WORKLOAD_LIMITS = {
@@ -71,8 +79,8 @@ const PUBLICATION_WORKLOAD_LIMITS = {
 const SMALLEST_FRAME_COUNT = 1;
 
 /**
- * A field contributes the first bound it breaks; each group, `publication`, `loss` and `churn` contribute every issue of
- * their own validators. A bound stated against another field is checked only when that other field holds its own bound.
+ * A field contributes the first bound it breaks; each group, `publication`, `loss`, `churn` and `topic` contribute every
+ * issue of their own validators. A bound stated against another field is checked only when that other field holds its own bound.
  */
 export function validatePublicationWorkloadParameters(
     parameters: PublicationWorkloadParameters
@@ -84,6 +92,9 @@ export function validatePublicationWorkloadParameters(
     const frameCount = windowIssue === undefined ? wholeFrameCount : undefined;
     const participantIssue = validateParticipantCount(parameters.participantCount);
     const publisherIssue = validatePublisherCount(parameters);
+    const nonPublisherCount = participantIssue === undefined && publisherIssue === undefined
+        ? parameters.participantCount - parameters.publisherCount
+        : undefined;
     return [
         ...validateGroups(parameters),
         participantIssue,
@@ -104,11 +115,10 @@ export function validatePublicationWorkloadParameters(
                 : computePublicationWorkloadMinimumCount(frameCount, parameters.minSendSuccessRatio)
         }),
         ...validatePublicationWorkloadChurn(parameters.churn, {
-            subscriberCount: participantIssue === undefined && publisherIssue === undefined
-                ? parameters.participantCount - parameters.publisherCount
-                : undefined,
+            subscriberCount: nonPublisherCount,
             windowMs: decodePositiveInteger(parameters.windowMs)
-        })
+        }),
+        ...validatePublicationWorkloadTopic(parameters.topic, { nonPublisherCount, churnKind: parameters.churn.kind })
     ].filter((issue) => issue !== undefined);
 }
 

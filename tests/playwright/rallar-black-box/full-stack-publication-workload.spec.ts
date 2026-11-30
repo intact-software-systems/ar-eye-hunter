@@ -92,7 +92,8 @@ const LOCAL_POINTS: readonly LocalPoint[] = [
             minSendSuccessRatio: 0.95,
             readyTimeoutMs: 45_000,
             loss: { kind: 'none' },
-            churn: { kind: 'none' }
+            churn: { kind: 'none' },
+            topic: { kind: 'room' }
         }
     },
     {
@@ -113,7 +114,8 @@ const LOCAL_POINTS: readonly LocalPoint[] = [
             minSendSuccessRatio: 0.95,
             readyTimeoutMs: 45_000,
             loss: { kind: 'none' },
-            churn: { kind: 'none' }
+            churn: { kind: 'none' },
+            topic: { kind: 'room' }
         }
     },
     {
@@ -135,7 +137,8 @@ const LOCAL_POINTS: readonly LocalPoint[] = [
             minSendSuccessRatio: 1,
             readyTimeoutMs: 45_000,
             loss: { kind: 'seeded', ratio: 0.25, seed: 7 },
-            churn: { kind: 'none' }
+            churn: { kind: 'none' },
+            topic: { kind: 'room' }
         }
     },
     {
@@ -158,7 +161,8 @@ const LOCAL_POINTS: readonly LocalPoint[] = [
             minSendSuccessRatio: 0.95,
             readyTimeoutMs: 45_000,
             loss: { kind: 'seeded', ratio: 0.25, seed: 7 },
-            churn: { kind: 'none' }
+            churn: { kind: 'none' },
+            topic: { kind: 'room' }
         }
     },
     {
@@ -178,7 +182,8 @@ const LOCAL_POINTS: readonly LocalPoint[] = [
             minSendSuccessRatio: 0.95,
             readyTimeoutMs: 45_000,
             loss: { kind: 'none' },
-            churn: { kind: 'cycles', churnersPerRoom: 1, cycleCount: 2, presentMs: 6_000, absentMs: 3_000 }
+            churn: { kind: 'cycles', churnersPerRoom: 1, cycleCount: 2, presentMs: 6_000, absentMs: 3_000 },
+            topic: { kind: 'room' }
         }
     },
     {
@@ -198,7 +203,8 @@ const LOCAL_POINTS: readonly LocalPoint[] = [
             minSendSuccessRatio: 0.95,
             readyTimeoutMs: 45_000,
             loss: { kind: 'none' },
-            churn: { kind: 'cycles', churnersPerRoom: 2, cycleCount: 2, presentMs: 6_000, absentMs: 3_000 }
+            churn: { kind: 'cycles', churnersPerRoom: 2, cycleCount: 2, presentMs: 6_000, absentMs: 3_000 },
+            topic: { kind: 'room' }
         }
     }
 ];
@@ -218,7 +224,8 @@ const RESULT_COMMAND_IDS = {
 /** Each role's last `stats`, read after its window. */
 const STATS_COMMAND_IDS: Readonly<Record<PublicationWorkloadRoleKind, string>> = {
     publisher: RESULT_COMMAND_IDS.publisherStats,
-    subscriber: `${SUBSCRIBER_COMMAND_PREFIX}-stats`
+    subscriber: `${SUBSCRIBER_COMMAND_PREFIX}-stats`,
+    excluded: 'publication-workload-excluded-stats'
 };
 
 test('is asked for a point it holds', () => {
