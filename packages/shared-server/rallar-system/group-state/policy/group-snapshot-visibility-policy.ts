@@ -1,11 +1,11 @@
 import { toGroupDirectoryListing } from '@shared/api/group-directory/group-directory-listing.ts';
 import type { GroupPolicyResult } from '@shared/api/group-policy-types.ts';
-import type { GroupMember, GroupSnapshot } from '@shared/api/group-types.ts';
+import type { Group, GroupMember, GroupSnapshot } from '@shared/api/group-types.ts';
 import { denyForBlockedGroupMember, findGroupMember } from './group-policy-primitives.ts';
 import { denyGroupPolicy, GROUP_POLICY_ALLOWED, type GroupPolicyActor } from './group-policy-result.ts';
 
 export interface CanReadGroupSnapshotInput {
-    readonly snapshot: GroupSnapshot;
+    readonly snapshot: Pick<GroupSnapshot, 'group' | 'members'>;
     readonly actor: GroupPolicyActor;
     readonly nowEpochMs?: number;
 }
@@ -48,35 +48,38 @@ export function isGroupDirectoryVisible(input: CanReadGroupSnapshotInput): boole
 export function readGroupVisibility(
     input: CanReadGroupSnapshotInput
 ): GroupReadVisibility {
-    if (input.snapshot.group.status === 'deleted') {
+    const principalId = input.actor.principalId;
+    const member = principalId ? findGroupMember(input.snapshot, principalId) : undefined;
+    return readGroupMemberVisibility(input.snapshot.group, member, input.nowEpochMs);
+}
+
+export function readGroupMemberVisibility(
+    group: Group,
+    member: GroupMember | undefined,
+    nowEpochMs: number | undefined
+): GroupReadVisibility {
+    if (group.status === 'deleted') {
         return 'none';
     }
-    const principalId = input.actor.principalId;
-    if (!principalId) {
-        return readDirectoryVisibility(input.snapshot);
-    }
-    const member = findGroupMember(input.snapshot, principalId);
     switch (member?.status) {
         case 'active':
             return 'full';
         case 'invited':
-            return isInviteExpired(member, input.nowEpochMs)
-                ? readDirectoryVisibility(input.snapshot)
-                : 'invite';
+            return isInviteExpired(member, nowEpochMs) ? readDirectoryVisibility(group) : 'invite';
         case 'pending':
             return 'invite';
         case 'left':
         case undefined:
-            return readDirectoryVisibility(input.snapshot);
+            return readDirectoryVisibility(group);
         case 'removed':
         case 'banned':
             return 'none';
     }
 }
 
-function readDirectoryVisibility(snapshot: GroupSnapshot): GroupReadVisibility {
-    return snapshot.group.status === 'active' && snapshot.group.joinMode === 'open' &&
-            toGroupDirectoryListing(snapshot.group.metadata) === 'listed'
+function readDirectoryVisibility(group: Group): GroupReadVisibility {
+    return group.status === 'active' && group.joinMode === 'open' &&
+            toGroupDirectoryListing(group.metadata) === 'listed'
         ? 'directory'
         : 'none';
 }

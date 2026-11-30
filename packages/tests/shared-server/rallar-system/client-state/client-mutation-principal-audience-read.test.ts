@@ -181,7 +181,7 @@ describe('client mutation principal audience read', () => {
         expect(computePrincipalStateSyncAudience({
             principalRef: read.snapshot.principal,
             ownSessions: toPrincipalAudienceSessions(read.snapshot.principal, read.snapshot.activeSessions),
-            groupSnapshots: read.audienceGroupSnapshots,
+            groupMemberships: read.audienceGroupSnapshots,
             coMemberSessions: read.audienceCoMemberSessions,
             nowEpochMs: AUDIENCE_EPOCH_MS
         })).toEqual(['alice-session', 'bob-session', 'dave-session']);
@@ -213,7 +213,7 @@ describe('client mutation principal audience read', () => {
         expect(computePrincipalStateSyncAudience({
             principalRef: read.snapshot.principal,
             ownSessions: toPrincipalAudienceSessions(read.snapshot.principal, read.snapshot.activeSessions),
-            groupSnapshots: read.audienceGroupSnapshots,
+            groupMemberships: read.audienceGroupSnapshots,
             coMemberSessions: read.audienceCoMemberSessions,
             nowEpochMs: AUDIENCE_EPOCH_MS
         })).toEqual(['alice-session', 'bob-session', 'carol-session', 'dave-session']);
@@ -336,7 +336,7 @@ describe('client mutation principal audience read', () => {
         expect(computePrincipalStateSyncAudience({
             principalRef: read.snapshot.principal,
             ownSessions: toPrincipalAudienceSessions(read.snapshot.principal, read.snapshot.activeSessions),
-            groupSnapshots: read.audienceGroupSnapshots,
+            groupMemberships: read.audienceGroupSnapshots,
             coMemberSessions: read.audienceCoMemberSessions,
             nowEpochMs: AUDIENCE_EPOCH_MS
         })).toEqual(['alice-session', 'bob-session', 'mallory-session']);
@@ -396,7 +396,7 @@ describe('client mutation principal audience read', () => {
         expect(computePrincipalStateSyncAudience({
             principalRef: read.snapshot.principal,
             ownSessions: toPrincipalAudienceSessions(read.snapshot.principal, read.snapshot.activeSessions),
-            groupSnapshots: read.audienceGroupSnapshots,
+            groupMemberships: read.audienceGroupSnapshots,
             coMemberSessions: read.audienceCoMemberSessions,
             nowEpochMs: AUDIENCE_EPOCH_MS
         })).toEqual(['alice-session', 'bob-session']);

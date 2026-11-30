@@ -67,7 +67,7 @@ export function computeClientMutationResult(
         principalRef: command.aggregateRef,
         ownSessions: toPrincipalAudienceSessions(snapshot.principal, snapshot.activeSessions),
         coMemberSessions: read.audienceCoMemberSessions,
-        groupSnapshots: read.audienceGroupSnapshots,
+        groupMemberships: read.audienceGroupSnapshots,
         nowEpochMs: read.audienceObservedAtEpochMs
     });
     const stateSyncEntries = stateSync.flatMap((computed) => computeClientStateSyncEntries(computed, facts.serviceId));

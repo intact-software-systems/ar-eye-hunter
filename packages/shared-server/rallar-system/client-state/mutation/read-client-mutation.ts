@@ -24,12 +24,14 @@ import type { AuthWsTicketConsumptionClaim } from '../../auth/ws-ticket/auth-ws-
 import { readFriendsPresence } from '../../friends/compute-friends-presence-publication.ts';
 import type { FriendsRepository } from '../../friends/friends-repository.ts';
 import { GroupStateRepositoryReads } from '../../group-state/persistence/group-state-repository-reads.ts';
-import { readGroupVisibility } from '../../group-state/policy/group-snapshot-visibility-policy.ts';
 import type { GroupStateCurrentSnapshotCache } from '../../group-state/snapshot/group-state-current-snapshot-cache.ts';
 import { readPartyMemberView } from '../../parties/party-member-view-publication.ts';
 import type { PartyRepository } from '../../parties/persistence/party-repository.ts';
 import type { JsonWireValue } from '../../protocol/json-wire-identity.ts';
-import type { PrincipalAudienceSessions } from '../../state-sync/state-sync-principal-audience.ts';
+import {
+    computeAudiencePrincipalIds,
+    type PrincipalAudienceSessions
+} from '../../state-sync/state-sync-principal-audience.ts';
 import {
     toWsSessionLifecycleKey,
     WS_SESSION_CLOSE_HIGH_WATER_NAMESPACE,
@@ -244,35 +246,18 @@ async function readPrincipalAudience(
                 input.currentGroupSnapshots
             )
     );
-    const coGroupPrincipalIds = new Set<string>();
-    for (const snapshot of audienceGroupSnapshots) {
-        if (
-            readGroupVisibility({
-                snapshot,
-                actor: { principalId: command.aggregateRef.principalId },
-                nowEpochMs: audienceObservedAtEpochMs
-            }) !== 'full'
-        ) {
-            continue;
-        }
-        for (const member of snapshot.members) {
-            if (
-                member.principalId !== command.aggregateRef.principalId &&
-                readGroupVisibility({
-                        snapshot,
-                        actor: { principalId: member.principalId },
-                        nowEpochMs: audienceObservedAtEpochMs
-                    }) === 'full'
-            ) {
-                coGroupPrincipalIds.add(member.principalId);
-            }
-        }
-    }
+    const coGroupPrincipalIds = [
+        ...computeAudiencePrincipalIds({
+            principalRef: command.aggregateRef,
+            memberships: audienceGroupSnapshots,
+            nowEpochMs: audienceObservedAtEpochMs
+        })
+    ].filter((principalId) => principalId !== command.aggregateRef.principalId);
     const audienceCoMemberSessions = await timeClientStateReadPhase(
         { timing, command, operation: 'mutation.read-audience-clients' },
         () =>
             repository.readAudienceSessionsForPrincipals(
-                [...coGroupPrincipalIds].map((principalId) => ({ ...scope, principalId }))
+                coGroupPrincipalIds.map((principalId) => ({ ...scope, principalId }))
             )
     );
     return { audienceGroupSnapshots, audienceCoMemberSessions };

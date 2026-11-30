@@ -26,7 +26,7 @@ export function requireActiveGroup(
 }
 
 export function findGroupMember(
-    snapshot: GroupSnapshot,
+    snapshot: Pick<GroupSnapshot, 'members'>,
     principalId: string
 ): GroupMember | undefined {
     return snapshot.members.find((member) => member.principalId === principalId);
