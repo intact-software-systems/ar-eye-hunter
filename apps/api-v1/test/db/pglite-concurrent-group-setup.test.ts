@@ -242,6 +242,7 @@ function createGroupSetupApp(mutation: ApiV1MutationRuntime, groupInbox: GroupSt
         processGroupMove: (input, authority) => groupInbox.processGroupMoveUntilCompletion(input, authority),
         listGroupMoves: (scope, principalId) => mutation.groupStateService.move.listForPrincipal(scope, principalId),
         isTemporaryGroupAvailable: (group, now) => mutation.groupsRepository.isTemporaryGroupAvailable(group, now),
+        guestTransferWindowMsByApplication: {},
         guestBookingByApplication: {},
         temporaryRoomPolicies: {},
         processGuestBooking: input => groupInbox.processGuestBookingUntilCompletion(input),

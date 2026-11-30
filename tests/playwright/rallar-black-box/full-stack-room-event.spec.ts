@@ -1,3 +1,5 @@
+import { delayGuestEventNotice } from './delay-guest-event-notice.ts';
+import { assertIdleViewReads } from '../assert-idle-view-reads.ts';
 import { controlRoomConnection } from './control-room-connection.ts';
 import { expect, test, type Page } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
@@ -330,3 +332,194 @@ test('accepting handover on a second court recovers control after the original o
         })).toBe(false);
     } finally { await recipientPage.close(); }
 });
+
+test('staff on another court can recover only after the last organizer session leaves', async ({ page, browser, baseURL }) => {
+    test.skip(!config.enabled, config.skipReason);
+    test.setTimeout(120_000);
+    const lobby = { applicationId: 'club', workspaceId: crypto.randomUUID(), groupId: 'pickup' };
+    const organizer = await openEvent(page, lobby, 'create');
+    const secondOrganizer = await browser.newPage({ baseURL });
+    const staffPage = await browser.newPage({ baseURL });
+    try {
+        const reserveSession = await openEvent(secondOrganizer, lobby, 'return');
+        await organizer.evaluate(({ rallar }, { lobby, staffId }) => rallar.rooms.invite(lobby, staffId), {
+            lobby, staffId: config.userB.clientId
+        });
+        const staff = await openEvent(staffPage, lobby, config.userB);
+        const creationError = await organizer.evaluate(async ({ event }, replacementId) => {
+            await event.act({
+                action: 'create', courts: [{ groupId: 'north', capacity: 1 }, { groupId: 'south', capacity: 1 }],
+                closesAt: Date.now() + 180_000,
+                organizerRecovery: { replacementId, deputyId: null, graceMs: 1_000, tierWindowMs: 1_000 }
+            });
+            return event.getState().error;
+        }, config.userB.clientId);
+        expect(creationError).toBeFalsy();
+        for (const player of [organizer, staff]) {
+            await player.evaluate(async ({ event, rallar }) => {
+                const id = rallar.session()!.clientId;
+                await event.act({ action: 'propose', partyId: id, players: [id] });
+                await event.enterCourt();
+            });
+        }
+        await staffPage.getByLabel('Event lobby').fill(lobby.groupId);
+        await staffPage.getByRole('button', { name: 'Watch event' }).click();
+        await expect.poll(() => staff.evaluate(({ rallar }) => rallar.rooms.selected()?.groupId)).toBe('south');
+        await organizer.evaluate(({ rallar }) => rallar.disconnect());
+        await page.close();
+        // Wait until the first court really lost its organizer session, then cross the entire grace period.
+        // The live organizer in the lobby alone must keep this staff member from acquiring control.
+        await expect.poll(() => reserveSession.evaluate(async ({ rallar }, { lobby, apiBaseUrl }) => {
+            const session = rallar.session()!;
+            const response = await fetch(apiBaseUrl + '/api/state/apps/' + lobby.applicationId + '/workspaces/' + lobby.workspaceId + '/groups/north', {
+                headers: { authorization: 'Bearer ' + session.accessToken, 'x-client-id': session.clientId }
+            });
+            if (!response.ok) throw new Error('Court snapshot failed: ' + response.status);
+            const snapshot = await response.json();
+            return snapshot.activeSessions.some((row: { principalId: string }) => row.principalId === session.clientId);
+        }, { lobby, apiBaseUrl: config.apiBaseUrl }), { timeout: 75_000 }).toBe(false);
+        await new Promise(resolve => setTimeout(resolve, 1_100));
+        await staff.evaluate(({ event }) => event.refresh());
+        const claim = staffPage.getByRole('button', { name: 'Take over event' });
+        await expect(claim).toBeHidden();
+        expect(await staff.evaluate(({ event }) => event.getState().view?.recoveryClaim)).toBeUndefined();
+        await secondOrganizer.close();
+        await expect(claim).toBeVisible({ timeout: 75_000 });
+        await claim.click();
+        await expect(staffPage.getByRole('region', { name: 'Organizer roster' })).toContainText('north');
+        expect(await staff.evaluate(({ rallar }) => rallar.rooms.selected()?.groupId)).toBe('south');
+    } finally {
+        await Promise.all([secondOrganizer.close(), staffPage.close()]);
+    }
+});
+
+for (const oldBrowser of ['open', 'closed', 'open with an idle recipient']) {
+    test('a pickup guest moves a waiting place and recovers a lost offer redemption with the original browser ' + oldBrowser, async ({ page, browser, baseURL }) => {
+        test.skip(!config.enabled, config.skipReason);
+        const lobby = { applicationId: 'club', workspaceId: crypto.randomUUID(), groupId: 'pickup' };
+        const operator = await openEvent(page, lobby, 'create');
+        const invitationSecret = await operator.evaluate(async ({ event, rallar, createRoomGuestSecret }, { lobby, invitationModule, capacity }) => {
+            const { hashRoomInvitationSecret }: typeof import('@shared/api/room-guests/invitation.ts') = await import(invitationModule);
+            const secret = createRoomGuestSecret();
+            await rallar.rooms.update({ roomRef: lobby, maxMembers: capacity });
+            await rallar.rooms.update({ roomRef: lobby, guestInvitationVerifier: await hashRoomInvitationSecret(secret) });
+            await event.act({ action: 'create', courts: [{ groupId: 'east', capacity: 1 }], claimWindowMs: 90_000, closesAt: Date.now() + 240_000 });
+            await event.act({ action: 'propose', partyId: 'host', players: [rallar.session()!.clientId] });
+            await event.enterCourt();
+            return secret;
+        }, { lobby, capacity: oldBrowser === 'open with an idle recipient' ? 3 : 2, invitationModule: '/@fs' + fileURLToPath(new URL('../../../packages/shared/api/room-guests/invitation.ts', import.meta.url)) });
+        const source = await browser.newPage({ baseURL });
+        const receiving = await browser.newPage({ baseURL });
+        const exampleUrl = '/@fs' + fileURLToPath(new URL('../../../examples/pickup-event/index.html', import.meta.url));
+        try {
+            const settleNotice = oldBrowser === 'closed' ? undefined : await delayGuestEventNotice(
+                oldBrowser === 'open' ? source : receiving, config.apiBaseUrl,
+                oldBrowser === 'open' ? 'issue-transfer' : 'redeem-transfer');
+            // Model an installed browser that can prompt. No real push provider is contacted by this fixture.
+            await receiving.route('**/api/room-event-alerts/public-key', route => route.fulfill({ json: { publicKey: 'B' + 'A'.repeat(86) } }));
+            await receiving.addInitScript(() => {
+                Object.defineProperty(navigator.serviceWorker, 'register', { value: async () => ({
+                    update: async () => {}, active: { state: 'activated' }
+                }) });
+                Object.defineProperty(Notification, 'requestPermission', { value: async () => {
+                    document.documentElement.dataset.permissionRequests = String(Number(document.documentElement.dataset.permissionRequests ?? 0) + 1);
+                    return 'denied';
+                } });
+            });
+            for (const device of [source, receiving]) {
+                await device.route('**/event.json', route => route.fulfill({ json: { lobby, invitationSecret, apiBaseUrl: config.apiBaseUrl } }));
+                await device.goto(exampleUrl);
+            }
+            if (oldBrowser === 'open with an idle recipient') {
+                await receiving.getByRole('button', { name: 'Join event' }).click();
+                await receiving.getByRole('button', { name: 'Join queue' }).click();
+                await expect(receiving.getByRole('status')).toHaveText('Waiting for a court.');
+                await receiving.getByRole('button', { name: 'Leave queue' }).click();
+                await expect(receiving.getByRole('status')).toHaveText('Ready to join the queue.');
+            }
+            await source.getByRole('button', { name: 'Join event' }).click();
+            await source.getByRole('button', { name: 'Join queue' }).click();
+            await expect(source.getByRole('status')).toHaveText('Waiting for a court.');
+            await source.getByRole('button', { name: 'Get transfer code' }).click();
+            await expect(source.getByLabel('Your transfer code')).toBeVisible();
+            const code = await source.getByLabel('Your transfer code').inputValue();
+            expect(code.length).toBe(12);
+            if (oldBrowser === 'open') {
+                await settleNotice!();
+                await assertIdleViewReads(source, 'guest-event');
+            }
+            await operator.evaluate(({ event }) => event.act({ action: 'release', groupId: 'east', occurrence: 1, requeue: false }));
+            await expect(source.getByRole('status')).toHaveText('Your court is ready: east');
+            if (oldBrowser === 'closed') await source.goto('about:blank');
+            if (oldBrowser === 'open with an idle recipient') {
+                await expect(receiving.getByLabel('Enter transfer code')).toBeVisible();
+                await receiving.getByLabel('Enter transfer code').fill(code);
+                await receiving.getByRole('button', { name: 'Transfer my place' }).click();
+                await expect(receiving.getByRole('status')).toHaveText('Your court is ready: east');
+                await settleNotice!();
+                await assertIdleViewReads(receiving, 'guest-event');
+                let alertReads = 0;
+                receiving.on('request', request => {
+                    if (request.method() === 'GET' && new URL(request.url()).pathname.endsWith('/event')) alertReads++;
+                });
+                const previousOffer = { type: 'rallar-court-ready', lobby, offerRevision: 1, tag: 'a'.repeat(32) };
+                await receiving.evaluate(alert => { location.hash = new URLSearchParams({ courtAlert: JSON.stringify(alert) }).toString(); }, previousOffer);
+                await expect(receiving.getByRole('status')).toContainText('Your earlier offer has expired.');
+                expect(alertReads).toBe(1);
+                await receiving.getByRole('button', { name: 'Enter east' }).click();
+                await expect(receiving.getByRole('status')).toHaveText('Court assigned: east');
+                await expect(source.getByRole('status')).toContainText('Your place moved to another browser.');
+                return;
+            }
+            const attempts: string[] = [];
+            await receiving.route('**/event/guest/requests/*', async route => {
+                attempts.push(new URL(route.request().url()).pathname);
+                if (attempts.length > 1) return route.continue();
+                expect((await route.fetch()).ok()).toBe(true);
+                await route.abort('failed');
+            });
+            await receiving.getByLabel('Enter transfer code').fill(code);
+            await receiving.getByRole('button', { name: 'Transfer my place' }).click();
+            await expect.poll(() => attempts.length).toBe(1);
+            await expect(receiving.getByRole('alert')).not.toBeEmpty();
+            if (oldBrowser === 'open') await expect(source.getByRole('status')).toContainText('Your place moved to another browser.');
+            await receiving.reload();
+            await receiving.getByLabel('Enter transfer code').fill(code);
+            await receiving.getByRole('button', { name: 'Transfer my place' }).click();
+            await expect(receiving.getByRole('status')).toHaveText('Your court is ready: east');
+            expect(attempts).toHaveLength(2);
+            expect(attempts[1]).toBe(attempts[0]);
+            const alert = { type:'rallar-court-ready', lobby, offerRevision: 2, tag:'a'.repeat(32) };
+            await source.goto('about:blank');
+            if (oldBrowser === 'closed') {
+                await source.route('**/event/guest/status', route => route.abort('internetdisconnected'), { times: 1 });
+            }
+            await source.goto(exampleUrl + '#' + new URLSearchParams({ courtAlert: JSON.stringify(alert) }));
+            if (oldBrowser === 'closed') {
+                await expect(source.getByRole('button', { name: 'Retry event recovery' })).toBeVisible();
+                await source.evaluate(() => window.dispatchEvent(new Event('online')));
+            }
+            await expect(source.getByRole('status')).toContainText('Your place moved to another browser.');
+            await expect(source.getByRole('button', { name: 'Enter east' })).toBeHidden();
+            await expect(receiving.getByRole('button', { name: 'Notify me when my court is ready' })).toBeVisible();
+            expect(await receiving.locator('html').getAttribute('data-permission-requests')).toBeNull();
+            await receiving.getByRole('button', { name: 'Notify me when my court is ready' }).click();
+            await expect(receiving.locator('html')).toHaveAttribute('data-permission-requests', '1');
+            await expect(receiving.getByText('Permission was declined. You can still join the queue.')).toBeVisible();
+            if (oldBrowser === 'closed') {
+                await receiving.getByRole('button', { name: 'Get transfer code' }).click();
+                const nextCode = receiving.getByLabel('Your transfer code');
+                await expect(nextCode).toBeVisible();
+                const codeEntry = source.getByLabel('Enter transfer code');
+                await expect(codeEntry).toBeVisible();
+                await codeEntry.fill(await nextCode.inputValue());
+                await source.getByRole('button', { name: 'Transfer my place' }).click();
+                await expect(source.getByRole('status')).toContainText('Your court is ready: east');
+                await expect(receiving.getByRole('status')).toContainText('Your place moved to another browser.');
+            }
+            const active = oldBrowser === 'closed' ? source : receiving;
+            await active.getByRole('button', { name: 'Enter east' }).click();
+            await expect(active.getByRole('status')).toHaveText('Court assigned: east');
+        } finally { await Promise.all([source.close(), receiving.close()]); }
+    });
+}

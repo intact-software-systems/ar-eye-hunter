@@ -467,6 +467,7 @@ function createDefaultApiV1RouteInstallers({
             serverPeerId: runtime.wsQBoxServerService.name
         },
         ice: configuration.ice,
+        guestTransferWindowMsByApplication: configuration.group.guestTransferWindowMsByApplication,
         guestBookingByApplication: configuration.group.guestBookingByApplication,
         temporaryRoomPolicies: configuration.group.temporaryRoomPoliciesByApplication,
         groupAdmission: configuration.group.admission,

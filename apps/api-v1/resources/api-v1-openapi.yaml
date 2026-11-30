@@ -1307,6 +1307,89 @@ paths:
               schema: { $ref: '#/components/schemas/RoomEventOrganizerView' }
         '401': { $ref: '#/components/responses/ApiMutationFailure' }
         '403': { $ref: '#/components/responses/ApiMutationFailure' }
+  /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/event/guest/status:
+    post:
+      tags: [Group State]
+      summary: Recover whether this guest's event participation moved to another browser
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/GroupId'
+        - $ref: '#/components/parameters/XRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [guestSecret]
+              properties:
+                guestSecret: { type: string, pattern: '^[0-9a-f]{64}$', writeOnly: true }
+      responses:
+        '200':
+          description: Current private result for this browser in this lobby.
+          headers:
+            x-request-id: { $ref: '#/components/headers/XRequestId' }
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [transferred]
+                properties:
+                  transferred: { type: boolean }
+        '400': { $ref: '#/components/responses/ApiMutationFailure' }
+        '403': { $ref: '#/components/responses/ApiMutationFailure' }
+        '429': { $ref: '#/components/responses/ApiMutationFailure' }
+  /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/event/guest/requests/{requestId}:
+    post:
+      tags: [Group State]
+      summary: Issue, cancel or redeem a one-time transfer of a guest's event participation
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/GroupId'
+        - $ref: '#/components/parameters/XRequestId'
+        - $ref: '#/components/parameters/ApiMutationRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [guestSecret, action]
+              properties:
+                guestSecret: { type: string, pattern: '^[0-9a-f]{64}$', writeOnly: true }
+                action: { type: string, enum: [issue-transfer, cancel-transfer, redeem-transfer] }
+                transferCode: { type: string, pattern: '^[0-9A-HJKMNP-TV-Z]{12}$', writeOnly: true }
+              oneOf:
+                - properties: { action: { enum: [issue-transfer, redeem-transfer] } }
+                  required: [transferCode]
+                - properties: { action: { const: cancel-transfer } }
+                  not: { required: [transferCode] }
+      responses:
+        '200':
+          description: Current private result for this browser in this lobby.
+          headers:
+            x-request-id: { $ref: '#/components/headers/XRequestId' }
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [revision]
+                properties:
+                  revision: { type: integer, minimum: 1 }
+                  access: { $ref: '#/components/schemas/RoomGuestAccess' }
+        '400': { $ref: '#/components/responses/ApiMutationFailure' }
+        '403': { $ref: '#/components/responses/ApiMutationFailure' }
+        '429': { $ref: '#/components/responses/ApiMutationFailure' }
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/event/requests/{requestId}:
     post:
       tags: [Group State]
@@ -1621,7 +1704,7 @@ paths:
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/session/guest/requests/{requestId}:
     post:
       tags: [Group State]
-      summary: Reserve, withdraw or claim a scheduled lobby seat as a guest
+      summary: Reserve, withdraw, claim or transfer a scheduled guest seat
       security: []
       parameters:
         - $ref: '#/components/parameters/ApplicationId'
@@ -1639,7 +1722,8 @@ paths:
               required: [guestSecret, action, expectedScheduleRevision]
               properties:
                 guestSecret: { type: string, pattern: '^[0-9a-f]{64}$', writeOnly: true }
-                action: { type: string, enum: [reserve, withdraw, claim] }
+                action: { type: string, enum: [reserve, withdraw, claim, issue-transfer, cancel-transfer, redeem-transfer] }
+                transferCode: { type: string, pattern: '^[0-9A-HJKMNP-TV-Z]{12}$', writeOnly: true }
                 expectedScheduleRevision: { type: integer, minimum: 1 }
       responses:
         '200':

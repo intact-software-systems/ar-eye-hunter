@@ -1,3 +1,4 @@
+import { SessionViewObservers } from './session-view-observers.ts';
 import { Temporal } from '@js-temporal/polyfill';
 
 import { AL_WS_SERVER_CAPABILITIES, toALCarrierQosInputProvider } from '../../al-contracts/al-carrier-capabilities.ts';
@@ -267,6 +268,7 @@ export namespace WsQueueBoxServerService {
 }
 
 export class WsQueueBoxServerService {
+    readonly sessionViewObservers = new SessionViewObservers();
     private static readonly READINESS_RETRY_AFTER_MS = 50;
 
     public static readonly OUTBOX_ENQUEUE_TYPE = EnqueuedType.WS_OUTBOX;
@@ -576,6 +578,7 @@ export class WsQueueBoxServerService {
             await this.writeOwnReceiptOpening(message);
         }
         finally {
+            this.sessionViewObservers.acceptCommitted(message);
             await this.clusterPublication.writeDequeuedRow(message, entry, {
                 committedPolicy: admission.committedPolicy,
                 judgedDrops: toWsQueueBoxServerJudgedDrops(admission.committedPolicy, admission.dequeueAuthority)
