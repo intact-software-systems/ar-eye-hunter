@@ -107,6 +107,79 @@ test('a superseded verifier upgrade verifies once more against the row that won'
     assert.deepEqual(session.verifiedUser, current);
 });
 
+test('a failed verifier upgrade whose write still committed verifies once more against the committed row', async () => {
+    const userRepository = new AuthUserRepository(new FakeRuntimeStateRepository());
+    const committed = await prepareAuthUserRegistration(
+        { username: 'legacy-user', password: 'secret' },
+        { clientId: 'legacy-client', capturedAtEpochMs: 2_000 }
+    );
+    await userRepository.putUser(await legacyUser());
+
+    const session = await login({
+        ...loginInput(userRepository, { username: 'legacy-user', password: 'secret' }),
+        appAuthInbox: {
+            upgradeUserVerifier: async () => {
+                await userRepository.putUser(committed);
+                return Either.ofLeft(toUnexpectedAppInboxFailure());
+            }
+        }
+    });
+
+    const current = await userRepository.findByNormalizedUsernameEntry('legacy-user');
+    assert.ok(session && current);
+    assert.equal(current.value.passwordHash, committed.passwordHash);
+    assert.deepEqual(session.verifiedUser, current);
+});
+
+for (
+    const [name, winner] of [
+        ['a different password', { password: 'changed', status: 'active' }],
+        ['a disabled user', { password: 'secret', status: 'disabled' }]
+    ] as const
+) {
+    test(`a superseded verifier upgrade issues nothing when the row that won holds ${name}`, async () => {
+        const userRepository = new AuthUserRepository(new FakeRuntimeStateRepository());
+        const registered = await prepareAuthUserRegistration(
+            { username: 'legacy-user', password: winner.password },
+            { clientId: 'legacy-client', capturedAtEpochMs: 2_000 }
+        );
+        await userRepository.putUser(await legacyUser());
+
+        const session = await login({
+            ...loginInput(userRepository, { username: 'legacy-user', password: 'secret' }),
+            appAuthInbox: {
+                upgradeUserVerifier: async () => {
+                    await userRepository.putUser({ ...registered, status: winner.status });
+                    return Either.ofRight({ outcome: 'superseded', passwordHash: 'unwritten-verifier' });
+                }
+            }
+        });
+
+        assert.equal(session, undefined);
+    });
+}
+
+test('an upgraded verifier whose row no longer holds the derived hash verifies once more', async () => {
+    const userRepository = new AuthUserRepository(new FakeRuntimeStateRepository());
+    const changed = await prepareAuthUserRegistration(
+        { username: 'legacy-user', password: 'changed' },
+        { clientId: 'legacy-client', capturedAtEpochMs: 2_000 }
+    );
+    await userRepository.putUser(await legacyUser());
+
+    const session = await login({
+        ...loginInput(userRepository, { username: 'legacy-user', password: 'secret' }),
+        appAuthInbox: {
+            upgradeUserVerifier: async () => {
+                await userRepository.putUser(changed);
+                return Either.ofRight({ outcome: 'upgraded', passwordHash: 'derived-but-overwritten' });
+            }
+        }
+    });
+
+    assert.equal(session, undefined);
+});
+
 function loginInput(userRepository: AuthUserRepository, request: LoginInput['request']): LoginInput {
     return {
         identity: LOGIN_IDENTITY,

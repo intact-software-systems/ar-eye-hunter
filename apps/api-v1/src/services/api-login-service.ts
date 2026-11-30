@@ -36,15 +36,17 @@ export async function login(input: LoginInput): Promise<AuthenticatedUserIdentit
         password: input.request.password,
         verifiedUser
     });
-    if (upgrade.right === undefined) {
-        // An old verifier keeps verifying, so a failed upgrade must not fail the login.
+    const current = await input.userRepository.findByNormalizedUsernameEntry(verifiedUser.value.normalizedUsername);
+    if (upgrade.right === undefined && current?.entry.revision === verifiedUser.entry.revision) {
+        // An old verifier keeps verifying, so an upgrade that failed without writing must not fail the login.
         return authenticated;
     }
-    const upgraded = upgrade.right.outcome === 'upgraded'
-        ? await readUpgradedUser(input.userRepository, verifiedUser, upgrade.right.passwordHash)
-        : undefined;
-    // A superseded upgrade means the row changed after this login verified it: verify once more against the current row.
-    return upgraded === undefined ? await authenticateLogin(input) : toRegisteredUserIdentity(upgraded);
+    const upgradedHash = upgrade.right?.outcome === 'upgraded' ? upgrade.right.passwordHash : undefined;
+    // Otherwise the row changed after this login verified it (a superseded upgrade, or a failed wait whose write
+    // committed): it counts as verified only while it carries this upgrade's verifier, else verify once more.
+    return current !== undefined && isUpgradedUser(current, verifiedUser, upgradedHash)
+        ? toRegisteredUserIdentity(current)
+        : await authenticateLogin(input);
 }
 
 async function authenticateLogin(input: LoginInput): Promise<AuthenticatedUserIdentity | undefined> {
@@ -55,17 +57,13 @@ async function authenticateLogin(input: LoginInput): Promise<AuthenticatedUserId
     });
 }
 
-/** The row counts as this login's verified row only while it carries the verifier the upgrade derived. */
-async function readUpgradedUser(
-    userRepository: AuthUserLoginRepository,
+function isUpgradedUser(
+    current: RuntimeStateEntryValue<PersistedAuthUser>,
     verifiedUser: RuntimeStateEntryValue<PersistedAuthUser>,
-    upgradedPasswordHash: string
-): Promise<RuntimeStateEntryValue<PersistedAuthUser> | undefined> {
-    const current = await userRepository.findByNormalizedUsernameEntry(verifiedUser.value.normalizedUsername);
-    return current !== undefined &&
-            current.value.status === 'active' &&
-            current.value.clientId === verifiedUser.value.clientId &&
-            current.value.passwordHash === upgradedPasswordHash
-        ? current
-        : undefined;
+    upgradedPasswordHash: string | undefined
+): boolean {
+    return upgradedPasswordHash !== undefined &&
+        current.value.status === 'active' &&
+        current.value.clientId === verifiedUser.value.clientId &&
+        current.value.passwordHash === upgradedPasswordHash;
 }
