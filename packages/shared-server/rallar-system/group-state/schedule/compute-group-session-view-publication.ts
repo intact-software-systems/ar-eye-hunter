@@ -35,18 +35,18 @@ export function computeGroupSessionViewPublication(input: GroupSessionViewChange
     const before = read.group?.value;
     const oldSchedule = before === undefined ? null : readGroupSessionSchedule(before.metadata);
     const schedule = readGroupSessionSchedule(group.metadata);
-    const roomChanged = !jsonEquals(oldSchedule, schedule) || before?.status !== group.status ||
+    const groupChanged = !jsonEquals(oldSchedule, schedule) || before?.status !== group.status ||
         before?.displayName !== group.displayName || before?.maxMembers !== group.maxMembers ||
         before?.ownerPrincipalId !== group.ownerPrincipalId || before?.joinMode !== group.joinMode ||
         members.length > 0;
-    if ((oldSchedule === null && schedule === null) || (!roomChanged && reservations === null)) {
+    if ((oldSchedule === null && schedule === null) || (!groupChanged && reservations === null)) {
         return { outbox: [], provenance: [] };
     }
     if (before !== undefined && oldSchedule !== null && read.sessionViewAudience === null) {
         throw new TypeError('Changed scheduled previews require their captured account audience');
     }
     const seatsChanged = reservations !== null && !jsonEquals(read.sessionReservations?.value.principalIds ?? [], reservations.value.principalIds);
-    const wakeGuests = Boolean(oldSchedule?.guestBooking || schedule?.guestBooking) && (roomChanged || seatsChanged);
+    const wakeGuests = Boolean(oldSchedule?.guestBooking || schedule?.guestBooking) && (groupChanged || seatsChanged);
     return computeSessionViewNotices(group, wakeGuests, {
         principalIds: [
             ...(read.sessionViewAudience?.principalIds ?? []),
