@@ -10,6 +10,7 @@ import type {
 
 const NO_OBSERVATIONS: RoomSendCellObservations = {
     ordering: 'ordering-key',
+    silentRecipientPeerIds: [],
     sends: [],
     resends: [],
     acks: [],
@@ -20,6 +21,7 @@ const NO_OBSERVATIONS: RoomSendCellObservations = {
     unclassifiedControls: [],
     sendEnds: [],
     declinedRepairs: [],
+    liveResendByInstance: [],
     observationEndedAtMs: 0
 };
 
@@ -1204,6 +1206,8 @@ describe('computeRoomSendReport', () => {
                 repairsDeclined: 0,
                 repairsDeclinedByReason: { 'send-ended': 0, 'send-expired': 0, 'named-send-expired': 0 }
             },
+            silentRecipients: { kind: 'none' },
+            liveResend: [],
             unmatched: {
                 sendsWithARepeatedMsgId: 0,
                 arrivalsOfUnknownMessage: 0,

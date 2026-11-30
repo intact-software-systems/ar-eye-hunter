@@ -299,6 +299,16 @@ async function releaseALWorkClaimsSerially(
     }
 }
 
+/**
+ * Whether a release ends its row without completing it: a claim that answered `non-retryable`, or a `retry` on the
+ * row's last attempt, which the queue writes failed. A row that expires before its next attempt is not one.
+ */
+export function isALWorkReleaseAbandoned({ claim, outcome }: ALWorkRelease): boolean {
+    return outcome.status === 'non-retryable' ||
+        (outcome.status === 'retry' &&
+            retryAfterAttempt(DEFAULT_RESOURCE_INBOX_RETRY_POLICY, claim.attempts, 0).status === 'failed');
+}
+
 function toReleaseDisposition(
     outcome: ALWorkOutcome,
     claim: ALWorkClaim,

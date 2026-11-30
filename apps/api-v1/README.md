@@ -18,7 +18,10 @@ registration, invocation, and shutdown map is in the
 **AppInbox is mandatory for incoming database mutations.** Every HTTP and WebSocket database
 mutation uses it, including client/group/topology, authentication/session/ticket, CRDT append/admin,
 and mutating admin operations. AppInbox owns the transaction and retry boundary; waiting for a
-synchronous result never falls back to direct mutation.
+synchronous result never falls back to direct mutation. The only other path is the transport
+admission path: an ALM transport store that `docs/app-inbox-direct-write-registry.md` holds as
+`approved`, under the requirements of "The transport admission path" in
+`.agents/skills/rallar-code-writing/references/convergent-service-writing.md`.
 
 ```text
 HTTP/WS mutation

@@ -126,6 +126,27 @@ export interface AdminOperationsAlmReceiptLosses {
     readonly droppedCounts: number;
     /** Deadline passes that found no head: the head expired open, so no terminal receipt was sent; can over-count. */
     readonly expiredOpenReceipts: number;
+    /**
+     * Ended heads of a client's send whose terminal receipt the outbox answered with a verdict that stores no row and
+     * that no later attempt can change (`expired`, `superseded`, a refusal or a skip that names no transient cause).
+     */
+    readonly unstoredTerminalReceipts: number;
+    /** Ended work rows whose claim read no ended head: the head expired before its terminal receipt was written. */
+    readonly absentEndedHeads: number;
+    /**
+     * Ended work rows the work queue gave up on: a delivery that failed on the row's last attempt, a lease that ran out
+     * on it, or a claim that ended non-retryable. A row that expires before a claim delivers it is not counted.
+     */
+    readonly abandonedEndedReceipts: number;
+}
+
+/** The pending admissions the WS server's inbound runtime lost in this process since it started. */
+export interface AdminOperationsAlmInboundLosses {
+    /**
+     * Parks whose work-row write failed, on either path that parks: can over-count, since a write that fails after its
+     * row committed is counted, and a park a later call saves was counted once per failed call before it.
+     */
+    readonly lostParks: number;
 }
 
 /** Entries this process's in-memory caches hold, counted when read. */
@@ -157,6 +178,10 @@ export type AdminOperationsRealtimeResponse =
         almReceipts: Readonly<{
             diagnostics: AdminOperationsAlmReceiptDiagnostics;
             losses: AdminOperationsAlmReceiptLosses;
+            processLocal: boolean;
+        }>;
+        almInbound: Readonly<{
+            losses: AdminOperationsAlmInboundLosses;
             processLocal: boolean;
         }>;
         caches: AdminOperationsCacheSizes & Readonly<{ processLocal: boolean; }>;

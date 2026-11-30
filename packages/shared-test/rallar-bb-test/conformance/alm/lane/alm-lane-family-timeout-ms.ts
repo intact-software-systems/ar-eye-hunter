@@ -1,12 +1,16 @@
 /**
- * A family test's own time limit, covering its conformance recipes and connection readiness. On a GitHub runner against
- * PostgreSQL (run 45009025510) the two-agent family over rtc took 846 s. Two of its scenarios now carry extended recipe
- * budgets: `churn-bounded-tracks` over rtc may take 920 s (180 + 710 s of budget + 30 s grace) where it then took an
- * estimated 150 s, and `buffered-track-drains` 400 s (180 + 190 + 30) where it took an estimated 90 s. The family's
- * worst case is therefore about 1,926 s (32.1 minutes) over rtc and 976 s over ws; the limit clears it with room for a
- * slow runner (`alm-conformance-fairness.test.ts` computes the rtc case from the cells' own budgets). The rtc job that
- * runs the two-agent family runs it first and then `addressed` and `same-context`, which took 1.1 and 1.4 minutes in
- * that run, so the worst case plus those fits the full scope's 55-minute global timeout, and this limit ends a hung
- * two-agent family before the global timeout can.
+ * A family test's own time limit, covering its conformance recipes, connection readiness and the wait after a failed
+ * cell. Its worst cases are computed, not measured: a cell at its worst takes its longest role's run budget, the
+ * lane's 30 s result grace and the 30 s grace of the cancel that follows, and then, when it failed, the lifetime of its
+ * longest-lived send, which the lane waits out before it starts the next cell. On a GitHub runner against PostgreSQL
+ * (run 45009025510) the two-agent family over rtc took 846 s, of which an estimated 150 s was `churn-bounded-tracks`
+ * and 90 s `buffered-track-drains`. At their worst those two take 980 s (890 s of budget, 60 s of grace, 30 s of send
+ * lifetime) and 622 s (370 + 60 + 192), so the family's worst case is 2,208 s over rtc
+ * (`alm-conformance-fairness.test.ts`). Over ws it was 976 s before the wait and the cancel's grace were counted, and is
+ * about 1,198 s with them. The three-agent family over rtc is 2,129 s at worst (`alm-relayed-gap-renewal.test.ts`). The
+ * limit clears the largest, 2,208 s, by 192 s. The rtc leg that runs the two-agent family runs `addressed` and
+ * `same-context` after it, which took 1.1 and 1.4 minutes in that run, so this limit plus those and their own waits fits
+ * the full scope's 55-minute global timeout, which sits under the job's 60 minutes, and this limit ends a hung family
+ * before the global timeout can.
  */
-export const ALM_LANE_FAMILY_TIMEOUT_MS = 2_100_000;
+export const ALM_LANE_FAMILY_TIMEOUT_MS = 2_400_000;

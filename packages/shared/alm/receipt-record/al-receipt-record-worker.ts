@@ -8,9 +8,11 @@ import {
 } from '../work/al-work-lease-recovery.ts';
 import {
     createALWorkQueuePort,
+    isALWorkReleaseAbandoned,
     type ALWorkClaim,
     type ALWorkOutcome,
-    type ALWorkQueuePort
+    type ALWorkQueuePort,
+    type ALWorkRelease
 } from '../work/al-work-queue-port.ts';
 import { readALWorkReadyAt } from '../work/read-al-work-ready-at.ts';
 
@@ -19,6 +21,7 @@ import type { ALReceiptRecordEndedHead } from './al-receipt-record-rows.ts';
 import type { ALReceiptRecordStores } from './al-receipt-record-stores.ts';
 import {
     decodeALReceiptRecordWorkEntry,
+    isALReceiptRecordEndedWorkEntry,
     toALReceiptRecordWorkKey,
     toALReceiptRecordWorkType,
     type ALReceiptRecordWork
@@ -46,6 +49,14 @@ export namespace ALReceiptRecordWorker {
          * receipt is ever sent for it. Called once per such pass, which then completes the row.
          */
         readonly recordExpiredOpenReceipt: () => void;
+        /** An ended row's claim read no ended head: the head expired first, so its terminal receipt is never written. */
+        readonly recordAbsentEndedHead: () => void;
+        /**
+         * The work queue gave an ended row up once this instance's release of it was written: its delivery failed on
+         * the row's last attempt, or its claim ended non-retryable (a corrupt row, or a lease that ran out on the last
+         * attempt, which the finalization sweep releases).
+         */
+        readonly recordAbandonedEndedReceipt: () => void;
     }
 }
 
@@ -157,11 +168,17 @@ export class ALReceiptRecordWorker {
         }
     }
 
+    /**
+     * The transaction that wrote the ended row ended the head, so a claim that reads no ended head (none, or an open one
+     * under the same ref) found it expired, and the terminal receipt is lost with it.
+     */
     private async writeEnded(ref: ALReceiptRecordRef): Promise<ALWorkOutcome> {
         const head = (await this.dependencies.record.read(ref)).right?.head;
-        if (head !== undefined && head.phase !== 'open') {
-            await this.dependencies.writeEndedReceipt(head);
+        if (head === undefined || head.phase === 'open') {
+            this.dependencies.recordAbsentEndedHead();
+            return COMPLETED;
         }
+        await this.dependencies.writeEndedReceipt(head);
         return COMPLETED;
     }
 }
@@ -170,8 +187,8 @@ function createALReceiptRecordWorkPort(
     dependencies: ALReceiptRecordWorker.Dependencies,
     leaseRecovery: ALWorkLeaseRecovery
 ): ALWorkQueuePort {
-    const { stores, clock, random } = dependencies;
-    return createALWorkQueuePort({
+    const { stores, clock, random, recordAbandonedEndedReceipt } = dependencies;
+    const port = createALWorkQueuePort({
         queue: stores.backend.workQueue,
         workTypes: new Set([toALReceiptRecordWorkType(stores.namespace)]),
         leaseMs: AL_RECEIPT_RECORD_WORK_LEASE_MS,
@@ -179,4 +196,26 @@ function createALReceiptRecordWorkPort(
         random,
         leaseRecovery
     });
+    return {
+        ...port,
+        releaseAll: (releases) => releaseALReceiptRecordWork(port, releases, recordAbandonedEndedReceipt)
+    };
+}
+
+/**
+ * Every release of the record's work passes here, the finalization sweep's among them, so an ended row the queue
+ * gives up on is counted once its release is written. A release the queue drops because another instance recovered
+ * that row is counted too.
+ */
+async function releaseALReceiptRecordWork(
+    port: ALWorkQueuePort,
+    releases: readonly ALWorkRelease[],
+    recordAbandonedEndedReceipt: () => void
+): Promise<void> {
+    await port.releaseAll(releases);
+    for (const release of releases) {
+        if (isALReceiptRecordEndedWorkEntry(release.claim.entry) && isALWorkReleaseAbandoned(release)) {
+            recordAbandonedEndedReceipt();
+        }
+    }
 }

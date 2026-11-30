@@ -1,19 +1,16 @@
 {
-  "approvedStoreIds": [],
+  "approvedStoreIds": ["alm-inbound-admission", "alm-outbound-admission"],
   "stores": [
-    { "id": "alm-inbound-admission", "state": "under-review" },
-    { "id": "alm-outbound-admission", "state": "under-review" },
+    { "id": "alm-inbound-admission", "state": "approved" },
+    { "id": "alm-outbound-admission", "state": "approved" },
     { "id": "alm-receipt-record", "state": "under-review" }
   ],
   "exceptions": [
     {
       "id": "alm-inbound-admission/parked-message",
       "store": "alm-inbound-admission",
-      "state": "approved-pending-conditions",
-      "openConditions": [
-        "P5",
-        "P6"
-      ],
+      "state": "approved",
+      "openConditions": [],
       "writes": [
         {
           "owner": "packages/shared/alm/inbound/al-inbound-message-admission.ts#ALInboundMessageAdmission.retainPending",
@@ -266,11 +263,77 @@
     "queueWriteCallers packages/shared-server/rallar-system/queue-pubsub/requeue-remote-ws-outbox-delivery-failure.ts#requeueRemoteWsOutboxDeliveryFailure": {
       "class": "downstream-work"
     },
+    "queueWriteCallers packages/shared/alm/inbound/al-inbound-message-admission.ts#ALInboundMessageAdmission.retainPending": {
+      "class": "transport-direct",
+      "stores": ["alm-inbound-admission"],
+      "count": 1,
+      "methods": ["retainIfAbsent"]
+    },
+    "queueWriteCallers packages/shared/alm/inbound/control/al-inbound-control-admission.ts#ALInboundControlAdmission.retainPendingControl": {
+      "class": "transport-direct",
+      "stores": ["alm-inbound-admission"],
+      "count": 1,
+      "methods": ["retainIfAbsent"]
+    },
+    "queueWriteCallers packages/shared/alm/inbound/gap-renewal/al-inbound-gap-renewal.ts#ALInboundGapRenewal.renew": {
+      "class": "downstream-work"
+    },
     "queueWriteCallers packages/shared/alm/inbound/lane/al-inbound-store-lane.ts#ALInboundStoreLane.writeRetainedDeliveryDueNow": {
       "class": "transport-direct",
       "stores": ["alm-inbound-admission"],
       "count": 1,
       "methods": ["replaceIfObserved"]
+    },
+    "queueWriteCallers packages/shared/alm/inbound/lane/claim-al-inbound-ordered-successor.ts#claimALInboundOrderedSuccessor": {
+      "class": "downstream-work"
+    },
+    "queueWriteCallers packages/shared/alm/inbound/read-al-inbound-work-selection.ts#readALInboundClaimedSelection": {
+      "class": "downstream-work"
+    },
+    "queueWriteCallers packages/shared/alm/outbound/control/al-outbound-control-admission.ts#ALOutboundControlAdmission.retainPendingControl": {
+      "class": "transport-direct",
+      "stores": ["alm-outbound-admission"],
+      "count": 1,
+      "methods": ["retainIfAbsent"]
+    },
+    "queueWriteCallers packages/shared/alm/outbound/lane/al-outbound-store-lane.ts#ALOutboundStoreLane.selectOutboundWork": {
+      "class": "downstream-work"
+    },
+    "queueWriteCallers packages/shared/alm/outbound/message-end/al-outbound-lane-message-end.ts#ALOutboundLaneMessageEnd.claimAdmission": {
+      "class": "transport-direct",
+      "stores": ["alm-outbound-admission"],
+      "count": 1,
+      "methods": ["claimObserved"]
+    },
+    "queueWriteCallers packages/shared/alm/outbound/message-end/al-outbound-lane-message-end.ts#ALOutboundLaneMessageEnd.completeAdmission": {
+      "class": "transport-direct",
+      "stores": ["alm-outbound-admission"],
+      "count": 1,
+      "methods": ["releaseAll"]
+    },
+    "queueWriteCallers packages/shared/alm/outbound/message-end/al-outbound-lane-message-end.ts#ALOutboundLaneMessageEnd.retainEnd": {
+      "class": "transport-direct",
+      "stores": ["alm-outbound-admission"],
+      "count": 1,
+      "methods": ["retainIfAbsent"]
+    },
+    "queueWriteCallers packages/shared/alm/receipt-record/al-receipt-record-worker.ts#ALReceiptRecordWorker.selectReady": {
+      "class": "downstream-work"
+    },
+    "queueWriteCallers packages/shared/alm/receipt-record/al-receipt-record-worker.ts#releaseALReceiptRecordWork": {
+      "class": "downstream-work"
+    },
+    "queueWriteCallers packages/shared/alm/work/al-work-handler.ts#ALWorkHandler.claimExpedited": {
+      "class": "downstream-work"
+    },
+    "queueWriteCallers packages/shared/alm/work/al-work-handler.ts#ALWorkHandler.finalizeExhaustedWork": {
+      "class": "downstream-work"
+    },
+    "queueWriteCallers packages/shared/alm/work/al-work-handler.ts#ALWorkHandler.flushReleases": {
+      "class": "downstream-work"
+    },
+    "queueWriteCallers packages/shared/alm/work/al-work-handler.ts#ALWorkHandler.releaseRetainedClaim": {
+      "class": "downstream-work"
     },
     "queueWriteCallers packages/shared/alm/work/al-work-queue-port.ts#createALWorkQueuePort.retainIfAbsent": {
       "class": "transport-direct",

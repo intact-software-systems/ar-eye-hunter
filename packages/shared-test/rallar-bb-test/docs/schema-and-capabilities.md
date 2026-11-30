@@ -851,7 +851,10 @@ recipe's metadata `almRelayedGapRenewalOrigins` names each origin by its role, t
 lowest request number and its waits. Beside it, `assessAlmLayoutHeld` fails the cell
 when an origin's two layout reads differ on any key of the layout identity, naming the
 role, the key and both values, from the recorded results whether the origin's recipe
-passed, failed or was cancelled. No hosted manifest carries either.
+passed, failed or was cancelled. No hosted manifest carries either. A cell of the two that fails
+during its hold leaves its sends alive for up to their lifetime, holding each origin's durable lane,
+so the lane now waits them out before the next cell on the same pages starts ("A failed cell's
+sends" in `alm-observation-artifact.md`); whether that removes the CI knock-on is to be confirmed on CI.
 
 A scenario definition's optional `connect.minReadyPeers` sets the readiness its roles' connects wait for;
 absent, each connect waits for every other agent of the cell.

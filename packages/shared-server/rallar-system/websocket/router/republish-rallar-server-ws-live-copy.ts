@@ -48,10 +48,10 @@ export interface RepublishRallarServerWsLiveCopyInput {
 }
 
 /**
- * Sends a stored message again, clamped to its deadline as the first hand-on clamps it, and answers whether its
- * notice's transport threw. A room message goes to the owed recipients that are still in the room and live now; a send
- * that names no room is published as it first was. A refused authorization writes nothing to anybody: no NACK to the
- * origin, which was told `admitted`, and no copy.
+ * Sends a stored message again, clamped to its deadline as the first hand-on clamps it, and answers what it did. A room
+ * message goes to the owed recipients that are still in the room and live now, and the answer counts them; a send that
+ * names no room is published as it first was, to 0 named recipients. A refused authorization writes nothing to anybody:
+ * no NACK to the origin, which was told `admitted`, and no copy.
  */
 export async function republishRallarServerWsLiveCopy(
     input: RepublishRallarServerWsLiveCopyInput
@@ -60,14 +60,16 @@ export async function republishRallarServerWsLiveCopy(
     const message = computeAdmittedRallarServerWsMessage(resend.message, resend.deadlineAtMs);
     const authorization = await input.readAudience(message, resend.source, resend.senderPrincipalId);
     if (!authorization.authorized) {
-        return 'settled';
+        return { outcome: 'refused' };
     }
     const copy = toOwedLiveCopy({ message, resend, audience: authorization.audience, nowEpochMs: input.nowEpochMs });
     if (copy === undefined) {
-        return 'settled';
+        return { outcome: 'owed-to-nobody' };
     }
     const publication = await input.publish(copy);
-    return publication.noticeTransportFailed ? 'transport-failed' : 'settled';
+    return publication.noticeTransportFailed
+        ? { outcome: 'transport-failed' }
+        : { outcome: 'published', recipientCount: copy.recipientPeerIds?.length ?? 0 };
 }
 
 interface ToOwedLiveCopyInput {

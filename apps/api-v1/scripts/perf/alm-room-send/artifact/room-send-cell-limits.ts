@@ -35,12 +35,16 @@ export const ROOM_SEND_CELL_LIMITS: readonly string[] = [
     'The room authorizer admits a fixed audience and reads nothing. The API\'s reads the room\'s snapshot for each of ' +
     'the three decisions a send takes, and once more for each replay and each second dispatch: at least three ' +
     'round trips a send that no run pays.',
-    'No AppInbox reader, heartbeat, presence or connect traffic runs beside the sends, and no diagnostics sink is ' +
-    'installed: the pools and the loop have only the sends to serve.',
+    'No AppInbox reader, heartbeat, presence or connect traffic runs beside the sends: the pools and the loop have ' +
+    'only the sends to serve. Of the diagnostics sinks only the delivery one is installed, the group formation ' +
+    'metrics recorder the API installs there, counting in memory.',
     'A recipient has no client runtime. Its socket takes every frame the server writes: a repeated copy, which a ' +
     'client drops, and of a send that names an ordering key a copy ahead of its track, which a client holds back; ' +
     'it sends no gap NACK of its own. A copy counted here was written to the recipient\'s socket, which is no ' +
     'delivery to an application.',
+    'A silent recipient reads every copy written to it and never ACKs one, so the receipt of every send stays open ' +
+    'until the send\'s lifetime ends and then times out, and the WS server\'s live resend writes the copy to it ' +
+    'again meanwhile. Each other recipient ACKs as in a run without one.',
     'Nothing reorders a copy of an unordered send. A send that names no ordering key is on no track, so neither ' +
     'the server nor a client holds its copy back for an earlier send of its publisher: the copies a run of ' +
     'unordered sends counts as written ahead of an earlier send stay out of order, where a client puts the same ' +
@@ -66,7 +70,8 @@ export const ROOM_SEND_CELL_LIMITS: readonly string[] = [
     'The database is local, on the disk and the processor of the machine that runs the cell: its own time and its ' +
     'fsync are that machine\'s, and other work on the machine shows in the load average the artifact records.',
     'The artifact holds the report and the count of every observation list. It holds in full the later offers, the ' +
-    'receipts, the controls and the sends the stand-in ended; of the repairs the stand-in declined, the count by ' +
-    'reason, the first 200 and one row for each send and reason; and of the first offers, the ACKs, the arrivals ' +
-    'and the hand-offs, only the offers that threw.'
+    'receipts, the controls, the sends the stand-in ended and each instance\'s live-resend counts with its ' +
+    'republications read once a second; of the repairs the stand-in declined, the count by reason, the first 200 ' +
+    'and one row for each send and reason; of the first offers and the ACKs, only the offers that threw; of the ' +
+    'arrivals, only those at a silent recipient; and of the hand-offs, none.'
 ];

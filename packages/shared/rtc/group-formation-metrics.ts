@@ -23,22 +23,52 @@ export type GroupFormationMutationOutcome = (typeof GROUP_FORMATION_MUTATION_OUT
 
 export type GroupFormationMutationOutcomeCounts = Readonly<Record<GroupFormationMutationOutcome, number>>;
 
-export type RallarGroupFormationMetrics = Readonly<{
-    groupMutationCount: Readonly<Record<GroupFormationOperationKind, GroupFormationMutationOutcomeCounts>>;
-    presenceSummaryExpansionCount: number;
-    presenceSummaryWsRowCount: Readonly<{
-        event: number;
-        snapshot: number;
-        directory: number;
-    }>;
-    presenceSummaryTopologyEntryCount: number;
-    topologyRecomputeTriggeredCount: number;
-    wsOutboxSendCountByTopicId: Readonly<Record<string, number>>;
-    wsOutboxRecipientCountByTopicId: Readonly<Record<string, number>>;
-    wsEgressBytesByTopicId: Readonly<Record<string, number>>;
-    wsOutboxNoLocalRecipientCount: number;
+/** The first publications the WS server's live-resend schedule refused, by reason; `not-covered` is ordinary. */
+export interface GroupFormationWsLiveResendNotScheduledCounts {
+    readonly full: number;
+    readonly ownerFull: number;
+    readonly referenceTooLong: number;
+    readonly memberIdTooLong: number;
+    readonly failed: number;
+}
+
+/** What the WS server's live resend did on this process, for both entry kinds, `unconfirmed` and `unpublished`. */
+export interface GroupFormationWsLiveResendCounts {
+    /**
+     * Republications that published a copy. A resend refused at authorization or owed to nobody live counts in none of
+     * these counters.
+     */
+    readonly republished: number;
+    /** The recipients the router published those copies to, the owed ones still live in the room; 0 for no room. */
+    readonly recipientsResent: number;
+    /** Ticks whose receipt read, stored-send read or republication threw, or whose republication's transport threw again. */
+    readonly failed: number;
+    /** Passes that found a due entry and stopped for want of a rate-limiter token. */
+    readonly heldPasses: number;
+    /** Ticks taken more than 1,000 ms after their due time, counted besides whatever the tick then did. */
+    readonly lateResends: number;
+    /** Ticks dropped because the entry's own deadline had passed. */
+    readonly droppedAtDeadline: number;
+    readonly notScheduled: GroupFormationWsLiveResendNotScheduledCounts;
+}
+
+export interface RallarGroupFormationMetrics {
+    readonly groupMutationCount: Readonly<Record<GroupFormationOperationKind, GroupFormationMutationOutcomeCounts>>;
+    readonly presenceSummaryExpansionCount: number;
+    readonly presenceSummaryWsRowCount: {
+        readonly event: number;
+        readonly snapshot: number;
+        readonly directory: number;
+    };
+    readonly presenceSummaryTopologyEntryCount: number;
+    readonly topologyRecomputeTriggeredCount: number;
+    readonly wsOutboxSendCountByTopicId: Readonly<Record<string, number>>;
+    readonly wsOutboxRecipientCountByTopicId: Readonly<Record<string, number>>;
+    readonly wsEgressBytesByTopicId: Readonly<Record<string, number>>;
+    readonly wsOutboxNoLocalRecipientCount: number;
     /** Outbound work the server's own owner rejected as non-retryable, across every batch. */
-    wsOutboundRejectedWorkCount: number;
-    rttAcceptedWriteCount: number;
-    rttTopologyEffectCount: number;
-}>;
+    readonly wsOutboundRejectedWorkCount: number;
+    readonly rttAcceptedWriteCount: number;
+    readonly rttTopologyEffectCount: number;
+    readonly wsLiveResend: GroupFormationWsLiveResendCounts;
+}

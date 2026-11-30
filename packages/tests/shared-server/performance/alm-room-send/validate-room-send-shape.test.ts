@@ -12,13 +12,14 @@ const REFERENCE_SHAPE: RoomSendShape = {
     durationS: 20,
     delayMs: 0,
     senderRecovery: 'client-stand-in',
+    silentRecipients: 0,
     applicationPoolMaxConnections: 5
 };
 
 /** A shape as decoded JSON hands it over, wrong in each field; the validator never repeats a text it was given. */
 const SHAPE_WRONG_IN_EACH_FIELD: RoomSendShape = JSON.parse(
     '{"ordering":"postgres://app:s3cret-pw@db","publishers":16,"sendsPerSecond":0,"durationS":2.5,"delayMs":-1,' +
-        '"senderRecovery":"postgres://app:s3cret-pw@db","applicationPoolMaxConnections":0}'
+        '"senderRecovery":"postgres://app:s3cret-pw@db","silentRecipients":-1,"applicationPoolMaxConnections":0}'
 );
 
 describe('validateRoomSendShape', () => {
@@ -47,10 +48,31 @@ describe('validateRoomSendShape', () => {
             { code: 'invalid-delay-ms', message: 'delayMs must be a whole number of at least 0; received -1' },
             { code: 'invalid-sender-recovery', message: 'senderRecovery must be none or client-stand-in' },
             {
+                code: 'invalid-silent-recipients',
+                message: 'silentRecipients must be a whole number from 0 to 14, the sessions that do not publish; ' +
+                    'received -1'
+            },
+            {
                 code: 'invalid-application-pool',
                 message: 'applicationPoolMaxConnections must be a whole number of at least 1; received 0'
             }
         ]);
+    });
+
+    it('takes as many silent recipients as the sessions that do not publish, and refuses one more', () => {
+        expect(validateRoomSendShape({ ...REFERENCE_SHAPE, silentRecipients: 1 })).toEqual([]);
+        expect(validateRoomSendShape({ ...REFERENCE_SHAPE, silentRecipients: 10 })).toEqual([]);
+        expect(validateRoomSendShape({ ...REFERENCE_SHAPE, publishers: 15, silentRecipients: 0 })).toEqual([]);
+        expect(validateRoomSendShape({ ...REFERENCE_SHAPE, silentRecipients: 11 })).toEqual([{
+            code: 'invalid-silent-recipients',
+            message: 'silentRecipients must be a whole number from 0 to 10, the sessions that do not publish; ' +
+                'received 11'
+        }]);
+        expect(validateRoomSendShape({ ...REFERENCE_SHAPE, publishers: 15, silentRecipients: 1 })).toEqual([{
+            code: 'invalid-silent-recipients',
+            message: 'silentRecipients must be a whole number from 0 to 0, the sessions that do not publish; ' +
+                'received 1'
+        }]);
     });
 
     it('refuses an ordering it does not know, and repeats nothing of it', () => {
@@ -69,6 +91,7 @@ describe('validateRoomSendShape', () => {
         ['an endless window', { ...REFERENCE_SHAPE, durationS: Number.POSITIVE_INFINITY }, 'invalid-duration-s'],
         ['no window', { ...REFERENCE_SHAPE, durationS: 0 }, 'invalid-duration-s'],
         ['a fraction of a millisecond of delay', { ...REFERENCE_SHAPE, delayMs: 0.5 }, 'invalid-delay-ms'],
+        ['a fraction of a silent recipient', { ...REFERENCE_SHAPE, silentRecipients: 0.5 }, 'invalid-silent-recipients'],
         [
             'a fraction of a connection',
             { ...REFERENCE_SHAPE, applicationPoolMaxConnections: 2.5 },

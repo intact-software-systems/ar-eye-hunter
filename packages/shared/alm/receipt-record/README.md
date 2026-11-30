@@ -140,12 +140,18 @@ server already runs: lease 10 s, a page of 16 claims run one at a time. The aggr
   `timed-out` receipt can so be up to 250 ms late on an instance whose clock runs behind the queue's.
 - An **ended** row reads the ended head and calls the owner's `writeEndedReceipt`. It delivers at least once: a row
   claimed again (its lease ran out during a slow delivery, or a crash fell between the delivery and the release)
-  delivers again, so the delivery must be safe to repeat. A delivery that rejects retries the row.
+  delivers again, so the delivery must be safe to repeat. A delivery that rejects retries the row. A claim that reads
+  no ended head completes the row and tells the owner through `recordAbsentEndedHead`, and every release of an ended
+  row that the queue gives up on (a delivery that rejects on the row's last attempt, a lease that ran out on that
+  attempt, which the finalization sweep releases, or a claim that ended non-retryable) tells it through
+  `recordAbandonedEndedReceipt` once the release is written. "The terminal receipt: two steps" below is what they
+  count.
 
 For a client's send the WS server's ended work enqueues the receipt control as a durable `WS_OUTBOX` row for the
-origin, then settles the server's own pending row of the message with it (`acceptServerReceipt`, D38). For a server
-publication it enqueues nothing: it admits the receipt into the server's pending row, and a row the store could not
-reach (`storage-unavailable`) throws, so the work retries.
+origin, then settles the server's own pending row of the message with it (`acceptServerReceipt`, D38); the outbox's
+verdict decides whether the row is stored, retried or counted lost (below). For a server publication it enqueues
+nothing: it admits the receipt into the server's pending row, and a row the store could not reach
+(`storage-unavailable`) throws, so the work retries.
 
 ## Control ids
 
@@ -161,6 +167,71 @@ the copy and a row only when none there took it, and the terminal receipt, as a 
 end too. A copy that finds an open head complete (the count that completed it lost its `end`) also ends it, as an
 admission whose `open` finds the set complete does. A client that already holds the terminal receipt refuses the second as it refuses any receipt for an ended
 message.
+
+## The terminal receipt: two steps
+
+The maintainer ruled on 2026-11-29, after the one-transaction review (question 6 of
+`plans/active/app-inbox-direct-writes-review.md`): "Keep two steps (Recommended)". `end` keeps writing the
+`AL_RECEIPT_ENDED` work row in the transaction that ends the head, and the worker writes the terminal receipt's
+`WS_OUTBOX` row later, in the outbound store's own transaction. The doctrine's rule that the final outbox row is
+written in the deciding transaction, with no intermediate outbox, is not met here, and the ruling keeps it so. The
+record and the outbound store are two backends behind one port, each with its own transaction, so writing the row in
+the deciding transaction would need one transaction across both. The ruling added three things: the invariant below,
+a test that pins it, and counters for the gaps where it was silent. No database write was added for them; the
+counters live in the WS server's memory.
+
+**The invariant.** Each ended head of a client's send yields exactly one terminal `WS_OUTBOX` row under its one
+control id (`toWsQueueBoxServerEndedReceiptControlId`), or one counted loss. A server publication's ended head yields
+no outbox row by design (its ended work settles the server's pending row, above), and a re-sent copy's terminal answer
+is a row of its own under a fresh control id ("Control ids"), not the ended work's.
+
+How an ended row's claim ends, and what the WS server counts (`WsQueueBoxServerReceiptLosses`, which the admin realtime
+read reports as `almReceipts.losses`, process-local):
+
+| The ended row's claim                                                                                                                                                       | Outbox row                   | Counted as                 |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- | -------------------------- |
+| The enqueue answers `admitted` or `duplicate`                                                                                                                               | one, under the control id    | nothing                    |
+| The enqueue answers `storage-unavailable`, `failed`, `pending`, `skipped` `disposed`, `refused` `capacity` or `congested`, or `unroutable` `rate-limited` or `circuit-open` | none yet: the row is retried | nothing, until it ends     |
+| The enqueue answers any other verdict (`expired`, `superseded`, `deferred`, another refusal, `unroutable` `no-route`, another skip)                                         | none; the server row settles | `unstoredTerminalReceipts` |
+| The claim reads no ended head                                                                                                                                               | none                         | `absentEndedHeads`         |
+| The delivery fails on the row's last attempt (of 20), its lease runs out on it, or the claim ends non-retryable                                                             | none                         | `abandonedEndedReceipts`   |
+| The row expires before a claim delivers it, never claimed or between two attempts                                                                                           | none                         | not counted                |
+
+The per-verdict choice is [`resolveWsQueueBoxServerTerminalReceiptStorage`](../../services/ws-queue-box-server/receipt/resolve-ws-queue-box-server-terminal-receipt-storage.ts).
+A verdict that stores no row is a loss unless a later attempt can change it. The receipt's dispatch plan is fixed (the
+durable lane, no drop code, no prepared copy), so a verdict that follows from it repeats on every attempt, and the
+control's expiry is fixed too, so `expired` never turns. `pending` is a retained admission whose replay writes the same
+row under the same control id: the retry reads `duplicate` once it has, and `skipped` `pending-terminated` if it never
+will. Before the ruling every verdict but `storage-unavailable` and `failed` completed the ended row with no row and no
+count, `pending` among them.
+
+Not counted, since no process sees it: an ended row lives one grace (30 s) past the later of the deadline and the end,
+on the queue's clock, and a row no instance claims in that time, or whose retry falls due after it, is swept unseen.
+Each count is this process's own, and a count can exceed the heads lost: a claim that counts and whose release is then
+not written is claimed again and counts again, and a release the queue drops because another instance recovered that
+row is counted too. A deadline row whose 20 attempts all end `retry` (an open head that lost a fence each time) is
+given up on as well; its head then expires open, and nothing counts it.
+
+Pinned by `packages/tests/shared/services/ws-queue-box-server-receipt-losses.test.ts` ("an ended head yields one
+terminal receipt row or one counted loss": stored once, claimed again, retained then stored, `expired`, a head gone
+at a retry's claim, a last attempt that fails, a lease that runs out on it); the per-verdict choice by
+`resolve-ws-queue-box-server-terminal-receipt-storage.test.ts` beside it; the real outbound runtime's retained
+admission, retried until the outbox answers `duplicate` with one receipt sent, by
+`ws-queue-box-server-receipt-observation.test.ts`; and a row claimed twice as one row and one receipt by
+`ws-queue-box-server-receipt-record.test.ts`.
+
+**What the second step costs.** Recorded on 2026-11-29 on a quiet 4-core machine, PostgreSQL 16 with
+`track_commit_timestamp`, at the room-send cell's reference shape (5 publishers, 2 Hz, 20 s, 3 instances), with the
+added statement latency of "Measured" below. Commit to commit, on the database clock, from the ended row's commit to
+the terminal outbox row's commit:
+
+- Unordered sends at +0 ms, three runs: p50 10.6 to 11.6 ms, p99 85 to 173 ms.
+- Unordered sends at +5 ms, three runs: p50 86.1 to 91.0 ms, p99 168 to 211 ms.
+- Ordered sends, one run each: p50 11.0 ms at +0 ms, 85.2 ms at +5 ms.
+- At +5 ms about 22 ms of it is the claim, and about 59 ms the head read and the enqueue.
+- 1,600 of 1,600 ended rows became exactly one outbox row.
+
+The probe was a trigger on a scratch database, not kept in the tree.
 
 ## How the WS server opens it
 
@@ -363,7 +434,8 @@ sends of those two bullets each state one, so they take the ordered inbound path
   head's expected set. Each expires with the window plus one grace.
 - **One server name per cluster**, since the namespace derives from it.
 - **A burst of terminal receipts.** The ended work row of a `timed-out` end lives one grace (30 s): a burst of
-  terminal receipts that one instance cannot deliver within that grace leaves rows that expire undelivered. At +5 ms
+  terminal receipts that one instance cannot deliver within that grace leaves rows that expire undelivered, and no
+  process counts them ("The terminal receipt: two steps"). At +5 ms
   three instances delivered five publishers' 10 terminal receipts a second with none retained; the rate at which an
   instance falls that far behind is not measured. The row is not extended: the origin accepts no terminal receipt past
   its own deadline plus the grace.
@@ -423,7 +495,8 @@ black-box cluster recipe kills a process); the dequeue's and the ACK's latency u
    `conflict` thrown for an ended head, `computeALReceiptRecordTally`, `computeALReceiptRecordEnding` (`not-due`
    writes nothing) → `writeHead`: the head's `setFence`, then the ended work row (`computeALReceiptRecordWorkEntry`,
    due at the end). The deadline path enters at the worker's `runClaim` → `endAtDeadline` → `end`; the ended work at
-   `runClaim` → `writeEnded` → `read` → the owner's `writeEndedReceipt`.
+   `runClaim` → `writeEnded` → `read` → the owner's `writeEndedReceipt`, or `recordAbsentEndedHead` when no ended
+   head is read; the batch's release → `releaseALReceiptRecordWork` → `recordAbandonedEndedReceipt`.
 
 The WS server's own probes, from socket ingress to the outbox, are its README's "Navigation probes".
 
@@ -452,7 +525,8 @@ The WS server's own probes, from socket ingress to the outbox, are its README's 
   `packages/shared-test/black-box-runner/tests/api-v1/`, run in the cluster profile of
   `npm run test:api-v1:black-box:postgres`.
 - The namespace's growth bound: `packages/tests/shared-test/alm-growth-proof/growth-surfaces.test.ts`.
-- A dropped count on each path that counts, and a deadline pass that finds its head gone, each counted with no
-  observer wired: `packages/tests/shared/services/ws-queue-box-server-receipt-losses.test.ts`.
+- A dropped count on each path that counts, a deadline pass that finds its head gone, and each way an ended head
+  yields no terminal row, each counted with no observer wired, and an ended head that yields one row counted as no
+  loss: `packages/tests/shared/services/ws-queue-box-server-receipt-losses.test.ts`.
 - `apps/api-v1/test/composition/create-api-v1-runtime.test.ts` fails if the runtime stops counting in the shared repository's record; the
   middleware option `receiptRecordStores` is required.

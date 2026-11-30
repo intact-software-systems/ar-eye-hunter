@@ -5,7 +5,10 @@ import { normalizeALQosPolicy } from '@shared/al-contracts/normalize-al-qos-poli
 import type { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import type { ALReceiptRecord } from '@shared/alm/receipt-record/al-receipt-record.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
+import type { WsQueueBoxServerLiveResendRepublication } from '@shared/services/ws-queue-box-server/live-resend/compute-ws-queue-box-server-live-resend-tick.ts';
 import { WsQueueBoxServerLiveResend } from '@shared/services/ws-queue-box-server/live-resend/ws-queue-box-server-live-resend.ts';
+import type { WsDeliveryDiagnosticsEvent } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
+import { WsQueueBoxServerDeliveryReporting } from '@shared/services/ws-queue-box-server/ws-queue-box-server-delivery-reporting.ts';
 
 const ROOM = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room-1' };
 const START_MS = 1_800_000_000_000;
@@ -26,12 +29,14 @@ interface Republication {
     readonly recipientPeerIds: readonly string[] | undefined;
 }
 
-/** The owner on a real engine, schedule and limiter, its three ports recording what they were asked. */
+/** The owner on a real engine, schedule, limiter and delivery reporting, its ports recording what they were asked. */
 interface ResendHarness {
     readonly clock: { nowMs: number; };
     readonly engine: InboxOutboxEngine;
     readonly owner: WsQueueBoxServerLiveResend;
     readonly republications: Republication[];
+    /** Each event the service's diagnostics sink received, in order. */
+    readonly diagnostics: WsDeliveryDiagnosticsEvent[];
     /** Each failure the engine reported for a task, as `task: message`: a runnable that rejected lands here. */
     readonly taskFailures: string[];
     readonly receiptReads: string[];
@@ -40,10 +45,11 @@ interface ResendHarness {
     readonly failNextPolicy: Set<string>;
     readonly failNextReceiptRead: Set<string>;
     readonly failNextRepublication: Set<string>;
-    /** The msgIds whose every republication meets a notice transport that throws. */
-    readonly noticeTransportFails: Set<string>;
-    /** The msgIds the inbound store no longer holds. */
+    /** What every republication of a msgId answers, when it is not a copy published to every recipient it names. */
+    readonly republicationAnswerByMsgId: Map<string, WsQueueBoxServerLiveResendRepublication>;
+    /** The msgIds the inbound store no longer holds, and those whose receipt record holds no head. */
     readonly storedSendGone: Set<string>;
+    readonly receiptGone: Set<string>;
     /** The source each stored send was admitted from, when it is not the room send's. */
     readonly sourceByMsgId: Map<string, ALInboundMessageRuntime.Source>;
     /** When each scheduled send was sent, so its stored copy and receipt carry its own times. */
@@ -102,6 +108,9 @@ function createHarness(nowMs: () => number, clock: { nowMs: number; }, registers
         owner: new WsQueueBoxServerLiveResend({
             engine,
             clock: { nowMs },
+            deliveryReporting: new WsQueueBoxServerDeliveryReporting({
+                diagnostics: (event) => harness.diagnostics.push(event)
+            }),
             resolvePolicy: (message) => {
                 if (harness.failNextPolicy.delete(message.id.msgId)) {
                     throw new Error('policy provider failed');
@@ -112,6 +121,9 @@ function createHarness(nowMs: () => number, clock: { nowMs: number; }, registers
                 harness.receiptReads.push(ref.msgId);
                 if (harness.failNextReceiptRead.delete(ref.msgId)) {
                     throw new Error('receipt read failed');
+                }
+                if (harness.receiptGone.has(ref.msgId)) {
+                    return undefined;
                 }
                 return openReceipt(ref.msgId, harness.sentAtByMsgId.get(ref.msgId) ?? START_MS);
             },
@@ -124,14 +136,16 @@ function createHarness(nowMs: () => number, clock: { nowMs: number; }, registers
             }
         }),
         republications: [],
+        diagnostics: [],
         taskFailures,
         receiptReads: [],
         storedSendReads: [],
         failNextPolicy: new Set(),
         failNextReceiptRead: new Set(),
         failNextRepublication: new Set(),
-        noticeTransportFails: new Set(),
+        republicationAnswerByMsgId: new Map(),
         storedSendGone: new Set(),
+        receiptGone: new Set(),
         sourceByMsgId: new Map(),
         sentAtByMsgId: new Map()
     };
@@ -145,7 +159,8 @@ function createHarness(nowMs: () => number, clock: { nowMs: number; }, registers
             if (harness.failNextRepublication.delete(resend.message.id.msgId)) {
                 throw new Error('republication failed');
             }
-            return harness.noticeTransportFails.has(resend.message.id.msgId) ? 'transport-failed' : 'settled';
+            return harness.republicationAnswerByMsgId.get(resend.message.id.msgId) ??
+                { outcome: 'published', recipientCount: resend.recipientPeerIds?.length ?? 0 };
         });
     }
     return harness;
@@ -180,6 +195,20 @@ function scheduleUnpublishedSend(harness: ResendHarness, msgId: string, source: 
     });
 }
 
+/**
+ * Schedules the receipted send `msgId` from `originPeerId`, sent and published now, to fill the schedule's capacity.
+ * The schedule keys and bounds an entry by its message's sender, not by its source.
+ */
+function scheduleFrom(harness: ResendHarness, originPeerId: string, msgId: string) {
+    const message = roomSend(msgId, START_MS);
+    return harness.owner.schedule({
+        message: { ...message, id: { ...message.id, senderId: originPeerId } },
+        source: SOURCE,
+        senderPrincipalId: originPeerId,
+        notice: 'published'
+    });
+}
+
 /** One engine pass at the clock's time, and the macrotask after it, so the runnable it started drains. */
 async function runPass(harness: ResendHarness): Promise<boolean> {
     const started = await harness.engine.executeOnce();
@@ -198,6 +227,17 @@ async function settleAt(harness: ResendHarness, atMs: number): Promise<void> {
 
 function republishedAt(harness: ResendHarness, msgId: string): readonly number[] {
     return harness.republications.filter((republication) => republication.msgId === msgId).map(({ atMs }) => atMs);
+}
+
+/** How many live-resend events of each outcome the diagnostics sink received. */
+function liveResendOutcomeCounts(harness: ResendHarness): Readonly<Record<string, number>> {
+    const counts: Record<string, number> = {};
+    for (const event of harness.diagnostics) {
+        if (event.kind === 'live-resend') {
+            counts[event.outcome] = (counts[event.outcome] ?? 0) + 1;
+        }
+    }
+    return counts;
 }
 
 describe('the live resend owner on its engine', () => {
@@ -248,13 +288,42 @@ describe('the live resend owner on its engine', () => {
     it('publishes a send whose NOTIFY failed again while its notice\'s transport keeps throwing, three times', async () => {
         const harness = createHandClockHarness();
         scheduleUnpublishedSend(harness, 'm-1', SOURCE);
-        harness.noticeTransportFails.add('m-1');
+        harness.republicationAnswerByMsgId.set('m-1', { outcome: 'transport-failed' });
 
         for (let atMs = START_MS + INTERVAL_MS; atMs < START_MS + LIFETIME_MS; atMs += INTERVAL_MS) {
             await settleAt(harness, atMs);
         }
 
         expect(republishedAt(harness, 'm-1')).toEqual([START_MS + 2_000, START_MS + 4_000, START_MS + 6_000]);
+    });
+
+    it('schedules a resend refused or owed to nobody live again, and ends an unpublished send at either answer', async () => {
+        // Pins the honest counters changing when an entry is scheduled again: only a transport that threw keeps an
+        // unpublished send, and a resend reads its receipt afresh whatever its republication answered.
+        const harness = createHandClockHarness();
+        scheduleSend(harness, 'receipted-refused', START_MS);
+        scheduleSend(harness, 'receipted-owed-to-nobody', START_MS);
+        scheduleUnpublishedSend(harness, 'unpublished-refused', SOURCE);
+        scheduleUnpublishedSend(harness, 'unpublished-owed-to-nobody', SOURCE);
+        for (const msgId of ['receipted-refused', 'unpublished-refused']) {
+            harness.republicationAnswerByMsgId.set(msgId, { outcome: 'refused' });
+        }
+        for (const msgId of ['receipted-owed-to-nobody', 'unpublished-owed-to-nobody']) {
+            harness.republicationAnswerByMsgId.set(msgId, { outcome: 'owed-to-nobody' });
+        }
+
+        for (let atMs = START_MS + INTERVAL_MS; atMs < START_MS + LIFETIME_MS; atMs += INTERVAL_MS) {
+            await settleAt(harness, atMs);
+        }
+
+        const everyInterval = [START_MS + 2_000, START_MS + 4_000, START_MS + 6_000];
+        expect(Object.fromEntries([...harness.republicationAnswerByMsgId.keys()].map((msgId) => [msgId, republishedAt(harness, msgId)])))
+            .toEqual({
+                'receipted-refused': everyInterval,
+                'receipted-owed-to-nobody': everyInterval,
+                'unpublished-refused': [START_MS + 2_000],
+                'unpublished-owed-to-nobody': [START_MS + 2_000]
+            });
     });
 
     it('refuses a send scheduled before any republication is registered, without throwing', () => {
@@ -369,5 +438,167 @@ describe('the live resend owner on its engine', () => {
 
         expect([harness.republications.length, republishedAt(harness, 'm-51')]).toEqual([51, [START_MS + 2_020]]);
         await harness.engine.stop();
+    });
+});
+
+describe('what the live resend owner reports at the diagnostics sink', () => {
+    it('reports each copy published, with the recipients the republication published it to, of both entry kinds', async () => {
+        // Pins a republication counted without its recipients, or one of the two entry kinds left uncounted.
+        const harness = createHandClockHarness();
+        scheduleSend(harness, 'm-receipted', START_MS);
+        scheduleUnpublishedSend(harness, 'm-room', SOURCE);
+        scheduleUnpublishedSend(harness, 'm-no-room', { ...SOURCE, groupRecipientPeerIds: undefined });
+
+        await settleAt(harness, START_MS + INTERVAL_MS);
+
+        expect(harness.diagnostics).toEqual([
+            { kind: 'live-resend', outcome: 'republished', recipientCount: 2 },
+            { kind: 'live-resend', outcome: 'republished', recipientCount: 3 },
+            { kind: 'live-resend', outcome: 'republished', recipientCount: 0 }
+        ]);
+    });
+
+    it('reports a republication with the recipients the router published it to, not those the tick named', async () => {
+        // Pins a copy counted for a recipient whose session went away, whom the router cut and wrote nothing.
+        const harness = createHandClockHarness();
+        scheduleSend(harness, 'm-1', START_MS);
+        harness.republicationAnswerByMsgId.set('m-1', { outcome: 'published', recipientCount: 1 });
+
+        await settleAt(harness, START_MS + INTERVAL_MS);
+
+        expect([harness.republications.map(({ recipientPeerIds }) => recipientPeerIds), harness.diagnostics]).toEqual([
+            [['r1', 'r2']],
+            [{ kind: 'live-resend', outcome: 'republished', recipientCount: 1 }]
+        ]);
+    });
+
+    it('reports nothing for a republication refused at authorization or owed to nobody live, of both entry kinds', async () => {
+        // Pins a resend that wrote nobody a copy counted as a republication, or as a failure.
+        const harness = createHandClockHarness();
+        scheduleSend(harness, 'receipted-refused', START_MS);
+        scheduleSend(harness, 'receipted-owed-to-nobody', START_MS);
+        scheduleUnpublishedSend(harness, 'unpublished-refused', SOURCE);
+        scheduleUnpublishedSend(harness, 'unpublished-owed-to-nobody', SOURCE);
+        harness.republicationAnswerByMsgId.set('receipted-refused', { outcome: 'refused' });
+        harness.republicationAnswerByMsgId.set('unpublished-refused', { outcome: 'refused' });
+        harness.republicationAnswerByMsgId.set('receipted-owed-to-nobody', { outcome: 'owed-to-nobody' });
+        harness.republicationAnswerByMsgId.set('unpublished-owed-to-nobody', { outcome: 'owed-to-nobody' });
+
+        await settleAt(harness, START_MS + INTERVAL_MS);
+
+        expect([harness.republications.length, harness.diagnostics]).toEqual([4, []]);
+    });
+
+    it('reports a tick whose read or republication threw, or whose notice\'s transport threw again, as failed', async () => {
+        // Pins a copy nobody was written counted as republished, or a failed tick reported as nothing.
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const harness = createHandClockHarness();
+        scheduleSend(harness, 'read-fails', START_MS);
+        scheduleSend(harness, 'receipted-transport-fails', START_MS);
+        scheduleUnpublishedSend(harness, 'republish-fails', SOURCE);
+        scheduleUnpublishedSend(harness, 'unpublished-transport-fails', SOURCE);
+        harness.failNextReceiptRead.add('read-fails');
+        harness.failNextRepublication.add('republish-fails');
+        harness.republicationAnswerByMsgId.set('receipted-transport-fails', { outcome: 'transport-failed' });
+        harness.republicationAnswerByMsgId.set('unpublished-transport-fails', { outcome: 'transport-failed' });
+
+        await settleAt(harness, START_MS + INTERVAL_MS);
+
+        expect(liveResendOutcomeCounts(harness)).toEqual({ failed: 4 });
+    });
+
+    it('reports each pass the rate limiter held with an entry due, once', async () => {
+        // Pins a held pass that reports nothing, or one reported per entry it left waiting.
+        const harness = createHandClockHarness();
+        for (let index = 1; index <= 51; index += 1) {
+            scheduleSend(harness, `m-${index}`, START_MS);
+        }
+
+        await settleAt(harness, START_MS + INTERVAL_MS);
+        await settleAt(harness, START_MS + INTERVAL_MS + 20);
+
+        expect(liveResendOutcomeCounts(harness)).toEqual({ republished: 51, 'held-pass': 1 });
+    });
+
+    it('reports a tick taken more than 1,000 ms after its due time as late, of both entry kinds, and one at 1,000 ms as on time', async () => {
+        // Pins the late threshold at another bound, or a late tick of either kind left unreported.
+        const harness = createHandClockHarness();
+        scheduleSend(harness, 'm-late', START_MS);
+        scheduleUnpublishedSend(harness, 'm-unpublished-late', SOURCE);
+        harness.clock.nowMs = START_MS + 1;
+        scheduleSend(harness, 'm-on-time', START_MS + 1);
+
+        await settleAt(harness, START_MS + INTERVAL_MS + 1_001);
+
+        expect(liveResendOutcomeCounts(harness)).toEqual({ 'late-resend': 2, republished: 3 });
+    });
+
+    it('reports a tick dropped at its entry\'s own deadline, of both entry kinds, and not one dropped for its absent receipt', async () => {
+        // Pins every drop counted as one at the deadline, or a deadline drop left unreported.
+        const harness = createHandClockHarness();
+        scheduleSend(harness, 'm-receipted', START_MS);
+        scheduleUnpublishedSend(harness, 'm-unpublished', SOURCE);
+        harness.clock.nowMs = START_MS + LIFETIME_MS - INTERVAL_MS;
+        scheduleSend(harness, 'm-no-receipt', START_MS + LIFETIME_MS - INTERVAL_MS);
+        harness.receiptGone.add('m-no-receipt');
+
+        await settleAt(harness, START_MS + LIFETIME_MS);
+
+        expect([harness.republications, liveResendOutcomeCounts(harness)]).toEqual([
+            [],
+            { 'late-resend': 2, 'dropped-at-deadline': 2 }
+        ]);
+    });
+
+    it('reports each send it refused to schedule for a full schedule or bound, or a policy that threw, with the reason', () => {
+        // Pins a refused send that reports nothing, or a refusal reported under another reason.
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const harness = createHandClockHarness();
+        for (let index = 0; index < 129; index += 1) {
+            scheduleSend(harness, `m-${index}`, START_MS);
+        }
+        harness.failNextPolicy.add('m-policy-fails');
+        const refused = [
+            scheduleSend(harness, 'm-policy-fails', START_MS),
+            scheduleUnpublishedSend(harness, 'm'.repeat(257 - ORIGIN.length), SOURCE),
+            harness.owner.schedule({
+                message: roomSend('m-member', START_MS),
+                source: SOURCE,
+                senderPrincipalId: 'p'.repeat(129),
+                notice: 'published'
+            })
+        ];
+        for (let origin = 1; origin < 32; origin += 1) {
+            for (let index = 0; index < 128; index += 1) {
+                scheduleFrom(harness, `origin-${origin}`, `m-${index}`);
+            }
+        }
+        refused.push(scheduleFrom(harness, 'origin-32', 'm-0'));
+
+        expect(refused).toEqual(['failed', 'reference-too-long', 'member-id-too-long', 'full']);
+        expect(harness.diagnostics).toEqual([
+            { kind: 'live-resend', outcome: 'not-scheduled', reason: 'owner-full' },
+            { kind: 'live-resend', outcome: 'not-scheduled', reason: 'failed' },
+            { kind: 'live-resend', outcome: 'not-scheduled', reason: 'reference-too-long' },
+            { kind: 'live-resend', outcome: 'not-scheduled', reason: 'member-id-too-long' },
+            { kind: 'live-resend', outcome: 'not-scheduled', reason: 'full' }
+        ]);
+    });
+
+    it('reports nothing for a send it schedules, holds already, does not serve, or meets unregistered or disposed', () => {
+        // Pins a refusal that is no fault of the schedule, or a schedule that succeeded, reported as not scheduled.
+        const harness = createHandClockHarness();
+        const unregistered = createHandClockHarness(false);
+        const results = [
+            scheduleSend(harness, 'm-1', START_MS),
+            scheduleSend(harness, 'm-1', START_MS),
+            harness.owner.schedule(undefined),
+            scheduleSend(unregistered, 'm-1', START_MS)
+        ];
+        harness.owner.dispose();
+        results.push(scheduleSend(harness, 'm-2', START_MS));
+
+        expect(results).toEqual(['scheduled', 'already-scheduled', 'not-covered', 'no-republication', 'disposed']);
+        expect([harness.diagnostics, unregistered.diagnostics]).toEqual([[], []]);
     });
 });

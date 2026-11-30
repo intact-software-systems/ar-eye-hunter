@@ -2082,7 +2082,7 @@ export const reviewedDispositions = Object.freeze([
         path: 'packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts',
         rule: 'file.cognitive-load',
         symbol: undefined,
-        maximumMagnitude: 81
+        maximumMagnitude: 73
     }),
     Object.freeze({
         path: 'packages/shared-server/queuebox/postgres/p-sql-queue-box.ts',

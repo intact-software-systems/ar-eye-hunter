@@ -48,7 +48,11 @@ is built through the product's own WS client planning, so the frame is the one t
 `--ordering` says whether every send of the run names an ordering key;
 [the next section](#the-two-orderings) says what each ordering is. Offers are open-loop: a send is
 offered at its due instant whether or not an earlier one was answered, as a socket's frames are.
-Every other session is a recipient of every send and ACKs its first read of each copy.
+Every other session is a recipient of every send and ACKs its first read of each copy, but for the
+silent recipients a run may name: `--silent-recipients=<n>` makes the last `n` sessions of the room
+read every copy written to them and never ACK one. A silent recipient is never a publisher and is in
+every send's audience, so every receipt stays open until its send's lifetime ends and then times
+out, and meanwhile the WS server's live resend writes the copy to it again ([what a silent recipient shows](#what-a-silent-recipient-shows)).
 
 After the last offer the run observes for a fixed tail of 75 s: the send's lifetime of 30 s and 45 s
 of grace for receipts the server writes late. The tail is the same for every shape, so what two runs
@@ -199,17 +203,18 @@ Run from the repository root, one run at a time, on a machine doing nothing else
 send window plus the 75 s tail. `npm run` prints the command line it runs, the database URL
 included; `--silent` keeps it off the terminal. The cell itself never prints or records the URL.
 
-| Option               | Default                 | Meaning                                                                                                                                                          |
-| -------------------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--ordering`         | none, required          | Whether every send of the run names the room's ordering key: `ordering-key` or `unordered`. See [the two orderings](#the-two-orderings).                         |
-| `--database-url`     | none, required          | The migrated database of this run, as a `postgres://` or `postgresql://` URL. A credential: it goes to the database lifecycles and nowhere else.                 |
-| `--publishers`       | `5`                     | How many of the fifteen sessions publish; 1 to 15. Under `ordering-key` each has a track of its own.                                                             |
-| `--sends-per-second` | `2`                     | The sends each publisher offers every second; a whole number of at least 1.                                                                                      |
-| `--duration-s`       | `20`                    | The length of the send window in seconds; a whole number of at least 1.                                                                                          |
-| `--delay-ms`         | `0`                     | The nominal latency added to each delayed database round trip, in whole milliseconds. See [what is delayed](#what-the-added-latency-covers).                     |
-| `--sender-recovery`  | `client-stand-in`       | What a publisher does beyond offering each send once: `none` or `client-stand-in`. See [sender recovery](#sender-recovery).                                      |
-| `--application-pool` | the API's default       | The most connections each instance's application pool opens. The default is read from `apps/api-v1/resources/configuration/defaults-config.json`.                |
-| `--out`              | a file named by the run | The artifact's file. Left out, the run writes `tmp/perf/alm-room-send/<start>-<ordering>-p<publishers>-<rate>hz-d<delay>ms-<duration>s-<recovery>-pool<n>.json`. |
+| Option                | Default                 | Meaning                                                                                                                                                                                          |
+| --------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `--ordering`          | none, required          | Whether every send of the run names the room's ordering key: `ordering-key` or `unordered`. See [the two orderings](#the-two-orderings).                                                         |
+| `--database-url`      | none, required          | The migrated database of this run, as a `postgres://` or `postgresql://` URL. A credential: it goes to the database lifecycles and nowhere else.                                                 |
+| `--publishers`        | `5`                     | How many of the fifteen sessions publish; 1 to 15. Under `ordering-key` each has a track of its own.                                                                                             |
+| `--sends-per-second`  | `2`                     | The sends each publisher offers every second; a whole number of at least 1.                                                                                                                      |
+| `--duration-s`        | `20`                    | The length of the send window in seconds; a whole number of at least 1.                                                                                                                          |
+| `--delay-ms`          | `0`                     | The nominal latency added to each delayed database round trip, in whole milliseconds. See [what is delayed](#what-the-added-latency-covers).                                                     |
+| `--sender-recovery`   | `client-stand-in`       | What a publisher does beyond offering each send once: `none` or `client-stand-in`. See [sender recovery](#sender-recovery).                                                                      |
+| `--silent-recipients` | `0`                     | How many of the last sessions of the room never ACK; 0 up to the sessions that do not publish, fifteen less `--publishers`. See [what a silent recipient shows](#what-a-silent-recipient-shows). |
+| `--application-pool`  | the API's default       | The most connections each instance's application pool opens. The default is read from `apps/api-v1/resources/configuration/defaults-config.json`.                                                |
+| `--out`               | a file named by the run | The artifact's file. Left out, the run writes `tmp/perf/alm-room-send/<start>-<ordering>-p<publishers>-<rate>hz-d<delay>ms-<duration>s-<recovery>-silent<n>-pool<n>.json`.                       |
 
 Each option is one `--name=value` token. `--ordering` and `--database-url` have no default, and an
 invocation that leaves either out is refused. Every other shape option it leaves out takes the
@@ -248,10 +253,14 @@ unordered run of one shape never share a name. It holds:
   listed below;
 - the run's wall time and when observation ended; over the send window and over the tail, each
   apart, the event loop's lag and the processor time of the whole process, every thread;
-- the full report. Every group of it but `tracks` is stated for a run of either ordering. `tracks`
-  holds the two figures that need a track: for a run on the ordering key it is
+- the full report. Every group of it but `tracks` and `silentRecipients` is stated for every run.
+  `tracks` holds the two figures that need a track: for a run on the ordering key it is
   `{ "kind": "ordering-key", ... }` with both, and for a run of unordered sends it is
-  `{ "kind": "not-applicable" }`, never a zero;
+  `{ "kind": "not-applicable" }`, never a zero. `silentRecipients` is `{ "kind": "none" }` for a run
+  whose recipients all ACK;
+- each instance's live resend, `observations.liveResendByInstance`: the `wsLiveResend` block of the
+  group formation metrics, as the API's admin reads state it, at the end of observation, and its
+  `republished` count read at the window's opening and once a second after it;
 - of the observations, the count of each list, and:
   - in full, with their instants: the later offers (`resends`), the receipts, the NACKs and repair
     requests (`controls`), any control of another kind (`unclassifiedControls`), the sends the
@@ -262,9 +271,12 @@ unordered run of one shape never share a name. It holds:
     first 200 with their instants, and one row for each send and reason with its count and its first
     and last instant. A stalled track draws a decline for each ended send at each execution of each
     request, and one run of the ordered reference set declined 7,111;
-  - counted and otherwise left out: the first offers, the ACKs, the arrivals and the hand-offs. A
-    run of the five-publisher reference shape expects 2,800 copies, fourteen for each of 200 sends,
-    under either ordering.
+  - in full, with their instants, the writes to a silent recipient's socket
+    (`silentRecipientArrivals`): of each send it expected a first write and at most three resends,
+    besides a copy handed off again;
+  - counted and otherwise left out: the first offers, the ACKs, the other arrivals and the
+    hand-offs. A run of the five-publisher reference shape expects 2,800 copies, fourteen for each
+    of 200 sends, under either ordering.
 
 It holds no database URL: the options are kept without it, and the message of an error is cut at 240
 characters and cleared of anything URL-shaped when it is recorded.
@@ -326,7 +338,11 @@ orderings unless it says otherwise below: two lines are worded by the ordering, 
   The repeats and the order on the wire, three counts on one line.
   - _More than once._ A hand-off comes before the compare-and-set that completes a delivery; when
     that write loses, the send is handed off again and the router publishes its copies again. It is
-    counted the same way under both orderings.
+    counted the same way under both orderings. In a run with silent recipients the count also holds
+    each silent recipient's copy that the live resend wrote again, which is most of it there;
+    `silentRecipients.otherRecipientCopiesWrittenAgain` is the rest, the copies of the recipients
+    that ACK, which the live resend writes again only when ACK counting runs more than an ACK timeout
+    behind (limit 15 of [the WS server's "A copy missed on the live path"](../../../../../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path)).
   - _Out of the order offered._ `delivery.copiesReadOutOfOfferOrder` in the artifact, counted the
     same way under both orderings: the copies first written to a socket before the first write, to
     the same socket, of a send the same publisher offered earlier. A copy counts once however many
@@ -342,7 +358,8 @@ orderings unless it says otherwise below: two lines are worded by the ordering, 
     unordered sends have no track` in its place, and the artifact states no number. A copy of an
     unordered send that was never written is still counted, in copies written of expected.
 - **Sends a server instance handed to its application subscriber.** Counted where the router is
-  called, on the server; "more than once" is the cause of the repeated copies above. "Answered
+  called, on the server; "more than once" is the cause of the repeated copies above, but for those
+  the live resend wrote again: in a run with silent recipients, the silent recipients' copies. "Answered
   pending-admission and never handed" counts the sends whose first offer the entry answered
   `pending-admission`, retaining the admission as a work row, and that neither a replay nor a later
   offer admitted before observation ended: no instance handed such a send to its application, and
@@ -387,10 +404,49 @@ orderings unless it says otherwise below: two lines are worded by the ordering, 
   every thread, the runtime's own among them, so it says how much of the machine the run took and
   not whether the loop was saturated; a figure near one core does not show a saturated loop, and a
   figure well below one does not rule out long stalls.
+- **Silent recipients, and live resend by instance.** Only in a run with silent recipients, after
+  the recovery lines. Of each copy a silent recipient expected: how many times the server wrote it,
+  as its minimum, median and maximum and as a count of copies written once, twice, three times, four
+  or more times and never; from its first write to its second, the median and the 99th percentile;
+  the receipts `complete` and `timed out` again; and how many copies of the recipients that ACK were
+  written more than once. Then one line for each instance: the sends it handed to its application,
+  which are the ones its live resend remembers; the republications it published, with the largest
+  rise between two consecutive readings, taken at least a second apart; its held passes, its late resends, the entries it dropped at
+  their deadline, and the sends it would not schedule because their sender already had 128 scheduled
+  (`notScheduled.ownerFull`). The count of copies written more than once, on the line of the repeats,
+  holds the silent recipients' copies the live resend wrote again too; the copies written again at
+  the recipients that ACK are the rest of it.
 
 Three more lines appear only when a count of theirs is above zero: what the run recorded beside the
 sends it knows, delays that came out below zero, and copies written before their send's offer was
 read. A run of the cell leaves all three at zero.
+
+## What a silent recipient shows
+
+A silent recipient stands where a session whose client never answers would: its socket stays open
+and reads every frame, and it offers no ACK. Its share of a send stays unconfirmed, so the instance
+that handed the send to its router, which remembers the receipted send it published, publishes it
+again to that recipient alone: first 2 s after the first publication, then every 2 s, three times at
+most, and 50 republications a second sustained on each instance (up to 100 in the first second after
+an idle one: [the WS server's bounds](../../../../../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path)).
+A silent recipient is therefore expected to read one to four copies of each send, the second about
+2,000 ms after the first. Every send's receipt stays open, so the publishers read it `timed-out`
+once its 30 s lifetime has ended; the other recipients ACK as before, and a copy written again to
+one of them is no resend of the live resend, which names only the recipients still owed.
+
+The sends of the cell carry their own deadline, the 30 s of their lifetime: a receipted send without
+one is never resent (limit 9 of [the WS server's "A copy missed on the live path"](../../../../../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path)),
+and a silent recipient would read one copy of it. `--silent-recipients` is not restricted to
+`--sender-recovery=none`, but only `none` has been measured with it: no run or test has yet put
+silent recipients beside `client-stand-in`.
+
+Each instance's counts come from the group formation metrics recorder the API installs as the WS
+server's delivery diagnostics sink (`createGroupFormationMetricsRecorder`), one recorder for each
+instance. The counts are what the API's admin reads state as `wsLiveResend`, and the run reads them
+in memory, at the end of observation and once a second while it lasts. The peak a second is the
+largest rise in republications between two consecutive readings, taken at least a second apart as
+the timer fires; a reading interval longer than a second, and the rate limiter's starting burst of
+50, can put it above the allowance of 50 a second.
 
 ## Sender recovery
 
@@ -526,7 +582,12 @@ outside a transaction holds no connection while it waits.
   three decisions a send takes, and once more for each replay and each second dispatch: at least
   three round trips a send that no run pays. The cell is optimistic by that much.
 - **No other traffic.** No AppInbox reader, heartbeat, presence or connect traffic runs beside the
-  sends, and no diagnostics sink is installed, so the pools and the loop serve the sends alone.
+  sends, so the pools and the loop serve the sends alone. Of the diagnostics sinks only the delivery
+  one is installed, the group formation metrics recorder the API installs there, which counts in
+  memory.
+- **A silent recipient never answers.** It reads every copy and ACKs none, so every receipt of a run
+  with one times out; it is no client that is slow to answer, and nothing in the cell makes it
+  answer late.
 - **No client runtime at a recipient.** A recipient's socket takes every frame the server writes:
   a repeated copy, which a client drops, and, of a send that names an ordering key, a copy ahead of
   its track, which a client holds back. It sends no gap NACK of its own. Every delivery figure is
@@ -670,18 +731,19 @@ next one.
 
 ## Navigation
 
-| Path                               | Owns                                                                                                                         |
-| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `alm-room-send-cell.ts`            | The entry: decodes the options, runs, writes the artifact, prints the summary.                                               |
-| `decode-room-send-cell-options.ts` | The command line; `validate-room-send-shape.ts` the shape; `compute-room-send-schedule.ts` who sends what when.              |
-| `room-send-ordering.ts`            | The two orderings; `to-room-send-message.ts` the envelope a publisher offers under each.                                     |
-| `run-room-send-cell.ts`            | One run: the phases, the sessions' sockets, the offers, the ACKs and the tail.                                               |
-| `answer/`                          | What came of one offer: the entry's answer, or that it threw, with the error's name and a bounded message free of URLs.      |
-| `room-send-cell-observations.ts`   | The contract of what a run records, its ordering included; the observation log and the offer ledger fill it.                 |
-| `instance/`                        | One API instance: its database lifecycle, the delayed database handle and notification port, its WS server and its sessions. |
-| `client-stand-in/`                 | What a publisher does under `client-stand-in`, for a send of either ordering.                                                |
-| `report/`                          | `computeRoomSendReport` and each group of its figures, pure over the observations; `tracks` is the group that needs a track. |
-| `artifact/`                        | The artifact, what it keeps of the declined repairs, its limits, the environment it records, its file and its summary.       |
+| Path                                | Owns                                                                                                                                                                              |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `alm-room-send-cell.ts`             | The entry: decodes the options, runs, writes the artifact, prints the summary.                                                                                                    |
+| `decode-room-send-cell-options.ts`  | The command line; `validate-room-send-shape.ts` the shape; `compute-room-send-schedule.ts` who sends what when.                                                                   |
+| `room-send-ordering.ts`             | The two orderings; `to-room-send-message.ts` the envelope a publisher offers under each.                                                                                          |
+| `run-room-send-cell.ts`             | One run: the phases, the sessions' sockets, the offers, the ACKs and the tail.                                                                                                    |
+| `answer/`                           | What came of one offer: the entry's answer, or that it threw, with the error's name and a bounded message free of URLs.                                                           |
+| `room-send-cell-observations.ts`    | The contract of what a run records, its ordering included; the observation log and the offer ledger fill it.                                                                      |
+| `instance/`                         | One API instance: its database lifecycle, the delayed database handle and notification port, its WS server, the live-resend counts of its delivery diagnostics, and its sessions. |
+| `start-room-send-count-sampling.ts` | A count read once at the window's opening and once a second after it while observation lasts: each instance's republications.                                                     |
+| `client-stand-in/`                  | What a publisher does under `client-stand-in`, for a send of either ordering.                                                                                                     |
+| `report/`                           | `computeRoomSendReport` and each group of its figures, pure over the observations; `tracks` is the group that needs a track.                                                      |
+| `artifact/`                         | The artifact, what it keeps of the declined repairs, its limits, the environment it records, its file and its summary.                                                            |
 
 The unit tests mirror these paths under `packages/tests/shared-server/performance/alm-room-send/`.
 `packages/tests/shared-server/integration/postgres/alm-room-send-cell.test.ts` runs a small cell

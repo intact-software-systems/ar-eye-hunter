@@ -72,28 +72,31 @@ check holds each exception to what its approval and conditions say and to the wr
   their shape: an id under its store, a state that follows from its conditions (`approved` with none open,
   `approved-pending-conditions` with one or more), one row, row families and surfaces the registry holds for that
   store, writes that name an owner method, concrete prose lists, met conditions with tests and open ones with the
-  slice that meets them, the approval and the rulings; a store whose review is `approved` holds none.
+  slice that meets them, the approval and the rulings; a store whose review is `approved` may hold one, which adds
+  its conditions to that row.
 - [validate-direct-write-exception-tests.mjs](./validate-direct-write-exception-tests.mjs) reads each test a met
   condition names: a call `it(`, `test(`, `it.each(…)(` or `test.each(…)(` whose first argument is the title literal,
   in a file under `packages/tests/` or `apps/<app>/test/`, not marked skip, todo, only, fails, skipIf or runIf, nor
   inside a describe marked skip, todo or only; a describe may gate on its environment with `skipIf` or `runIf`.
 - [validate-direct-write-review-pins.mjs](./validate-direct-write-review-pins.mjs) compares the registry with
   [direct-write-review-pins.json](./direct-write-review-pins.json), read from the analysed tree: the approved store ids
-  (none), the stores and their states, each exception's store, state, open conditions and writes, and for every
-  registered surface its class, with the computed attributes and stores of a `transport-direct` one. An approval, a new
-  store, an exception added or removed or whose state, open conditions or writes moved, a surface added, removed or
-  given another class, and a `transport-direct` surface whose count, statements, methods or stores moved fail with
-  `direct-write.registry-invalid` before any analysis until that file changes too. A PostgreSQL backend construction
-  has one identity per namespace text (`path#owner@<namespace>`), so a new namespace is a new surface. The pins make a
-  change deliberate and visible in the same pull request; whoever edits the registry can edit them too, so they are
-  not a control.
+  (`alm-inbound-admission`, `alm-outbound-admission`), the stores and their states, each exception's store, state, open
+  conditions and writes, and for every registered surface its class, with the computed attributes and stores of a
+  `transport-direct` one. An approval, a new store, an exception added or removed or whose state, open conditions or
+  writes moved, a surface added, removed or given another class, and a `transport-direct` surface whose count,
+  statements, methods or stores moved fail with `direct-write.registry-invalid` before any analysis until that file
+  changes too. A PostgreSQL backend construction has one identity per namespace text (`path#owner@<namespace>`), so a
+  new namespace is a new surface. The pins make a change deliberate and visible in the same pull request; whoever edits
+  the registry can edit them too, so they are not a control.
 - The fact sets, each `computeXxxFacts(project, scope)` over shared walks in
   [direct-write-sites.mjs](./direct-write-sites.mjs):
   [admission-backend-facts.mjs](./admission-backend-facts.mjs) (port implementations, PostgreSQL constructions, port
   writes, wiring imports, row families), [transaction-opener-facts.mjs](./transaction-opener-facts.mjs),
   [sql-write-facts.mjs](./sql-write-facts.mjs) (SQL write files, root handles fed into writes, to a fixed point),
   [repository-write-facts.mjs](./repository-write-facts.mjs) (root repository writes and their callers to a fixed point)
-  and [queue-write-facts.mjs](./queue-write-facts.mjs) (queue row writes, claims and releases on a queue-typed receiver).
+  and [queue-write-facts.mjs](./queue-write-facts.mjs) (queue row writes, claims and releases on a queue-typed receiver,
+  and the retain, claims and release of the ALM work-queue port: the guard of the transport admission path, so a new
+  caller of a store's work queue is a new surface).
 - [compute-direct-write-exception-facts.mjs](./compute-direct-write-exception-facts.mjs) computes, for each owner
   `path#Class.method` an exception's writes name: every call site that resolves to one of the method's declarations
   (overloads included), the methods of its own class it calls on `this`, and the number of its calls, by method, of a
@@ -111,11 +114,13 @@ Tests live under [`packages/tests/repo/direct-write-check/`](../../packages/test
 
 ## What it does not see
 
-- A queue write through a port declared outside the queue packages: `ALWorkQueuePort.retainIfAbsent` (a new caller of
-  it on an incoming path writes `resource_inbox` and is not caught), the inbox and outbox readers of
-  `packages/shared/services`, and AppInbox's own `enqueue`. Only a call whose receiver's type, or whose method's
-  declaration (so a `Pick<>` of a queue contract is seen), `packages/shared/queuebox` or
-  `packages/shared-server/queuebox` holds is a fact.
+- A queue write through a port declared outside the queue packages, other than the ALM work-queue port: the inbox and
+  outbox readers of `packages/shared/services`, and AppInbox's own `enqueue`. A call is a fact when its receiver's type,
+  or its method's declaration (so a `Pick<>` of a queue contract is seen), `packages/shared/queuebox` or
+  `packages/shared-server/queuebox` holds, or when its method is one of the write methods (`retainIfAbsent`, `claim`,
+  `claimObserved`, `finalizeExhausted`, `releaseAll`) that `ALWorkQueuePort` declares in
+  `packages/shared/alm/work/al-work-queue-port.ts`. A call of the port's method through a function value, a bound or
+  destructured method, or an interface of the same shape declared elsewhere is not.
 - A new caller of a registered store higher in the call chain, such as a new WebSocket topic that publishes through the
   router with an outbox fan-out: it reaches the outbound store through ordinary product API.
 - A row family whose key is built inline rather than by an exported `toAL...Key` or `toAL...Prefix` builder under

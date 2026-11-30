@@ -6285,7 +6285,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/AdminOperationBaseResponse'
         - type: object
-          required: [websocket, rtcTopology, groupFormation, almReceipts, caches, alm]
+          required: [websocket, rtcTopology, groupFormation, almReceipts, almInbound, caches, alm]
           properties:
             websocket:
               type: object
@@ -6316,6 +6316,14 @@ components:
                   $ref: '#/components/schemas/AdminOperationsAlmReceiptDiagnostics'
                 losses:
                   $ref: '#/components/schemas/AdminOperationsAlmReceiptLosses'
+            almInbound:
+              type: object
+              required: [losses, processLocal]
+              properties:
+                processLocal:
+                  type: boolean
+                losses:
+                  $ref: '#/components/schemas/AdminOperationsAlmInboundLosses'
             caches:
               type: object
               description: Entries this process's in-memory caches hold, counted when read.
@@ -6628,7 +6636,7 @@ components:
       description: >-
         The receipts the WS server's receipt aggregation lost in this process since it started, counted in its memory
         whether or not a receipt observer is wired. None is retried.
-      required: [droppedCounts, expiredOpenReceipts]
+      required: [droppedCounts, expiredOpenReceipts, unstoredTerminalReceipts, absentEndedHeads, abandonedEndedReceipts]
       properties:
         droppedCounts:
           type: integer
@@ -6647,6 +6655,45 @@ components:
             clock runs ahead of the queue's, an ended head can be gone by the time a late pass runs; and a pass that
             counts and then fails to complete its queue row, or whose lease expires and is claimed again, counts that
             receipt twice.
+        unstoredTerminalReceipts:
+          type: integer
+          minimum: 0
+          description: >-
+            Ended heads of a client's send whose terminal receipt the outbox answered with a verdict that stores no row
+            and that no later attempt can change: `expired`, `superseded`, `deferred`, a refusal other than `capacity`
+            or `congested`, an `unroutable` `no-route`, and a skip other than `disposed`. The server's own pending row
+            is still settled. A row the ended work delivers again counts it again.
+        absentEndedHeads:
+          type: integer
+          minimum: 0
+          description: >-
+            Ended work rows whose claim read no ended head: the head expired before the row's terminal receipt was
+            written, so none is written. A row delivered again counts it again.
+        abandonedEndedReceipts:
+          type: integer
+          minimum: 0
+          description: >-
+            Ended work rows the work queue gave up on once this process's release of them was written: a delivery that
+            failed on the row's last attempt (of 20), a lease that ran out on that attempt, or a claim that ended
+            non-retryable. An ended row that expires before a claim delivers it, unclaimed or between two attempts, is
+            seen by no process and is not counted.
+
+    AdminOperationsAlmInboundLosses:
+      type: object
+      description: >-
+        The pending admissions the WS server's inbound runtime lost in this process since it started, counted in its
+        memory whether or not an inbound diagnostics sink is wired.
+      required: [lostParks]
+      properties:
+        lostParks:
+          type: integer
+          minimum: 0
+          description: >-
+            Parks whose work-row write failed, one per failed write, on both paths that park: a frame its ingress
+            authority cannot judge yet, and an admitted frame whose every write was lost or that waits for its first
+            delivery. It can over-count: a write whose call fails after its row committed is counted though the row
+            exists, and a park a later call saves (the sender's retry, or the next lost-write retention) was counted
+            once per failed call before it.
 
     AdminOperationsAlmReceiptEntry:
       type: object
@@ -7026,6 +7073,7 @@ components:
         - wsOutboundRejectedWorkCount
         - rttAcceptedWriteCount
         - rttTopologyEffectCount
+        - wsLiveResend
       properties:
         groupMutationCount:
           type: object
@@ -7184,6 +7232,65 @@ components:
         rttTopologyEffectCount:
           type: integer
           minimum: 0
+        wsLiveResend:
+          type: object
+          description: >-
+            What the WS server's live resend did on the process that answers the read, for both entry kinds:
+            `unconfirmed` (a receipted room send) and `unpublished` (a send whose first NOTIFY threw). The outcomes are
+            not mutually exclusive. The admin metrics reset's `group-formation` category resets them.
+          required: [republished, recipientsResent, failed, heldPasses, lateResends, droppedAtDeadline, notScheduled]
+          properties:
+            republished:
+              type: integer
+              minimum: 0
+              description: >-
+                Republications that published a copy. A resend refused at authorization or owed to nobody live counts in
+                none of these counters.
+            recipientsResent:
+              type: integer
+              minimum: 0
+              description: Recipients the router published those copies to, the owed ones still live in the room; 0 for a send with no room.
+            failed:
+              type: integer
+              minimum: 0
+              description: Ticks whose receipt read, stored-send read or republication threw, or whose republication's transport threw again.
+            heldPasses:
+              type: integer
+              minimum: 0
+              description: Passes that found a due entry and stopped for want of a rate-limiter token.
+            lateResends:
+              type: integer
+              minimum: 0
+              description: Ticks taken more than 1,000 ms after their due time, counted in addition to whatever the tick then did.
+            droppedAtDeadline:
+              type: integer
+              minimum: 0
+              description: Ticks dropped because the entry's own deadline had passed.
+            notScheduled:
+              type: object
+              description: First publications the live-resend schedule refused, by reason; `not-covered` is ordinary and not counted.
+              required: [full, ownerFull, referenceTooLong, memberIdTooLong, failed]
+              properties:
+                full:
+                  type: integer
+                  minimum: 0
+                  description: First publications refused because the process already held 4,096 scheduled sends.
+                ownerFull:
+                  type: integer
+                  minimum: 0
+                  description: First publications refused because their origin session already held 128 scheduled sends.
+                referenceTooLong:
+                  type: integer
+                  minimum: 0
+                  description: First publications refused because their origin id and message id exceed 256 UTF-16 code units.
+                memberIdTooLong:
+                  type: integer
+                  minimum: 0
+                  description: First publications refused because their sender's member id exceeds 128 UTF-16 code units.
+                failed:
+                  type: integer
+                  minimum: 0
+                  description: First publications refused because their policy or the schedule threw.
 
     AdminMetricsResetSnapshot:
       type: object

@@ -10,6 +10,7 @@ import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
 import { createPSqlResourceInboxRepository } from '@shared-server/queuebox/postgres/create-p-sql-resource-inbox-repository.ts';
 import { PSqlQueueBox } from '@shared-server/queuebox/postgres/p-sql-queue-box.ts';
 import { isInstanceLocalRtcSignal } from '@shared-server/rallar-system/communication/is-instance-local-rtc-signal.ts';
+import { createGroupFormationMetricsRecorder } from '@shared-server/rallar-system/observability/formation-metrics.ts';
 import {
     installLiveWsNoticeSubscriber,
     sendReceivedLiveWsNotice
@@ -29,9 +30,13 @@ import type { ALReceiptRecordStores } from '@shared/alm/receipt-record/al-receip
 import { EnqueuedType } from '@shared/api/api-config.ts';
 import { ResourceInboxResilience } from '@shared/queuebox/resource-inbox/resource-inbox-resilience.ts';
 import { DEFAULT_RESOURCE_INBOX_RETRY_POLICY } from '@shared/queuebox/ResourceInboxRetryPolicy.ts';
+import type { GroupFormationWsLiveResendCounts } from '@shared/rtc/group-formation-metrics.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/decode-ws-queue-box-server-prepared-message.ts';
-import type { WsServerTargetResolver } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
+import type {
+    WsDeliveryDiagnosticsSink,
+    WsServerTargetResolver
+} from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
 import type { WsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/ws-queue-box-server-outbound-planning.ts';
 import {
     createDefaultWsQueueBoxServerService,
@@ -78,6 +83,8 @@ export interface RoomSendWsServer {
     readonly queueEngine: InboxOutboxEngine;
     /** Settles once the server holds its two LISTEN subscriptions: outbox keys and live notices. */
     readonly subscriptionsReady: Promise<void>;
+    /** What the service's live resend has done so far, as the API's admin reads count it; read in memory. */
+    getLiveResendCounts(): GroupFormationWsLiveResendCounts;
     /** Stops the live notice subscription's own timers. */
     stopLiveNotices(): Promise<void>;
 }
@@ -102,6 +109,7 @@ interface RoomSendWsServiceInput {
     readonly queueEngine: InboxOutboxEngine;
     readonly targetResolver: WsServerTargetResolver;
     readonly queueResilience: ApiV1CircuitBreakerConfiguration;
+    readonly deliveryDiagnostics: WsDeliveryDiagnosticsSink;
 }
 
 interface RoomSendRouterInput {
@@ -139,8 +147,9 @@ export function toRoomSendStoreNamespace(runId: string): string {
 /**
  * One instance's WS server, wired as `createRallarMiddlewareInfrastructure` and `RallarServerApplication` wire the
  * API's: the service with the middleware's options, the topic router as its application with the API's router
- * options, the receipt record the instances share on PostgreSQL, and the two subscriptions that join them there.
- * What it leaves out, and the one port it replaces, the run's entry states.
+ * options, the receipt record the instances share on PostgreSQL, and the two subscriptions that join them there. Its
+ * delivery diagnostics go to a group formation metrics recorder of its own, as the API's go to the API's. What it
+ * leaves out, and the one port it replaces, the run's entry states.
  */
 export function createRoomSendWsServer(input: RoomSendWsServerInput): RoomSendWsServer {
     const socketServer = new JsonWebSocketServer();
@@ -149,12 +158,14 @@ export function createRoomSendWsServer(input: RoomSendWsServerInput): RoomSendWs
     const targetResolver = createWsServerTargetResolver(socketServer, { grantedTopics });
     const stores = createRoomSendStores(input.sql, input.runId);
     const channels = toRoomSendNoticeChannels(input.runId);
+    const metrics = createGroupFormationMetricsRecorder();
     const service = createRoomSendWsService({
         stores,
         socketServer,
         queueEngine,
         targetResolver,
-        queueResilience: input.queueResilience
+        queueResilience: input.queueResilience,
+        deliveryDiagnostics: metrics.wsDelivery
     });
 
     // Registered before the router's own observer, which runs the application: a hand-off is read before it starts.
@@ -174,7 +185,14 @@ export function createRoomSendWsServer(input: RoomSendWsServerInput): RoomSendWs
         channels,
         liveNotices
     });
-    return { service, socketServer, queueEngine, subscriptionsReady, stopLiveNotices: () => liveNotices.stop() };
+    return {
+        service,
+        socketServer,
+        queueEngine,
+        subscriptionsReady,
+        getLiveResendCounts: () => metrics.readMetrics().wsLiveResend,
+        stopLiveNotices: () => liveNotices.stop()
+    };
 }
 
 function createRoomSendStores(sql: PSqlSql, runId: string): RoomSendStores {
@@ -221,6 +239,7 @@ function createRoomSendWsService(input: RoomSendWsServiceInput): WsQueueBoxServe
             ResourceInboxResilience.DEFAULT_RESERVATION_LEASE_MS,
             DEFAULT_RESOURCE_INBOX_RETRY_POLICY
         ),
+        deliveryDiagnostics: input.deliveryDiagnostics,
         forwardsRoomScopedMessages: false
     });
 }

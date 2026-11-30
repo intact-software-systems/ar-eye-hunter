@@ -461,9 +461,20 @@ describe('private upstream receipt observation', () => {
             expect(admitted?.msg).toEqual(message);
             expect(admitted?.source).toMatchObject({ kind: 'ws-client', peerId: 'origin', authenticatedScope: SCOPE });
             expect(await inboundStores.admissionStore.readIngressAudience('subject', 'origin')).toEqual(['recipient']);
-            await engine.executeOnce();
+            // The ended work retries a retained admission until the outbox holds its row: the retry reads the row the
+            // replay stored as the outbox's duplicate, under the one control id, and sends nothing more.
+            await expect.poll(async () => {
+                await engine.executeOnce();
+                return events.filter((event) => event.kind === 'receipt-outbox' && event.receipt.phase === 'complete');
+            }).toEqual([
+                pending,
+                expect.objectContaining({
+                    kind: 'receipt-outbox',
+                    receiptControlMsgId: pending.receiptControlMsgId,
+                    verdict: expect.objectContaining({ kind: 'duplicate' })
+                })
+            ]);
             expect(readSentReceipts(service)).toEqual(sent);
-            expect(events.filter((event) => event.kind === 'receipt-outbox' && event.receipt.phase === 'complete')).toEqual([pending]);
         }
         finally {
             await closeReceiptContender();

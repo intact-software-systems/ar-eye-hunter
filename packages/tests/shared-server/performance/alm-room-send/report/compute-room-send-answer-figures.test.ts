@@ -9,6 +9,7 @@ import type {
 
 const NO_OBSERVATIONS: RoomSendCellObservations = {
     ordering: 'ordering-key',
+    silentRecipientPeerIds: [],
     sends: [],
     resends: [],
     acks: [],
@@ -19,6 +20,7 @@ const NO_OBSERVATIONS: RoomSendCellObservations = {
     unclassifiedControls: [],
     sendEnds: [],
     declinedRepairs: [],
+    liveResendByInstance: [],
     observationEndedAtMs: 0
 };
 

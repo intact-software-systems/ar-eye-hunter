@@ -70,11 +70,20 @@ export interface ToRoomSendArtifactInput {
  * later offers, the receipts, the controls, the unclassified controls and the sends the stand-in ended, each under a
  * thousand entries in every reference run; and of the repairs the stand-in declined, 7,111 in one reference run, a
  * summary. The first offers, the ACKs, the arrivals and the hand-offs are counted only, but for the first offers and
- * the ACKs that threw; a later offer that threw is in `resends` with the others.
+ * the ACKs that threw, and the arrivals at a silent recipient: a first write of each send it expected and at most
+ * three resends under the live resend's schedule, besides a copy handed off again. A later offer that threw is in
+ * `resends` with the others. Each instance's live resend is kept in full: its counts, and its republications read
+ * once a second.
  */
 export interface RoomSendArtifactObservations {
     readonly counts: Readonly<
-        Record<Exclude<keyof RoomSendCellObservations, 'ordering' | 'observationEndedAtMs'>, number>
+        Record<
+            Exclude<
+                keyof RoomSendCellObservations,
+                'ordering' | 'silentRecipientPeerIds' | 'liveResendByInstance' | 'observationEndedAtMs'
+            >,
+            number
+        >
     >;
     readonly thrownSends: readonly RoomSendCellSend[];
     readonly resends: RoomSendCellObservations['resends'];
@@ -83,6 +92,10 @@ export interface RoomSendArtifactObservations {
     readonly controls: RoomSendCellObservations['controls'];
     readonly unclassifiedControls: RoomSendCellObservations['unclassifiedControls'];
     readonly sendEnds: RoomSendCellObservations['sendEnds'];
+    readonly silentRecipientPeerIds: RoomSendCellObservations['silentRecipientPeerIds'];
+    /** Every write to a silent recipient's socket, in the order observed. */
+    readonly silentRecipientArrivals: RoomSendCellObservations['arrivals'];
+    readonly liveResendByInstance: RoomSendCellObservations['liveResendByInstance'];
     readonly declinedRepairs: RoomSendDeclinedRepairSummary;
 }
 
@@ -193,6 +206,10 @@ function toArtifactObservations(observations: RoomSendCellObservations): RoomSen
         controls: observations.controls,
         unclassifiedControls: observations.unclassifiedControls,
         sendEnds: observations.sendEnds,
+        silentRecipientPeerIds: observations.silentRecipientPeerIds,
+        silentRecipientArrivals: observations.arrivals
+            .filter((arrival) => observations.silentRecipientPeerIds.includes(arrival.recipientPeerId)),
+        liveResendByInstance: observations.liveResendByInstance,
         declinedRepairs: computeRoomSendDeclinedRepairSummary(observations.declinedRepairs)
     };
 }

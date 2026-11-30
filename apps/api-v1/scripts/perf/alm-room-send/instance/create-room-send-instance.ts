@@ -3,6 +3,7 @@ import type { RallarServerWsRoomAuthorizer } from '@shared-server/rallar-system/
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import { toError } from '@shared/resilience/to-error.ts';
+import type { GroupFormationWsLiveResendCounts } from '@shared/rtc/group-formation-metrics.ts';
 import type { WsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
 import type { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 
@@ -61,6 +62,8 @@ export interface RoomSendInstance {
     /** Waits for the instance's LISTEN subscriptions, then starts its queue workers. */
     start(): Promise<void>;
     connectSession(sessionPeerId: string, socket: ConnectionContext.Socket): void;
+    /** What the instance's live resend has done so far, read in memory. */
+    getLiveResendCounts(): GroupFormationWsLiveResendCounts;
     /** Stops the queue workers, disposes the WS service and disconnects the sessions; the pools stay open. */
     stop(): Promise<void>;
     /** Closes the instance's pools. */
@@ -159,6 +162,7 @@ function wireRoomSendInstance(
                 authorisationLifetimeMs: SESSION_LIFETIME_MS
             }));
         },
+        getLiveResendCounts: () => server.getLiveResendCounts(),
         stop: () => stopRoomSendWsServer(server, disconnects, nowEpochMs),
         close: () => lifecycle.close()
     };

@@ -60,6 +60,11 @@ export function computeALReceiptRecordWorkEntry(input: ALReceiptRecordWorkEntryI
     });
 }
 
+/** Whether a claimed row of the record's work type is an ended row, read from its queue slot alone; it never throws. */
+export function isALReceiptRecordEndedWorkEntry(entry: ResourceEntry): boolean {
+    return entry.key.topicId === WORK_TOPICS.ended;
+}
+
 export function decodeALReceiptRecordWorkEntry(entry: ResourceEntry, namespace: string): ALReceiptRecordWork {
     try {
         const stored = decodeALAdmissionRecord(JSON.parse(entry.resource), [

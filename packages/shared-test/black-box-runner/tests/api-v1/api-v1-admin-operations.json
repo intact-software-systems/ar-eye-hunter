@@ -251,6 +251,23 @@
                 "totalDrainDurationMs": "any",
                 "maxObservedLagEntries": "integer"
               }
+            },
+            "groupFormationMetrics": {
+              "wsLiveResend": {
+                "republished": "integer",
+                "recipientsResent": "integer",
+                "failed": "integer",
+                "heldPasses": "integer",
+                "lateResends": "integer",
+                "droppedAtDeadline": "integer",
+                "notScheduled": {
+                  "full": "integer",
+                  "ownerFull": "integer",
+                  "referenceTooLong": "integer",
+                  "memberIdTooLong": "integer",
+                  "failed": "integer"
+                }
+              }
             }
           }
         }
@@ -279,7 +296,16 @@
             },
             "losses": {
               "droppedCounts": "integer",
-              "expiredOpenReceipts": "integer"
+              "expiredOpenReceipts": "integer",
+              "unstoredTerminalReceipts": "integer",
+              "absentEndedHeads": "integer",
+              "abandonedEndedReceipts": "integer"
+            }
+          },
+          "almInbound": {
+            "processLocal": true,
+            "losses": {
+              "lostParks": "integer"
             }
           },
           "caches": {
@@ -368,6 +394,26 @@
                 "corruptReferenceCount": "integer",
                 "totalDrainDurationMs": "any",
                 "maxObservedLagEntries": "integer"
+              }
+            }
+          },
+          "groupFormation": {
+            "processLocal": true,
+            "metrics": {
+              "wsLiveResend": {
+                "republished": "integer",
+                "recipientsResent": "integer",
+                "failed": "integer",
+                "heldPasses": "integer",
+                "lateResends": "integer",
+                "droppedAtDeadline": "integer",
+                "notScheduled": {
+                  "full": "integer",
+                  "ownerFull": "integer",
+                  "referenceTooLong": "integer",
+                  "memberIdTooLong": "integer",
+                  "failed": "integer"
+                }
               }
             }
           }

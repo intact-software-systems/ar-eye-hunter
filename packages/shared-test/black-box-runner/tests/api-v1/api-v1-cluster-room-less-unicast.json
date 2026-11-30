@@ -1,0 +1,1008 @@
+{
+  "variables": {
+    "apiPrimary": {
+      "env": "RALLAR_API_BASE_URL",
+      "default": "http://127.0.0.1:18080"
+    },
+    "apiSecondary": {
+      "env": "RALLAR_API_BASE_URL_SECONDARY",
+      "default": "http://127.0.0.1:18081"
+    },
+    "rallarWsBaseUrl": {
+      "env": "RALLAR_WS_BASE_URL",
+      "default": "ws://127.0.0.1:18080"
+    },
+    "rallarWsBaseUrlSecondary": {
+      "env": "RALLAR_WS_BASE_URL_SECONDARY",
+      "default": "ws://127.0.0.1:18081"
+    },
+    "applicationId": "room-less-unicast-cluster-{runId}",
+    "workspaceId": "default-{runId}",
+    "clientPassword": {
+      "env": "RALLAR_BB_RLUC_PASSWORD",
+      "default": "api-v1-rluc-password",
+      "secret": true
+    },
+    "runId": {
+      "env": "RALLAR_BB_RUN_ID",
+      "default": "local"
+    }
+  },
+  "execution": {
+    "correlation": {
+      "injectHeaders": true,
+      "injectPayloads": false
+    }
+  },
+  "connections": {
+    "primary": {
+      "type": "http",
+      "baseUrl": "{apiPrimary}",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "timeoutMs": 15000
+    },
+    "secondary": {
+      "type": "http",
+      "baseUrl": "{apiSecondary}",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "timeoutMs": 15000
+    },
+    "wsAlicePrimary": {
+      "type": "ws",
+      "timeoutMs": 20000
+    },
+    "wsBobSecondary": {
+      "type": "ws",
+      "timeoutMs": 20000
+    },
+    "wsCarolSecondary": {
+      "type": "ws",
+      "timeoutMs": 20000
+    }
+  },
+  "steps": [
+    {
+      "name": "registerAlice",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/register/requests/rluc-register-alice-{runId}",
+        "body": {
+          "username": "rluc-alice-{runId}",
+          "password": "{clientPassword}",
+          "displayName": "alice client"
+        }
+      },
+      "expect": {
+        "status": 201,
+        "body": {
+          "clientId": "string"
+        }
+      }
+    },
+    {
+      "name": "loginAlice",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login/requests/rluc-login-alice-{runId}",
+        "body": {
+          "username": "rluc-alice-{runId}",
+          "password": "{clientPassword}"
+        },
+        "outputs": {
+          "aliceClientId": "body.clientId",
+          "aliceSessionId": "body.sessionId",
+          "aliceAccessToken": {
+            "path": "body.accessToken",
+            "secret": true
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "clientId": "string",
+          "accessToken": "string",
+          "sessionId": "string"
+        }
+      }
+    },
+    {
+      "name": "deriveAliceAuthHeader",
+      "type": "set",
+      "output": "aliceAuthHeader",
+      "secret": true,
+      "redactAs": "aliceAuthHeader",
+      "transform": {
+        "concat": [
+          "Bearer ",
+          {
+            "path": "outputs.aliceAccessToken"
+          }
+        ]
+      }
+    },
+    {
+      "name": "registerBob",
+      "type": "http",
+      "connection": "secondary",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/register/requests/rluc-register-bob-{runId}",
+        "body": {
+          "username": "rluc-bob-{runId}",
+          "password": "{clientPassword}",
+          "displayName": "bob client"
+        }
+      },
+      "expect": {
+        "status": 201,
+        "body": {
+          "clientId": "string"
+        }
+      }
+    },
+    {
+      "name": "loginBob",
+      "type": "http",
+      "connection": "secondary",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login/requests/rluc-login-bob-{runId}",
+        "body": {
+          "username": "rluc-bob-{runId}",
+          "password": "{clientPassword}"
+        },
+        "outputs": {
+          "bobClientId": "body.clientId",
+          "bobSessionId": "body.sessionId",
+          "bobAccessToken": {
+            "path": "body.accessToken",
+            "secret": true
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "clientId": "string",
+          "accessToken": "string",
+          "sessionId": "string"
+        }
+      }
+    },
+    {
+      "name": "deriveBobAuthHeader",
+      "type": "set",
+      "output": "bobAuthHeader",
+      "secret": true,
+      "redactAs": "bobAuthHeader",
+      "transform": {
+        "concat": [
+          "Bearer ",
+          {
+            "path": "outputs.bobAccessToken"
+          }
+        ]
+      }
+    },
+    {
+      "name": "registerCarol",
+      "type": "http",
+      "connection": "secondary",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/register/requests/rluc-register-carol-{runId}",
+        "body": {
+          "username": "rluc-carol-{runId}",
+          "password": "{clientPassword}",
+          "displayName": "carol client"
+        }
+      },
+      "expect": {
+        "status": 201,
+        "body": {
+          "clientId": "string"
+        }
+      }
+    },
+    {
+      "name": "loginCarol",
+      "type": "http",
+      "connection": "secondary",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login/requests/rluc-login-carol-{runId}",
+        "body": {
+          "username": "rluc-carol-{runId}",
+          "password": "{clientPassword}"
+        },
+        "outputs": {
+          "carolClientId": "body.clientId",
+          "carolSessionId": "body.sessionId",
+          "carolAccessToken": {
+            "path": "body.accessToken",
+            "secret": true
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "clientId": "string",
+          "accessToken": "string",
+          "sessionId": "string"
+        }
+      }
+    },
+    {
+      "name": "deriveCarolAuthHeader",
+      "type": "set",
+      "output": "carolAuthHeader",
+      "secret": true,
+      "redactAs": "carolAuthHeader",
+      "transform": {
+        "concat": [
+          "Bearer ",
+          {
+            "path": "outputs.carolAccessToken"
+          }
+        ]
+      }
+    },
+    {
+      "name": "createAliceWsTicket",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/ws-ticket/requests/rluc-ws-ticket-alice-{runId}",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "outputs": {
+          "aliceWsTicket": {
+            "path": "body.ticket",
+            "secret": true
+          }
+        }
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "name": "deriveAliceWsUrl",
+      "type": "set",
+      "output": "aliceWsUrl",
+      "secret": true,
+      "redactAs": "aliceWsUrl",
+      "transform": {
+        "concat": [
+          {
+            "path": "variables.rallarWsBaseUrl"
+          },
+          "/api/ws/",
+          {
+            "path": "outputs.aliceSessionId"
+          },
+          "?ticket=",
+          {
+            "urlEncode": {
+              "path": "outputs.aliceWsTicket"
+            }
+          },
+          "&applicationId={applicationId}&workspaceId={workspaceId}"
+        ]
+      }
+    },
+    {
+      "name": "openAliceSocketOnThePrimary",
+      "type": "ws.open",
+      "connection": "wsAlicePrimary",
+      "request": {
+        "url": "{aliceWsUrl}",
+        "timeoutMs": 20000
+      }
+    },
+    {
+      "name": "createBobWsTicket",
+      "type": "http",
+      "connection": "secondary",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/ws-ticket/requests/rluc-ws-ticket-bob-{runId}",
+        "headers": {
+          "Authorization": "{bobAuthHeader}",
+          "x-client-id": "{bobClientId}"
+        },
+        "outputs": {
+          "bobWsTicket": {
+            "path": "body.ticket",
+            "secret": true
+          }
+        }
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "name": "deriveBobWsUrl",
+      "type": "set",
+      "output": "bobWsUrl",
+      "secret": true,
+      "redactAs": "bobWsUrl",
+      "transform": {
+        "concat": [
+          {
+            "path": "variables.rallarWsBaseUrlSecondary"
+          },
+          "/api/ws/",
+          {
+            "path": "outputs.bobSessionId"
+          },
+          "?ticket=",
+          {
+            "urlEncode": {
+              "path": "outputs.bobWsTicket"
+            }
+          },
+          "&applicationId={applicationId}&workspaceId={workspaceId}"
+        ]
+      }
+    },
+    {
+      "name": "openBobSocketOnTheSecondary",
+      "type": "ws.open",
+      "connection": "wsBobSecondary",
+      "request": {
+        "url": "{bobWsUrl}",
+        "timeoutMs": 20000
+      }
+    },
+    {
+      "name": "createCarolWsTicket",
+      "type": "http",
+      "connection": "secondary",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/ws-ticket/requests/rluc-ws-ticket-carol-{runId}",
+        "headers": {
+          "Authorization": "{carolAuthHeader}",
+          "x-client-id": "{carolClientId}"
+        },
+        "outputs": {
+          "carolWsTicket": {
+            "path": "body.ticket",
+            "secret": true
+          }
+        }
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "name": "deriveCarolWsUrl",
+      "type": "set",
+      "output": "carolWsUrl",
+      "secret": true,
+      "redactAs": "carolWsUrl",
+      "transform": {
+        "concat": [
+          {
+            "path": "variables.rallarWsBaseUrlSecondary"
+          },
+          "/api/ws/",
+          {
+            "path": "outputs.carolSessionId"
+          },
+          "?ticket=",
+          {
+            "urlEncode": {
+              "path": "outputs.carolWsTicket"
+            }
+          },
+          "&applicationId={applicationId}&workspaceId={workspaceId}"
+        ]
+      }
+    },
+    {
+      "name": "openCarolSocketOnTheSecondary",
+      "type": "ws.open",
+      "connection": "wsCarolSecondary",
+      "request": {
+        "url": "{carolWsUrl}",
+        "timeoutMs": 20000
+      }
+    },
+    {
+      "name": "theSecondaryIsSuspendedSoAnotherServerClaimsTheSend",
+      "type": "server.suspend",
+      "request": {
+        "target": "secondary"
+      }
+    },
+    {
+      "name": "aliceOnThePrimarySendsBobABestEffortUnicastWhileHisServerIsSuspended",
+      "type": "ws.send",
+      "connection": "wsAlicePrimary",
+      "request": {
+        "send": {
+          "id": {
+            "v": 4,
+            "msgId": "rluc-suspended-claimer-best-effort-{runId}",
+            "ts": 0,
+            "senderId": "{aliceSessionId}",
+            "sessionId": "{aliceSessionId}",
+            "traceId": "rluc-suspended-claimer-best-effort-trace-{runId}"
+          },
+          "route": {
+            "topicId": "app.notice",
+            "resourceId": "rluc-suspended-claimer-best-effort-{runId}",
+            "contextId": "rluc-context-{runId}"
+          },
+          "targets": {
+            "mode": "unicast",
+            "toPeerId": "{bobSessionId}"
+          },
+          "delivery": {
+            "reliability": "best-effort",
+            "ack": "none"
+          },
+          "payload": {
+            "typeId": "app.notice.v1",
+            "contentType": "application/json",
+            "resource": "{\"text\":\"outside any room\",\"runId\":\"{runId}\"}"
+          }
+        }
+      }
+    },
+    {
+      "name": "anotherServerClaimsAndPublishesWhileBobsServerIsSuspended",
+      "type": "ws.wait",
+      "connection": "wsAlicePrimary",
+      "expect": {
+        "connection": "wsAlicePrimary",
+        "withinMs": 3000,
+        "absent": {
+          "route": {
+            "topicId": "al-control"
+          }
+        }
+      }
+    },
+    {
+      "name": "theSecondaryResumes",
+      "type": "server.resume",
+      "request": {
+        "target": "secondary"
+      }
+    },
+    {
+      "name": "bobReceivesTheUnicastAnotherServerPublishedOnceHisServerResumes",
+      "type": "ws.wait",
+      "connection": "wsBobSecondary",
+      "expect": {
+        "connection": "wsBobSecondary",
+        "withinMs": 10000,
+        "message": {
+          "id": {
+            "msgId": "rluc-suspended-claimer-best-effort-{runId}",
+            "senderId": "{aliceSessionId}"
+          },
+          "route": {
+            "topicId": "app.notice"
+          },
+          "targets": {
+            "mode": "unicast"
+          },
+          "delivery": {
+            "reliability": "best-effort",
+            "ack": "none"
+          }
+        }
+      }
+    },
+    {
+      "name": "aliceOnThePrimarySendsBobABestEffortUnicastThatNamesNoRoom",
+      "type": "ws.send",
+      "connection": "wsAlicePrimary",
+      "request": {
+        "send": {
+          "id": {
+            "v": 4,
+            "msgId": "rluc-cross-server-best-effort-{runId}",
+            "ts": 0,
+            "senderId": "{aliceSessionId}",
+            "sessionId": "{aliceSessionId}",
+            "traceId": "rluc-cross-server-best-effort-trace-{runId}"
+          },
+          "route": {
+            "topicId": "app.notice",
+            "resourceId": "rluc-cross-server-best-effort-{runId}",
+            "contextId": "rluc-context-{runId}"
+          },
+          "targets": {
+            "mode": "unicast",
+            "toPeerId": "{bobSessionId}"
+          },
+          "delivery": {
+            "reliability": "best-effort",
+            "ack": "none"
+          },
+          "payload": {
+            "typeId": "app.notice.v1",
+            "contentType": "application/json",
+            "resource": "{\"text\":\"outside any room\",\"runId\":\"{runId}\"}"
+          }
+        }
+      }
+    },
+    {
+      "name": "aliceOnThePrimarySendsBobAReceiptedUnicastThatNamesNoRoom",
+      "type": "ws.send",
+      "connection": "wsAlicePrimary",
+      "request": {
+        "send": {
+          "id": {
+            "v": 4,
+            "msgId": "rluc-cross-server-receipted-{runId}",
+            "ts": 0,
+            "senderId": "{aliceSessionId}",
+            "sessionId": "{aliceSessionId}",
+            "traceId": "rluc-cross-server-receipted-trace-{runId}"
+          },
+          "route": {
+            "topicId": "app.notice",
+            "resourceId": "rluc-cross-server-receipted-{runId}",
+            "contextId": "rluc-context-{runId}"
+          },
+          "targets": {
+            "mode": "unicast",
+            "toPeerId": "{bobSessionId}"
+          },
+          "delivery": {
+            "reliability": "at-least-once",
+            "ack": "receiver"
+          },
+          "payload": {
+            "typeId": "app.notice.v1",
+            "contentType": "application/json",
+            "resource": "{\"text\":\"outside any room\",\"runId\":\"{runId}\"}"
+          }
+        }
+      }
+    },
+    {
+      "name": "bobOnTheSecondaryReceivesAlicesBestEffortUnicast",
+      "type": "ws.wait",
+      "connection": "wsBobSecondary",
+      "expect": {
+        "connection": "wsBobSecondary",
+        "withinMs": 10000,
+        "message": {
+          "id": {
+            "msgId": "rluc-cross-server-best-effort-{runId}",
+            "senderId": "{aliceSessionId}"
+          },
+          "route": {
+            "topicId": "app.notice"
+          },
+          "targets": {
+            "mode": "unicast"
+          },
+          "delivery": {
+            "reliability": "best-effort",
+            "ack": "none"
+          }
+        }
+      }
+    },
+    {
+      "name": "bobOnTheSecondaryReceivesAlicesReceiptedUnicast",
+      "type": "ws.wait",
+      "connection": "wsBobSecondary",
+      "expect": {
+        "connection": "wsBobSecondary",
+        "withinMs": 10000,
+        "message": {
+          "id": {
+            "msgId": "rluc-cross-server-receipted-{runId}",
+            "senderId": "{aliceSessionId}"
+          },
+          "route": {
+            "topicId": "app.notice"
+          },
+          "targets": {
+            "mode": "unicast"
+          },
+          "delivery": {
+            "reliability": "at-least-once",
+            "ack": "receiver"
+          }
+        }
+      }
+    },
+    {
+      "name": "carolOnTheSecondarySendsBobAReceiptedUnicastThatNamesNoRoom",
+      "type": "ws.send",
+      "connection": "wsCarolSecondary",
+      "request": {
+        "send": {
+          "id": {
+            "v": 4,
+            "msgId": "rluc-same-server-receipted-{runId}",
+            "ts": 0,
+            "senderId": "{carolSessionId}",
+            "sessionId": "{carolSessionId}",
+            "traceId": "rluc-same-server-receipted-trace-{runId}"
+          },
+          "route": {
+            "topicId": "app.notice",
+            "resourceId": "rluc-same-server-receipted-{runId}",
+            "contextId": "rluc-context-{runId}"
+          },
+          "targets": {
+            "mode": "unicast",
+            "toPeerId": "{bobSessionId}"
+          },
+          "delivery": {
+            "reliability": "at-least-once",
+            "ack": "receiver"
+          },
+          "payload": {
+            "typeId": "app.notice.v1",
+            "contentType": "application/json",
+            "resource": "{\"text\":\"outside any room\",\"runId\":\"{runId}\"}"
+          }
+        }
+      }
+    },
+    {
+      "name": "bobReceivesTheUnicastSentOnHisOwnServer",
+      "type": "ws.wait",
+      "connection": "wsBobSecondary",
+      "expect": {
+        "connection": "wsBobSecondary",
+        "withinMs": 10000,
+        "message": {
+          "id": {
+            "msgId": "rluc-same-server-receipted-{runId}",
+            "senderId": "{carolSessionId}"
+          },
+          "route": {
+            "topicId": "app.notice"
+          },
+          "targets": {
+            "mode": "unicast"
+          },
+          "delivery": {
+            "reliability": "at-least-once",
+            "ack": "receiver"
+          }
+        }
+      }
+    },
+    {
+      "name": "bobAcknowledgesAlicesReceiptedUnicast",
+      "type": "ws.send",
+      "connection": "wsBobSecondary",
+      "request": {
+        "send": {
+          "id": {
+            "v": 4,
+            "msgId": "ack-rluc-cross-server-receipted-{runId}",
+            "ts": 0,
+            "senderId": "{bobSessionId}",
+            "traceId": "rluc-ack-cross-server-receipted-trace-{runId}"
+          },
+          "route": {
+            "topicId": "al-control",
+            "resourceId": "rluc-cross-server-receipted-{runId}",
+            "contextId": "{aliceSessionId}"
+          },
+          "targets": {
+            "mode": "unicast",
+            "toPeerId": "{aliceSessionId}"
+          },
+          "qos": {
+            "delivery": {
+              "algo": "best-effort"
+            },
+            "durability": {
+              "algo": "volatile"
+            },
+            "ack": {
+              "algo": "none",
+              "opts": {
+                "timeoutMs": 250
+              }
+            }
+          },
+          "payload": {
+            "typeId": "al.control.ack.v3",
+            "contentType": "application/json",
+            "resource": "{\"ackedMsgId\":\"rluc-cross-server-receipted-{runId}\",\"fromPeerId\":\"{bobSessionId}\",\"toPeerId\":\"{aliceSessionId}\",\"originPeerId\":\"{aliceSessionId}\",\"logicalRecipientPeerId\":\"{bobSessionId}\",\"carrier\":\"ws\",\"status\":\"delivered\",\"observedAtEpochMs\":0,\"proof\":null}"
+          }
+        }
+      }
+    },
+    {
+      "name": "bobAcknowledgesCarolsUnicast",
+      "type": "ws.send",
+      "connection": "wsBobSecondary",
+      "request": {
+        "send": {
+          "id": {
+            "v": 4,
+            "msgId": "ack-rluc-same-server-receipted-{runId}",
+            "ts": 0,
+            "senderId": "{bobSessionId}",
+            "traceId": "rluc-ack-same-server-receipted-trace-{runId}"
+          },
+          "route": {
+            "topicId": "al-control",
+            "resourceId": "rluc-same-server-receipted-{runId}",
+            "contextId": "{carolSessionId}"
+          },
+          "targets": {
+            "mode": "unicast",
+            "toPeerId": "{carolSessionId}"
+          },
+          "qos": {
+            "delivery": {
+              "algo": "best-effort"
+            },
+            "durability": {
+              "algo": "volatile"
+            },
+            "ack": {
+              "algo": "none",
+              "opts": {
+                "timeoutMs": 250
+              }
+            }
+          },
+          "payload": {
+            "typeId": "al.control.ack.v3",
+            "contentType": "application/json",
+            "resource": "{\"ackedMsgId\":\"rluc-same-server-receipted-{runId}\",\"fromPeerId\":\"{bobSessionId}\",\"toPeerId\":\"{carolSessionId}\",\"originPeerId\":\"{carolSessionId}\",\"logicalRecipientPeerId\":\"{bobSessionId}\",\"carrier\":\"ws\",\"status\":\"delivered\",\"observedAtEpochMs\":0,\"proof\":null}"
+          }
+        }
+      }
+    },
+    {
+      "name": "carolReadsNoReceiptForTheUnicastBobAcknowledged",
+      "type": "ws.wait",
+      "connection": "wsCarolSecondary",
+      "expect": {
+        "connection": "wsCarolSecondary",
+        "withinMs": 2000,
+        "absent": {
+          "route": {
+            "topicId": "al-control"
+          }
+        }
+      }
+    },
+    {
+      "name": "aliceReadsNoReceiptForTheUnicastsBobReceived",
+      "type": "ws.wait",
+      "connection": "wsAlicePrimary",
+      "expect": {
+        "connection": "wsAlicePrimary",
+        "withinMs": 1000,
+        "absent": {
+          "route": {
+            "topicId": "al-control"
+          }
+        }
+      }
+    },
+    {
+      "name": "aliceIsRefusedAUnicastThatNamesARoomThatDoesNotExist",
+      "type": "ws.send",
+      "connection": "wsAlicePrimary",
+      "request": {
+        "send": {
+          "id": {
+            "v": 4,
+            "msgId": "rluc-alice-unknown-room-{runId}",
+            "ts": 0,
+            "senderId": "{aliceSessionId}",
+            "sessionId": "{aliceSessionId}",
+            "traceId": "rluc-alice-unknown-room-trace-{runId}"
+          },
+          "route": {
+            "topicId": "app.notice",
+            "resourceId": "rluc-alice-unknown-room-{runId}",
+            "contextId": "rluc-unknown-room-{runId}"
+          },
+          "targets": {
+            "mode": "unicast",
+            "toPeerId": "{bobSessionId}",
+            "groupRef": {
+              "applicationId": "{applicationId}",
+              "workspaceId": "{workspaceId}",
+              "groupId": "rluc-unknown-room-{runId}"
+            }
+          },
+          "delivery": {
+            "reliability": "best-effort",
+            "ack": "none"
+          },
+          "payload": {
+            "typeId": "app.notice.v1",
+            "contentType": "application/json",
+            "resource": "{\"text\":\"in a room that does not exist\",\"runId\":\"{runId}\"}"
+          }
+        },
+        "outputs": {
+          "aliceRefusalResource": "matchedMessage.data.payload.resource"
+        }
+      },
+      "expect": {
+        "connection": "wsAlicePrimary",
+        "withinMs": 10000,
+        "message": {
+          "route": {
+            "topicId": "al-control"
+          },
+          "targets": {
+            "mode": "unicast",
+            "toPeerId": "{aliceSessionId}"
+          },
+          "payload": {
+            "typeId": "al.control.nack.v5"
+          }
+        }
+      }
+    },
+    {
+      "name": "parseAliceRefusal",
+      "type": "set",
+      "output": "aliceRefusal",
+      "transform": {
+        "jsonParse": {
+          "path": "outputs.aliceRefusalResource"
+        }
+      }
+    },
+    {
+      "name": "assertThePrimaryStillAnswersAlicesSocket",
+      "type": "assert",
+      "actual": {
+        "msgId": "{aliceRefusal.msgId}",
+        "reason": "{aliceRefusal.reason}"
+      },
+      "expect": {
+        "missingActualValue": "MISSING",
+        "body": {
+          "msgId": "rluc-alice-unknown-room-{runId}",
+          "reason": "unauthorized"
+        }
+      }
+    },
+    {
+      "name": "carolIsRefusedAUnicastThatNamesARoomThatDoesNotExist",
+      "type": "ws.send",
+      "connection": "wsCarolSecondary",
+      "request": {
+        "send": {
+          "id": {
+            "v": 4,
+            "msgId": "rluc-carol-unknown-room-{runId}",
+            "ts": 0,
+            "senderId": "{carolSessionId}",
+            "sessionId": "{carolSessionId}",
+            "traceId": "rluc-carol-unknown-room-trace-{runId}"
+          },
+          "route": {
+            "topicId": "app.notice",
+            "resourceId": "rluc-carol-unknown-room-{runId}",
+            "contextId": "rluc-unknown-room-{runId}"
+          },
+          "targets": {
+            "mode": "unicast",
+            "toPeerId": "{bobSessionId}",
+            "groupRef": {
+              "applicationId": "{applicationId}",
+              "workspaceId": "{workspaceId}",
+              "groupId": "rluc-unknown-room-{runId}"
+            }
+          },
+          "delivery": {
+            "reliability": "best-effort",
+            "ack": "none"
+          },
+          "payload": {
+            "typeId": "app.notice.v1",
+            "contentType": "application/json",
+            "resource": "{\"text\":\"in a room that does not exist\",\"runId\":\"{runId}\"}"
+          }
+        },
+        "outputs": {
+          "carolRefusalResource": "matchedMessage.data.payload.resource"
+        }
+      },
+      "expect": {
+        "connection": "wsCarolSecondary",
+        "withinMs": 10000,
+        "message": {
+          "route": {
+            "topicId": "al-control"
+          },
+          "targets": {
+            "mode": "unicast",
+            "toPeerId": "{carolSessionId}"
+          },
+          "payload": {
+            "typeId": "al.control.nack.v5"
+          }
+        }
+      }
+    },
+    {
+      "name": "parseCarolRefusal",
+      "type": "set",
+      "output": "carolRefusal",
+      "transform": {
+        "jsonParse": {
+          "path": "outputs.carolRefusalResource"
+        }
+      }
+    },
+    {
+      "name": "assertTheSecondaryStillAnswersCarolsSocket",
+      "type": "assert",
+      "actual": {
+        "msgId": "{carolRefusal.msgId}",
+        "reason": "{carolRefusal.reason}"
+      },
+      "expect": {
+        "missingActualValue": "MISSING",
+        "body": {
+          "msgId": "rluc-carol-unknown-room-{runId}",
+          "reason": "unauthorized"
+        }
+      }
+    },
+    {
+      "name": "closeCarolSocket",
+      "type": "ws.close",
+      "connection": "wsCarolSecondary",
+      "request": {
+        "code": 1000,
+        "reason": "room-less unicast cluster recipe done"
+      }
+    },
+    {
+      "name": "closeBobSocket",
+      "type": "ws.close",
+      "connection": "wsBobSecondary",
+      "request": {
+        "code": 1000,
+        "reason": "room-less unicast cluster recipe done"
+      }
+    },
+    {
+      "name": "closeAliceSocket",
+      "type": "ws.close",
+      "connection": "wsAlicePrimary",
+      "request": {
+        "code": 1000,
+        "reason": "room-less unicast cluster recipe done"
+      }
+    }
+  ]
+}

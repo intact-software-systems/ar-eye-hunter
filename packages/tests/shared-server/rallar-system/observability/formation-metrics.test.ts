@@ -12,11 +12,9 @@ import {
 } from '@shared-server/rallar-system/observability/formation-metrics.ts';
 import { APP_OUTBOX_RTC_TOPOLOGY_TOPIC } from '@shared-server/rallar-system/topology/mutation/rtc-topology-outbox-entry.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
+import type { GroupFormationWsLiveResendCounts } from '@shared/rtc/group-formation-metrics.ts';
+import type { WsDeliveryDiagnosticsEvent } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
 
-/**
- * Every transition the table owns, keyed so the compiler refuses an eighth
- * without an expectation here.
- */
 /** Every operation the group inbox can report, so nothing reaches the reserved bucket by accident. */
 const EVERY_GROUP_MUTATION_OPERATION: readonly GroupMutationCommand['operation'][] = [
     'updateGroupActivationStatus',
@@ -35,6 +33,10 @@ const EVERY_GROUP_MUTATION_OPERATION: readonly GroupMutationCommand['operation']
     'resumeGroupTransport'
 ];
 
+/**
+ * Every transition the table owns, keyed so the compiler refuses an eighth
+ * without an expectation here.
+ */
 const STAGE_TRANSITION_OPERATIONS: Readonly<Record<GroupLifecycleTransitionOperation, 'stageTransition'>> = {
     activateGroup: 'stageTransition',
     reconfigureGroup: 'stageTransition',
@@ -44,6 +46,49 @@ const STAGE_TRANSITION_OPERATIONS: Readonly<Record<GroupLifecycleTransitionOpera
     startGroupFormation: 'stageTransition',
     resetGroupFormation: 'stageTransition'
 };
+
+const NO_LIVE_RESEND = {
+    republished: 0,
+    recipientsResent: 0,
+    failed: 0,
+    heldPasses: 0,
+    lateResends: 0,
+    droppedAtDeadline: 0,
+    notScheduled: { full: 0, ownerFull: 0, referenceTooLong: 0, memberIdTooLong: 0, failed: 0 }
+} as const;
+
+/** Each live-resend event the WS server reports, with the one counter it must move. */
+const LIVE_RESEND_COUNTS: readonly (readonly [string, WsDeliveryDiagnosticsEvent, Partial<GroupFormationWsLiveResendCounts>])[] = [
+    ['a failed tick', { kind: 'live-resend', outcome: 'failed' }, { failed: 1 }],
+    ['a held pass', { kind: 'live-resend', outcome: 'held-pass' }, { heldPasses: 1 }],
+    ['a late tick', { kind: 'live-resend', outcome: 'late-resend' }, { lateResends: 1 }],
+    ['a deadline drop', { kind: 'live-resend', outcome: 'dropped-at-deadline' }, { droppedAtDeadline: 1 }],
+    [
+        'a send not scheduled for full',
+        { kind: 'live-resend', outcome: 'not-scheduled', reason: 'full' },
+        { notScheduled: { ...NO_LIVE_RESEND.notScheduled, full: 1 } }
+    ],
+    [
+        'a send not scheduled for owner-full',
+        { kind: 'live-resend', outcome: 'not-scheduled', reason: 'owner-full' },
+        { notScheduled: { ...NO_LIVE_RESEND.notScheduled, ownerFull: 1 } }
+    ],
+    [
+        'a send not scheduled for reference-too-long',
+        { kind: 'live-resend', outcome: 'not-scheduled', reason: 'reference-too-long' },
+        { notScheduled: { ...NO_LIVE_RESEND.notScheduled, referenceTooLong: 1 } }
+    ],
+    [
+        'a send not scheduled for member-id-too-long',
+        { kind: 'live-resend', outcome: 'not-scheduled', reason: 'member-id-too-long' },
+        { notScheduled: { ...NO_LIVE_RESEND.notScheduled, memberIdTooLong: 1 } }
+    ],
+    [
+        'a send not scheduled for failed',
+        { kind: 'live-resend', outcome: 'not-scheduled', reason: 'failed' },
+        { notScheduled: { ...NO_LIVE_RESEND.notScheduled, failed: 1 } }
+    ]
+];
 
 describe('group formation metrics recorder', () => {
     it('maps group mutation operations onto formation operation kinds', () => {
@@ -241,6 +286,40 @@ describe('group formation metrics recorder', () => {
         expect(recorder.readMetrics().wsOutboundRejectedWorkCount).toBe(1);
     });
 
+    it('starts the live-resend counters at zero', () => {
+        expect(emptyGroupFormationMetrics().wsLiveResend).toEqual(NO_LIVE_RESEND);
+    });
+
+    it.each(LIVE_RESEND_COUNTS)('counts %s among the live-resend counters', (_name, event, moved) => {
+        const recorder = createGroupFormationMetricsRecorder();
+
+        recorder.wsDelivery(event);
+
+        expect(recorder.readMetrics().wsLiveResend).toEqual({ ...NO_LIVE_RESEND, ...moved });
+    });
+
+    it('counts each republication and the recipients it named, a send with no room naming none', () => {
+        const recorder = createGroupFormationMetricsRecorder();
+
+        recorder.wsDelivery({ kind: 'live-resend', outcome: 'republished', recipientCount: 3 });
+        recorder.wsDelivery({ kind: 'live-resend', outcome: 'republished', recipientCount: 2 });
+        recorder.wsDelivery({ kind: 'live-resend', outcome: 'republished', recipientCount: 0 });
+
+        const metrics = recorder.readMetrics();
+        expect(metrics.wsLiveResend).toEqual({ ...NO_LIVE_RESEND, republished: 3, recipientsResent: 5 });
+        expect(metrics.wsOutboxSendCountByTopicId).toEqual({});
+    });
+
+    it('counts a republication but no recipients when its recipient count is not a count', () => {
+        const recorder = createGroupFormationMetricsRecorder();
+
+        for (const recipientCount of [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+            recorder.wsDelivery({ kind: 'live-resend', outcome: 'republished', recipientCount });
+        }
+
+        expect(recorder.readMetrics().wsLiveResend).toEqual({ ...NO_LIVE_RESEND, republished: 4 });
+    });
+
     it('routes topic overflow into one bounded bucket', () => {
         const recorder = createGroupFormationMetricsRecorder();
 
@@ -286,12 +365,17 @@ describe('group formation metrics recorder', () => {
             topicId: AppTopics.groupStateEvent,
             payloadBytes: 42
         });
+        recorder.wsDelivery({ kind: 'live-resend', outcome: 'republished', recipientCount: 2 });
+        recorder.wsDelivery({ kind: 'live-resend', outcome: 'not-scheduled', reason: 'owner-full' });
 
         const observed = recorder.readMetrics();
         expect(observed.groupMutationCount.join.write).toBe(1);
+        expect(observed.wsLiveResend.recipientsResent).toBe(2);
 
         recorder.resetMetrics();
         expect(recorder.readMetrics()).toEqual(emptyGroupFormationMetrics());
+        expect(recorder.readMetrics().wsLiveResend).toEqual(NO_LIVE_RESEND);
         expect(observed.groupMutationCount.join.write).toBe(1);
+        expect(observed.wsLiveResend.notScheduled.ownerFull).toBe(1);
     });
 });

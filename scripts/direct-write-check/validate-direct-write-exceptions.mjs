@@ -19,7 +19,8 @@ const PROSE_LISTS = [
 
 /**
  * The exceptions the stores hold: each covers one row and the write that produces it, on the incoming paths it lists,
- * under its conditions. `surfaces` maps each registered surface label (`<fact set> <id>`) to its entry. Returns every
+ * under its conditions. A store under review or approved may hold one; under an approved store it adds its conditions
+ * and end triggers to that row (the maintainer's ruling of 2026-11-29). `surfaces` maps each registered surface label (`<fact set> <id>`) to its entry. Returns every
  * issue and never throws.
  */
 export function validateDirectWriteExceptions(stores, surfaces) {
@@ -27,7 +28,6 @@ export function validateDirectWriteExceptions(stores, surfaces) {
         Array.isArray(store?.exceptions) ? store.exceptions.map((exception) => ({ store, exception })) : []
     );
     return [
-        ...stores.flatMap(validateApprovedStoreHoldsNone),
         ...held.flatMap(({ store, exception }) => validateException(store, exception, surfaces)),
         ...validateUniqueIdentities('exceptions', held.map(({ exception }) => exception))
     ];
@@ -38,13 +38,6 @@ export function toOpenConditionIds(exception) {
     return (Array.isArray(exception.conditions) ? exception.conditions : [])
         .filter((condition) => condition?.state === 'open')
         .map((condition) => condition.id);
-}
-
-function validateApprovedStoreHoldsNone(store) {
-    const holds = Array.isArray(store?.exceptions) && store.exceptions.length > 0;
-    return store?.review?.state === 'approved' && holds
-        ? [`stores ${store.id}: a store whose review is approved holds no exceptions`]
-        : [];
 }
 
 function validateException(store, exception, surfaces) {

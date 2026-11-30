@@ -1,4 +1,5 @@
 import type {
+    AdminOperationsAlmInboundLosses,
     AdminOperationsAlmReceiptDiagnostics,
     AdminOperationsAlmReceiptLosses,
     AdminOperationsCacheSizes,
@@ -21,6 +22,8 @@ export namespace ReadAdminRealtime {
         readonly readAlmReceipts: () => AdminOperationsAlmReceiptDiagnostics;
         /** The receipts the WS server's receipt aggregation lost in this process. */
         readonly readAlmReceiptLosses: () => AdminOperationsAlmReceiptLosses;
+        /** The pending admissions the WS server's inbound runtime lost in this process. */
+        readonly readAlmInboundLosses: () => AdminOperationsAlmInboundLosses;
         readonly readCacheSizes: () => AdminOperationsCacheSizes;
         /** The unexpired delivered markers the WS server's shared inbound store holds, read from the store. */
         readonly readAlmDeliveredMarkers: () => Promise<number>;
@@ -61,6 +64,10 @@ export class ReadAdminRealtime {
             almReceipts: {
                 diagnostics: this.options.readAlmReceipts(),
                 losses: this.options.readAlmReceiptLosses(),
+                processLocal: true
+            },
+            almInbound: {
+                losses: this.options.readAlmInboundLosses(),
                 processLocal: true
             },
             caches: {

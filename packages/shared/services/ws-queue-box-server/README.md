@@ -6,7 +6,9 @@ outbound ALM resources. The constructor creates live delivery, outbound planning
 and dequeue authority, then the outbound runtime, receipt aggregation, control
 delivery, the [live resend](./live-resend/ws-queue-box-server-live-resend.ts) (which
 includes its one task in the engine), track order, inbound authority and delivery,
-and the inbound runtime.
+the inbound runtime, and the [socket ingress](./ingress/ws-queue-box-server-socket-ingress.ts),
+which takes each decoded frame from the authority's decision to the inbound runtime
+and records the socket decision for an attached receipt observer.
 It builds no ACK relay: every instance counts in the receipt record they share.
 The track order holds no diagnostics sink: a recipient the server sends nothing
 is an ACK the aggregation counts in the record, for every origin.
@@ -43,7 +45,7 @@ not take that path.
 
 | Entry and family                            | Decision owner                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | Effect and result owner                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `acceptIncomingMessage`                     | [inbound authority](./ws-queue-box-server-inbound-authority.ts): live connection, peer, scope, protocol, application authorization, then current-connection/scope recheck                                                                                                                                                                                                                                                                                                                                   | Existing inbound ALM runtime admits or retains; service returns the existing rejection/acceptance. [Inbound delivery](./ws-queue-box-server-inbound-delivery.ts) runs queued recipient effects later.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `acceptIncomingMessage`                     | [inbound authority](./ws-queue-box-server-inbound-authority.ts): live connection, peer, scope, protocol, application authorization, then current-connection/scope recheck                                                                                                                                                                                                                                                                                                                                   | The service decodes the frame; the [socket ingress](./ingress/ws-queue-box-server-socket-ingress.ts) has the existing inbound ALM runtime admit or retain it and returns the existing rejection/acceptance. [Inbound delivery](./ws-queue-box-server-inbound-delivery.ts) runs queued recipient effects later.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `enqueueOutboxIfAbsent` and outbound worker | [outbound planning](./ws-queue-box-server-outbound-planning.ts), [dequeue authority](./ws-queue-box-server-dequeue-authority.ts) and [prepared-message decoder](./decode-ws-queue-box-server-prepared-message.ts)                                                                                                                                                                                                                                                                                           | Existing outbound ALM runtime owns admission, work and settlement. Service sends the prepared recipient or [cluster publication](./ws-queue-box-server-cluster-publication.ts) publishes the owned row.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | Tracked outbound row order                  | [track order](./ws-queue-box-server-track-order.ts): a dequeued tracked row waits for the pending lower sequences of its track that its batch did not claim                                                                                                                                                                                                                                                                                                                                                 | Track order reads the positions every copy takes its entry from, judges a captured session from durable presence at the dequeue and records a dropped one outside, and records a skipped or dropped recipient outside the origin's receipt as the server's outside-audience ACK, which the receipt aggregation counts in the record for a relayed origin; for the server's own publication a dropped recipient is one `outside` confirmation once the publication's pending row exists, and a first dequeue's drop, which precedes that row, writes nothing. The outbound README is the account of positions.                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | Receiver ACK and receipt                    | [receipt aggregation](./ws-queue-box-server-receipt-aggregation.ts) translates admissions, the server's own receipted publications, ACKs and re-sent copies to the [receipt record](../../alm/receipt-record/al-receipt-record.ts) every instance shares. It proves an ACK that finds no head: a client send's against the ingress audience, an ACK of a server publication (the server's own `not-sent` too) against the server's pending receipt row. The record owns the count, the deadline and the end | Aggregation writes an `admitted` receipt with a head behind it, at an admission or as the answer to a re-sent copy, to the origin's sockets on the instance that answers it through [live delivery](./ws-queue-box-server-live-delivery.ts), and enqueues it through the existing outbound owner only when no socket there took it; an `admitted` that expects nobody and a copy's terminal answer are always enqueued. The record's [worker](../../alm/receipt-record/al-receipt-record-worker.ts) claims the deadline work on any instance and delivers every terminal receipt through the aggregation's `writeEndedReceipt`, which then settles the server's pending row. A server publication's terminal receipt is enqueued nowhere: the ended work only settles the server's pending row, which keeps the retransmission schedule, and the admin read learns of the receipt at that end. Only a publication whose opening the record or the codec refuses is still counted per ACK in that row. Enqueue is separate from later publication or sender acknowledgement. |
@@ -73,7 +75,9 @@ its encodability and the ended receipt's derived control id;
 observation; [where an ACK that finds no head goes](./receipt/resolve-ws-queue-box-server-head-absent-ack.ts);
 [an outside-audience NACK as an `outside` confirmation](./receipt/to-ws-queue-box-server-outside-audience-confirmation.ts)
 and the retry window's reconciliation from the row;
-[a retry narrowed by the record](./receipt/to-ws-queue-box-server-unconfirmed-repair-request.ts); and
+[a retry narrowed by the record](./receipt/to-ws-queue-box-server-unconfirmed-repair-request.ts);
+[what the ended work does with the outbox's verdict on a terminal receipt](./receipt/resolve-ws-queue-box-server-terminal-receipt-storage.ts);
+and
 [the recipients a record has not answered](./receipt/compute-ws-queue-box-server-unconfirmed-recipients.ts),
 which that retry and the live resend both use. The `live-resend/` subfolder holds the
 [owner](./live-resend/ws-queue-box-server-live-resend.ts) and its two pure decisions:
@@ -109,7 +113,7 @@ outbox, receipt work, transport and publication results. An ACK refusal names it
 owner, the inbound authority (currentness) or the receipt aggregation (the hook's
 guards); a count names no source, since every instance counts the ACKs it receives
 and none is relayed to another. The authority carries its already-read
-peer/scope/clock facts; the service reports its final actual socket result.
+peer/scope/clock facts; the socket ingress reports its final actual socket result.
 
 `acceptControlMessage`, the one path that counts an ACK, reports what its count
 read (the outcome, and the view a counted ACK returned) in `finally` after any
@@ -204,6 +208,88 @@ is a stated limit an operator reads, not a rate to restart.
   be gone by the time a late pass runs; and a pass that counts and then fails to
   complete its queue row, or whose lease expires and is claimed again, counts
   that receipt twice.
+- `unstoredTerminalReceipts`: every ended head of a client's send whose terminal
+  receipt the outbox answered with a verdict that stores no row and that no later
+  attempt can change (`settleServerRow`, by
+  `resolveWsQueueBoxServerTerminalReceiptStorage`): `expired`, `superseded`,
+  `deferred`, a refusal other than `capacity` or `congested`, `unroutable`
+  `no-route`, and a skip other than `disposed`. The server's own pending row is
+  still settled with the receipt. Every other verdict that stores no row throws,
+  so the ended row retries.
+- `absentEndedHeads`: every ended row whose claim reads no ended head
+  (`ALReceiptRecordWorker.writeEnded`): the head expired before the row's
+  terminal receipt was written, so none is.
+- `abandonedEndedReceipts`: every ended row the work queue gives up on once this
+  process's release of it is written: a delivery that fails on the row's last
+  attempt, a lease that ran out on that attempt, or a claim that ended
+  non-retryable. An ended row that expires before a claim delivers it, never
+  claimed or between two attempts, is seen by no process and is not counted.
+
+Those three are the counts the maintainer's ruling of 2026-11-29 on the terminal
+receipt asked for, "Keep two steps (Recommended)": the receipt record's `end`
+keeps writing an `AL_RECEIPT_ENDED` work row, the record's worker writes the
+terminal `WS_OUTBOX` row in a later transaction, and each ended head of a
+client's send yields exactly one such row under its one control id
+(`toWsQueueBoxServerEndedReceiptControlId`), or one counted loss. The receipt
+record README's "The terminal receipt: two steps" states the invariant, its
+limits, its test and the measured cost of the second step. A row the ended work
+delivers again counts its loss again.
+
+## Parked messages
+
+A data frame its room authority cannot judge yet (`not-yet-in-sync`) is parked:
+the [socket ingress](./ingress/ws-queue-box-server-socket-ingress.ts) has the
+inbound runtime write one pending-admission work row through
+`ALInboundMessageAdmission.retainPending`, and its replay asks the authority
+again. The ingress sends the advisory NACK only when the park answers
+`pending-admission`, which includes a row an earlier arrival of the same message
+saved. That NACK ends a receipted send's wait for its first hop, so a park that
+throws or answers anything else sends none and that sender keeps retrying; an
+unreceipted send has no such wait, so its lost park loses it, and is counted.
+This is the
+order the maintainer's approval of the parked row named ("Written exception, fix
+the order (Recommended)"); the registry's exception
+`alm-inbound-admission/parked-message` holds it.
+
+[`ALInboundParkLosses`](../../alm/inbound/lane/al-inbound-park-losses.ts) counts, in
+the process's memory and whether or not inbound diagnostics are wired, each park
+whose work-row write failed, on both paths that park: a frame the authority
+cannot judge yet, and an admitted frame whose in-call attempts all lost their
+write or that waits for its first delivery. It writes nothing. The service takes
+it as `parkLosses`, and `createDefaultWsQueueBoxServerService` builds one when
+none is given; API-v1 builds it at its composition root, and its admin realtime
+read reports it as `almInbound.losses.lostParks`, process-local. `metrics.reset`
+does not reset it. It counts failed write calls, not lost messages, so it can
+over-count: a write whose call fails after its row committed is counted though
+the row exists, and a message whose park a later call saves (the sender's retry,
+or the next retention of a lost admission) was counted once for each call that
+failed. A park refused because a different message holds its slot fails closed
+and is not counted.
+
+## Two steps before a final outbox row
+
+Question 6 of `plans/active/app-inbox-direct-writes-review.md` asked whether an
+intermediate work row may come before a final `WS_OUTBOX` row on the direct path,
+or whether the outbox row must be written in the deciding transaction. The
+maintainer ruled on 2026-11-29, after the one-transaction review, on both paths
+that have that shape:
+
+- **The terminal receipt**: "Keep two steps (Recommended)" (above, and the
+  receipt record README).
+- **The inbound path**: "Keep two steps (Recommended)". An admission's
+  `AL_INBOUND` work row comes before the `WS_OUTBOX` row the router writes at
+  dispatch, and stays. The reason recorded with the ruling: the final outbox row
+  depends on what only dispatch decides, in
+  `RallarServerWsRouter.route`
+  (`packages/shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts`):
+  the authority read at dispatch (`readAuthorizedIngress`), the application's
+  handlers (`dispatchHandlers`), its proxy rules (`dispatchProxyRules`, which can
+  publish elsewhere and suppress the default fan-out), and the topic's fan-out
+  choice (`resolveRallarServerWsTopicFanout`). The admission's transaction holds
+  none of those, so it cannot write that row.
+
+Neither ruling adds or approves a database write outside AppInbox; each keeps a
+shape that already exists.
 
 ## A copy missed on the live path
 
@@ -292,12 +378,15 @@ handler or proxy rule never runs a second time; the topic's own `validate` and
     publishes itself (its `publish` is told `failed` and can publish again) and what a
     server rule forwards. A send that names no room, a broadcast to the workspace or
     to a principal's sessions, has no receipt, so it is published again only after a
-    failed NOTIFY (limit 13). A unicast outside a room never takes the live
-    publication: the WS server forwards it to the addressee's socket on its own
-    process, so it has no NOTIFY to publish again. An addressee of such a unicast
-    connected to another process is not written it at all; this is a pending finding,
-    seen in a two-process test and read in the target resolver, with its own
-    follow-up.
+    failed NOTIFY (limit 13). A unicast that names no room is handed to the router
+    as a room unicast is, so the topic's fan-out governs it: on a `live-only` topic it
+    takes the live publication and reaches its addressee on whichever process the
+    addressee is connected to, on an `outbox` topic it is enqueued, and on a `none`
+    topic it is written to nobody. The topic's handlers and proxy rules are handed it.
+    One addressed to its own sender is handed to nobody. It has no receipt yet: one
+    that asks `receiver` is delivered, and its origin reads neither a receipt nor an
+    ACK; `hop` and `subtree` read the server's own `delivered` ACK, as for a room
+    unicast. It is published again only after a failed NOTIFY.
 12. A resend of a message too large for an inline notice (8,000 bytes or more)
     travels as a key and is written to every session it was admitted to on the
     other processes: the ones that confirmed, and the ones that have left the room
@@ -317,15 +406,52 @@ handler or proxy rule never runs a second time; the topic's own `validate` and
     wanted against 50. Repairs then come late for every sender on that process,
     a first resend can come later than 3 s (the wait a page holds a missing
     edge-order event for), and an entry that reaches its deadline in the queue is
-    dropped unserved.
+    dropped unserved. The allowance is the process's, not a sender's: one sender's
+    resends delay every other sender's on the same process. A sender at 20 a second
+    also fills its own 128 scheduled entries, since each lives about 6 s and longer
+    while passes are held; its next sends are then not resent at all. The room-send
+    cell measured it with one session of fifteen that never ACKs
+    (`--silent-recipients=1`, three processes, sends ordered by key, no sender
+    recovery, 20 s, one run each, on a machine at a one-minute load average of
+    4.8 to 5.8 from other work):
+    - 5 publishers at 4 sends a second: at most 25 resends a second a process, no
+      pass held. Every send was written to the silent session four times, the
+      second write 2.00 s after the first at p50 and 2.08 s at p99.
+    - 10 publishers at 6 sends a second, 370 to 427 sends handed on by each process:
+      each republished at the allowance, 539 to 549 in 10 s (50 a second after a
+      starting burst of 50), held 248 to 797 passes and ran up to 507 ticks more than
+      1 s late. The second write came 2.01 s after the first at p50 and 3.82 s at
+      p99. Every send was still written four times, and no entry reached its
+      deadline.
+    - 1 publisher at 20 sends a second, all 400 handed on by one process: it
+      republished at the allowance and held 491 passes, and the sender's bound
+      refused 24 sends (`notScheduled.ownerFull`), each written to the silent
+      session once. The second write came 2.15 s after the first at p50 and 2.59 s
+      at p99.
+    - 5 publishers at 4 sends a second with 5 ms added to each database round trip:
+      24 sends answered `pending-admission`, and without sender recovery three of
+      the five ordered tracks waited for a repair, so first writes came 12.31 s
+      late at p50 (the same wait happens with no silent session). A send handed on
+      that late has less of its deadline left: 23 sends were written to the silent
+      session once, 29 twice and 12 three times. No pass was held; the second write
+      came 2.03 s after the first at p50 and 3.80 s at p99, and the one entry that
+      reached its deadline did so without a held pass.
+
+    In the first two runs each process republished exactly three times the sends it
+    handed on, and in the third every resend came from the one process that handed
+    the sends on: a process's resends follow the sends that reach its application
+    subscriber, not the sessions connected to it.
+    With a session that never ACKs, no receipt completed, as expected, and no session
+    that ACKs was written a copy again.
 15. When ACK counting on the server runs more than one ACK timeout behind, the
     resend sends copies again to recipients that already have them; their pages
     drop them as duplicates and answer nothing new. The room-send cell measured it
     at 30 sends a second with 5 ms added to each database round trip: counting ran
     about 22 s behind, and 987 of 8,400 copies were written a second time, while all
     600 receipts completed and none timed out. The first resend stays 2 s after the
-    send, as the maintainer ruled ("Keep 2 s, state the limit"); the counters of the
-    next step watch it.
+    send, as the maintainer ruled ("Keep 2 s, state the limit"). The admin reads'
+    `wsLiveResend` counters show how often it republishes, and the room-send cell
+    counts the copies written again at recipients that ACK.
 16. On a cluster a sender can read a terminal receipt more than once. An instance
     that takes a receipt row without holding the sender's socket announces it and
     leaves the row to be taken again, until an instance holding the socket takes it
@@ -355,20 +481,43 @@ no envelope or audience; with the 256 and 128 code-unit bounds the schedule hold
 at most about 5 to 7 MiB a process and under 256 KiB a sender. An entry is
 `unconfirmed`, read against its receipt, or `unpublished`, a send whose NOTIFY threw.
 
-The refusals and the passes the limiter holds are return values only: no counter
-reports them yet. Counters for republications, sends not scheduled, held passes
-and failed republications, read through the admin operations read, are the next
-step of this work.
+**Counters.** The resend owner tells the service's WS delivery diagnostics sink one
+`live-resend` event for each thing it does, and API-v1's group formation metrics
+recorder counts them as `wsLiveResend` in `RallarGroupFormationMetrics`, read as
+`realtime.groupFormationMetrics` by the admin overview and as
+`groupFormation.metrics` by the admin realtime read. They count both entry kinds,
+`unconfirmed` and `unpublished`, in process memory: the figures are those of the
+process that answers the read, and the admin metrics reset's `group-formation`
+category resets them with the rest of the formation metrics.
+
+- `republished`: republications that published a copy. A resend refused at
+  authorization, or owed to nobody still live in the room, wrote nobody a copy
+  and counts in none of these counters.
+- `recipientsResent`: the recipients the router published those copies to, the
+  owed ones still live in the room; a send with no room names none and adds 0.
+- `failed`: ticks whose receipt read, stored-send read or republication threw, or
+  whose republication's transport threw again.
+- `heldPasses`: passes that found a due entry and stopped for want of a
+  rate-limiter token.
+- `lateResends`: ticks taken more than 1,000 ms after their due time. A late tick
+  is counted besides whatever it then did, so the counters are not mutually
+  exclusive.
+- `droppedAtDeadline`: ticks dropped because the entry's own deadline had passed.
+- `notScheduled.full`, `.ownerFull`, `.referenceTooLong`, `.memberIdTooLong` and
+  `.failed`: first publications the schedule refused, for the 4,096 or 128 bound,
+  the 256 or 128 code-unit bound, or a policy or schedule that threw. A send the
+  resend does not cover (`not-covered`) is ordinary and not counted.
 
 ## Navigation probes and failure boundaries
 
 Follow these production paths directly when reviewing a change:
 
-1. Socket ACK: service `acceptIncomingMessage` → authority `readSocketAdmission`
+1. Socket ACK: service `acceptIncomingMessage` → socket ingress
+   `acceptIncomingMessage` → authority `readSocketAdmission`
    → `readScopedSocketOrigin`, whose `readALInboundMessageAuthorization` calls
    the receipt hook at the ingress stage (`readIngressProtocolAckRejection`: aggregation
    `readRelayedAckRejection` checks only that the ACK addresses the origin it
-   names), and `resolveAuthorizedSocketAdmission` → service
+   names), and `resolveAuthorizedSocketAdmission` → socket ingress
    `admitAuthorizedMessage` → inbound runtime `admitIncomingMessage` →
    `readALInboundMessageAuthorization` → the receipt hook at the runtime stage
    (`readRelayedAckRejection`, asynchronous: aggregation `readRecordRefusal` reads
@@ -379,7 +528,7 @@ Follow these production paths directly when reviewing a change:
    `readRelayedAckRejection` names the WS server's relay of the origin's message
    (the server admits a recipient's ACK for a message it relayed), not the
    deleted cross-instance notice.
-2. Admission and count/completion: an admission (service ingress, or a kept
+2. Admission and count/completion: an admission (the socket ingress, or a kept
    send's replay on the instance whose worker claims it) → aggregation
    `writeAdmittedReceipt` → `openAdmittedReceipt` → `ALReceiptRecord.open` →
    `writeAnswer` → `writeReceipt` → `writeLiveReceipt`, which writes an `admitted`

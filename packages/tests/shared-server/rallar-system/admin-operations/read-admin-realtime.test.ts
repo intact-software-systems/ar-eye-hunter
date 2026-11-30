@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { ReadAdminRealtime } from '@shared-server/rallar-system/admin-operations/read-admin-realtime.ts';
 import { emptyGroupFormationMetrics } from '@shared-server/rallar-system/observability/formation-metrics.ts';
+import { ALInboundParkLosses } from '@shared/alm/inbound/lane/al-inbound-park-losses.ts';
 import { WsQueueBoxServerReceiptLosses } from '@shared/services/ws-queue-box-server/ws-queue-box-server-receipt-losses.ts';
 
 import { createRtcTopologyAdminMetrics } from './test-support/create-rtc-topology-admin-metrics.ts';
@@ -19,6 +20,15 @@ describe('ReadAdminRealtime', () => {
         receiptLosses.recordDroppedCount();
         receiptLosses.recordDroppedCount();
         receiptLosses.recordExpiredOpenReceipt();
+        receiptLosses.recordUnstoredTerminalReceipt();
+        receiptLosses.recordAbsentEndedHead();
+        receiptLosses.recordAbsentEndedHead();
+        receiptLosses.recordAbandonedEndedReceipt();
+        receiptLosses.recordAbandonedEndedReceipt();
+        receiptLosses.recordAbandonedEndedReceipt();
+        const parkLosses = new ALInboundParkLosses();
+        parkLosses.recordLostPark();
+        parkLosses.recordLostPark();
         const readRealtime = new ReadAdminRealtime({
             nowEpochMs: () => NOW_EPOCH_MS,
             serverId: 'test-server',
@@ -37,6 +47,7 @@ describe('ReadAdminRealtime', () => {
             readGroupFormationMetrics: () => formationMetrics,
             readAlmReceipts: () => ({ capacity: 256, messages: [] }),
             readAlmReceiptLosses: () => receiptLosses.getCounts(),
+            readAlmInboundLosses: () => ({ lostParks: parkLosses.getLostParks() }),
             readCacheSizes: () => ({ groupAudienceSnapshots: 7 }),
             readAlmDeliveredMarkers: () => Promise.resolve(259)
         });
@@ -46,9 +57,16 @@ describe('ReadAdminRealtime', () => {
         expect(realtime.caches).toEqual({ groupAudienceSnapshots: 7, processLocal: true });
         expect(realtime.almReceipts).toEqual({
             diagnostics: { capacity: 256, messages: [] },
-            losses: { droppedCounts: 2, expiredOpenReceipts: 1 },
+            losses: {
+                droppedCounts: 2,
+                expiredOpenReceipts: 1,
+                unstoredTerminalReceipts: 1,
+                absentEndedHeads: 2,
+                abandonedEndedReceipts: 3
+            },
             processLocal: true
         });
+        expect(realtime.almInbound).toEqual({ losses: { lostParks: 2 }, processLocal: true });
         expect(realtime).toMatchObject({
             generatedAtEpochMs: NOW_EPOCH_MS,
             serverId: 'test-server',

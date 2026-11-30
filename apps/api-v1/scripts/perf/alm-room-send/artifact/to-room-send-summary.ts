@@ -1,6 +1,8 @@
 import type { RoomSendProcessFigures } from '../compute-room-send-process-figures.ts';
+import { toRoomSendInstanceLetter } from '../compute-room-send-schedule.ts';
 import type { RoomSendAnswerFigures } from '../report/compute-room-send-answer-figures.ts';
 import type { RoomSendDelaySummary } from '../report/compute-room-send-delay-summary.ts';
+import type { RoomSendLiveResendInstanceFigures } from '../report/compute-room-send-live-resend-figures.ts';
 import type { RoomSendReport } from '../report/compute-room-send-report.ts';
 import type { RoomSendResendCauseFigures } from '../report/compute-room-send-resend-figures.ts';
 import type { RoomSendArtifact } from './to-room-send-artifact.ts';
@@ -30,8 +32,9 @@ const NO_TRACK = 'not applicable: unordered sends have no track';
  * name of its error and the first message under that name, which `toRoomSendThrownError` bounded and cleared of URLs
  * when it was recorded. The copies written out of the order offered are worded by the ordering of the run's sends,
  * and the two figures that need a track, the copies past a predecessor never written and the view before each
- * track's first control, are printed as not applicable for a run of unordered sends. The last three lines are there
- * only when a count of theirs is above zero.
+ * track's first control, are printed as not applicable for a run of unordered sends. A run with silent recipients
+ * prints what they were written and what each instance's live resend did, after the recovery lines. The last three
+ * lines are there only when a count of theirs is above zero.
  */
 export function toRoomSendSummary(source: RoomSendSummarySource): readonly string[] {
     return [
@@ -40,6 +43,7 @@ export function toRoomSendSummary(source: RoomSendSummarySource): readonly strin
         ...toCopyLines(source.report),
         ...toReceiptLines(source.report),
         ...toRecoveryLines(source),
+        ...toSilentRecipientLines(source.report),
         toProcessLine('send window', source.run.sendWindow),
         toProcessLine('tail', source.run.tail),
         ...toStrayLines(source.report)
@@ -178,6 +182,40 @@ function toBeforeFirstControlLine(source: RoomSendSummarySource): string {
         `p95 ${toDelay(delays.p95, NOT_REACHED)}`;
 }
 
+/**
+ * How often the server wrote each copy a silent recipient expected, how long its first write waited for its second,
+ * and what each instance's live resend did beside the sends it handed on. A run whose recipients all ACK prints none.
+ */
+function toSilentRecipientLines(report: RoomSendReport): readonly string[] {
+    const { silentRecipients, receipts } = report;
+    if (silentRecipients.kind === 'none') {
+        return [];
+    }
+    const { writesPerCopy, firstToSecondWriteMs } = silentRecipients;
+    const [never, once, twice, threeTimes, fourOrMore] = writesPerCopy.histogram.bucketCounts;
+    return [
+        `silent recipients ${silentRecipients.silentRecipientPeerIds.join(', ')}: ` +
+        `${silentRecipients.copiesExpected} copies; writes of a copy min ${toCount(writesPerCopy.histogram.min)}, ` +
+        `p50 ${toCount(writesPerCopy.p50)}, max ${toCount(writesPerCopy.histogram.max)}; copies written ` +
+        `once ${once}, twice ${twice}, three times ${threeTimes}, four or more times ${fourOrMore}, never ${never}`,
+        `silent recipients, first to second write: p50 ${toDelay(firstToSecondWriteMs.p50, NO_SAMPLE)}, ` +
+        `p99 ${toDelay(firstToSecondWriteMs.p99, NO_SAMPLE)}; receipts complete ${receipts.complete}, ` +
+        `timed out ${receipts.timedOut}; copies written again at the other recipients ` +
+        `${silentRecipients.otherRecipientCopiesWrittenAgain}`,
+        ...report.liveResend.map(toLiveResendLine)
+    ];
+}
+
+function toLiveResendLine(instance: RoomSendLiveResendInstanceFigures): string {
+    const { wsLiveResend, peakRepublishedPerSecond } = instance;
+    const peak = peakRepublishedPerSecond === null ? NO_SAMPLE : `${peakRepublishedPerSecond} a second`;
+    return `live resend, instance ${toRoomSendInstanceLetter(instance.instanceIndex)}: ` +
+        `${instance.sendsHandedOn} sends handed on; republished ${wsLiveResend.republished}, peak ${peak}; ` +
+        `held passes ${wsLiveResend.heldPasses}, late resends ${wsLiveResend.lateResends}, ` +
+        `dropped at their deadline ${wsLiveResend.droppedAtDeadline}, ` +
+        `not scheduled for a sender at its bound ${wsLiveResend.notScheduled.ownerFull}`;
+}
+
 /** How loaded the run's process was over one span. The loop's lag says whether its one event loop kept up. */
 function toProcessLine(span: string, figures: RoomSendProcessFigures): string {
     const { loopLag, cpu } = figures;
@@ -243,6 +281,10 @@ function toDelay(delayMs: number | null, absent: string): string {
         return absent;
     }
     return delayMs < MS_PER_SECOND ? `${delayMs.toFixed(1)} ms` : `${(delayMs / MS_PER_SECOND).toFixed(2)} s`;
+}
+
+function toCount(count: number | null): string {
+    return count === null ? NO_SAMPLE : String(count);
 }
 
 function toSeconds(durationMs: number): string {
