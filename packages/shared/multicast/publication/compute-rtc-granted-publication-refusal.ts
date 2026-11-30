@@ -5,6 +5,10 @@ import type { ALOutboundTransportMessage } from '../../alm/outbound/al-outbound-
 import { resolveRallarGroupLeaderSessionId } from '../../api/group-director.ts';
 import type { GroupSnapshot } from '../../api/group-types.ts';
 import { Either } from '../../resilience/Either.ts';
+import {
+    resolveRtcRoomPeerDenial,
+    toRtcRoomSessionObservation
+} from '../room-authority/resolve-rtc-room-peer-denial.ts';
 
 export const RTC_GRANTED_PUBLICATION_REFUSALS = {
     unfrozenAudience:
@@ -14,18 +18,19 @@ export const RTC_GRANTED_PUBLICATION_REFUSALS = {
     leaderNotSubscribed:
         'RTC carries a granted group-leader publication only to a leader that holds subscribe on its topic.',
     addresseeNotSubscribed:
-        'RTC carries a granted receiver unicast only to another session that holds subscribe on its topic.'
+        'RTC carries a granted receiver unicast only to another session its room admits that holds subscribe on its topic.'
 } as const;
 
-export interface ResolveRtcGrantedAddresseeRefusalInput {
+export interface ResolveRtcGrantedLeaderRefusalInput {
     readonly msg: ALMessage;
     readonly selfSessionId: string;
     readonly subscribeHolders: ReadonlySet<string>;
-}
-
-export interface ResolveRtcGrantedLeaderRefusalInput extends ResolveRtcGrantedAddresseeRefusalInput {
     /** The origin's cached snapshot of the message's room; `null` when it holds none. */
     readonly snapshot: GroupSnapshot | null;
+}
+
+export interface ResolveRtcGrantedAddresseeRefusalInput extends ResolveRtcGrantedLeaderRefusalInput {
+    readonly nowEpochMs: number;
 }
 
 /**
@@ -45,19 +50,29 @@ export function resolveRtcGrantedLeaderRefusal(input: ResolveRtcGrantedLeaderRef
 }
 
 /**
- * A granted room unicast that asks a `receiver` receipt of its own sender, or of a session that holds no `subscribe` on
- * its topic, has no recipient its receipt could expect: the origin judges it unauthorized from its cached snapshot, as
- * the WS server does from its live audience. The receipt is the one the message states (`all-logical-recipients` asks
- * the same receipt); a provider's default the effective policy merges in is not read.
+ * A granted room unicast that asks a `receiver` receipt of its own sender, of a session that holds no `subscribe` on
+ * its topic, or of a holder its room's authority does not admit (`resolveRtcRoomPeerDenial`, the predicate the frozen
+ * audience is drawn by) has no recipient its receipt could expect: the origin judges it unauthorized from its cached
+ * snapshot, as the WS server does from its live audience. The receipt is the one the message states
+ * (`all-logical-recipients` asks the same receipt); a provider's default the effective policy merges in is not read.
  */
 export function resolveRtcGrantedAddresseeRefusal(input: ResolveRtcGrantedAddresseeRefusalInput): string | undefined {
     const { targets } = input.msg;
     if (targets?.mode !== 'unicast' || resolveALRequestedAckAlgo(input.msg) !== 'receiver') {
         return undefined;
     }
-    return targets.toPeerId !== input.selfSessionId && input.subscribeHolders.has(targets.toPeerId)
+    return targets.toPeerId !== input.selfSessionId && isRoomAdmittedHolder(input, targets.toPeerId)
         ? undefined
         : RTC_GRANTED_PUBLICATION_REFUSALS.addresseeNotSubscribed;
+}
+
+function isRoomAdmittedHolder(input: ResolveRtcGrantedAddresseeRefusalInput, peerId: string): boolean {
+    const { snapshot } = input;
+    if (snapshot === null || !input.subscribeHolders.has(peerId)) {
+        return false;
+    }
+    const observation = toRtcRoomSessionObservation(snapshot.group, snapshot, input.nowEpochMs);
+    return resolveRtcRoomPeerDenial(observation, peerId) === undefined;
 }
 
 /**

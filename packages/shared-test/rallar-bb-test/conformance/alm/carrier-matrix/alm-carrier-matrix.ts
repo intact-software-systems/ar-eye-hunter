@@ -226,6 +226,52 @@ const RTC_RECEIVER_CHECKS_NO_ROOM_CONTEXT = {
     limit: 'a frame that did not pass this refusal is still delivered over RTC'
 } as const satisfies AlmCarrierProof;
 
+/** T2 (#939's leftovers, ruled limits on 2026-11-27): the origin judges only the receipt a send states. */
+const T2_PROVIDER_DEFAULT_RECEIPT_NOT_JUDGED = {
+    kind: 'documented-limit',
+    document: 'docs/rallar-api-reference.md',
+    limit: 'takes `receiver` from a carrier\'s QoS provider default is not judged'
+} as const satisfies AlmCarrierProof;
+
+const T2_PROVIDER_DEFAULT_RECEIPT_PIN = {
+    kind: 'unit-test',
+    testFile: RTC_PUBLICATION_SIGNING_TEST,
+    testName: 'admits a granted unicast that states no receipt and takes receiver from its provider default under',
+    because:
+        'A unicast to a non-holder that states no receipt and takes `receiver` from its provider default is admitted on either leg, frozen to nobody, and acknowledged with zero recipients.'
+} as const satisfies AlmCarrierProof;
+
+/** T2: the origin judges grants, never subscriptions. */
+const T2_UNSUBSCRIBED_HOLDER_ADMITTED = {
+    kind: 'documented-limit',
+    document: 'docs/rallar-api-reference.md',
+    limit: 'a peer that holds `subscribe` but no active subscription is sent the frame'
+} as const satisfies AlmCarrierProof;
+
+const T2_UNSUBSCRIBED_HOLDER_PIN = {
+    kind: 'unit-test',
+    testFile: 'packages/tests/shared/multicast/rtc-relay-not-subscribed.test.ts',
+    testName: 'to a subscribe holder whose own subscription is pending: it delivers nothing and answers not-subscribed',
+    because:
+        'A unicast to a holder of `subscribe` whose subscription is pending is admitted on either leg and frozen to it; it delivers nothing and answers `not-subscribed`, and the receipt records it outside and runs out.'
+} as const satisfies AlmCarrierProof;
+
+const T2_UNSUBSCRIBED_HOLDER_FALLBACK_PIN = {
+    kind: 'unit-test',
+    testFile: 'packages/tests/shared-web/messages/browser-granted-channel.test.ts',
+    testName:
+        'to a subscribe holder with no active subscription runs out on RTC, hands over to WS and ends on the server',
+    because:
+        'At the facade the receipt that runs out hands the send to WS, and it ends `rejected` on the server\'s `unauthorized`, with `carrierFallback` `receipt-exhausted`; the test injects the exhaustion and the NACK.'
+} as const satisfies AlmCarrierProof;
+
+/** T2: under rtc alone the cached room decides. */
+const T2_STALE_CACHE_REFUSES_UNDER_RTC = {
+    kind: 'documented-limit',
+    document: 'docs/rallar-api-reference.md',
+    limit: 'Under `rtc` alone a cache older than the addressee\'s grant refuses a send the server would deliver'
+} as const satisfies AlmCarrierProof;
+
 /**
  * Each capability whose outcome differs by carrier on purpose, or that a single carrier proves, and what proves each
  * cell. A scenario a cell names runs over exactly the carriers that name it: it takes them from here
@@ -525,7 +571,7 @@ export const ALM_CARRIER_MATRIX = {
     },
     'granted-receiver-unicast-to-non-subscriber': {
         statement:
-            'A granted `receiver` unicast to a session that holds no `subscribe` on its topic, or to its own sender, is refused `unauthorized`: by the WS server from its live audience, and over RTC by the origin from its cached snapshot, unless a fallback carrier takes it and the WS server decides.',
+            'A granted `receiver` unicast to a session that holds no `subscribe` on its topic, to a holder its room does not admit, or to its own sender, is refused `unauthorized`: by the WS server from its live audience, and over RTC by the origin from its cached snapshot, unless a fallback carrier takes it and the WS server decides.',
         cells: {
             ws: {
                 kind: 'stated',
@@ -561,6 +607,14 @@ export const ALM_CARRIER_MATRIX = {
                         testName: 'the audience holds only subscribe-granted principals',
                         because:
                             'On a granted topic the audience the room admits holds only the live sessions of principals granted `subscribe`.'
+                    },
+                    {
+                        kind: 'unit-test',
+                        testFile:
+                            'packages/tests/shared-server/rallar-system/websocket/router/rallar-server-ws-granted-topic.test.ts',
+                        testName: 'a room unicast to an unsubscribed session is NACKed unauthorized',
+                        because:
+                            'It refuses a room unicast to a holder of `subscribe` with no live subscription the same way: the live audience holds only subscribed sessions.'
                     }
                 ]
             },
@@ -574,15 +628,20 @@ export const ALM_CARRIER_MATRIX = {
                         testName:
                             'as unauthorized on a leg with no fallback carrier: nothing sent, nothing stored, no receipt',
                         because:
-                            'With no fallback carrier the origin refuses it `unauthorized` from its cached snapshot, a non-holder and its own session holding `subscribe` alike, and sends, stores and receipts nothing.'
+                            'With no fallback carrier the origin refuses it `unauthorized` from its cached snapshot, a non-holder, its own session holding `subscribe` and a holder whose session or member row its room does not admit alike, and sends, stores and receipts nothing.'
                     },
                     {
                         kind: 'unit-test',
                         testFile: 'packages/tests/shared-web/messages/browser-granted-channel.test.ts',
                         testName: 'under rtc settles rejected refused/unauthorized, with no WS leg',
                         because:
-                            'On rtc alone the handle ends `rejected` `unauthorized`, with no attempt and no WS leg.'
-                    }
+                            'On rtc alone the handle ends `rejected` `unauthorized`, with no attempt and no WS leg; the cached room alone decides, so a stale one refuses a send the server would deliver.'
+                    },
+                    T2_PROVIDER_DEFAULT_RECEIPT_NOT_JUDGED,
+                    T2_PROVIDER_DEFAULT_RECEIPT_PIN,
+                    T2_UNSUBSCRIBED_HOLDER_ADMITTED,
+                    T2_UNSUBSCRIBED_HOLDER_PIN,
+                    T2_STALE_CACHE_REFUSES_UNDER_RTC
                 ]
             },
             'rtc-with-ws-fallback': {
@@ -611,7 +670,12 @@ export const ALM_CARRIER_MATRIX = {
                         testName: 'ends acknowledged on WS when the server delivers it',
                         because:
                             'When the origin\'s cached snapshot was stale and the server\'s live audience holds the addressee, it ends on the WS receipt.'
-                    }
+                    },
+                    T2_PROVIDER_DEFAULT_RECEIPT_NOT_JUDGED,
+                    T2_PROVIDER_DEFAULT_RECEIPT_PIN,
+                    T2_UNSUBSCRIBED_HOLDER_ADMITTED,
+                    T2_UNSUBSCRIBED_HOLDER_PIN,
+                    T2_UNSUBSCRIBED_HOLDER_FALLBACK_PIN
                 ]
             }
         }
