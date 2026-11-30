@@ -67,10 +67,11 @@ it:
    cell, for the knock-on #966 left, is on `main` (#980). On its first CI run the next cell failed
    at a later step instead; the leading candidate, not established, is that cell failing on its
    own on a slow store, and its fix is folded into the parked control's fix slice by ruling (G2).
-4. **Nothing is measured at scale.** The publication workload family has four local points: over
+4. **Nothing is measured at scale.** The publication workload family has six local points: over
    `rtc`, one room of three agents with one publisher (#923) and two rooms of three agents with
-   two publishers each (#933); and that first point under seeded loss, over `ws` and over `rtc`
-   (#953). The first hosted
+   two publishers each (#933); that first point under seeded loss, over `ws` and over `rtc`
+   (#953); and membership churn in rooms of three and of six agents over `rtc` (#995). The first
+   hosted
    campaign has not run, and no latency or memory level is set (D643). The last hosted 50-agent
    delivery runs failed, on a cause that is fixed in code and has no hosted read.
 5. **Security has open work, and its rulings are made.** Any room member can still deliver an
@@ -1103,7 +1104,7 @@ Notes on the rows that need them:
 
 | Id  | Item                                                                             | Source                       | Class   |
 | --- | -------------------------------------------------------------------------------- | ---------------------------- | ------- |
-| P1  | Publication workload family: four local points; no owner probes, no campaign     | #923, #933, #953, D642, D643 | Blocker |
+| P1  | Publication workload family: six local points; no owner probes, no campaign      | #923, #933, #953, D642, D643 | Blocker |
 | P2  | Make-before-break routing has no hosted read                                     | D645                         | Blocker |
 | P3  | The baseline's hosted half; the local median is not a regression figure          | D652, D664, D695             | Should  |
 | P4  | The durable store runs 10 to 20 times slower on some CI runners                  | D761                         | Should  |
@@ -1143,10 +1144,18 @@ Notes on the rows that need them:
   (`packages/shared-test/rallar-bb-test/docs/alm-publication-workload.md`). The third, #953, made
   seeded loss a required parameter, `{ kind: 'none' }` or a seeded ratio and seed, with a lost-frame
   count, its validation and two local loss points, the first point under a quarter's loss over
-  `ws` and over `rtc` (the same document). Not built: a rate above
-  the publication cadence, churn, a hosted manifest, and the clock offset between
-  machines, which every hosted age holds. Only the four local points have a test that runs them,
-  and no CI lane runs those tests.
+  `ws` and over `rtc` (the same document). The fourth, #995, made membership churn a required
+  parameter, `{ kind: 'none' }` or cycles in which subscribers leave with `rooms.leave` and rejoin
+  with a connect, with two local points over `rtc`, three agents with one churner and six with
+  two, each 90 frames in 45 s. It holds the stable subscribers to the family's band over every
+  frame, and each churner to the band over the frames sent while it was in the room and ready
+  (before its first leave, and from each rejoin's accepted layout to its next leave), split from
+  the recorder's events in test code. It found
+  that a relay's leave loses live frames below it until the next layout is accepted, about 0.8 to
+  1.6 s: in 8 of 10 runs of the six-agent point a stable subscriber sat behind a churner, and each of those lost 1 to 4 frames; one run of 60 frames failed the band, and the final three runs of 90 frames lost 2 at most (the same document). Not
+  built: a rate above the publication cadence, subscription churn, a hosted manifest, and the
+  clock offset between machines, which every hosted age holds. Only the six local points have a
+  test that runs them, and no CI lane runs those tests.
 
   The campaign's targets, as ruled on 2026-11-27 while the seeded-loss slice was planned, each the
   recommended option. Fault leg 2 keeps its mechanism and is reworded: over `rtc` and
@@ -1854,7 +1863,7 @@ and none is met in full.
    after that close; one sent at the crash still ends `timed-out` (D779).
    `api-v1-cluster-suspended-server-fenced` reads a server suspended past its lease fenced and
    its client present again elsewhere; a PostgreSQL test pins the lone restart.
-5. _The first rung is passed._ Open. The workload family has four local points (#923, #933, #953)
+5. _The first rung is passed._ Open. The workload family has six local points (#923, #933, #953, #995)
    and nothing hosted. The campaign's fault leg 2 and its recovery rule for `live` are reworded by
    ruling (P1). No go-ahead now (decision 13).
 6. _The trust contract is written._ Open. S3 is closed: the server half by #937, the refusal at the
@@ -1891,14 +1900,14 @@ maintainer's; this plan does not amend it, and the criterion stands as written u
 Six milestones. A and D can start now; B and C run beside each other; E needs B and C; F needs
 all.
 
-| Milestone            | Outcome                                                                       | Closes                          | State after #989                                                                 |
-| -------------------- | ----------------------------------------------------------------------------- | ------------------------------- | -------------------------------------------------------------------------------- |
-| A. In flight         | #885 on `main`, as #923 and #927 are; documents state the truth               | R2, A6                          | Done: #885 is on `main`, R2 is closed and A6 is closed (#950).                   |
-| B. Reliability       | No Blocker left in 5.1; each Decide ruled; one lifecycle across the hand-over | R1, R3 to R22, T1 to T3, T5, T6 | R3, R15, R17, R20, T2, T3 closed. R16, R21, R22 in progress. Rest open.          |
-| C. A lane that gates | Full scope required on three carriers; no `unproven` proof in a 1.0 mode      | G1 to G3, G6, G9, T4            | Open. 7 of 16 `unproven` proofs left. Recipe (#966), lane wait (#980) on `main`. |
-| D. Trust             | Authorization debts closed; signing ruled; server limits enforced             | S1 to S8                        | S3 closed (#937, #943). Signing ruled. Caps: contract (#964), slice 2 (#978).    |
-| E. Measured envelope | Workload family past its first point, probes, first rung, levels set          | P1 to P12, G4                   | The family has four local points, two under seeded loss (#953). Nothing hosted.  |
-| F. Product           | Upgrade rule, runbook, guide, a consumer per mode, adoption                   | C1 to C6, A1 to A8, A10, G5     | Open. A2, A6 closed (#950). A10: two exceptions; the second path written (#986). |
+| Milestone            | Outcome                                                                       | Closes                          | State after #989                                                                         |
+| -------------------- | ----------------------------------------------------------------------------- | ------------------------------- | ---------------------------------------------------------------------------------------- |
+| A. In flight         | #885 on `main`, as #923 and #927 are; documents state the truth               | R2, A6                          | Done: #885 is on `main`, R2 is closed and A6 is closed (#950).                           |
+| B. Reliability       | No Blocker left in 5.1; each Decide ruled; one lifecycle across the hand-over | R1, R3 to R22, T1 to T3, T5, T6 | R3, R15, R17, R20, T2, T3 closed. R16, R21, R22 in progress. Rest open.                  |
+| C. A lane that gates | Full scope required on three carriers; no `unproven` proof in a 1.0 mode      | G1 to G3, G6, G9, T4            | Open. 7 of 16 `unproven` proofs left. Recipe (#966), lane wait (#980) on `main`.         |
+| D. Trust             | Authorization debts closed; signing ruled; server limits enforced             | S1 to S8                        | S3 closed (#937, #943). Signing ruled. Caps: contract (#964), slice 2 (#978).            |
+| E. Measured envelope | Workload family past its first point, probes, first rung, levels set          | P1 to P12, G4                   | The family has six local points, two under seeded loss, two under churn. Nothing hosted. |
+| F. Product           | Upgrade rule, runbook, guide, a consumer per mode, adoption                   | C1 to C6, A1 to A8, A10, G5     | Open. A2, A6 closed (#950). A10: two exceptions; the second path written (#986).         |
 
 ### The next two slices
 
@@ -2171,7 +2180,8 @@ ordered track, is added by decision 18, and the re-admission of a live message i
 both were ruled the same afternoon. By the evening of 2026-11-29 items 13, 19 and 20 are done
 (#986, #981, #983), and the ruling "Fold into the R1b slice (Recommended)" adds to item 18 the
 design of why control replays lose their version fence. #988, merged since, measured
-`browser/rallar.ts` at 339.06 KiB and raised its budget to 340 (P9).
+`browser/rallar.ts` at 339.06 KiB and raised its budget to 340 (P9). Item 22, a relay that leaves, is added by the membership-churn
+rulings that evening (P1).
 
 The refusal at the call of a room send routed in another room (S3), in flight at the last
 reading, is on `main` (#943). It changed `packages/shared-web/browser/messages/` (the sender,
@@ -2208,13 +2218,14 @@ and added one row to the matrix.
    `validateBrowserPeerServer` and which #943 changed (T5); the matrix's `left-sender-send` row and
    its test (T6).
 4. **The rest of the publication workload family (P1).** In the order ruled on 2026-11-27:
-   seeded loss, on `main` (#953), then membership churn, then subscription churn. After them: a
+   seeded loss, on `main` (#953), then membership churn (#995), then subscription churn. After them: a
    rate above the publication cadence, reported with its measured lateness before anything is
    gated, as ruled for P12; the clock offset between machines; the games' frame sizes
    measured;
    a hosted manifest whose roles resolve their principals at run time, which also unblocks G4.
    Beside it, run the two approved guidance runs of manifests 07 and 09 (P2). Unblocked by:
-   nothing for membership churn; subscription churn needs a granted-topic point first (#933). Meets:
+   subscription churn needs a granted-topic point first, which the family does not have (#933).
+   Meets:
    `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/`,
    `tests/playwright/rallar-black-box/full-stack-publication-workload.spec.ts` and
    `packages/shared-test/rallar-bb-test/docs/alm-publication-workload.md`. #933 changed no
@@ -2352,6 +2363,16 @@ and added one row to the matrix.
     stops being a Blocker when the refusal is on `main`. The ceiling on record is about 3 messages
     a second at +5 ms, in #885's harness (R1). Unblocked by: nothing. Its files are not read for
     this reading; where the refusal is decided and what it returns is the slice's to name.
+22. **A relay that leaves (P1), design first.** Ruled on 2026-11-29: "Record it, queue a fix
+    design (Recommended)", then "Keep the gate; red is the witness (Recommended)". Over `rtc`, a
+    room member that relays live frames and leaves closes its lanes at once, and the members below
+    it get no live frame until the next layout is accepted, about 0.8 to 1.6 s in the local
+    `six-agent-churn` runs; make-before-break covers a planned re-plan, not a leave, and a live
+    frame is not sent again. The point's gate is kept and fails when the gap costs a stable
+    subscriber more than 4 of its 90 frames. The fix's acceptance is that point passing with no
+    frame lost behind a churner. Unblocked by: nothing. Meets: the RTC routing in
+    `packages/shared/multicast/room-authority/` and the browser overlay, and the bundle budgets
+    (P9); the design names the rest.
 
 ### Notes for the maintainer, not queued
 
@@ -2805,6 +2826,29 @@ an item's note holds the detail, the line names the item.
   P9).
 - **The publication workload family (P1), 2026-11-27.** The campaign's fault leg 2 and its
   recovery rule for `live` (P1). P12: the drift is the contract for now (P12).
+- **Membership churn (P1), 2026-11-29.** Eight questions, each answered with its recommended
+  option (queue item 4).
+  - How a churning member leaves and comes back. Options: "close, then connect (Recommended)";
+    "HTTP left/active, then connect"; "Both, as a parameter". Answer: "close, then connect
+    (Recommended)".
+  - Who churns, and at what rate. Options: "Subscribers, by cycles (Recommended)"; "Subscribers,
+    staggered"; "Publishers too". Answer: "Subscribers, by cycles (Recommended)".
+  - What is gated and what only reported. Options: "Gate owed frames and others (Recommended)";
+    "Gate the stable members only"; "Report everything". Answer: "Gate owed frames and others
+    (Recommended)".
+  - Receipts. Options: "Live only (Recommended)"; "Add a receipted send". Answer: "Live only
+    (Recommended)".
+  - The local points, and churn with seeded loss. Options: "Three and six agents (Recommended)";
+    "Add a loss-and-churn point"; "Six agents only". Answer: "Three and six agents (Recommended)".
+  - A stable subscriber lost 2 of 60 live frames when its relay left (one run). Options: "Record
+    it, queue a fix design (Recommended)"; "State it as a 1.0 limit"; "Gate it exactly, red until
+    fixed". Answer: "Record it, queue a fix design (Recommended)" (queue item 22).
+  - The same gap failed a run of the band. Options: "Keep the gate; red is the witness
+    (Recommended)"; "Fix the relay gap here"; "Split the gate by path". Answer: "Keep the gate; red
+    is the witness (Recommended)".
+  - A slow rejoin left a cycle no frame after its ready point. Options: "45 s window for churn
+    points (Recommended)"; "Shorter present stretch"; "Keep the timing". Answer: "45 s window for
+    churn points (Recommended)".
 - **#939's four leftovers (T2), 2026-11-27.** Fix the first, test first, in its own pull request;
   state the other three as limits. Done in #992.
 - **Documents, 2026-11-27.** Criterion 4 of the product description is met with two notes and
