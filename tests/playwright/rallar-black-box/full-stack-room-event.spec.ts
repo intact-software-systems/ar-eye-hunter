@@ -1,3 +1,4 @@
+import { delayGuestEventNotice } from './delay-guest-event-notice.ts';
 import { assertIdleViewReads } from '../assert-idle-view-reads.ts';
 import { controlRoomConnection } from './control-room-connection.ts';
 import { expect, test, type Page } from '@playwright/test';
@@ -411,6 +412,9 @@ for (const oldBrowser of ['open', 'closed', 'open with an idle recipient']) {
         const receiving = await browser.newPage({ baseURL });
         const exampleUrl = '/@fs' + fileURLToPath(new URL('../../../examples/pickup-event/index.html', import.meta.url));
         try {
+            const settleNotice = oldBrowser === 'closed' ? undefined : await delayGuestEventNotice(
+                oldBrowser === 'open' ? source : receiving, config.apiBaseUrl,
+                oldBrowser === 'open' ? 'issue-transfer' : 'redeem-transfer');
             // Model an installed browser that can prompt. No real push provider is contacted by this fixture.
             await receiving.route('**/api/room-event-alerts/public-key', route => route.fulfill({ json: { publicKey: 'B' + 'A'.repeat(86) } }));
             await receiving.addInitScript(() => {
@@ -440,7 +444,10 @@ for (const oldBrowser of ['open', 'closed', 'open with an idle recipient']) {
             await expect(source.getByLabel('Your transfer code')).toBeVisible();
             const code = await source.getByLabel('Your transfer code').inputValue();
             expect(code.length).toBe(12);
-            if (oldBrowser === 'open') await assertIdleViewReads(source, 'guest-event');
+            if (oldBrowser === 'open') {
+                await settleNotice!();
+                await assertIdleViewReads(source, 'guest-event');
+            }
             await operator.evaluate(({ event }) => event.act({ action: 'release', groupId: 'east', occurrence: 1, requeue: false }));
             await expect(source.getByRole('status')).toHaveText('Your court is ready: east');
             if (oldBrowser === 'closed') await source.goto('about:blank');
@@ -449,6 +456,7 @@ for (const oldBrowser of ['open', 'closed', 'open with an idle recipient']) {
                 await receiving.getByLabel('Enter transfer code').fill(code);
                 await receiving.getByRole('button', { name: 'Transfer my place' }).click();
                 await expect(receiving.getByRole('status')).toHaveText('Your court is ready: east');
+                await settleNotice!();
                 await assertIdleViewReads(receiving, 'guest-event');
                 let alertReads = 0;
                 receiving.on('request', request => {
