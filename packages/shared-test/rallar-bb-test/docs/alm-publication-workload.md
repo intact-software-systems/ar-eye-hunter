@@ -242,11 +242,11 @@ gate: the gate reads the one path the inbound runtime has.
 An unsubscribed holder runs with ALM diagnostics on and, over RTC, is in each frame's frozen audience,
 so it admits every frame. If the layout makes it a relay toward a subscriber, its diagnostic cost
 sits on that subscriber's path, and the subscriber's ages measure it too. The record does not hold
-the layout; a run's own `rallar.browser.formation.ready` events do. In the first browser run of
-`granted-one-room` the accepted tree ran from the publisher to one subscriber, from it to the other,
-and from that one to the unsubscribed holder and the non-holder as leaves: the holder relayed to no
-subscriber. A layout is the server's choice per run, so another run may differ; the figures section
-states each run's.
+the layout; a run's own `rallar.browser.formation.ready` events do. A layout is the server's choice
+per run: of the six `rtc` runs of the two granted points below, the unsubscribed holder sat on a
+subscriber's path in one (`granted-one-room`, run 3), relaying to the non-holder, which relayed to
+both subscribers, and was a leaf in the other five; the non-holder relayed toward a subscriber in
+three. A relay admits and forwards every frame whether or not it holds a grant.
 
 A churning subscriber runs the subscriber's setup, its connect saying `leaveRoomOnClose: true`, and
 then, after the `setup-complete` barrier, `cycleCount` cycles under the ids
@@ -347,7 +347,7 @@ subscribed and 3 s not, over `rtc` and over `ws`.
 | `one-room-rtc-loss`             | `rtc`   | 0.25 from seed 7 | 1     | 3                                                                                              | 1                 | 30 s   | 60                 | 0.95                  | 0.95              |
 | `one-room-churn`                | `rtc`   | none             | 1     | 3, 1 churning 2 x (6 s + 3 s)                                                                  | 1                 | 45 s   | 90                 | 0.95                  | 0.95              |
 | `six-agent-churn`               | `rtc`   | none             | 1     | 6, 2 churning 2 x (6 s + 3 s)                                                                  | 1                 | 45 s   | 90                 | 0.95                  | 0.95              |
-| `granted-one-room`              | `rtc`   | none             | 1     | 5, granted: 2 subscribed, 1 unsubscribed holder, 1 non-holder (TODO: figures)                  | 1                 | 30 s   | 60                 | 0.95                  | 0.95              |
+| `granted-one-room`              | `rtc`   | none             | 1     | 5, granted: 2 subscribed, 1 unsubscribed holder, 1 non-holder                                  | 1                 | 30 s   | 60                 | 0.95                  | 0.95              |
 | `granted-subscription-churn`    | `rtc`   | none             | 1     | 5, granted as `granted-one-room`, 1 of the 2 subscribers churning its election 2 x (6 s + 3 s) | 1                 | 45 s   | 90                 | 0.95                  | 0.95              |
 | `granted-subscription-churn-ws` | `ws`    | none             | 1     | as `granted-subscription-churn`                                                                | 1                 | 45 s   | 90                 | 0.95                  | 0.95              |
 
@@ -420,6 +420,44 @@ min (`one-room-churn`) and 1.1 min (`six-agent-churn`) each; `one-room` 46.9 s, 
   subscriber observed 60, 60 (two publishers of 30) and 42, and its log held at least as many copies.
 
 These are observations of those runs on one machine under that load; no test pins them.
+
+### The granted and subscription churn runs
+
+Eleven runs, one at a time from `86c0abd17`, each started at a one-minute load average under 6 (2.2
+to 5.3), on the isolated ports 18380, 5477 and 5480. Every run passed. A `granted-one-room` run took
+47.8 s, a subscription churn run 1.0 to 1.1 min, `one-room-churn` 1.0 min and `one-room` 47.8 s.
+
+| Run                               | Publisher admitted | Subscribers observed | Churner owed and delivered | Copies while away | Unsubscribed holder received, delivered | Non-holder received, delivered |
+| --------------------------------- | ------------------ | -------------------- | -------------------------- | ----------------- | --------------------------------------- | ------------------------------ |
+| `granted-one-room` 1              | 60                 | 60, 60               |                            |                   | 60, 0                                   | 60, 0                          |
+| `granted-one-room` 2              | 60                 | 60, 60               |                            |                   | 60, 0                                   | 0, 0                           |
+| `granted-one-room` 3              | 60                 | 60, 60               |                            |                   | 60, 0                                   | 60, 0                          |
+| `granted-subscription-churn` 1    | 90                 | 90                   | 78 of 78                   | 0                 | 90, 0                                   | 0, 0                           |
+| `granted-subscription-churn` 2    | 90                 | 90                   | 78 of 78                   | 0                 | 90, 0                                   | 90, 0                          |
+| `granted-subscription-churn` 3    | 90                 | 90                   | 78 of 78                   | 0                 | 90, 0                                   | 0, 0                           |
+| `granted-subscription-churn-ws` 1 | 90                 | 90                   | 78 of 78                   | 0 (reported)      | 0, 0                                    | 0, 0                           |
+| `granted-subscription-churn-ws` 2 | 90                 | 90                   | 78 of 78                   | 0 (reported)      | 0, 0                                    | 0, 0                           |
+| `granted-subscription-churn-ws` 3 | 90                 | 90                   | 78 of 78                   | 0 (reported)      | 0, 0                                    | 0, 0                           |
+| `one-room-churn` 1                | 90                 | 90                   | 76 of 76                   | 0                 |                                         |                                |
+| `one-room` 1                      | 60                 | 60, 60               |                            |                   |                                         |                                |
+
+No excluded member's page logged a copy or dispatched a frame toward its application in any run.
+Over `rtc` the unsubscribed holder, in each frame's frozen audience, admitted every frame and only
+forwarded it; the non-holder admitted the frames only where the tree made it a relay. Over `ws`
+neither got a frame: the server's intersection left them out. A subscription cycle's subscribe
+turned active 18 to 33 ms after it started over `rtc` and 20 to 37 ms over `ws`, and the first frame
+after it arrived 57 to 89 ms and 73 to 112 ms after its start; no frame was submitted between a
+subscribe's start and its active return in any cycle. A churner was owed 12 frames before its first
+unsubscribe, 12 between its first return and its second unsubscribe and 54 after its second return,
+78 of the 90, and got all of them. `one-room-churn`'s membership cycles took 442 and 339 ms from
+rejoin to ready, and 469 and 488 ms to the first frame. The ages of the stable subscribers were 3
+to 42 ms over every run; over `ws` their medians sat in the 20 to 50 ms bucket, over `rtc` in the 3 to 5 ms (`one-room`, `one-room-churn`) and 10 to 20 ms (the granted points) buckets.
+
+The first `ws` run, from `bc7bfc970`, failed: the family's topic was then declared with `fanout:
+'outbox'`, and the server refused each of the publisher's 90 live frames with a NACK `unsupported`
+(D482), so no subscriber got one. That was the test servers' declaration, not the product, and the
+topic is now `live-only`. Six `rtc` runs from `bc7bfc970`, three of each granted point, had passed
+with the same counts as above.
 
 ### A relay that leaves
 
