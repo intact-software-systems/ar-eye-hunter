@@ -95,25 +95,26 @@ async function issueLoginSession(
     request: LoginRequest,
     dependencies: ConfigRouteDependencies
 ): Promise<Response> {
-    const loginResponse = await apiLoginService.login({
+    const authenticated = await apiLoginService.login({
+        identity,
         request,
         userRepository: dependencies.authUserRepository,
         staticClients: dependencies.authentication.staticClients,
-        passwordDerivationAdmission: dependencies.passwordDerivationAdmission
+        passwordDerivationAdmission: dependencies.passwordDerivationAdmission,
+        appAuthInbox: dependencies.appAuthInbox
     });
-    if (!loginResponse) {
+    if (!authenticated) {
         return toApiMutationFailureResponse(
             { json: (value, status) => toJsonResponse(value, status) },
             authenticationRequired('Unauthorized: Invalid username or password')
         );
     }
-
     return toJsonResponse(requireAuthMutationResult(
         await dependencies.appAuthInbox.issueSession({
             ...identity,
-            clientId: loginResponse.clientId,
-            username: loginResponse.username,
-            authority: loginResponse.authority,
+            clientId: authenticated.clientId,
+            username: authenticated.username,
+            authority: authenticated.authority,
             ttlMs: dependencies.authentication.sessionTtlMs
         })
     ));
