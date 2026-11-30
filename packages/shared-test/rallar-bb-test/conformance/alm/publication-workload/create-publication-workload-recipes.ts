@@ -25,6 +25,7 @@ import {
     createPublicationWorkloadChurnerCycles,
     toPublicationWorkloadLeavingConnect
 } from './create-publication-workload-churner-commands.ts';
+import { createPublicationWorkloadExclusionGates } from './create-publication-workload-exclusion-gates.ts';
 import {
     createPublicationWorkloadDiagnosticsOnWait,
     createPublicationWorkloadGrantsAppliedCommands,
@@ -344,12 +345,16 @@ function createRoleWindowCommands(
     };
 }
 
-/** An excluded member waits at the complete barrier through the publishers' whole window, then reads its stats. */
+/**
+ * An excluded member waits at the complete barrier through the publishers' whole window and their drain, reads its
+ * stats, and then answers its gates over its page's whole history: by then every frame that was to reach it has.
+ */
 function createExcludedWindowCommands(completeTimeoutMs: number): readonly RallarBlackBoxTestCommand[] {
     const prefix = toCommandPrefix('excluded');
     return [
         createBarrier('excluded', 'complete', completeTimeoutMs),
-        { kind: 'stats', commandId: `${prefix}-stats`, timeoutMs: STATS_TIMEOUT_MS }
+        { kind: 'stats', commandId: `${prefix}-stats`, timeoutMs: STATS_TIMEOUT_MS },
+        ...createPublicationWorkloadExclusionGates(prefix)
     ];
 }
 
