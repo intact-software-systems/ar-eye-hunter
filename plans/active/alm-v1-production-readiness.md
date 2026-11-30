@@ -2261,13 +2261,16 @@ and added one row to the matrix.
    ceiling of item 21, R4, R17, R19, P10, P11, T2's three, the caps' and the live-path repair's;
    the live-path repair's and R17's are printed in the WS server README, by #968, #974 and #979),
    and the guide the at-least-once contract (R8). Meets: the two games' apps, and new documents outside `playground/`.
-10. **The WS server's caps and per-sender rate limit (S7).** Slices 1 and 2 are on `main` (#964,
-    #978). Slice 3, the counting-only slice, is #994: it counts what each limit would refuse and
-    refuses nothing, and its local peaks and longest keys came back to the maintainer on
-    2026-11-29. Next: the refusal of a live message id admitted again under another dedup key, whose
-    pin is on branch `claude/alm-caps-readmission-pin` and whose design is ruled (S7); then
-    enforcement, after the maintainer rules on the 237-character `supersedenceKey` every live
-    channel sends. Unblocked by: nothing. Meets: the WS server's socket ingress owner of #978,
+10. **The WS server's caps and per-sender rate limit (S7).** Slices 1 to 3 are on `main` (#964,
+    #978, #994); slice 3 counts what each limit would refuse and refuses nothing, and its local
+    peaks and longest keys came back to the maintainer on 2026-11-29. Slice 4 is #1008: the live
+    stream key travels as a digest of at most 25 characters ("Hash it in the browser
+    (Recommended)"), and the caps contract states the four frame sizes `main` enforces ("Stands;
+    trace the sizes (Recommended)"). Next: the refusal of a live message id admitted again under
+    another dedup key, whose pin is on branch `claude/alm-caps-readmission-pin` and whose design is
+    ruled; a sender supersedes only its own streams ("Own streams only (Recommended)"), pinned
+    first, its store-write change put to the maintainer in the AppInbox rule's words; then
+    enforcement. Unblocked by: nothing. Meets: the WS server's socket ingress owner of #978,
     `packages/shared/services/ws-queue-box-server/ingress/ws-queue-box-server-socket-ingress.ts`, which #988 also
     changed, and the shared inbound admission's planning.
 11. **The two receipt rules of R10 (decision 10).** Design first, after the caps. Unblocked by:
@@ -2835,6 +2838,44 @@ an item's note holds the detail, the line names the item.
   ledger: "Key by id and sender (Recommended)". What such a copy is answered: "As a same-key
   duplicate (Recommended)". The `WS_OUTBOX` receipt row that answer writes for a receipted copy, in
   the AppInbox rule's words: "Approve it (Recommended)" (S7).
+- **The caps (S7), the `supersedenceKey` length, 2026-11-30.** Asked: "Caps (S7), from #994's
+  measurements. Your ruling 'Refuse ids over 128 characters (Recommended)' covers `supersedenceKey`.
+  But the browser builds that key itself (`toALPublicationStreamKey`): 237 characters in a
+  three-agent room, growing with a multicast's audience. Once enforced, the rule would refuse every
+  live-channel send over WS; on the WS loss point, all 42 frames. Nothing is enforced yet (#994 only
+  counts). What should the enforcement slice do?" Options: "Hash it in the browser (Recommended)":
+  "The browser sends a fixed-length digest of the stream key, so the 128-character rule stands for
+  every sender-chosen key. A browser change: it costs bundle bytes against a 340 KiB budget at
+  339.06, and the server compares digests."; "Exempt the built key"; "Raise its bound". Answer:
+  "Hash it in the browser (Recommended)". It comes before the enforcement slice, with its bundle
+  cost measured against `main` (S7).
+- **The caps (S7), the frame-size drop, 2026-11-30.** Asked: "In the caps design you ruled 'Keep
+  dropping it silently, as today (Recommended)' for a frame over 256 KiB. The 1.0 documents session
+  (#1001) found that `main` drops frames over 128 KiB, not 256 KiB; its limits page states 128 KiB
+  and notes the difference. The router's default message payload limit is also 64 KiB
+  (`RALLAR_DEFAULT_MAX_MESSAGE_PAYLOAD_BYTES`), which I have not traced against that frame limit.
+  Does the ruling stand with the size `main` actually enforces?" Options: "Stands; trace the sizes
+  (Recommended)": "The ruling meant 'keep today's behaviour', so it holds at whatever size main
+  enforces. The caps session traces which limit drops what (the 128 KiB frame, the 64 KiB payload),
+  and the limits page and the caps contract state each one exactly."; "Refuse with a NACK"; "Set it
+  to 256 KiB". Answer: "Stands; trace the sizes (Recommended)" (S7).
+- **Final reviews while Fable is limited, 2026-11-30.** "Accept the Opus reviews (Recommended)";
+  from 2026-12-02 final reviews go back to Fable. #994 merges on its Opus review and gate.
+- **Cross-sender supersedence (S7), 2026-11-30.** Found by the review of #1008, older than it. Asked:
+  "Found by the review of caps slice 4 (#1008), and older than it: the inbound latest-wins row is
+  keyed by the `supersedenceKey` alone (`${namespace}:supersedence:latest:${key}`), with no sender,
+  and on the WS server that namespace is shared by every WS client. So any room member can name
+  another member's live stream key and keep superseding that member's values at the server (and in
+  a receiving browser's store). The caps ledger is keyed by id and sender, but supersedence is not.
+  Should a sender be able to supersede only its own streams?" Options: "Own streams only
+  (Recommended)": "Yes: a later slice keys the latest-wins row by the proven sender and the key,
+  test first, with a pin of today's cross-sender supersedence first. It changes what the inbound
+  store writes, so that change is put to you in the AppInbox rule's words, with an AppInbox option,
+  before code."; "State it as a limit": "No change: the limits page says a supersedence key is
+  shared by every sender in a store, so a member can supersede another's stream by naming its
+  key."; "Pin it, ask again": "Write the test that shows what the stores and a recipient see when
+  one member names another's stream key, change nothing, and bring this question back with that
+  evidence." Answer: "Own streams only (Recommended)" (S7, queue item 10).
 - **The bundle budget, 2026-11-28.** The headless agent's budget rises from 441 to 442 KiB (#947,
   P9).
 - **The publication workload family (P1), 2026-11-27.** The campaign's fault leg 2 and its
