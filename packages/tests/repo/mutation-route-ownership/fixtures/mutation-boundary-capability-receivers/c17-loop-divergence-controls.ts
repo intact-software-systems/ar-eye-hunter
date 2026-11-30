@@ -21,7 +21,7 @@ export function ignoreAfterDoContinue(repository: ClientStateRepository): void {
     }
     while (true);
     // This is the analyzer boundary under test.
-    void repository.deleteInstance({} as never, 0);
+    void repository.deletePrincipal({} as never, 0);
 }
 
 export function ignoreAfterWhile(repository: ClientStateRepository): void {

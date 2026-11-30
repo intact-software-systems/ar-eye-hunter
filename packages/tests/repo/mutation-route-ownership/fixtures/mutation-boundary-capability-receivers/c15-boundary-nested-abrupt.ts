@@ -38,6 +38,6 @@ export function ignoreNestedThrow(repository: ClientStateRepository): void {
         }
         /* falls through */
         default:
-            void repository.deleteInstance({} as never, 0);
+            void repository.deletePrincipal({} as never, 0);
     }
 }

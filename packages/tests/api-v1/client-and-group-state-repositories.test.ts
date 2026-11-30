@@ -1,7 +1,5 @@
 import { ClientStateRepositoryInvariantCorruptionError } from '@shared-server/rallar-system/client-state/persistence/client-state-persistence-contracts.ts';
-import { clientStatePrincipalStorageKey } from '@shared-server/rallar-system/client-state/persistence/client-state-principal-storage-key.ts';
 import { ClientStateRepository } from '@shared-server/rallar-system/client-state/persistence/client-state-repository.ts';
-import { CLIENT_STATE_PRINCIPALS_NAMESPACE } from '@shared-server/rallar-system/client-state/persistence/client-state-runtime-namespaces.ts';
 import { groupStateGroupStorageKey } from '@shared-server/rallar-system/group-state/persistence/aggregate/group-aggregate-storage-keys.ts';
 import { GroupStateRepository } from '@shared-server/rallar-system/group-state/persistence/group-state-repository.ts';
 import { groupStateMemberStorageKey } from '@shared-server/rallar-system/group-state/persistence/membership/group-membership-storage-key.ts';
@@ -346,9 +344,10 @@ describe('ClientStateRepository', () => {
                 ...createClientPrincipal('principal-0'),
                 displayName: 'Changed'
             }, 0);
-            await repository.deleteByKey(
-                CLIENT_STATE_PRINCIPALS_NAMESPACE,
-                clientStatePrincipalStorageKey(createClientPrincipal('principal-1'))
+            await deleteClientPrincipal(
+                clientRepository,
+                createClientPrincipal('principal-1'),
+                0
             );
         };
 
@@ -482,6 +481,16 @@ async function updateClientPrincipal(
     expect(await repository.updatePrincipal(principal, expectedRevision)).toEqual({
         status: 'applied',
         revision: expectedRevision + 1
+    });
+}
+
+async function deleteClientPrincipal(
+    repository: ClientStateRepository,
+    principal: ClientPrincipal,
+    expectedRevision: number
+): Promise<void> {
+    expect(await repository.deletePrincipal(principal, expectedRevision)).toEqual({
+        status: 'applied'
     });
 }
 

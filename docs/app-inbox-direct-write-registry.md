@@ -1621,7 +1621,7 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
     {
       "id": "packages/shared-server/rallar-system/client-state/persistence/client-state-repository.ts#ClientStateRepository",
       "class": "no-production-caller",
-      "count": 8,
+      "count": 9,
       "basis": "Write methods on a root repository; neither the type-resolved closure nor a text search of their names found a production caller outside the repository classes."
     },
     {

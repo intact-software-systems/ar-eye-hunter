@@ -28,7 +28,7 @@ describe('Mutation route owner control-flow alternatives contracts', { timeout: 
 
     it('shares recursive heap members through every exact alias form', () => {
         expectMutation('c13-nested-heap-aliases.ts', [
-            'ClientStateRepository.deleteInstance',
+            'ClientStateRepository.deletePrincipal',
             'ClientStateRepository.insertPrincipal',
             'ClientStateRepository.updatePrincipal'
         ]);
@@ -40,7 +40,7 @@ describe('Mutation route owner control-flow alternatives contracts', { timeout: 
 
     it('preserves absent, undefined, exact, spread, and bound argument slots', () => {
         expectMutation('c13-argument-slots.ts', [
-            'ClientStateRepository.deleteInstance',
+            'ClientStateRepository.deletePrincipal',
             'ClientStateRepository.insertPrincipal',
             'ClientStateRepository.updatePrincipal'
         ]);

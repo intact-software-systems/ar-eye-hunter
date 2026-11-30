@@ -29,7 +29,7 @@ describe(
 
         it('retains boundary update, test, and post-loop writers that are reachable', () => {
             expectBoundaryMutation('c16-loop-phase-mutations.ts', [
-                'ClientStateRepository.deleteInstance',
+                'ClientStateRepository.deletePrincipal',
                 'ClientStateRepository.insertPrincipal',
                 'ClientStateRepository.updatePrincipal'
             ]);

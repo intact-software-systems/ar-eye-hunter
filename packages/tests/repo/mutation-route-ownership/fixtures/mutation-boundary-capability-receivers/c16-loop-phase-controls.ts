@@ -20,7 +20,7 @@ export function ignoreDoTestAfterBreak(repository: ClientStateRepository): void 
     do {
         break;
     }
-    while (repository.deleteInstance({} as never, 0) as never);
+    while (repository.deletePrincipal({} as never, 0) as never);
 }
 
 export function ignoreForUpdateAfterReturn(repository: ClientStateRepository): void {

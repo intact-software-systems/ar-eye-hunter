@@ -4,11 +4,11 @@ export function invokeCapturedWriterBeforeLaterRebind(
     repository: ClientStateRepository
 ): void {
     let invoke:
-        | ClientStateRepository['deleteInstance']
+        | ClientStateRepository['deletePrincipal']
         | ClientStateRepository['readSnapshot'] = repository.readSnapshot;
     const writers = {
         run: () => {
-            invoke = repository.deleteInstance;
+            invoke = repository.deletePrincipal;
         }
     };
     const readers = {

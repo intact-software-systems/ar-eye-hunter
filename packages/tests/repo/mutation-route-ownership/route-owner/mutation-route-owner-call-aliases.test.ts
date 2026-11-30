@@ -41,7 +41,7 @@ describe('Mutation route owner call aliases contracts', () => {
 
     it('normalizes factory call, apply, and later-invoked bind shapes', () => {
         expectMutation('c12-factory-call-family.ts', [
-            'ClientStateRepository.deleteInstance',
+            'ClientStateRepository.deletePrincipal',
             'ClientStateRepository.insertPrincipal',
             'ClientStateRepository.updatePrincipal'
         ]);

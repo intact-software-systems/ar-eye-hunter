@@ -34,6 +34,6 @@ export function mutateNoMatchDefault(
             void repository.readSnapshot;
             break;
         default:
-            void repository.deleteInstance({} as never, 0);
+            void repository.deletePrincipal({} as never, 0);
     }
 }

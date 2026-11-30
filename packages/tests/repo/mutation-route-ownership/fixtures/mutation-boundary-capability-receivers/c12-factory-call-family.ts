@@ -11,5 +11,5 @@ export function mutateFactoryCallFamily(enabled: boolean): void {
     const bound = selected.bind(undefined);
     const alias = bound;
     const removed = alias();
-    void removed.deleteInstance({} as never, 0);
+    void removed.deletePrincipal({} as never, 0);
 }
