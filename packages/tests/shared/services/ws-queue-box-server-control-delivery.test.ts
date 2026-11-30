@@ -128,15 +128,28 @@ describe('WS server control sends across instances', () => {
 describe('the cluster hand-off row of a server control', () => {
     afterEach(() => vi.restoreAllMocks());
 
-    it('lives until the control\'s own expiry when it has one, else for 30 s', async () => {
+    it('lives until the control\'s own expiry when it has one, else for 30 s from the control\'s creation', async () => {
         const handOff = createHandOffFixture();
         const lasting = { ...serverAck('ack-lasting'), constraints: { expiresAtMs: HAND_OFF_NOW_MS + 5_000 } };
+        handOff.advanceClock(3_000);
 
         await handOff.delivery.sendControlMessage(serverAck('ack-default'));
         await handOff.delivery.sendControlMessage(lasting);
 
         expect(await handOff.readRowExpiry('ack-default')).toBe(HAND_OFF_NOW_MS + 30_000);
         expect(await handOff.readRowExpiry('ack-lasting')).toBe(HAND_OFF_NOW_MS + 5_000);
+    });
+
+    it('writes no row for a control without its own expiry first handed off more than 30 s after its creation', async () => {
+        const handOff = createHandOffFixture();
+        const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+        handOff.advanceClock(31_000);
+
+        await handOff.delivery.sendControlMessage(serverAck('ack-late'));
+
+        expect(await handOff.readRowKeys()).toEqual([]);
+        expect(await handOff.readRowExpiry('ack-late')).toBeUndefined();
+        expect(log).toHaveBeenCalledWith(expect.stringMatching(/ ack-late has no socket for a here; handed to the cluster outbox \(expired\)$/));
     });
 
     it('hands a control off again later as the same row, as a retried send re-sends it', async () => {
