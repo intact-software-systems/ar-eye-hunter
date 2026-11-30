@@ -647,7 +647,8 @@ instant and writes nothing, as does a drain naming another generation or a
 session that is no longer active. The session stays `active`: it is a live member
 that relays and delivers. `GroupSnapshot.activeSessions[].drainingAtEpochMs` and
 the group-state delta carry the mark, which is `null` until the drain and is
-cleared by the session's next connect. The drain writes one `session-draining`
+cleared only by a connect of a new presence generation; a re-PUT of the same
+generation, as a socket change sends, keeps it. The drain writes one `session-draining`
 group event and advances `presenceRevision`. The next RTC layout leaves a
 draining session out, and its re-plan is due at once rather than after the
 debounce window.

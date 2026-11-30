@@ -9283,7 +9283,8 @@ components:
           format: int64
           minimum: 1
           description: >
-            When the session asked to drain before it leaves; `null` until then, and a connect clears it.
+            When the session asked to drain before it leaves; `null` until then. A connect of a new
+            generation clears it; a re-PUT of the same generation keeps it.
             A draining session stays an active member that relays and delivers.
         connectedAtEpochMs:
           type: integer

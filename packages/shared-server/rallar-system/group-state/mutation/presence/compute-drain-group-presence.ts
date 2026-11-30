@@ -1,6 +1,7 @@
 import type { GroupPresenceSession } from '@shared/api/group-types.ts';
 
-import { assertActive, isExactlyAdmitted } from '../aggregate/group-aggregate-mutation-policy.ts';
+import { canMutateActiveGroup } from '../../policy/group-lifecycle-policy.ts';
+import { isExactlyAdmitted } from '../aggregate/group-aggregate-mutation-policy.ts';
 import type {
     GroupMutationCommand,
     GroupMutationComputed,
@@ -14,7 +15,8 @@ import { validateGroupPresenceMutationAuthority } from './validate-group-presenc
 
 /**
  * Marks the caller's own live session draining, once: the session stays an active member that relays and delivers
- * while the room re-plans without it. A repeat keeps the first instant; a session no longer live writes nothing.
+ * while the room re-plans without it. A repeat keeps the first instant; a session no longer live, or a group no longer
+ * active (an expired temporary or event room), writes nothing, so the leaver has nothing to wait for and leaves at once.
  */
 export function computeDrainGroupPresence(
     command: Extract<GroupMutationCommand, { operation: 'drainPresence'; }>,
@@ -22,13 +24,13 @@ export function computeDrainGroupPresence(
     facts: GroupMutationFacts
 ): GroupMutationComputed {
     const group = requireGroup(read, command.aggregateRef);
-    assertActive(group.value, facts.attemptAtEpochMs);
     const existing = read.targetPresence;
     if (!existing) {
         throw new GroupMutationRejectedError(`Group presence session not found: ${command.sessionId}`);
     }
     validateGroupPresenceMutationAuthority(command, existing.value.principalId, facts);
     if (
+        !canMutateActiveGroup({ group: group.value, nowEpochMs: facts.attemptAtEpochMs }).allowed ||
         existing.value.generationId !== command.input.generationId ||
         existing.value.disconnectedAtEpochMs !== null ||
         existing.value.drainingAtEpochMs !== null ||

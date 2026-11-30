@@ -236,8 +236,9 @@ type GroupPresenceSessionBase =
         /** `null`: a page without SubtleCrypto; the latest connect or heartbeat names it. */
         publicationKey: GroupPresencePublicationKey | null;
         /**
-         * When the session asked to drain before it leaves; `null` until then, and a connect clears it. A draining
-         * session stays an active member that relays and delivers; the topology planner leaves it out.
+         * When the session asked to drain before it leaves; `null` until then. A connect of a new generation clears it; a
+         * same-generation re-PUT keeps it. A draining session stays an active member that relays and delivers; the
+         * topology planner leaves it out.
          */
         drainingAtEpochMs: number | null;
 

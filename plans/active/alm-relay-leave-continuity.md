@@ -303,8 +303,10 @@ reviewer.
 ### The drain mark
 
 The mark is a required presence session field, `drainingAtEpochMs: number | null`. It is `null` until the session
-drains, and a connect resets it to `null`. The session's `status` stays `active`, so no authority check changes: a
-draining session is a live member that relays and delivers.
+drains. A connect of a new presence generation resets it to `null`; a re-PUT of the same generation, as
+`entry/presence-reconnect.ts` sends after a socket change, keeps it, so a reconnect mid-drain does not re-plan the relay
+back in. The session's `status` stays `active`, so no authority check changes: a draining session is a live member that
+relays and delivers.
 
 The field rides the stored row, the snapshot, the delta and OpenAPI, as `publicationKey` did in #776. Stored rows are
 JSON in `runtime_state_store`, so there is no Prisma migration. As with #776, there is no reader for a row written
@@ -315,7 +317,8 @@ before the field existed: presence rows are short-lived, and the web and the API
 1. **The drain command.**
    - A new AppInbox presence command, `GROUP_PRESENCE_DRAIN`, with its route beside the disconnect route. It is modelled
      on the heartbeat. It marks the caller's own active session draining once; a repeat is idempotent and keeps the
-     first instant.
+     first instant. A drain on a group that is no longer active (an expired temporary or event room) writes nothing, so
+     the leaver has nothing to wait for and leaves at once.
    - It enqueues presence-summary work. The summary counts the field as topology input
      (`groupPresenceSessionTopologyInputsEqual`), so a drain reaches the snapshot and the delta and queues a re-plan.
    - It joins the registries:

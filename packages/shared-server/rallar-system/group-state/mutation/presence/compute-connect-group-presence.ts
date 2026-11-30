@@ -124,7 +124,7 @@ function createConnectedPresenceSession({
             generationVersion: timing.connectedAt,
             connectionGenerationId: command.input.connectionGenerationId,
             publicationKey: command.input.publicationKey,
-            drainingAtEpochMs: null,
+            drainingAtEpochMs: existingSession?.drainingAtEpochMs ?? null,
             connectedAtEpochMs: existingSession?.connectedAtEpochMs ?? timing.connectedAt,
             lastHeartbeatAtEpochMs: existingSession
                 ? Math.max(existingSession.lastHeartbeatAtEpochMs, timing.heartbeatAt)

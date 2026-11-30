@@ -336,7 +336,12 @@ describe('presence drain', () => {
         expect(computed.guard.value).toMatchObject({ drainingAtEpochMs: 1_500, lastHeartbeatAtEpochMs: 1_800 });
     });
 
-    it('clears the drain when the session connects again', () => {
+    it.each(
+        [
+            ['keeps the drain across a re-PUT of the same generation', 'generation-1', null, 1_500],
+            ['clears the drain when a new generation connects', 'generation-2', 1_900, null]
+        ] as const
+    )('%s', (name, generationId, connectedAtEpochMs, drainingAtEpochMs) => {
         const read = createHeartbeatRead();
         // A connect reads the caller's live client sessions; none here admits its connection generation.
         const draining: GroupMutationRead = {
@@ -351,18 +356,30 @@ describe('presence drain', () => {
                 actorSessionId: 'alice-session',
                 reason: null,
                 principalId: 'alice',
-                generationId: 'generation-1',
-                connectionGenerationId: 'ws-generation-1',
+                generationId,
+                connectionGenerationId: `ws-${generationId}`,
                 publicationKey: null,
-                connectedAtEpochMs: null,
-                lastHeartbeatAtEpochMs: 1_800,
+                connectedAtEpochMs,
+                lastHeartbeatAtEpochMs: 1_950,
                 expiresAtEpochMs: 12_000
             }
         });
 
         const computed = requireWrite(computeGroupMutation({ command: connect, read: draining, facts: createMutationFacts() }));
 
-        expect(computed.guard.value).toMatchObject({ status: 'active', drainingAtEpochMs: null });
+        expect(computed.guard.value, name).toMatchObject({ status: 'active', generationId, drainingAtEpochMs });
+    });
+
+    it('answers a drain of a group that is no longer active as a no-op, so the leaver leaves at once', () => {
+        const read = createHeartbeatRead();
+        const expired: GroupMutationRead = {
+            ...read,
+            group: storedEntry(groupStorageKey(), { ...read.group!.value, expiresAtEpochMs: 1_500 })
+        };
+
+        const computed = computeGroupMutation({ command: drain(), read: expired, facts: createMutationFacts() });
+
+        expect(computed.outcome).toBe('no-op');
     });
 });
 
