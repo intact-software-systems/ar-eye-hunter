@@ -10,8 +10,8 @@ import { computeSha256CanonicalJson } from '../../../protocol/compute-sha256-can
 import { decodeJsonWireValue, type JsonWireObject, type JsonWireValue } from '../../../protocol/json-wire-identity.ts';
 import { RtcTopologyRepositoryInvariantCorruptionError } from '../../persistence/rtc-topology-errors.ts';
 import { compareRtcTopologyIdentifiers } from '../../persistence/rtc-topology-identifiers.ts';
+import { toTopologyPlanningGroup } from '../../planning/canonical-topology-planning-input.ts';
 import type { GroupTopologyPlanningAuthority } from '../../planning/group-topology-planning-authority.ts';
-import { toTopologyPlanningGroup } from '../../planning/to-topology-planning-group.ts';
 import type { RtcTopologyKindHysteresisWidths } from '../../runtime/rallar-rtc-topology-service.ts';
 
 export const RTC_TOPOLOGY_INPUT_FINGERPRINTS_NAMESPACE = 'rtc-topology:input-fingerprints';

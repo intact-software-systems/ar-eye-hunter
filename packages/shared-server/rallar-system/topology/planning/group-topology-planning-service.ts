@@ -20,6 +20,7 @@ import {
     type RallarRtcTopologyUpdateResult
 } from '../runtime/rallar-rtc-topology-service.ts';
 import type { RtcTopologyPlanningObservation } from '../runtime/rtc-topology-metrics.ts';
+import { toTopologyPlanningGroup } from './canonical-topology-planning-input.ts';
 import {
     computeGroupTopologyFromAuthority,
     requireFrozenTopology,
@@ -45,7 +46,6 @@ import {
     type TopologyWorkOrigin
 } from './resolve-topology-plan-action.ts';
 import { selectGroupTopologyPlanningSnapshot } from './select-group-topology-planning-snapshot.ts';
-import { toTopologyPlanningGroup } from './to-topology-planning-group.ts';
 
 interface MeasuredGroupTopologyPlan {
     readonly computed: ReconcileGroupTopologyResult;
