@@ -11,7 +11,7 @@ import { privateSessionParticipation } from './private-session-participation.ts'
 
 import type { GroupStateRepository } from '../persistence/group-state-repository.ts';
 import type { GroupStateMutationExactEntries } from '../persistence/read-exact-group-state-mutation.ts';
-import { canUseGroupAdmissionCredentials } from '../policy/group-admission-credentials.ts';
+import { canUseGroupAdmissionCredentials } from '../policy/can-use-group-admission-credentials.ts';
 import { countGroupSessionOccupiedSeats } from './reservations/count-group-session-occupied-seats.ts';
 
 export namespace GroupSessionDirectory {

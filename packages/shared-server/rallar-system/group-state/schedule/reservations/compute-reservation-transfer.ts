@@ -6,7 +6,7 @@ import type { RuntimeStateGuardedBatchEffect } from '../../../../runtime-state/g
 import { toPolicySnapshot } from '../../mutation/aggregate/group-aggregate-mutation-policy.ts';
 import type { GroupMutationComputed } from '../../mutation/group-mutation-contracts.ts';
 import { noOp, rejected, rejectedByGroupPolicy } from '../../mutation/group-mutation-result.ts';
-import { canUseGroupAdmissionCredentials } from '../../policy/group-admission-credentials.ts';
+import { canUseGroupAdmissionCredentials } from '../../policy/can-use-group-admission-credentials.ts';
 import { GROUP_SESSION_INTENTS_NAMESPACE, groupSessionIntentKey } from '../group-session-intent-storage.ts';
 import {
     computeSessionInterestEffect,
