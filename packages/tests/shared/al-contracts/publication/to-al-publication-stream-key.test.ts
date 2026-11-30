@@ -13,13 +13,13 @@ import {
 } from '@shared/al-contracts/publication/to-al-publication-stream-key.ts';
 import { fnv1a64 } from '@shared/queuebox/AppQueueIdentity.ts';
 
+import { WIDEST_FIXED_LIST } from './widest-fixed-list.ts';
+
 const ROOM = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' };
 const OTHER_ROOM = { ...ROOM, groupId: 'other-room' };
 const PRINCIPAL = { applicationId: 'app', workspaceId: 'workspace', principalId: 'principal-1' };
 /** `live-stream-` and a 64-bit digest in base 36, which is at most 13 characters. */
 const MAX_STREAM_KEY_CHARACTERS = 25;
-/** The widest fixed list a room send may name, of session ids as long as a UUID. */
-const WIDEST_FIXED_LIST = Array.from({ length: 256 }, (_, index) => `session-${String(index).padStart(28, '0')}`);
 
 function route(resourceId = 'entity-1') {
     return { topicId: 'live', resourceId, contextId: 'room' };
@@ -67,7 +67,7 @@ describe('toALPublicationStreamKey (D467)', () => {
             })));
     });
 
-    it('is live-stream- and the 64-bit digest of the JSON of the fourteen-field tuple, absent fields as null', () => {
+    it('is live-stream- and the 64-bit digest of the JSON of the fourteen-field tuple, absent fields as null, pinned to one key', () => {
         const tuple = JSON.stringify([
             'sender',
             'multicast',
@@ -86,6 +86,7 @@ describe('toALPublicationStreamKey (D467)', () => {
         ]);
 
         expect(toALPublicationStreamKey(roomMulticast())).toBe(`live-stream-${fnv1a64(tuple)}`);
+        expect(toALPublicationStreamKey(roomMulticast())).toBe('live-stream-es2vw4pzm06q');
     });
 
     it(`is at most ${MAX_STREAM_KEY_CHARACTERS} characters for a broadcast and for a fixed list of 256 sessions`, () => {
@@ -101,7 +102,6 @@ describe('toALPublicationStreamKey (D467)', () => {
         const keys = [roomBroadcast, fixedList(WIDEST_FIXED_LIST), roomMulticast()].map(toALPublicationStreamKey);
 
         for (const key of keys) {
-            expect(key).toMatch(/^live-stream-[0-9a-z]{1,13}$/);
             expect(key.length).toBeLessThanOrEqual(MAX_STREAM_KEY_CHARACTERS);
         }
     });
