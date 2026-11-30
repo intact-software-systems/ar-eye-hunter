@@ -2186,7 +2186,8 @@ and added one row to the matrix.
    measured;
    a hosted manifest whose roles resolve their principals at run time, which also unblocks G4.
    Beside it, run the two approved guidance runs of manifests 07 and 09 (P2). Unblocked by:
-   subscription churn needs a granted-topic point first, which the family does not have (#933).
+   subscription churn needs a granted-topic point first, which the family does not have (#933);
+   ruled on 2026-11-30 to start both now, the point first.
    Meets:
    `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/`,
    `tests/playwright/rallar-black-box/full-stack-publication-workload.spec.ts` and
@@ -2791,6 +2792,13 @@ an item's note holds the detail, the line names the item.
   - A slow rejoin left a cycle no frame after its ready point. Options: "45 s window for churn
     points (Recommended)"; "Shorter present stretch"; "Keep the timing". Answer: "45 s window for
     churn points (Recommended)".
+- **The granted-topic point (P1), 2026-11-30.** Asked: "Membership churn is done (#995). Next in
+  the workload family, by your 2026-11-27 order, is subscription churn, which needs a granted-topic
+  point first; the family has none. Start the granted-topic point now?" Options: "Start it now
+  (Recommended)": "A session adds a granted-topic point to the publication workload family (test
+  packages only, over `rtc` locally), then subscription churn on top of it, asking you each design
+  question first."; "After #995 merges"; "Not for 1.0". Answer: "Start it now (Recommended)"
+  (queue item 4).
 - **#939's four leftovers (T2), 2026-11-27.** Fix the first, test first, in its own pull request;
   state the other three as limits.
 - **Documents, 2026-11-27.** Criterion 4 of the product description is met with two notes and
