@@ -8,11 +8,11 @@ import type {
 import { rejected, rejectedByGroupPolicy, requireGroup } from '../mutation/group-mutation-result.ts';
 import { canMutateActiveGroup } from '../policy/group-lifecycle-policy.ts';
 import { computeSessionWrite, type GroupSessionMutation } from './group-session-write.ts';
-import { computeAccountReservationChange } from './reservations/change-scheduled-reservation.ts';
+import { computeAccountReservationChange } from './reservations/compute-account-reservation-change.ts';
 import { computeReservationTransfer } from './reservations/compute-reservation-transfer.ts';
 import { rescheduleReservations } from './reservations/group-session-waitlist.ts';
 import { settleScheduledSeats } from './reservations/settle-scheduled-seats.ts';
-import { changeScheduledAlertConsent } from './seat-alerts/scheduled-seat-alert-consent.ts';
+import { changeScheduledAlertConsent } from './seat-alerts/change-scheduled-alert-consent.ts';
 
 /** Schedule edits and account intent share the same group CAS as admission and retirement. */
 interface ComputeGroupSessionMutationInput {

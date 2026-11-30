@@ -4,7 +4,7 @@ import type { GroupMutationDescriptor } from '@shared-server/rallar-system/group
 import { decodeGroupSessionDeadline, toSessionSeatSettlement } from '@shared-server/rallar-system/group-state/schedule/group-session-deadline.ts';
 import { GROUP_SESSION_INTENTS_NAMESPACE, groupSessionIntentKey } from '@shared-server/rallar-system/group-state/schedule/group-session-intent-storage.ts';
 import { toGuestBookingCommand } from '@shared-server/rallar-system/group-state/schedule/reservations/guest-booking-command.ts';
-import { registerScheduledDeviceRetirement } from '@shared-server/rallar-system/group-state/schedule/seat-alerts/retire-scheduled-seat-device.ts';
+import { registerScheduledDeviceRetirement } from '@shared-server/rallar-system/group-state/schedule/seat-alerts/register-scheduled-device-retirement.ts';
 import { RuntimeStateWriteConflictError } from '@shared-server/runtime-state/optimistic-runtime-state-write.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { AppTopics } from '@shared/api/api-config.ts';

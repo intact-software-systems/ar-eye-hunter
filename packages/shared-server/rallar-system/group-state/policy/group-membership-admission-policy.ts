@@ -1,5 +1,5 @@
 import { canUseGroupAdmissionCredentials } from './group-admission-credentials.ts';
-import { denyGroupParticipationCapacity } from './group-participation-capacity.ts';
+import { denyGroupParticipationCapacity } from './deny-group-participation-capacity.ts';
 import type { SessionOfferWindows } from '@shared/api/group-sessions/session-offer-windows.ts';
 import { type RoomLobby } from '@shared/api/room-lobbies/room-lobby.ts';
 import type { GroupLifecyclePolicy } from '@shared/api/group-lifecycle/group-lifecycle-policy.ts';

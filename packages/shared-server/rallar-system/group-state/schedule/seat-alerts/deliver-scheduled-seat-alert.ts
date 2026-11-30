@@ -6,7 +6,7 @@ import type { EventWebPush } from '../../../room-events/event-web-push.ts';
 import { decodeRoomEventCourtAlert, type RoomEventCourtAlert } from '../../../room-events/room-event-court-alert.ts';
 import type { GroupStateRepository } from '../../persistence/group-state-repository.ts';
 import type { StoredGroupSessionReservations } from '../reservations/group-session-reservation-storage.ts';
-import { registerScheduledDeviceRetirement } from './retire-scheduled-seat-device.ts';
+import { registerScheduledDeviceRetirement } from './register-scheduled-device-retirement.ts';
 import { SCHEDULED_SEAT_ALERT_TOPIC, scheduledSeatAlertRoute } from './scheduled-seat-alert.ts';
 
 export interface ScheduledSeatAlertDelivery {
