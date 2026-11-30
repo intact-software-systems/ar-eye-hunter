@@ -127,6 +127,40 @@ describe('WS first dequeue authority', () => {
         }
     );
 
+    it('expires, not corrupts, an admitted row whose identity fact expires before its captured-policy read', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        onTestFinished(() => {
+            vi.useRealTimers();
+            vi.restoreAllMocks();
+        });
+        const consoleError = vi.spyOn(console, 'error');
+        const fixture = createFixture();
+        const admitted = await fixture.service.enqueueOutboxIfAbsent(createMessage('unicast'), {
+            admittedAudience: ['peer'],
+            admittedConnectionGenerationIds: undefined,
+            recipientScope: SCOPE
+        });
+        const canonical = admitted.entries[0]!;
+        const store = fixture.stores.admissionStore;
+        const readCapturedPolicy = store.readCapturedPolicy.bind(store);
+        vi.spyOn(store, 'readCapturedPolicy').mockImplementation(async (message, entry) => {
+            vi.setSystemTime(canonical.audit.expiryTs.epochMilliseconds);
+            return await readCapturedPolicy(message, entry);
+        });
+        const commitBundle = vi.spyOn(store, 'commitBundle');
+        const commitBundles = vi.spyOn(store, 'commitBundles');
+        const releases = vi.spyOn(fixture.stores.workQueue, 'releaseEntries');
+
+        await fixture.engine.executeOnce();
+
+        const released = () => releases.mock.calls.flatMap(([batch]) => batch.map(({ entry, disposition }) => [entry.key, disposition.status]));
+        await expect.poll(released).toEqual([[canonical.key, EntityStatus.COMPLETED]]);
+        expect(consoleError).not.toHaveBeenCalled();
+        expect(commitBundle).not.toHaveBeenCalled();
+        expect(commitBundles).not.toHaveBeenCalled();
+        expect(fixture.native.sent).toEqual([]);
+    });
+
     it('reads the authority and supersedence of a full dequeued group in two rounds', async () => {
         const rounds = createReadRounds();
         const stores = recordGroupReadPhase(

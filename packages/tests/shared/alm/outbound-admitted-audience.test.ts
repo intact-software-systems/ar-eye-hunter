@@ -38,10 +38,12 @@ import { ALOutboundCapturedPolicyTiming } from '@shared/alm/outbound/admission/a
 import {
     captureALOutboundCreationExpiry,
     toALOutboundIdentityEntry,
+    toALOutboundIdentityKey,
     toALOutboundMessageReference
 } from '@shared/alm/outbound/al-outbound-canonical-message.ts';
 import { EnqueuedType } from '@shared/api/api-config.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
+import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import type { ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 import {
@@ -65,6 +67,8 @@ interface CapturedAudienceStoredMessage extends Omit<ALStoredOutboundMessage, 'r
 }
 
 interface CapturedAudienceFixture {
+    /** The one clock the store, its backend and its work queue read. */
+    readonly clock: { epochMs: number; };
     readonly store: ALOutboundAdmissionStore<never>;
     readonly backend: InMemoryAdmissionBackend;
     readonly state: ALAdmissionMemoryState;
@@ -301,6 +305,26 @@ describe('captured outbound audience read', () => {
         }));
         expect(send).toMatchObject({ status: 'expired', sentCount: 0 });
         expect(recipient.sent).toEqual([]);
+    });
+
+    it('reads an identity fact evicted at its expiry as an expired row, and a live row without one as corrupt', async () => {
+        const fixture = await createFixture(['session-a']);
+        const identityKey = toALOutboundIdentityKey(fixture.entry.key);
+        await fixture.state.workQueue.removeItem(identityKey);
+        await expect(fixture.store.readCapturedPolicy(fixture.message, fixture.entry))
+            .rejects.toBeInstanceOf(ALAdmissionCorruptionError);
+
+        await fixture.state.workQueue.enqueue(
+            toALOutboundIdentityEntry(fixture.stored.reference, fixture.entry, fixture.stored.creationExpiry)
+        );
+        const readWork = fixture.backend.readWork.bind(fixture.backend);
+        vi.spyOn(fixture.backend, 'readWork').mockImplementation(async (key) => {
+            fixture.clock.epochMs = fixture.stored.reference.expiresAtMs;
+            return await readWork(key);
+        });
+        await expect(fixture.store.readCapturedPolicy(fixture.message, fixture.entry))
+            .resolves.toMatchObject({ admittedAudience: ['session-a'] });
+        expect(await fixture.state.workQueue.getItem(identityKey)).toBeUndefined();
     });
 
     it('attributes a held stored-message read at the real admission-store boundary', async () => {
@@ -724,7 +748,8 @@ async function createFixture(
     recipientScope?: StateScope,
     capturedPolicyTiming?: ALOutboundCapturedPolicyTiming.Port | ALOutboundCapturedPolicyTiming.Capability
 ): Promise<CapturedAudienceFixture> {
-    const nowMs = Date.now();
+    const clock = { epochMs: Date.now() };
+    const nowMs = () => clock.epochMs;
     const scope = 'server-scope';
     const namespace = 'server-namespace';
     const message = newALBroadcastMessage(
@@ -758,13 +783,15 @@ async function createFixture(
         }),
         creationExpiry: captureALOutboundCreationExpiry(message)
     };
-    const state = createInMemoryALAdmissionState();
+    const state = createInMemoryALAdmissionState(
+        new InMemoryQueueBox(undefined, () => Temporal.Instant.fromEpochMilliseconds(clock.epochMs))
+    );
     await state.workQueue.enqueue(toALOutboundIdentityEntry(reference, entry, stored.creationExpiry));
     const key = toALOutboundSentMessageKey(namespace, message.id.msgId);
-    state.data.set(key, { key, value: stored, expireAtTimestamp: nowMs + 120_000 });
-    const backend = new InMemoryAdmissionBackend(state, () => nowMs);
+    state.data.set(key, { key, value: stored, expireAtTimestamp: clock.epochMs + 120_000 });
+    const backend = new InMemoryAdmissionBackend(state, nowMs);
     const store = createALOutboundAdmissionStore({
-        nowMs: () => nowMs,
+        nowMs,
         canonicalScope: scope,
         namespace,
         backend,
@@ -777,5 +804,5 @@ async function createFixture(
             throw new TypeError('Captured audience fixture has no prepared messages');
         }
     });
-    return { store, backend, state, stored, message, entry };
+    return { clock, store, backend, state, stored, message, entry };
 }
