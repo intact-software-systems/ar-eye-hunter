@@ -9,7 +9,9 @@ import type { ALMessage } from '../al-contract.ts';
  *
  * The key is `live-stream-` and the tuple's 64-bit FNV-1a digest, at most 25 characters however wide the audience,
  * since a live envelope carries it as its `supersedenceKey` and the WS server holds every sender-chosen key to 128
- * characters. Two streams of one sender share a key with odds near 2^-64 a pair; a sender could already name any key.
+ * characters. Inbound latest-wins keys its rows by namespace and key alone, with no sender, and the server's namespace
+ * is shared by every WS client: two keys may collide among every live stream one inbound store tracks within its
+ * track TTL, with odds of about 3e-10 at 100,000 such streams. A sender could already name any key.
  */
 export function toALPublicationStreamKey(msg: ALMessage): string {
     const targets = msg.targets;

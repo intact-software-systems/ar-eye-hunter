@@ -1431,7 +1431,10 @@ value ([`ALOutboundStagedPublication`](./publication/al-outbound-staged-publicat
 `traceId` and deadline of the message the sender built. A stream key is `live-stream-` and the 64-bit FNV-1a digest
 of the stream's identity (sender, audience, room, route and type), at most 25 characters however many sessions a
 fixed list names: the browser's live envelope carries the same key as its `supersedenceKey`, which the WS server
-holds to its 128-character rule for sender-chosen keys.
+holds to its 128-character rule for sender-chosen keys. Inbound latest-wins keys its rows by namespace and key, with
+no sender, and the server's namespace is shared by every WS client, so two keys may collide among every live stream one
+inbound store tracks within its track TTL: about 3e-10 at 100,000 such streams. The caller computes the key once, for
+the envelope, and passes it to `stage()` as `streamKey`; the stage never computes it again.
 
 `stage()` refuses a value heavier than `drain.bytes` as `oversized` and settles nothing, so the caller settles the
 refusal. [`ALOutboundPublicationLedger`](./publication/al-outbound-publication-ledger.ts) counts the streams, staged
