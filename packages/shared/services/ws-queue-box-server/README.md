@@ -8,7 +8,9 @@ delivery, the [live resend](./live-resend/ws-queue-box-server-live-resend.ts) (w
 includes its one task in the engine), track order, inbound authority and delivery,
 the inbound runtime, and the [socket ingress](./ingress/ws-queue-box-server-socket-ingress.ts),
 which takes each decoded frame from the authority's decision to the inbound runtime
-and records the socket decision for an attached receipt observer.
+and records the socket decision for an attached receipt observer; its two capacity
+gates count what they would refuse and refuse nothing ("Capacity gates: counting
+only", below).
 It builds no ACK relay: every instance counts in the receipt record they share.
 The track order holds no diagnostics sink: a recipient the server sends nothing
 is an ACK the aggregation counts in the record, for every origin.
@@ -178,6 +180,10 @@ completion or native cross-instance behavior.
 
 ## Receipt losses
 
+The [ALM operations runbook](../../../../docs/rallar-alm-operations-runbook.md)
+says what an operator does about each count below and about the live-resend
+counters.
+
 [`WsQueueBoxServerReceiptLosses`](./ws-queue-box-server-receipt-losses.ts) counts,
 in the process's memory and whether or not a receipt observer is wired, the
 receipts the aggregation loses. It writes nothing. The service takes it as
@@ -234,6 +240,99 @@ client's send yields exactly one such row under its one control id
 record README's "The terminal receipt: two steps" states the invariant, its
 limits, its test and the measured cost of the second step. A row the ended work
 delivers again counts its loss again.
+
+## Capacity gates: counting only
+
+The `capacity/` subfolder holds the limits contract, its validator and the two
+gates' pure decisions, and the third slice of the WS server caps wires them in:
+every limit counts what it would refuse, and nothing is refused. Every frame and
+message gets exactly the answer it got before the gates. The maintainer ruled
+that the figures are "enforced only after a counting-only slice", that the
+limiter state lives "in memory on the server holding the socket", that the
+limits are contract and the figures configuration, and that a sender is one
+session, the connection's proven peer id, with the same figures for all.
+
+The gates are shadow gates: their state behaves exactly as an enforcing gate's
+would. A decision that would refuse spends no bucket token, holds nothing in
+flight, charges no ledger entry and holds no track; it increments a count for
+the one limit it names (the first it fails) and the frame or message then
+proceeds unchanged. So each count is what enforcement would refuse if the client
+offered nothing again; a client that retries a refused send would be counted
+again under enforcement, and a slice that enforces changes only what happens on
+a refusal. The gates also judge in enforcement's order: a message whose frame the
+connection gate would refuse reaches no sender gate, since enforcement would have
+answered the frame already, and a message the sender gate would refuse releases
+its frame's hold in flight at once, since enforcement would answer it there.
+
+- **The connection gate**
+  ([`WsQueueBoxServerConnectionCapacity`](./capacity/ws-queue-box-server-connection-capacity.ts))
+  sits in the socket callback the service registers in `registerSocketIngress`:
+  the ingress's `acceptIncomingFrame` judges the raw frame's size (the socket
+  event's `data`) once the socket has parsed it and the callback has decoded the
+  message, before any authority reads it. One state per connection, keyed by its
+  generation, since a replaced connection keeps its id: the frame-rate and
+  frame-bytes buckets and the frames and bytes in flight. An admitted frame is
+  held in flight until `acceptIncomingMessage` has resolved for it; Bun fires
+  message events without awaiting, so many frames of one connection can be in
+  flight together. The state leaves when its socket closes, through an `onClose`
+  callback the service registers under its name and removes on `dispose`, which
+  also drops both gates' states. A
+  frame over 256 KiB is still dropped silently before the callback, as ruled.
+- **The sender gate**
+  ([`WsQueueBoxServerSenderCapacity`](./capacity/ws-queue-box-server-sender-capacity.ts))
+  sits in the ingress on a decoded message before the inbound runtime writes it:
+  before `admitIncomingMessage` on the authorized path, and before
+  `retainIncomingMessage` on the retain path, for a message whose application
+  authorization is still pending, since that writes a pending row too. One state per proven peer id (`fromPeerId`, or the retained source's
+  `peerId`), kept across that peer's connections on this server: the send-rate
+  and send-bytes buckets, the session ledger and the tracks. It judges the
+  message under the policy the admission plans it under (the receipt
+  aggregation's `resolveClientPolicy`), exempts a relay-only RTC signal
+  (`isInstanceLocalRtcSignal`, injected by the middleware as `isExemptSignal`;
+  none when the service is built without one), and holds a track as long as
+  either lane's store keeps it (the stores' `orderingTrackTtlMs`, an hour by
+  default). A sender that holds nothing (an empty ledger, no track the stores
+  still keep, both buckets full) is evicted, at most once a minute, on a later
+  call of the gate. A control is not judged at all: the ingress passes it before
+  it resolves any policy.
+
+The three wiring conditions `resolveWsQueueBoxServerMessageDeadline` states hold:
+the gates read the inbound runtime's own clock (`inboundRuntime.clock`, which the
+admission reads, not the service's outbound clock); the sender gate receives the
+`durableEffectTtlMs` of the store the message's lane writes it to, which
+`ALInboundMessageRuntime.resolveDurableEffectTtlMs` answers from the same lane
+choice the admission makes, asking that lane for its store's retention; and the
+connection gate settles a frame the sender gate charged only after
+`acceptIncomingMessage` has resolved for it. A test pins each.
+
+The figures come in with the counts: the service takes
+[`WsQueueBoxServerCapacityCounts`](./capacity/ws-queue-box-server-capacity-counts.ts)
+as `capacityCounts`. The counts are built over the limits and refuse to
+construct when `validateWsQueueBoxServerCapacityLimits` answers any issue, so no
+server starts on such figures. `createDefaultWsQueueBoxServerCapacityCounts`
+builds them over `WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS`, and
+`createDefaultWsQueueBoxServerService` uses it when none is given; API-v1 builds
+them at its composition root, and its admin realtime read reports them as
+`almCapacity.counts`, process-local, in the process's memory since it started.
+Nothing resets them. They hold:
+
+- `enforced: false` and the configured `limits`, so the read explains itself.
+- `wouldRefuse`: one per refused decision, under `frameRate`, `frameBytes`,
+  `framesInFlight`, `bytesInFlight`, `sendRate`, `sendBytes`, `liveMessages`,
+  `liveBytes`, `tracks`, `deadlineHorizon` or `idLength`.
+- `peaks`: the highest seen over all connections and senders, read after each
+  admitted spend: frames and bytes in flight, live messages and bytes, tracks;
+  each bucket's deepest draw (tokens spent below its burst); and the farthest
+  deadline ahead of the admission's clock the sender gate admitted, for a data
+  message and for an exempt signal. A deadline past its horizon raises no peak:
+  it is counted under `deadlineHorizon`.
+- `longestKeys`: the longest message id, ordering key, semantic key,
+  supersedence key and replaced message id, in characters, on every message
+  that is no control and reached the sender gate, whether or not it would be
+  refused.
+- `held`: the connection and sender states held now.
+
+The gates write nothing to any database.
 
 ## Parked messages
 
@@ -345,7 +444,9 @@ without a receipt brings none. A topic
 handler or proxy rule never runs a second time; the topic's own `validate` and
 `authorize` do, with the room's authorization.
 
-**Stated limits.**
+**Stated limits.** The [ALM limits page](../../../../docs/rallar-alm-limits.md)
+lists each of them, with every other ALM limit and its state; this section stays
+their full text.
 
 1. A send that asks no logical receipt is not sent again when a recipient misses
    its copy, and nothing reports it; only a NOTIFY that threw is published again

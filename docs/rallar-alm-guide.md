@@ -1,0 +1,379 @@
+# Rallar ALM Developer Guide
+
+ALM is the message protocol under `rallar.messages`: the lane sends `messages.ws.send` and
+`messages.rtc.send`, the typed channels `messages.channel<T>(...)` and `messages.room<T>(...)`, and
+a room session's `message<T>(...)`. One envelope
+([`ALMessage`](../packages/shared/al-contracts/al-contract.ts)) travels over the three carriers
+`ws`, `rtc` and `rtc-with-ws-fallback`. `rallar.realtime` is not ALM: `realtime.room<T>(...)` and
+`realtime.sendJson(...)` write raw JSON to RTC data-channel lanes
+([`browser-realtime-send-runtime.ts`](../packages/shared-web/browser/realtime/browser-realtime-send-runtime.ts)),
+with no envelope, receipt or repair.
+
+This guide says what an application can rely on. The calls are documented in the API reference,
+from [WS And RTC Messages](./rallar-api-reference.md#ws-and-rtc-messages) through
+[Ordering, Repair And Resynchronization](./rallar-api-reference.md#ordering-repair-and-resynchronization),
+and the server side in [Server Application](./rallar-api-reference.md#server-application). Every
+limit is on the [ALM limits page](./rallar-alm-limits.md), and what a release may change is in the
+[ALM upgrade rule](./rallar-alm-upgrade-rule.md). The code maps are
+[`packages/shared/alm/inbound/README.md`](../packages/shared/alm/inbound/README.md),
+[`packages/shared/alm/outbound/README.md`](../packages/shared/alm/outbound/README.md) and
+[`packages/shared-web/browser/README.md`](../packages/shared-web/browser/README.md).
+
+## The 1.0 scope
+
+The maintainer ruled on 2026-11-27 that 1.0 covers "the modes with consumers and evidence". The
+modes are the carriers `ws`, `rtc` and `rtc-with-ws-fallback`; the purposes `command`,
+`notification` and `live`; unicast, room, principal and fixed-list audiences; the receipts `none`,
+`receiver`, `all-logical-recipients` and `group-leader`; the four durability tiers; ordering with
+gap repair; and replies over WS. Asked on 2026-11-29, the maintainer added edge order to the 1.0
+modes ("1.0 mode (Recommended)"), since the ruling on hop order sends a fast ordered stream to it;
+put the `world` broadcast with the preview capabilities ("Preview, both (Recommended)"); and, asked
+again once AR Eye Hunter was found to send exclusive claims, made the exclusive claim a 1.0 mode
+("1.0 mode (Recommended)"). Each name below is the value the code takes:
+[`ALChannelPurpose`](../packages/shared/al-contracts/resolve-al-channel-send-defaults.ts),
+[`ALAckMode`](../packages/shared/al-contracts/al-contract.ts),
+[`ALDurabilityAlgo`](../packages/shared/al-contracts/al-policy.ts) and
+[`RallarTypedMessageSendStrategy`](../packages/shared-web/browser/messages/rallar-message-contracts.ts).
+
+"Where it is proven" names cells of the ALM conformance lane, the scenarios in
+[`conformance/alm/scenarios/`](../packages/shared-test/rallar-bb-test/conformance/alm/scenarios/),
+and rows of the [carrier matrix](../packages/shared-test/rallar-bb-test/docs/alm-carrier-matrix.md).
+Each cell named here exists on `main` and runs in the lane's `full` scope over the carriers it
+names; a cell tagged `smoke` also runs in the release gate's `alm-smoke` lane. The `full` scope is
+an observation that no merge waits on yet.
+
+| Mode                                                                     | What the application can rely on                                                                                                                                                                                                                                                                 | Where it is proven                                                                                                                                                                                                                                                | Limits                                                                                |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Carrier `ws`                                                             | The send goes through the API's WS server. It carries every audience, `world` (preview) included. The server orders a hop-ordered track and, on an API with a live publication, sends a missed copy of a receipted room send again.                                                              | `delivery-baseline` (smoke) and every other cell whose carriers include `ws`.                                                                                                                                                                                     | [Carriers](./rallar-alm-limits.md#carriers)                                           |
+| Carrier `rtc`                                                            | The send travels the room's peer overlay. It carries room audiences only. A `world` send, an exclusive claim and a send to the server peer are refused.                                                                                                                                          | Matrix rows `world-broadcast`, `exclusive-claim` and `server-peer-unicast`; `delivery-baseline` over `rtc`.                                                                                                                                                       | [Carriers](./rallar-alm-limits.md#carriers)                                           |
+| Carrier `rtc-with-ws-fallback`                                           | The send starts on RTC and moves to WS on a fallback trigger. A receiver that gets both copies hands its application one.                                                                                                                                                                        | `fallback-within-deadline` (smoke), `receipt-exhausted-fallback`, `unicast-fallback`, `cross-carrier-duplicate-rtc-then-ws`.                                                                                                                                      | [Carriers](./rallar-alm-limits.md#carriers)                                           |
+| Purpose `command`                                                        | At-least-once, a `receiver` receipt, volatile, 30 s, unless a send option overrides it (`AL_CHANNEL_SEND_DEFAULTS`). A send with no logical audience asks no receipt.                                                                                                                            | `ws-unicast-receipt`: the harness opens a `command` channel for a send to a peer.                                                                                                                                                                                 | [Delivery and repeats](./rallar-alm-limits.md#delivery-and-repeats)                   |
+| Purpose `notification`                                                   | At-least-once, an `all-logical-recipients` receipt, volatile, 30 s, unless a send option overrides it. A send with no logical audience asks no receipt.                                                                                                                                          | `delivery-baseline` (smoke), `aggregated-receipt`.                                                                                                                                                                                                                | [Delivery and repeats](./rallar-alm-limits.md#delivery-and-repeats)                   |
+| Purpose `live`                                                           | Best-effort, no receipt, volatile, 1 s, paced before admission; each value is the newest of its stream. A lost value is never sent again.                                                                                                                                                        | `paced-latest`, `paced-newest-n` and `paced-expiry`, all smoke.                                                                                                                                                                                                   | [Capacity](./rallar-alm-limits.md#capacity)                                           |
+| Audiences: unicast, room, principal, fixed list                          | A room audience resolves to the room's live sessions at the sender's room snapshot. A principal or a list narrows it and never widens it. A unicast (`peerId`) reaches one session.                                                                                                              | `ws-unicast-receipt`, `delivery-baseline`, `principal-delivery`, `fixed-list-delivery`.                                                                                                                                                                           | [Delivery and repeats](./rallar-alm-limits.md#delivery-and-repeats); open: #984, #997 |
+| Receipts `none`, `receiver`, `all-logical-recipients`, `group-leader`    | See [Receipts](#receipts).                                                                                                                                                                                                                                                                       | `seeded-loss-unreceipted-stream` (`none`), `ws-unicast-receipt`, `aggregated-receipt`, `missing-recipient-retry`, `leader-confirms`, `no-leader-refused`.                                                                                                         | [Receipts](./rallar-alm-limits.md#receipts)                                           |
+| Durability `volatile`, `local-checkpoint`, `local-outbox`, `local-inbox` | `volatile` keeps the send in memory. `local-checkpoint` checkpoints it to IndexedDB about once a second and on hide. `local-outbox` stores the sender's copy. `local-inbox` stores the receiver's copy too.                                                                                      | `volatile-default` (smoke), `checkpoint-recovery`, `flush-on-hide`, `delivery-reload`, `durable-takeover`, `durable-opt-in` (smoke), `storage-unavailable`.                                                                                                       | [Delivery and repeats](./rallar-alm-limits.md#delivery-and-repeats)                   |
+| Ordering with gap repair                                                 | A hop-ordered track is delivered in sequence; a missing sequence is asked for and repaired, and a track that cannot be repaired reads `resync-required`. See [Ordering](#ordering).                                                                                                              | `ordering-gap-repair`, `repair-exhausted`, `ordering-resync`, `seeded-loss-unreceipted-stream`; matrix rows `ordered-gap-repair`, `repair-budget-exhausted`, `resync-recovery-owner`.                                                                             | [Ordering](./rallar-alm-limits.md#ordering)                                           |
+| Replies over WS                                                          | `message.reply(payload)` travels WS on the request's topic, whichever carrier the request came over. `awaitReply` never throws.                                                                                                                                                                  | `reply-correlated`, `reply-first-wins`, `reply-timeout-late`, `reply-undelivered`; matrix rows `reply`, `reply-wait-on-topic-ws-cannot-carry`.                                                                                                                    | [Carriers](./rallar-alm-limits.md#carriers)                                           |
+| Edge order                                                               | Handlers see one sender page's messages in the order it called `send`, whichever carrier each came over; a message that can no longer arrive is skipped and reported to `onOrderGap`. Volatile only; no order across a reload or between senders. See [Ordering](#ordering).                     | `edge-order-stream`, `edge-order-jitter-stream`, `edge-order-loss-stream`, `edge-order-unretried-loss-stream`, `edge-order-late-join`, `edge-order-reload`, `edge-order-supersedence`, `edge-order-audiences`, `edge-order-live-stream`; the measurement of #946. | [Ordering](./rallar-alm-limits.md#ordering)                                           |
+| Exclusive claim                                                          | `ownership: 'exclusive'` with a `resourceId`: the first send on a free key is admitted and delivered; another session's send on a live claim is dropped and NACKed `held-by-other`. The lease is the message's lifetime, at most 5 minutes for a volatile send; renew by sending again. WS only. | `claim-first-wins`, `claim-expires-reclaims`, `claim-refused-on-rtc`; matrix row `exclusive-claim`; AR Eye Hunter's pickup intent.                                                                                                                                | [Carriers](./rallar-alm-limits.md#carriers)                                           |
+
+The edge-order cells are in
+[`scenarios/edge-order/`](../packages/shared-test/rallar-bb-test/conformance/alm/scenarios/edge-order/)
+and run in the `full` scope. No game declares an edge-ordered channel of its own; the game
+director's relay declares one for its output events (#947,
+[`browser-director-output-channels.ts`](../packages/shared-web/browser/director/browser-director-output-channels.ts)),
+and AR Eye Hunter's match runs on it. The claim cells are in
+[`scenarios/claim/`](../packages/shared-test/rallar-bb-test/conformance/alm/scenarios/claim/), and
+AR Eye Hunter's pickup intent is an exclusive claim, sent through the game director's relay
+([`browser-director-relay-transport.ts`](../packages/shared-web/browser/director/browser-director-relay-transport.ts)).
+The `world` broadcast is under [Preview capabilities](#preview-capabilities).
+The `ws-then-rtc` strategy is not a column of the carrier matrix. The limits page's
+[Outside 1.0](./rallar-alm-limits.md#outside-10) section says what stays outside.
+
+1.0 is not yet called. The readiness plan's reading of 2026-11-29 has the scope ruled and none of
+the other exit criteria met in full. Still open: the blockers for loss and duplication (a room
+unicast of 8,000 bytes or more, open in #984; a receipt for a unicast that names no room, open in
+#997; the ceiling of one hop-ordered track, designed in #1002; presence after a server is lost,
+open in #1004; continuity across a fallback hand-over; and the matrix's `unproven` cells); the
+lane's `full` scope as a required gate on all three carriers; the first hosted load rung; the trust
+contract, which signs every ordinary RTC room send and is not built; the upgrade rule's reload
+signal, store reclaim and rehearsal; and a game consumer for each mode.
+
+## Delivery is at-least-once
+
+The maintainer ruled on 2026-11-27: the application contract is at-least-once, documented, with
+idempotent handlers. A handler can be handed the same message twice. Write every handler so a
+second run changes nothing.
+
+### What the page already drops
+
+Every admitted message writes one dedup row keyed by its message id. A copy that meets it reads
+`duplicate` and is never handed to the application again
+([inbound README, "Dedup retention"](../packages/shared/alm/inbound/README.md#dedup-retention)).
+Both carriers share one inbound store per lane, so a copy over the other carrier meets the first
+admission; the lane cell `cross-carrier-duplicate-rtc-then-ws` counts one delivery for two copies.
+That covers a sender's retries, a WS server's resend, a fallback hand-over, a closed tab's durable
+send that the next tab sends again, and a repeated round of the WS server's outbound sends.
+
+The dedup row lives at least 60 s by default, and as long as the message's deadline plus 30 s,
+capped at 60 minutes
+([`computeALInboundDedupExpiryMs`](../packages/shared/alm/inbound/admission/al-inbound-delivery-mutations.ts)).
+A copy that arrives after the row expired is delivered again.
+
+### When a handler sees a message twice
+
+The inbound engine hands a message to the application, then records that delivery. The message
+is handed over again when that record is not made (inbound README, the paragraph "No retried copy
+is delivered locally twice" under [Dedup retention](../packages/shared/alm/inbound/README.md#dedup-retention),
+and [Admission and invocation paths](../packages/shared/alm/inbound/README.md#admission-and-invocation-paths)):
+
+- **All three completion attempts of an ordered message lose their write.** The completion runs
+  after the dispatch and tries three times
+  ([`retryALInboundLostWrite`](../packages/shared/alm/inbound/admission/retry-al-inbound-lost-write.ts));
+  when all three lose, the work goes back and is dispatched again
+  ([`ALInboundOrderedDelivery.complete`](../packages/shared/alm/inbound/al-inbound-ordered-delivery.ts)).
+- **A shutdown falls between the dispatch and the completion.** The aborted completion answers
+  `retry`, and the next owner of the work dispatches it again. A crash at that point does the
+  same.
+- **Two instances run the same work after a lease expired.** A claim holds its row for the 10 s
+  work lease (`AL_INBOUND_WORK_LEASE_MS` in
+  [`al-inbound-work-entry.ts`](../packages/shared/alm/inbound/al-inbound-work-entry.ts)). A row a
+  batch completed early stays reserved until the batch ends, so a batch that outlives its lease
+  lets another instance claim it: an ordered message reads `completed` and is not dispatched again,
+  an unordered one is handed over a second time. A batch stops handing on new claims at half the
+  lease (`AL_INBOUND_HAND_ON_BATCH_AGE_MS`), but a batch of its own 16 claims can still pass the
+  lease on a database at about 0.6 s a claim.
+- **The page reloaded.** A receiving page keeps its dedup rows in memory unless the sender sent
+  the message `local-inbox`
+  ([`resolveALInboundStoreDurability`](../packages/shared/alm/inbound/lane/resolve-al-inbound-store-durability.ts)).
+  A reload forgets them. The WS server README states the contract: "A page hands its application a
+  message once, and may hand it twice only if it reloaded in between"
+  ([WS server README, "A copy missed on the live path"](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path)).
+
+How often these happen on `main` is not measured. In #885's own runs, no send was handed off more
+than once (its comments of 2026-11-27). The limits page lists each path under
+[Delivery and repeats](./rallar-alm-limits.md#delivery-and-repeats).
+
+A send the application calls again is a new message with a new id, and no layer drops it. If the
+application retries a send itself, put its own id in the payload and key on that.
+
+### Writing an idempotent handler
+
+Key the effect on the message's id, `message.raw.id.msgId`. A typed handler receives it as the
+second argument, a [`RallarMessage<T>`](../packages/shared-web/browser/messages/rallar-message-contracts.ts)
+(`RallarTypedPayloadHandler<T>`, exported from `rallar-messages.ts`). Every copy of one message, on
+either carrier, carries the same `msgId` ([`ALMessageId`](../packages/shared/al-contracts/al-contract.ts)).
+Then make the effect conditional on that key.
+
+```ts
+import type { RallarMessage } from '@shared-web/browser/rallar-messages.ts';
+
+interface ScoreAward {
+    readonly playerId: string;
+    readonly points: number;
+}
+
+const awards = rallar.messages.room<ScoreAward>({
+    roomRef: room.roomRef,
+    topicId: 'room.match.award',
+    typeId: 'match.award.v1',
+    purpose: 'command',
+    access: 'members'
+});
+
+const appliedAwardIds = new Set<string>();
+
+function applyAward(award: ScoreAward, message: RallarMessage<ScoreAward>): void {
+    const awardId = message.raw.id.msgId;
+    if (appliedAwardIds.has(awardId)) {
+        return;
+    }
+    appliedAwardIds.add(awardId);
+    addPoints(award.playerId, award.points);
+}
+
+awards.onRtc(applyAward);
+awards.onWs(applyAward);
+```
+
+A set in memory does not survive a reload, which is one of the repeat paths above. Where a repeat
+after a reload would do harm, keep the applied ids where the effect itself is kept, or make the
+effect a value that a second write leaves the same: set the score to a total the message carries
+instead of adding points.
+
+### On the server
+
+A server application's topic handler sees repeats too. `rallar.ws.on(selector, handler)` runs
+from the WS server's inbound dispatch
+([`RallarServerWsRouter.route`](../packages/shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts),
+called through `WsQueueBoxServerInboundDelivery.dispatchInboxEntry` in
+[`ws-queue-box-server-inbound-delivery.ts`](../packages/shared/services/ws-queue-box-server/ws-queue-box-server-inbound-delivery.ts)),
+so the first three paths above apply to it, on any instance of a cluster. When the handler runs
+again, the router publishes the message's copies again too, and receiving pages drop them. The
+live resend never runs a handler: "A topic handler or proxy rule never runs a second time" (WS
+server README).
+
+The handler receives a `RallarServerWsMessage<T>` whose `raw` is the envelope
+([`rallar-server-ws-router-contracts.ts`](../packages/shared-server/rallar-system/websocket/router/rallar-server-ws-router-contracts.ts)),
+so the key is again `message.raw.id.msgId`. Relic Hunters' server hands each command to its inbox
+with `requestId: message.raw.id.msgId`
+([`relic-game-service.ts`](../apps/relic-hunter-server-v1/src/relic-game-service.ts)). A record in
+one instance's memory does not see a repeat another instance runs.
+
+## Receipts
+
+A receipt says who confirmed a send. A confirmation is the ALM ACK a recipient's page sends when
+its ALM admits the message, never the application's handling of it
+([Acknowledgement Modes](./rallar-api-reference.md#acknowledgement-modes); the inbound README:
+"Admission is protocol acceptance; application completion requires separate application
+evidence"). An ACK can arrive before the receiving page's channel subscribed, and then no handler
+ran (the third **Limit** of [WS And RTC Messages](./rallar-api-reference.md#ws-and-rtc-messages)).
+If the sender needs to know that the recipient acted, the recipient sends an answer of its own, for
+example `message.reply(...)` read with `handle.awaitReply(...)`
+([Replies](./rallar-api-reference.md#replies)).
+
+| Receipt                  | Who confirms                                                               | Default for         |
+| ------------------------ | -------------------------------------------------------------------------- | ------------------- |
+| `none`                   | nobody; `transport-accepted` is the last state                             | `live`, a lane send |
+| `receiver`               | the unicast's addressee, or every session of a room send's frozen audience | `command`           |
+| `all-logical-recipients` | as `receiver`; the two are one algorithm                                   | `notification`      |
+| `group-leader`           | the room's director session alone; refused `no-leader` when there is none  | nothing             |
+
+What the sender reads, on the handle's `lifecycle()`
+([`ALDeliveryLifecycle`](../packages/shared/alm/delivery/al-delivery-lifecycle.ts)):
+
+- **`admitted`.** Over WS, the server's first receipt names the frozen audience it expects
+  (`expectedRecipientPeerIds`, [`ALReceiptPayload`](../packages/shared/al-contracts/al-control.ts)).
+  It ends the page's wait for its first hop; the handle is not done.
+- **`complete`.** Every expected recipient confirmed, or answered that it is outside the audience.
+  The handle reads `acknowledged`
+  ([`compute-al-delivery-lifecycle.ts`](../packages/shared/alm/delivery/compute-al-delivery-lifecycle.ts),
+  `isAcknowledged`).
+- **`timed-out`.** The deadline passed first. The receipt names who did not confirm in
+  `evidence.unconfirmedRecipientPeerIds`, and the handle reads `expired`, never `acknowledged`
+  (`packages/tests/shared/services/ws-queue-box-client-receipt-tracking.test.ts`, "settles a
+  timed-out aggregate at the message deadline, naming the missing recipient, and keeps its final
+  snapshot"; the lane cell `missing-recipient-retry`).
+- **`failed` with `failure.kind: 'receipt-exhausted'`.** The sender's own retries ran out, or a hop
+  refused the message for good.
+- **`rejected`.** A carrier, the server or a peer refused the send; `evidence.failure` or
+  `evidence.relayRejection` names who and why.
+
+`timed-out` does not prove the recipient lacks the message. A recipient whose ACK was lost still
+has it, and a message whose publishing server stopped is not sent again and reads `timed-out` at
+its deadline (WS server README, stated limits 2 and 7).
+
+The first terminal settlement is kept. A settlement after a terminal state is counted in
+`lateSettlementCount` and never reopens it. On a cluster the sender can read a terminal receipt
+more than once; a repeated `complete`, or a `timed-out` after it, writes nothing and settles nothing
+(`packages/tests/shared/services/ws-queue-box-client-receipt-tracking.test.ts`, "keeps the first
+terminal settlement when a complete receipt is read twice and a timed-out receipt follows"; WS
+server README, stated limit 16).
+
+A unicast that names no room and asks `receiver` is delivered, and its sender reads neither a
+receipt nor an ACK (WS server README, stated limit 11). Open: changed by #997, which gives it a
+receipt of one: `admitted` naming the addressee, then `complete` or `timed-out`. The limits page
+lists every receipt limit under [Receipts](./rallar-alm-limits.md#receipts).
+
+## Choosing a carrier
+
+A typed channel's `send` takes `rtc-with-ws-fallback` unless the send names another `strategy`
+([`browser-typed-message-channels.ts`](../packages/shared-web/browser/messages/browser-typed-message-channels.ts),
+`room`; [`BrowserRallarMessageSender.sendTyped`](../packages/shared-web/browser/messages/browser-rallar-message-sender.ts)).
+`sendWs` and `sendRtc` pick one carrier, as do the lanes `messages.ws.send` and `messages.rtc.send`.
+
+- **`ws`** goes through the server. Use it for a `world` broadcast, an exclusive claim, a send to the
+  server, a payload that relays must not read, and wherever the server's own ordering or resend
+  matters.
+- **`rtc`** goes peer to peer over the room's overlay. Room peers that are not recipients can relay
+  its bytes and read them ([Message Audiences](./rallar-api-reference.md#message-audiences)). Room
+  audiences only.
+- **`rtc-with-ws-fallback`** sends on RTC and moves the message to WS on a fallback trigger:
+  `not-ready` three times in a row; at admission, no route, the sender's rate limit or open
+  circuit, or a refusal `unsupported` or `congested`; the `not-yet-in-sync` budget spent; or the
+  receipt spent (`resolveALDeliveryFallbackTrigger` and `isALDeliveryAdmissionFallbackVerdict` in
+  [`resolve-al-delivery-fallback-trigger.ts`](../packages/shared/alm/delivery/resolve-al-delivery-fallback-trigger.ts);
+  the congestion paragraphs of [WS And RTC Messages](./rallar-api-reference.md#ws-and-rtc-messages)).
+  A `world` send or an exclusive claim goes to WS at once. A send to the server peer is refused at
+  the call, as on `rtc`; the ruling of 2026-11-27 that routes it over WS is not built. The handle
+  states a hand-over of an admitted message in `evidence.carrierFallback`.
+
+Some differences between carriers are by design. The maintainer ruled on 2026-11-27 that they are
+confirmed as written, that a unit test or a documented limit may prove a cell the lane cannot
+stage, and that a proof may stay `unproven` while it names what closes it and a test pins the
+list. The [carrier matrix](../packages/shared-test/rallar-bb-test/docs/alm-carrier-matrix.md)
+states each such capability's outcome on each carrier with its proof, in
+[`alm-carrier-matrix.ts`](../packages/shared-test/rallar-bb-test/conformance/alm/carrier-matrix/alm-carrier-matrix.ts):
+23 capabilities, with 7 `unproven` proofs in 6 cells: five cells under `rtc-with-ws-fallback`,
+and `left-sender-send` under `rtc`
+(`UNPROVEN_CELLS` in
+[`alm-carrier-matrix.test.ts`](../packages/tests/shared-test/alm-carrier-matrix.test.ts)). Among
+the rows: an exclusive claim is decided by the WS server alone; `world` is refused on RTC; a send to
+the server peer is refused on `rtc`; an RTC room audience over 256 sessions is refused on RTC;
+relays can read an RTC payload; a reply travels WS. The limits page lists what each costs under
+[Carriers](./rallar-alm-limits.md#carriers).
+
+## Ordering
+
+A room send is unordered unless its channel declares edge order or the send names `orderingKey` or
+`seq` (`RallarRtcSendInput` and `RallarWsSendInput` in
+[`rallar-message-contracts.ts`](../packages/shared-web/browser/messages/rallar-message-contracts.ts)).
+The two orders are different promises
+([Edge Order](./rallar-api-reference.md#edge-order), its table "Edge order, hop order or neither"):
+
+- **Edge order** (`order: 'edge'` on `messages.room(...)`, declared by both ends). The sender's page
+  numbers each send and each receiving page sorts one sender page's messages in memory. Nothing on
+  the way orders them. A missing message is waited for while it can still arrive, then skipped and
+  reported to `onOrderGap`. A reload starts a new stream.
+- **Hop order** (`orderingKey`, or `seq`). The sender numbers the track and keeps its head in
+  IndexedDB, the authority that fixes a copy's audience records what it sent each recipient, and
+  each receiver delivers the track in sequence and asks for repair. A track that cannot be repaired
+  reads `resync-required`, and the channel's `recovery.onResyncRequired` is called
+  ([Ordering, Repair And Resynchronization](./rallar-api-reference.md#ordering-repair-and-resynchronization)).
+  The track continues across a sender's reload.
+
+One hop-ordered track keeps up at about 3 messages a second; at 4 a second every message still
+completes but the track runs seconds behind
+([inbound README](../packages/shared/alm/inbound/README.md#admission-and-invocation-paths)). The
+maintainer ruled on 2026-11-29 that a hop-ordered track faster than that, sent from a browser, is
+not a 1.0 mode: "State the ceiling in the limits page and refuse a faster ordered track with a typed
+value; a fast ordered stream uses edge order." The refusal is not built: today a faster track is
+admitted and falls behind. Open: designed in #1002. Use edge order for a fast ordered stream. The
+ceiling and every ordering limit are under [Ordering](./rallar-alm-limits.md#ordering).
+
+## Preview capabilities
+
+These ship as preview, the first four by the ruling of 2026-11-27:
+
+- granted topics and subscriptions (`access: 'granted'`, `subscribe(handler)`);
+- signed receipts through relays;
+- ordered subscription entry;
+- `hop` and `subtree` receipts (`qos.ack` algorithms in
+  [`ALAckAlgo`](../packages/shared/al-contracts/al-policy.ts));
+- the `world` broadcast (`scope: 'world'`, over WS only), by the ruling of 2026-11-29 ("Preview,
+  both (Recommended)"; the exclusive claim asked with it was made a 1.0 mode the same day). No game
+  sends one.
+
+Each is promoted to 1.0 on its own, "when each has a consumer, hosted evidence and its open items
+closed". The ruling says nothing more about what preview promises. Nothing in the code marks these
+capabilities as preview: no type, option, diagnostic or doc comment names one, and a preview call
+takes the same API as a 1.0 call. The upgrade rule keeps no compatibility window for any mode,
+1.0 or preview. The limits page lists their limits under
+[Preview capabilities](./rallar-alm-limits.md#preview-capabilities).
+
+## Upgrades
+
+A release may change the wire or a stored shape, and no release keeps a decoder for a shape it
+changed. The [ALM upgrade rule](./rallar-alm-upgrade-rule.md) says how a release reaches an open
+page, and the limits page lists what a version skew costs under
+[Upgrade skew](./rallar-alm-limits.md#upgrade-skew).
+
+## Source owners
+
+- The envelope and its policy:
+  [`al-contract.ts`](../packages/shared/al-contracts/al-contract.ts),
+  [`al-policy.ts`](../packages/shared/al-contracts/al-policy.ts), and the purposes' defaults in
+  [`resolve-al-channel-send-defaults.ts`](../packages/shared/al-contracts/resolve-al-channel-send-defaults.ts).
+- The browser API: [`rallar-message-contracts.ts`](../packages/shared-web/browser/messages/rallar-message-contracts.ts),
+  the typed channels in
+  [`browser-typed-message-channels.ts`](../packages/shared-web/browser/messages/browser-typed-message-channels.ts),
+  carrier choice in
+  [`browser-rallar-message-sender.ts`](../packages/shared-web/browser/messages/browser-rallar-message-sender.ts),
+  and edge order in [`messages/edge-order/`](../packages/shared-web/browser/messages/edge-order/).
+  The map is [`packages/shared-web/browser/README.md`](../packages/shared-web/browser/README.md).
+- A send's handle and its states:
+  [`al-delivery-lifecycle.ts`](../packages/shared/alm/delivery/al-delivery-lifecycle.ts).
+- Sending, retries, receipts at the origin and durable replay:
+  [`packages/shared/alm/outbound/README.md`](../packages/shared/alm/outbound/README.md).
+- Admission, dedup, ordering, repair and delivery to the application:
+  [`packages/shared/alm/inbound/README.md`](../packages/shared/alm/inbound/README.md).
+- The WS server, its receipts, receipt losses and live resend:
+  [`packages/shared/services/ws-queue-box-server/README.md`](../packages/shared/services/ws-queue-box-server/README.md),
+  and the shared count of confirmations in
+  [`packages/shared/alm/receipt-record/README.md`](../packages/shared/alm/receipt-record/README.md).
+- Server topics, handlers and proxy rules:
+  [`rallar-server-ws-router.ts`](../packages/shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts).
+- What differs by carrier, and its proofs:
+  [`alm-carrier-matrix.md`](../packages/shared-test/rallar-bb-test/docs/alm-carrier-matrix.md).
+- What an operator watches: the [ALM operations runbook](./rallar-alm-operations-runbook.md).

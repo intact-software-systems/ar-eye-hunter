@@ -37,6 +37,7 @@ export interface CreateApiV1AdminOperationUseCasesInput {
     readonly resetGroupFormationMetrics: RallarGroupFormationMetricsRecorder['resetMetrics'];
     readonly readAlmReceipts: RallarAlmReceiptDiagnosticsRecorder['readDiagnostics'];
     readonly readAlmReceiptLosses: ReadAdminRealtime.Options['readAlmReceiptLosses'];
+    readonly readAlmCapacity: ReadAdminRealtime.Options['readAlmCapacity'];
     readonly readAlmInboundLosses: ReadAdminRealtime.Options['readAlmInboundLosses'];
     readonly readCacheSizes: ReadAdminRealtime.Options['readCacheSizes'];
     readonly readAlmDeliveredMarkers: ReadAdminRealtime.Options['readAlmDeliveredMarkers'];
@@ -69,6 +70,7 @@ export function createApiV1AdminOperationUseCases(
         readGroupFormationMetrics: input.readGroupFormationMetrics,
         readAlmReceipts: input.readAlmReceipts,
         readAlmReceiptLosses: input.readAlmReceiptLosses,
+        readAlmCapacity: input.readAlmCapacity,
         readAlmInboundLosses: input.readAlmInboundLosses,
         readCacheSizes: input.readCacheSizes,
         readAlmDeliveredMarkers: input.readAlmDeliveredMarkers

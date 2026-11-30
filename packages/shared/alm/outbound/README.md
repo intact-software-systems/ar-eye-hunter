@@ -733,8 +733,10 @@ both or neither (R-S2c-ii-1). Absence means "not yet frozen", a distinct state:
   ([`toRtcGrantedListedLeg`](../../multicast/publication/to-rtc-granted-listed-leg.ts)), so it rides as a frozen,
   signed multicast of one. A named session without `subscribe` is frozen out silently, and an audience frozen to
   nobody owns no children: under `receiver` its receipt of zero recipients completes at once, and under `none` the
-  plan drops `no-route`, a fallback trigger. A `receiver` unicast whose addressee holds no `subscribe`, or is the
-  origin itself, is not frozen: the leg refuses it `unauthorized` from the origin's cached snapshot
+  plan drops `no-route`, a fallback trigger. A `receiver` unicast whose addressee holds no `subscribe`, is a holder
+  its room's authority does not admit (`resolveRtcRoomPeerDenial`, the predicate the freeze draws its audience by:
+  a session or member row in another scope, say), or is the origin itself, is not frozen: the leg refuses it
+  `unauthorized` from the origin's cached snapshot
   ([`resolveRtcGrantedAddresseeRefusal`](../../multicast/publication/compute-rtc-granted-publication-refusal.ts)),
   terminal under `'hold'` and answered `unroutable`/`no-route` under `'hand-over'` (`toRtcGrantedLegVerdict`), so the
   WS server decides from its live audience; unlike the room authority's `unauthorized` above, it is not the answer on
@@ -1150,7 +1152,8 @@ must carry a proof when its topic is granted, or when it is a room send that ask
 ([`isRtcPublisherProofRequired`](../../multicast/publication/is-rtc-publisher-proof-required.ts), D758); a send that
 asks no logical receipt stays unsigned and costs no sign and no verify. The stored canonical carries the proof over
 the sequence and the record, and every re-plan, dequeue and repair resends it as stored (D519). A granted
-publication's refusals that `admitLeg` can know (shape, leader, a page that cannot sign) run before admission. A
+publication's refusals that `admitLeg` can know (shape, leader, a page that cannot sign, a `receiver` unicast's
+addressee its room does not admit holding `subscribe`) run before admission. A
 receipted room send's signer refusal is its first admission's (`key-not-registered`, a page without WebCrypto), and
 at a freezing dequeue it ends the held send `rejected`, as a keyless counted recipient does; an exclusions-only room
 broadcast that asks a logical receipt is never frozen and is refused `unsupported`. A signer that still cannot sign in

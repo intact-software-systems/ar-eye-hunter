@@ -115,10 +115,10 @@ export class RtcSignedPublicationCarrier {
      * A granted leg -- a room multicast, a listed or principal room broadcast, or a room unicast -- is
      * refused for the shape its sender gave before any freezing work, then for a `group-leader` leg whose leader holds
      * no `subscribe`, then when its origin cannot sign at all, then as unauthorized for a `receiver` unicast to its
-     * own sender or to a session that holds no `subscribe`; else a unicast is listed as a broadcast of one and the
-     * leg is frozen to the live sessions whose principal holds `subscribe` on its topic as `toAdmittedMessage` carries
-     * it, then refused when that frozen audience passes the RTC room limit. Its admission signs that narrowed audience
-     * (`signAdmitted`).
+     * own sender or to any session but one its room's authority admits that holds `subscribe`, so the addressee is
+     * judged as the freeze draws its audience; else a unicast is listed as a broadcast of one and the leg is frozen to
+     * the live sessions whose principal holds `subscribe` on its topic as `toAdmittedMessage` carries it, then refused
+     * when that frozen audience passes the RTC room limit. Its admission signs that narrowed audience (`signAdmitted`).
      */
     admitLeg(
         msg: ALMessage,
@@ -147,7 +147,13 @@ export class RtcSignedPublicationCarrier {
         if (signingRefusal !== undefined) {
             return Either.ofLeft({ reason: 'unsupported', detail: toRtcGrantedLegRefusalDetail(signingRefusal) });
         }
-        const addresseeRefusal = resolveRtcGrantedAddresseeRefusal({ msg, selfSessionId, subscribeHolders });
+        const addresseeRefusal = resolveRtcGrantedAddresseeRefusal({
+            msg,
+            selfSessionId,
+            subscribeHolders,
+            snapshot,
+            nowEpochMs
+        });
         if (addresseeRefusal !== undefined) {
             return Either.ofLeft({ reason: 'unauthorized', detail: addresseeRefusal });
         }

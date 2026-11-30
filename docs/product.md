@@ -203,7 +203,6 @@ Reopening the app retrieves their current allocation. If they missed a claim dea
 private event view remembers the expired offer until they requeue or receive a new offer.
 The next player's seat remains theirs. On iPhone, open the Home Screen app before joining.
 
-
 ## Sharing rooms
 
 AR Eye Hunter and Relic Hunters let hosts create code-protected or invite-only
@@ -497,7 +496,11 @@ Shared packages are the reusable surface. Apps are consumers.
   followed the publication QoS and pub/sub addendum,
   `playground/alm/alm-publication-qos-addendum.md`. The product contract is
   `playground/alm/alm-complete-product-description.md`. What remains before
-  ALM 1.0 is in `plans/active/alm-v1-production-readiness.md`. The code maps are
+  ALM 1.0 is in `plans/active/alm-v1-production-readiness.md`. An application
+  developer starts at the [ALM Developer Guide](./rallar-alm-guide.md) and the
+  [ALM Limits](./rallar-alm-limits.md); an operator at the
+  [ALM Operations Runbook](./rallar-alm-operations-runbook.md) and the
+  [ALM Upgrade Rule](./rallar-alm-upgrade-rule.md). The code maps are
   `packages/shared/alm/inbound/README.md` and
   `packages/shared/alm/outbound/README.md`.
 

@@ -1,4 +1,5 @@
 import { type ClientAuthorisedWsSessionConnectAppInboxPayload } from '@shared-server/rallar-system/client-state/inbox/app-client-inbox-contracts.ts';
+import type { CachedClientStateService } from '@shared-server/rallar-system/client-state/snapshot/cached-client-state-service.ts';
 import type { RallarWsLifecycleCloseInput } from '@shared-server/rallar-system/websocket/ws-lifecycle-service.ts';
 import type { ClientPrincipalRef, ClientSnapshot } from '@shared/api/client-types.ts';
 import type { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
@@ -82,6 +83,17 @@ export async function readAuthorisedWsConnectionCurrentness(
     return snapshot?.activeSessions.some((session) =>
         session.sessionId === connection.id && session.generationId === connection.generationId
     ) === true;
+}
+
+/**
+ * Currentness over the uncached client read. A socket here skips its cluster notice when current, and this process's
+ * cached snapshot can still name the generation of a session that has reconnected to another process since.
+ */
+export function createCurrentAuthorisedWsConnectionReader(
+    clientStates: Pick<CachedClientStateService, 'readCurrentSnapshot'>
+): (connection: ConnectionContext) => Promise<boolean> {
+    return async (connection) =>
+        await readAuthorisedWsConnectionCurrentness(connection, (ref) => clientStates.readCurrentSnapshot(ref));
 }
 
 export function toAuthorisedWsClientDisconnectInput(

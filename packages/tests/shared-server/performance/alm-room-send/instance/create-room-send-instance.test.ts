@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { PSqlParameter, PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
+import { createDefaultWsQueueBoxServerCapacityCounts } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-counts.ts';
 
 import {
     createRoomSendInstance,
@@ -102,6 +103,24 @@ describe('createRoomSendInstance', () => {
             droppedAtDeadline: 0,
             notScheduled: { full: 0, ownerFull: 0, referenceTooLong: 0, memberIdTooLong: 0, failed: 0 }
         });
+    });
+
+    it('counts what its WS server\'s capacity gates would refuse in counts of its own, at the default figures', async () => {
+        const instance = await createRoomSendInstance(INPUT, CONFIG, {
+            lifecycle: {
+                database: createCountingSql().sql,
+                notification: { notify: async () => undefined, listen: async () => undefined },
+                readiness: Promise.resolve(),
+                close: async () => undefined
+            },
+            clock: CLOCK
+        });
+
+        const counts = instance.getCapacityCounts();
+        await instance.stop();
+        await instance.close();
+
+        expect(counts).toEqual(createDefaultWsQueueBoxServerCapacityCounts().getCounts());
     });
 
     it('closes the lifecycle it was given when it cannot wire an instance over it, and fails with the reason', async () => {

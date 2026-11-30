@@ -21,6 +21,8 @@ import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
 
 import { IDLE_RALLAR_EDGE_ORDER_USAGE } from '../idle-rallar-edge-order-usage.ts';
 import {
+    CHURN_POINT,
+    createChurnerRecipe,
     createRecipes,
     FILLER,
     FRAME_TYPE_ID,
@@ -355,5 +357,37 @@ describe('a subscriber\'s count and its three guards, run by the browser runtime
             observed: 43,
             failed: ['publication-workload-subscriber-assert-copies-within-frames']
         });
+    });
+});
+
+describe('a churner\'s count, run by the browser runtime after its leave', () => {
+    it('reads the copies its page logged before a close as well as those after it, since only a reset empties the log', async () => {
+        let now = WINDOW_STARTED_AT_EPOCH_MS;
+        const runtime = createDefaultRallarBlackBoxBrowserTestRuntime({
+            now: () => now,
+            sleep: async (ms) => {
+                now += ms;
+            },
+            readSession: () => undefined
+        });
+        const churner = createChurnerRecipe(CHURN_POINT);
+        const leave = churner.commands.find((command) => command.commandId === 'publication-workload-subscriber-cycle-1-leave');
+        const receive = (from: number, to: number): void => {
+            for (let index = from; index < to; index += 1) {
+                now = WINDOW_STARTED_AT_EPOCH_MS + index * 500 + 20;
+                runtime.receiveRallarBrowserEvent(toFrameCopyEvent(WINDOW_STARTED_AT_EPOCH_MS + index * 500, index));
+            }
+        };
+
+        receive(0, 12);
+        const closed = leave === undefined ? undefined : await runtime.execute(leave);
+        receive(18, 60);
+        const [count] = toCommandsAfterBarrier(churner, 'publication-workload-complete');
+        const received = await runtime.execute(count);
+
+        expect(closed?.ok).toBe(true);
+        // 12 copies before the leave and 42 after the rejoin; the count asks for the 12 of the first stretch.
+        expect(received.ok).toBe(true);
+        expect(isJsonRecordValue(received.value) ? received.value.observed : undefined).toBe(54);
     });
 });
