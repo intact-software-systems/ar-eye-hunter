@@ -11,6 +11,7 @@ import type {
     WsServerResolvedRecipient
 } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
 import type { WsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
+import type { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 import type { JsonWireValue } from '../../protocol/json-wire-identity.ts';
 import type { LiveWsNoticeTransport } from '../../queue-pubsub/live-ws-notice.ts';
 import type { RoomPublicationAdmission } from '../room-publication/compute-room-publication-admission.ts';
@@ -235,6 +236,12 @@ export interface RallarServerWsRouterOptions {
         readonly readPrincipalSessionIds?: (
             principalRef: ClientPrincipalRef
         ) => Promise<readonly string[] | undefined>;
+        /**
+         * Whether a socket here is its session's current connection generation. With it, a server or handler unicast
+         * is written here first and is published only when it reached no current connection here; without it, every
+         * unicast is published before it is written here.
+         */
+        readonly readConnectionCurrentness?: (connection: ConnectionContext) => Promise<boolean>;
     };
 }
 

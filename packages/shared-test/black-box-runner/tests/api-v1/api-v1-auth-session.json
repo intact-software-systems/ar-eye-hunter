@@ -185,6 +185,71 @@
       }
     },
     {
+      "name": "retryDisposableLogin",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login/requests/bb-login-disposable-user-002-{runId}",
+        "body": {
+          "username": "{disposableUsername}",
+          "password": "api-v1-bb-password-{runId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "clientId": "{disposableRegisteredClientId}",
+          "username": "{disposableUsername}",
+          "sessionId": "{disposableSessionId}"
+        }
+      }
+    },
+    {
+      "name": "loginDisposableUserAgain",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login/requests/bb-login-disposable-user-again-009-{runId}",
+        "body": {
+          "username": "{disposableUsername}",
+          "password": "api-v1-bb-password-{runId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "clientId": "{disposableRegisteredClientId}",
+          "accessToken": "string",
+          "username": "{disposableUsername}",
+          "sessionId": "string",
+          "expiresAtEpochMs": "integer"
+        }
+      }
+    },
+    {
+      "name": "issueDisposableWebSocketTicket",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/ws-ticket/requests/bb-issue-disposable-web-socket-ticket-010-{runId}",
+        "headers": {
+          "Authorization": "{disposableAuthHeader}",
+          "x-client-id": "{disposableClientId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "ticket": "string",
+          "sessionId": "{disposableSessionId}",
+          "expiresAtEpochMs": "integer"
+        }
+      }
+    },
+    {
       "name": "issueSingleUseAgentTicket",
       "type": "http",
       "connection": "api",

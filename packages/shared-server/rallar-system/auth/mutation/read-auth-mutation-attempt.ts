@@ -58,6 +58,15 @@ async function readAuthMutationCommand(
                     capturedAtEpochMs
                 })
             };
+        case 'upgrade-user-verifier':
+            return {
+                version: 1,
+                kind: intent.kind,
+                requestId: intent.requestId,
+                capturedAtEpochMs,
+                expected: intent.expected,
+                verifier: intent.verifier
+            };
         case 'issue-session': {
             const sessionId = await deriveAuthMutationId('session', [
                 intent.requestId,

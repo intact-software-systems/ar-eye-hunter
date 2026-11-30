@@ -343,6 +343,7 @@ function createAuthRuntime(): Pick<ApiV1RouteInstallerRuntime, 'authSessionRepos
         authSessionRepository: {},
         appAuthInboxService: {
             registerUser: rejectUnusedOperation,
+            upgradeUserVerifier: rejectUnusedOperation,
             issueSession: rejectUnusedOperation,
             logoutSession: rejectUnusedOperation,
             replayLogoutSessionWithCredentialProof: rejectUnusedOperation,

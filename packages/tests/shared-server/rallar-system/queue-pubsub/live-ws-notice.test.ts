@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { decodeLiveWsNotice, encodeLiveWsNotice, isKeyedPeerUnicast } from '@shared-server/rallar-system/queue-pubsub/live-ws-notice.ts';
+import {
+    decodeLiveWsNotice,
+    encodeLiveWsNotice,
+    resolvePeerKeyRecovery,
+    type EncodeLiveWsNoticeResult,
+    type LiveWsPublicationInput
+} from '@shared-server/rallar-system/queue-pubsub/live-ws-notice.ts';
 import { newALBroadcastMessage, newALRoute, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 
 const groupRef = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' };
@@ -25,6 +31,40 @@ function publication(resource = '') {
         audience: { mode: 'room' as const, groupRef, recipientSessionIds: ['session-1'] },
         message: message(resource)
     };
+}
+
+type NoKeyFormMode = 'peer' | 'all' | 'principal' | 'room';
+
+const NO_KEY_FORM_MODES = [{ mode: 'peer' }, { mode: 'all' }, { mode: 'principal' }, { mode: 'room' }] as const;
+
+/** A server's own publication: no inbound reference, so its notice has no key form. */
+function noKeyFormPublication(mode: NoKeyFormMode, resource: string, recipients: readonly string[] = ['session-1']): LiveWsPublicationInput {
+    const principalRef = { ...scope, principalId: 'principal-1' };
+    const base = { channel: 'ws-channel', publisherId: 'publisher-a', expiresAtMs: 1_800_000_000_000 };
+    if (mode === 'all') {
+        return { ...base, audience: { mode: 'broad', targetMode: 'all' }, message: { ...message(resource), targets: { mode: 'broadcast', scope: 'all' } } };
+    }
+    if (mode === 'peer') {
+        return {
+            ...base,
+            scope,
+            audience: { mode: 'peer', recipientSessionIds: ['session-1'] },
+            message: { ...message(resource), targets: { mode: 'unicast', toPeerId: 'session-1' } }
+        };
+    }
+    if (mode === 'principal') {
+        return {
+            ...base,
+            scope,
+            audience: { mode: 'principal', principalRef, recipientSessionIds: recipients },
+            message: { ...message(resource), targets: { mode: 'broadcast', scope: 'principal', principalRef } }
+        };
+    }
+    return { ...base, scope, audience: { mode: 'room', groupRef, recipientSessionIds: recipients }, message: message(resource) };
+}
+
+function computeInlineBytes(result: EncodeLiveWsNoticeResult): number {
+    return result.kind === 'oversize' ? result.inlineBytes : new TextEncoder().encode(result.serialized).length;
 }
 
 describe('live WS notice codec', () => {
@@ -113,6 +153,23 @@ describe('live WS notice codec', () => {
         expect(decodeLiveWsNotice({ ...broadKey, audienceMode: 'room' }, 'ws-channel', 1)).toBeUndefined();
     });
 
+    it('decodes a scoped key notice for a room or a peer and drops one that names a principal audience', () => {
+        const key = {
+            kind: 'live-ws',
+            version: 1,
+            channel: 'ws-channel',
+            publisherId: 'publisher-a',
+            scope,
+            expiresAtMs: 1_800_000_000_000,
+            delivery: 'inbound-key',
+            inbound: { namespace: 'ws', reference: { senderId: 'sender', msgId: 'message-1' } }
+        };
+
+        expect(decodeLiveWsNotice({ ...key, audienceMode: 'room' }, 'ws-channel', 1)).toEqual({ ...key, audienceMode: 'room' });
+        expect(decodeLiveWsNotice({ ...key, audienceMode: 'peer' }, 'ws-channel', 1)).toEqual({ ...key, audienceMode: 'peer' });
+        expect(decodeLiveWsNotice({ ...key, audienceMode: 'principal' }, 'ws-channel', 1)).toBeUndefined();
+    });
+
     it('rejects mismatched broad target modes', () => {
         const broad = {
             channel: 'ws-channel',
@@ -125,25 +182,83 @@ describe('live WS notice codec', () => {
         expect(decodeLiveWsNotice({ kind: 'live-ws', version: 1, delivery: 'inline', ...broad }, 'ws-channel', 1)).toBeUndefined();
     });
 
-    it.each(['peer', 'principal'] as const)('refuses oversized canonical %s notices', (mode) => {
-        const principalRef = { ...scope, principalId: 'principal-1' };
-        const audience = mode === 'peer'
-            ? { mode, recipientSessionIds: ['session-1'] }
-            : { mode, principalRef, recipientSessionIds: ['session-1'] };
-        const targets = mode === 'peer'
-            ? { mode: 'unicast' as const, toPeerId: 'session-1' }
-            : { mode: 'broadcast' as const, scope: 'principal' as const, principalRef };
-        const encoded = encodeLiveWsNotice({
-            ...publication('x'.repeat(8_000)),
-            audience,
-            message: { ...message('x'.repeat(8_000)), targets },
-            inbound: { namespace: 'ws', reference: { senderId: 'sender', msgId: 'message-1' } }
-        });
-        expect(encoded).toMatchObject({ kind: 'oversize', keyBytes: undefined });
+    it.each(['peer', 'principal'] as const)(
+        'refuses a %s notice of 8,000 bytes or more on a room topic that carries an inbound reference but has no key form',
+        (mode) => {
+            const principalRef = { ...scope, principalId: 'principal-1' };
+            const audience = mode === 'peer'
+                ? { mode, recipientSessionIds: ['session-1'] }
+                : { mode, principalRef, recipientSessionIds: ['session-1'] };
+            const targets = mode === 'peer'
+                ? { mode: 'unicast' as const, toPeerId: 'session-1' }
+                : { mode: 'broadcast' as const, scope: 'principal' as const, principalRef };
+            const encoded = encodeLiveWsNotice({
+                ...publication('x'.repeat(8_000)),
+                audience,
+                message: { ...message('x'.repeat(8_000)), targets },
+                inbound: { namespace: 'ws', reference: { senderId: 'sender', msgId: 'message-1' } }
+            });
+            expect(encoded).toMatchObject({ kind: 'oversize', keyBytes: undefined });
+        }
+    );
+
+    it.each(NO_KEY_FORM_MODES)('carries a $mode publication with no inbound reference inline below 8,000 bytes and as fragments from it', ({ mode }) => {
+        const baselineBytes = computeInlineBytes(encodeLiveWsNotice(noKeyFormPublication(mode, '')));
+
+        const below = encodeLiveWsNotice(noKeyFormPublication(mode, 'x'.repeat(7_999 - baselineBytes)));
+        const at = encodeLiveWsNotice(noKeyFormPublication(mode, 'x'.repeat(8_000 - baselineBytes)));
+
+        expect([below.kind, computeInlineBytes(below)]).toEqual(['inline', 7_999]);
+        expect([at.kind, computeInlineBytes(at)]).toEqual(['fragmented', 8_000]);
+        if (at.kind === 'fragmented') {
+            expect(at.notice.delivery).toBe('inline');
+            expect(decodeLiveWsNotice(JSON.parse(at.serialized), 'ws-channel', 1)).toEqual(at.notice);
+        }
     });
 
-    it('keys a peer notice only for an RTC signal and a unicast that names no room', () => {
-        // Pins the publisher's rule and the receiving process's rule as the one predicate both read.
+    it.each(['principal', 'room'] as const)('carries a %s publication with no inbound reference as fragments up to 256 KiB and refuses it above', (mode) => {
+        const recipients = Array.from({ length: 15_000 }, (_, index) => `session-${String(index).padStart(6, '0')}`);
+        const baselineBytes = computeInlineBytes(encodeLiveWsNotice(noKeyFormPublication(mode, '', recipients)));
+        const limit = 256 * 1024;
+
+        const at = encodeLiveWsNotice(noKeyFormPublication(mode, 'x'.repeat(limit - baselineBytes), recipients));
+        const above = encodeLiveWsNotice(noKeyFormPublication(mode, 'x'.repeat(limit + 1 - baselineBytes), recipients));
+
+        expect([at.kind, computeInlineBytes(at)]).toEqual(['fragmented', limit]);
+        expect(above).toMatchObject({ kind: 'oversize', inlineBytes: limit + 1, keyBytes: undefined });
+        if (at.kind === 'fragmented') {
+            expect(decodeLiveWsNotice(JSON.parse(at.serialized), 'ws-channel', 1)).toEqual(at.notice);
+        }
+    });
+
+    it.each(['peer', 'all'] as const)('throws for a %s publication whose message of 140,000 characters exceeds the AL envelope', (mode) => {
+        expect(() => encodeLiveWsNotice(noKeyFormPublication(mode, 'x'.repeat(140_000)))).toThrow(TypeError);
+    });
+
+    it('carries a room unicast inline below 8,000 bytes and as its peer inbound key at 8,000 bytes', () => {
+        const inbound = { namespace: 'ws', reference: { senderId: 'sender', msgId: 'message-1' } };
+        const unicast = (resource: string) => ({
+            ...publication(),
+            audience: { mode: 'peer' as const, recipientSessionIds: ['session-1'] },
+            message: { ...message(resource), targets: { mode: 'unicast' as const, toPeerId: 'session-1', groupRef } },
+            inbound
+        });
+        const empty = encodeLiveWsNotice(unicast(''));
+        if (empty.kind !== 'inline') {
+            throw new Error('Expected inline fixture');
+        }
+        const baselineBytes = new TextEncoder().encode(empty.serialized).length;
+
+        expect(encodeLiveWsNotice(unicast('x'.repeat(7_999 - baselineBytes)))).toMatchObject({ kind: 'inline' });
+        const key = encodeLiveWsNotice(unicast('x'.repeat(8_000 - baselineBytes)));
+        expect(key).toMatchObject({ kind: 'inbound-key', notice: { scope, delivery: 'inbound-key', audienceMode: 'peer', inbound } });
+        if (key.kind === 'inbound-key') {
+            expect(decodeLiveWsNotice(JSON.parse(key.serialized), 'ws-channel', 1)).toEqual(key.notice);
+        }
+    });
+
+    it('recovers a peer key by its sender\'s scope for an RTC signal and a unicast that names no room, by its admitted audience for a room unicast', () => {
+        // Pins the publisher's rule and the receiving process's rule as the one classifier both read.
         const appNotice = (targets: ALMessage['targets'], topicId = 'app.notice'): ALMessage => ({
             ...message(),
             route: { ...message().route, topicId },
@@ -157,11 +272,10 @@ describe('live WS notice codec', () => {
             appNotice({ mode: 'unicast', toPeerId: 'session-1', groupRef }),
             appNotice({ mode: 'unicast', toPeerId: 'session-1' }, 'room.match'),
             appNotice({ mode: 'broadcast', scope: 'world' })
-        ].map(isKeyedPeerUnicast)).toEqual([true, true, false, false, false]);
+        ].map(resolvePeerKeyRecovery)).toEqual(['sender-scope', 'sender-scope', 'room-admitted', undefined, undefined]);
     });
 
     it('uses a canonical key for an oversized unicast that names no room', () => {
-        // Pins R21's large unicast outside a room refused, so that it reached nobody.
         const unicast: ALMessage = {
             ...message('x'.repeat(8_000)),
             route: { ...message().route, topicId: 'app.notice' },
@@ -311,7 +425,7 @@ describe('live WS notice codec', () => {
         expect(decodeLiveWsNotice(encoded.notice, 'other-channel', 1)).toBeUndefined();
     });
 
-    it('uses serialized UTF-8 bytes and keeps the notice strictly below 8000 bytes', () => {
+    it('uses serialized UTF-8 bytes and keeps an unfragmented notice strictly below 8000 bytes', () => {
         const baseline = encodeLiveWsNotice(publication());
         expect(baseline.kind).toBe('inline');
         if (baseline.kind !== 'inline') {
@@ -319,7 +433,7 @@ describe('live WS notice codec', () => {
         }
         const baselineBytes = new TextEncoder().encode(baseline.serialized).length;
         const atBoundary = encodeLiveWsNotice(publication('x'.repeat(8_000 - baselineBytes)));
-        expect(atBoundary).toMatchObject({ kind: 'oversize', inlineBytes: 8_000 });
+        expect(atBoundary).toMatchObject({ kind: 'fragmented' });
         const belowBoundary = encodeLiveWsNotice(publication('x'.repeat(7_999 - baselineBytes)));
         expect(belowBoundary.kind).toBe('inline');
         if (belowBoundary.kind === 'inline' && belowBoundary.notice.delivery === 'inline') {
@@ -336,9 +450,9 @@ describe('live WS notice codec', () => {
                 }
             };
             expect(new TextEncoder().encode(JSON.stringify(atDecodeBoundary)).length).toBe(8_000);
-            expect(decodeLiveWsNotice(atDecodeBoundary, 'ws-channel', 1)).toBeUndefined();
+            expect(decodeLiveWsNotice(atDecodeBoundary, 'ws-channel', 1)).toEqual(atDecodeBoundary);
         }
-        expect(encodeLiveWsNotice(publication('é'.repeat(4_000)))).toMatchObject({ kind: 'oversize' });
+        expect(encodeLiveWsNotice(publication('é'.repeat(4_000)))).toMatchObject({ kind: 'fragmented' });
     });
 
     it('uses the canonical inbound key for an oversized message', () => {
@@ -367,8 +481,20 @@ describe('live WS notice codec', () => {
         }
     });
 
-    it('refuses oversized noncanonical publications instead of claiming success', () => {
-        expect(encodeLiveWsNotice(publication('x'.repeat(8_000)))).toMatchObject({ kind: 'oversize' });
+    it('accepts a key notice only below 8,000 bytes, as the transport carries one unfragmented', () => {
+        const encoded = encodeLiveWsNotice({
+            ...publication('x'.repeat(8_000)),
+            inbound: { namespace: 'ws', reference: { senderId: 'sender', msgId: 'message-1' } }
+        });
+        if (encoded.kind !== 'inbound-key' || encoded.notice.delivery !== 'inbound-key') {
+            throw new Error('Expected key fixture');
+        }
+        const keyBytes = new TextEncoder().encode(encoded.serialized).length;
+        const padded = { ...encoded.notice, inbound: { ...encoded.notice.inbound, namespace: 'n'.repeat(8_000 - keyBytes + 2) } };
+        expect(new TextEncoder().encode(JSON.stringify(padded)).length).toBe(8_000);
+        expect(decodeLiveWsNotice(padded, 'ws-channel', 1)).toBeUndefined();
+        const below = { ...padded, inbound: { ...padded.inbound, namespace: padded.inbound.namespace.slice(1) } };
+        expect(decodeLiveWsNotice(below, 'ws-channel', 1)).toEqual(below);
     });
 
     it('refuses a canonical reference whose key notice exceeds the wire budget', () => {

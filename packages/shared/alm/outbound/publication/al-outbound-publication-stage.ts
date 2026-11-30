@@ -9,10 +9,7 @@ import type {
     ALPublicationStageLimit,
     ALPublicationStageLimits
 } from '../../../al-contracts/publication/al-publication-stage-limits.ts';
-import {
-    toALPublicationLaneKey,
-    toALPublicationStreamKey
-} from '../../../al-contracts/publication/to-al-publication-stream-key.ts';
+import { toALPublicationLaneKey } from '../../../al-contracts/publication/to-al-publication-stream-key.ts';
 import { retainNewest } from '../../../cache/retain-newest.ts';
 import { computeMissedCadenceCount, computeNextCadenceAtMs } from '../../../resilience/timing/cadence.ts';
 import { toError } from '../../../resilience/to-error.ts';
@@ -117,6 +114,11 @@ export namespace ALOutboundPublicationStage {
 
     export interface StageInput<TContext> {
         readonly msg: ALMessage;
+        /**
+         * `toALPublicationStreamKey(msg)`, which the caller computed once for the envelope's `supersedenceKey`: the
+         * digest is the costliest step of staging a value with a wide audience, so the stage never computes it again.
+         */
+        readonly streamKey: string;
         readonly carrier: ALDeliveryCarrier;
         readonly policy: ALPublicationPolicy;
         readonly bytes: number;
@@ -593,7 +595,7 @@ function toStagedPublication<TContext>(
         traceId: input.msg.id.traceId,
         carrier: input.carrier,
         laneKey,
-        streamKey: toALPublicationStreamKey(input.msg),
+        streamKey: input.streamKey,
         bytes: input.bytes,
         expiresAtMs: resolveALMessageExpireAtMs(input.msg) ?? Number.POSITIVE_INFINITY,
         stagedAtMs,

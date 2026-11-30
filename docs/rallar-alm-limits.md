@@ -33,6 +33,7 @@ The states:
 | Blocker for 1.0; fix in #N       | 1.0 is not called while it is open; the open pull request #N holds the fix.                                                                 |
 | Outside 1.0                      | Ruled out of 1.0. Nothing in 1.0 covers it.                                                                                                 |
 | Decision deferred                | A ruling that is due at a named point, such as after the first hosted rung. Nothing is built meanwhile.                                     |
+| Closed by #N                     | A merged pull request removed it. It is listed under [Closed](#closed) and kept out of the sections.                                        |
 | Preview                          | A capability that ships labelled preview (see [Preview capabilities](#preview-capabilities)).                                               |
 
 Every entry states `main` as of #990. Pull requests that are open are listed in
@@ -214,14 +215,10 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: `ws`; the WS server's inbound and outbound stores.
   - Removed by: A differing control refused with a NACK, and permission checked again on each replay; designed in #1003 (open).
   - Source: `plans/active/app-inbox-direct-writes-review.md`, question 1. Ruled 2026-11-29: "Fix both in their own slice (Recommended)". [R1b]
-- **Open: changed by #992.** A granted `receiver` unicast over RTC to a session that holds `subscribe` but whose room authority does not admit it (its session or member row is in another scope) is frozen to nobody and reads `acknowledged` with zero recipients.
+- **Stated limit for 1.0.** Three more on granted receipted unicasts, judged by the sending page from its cached room. Over RTC, a send that states no receipt and takes `receiver` from a carrier's QoS provider default is not judged, and one to an addressee the check would refuse reads `acknowledged` with zero recipients; the facade installs no provider, so only a carrier composed from the package entry can send one. Over RTC, a peer that holds `subscribe` but no active subscription is sent the frame, answers `not-subscribed`, and the receipt runs out: under `rtc` the handle ends `failed`, under `rtc-with-ws-fallback` the send moves to WS, which refuses it `unauthorized`. Under `rtc` alone a cache older than the addressee's grant refuses a send the server would deliver, until the grant's delta or the next snapshot reaches the page.
   - Applies to: `rtc`, `rtc-with-ws-fallback`; granted topics (preview).
-  - Removed by: #992 (open): refused `unauthorized` under `rtc`, handed to WS under the fallback strategy.
-  - Source: #939. Ruled 2026-11-27: fix the first of #939's leftovers in its own pull request, test first. [T2]
-- **Stated limit for 1.0.** Three more on granted unicasts: a unicast that states no receipt and takes `receiver` from an injected provider default is not judged (the facade installs no provider); a `subscribe` holder with no active subscription is sent the frame over RTC, answers `not-subscribed`, and the send runs to `receipt-exhausted`; under `rtc` alone a stale cached room refuses a send WS would deliver.
-  - Applies to: `rtc`, `rtc-with-ws-fallback`; granted topics (preview).
-  - Removed by: Nothing planned. #992 prints them in the API reference.
-  - Source: #939; #992. Ruled 2026-11-27: state the other three as limits. [T2]
+  - Removed by: Nothing planned.
+  - Source: [API reference, WS And RTC Messages](rallar-api-reference.md#ws-and-rtc-messages), the **Limits:** paragraph on receipted peer sends (#992). Ruled 2026-11-27: state the other three as limits. [T2]
 
 ## Capacity
 
@@ -237,26 +234,34 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: `ws`; API-v1 in `postgres` pub/sub mode.
   - Removed by: Nothing planned.
   - Source: `MAX_SCHEDULED`, `MAX_SCHEDULED_PER_ORIGIN`, `MAX_REPUBLICATIONS_PER_SECOND` in [`ws-queue-box-server-live-resend.ts`](../packages/shared/services/ws-queue-box-server/live-resend/ws-queue-box-server-live-resend.ts); [WS server README, "Bounds"](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path); [runbook](rallar-alm-operations-runbook.md#live-resends).
-- **Blocker for 1.0; fix not started (counting only in #994).** The WS server refuses nothing for rate or volume today: no per-connection or per-sender limit is enforced, and its inbound stores are not capped. The ruled defaults, not yet in force: frames 200 a second (burst 400) and 1 MiB a second; 400 frames and 4 MiB in flight; sends 20 a second (burst 40) and 256 KiB a second; 1,000 live messages and 4 MiB; 256 tracks; a deadline horizon of 30 minutes (30 minutes 30 s in the code's default; 60 s for signalling); sender-chosen ids up to 128 characters. A refused sender is to get one retryable `overloaded` NACK.
+- **Blocker for 1.0; enforcement not started.** The WS server refuses nothing for rate or volume: no per-connection or per-sender limit is enforced, and its inbound stores are not capped. Since #994 it counts what each limit would refuse, and the admin realtime read reports the counts as `almCapacity.counts`. The ruled defaults, counted and not enforced: frames 200 a second (burst 400) and 1 MiB a second; 400 frames and 4 MiB in flight; sends 20 a second (burst 40) and 256 KiB a second; 1,000 live messages and 4 MiB; 256 tracks; a deadline horizon of 30 minutes (30 minutes 30 s in the code's default; 60 s for signalling); sender-chosen ids up to 128 characters. A refused sender is to get one retryable `overloaded` NACK.
   - Applies to: `ws`; every deployment.
-  - Removed by: #994 (open) counts what each limit would refuse and reports it as `almCapacity`; enforcement follows once the maintainer has read its peaks.
-  - Source: `WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS` in [`ws-queue-box-server-capacity-limits.ts`](../packages/shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts) (nothing on `main` calls it; #964, #978); [API reference](rallar-api-reference.md#ws-and-rtc-messages). Ruled 2026-11-28: "These figures, enforced only after a counting-only slice (Recommended)". [S7, decision 11]
-- **Open: changed by #994.** A configured rate figure must refill in whole milliseconds: a burst must be a multiple of `perSecond / gcd(perSecond, 1000)` (any burst at 20 a second, multiples of 32 KiB at 256 KiB a second). Limits are contract; figures are configuration.
+  - Removed by: Enforcement, in a slice of its own once the maintainer has read the counts' peaks.
+  - Source: `WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS` in [`ws-queue-box-server-capacity-limits.ts`](../packages/shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts); the counting gates in [WS server README, "Capacity gates: counting only"](../packages/shared/services/ws-queue-box-server/README.md#capacity-gates-counting-only) (#964, #978, #994); [API reference](rallar-api-reference.md#ws-and-rtc-messages). Ruled 2026-11-28: "These figures, enforced only after a counting-only slice (Recommended)". [S7, decision 11]
+- **Stated limit for 1.0.** A configured rate figure must refill in whole milliseconds: a burst must be a multiple of `perSecond / gcd(perSecond, 1000)` (any burst at 20 a second, multiples of 32 KiB at 256 KiB a second). The counts refuse to construct on figures `validateWsQueueBoxServerCapacityLimits` refuses, so no server starts on them. Limits are contract; figures are configuration.
   - Applies to: `ws`; operators who configure the caps.
-  - Removed by: #994 validates the figures when API-v1 builds the counts, and refuses an invalid figure there.
-  - Source: `createWsQueueBoxServerRateLimiter` in [`ws-queue-box-server-capacity-limits.ts`](../packages/shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts). Ruled 2026-11-28: "Limits are contract, figures are configuration (Recommended)".
-- **Stated limit for 1.0.** A frame over 128 KiB (`AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes`) sent to the WS server's ALM socket is dropped with no answer and no log line.
-  - Applies to: `ws`; every deployment.
   - Removed by: Nothing planned.
-  - Source: `registerSocketIngress` in [`ws-queue-box-server-service.ts`](../packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts) registers no `onRejected`; `dispatchMessage` in [`json-web-socket-server.ts`](../packages/shared/websocket/json-web-socket-server.ts). Ruled 2026-11-28: "Keep dropping it silently, as today (Recommended)"; the question named 256 KiB, the code drops at 128 KiB. [S7]
+  - Source: `createWsQueueBoxServerRateLimiter` in [`ws-queue-box-server-capacity-limits.ts`](../packages/shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts); [`ws-queue-box-server-capacity-counts.ts`](../packages/shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-counts.ts) (#994). Ruled 2026-11-28: "Limits are contract, figures are configuration (Recommended)".
+- **Stated limit for 1.0.** Rallar Web refuses a payload over 64 KiB (65,536 bytes of UTF-8) or an envelope over 128 KiB (131,072 bytes) at the call, with `{ kind: 'refused', reason: 'oversized' }`, so it never sends one. `defaults.messages.maxPayloadBytes` can lower the payload limit, never raise it. Only a raw or modified client meets the server's size limits below.
+  - Applies to: Browser sessions on every carrier.
+  - Removed by: Nothing planned.
+  - Source: `BrowserMessageInputValidator` in [`browser-message-input-validator.ts`](../packages/shared-web/browser/messages/browser-message-input-validator.ts) and `readAdmissionRefusal` in [`browser-rallar-message-dispatch.ts`](../packages/shared-web/browser/messages/browser-rallar-message-dispatch.ts); `readMessageMaxPayloadBytes` in [`browser-communication-composition.ts`](../packages/shared-web/browser/composition/browser-communication-composition.ts); `AL_MESSAGE_RESOURCE_LIMITS` in [`al-message-resource-limits.ts`](../packages/shared/al-contracts/al-message-resource-limits.ts). Ruled 2026-11-30: "Stands; trace the sizes (Recommended)", that is, the limits page and the caps contract state each size exactly. [S7]
+- **Stated limit for 1.0.** The WS server meets a client frame with four size limits, in this order. (1) A WebSocket message over 16 MiB (Bun's default `maxPayloadLength`, which the API does not set) closes the connection with code 1009. (2) A frame over 131,072 bytes (the UTF-8 of the raw frame text, whitespace included) is dropped before it is parsed. (3) The message decoder drops a message whose payload is over 65,536 bytes, whose envelope re-measured as canonical JSON is over 131,072 bytes (re-escaping can push a payload under 64 KiB over it), or that breaks the route-id (128 characters), collection (256 entries), hop (64) or visited-peer (64) limits. (4) A topic whose own `maxPayloadBytes` is below 64 KiB refuses a larger payload before admission, and the sender gets a NACK `overloaded`. Limits 2 and 3 drop silently: no reply, no log line, and the capacity counts do not see the frame. A topic cap above 64 KiB has no effect, since limit 3 applies first.
+  - Applies to: `ws`; every deployment. A guest socket applies limits 2 and 3 earlier, as silently.
+  - Removed by: Nothing planned.
+  - Source: (1) [`to-api-bun-serve-options.ts`](../apps/api-v1/src/runtime/to-api-bun-serve-options.ts) sets no `maxPayloadLength`; (2) `maxMessageBytes: AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes` in `registerSocketIngress` of [`ws-queue-box-server-service.ts`](../packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts) with no `onRejected`, and `validateJsonMessageSize` in [`json-web-socket-server.ts`](../packages/shared/websocket/json-web-socket-server.ts); (3) [`al-message-persistence-validation.ts`](../packages/shared/al-contracts/al-message-persistence-validation.ts) and [`al-message-resource-limits.ts`](../packages/shared/al-contracts/al-message-resource-limits.ts); (4) `isPayloadSizeAllowed` and the `oversized` rejection with reason `overloaded` in [`rallar-server-ws-router.ts`](../packages/shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts), default `RALLAR_DEFAULT_MAX_MESSAGE_PAYLOAD_BYTES`. The caps session's trace of 2026-11-30, with a probe at each boundary. Ruled 2026-11-28: "Keep dropping it silently, as today (Recommended)", asked of 256 KiB; the code drops at 128 KiB. Ruled 2026-11-30: "Stands; trace the sizes (Recommended)". [S7]
+- **Stated limit for 1.0.** The server puts no size limit on a frame it sends on an ordinary socket, short of Bun's limits and its backpressure close. A receiving page drops a WS frame over 128 KiB silently, and an RTC receiver drops a frame over 128 KiB.
+  - Applies to: Every carrier; frames to a page.
+  - Removed by: Nothing planned.
+  - Source: [`json-web-socket-server.ts`](../packages/shared/websocket/json-web-socket-server.ts) (send); [`to-api-bun-serve-options.ts`](../apps/api-v1/src/runtime/to-api-bun-serve-options.ts) (`closeOnBackpressureLimit`); [`json-web-socket-client.ts`](../packages/shared/websocket/json-web-socket-client.ts) and [`ws-queue-box-client-service.ts`](../packages/shared/services/ws-queue-box-client-service.ts) (page); [`web-rtc-rx-streamer-service.ts`](../packages/shared/services/web-rtc-rx-streamer-service.ts) (RTC). The caps session's trace of 2026-11-30.
 - **Stated limit for 1.0.** No room-level cap and no cap on connection floods: the caps defend against one member, not against many sessions together.
   - Applies to: `ws`; every deployment.
   - Removed by: Nothing planned.
   - Source: Ruled 2026-11-28: "No: the threat is one member (Recommended)". [S7]
-- **Open: added by #994.** The capacity counts #994 adds to the admin realtime read are process-local, as every ALM counter is: read each API process. `main` has no capacity counter.
+- **Stated limit for 1.0.** The capacity counts (`almCapacity.counts`) are process-local, as every ALM counter is, and nothing resets them: read each API process. A frame the socket drops for its size is not counted.
   - Applies to: `ws`; a cluster.
   - Removed by: Nothing planned.
-  - Source: #994; [runbook](rallar-alm-operations-runbook.md#capacity-counters).
+  - Source: [WS server README, "Capacity gates: counting only"](../packages/shared/services/ws-queue-box-server/README.md#capacity-gates-counting-only) (#994); [runbook](rallar-alm-operations-runbook.md#capacity-counters).
 - **Blocker for 1.0; fix not started.** Hosted scale is not measured: no hosted run of the publication workload family exists yet, and the first hosted rung has not run, so this page states no capacity figure for a hosted deployment.
   - Applies to: Every deployment.
   - Removed by: The first hosted rung, passed (1.0 criterion 5).
@@ -305,14 +310,14 @@ test or a documented limit may prove a cell the lane cannot stage.
   - Applies to: `rtc-with-ws-fallback`; hop-ordered room tracks.
   - Removed by: Part of the one-lifecycle work above.
   - Source: [API reference, the **Limits:** paragraph](rallar-api-reference.md#ordering-repair-and-resynchronization). [T1]
+- **Change ruled; not started.** Over `rtc`, a member that relays live frames and leaves the room closes its lanes at once, and the members below it get no live frame until the next layout is accepted, about 0.8 to 1.6 s in local runs. A live frame is not sent again. Make-before-break covers a planned re-plan, not a leave.
+  - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`; `live` sends through a relay.
+  - Removed by: A fix designed first; the reproduction and design are open in #1011.
+  - Source: the membership-churn point of the publication workload family (#995); `packages/tests/shared/multicast/rtc-relay-leave-delivery.test.ts` in #1011. Ruled 2026-11-29: "Record it, queue a fix design (Recommended)". [P1, plan item 22]
 - **Stated limit for 1.0.** A copy a relay handed over while it was an authorized neighbour is delivered after that relay left the room or was removed; for a send with no publisher proof that relay is the only witness of its content.
   - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`.
   - Removed by: Nothing planned.
   - Source: [API reference, the **Limits:** paragraph](rallar-api-reference.md#ordering-repair-and-resynchronization); #965.
-- **Open: changed by #1000.** On a cluster, an RTC signal relayed to a socket that this API process holds can be lost after the session reconnected to another process: the relay reads the socket's currentness through `clientStateService.readSnapshot`, which answers from this process's read-through cache, and when it reads "current" it publishes no notice to the other processes. Peers then retry or re-plan the connection.
-  - Applies to: `rtc`, `rtc-with-ws-fallback`; RTC signalling on a cluster.
-  - Removed by: #1000 (open) holds a red pin and the fix: the relay reads currentness through the uncached `readCurrentSnapshot`, the option its description records the maintainer ruled.
-  - Source: `relayRtcSignalingMessage` in `packages/shared-server/rallar-system/communication/install-rtc-signaling-ws-topic.ts`; its reader in `apps/api-v1/src/composition/create-api-v1-system-installers.ts`; `readSnapshot` in `packages/shared-server/rallar-system/client-state/snapshot/cached-client-state-service.ts`. That nothing refreshes the cached entry when the session connects elsewhere is #1000's reading, not verified for this page.
 
 ## Upgrade skew
 
@@ -414,6 +419,23 @@ an application is in the [developer guide](rallar-alm-guide.md#preview-capabilit
   - Removed by: Promotion: a consumer, hosted evidence, its open items closed.
   - Source: [Carrier matrix](../packages/shared-test/rallar-bb-test/docs/alm-carrier-matrix.md), row `world-broadcast`. Ruled 2026-11-29: "Preview, both (Recommended)".
 
+## Closed
+
+Limits a merged pull request removed since this page was first written. Each stays here so a reader
+who looks for it finds where it went.
+
+- **Closed by #992.** A granted `receiver` unicast over RTC to a holder of `subscribe` whose room
+  authority does not admit it (its session or member row is in another scope) was frozen to nobody
+  and read `acknowledged` with zero recipients. The sending page now refuses it from its cached
+  room: under `rtc` it ends `rejected` `unauthorized`, and under `rtc-with-ws-fallback` it moves to
+  WS. [T2]
+- **Closed by #1000.** On a cluster, an RTC signal relayed to a socket this API process held could
+  be lost after the session reconnected to another process, because the relay read the socket's
+  currentness from a cache. The relay now reads it uncached, so the signal reaches the process
+  that holds the session (`rtc-signaling-cluster-delivery.test.ts`).
+- **Closed by #1004.** A crashed server's sessions stayed in room presence; the presence entry
+  under [Delivery and repeats](#delivery-and-repeats) states what is left. [R3]
+
 ## Changed by open pull requests
 
 Each line names the open pull request and the entries on this page it changes. None of them is on
@@ -422,25 +444,23 @@ Each line names the open pull request and the entries on this page it changes. N
 - #984: a room unicast of 8,000 bytes or more ([Delivery and repeats](#delivery-and-repeats), fix of
   a Blocker); WS server README limits 11, 12 and 13 restated and a limit 17 added; a new rolling
   deploy window ([Upgrade skew](#upgrade-skew)).
-- #992: the granted `receiver` unicast to a holder its room does not admit ([Receipts](#receipts));
-  prints the three other granted unicast limits in the API reference.
-- #994: counting for the WS server's caps, reported as `almCapacity`, and validation of configured
-  figures ([Capacity](#capacity)); it refuses nothing.
 - #997: the receipt of one for a unicast that names no room ([Receipts](#receipts), fix of a
   Blocker).
-- #1000: the RTC signal that can be lost after a cross-server reconnect ([Carriers](#carriers));
-  a red pin and the fix.
 - #1002: the ceiling of one hop-ordered track and its typed refusal ([Ordering](#ordering)); a
   design, nothing built.
 - #1003: the parked control's two gaps ([Receipts](#receipts)); a design and pins, nothing built.
-- #1004: presence after a server is lost ([Delivery and repeats](#delivery-and-repeats), slice 4 of
-  a Blocker): a fence, the lone-restart case and the written presence contract with its stated
-  limits.
 - #1005: signing every ordinary RTC room send ([Carriers](#carriers), a Blocker); a design and a
   desktop measurement, nothing built.
 - #1006: one lifecycle across the hand-over of `rtc-with-ws-fallback` ([Carriers](#carriers),
   three Blockers); a design, nothing built.
+- #1008: the caps contract states the frame and payload sizes ([Capacity](#capacity)), and the
+  browser sends the publication stream key as a fixed-length digest, so the 128-character id rule
+  holds for every sender-chosen key.
+- #1010: how fast a lost server's closes run ([Delivery and repeats](#delivery-and-repeats), the
+  presence entry): 1,000 sockets of one lost holder take about 94 s today, over the 90 s bound.
+- #1011: a relay that leaves ([Carriers](#carriers)); the reproduction and a fix design.
 
-Open and changing no entry here: #995 (membership churn in the publication
-workload family), #998 (lane recipes wait on `rallar.browser.group_state.applied`), and #999 (a new
-`message-end-stored` outbound diagnostic).
+Open and changing no entry here: #998 (lane recipes wait on `rallar.browser.group_state.applied`),
+#999 (a new `message-end-stored` outbound diagnostic), #1007 (a re-sent control keeps its expiry,
+so the WS server does not end its work on a corrupt record) and #1009 (a granted-topic point of the
+publication workload family).

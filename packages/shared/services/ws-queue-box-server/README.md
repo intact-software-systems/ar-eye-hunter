@@ -269,15 +269,16 @@ its frame's hold in flight at once, since enforcement would answer it there.
   sits in the socket callback the service registers in `registerSocketIngress`:
   the ingress's `acceptIncomingFrame` judges the raw frame's size (the socket
   event's `data`) once the socket has parsed it and the callback has decoded the
-  message, before any authority reads it. One state per connection, keyed by its
-  generation, since a replaced connection keeps its id: the frame-rate and
-  frame-bytes buckets and the frames and bytes in flight. An admitted frame is
-  held in flight until `acceptIncomingMessage` has resolved for it; Bun fires
-  message events without awaiting, so many frames of one connection can be in
-  flight together. The state leaves when its socket closes, through an `onClose`
+  message, whether or not it decoded, before any authority reads it. One state
+  per connection, keyed by its generation, since a replaced connection keeps its
+  id: the frame-rate and frame-bytes buckets and the frames and bytes in flight.
+  An admitted frame is held in flight until `acceptIncomingMessage` has
+  resolved for it; Bun fires message events without awaiting, so many frames of
+  one connection can be in flight together. The state leaves when its socket closes, through an `onClose`
   callback the service registers under its name and removes on `dispose`, which
-  also drops both gates' states. A
-  frame over 256 KiB is still dropped silently before the callback, as ruled.
+  also drops both gates' states. A frame over 128 KiB is still dropped silently
+  before the callback, as ruled (see
+  [the sizes a frame meets](#the-sizes-a-frame-meets)).
 - **The sender gate**
   ([`WsQueueBoxServerSenderCapacity`](./capacity/ws-queue-box-server-sender-capacity.ts))
   sits in the ingress on a decoded message before the inbound runtime writes it:
@@ -333,6 +334,55 @@ Nothing resets them. They hold:
 - `held`: the connection and sender states held now.
 
 The gates write nothing to any database.
+
+### The sizes a frame meets
+
+The maintainer ruled "Keep dropping it silently, as today (Recommended)" for an
+oversized frame, and on 2026-11-30, asked whether that stands at the size `main`
+enforces, "Stands; trace the sizes (Recommended)". A frame a client builds meets
+four size limits on the server. Limits 1 and 2 come before the connection gate,
+limit 3 is acted on after the connection gate counted the frame, and limit 4
+between the connection gate and the sender gate:
+
+1. **Bun's transport, 16 MiB.** The API sets no `maxPayloadLength`, so Bun's
+   default of 16,777,216 wire bytes applies: a larger frame closes the
+   connection. The client sees close code 1009; the server's own close handler
+   sees 1006.
+2. **The socket server, 128 KiB.** The service registers its callback with
+   `maxMessageBytes` of `AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes`, 131,072
+   bytes, measured as the UTF-8 length of the raw frame text, whitespace
+   included (a binary frame by its byte length). `JsonWebSocketServer` drops a
+   larger frame before it parses it, with no reply and no log, since the
+   callback names no `onRejected`. This is the drop the ruling keeps. A guest
+   socket applies the same limit earlier, in its own gate.
+
+   The connection gate then judges, counts and holds every frame that passed
+   limits 1 and 2, including one the decoder refuses.
+3. **The AL decoder, 64 KiB of payload and 128 KiB of envelope.** The callback
+   decodes the frame before the connection gate judges it, but the ingress acts
+   on a refusal only after the gate counted the frame. `decodeALMessageValue`
+   refuses a payload whose `payload.resource` is over 65,536 UTF-8 bytes, and an
+   envelope whose compact JSON, counted in UTF-8 bytes after the parse, is over
+   131,072. On the socket path the raw frame already carries a payload's
+   re-escaped form, so limit 2 drops such a frame first; the decoder's envelope
+   check matters for the other carriers. It also refuses route ids over 128
+   characters, collections over 256 entries, and a `ttlHops` or visited list
+   over 64. The socket ingress records nothing for a frame that does not decode,
+   and the service discards the answer, so this drop is silent too.
+4. **The router's payload limit, per topic.** The router's
+   `authorizeBeforeAdmission` refuses a payload over its topic's
+   `maxPayloadBytes`, before the sender gate, and the sender gets a NACK with
+   reason `overloaded`. The router's default,
+   `RALLAR_DEFAULT_MAX_MESSAGE_PAYLOAD_BYTES` (65,536 bytes, which
+   `AL_MESSAGE_RESOURCE_LIMITS.payloadBytes` is defined from), never fires, since the decoder applies the same figure first; only a
+   topic cap below it refuses here, such as the CRDT update topic's 16 KiB.
+
+None of these is configurable without a code change, and the sender gate judges
+only a message that passed limits 1 to 4. Rallar Web refuses a payload over
+64 KiB or an envelope over 128 KiB before it sends, with
+`{ kind: 'refused', reason: 'oversized' }`, so only a raw or modified client
+reaches the silent drops. The server caps no outgoing frame on an ordinary
+socket; the receiving browser drops a frame over 128 KiB.
 
 ## Parked messages
 
@@ -478,9 +528,10 @@ their full text.
 11. A topic that needs a publication grant is not resent, and a send on one whose
     NOTIFY failed is not published again. Nor are what the server application
     publishes itself (its `publish` is told `failed` and can publish again) and what a
-    server rule forwards. A broadcast that names no room, to the workspace or to a
-    principal's sessions, has no receipt, so it is published again only after a
-    failed NOTIFY (limit 13). A unicast that names no room is handed to the router
+    server rule forwards. A broadcast that names no room, to the workspace, has no
+    receipt, so it is published again only after a failed NOTIFY (limit 13); a
+    client cannot address a principal's sessions without naming the room, which is
+    refused at admission. A unicast that names no room is handed to the router
     as a room unicast is, so the topic's fan-out governs it: on a `live-only` topic it
     takes the live publication and reaches its addressee on whichever process the
     addressee is connected to, on an `outbox` topic it is enqueued, and on a `none`
@@ -504,18 +555,29 @@ their full text.
     complete at 8 round trips): the inbound admission row's provenance and its stored
     message, which prove the addressee's scope. Those two reads are counted from the
     code, not measured.
-12. A resend of a message too large for an inline notice (8,000 bytes or more)
-    travels as a key and is written to every session it was admitted to on the
-    other processes: the ones that confirmed, and the ones that have left the room
-    or been removed from it since, if they are still connected. On the publishing
-    process the resend reaches only the owed recipients still in the room.
+12. A resend of a room broadcast or multicast too large for an inline notice
+    (8,000 bytes or more) travels as a key and is written to every session it was
+    admitted to on the other processes: the ones that confirmed, and the ones that
+    have left the room or been removed from it since, if they are still connected.
+    On the publishing process the resend reaches only the owed recipients still in
+    the room. A client's unicast of that size travels as a key too, and a receiving
+    process writes it to its addressee alone: a room unicast, at its first
+    publication and at each resend, when the stored send's admitted audience names
+    that session and the room's scope is the notice's; a unicast that names no room,
+    and an RTC signal with or without a room, when the notice's scope is the one its
+    sender authenticated in. A unicast on a room topic that names no room is refused
+    at admission. A key a
+    receiving process cannot resolve (no stored send, another sender or message id,
+    a stored deadline before the notice's, an audience it cannot rebuild) is dropped
+    there, with one error line that names the reason.
 13. A first publication whose NOTIFY throws is published again, receipted or not,
     with a room or without: a receipted send from the resend's schedule,
     because nobody confirmed it; any other at-least-once send once, its entry ended
     by the first republication the transport takes. A NOTIFY that throws again
     spends an attempt, three at most, with one error line each time. A first
-    publication that fails for a deterministic reason (a notice that cannot be
-    encoded) is never published again, and prints one error line. A NOTIFY that
+    publication that fails for a deterministic reason (a notice with no form: a key
+    notice that is itself 8,000 bytes or more, or a notice with no stored send over
+    256 KiB) is never published again, and prints one error line. A NOTIFY that
     threw after the database delivered it gives a second copy, which a page drops as
     a duplicate.
 14. One busy sender can want more resends than a process allows. At 20 receipted
@@ -584,6 +646,25 @@ their full text.
     "keeps the first terminal settlement when a complete receipt is read twice and a
     timed-out receipt follows"). The maintainer ruled it a stated limit on
     2026-11-27.
+17. What the server application publishes itself and what a handler replies, on
+    the live-only fan-out, has no stored send, so no key can name it. A unicast is
+    written to its addressee's socket on the publishing process when that socket is
+    open and authorized there; when the socket written is the session's current
+    connection (the client snapshot's session entry names its generation, read from
+    the database, one query a reply), no notice is published and `publish` reads
+    `sent-live`. When it is not current, when that read fails, when the write
+    failed, or when the addressee has no socket here, the notice is published as for
+    any other audience. A composition that gives the router no currentness reader
+    publishes first and then writes here, for every audience. A notice of 8,000 bytes or more crosses as fragments:
+    one NOTIFY per 5,500 bytes to every process, 13 for a reply of 64 KiB of text,
+    and about 16 for 64 KiB of JSON, which the notice escapes again. A lost fragment
+    loses the message on that process, with no repair and no error line, as a lost
+    NOTIFY does. Fragments are staged apart from a room snapshot's, at most 64
+    transfers and 4 MiB a process; past either a new transfer is dropped. During a
+    deploy a process on the earlier version ignores them. A message over the AL
+    limits (a 64 KiB payload, a 128 KiB envelope) is told `failed` before any write;
+    only a room or principal audience with a long session list can make a notice
+    reach 256 KiB, past which `publish` is told `failed` too.
 
 **Bounds.** At most 4,096 scheduled messages a process and 128 an origin session;
 the scheduling refuses past either, and the send is then not resent. 50

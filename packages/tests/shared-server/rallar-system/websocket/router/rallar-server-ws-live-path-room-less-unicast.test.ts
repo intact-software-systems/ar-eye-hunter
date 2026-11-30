@@ -42,6 +42,19 @@ describe('a unicast that names no room, across two instances', () => {
         expect(fixture.bus.notices.map((notice) => notice.delivery)).toEqual(['inline']);
     });
 
+    it('of 8,000 bytes or more is written once to its addressee on the other instance, as the key of its stored row', async () => {
+        const fixture = await createFixture();
+        const { a, b } = fixture.instances;
+        const origin = await connectLiveRoomSession(a, LIVE_ROOM_ORIGIN, undefined);
+        const r2 = await connectLiveRoomSession(b, 'r2', undefined);
+
+        await offerLiveRoomSends(fixture, [createSend(fixture, { msgId: 'm-1', toPeerId: 'r2', ack: 'none', text: KEY_NOTICE_TEXT })]);
+        await advanceLiveRoomClock(fixture, LIFETIME_MS);
+
+        expect([readMessageCopies(r2), readMessageCopies(origin)]).toEqual([['m-1'], []]);
+        expect(fixture.bus.notices.map((notice) => notice.delivery)).toEqual(['inbound-key']);
+    });
+
     it('is written once to its addressee on the instance it was sent on', async () => {
         // Pins a second copy: the WS server's own forward beside the router's publication.
         const fixture = await createFixture();

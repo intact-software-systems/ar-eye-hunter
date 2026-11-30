@@ -22,7 +22,7 @@ import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue
 import { readWsQueueBoxServerIngressAdmission } from '@shared/services/ws-queue-box-server/receipt/read-ws-queue-box-server-ingress-admission.ts';
 import type { WsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/ws-queue-box-server-outbound-planning.ts';
 import { createDefaultWsQueueBoxServerService, type WsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
-import { JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
+import { JsonWebSocketServer, type ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 
 import type { SimulatedWebSocket } from '../../../../shared/native-websocket-fixture.ts';
 import {
@@ -85,6 +85,8 @@ export interface CreateLiveRoomClusterFixtureInput {
     readonly volatileInbound: boolean;
     /** Whether the instances publish over the notice bus, as api-v1 does only in `postgres` pub/sub mode. */
     readonly livePublication: boolean;
+    /** Whether a socket is its session's current connection, read by both instances' live publications. */
+    readonly readConnectionCurrentness?: (connection: ConnectionContext) => Promise<boolean>;
 }
 
 export interface CreateLiveRoomInstanceInput {
@@ -96,6 +98,7 @@ export interface CreateLiveRoomInstanceInput {
     readonly bridge: QueueBoxPubSubBridge;
     readonly room: LiveRoom;
     readonly livePublication: boolean;
+    readonly readConnectionCurrentness?: (connection: ConnectionContext) => Promise<boolean>;
 }
 
 /** The first `copies` frames of one message a socket loses after the server wrote them; every later copy arrives. */
@@ -146,7 +149,13 @@ export async function createLiveRoomClusterFixture(input: CreateLiveRoomClusterF
     const state = createReceiptClusterState(nowMs);
     const outbound = createInMemoryALAdmissionState(new InMemoryQueueBox(new Map(), () => Temporal.Instant.fromEpochMilliseconds(clock.nowMs)));
     const notices = createLiveNoticeBus();
-    const shared = { nowMs, bridge: createBridgeBus(), room: input.room, livePublication: input.livePublication };
+    const shared = {
+        nowMs,
+        bridge: createBridgeBus(),
+        room: input.room,
+        livePublication: input.livePublication,
+        readConnectionCurrentness: input.readConnectionCurrentness
+    };
     const storesInput = { state, outbound, nowMs, volatileInbound: input.volatileInbound };
     const a = await createLiveRoomInstance({
         ...shared,
@@ -180,7 +189,12 @@ export async function createLiveRoomInstance(input: CreateLiveRoomInstanceInput)
         grantedTopics: new WsGrantedTopicSet(),
         nowEpochMs: nowMs,
         livePublication: input.livePublication
-            ? { transport: input.noticeTransport, channel: NOTICE_CHANNEL, publisherId: input.publisherId }
+            ? {
+                transport: input.noticeTransport,
+                channel: NOTICE_CHANNEL,
+                publisherId: input.publisherId,
+                ...(input.readConnectionCurrentness === undefined ? {} : { readConnectionCurrentness: input.readConnectionCurrentness })
+            }
             : undefined,
         authorizeRoomMessage: (authorization) => input.room.authorize(authorization)
     }).install();
