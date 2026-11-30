@@ -98,10 +98,15 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: `ws`; room sends on `live-only` topics.
   - Removed by: Nothing planned.
   - Source: [WS server README, limits 1 and 13](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path).
-- **Blocker for 1.0; fix in #1004.** A session whose API process crashed stays in room presence until a surviving process notices. Since #987 every process polls each 5 s and, within 90 s of a loss, enqueues the lost process's socket closes as `server-lost`; the closes then run at room-cleanup throughput. A receipted broadcast sent at the crash still expects the lost session and ends `timed-out`; one sent after the close reads `complete`. #1004 (open) adds a fence, the lone-restart case and the written presence contract with its stated limits.
-  - Applies to: `ws`; a cluster on PostgreSQL.
-  - Removed by: #1004 (open), slice 4 of four.
-  - Source: #987; cluster recipe `api-v1-cluster-subscriber-instance-loss` in [`packages/shared-test/black-box-runner/tests/api-v1/`](../packages/shared-test/black-box-runner/tests/api-v1/). [R3]
+- **Stated limit for 1.0.** A session's room presence follows its socket. When the API process holding the socket is lost, a surviving process finds the loss and enqueues the socket's closes as `server-lost` within 90 s: a detection bound, covering finding and enqueuing, not running. The closes then run at room-cleanup throughput, one after another within a scope. A receipted broadcast sent at the crash still expects the lost session and ends `timed-out`; one sent after the close reads `complete`. A process that misses its liveness lease, a slow one included, is fenced as a whole: its sessions leave presence and, when it runs again, it closes its own sockets with `1012`, so its clients reconnect and are present again. With one server, the replacement closes the old sessions once the old lease has lapsed. The stated limits:
+  - A connect the lost process accepted but never upgraded ends within 90 s plus the time to run one close.
+  - Presence declared without a socket ends by the lease its client named, 24 h when it named none.
+  - A pushed change whose queued work the lost process had claimed can lag by the outbox lease, five minutes.
+  - A delayed presence of a generation, stamped between a survivor's close at the lapse and a later-dated clean close of that generation, is not refused; presence expiry removes it.
+  - A renewal slower than the 30 s lease fences a live process; when the whole host sleeps or its virtual machine is paused, the process fences at its first refused renewal instead of at its own deadline.
+  - Applies to: `ws`; a cluster on PostgreSQL, and a single server's restart.
+  - Removed by: Nothing planned.
+  - Source: [Persistence and replay, "WebSocket connection holders"](../packages/shared-server/docs/persistence-and-replay.md#websocket-connection-holders); cluster recipes `api-v1-cluster-subscriber-instance-loss`, `api-v1-cluster-lost-server-presence-bound` and `api-v1-cluster-suspended-server-fenced` in [`packages/shared-test/black-box-runner/tests/api-v1/`](../packages/shared-test/black-box-runner/tests/api-v1/); #987, #1004. [R3]
 - **Stated limit for 1.0.** The resend schedule lives in the publishing process's memory. If that process stops or crashes, nothing is sent again; the receipt reads `timed-out` at its deadline, naming who did not confirm. A recipient lost with a crashed server stays expected and is sent each receipted message of its room again up to the retry count, until its presence ends.
   - Applies to: `ws`; a cluster.
   - Removed by: Nothing planned.
