@@ -43,6 +43,8 @@ interface HoldScenario {
     readonly plannedLayout: 'active' | 'absent' | 'corrupt';
     /** A capacity the seeded roster fills, with the owner's session connected too; absent leaves the group unbounded. */
     readonly fullAtMaxMembers?: number;
+    /** Bob's session asks to drain after it connects, and the summary runs for that drain. */
+    readonly drained?: boolean;
 }
 
 interface ServerReplanWindow {
@@ -109,7 +111,7 @@ describe('group presence summary replan hold', () => {
             groupSnapshot: before.snapshot,
             requestedAtEpochMs: BASE_EPOCH_MS,
             expireAtEpochMs: NEVER_EXPIRE_AT_TIMESTAMP,
-            timing: { window: { debounceMs: 500, maxWaitMs: 5_000 }, replanNotBeforeEpochMs: null, expectedMembersArrived: false },
+            timing: { window: { debounceMs: 500, maxWaitMs: 5_000 }, replanNotBeforeEpochMs: null, expectedMembersArrived: false, sessionDrainStarted: false },
             senderId: 'reconfigure',
             origin: 'commanded',
             previousEntry: null
@@ -140,7 +142,12 @@ describe('group presence summary replan hold', () => {
             groupSnapshot: before.snapshot,
             requestedAtEpochMs: BASE_EPOCH_MS - 3_000,
             expireAtEpochMs: NEVER_EXPIRE_AT_TIMESTAMP,
-            timing: { window: { debounceMs: 4_500, maxWaitMs: 60_000 }, replanNotBeforeEpochMs: null, expectedMembersArrived: false },
+            timing: {
+                window: { debounceMs: 4_500, maxWaitMs: 60_000 },
+                replanNotBeforeEpochMs: null,
+                expectedMembersArrived: false,
+                sessionDrainStarted: false
+            },
             senderId: 'summary-worker',
             origin: 'automatic',
             previousEntry: null
@@ -179,6 +186,25 @@ describe('group presence summary replan hold', () => {
         expect(computed.snapshot.onlineMemberCount).toBe(fullAtMaxMembers ?? 1);
         expect(computed.topologyReplan.work.entryWrite.entry.status).toBe(status);
     });
+
+    it('makes the replan due at once when a present session starts draining', async () => {
+        const seeded = await seedScenario({
+            groupId: 'drain-started',
+            policy: resolveGroupLifecyclePolicyPreset('optimistic'),
+            lifecycleState: 'active',
+            plannedLayout: 'absent',
+            drained: true
+        });
+
+        const computed = await readComputedSummary(seeded, SERVER_WINDOW);
+
+        if (computed.topologyReplan.decision !== 'enqueue') {
+            throw new Error('Expected the drain to enqueue its replan');
+        }
+        expect(seeded.command.event.eventType).toBe('session-draining');
+        expect(computed.snapshot.activeSessions.map((session) => session.drainingAtEpochMs !== null)).toEqual([true]);
+        expect(computed.topologyReplan.work.entryWrite.entry.status).toBe(EntityStatus.NEW);
+    });
 });
 
 async function seedScenario(input: HoldScenario): Promise<SeededScenario> {
@@ -210,11 +236,12 @@ async function seedScenario(input: HoldScenario): Promise<SeededScenario> {
         maxMembers: input.fullAtMaxMembers ?? stored.value.maxMembers
     });
     await seedPlannedLayout(runtime, ref, input.plannedLayout);
+    const summarizedEventType = input.drained === true ? 'session-draining' : 'session-connected';
     const event = (await repository.listEvents(ref)).findLast(
-        (candidate: GroupEvent) => candidate.eventType === 'session-connected'
+        (candidate: GroupEvent) => candidate.eventType === summarizedEventType
     );
     if (!event) {
-        throw new Error(`Missing session-connected event: ${input.groupId}`);
+        throw new Error(`Missing ${summarizedEventType} event: ${input.groupId}`);
     }
     return {
         runtime,
@@ -307,6 +334,14 @@ async function seedScenarioPresence(service: GroupStateTestService, input: HoldS
         expiresAtEpochMs: BASE_EPOCH_MS + 60_000,
         requestId: `connect-${input.groupId}-bob`
     });
+    if (input.drained === true) {
+        await service.drainPresenceSession(SCOPE, input.groupId, `${input.groupId}-bob-session`, {
+            principalId: 'bob',
+            generationId: `${input.groupId}-bob-generation`,
+            actorPrincipalId: 'bob',
+            requestId: `drain-${input.groupId}-bob`
+        });
+    }
     if (input.fullAtMaxMembers !== undefined) {
         await service.connectPresenceSession(SCOPE, input.groupId, `${input.groupId}-alice-session`, {
             principalId: 'alice',

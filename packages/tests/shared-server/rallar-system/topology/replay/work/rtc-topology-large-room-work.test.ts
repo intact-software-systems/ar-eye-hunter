@@ -132,7 +132,7 @@ function createWorkInput(previousEntry: ResourceEntry | null): RtcTopologyCoales
         groupSnapshot: createLargeGroupSnapshot(),
         requestedAtEpochMs: CREATED_AT_MS,
         expireAtEpochMs: EXPIRES_AT_MS,
-        timing: { window: { debounceMs: 500, maxWaitMs: 2000 }, replanNotBeforeEpochMs: null, expectedMembersArrived: false },
+        timing: { window: { debounceMs: 500, maxWaitMs: 2000 }, replanNotBeforeEpochMs: null, expectedMembersArrived: false, sessionDrainStarted: false },
         senderId: 'server-1',
         origin: 'automatic',
         previousEntry

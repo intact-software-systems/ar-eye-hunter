@@ -722,7 +722,8 @@ function createCoalescedTopologyWork(
         timing: {
             window: { debounceMs: 0, maxWaitMs: 0 },
             replanNotBeforeEpochMs: null,
-            expectedMembersArrived: false
+            expectedMembersArrived: false,
+            sessionDrainStarted: false
         },
         senderId: 'server-1',
         origin: 'automatic',

@@ -28,6 +28,7 @@ import {
     readPendingTopologyReplan,
     resolveQueuedRtcTopologySuccessor,
     TOPOLOGY_EXPECTED_MEMBERS_ARRIVED_REASON,
+    TOPOLOGY_SESSION_DRAINING_REASON,
     toRtcTopologyCoalescedGroupRevisionResourceId,
     type TopologyReplanTiming
 } from '@shared-server/rallar-system/topology/replay/work/rtc-topology-coalesced-group-revision-work.ts';
@@ -67,7 +68,7 @@ const SERVER_MAX_WAIT_MS = 2_000;
 
 /** The server window alone: the server maximum wait, no layout ageing. */
 function createServerTopologyReplanTiming(debounceMs: number): TopologyReplanTiming {
-    return { window: { debounceMs, maxWaitMs: SERVER_MAX_WAIT_MS }, replanNotBeforeEpochMs: null, expectedMembersArrived: false };
+    return { window: { debounceMs, maxWaitMs: SERVER_MAX_WAIT_MS }, replanNotBeforeEpochMs: null, expectedMembersArrived: false, sessionDrainStarted: false };
 }
 
 describe('computeCoalescedRtcTopologyGroupRevisionWork', () => {
@@ -1011,7 +1012,8 @@ describe('computeTopologyReplanDueAt', () => {
     const timing: TopologyReplanTiming = {
         window: { debounceMs: 500, maxWaitMs: 2_000 },
         replanNotBeforeEpochMs: null,
-        expectedMembersArrived: false
+        expectedMembersArrived: false,
+        sessionDrainStarted: false
     };
 
     it('extends the window with each change until the series reaches its maximum wait', () => {
@@ -1060,7 +1062,7 @@ describe('the auto replan window under continuous change (D274)', () => {
     });
 
     it('keeps a failed recompute\'s retry backoff when an auto merge reaches the maximum wait', () => {
-        const timing: TopologyReplanTiming = { window: autoWindow, replanNotBeforeEpochMs: null, expectedMembersArrived: false };
+        const timing: TopologyReplanTiming = { window: autoWindow, replanNotBeforeEpochMs: null, expectedMembersArrived: false, sessionDrainStarted: false };
         const first = computeCoalescedRtcTopologyGroupRevisionWork({
             traceId: 'trace-rtc-topology-coalesced-group-revision-work',
             aggregateRef: GROUP_REF,
@@ -1132,7 +1134,7 @@ describe('the replan at the expected member count (D288)', () => {
         expect(computeTopologyReplanDueAt({
             requestedAtEpochMs: opened + 300,
             previous: { windowOpenedAtEpochMs: opened, dueAtEpochMs: opened + 500, reasons: ['group-revision'] },
-            timing: { window, replanNotBeforeEpochMs: null, expectedMembersArrived: true }
+            timing: { window, replanNotBeforeEpochMs: null, expectedMembersArrived: true, sessionDrainStarted: false }
         })).toBe(opened + 300);
     });
 
@@ -1145,7 +1147,7 @@ describe('the replan at the expected member count (D288)', () => {
                 dueAtEpochMs: opened + 200,
                 reasons: ['group-revision', TOPOLOGY_EXPECTED_MEMBERS_ARRIVED_REASON]
             },
-            timing: { window, replanNotBeforeEpochMs: null, expectedMembersArrived: false }
+            timing: { window, replanNotBeforeEpochMs: null, expectedMembersArrived: false, sessionDrainStarted: false }
         })).toBe(opened + 200);
     });
 
@@ -1154,19 +1156,19 @@ describe('the replan at the expected member count (D288)', () => {
         expect(computeTopologyReplanDueAt({
             requestedAtEpochMs: opened + 300,
             previous: null,
-            timing: { window, replanNotBeforeEpochMs: opened + 800, expectedMembersArrived: true }
+            timing: { window, replanNotBeforeEpochMs: opened + 800, expectedMembersArrived: true, sessionDrainStarted: false }
         })).toBe(opened + 800);
     });
 
     it('carries the arrival through merges of the coalesced row', () => {
-        const timing: TopologyReplanTiming = { window, replanNotBeforeEpochMs: null, expectedMembersArrived: false };
+        const timing: TopologyReplanTiming = { window, replanNotBeforeEpochMs: null, expectedMembersArrived: false, sessionDrainStarted: false };
         const first = computeCoalescedRtcTopologyGroupRevisionWork({
             traceId: 'trace-rtc-topology-coalesced-group-revision-work',
             aggregateRef: GROUP_REF,
             groupSnapshot: createGroupSnapshot(4, 3),
             requestedAtEpochMs: BASE_EPOCH_MS,
             expireAtEpochMs: EXPIRE_AT_EPOCH_MS,
-            timing: { ...timing, expectedMembersArrived: true },
+            timing: { ...timing, expectedMembersArrived: true, sessionDrainStarted: false },
             senderId: 'server-1',
             origin: 'automatic',
             previousEntry: null
@@ -1193,11 +1195,84 @@ describe('the replan at the expected member count (D288)', () => {
     });
 });
 
+describe('the replan of a session that starts draining', () => {
+    const window: TopologyReplanWindow = { debounceMs: DEBOUNCE_MS, maxWaitMs: 4_500 };
+    const quiet: TopologyReplanTiming = {
+        window,
+        replanNotBeforeEpochMs: null,
+        expectedMembersArrived: false,
+        sessionDrainStarted: false
+    };
+
+    it('makes the change that starts a drain due at once', () => {
+        const opened = BASE_EPOCH_MS;
+        expect(computeTopologyReplanDueAt({
+            requestedAtEpochMs: opened + 300,
+            previous: { windowOpenedAtEpochMs: opened, dueAtEpochMs: opened + 500, reasons: ['group-revision'] },
+            timing: { ...quiet, sessionDrainStarted: true }
+        })).toBe(opened + 300);
+    });
+
+    it('keeps a later change of that series at the due time the drain set', () => {
+        const opened = BASE_EPOCH_MS;
+        expect(computeTopologyReplanDueAt({
+            requestedAtEpochMs: opened + 300,
+            previous: {
+                windowOpenedAtEpochMs: opened,
+                dueAtEpochMs: opened + 200,
+                reasons: ['group-revision', TOPOLOGY_SESSION_DRAINING_REASON]
+            },
+            timing: quiet
+        })).toBe(opened + 200);
+    });
+
+    it('still floors the drain\'s replan at the planned layout\'s minimum age', () => {
+        const opened = BASE_EPOCH_MS;
+        expect(computeTopologyReplanDueAt({
+            requestedAtEpochMs: opened + 300,
+            previous: null,
+            timing: { ...quiet, replanNotBeforeEpochMs: opened + 1_000, sessionDrainStarted: true }
+        })).toBe(opened + 1_000);
+    });
+
+    it('carries the drain through merges of the coalesced row', () => {
+        const first = computeCoalescedRtcTopologyGroupRevisionWork({
+            traceId: 'trace-rtc-topology-coalesced-group-revision-work',
+            aggregateRef: GROUP_REF,
+            groupSnapshot: createGroupSnapshot(4, 3),
+            requestedAtEpochMs: BASE_EPOCH_MS,
+            expireAtEpochMs: EXPIRE_AT_EPOCH_MS,
+            timing: { ...quiet, sessionDrainStarted: true },
+            senderId: 'server-1',
+            origin: 'automatic',
+            previousEntry: null
+        });
+        const merged = computeCoalescedRtcTopologyGroupRevisionWork({
+            traceId: 'trace-rtc-topology-coalesced-group-revision-work',
+            aggregateRef: GROUP_REF,
+            groupSnapshot: createGroupSnapshot(4, 4),
+            requestedAtEpochMs: BASE_EPOCH_MS + 100,
+            expireAtEpochMs: EXPIRE_AT_EPOCH_MS,
+            timing: quiet,
+            senderId: 'server-1',
+            origin: 'automatic',
+            previousEntry: first.entryWrite.entry
+        });
+
+        expect(readPersistedGroupRevisionEnvelope(first.entryWrite.entry).data[COALESCED_APP_OUTBOX_WORK_FIELD])
+            .toMatchObject({ dueAtEpochMs: BASE_EPOCH_MS, reasons: ['group-revision', TOPOLOGY_SESSION_DRAINING_REASON] });
+        expect(readPersistedGroupRevisionEnvelope(merged.entryWrite.entry).data[COALESCED_APP_OUTBOX_WORK_FIELD])
+            .toMatchObject({ dueAtEpochMs: BASE_EPOCH_MS, reasons: ['group-revision', TOPOLOGY_SESSION_DRAINING_REASON] });
+        expect(merged.entryWrite.entry.status).toBe(EntityStatus.NEW);
+    });
+});
+
 describe('the series anchor on coalesced rows', () => {
     const bounded: TopologyReplanTiming = {
         window: { debounceMs: DEBOUNCE_MS, maxWaitMs: 1_200 },
         replanNotBeforeEpochMs: null,
-        expectedMembersArrived: false
+        expectedMembersArrived: false,
+        sessionDrainStarted: false
     };
 
     function createReplan(requestedAtEpochMs: number, previousEntry: ResourceEntry | null) {
@@ -1293,7 +1368,7 @@ function simulateReplanRuns(window: TopologyReplanWindow, stream: ReplanStream):
             dueAtEpochMs: computeTopologyReplanDueAt({
                 requestedAtEpochMs: nowEpochMs,
                 previous: pending,
-                timing: { window, replanNotBeforeEpochMs: null, expectedMembersArrived: false }
+                timing: { window, replanNotBeforeEpochMs: null, expectedMembersArrived: false, sessionDrainStarted: false }
             }),
             reasons: ['group-revision']
         };
@@ -1370,7 +1445,8 @@ function toMergedArrivalReplan(input: MergeArrivalReplanInput): PendingReplan {
             timing: {
                 window: input.window,
                 replanNotBeforeEpochMs: input.replanNotBeforeEpochMs,
-                expectedMembersArrived
+                expectedMembersArrived,
+                sessionDrainStarted: false
             }
         }),
         reasons: expectedMembersArrived

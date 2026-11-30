@@ -407,7 +407,8 @@ test(
                 timing: {
                     window: { debounceMs: 0, maxWaitMs: 0 },
                     replanNotBeforeEpochMs: null,
-                    expectedMembersArrived: false
+                    expectedMembersArrived: false,
+                    sessionDrainStarted: false
                 },
                 senderId: 'pglite-removal-retry',
                 origin: 'automatic',

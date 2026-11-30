@@ -648,7 +648,9 @@ session that is no longer active. The session stays `active`: it is a live membe
 that relays and delivers. `GroupSnapshot.activeSessions[].drainingAtEpochMs` and
 the group-state delta carry the mark, which is `null` until the drain and is
 cleared by the session's next connect. The drain writes one `session-draining`
-group event and advances `presenceRevision`.
+group event and advances `presenceRevision`. The next RTC layout leaves a
+draining session out, and its re-plan is due at once rather than after the
+debounce window.
 
 Join-code rotation is currently exposed through lower-level API integration and
 workflow helpers. The plaintext code is returned only by the rotation response;
