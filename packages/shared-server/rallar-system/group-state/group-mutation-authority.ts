@@ -122,7 +122,9 @@ async function captureAuthorizedGroupMutationIngress(
     const lobbyDefault = command.operation === 'createGroup'
         ? roomLobbyApplicationDefault(dependencies.capacity?.lobbyPoliciesByApplication, command.aggregateRef.applicationId)
         : undefined;
+    const windows = dependencies.capacity?.sessionOfferWindowsByApplication;
     const facts: GroupMutationIngressFacts = {
+        ...(windows && Object.hasOwn(windows, command.aggregateRef.applicationId) && { sessionOfferWindows: windows[command.aggregateRef.applicationId] }),
         ...(lobbyDefault && { lobbyDefault }),
         nowEpochMs,
         expireAtEpochMs: nowEpochMs + dependencies.finishedRetentionMs,

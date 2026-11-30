@@ -1,3 +1,4 @@
+import type { SessionOfferWindows } from '@shared/api/group-sessions/session-offer-windows.ts';
 import { readRoomLobbyPolicy } from '@shared/api/room-lobbies/room-lobby-policy.ts';
 import { type RoomLobby } from '@shared/api/room-lobbies/room-lobby.ts';
 import type { GroupLifecyclePolicy } from '@shared/api/group-lifecycle/group-lifecycle-policy.ts';
@@ -22,6 +23,7 @@ import { denyGroupPolicy, GROUP_POLICY_ALLOWED, type GroupPolicyActor } from './
 
 export interface GroupPolicyCapacityConfig {
     readonly defaultMaxMembers: number | null;
+    readonly sessionOfferWindowsByApplication?: Readonly<Record<string, SessionOfferWindows>>;
     readonly lobbyPoliciesByApplication?: Readonly<Record<string, RoomLobby.Policy>>;
 }
 
@@ -330,6 +332,7 @@ function countPlayerSeatsBeforeAdmission(admission: DenyGroupParticipationCapaci
     const count = countGroupSessionOccupiedSeats({
         schedule,
         reservations: admission.sessionReservations,
+        maxPlayers: admission.snapshot.group.maxMembers ?? undefined,
         activePlayerPrincipalIds,
         nowEpochMs: admission.nowEpochMs
     });

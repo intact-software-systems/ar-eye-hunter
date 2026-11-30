@@ -12,6 +12,14 @@ export interface PendingGuestBookingTransfer {
 
 /** Internal transfers carry only digest and policy facts. Ordinary account requests retain their own action grammar. */
 export function assertSessionMutationInput(input: JsonWireObject): void {
+    if (input.action === 'settle-waitlist') {
+        requireExactKeys(input, ['actorPrincipalId','actorSessionId','reason','action','startsAtEpochMs','expectedScheduleRevision','dueAtEpochMs','groupCreatedAtEpochMs'], 'Scheduled seat settlement');
+        if (input.actorPrincipalId !== null || input.actorSessionId !== null || input.startsAtEpochMs !== null) throw new TypeError('Scheduled settlement is server-owned.');
+        requirePositiveInteger(input.expectedScheduleRevision, 'Scheduled seat revision');
+        requireEpoch(input.dueAtEpochMs, 'Scheduled seat deadline');
+        requireEpoch(input.groupCreatedAtEpochMs, 'Scheduled group creation');
+        return;
+    }
     if (!isGuestTransferCommand(input.action)) {
         assertGroupSessionChange(input);
         if ('transferDigest' in input || 'windowMs' in input) throw new TypeError('Unexpected guest transfer fields.');

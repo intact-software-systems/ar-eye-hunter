@@ -53,3 +53,12 @@ test('guest events have their own opt-in, court limit and participant policy', (
     assert.throws(() => config({ maximumCourts: 0 }));
     assert.throws(() => config({ maximumCapacity: -1 }));
 });
+
+test('scheduled seat offer windows can vary by application', () => {
+    const input = validDecodeApiV1ConfigurationInput();
+    const windows = { farMs: 120_000, nearMs: 5_000 };
+    const config = (policy: ApiV1ConfigurationSourceValue) => decodeApiV1Configuration({ ...input,
+        environmentSource: { group: { sessionOfferWindowsByApplication: { club: policy } } } });
+    assert.deepEqual(config(windows).group.sessionOfferWindowsByApplication.club, windows);
+    assert.throws(() => config({ ...windows, nearMs: 0 }));
+});

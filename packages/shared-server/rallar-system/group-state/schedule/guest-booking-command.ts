@@ -1,3 +1,4 @@
+import type { EventPushSubscription } from '@shared/api/room-events/room-event-alerts.ts';
 import { isGuestTransferCommand, type GuestTransferCommand } from '@shared/api/room-guests/guest-transfer-command.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { computeSha256CanonicalJson } from '../../protocol/compute-sha256-canonical-json.ts';
@@ -9,7 +10,7 @@ export type GuestBookingCommand = {
     readonly principalId: string;
     readonly expectedScheduleRevision: number;
     readonly requestId: string;
-} & (GuestTransferCommand | { readonly action: 'reserve' | 'withdraw' } | { readonly action: 'claim'; readonly guestTransport: GroupGuestAdmission.Transport });
+} & (GuestTransferCommand | { readonly action: 'reserve' | 'withdraw' | 'wait' | 'reconfirm' | 'disable-seat-alerts' } | { readonly action: 'enable-seat-alerts'; readonly subscription: EventPushSubscription } | { readonly action: 'accept-offer'; readonly offerRevision: number } | { readonly action: 'claim'; readonly guestTransport: GroupGuestAdmission.Transport });
 
 export function toGuestBookingCommand(booking: GuestBookingCommand): GroupMutationCommand {
     const requestId = computeSha256CanonicalJson({ room: booking.roomRef, principalId: booking.principalId, requestId: booking.requestId });
@@ -23,6 +24,8 @@ export function toGuestBookingCommand(booking: GuestBookingCommand): GroupMutati
     const decision = booking.action === 'issue-transfer'
         ? { action: booking.action, transferDigest: booking.transferDigest, windowMs: booking.windowMs }
         : booking.action === 'redeem-transfer' ? { action: booking.action, transferDigest: booking.transferDigest }
+        : booking.action === 'enable-seat-alerts' ? { action: booking.action, subscription: booking.subscription }
+        : booking.action === 'accept-offer' ? { action: booking.action, offerRevision: booking.offerRevision }
         : { action: booking.action };
     return { ...identity, operation: 'changeGroupSession', input: { ...actor, ...decision, startsAtEpochMs: null,
         expectedScheduleRevision: booking.expectedScheduleRevision, actorPrincipalId: booking.principalId } };
@@ -31,7 +34,7 @@ export function toGuestBookingCommand(booking: GuestBookingCommand): GroupMutati
 export function assertGuestBookingCommand(command: GroupMutationCommand): void {
     if (command.operation !== 'changeGroupSession' || command.input.actorSessionId !== null ||
         !/^guest-[a-f0-9]{64}$/.test(command.input.actorPrincipalId ?? '') ||
-        (!isGuestTransferCommand(command.input.action) && command.input.action !== 'reserve' && command.input.action !== 'withdraw')) {
+        (!isGuestTransferCommand(command.input.action) && !['enable-seat-alerts', 'disable-seat-alerts', 'reserve', 'withdraw', 'reconfirm', 'wait', 'accept-offer'].includes(command.input.action))) {
         throw new TypeError('A guest booking requires a scoped identity and reservation decision.');
     }
 }

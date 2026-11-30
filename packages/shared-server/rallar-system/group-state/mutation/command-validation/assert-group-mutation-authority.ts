@@ -28,6 +28,7 @@ export function assertGroupMutationAuthority(
         assertInternalMutationAuthority(command, facts);
         return;
     }
+    if (command.operation === 'changeGroupSession' && command.input.action === 'settle-waitlist') throw new TypeError('Scheduled seat settlement requires its deadline authority.');
     if (command.operation === 'settleTimeline') {
         throw new TypeError('A timeline deadline requires internal authority');
     }
@@ -90,6 +91,9 @@ function assertInternalMutationAuthority(
                 throw new TypeError('Topology-publication authority is limited to applyPlannedLayout');
             }
             return assertLayoutPublicationFences(command);
+        case 'session-seat-deadline':
+            if (command.operation !== 'changeGroupSession' || command.input.action !== 'settle-waitlist') throw new TypeError('Scheduled seat deadline authority requires a settlement.');
+            return;
         case 'timeline-deadline':
             if (command.operation !== 'settleTimeline') {
                 throw new TypeError('Timeline deadline authority requires a settlement');

@@ -68,6 +68,7 @@
     "roomLobbyPoliciesByApplication": {},
     "eventHandoverWindowMs": 600000,
     "eventOrganizerIdsByApplication": {},
+    "sessionOfferWindowsByApplication": {},
     "guestTransferWindowMsByApplication": {},
     "guestBookingByApplication": { "ar-eye-hunter": true, "rallar-server": true },
     "guestEventPoliciesByApplication": { "pickup-event": {} },

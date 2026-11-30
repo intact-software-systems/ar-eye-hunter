@@ -1,3 +1,4 @@
+import { decodeEventAlertConsent, type EventAlertConsent } from '@shared/api/room-events/room-event-alerts.ts';
 import { decodePendingTransfers, type PendingGuestBookingTransfer } from './guest-booking-transfer.ts';
 import { requireExactOptionalKeys, requireRecord, requireString } from '@shared/api/exact-object-decoding.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
@@ -13,6 +14,7 @@ import {
 import { decodeGroupSessionReservations, type GroupSessionReservations } from './group-session-reservations.ts';
 
 export interface StoredGroupSessionReservations extends GroupRef, GroupSessionReservations {
+    readonly alerts?: readonly EventAlertConsent[];
     readonly pendingTransfers?: readonly PendingGuestBookingTransfer[];
 }
 
@@ -47,16 +49,18 @@ export function canonicalStoredGroupSessionReservations(
 function decodeStoredGroupSessionReservations(value: JsonWireValue): StoredGroupSessionReservations {
     const stored = requireRecord(value, 'Stored session reservations');
     requireExactOptionalKeys({ value: stored, required: ['applicationId', 'workspaceId', 'groupId', 'scheduleRevision', 'principalIds'],
-        optional: ['pendingTransfers'], label: 'Stored session reservations' });
+        optional: ['alerts','pendingTransfers','waitlist','offerWindows'], label: 'Stored session reservations' });
     requireString(stored.applicationId, 'Reservation application');
     requireString(stored.workspaceId, 'Reservation workspace');
     requireString(stored.groupId, 'Reservation group');
-    const reservations = decodeGroupSessionReservations({ scheduleRevision: stored.scheduleRevision, principalIds: stored.principalIds });
+    if (stored.alerts !== undefined && !Array.isArray(stored.alerts)) throw new TypeError('Expected a list of scheduled alert devices.');
+    const reservations = decodeGroupSessionReservations({ scheduleRevision: stored.scheduleRevision, principalIds: stored.principalIds, ...(stored.waitlist !== undefined && { waitlist: stored.waitlist }), ...(stored.offerWindows !== undefined && {offerWindows: stored.offerWindows}) });
     return {
         applicationId: stored.applicationId,
         workspaceId: stored.workspaceId,
         groupId: stored.groupId,
         ...reservations,
-        ...(stored.pendingTransfers !== undefined && { pendingTransfers: decodePendingTransfers(stored.pendingTransfers, reservations.principalIds) })
+        ...(Array.isArray(stored.alerts) && { alerts: stored.alerts.map(decodeEventAlertConsent) }),
+        ...(stored.pendingTransfers !== undefined && { pendingTransfers: decodePendingTransfers(stored.pendingTransfers, [...reservations.principalIds, ...(reservations.waitlist ?? []).filter(row => row.state === 'waiting' || row.state === 'offered').map(row => row.principalId)]) })
     };
 }

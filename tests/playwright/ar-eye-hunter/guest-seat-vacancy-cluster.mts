@@ -79,5 +79,43 @@ await runManagedClusterProof({
         await expect(reserve).toBeEnabled();
         await reserve.click();
         await expect(previewPanel).toContainText('Your lobby seat is reserved.');
+
+        const racingGroup = crypto.randomUUID();
+        await requestJson(first.baseUrl, toApiMutationRequestPath('/api/state/apps/ar-eye-hunter/workspaces/default/groups', crypto.randomUUID()), {
+            method: 'POST', session: owner, expectedStatus: 201,
+            body: { groupId: racingGroup, displayName: 'Last seat race', kind: 'room', joinMode: 'open', createdByPrincipalId: owner.clientId,
+                maxMembers: 2, retention: { mode: 'temporary' }, scheduledStartAtEpochMs: Date.now() + 300_000, guestBooking: true }
+        });
+        const competing = await Promise.all(pages.map(async ({ page, link }) => {
+            await page.goto(link.replace(groupId, racingGroup));
+            await openArenaOperations(page);
+            const panel = page.getByRole('region', { name: 'Guest reservation' });
+            await expect(panel.getByRole('button', { name: 'Reserve as a guest' })).toBeEnabled();
+            return { page, panel };
+        }));
+        const requestsReady = Promise.withResolvers<void>();
+        let requests = 0;
+        await Promise.all(competing.map(async ({ page, panel }) => {
+            await page.route('**/groups/' + racingGroup + '/session/guest/requests/*', async route => {
+                if (++requests === 2) requestsReady.resolve();
+                await requestsReady.promise;
+                await route.continue();
+            }, { times: 1 });
+            await panel.getByRole('button', { name: 'Reserve as a guest' }).click();
+        }));
+        await expect.poll(async () => Promise.all(competing.map(({ panel }) => panel.getByText('Your lobby seat is reserved.').isVisible()))
+            .then(states => states.filter(Boolean).length)).toBe(1);
+        const winnerIndex = await competing[0].panel.getByText('Your lobby seat is reserved.').isVisible() ? 0 : 1;
+        const winner = competing[winnerIndex];
+        const waiter = competing[1 - winnerIndex];
+        await waiter.panel.getByRole('button', { name: 'Join waitlist' }).click();
+        await expect(waiter.panel).toContainText('You are on the waitlist.');
+        await assertIdleViewReads(waiter.page, 'guest-booking');
+        await winner.panel.getByRole('button', { name: 'Withdraw guest reservation' }).click();
+        await expect(waiter.panel.getByRole('button', { name: 'Accept seat offer' })).toBeEnabled();
+        await expect(winner.panel.getByRole('button', { name: 'Reserve as a guest' })).toBeDisabled();
+        await waiter.panel.getByRole('button', { name: 'Accept seat offer' }).click();
+        await expect(waiter.panel).toContainText('Your lobby seat is reserved.');
+        await expect(winner.panel.getByRole('button', { name: 'Reserve as a guest' })).toBeDisabled();
     }
 });

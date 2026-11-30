@@ -1,3 +1,4 @@
+import type { RoomGuestLease } from '@shared/api/room-guests/invitation.ts';
 import type { EventRoomAccessEffects } from './event-room-access-effects.ts';
 import { computeDepartureGrantEffects, computeMembershipSubscriptionEffects } from '../group-state/mutation/membership/compute-group-membership-mutation.ts';
 import { createUpsertGroupMember } from '../group-state/mutation/membership/transition-group-member-lifecycle.ts';
@@ -18,19 +19,19 @@ export function transferEventRoom(input: EventRoomAccessEffects.Input, data: Roo
     const lobby = ref.groupId === binding.lobbyGroupId;
     const court = input.after.courts.find(candidate => candidate.groupId === ref.groupId);
     const playing = court?.seats.some(seat => seat.principalId === successorId && seat.deadline === null) ?? false;
-    const former = createUpsertGroupMember({ command, facts, existing: previous, role: 'member',
+    const demotion = createUpsertGroupMember({ command, facts, existing: previous, role: 'member',
         status: lobby || binding.organizerPlaying ? 'active' : 'left', invitedByPrincipalId: null, invitationExpiresAtEpochMs: null });
-    const successor = createUpsertGroupMember({ command: { ...command, targetPrincipalId: successorId }, facts,
+    const promotion = createUpsertGroupMember({ command: { ...command, targetPrincipalId: successorId }, facts,
         existing: read.actorMember ?? undefined, role: 'owner', status: 'active', invitedByPrincipalId: null, invitationExpiresAtEpochMs: null });
-    if (former.guestLease) {
-        const { temporaryManager: _revoked, ...lease } = former.guestLease;
-        former.guestLease = lease;
-    }
-    if (successor.guestLease) {
-        if (lobby || playing) successor.guestLease = { ...successor.guestLease, temporaryManager: true };
-        else delete successor.guestLease;
-    }
+    const former = demotion.guestLease ? { ...demotion, guestLease: participantGuestLease(demotion.guestLease) } : demotion;
+    const { guestLease, ...administrativeOwner } = promotion;
+    const successor = guestLease && (lobby || playing)
+        ? { ...administrativeOwner, guestLease: { ...guestLease, temporaryManager: true as const } } : administrativeOwner;
     return computeGroupMembershipWrite({ command, facts, read, members: [former, successor], eventType: 'ownership-transferred',
         eventMembership: { organizerPlaying: playing }, publicationGrantEffects: computeDepartureGrantEffects(read, former),
         subscriptionEffects: computeMembershipSubscriptionEffects(ref, read, former) });
+}
+
+function participantGuestLease({ temporaryManager: _revoked, ...lease }: RoomGuestLease): RoomGuestLease {
+    return lease;
 }

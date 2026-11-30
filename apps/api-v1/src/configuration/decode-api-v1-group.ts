@@ -1,3 +1,4 @@
+import { decodeSessionOfferWindows } from '@shared/api/group-sessions/session-offer-windows.ts';
 import { decodeGuestTransferWindow } from '@shared/api/room-guests/guest-transfer-command.ts';
 import { assertValidRallarRouteId } from '@shared/api/rallar-validation.ts';
 import { decodeGuestEventPolicy, decodeTemporaryRoomPolicy } from '@shared/api/room-guests/temporary-room-policy.ts';
@@ -38,6 +39,7 @@ export function decodeApiV1Group(
             }
             return value.map(id => assertValidRallarRouteId(id));
         }),
+        sessionOfferWindowsByApplication: decodeApplicationPolicies(decoder, 'group.sessionOfferWindowsByApplication', decodeSessionOfferWindows),
         guestTransferWindowMsByApplication: decodeApplicationPolicies(decoder, 'group.guestTransferWindowMsByApplication', decodeGuestTransferWindow),
         guestBookingByApplication: decodeApplicationPolicies(decoder, 'group.guestBookingByApplication', value => {
             if (typeof value !== 'boolean') throw new TypeError('Guest booking app policy must be a boolean.');

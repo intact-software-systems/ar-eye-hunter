@@ -1,3 +1,4 @@
+import { allocateLobbyPlaces } from '@shared/api/room-lobbies/room-lobby-allocation.ts';
 import {
     readGroupSessionSchedule,
     toGroupSessionTiming,
@@ -32,7 +33,7 @@ export class GroupSessionDirectory {
             aggregateRef: ref,
             includeGroup: true,
             includeGroupSnapshot: true,
-            includeSessionReservations: true,
+            includeSessionReservations: true, includeScheduledLobby: true,
             sessionIntentPrincipalId: principalId,
             includePresenceSummary: true,
             includeLifecyclePolicy: false,
@@ -92,20 +93,27 @@ function toGroupSessionPreview(
     const timing = toGroupSessionTiming(schedule, nowEpochMs);
     const activePlayers = snapshot.members.filter((member) => member.status === 'active' && !isGroupSpectator(member))
         .map((member) => member.principalId);
+    const lobby = entries.scheduledLobby && allocateLobbyPlaces(entries.scheduledLobby, nowEpochMs, entries.scheduledLobby.revision + 1);
     const occupied = countGroupSessionOccupiedSeats({
+        maxPlayers: snapshot.group.maxMembers,
         schedule,
         reservations,
-        activePlayerPrincipalIds: activePlayers,
+        activePlayerPrincipalIds: lobby ? lobby.seats.map(row => row.principalId) : activePlayers,
         nowEpochMs
     });
+    const waiter = reservations.waitlist?.find(row => row.principalId === principalId);
+    const offer = waiter?.state === 'offered' && waiter.expiresAtEpochMs > nowEpochMs ? { revision: waiter.revision, expiresAtEpochMs: waiter.expiresAtEpochMs } : undefined;
+    const reconfirmByEpochMs = (waiter?.state === 'reconfirm-waiter' || waiter?.state === 'reconfirm-holder') && waiter.expiresAtEpochMs > nowEpochMs ? waiter.expiresAtEpochMs : undefined;
     const reserved = reservations.principalIds.includes(principalId);
     const admitted = activePlayers.includes(principalId);
     const expired = timing.phase === 'reservations-expired' || timing.phase === 'cancelled';
+    const registrationClosed = Boolean(lobby?.registration.closed && !reserved && !admitted);
     const availability = canUseGroupAdmissionCredentials({ snapshot, actor: { principalId }, nowEpochMs, guestBooking: audience === 'guest-booking' });
+    const { seriesHostId: _privateHost, ...publicSchedule } = schedule;
     return {
         roomRef: ref,
         displayName: snapshot.group.displayName,
-        schedule,
+        schedule: publicSchedule,
         timing,
         serverNowEpochMs: nowEpochMs,
         maxPlayers: snapshot.group.maxMembers,
@@ -113,20 +121,21 @@ function toGroupSessionPreview(
         participation: admitted ? 'admitted' : reserved && !expired
             ? 'reserved'
             : entries.sessionIntent?.value.transferred ? 'transferred'
-            : entries.sessionIntent !== null &&
-                    entries.sessionIntent.value.reviewedScheduleRevision < schedule.revision &&
-                    timing.phase !== 'cancelled'
-            ? 'needs-confirmation'
-            : 'none',
+            : !expired && offer ? 'offered' : !expired && reconfirmByEpochMs !== undefined ? 'needs-confirmation'
+            : !expired && waiter?.state === 'waiting' && (waiter.eligibleUntilEpochMs ?? Infinity) > nowEpochMs ? 'waiting'
+            : waiter?.state === 'offered' || waiter?.state === 'expired' ? 'offer-expired' : 'none',
+        ...(!expired && offer && { offer }),
+        ...(!expired && reconfirmByEpochMs !== undefined && { reconfirmByEpochMs }),
         isOrganizer: snapshot.group.ownerPrincipalId === principalId,
         admissionDenial: !availability.allowed
             ? availability.code
+            : registrationClosed ? 'group-admission-closed'
             : !admitted && !(!expired && reserved) && occupied >= snapshot.group.maxMembers
             ? 'group-full'
             : null,
-        canReserve: !expired && availability.allowed &&
+        canReserve: !expired && !registrationClosed && availability.allowed &&
             (admitted || reserved || occupied < snapshot.group.maxMembers),
-        canEnter: (audience === 'account' || admitted || (reserved && !expired)) && timing.phase !== 'upcoming' && timing.phase !== 'cancelled' && availability.allowed &&
+        canEnter: !registrationClosed && (audience === 'account' || admitted || (reserved && !expired)) && timing.phase !== 'upcoming' && timing.phase !== 'cancelled' && availability.allowed &&
             (admitted || (!expired && reserved) || occupied < snapshot.group.maxMembers)
     };
 }

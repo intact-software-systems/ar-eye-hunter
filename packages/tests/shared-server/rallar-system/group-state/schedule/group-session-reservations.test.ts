@@ -1,3 +1,4 @@
+import { rescheduleReservations, sessionOfferDeadline } from '@shared-server/rallar-system/group-state/schedule/group-session-waitlist.ts';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -119,4 +120,67 @@ describe('scheduled player reservations', () => {
     ])('rejects malformed, duplicate or unbounded reservation storage %j', (value) => {
         expect(() => decodeGroupSessionReservations(value)).toThrow(TypeError);
     });
+});
+
+describe('exclusive scheduled waitlist seats', () => {
+    const base = { ...reservationRequest, maxPlayers: 2, allocationRevision: 9, offerWindows: { nearMs: 60, farMs: 120 } };
+    it('holds the last seat for the oldest waiter and fences late claims, even before the expiry wake', () => {
+        const apply = (state: Parameters<typeof computeGroupSessionReservation>[0]['reservations'], action: 'wait' | 'withdraw' | 'reserve' | 'accept-offer', id: string, now = base.nowEpochMs, offerRevision?: number) =>
+            computeGroupSessionReservation({ ...base, reservations: state, action, principalId: id, nowEpochMs: now, offerRevision });
+        const first = apply(reservations, 'wait', 'bob');
+        expect(first.outcome).toBe('accepted');
+        if (first.outcome !== 'accepted') throw new Error('Waiting refused');
+        const next = apply(first.reservations, 'wait', 'carol');
+        if (next.outcome !== 'accepted') throw new Error('Second waiter refused');
+        const released = apply(next.reservations, 'withdraw', 'alice');
+        if (released.outcome !== 'accepted') throw new Error('Withdrawal refused');
+        expect(released.reservations.waitlist).toEqual([
+            { principalId: 'bob', state: 'offered', revision: 9, expiresAtEpochMs: base.nowEpochMs + 60 },
+            { principalId: 'carol', state: 'waiting' }
+        ]);
+        expect(apply(released.reservations, 'reserve', 'outsider')).toMatchObject({ outcome: 'denied' });
+        expect(apply(released.reservations, 'accept-offer', 'bob', base.nowEpochMs, 8)).toMatchObject({ outcome: 'denied' });
+        expect(apply(released.reservations, 'accept-offer', 'bob', base.nowEpochMs + 60, 9)).toMatchObject({ outcome: 'denied' });
+        const accepted = apply(released.reservations, 'accept-offer', 'bob', base.nowEpochMs + 59, 9);
+        expect(accepted).toMatchObject({ outcome: 'accepted', reservations: { principalIds: ['bob'], waitlist: [{ principalId: 'carol', state: 'waiting' }] } });
+    });
+});
+
+it('reconfirms booked players first and keeps returning queue order across overlapping reschedules', () => {
+    const windows = { farMs: 12*3_600_000, nearMs: 600_000 };
+    const initial = { scheduleRevision: 1, principalIds: ['holder'], offerWindows: windows, waitlist: [
+        { principalId:'first', state:'offered' as const, revision: 7, expiresAtEpochMs:2_600_000 }, {principalId:'next',state:'waiting' as const}
+    ] };
+    const revised = rescheduleReservations(initial, schedule, 2_000_000);
+    const later = { ...schedule,revision:3 };
+    const replayed = rescheduleReservations(revised, later, 2_100_000);
+    const decision = (state: typeof revised, principalId:string, action:'reconfirm'|'wait'|'accept-offer', nowEpochMs=2_100_001, offerRevision?:number) =>
+        computeGroupSessionReservation({schedule: later, reservations:state, activePlayerPrincipalIds:[], maxPlayers:2,
+            nowEpochMs, allocationRevision:8, principalId, action, offerRevision,expectedScheduleRevision:3});
+    const accepted = (result: ReturnType<typeof decision>) => {
+        if(result.outcome !== 'accepted') throw new Error(result.reason);
+        return result.reservations;
+    };
+    expect(decision(replayed,'first','accept-offer',2_100_001,7).outcome).toBe('denied');
+    const newest = accepted(decision(replayed,'new','wait'));
+    const second = accepted(decision(newest,'next','reconfirm'));
+    expect(second.waitlist?.find(row => row.principalId === 'next')?.state).toBe('waiting');
+    const holder = accepted(decision(second,'holder','reconfirm'));
+    const first = accepted(decision(holder,'first','reconfirm'));
+    expect(first.waitlist?.map(row => [row.principalId,row.state])).toEqual([['first','offered'],['next','waiting'],['new','waiting']]);
+    expect(first.principalIds).toEqual(['holder']);
+    expect(sessionOfferDeadline({...schedule,startsAtEpochMs:100_000_000},1,windows)).toBe(1 + windows.farMs);
+    expect(sessionOfferDeadline(schedule,4_199_999,windows)).toBe(4_200_000);
+});
+
+it('skips a waiter whose invitation has expired and clamps a valid offer to their eligibility and registration cutoff', () => {
+    const state = { ...reservations, waitlist: [
+        {principalId:'expired',state:'waiting' as const, eligibleUntilEpochMs:100},
+        {principalId:'next', state:'waiting' as const, eligibleUntilEpochMs:180}
+    ], offerWindows:{nearMs:120,farMs:120} };
+    const released = computeGroupSessionReservation({...reservationRequest,reservations:state,action:'withdraw',principalId:'alice',
+        allocationRevision:9, nowEpochMs:100, maxPlayers:2, cutoffEpochMs:160});
+    expect(released).toMatchObject({ outcome:'accepted', reservations: {waitlist:[
+        {principalId:'next', state:'offered',expiresAtEpochMs:160}
+    ]}});
 });

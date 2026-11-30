@@ -1,3 +1,4 @@
+import { registerGroupSeriesRoutes, type SeriesRouteDependencies } from '../group-state/register-group-series-routes.ts';
 import type { GroupStateRouteDependencies } from '../group-state/group-state-route-contracts.ts';
 import { registerEventGuestTransferRoutes } from '../room-events/register-event-guest-transfer-routes.ts';
 import { registerGuestBookingWatch } from '../group-state/guests/register-guest-booking-watch.ts';
@@ -128,6 +129,7 @@ export interface CreateApiV1RouteInstallersInput<
     readonly crdtMutations: CrdtAdminMutations;
     readonly friends: Omit<FriendsRouteDependencies, 'requireSession'>;
     readonly matchmaking: Omit<MatchmakingRouteDependencies, 'requireSession'>;
+    readonly series: SeriesRouteDependencies['series'];
     readonly roomEvents: RoomEventRouteDependencies['events'] & Pick<import('@shared-server/rallar-system/room-events/temporary-event-service.ts').TemporaryEventService, 'guestTransferred'> & { readonly createGuest: GroupStateRouteDependencies['createGuestEvent'] };
     readonly tournaments: Omit<TournamentRouteDependencies, 'requireSession'>;
     readonly parties: Omit<PartyRouteDependencies, 'requireSession'>;
@@ -216,6 +218,8 @@ export function constructApiV1RouteInstallers<
         registerMatchmakingRoutes(app, { ...input.matchmaking, requireSession: construction.requireSession });
         registerEventGuestTransferRoutes(app, { events: input.roomEvents, readRoom: construction.readGuestRoom, nowEpochMs: input.nowEpochMs,
             groupAdmissionQuota: construction.snapshots.groupAdmissionQuota, guestTransferWindowMsByApplication: input.guestTransferWindowMsByApplication });
+        registerGroupSeriesRoutes(app, { series: input.series, guestBookingByApplication: input.guestBookingByApplication,
+            requireSession: construction.requireSession, nowEpochMs: input.nowEpochMs, readRoom: construction.readGuestRoom });
         registerRoomEventRoutes(app, {
             events: input.roomEvents,
             requireSession: construction.requireSession,

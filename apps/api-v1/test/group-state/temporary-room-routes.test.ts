@@ -109,13 +109,16 @@ test('guest event creation requires an application opt-in independent of ordinar
 test('guest event creation enforces the application limits before creating rooms', async () => {
     const granted = { defaultCapacity: 4, maximumCapacity: 6, lifetimeMs: 60_000, emptyReturnWindowMs: 1_000,
         creationWindowMs: 60_000, creationLimit: 10, maximumCourts: 2 };
-    const runtime = createGroupStateRouteTestRuntime({ installStateAuthentication: false, guestEventPolicies: { 'app-1': granted } });
+    let writes = 0;
+    const runtime = createGroupStateRouteTestRuntime({ installStateAuthentication: false, guestEventPolicies: { 'app-1': granted },
+        createGuestEvent: { submit: async () => { writes++; throw new Error('Unexpected write'); } } });
     const input = { guestSecret: '01'.repeat(32), invitationVerifier: '02'.repeat(32), courtCapacities: [2, 2] };
     for (const invalid of [{ capacity: 7 }, { courtCapacities: [] }, { courtCapacities: [1, 1, 1] },
-        { courtCapacities: [7] }, { courtCapacities: [0] }, { lifetimeMs: 60_001 }, { guestHosted: true }]) {
-        const response = await runtime.app.request(scopePath + '/guest-events/requests/create-event-limits', {
+        { courtCapacities: [7] }, { courtCapacities: [0] }, { lifetimeMs: 60_001 }, { lifetimeMs: null }, { invitationVerifier: await hashRoomInvitationSecret(input.guestSecret) }, { guestHosted: true }]) {
+        const response = await runtime.app.request(scopePath + '/guest-events/requests/create-event-limits-0001', {
             method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...input, ...invalid })
         });
         assert.equal(response.status, 400);
     }
+    assert.equal(writes, 0);
 });

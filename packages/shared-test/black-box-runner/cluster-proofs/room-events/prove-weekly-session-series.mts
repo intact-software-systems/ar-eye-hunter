@@ -1,0 +1,41 @@
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { toApiMutationRequestPath } from '@shared/api/mutation/api-mutation-request.ts';
+import { decodeSeriesPreview, decodeSeriesView } from '@shared/api/group-sessions/decode-session-series-view.ts';
+import { requestJson, type ProofSession } from '../../topology-replay/api-v1-rtc-topology-proof-api.mts';
+
+/** A season link crosses nodes. Retrying an old preview or a confirmed edit cannot release a second seat. */
+export async function proveWeeklySessionSeries(owner: ProofSession, visitor: ProofSession): Promise<void> {
+    const first = owner.apiBaseUrl;
+    const second = visitor.apiBaseUrl;
+    const scope = '/api/state/apps/ar-eye-hunter/workspaces/' + crypto.randomUUID();
+    const series = scope + '/series/evenings';
+    const request = (path: string) => toApiMutationRequestPath(path, crypto.randomUUID());
+    const date = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+    const schedule = { firstDate: date(14), endDate: date(28), localTime: '18:00', timeZone: 'Europe/Oslo' };
+    await requestJson(first, request(series), { method: 'POST', session: owner, body: { action: 'publish', schedule, capacity: 2, displayName: 'Evening games' } });
+    const dates = decodeSeriesView(await requestJson(second, series, { method: 'GET' })).occurrences;
+    assert.equal(dates.length, 3);
+    const [firstDate, secondDate] = dates;
+    assert.ok(firstDate && secondDate);
+    const guest = scope + '/groups/' + firstDate.roomRef.groupId + '/session/guest';
+    const guestSecret = randomBytes(32).toString('hex');
+    const edit = { scope: 'date', ordinal: 1, schedule: { ...schedule, firstDate: date(15), endDate: date(15) } };
+    const preview = async () => decodeSeriesPreview(await requestJson(first, series + '/preview', { session: owner, method: 'POST', body: edit }));
+    const old = await preview();
+    await requestJson(second, request(guest), { method: 'POST', body: { action: 'reserve', expectedScheduleRevision: 1, guestSecret } });
+    const confirm = (node: string, path: string, previewId: string, expectedStatus: number | number[] = 200) =>
+        requestJson(node, path, { method: 'POST', session: owner, expectedStatus, body: { action: 'edit', edit, previewId } });
+    await confirm(second, request(series), old.previewId, [400,409]);
+    const reviewed = await preview();
+    assert.equal(reviewed.changes[0]?.bookings, 1);
+    const id = request(series);
+    const accepted = await confirm(first, id, reviewed.previewId);
+    assert.deepEqual(await confirm(second, id, reviewed.previewId), accepted);
+    const current = decodeSeriesView(await requestJson(second, series, { method: 'GET' }));
+    assert.deepEqual(current.occurrences[0]?.roomRef, firstDate.roomRef);
+    assert.deepEqual(current.occurrences[1], secondDate);
+    const seat = await requestJson(second, guest + '/preview', { method: 'POST', body: { guestSecret } });
+    assert.equal(seat.participation, 'needs-confirmation');
+    assert.equal(seat.availableSeats, 0);
+}

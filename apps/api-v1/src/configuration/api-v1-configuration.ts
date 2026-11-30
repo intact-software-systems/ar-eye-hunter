@@ -1,3 +1,4 @@
+import type { SessionOfferWindows } from '@shared/api/group-sessions/session-offer-windows.ts';
 import type { EventWebPush } from '@shared-server/rallar-system/room-events/event-web-push.ts';
 import type { GuestEventPolicy, TemporaryRoomPolicy } from '@shared/api/room-guests/temporary-room-policy.ts';
 import type { RoomLobby } from '@shared/api/room-lobbies/room-lobby.ts';
@@ -133,6 +134,7 @@ export interface ApiV1GroupAdmissionConfiguration {
 export interface ApiV1GroupConfiguration {
     readonly eventHandoverWindowMs: number;
     readonly eventOrganizerIdsByApplication: Readonly<Record<string, readonly string[]>>;
+    readonly sessionOfferWindowsByApplication: Readonly<Record<string, SessionOfferWindows>>;
     readonly guestTransferWindowMsByApplication: Readonly<Record<string, number>>;
     readonly guestBookingByApplication: Readonly<Record<string, boolean>>;
     readonly guestEventPoliciesByApplication: Readonly<Record<string, GuestEventPolicy>>;

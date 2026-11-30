@@ -18,6 +18,7 @@ export const TIMED_ASYNC_OPERATIONS = [
     'captureFormationCriterionMutationIngress',
     'captureFormationAutomationMutationIngress',
     'captureTopologyPublicationMutationIngress',
+    'captureSessionSeatDeadlineMutationIngress',
     'captureTimelineDeadlineMutationIngress',
     'captureGuestMembershipMutationIngress',
     'captureActivationStatusMutationIngress',
@@ -158,6 +159,7 @@ function createIngressCaptureFake(
     | 'captureFormationCriterionMutationIngress'
     | 'captureFormationAutomationMutationIngress'
     | 'captureTopologyPublicationMutationIngress'
+    | 'captureSessionSeatDeadlineMutationIngress'
     | 'captureTimelineDeadlineMutationIngress'
     | 'captureGuestMembershipMutationIngress'
     | 'captureActivationStatusMutationIngress'
@@ -175,6 +177,8 @@ function createIngressCaptureFake(
             (await record({ operation: 'captureFormationAutomationMutationIngress', arguments: arguments_ })) as never,
         captureTopologyPublicationMutationIngress: async (...arguments_) =>
             (await record({ operation: 'captureTopologyPublicationMutationIngress', arguments: arguments_ })) as never,
+        captureSessionSeatDeadlineMutationIngress: async (...arguments_) =>
+            (await record({ operation: 'captureSessionSeatDeadlineMutationIngress', arguments: arguments_ })) as never,
         captureTimelineDeadlineMutationIngress: async (...arguments_) =>
             (await record({ operation: 'captureTimelineDeadlineMutationIngress', arguments: arguments_ })) as never,
         captureGuestMembershipMutationIngress: async (...arguments_) =>
@@ -332,6 +336,7 @@ export const TIMED_OPERATION_ARGUMENTS: TimedOperationArgumentsByOperation = {
     captureFormationCriterionMutationIngress: [{} as never, 1_000],
     captureFormationAutomationMutationIngress: [{} as never, 1_000],
     captureTopologyPublicationMutationIngress: [{} as never, 1_000],
+    captureSessionSeatDeadlineMutationIngress: [{} as never, 1_000],
     captureTimelineDeadlineMutationIngress: [{} as never, 1_000],
     captureGuestMembershipMutationIngress: [{} as never, 1_000],
     captureActivationStatusMutationIngress: [{} as never, 1_000],
@@ -387,6 +392,10 @@ const TIMED_OPERATION_INVOCATIONS: TimedOperationInvocations = {
     captureTopologyPublicationMutationIngress: async (service) =>
         await service.captureTopologyPublicationMutationIngress(
             ...TIMED_OPERATION_ARGUMENTS.captureTopologyPublicationMutationIngress
+        ),
+    captureSessionSeatDeadlineMutationIngress: async (service) =>
+        await service.captureSessionSeatDeadlineMutationIngress(
+            ...TIMED_OPERATION_ARGUMENTS.captureSessionSeatDeadlineMutationIngress
         ),
     captureTimelineDeadlineMutationIngress: async (service) =>
         await service.captureTimelineDeadlineMutationIngress(

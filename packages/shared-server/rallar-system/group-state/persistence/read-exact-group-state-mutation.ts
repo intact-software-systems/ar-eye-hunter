@@ -1,3 +1,4 @@
+import { decodeStoredLobby, GROUP_LOBBIES_NAMESPACE } from '../lobby/group-lobby-storage.ts';
 import type { ClientSession } from '@shared/api/client-types.ts';
 import type { GroupPublicationGrant } from '@shared/api/group-publication/group-publication-grants.ts';
 import type { GroupTopicSubscription } from '@shared/api/group-publication/group-topic-subscriptions.ts';
@@ -75,6 +76,7 @@ export interface GroupStateMutationExactReadInput {
     readonly includePresenceSummary: boolean;
     readonly includeLifecyclePolicy: boolean;
     readonly includeSessionReservations: boolean;
+    readonly includeScheduledLobby?: boolean;
     /** The whole roster and every session as well, so the group's snapshot comes from the same statement. */
     readonly includeGroupSnapshot: boolean;
     /** The authenticated session the attempt re-checks, selected by the same statement; null for internal authority. */
@@ -120,6 +122,7 @@ export type GroupStateMutationExactAuthSession =
 
 /** The rows one exact read selected, all from the same statement. */
 export interface GroupStateMutationExactEntries {
+    readonly scheduledLobby?: ReturnType<typeof decodeStoredLobby>['value'];
     readonly sessionIntent: RuntimeStateEntryValue<StoredGroupSessionIntent> | null;
     readonly sessionReservations: RuntimeStateEntryValue<StoredGroupSessionReservations> | null;
     readonly groups: readonly RuntimeStateEntryValue<Group>[];
@@ -183,6 +186,7 @@ type AggregateSlotKind =
     | 'lifecycle-policy'
     | 'session-intent'
     | 'session-reservations'
+    | 'scheduled-lobby'
     | 'roster'
     | 'sessions'
     | 'publication-grants'
@@ -265,10 +269,12 @@ function toExactReadResult(
     const group = findSlotSelection(selections, 'group');
     const summary = findSlotSelection(selections, 'presence-summary');
     const intent = findSlotSelection(selections, 'session-intent')?.entries[0];
+    const scheduledLobby = findSlotSelection(selections, 'scheduled-lobby')?.entries[0];
     const reservations = findSlotSelection(selections, 'session-reservations')?.entries[0];
     const records = (group?.entries ?? []).map((entry) => decoders.group(entry));
     const retirement = records.find((entry) => isRetiredGroupIdentity(entry.value));
     return {
+        ...(scheduledLobby && { scheduledLobby: decodeStoredLobby(scheduledLobby,input.aggregateRef).value }),
         sessionIntent: intent ? canonicalStoredGroupSessionIntent(intent, input.aggregateRef) : null,
         sessionReservations: reservations
             ? canonicalStoredGroupSessionReservations(reservations, input.aggregateRef)
@@ -437,6 +443,7 @@ function addAggregateSelectors(input: GroupStateMutationExactReadInput, add: Exa
             key: groupSessionIntentKey(input.aggregateRef, input.sessionIntentPrincipalId)
         }, { kind: 'session-intent' });
     }
+    if (input.includeScheduledLobby) add({ selectorId: 'scheduled-lobby', kind: 'key', namespace: GROUP_LOBBIES_NAMESPACE, key: groupKey }, {kind:'scheduled-lobby'});
     if (input.includeSessionReservations) {
         add({
             selectorId: 'session-reservations',

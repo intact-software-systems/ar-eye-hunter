@@ -1,3 +1,4 @@
+import { transferableSessionPrincipals } from './group-session-waitlist.ts';
 import { toGroupSessionTiming } from '@shared/api/group-sessions/group-session-schedule.ts';
 import { allocateLobbyPlaces } from '@shared/api/room-lobbies/room-lobby-allocation.ts';
 import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
@@ -20,9 +21,10 @@ export function computeReservationTransfer(mutation: GroupSessionMutation, trans
     if (facts.internalAuthority !== 'guest-booking' || timing.phase === 'cancelled' || timing.phase === 'reservations-expired') {
         return refuse('Guest transfer unavailable.');
     }
+    const transferable = new Set(transferableSessionPrincipals(stored, now));
     const current = (stored.pendingTransfers ?? []).filter(offer => offer.expiresAtEpochMs > now);
     if (transfer.action !== 'redeem-transfer') {
-        if (!stored.principalIds.includes(principalId) || !read.sessionIntent) return refuse('A current reservation is required.');
+        if (!transferable.has(principalId) || !read.sessionIntent) return refuse('A current scheduled place is required.');
         const pendingTransfers = current.filter(offer => offer.principalId !== principalId);
         if (transfer.action === 'cancel-transfer' && pendingTransfers.length === current.length) return noOp(command, read, facts);
         if (transfer.action === 'issue-transfer') {
@@ -34,10 +36,10 @@ export function computeReservationTransfer(mutation: GroupSessionMutation, trans
     }
 
     const offer = current.find(candidate => candidate.digest === transfer.transferDigest);
-    if (!offer || !stored.principalIds.includes(offer.principalId)) return refuse('Guest transfer unavailable.');
+    if (!offer || !transferable.has(offer.principalId)) return refuse('Guest transfer unavailable.');
     const lobby = read.lobbyState?.lobby?.value;
     const settled = lobby && allocateLobbyPlaces(lobby, now, lobby.revision + 1);
-    const occupied = stored.principalIds.includes(principalId) || mutation.activeMembers.some(member => member.principalId === principalId) ||
+    const occupied = transferable.has(principalId) || stored.waitlist?.some(row => row.principalId === principalId && row.state !== 'expired') || mutation.activeMembers.some(member => member.principalId === principalId) ||
         settled?.seats.some(seat => seat.principalId === principalId) || settled?.waiters.some(waiter => waiter.principalId === principalId);
     if (occupied) return refuse('Release this browser’s existing place before accepting a transfer.');
     const admission = canUseGroupAdmissionCredentials({ snapshot: toPolicySnapshot(read, command.aggregateRef, now),
@@ -52,7 +54,10 @@ export function computeReservationTransfer(mutation: GroupSessionMutation, trans
     };
     return computeSessionWrite(mutation, {
         schedule, editsSchedule: false, intentEffects: recipient ? [source, recipient] : [source],
-        reservations: withPendingTransfers({ ...stored, principalIds: stored.principalIds.map(id => id === offer.principalId ? principalId : id) },
+        reservations: withPendingTransfers({ ...stored,
+            ...(stored.waitlist && { waitlist: stored.waitlist.filter(row => row.principalId !== principalId)
+                .map(row => row.principalId === offer.principalId ? { ...row, principalId } : row) }),
+            principalIds: stored.principalIds.map(id => id === offer.principalId ? principalId : id) },
             current.filter(candidate => candidate !== offer))
     });
 }

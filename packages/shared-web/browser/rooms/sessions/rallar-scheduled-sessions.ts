@@ -1,3 +1,4 @@
+import type { EventPushSubscription } from '@shared/api/room-events/room-event-alerts.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { isSameGroupRef, isSameGroupScope } from '@shared/api/api-type-utils.ts';
 import type {
@@ -263,11 +264,24 @@ export class RallarScheduledSessions {
         if (selected === null || this.state.busy || this.state.retryPending) {
             return Promise.resolve();
         }
+        if (action === 'accept-offer' && !selected.offer) return Promise.resolve();
         return this.resource.act({
             kind: 'change',
             roomRef: selected.roomRef,
-            change: { action, startsAtEpochMs, expectedScheduleRevision: selected.schedule.revision }
+            change: { action, startsAtEpochMs, expectedScheduleRevision: selected.schedule.revision,
+                ...(action === 'accept-offer' && selected.offer && { offerRevision: selected.offer.revision }) }
         });
+    }
+
+    public async setAlerts(subscription: EventPushSubscription | null): Promise<void> {
+        const selected = this.state.selected;
+        if (!selected || this.state.busy || this.state.retryPending) throw new Error('The selected session is unavailable or busy.');
+        const expectedScheduleRevision = selected.schedule.revision;
+        await this.resource.act({ kind: 'change', roomRef: selected.roomRef, change: { action: subscription ? 'enable-seat-alerts' : 'disable-seat-alerts',
+            expectedScheduleRevision, startsAtEpochMs: null, ...(subscription && { subscription }) } });
+        if (this.state.error || this.state.retryPending || !this.state.selected || !isSameGroupRef(this.state.selected.roomRef, selected.roomRef)) {
+            throw new Error(this.state.error ?? 'Seat alert consent was not confirmed.');
+        }
     }
 
     public retry(): Promise<void> {

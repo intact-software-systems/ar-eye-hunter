@@ -319,13 +319,21 @@ checked-in opponent may advance, including when the other entrant withdrew. Neit
 leaves the match unresolved for organizer rescheduling or cancellation. A disconnected player is not
 an explicit withdrawal. Cancellation stops unfinished play and keeps completed evidence available.
 
+## Guest-hosted events
+
+Applications opt in through `group.guestEventPoliciesByApplication`. A signed-out visitor can create a private event with multiple courts, share its participant link and play. The creating browser retains a separate host credential. The host can hand control to a present player. Recovery after the host disconnects considers presence across the event and gives the designated replacement, deputy and eligible participants successive opportunities to claim.
+
 ## Scheduled sessions
 
 AR Eye and Relic let an organizer schedule an unlisted temporary room, copy its session link,
 and change or cancel the schedule before its lobby opens. Following the link previews the session
 without leaving the current game. Signed-in accounts can reserve one player seat, withdraw that
 reservation, and find their sessions again after reload. The organizer occupies one player seat.
-Rescheduling releases reservations and asks interested accounts to review and confirm the new time.
+When a session fills, guests and signed-in players can join its waitlist. A vacancy gives the oldest eligible waiter an exclusive offer. A direct reservation cannot take that seat while the offer is open. The default acceptance window is 12 hours when the start is more than a day away and 10 minutes otherwise. Each application can set `farMs` and `nearMs` in `group.sessionOfferWindowsByApplication`. The reservation cutoff caps both windows.
+
+Rescheduling asks players to reconfirm. Returning booked players have first priority. Waiters who reconfirm retain their original order ahead of new arrivals. A transfer to another browser preserves the queue position or the original offer deadline. Open browsers receive WebSocket updates. An opted-in device can receive a Web Push notification, then reads the current offer when reopened.
+
+A signed-in organizer can publish a weekly series in a named time zone through an inclusive end date. One invitation lists the dates, each with independent seats and hosts. The organizer previews single-date or future-date changes before confirming. Dates whose lobbies have opened are protected. Individual moves and cancellations survive a series-wide schedule move. Shortening the season shows affected dates and bookings. A present guest can accept an offer to host one date from their current seat.
 
 Applications can enable guest booking with `group.guestBookingByApplication`. The organizer then
 selects **Allow guest reservations** when scheduling. A signed-out visitor with the session link

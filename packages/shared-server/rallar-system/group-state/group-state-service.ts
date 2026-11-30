@@ -176,7 +176,9 @@ function createInternalMutationIngressCapture(
         const commandHash = computeMutationCommandDigest(
             decodeJsonWireValue(command, 'Internal group mutation command')
         );
+        const windows = dependencies.capacity?.sessionOfferWindowsByApplication;
         const facts: GroupMutationIngressFacts = {
+            ...(windows && Object.hasOwn(windows, command.aggregateRef.applicationId) && { sessionOfferWindows: windows[command.aggregateRef.applicationId] }),
             nowEpochMs: atEpochMs,
             expireAtEpochMs: atEpochMs + dependencies.finishedRetentionMs,
             serviceId: dependencies.serviceId,
@@ -216,6 +218,7 @@ function createIngressCaptureOperations(
     | 'captureFormationCriterionMutationIngress'
     | 'captureFormationAutomationMutationIngress'
     | 'captureTopologyPublicationMutationIngress'
+    | 'captureSessionSeatDeadlineMutationIngress'
     | 'captureTimelineDeadlineMutationIngress'
     | 'captureGuestMembershipMutationIngress'
     | 'captureActivationStatusMutationIngress'
@@ -254,6 +257,8 @@ function createIngressCaptureOperations(
                     : 'guest-redemption',
                 atEpochMs
             ),
+        captureSessionSeatDeadlineMutationIngress: async (command, atEpochMs) =>
+            captureInternalMutationIngress(command, 'session-seat-deadline', atEpochMs),
         captureTimelineDeadlineMutationIngress: async (command, atEpochMs) =>
             captureInternalMutationIngress(command, 'timeline-deadline', atEpochMs),
         captureActivationStatusMutationIngress: async (command, atEpochMs) =>

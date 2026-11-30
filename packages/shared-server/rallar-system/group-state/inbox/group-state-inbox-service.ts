@@ -215,6 +215,11 @@ export class GroupStateInboxService {
         });
     }
 
+    async enqueueSessionSeatSettlement({ command, atEpochMs, traceId }: GroupSystemCommandSubmission): Promise<void> {
+        const ingress = await this.groupStateService.captureSessionSeatDeadlineMutationIngress(command, atEpochMs);
+        await this.queueEntryWriter.enqueue({ ...toGroupSystemCommandEnqueue(AppInboxType.GROUP_SESSION_SEATS_SETTLE, ingress), traceId });
+    }
+
     async enqueueTimelineSettlement({ command, atEpochMs, traceId }: GroupSystemCommandSubmission): Promise<void> {
         const ingress = await this.groupStateService.captureTimelineDeadlineMutationIngress(command, atEpochMs);
         await this.queueEntryWriter.enqueue({

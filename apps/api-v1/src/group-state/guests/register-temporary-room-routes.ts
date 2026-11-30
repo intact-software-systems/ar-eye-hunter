@@ -26,14 +26,14 @@ async function prepareGuestCreation(context: Context, dependencies: GroupStateRo
     const allowed = ['requestId', 'guestSecret', 'invitationVerifier', 'displayName', 'capacity'];
     if (kind === 'guest-event') allowed.push('courtCapacities', 'lifetimeMs');
     if (!isGuestInvitationVerifier(request.guestSecret) || !isGuestInvitationVerifier(request.invitationVerifier) ||
-        request.guestSecret === request.invitationVerifier ||
+        (request.guestSecret === request.invitationVerifier || await hashRoomInvitationSecret(request.guestSecret) === request.invitationVerifier) ||
         (request.displayName !== undefined && !isRoomGuestDisplayName(request.displayName)) ||
         Object.keys(request).some(key => !allowed.includes(key))) throw new TypeError('Invalid guest creation request.');
     const capacity = resolveTemporaryRoomCapacity(policy, request.capacity);
     const digest = await hashRoomInvitationSecret(JSON.stringify([kind, scope.applicationId, scope.workspaceId, request.requestId, request.guestSecret]));
     const roomRef = { ...scope, groupId: (kind === 'guest-event' ? 'event-' : 'temporary-') + digest };
     const credential = await toRoomGuestCredential(roomRef, request.guestSecret);
-    const lifetimeMs = request.lifetimeMs ?? policy.lifetimeMs;
+    const lifetimeMs = request.lifetimeMs === undefined ? policy.lifetimeMs : request.lifetimeMs;
     if (!Number.isSafeInteger(lifetimeMs) || lifetimeMs < 1000 || lifetimeMs > policy.lifetimeMs) {
         throw new TypeError('Requested lifetime is outside the application policy.');
     }

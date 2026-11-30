@@ -36,7 +36,7 @@ export function computeSessionInterestEffect(mutation: GroupSessionMutation): Ru
             expectedRevision: intent.entry.revision
         };
     }
-    if ((command.input.action !== 'reserve' && command.input.action !== 'redeem-transfer') || (intent?.value.reviewedScheduleRevision === schedule.revision && !intent.value.transferred)) {
+    if (!['reserve','wait','accept-offer','reconfirm','redeem-transfer'].includes(command.input.action) || (intent?.value.reviewedScheduleRevision === schedule.revision && !intent.value.transferred)) {
         return null;
     }
     const common = {
@@ -51,8 +51,13 @@ export function computeSessionInterestEffect(mutation: GroupSessionMutation): Ru
         : { ...common, operation: 'update', expectedRevision: intent.entry.revision };
 }
 
-export function computeSessionWrite(mutation: GroupSessionMutation, changes: GroupSessionChanges): GroupMutationComputed {
-    const { command, read, facts, stored, principalId } = mutation;
+export function computeSessionWrite(mutation: Pick<GroupSessionMutation, 'command'|'read'|'facts'|'stored'|'reservations'>, changes: GroupSessionChanges): GroupMutationComputed {
+    const { command, read, facts, stored } = mutation;
+    const { alerts: changedDevices, ...seats } = changes.reservations;
+    const consentChanged = command.input.action === 'enable-seat-alerts' || command.input.action === 'disable-seat-alerts';
+    const devices = (consentChanged ? changedDevices : mutation.reservations.value.alerts) ?? [];
+    const eligible = new Set([...seats.principalIds, ...(seats.waitlist ?? []).filter(row => row.state !== 'expired').map(row => row.principalId)]);
+    const alerts = devices.filter(device => eligible.has(device.principalId));
     return computeGroupMutationWriteResult({
         command,
         read,
@@ -66,12 +71,12 @@ export function computeSessionWrite(mutation: GroupSessionMutation, changes: Gro
                 metadata: { ...stored.value.metadata, rallarSessionSchedule: { ...changes.schedule } },
                 snapshotVersion: stored.value.snapshotVersion + 1,
                 metadataVersion: stored.value.metadataVersion + (changes.editsSchedule ? 1 : 0),
-                updated: changes.editsSchedule ? auditStamp(command, facts, principalId) : stored.value.updated
+                updated: changes.editsSchedule ? auditStamp(command, facts, command.input.actorPrincipalId ?? undefined) : stored.value.updated
             }
         },
         sessionIntentEffects: changes.intentEffects,
         sessionReservationWrite: {
-            value: changes.reservations,
+            value: alerts.length ? { ...seats, alerts } : seats,
             expectedRevision: mutation.reservations.entry.revision
         },
         members: [],
