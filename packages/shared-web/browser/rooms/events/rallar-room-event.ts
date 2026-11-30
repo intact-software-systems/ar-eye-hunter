@@ -13,6 +13,7 @@ import { decodeExactGroupRef } from '@shared/encoding/decode-exact-group-ref.ts'
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { readApiBaseUrl } from '../../api-client-config.ts';
 import { AuthenticatedResource } from '../../api/authenticated-resource.ts';
+import { ApiHttpError } from '../../api/http-error.ts';
 import { readApiView } from '../../api/read-api-view.ts';
 import { sendApiHttpRequest } from '../../api/send-api-http-request.ts';
 import { toStateGroupHttpPath } from '../../api/state-http-path.ts';
@@ -52,11 +53,24 @@ export class RallarRoomEvent extends AuthenticatedResource<RoomEvent.View | null
             scope: ref, changeResult: 'read',
             subscribeRefresh: changed => subscribeEventView({ browser, scope: ref, resource: 'room-event', changed })
         }, {
-            read: async input => readPrivateEventView(ref, path, { ...input, session: await grants.lobbySession(browser.session(), input.signal) }),
+            read: async input => {
+                const active = browser.session();
+                const lobbySession = await grants.lobbySession(active, input.signal);
+                if (active?.guestRoom && !isSameGroupRef(active.guestRoom, ref)) {
+                    try {
+                        return await readPrivateEventView(ref, path, { ...input, session: active });
+                    } catch (error) {
+                        // A released court grant can expire before the browser receives the lobby revision.
+                        if (!(error instanceof ApiHttpError) || ![401, 403, 404].includes(error.status)) throw error;
+                    }
+                }
+                return readPrivateEventView(ref, path, { ...input, session: lobbySession });
+            },
             change: async ({ request, requestId, signal }) => {
                 const current = browser.session();
-                const actor = request.action === 'release' && current?.guestRoom &&
-                    isSameGroupRef(current.guestRoom, { ...ref, groupId: request.groupId }) ? current : await grants.lobbySession(current, signal);
+                const presentSession = request.action === 'accept-handover' || request.action === 'claim-organizer' ||
+                    (request.action === 'release' && current?.guestRoom && isSameGroupRef(current.guestRoom, { ...ref, groupId: request.groupId }));
+                const actor = presentSession && current ? current : await grants.lobbySession(current, signal);
                 await postEventAction({ path, requestId, body: request, authSession: actor, signal });
                 return null;
             }

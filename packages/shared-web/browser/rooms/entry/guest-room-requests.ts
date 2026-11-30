@@ -17,13 +17,17 @@ export namespace GuestRoomRequests {
     }
 }
 
+export function guestRoomProofKey(room: GroupRef, baseUrl = readApiBaseUrl()): string {
+    return 'rallar.session.guest.' + JSON.stringify([baseUrl, room.applicationId, room.workspaceId, room.groupId]);
+}
+
 /** A room-scoped anonymous browser identity and its encrypted retry state. */
 export class GuestRoomRequests {
     readonly baseUrl = readApiBaseUrl();
     readonly key: string;
 
     constructor(room: GroupRef) {
-        this.key = 'rallar.session.guest.' + JSON.stringify([this.baseUrl, room.applicationId, room.workspaceId, room.groupId]);
+        this.key = guestRoomProofKey(room, this.baseUrl);
     }
 
     proof(): Promise<string> {

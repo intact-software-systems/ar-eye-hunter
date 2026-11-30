@@ -73,7 +73,7 @@ describe('Mutation route owner analysis contracts', () => {
         const inventory = routingContract.MUTATION_ROUTE_INVENTORY;
         const validate = routingContract.validateMutationRouteInventory;
 
-        expect(new Set(inventory.map((entry) => entry.type))).toEqual(new Set([...Object.values(AppInboxType), 'app:rallar-events:mutate', 'app:rallar-events:deadline']));
+        expect(new Set(inventory.map((entry) => entry.type))).toEqual(new Set([...Object.values(AppInboxType), 'app:rallar-events:guest-create', 'app:rallar-events:mutate', 'app:rallar-events:deadline']));
         expect(validate(inventory)).toEqual([]);
     });
 

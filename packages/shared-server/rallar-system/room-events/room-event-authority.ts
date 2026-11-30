@@ -1,3 +1,4 @@
+import { playerOffer } from '@shared/api/room-events/room-event-courts.ts';
 import { readOrganizerRecovery } from './organizer-recovery/read-organizer-recovery.ts';
 import { fenceRuntimeStateEntry } from '../../runtime-state/guarded-batch/fence-runtime-state-entry.ts';
 import { readHandoverPresence } from './read-handover-presence.ts';
@@ -79,12 +80,20 @@ export class RoomEventAuthority {
         if (command?.action === 'propose' && command.players.some(player => !audience.includes(player) || event?.removed.includes(player))) {
             throw new GroupMutationAuthorizationError('A party can invite only current event players.');
         }
+        if (command?.action === 'set-organizer-successors') {
+            const candidates = [command.replacementId, command.deputyId].filter(id => id !== null);
+            if (!event?.organizerRecovery || event.organizerId !== input.principalId || new Set(candidates).size !== candidates.length ||
+                candidates.some(id => id === input.principalId || !audience.includes(id) || event.removed.includes(id) ||
+                    (!event.guestHosted && !this.canOrganize(input.lobby.applicationId, id)))) {
+                throw new GroupMutationAuthorizationError('Only the organizer may designate distinct eligible participants.');
+            }
+        }
         const fences = [fenceRuntimeStateEntry(GROUPS_NAMESPACE, lobby.entry), fenceRuntimeStateEntry(AUTH_SESSIONS_BY_SESSION_NAMESPACE, session.entry)];
         if (command?.action === 'offer-handover' || command?.action === 'accept-handover') {
             const offering = command.action === 'offer-handover';
             const recipientId = offering ? command.recipientId : input.principalId;
             const recipient = active.find(member => member.principalId === recipientId);
-            if (!event || !recipient || recipient.guestLease || !this.canOrganize(input.lobby.applicationId, recipientId) ||
+            if (!event || !recipient || (!event.guestHosted && (recipient.guestLease || !this.canOrganize(input.lobby.applicationId, recipientId))) ||
                 (offering ? event.organizerId !== input.principalId : event.handover?.recipientId !== input.principalId)) {
                 throw new GroupMutationAuthorizationError('Handover requires an eligible event organizer.');
             }
@@ -99,7 +108,19 @@ export class RoomEventAuthority {
             fences.push(...await this.directorFences(court, input, now));
         }
         else if (session.value.guestRoom && !isSameGroupRef(input.lobby, session.value.guestRoom)) {
-            throw new GroupMutationAuthorizationError('This guest credential belongs to another room.');
+            const assignment = event && playerOffer(event, input.principalId);
+            if ((!event?.guestHosted && command && command.action !== 'accept-handover' && command.action !== 'claim-organizer') || !assignment || assignment.deadline !== null ||
+                !isSameGroupRef(session.value.guestRoom, { ...input.lobby, groupId: assignment.groupId })) {
+                throw new GroupMutationAuthorizationError('This guest credential belongs to another room.');
+            }
+            const court = session.value.guestRoom;
+            const group = await groups.findGroupEntry(court);
+            const member = await groups.findMember({ ...court, principalId: input.principalId });
+            if (!group || !member || member.guestLease?.courtSessionId !== input.sessionId ||
+                roomGuestAccessMode(group.value, member, now) !== 'room') {
+                throw new GroupMutationAuthorizationError('The current claimed court credential is required.');
+            }
+            fences.push(fenceRuntimeStateEntry(GROUPS_NAMESPACE, group.entry));
         }
         return { fences, audience, members: active, guestLease: actor.guestLease };
     }

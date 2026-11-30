@@ -1,4 +1,7 @@
 import type { EventOrganizerRecovery } from '@shared/api/room-events/event-organizer-recovery.ts';
+import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
+import { playerOffer } from '@shared/api/room-events/room-event-courts.ts';
+import { roomGuestAccessMode } from '@shared/api/room-guests/access.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 import type { GroupRef, GroupPresenceSession, GroupPresenceAdmission, GroupMember } from '@shared/api/group-types.ts';
 import { fenceRuntimeStateEntry } from '../../../runtime-state/guarded-batch/fence-runtime-state-entry.ts';
@@ -31,13 +34,8 @@ interface EventStaffPresenceRead {
 
 /** Each room read is consistent. Admission, session and membership fences join them at the event commit. */
 export async function readEventStaffPresence(input: RecoveryRead): Promise<EventStaffPresenceRead> {
-    const { event, permitted } = input;
-    const principals = new Set([event.organizerId]);
-    for (const id of permitted) {
-        if (!event.removed.includes(id)) principals.add(id);
-    }
-    const presence = new Map<string, EventStaffPresence>(Array.from(principals, id =>
-        [id, { live: new Map(), endedAt: event.createdAt, lastGeneration: '' }]));
+    const { event } = input;
+    const presence = new Map<string, EventStaffPresence>([[event.organizerId, { live: new Map(), endedAt: event.createdAt, lastGeneration: '' }]]);
     const fences: RuntimeStateGuardedBatchEffect[] = [];
     const rooms = [event.lobby, ...event.courts.map(c => ({ ...event.lobby, groupId: c.groupId }))];
     // Collect effects in room order to avoid competing lock acquisition order across writers.
@@ -56,12 +54,21 @@ async function collectRoom({ input, ref, presence, fences }: StaffRoomRead): Pro
     const room = await input.groups.readPresenceSummaryEntries(ref);
     if (!room.group || room.group.value.status !== 'active') return;
     fences.push(fenceRuntimeStateEntry(GROUPS_NAMESPACE, room.group.entry));
+    const lobby = ref.groupId === input.event.lobby.groupId;
+    if (lobby) {
+        for (const { value: member } of room.members) {
+            if (presence.has(member.principalId) || member.status !== 'active' || input.event.removed.includes(member.principalId)) continue;
+            const eligible = input.event.guestHosted
+                ? !member.guestLease || roomGuestAccessMode(room.group.value, member, input.now) === 'room'
+                : !member.guestLease && input.permitted.has(member.principalId);
+            if (eligible) presence.set(member.principalId, { live: new Map(), endedAt: input.event.createdAt, lastGeneration: '' });
+        }
+    }
     for (const [principalId, staff] of presence) {
         const member = room.members.find(row => row.value.principalId === principalId);
-        if (ref.groupId === input.event.lobby.groupId && principalId !== input.event.organizerId &&
-            (member?.value.status !== 'active' || member.value.guestLease)) {
-            presence.delete(principalId);
-            continue;
+        if (!lobby && input.event.guestHosted) {
+            const assignment = playerOffer(input.event, principalId);
+            if (assignment?.groupId !== ref.groupId || assignment.deadline !== null) continue;
         }
         if (!member) continue; // New membership writes also guard the group.
         const admission = room.admissions.find(row => row.value.principalId === principalId);
@@ -91,13 +98,17 @@ async function observeSession({ input, staff, member, admission, session, fences
     const admitted = isExactlyAdmitted(admission, session);
     let end = Math.min(session.expiresAtEpochMs, session.disconnectedAtEpochMs ?? Infinity,
         admitted ? Infinity : admission?.updatedAtEpochMs ?? session.expiresAtEpochMs,
+        member.guestLease?.expiresAtEpochMs ?? Infinity,
         member.removed?.atEpochMs ?? member.left?.atEpochMs ?? member.banned?.atEpochMs ?? Infinity);
-    if (end > input.now && admitted && member.status === 'active' && !member.guestLease) {
+    if (end > input.now && admitted && member.status === 'active' && (!member.guestLease || input.event.guestHosted)) {
         // Grace starts at the presence end. Revoking a login does not prove an earlier disconnect.
         // A successor must additionally prove a valid login for the session taking control.
-        if (session.principalId !== input.event.organizerId) {
+        if (member.guestLease || session.principalId !== input.event.organizerId) {
             const issued = await input.authSessions.findSessionBySessionIdEntry(session.sessionId);
-            if (!issued || issued.value.guestRoom || issued.value.clientId !== session.principalId) return;
+            if (!issued || issued.value.clientId !== session.principalId) return;
+            if (issued.value.guestRoom && (!input.event.guestHosted || !member.guestLease ||
+                !isSameGroupRef(issued.value.guestRoom, session) ||
+                (session.groupId !== input.event.lobby.groupId && member.guestLease.courtSessionId !== session.sessionId))) return;
             fences.push(fenceRuntimeStateEntry(AUTH_SESSIONS_BY_SESSION_NAMESPACE, issued.entry));
             end = Math.min(end, issued.value.expiresAtEpochMs);
         }

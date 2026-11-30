@@ -1,3 +1,5 @@
+import { toTemporaryGroupCreationCommand } from '../group-state/mutation/membership/temporary-group-creation.ts';
+import type { GuestEventCreation } from './guest-event-creation.ts';
 import { eventRoomChanges } from './event-room-changes.ts';
 import { computeEventRoomChange, type RoomChange, type RoomChangeRead } from './compute-event-room-change.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
@@ -25,6 +27,7 @@ export namespace EventRoomAccessEffects {
         readonly finishedRetentionMs: number;
     }
     export interface Input {
+        readonly guestCreation?: GuestEventCreation;
         readonly before: RoomEvent | null;
         readonly after: RoomEvent;
         readonly command: RoomEvent.Command;
@@ -92,6 +95,9 @@ function roomCommand(input: EventRoomAccessEffects.Input, roomRef: GroupRef, cha
     const requestId = 'event-' + stamp;
     const actor = { actorPrincipalId: input.actor?.principalId, actorSessionId: input.actor?.sessionId, requestId };
     const scope = { scope: roomRef, groupId: roomRef.groupId };
+    if (change.kind === 'open' && input.guestCreation && roomRef.groupId === input.lobbyRef.groupId) {
+        return toTemporaryGroupCreationCommand(input.guestCreation);
+    }
     if (change.kind === 'open') return toAggregateMutationCommand(mutationDescriptor({ ...scope, operation: 'createGroup', request: {
         ...actor, groupId: roomRef.groupId, createdByPrincipalId: input.after.organizerId, displayName: roomRef.groupId,
         kind: 'room', joinMode: 'invite-only', directoryListing: 'unlisted', expiresAtEpochMs: input.after.closesAt,

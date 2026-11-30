@@ -70,6 +70,7 @@
     "eventOrganizerIdsByApplication": {},
     "guestTransferWindowMsByApplication": {},
     "guestBookingByApplication": { "ar-eye-hunter": true, "rallar-server": true },
+    "guestEventPoliciesByApplication": { "pickup-event": {} },
     "temporaryRoomPoliciesByApplication": { "grumpy-town": {} },
     "defaultMaxMembers": 256,
     "currentSnapshotCacheMaxEntries": 512,

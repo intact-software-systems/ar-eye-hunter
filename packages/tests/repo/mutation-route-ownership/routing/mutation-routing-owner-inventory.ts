@@ -37,6 +37,7 @@ export const MUTATION_ROUTE_OWNER_PATHS = {
 } as const;
 
 export const MUTATION_ROUTE_OWNER_DISPATCH_PATHS = {
+    'TemporaryEventService.createGuestEvent': 'createGuestEvent',
     'TemporaryEventService.execute': 'execute',
     'TemporaryEventService.settle': 'settle',
     handleGroupMove: 'handleGroupMove',
@@ -565,6 +566,20 @@ export const MUTATION_ROUTE_INVENTORY_ROWS: readonly MutationRouteInventoryRow[]
         owner: 'GroupStateInboxHandler.processGroupStateMutation',
         typeOwnerSource: 'groupContracts',
         dispatchSource: 'groupInbox',
+        familyRegistrationMarker: 'registerTemporaryRoomRoutes',
+        rootSource: 'groupRoot',
+        constructionRootMarker: 'registerGroupStateRoutes'
+    },
+    {
+        transport: 'HTTP',
+        entrypoint: 'POST /api/state/apps/:applicationId/workspaces/:workspaceId/guest-events/requests/:requestId',
+        type: 'app:rallar-events:guest-create',
+        source: 'temporaryCreation',
+        registrationMarker: 'registerTemporaryRoomRoutes',
+        enqueueSource: 'temporaryCreation',
+        enqueueMarker: 'createGuestEvent.submit',
+        ownerSource: 'eventInbox',
+        owner: 'TemporaryEventService.createGuestEvent',
         familyRegistrationMarker: 'registerTemporaryRoomRoutes',
         rootSource: 'groupRoot',
         constructionRootMarker: 'registerGroupStateRoutes'

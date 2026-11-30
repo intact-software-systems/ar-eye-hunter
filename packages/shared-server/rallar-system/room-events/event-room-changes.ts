@@ -6,7 +6,7 @@ export function eventRoomChanges(input: EventRoomAccessEffects.Input): Map<strin
     const changes = new Map<string, RoomChange[]>();
     const add = (id: string, change: RoomChange) => changes.set(id, [...(changes.get(id) ?? []), change]);
     if (!before) {
-        add(lobbyRef.groupId, { kind: 'attach' });
+        add(lobbyRef.groupId, input.guestCreation ? { kind: 'open', capacity: input.guestCreation.capacity } : { kind: 'attach' });
         for (const court of after.courts) add(court.groupId, { kind: 'open', capacity: court.capacity });
         return changes;
     }

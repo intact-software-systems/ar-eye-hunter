@@ -19,7 +19,7 @@ export async function readOrganizerRecovery(input: RecoveryRead): Promise<Organi
 
     const absentSince = Math.max(organizer.endedAt, policy.loss?.absentSince ?? event.createdAt);
     const lossId = policy.loss && (organizer.lastGeneration === '' || organizer.endedAt < policy.loss.absentSince) ? policy.loss.lossId :
-        computeSha256CanonicalJson({ organizer: event.organizerId, absentSince, generation: organizer.lastGeneration });
+        computeSha256CanonicalJson({ organizer: event.organizerId, policyRevision: policy.policyRevision, absentSince, generation: organizer.lastGeneration });
     const previous = policy.loss?.lossId === lossId ? policy.loss : null;
     const replacement = policy.replacementId ? presence.get(policy.replacementId) : undefined;
     const deputy = policy.deputyId ? presence.get(policy.deputyId) : undefined;

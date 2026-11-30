@@ -213,7 +213,7 @@ function createInput(): CreateApiV1RouteInstallersInput<ApiV1RouteInstallerRunti
             mutation: { submit: rejectUnusedOperation },
             mutationQuota: { timebasedFilterMs: 60000, maxNumberToAllow: 60 }
         },
-        roomEvents: { guestTransferred: rejectUnusedOperation, pushPublicKey: null, read: rejectUnusedOperation, readOrganizer: rejectUnusedOperation, mutate: { submit: rejectUnusedOperation } },
+        roomEvents: { createGuest: { submit: rejectUnusedOperation }, guestTransferred: rejectUnusedOperation, pushPublicKey: null, read: rejectUnusedOperation, readOrganizer: rejectUnusedOperation, mutate: { submit: rejectUnusedOperation } },
         tournaments: {
             catalog: { read: rejectUnusedOperation },
             reader: { read: rejectUnusedOperation },
@@ -251,6 +251,7 @@ function createInput(): CreateApiV1RouteInstallersInput<ApiV1RouteInstallerRunti
         },
         guestTransferWindowMsByApplication: {},
         guestBookingByApplication: {},
+        guestEventPolicies: {},
         temporaryRoomPolicies: {},
         groupAdmission: {
             windowMs: 60_000,

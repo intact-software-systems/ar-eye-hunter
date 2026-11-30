@@ -469,6 +469,7 @@ function createDefaultApiV1RouteInstallers({
         ice: configuration.ice,
         guestTransferWindowMsByApplication: configuration.group.guestTransferWindowMsByApplication,
         guestBookingByApplication: configuration.group.guestBookingByApplication,
+        guestEventPolicies: configuration.group.guestEventPoliciesByApplication,
         temporaryRoomPolicies: configuration.group.temporaryRoomPoliciesByApplication,
         groupAdmission: configuration.group.admission,
         groupDefaultMaxMembers: configuration.group.defaultMaxMembers,

@@ -32,7 +32,7 @@ export function createStateApiResilienceMiddleware(
     return async (c, next) => {
         const isClientMutation = isClientStateMutationRoute(c.req.method, c.req.path);
         const anonymousRoomRequest = c.req.method === 'POST' &&
-            /\/(?:(?:guests|session\/guest)\/preview|event\/guest\/status|(?:guests|temporary-rooms|(?:session|event)\/guest)\/requests\/[^/]+)$/.test(c.req.path);
+            /\/(?:(?:guests|session\/guest)\/preview|event\/guest\/status|(?:guests|temporary-rooms|guest-events|(?:session|event)\/guest)\/requests\/[^/]+)$/.test(c.req.path);
         const limiter = readRateLimiter(
             anonymousRoomRequest ? namespace + ':anonymous-room' : toRateLimiterNamespace(namespace, c.req.path),
             anonymousRoomRequest ? readRequestClientKey(c.req) : readAuthenticatedClientKey(c),

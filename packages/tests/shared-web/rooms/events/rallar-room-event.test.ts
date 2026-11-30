@@ -15,7 +15,7 @@ const grant = { clientId: 'alice', username: 'Alice', sessionId: 'lobby-seat',
 const courtAccess = { clientId: 'alice', sessionId: 'court-seat', issuedAtEpochMs: 1,
     expiresAtEpochMs: 14_400_001, accessToken: 'court-proof' };
 const view: RoomEvent.View = {
-    principalId: 'alice', handover: null, lastExpiredOffer: null, lobby, closesAt: 14_400_000, revision: 3, closed: false,
+    principalId: 'alice', isOrganizer: false, handover: null, lastExpiredOffer: null, lobby, closesAt: 14_400_000, revision: 3, closed: false,
     courts: [{ groupId: 'court', capacity: 4, occurrence: 1, availableSeats: 3 }],
     queue: null, proposals: [], offer: { groupId: 'court', occurrence: 1, offerRevision: 3, partyId: 'friends', deadline: 1000 }
 };
@@ -156,20 +156,21 @@ it('reads an offer on its private WebSocket notice and ignores notices for anoth
     } finally { event.stop(); }
 });
 
-it('sends the current court credential for director release and retains the lobby credential for private reads', async () => {
+it('uses the playing guest’s current court session to observe and accept host succession and release their court', async () => {
     const fixture = trial();
     const event = fixture.open();
-    let released = false;
+    const actions: string[] = [];
+    const reads: (string | null)[] = [];
     vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
         const credential = new Headers(init.headers).get('authorization');
         if (init.method === 'GET') {
-            expect(credential).toBe('Bearer lobby-proof');
+            reads.push(credential);
             return Response.json({ ...view, offer: { ...view.offer, deadline: null } });
         }
         const command = JSON.parse(String(init.body));
-        if (command.action === 'release') {
+        if (command.action !== 'claim') {
             expect(credential).toBe('Bearer court-proof');
-            released = true;
+            actions.push(command.action);
             return Response.json({ revision: 5 });
         }
         expect(credential).toBe('Bearer lobby-proof');
@@ -179,7 +180,10 @@ it('sends the current court credential for director release and retains the lobb
         await event.start();
         await event.enterCourt();
         await event.act({ action: 'release', groupId: court.groupId, occurrence: 1, requeue: true });
-        expect(released).toBe(true);
+        await event.act({ action: 'accept-handover', offerId: 'handover-4' });
+        await event.act({ action: 'claim-organizer', lossId: 'loss-4' });
+        expect(actions).toEqual(['release', 'accept-handover', 'claim-organizer']);
+        expect(reads.at(-1)).toBe('Bearer court-proof');
     } finally { event.stop(); }
 });
 

@@ -29,7 +29,7 @@ export interface RoomChangeRead {
 
 export function computeEventRoomChange(input: EventRoomAccessEffects.Input, change: RoomChange, data: RoomChangeRead): GroupMutationComputed | null {
     const { command, read, facts } = data;
-    const binding = { ...(input.after.organizerRecovery && { recoverOrganizer: true as const }), lobbyGroupId: input.lobbyRef.groupId, organizerPlaying: false, emptyReturnWindowMs: input.after.emptyReturnWindowMs };
+    const binding = { ...(input.after.guestHosted && { guestHosted: true as const }), ...(input.after.organizerRecovery && { recoverOrganizer: true as const }), lobbyGroupId: input.lobbyRef.groupId, organizerPlaying: false, emptyReturnWindowMs: input.after.emptyReturnWindowMs };
     if (change.kind === 'open' && command.operation === 'createGroup') return computeCreate({ command, read, facts, eventBinding: binding });
     const stored = read.group?.value;
     if (!stored) {
@@ -62,7 +62,10 @@ function computeEventParticipantChange(input: EventRoomAccessEffects.Input, chan
     const stored = read.group?.value;
     const binding = stored?.eventRoom;
     if (command.operation !== 'upsertMember' || !binding) throw new TypeError('Invalid event participant change.');
-    if (change.principal === stored.ownerPrincipalId && stored.groupId !== binding.lobbyGroupId) {
+    const courtOwner = change.principal === stored.ownerPrincipalId && stored.groupId !== binding.lobbyGroupId;
+    const guestCourtOwner = courtOwner && input.after.guestHosted &&
+        (change.kind === 'admit' ? input.actorGuestLease !== undefined : read.targetMember?.guestLease !== undefined);
+    if (courtOwner && !guestCourtOwner) {
         const group = { ...stored, eventRoom: { ...binding, organizerPlaying: change.kind === 'admit' } };
         if (change.kind === 'admit') return publishGroup(data, group);
         if (!read.targetMember) throw new TypeError('Event court organizer is missing.');
@@ -78,15 +81,21 @@ function computeEventParticipantChange(input: EventRoomAccessEffects.Input, chan
     if (change.kind === 'release' && read.targetMember?.status !== 'active') return null;
     if (change.kind === 'remove' && read.targetMember?.status === 'banned') return null;
     const status = change.kind === 'admit' ? 'active' : change.kind === 'release' ? 'left' : 'banned';
-    const base = createUpsertGroupMember({ command, facts, existing: read.targetMember ?? undefined, role: 'member',
-        status, invitedByPrincipalId: null, invitationExpiresAtEpochMs: null });
+    const base = createUpsertGroupMember({ command, facts, existing: read.targetMember ?? undefined, role: guestCourtOwner ? 'owner' : 'member',
+        status: guestCourtOwner ? 'active' : status, invitedByPrincipalId: null, invitationExpiresAtEpochMs: null });
     const { lease, transport } = eventParticipantLease(input, change, data);
-    const member = lease ? { ...base, guestLease: lease } : base;
+    const { guestLease: _previousLease, ...administrativeOwner } = base;
+    const member = lease ? { ...base, guestLease: { ...lease, ...(guestCourtOwner && { temporaryManager: true as const }) } }
+        : guestCourtOwner ? administrativeOwner : base;
+    const departingPlayer = guestCourtOwner && change.kind === 'release'
+        ? createUpsertGroupMember({ command, facts, existing: base, role: 'owner', status: 'left', invitedByPrincipalId: null, invitationExpiresAtEpochMs: null })
+        : undefined;
     return computeGroupMembershipWrite({ command, read, facts, members: [member], eventMembership: {
+        ...(guestCourtOwner && { organizerPlaying: change.kind === 'admit', departingPlayer }),
         transport: lease && transport ? { ...transport, guestRoom: data.ref, clientId: change.principal, username: change.principal,
             issuedAtEpochMs: lease.admittedAtEpochMs, expiresAtEpochMs: lease.expiresAtEpochMs } : undefined
     }, eventType: status === 'active' ? 'member-joined' : status === 'left' ? 'member-left' : 'member-banned',
-    publicationGrantEffects: computeDepartureGrantEffects(read, member), subscriptionEffects: computeMembershipSubscriptionEffects(data.ref, read, member) });
+    publicationGrantEffects: computeDepartureGrantEffects(read, departingPlayer ?? member), subscriptionEffects: computeMembershipSubscriptionEffects(data.ref, read, departingPlayer ?? member) });
 }
 
 function publishGroup({ command, read, facts }: RoomChangeRead, group: Group, departure?: Parameters<typeof groupWrite>[0]['departure']): GroupMutationComputed {

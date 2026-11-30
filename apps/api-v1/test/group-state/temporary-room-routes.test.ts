@@ -96,3 +96,26 @@ test('an empty private game ends previews, guest reads and replayed redemption a
     assert.equal((await redeem()).status, 403);
     assert.equal((await read()).status, 403);
 });
+
+test('guest event creation requires an application opt-in independent of ordinary temporary games', async () => {
+    const runtime = createGroupStateRouteTestRuntime({ installStateAuthentication: false });
+    const response = await runtime.app.request(scopePath + '/guest-events/requests/create-event-disabled', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ guestSecret: '01'.repeat(32), invitationVerifier: '02'.repeat(32), courtCapacities: [2, 2] })
+    });
+    assert.equal(response.status, 403);
+});
+
+test('guest event creation enforces the application limits before creating rooms', async () => {
+    const granted = { defaultCapacity: 4, maximumCapacity: 6, lifetimeMs: 60_000, emptyReturnWindowMs: 1_000,
+        creationWindowMs: 60_000, creationLimit: 10, maximumCourts: 2 };
+    const runtime = createGroupStateRouteTestRuntime({ installStateAuthentication: false, guestEventPolicies: { 'app-1': granted } });
+    const input = { guestSecret: '01'.repeat(32), invitationVerifier: '02'.repeat(32), courtCapacities: [2, 2] };
+    for (const invalid of [{ capacity: 7 }, { courtCapacities: [] }, { courtCapacities: [1, 1, 1] },
+        { courtCapacities: [7] }, { courtCapacities: [0] }, { lifetimeMs: 60_001 }, { guestHosted: true }]) {
+        const response = await runtime.app.request(scopePath + '/guest-events/requests/create-event-limits', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...input, ...invalid })
+        });
+        assert.equal(response.status, 400);
+    }
+});

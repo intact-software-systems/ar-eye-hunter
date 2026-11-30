@@ -128,3 +128,44 @@ it('two tabs starting together submit the same durable creation proof', async ()
     expect(submitted.size).toBe(1);
     expect(results[0].invitationSecret === results[1].invitationSecret).toBe(true);
 });
+
+it('replays guest event creation with the original courts and saves the host identity before sharing its invitation', async () => {
+    const lobby = { ...room, groupId: 'guest-event' };
+    const { GuestEventTransfer } = await import('@shared-web/browser/rooms/events/guest-event-transfer.ts');
+    let firstRequest: { url: string; body: string } | undefined;
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+        const body = String(init.body);
+        if (url.endsWith('/event/guest/status')) {
+            expect(JSON.parse(body).guestSecret).toBe(JSON.parse(firstRequest!.body).guestSecret);
+            return Response.json({ transferred: false });
+        }
+        expect(new URL(url, 'https://example.test').pathname).toMatch(/\/guest-events\/requests\/[^/]+$/);
+        if (!firstRequest) {
+            firstRequest = { url, body };
+            throw new TypeError('response lost');
+        }
+        expect({ url, body }).toEqual(firstRequest);
+        return Response.json({ room: lobby, access });
+    });
+    const creation = new TemporaryRoomCreation(room);
+    await expect(creation.startEvent({ capacity: 8, courtCapacities: [2, 3], lifetimeMs: 90_000 })).rejects.toThrow('response lost');
+    const reload = new TemporaryRoomCreation(room);
+    const created = await reload.startEvent({ courtCapacities: [1] });
+    expect(JSON.parse(firstRequest!.body)).toMatchObject({
+        capacity: 8, courtCapacities: [2, 3], lifetimeMs: 90_000, invitationVerifier: await hashRoomInvitationSecret(created.invitationSecret)
+    });
+    expect(firstRequest!.body).not.toContain(created.invitationSecret);
+    const visit = new GuestEventTransfer(lobby);
+    expect(await visit.savedAccess()).toEqual(access);
+    expect(await visit.transferred()).toBe(false);
+    await reload.clear();
+});
+
+it('can create an event after correcting an invalid court configuration', async () => {
+    const lobby = { ...room, groupId: 'corrected-event' };
+    const creation = new TemporaryRoomCreation(room, browserStorage);
+    vi.stubGlobal('fetch', async () => Response.json({ room: lobby, access }));
+    await expect(creation.startEvent({ courtCapacities: [] })).rejects.toThrow();
+    await expect(creation.startEvent({ courtCapacities: [2] })).resolves.toMatchObject({ room: lobby });
+    await creation.clear();
+});

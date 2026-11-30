@@ -108,6 +108,7 @@ const CONFIGURATION_DEFAULTS_SOURCE = {
         eventOrganizerIdsByApplication: {},
         guestTransferWindowMsByApplication: {},
         guestBookingByApplication: {},
+        guestEventPoliciesByApplication: {},
         temporaryRoomPoliciesByApplication: {},
         defaultMaxMembers: 256,
         currentSnapshotCacheMaxEntries: 512,

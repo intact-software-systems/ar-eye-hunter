@@ -1466,6 +1466,50 @@ paths:
         '403': { $ref: '#/components/responses/ApiMutationFailure' }
         '409': { $ref: '#/components/responses/ApiMutationFailure' }
         '429': { $ref: '#/components/responses/RateLimitedApiMutationFailure' }
+  /api/state/apps/{applicationId}/workspaces/{workspaceId}/guest-events/requests/{requestId}:
+    post:
+      tags: [Group State]
+      summary: Create a private multi-room event with a temporary host
+      description: Retain the guest secret, invitation secret and request ID to recover a lost response.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/ApiMutationRequestId'
+        - $ref: '#/components/parameters/XRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [guestSecret, invitationVerifier, courtCapacities]
+              properties:
+                guestSecret: { type: string, pattern: '^[0-9a-f]{64}$', writeOnly: true }
+                invitationVerifier: { type: string, pattern: '^[0-9a-f]{64}$' }
+                displayName: { type: string, minLength: 1, maxLength: 64 }
+                capacity: { type: integer, minimum: 1 }
+                courtCapacities: { type: array, minItems: 1, items: { type: integer, minimum: 1 } }
+                lifetimeMs: { type: integer, minimum: 1000 }
+      responses:
+        '200':
+          description: The room and the seated creator's room-scoped credential
+          headers:
+            x-request-id: { $ref: '#/components/headers/XRequestId' }
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [room, access]
+                properties:
+                  room: { $ref: '#/components/schemas/GroupRef' }
+                  access: { $ref: '#/components/schemas/RoomGuestAccess' }
+        '400': { $ref: '#/components/responses/ApiMutationFailure' }
+        '403': { $ref: '#/components/responses/ApiMutationFailure' }
+        '409': { $ref: '#/components/responses/ApiMutationFailure' }
+        '429': { $ref: '#/components/responses/RateLimitedApiMutationFailure' }
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/guests/preview:
     post:
       tags: [Group State]

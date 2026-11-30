@@ -55,7 +55,12 @@ function ids(value: PlainJsonValue | undefined): string[] {
     return result;
 }
 
-function courtSetup(value: PlainJsonValue): RoomEvent.CourtSetup {
+export function decodeEventCourts(value: unknown): RoomEvent.CourtSetup[] {
+    if (!Array.isArray(value)) throw new TypeError('Expected event courts.');
+    return value.map(courtSetup);
+}
+
+function courtSetup(value: unknown): RoomEvent.CourtSetup {
     const court = decodeEventRecord(value, 'Court settings');
     requireExactKeys(court, ['groupId','capacity'], 'Court settings');
     const capacity = positive(court.capacity, 'Court capacity');
@@ -70,7 +75,7 @@ export function decodeRoomEventCommand(value: unknown): RoomEvent.Command {
         case 'create': {
             requireExactOptionalKeys({ value: c, required: ['action','courts','closesAt'], optional: ['claimWindowMs','emptyReturnWindowMs','organizerRecovery'], label: 'Event creation' });
             requireEpoch(c.closesAt, 'Closing time');
-            return { action: c.action, courts: rows(c.courts, courtSetup), closesAt: c.closesAt,
+            return { action: c.action, courts: decodeEventCourts(c.courts), closesAt: c.closesAt,
                 ...(c.organizerRecovery !== undefined && { organizerRecovery: decodeEventRecoveryPolicy(c.organizerRecovery) }),
                 ...(c.emptyReturnWindowMs !== undefined && { emptyReturnWindowMs: positive(c.emptyReturnWindowMs, 'Event return window') }),
                 ...(c.claimWindowMs !== undefined && { claimWindowMs: positive(c.claimWindowMs, 'Court claim window') }) };
@@ -81,6 +86,11 @@ export function decodeRoomEventCommand(value: unknown): RoomEvent.Command {
         case 'disable-court-alerts':
             requireExactKeys(c, ['action','endpoint'], 'Disable court alerts');
             return { action: c.action, endpoint: decodePushEndpoint(c.endpoint) };
+        case 'set-organizer-successors': {
+            requireExactKeys(c, ['action', 'replacementId', 'deputyId'], 'Organizer successors');
+            const { replacementId, deputyId } = decodeEventRecoveryPolicy({ replacementId: c.replacementId, deputyId: c.deputyId });
+            return { action: c.action, replacementId, deputyId };
+        }
         case 'claim-organizer':
             requireExactKeys(c, ['action', 'lossId'], 'Organizer recovery claim');
             return { action: c.action, lossId: assertValidRallarRouteId(c.lossId) };
@@ -150,9 +160,10 @@ export function decodeEventCourt(value: PlainJsonValue): RoomEvent.Court {
 
 export function decodeRoomEvent(value: unknown): RoomEvent {
     const e = decodeEventRecord(value, 'Room event');
-    requireExactOptionalKeys({ value: e, required: ['lobby','organizerId','createdAt','emptyReturnWindowMs','revision','closesAt','claimWindowMs','closed','courts','queue','proposals','removed'], optional: ['organizerWakeAt', 'organizerRecovery', 'handover', 'alerts', 'expiredOffers', 'guestTransfers', 'transferred'], label: 'Room event' });
+    requireExactOptionalKeys({ value: e, required: ['lobby','organizerId','createdAt','emptyReturnWindowMs','revision','closesAt','claimWindowMs','closed','courts','queue','proposals','removed'], optional: ['guestHosted', 'organizerWakeAt', 'organizerRecovery', 'handover', 'alerts', 'expiredOffers', 'guestTransfers', 'transferred'], label: 'Room event' });
     requireEpoch(e.createdAt, 'Event creation time');
-    const event = { ...decodeEventRecoveryFields(e),
+    if (e.guestHosted !== undefined && e.guestHosted !== true) throw new TypeError('Invalid event guest hosting policy.');
+    const event = { ...(e.guestHosted && { guestHosted: e.guestHosted }), ...decodeEventRecoveryFields(e),
         ...(e.handover === undefined ? {} : { handover: decodeEventHandover(e.handover) }), createdAt: e.createdAt, emptyReturnWindowMs: positive(e.emptyReturnWindowMs, 'Event return window'),
         lobby: decodeExactGroupRef(e.lobby, 'Event lobby'), organizerId: assertValidRallarRouteId(e.organizerId),
         revision: positive(e.revision, 'Event revision'), closesAt: positive(e.closesAt, 'Event closing time'),

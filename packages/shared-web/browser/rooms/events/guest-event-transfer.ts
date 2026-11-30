@@ -4,7 +4,7 @@ import { isRoomGuestAccess, type RoomGuestAccess } from '@shared/api/room-guests
 import { toStateGroupHttpPath } from '../../api/state-http-path.ts';
 import { browserCredentialStore } from '../../auth/browser-credential-store.ts';
 import { redeemRoomGuestInvitation } from '../entry/redeem-guest-invitation.ts';
-import { GuestRoomRequests } from '../entry/guest-room-requests.ts';
+import { guestRoomProofKey, GuestRoomRequests } from '../entry/guest-room-requests.ts';
 
 export class GuestEventTransfer {
     private readonly guest: GuestRoomRequests;
@@ -49,12 +49,8 @@ export class GuestEventTransfer {
         const guestSecret = await this.guest.proof();
         const requestId = await browserCredentialStore.readOrCreate(this.guest.key + '.invite', crypto.randomUUID());
         const access = await redeemRoomGuestInvitation(this.lobby, { invitationSecret, guestSecret }, { requestId, signal });
-        await this.saveAccess(access);
+        await saveEventGuestAccess(this.guest.key, access);
         return access;
-    }
-
-    private async saveAccess(access: RoomGuestAccess): Promise<void> {
-        await browserCredentialStore.write(this.guest.key + '.event-access', JSON.stringify(access));
     }
 
     private async change(action: 'issue-transfer' | 'cancel-transfer' | 'redeem-transfer', code: string, signal?: AbortSignal): Promise<string> {
@@ -63,9 +59,21 @@ export class GuestEventTransfer {
         if (!isApiJsonObject(result) || !Number.isSafeInteger(result.revision)) throw new TypeError('Invalid guest event acknowledgement.');
         if (action === 'redeem-transfer') {
             if (!isRoomGuestAccess(result.access)) throw new TypeError('Invalid transferred event admission.');
-            await this.saveAccess(result.access);
+            await saveEventGuestAccess(this.guest.key, result.access);
         }
         await browserCredentialStore.removeIfEqual(key, attempt);
         return transferCode;
     }
+}
+
+/** Persist both the scoped creator identity and the seat before exposing its invitation to participants. */
+export async function rememberGuestEventCreator(lobby: GroupRef, guestSecret: string, access: RoomGuestAccess): Promise<void> {
+    const key = guestRoomProofKey(lobby);
+    const proof = await browserCredentialStore.readOrCreate(key, guestSecret);
+    if (proof !== guestSecret) throw new Error('Another guest identity already occupies this browser for the event.');
+    await saveEventGuestAccess(key, access);
+}
+
+function saveEventGuestAccess(proofKey: string, access: RoomGuestAccess): Promise<void> {
+    return browserCredentialStore.write(proofKey + '.event-access', JSON.stringify(access));
 }

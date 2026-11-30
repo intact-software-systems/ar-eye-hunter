@@ -1,3 +1,4 @@
+import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import { playerOffer } from '@shared/api/room-events/room-event-courts.ts';
 import { isLiveGroupPresenceSession } from '../group-state/policy/group-policy-primitives.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
@@ -32,7 +33,7 @@ export async function readHandoverPresence(input: HandoverPresenceInput): Promis
             // Acceptance already fences this issued session through the actor check.
             if (acceptingSession === undefined) {
                 const issued = await authSessions.findSessionBySessionIdEntry(candidate.sessionId);
-                if (!issued || issued.value.guestRoom || issued.value.clientId !== recipientId || issued.value.expiresAtEpochMs <= now) continue;
+                if (!issued || (issued.value.guestRoom && (!event.guestHosted || !isSameGroupRef(issued.value.guestRoom, room))) || issued.value.clientId !== recipientId || issued.value.expiresAtEpochMs <= now) continue;
                 fences.push(fenceRuntimeStateEntry(AUTH_SESSIONS_BY_SESSION_NAMESPACE, issued.entry));
             }
             return fences;

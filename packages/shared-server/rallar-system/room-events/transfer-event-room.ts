@@ -22,6 +22,14 @@ export function transferEventRoom(input: EventRoomAccessEffects.Input, data: Roo
         status: lobby || binding.organizerPlaying ? 'active' : 'left', invitedByPrincipalId: null, invitationExpiresAtEpochMs: null });
     const successor = createUpsertGroupMember({ command: { ...command, targetPrincipalId: successorId }, facts,
         existing: read.actorMember ?? undefined, role: 'owner', status: 'active', invitedByPrincipalId: null, invitationExpiresAtEpochMs: null });
+    if (former.guestLease) {
+        const { temporaryManager: _revoked, ...lease } = former.guestLease;
+        former.guestLease = lease;
+    }
+    if (successor.guestLease) {
+        if (lobby || playing) successor.guestLease = { ...successor.guestLease, temporaryManager: true };
+        else delete successor.guestLease;
+    }
     return computeGroupMembershipWrite({ command, facts, read, members: [former, successor], eventType: 'ownership-transferred',
         eventMembership: { organizerPlaying: playing }, publicationGrantEffects: computeDepartureGrantEffects(read, former),
         subscriptionEffects: computeMembershipSubscriptionEffects(ref, read, former) });

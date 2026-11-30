@@ -1,3 +1,4 @@
+import { proveGuestEventCreation } from './prove-temporary-room-creation.mts';
 import { proveEventOrganizerRecovery } from './prove-event-organizer-recovery.mts';
 import { proveEventGuestTransfers } from './prove-event-guest-transfers.mts';
 import assert from 'node:assert/strict';
@@ -12,6 +13,7 @@ import { proveScheduledGuestReservations } from './prove-scheduled-guest-reserva
 async function runEventNight({ plans, controls, databaseUrl }: ManagedClusterProof.ScenarioInput): Promise<void> {
     const [worker, first, second] = plans;
     assert.ok(worker && first && second);
+    await proveGuestEventCreation(first.baseUrl, second.baseUrl);
     const users = new ApiV1RtcTopologyProofApi({ admin: { username: 'admin', password: 'admin' },
         alice: { username: 'alice', password: 'secret' }, bob: { username: 'bob', password: 'secret' } });
     const organizer = await users.login({ principal: 'admin', label: 'organizer', apiBaseUrl: first.baseUrl,

@@ -10,6 +10,11 @@ export interface CreateTemporaryRoom {
     readonly capacity?: number;
 }
 
+export interface CreateGuestEvent extends CreateTemporaryRoom {
+    readonly courtCapacities: readonly number[];
+    readonly lifetimeMs?: number;
+}
+
 export interface TemporaryRoomAdmission {
     readonly room: GroupRef;
     readonly access: RoomGuestAccess;
