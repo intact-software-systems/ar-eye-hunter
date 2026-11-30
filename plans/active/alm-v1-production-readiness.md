@@ -1021,8 +1021,25 @@ Notes on the rows that need them:
   since #966: its job `alm-replan-exposure` runs the three-agent family over `rtc` at the server's
   default 15 s re-plan age, and nothing waits for it (G2).
 - **P4.** In the failed run the longest durable batch took 21.4 s and a repair-hint claim 2.4 s.
-  The cause is not established and the direct admission path has no timing. Bounding a running
-  batch was measured and not built.
+  Bounding a running batch was measured and not built. Measured on 2026-11-29 with a build that
+  times every control admission and every IndexedDB transaction (branch
+  `claude/alm-slow-claim-measurement`, never merged; CI runs 46312777736, about 22 ms/op, green, and
+  46312786069, 62 to 72 ms/op, both relayed cells red). On the origin pages a directly admitted
+  control (gap NACK, repair, ACK) took 1.6 s at the median on the fast runner and 3.1 to 5.6 s on
+  the slow one (p90 up to 10.5 s): reads about 41 %, writing the parked row about 31 %, the commit
+  13 %, the repair authority 9 % and the proof 6 % on the slow sender. Its transactions waited up
+  to 0.9 s (fast) and 3 to 4 s (slow) before their first answer, behind the durable batch's on the
+  one database the inbound and outbound lanes share; a store request took about 21 to 24 ms (fast)
+  and 30 to 108 ms (slow). Half (fast) to three quarters (slow) of these admissions then lost their
+  message's version fence (`version-moved`, `write-fence(msg-version)`) to another commit for the
+  same message, were parked, and ran again inside the batch with 9 reads: that is why a request is
+  admitted twice. Recipient-b, with no batch beside it, admits the same controls in 2 to 10 ms. The
+  per-admission read count also counts the batch's concurrent reads, so a direct admission's own
+  reads are not separated; the expedited run's 9 are. Across 14 earlier `main` runs the relayed
+  cells failed in the five whose median `admit-control` claim took 405 to 2,642 ms and passed in
+  those at 8 to 73 ms (one at 261). The proposed fix: on the origin, admit a control for a message
+  the lane holds work for in the lane's own order, not by a direct attempt that races the batch.
+  Asked where to build it, the maintainer answered "In R1b's design (Recommended)" (2026-11-30).
 - **P5.** Ruled on 2026-11-27 (decision 11): server-side WS backpressure is decided after the first
   hosted rung. Its class stays Decide until then.
 - **P6.** `AL_VOLATILE_SESSION_MAX_ADMISSIONS` is 1,000 over a 30 s lifetime with half for own
@@ -1103,7 +1120,8 @@ Notes on the rows that need them:
   next cell's first send (2 of 10 runs; the ledger names it), which needs a lane wait after a
   failed cell, open as #980, whose removal of the knock-on is still to be confirmed on CI; and the
   slow-claim measurement, what a slow claim spends its seconds on and why a
-  request is admitted twice, whose figures come to the maintainer before any product change.
+  request is admitted twice, whose figures come to the maintainer before any product change. That
+  measurement is done (P4), and its fix is ruled into R1b's design.
   #969 fixed a fifth cell seen red once in a hosted observation run,
   `subscription-ordered-reconnect` under `rtc-with-ws-fallback`, whose copy expired on a slow lane.
   `missing-recipient-retry` over `ws` proves the server's resend since #968 (R16).
@@ -1893,10 +1911,10 @@ and added one row to the matrix.
 1. **The lane's four intermittents (G2), then start the count (G1), with the matrix's unproven
    proofs (T4).** Decisions 8 and 9 are ruled: build the wait on
    `rallar.browser.group_state.applied` and the stored-cancel diagnostic, two of the four small
-   fixes the rulings order. The relayed gap cells' recipe is fixed (#966); the lane wait after a
-   failed cell for the knock-on is open (#980), and whether it removes the knock-on is to be
-   confirmed on CI; next, the slow-claim measurement, which also attributes the
-   durable-store slowdown (P4). The unproven proofs that need no product change are closed (T4),
+   fixes the rulings order; #998 builds the first (the mid-cell re-settle) and #999 the second.
+   The relayed gap cells' recipe is fixed (#966) and the lane wait after a failed cell is on `main`
+   (#980, read in #989). The slow-claim measurement is done (P4): its fix goes to R1b's design
+   (queue item 18), and the two relayed cells stay open until it lands. The unproven proofs that need no product change are closed (T4),
    the last of them, a granted publication to more than 256 subscribed sessions, by a server test
    (#949). The call-time refusal witness is built (#952); it closed no `unproven` proof. #934 names
    one more cheap step: the control-server reload model replays `repair-exhausted` over `rtc`
@@ -2017,7 +2035,9 @@ and added one row to the matrix.
     differing control is refused with a NACK instead of dropped, and permission is checked again on
     each replay. Design first; any write outside AppInbox is asked separately with an AppInbox
     option. Unblocked by: its design. Meets: the `admit-control` row's paths, inbound and outbound;
-    the rest is the design's to name.
+    the rest is the design's to name. Its design also takes the slow-claim measurement (P4): the
+    origin's direct control admission races the durable batch and is mostly parked and run again;
+    ruled 2026-11-30, "In R1b's design (Recommended)".
 19. **A review of the row lock on claimed queue rows (A10, question 5).** As the maintainer asked:
     "review that it is actually the right choice and not just an agent that did something without
     checking around". The AppInbox review found no decision row that shows the `for update` hold
@@ -2418,3 +2438,6 @@ an item's note holds the detail, the line names the item.
     "Fix both in their own slice (Recommended)": refuse a differing control with a NACK instead of
     dropping it, and re-check permission on each replay; design first; any write outside AppInbox
     asked separately with an AppInbox option (queue item 18).
+  - Where the fix of the slow-claim measurement (P4) is built, asked on 2026-11-30 with the
+    figures of P4. Options: in R1b's design (Recommended); a slice of its own, next; measure more
+    first. Ruled: "In R1b's design (Recommended)" (queue item 18).
