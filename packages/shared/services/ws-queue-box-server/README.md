@@ -393,11 +393,13 @@ handler or proxy rule never runs a second time; the topic's own `validate` and
     admitted to on the other processes: the ones that confirmed, and the ones that
     have left the room or been removed from it since, if they are still connected.
     On the publishing process the resend reaches only the owed recipients still in
-    the room. A client's unicast of that size travels as a key too, at its first
-    publication and at each resend, and a receiving process writes it to its
-    addressee alone: a room unicast when the stored send's admitted audience names
-    that session and the room's scope is the notice's, a unicast that names no room
-    when the notice's scope is the one its sender authenticated in. A key a
+    the room. A client's unicast of that size travels as a key too, and a receiving
+    process writes it to its addressee alone: a room unicast, at its first
+    publication and at each resend, when the stored send's admitted audience names
+    that session and the room's scope is the notice's; a unicast that names no room,
+    and an RTC signal with or without a room, when the notice's scope is the one its
+    sender authenticated in. A unicast on a room topic that names no room is refused
+    at admission. A key a
     receiving process cannot resolve (no stored send, another sender or message id,
     a stored deadline before the notice's, an audience it cannot rebuild) is dropped
     there, with one error line that names the reason.

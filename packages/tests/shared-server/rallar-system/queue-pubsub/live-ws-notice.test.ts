@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
     decodeLiveWsNotice,
     encodeLiveWsNotice,
-    isKeyedPeerUnicast,
+    resolvePeerKeyRecovery,
     type EncodeLiveWsNoticeResult,
     type LiveWsPublicationInput
 } from '@shared-server/rallar-system/queue-pubsub/live-ws-notice.ts';
@@ -182,22 +182,25 @@ describe('live WS notice codec', () => {
         expect(decodeLiveWsNotice({ kind: 'live-ws', version: 1, delivery: 'inline', ...broad }, 'ws-channel', 1)).toBeUndefined();
     });
 
-    it.each(['peer', 'principal'] as const)('refuses a %s notice of 8,000 bytes or more that carries an inbound reference but has no key form', (mode) => {
-        const principalRef = { ...scope, principalId: 'principal-1' };
-        const audience = mode === 'peer'
-            ? { mode, recipientSessionIds: ['session-1'] }
-            : { mode, principalRef, recipientSessionIds: ['session-1'] };
-        const targets = mode === 'peer'
-            ? { mode: 'unicast' as const, toPeerId: 'session-1' }
-            : { mode: 'broadcast' as const, scope: 'principal' as const, principalRef };
-        const encoded = encodeLiveWsNotice({
-            ...publication('x'.repeat(8_000)),
-            audience,
-            message: { ...message('x'.repeat(8_000)), targets },
-            inbound: { namespace: 'ws', reference: { senderId: 'sender', msgId: 'message-1' } }
-        });
-        expect(encoded).toMatchObject({ kind: 'oversize', keyBytes: undefined });
-    });
+    it.each(['peer', 'principal'] as const)(
+        'refuses a %s notice of 8,000 bytes or more on a room topic that carries an inbound reference but has no key form',
+        (mode) => {
+            const principalRef = { ...scope, principalId: 'principal-1' };
+            const audience = mode === 'peer'
+                ? { mode, recipientSessionIds: ['session-1'] }
+                : { mode, principalRef, recipientSessionIds: ['session-1'] };
+            const targets = mode === 'peer'
+                ? { mode: 'unicast' as const, toPeerId: 'session-1' }
+                : { mode: 'broadcast' as const, scope: 'principal' as const, principalRef };
+            const encoded = encodeLiveWsNotice({
+                ...publication('x'.repeat(8_000)),
+                audience,
+                message: { ...message('x'.repeat(8_000)), targets },
+                inbound: { namespace: 'ws', reference: { senderId: 'sender', msgId: 'message-1' } }
+            });
+            expect(encoded).toMatchObject({ kind: 'oversize', keyBytes: undefined });
+        }
+    );
 
     it.each(NO_KEY_FORM_MODES)('carries a $mode publication with no inbound reference inline below 8,000 bytes and as fragments from it', ({ mode }) => {
         const baselineBytes = computeInlineBytes(encodeLiveWsNotice(noKeyFormPublication(mode, '')));
@@ -254,8 +257,8 @@ describe('live WS notice codec', () => {
         }
     });
 
-    it('keys a peer notice only for an RTC signal and a unicast that names no room', () => {
-        // Pins the publisher's rule and the receiving process's rule as the one predicate both read.
+    it('recovers a peer key by its sender\'s scope for an RTC signal and a unicast that names no room, by its admitted audience for a room unicast', () => {
+        // Pins the publisher's rule and the receiving process's rule as the one classifier both read.
         const appNotice = (targets: ALMessage['targets'], topicId = 'app.notice'): ALMessage => ({
             ...message(),
             route: { ...message().route, topicId },
@@ -269,11 +272,10 @@ describe('live WS notice codec', () => {
             appNotice({ mode: 'unicast', toPeerId: 'session-1', groupRef }),
             appNotice({ mode: 'unicast', toPeerId: 'session-1' }, 'room.match'),
             appNotice({ mode: 'broadcast', scope: 'world' })
-        ].map(isKeyedPeerUnicast)).toEqual([true, true, false, false, false]);
+        ].map(resolvePeerKeyRecovery)).toEqual(['sender-scope', 'sender-scope', 'room-admitted', undefined, undefined]);
     });
 
     it('uses a canonical key for an oversized unicast that names no room', () => {
-        // Pins R21's large unicast outside a room refused, so that it reached nobody.
         const unicast: ALMessage = {
             ...message('x'.repeat(8_000)),
             route: { ...message().route, topicId: 'app.notice' },

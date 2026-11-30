@@ -198,37 +198,35 @@ function toKeyLiveWsNotice(input: LiveWsPublicationInput, inbound: LiveWsInbound
 }
 
 /**
-/**
- * A receiving process rebuilds the audience from the stored row for a room, a broad audience and these unicasts. A
- * principal audience keeps its frozen session list only inline.
+ * A receiving process rebuilds the audience from the stored row for a room, a broad audience and a unicast a peer key
+ * recovers. A principal audience keeps its frozen session list only inline.
  */
 function hasKeyForm(input: LiveWsPublicationInput): boolean {
     if (input.audience.mode === 'principal') {
         return false;
     }
-    return input.audience.mode !== 'peer' || isKeyablePeerNotice(input);
-}
-
-/** A unicast keyed in its sender's scope, or a room unicast recovered from the stored send's admitted audience. */
-function isKeyablePeerNotice(input: LiveWsPublicationInput): boolean {
-    return isKeyedPeerUnicast(input.message) || isRoomUnicast(input.message);
+    return input.audience.mode !== 'peer' || resolvePeerKeyRecovery(input.message) !== undefined;
 }
 
 /**
- * A peer notice that travels as a key, its audience rebuilt from the stored row in the sender's authenticated scope:
- * an RTC signal or a unicast that names no room. The publisher and every receiving process read this one rule.
+ * How a receiving process recovers a peer key's addressee, the one rule the publisher and every receiving process read:
+ * `sender-scope` for an RTC signal or a unicast that names no room, in the scope its sender authenticated in;
+ * `room-admitted` for a room unicast, from the stored send's admitted audience in the room's scope. Undefined for any
+ * other message, which has no peer key.
  */
-export function isKeyedPeerUnicast(message: ALMessage): boolean {
-    return message.targets?.mode === 'unicast' && (isRtcSignalingMessage(message) || !isRoomScopedALMessage(message));
+export function resolvePeerKeyRecovery(message: ALMessage): 'sender-scope' | 'room-admitted' | undefined {
+    if (message.targets?.mode !== 'unicast') {
+        return undefined;
+    }
+    if (isRtcSignalingMessage(message) || !isRoomScopedALMessage(message)) {
+        return 'sender-scope';
+    }
+    return message.targets.groupRef === undefined ? undefined : 'room-admitted';
 }
 
 /** An RTC signal names its topic as both its route and its payload type. */
 export function isRtcSignalingMessage(message: ALMessage): boolean {
     return message.route.topicId === AppTopics.rtcSignaling && message.payload.typeId === AppTopics.rtcSignaling;
-}
-
-function isRoomUnicast(message: ALMessage): boolean {
-    return message.targets?.mode === 'unicast' && message.targets.groupRef !== undefined;
 }
 
 function toLiveWsNoticeBase(input: LiveWsPublicationInput): LiveWsNoticeBase {

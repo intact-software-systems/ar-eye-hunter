@@ -13,7 +13,7 @@ import {
 } from './live-ws-audience.ts';
 import {
     decodeLiveWsNotice,
-    isKeyedPeerUnicast,
+    resolvePeerKeyRecovery,
     type LiveWsAudience,
     type LiveWsNotice,
     type LiveWsNoticeTransport
@@ -186,9 +186,8 @@ function toRecoveredAudience(
 }
 
 /**
- * A unicast keyed in its sender's scope (an RTC signal, or one that names no room) reaches its addressee in that scope; a
- * room unicast reaches it in its room's scope when the stored send's admitted audience names it, which, as a room's
- * does, leaves the origin's own session out.
+ * A unicast keyed in its sender's scope reaches its addressee in that scope; a room unicast reaches it in its room's
+ * scope when the stored send's admitted audience names it, which, as a room's does, leaves the origin's own session out.
  */
 function toRecoveredPeerAudience(
     message: ALMessage,
@@ -199,11 +198,11 @@ function toRecoveredPeerAudience(
     if (targets?.mode !== 'unicast') {
         return undefined;
     }
-    const isAdmittedRoomUnicast = targets.groupRef !== undefined && isSameGroupScope(targets.groupRef, scope) &&
-        targets.toPeerId !== source.peerId && source.groupRecipientPeerIds?.includes(targets.toPeerId) === true;
-    const isRecovered = isKeyedPeerUnicast(message)
+    const recovery = resolvePeerKeyRecovery(message);
+    const isRecovered = recovery === 'sender-scope'
         ? isSameGroupScope(source.authenticatedScope, scope)
-        : isAdmittedRoomUnicast;
+        : recovery === 'room-admitted' && targets.groupRef !== undefined && isSameGroupScope(targets.groupRef, scope) &&
+            targets.toPeerId !== source.peerId && source.groupRecipientPeerIds?.includes(targets.toPeerId) === true;
     return isRecovered ? { mode: 'peer', recipientSessionIds: [targets.toPeerId] } : undefined;
 }
 

@@ -84,10 +84,10 @@ export async function publishRallarServerLiveWsNotice(
 }
 
 /**
- * A server or handler unicast has no stored row, so where the publication can read connection currentness it is
- * written here first, and no process is told when it reached its session's current connection here. Every other
- * publication, a client's unicast with its inbound reference among them, publishes its notice and then writes to the
- * recipients here.
+ * A unicast the server application, a handler or a proxy rule publishes has no stored row, so where the publication
+ * can read connection currentness it is written here first, and no process is told when it reached its session's
+ * current connection here. Every other publication, a client's unicast with its inbound reference among them,
+ * publishes its notice and then writes to the recipients here.
  */
 async function publishLocalFirstOrLiveWsNotice(encoded: EncodedLiveWsPublication): Promise<RallarServerWsPublication> {
     const { input, publication, notice } = encoded;
