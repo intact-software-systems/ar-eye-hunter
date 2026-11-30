@@ -11,7 +11,7 @@ import {
 } from './group-input-validation-issues.ts';
 import { validateGroupMutationOperationInput } from './validate-group-mutation-operation-input.ts';
 
-type PresenceOperation = 'connectPresence' | 'heartbeatPresence' | 'disconnectPresence';
+type PresenceOperation = 'connectPresence' | 'heartbeatPresence' | 'drainPresence' | 'disconnectPresence';
 
 /** A decoded JSON request body or a typed request a route built; both are checked field by field. */
 type GroupMutationRequestCandidate = JsonWireValue | object;
@@ -59,7 +59,10 @@ export function validateGroupMutationRequest(
             { key: 'reason', kind: 'string' }
         ], `Group ${operation}`)
     ];
-    if (operation === 'connectPresence' || operation === 'heartbeatPresence' || operation === 'disconnectPresence') {
+    if (
+        operation === 'connectPresence' || operation === 'heartbeatPresence' || operation === 'drainPresence' ||
+        operation === 'disconnectPresence'
+    ) {
         return [...issues, ...validateGroupPresenceMutationRequest(operation, request)];
     }
     return [...issues, ...validateGroupMutationOperationInput({ operation, input: request as JsonWireObject })];
@@ -77,7 +80,8 @@ export function validateGroupPresenceMutationRequest(
     if (!isGroupInputRecord(request)) {
         return [new TypeError(`${label} must be an object`)];
     }
-    const timestampFields = [
+    // A drain names its session's generation and nothing else: the server stamps its instant.
+    const timestampFields = operation === 'drainPresence' ? [] : [
         ...(operation === 'connectPresence' ? ['connectedAtEpochMs'] : []),
         ...(operation === 'disconnectPresence' ? ['disconnectedAtEpochMs'] : []),
         'lastHeartbeatAtEpochMs',
@@ -87,7 +91,7 @@ export function validateGroupPresenceMutationRequest(
     const generationFields = operation === 'connectPresence'
         ? ['generationId', 'connectionGenerationId']
         : ['generationId'];
-    const carriesKey = operation !== 'disconnectPresence';
+    const carriesKey = operation === 'connectPresence' || operation === 'heartbeatPresence';
     const keyFields = carriesKey ? ['publicationKey'] : [];
     const issues = [
         ...validateGroupInputKeys(
@@ -282,6 +286,7 @@ const GROUP_MUTATION_REQUEST_KEYS: Readonly<Record<GroupMutationCommand['operati
         'lastHeartbeatAtEpochMs',
         'expiresAtEpochMs'
     ],
+    drainPresence: [...MUTATION_REQUEST_KEYS, 'principalId', 'generationId'],
     disconnectPresence: [
         ...MUTATION_REQUEST_KEYS,
         'principalId',

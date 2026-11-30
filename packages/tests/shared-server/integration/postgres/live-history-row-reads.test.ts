@@ -311,6 +311,7 @@ function presenceSession(ref: GroupRef, sessionId: string, expiresAtEpochMs: num
         generationId: `${sessionId}-generation`,
         connectionGenerationId: `${sessionId}-ws-generation`,
         publicationKey: null,
+        drainingAtEpochMs: null,
         generationVersion: 1,
         status: 'active',
         disconnectedAtEpochMs: null,

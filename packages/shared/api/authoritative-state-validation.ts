@@ -197,6 +197,7 @@ const GROUP_EVENT_TYPES = [
     'publication-grant-changed',
     'session-connected',
     'session-heartbeat',
+    'session-draining',
     'session-disconnected'
 ];
 
@@ -598,6 +599,7 @@ export function validateAuthoritativeActiveGroupSession(
         fail(`${label}.publicationKey is invalid: ${formatRallarValidation(issues)}`)
     );
     positiveInteger(session.generationVersion, `${label}.generationVersion`);
+    nullablePositiveInteger(session.drainingAtEpochMs, `${label}.drainingAtEpochMs`);
     positiveInteger(connectedAtEpochMs, `${label}.connectedAtEpochMs`);
     positiveInteger(lastHeartbeatAtEpochMs, `${label}.lastHeartbeatAtEpochMs`);
     positiveInteger(expiresAtEpochMs, `${label}.expiresAtEpochMs`);

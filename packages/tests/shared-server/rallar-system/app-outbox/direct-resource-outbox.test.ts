@@ -805,6 +805,7 @@ function createGroupPresenceSession(): GroupPresenceSession {
         generationId: 'generation-alice',
         connectionGenerationId: 'ws-generation-alice',
         publicationKey: null,
+        drainingAtEpochMs: null,
         generationVersion: 1,
         status: 'active',
         disconnectedAtEpochMs: null,

@@ -24,6 +24,7 @@ const GROUP_SYSTEM_COMMAND_TYPES: ReadonlySet<AppInboxType> = new Set([
 const GROUP_PRESENCE_COMMAND_TYPES: ReadonlySet<AppInboxType> = new Set([
     AppInboxType.GROUP_PRESENCE_CONNECT,
     AppInboxType.GROUP_PRESENCE_HEARTBEAT,
+    AppInboxType.GROUP_PRESENCE_DRAIN,
     AppInboxType.GROUP_PRESENCE_DISCONNECT
 ]);
 

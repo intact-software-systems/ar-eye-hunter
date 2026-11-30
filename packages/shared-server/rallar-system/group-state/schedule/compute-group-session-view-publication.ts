@@ -24,7 +24,8 @@ export interface GroupSessionViewChange {
 
 export function isGroupSessionViewAudienceCommand(command: GroupMutationCommand): boolean {
     return command.operation !== 'connectPresence' && command.operation !== 'heartbeatPresence' &&
-        command.operation !== 'disconnectPresence' && command.operation !== 'subscribeGroupTopic' &&
+        command.operation !== 'drainPresence' && command.operation !== 'disconnectPresence' &&
+        command.operation !== 'subscribeGroupTopic' &&
         command.operation !== 'unsubscribeGroupTopic';
 }
 

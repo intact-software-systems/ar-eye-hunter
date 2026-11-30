@@ -639,6 +639,17 @@ server checks the shape only: a receiver recomputes the key's thumbprint before 
 trusts `keyId`. The browser keeps one key per session, shared by the session's
 pages through IndexedDB, and sends it itself.
 
+A room session that relays for others asks to drain before it leaves.
+`POST .../groups/{groupId}/sessions/{sessionId}/drain/requests/{requestId}` takes
+`{ generationId, reason? }` for the authenticated session only and sets the
+session's `drainingAtEpochMs` to the server's time once; a repeat keeps that
+instant and writes nothing, as does a drain naming another generation or a
+session that is no longer active. The session stays `active`: it is a live member
+that relays and delivers. `GroupSnapshot.activeSessions[].drainingAtEpochMs` and
+the group-state delta carry the mark, which is `null` until the drain and is
+cleared by the session's next connect. The drain writes one `session-draining`
+group event and advances `presenceRevision`.
+
 Join-code rotation is currently exposed through lower-level API integration and
 workflow helpers. The plaintext code is returned only by the rotation response;
 the group snapshot stores verifier metadata. Codes are reusable until expiry,

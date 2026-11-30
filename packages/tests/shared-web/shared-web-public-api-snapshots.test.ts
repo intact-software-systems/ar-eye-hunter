@@ -880,6 +880,7 @@ const PUBLIC_SURFACES: readonly PublicSurfaceSnapshot[] = [
                 'CreateStateGroupBody',
                 'CreateStateGroupInviteBody',
                 'DisconnectStateGroupPresenceSessionBody',
+                'DrainStateGroupPresenceSessionBody',
                 'GrantStateGroupPublicationBody',
                 'HeartbeatStateClientSessionBody',
                 'HeartbeatStateGroupPresenceSessionBody',

@@ -231,6 +231,141 @@ describe('heartbeat lease renewal classification', () => {
     });
 });
 
+describe('presence drain', () => {
+    const drain = (overrides: Partial<{ readonly principalId: string; readonly generationId: string; }> = {}) =>
+        createMutationCommand({
+            operation: 'drainPresence',
+            sessionId: 'alice-session',
+            input: {
+                actorPrincipalId: 'alice',
+                actorSessionId: 'alice-session',
+                reason: null,
+                principalId: overrides.principalId ?? 'alice',
+                generationId: overrides.generationId ?? 'generation-1'
+            }
+        });
+    const withStoredSession = (read: GroupMutationRead, session: GroupPresenceSession): GroupMutationRead => ({
+        ...read,
+        targetPresence: storedEntry(groupSessionStorageKey('alice-session'), session)
+    });
+
+    it('marks the caller\'s active session draining at the command\'s time and enqueues presence-summary work', () => {
+        const computed = requireWrite(computeGroupMutation({
+            command: drain(),
+            read: createHeartbeatRead(),
+            facts: createMutationFacts()
+        }));
+
+        expect(computed.guard.value).toEqual({
+            ...presenceFor('alice', 'alice-session', 'generation-1'),
+            drainingAtEpochMs: 2_000
+        });
+        expect(computed.event?.eventType).toBe('session-draining');
+        expect(computed.outboxWrites).toHaveLength(1);
+        expect(computed.receipt.outboxIds).toHaveLength(1);
+    });
+
+    it('answers a repeat on a draining session as a no-op that keeps the first instant', () => {
+        const read = createHeartbeatRead();
+        const draining = withStoredSession(read, { ...read.targetPresence!.value, drainingAtEpochMs: 1_500 });
+
+        const computed = computeGroupMutation({ command: drain(), read: draining, facts: createMutationFacts() });
+
+        expect(computed.outcome).toBe('no-op');
+    });
+
+    it('refuses a drain of a session that belongs to another principal', () => {
+        const read = createHeartbeatRead();
+        const bobs = withStoredSession(read, presenceFor('bob', 'alice-session', 'generation-1'));
+
+        expect(() => computeGroupMutation({ command: drain(), read: bobs, facts: createMutationFacts() }))
+            .toThrow(/target presence principal.*command|command slot identity/i);
+    });
+
+    it('writes nothing for a drain that names a stale generation', () => {
+        const computed = computeGroupMutation({
+            command: drain({ generationId: 'generation-0' }),
+            read: createHeartbeatRead(),
+            facts: createMutationFacts()
+        });
+
+        expect(computed.outcome).toBe('no-op');
+    });
+
+    it('writes nothing for a drain of a disconnected session', () => {
+        const read = createHeartbeatRead();
+        const disconnected = withStoredSession(read, {
+            ...read.targetPresence!.value,
+            status: 'disconnected',
+            disconnectedAtEpochMs: 1_500,
+            disconnectReason: 'closed'
+        });
+
+        const computed = computeGroupMutation({ command: drain(), read: disconnected, facts: createMutationFacts() });
+
+        expect(computed.outcome).toBe('no-op');
+    });
+
+    it('refuses a drain of a session that is not found, as the heartbeat does', () => {
+        const read: GroupMutationRead = { ...createHeartbeatRead(), targetPresence: null };
+
+        expect(() => computeGroupMutation({ command: drain(), read, facts: createMutationFacts() }))
+            .toThrow('Group presence session not found: alice-session');
+    });
+
+    it('keeps the drain instant across a heartbeat', () => {
+        const read = createHeartbeatRead();
+        const draining = withStoredSession(read, { ...read.targetPresence!.value, drainingAtEpochMs: 1_500 });
+        const heartbeat = createMutationCommand({
+            operation: 'heartbeatPresence',
+            sessionId: 'alice-session',
+            input: {
+                actorPrincipalId: 'alice',
+                actorSessionId: 'alice-session',
+                reason: null,
+                principalId: 'alice',
+                generationId: 'generation-1',
+                publicationKey: null,
+                lastHeartbeatAtEpochMs: 1_800,
+                expiresAtEpochMs: 12_000
+            }
+        });
+
+        const computed = requireWrite(computeGroupMutation({ command: heartbeat, read: draining, facts: createMutationFacts() }));
+
+        expect(computed.guard.value).toMatchObject({ drainingAtEpochMs: 1_500, lastHeartbeatAtEpochMs: 1_800 });
+    });
+
+    it('clears the drain when the session connects again', () => {
+        const read = createHeartbeatRead();
+        // A connect reads the caller's live client sessions; none here admits its connection generation.
+        const draining: GroupMutationRead = {
+            ...withStoredSession(read, { ...read.targetPresence!.value, drainingAtEpochMs: 1_500 }),
+            targetClientSessions: []
+        };
+        const connect = createMutationCommand({
+            operation: 'connectPresence',
+            sessionId: 'alice-session',
+            input: {
+                actorPrincipalId: 'alice',
+                actorSessionId: 'alice-session',
+                reason: null,
+                principalId: 'alice',
+                generationId: 'generation-1',
+                connectionGenerationId: 'ws-generation-1',
+                publicationKey: null,
+                connectedAtEpochMs: null,
+                lastHeartbeatAtEpochMs: 1_800,
+                expiresAtEpochMs: 12_000
+            }
+        });
+
+        const computed = requireWrite(computeGroupMutation({ command: connect, read: draining, facts: createMutationFacts() }));
+
+        expect(computed.guard.value).toMatchObject({ status: 'active', drainingAtEpochMs: null });
+    });
+});
+
 function createHeartbeatRead(): GroupMutationRead {
     const base = createMutationRead();
     const session = presenceFor('alice', 'alice-session', 'generation-1');

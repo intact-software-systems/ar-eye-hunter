@@ -121,6 +121,27 @@ describe('presence session key allowlist against keyof GroupPresenceSession', ()
         }
     });
 
+    it('accepts a draining session through all three validators', () => {
+        expect(toValidatorFailures((session) => ({ ...session, drainingAtEpochMs: session.lastHeartbeatAtEpochMs })))
+            .toEqual([]);
+    });
+
+    it('rejects a session without drainingAtEpochMs in every validator', () => {
+        const failures = toValidatorFailures(({ drainingAtEpochMs: _omitted, ...session }) => session);
+        expect(failures).toHaveLength(3);
+        for (const failure of failures) {
+            expect(failure).toMatch(/drainingAtEpochMs/);
+        }
+    });
+
+    it.each([0, -1, 1.5, '1000'])('rejects a drainingAtEpochMs of %s in every validator', (drainingAtEpochMs) => {
+        const failures = toValidatorFailures((session) => ({ ...session, drainingAtEpochMs }));
+        expect(failures).toHaveLength(3);
+        for (const failure of failures) {
+            expect(failure).toMatch(/drainingAtEpochMs/);
+        }
+    });
+
     it('rejects a publication key carrying the private member d in every validator', () => {
         const failures = toValidatorFailures((session) => ({
             ...session,

@@ -646,6 +646,7 @@ function createGroupSnapshot(groupRevision: number, presenceRevision: number): G
                 generationId: 'generation-alice',
                 connectionGenerationId: 'ws-generation-alice',
                 publicationKey: null,
+                drainingAtEpochMs: null,
                 generationVersion: 1,
                 status: 'active',
                 disconnectedAtEpochMs: null,

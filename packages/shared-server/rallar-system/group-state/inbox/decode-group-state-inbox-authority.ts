@@ -230,6 +230,7 @@ function decodeGroupMutationOperation(
         case 'upsertMember':
         case 'connectPresence':
         case 'heartbeatPresence':
+        case 'drainPresence':
         case 'disconnectPresence':
         case 'subscribeGroupTopic':
         case 'unsubscribeGroupTopic':

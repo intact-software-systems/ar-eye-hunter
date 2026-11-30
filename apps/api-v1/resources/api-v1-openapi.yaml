@@ -3083,6 +3083,49 @@ paths:
           $ref: '#/components/responses/ApiMutationFailure'
         '403':
           $ref: '#/components/responses/ApiMutationFailure'
+  /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/sessions/{sessionId}/drain/requests/{requestId}:
+    post:
+      tags: [Group State]
+      summary: Drain self group presence session
+      description: >
+        Marks the caller's own active session draining before it leaves: the session stays an active
+        member that relays and delivers, and the room re-plans without it. The first drain sets
+        `drainingAtEpochMs` to the server's time; a repeat keeps that instant and writes nothing, and a
+        drain of a session of another generation, or one no longer active, writes nothing. An unknown
+        group is refused `400` `group-mutation-rejected` ("Group not found"), and a session with no
+        presence row in the group `400` `group-mutation-rejected` ("Group presence session not found").
+      security:
+        - bearerAuth: []
+          clientIdHeader: []
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/GroupId'
+        - $ref: '#/components/parameters/SessionId'
+        - $ref: '#/components/parameters/ApiMutationRequestId'
+        - $ref: '#/components/parameters/XRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DrainGroupPresenceSessionRequest'
+      responses:
+        '200':
+          description: Updated group snapshot.
+          headers:
+            x-request-id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupSnapshot'
+        '400':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '401':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '403':
+          $ref: '#/components/responses/ApiMutationFailure'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/sessions/{sessionId}/disconnect/requests/{requestId}:
     post:
       tags: [Group State]
@@ -9185,6 +9228,7 @@ components:
         - generationVersion
         - connectionGenerationId
         - publicationKey
+        - drainingAtEpochMs
         - connectedAtEpochMs
         - lastHeartbeatAtEpochMs
         - expiresAtEpochMs
@@ -9232,6 +9276,15 @@ components:
           oneOf:
             - $ref: '#/components/schemas/GroupPresencePublicationKey'
             - type: 'null'
+        drainingAtEpochMs:
+          type:
+            - integer
+            - 'null'
+          format: int64
+          minimum: 1
+          description: >
+            When the session asked to drain before it leaves; `null` until then, and a connect clears it.
+            A draining session stays an active member that relays and delivers.
         connectedAtEpochMs:
           type: integer
           format: int64
@@ -9481,6 +9534,7 @@ components:
             - publication-grant-changed
             - session-connected
             - session-heartbeat
+            - session-draining
             - session-disconnected
         snapshotVersion:
           type: integer
@@ -10507,6 +10561,14 @@ components:
         expiresAtEpochMs:
           type: integer
           format: int64
+        reason:
+          type: string
+    DrainGroupPresenceSessionRequest:
+      type: object
+      required: [generationId]
+      properties:
+        generationId:
+          type: string
         reason:
           type: string
     DisconnectGroupPresenceSessionRequest:

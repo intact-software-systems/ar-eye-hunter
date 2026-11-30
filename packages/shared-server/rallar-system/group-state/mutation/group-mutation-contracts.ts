@@ -445,6 +445,19 @@ export type GroupMutationCommand =
     | (
         & GroupMutationCommandBase
         & Readonly<{
+            operation: 'drainPresence';
+            sessionId: string;
+            input:
+                & NullableActorInput
+                & Readonly<{
+                    principalId: string | null;
+                    generationId: string;
+                }>;
+        }>
+    )
+    | (
+        & GroupMutationCommandBase
+        & Readonly<{
             operation: 'disconnectPresence';
             sessionId: string;
             input:

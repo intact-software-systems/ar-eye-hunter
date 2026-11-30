@@ -872,6 +872,23 @@ export const MUTATION_ROUTE_INVENTORY_ROWS: readonly MutationRouteInventoryRow[]
     },
     {
         transport: 'HTTP',
+        entrypoint: `POST ${GROUP_ITEM_ROUTE}/sessions/:sessionId/drain${MUTATION_REQUEST_ROUTE}`,
+        type: 'GROUP_PRESENCE_DRAIN',
+        source: 'groupPresence',
+        registrationMarker: 'registerDrainGroupPresenceRoute',
+        enqueueSource: 'groupCommand',
+        enqueueMarker: 'AppInboxType.GROUP_PRESENCE_DRAIN',
+        ownerSource: 'groupHandler',
+        owner: 'GroupStateInboxHandler.processGroupStateMutation',
+        typeOwnerSource: 'groupContracts',
+        dispatchSource: 'groupInbox',
+        operationDiscriminant: 'drain-group-presence',
+        familyRegistrationMarker: 'registerGroupPresenceRoutes',
+        rootSource: 'groupRoot',
+        constructionRootMarker: 'registerGroupStateRoutes'
+    },
+    {
+        transport: 'HTTP',
         entrypoint: `POST ${GROUP_ITEM_ROUTE}/sessions/:sessionId/disconnect${MUTATION_REQUEST_ROUTE}`,
         type: 'GROUP_PRESENCE_DISCONNECT',
         source: 'groupPresence',

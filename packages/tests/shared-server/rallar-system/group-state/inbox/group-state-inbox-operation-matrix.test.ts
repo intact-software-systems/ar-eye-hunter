@@ -17,6 +17,7 @@ import {
     type GroupOwnershipTransferAppInboxPayload,
     type GroupPresenceConnectAppInboxPayload,
     type GroupPresenceDisconnectAppInboxPayload,
+    type GroupPresenceDrainAppInboxPayload,
     type GroupPresenceHeartbeatAppInboxPayload,
     type GroupPublicationGrantAppInboxPayload,
     type GroupPublicationRevokeAppInboxPayload,
@@ -118,6 +119,7 @@ describe('GroupStateInboxService authenticated authority', () => {
             AppInboxType.GROUP_MEMBER_UPSERT,
             AppInboxType.GROUP_PRESENCE_CONNECT,
             AppInboxType.GROUP_PRESENCE_HEARTBEAT,
+            AppInboxType.GROUP_PRESENCE_DRAIN,
             AppInboxType.GROUP_PRESENCE_DISCONNECT,
             AppInboxType.GROUP_TRANSPORT_PAUSE,
             AppInboxType.GROUP_TRANSPORT_RESUME,
@@ -657,6 +659,28 @@ describe('GroupStateInboxService authenticated authority', () => {
                     assertDomain: async () => {
                         expect(await readMatrixPresenceSession(harness, groupId, 'bob-session')).toMatchObject({
                             lastHeartbeatAtEpochMs: harness.nowEpochMs + 1_000
+                        });
+                    }
+                },
+                {
+                    type: AppInboxType.GROUP_PRESENCE_DRAIN,
+                    operation: 'drainPresence',
+                    authority: harness.sessions.bob,
+                    data: {
+                        scope: SCOPE,
+                        groupId,
+                        sessionId: 'bob-session',
+                        request: {
+                            principalId: 'bob',
+                            generationId: 'matrix-generation',
+                            ...bobActor,
+                            requestId: 'matrix-drain'
+                        }
+                    } satisfies GroupPresenceDrainAppInboxPayload,
+                    assertDomain: async () => {
+                        expect(await readMatrixPresenceSession(harness, groupId, 'bob-session')).toMatchObject({
+                            status: 'active',
+                            drainingAtEpochMs: expect.any(Number)
                         });
                     }
                 },

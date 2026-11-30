@@ -629,5 +629,6 @@ function toGroupStateDeltaSessionPrincipalIds(events: readonly GroupEvent[]): Re
 export function isGroupSessionEvent(event: GroupEvent): boolean {
     return event.eventType === 'session-connected' ||
         event.eventType === 'session-heartbeat' ||
+        event.eventType === 'session-draining' ||
         event.eventType === 'session-disconnected';
 }

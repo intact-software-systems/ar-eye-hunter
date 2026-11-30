@@ -16,6 +16,7 @@ import type {
     CreateGroupInviteRequest,
     CreateGroupRequest,
     DisconnectGroupPresenceSessionRequest,
+    DrainGroupPresenceSessionRequest,
     GrantGroupPublicationRequest,
     GroupJoinCodeResponse,
     HeartbeatGroupPresenceSessionRequest,
@@ -175,6 +176,7 @@ interface GroupMutationRequests {
     readonly rotateGroupJoinCode: RotateGroupJoinCodeRequest;
     readonly connectPresence: ConnectGroupPresenceSessionRequest;
     readonly heartbeatPresence: HeartbeatGroupPresenceSessionRequest;
+    readonly drainPresence: DrainGroupPresenceSessionRequest;
     readonly disconnectPresence: DisconnectGroupPresenceSessionRequest;
 }
 

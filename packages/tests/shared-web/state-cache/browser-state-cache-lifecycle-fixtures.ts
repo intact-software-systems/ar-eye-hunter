@@ -171,6 +171,7 @@ function toGroupFixtureActiveSessions(input: CreateGroupSnapshotInput): GroupSna
         generationId: `generation-${input.snapshotVersion}`,
         connectionGenerationId: `ws-generation-${input.snapshotVersion}`,
         publicationKey: null,
+        drainingAtEpochMs: null,
         generationVersion: input.snapshotVersion,
         status: 'active',
         connectedAtEpochMs: 1,

@@ -194,6 +194,7 @@ function createActiveSessions(principalIds: readonly string[]): GroupSnapshot['a
         generationId: `generation-${principalId}`,
         connectionGenerationId: `ws-generation-${principalId}`,
         publicationKey: null,
+        drainingAtEpochMs: null,
         generationVersion: 1,
         status: 'active',
         disconnectedAtEpochMs: null,

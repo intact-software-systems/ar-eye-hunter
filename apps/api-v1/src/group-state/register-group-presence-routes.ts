@@ -4,6 +4,7 @@ import type { Context, Hono } from 'hono';
 import type {
     ConnectGroupPresenceSessionRequest,
     DisconnectGroupPresenceSessionRequest,
+    DrainGroupPresenceSessionRequest,
     HeartbeatGroupPresenceSessionRequest
 } from '@shared/api/state-types.ts';
 import { readApiRequestTraceId } from '../services/read-api-request-trace-id.ts';
@@ -24,6 +25,7 @@ export function registerGroupPresenceRoutes(
 ): void {
     registerConnectGroupPresenceRoute(app, dependencies, authorization);
     registerHeartbeatGroupPresenceRoute(app, dependencies, authorization);
+    registerDrainGroupPresenceRoute(app, dependencies, authorization);
     registerDisconnectGroupPresenceRoute(app, dependencies, authorization);
 }
 
@@ -46,6 +48,17 @@ function registerHeartbeatGroupPresenceRoute(
     app.post(
         `${GROUP_PRESENCE_PATH}/heartbeat/requests/:requestId`,
         (context) => handleHeartbeatGroupPresenceRoute(context, dependencies, authorization)
+    );
+}
+
+function registerDrainGroupPresenceRoute(
+    app: Hono,
+    dependencies: GroupStateRouteDependencies,
+    authorization: GroupStateRouteAuthorization
+): void {
+    app.post(
+        `${GROUP_PRESENCE_PATH}/drain/requests/:requestId`,
+        (context) => handleDrainGroupPresenceRoute(context, dependencies, authorization)
     );
 }
 
@@ -123,6 +136,47 @@ async function handleHeartbeatGroupPresenceRoute(
                 groupId,
                 sessionId,
                 request: await readGroupStateRouteRequest<HeartbeatGroupPresenceSessionRequest>(context)
+            })
+        );
+        return context.json(
+            await toGroupStateResponse({
+                kind: 'presence',
+                receipt,
+                ref: { ...scope, groupId },
+                service: dependencies.groupStateService
+            })
+        );
+    }
+    catch (error) {
+        return toGroupMutationErrorResponse(context, error);
+    }
+}
+
+async function handleDrainGroupPresenceRoute(
+    context: Context,
+    dependencies: GroupStateRouteDependencies,
+    authorization: GroupStateRouteAuthorization
+): Promise<Response> {
+    try {
+        const authSession = await requireRoomParticipantSession({
+            request: context.req,
+            roomRef: { ...toGroupStateRouteScope(context), groupId: context.req.param('groupId') },
+            dependencies
+        });
+        const scope = toGroupStateRouteScope(context);
+        const groupId = context.req.param('groupId');
+        const sessionId = context.req.param('sessionId');
+        authorization.assertSelfSession(authSession, sessionId);
+        const receipt = await dependencies.processGroupAppInbox(
+            authSession,
+            toGroupStateCommand({
+                operation: 'drain-group-presence',
+                authSession,
+                scope,
+                traceId: readApiRequestTraceId(context),
+                groupId,
+                sessionId,
+                request: await readGroupStateRouteRequest<DrainGroupPresenceSessionRequest>(context)
             })
         );
         return context.json(
