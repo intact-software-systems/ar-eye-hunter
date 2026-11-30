@@ -177,7 +177,7 @@ describe('API-v1 runner options and process plans', () => {
             RALLAR_AUTH_CREDENTIAL_SECRET: 'local-api-v1-black-box-auth-credential-secret-v1',
             RALLAR_CRDT_DOCUMENT_TYPE_POLICIES_JSON: '[{"documentType":"black-box-map","rollout":"production"}]',
             RALLAR_GRANTED_WS_TOPICS_JSON: '[{"topicId":"room.bb-granted-feed","fanout":"outbox","serverProducerIds":[]},' +
-                '{"topicId":"room.publication-workload.granted","fanout":"outbox","serverProducerIds":[]}]'
+                '{"topicId":"room.publication-workload.granted","fanout":"live-only","serverProducerIds":[]}]'
         });
     });
 

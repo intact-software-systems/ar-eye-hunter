@@ -264,8 +264,11 @@ export async function evaluateFullStackConfiguredServiceEvidence(
 }
 
 export function createFullStackApiProfileEnvironment(): Readonly<Record<string, string>> {
-    const grantedTopics = [ALM_CONFORMANCE_GRANTED_TOPIC_ID, PUBLICATION_WORKLOAD_GRANTED_TOPIC_ID]
-        .map((topicId) => ({ topicId, fanout: 'outbox', serverProducerIds: [] }));
+    // The publication workload sends live publications, which a server refuses on an outbox topic (D482).
+    const grantedTopics = [
+        { topicId: ALM_CONFORMANCE_GRANTED_TOPIC_ID, fanout: 'outbox', serverProducerIds: [] },
+        { topicId: PUBLICATION_WORKLOAD_GRANTED_TOPIC_ID, fanout: 'live-only', serverProducerIds: [] }
+    ];
     return {
         RALLAR_API_CONFIGURATION_PROFILE: 'prod-in-memory',
         RALLAR_ROOM_OWNED_APP_DATA_BINDINGS_JSON: '[]',

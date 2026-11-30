@@ -327,7 +327,7 @@ describe('rallar-black-box full-stack API server mode', () => {
 
         expect(configuration.grantedWsTopics).toEqual([
             { topicId: 'room.alm-conformance-granted', fanout: 'outbox', serverProducerIds: [] },
-            { topicId: 'room.publication-workload.granted', fanout: 'outbox', serverProducerIds: [] }
+            { topicId: 'room.publication-workload.granted', fanout: 'live-only', serverProducerIds: [] }
         ]);
     });
 

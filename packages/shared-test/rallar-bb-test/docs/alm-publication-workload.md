@@ -82,7 +82,10 @@ absent field, and a point with it builds byte for byte the commands it built bef
 existed. `{ kind: 'granted', unsubscribedHolderCount, nonHolderCount }` sends on the family's own
 granted topic, `room.publication-workload.granted`, which the local full-stack API server and the
 API-v1 black-box runner declare beside the lane's (`RALLAR_GRANTED_WS_TOPICS_JSON`): a server grants
-a topic over WS only if it declared it at start. Of each room's members that do not publish,
+a topic over WS only if it declared it at start. They declare it with `fanout: 'live-only'`, where the
+lane's topic is `outbox`: a server refuses a live publication on an outbox topic `unsupported` (D482),
+and the first `ws` run of `granted-subscription-churn-ws` with `outbox` had its publisher's 90 frames
+each refused so, and no subscriber got one. Of each room's members that do not publish,
 `unsubscribedHolderCount` hold `subscribe` and never subscribe, `nonHolderCount` hold no grant, and
 the rest hold `subscribe` and subscribe. The plan's `subscriberCount` counts only those, and its
 `unsubscribedHolderCount` and `nonHolderCount` are the counts the topic states (both 0 on the room

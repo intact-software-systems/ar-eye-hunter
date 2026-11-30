@@ -42,7 +42,7 @@ exec node -e 'process.stdout.write(JSON.stringify({api:process.env.RALLAR_API_BA
             cors,
             topics: [
                 { topicId: 'room.alm-conformance-granted', fanout: 'outbox', serverProducerIds: [] },
-                { topicId: 'room.publication-workload.granted', fanout: 'outbox', serverProducerIds: [] }
+                { topicId: 'room.publication-workload.granted', fanout: 'live-only', serverProducerIds: [] }
             ]
         });
     });
