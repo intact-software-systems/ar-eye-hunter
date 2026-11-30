@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { createDefaultWsQueueBoxServerCapacityCounts } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-counts.ts';
 import {
     toRoomSendSummary,
     type RoomSendSummarySource
@@ -25,6 +26,7 @@ const NO_FIGURES: RoomSendReport = computeRoomSendReport({
     unclassifiedControls: [],
     sendEnds: [],
     declinedRepairs: [],
+    capacityByInstance: [],
     liveResendByInstance: [],
     observationEndedAtMs: 0
 });
@@ -164,7 +166,8 @@ const STALLED_RUN: RoomSendSummarySource = {
         silentRecipients: NO_FIGURES.silentRecipients,
         liveResend: [],
         unmatched: NO_FIGURES.unmatched
-    }
+    },
+    observations: { capacityByInstance: [] }
 };
 
 const NO_LIVE_RESEND = {
@@ -480,6 +483,39 @@ describe('toRoomSendSummary', () => {
     it('prints no silent-recipient or live-resend line for a run whose recipients all ACK', () => {
         expect(toRoomSendSummary(STALLED_RUN).filter((line) => /^(silent recipients|live resend)/.test(line)))
             .toEqual([]);
+    });
+
+    it('prints what each instance\'s sender gate counted, unenforced, before the process lines', () => {
+        const counted = createDefaultWsQueueBoxServerCapacityCounts();
+        counted.recordRefusal({ code: 'capacity', limit: 'send-rate', retryAfterMs: 50, message: 'send-rate' });
+        counted.recordSendAdmission({
+            liveMessages: 40,
+            liveBytes: 20_000,
+            tracks: 5,
+            sendRateDraw: 40,
+            sendBytesDraw: 20_000,
+            deadlineAheadMs: 30_000
+        });
+        const run: RoomSendSummarySource = {
+            ...STALLED_RUN,
+            observations: {
+                capacityByInstance: [
+                    { instanceIndex: 0, almCapacity: counted.getCounts() },
+                    { instanceIndex: 1, almCapacity: createDefaultWsQueueBoxServerCapacityCounts().getCounts() }
+                ]
+            }
+        };
+        const lines = toRoomSendSummary(run);
+        const processLine = lines.findIndex((line) => line.startsWith('send window:'));
+
+        expect(lines.slice(processLine - 2, processLine)).toEqual([
+            'capacity, instance a (counted, not enforced): the sender gate would refuse send rate 1, send bytes 0, ' +
+            'live messages 0, live bytes 0, tracks 0, deadline horizon 0, id length 0; peaks live messages 40, ' +
+            'live bytes 20000, tracks 5, farthest data deadline 30.0 s',
+            'capacity, instance b (counted, not enforced): the sender gate would refuse send rate 0, send bytes 0, ' +
+            'live messages 0, live bytes 0, tracks 0, deadline horizon 0, id length 0; peaks live messages 0, ' +
+            'live bytes 0, tracks 0, farthest data deadline 0.0 s'
+        ]);
     });
 
     it('says a delay has no sample when no send reached it', () => {

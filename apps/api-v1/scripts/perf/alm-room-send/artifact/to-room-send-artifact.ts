@@ -73,14 +73,18 @@ export interface ToRoomSendArtifactInput {
  * the ACKs that threw, and the arrivals at a silent recipient: a first write of each send it expected and at most
  * three resends under the live resend's schedule, besides a copy handed off again. A later offer that threw is in
  * `resends` with the others. Each instance's live resend is kept in full: its counts, and its republications read
- * once a second.
+ * once a second; and so is what each instance's capacity gates counted, read once observation ended.
  */
 export interface RoomSendArtifactObservations {
     readonly counts: Readonly<
         Record<
             Exclude<
                 keyof RoomSendCellObservations,
-                'ordering' | 'silentRecipientPeerIds' | 'liveResendByInstance' | 'observationEndedAtMs'
+                | 'ordering'
+                | 'silentRecipientPeerIds'
+                | 'liveResendByInstance'
+                | 'capacityByInstance'
+                | 'observationEndedAtMs'
             >,
             number
         >
@@ -96,6 +100,7 @@ export interface RoomSendArtifactObservations {
     /** Every write to a silent recipient's socket, in the order observed. */
     readonly silentRecipientArrivals: RoomSendCellObservations['arrivals'];
     readonly liveResendByInstance: RoomSendCellObservations['liveResendByInstance'];
+    readonly capacityByInstance: RoomSendCellObservations['capacityByInstance'];
     readonly declinedRepairs: RoomSendDeclinedRepairSummary;
 }
 
@@ -210,6 +215,7 @@ function toArtifactObservations(observations: RoomSendCellObservations): RoomSen
         silentRecipientArrivals: observations.arrivals
             .filter((arrival) => observations.silentRecipientPeerIds.includes(arrival.recipientPeerId)),
         liveResendByInstance: observations.liveResendByInstance,
+        capacityByInstance: observations.capacityByInstance,
         declinedRepairs: computeRoomSendDeclinedRepairSummary(observations.declinedRepairs)
     };
 }
