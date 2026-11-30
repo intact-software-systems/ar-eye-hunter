@@ -2879,6 +2879,18 @@ an item's note holds the detail, the line names the item.
     and exclusion (Recommended)".
   - The local points. Options: "One rtc room of five (Recommended)"; "Add the same point over ws";
     "A room of three only". Answer: "One rtc room of five (Recommended)".
+- **Subscription churn (P1), 2026-11-30.** Four questions, each answered with its recommended
+  option (queue item 4).
+  - How it is parameterised. Options: "Extend churn with what churns (Recommended)"; "A separate
+    parameter". Answer: "Extend churn with what churns (Recommended)".
+  - What a churner is owed, and delivery while unsubscribed. Options: "Owed from active; gate none
+    while away on rtc (Recommended)"; "Same, but report the away count"; "Owed from the subscribe
+    call". Answer: "Owed from active; gate none while away on rtc (Recommended)".
+  - The local point over `rtc`. Options: "As proposed (Recommended)": the granted room of five,
+    one of its two subscribers churning, 90 frames in 45 s, two cycles of 6 s and 3 s; "Both
+    subscribers churn"; "Shorter cycles". Answer: "As proposed (Recommended)".
+  - A `ws` run. Options: "Add a ws run (Recommended)"; "rtc only". Answer: "Add a ws run
+    (Recommended)".
 - **#939's four leftovers (T2), 2026-11-27.** Fix the first, test first, in its own pull request;
   state the other three as limits. Done in #992.
 - **Documents, 2026-11-27.** Criterion 4 of the product description is met with two notes and
