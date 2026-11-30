@@ -433,7 +433,7 @@ Each line names the open pull request and the entries on this page it changes. N
 - #1006: one lifecycle across the hand-over of `rtc-with-ws-fallback` ([Carriers](#carriers),
   three Blockers); a design, nothing built.
 
-Open and changing no entry here: #993 (plan records), #995 (membership churn in the publication
+Open and changing no entry here: #995 (membership churn in the publication
 workload family), #998 (lane recipes wait on `rallar.browser.group_state.applied`), #999 (a new
 `message-end-stored` outbound diagnostic), #1004 (presence after a server is lost, slice 4: a
 recipe for a server suspended past its lease).
