@@ -2799,6 +2799,15 @@ an item's note holds the detail, the line names the item.
   packages only, over `rtc` locally), then subscription churn on top of it, asking you each design
   question first."; "After #995 merges"; "Not for 1.0". Answer: "Start it now (Recommended)"
   (queue item 4).
+  - The topic. Options: "The family's own topic (Recommended)"; "Reuse the lane's topic"; "An
+    undeclared topic, rtc only". Answer: "The family's own topic (Recommended)".
+  - Who is in the room. Options: "Required topic parameter (Recommended)"; "Subscribed members
+    only"; "Non-holders only". Answer: "Required topic parameter (Recommended)".
+  - What is gated, granted topics being preview (decision 4). Options: "Gate delivery and
+    exclusion (Recommended)"; "Gate exclusion only"; "Report everything". Answer: "Gate delivery
+    and exclusion (Recommended)".
+  - The local points. Options: "One rtc room of five (Recommended)"; "Add the same point over ws";
+    "A room of three only". Answer: "One rtc room of five (Recommended)".
 - **#939's four leftovers (T2), 2026-11-27.** Fix the first, test first, in its own pull request;
   state the other three as limits.
 - **Documents, 2026-11-27.** Criterion 4 of the product description is met with two notes and
