@@ -11,6 +11,7 @@ import type { AuthSessionRepository } from '@shared-server/rallar-system/auth/pe
 import type { ClientRestSnapshotReadSelector } from '@shared-server/rallar-system/client-state/snapshot/client-rest-snapshot-read-selector.ts';
 import type { GroupRestSnapshotReadSelector } from '@shared-server/rallar-system/group-state/snapshot/group-rest-snapshot-read-selector.ts';
 import type { GroupStateCurrentSnapshotCache } from '@shared-server/rallar-system/group-state/snapshot/group-state-current-snapshot-cache.ts';
+import type { GroupStateMembershipCache } from '@shared-server/rallar-system/group-state/snapshot/group-state-membership-cache.ts';
 import type { RallarMiddlewareRuntime } from '@shared-server/rallar-system/middleware/rallar-middleware-runtime.ts';
 import {
     createRallarAlmReceiptDiagnosticsRecorder,
@@ -61,6 +62,7 @@ test('requireApiV1Runtime preserves every complete API capability identity', () 
     assert.equal(complete.almParkLosses, additions.almParkLosses);
     assert.equal(complete.readAlmDeliveredMarkers, additions.readAlmDeliveredMarkers);
     assert.equal(complete.groupCurrentSnapshotCache, additions.groupCurrentSnapshotCache);
+    assert.equal(complete.groupMembershipCache, additions.groupMembershipCache);
     assert.equal(complete.backgroundTasks, additions.backgroundTasks);
     assert.equal(complete.topologyServices, additions.topologyServices);
 });
@@ -136,6 +138,7 @@ interface RuntimeAdditions {
     readonly almParkLosses: ALInboundParkLosses;
     readonly readAlmDeliveredMarkers: () => Promise<number>;
     readonly groupCurrentSnapshotCache: GroupStateCurrentSnapshotCache;
+    readonly groupMembershipCache: GroupStateMembershipCache;
     readonly backgroundTasks: ApiV1BackgroundTaskLifecycle;
     readonly topologyServices: ApiV1TopologyServices;
 }
@@ -184,6 +187,7 @@ function createRuntimeAdditions(): RuntimeAdditions {
         almParkLosses: new ALInboundParkLosses(),
         readAlmDeliveredMarkers: () => Promise.resolve(0),
         groupCurrentSnapshotCache: {} as GroupStateCurrentSnapshotCache,
+        groupMembershipCache: {} as GroupStateMembershipCache,
         backgroundTasks: {} as ApiV1BackgroundTaskLifecycle,
         topologyServices: {} as ApiV1TopologyServices
     };

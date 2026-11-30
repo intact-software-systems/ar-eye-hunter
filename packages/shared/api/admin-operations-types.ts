@@ -151,11 +151,13 @@ export interface AdminOperationsAlmInboundLosses {
 
 /** Entries this process's in-memory caches hold, counted when read. */
 export interface AdminOperationsCacheSizes {
-    /**
-     * Groups whose current snapshot the group audience cache keeps, each absent group's null among them; that cache
-     * holds the process's only version-probed read-through cache today.
-     */
+    /** Groups whose current snapshot the group current-snapshot cache keeps, each absent group's null among them. */
     readonly groupAudienceSnapshots: number;
+    /**
+     * Groups whose group and member rows the group membership cache keeps for client audience reads, each absent
+     * group's null among them. The two caches hold the process's two version-probed read-through caches.
+     */
+    readonly groupAudienceMemberships: number;
 }
 
 export type AdminOperationsRealtimeResponse =

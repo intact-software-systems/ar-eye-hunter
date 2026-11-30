@@ -64,7 +64,7 @@ describe('ReadAdminOverview', () => {
                         processLocal: true
                     },
                     almInbound: { losses: { lostParks: 0 }, processLocal: true },
-                    caches: { groupAudienceSnapshots: 0, processLocal: true },
+                    caches: { groupAudienceSnapshots: 0, groupAudienceMemberships: 0, processLocal: true },
                     alm: { deliveredMarkers: 0, processLocal: false }
                 })
         });

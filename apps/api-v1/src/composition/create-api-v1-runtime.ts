@@ -324,6 +324,7 @@ export function createApiV1Runtime(input: CreateApiV1RuntimeInput): ApiV1Runtime
         almParkLosses,
         readAlmDeliveredMarkers: () => inboundStores.admissionStore.readDeliveredMarkerCount(input.nowEpochMs()),
         groupCurrentSnapshotCache: mutation.groupCurrentSnapshotCache,
+        groupMembershipCache: mutation.groupMembershipCache,
         topologyServices: topology,
         backgroundTasks: input.backgroundTasks
     });

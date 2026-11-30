@@ -28,7 +28,15 @@ import {
     CLIENT_STATE_SESSIONS_NAMESPACE,
     CLIENT_STATE_WS_CONNECTION_HOLDERS_NAMESPACE
 } from '@shared-server/rallar-system/client-state/persistence/client-state-runtime-namespaces.ts';
+import {
+    GROUPS_NAMESPACE,
+    MEMBERS_NAMESPACE
+} from '@shared-server/rallar-system/group-state/persistence/group-state-runtime-namespaces.ts';
 import { WS_SESSION_CLOSE_HIGH_WATER_NAMESPACE } from '@shared-server/rallar-system/websocket/ws-session-generation-computation.ts';
+import type {
+    RuntimeStateReadBatchSelection,
+    RuntimeStateReadBatchSelector
+} from '@shared-server/runtime-state/read-batch/runtime-state-read-batch.ts';
 import { createTestGroupStateRepository } from '@shared-test/shared-server/create-test-state-repositories.ts';
 import type { ClientSnapshot } from '@shared/api/client-types.ts';
 import type { AuditStamp, GroupMember, GroupSnapshot } from '@shared/api/group-types.ts';
@@ -406,7 +414,7 @@ it('assembles and validates no audience group snapshot: the connect read decodes
     const reader = new InboxQueueReader(queue, { newLaneConcurrency: 1 });
     const results = new TestResourceInboxResults();
     const authSession = issuedSession('alice', 'alice-ws-session');
-    const runtimeRepository = new FakeRuntimeStateRepository();
+    const runtimeRepository = new NamespaceRecordingRuntimeStateRepository();
     const authSessions = new AuthSessionRepository(runtimeRepository);
     await authSessions.putSession(authSession);
     for (const groupId of ['room-one', 'room-two']) {
@@ -415,16 +423,21 @@ it('assembles and validates no audience group snapshot: the connect read decodes
     const database = createAppInboxTestDatabase(queue, results, { runtimeRepository });
     const service = createAuthorisedWsService({ database, queue, reader, results, runtimeRepository });
     groupSnapshotValidationCounts.clear();
+    const ticketDigest = await putAuthorisedWsTestTicket(authSessions, authSession);
+    runtimeRepository.readNamespaces.clear();
 
     const connected = await connectAuthorisedWs({ queue, reader, service }, {
         authSession,
         generationId: 'generation-audience',
-        ticketDigest: await putAuthorisedWsTestTicket(authSessions, authSession),
+        ticketDigest,
         input: AUDIENCE_SCOPE
     });
 
     expect(requireRightSnapshot(connected).activeSessions).toHaveLength(1);
     expect(Object.fromEntries(groupSnapshotValidationCounts)).toEqual({});
+    // No presence session, presence summary or publication grant of an audience group is read.
+    expect([...runtimeRepository.readNamespaces].filter((namespace) => namespace.startsWith('group-state:')).sort())
+        .toEqual([GROUPS_NAMESPACE, MEMBERS_NAMESPACE]);
 });
 
 it('asserts the connect read in its computation and in the recompute that validates it, and nowhere else', async () => {
@@ -701,6 +714,18 @@ interface CreateAuthorisedWsServiceInput {
     readonly serviceId?: string;
     /** Omitted for the durable service over the test's repository. */
     readonly clientStateService?: ClientStateService;
+}
+
+/** Records the namespace of every selector a batch read names. */
+class NamespaceRecordingRuntimeStateRepository extends FakeRuntimeStateRepository {
+    readonly readNamespaces = new Set<string>();
+
+    override async readRuntimeStateBatch(
+        selectors: readonly RuntimeStateReadBatchSelector[]
+    ): Promise<readonly RuntimeStateReadBatchSelection[]> {
+        selectors.forEach((selector) => this.readNamespaces.add(selector.namespace));
+        return await super.readRuntimeStateBatch(selectors);
+    }
 }
 
 function createAuthorisedWsService(input: CreateAuthorisedWsServiceInput): AppClientInboxService {

@@ -17,6 +17,7 @@ import type {
 import type {
     GroupStateCurrentSnapshotCache
 } from '@shared-server/rallar-system/group-state/snapshot/group-state-current-snapshot-cache.ts';
+import type { GroupStateMembershipCache } from '@shared-server/rallar-system/group-state/snapshot/group-state-membership-cache.ts';
 import type { RallarMiddlewareRuntime } from '@shared-server/rallar-system/middleware/rallar-middleware-runtime.ts';
 import type { RallarAlmReceiptDiagnosticsRecorder } from '@shared-server/rallar-system/observability/alm-receipt-diagnostics.ts';
 import type { RallarGroupFormationMetricsRecorder } from '@shared-server/rallar-system/observability/formation-metrics.ts';
@@ -64,6 +65,7 @@ export interface ApiV1Runtime extends
     /** The unexpired delivered markers the WS server's shared inbound store holds, read from the store. */
     readonly readAlmDeliveredMarkers: () => Promise<number>;
     readonly groupCurrentSnapshotCache: GroupStateCurrentSnapshotCache;
+    readonly groupMembershipCache: GroupStateMembershipCache;
     readonly backgroundTasks: ApiV1BackgroundTaskLifecycle;
     readonly topologyServices: ApiV1TopologyServices;
 }
@@ -82,6 +84,7 @@ export interface RequireApiV1RuntimeInput {
     readonly almParkLosses: ALInboundParkLosses;
     readonly readAlmDeliveredMarkers: () => Promise<number>;
     readonly groupCurrentSnapshotCache: GroupStateCurrentSnapshotCache;
+    readonly groupMembershipCache: GroupStateMembershipCache;
     readonly backgroundTasks: ApiV1BackgroundTaskLifecycle;
     readonly topologyServices: ApiV1TopologyServices;
 }
@@ -131,6 +134,7 @@ export function requireApiV1Runtime(input: RequireApiV1RuntimeInput): ApiV1Runti
         almParkLosses: input.almParkLosses,
         readAlmDeliveredMarkers: input.readAlmDeliveredMarkers,
         groupCurrentSnapshotCache: input.groupCurrentSnapshotCache,
+        groupMembershipCache: input.groupMembershipCache,
         backgroundTasks: input.backgroundTasks,
         topologyServices: input.topologyServices
     };

@@ -51,7 +51,7 @@ test('admin services read current websocket status after construction', async ()
 
     assert.equal(realtime.websocket.connectionCount, 1);
     assert.equal(realtime.websocket.openConnectionCount, 1);
-    assert.deepEqual(realtime.caches, { groupAudienceSnapshots: 3, processLocal: true });
+    assert.deepEqual(realtime.caches, { groupAudienceSnapshots: 3, groupAudienceMemberships: 5, processLocal: true });
     assert.deepEqual(realtime.rtcTopology, {
         metrics: createRtcTopologyAdminMetrics({ topologyUpdateCount: 1 }),
         processLocal: true
@@ -129,7 +129,7 @@ function createInput(
         readAlmReceipts: () => ({ capacity: 256, messages: [] }),
         readAlmReceiptLosses: () => ({ droppedCounts: 0, expiredOpenReceipts: 0, unstoredTerminalReceipts: 0, absentEndedHeads: 0, abandonedEndedReceipts: 0 }),
         readAlmInboundLosses: () => ({ lostParks: 0 }),
-        readCacheSizes: () => ({ groupAudienceSnapshots: 3 }),
+        readCacheSizes: () => ({ groupAudienceSnapshots: 3, groupAudienceMemberships: 5 }),
         readAlmDeliveredMarkers: () => Promise.resolve(0),
         crdtAdminRepository: new InMemoryRallarCrdtLogRepository({
             now: () => NOW_EPOCH_MS
