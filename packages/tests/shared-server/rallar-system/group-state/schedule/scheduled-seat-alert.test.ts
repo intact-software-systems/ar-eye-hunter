@@ -1,6 +1,6 @@
 import { deliverScheduledSeatAlert } from '@shared-server/rallar-system/group-state/schedule/seat-alerts/deliver-scheduled-seat-alert.ts';
 import { computeScheduledSeatAlertSignals } from '@shared-server/rallar-system/group-state/schedule/seat-alerts/scheduled-seat-alert.ts';
-import { expect, it, vi } from 'vitest';
+import { expect, it } from 'vitest';
 
 const room = { applicationId: 'club', workspaceId: 'weekly', groupId: 'date-1' };
 const consent = {
@@ -22,24 +22,49 @@ it('queues one redacted wake for the newly offered seat and rechecks both consen
     expect(wake).toHaveLength(1);
     expect(JSON.stringify(wake)).not.toContain('push.apple.com');
     expect(computeScheduledSeatAlertSignals(after, after, facts)).toEqual([]);
-    const send = vi.fn(async () => 'accepted' as const);
-    const delivery = { available: true, retire: vi.fn(async () => {}) };
-    await deliverScheduledSeatAlert({ ...delivery, alert: signal, seats: after, now: 299, send });
-    expect(send).toHaveBeenCalledTimes(1);
-    await deliverScheduledSeatAlert({ ...delivery, alert: signal, seats: after, now: 300, send });
-    await deliverScheduledSeatAlert({ ...delivery, alert: signal, seats: { ...after, alerts: [] }, now: 299, send });
-    await deliverScheduledSeatAlert({ ...delivery, alert: signal, seats: { ...after, waitlist: [] }, now: 299, send });
-    expect(send).toHaveBeenCalledTimes(1);
+    const notifications: { endpoint: string; expiresAt: number; }[] = [];
+    const delivery = {
+        alert: signal,
+        seats: after,
+        now: 299,
+        available: true,
+        send: async ({ endpoint }: typeof consent.subscription, expiresAt: number) => {
+            notifications.push({ endpoint, expiresAt });
+            return 'accepted' as const;
+        },
+        retire: async () => {
+            throw new Error('An accepted device remains subscribed.');
+        }
+    };
+    const expectedNotification = { endpoint: consent.subscription.endpoint, expiresAt: 300 };
+    await deliverScheduledSeatAlert(delivery);
+    expect(notifications).toEqual([expectedNotification]);
+    await deliverScheduledSeatAlert({ ...delivery, now: 300 });
+    await deliverScheduledSeatAlert({ ...delivery, seats: { ...after, alerts: [] } });
+    await deliverScheduledSeatAlert({ ...delivery, seats: { ...after, waitlist: [] } });
+    expect(notifications).toEqual([expectedNotification]);
 });
 
 it('drops a delayed push after retirement or transfer and retires only the provider-rejected device', async () => {
-    const send = vi.fn(async () => 'gone' as const);
-    const retire = vi.fn(async () => {});
-    const delivery = { alert: signal, seats: after, now: 200, send, retire, available: false };
+    const sibling = { ...consent, revision: 9, subscription: { ...consent.subscription, endpoint: 'https://web.push.apple.com/second' } };
+    let devices = [consent, sibling];
+    const delivery = {
+        alert: signal,
+        seats: { ...after, alerts: devices },
+        now: 200,
+        available: false,
+        send: async () => 'gone' as const,
+        retire: async (alert: typeof signal) => {
+            devices = devices.filter((device) => device.principalId !== alert.principalId || device.revision !== alert.consentRevision);
+        }
+    };
     await deliverScheduledSeatAlert(delivery);
-    expect(send).not.toHaveBeenCalled();
-    await deliverScheduledSeatAlert({ ...delivery, available: true, seats: { ...after, waitlist: [{ ...after.waitlist[0]!, principalId: 'receiver' }] } });
-    expect(send).not.toHaveBeenCalled();
+    await deliverScheduledSeatAlert({
+        ...delivery,
+        available: true,
+        seats: { ...delivery.seats, waitlist: [{ ...after.waitlist[0]!, principalId: 'receiver' }] }
+    });
+    expect(devices).toEqual([consent, sibling]);
     await deliverScheduledSeatAlert({ ...delivery, available: true });
-    expect(retire).toHaveBeenCalledExactlyOnceWith(signal);
+    expect(devices).toEqual([sibling]);
 });
