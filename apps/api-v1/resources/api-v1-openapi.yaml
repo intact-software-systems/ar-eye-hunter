@@ -10570,6 +10570,10 @@ components:
       properties:
         generationId:
           type: string
+        principalId:
+          type: string
+          minLength: 1
+          description: The caller's principal; the server writes the authenticated principal in its place.
         reason:
           type: string
     DisconnectGroupPresenceSessionRequest:
@@ -10578,6 +10582,10 @@ components:
       properties:
         generationId:
           type: string
+        principalId:
+          type: string
+          minLength: 1
+          description: The caller's principal; the server writes the authenticated principal in its place.
         disconnectedAtEpochMs:
           type: integer
           format: int64

@@ -641,7 +641,7 @@ pages through IndexedDB, and sends it itself.
 
 A room session that relays for others asks to drain before it leaves.
 `POST .../groups/{groupId}/sessions/{sessionId}/drain/requests/{requestId}` takes
-`{ generationId, reason? }` for the authenticated session only and sets the
+`{ generationId, principalId?, reason? }` for the authenticated session only and sets the
 session's `drainingAtEpochMs` to the server's time once; a repeat keeps that
 instant and writes nothing, as does a drain naming another generation or a
 session that is no longer active. The session stays `active`: it is a live member

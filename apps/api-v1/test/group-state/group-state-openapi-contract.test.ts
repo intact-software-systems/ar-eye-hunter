@@ -362,7 +362,7 @@ test('presence connect and heartbeat require the nullable publication key the se
     assert.deepEqual(publicJwk.properties?.crv.enum, ['P-256']);
 });
 
-test('a presence session carries its required nullable drain mark, and a drain names only its generation', async () => {
+test('a presence session carries its required nullable drain mark, and a drain or disconnect names its generation and principal', async () => {
     const response = await installApiDocumentationRoutes(new Hono()).request('/api/openapi.json');
     const document = await response.json() as OpenApiDocument;
     const schemas = document.components.schemas;
@@ -372,7 +372,10 @@ test('a presence session carries its required nullable drain mark, and a drain n
     assert.equal(session.properties?.drainingAtEpochMs?.minimum, 1);
     const drain = schemas.DrainGroupPresenceSessionRequest;
     assert.deepEqual(drain.required, ['generationId']);
-    assert.deepEqual(Object.keys(drain.properties ?? {}).toSorted(), ['generationId', 'reason']);
+    assert.deepEqual(Object.keys(drain.properties ?? {}).toSorted(), ['generationId', 'principalId', 'reason']);
+    const disconnect = schemas.DisconnectGroupPresenceSessionRequest;
+    assert.deepEqual(disconnect.required, ['generationId']);
+    assert.deepEqual(disconnect.properties?.principalId?.type, 'string');
 });
 
 test('directory OpenAPI exposes opt-in peer ordering and mandatory nullable RTT', async () => {
