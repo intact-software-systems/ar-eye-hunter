@@ -2408,6 +2408,13 @@ an item's note holds the detail, the line names the item.
   "Lane only"; "Merge on the gate". Answer: "Run both first (Recommended)". The relay gave the
   other two options' labels only. The test is kept to what #997 changes; the fallback continuity
   design (T1, #1006) owns hand-over behaviour beyond it.
+  What the work found: a browser never hands such a send from RTC to WS. On `rtc` and
+  `rtc-with-ws-fallback` the page refuses a peer send that names no room at the call (`$.scope`,
+  `unsupported`), before any leg exists, so there is no hand-over to test, and the option text of
+  the ACK support question, "(an RTC leg of it is still handed to WS, as today)", was wrong about
+  the browser. #997 pins that refusal on both strategies, states it in limit 11 and the API
+  reference, and adds the lane cell `room-less-unicast-receipt` over `ws`, full scope: it fails with
+  the rule as it was on `main` and passes with #997.
 - **Final reviews while Fable is limited, 2026-11-30.** Relayed from the same round: the maintainer
   accepted the Opus final reviews done while Fable is limited ("Accept the Opus reviews
   (Recommended)"); from 2026-12-02 final reviews go back to Fable.

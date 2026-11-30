@@ -1180,7 +1180,8 @@ and a `best-effort` send ask for no receipt unless the send states `ack`; a
 `unsupported`, since `world` names no logical audience (see Message Audiences
 below). A `world` send to one `peerId` has its addressee as its audience: over
 WS the server answers it with a receipt that expects that peer alone, at snapshot
-version 0, and over RTC it is refused `unsupported` and handed to WS. `recovery` names the channel's owner of
+version 0. Over `rtc` and `rtc-with-ws-fallback` the page refuses such a send at
+the call (`$.scope`, `unsupported`), so it has no RTC leg to hand to WS. `recovery` names the channel's owner of
 resynchronization (see Ordering, Repair And Resynchronization below).
 
 `access` is required too: `members` lets every active member of the room publish

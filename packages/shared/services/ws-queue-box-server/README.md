@@ -396,7 +396,9 @@ handler or proxy rule never runs a second time; the topic's own `validate` and
     `subtree` read the server's own `delivered` ACK, as for a room unicast, and an
     ACK of such an unreceipted unicast is refused and writes nothing. A browser asks
     for the receipt of one with `rallar.messages.ws.send({ peerId, ack: 'receiver' })`
-    in world scope; its RTC leg is still refused and handed to WS. An ACK the record
+    in world scope, over `ws` only: on `rtc` and `rtc-with-ws-fallback` the page refuses
+    a peer send that names no room at the call, so no RTC leg exists to hand to WS.
+    An ACK the record
     admits costs two reads more than a room ACK's (D776 pins a room ACK that does not
     complete at 8 round trips): the inbound admission row's provenance and its stored
     message, which prove the addressee's scope. Those two reads are counted from the
