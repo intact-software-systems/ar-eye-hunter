@@ -294,3 +294,57 @@ writes its departure, and only then resolves. A relay that unloads or crashes is
 - **#1000 (RTC relay stale-socket check).** It touches only the server signalling path
   (`authorised-ws-connection-registry.ts`, `create-api-v1-system-installers.ts`). None of the options meets it.
 - **#995 (the churn point).** This item's acceptance runs it. It must merge first, or this pull request carries it.
+
+## 8. The build
+
+The build follows the rulings of section 6. Each slice is written test first by an implementer and checked by a
+reviewer.
+
+### The drain mark
+
+The mark is a required presence session field, `drainingAtEpochMs: number | null`. It is `null` until the session
+drains, and a connect resets it to `null`. The session's `status` stays `active`, so no authority check changes: a
+draining session is a live member that relays and delivers.
+
+The field rides the stored row, the snapshot, the delta and OpenAPI, as `publicationKey` did in #776. Stored rows are
+JSON in `runtime_state_store`, so there is no Prisma migration. As with #776, there is no reader for a row written
+before the field existed: presence rows are short-lived, and the web and the API deploy together.
+
+### Slices
+
+1. **The drain command.**
+   - A new AppInbox presence command, `GROUP_PRESENCE_DRAIN`, with its route beside the disconnect route. It is modelled
+     on the heartbeat. It marks the caller's own active session draining once; a repeat is idempotent and keeps the
+     first instant.
+   - It enqueues presence-summary work. The summary counts the field as topology input
+     (`groupPresenceSessionTopologyInputsEqual`), so a drain reaches the snapshot and the delta and queues a re-plan.
+   - It joins the registries:
+     - the route census;
+     - the state-write evidence;
+     - the OpenAPI contract test;
+     - a black-box recipe in `tests/api-v1/api-v1-group-presence.json`.
+2. **The planner leaves draining sessions out.**
+   - The planning authority's session set excludes draining sessions. The input fingerprint hashes the same set.
+     `readGroupMemberSessionIds` is not changed, since authorization reads it.
+   - A drain's topology work is due at once, as an arrival up to the expected member count is. The planned layout's
+     1,000 ms age floor still holds.
+3. **The browser drains a relay before it leaves.**
+   - `leaveStateGroup` first reads the session's accepted layout. Then:
+     - **A session with fewer than two neighbours relays nothing.** It leaves as today.
+     - **A relay drains.** It writes the drain and waits for its own promotion of a layout that no longer names it as a
+       relay. It then waits `computeReplacedLayoutForwardingMs(rtcReplacedLayoutOverlapMs)` and writes the disconnect
+       and the membership leave. Only then does `rooms.leave` resolve.
+   - A promotion that has not come within a cap leaves anyway. The slice states the cap and the reason for it.
+   - An abort signal ends the drain and leaves at once.
+4. **The tests and the documents.**
+   - The witness test becomes the refusal pin: a departed relay is never trusted.
+   - A mesh test shows a live frame reaching `c` at each step of a drain.
+   - The leave-workflow tests pin the two orders: a relay drains first, a leaf leaves at once.
+   - Documents:
+     - the limits page (a relay that unloads or crashes);
+     - the publication workload document (the relay-leave section);
+     - item 22 of the production-readiness plan.
+5. **Acceptance.**
+   - Bundle budgets are measured.
+   - `six-agent-churn` runs three times over `rtc`, with the load recorded.
+   - The churn timing is checked against the longer leave.
