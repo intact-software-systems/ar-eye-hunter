@@ -121,7 +121,7 @@ export abstract class GroupStateSnapshotRepository extends RuntimeStateJsonStore
         return snapshots.filter((snapshot): snapshot is GroupSnapshot => snapshot !== undefined);
     }
 
-    /** The principal's groups with the statements the read issued, for a caller that records them. */
+    /** The principal's groups with the statements the read issued. */
     async readSnapshotListForPrincipal(
         scope: GroupScope,
         principalId: string,
