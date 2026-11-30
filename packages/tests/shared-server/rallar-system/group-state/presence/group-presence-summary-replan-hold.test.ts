@@ -28,7 +28,7 @@ import { OutboxQueueReader } from '@shared/services/outbox-queue-reader.ts';
 
 import { GroupBarrierRepository } from '../group-barrier-repository.ts';
 import { groupRef, SCOPE } from '../mutation/group-mutation-test-runtime.ts';
-import { createService, readSummaryWork, toSummaryExpansion } from './group-presence-test-runtime.ts';
+import { createService, decodeGroupStateDeltaRow, readSummaryWork, toSummaryExpansion } from './group-presence-test-runtime.ts';
 
 const BASE_EPOCH_MS = Date.now();
 const PLANNED_IDENTITY: GroupLayoutIdentity = { groupRevision: 1, presenceRevision: 1, version: 1, state: 'active' };
@@ -187,7 +187,7 @@ describe('group presence summary replan hold', () => {
         expect(computed.topologyReplan.work.entryWrite.entry.status).toBe(status);
     });
 
-    it('makes the replan due at once when a present session starts draining', async () => {
+    it('carries the drain to the members in the delta and makes the replan due at once', async () => {
         const seeded = await seedScenario({
             groupId: 'drain-started',
             policy: resolveGroupLifecyclePolicyPreset('optimistic'),
@@ -203,6 +203,10 @@ describe('group presence summary replan hold', () => {
         }
         expect(seeded.command.event.eventType).toBe('session-draining');
         expect(computed.snapshot.activeSessions.map((session) => session.drainingAtEpochMs !== null)).toEqual([true]);
+        const delta = decodeGroupStateDeltaRow(computed.downstreamOutboxWrites[0]?.entry);
+        expect(delta.sessions.map(({ sessionId, drainingAtEpochMs }) => ({ sessionId, drainingAtEpochMs }))).toEqual([
+            { sessionId: 'drain-started-bob-session', drainingAtEpochMs: seeded.command.event.occurredAtEpochMs }
+        ]);
         expect(computed.topologyReplan.work.entryWrite.entry.status).toBe(EntityStatus.NEW);
     });
 });
