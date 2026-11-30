@@ -242,7 +242,7 @@ function readGroupPresenceMutationRequest(
     return request;
 }
 
-function requireGenerationId(generationId: unknown): void {
+function requireGenerationId(generationId: string): void {
     if (typeof generationId !== 'string' || generationId.length === 0) {
         throw new NonRetryableException('Group presence generation id is required');
     }
