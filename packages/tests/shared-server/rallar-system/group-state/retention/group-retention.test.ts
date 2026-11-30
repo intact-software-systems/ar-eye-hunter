@@ -180,6 +180,24 @@ describe('temporary room retention decisions', () => {
         expect((await group(fixture)).status).toBe('archived');
     });
 
+    it('keeps a cancelled series exception editable until the original lobby opening', async () => {
+        const fixture = await createFixture();
+        const original = await group(fixture);
+        const startsAtEpochMs = fixture.nowEpochMs + 3_600_000;
+        const schedule = { revision: 2, seriesId: 'weekly', startsAtEpochMs, cancelledAtEpochMs: fixture.nowEpochMs };
+        await fixture.harness.repository.putGroup({ ...original, maxMembers: 4, metadata: { ...original.metadata, rallarSessionSchedule: schedule } });
+        await reconcile(fixture, 'cancelled-series-date');
+        fixture.nowEpochMs = startsAtEpochMs - 600_001;
+        await reconcile(fixture, 'before-edit-cutoff');
+        expect(await group(fixture)).toMatchObject({ status: 'active', emptySinceEpochMs: null });
+        fixture.nowEpochMs += 1;
+        await reconcile(fixture, 'edit-cutoff');
+        expect(await group(fixture)).toMatchObject({ status: 'active', emptySinceEpochMs: fixture.nowEpochMs });
+        fixture.nowEpochMs += 1000;
+        await reconcile(fixture, 'expired-series-date');
+        expect((await group(fixture)).status).toBe('archived');
+    });
+
     it('does not reuse pre-schedule idle time when maintenance resumes after the no-show deadline', async () => {
         const fixture = await createFixture();
         await reconcile(fixture, 'before-scheduling');

@@ -3,7 +3,7 @@ import { decodeEventRecoveryPolicy, type EventOrganizerRecovery } from './event-
 import { changeGuestEventTransfer, forgetGuestTransfer, retainCurrentGuestTransfers } from './room-event-guest-transfer.ts';
 import type { GuestTransferCommand } from '../room-guests/guest-transfer-command.ts';
 import { enableEventAlerts, withoutEventAlerts, type EventAlertConsent, type EventPushSubscription } from './room-event-alerts.ts';
-import { changeEventHandover, clearEventHandover } from './room-event-handover.ts';
+import { changeEventHandover, clearEventHandover, visibleEventHandover } from './room-event-handover.ts';
 import { assertCourtCapacity, changeCourt, closeEvent, forgetExpiredOffers, offerCourts, projectPlayerOffers, removeCourtPlayer, settleOffers } from './room-event-courts.ts';
 import { NEVER_EXPIRE_AT_TIMESTAMP } from '../../persistence/PersistenceProvider.ts';
 import type { GroupRef } from '../group-types.ts';
@@ -119,9 +119,7 @@ export function projectRoomEvent(event: RoomEvent, principalId: string, nowEpoch
     if (event.removed.includes(principalId)) throw new TypeError('Event access has ended.');
     const courts = event.courts.map(({ groupId, capacity, occurrence, seats }) =>
         ({ groupId, capacity, occurrence, availableSeats: event.closed ? 0 : capacity - seats.length }));
-    const pending = event.handover;
-    const handover = pending && (nowEpochMs === undefined || pending.expiresAt > nowEpochMs) &&
-        (principalId === pending.recipientId || principalId === pending.offeredBy) ? pending : null;
+    const handover = visibleEventHandover(event, principalId, nowEpochMs);
     return { principalId, isOrganizer: !event.closed && principalId === event.organizerId, handover, ...projectPlayerOffers(event, principalId, nowEpochMs), lobby: event.lobby, closesAt: event.closesAt, revision: event.revision, closed: event.closed, courts,
         queue: event.queue.find(party => party.players.includes(principalId)) ?? null,
         proposals: event.proposals.filter(party => party.players.includes(principalId)) };

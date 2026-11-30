@@ -1,7 +1,7 @@
 import { decodeGuestEventCreation, type GuestEventCreation } from './guest-event-creation.ts';
 import { readPrivateEvent, readOrganizerRoster } from './read-private-event.ts';
-import { observeRecovery, nextEventForPlayer } from './compute-organizer-recovery-change.ts';
-import { remainingAuthorityFences } from './remaining-authority-fences.ts';
+import { observeRecovery, nextEventForPlayer } from './organizer-recovery/compute-organizer-recovery-change.ts';
+import { remainingAuthorityFences } from '../group-state/mutation/write/remaining-authority-fences.ts';
 import { EventAlertWorker } from './event-alert-worker.ts';
 import { validateEventAlertConsent, type EventWebPush } from './event-web-push.ts';
 import { requireExactKeys, requirePositiveInteger, requireRecord } from '@shared/api/exact-object-decoding.ts';
@@ -24,7 +24,7 @@ import { installDurableDeadline, type DurableDeadlineDelivery } from '../app-out
 import { computeSha256CanonicalJson } from '../protocol/compute-sha256-canonical-json.ts';
 import { decodeJsonWireValue } from '../protocol/json-wire-identity.ts';
 import { writeGuardedViewPublication } from '../websocket/outbox/guarded-view-publication.ts';
-import type { EventRoomAccessEffects } from './event-room-access-effects.ts';
+import type { EventRoomAccessEffects } from './group-access/event-room-access-effects.ts';
 import { RoomEventAuthority } from './room-event-authority.ts';
 import { decodeRoomEventMutation, type RoomEventActor, type RoomEventMutation } from './room-event-command.ts';
 import { decodeRoomEventDeadline, roomEventDeadlineRoute, roomEventSignal, ROOM_EVENT_DEADLINE_TOPIC, type RoomEventDeadline } from './room-event-deadline.ts';

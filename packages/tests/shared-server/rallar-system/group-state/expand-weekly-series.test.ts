@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { expandWeeklySeries } from '@shared-server/rallar-system/group-state/schedule/expand-weekly-series.ts';
+import { expandWeeklySeries } from '@shared-server/rallar-system/group-state/schedule/series/expand-weekly-series.ts';
 
 const season = { firstDate: '2026-03-22', endDate: '2026-04-05', localTime: '18:00', timeZone: 'Europe/Oslo' };
 
@@ -24,4 +24,11 @@ it.each([
 ])('resolves a clock change on %s to one occurrence', (date, instant) => {
     expect(expandWeeklySeries({ ...season, firstDate: date, endDate: date, localTime: '02:30' }))
         .toEqual([{ localDate: date, startsAtEpochMs: Date.parse(instant) }]);
+});
+
+it('admits exactly 104 weekly occurrences and rejects the 105th', () => {
+    const first = '2026-03-22';
+    const end = (ordinal: number) => new Date(Date.parse(first + 'T00:00:00Z') + (ordinal - 1) * 7 * 86_400_000).toISOString().slice(0, 10);
+    expect(expandWeeklySeries({ ...season, firstDate: first, endDate: end(104) })).toHaveLength(104);
+    expect(() => expandWeeklySeries({ ...season, firstDate: first, endDate: end(105) })).toThrow();
 });

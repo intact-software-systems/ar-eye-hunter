@@ -21,7 +21,7 @@ export async function proveTemporaryRoomCreation(first: string, second: string):
         invitationVerifier: await hashRoomInvitationSecret(invitationSecret),
         capacity: 2
     };
-    const original = await recoverGuestCreation(first, second, path, body);
+    const original = await recoverGuestCreation({ first, second, path, body });
     const guestPath = scope + '/groups/' + original.room.groupId + '/guests';
     const preview = () => postGuestRequest(second, guestPath + '/preview', { invitationSecret });
     const before = await preview();
@@ -38,7 +38,14 @@ export async function proveTemporaryRoomCreation(first: string, second: string):
     assert.equal((await after.json()).availableSeats, 0);
 }
 
-async function recoverGuestCreation(first: string, second: string, path: string, body: object) {
+interface GuestCreationReplay {
+    readonly first: string;
+    readonly second: string;
+    readonly path: string;
+    readonly body: object;
+}
+
+async function recoverGuestCreation({ first, second, path, body }: GuestCreationReplay) {
     const firstResponse = await postGuestRequest(first, path, body);
     assert.equal(firstResponse.status, 200, 'A signed-out browser receives the creator admission');
     const original: ApiJsonValue = await firstResponse.json();
@@ -59,7 +66,7 @@ export async function proveGuestEventCreation(first: string, second: string): Pr
     const invitationSecret = randomBytes(32).toString('hex');
     const body = { guestSecret: randomBytes(32).toString('hex'), invitationVerifier: await hashRoomInvitationSecret(invitationSecret),
         capacity: 4, courtCapacities: [1, 2] };
-    const host = await recoverGuestCreation(first, second, path, body);
+    const host = await recoverGuestCreation({ first, second, path, body });
     const lobby = scope + '/groups/' + host.room.groupId;
     const headers = { authorization: 'Bearer ' + host.access.accessToken, 'x-client-id': host.access.clientId };
     for (const origin of [first, second]) {

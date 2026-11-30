@@ -1,4 +1,4 @@
-import { assertGuestBookingCommand } from '../../schedule/guest-booking-command.ts';
+import { assertGuestBookingCommand } from '../../schedule/reservations/guest-booking-command.ts';
 import type { GroupMutationCommand, GroupMutationIngressFacts } from '../group-mutation-contracts.ts';
 import {
     assertGuestAdmissionAuthority,
@@ -21,22 +21,17 @@ export function assertGroupMutationAuthority(
         throw new TypeError('A temporary creator requires verified guest creation authority.');
     }
     const authority = facts.authenticatedAuthority;
-    if (facts.internalAuthority === 'none' && authority === null) {
-        throw new TypeError('User group mutation requires authenticated authority facts');
-    }
     if (facts.internalAuthority !== 'none') {
         assertInternalMutationAuthority(command, facts);
         return;
     }
+    if (authority === null) throw new TypeError('User group mutation requires authenticated authority facts');
     if (command.operation === 'changeGroupSession' && command.input.action === 'settle-waitlist') throw new TypeError('Scheduled seat settlement requires its deadline authority.');
     if (command.operation === 'settleTimeline') {
         throw new TypeError('A timeline deadline requires internal authority');
     }
     if (command.operation === 'connectGroup' && command.input.connectTriggerGeneration !== null) {
         throw new TypeError('Principal connect cannot consume automatic trigger intent');
-    }
-    if (!authority) {
-        throw new TypeError('Authenticated group mutation authority is missing');
     }
     if (
         command.input.actorPrincipalId !== authority.principalId ||
@@ -122,10 +117,10 @@ function assertFormationCriterionAuthority(command: GroupMutationCommand): void 
     switch (command.operation) {
         case 'activateGroup':
         case 'failGroupFormation':
-            if (command.input.expectedFormationEpoch === null || command.input.expectedFormationEpoch === undefined) {
+            if (command.input.expectedFormationEpoch == null) {
                 throw new TypeError('Criterion transitions must carry the expected formation epoch fence');
             }
-            if (command.input.observedRate === null || command.input.observedRate === undefined) {
+            if (command.input.observedRate == null) {
                 throw new TypeError('Criterion transitions must carry the observed rate');
             }
             // A failed attempt may name no layout: the deadline fails a dialing
@@ -148,7 +143,7 @@ function assertFormationAutomationAuthority(command: GroupMutationCommand): void
     ) {
         throw new TypeError('Formation-automation authority is limited to automatic stage commands');
     }
-    if (command.input.expectedFormationEpoch === null || command.input.expectedFormationEpoch === undefined) {
+    if (command.input.expectedFormationEpoch == null) {
         throw new TypeError('Formation automation requires an expected formation epoch');
     }
     if (command.operation === 'connectGroup' && !command.input.connectTriggerGeneration) {

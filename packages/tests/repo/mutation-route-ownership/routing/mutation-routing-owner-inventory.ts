@@ -17,7 +17,7 @@ export interface MutationRouteInventoryRow {
 }
 
 export const MUTATION_ROUTE_OWNER_PATHS = {
-    seriesInbox: 'packages/shared-server/rallar-system/group-state/schedule/group-session-series-service.ts',
+    seriesInbox: 'packages/shared-server/rallar-system/group-state/schedule/series/group-session-series-service.ts',
     eventInbox: 'packages/shared-server/rallar-system/room-events/temporary-event-service.ts',
     groupMove: 'packages/shared-server/rallar-system/group-state/move/group-move-inbox.ts',
     clientInbox: 'packages/shared-server/rallar-system/client-state/inbox/app-client-inbox-service.ts',
@@ -990,19 +990,6 @@ export const MUTATION_ROUTE_INVENTORY_ROWS: readonly MutationRouteInventoryRow[]
         registrationMarker: 'enqueue',
         enqueueSource: 'groupInbox',
         enqueueMarker: 'AppInboxType.GROUP_TIMELINE_SETTLE',
-        ownerSource: 'groupHandler',
-        owner: 'GroupStateInboxHandler.processGroupStateMutation',
-        typeOwnerSource: 'groupContracts',
-        dispatchSource: 'groupInbox'
-    },
-    {
-        transport: 'MAINTENANCE',
-        entrypoint: 'automatic scheduled seat deadline',
-        type: 'GROUP_SESSION_SEATS_SETTLE',
-        source: 'apiRuntime',
-        registrationMarker: 'enqueue',
-        enqueueSource: 'groupInbox',
-        enqueueMarker: 'AppInboxType.GROUP_SESSION_SEATS_SETTLE',
         ownerSource: 'groupHandler',
         owner: 'GroupStateInboxHandler.processGroupStateMutation',
         typeOwnerSource: 'groupContracts',

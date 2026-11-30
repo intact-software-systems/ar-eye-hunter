@@ -1,4 +1,4 @@
-import { toGuestBookingCommand, type GuestBookingCommand } from '../schedule/guest-booking-command.ts';
+import { toGuestBookingCommand, type GuestBookingCommand } from '../schedule/reservations/guest-booking-command.ts';
 import { toGroupGuestSeatExpiryCommand, type GroupGuestSeatDeadline } from '../schedule/group-guest-seat-deadline.ts';
 import { newALTraceId } from '@shared/al-contracts/trace/al-trace-id.ts';
 import type { QuickJoinGroupResult } from '@shared/api/mutation/group-quick-join.ts';

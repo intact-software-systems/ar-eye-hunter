@@ -1,5 +1,4 @@
 import { proveWeeklySessionSeries } from './prove-weekly-session-series.mts';
-import { proveWeeklySeries } from './prove-weekly-series.mts';
 import { proveGuestEventCreation } from './prove-temporary-room-creation.mts';
 import { proveEventOrganizerRecovery } from './prove-event-organizer-recovery.mts';
 import { proveEventGuestTransfers } from './prove-event-guest-transfers.mts';
@@ -25,7 +24,6 @@ async function runEventNight({ plans, controls, databaseUrl }: ManagedClusterPro
     await proveEventGuestTransfers(organizer, second.baseUrl);
     await proveEventGuestTransfers(organizer, second.baseUrl, databaseUrl);
     await proveScheduledGuestReservations(organizer, player);
-    await proveWeeklySeries(organizer, player);
     await proveWeeklySessionSeries(organizer, player);
     const groups = '/api/state/apps/event-qualification/workspaces/' + crypto.randomUUID() + '/groups';
     const lobby = groups + '/pickup';

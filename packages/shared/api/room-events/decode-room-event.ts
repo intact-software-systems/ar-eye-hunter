@@ -1,7 +1,7 @@
 import { assertStoredGuestTransfers } from './room-event-guest-transfer.ts';
 import { decodeEventRecoveryFields, decodeEventRecoveryPolicy } from './event-organizer-recovery.ts';
 import { decodeGuestTransferCommand, decodeGuestTransferDigest, isGuestTransferCommand } from '../room-guests/guest-transfer-command.ts';
-import { decodeEventAlertConsent, decodeEventPushSubscription, decodePushEndpoint } from './room-event-alerts.ts';
+import { assertStoredEventAlerts, decodeEventAlertConsent, decodeEventPushSubscription, decodePushEndpoint } from './room-event-alerts.ts';
 import { assertStoredHandover, decodeEventHandover } from './room-event-handover.ts';
 import { isPlainJsonValue, type PlainJsonRecord, type PlainJsonValue } from '../../repository/compare-plain-json.ts';
 import { assertCourtCapacity } from './room-event-courts.ts';
@@ -57,11 +57,10 @@ function ids(value: PlainJsonValue | undefined): string[] {
 
 export function decodeEventCourts(value: unknown): RoomEvent.CourtSetup[] {
     if (!Array.isArray(value)) throw new TypeError('Expected event courts.');
-    return value.map(courtSetup);
+    return value.map(item => courtSetup(decodeEventRecord(item, 'Court settings')));
 }
 
-function courtSetup(value: unknown): RoomEvent.CourtSetup {
-    const court = decodeEventRecord(value, 'Court settings');
+function courtSetup(court: PlainJsonRecord): RoomEvent.CourtSetup {
     requireExactKeys(court, ['groupId','capacity'], 'Court settings');
     const capacity = positive(court.capacity, 'Court capacity');
     assertCourtCapacity(capacity);
@@ -183,11 +182,7 @@ export function decodeRoomEvent(value: unknown): RoomEvent {
         }) }),
         courts: rows(e.courts, decodeEventCourt), queue: rows(e.queue, decodeEventParty), proposals: rows(e.proposals, decodeEventProposal), removed: ids(e.removed) };
     assertStoredGuestTransfers(event);
-    if (event.alerts && (event.closed || !event.alerts.length ||
-        new Set(event.alerts.map(consent => consent.subscription.endpoint)).size !== event.alerts.length ||
-        event.alerts.some(consent => consent.revision > event.revision || event.removed.includes(consent.principalId)))) {
-        throw new TypeError('Inconsistent event alert consent.');
-    }
+    assertStoredEventAlerts(event);
     assertStoredHandover(event);
     if (!event.courts.length) throw new TypeError('Stored event has no courts.');
     ids([event.lobby.groupId, ...event.courts.map(c => c.groupId)]);

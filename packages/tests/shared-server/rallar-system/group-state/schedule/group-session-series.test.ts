@@ -1,5 +1,5 @@
-import { GroupSessionSeriesService } from '@shared-server/rallar-system/group-state/schedule/group-session-series-service.ts';
-import { toGuestBookingCommand } from '@shared-server/rallar-system/group-state/schedule/guest-booking-command.ts';
+import { GroupSessionSeriesService } from '@shared-server/rallar-system/group-state/schedule/series/group-session-series-service.ts';
+import { toGuestBookingCommand } from '@shared-server/rallar-system/group-state/schedule/reservations/guest-booking-command.ts';
 import { readRallarGroupDirectorAppointment } from '@shared/api/group-director.ts';
 import type { SeriesCommand } from '@shared/api/group-sessions/group-session-series.ts';
 import { mutationDescriptor } from '@shared-server/rallar-system/group-state/group-mutation-authority.ts';
@@ -9,7 +9,7 @@ import { createSqlServerAppInbox } from '../../../rallar-server/create-test-serv
 import { createAppInboxTestResilience } from '../../app-inbox/test-support/app-inbox-resource-fixtures.ts';
 import { commitMutation, createRetentionDatabaseFixture, prepareMutation, requireMutationWrite, retryMutation } from '../retention/group-retention-database-fixture.ts';
 import { expect, it } from 'vitest';
-import { publishWeeklySeries, planSeriesEdit } from '@shared-server/rallar-system/group-state/schedule/plan-session-series.ts';
+import { publishWeeklySeries, planSeriesEdit } from '@shared-server/rallar-system/group-state/schedule/series/plan-session-series.ts';
 
 const ref = { applicationId: 'club', workspaceId: 'oslo', groupId: 'spring' };
 const schedule = { firstDate: '2027-03-23', endDate: '2027-04-13', localTime: '18:00', timeZone: 'Europe/Oslo' };
@@ -20,9 +20,9 @@ it('retains independent room identities, booked exceptions and opened dates acro
     const season = publishWeeklySeries(ref, { action: 'publish', displayName: 'Season', capacity: 5, schedule }, now);
     expect(season.occurrences).toHaveLength(4);
     expect(season.occurrences.map(date => new Date(date.startsAtEpochMs).getUTCHours())).toEqual([17, 16, 16, 16]);
-    const moved = planSeriesEdit(season, { scope: 'date', ordinal: 2, schedule: { ...schedule, firstDate: '2027-03-31', endDate: '2027-03-31' } }, booked, now);
-    const changed = planSeriesEdit(moved.after, { scope: 'future', ordinal: 1, schedule: { ...schedule, firstDate: '2027-03-25', endDate: '2027-04-10' } },
-        booked, season.occurrences[0]!.startsAtEpochMs - 600_000);
+    const moved = planSeriesEdit({ series: season, edit: { scope: 'date', ordinal: 2, schedule: { ...schedule, firstDate: '2027-03-31', endDate: '2027-03-31' } }, bookings: booked, now });
+    const changed = planSeriesEdit({ series: moved.after, edit: { scope: 'future', ordinal: 1, schedule: { ...schedule, firstDate: '2027-03-25', endDate: '2027-04-10' } },
+        bookings: booked, now: season.occurrences[0]!.startsAtEpochMs - 600_000 });
     expect(changed.changes.map(change => change.outcome)).toEqual(['protected', 'exception', 'reschedule', 'cancel']);
     expect(changed.changes[1]).toMatchObject({ ordinal: 2, bookings: 3 });
     expect(changed.after.occurrences.map(date => date.roomRef)).toEqual(season.occurrences.map(date => date.roomRef));
@@ -36,7 +36,7 @@ it('publishes real bookable rooms atomically through AppInbox and applies a prev
     const nowEpochMs = () => f.nowEpochMs;
     const queue = createSqlServerAppInbox({ database: f.storage.sql, nowEpochMs });
     const series = new GroupSessionSeriesService({ groups: f.repository, authSessions: new AuthSessionPersistence(f.runtime), runtime: f.runtime,
-        appInbox: queue.inbox, nowEpochMs, serviceId: 'series-test', finishedRetentionMs: 3600_000 });
+        appInbox: queue.inbox, handoverWindowMs: 60_000, nowEpochMs, serviceId: 'series-test', finishedRetentionMs: 3600_000 });
     queue.inbox.start();
     const actor = { principalId: f.owner.clientId, sessionId: f.owner.sessionId };
     const send = async (requestId: string, command: SeriesCommand, identity = actor) => {
@@ -99,4 +99,11 @@ it('publishes real bookable rooms atomically through AppInbox and applies a prev
             request: { requestId: 'replace-host', actorPrincipalId: actor.principalId, actorSessionId: actor.sessionId } }));
         expect(reappoint.computed.outcome).toBe('rejected');
     } finally { queue.inbox.stop(); await f.storage.close(); }
+});
+
+it('refuses two bookable occurrences on the same local date even at different times', () => {
+    const season = publishWeeklySeries(ref, { action: 'publish', displayName: 'Season', capacity: 5, schedule }, now);
+    expect(() => planSeriesEdit({ series: season, edit: { scope: 'date', ordinal: 2, schedule: {
+        ...schedule, firstDate: schedule.firstDate, endDate: schedule.firstDate, localTime: '20:00'
+    } }, bookings: booked, now })).toThrow(/overlap/);
 });

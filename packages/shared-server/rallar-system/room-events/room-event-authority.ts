@@ -1,11 +1,8 @@
-import { playerOffer } from '@shared/api/room-events/room-event-courts.ts';
+import { readEventCourtFences } from './group-access/read-event-court-fences.ts';
 import { readOrganizerRecovery } from './organizer-recovery/read-organizer-recovery.ts';
 import { fenceRuntimeStateEntry } from '../../runtime-state/guarded-batch/fence-runtime-state-entry.ts';
-import { readHandoverPresence } from './read-handover-presence.ts';
-import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
-import { readRallarGroupDirectorAppointment } from '@shared/api/group-director.ts';
+import { readHandoverPresence } from './organizer-recovery/read-handover-presence.ts';
 import type { RoomGuestLease } from '@shared/api/room-guests/invitation.ts';
-import { isRallarGroupDirectorSessionActive } from '@shared/api/group-director.ts';
 import type { GroupMember, GroupRef } from '@shared/api/group-types.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 import { roomGuestAccessMode } from '@shared/api/room-guests/access.ts';
@@ -13,9 +10,8 @@ import type { RuntimeStateGuardedBatchEffect } from '../../runtime-state/guarded
 import type { AuthSessionPersistence } from '../auth/persistence/auth-session-persistence.ts';
 import { AUTH_SESSIONS_BY_SESSION_NAMESPACE } from '../auth/persistence/auth-storage-keys.ts';
 import { GroupMutationAuthorizationError } from '../group-state/group-mutation-authority.ts';
-import { isExactlyAdmitted } from '../group-state/mutation/aggregate/group-aggregate-mutation-policy.ts';
 import type { GroupStateRepository } from '../group-state/persistence/group-state-repository.ts';
-import { GROUPS_NAMESPACE, PRESENCE_ADMISSIONS_NAMESPACE, SESSIONS_NAMESPACE } from '../group-state/persistence/group-state-runtime-namespaces.ts';
+import { GROUPS_NAMESPACE } from '../group-state/persistence/group-state-runtime-namespaces.ts';
 import { roomGuestTransportSessionId } from '../auth/credentials/room-guest-credential.ts';
 import type { RoomEventMutation, RoomEventActor } from './room-event-command.ts';
 
@@ -84,7 +80,7 @@ export class RoomEventAuthority {
             const candidates = [command.replacementId, command.deputyId].filter(id => id !== null);
             if (!event?.organizerRecovery || event.organizerId !== input.principalId || new Set(candidates).size !== candidates.length ||
                 candidates.some(id => id === input.principalId || !audience.includes(id) || event.removed.includes(id) ||
-                    (!event.guestHosted && !this.canOrganize(input.lobby.applicationId, id)))) {
+                    (!event.guestHosted && (active.find(member => member.principalId === id)?.guestLease || !this.canOrganize(input.lobby.applicationId, id))))) {
                 throw new GroupMutationAuthorizationError('Only the organizer may designate distinct eligible participants.');
             }
         }
@@ -99,29 +95,7 @@ export class RoomEventAuthority {
             }
             fences.push(...await readHandoverPresence({ ...this.dependencies, event, recipientId, now, acceptingSession: offering ? undefined : input.sessionId }));
         }
-        if (command?.action === 'release' && input.principalId !== event?.organizerId) {
-            const court = { ...input.lobby, groupId: command.groupId };
-            if (!event?.courts.some(candidate => candidate.groupId === court.groupId) ||
-                (session.value.guestRoom && !isSameGroupRef(session.value.guestRoom, court))) {
-                throw new GroupMutationAuthorizationError('Release requires the assigned court director.');
-            }
-            fences.push(...await this.directorFences(court, input, now));
-        }
-        else if (session.value.guestRoom && !isSameGroupRef(input.lobby, session.value.guestRoom)) {
-            const assignment = event && playerOffer(event, input.principalId);
-            if ((!event?.guestHosted && command && command.action !== 'accept-handover' && command.action !== 'claim-organizer') || !assignment || assignment.deadline !== null ||
-                !isSameGroupRef(session.value.guestRoom, { ...input.lobby, groupId: assignment.groupId })) {
-                throw new GroupMutationAuthorizationError('This guest credential belongs to another room.');
-            }
-            const court = session.value.guestRoom;
-            const group = await groups.findGroupEntry(court);
-            const member = await groups.findMember({ ...court, principalId: input.principalId });
-            if (!group || !member || member.guestLease?.courtSessionId !== input.sessionId ||
-                roomGuestAccessMode(group.value, member, now) !== 'room') {
-                throw new GroupMutationAuthorizationError('The current claimed court credential is required.');
-            }
-            fences.push(fenceRuntimeStateEntry(GROUPS_NAMESPACE, group.entry));
-        }
+        fences.push(...await readEventCourtFences({ groups, input, event, guestRoom: session.value.guestRoom, now }));
         return { fences, audience, members: active, guestLease: actor.guestLease };
     }
 
@@ -149,18 +123,4 @@ export class RoomEventAuthority {
         return this.organizers.has(principalId) || this.applicationOrganizers(applicationId).includes(principalId);
     }
 
-    private async directorFences(court: GroupRef, actor: RoomEventActor, now: number): Promise<RuntimeStateGuardedBatchEffect[]> {
-        const groups = this.dependencies.groups;
-        const [group, presence, admission, member] = await Promise.all([groups.findGroupEntry(court),
-            groups.findPresenceEntry({ ...court, sessionId: actor.sessionId }), groups.findPresenceAdmissionEntry({ ...court, principalId: actor.principalId }),
-            groups.findMember({ ...court, principalId: actor.principalId })]);
-        const director = readRallarGroupDirectorAppointment(group?.value.metadata);
-        if (!group || group.value.status !== 'active' || director?.principalId !== actor.principalId || director.sessionId !== actor.sessionId ||
-            !presence || !admission || !member || presence.value.disconnectedAtEpochMs !== null ||
-            !isRallarGroupDirectorSessionActive({ group: group.value, members: [member], activeSessions: [presence.value] }, director, now) ||
-            presence.value.principalId !== actor.principalId || !isExactlyAdmitted(admission.value, presence.value)) {
-            throw new GroupMutationAuthorizationError('A current court director and live appointment are required to release the court.');
-        }
-        return [fenceRuntimeStateEntry(GROUPS_NAMESPACE, group.entry), fenceRuntimeStateEntry(SESSIONS_NAMESPACE, presence.entry), fenceRuntimeStateEntry(PRESENCE_ADMISSIONS_NAMESPACE, admission.entry)];
-    }
 }

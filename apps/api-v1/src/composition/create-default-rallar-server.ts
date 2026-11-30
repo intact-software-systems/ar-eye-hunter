@@ -1,6 +1,6 @@
-import { installScheduledSeatAlerts } from '@shared-server/rallar-system/group-state/schedule/scheduled-seat-alert.ts';
-import { GroupSessionSeriesService } from '@shared-server/rallar-system/group-state/schedule/group-session-series-service.ts';
-import { EventRoomAccessEffects } from '@shared-server/rallar-system/room-events/event-room-access-effects.ts';
+import { installScheduledSeatAlerts } from '@shared-server/rallar-system/group-state/schedule/seat-alerts/deliver-scheduled-seat-alert.ts';
+import { GroupSessionSeriesService } from '@shared-server/rallar-system/group-state/schedule/series/group-session-series-service.ts';
+import { EventRoomAccessEffects } from '@shared-server/rallar-system/room-events/group-access/event-room-access-effects.ts';
 import { EventWebPush } from '@shared-server/rallar-system/room-events/event-web-push.ts';
 import { TemporaryEventService } from '@shared-server/rallar-system/room-events/temporary-event-service.ts';
 import type { Hono } from 'hono';
@@ -253,6 +253,7 @@ function createConfiguredApiV1Runtime(
         disconnectedSessionRetentionMs: configuration.clientSessions.disconnectedRetentionMs,
         roomOwnedAppDataBindings: configuration.group.roomOwnedAppDataBindings,
         groupCapacity: {
+            scheduledSeatAlertsEnabled: Boolean(configuration.webPush),
             sessionOfferWindowsByApplication: configuration.group.sessionOfferWindowsByApplication,
             lobbyPoliciesByApplication: configuration.group.roomLobbyPoliciesByApplication,
             defaultMaxMembers: configuration.group.defaultMaxMembers
@@ -373,7 +374,7 @@ function createDefaultApiV1RestServices(rest: DefaultApiV1RestInput) {
         groups: eventGroups, authSessions: runtime.authSessionRepository, nowEpochMs, serviceId: myServerId,
         finishedRetentionMs: configuration.appInbox.finishedRetentionMs });
     const webPush = configuration.webPush ? new EventWebPush(configuration.webPush, fetch, nowEpochMs) : undefined;
-    if (webPush) installScheduledSeatAlerts({ provider: webPush, groups: eventGroups, nowEpochMs,
+    if (webPush) installScheduledSeatAlerts({ appInbox:runtime.appInbox, provider: webPush, groups: eventGroups, nowEpochMs,
         retentionMs: configuration.appInbox.finishedRetentionMs, database: input.databaseLifecycle.database, outboxQueueReader: runtime.outboxQueueReader });
     const roomEvents = new TemporaryEventService({
         webPush,

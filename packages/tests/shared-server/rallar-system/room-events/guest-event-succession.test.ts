@@ -3,7 +3,7 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 import { changeRoomEvent, createRoomEvent, type RoomEvent } from '@shared/api/room-events/room-event.ts';
 import { ROOM_GUEST_LIFETIME_MS } from '@shared/api/room-guests/invitation.ts';
 import { AuthSessionPersistence } from '@shared-server/rallar-system/auth/persistence/auth-session-persistence.ts';
-import { EventRoomAccessEffects } from '@shared-server/rallar-system/room-events/event-room-access-effects.ts';
+import { EventRoomAccessEffects } from '@shared-server/rallar-system/room-events/group-access/event-room-access-effects.ts';
 import { RoomEventAuthority } from '@shared-server/rallar-system/room-events/room-event-authority.ts';
 import { createRetentionDatabaseFixture, RETENTION_REF, seedRetentionRoom, type RetentionDatabaseFixture } from '../group-state/retention/group-retention-database-fixture.ts';
 
@@ -68,6 +68,17 @@ it('recognizes a guest host on a claimed court and admits only present eligible 
             handover: { offeredBy: next.principalId, recipientId: host.principalId, offerId: 'offer', expiresAt: f.nowEpochMs + 90 } };
         await expect(authority.read({ ...host, lobby, command: { action: 'accept-handover', offerId: 'offer' } }, offered, f.nowEpochMs))
             .resolves.toMatchObject({ audience: expect.arrayContaining([host.principalId]) });
+        const sessions = new AuthSessionPersistence(f.runtime);
+        const issued = (await sessions.findSessionBySessionIdEntry(host.sessionId))!;
+        await sessions.deleteSessionBySessionIdIfRevision(host.sessionId, issued.entry.revision);
+        expect((await authority.recovery(event, f.nowEpochMs + 5_000, next))?.loss).toBeNull();
+        expect((await authority.recovery(event, f.nowEpochMs + 10_099, next))?.claim).toBeNull();
+        const admission = (await f.repository.findPresenceAdmissionEntry({ ...court, principalId: host.principalId }))!;
+        const releaseAt = f.nowEpochMs + 6_000;
+        await f.repository.updatePresenceAdmission({ ...admission.value, admittedSessions: [], updatedAtEpochMs: releaseAt }, admission.entry.revision);
+        const released = { ...event, courts: initial.courts };
+        expect((await authority.recovery(released, releaseAt + 99, next))?.claim).toBeNull();
+        expect((await authority.recovery(released, releaseAt + 100, next))?.claim).toBeTypeOf('string');
     } finally { await f.storage.close(); }
 });
 

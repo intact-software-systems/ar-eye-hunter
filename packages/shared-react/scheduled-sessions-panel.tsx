@@ -1,4 +1,3 @@
-import { ScheduledSeatAlertControls } from './scheduled-seat-alert-controls.tsx';
 import { ScheduledBookingActions } from './scheduled-booking-actions.tsx';
 import { toRoomEntryUrl } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
 import type { RallarScheduledSessions } from '@shared-web/browser/rooms/sessions/rallar-scheduled-sessions.ts';
@@ -180,9 +179,7 @@ function SessionCard({ session, owner, disabled }: SessionCardProps) {
             <p>{session.availableSeats} of {session.maxPlayers} player seats available.</p>
             <p role="status">{sessionStatus(session)}</p>
             <SessionShareLink roomRef={session.roomRef} />
-            <ScheduledBookingActions session={session} busy={disabled} decide={action => void owner.act(action)} />
-            {(session.participation === 'waiting' || session.participation === 'offered') && <ScheduledSeatAlertControls
-                disabled={disabled} decide={subscription => owner.setAlerts(subscription)} />}
+            <ScheduledBookingActions setAlerts={subscription => owner.setAlerts(subscription)} session={session} busy={disabled} decide={action => void owner.act(action)} />
             <button type="button" disabled={disabled || !session.canEnter} onClick={() => void owner.enterLobby()}>
                 Enter lobby
             </button>

@@ -1,3 +1,4 @@
+import { scheduledSeatIngress } from './schedule/scheduled-seat-ingress.ts';
 import { readGroupSessionSchedule } from '@shared/api/group-sessions/group-session-schedule.ts';
 import { AuthSessionPersistence } from '../auth/persistence/auth-session-persistence.ts';
 import { PartyRepository } from '../parties/persistence/party-repository.ts';
@@ -176,9 +177,8 @@ function createInternalMutationIngressCapture(
         const commandHash = computeMutationCommandDigest(
             decodeJsonWireValue(command, 'Internal group mutation command')
         );
-        const windows = dependencies.capacity?.sessionOfferWindowsByApplication;
         const facts: GroupMutationIngressFacts = {
-            ...(windows && Object.hasOwn(windows, command.aggregateRef.applicationId) && { sessionOfferWindows: windows[command.aggregateRef.applicationId] }),
+            ...scheduledSeatIngress(command, dependencies.capacity),
             nowEpochMs: atEpochMs,
             expireAtEpochMs: atEpochMs + dependencies.finishedRetentionMs,
             serviceId: dependencies.serviceId,

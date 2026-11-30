@@ -1,7 +1,7 @@
 import type { EventPushSubscription } from '@shared/api/room-events/room-event-alerts.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 import { readCourtAlertPublicKey } from '@shared-web/browser/rooms/events/court-ready-notifications.ts';
-import { requestDevicePushSubscription } from '@shared-web/browser/rooms/push-device-subscription.ts';
+import { requestDevicePushSubscription } from '@shared-web/browser/rooms/events/request-device-push-subscription.ts';
 import { useEffect, useRef, useState } from 'react';
 
 interface ScheduledSeatAlertProps {

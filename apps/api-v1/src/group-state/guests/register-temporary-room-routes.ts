@@ -38,7 +38,7 @@ async function prepareGuestCreation(context: Context, dependencies: GroupStateRo
         throw new TypeError('Requested lifetime is outside the application policy.');
     }
     const courts = kind === 'guest-event'
-        ? guestEventCourts(roomRef.groupId, request.courtCapacities, dependencies.guestEventPolicies[scope.applicationId], capacity)
+        ? guestEventCourts({ groupId: roomRef.groupId, capacities: request.courtCapacities, policy: dependencies.guestEventPolicies[scope.applicationId], capacity })
         : null;
     const existing = await dependencies.groupStateService.readCurrentSnapshot(roomRef);
     if (!existing) {
@@ -56,7 +56,14 @@ async function prepareGuestCreation(context: Context, dependencies: GroupStateRo
     return { creation, credential, courts };
 }
 
-function guestEventCourts(groupId: string, capacities: readonly number[] | undefined, policy: GuestEventPolicy, capacity: number) {
+interface GuestEventCourtsInput {
+    readonly groupId: string;
+    readonly capacities?: readonly number[];
+    readonly policy: GuestEventPolicy;
+    readonly capacity: number;
+}
+
+function guestEventCourts({ groupId, capacities, policy, capacity }: GuestEventCourtsInput) {
     if (!Array.isArray(capacities) || !capacities.length || capacities.length > policy.maximumCourts) {
         throw new TypeError('Requested court count is outside the application policy.');
     }

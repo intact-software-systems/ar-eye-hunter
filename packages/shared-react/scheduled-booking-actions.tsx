@@ -1,15 +1,20 @@
+import { lazy, Suspense } from 'react';
+import type { EventPushSubscription } from '@shared/api/room-events/room-event-alerts.ts';
 import { openedSeatOffer } from '@shared-web/browser/rooms/sessions/seat-alert-notification.ts';
 import type { GroupSessionPreview } from '@shared/api/group-sessions/group-session-schedule.ts';
+
+const SeatAlerts = lazy(async () => ({ default: (await import('./scheduled-seat-alert-controls.tsx')).ScheduledSeatAlertControls }));
 
 export interface ScheduledBookingActionsProps {
     readonly session: GroupSessionPreview;
     readonly busy: boolean;
     readonly guest?: boolean;
+    readonly setAlerts: (subscription: EventPushSubscription | null) => Promise<void>;
     readonly decide: (action: 'reserve' | 'wait' | 'accept-offer' | 'withdraw' | 'reconfirm') => void;
 }
 
 /** The same booking and waitlist choices appear before and after sign-in. */
-export function ScheduledBookingActions({ session, busy, guest, decide }: ScheduledBookingActionsProps) {
+export function ScheduledBookingActions({ session, busy, guest, decide, setAlerts }: ScheduledBookingActionsProps) {
     const { participation, timing } = session;
     const open = timing.phase !== 'cancelled' && timing.phase !== 'reservations-expired';
     const available = participation === 'none' || participation === 'transferred' || participation === 'offer-expired';
@@ -22,6 +27,9 @@ export function ScheduledBookingActions({ session, busy, guest, decide }: Schedu
             <button type="button" disabled={busy || !session.canReserve} onClick={() => decide('reserve')}>{guest ? 'Reserve as a guest' : 'Reserve a seat'}</button>
             {canWait && <button type="button" disabled={busy} onClick={() => decide('wait')}>Join waitlist</button>}
         </>}
+        {(participation === 'waiting' || participation === 'offered') && <Suspense fallback={null}>
+            <SeatAlerts key={session.schedule.revision} disabled={busy} decide={setAlerts} />
+        </Suspense>}
         {participation === 'waiting' && <p>You are on the waitlist.</p>}
         {participation === 'offered' && session.offer && <>
             <p>Your seat is held until {new Date(session.offer.expiresAtEpochMs).toLocaleString()}.</p>

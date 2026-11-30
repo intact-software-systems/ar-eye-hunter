@@ -1,7 +1,7 @@
 import type { Context, Hono } from 'hono';
 import { authorizationDenied } from '@shared-server/http/request-auth-service.ts';
 import { readRoomGuestSession } from '@shared-server/http/room-guest-request.ts';
-import type { GroupSessionSeriesService } from '@shared-server/rallar-system/group-state/schedule/group-session-series-service.ts';
+import type { GroupSessionSeriesService } from '@shared-server/rallar-system/group-state/schedule/series/group-session-series-service.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { decodeSeriesCommand, decodeSeriesEdit } from '@shared/api/group-sessions/group-session-series.ts';
 import { assertApiMutationRequestId } from '@shared/api/mutation/api-mutation-request.ts';
@@ -25,7 +25,14 @@ function seriesRef(context: Context): GroupRef {
     };
 }
 
-async function seriesActor(context: Context, ref: GroupRef, dependencies: SeriesRouteDependencies, ordinal?: number) {
+interface SeriesActorInput {
+    readonly context: Context;
+    readonly ref: GroupRef;
+    readonly dependencies: SeriesRouteDependencies;
+    readonly ordinal?: number;
+}
+
+async function seriesActor({ context, ref, dependencies, ordinal }: SeriesActorInput) {
     let guest;
     if (ordinal !== undefined) {
         const series = await dependencies.series.read(ref);
@@ -53,14 +60,14 @@ export function registerGroupSeriesRoutes(app: Hono, dependencies: SeriesRouteDe
             const ref = seriesRef(context);
             const ordinal = Number(context.req.param('ordinal'));
             if (!Number.isSafeInteger(ordinal) || ordinal < 1) throw new TypeError('Invalid occurrence.');
-            return context.json(await dependencies.series.readHost(ref, ordinal, await seriesActor(context, ref, dependencies, ordinal)));
+            return context.json(await dependencies.series.readHost(ref, ordinal, await seriesActor({ context, ref, dependencies, ordinal })));
         } catch (error) { return toApiMutationFailureResponse(context, toError(error)); }
     });
     app.post(path + '/preview', async context => {
         context.header('Cache-Control', 'no-store');
         try {
             const ref = seriesRef(context);
-            const actor = await seriesActor(context, ref, dependencies);
+            const actor = await seriesActor({ context, ref, dependencies });
             return context.json(await dependencies.series.preview(ref, actor, decodeSeriesEdit(await context.req.json())));
         } catch (error) { return toApiMutationFailureResponse(context, toError(error)); }
     });
@@ -71,7 +78,7 @@ export function registerGroupSeriesRoutes(app: Hono, dependencies: SeriesRouteDe
             const requestId = assertApiMutationRequestId(context.req.param('requestId')!);
             const command = decodeSeriesCommand(await context.req.json());
             if (command.action === 'publish') requireGuestBookingApplication(dependencies, ref.applicationId);
-            const actor = await seriesActor(context, ref, dependencies, command.action === 'accept-host' ? command.ordinal : undefined);
+            const actor = await seriesActor({ context, ref, dependencies, ordinal: command.action === 'accept-host' ? command.ordinal : undefined });
             const result = await dependencies.series.mutate.submit({ command: { series: ref, actor, requestId, command }, traceId: readApiRequestTraceId(context) });
             if (result.left) throw toApiMutationRouteFailure(result.left);
             return context.json(result.right!);

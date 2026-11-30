@@ -53,7 +53,8 @@ export function assertGroupGuestPermission({ command, read, session, now }: Gues
             }
             break;
         case 'appointDirector':
-            if (mode === 'room' && !command.input.succession && readGroupSessionSchedule(read.group?.value.metadata ?? {})?.seriesHostId === member?.principalId && member) return;
+            if (mode === 'room' && member && !command.input.succession &&
+                readGroupSessionSchedule(read.group?.value.metadata ?? {})?.seriesHostId === member.principalId) return;
             if (mode === 'room' && member?.guestLease?.courtSessionId === session.sessionId && !command.input.succession) return;
             if (temporaryManager && (command.input.succession?.operation === 'configure' || command.input.succession?.operation === 'appoint')) return;
             if (

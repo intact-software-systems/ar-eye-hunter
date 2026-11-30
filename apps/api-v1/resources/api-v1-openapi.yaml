@@ -10114,6 +10114,8 @@ components:
       required: [revision, startsAtEpochMs, cancelledAtEpochMs]
       properties:
         guestBooking: { const: true, description: The organizer enabled browser-bound guest reservations. }
+        seriesId: { type: string }
+        seriesHostId: { type: string }
         revision:
           type: integer
           minimum: 1

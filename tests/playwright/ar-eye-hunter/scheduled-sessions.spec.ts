@@ -1,3 +1,4 @@
+import { scheduledSeatWorkerJourney } from '../scheduled-seat-worker-journey.ts';
 import { assertIdleViewReads } from '../assert-idle-view-reads.ts';
 import { expect } from '@playwright/test';
 import { openArenaOperations, signInRoomPlayer } from '../room-player-journey.ts';
@@ -133,11 +134,17 @@ roomBrowserTest('publishes a weekly series, books an individual date and preview
     await booking.getByRole('button', { name: 'Reserve as a guest' }).click();
     await expect(booking).toContainText('Your lobby seat is reserved.');
     await season.getByLabel('Manage date').selectOption('2');
-    await season.getByLabel('Change', { exact: true }).selectOption('cancel');
+    await season.getByRole('combobox', { name: 'Date change', exact: true }).selectOption('cancel');
     await season.getByRole('button', { name: 'Preview changes' }).click();
     await expect(season.getByText(/cancel · [1-9]\d* bookings/)).toBeVisible();
     await expect(booking).toContainText('Your lobby seat is reserved.');
     await season.getByRole('button', { name: 'Confirm changes' }).click();
     await expect(booking).toContainText('The organizer cancelled this session.');
     await expect(season.getByRole('link', { name: 'Book this date' })).toHaveCount(2);
+});
+
+roomBrowserTest('opens a closed scheduled seat notification in its worker and rechecks a current or expired offer', async ({ browser }) => {
+    roomBrowserTest.skip(process.env.RALLAR_ARENA_FULL_STACK !== '1', 'Requires the built Arena service worker.');
+    roomBrowserTest.setTimeout(60_000);
+    await scheduledSeatWorkerJourney(browser);
 });

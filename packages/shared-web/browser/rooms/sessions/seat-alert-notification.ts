@@ -1,10 +1,11 @@
+import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import { decodeSeatAlertMessage } from '@shared/api/group-sessions/seat-alert-message.ts';
 import { toRoomEntryUrl } from '../entry/rallar-room-entry.ts';
 
 /** A notification opens the canonical booking preview, including after expiry or transfer. */
-export function seatAlertNotification(scope: string, value: unknown) {
+export function seatAlertNotification(scope: string, value: ApiJsonValue) {
     const message = decodeSeatAlertMessage(value);
     const url = toRoomEntryUrl(scope, { intent: 'preview-session', roomRef: message.room, participation: 'player', joinCode: null }).right;
     if (!url) throw new TypeError('Invalid scheduled seat notification scope.');

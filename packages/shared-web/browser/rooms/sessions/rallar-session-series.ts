@@ -1,3 +1,4 @@
+import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { isSameGroupScope } from '@shared/api/api-type-utils.ts';
 import { requireEpoch, requireExactKeys, requireRecord } from '@shared/api/exact-object-decoding.ts';
@@ -54,7 +55,7 @@ export class RallarSessionSeries {
         return result.revision;
     }
 
-    private request(path: string, authSession: AuthSession | null, body: object | undefined, signal?: AbortSignal): Promise<unknown> {
+    private request(path: string, authSession: AuthSession | null, body: object | undefined, signal?: AbortSignal): Promise<ApiJsonValue> {
         return sendApiHttpRequest({ baseUrl: readApiBaseUrl(), path, body, method: body ? 'POST' : 'GET', options: { authSession, signal } });
     }
 }

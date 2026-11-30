@@ -1,3 +1,4 @@
+import { scheduledSeatIngress } from './schedule/scheduled-seat-ingress.ts';
 import { roomLobbyApplicationDefault } from '@shared/api/room-lobbies/room-lobby-policy.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import { serializeCanonicalJson } from '@shared/encoding/canonical-json.ts';
@@ -122,9 +123,8 @@ async function captureAuthorizedGroupMutationIngress(
     const lobbyDefault = command.operation === 'createGroup'
         ? roomLobbyApplicationDefault(dependencies.capacity?.lobbyPoliciesByApplication, command.aggregateRef.applicationId)
         : undefined;
-    const windows = dependencies.capacity?.sessionOfferWindowsByApplication;
     const facts: GroupMutationIngressFacts = {
-        ...(windows && Object.hasOwn(windows, command.aggregateRef.applicationId) && { sessionOfferWindows: windows[command.aggregateRef.applicationId] }),
+        ...scheduledSeatIngress(command, dependencies.capacity),
         ...(lobbyDefault && { lobbyDefault }),
         nowEpochMs,
         expireAtEpochMs: nowEpochMs + dependencies.finishedRetentionMs,

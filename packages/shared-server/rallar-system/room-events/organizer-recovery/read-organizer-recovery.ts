@@ -2,7 +2,7 @@ import { eventRecoveryPriority } from '@shared/api/room-events/event-recovery-pr
 import type { EventOrganizerRecovery } from '@shared/api/room-events/event-organizer-recovery.ts';
 import type { RuntimeStateGuardedBatchEffect } from '../../../runtime-state/guarded-batch/runtime-state-guarded-batch.ts';
 import { computeSha256CanonicalJson } from '../../protocol/compute-sha256-canonical-json.ts';
-import { readEventStaffPresence, type RecoveryRead } from './read-event-staff-presence.ts';
+import { readEventOrganizerPresence, type RecoveryRead } from './read-event-organizer-presence.ts';
 
 export interface OrganizerRecoveryObservation {
     readonly loss: EventOrganizerRecovery.Loss | null;
@@ -13,7 +13,7 @@ export interface OrganizerRecoveryObservation {
 
 export async function readOrganizerRecovery(input: RecoveryRead): Promise<OrganizerRecoveryObservation> {
     const { event, policy, actor, now } = input;
-    const { presence, fences } = await readEventStaffPresence(input);
+    const { presence, fences } = await readEventOrganizerPresence(input);
     const organizer = presence.get(event.organizerId)!;
     if (organizer.live.size) return { loss: null, claim: null, nextWake: Math.max(...organizer.live.values()), fences };
 

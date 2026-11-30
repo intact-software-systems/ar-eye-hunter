@@ -15,12 +15,19 @@ interface GuestHostScenario {
     readonly guest: RoomGuestAccess;
 }
 
+interface EventAction {
+    readonly node: string;
+    readonly actor: RoomGuestAccess;
+    readonly body: object;
+    readonly expectedStatus?: number | readonly number[];
+}
+
 /** Both contenders use real guest grants, two API nodes and the normal recovery grace. */
 export async function proveGuestHostSuccession({ first, second, lobby, invitationSecret, host, guest }: GuestHostScenario): Promise<void> {
     const event = lobby + '/event';
     const path = (value: string) => toApiMutationRequestPath(value, crypto.randomUUID());
     const headers = (actor: RoomGuestAccess) => ({ authorization: 'Bearer ' + actor.accessToken, 'x-client-id': actor.clientId });
-    const action = (node: string, actor: RoomGuestAccess, body: object, expectedStatus: number | readonly number[] = 200) =>
+    const action = ({ node, actor, body, expectedStatus = 200 }: EventAction) =>
         requestJson(node, path(event), { method: 'POST', headers: headers(actor), body, expectedStatus });
     const view = (node: string, actor: RoomGuestAccess) => requestJson(node, event, { method: 'GET', headers: headers(actor) });
     const enter = async (node: string, room: string, actor: RoomGuestAccess) => {
@@ -31,19 +38,19 @@ export async function proveGuestHostSuccession({ first, second, lobby, invitatio
             headers: headers(actor), body: { principalId: actor.clientId, generationId } });
     };
     const leaveHost = await enter(first, lobby, host);
-    await action(second, guest, { action: 'propose', partyId: 'guest-court', players: [guest.clientId] });
+    await action({ node: second, actor: guest, body: { action: 'propose', partyId: 'guest-court', players: [guest.clientId] } });
     const { groupId, occurrence, offerRevision, partyId } = requireRecord((await view(second, guest)).offer, 'court offer');
-    const claimed = await action(second, guest, { action: 'claim', groupId, occurrence, offerRevision, partyId, courtSecret: randomBytes(32).toString('hex') });
+    const claimed = await action({ node: second, actor: guest, body: { action: 'claim', groupId, occurrence, offerRevision, partyId, courtSecret: randomBytes(32).toString('hex') } });
     assert.ok(isRoomGuestAccess(claimed.access));
     const court = lobby.slice(0, lobby.lastIndexOf('/') + 1) + groupId;
     const disconnect = await enter(second, court, claimed.access);
-    await action(first, host, { action: 'offer-handover', recipientId: guest.clientId });
+    await action({ node: first, actor: host, body: { action: 'offer-handover', recipientId: guest.clientId } });
     const { offerId } = requireRecord((await view(second, claimed.access)).handover, 'handover');
     await leaveHost();
-    await action(second, claimed.access, { action: 'accept-handover', offerId });
+    await action({ node: second, actor: claimed.access, body: { action: 'accept-handover', offerId } });
     assert.equal((await view(first, host)).isOrganizer, false);
     assert.equal((await view(first, claimed.access)).isOrganizer, true);
-    await action(first, host, { action: 'close' }, [400, 403]);
+    await action({ node: first, actor: host, body: { action: 'close' }, expectedStatus: [400, 403] });
     await disconnect();
     const other = await requestJson(first, path(lobby + '/guests'), { method: 'POST', body: { invitationSecret, guestSecret: randomBytes(32).toString('hex') } });
     assert.ok(isRoomGuestAccess(other));
@@ -53,7 +60,7 @@ export async function proveGuestHostSuccession({ first, second, lobby, invitatio
     assert.equal(typeof claims[0].recoveryClaim, 'string');
     assert.equal(claims[0].recoveryClaim, claims[1].recoveryClaim);
     const claim = { action: 'claim-organizer', lossId: claims[0].recoveryClaim };
-    const results = await Promise.all([action(first, host, claim, [200, 400, 403]), action(second, other, claim, [200, 400, 403])]);
+    const results = await Promise.all([action({ node: first, actor: host, body: claim, expectedStatus: [200, 400, 403] }), action({ node: second, actor: other, body: claim, expectedStatus: [200, 400, 403] })]);
     assert.equal(results.filter(result => typeof result.revision === 'number').length, 1);
     const winner = typeof results[0].revision === 'number' ? host : other;
     for (const node of [first, second]) {
@@ -61,5 +68,5 @@ export async function proveGuestHostSuccession({ first, second, lobby, invitatio
         assert.equal((await view(node, claimed.access)).isOrganizer, false);
         assert.deepEqual((await view(node, claimed.access)).offer, { groupId, occurrence, offerRevision, partyId, deadline: null });
     }
-    await action(second, claimed.access, { action: 'close' }, [400, 403]);
+    await action({ node: second, actor: claimed.access, body: { action: 'close' }, expectedStatus: [400, 403] });
 }

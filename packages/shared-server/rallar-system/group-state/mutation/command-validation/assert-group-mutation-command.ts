@@ -1,4 +1,4 @@
-import { assertSessionMutationInput } from '../../schedule/guest-booking-transfer.ts';
+import { assertSessionMutationInput } from '../../schedule/reservations/guest-booking-transfer.ts';
 import { assertGuestInvitationVerifier } from '../membership/group-guest-admission.ts';
 import { requireEpoch } from '@shared/api/exact-object-decoding.ts';
 import { decodeRoomDirectorSuccessionCommand } from '@shared/api/room-directors/room-director-succession-record.ts';

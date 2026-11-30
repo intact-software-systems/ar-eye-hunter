@@ -1,5 +1,5 @@
 import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
-import { requestDevicePushSubscription, type BrowserPushManager } from '../push-device-subscription.ts';
+import { requestDevicePushSubscription, type BrowserPushManager } from './request-device-push-subscription.ts';
 import { decodeBase64Url } from '@shared/encoding/base64url.ts';
 import { readApiBaseUrl } from '../../api-client-config.ts';
 import { sendApiHttpRequest } from '../../api/send-api-http-request.ts';

@@ -9,7 +9,7 @@ const PATHS = {
     groupMove: 'apps/api-v1/src/group-state/register-group-move-routes.ts',
     groupMoveDeadline: 'packages/shared-server/rallar-system/group-state/move/group-move-inbox.ts',
     clientMutations: 'apps/api-v1/src/routes/client-state-mutation-routes.ts',
-    seriesInbox: 'packages/shared-server/rallar-system/group-state/schedule/group-session-series-service.ts',
+    seriesInbox: 'packages/shared-server/rallar-system/group-state/schedule/series/group-session-series-service.ts',
     eventInbox: 'packages/shared-server/rallar-system/room-events/temporary-event-service.ts',
     eventRoutes: 'apps/api-v1/src/room-events/register-room-event-routes.ts',
     seriesRoute: 'apps/api-v1/src/group-state/register-group-series-routes.ts',

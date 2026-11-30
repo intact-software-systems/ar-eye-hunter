@@ -1,3 +1,4 @@
+import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { afterEach, expect, it, vi } from 'vitest';
 import { RallarSessionSeries } from '@shared-web/browser/rooms/sessions/rallar-session-series.ts';
 
@@ -22,7 +23,7 @@ it('reads public dates without credentials and rejects a room projected from ano
 
 it('previews affected bookings and confirms exactly the preview the organizer reviewed, keeping the request identity on retry', async () => {
     const preview = { previewId: 'edit-1', changes: [{ ordinal: 1, roomRef, outcome: 'cancel', bookings: 2, before: 1000, after: null }] };
-    const requests: { url: string; body: unknown }[] = [];
+    const requests: { url: string; body: ApiJsonValue }[] = [];
     vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
         requests.push({ url, body: JSON.parse(String(init.body)) });
         if (url.endsWith('/preview')) return Response.json(preview);

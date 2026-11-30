@@ -1,6 +1,6 @@
 import { decodeEventPushSubscription } from '@shared/api/room-events/room-event-alerts.ts';
 import { readGuestTransferCommand } from './read-guest-transfer-command.ts';
-import type { GuestBookingCommand } from '@shared-server/rallar-system/group-state/schedule/guest-booking-command.ts';
+import type { GuestBookingCommand } from '@shared-server/rallar-system/group-state/schedule/reservations/guest-booking-command.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
 import { authorizationDenied } from '@shared-server/http/request-auth-service.ts';

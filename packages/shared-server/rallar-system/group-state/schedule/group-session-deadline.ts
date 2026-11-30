@@ -1,5 +1,5 @@
 import type { GroupMutationCommand } from '../mutation/group-mutation-contracts.ts';
-import type { GroupSessionReservations } from './group-session-reservations.ts';
+import type { GroupSessionReservations } from './reservations/group-session-reservations.ts';
 import {
     requireEpoch,
     requireExactKeys,

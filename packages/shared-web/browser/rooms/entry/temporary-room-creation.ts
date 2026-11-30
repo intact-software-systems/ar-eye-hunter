@@ -12,7 +12,7 @@ import { browserCredentialStore } from '../../auth/browser-credential-store.ts';
 import { ApiHttpError } from '../../api/http-error.ts';
 import { sendApiHttpRequest } from '../../api/send-api-http-request.ts';
 import { toStateGroupHttpPath, toStateScopeHttpPath } from '../../api/state-http-path.ts';
-import { rememberGuestEventCreator } from '../events/guest-event-transfer.ts';
+import { rememberGuestEventCreator } from '../events/guest-event-access.ts';
 import { createRoomGuestSecret } from './redeem-guest-invitation.ts';
 
 export namespace TemporaryRoomCreation {

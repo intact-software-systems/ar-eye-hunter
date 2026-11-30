@@ -20,9 +20,9 @@ import type {
 } from '@shared/api/group-types.ts';
 import { computeGroupPresenceSummaryEntry } from '@shared/queuebox/GroupPresenceSummaryEntryContract.ts';
 import type { ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
-import { computeGroupSessionMembershipEffects } from '../schedule/compute-group-session-membership-effects.ts';
+import { computeGroupSessionMembershipEffects } from '../schedule/reservations/compute-group-session-membership-effects.ts';
 import { computeGroupObservationPublication } from '../schedule/compute-group-observation-publication.ts';
-import { computeScheduledSeatAlertSignals } from '../schedule/scheduled-seat-alert.ts';
+import { computeScheduledSeatAlertSignals } from '../schedule/seat-alerts/scheduled-seat-alert.ts';
 import { computeGroupSessionViewPublication } from '../schedule/compute-group-session-view-publication.ts';
 import { computeGroupSessionDeadlines } from '../schedule/group-session-deadline.ts';
 
