@@ -401,7 +401,7 @@ it('keeps the holder record when the disconnect\'s client write conflicts, and t
     expect(await readHeldConnections(fixture.runtimeRepository, TEST_WS_CONNECTION_HOLDER_ID)).toEqual([]);
 });
 
-it('validates each audience group snapshot once, where the connect read assembles it', async () => {
+it('assembles and validates no audience group snapshot: the connect read decodes group and member rows only', async () => {
     const queue = new TestResourceInbox();
     const reader = new InboxQueueReader(queue, { newLaneConcurrency: 1 });
     const results = new TestResourceInboxResults();
@@ -424,7 +424,7 @@ it('validates each audience group snapshot once, where the connect read assemble
     });
 
     expect(requireRightSnapshot(connected).activeSessions).toHaveLength(1);
-    expect(Object.fromEntries(groupSnapshotValidationCounts)).toEqual({ 'room-one': 1, 'room-two': 1 });
+    expect(Object.fromEntries(groupSnapshotValidationCounts)).toEqual({});
 });
 
 it('asserts the connect read in its computation and in the recompute that validates it, and nowhere else', async () => {

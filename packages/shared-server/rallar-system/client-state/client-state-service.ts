@@ -3,7 +3,6 @@ import type { ClientSession } from '@shared/api/client-types.ts';
 import { ViewWatchRepository } from '../view-watch/view-watch-repository.ts';
 
 import { FriendsRepository } from '../friends/friends-repository.ts';
-import { GroupStateRepositoryReads } from '../group-state/persistence/group-state-repository-reads.ts';
 import { PartyRepository } from '../parties/persistence/party-repository.ts';
 import { toClientSessionExpiryCandidate } from '../presence/session-expiry.ts';
 import { createWsSessionGenerationLifecycleService } from '../websocket/ws-session-generation-lifecycle.ts';
@@ -28,20 +27,19 @@ export function createClientStateService(
 ): ClientStateService {
     const runtimeRepository = dependencies.runtimeRepository;
     const authSessionRepository = new AuthSessionRepository(runtimeRepository);
-    const groupRepository = new GroupStateRepositoryReads(runtimeRepository);
     const nowMs = dependencies.nowMs ?? Date.now;
     const repositoryFor = (runtime: typeof runtimeRepository) =>
         new ClientStateRepository(runtime, dependencies.clientStateEventStore);
     const toReadInput = (command: ClientMutationCommand): ReadClientMutationInput => ({
         repository: repositoryFor(runtimeRepository),
-        groupRepository,
+        runtimeRepository,
         parties: new PartyRepository(runtimeRepository, nowMs),
         friends: new FriendsRepository(runtimeRepository),
         viewWatches: new ViewWatchRepository(runtimeRepository),
         command,
         audienceObservedAtEpochMs: nowMs(),
         timing: { sink: dependencies.timing, serviceId: dependencies.serviceId },
-        currentGroupSnapshots: dependencies.currentGroupSnapshots
+        groupMemberships: dependencies.groupMemberships
     });
     const service: ClientStateService = {
         sessionGenerationLifecycle: createWsSessionGenerationLifecycleService(runtimeRepository),

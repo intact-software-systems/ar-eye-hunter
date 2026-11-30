@@ -12,7 +12,6 @@ import type {
     ClientSnapshot,
     ClientTransport
 } from '@shared/api/client-types.ts';
-import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import type { RuntimeStateGuardedBatchWrite } from '../../../runtime-state/guarded-batch/runtime-state-guarded-batch.ts';
 import type { RuntimeStateObservations } from '../../../runtime-state/observation/runtime-state-observation.ts';
 import type { RuntimeStateEntryValue } from '../../../runtime-state/runtime-state-json-store.ts';
@@ -23,6 +22,7 @@ import type {
     AuthWsTicketConsumptionRead
 } from '../../auth/ws-ticket/auth-ws-ticket-consumption.ts';
 import type { FriendsPresenceRead } from '../../friends/compute-friends-presence-publication.ts';
+import type { GroupStateMembership } from '../../group-state/persistence/membership/group-state-membership.ts';
 import type { PartyMemberViewRead } from '../../parties/party-member-view-publication.ts';
 import type { JsonWireObject } from '../../protocol/json-wire-identity.ts';
 import type { ComputedClientStateSync } from '../../state-sync/state-sync-entry-computation.ts';
@@ -243,7 +243,7 @@ export type ClientMutationRead = Readonly<{
     friendsPresence: FriendsPresenceRead | null;
     viewWatchCleanup: ViewWatchSessionCleanupRead | null;
     audienceObservedAtEpochMs: number;
-    audienceGroupSnapshots: readonly GroupSnapshot[];
+    audienceGroupMemberships: readonly GroupStateMembership[];
     audienceCoMemberSessions: readonly PrincipalAudienceSessions[];
 }>;
 

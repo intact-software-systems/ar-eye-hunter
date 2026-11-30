@@ -1,5 +1,4 @@
 import type { ClientInstanceRef, ClientSessionRef } from '@shared/api/client-types.ts';
-import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import type { ViewWatchRepository } from '../../view-watch/view-watch-repository.ts';
 import { readViewWatchSessionCleanup } from '../../view-watch/view-watch-session-cleanup.ts';
 import {
@@ -11,6 +10,7 @@ import {
 import type { RuntimeStateReadBatchLiveSelection } from '../../../runtime-state/read-batch/resolve-runtime-state-read-batch-live-values.ts';
 import type { RuntimeStateReadBatchSelector } from '../../../runtime-state/read-batch/runtime-state-read-batch.ts';
 import type { RuntimeStateEntryValue } from '../../../runtime-state/runtime-state-json-store.ts';
+import type { RuntimeStateRepositoryLike } from '../../../runtime-state/runtime-state-repository.ts';
 import { decodeAuthSessionBySessionIdEntry } from '../../auth/persistence/auth-session-persistence.ts';
 import {
     AUTH_SESSIONS_BY_SESSION_NAMESPACE,
@@ -23,8 +23,9 @@ import type { PersistedAuthSession } from '../../auth/persistence/persisted-auth
 import type { AuthWsTicketConsumptionClaim } from '../../auth/ws-ticket/auth-ws-ticket-consumption.ts';
 import { readFriendsPresence } from '../../friends/compute-friends-presence-publication.ts';
 import type { FriendsRepository } from '../../friends/friends-repository.ts';
-import { GroupStateRepositoryReads } from '../../group-state/persistence/group-state-repository-reads.ts';
-import type { GroupStateCurrentSnapshotCache } from '../../group-state/snapshot/group-state-current-snapshot-cache.ts';
+import type { GroupStateMembership } from '../../group-state/persistence/membership/group-state-membership.ts';
+import { readGroupStateMembershipsForPrincipal } from '../../group-state/persistence/read-group-state-snapshots-for-principal.ts';
+import type { GroupStateMembershipCache } from '../../group-state/snapshot/group-state-membership-cache.ts';
 import { readPartyMemberView } from '../../parties/party-member-view-publication.ts';
 import type { PartyRepository } from '../../parties/persistence/party-repository.ts';
 import type { JsonWireValue } from '../../protocol/json-wire-identity.ts';
@@ -61,20 +62,21 @@ interface ClientMutationTargetRefs {
 }
 
 interface ClientMutationAudienceRead {
-    readonly audienceGroupSnapshots: readonly GroupSnapshot[];
+    readonly audienceGroupMemberships: readonly GroupStateMembership[];
     readonly audienceCoMemberSessions: readonly PrincipalAudienceSessions[];
 }
 
 export interface ReadClientMutationInput {
     readonly repository: ClientStateRepository;
-    readonly groupRepository: GroupStateRepositoryReads;
+    /** The store the principal's member and group rows are selected from; without a cache, the groups too. */
+    readonly runtimeRepository: RuntimeStateRepositoryLike;
     readonly parties: PartyRepository;
     readonly friends: FriendsRepository;
     readonly viewWatches: ViewWatchRepository;
     readonly command: ClientMutationCommand;
     readonly audienceObservedAtEpochMs: number;
     readonly timing?: ClientStateMutationTiming;
-    readonly currentGroupSnapshots?: Pick<GroupStateCurrentSnapshotCache, 'readSnapshots'>;
+    readonly groupMemberships?: Pick<GroupStateMembershipCache, 'readMemberships'>;
 }
 
 export type ReadAuthorisedWsConnectMutationInput =
@@ -102,7 +104,7 @@ interface ClientMutationStateBatchRead {
 const NO_COMPANIONS: ClientMutationCompanionRead = { authSessionIds: [], selectors: [] };
 
 const EMPTY_AUDIENCE_READ: ClientMutationAudienceRead = {
-    audienceGroupSnapshots: [],
+    audienceGroupMemberships: [],
     audienceCoMemberSessions: []
 };
 
@@ -232,24 +234,26 @@ async function readClientMutationState(
 async function readPrincipalAudience(
     input: ReadClientMutationInput
 ): Promise<ClientMutationAudienceRead> {
-    const { repository, groupRepository, command, audienceObservedAtEpochMs, timing } = input;
+    const { repository, command, audienceObservedAtEpochMs, timing } = input;
     const scope = {
         applicationId: command.aggregateRef.applicationId,
         workspaceId: command.aggregateRef.workspaceId
     };
-    const audienceGroupSnapshots = await timeClientStateReadPhase(
+    const { memberships: audienceGroupMemberships } = await timeClientStateReadPhase(
         { timing, command, operation: 'mutation.read-audience-groups' },
         () =>
-            groupRepository.listSnapshotsForPrincipal(
+            readGroupStateMembershipsForPrincipal({
+                repository: input.runtimeRepository,
                 scope,
-                command.aggregateRef.principalId,
-                input.currentGroupSnapshots
-            )
+                principalId: command.aggregateRef.principalId,
+                observedAtEpochMs: audienceObservedAtEpochMs,
+                memberships: input.groupMemberships
+            })
     );
     const coGroupPrincipalIds = [
         ...computeAudiencePrincipalIds({
             principalRef: command.aggregateRef,
-            memberships: audienceGroupSnapshots,
+            memberships: audienceGroupMemberships,
             nowEpochMs: audienceObservedAtEpochMs
         })
     ].filter((principalId) => principalId !== command.aggregateRef.principalId);
@@ -260,7 +264,7 @@ async function readPrincipalAudience(
                 coGroupPrincipalIds.map((principalId) => ({ ...scope, principalId }))
             )
     );
-    return { audienceGroupSnapshots, audienceCoMemberSessions };
+    return { audienceGroupMemberships, audienceCoMemberSessions };
 }
 
 function toClientMutationTargetRefs(command: ClientMutationCommand): ClientMutationTargetRefs {
