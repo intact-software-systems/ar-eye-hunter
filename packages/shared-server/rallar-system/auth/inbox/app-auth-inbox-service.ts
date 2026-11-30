@@ -20,6 +20,7 @@ import { Either } from '@shared/resilience/Either.ts';
 import type { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
+import type { RuntimeStateEntryValue } from '../../../runtime-state/runtime-state-json-store.ts';
 import { validateAppInboxCommandIdentity } from '../../app-inbox/app-inbox-command-identity.ts';
 import {
     AppInboxIdempotencyConflictError,
@@ -42,22 +43,28 @@ import type { RallarTimingSink } from '../../observability/timing.ts';
 import type { AuthMutationService } from '../auth-mutation-service.ts';
 import type { AuthCredentialIssuer } from '../credentials/auth-credential-issuer.ts';
 import { AuthPasswordDerivationAdmission } from '../credentials/auth-password-derivation-admission.ts';
+import {
+    createAuthPasswordVerifier,
+    createRandomAuthPasswordSalt,
+    verifyAuthUserPassword
+} from '../credentials/auth-password-verifier.ts';
 import { constantTimeAuthDigestEqual } from '../credentials/constant-time-auth-digest-equal.ts';
 import { hashAuthSecret } from '../credentials/hash-auth-secret.ts';
 import type { LoginClientData } from '../login/authenticate-auth-user.ts';
-import { verifyAuthUserPassword } from '../login/authenticate-auth-user.ts';
 import { prepareAuthUserRegistrationVerifier } from '../login/prepare-auth-user-registration.ts';
 import type {
     AuthMutationIntent,
     AuthMutationPublicResult,
     AuthMutationResult,
     AuthSessionAuthority,
+    AuthUserVerifierUpgradeResponse,
     ConsumeAuthAgentTicketIntent,
     IssueAuthAgentTicketsIntent,
     IssueAuthSessionIntent,
     IssueAuthWsTicketIntent,
     LogoutAuthSessionIntent,
-    RegisterAuthUserIntent
+    RegisterAuthUserIntent,
+    UpgradeAuthUserVerifierIntent
 } from '../mutation/auth-mutation-contracts.ts';
 import { decodeAuthMutationIntent } from '../mutation/decode-auth-mutation-intent.ts';
 import { decodeAuthMutationResult } from '../mutation/decode-auth-mutation-result.ts';
@@ -88,6 +95,7 @@ interface AuthInboxRepository {
 
 const AUTH_TYPES = [
     AppInboxType.AUTH_USER_REGISTER,
+    AppInboxType.AUTH_USER_VERIFIER_UPGRADE,
     AppInboxType.AUTH_SESSION_ISSUE,
     AppInboxType.AUTH_SESSION_LOGOUT,
     AppInboxType.AUTH_WS_TICKET_ISSUE,
@@ -227,6 +235,53 @@ export class AppAuthInboxService {
         }
         return await this.waitForReservedAuthIntent(
             requireReservedIntent(reserved, 'register-user')
+        );
+    }
+
+    /** Derives the replacement verifier from the password a login just verified against `verifiedUser`. */
+    async upgradeUserVerifier(
+        input:
+            & AppAuthInboxService.RequestIdentity
+            & Readonly<{
+                password: string;
+                verifiedUser: RuntimeStateEntryValue<PersistedAuthUser>;
+            }>
+    ): Promise<Either<AppInboxFailure, AuthUserVerifierUpgradeResponse>> {
+        const expected = {
+            clientId: input.verifiedUser.value.clientId,
+            normalizedUsername: input.verifiedUser.value.normalizedUsername,
+            userRevision: input.verifiedUser.entry.revision,
+            passwordHash: input.verifiedUser.value.passwordHash
+        };
+        const reserved = await this.reserveAuthIntent(
+            {
+                type: AppInboxType.AUTH_USER_VERIFIER_UPGRADE,
+                requestId: input.requestId,
+                traceId: input.traceId,
+                contextId: toAuthUsernameContextId('upgrade-user-verifier', expected.normalizedUsername),
+                senderId: expected.clientId
+            },
+            async () => ({
+                version: 1,
+                kind: 'upgrade-user-verifier',
+                requestId: input.requestId,
+                expected,
+                verifier: await this.passwordDerivationAdmission.admit(() =>
+                    createAuthPasswordVerifier(input.password, createRandomAuthPasswordSalt())
+                )
+            }),
+            (intent) =>
+                intent.kind === 'upgrade-user-verifier' &&
+                intent.expected.clientId === expected.clientId &&
+                intent.expected.normalizedUsername === expected.normalizedUsername &&
+                intent.expected.userRevision === expected.userRevision &&
+                intent.expected.passwordHash === expected.passwordHash
+        );
+        if (reserved.left !== undefined) {
+            return Either.ofLeft(reserved.left);
+        }
+        return await this.waitForReservedAuthIntent(
+            requireReservedIntent(reserved, 'upgrade-user-verifier')
         );
     }
 
@@ -513,6 +568,9 @@ export class AppAuthInboxService {
     private async waitForReservedAuthIntent(
         reserved: ReservedAuthIntent<RegisterAuthUserIntent>
     ): Promise<Either<AppInboxFailure, RegisterResponse>>;
+    private async waitForReservedAuthIntent(
+        reserved: ReservedAuthIntent<UpgradeAuthUserVerifierIntent>
+    ): Promise<Either<AppInboxFailure, AuthUserVerifierUpgradeResponse>>;
     private async waitForReservedAuthIntent(
         reserved: ReservedAuthIntent<IssueAuthSessionIntent>
     ): Promise<Either<AppInboxFailure, LoginResponse>>;

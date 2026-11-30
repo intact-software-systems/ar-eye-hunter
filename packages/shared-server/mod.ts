@@ -116,11 +116,9 @@ export {
     isValidAuthCredentialSecret
 } from './rallar-system/auth/credentials/auth-credential-issuer.ts';
 export type { AuthCredentialIssuer } from './rallar-system/auth/credentials/auth-credential-issuer.ts';
+export { verifyAuthUserPassword } from './rallar-system/auth/credentials/auth-password-verifier.ts';
 export { hashAuthSecret } from './rallar-system/auth/credentials/hash-auth-secret.ts';
-export {
-    authenticateAuthUser,
-    verifyAuthUserPassword
-} from './rallar-system/auth/login/authenticate-auth-user.ts';
+export { authenticateAuthUser } from './rallar-system/auth/login/authenticate-auth-user.ts';
 export type {
     AuthenticatedUserIdentity,
     AuthUserLoginRepository,
