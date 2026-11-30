@@ -7,12 +7,14 @@ import type { WsQueueBoxServerClusterPublication } from './ws-queue-box-server-c
 import type { WsQueueBoxServerLiveDelivery } from './ws-queue-box-server-live-delivery.ts';
 import type { WsQueueBoxServerPreparedMessage } from './ws-queue-box-server-outbound-planning.ts';
 
-/** Bounds an outbox row whose cluster publication keeps failing; a delivered row completes on its first dequeue. */
+/**
+ * Bounds an outbox row whose cluster publication keeps failing; a delivered row completes on its first dequeue.
+ * It runs from the control's creation, so a re-send carries the same expiry and meets its own row as a duplicate.
+ */
 const WS_QUEUE_BOX_SERVER_HANDED_OFF_CONTROL_LIFETIME_MS = 30_000;
 
 export namespace WsQueueBoxServerControlDelivery {
     export interface Dependencies {
-        readonly clock: ALOutboundMessageRuntime.Clock;
         readonly liveDelivery: Pick<WsQueueBoxServerLiveDelivery, 'sendToResolvedPeer'>;
         readonly clusterPublication: Pick<WsQueueBoxServerClusterPublication, 'hasPublisher'>;
         readonly outbound: Pick<ALOutboundMessageRuntime<WsQueueBoxServerPreparedMessage>, 'enqueueIfAbsent'>;
@@ -22,7 +24,8 @@ export namespace WsQueueBoxServerControlDelivery {
 /**
  * Sends the controls this instance's inbound work produces. Any instance may claim that work, so a
  * control whose target has no socket here goes to the outbox, whose dequeue publishes it to every
- * instance once; without a cluster publisher no other instance exists and the control is dropped.
+ * instance once; without a cluster publisher no other instance exists and the control is dropped. A
+ * control without its own expiry gets one counted from its creation, the same on every attempt.
  */
 export class WsQueueBoxServerControlDelivery {
     readonly #dependencies: WsQueueBoxServerControlDelivery.Dependencies;
@@ -54,7 +57,7 @@ export class WsQueueBoxServerControlDelivery {
     }
 
     private async writeClusterOutboxRow(message: ALMessage, toPeerId: string): Promise<void> {
-        const handedOff = toWsQueueBoxServerHandedOffControl(message, this.#dependencies.clock.nowMs());
+        const handedOff = toWsQueueBoxServerHandedOffControl(message);
         const result = await this.#dependencies.outbound.enqueueIfAbsent(
             handedOff,
             toWsQueueBoxServerHandedOffControlPlan(handedOff)
@@ -66,12 +69,13 @@ export class WsQueueBoxServerControlDelivery {
     }
 }
 
-function toWsQueueBoxServerHandedOffControl(message: ALMessage, nowMs: number): ALMessage {
+function toWsQueueBoxServerHandedOffControl(message: ALMessage): ALMessage {
     return {
         ...message,
         constraints: {
             ...message.constraints,
-            expiresAtMs: message.constraints?.expiresAtMs ?? nowMs + WS_QUEUE_BOX_SERVER_HANDED_OFF_CONTROL_LIFETIME_MS
+            expiresAtMs: message.constraints?.expiresAtMs ??
+                message.id.ts + WS_QUEUE_BOX_SERVER_HANDED_OFF_CONTROL_LIFETIME_MS
         }
     };
 }

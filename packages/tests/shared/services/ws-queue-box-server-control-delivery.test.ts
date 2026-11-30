@@ -179,7 +179,6 @@ function createHandOffFixture(): HandOffFixture {
         sendPreparedMessage: async () => ({ status: 'sent', submissionAttempted: true })
     });
     const delivery = new WsQueueBoxServerControlDelivery({
-        clock: { nowMs },
         liveDelivery: { sendToResolvedPeer: () => 0 },
         clusterPublication: { hasPublisher: () => true },
         outbound: runtime
