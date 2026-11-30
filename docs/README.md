@@ -10,7 +10,10 @@ delivery roadmap, `playground/alm/alm-improvement-plan.md`, records Releases 1
 to 16 as delivered and holds the decision record, which later work still
 extends. The ALM design that continues is the publication QoS and pub/sub
 addendum, `playground/alm/alm-publication-qos-addendum.md`, and the product
-contract is `playground/alm/alm-complete-product-description.md`.
+contract is `playground/alm/alm-complete-product-description.md`. Those three
+are temporary until ALM is feature complete. What an application and an
+operator rely on is in the four ALM documents below: the guide, the limits
+page, the operations runbook and the upgrade rule.
 
 ## Product
 
@@ -32,6 +35,10 @@ contract is `playground/alm/alm-complete-product-description.md`.
 - [Quickstart And Recipes](./rallar-quickstart-and-recipes.md)
 - [API Reference](./rallar-api-reference.md)
 - [Examples](../examples/README.md)
+- [ALM Developer Guide](./rallar-alm-guide.md) — what an application can rely
+  on in each ALM 1.0 mode, at-least-once delivery, and the preview capabilities.
+- [ALM Limits](./rallar-alm-limits.md) — every stated ALM limit with its
+  source, its state, and what removes it.
 - [CRDT Guide](./rallar-crdt-guide.md)
 - [CRDT Production Hardening Runbook](./rallar-crdt-production-hardening-runbook.md)
 - [Motion Guide](./rallar-motion-guide.md)
@@ -49,6 +56,10 @@ contract is `playground/alm/alm-complete-product-description.md`.
 - [Environment Variables](./environment-variables.md)
 - [Production Env Hardening Checklist](./production-env-hardening-checklist.md)
 - [Troubleshooting Checklist](./rallar-troubleshooting-checklist.md)
+- [ALM Operations Runbook](./rallar-alm-operations-runbook.md) — the admin
+  realtime read's ALM counters and what to do for each.
+- [ALM Upgrade Rule](./rallar-alm-upgrade-rule.md) — web and API deploy
+  together, and what a version skew costs.
 - [API-v1 In-Memory Performance Mode](./rallar-api-v1-in-memory-performance-mode.md)
 - [RTC RTT Reporting](./rallar-rtc-rtt-reporting.md)
 - [Hetzner Distributed Recipes](./rallar-hetzner-distributed-recipes.md)
