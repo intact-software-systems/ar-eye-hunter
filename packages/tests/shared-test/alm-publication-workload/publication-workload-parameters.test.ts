@@ -296,6 +296,15 @@ const BROKEN_BOUNDS: readonly BrokenBound[] = [
         issue: { path: '$.topic', code: 'granted-topic-with-membership-churn' }
     },
     {
+        // 15 agents less 1 publisher are 14, all excluded: no subscriber, so the churners are held to no bound of them.
+        bound: 'a granted topic that excludes every member that does not publish, under subscription churn',
+        change: {
+            topic: { kind: 'granted', unsubscribedHolderCount: 7, nonHolderCount: 7 },
+            churn: { ...TWO_CYCLES, of: 'subscription' }
+        },
+        issue: { path: '$.topic', code: 'topic-leaves-no-subscriber' }
+    },
+    {
         bound: 'a churn of neither membership nor subscription',
         change: { churn: { ...TWO_CYCLES, of: UNKNOWN_CHURN_OF } as PublicationWorkloadParameters['churn'] },
         issue: { path: '$.churn.of', code: 'invalid-churn-of' }

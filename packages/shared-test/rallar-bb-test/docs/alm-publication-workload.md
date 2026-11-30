@@ -606,9 +606,11 @@ table, `room` is one of them.
 A churner is owed a frame `(publisher's session, seq)` the publisher's loop submitted, whether its
 send command passed or not, as a stable subscriber's plan counts every frame. Every figure of the
 split times a frame by one reading, the start of the loop child for iteration `seq`, never by the
-payload's stamp. The frame is owed where that time lies before its first leave (the start of cycle
-1's `close`), between a cycle's ready point (the end of its accepted-layout gate) and the next
-leave, or after the last ready point. Over `ws` a frame the point's seeded loss drops is owed to no
+payload's stamp. The frame is owed where that time lies before its first leave, between a cycle's
+ready point and the next leave, or after the last ready point. A membership churner's leave is the
+start of its cycle's `close` and its ready point the end of its accepted-layout gate; a subscription
+churner's leave is the start of its cycle's `messages.unsubscribe` and its ready point the end of its
+subscribe, which returns the election `active`. Over `ws` a frame the point's seeded loss drops is owed to no
 one: the sequence numbers are the seed's own draws, `computePublicationWorkloadLostSequenceNumbers`.
 The split, `computePublicationWorkloadChurnerSplit`, is pure and judges nothing; `churn` holds:
 

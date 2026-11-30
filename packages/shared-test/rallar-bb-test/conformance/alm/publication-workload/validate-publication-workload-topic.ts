@@ -40,6 +40,8 @@ export interface PublicationWorkloadTopicBounds {
 
 type PublicationWorkloadTopicCountField = Exclude<keyof PublicationWorkloadGrantedTopic, 'kind'>;
 
+const TOPIC_COUNT_FIELDS: readonly PublicationWorkloadTopicCountField[] = ['unsubscribedHolderCount', 'nonHolderCount'];
+
 const PUBLICATION_WORKLOAD_TOPIC_KINDS: readonly string[] = ['room', 'granted'];
 
 const TOPIC_COUNT_ISSUES: Readonly<
@@ -72,7 +74,7 @@ export function validatePublicationWorkloadTopic(
     if (topic.kind === 'room') {
         return [];
     }
-    const countIssues = [validateCount(topic, 'unsubscribedHolderCount'), validateCount(topic, 'nonHolderCount')]
+    const countIssues = TOPIC_COUNT_FIELDS.map((field) => validateCount(topic, field))
         .filter((issue) => issue !== undefined);
     return [
         ...countIssues,
@@ -95,10 +97,7 @@ export function resolvePublicationWorkloadExcludedCount(topic: PublicationWorklo
     if (topic.kind === 'room') {
         return 0;
     }
-    return topic.kind === 'granted' &&
-            [topic.unsubscribedHolderCount, topic.nonHolderCount].every((count) =>
-                Number.isInteger(count) && count >= 0
-            )
+    return topic.kind === 'granted' && TOPIC_COUNT_FIELDS.every((field) => isWholeCount(topic[field]))
         ? computePublicationWorkloadExcludedCount(topic)
         : undefined;
 }
@@ -116,13 +115,17 @@ function validateTopicLeavesSubscriber(
     )];
 }
 
+/** A count of members: a whole number of at least 0. */
+function isWholeCount(count: number): boolean {
+    return Number.isInteger(count) && count >= 0;
+}
+
 function validateCount(
     topic: PublicationWorkloadGrantedTopic,
     field: PublicationWorkloadTopicCountField
 ): RallarValidationIssue | undefined {
     const { code, message } = TOPIC_COUNT_ISSUES[field];
-    const count = topic[field];
-    return Number.isInteger(count) && count >= 0
+    return isWholeCount(topic[field])
         ? undefined
         : toPublicationWorkloadIssue(`$.topic.${field}`, code, message);
 }

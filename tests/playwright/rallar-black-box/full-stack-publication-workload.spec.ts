@@ -295,14 +295,15 @@ const LOCAL_POINTS: readonly LocalPoint[] = [
 ];
 
 /** A subscriber's commands, a churner's among them, carry this prefix; its cycles' ids extend it. */
-const SUBSCRIBER_COMMAND_PREFIX = 'publication-workload-subscriber';
+const SUBSCRIBER_COMMAND_PREFIX = toPublicationWorkloadCommandPrefix('subscriber');
+const PUBLISHER_COMMAND_PREFIX = toPublicationWorkloadCommandPrefix('publisher');
 
 /** The commands whose result values the figures record is read from. */
 const RESULT_COMMAND_IDS = {
-    publisherConnect: 'publication-workload-publisher-connect',
-    publisherFrames: 'publication-workload-publisher-frames',
-    publisherStats: 'publication-workload-publisher-stats',
-    publisherLossRelease: 'publication-workload-publisher-loss-release',
+    publisherConnect: `${PUBLISHER_COMMAND_PREFIX}-connect`,
+    publisherFrames: `${PUBLISHER_COMMAND_PREFIX}-frames`,
+    publisherStats: `${PUBLISHER_COMMAND_PREFIX}-stats`,
+    publisherLossRelease: `${PUBLISHER_COMMAND_PREFIX}-loss-release`,
     subscriberReceived: `${SUBSCRIBER_COMMAND_PREFIX}-received`
 } as const;
 
