@@ -6348,7 +6348,7 @@ components:
                   minimum: 0
                   description: >-
                     Groups whose group and member rows the group membership cache keeps for client audience reads,
-                    each absent group's null among them. The two caches hold the process's two version-probed
+                    each absent group's null among them. These two keys count the process's two version-probed
                     read-through caches.
                 processLocal:
                   type: boolean

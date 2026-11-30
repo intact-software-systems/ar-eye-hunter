@@ -156,7 +156,7 @@ export interface AdminOperationsCacheSizes {
     readonly groupAudienceSnapshots: number;
     /**
      * Groups whose group and member rows the group membership cache keeps for client audience reads, each absent
-     * group's null among them. The two caches hold the process's two version-probed read-through caches.
+     * group's null among them. These two keys count the process's two version-probed read-through caches.
      */
     readonly groupAudienceMemberships: number;
 }
