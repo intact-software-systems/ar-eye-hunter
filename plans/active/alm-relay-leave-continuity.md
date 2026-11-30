@@ -1,7 +1,7 @@
 # ALM relay leave: no live frame lost behind a relay that leaves (item 22)
 
 This is queue item 22 of `plans/active/alm-v1-production-readiness.md`, finding P1, added by #995. It is a
-design. Nothing is built before the rulings in section 6. The maintainer ruled on 2026-11-30: "Start the design now
+design. The five questions in section 6 were ruled on 2026-11-30, each as recommended. Nothing is built yet. The maintainer ruled on 2026-11-30: "Start the design now
 (Recommended)".
 
 Read on `main` at `65ef0d5d2`.
@@ -256,6 +256,32 @@ Each is asked on its own, with the recommended option first. Each answer is reco
 4. Under O1, the drain's state: a presence session state `draining`, written through AppInbox (recommended); or a
    member state.
 5. A tab closed or crashed mid-stream: stated as a 1.0 limit (recommended); or O3 queued after this item.
+
+### Rulings
+
+1. 2026-11-30. Question: "Item 22 (#1011): over rtc, a relay's leave loses live frames below it for 0.8–1.6 s. The
+   departure reaches the room while the accepted layout still names the relay, so the origin finds no route, and the
+   relay stops forwarding at its own presence disconnect (run and read). Which fix should be built?" Options: "O1
+   drain, then leave (Recommended)"; "O2 departed relay keeps authority"; "O3 receiver gap repair". Answer: "O1 drain,
+   then leave (Recommended)".
+2. 2026-11-30. Question: "Item 22 (#1011), O1 ruled. When a relay calls rooms.leave, it first drains: the room
+   re-plans without it, and it keeps relaying for half the overlap, about 9 s at defaults. A leaf is unaffected. When
+   should the rooms.leave promise resolve for a relay?" Options: "At the drain's end (Recommended)"; "At once, drain in
+   background". Answer: "At the drain's end (Recommended)".
+3. 2026-11-30. Question: "Item 22 (#1011), O1. How long does a draining relay keep relaying after its own promotion of
+   the layout without it? (A drain whose promotion never arrives also needs a cap; the slice states it.)" Options:
+   "Half the overlap (Recommended)"; "A shorter fixed bound". Answer: "Half the overlap (Recommended)".
+4. 2026-11-30. Question: "Item 22 (#1011), O1. Where does the drain mark live? It is a database write through AppInbox
+   either way (a new command), so no write outside AppInbox." Options: "Presence session state (Recommended)"; "Member
+   state". Answer: "Presence session state (Recommended)".
+5. 2026-11-30. Question: "Item 22 (#1011), O1. A relay whose tab closes or crashes mid-stream has no time to drain, so
+   the subscribers below it still lose frames until the next layout (0.8–1.6 s). What do we do with that case?"
+   Options: "State it as a 1.0 limit (Recommended)"; "Queue speed-up after this item"; "Queue O3 after this item".
+   Answer: "State it as a 1.0 limit (Recommended)".
+
+All five are ruled. The build is O1: a relay's `rooms.leave` drains first, with a `draining` presence session state
+written through AppInbox. It relays for half the server's overlap after its own promotion of a layout without it,
+writes its departure, and only then resolves. A relay that unloads or crashes is a stated 1.0 limit.
 
 ## 7. Where this meets other open work
 
