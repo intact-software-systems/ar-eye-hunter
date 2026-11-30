@@ -35,7 +35,8 @@ included, as `realtime.groupFormationMetrics`
 It does not carry the receipt or park losses.
 
 **Every ALM counter is process-local.** Each counts in the memory of the instance that answered
-the read, since that process started, and each part of the response says `processLocal: true`
+the read, since that process started, and each of those parts of the response says
+`processLocal: true`; `alm`, read from the store, says `processLocal: false`
 ([`read-admin-realtime.ts`](../packages/shared-server/rallar-system/admin-operations/read-admin-realtime.ts)).
 The response's `serverId` names the instance that answered. It is minted at process start
 (`myServerId` in
@@ -51,8 +52,9 @@ land where the balancer sends them, and nothing proves every instance was read.
 
 `POST /api/admin/operations/metrics/reset` resets the categories `rtc-topology` and
 `group-formation`, both when the request names none
-([`reset-admin-metrics.ts`](../packages/shared-server/rallar-system/admin-operations/reset-admin-metrics.ts),
-`ADMIN_METRICS_RESET_CATEGORIES`). `group-formation` resets `wsLiveResend` with the rest of the
+([`reset-admin-metrics.ts`](../packages/shared-server/rallar-system/admin-operations/reset-admin-metrics.ts);
+`ADMIN_METRICS_RESET_CATEGORIES` in
+[`admin-operations-types.ts`](../packages/shared/api/admin-operations-types.ts)). `group-formation` resets `wsLiveResend` with the rest of the
 formation metrics. The receipt losses, the receipt diagnostics and the park losses have no
 category, so nothing resets them except a process restart. A reset is process-local too: it resets
 the instance that answers it.
@@ -366,8 +368,8 @@ Open tabs of the old page and stored rows of the old shape have their own costs.
 - What to do: follow the [upgrade rule](rallar-alm-upgrade-rule.md#the-rule). Expect `timed-out`
   receipts and `wsLiveResend` activity during the overlap; judge the counters only after every
   instance runs the new build.
-- Open: #984 sends a notice of 8,000 bytes or more as fragments, which an instance on the earlier
-  build ignores.
+- Open: #984 sends a server or handler publication of 8,000 bytes or more that has no stored row
+  as `live-notice-fragment` parts, which an instance on the earlier build ignores.
 
 ## Diagnostics to turn on
 
@@ -405,8 +407,8 @@ In the browser, an application passes diagnostics ports with
 they are not diagnostics. `rallar.messages.readUsage()` reads the session's volatile bound and
 ordering counters at any time while connected.
 
-Open: #999 adds a `message-end-stored` outbound diagnostic in the browser, stated once a cancelled
-or ended message's end is stored.
+Open: #999 adds a `message-end-stored` outbound diagnostic, shared by the browser and the server,
+stated once a cancelled or ended message's end is stored.
 
 ## Deploys
 

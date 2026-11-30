@@ -1565,7 +1565,7 @@ ruled as written on 2026-11-27 (decision 4).
    through relays, ordered subscription entry, `hop` and `subtree` receipts. The carrier matrix
    (#922) states each carrier-asymmetric capability's outcome on each carrier with its proof, and
    no cell of a 1.0 mode holds an `unproven` proof (T4). Ruled on 2026-11-29 for the documents
-   (#1001): edge order is a 1.0 mode, and the `world` broadcast and the exclusive claim ship as
+   (#1001): edge order and the exclusive claim are 1.0 modes, and the `world` broadcast ships as
    preview.
 2. **No silent loss or duplication is known** in the 1.0 modes. Every Blocker in 5.1 and 5.7 is
    closed, and every Decide and Should is either closed or printed in a limits page an
@@ -2436,7 +2436,13 @@ an item's note holds the detail, the line names the item.
   sends a fast ordered stream to edge order (options: a 1.0 mode, preview, or left unstated); ruled
   "1.0 mode (Recommended)". Whether the `world` broadcast and the exclusive claim are 1.0 modes,
   which decision 4 names in neither list and no game sends (options: preview, both; 1.0 modes,
-  both; left unstated); ruled "Preview, both (Recommended)".
+  both; left unstated); ruled "Preview, both (Recommended)". The question said no game sends either;
+  the verification pass found that wrong for the claim, since AR Eye Hunter's pickup intent becomes
+  `ownership: 'exclusive'` in the director relay (`browser-director-relay-transport.ts`), and for
+  edge order's question, since the director relay declares `order: 'edge'` on its output channel
+  (`browser-director-output-channels.ts`). The claim was asked again with the correction: "a 1.0
+  mode" with its consumer and evidence, or "preview, as ruled"; ruled "1.0 mode (Recommended)".
+  The `world` broadcast stays preview; no game sends it.
 - **AppInbox (A10), 2026-11-28.** The two exceptions, their scopes, and the rulings on the parked
   control, the record's `open` and `end` and the review's question 3 (A10). The scope of the rule:
   "No: the rule is about the server's database (Recommended)". The guard's texts, each shown in

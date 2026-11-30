@@ -65,7 +65,7 @@ compatibility window"; "no legacy is retained").
     another envelope version is refused `unsupported` (rule 1).
   - A reply travels over WS only, and its slot lives in the page's memory: "A request that resumes
     after a reload has no handle and no slot"
-    ([API reference](./rallar-api-reference.md), `request` and `message.reply`). A reply is lost
+    ([API reference, Replies](./rallar-api-reference.md#replies), "One reply"). A reply is lost
     by any reload, a version change or not.
   - Keep what must outlive a release in application state that the server owns, and resend the
     intent after the reload.
@@ -103,7 +103,7 @@ Today nothing tells a page that the platform changed under it:
   names a build (`ApiConfigResponse` in [`api-config.ts`](../packages/shared/api/api-config.ts),
   served as is by [`config-route.ts`](../apps/api-v1/src/routes/config-route.ts); `ApiConfig` in
   [`api-v1-openapi.yaml`](../apps/api-v1/resources/api-v1-openapi.yaml)).
-- The browser carries no build id. A client instance record has an optional `appVersion` field
+- The browser carries no build id. A client instance record has a nullable `appVersion` field
   ([`client-types.ts`](../packages/shared/api/client-types.ts)), but no code under
   `packages/shared-web/browser` sets it, and no ALM path reads it.
 - A page learns of a skew only from what fails, such as a refused frame or a missed delivery; the
@@ -128,8 +128,9 @@ When a page opens the database (`openIndexedDbAdmissionStorage`):
 
 - An absent database is created with the current schema.
 - A database whose stores, indexes or schema id differ, or whose schema id is missing, is refused
-  with `ALStorageSchemaMismatchError`. A schema id that cannot be read is refused with
-  `ALStorageSchemaIdentityError`, carrying the original error as its cause.
+  with `ALStorageSchemaMismatchError`. A schema id that cannot be read or decoded is refused with
+  `ALStorageSchemaIdentityError`; one that cannot be read carries the original error as its cause.
+  A store schema that cannot be read fails with `ALStorageUnavailableError`, a storage failure.
 - A refused database is kept as it is: no row is deleted, the schema is not rewritten, and the
   opener never deletes and recreates it. Tests:
   [`browser-al-runtime-schema-preservation.test.ts`](../packages/tests/shared-web/al-runtime/browser-al-runtime-schema-preservation.test.ts)
@@ -146,7 +147,8 @@ What the page sees:
   so the store's readiness rethrows it without recording it on the store's `health`
   (`recordStorageFailure` in
   [`al-storage-readiness.ts`](../packages/shared/alm/storage/al-storage-readiness.ts)). The
-  `storage` diagnostics port receives no event for it; the cleanup test above asserts no event.
+  `storage` diagnostics port receives no event for it; the first test above asserts no event when
+  the expiry cleanup meets the refused database.
 - The inbound runtime logs `Inbound QueueBox startup failed` with the error to the console
   ([`al-inbound-message-runtime.ts`](../packages/shared/alm/inbound/al-inbound-message-runtime.ts)).
   A durable admission awaits the same readiness, so it rejects with the error
