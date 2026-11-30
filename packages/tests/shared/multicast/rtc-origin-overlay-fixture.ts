@@ -28,7 +28,7 @@ import {
 } from '@shared/alm/outbound/create-default-al-outbound-message-runtime.ts';
 import type { OverlayInfo } from '@shared/api/api-config.ts';
 import { createRallarGroupDirectorAppointment, mergeRallarGroupDirectorMetadata } from '@shared/api/group-director.ts';
-import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
+import type { GroupMember, GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import { LatestRepository } from '@shared/cache/LatestRepository.ts';
 import type { ReadableKeyedValues } from '@shared/cache/RepositoryInterfaces.ts';
 import { RepositoryManager } from '@shared/cache/RepositoryManager.ts';
@@ -56,7 +56,7 @@ import { QRtcMediaChannel } from '@shared/webrtc/qrtc-media-channel.ts';
 import { QRtcPeerConnection } from '@shared/webrtc/qrtc-peer-connection.ts';
 
 import { configureTestCacheRepositories } from '../../configure-test-cache-repositories.ts';
-import { createGroupSnapshotFixture } from '../../shared-web/authoritative-group-fixtures.ts';
+import { createAuditStampFixture, createGroupSnapshotFixture } from '../../shared-web/authoritative-group-fixtures.ts';
 import {
     ROOM_PUBLICATION_CRYPTO,
     ROOM_PUBLICATION_KEY,
@@ -337,6 +337,38 @@ export function createOriginSnapshot(sessionIds: readonly string[], snapshotVers
             expiresAtEpochMs: Date.now() + 600_000,
             publicationKey: ROOM_PUBLICATION_KEY
         }))
+    };
+}
+
+/**
+ * The room as its other sessions see it once `sessionId` left (`rooms.leave`): its session is gone, its member has
+ * left, and the roster, presence and snapshot each move one version on. The accepted layout is unchanged; the server
+ * plans the next one later.
+ */
+export function toOriginSnapshotAfterLeave(snapshot: GroupSnapshot, sessionId: string): GroupSnapshot {
+    const principalId = snapshot.activeSessions.find((session) => session.sessionId === sessionId)?.principalId ?? sessionId;
+    const leftAtEpochMs = Date.now();
+    return {
+        ...snapshot,
+        causalRevision: {
+            groupRevision: snapshot.causalRevision.groupRevision + 1,
+            presenceRevision: snapshot.causalRevision.presenceRevision + 1
+        },
+        group: {
+            ...snapshot.group,
+            activeMemberCount: snapshot.group.activeMemberCount - 1,
+            snapshotVersion: snapshot.group.snapshotVersion + 1,
+            rosterVersion: snapshot.group.rosterVersion + 1,
+            presenceVersion: snapshot.group.presenceVersion + 1
+        },
+        members: snapshot.members.map((member): GroupMember => {
+            if (member.principalId !== principalId) {
+                return member;
+            }
+            const left = createAuditStampFixture(leftAtEpochMs, principalId);
+            return { ...member, status: 'left', left, updated: left, removed: null, banned: null };
+        }),
+        activeSessions: snapshot.activeSessions.filter((session) => session.sessionId !== sessionId)
     };
 }
 
