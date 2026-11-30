@@ -9,6 +9,7 @@ import type { RallarBlackBoxDistributedGroupRef } from '../../../distributed-run
 
 import {
     computePublicationWorkloadExcludedFigures,
+    PUBLICATION_WORKLOAD_EXCLUDED_ROLES,
     type PublicationWorkloadExcludedFigures,
     type PublicationWorkloadExcludedResults,
     type PublicationWorkloadExcludedRole
@@ -238,7 +239,7 @@ function validateExcludedResultCounts(
         'unsubscribed-holder': plan?.unsubscribedHolderCount,
         'non-holder': plan?.nonHolderCount
     };
-    return (['unsubscribed-holder', 'non-holder'] as const).flatMap((role) => {
+    return PUBLICATION_WORKLOAD_EXCLUDED_ROLES.flatMap((role) => {
         const resultCount = room.excluded.filter((excluded) => excluded.role === role).length;
         const expectedCount = expectedCounts[role];
         return expectedCount === undefined || resultCount === expectedCount

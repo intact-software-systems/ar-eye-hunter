@@ -1,5 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 
+import { PUBLICATION_WORKLOAD_GRANTED_TOPIC_ID } from '../rallar-bb-test/conformance/alm/publication-workload/validate-publication-workload-topic.ts';
+
 import { managedApiDiagnosticSecrets, waitForManagedApiReady } from './managed-api/api-v1-managed-api-readiness.mts';
 import {
     requiresManagedPostgresRunDatabase,
@@ -104,10 +106,10 @@ export function toApiV1BlackBoxEnvironment(
     env.RALLAR_REGISTRATION_USER_RATE_LIMIT = env.RALLAR_REGISTRATION_USER_RATE_LIMIT ?? '100';
     env.RALLAR_CRDT_DOCUMENT_TYPE_POLICIES_JSON = env.RALLAR_CRDT_DOCUMENT_TYPE_POLICIES_JSON ??
         '[{"documentType":"black-box-map","rollout":"production"}]';
-    // The second topic is the publication workload family's granted topic.
-    env.RALLAR_GRANTED_WS_TOPICS_JSON = env.RALLAR_GRANTED_WS_TOPICS_JSON ??
-        '[{"topicId":"room.bb-granted-feed","fanout":"outbox","serverProducerIds":[]},' +
-            '{"topicId":"room.publication-workload.granted","fanout":"outbox","serverProducerIds":[]}]';
+    env.RALLAR_GRANTED_WS_TOPICS_JSON = env.RALLAR_GRANTED_WS_TOPICS_JSON ?? JSON.stringify(
+        ['room.bb-granted-feed', PUBLICATION_WORKLOAD_GRANTED_TOPIC_ID]
+            .map((topicId) => ({ topicId, fanout: 'outbox', serverProducerIds: [] }))
+    );
 
     if (options.backend === 'postgres') {
         env.RALLAR_SQL_BACKEND = 'postgres';

@@ -18,6 +18,7 @@ import {
     computePublicationWorkloadFrameCount,
     computePublicationWorkloadMinimumCount
 } from './compute-publication-workload-plan.ts';
+import { toPublicationWorkloadIssue } from './to-publication-workload-issue.ts';
 import { computePublicationWorkloadMinimumPayloadBytes } from './to-publication-workload-payload.ts';
 import {
     validatePublicationWorkloadChurn,
@@ -331,10 +332,7 @@ function hasNoIssueAt(issues: readonly RallarValidationIssue[], path: string): b
     return issues.every((issue) => issue.path !== path);
 }
 
-function toIssue(
-    field: keyof PublicationWorkloadParameters,
-    code: string,
-    message: string
-): RallarValidationIssue {
-    return { path: `$.${field}`, code, message };
+/** An issue of a field of the point itself, under that field's path. */
+function toIssue(field: keyof PublicationWorkloadParameters, code: string, message: string): RallarValidationIssue {
+    return toPublicationWorkloadIssue(`$.${field}`, code, message);
 }

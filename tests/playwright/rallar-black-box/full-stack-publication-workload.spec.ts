@@ -13,11 +13,13 @@ import {
     toControllerAgentIds
 } from '../../../apps/rallar-black-box/src/hetzner/hetzner-manifest-entry.ts';
 import { decodeRallarBlackBoxTestResult } from '../../../packages/shared-test/rallar-bb-test/composite-results.ts';
+import { PUBLICATION_WORKLOAD_EXCLUDED_ROLES } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/compute-publication-workload-excluded-figures.ts';
 import { computePublicationWorkloadMinimumCount } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/compute-publication-workload-plan.ts';
 import { toPublicationWorkloadChurnerCycleCommandIds } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/create-publication-workload-churner-commands.ts';
 import {
     createPublicationWorkloadRecipes,
     resolvePublicationWorkloadPrincipals,
+    toPublicationWorkloadCommandPrefix,
     type PublicationWorkloadRecipeRole,
     type PublicationWorkloadRecipes,
     type PublicationWorkloadRoleKind,
@@ -253,7 +255,7 @@ const RESULT_COMMAND_IDS = {
 const STATS_COMMAND_IDS: Readonly<Record<PublicationWorkloadRoleKind, string>> = {
     publisher: RESULT_COMMAND_IDS.publisherStats,
     subscriber: `${SUBSCRIBER_COMMAND_PREFIX}-stats`,
-    excluded: 'publication-workload-excluded-stats'
+    excluded: `${toPublicationWorkloadCommandPrefix('excluded')}-stats`
 };
 
 test('is asked for a point it holds', () => {
@@ -577,7 +579,6 @@ function toRoomResults(input: RoomResultsInput): PublicationWorkloadRoomResults 
         arrivals: resolvePublicationWorkloadArrivalRows(eventRows, run.agentId)
     });
     const cycleCount = parameters.churn.kind === 'cycles' ? parameters.churn.cycleCount : 0;
-    const excludedRoles = ['unsubscribed-holder', 'non-holder'] as const;
     return {
         group: room.group,
         publishers: runsOf(['publisher', 'joining-publisher']).map((run) => ({
@@ -599,7 +600,7 @@ function toRoomResults(input: RoomResultsInput): PublicationWorkloadRoomResults 
                 };
             })
         })),
-        excluded: excludedRoles.flatMap((role) =>
+        excluded: PUBLICATION_WORKLOAD_EXCLUDED_ROLES.flatMap((role) =>
             runsOf([role]).map((run) => ({ agentId: run.agentId, role, eventRows }))
         )
     };

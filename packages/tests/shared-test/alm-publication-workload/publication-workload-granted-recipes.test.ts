@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
+import { PUBLICATION_WORKLOAD_EXCLUDED_ROLES } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/compute-publication-workload-excluded-figures.ts';
 import {
     createPublicationWorkloadRecipes,
     resolvePublicationWorkloadPrincipals,
+    toPublicationWorkloadCommandPrefix,
     type PublicationWorkloadRoleRecipe
 } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/create-publication-workload-recipes.ts';
 import type { PublicationWorkloadParameters } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/validate-publication-workload-parameters.ts';
@@ -249,5 +251,15 @@ describe('the recipes of a point on the granted topic', () => {
             { topicId: PUBLICATION_WORKLOAD_GRANTED_TOPIC_ID, publish: false, subscribe: true }
         ]);
         expectRecipeAdmitted(toRoleRecipe(roles, 'joining-publisher'));
+    });
+
+    it('names its excluded roles once, as the roles of kind excluded a granted room hands out, whose stats carry the kind\'s prefix', () => {
+        const excluded = createGrantedRoles(GRANTED_POINT).filter(({ kind }) => kind === 'excluded');
+
+        expect(excluded.map(({ role }) => role)).toEqual([...PUBLICATION_WORKLOAD_EXCLUDED_ROLES]);
+        expect(toPublicationWorkloadCommandPrefix('excluded')).toBe('publication-workload-excluded');
+        for (const { recipe } of excluded) {
+            expect(recipe.commands.map((command) => command.commandId)).toContain('publication-workload-excluded-stats');
+        }
     });
 });

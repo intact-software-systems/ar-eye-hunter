@@ -231,6 +231,15 @@ evicted any fails the spec's page check, and the diagnostics wait proves they ar
 delivered a frame to the application by a path that takes no inbound dispatch would pass the second
 gate: the gate reads the one path the inbound runtime has.
 
+An unsubscribed holder runs with ALM diagnostics on and, over RTC, is in each frame's frozen audience,
+so it admits every frame. If the layout makes it a relay toward a subscriber, its diagnostic cost
+sits on that subscriber's path, and the subscriber's ages measure it too. The record does not hold
+the layout; a run's own `rallar.browser.formation.ready` events do. In the first browser run of
+`granted-one-room` the accepted tree ran from the publisher to one subscriber, from it to the other,
+and from that one to the unsubscribed holder and the non-holder as leaves: the holder relayed to no
+subscriber. A layout is the server's choice per run, so another run may differ; the figures section
+states each run's.
+
 A churning subscriber runs the subscriber's setup, its connect saying `leaveRoomOnClose: true`, and
 then, after the `setup-complete` barrier, `cycleCount` cycles under the ids
 `publication-workload-subscriber-cycle-<k>-...`:
@@ -628,9 +637,10 @@ Read each figure with these limits:
 
 On a granted topic each room gives `excluded`, one `{ agentId, role, eventRows }` per unsubscribed
 holder and non-holder (none on the room topic), `eventRows` the recorder's `events.jsonl` whole. Its
-figures, `computePublicationWorkloadExcludedFigures`, count each frame once by its message id, from
-the agent's own rows: `recordedCopies`, its inbound log's copies of the frame type, as
-`resolvePublicationWorkloadArrivalRows` selects them; `receivedFrames`, frames with an ALM inbound
+figures, `computePublicationWorkloadExcludedFigures`, read the agent's own rows: `recordedCopies`
+counts rows, one per copy of the frame type its inbound log holds, as
+`resolvePublicationWorkloadArrivalRows` selects them, so a frame logged twice counts twice; the other
+three count frames, each once by its message id: `receivedFrames`, frames with an ALM inbound
 `admission-outcome` of `committed`, which a page that only forwards states too; `deliveredFrames`,
 frames with a `dispatch-decision` of one of the six dispositions the gates hold absent; and
 `undeliveredFrames`, the received frames never dispatched toward the application. The recipes' gates

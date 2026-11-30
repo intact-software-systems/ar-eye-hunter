@@ -194,6 +194,23 @@ export function resolvePublicationWorkloadPrincipals(
     recipes: PublicationWorkloadRecipes,
     principalIdsByRoom: readonly (readonly string[])[]
 ): PublicationWorkloadRecipes {
+    assertPublicationWorkloadPrincipalCounts(recipes, principalIdsByRoom);
+    return {
+        rooms: recipes.rooms.map((room, index) => ({
+            ...room,
+            roles: room.roles.map((role) => ({
+                ...role,
+                recipe: resolvePublicationWorkloadRoomPrincipals(role.recipe, principalIdsByRoom[index])
+            }))
+        }))
+    };
+}
+
+/** A caller names each agent of each room once: a principal too few or too many would grant the wrong agent. */
+function assertPublicationWorkloadPrincipalCounts(
+    recipes: PublicationWorkloadRecipes,
+    principalIdsByRoom: readonly (readonly string[])[]
+): void {
     // Every room holds the same point, so every room has the first room's agents.
     const agentCount = recipes.rooms[0].roles.reduce((sum, role) => sum + role.agentCount, 0);
     if (
@@ -205,15 +222,6 @@ export function resolvePublicationWorkloadPrincipals(
                 `${agentCount} agents.`
         );
     }
-    return {
-        rooms: recipes.rooms.map((room, index) => ({
-            ...room,
-            roles: room.roles.map((role) => ({
-                ...role,
-                recipe: resolvePublicationWorkloadRoomPrincipals(role.recipe, principalIdsByRoom[index])
-            }))
-        }))
-    };
 }
 
 /**
@@ -275,7 +283,7 @@ function createGrantedSetupCommands(
     }
     const grants = createPublicationWorkloadOwnerGrants({
         group,
-        commandPrefix: toCommandPrefix('publisher'),
+        commandPrefix: toPublicationWorkloadCommandPrefix('publisher'),
         roles: ROOM_ROLE_ORDER.map((role) => ({ grant: RECIPE_ROLES[role].grant, agentCount: agentCounts[role] }))
     });
     const grantsWrittenTimeoutMs = computeCommandsTimeoutMs(grants, 'the grants-written barrier');
@@ -283,21 +291,21 @@ function createGrantedSetupCommands(
         createBarrier(kind, 'grants-written', grantsWrittenTimeoutMs),
         ...createPublicationWorkloadGrantsAppliedCommands({
             group,
-            commandPrefix: toCommandPrefix(kind),
+            commandPrefix: toPublicationWorkloadCommandPrefix(kind),
             participantCount: parameters.participantCount,
             readyTimeoutMs: parameters.readyTimeoutMs
         })
     ];
     const excluded = [
         ...toApplied('excluded'),
-        createPublicationWorkloadDiagnosticsOnWait(toCommandPrefix('excluded'))
+        createPublicationWorkloadDiagnosticsOnWait(toPublicationWorkloadCommandPrefix('excluded'))
     ];
     return {
         publisher: [...grants, ...toApplied('publisher')],
         'joining-publisher': toApplied('publisher'),
         subscriber: [
             ...toApplied('subscriber'),
-            createPublicationWorkloadSubscribeCommand(toCommandPrefix('subscriber'))
+            createPublicationWorkloadSubscribeCommand(toPublicationWorkloadCommandPrefix('subscriber'))
         ],
         'churning-subscriber': [],
         'unsubscribed-holder': excluded,
@@ -317,7 +325,7 @@ function createRoleWindowCommands(
     const { parameters, plan } = room;
     const lossCommands = createPublicationWorkloadLossCommands({
         parameters,
-        commandPrefix: toCommandPrefix('publisher'),
+        commandPrefix: toPublicationWorkloadCommandPrefix('publisher'),
         typeId: PUBLICATION_WORKLOAD_FRAME_TYPE_ID
     });
     const window = createPublisherWindowCommands(room, lossCommands);
@@ -350,7 +358,7 @@ function createRoleWindowCommands(
  * stats, and then answers its gates over its page's whole history: by then every frame that was to reach it has.
  */
 function createExcludedWindowCommands(completeTimeoutMs: number): readonly RallarBlackBoxTestCommand[] {
-    const prefix = toCommandPrefix('excluded');
+    const prefix = toPublicationWorkloadCommandPrefix('excluded');
     return [
         createBarrier('excluded', 'complete', completeTimeoutMs),
         { kind: 'stats', commandId: `${prefix}-stats`, timeoutMs: STATS_TIMEOUT_MS },
@@ -394,8 +402,11 @@ function createRoleRecipe(
     };
 }
 
-/** A kind's commands and its connection carry the prefix the cohort's setup gives a role of that name. */
-function toCommandPrefix(kind: PublicationWorkloadRoleKind): string {
+/**
+ * A kind's commands and its connection carry the prefix the cohort's setup gives a role of that name, by which a caller
+ * reads that kind's results.
+ */
+export function toPublicationWorkloadCommandPrefix(kind: PublicationWorkloadRoleKind): string {
     return toAlmCohortCommandPrefix(SCOPE, kind);
 }
 
@@ -466,7 +477,7 @@ function createPublisherWindowCommands(
     lossCommands: PublicationWorkloadLossCommands
 ): readonly RallarBlackBoxTestCommand[] {
     const { parameters } = room;
-    const prefix = toCommandPrefix('publisher');
+    const prefix = toPublicationWorkloadCommandPrefix('publisher');
     return [
         ...lossCommands.arm,
         createPublishLoop(room),
@@ -484,7 +495,7 @@ function createPublisherWindowCommands(
  * still count what did arrive.
  */
 function createAcceptedSendsAssert(plan: PublicationWorkloadPlan): RallarBlackBoxTestCommand {
-    const prefix = toCommandPrefix('publisher');
+    const prefix = toPublicationWorkloadCommandPrefix('publisher');
     return {
         kind: 'assert',
         commandId: `${prefix}-assert-accepted-sends`,
@@ -502,7 +513,7 @@ function createAcceptedSendsAssert(plan: PublicationWorkloadPlan): RallarBlackBo
  */
 function createPublishLoop(room: PublicationWorkloadRoom): RallarBlackBoxTestLoopCommand {
     const { parameters, plan, group } = room;
-    const prefix = toCommandPrefix('publisher');
+    const prefix = toPublicationWorkloadCommandPrefix('publisher');
     return {
         kind: 'loop',
         commandId: `${prefix}-frames`,
@@ -538,7 +549,7 @@ function createSubscriberCountCommands(
     plan: PublicationWorkloadPlan,
     count: number
 ): readonly RallarBlackBoxTestCommand[] {
-    const prefix = toCommandPrefix('subscriber');
+    const prefix = toPublicationWorkloadCommandPrefix('subscriber');
     return [
         {
             kind: 'messages.received',
@@ -562,7 +573,7 @@ function createSubscriberCountCommands(
  * sender's messages or another run's. A `ws` publisher that wrote fewer frames meets no more passing draws among them.
  */
 function createSubscriberCountGuards(expectedInboundMessages: number): readonly RallarBlackBoxTestCommand[] {
-    const prefix = toCommandPrefix('subscriber');
+    const prefix = toPublicationWorkloadCommandPrefix('subscriber');
     const received = `resultCache.${prefix}-received.value`;
     return [
         {

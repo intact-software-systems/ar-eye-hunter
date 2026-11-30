@@ -2,6 +2,8 @@ import type { RallarValidationIssue } from '@shared/api/rallar-validation.ts';
 
 import { decodePositiveInteger } from '../../../runtime/decode-runtime-result-values.ts';
 
+import { toPublicationWorkloadIssue } from './to-publication-workload-issue.ts';
+
 /** Who of a room leaves and returns while the publishers stream: stated outright, so a point without churn names none. */
 export type PublicationWorkloadChurn = PublicationWorkloadNoChurn | PublicationWorkloadChurnCycles;
 
@@ -53,7 +55,7 @@ export function validatePublicationWorkloadChurn(
     bounds: PublicationWorkloadChurnBounds
 ): readonly RallarValidationIssue[] {
     if (!PUBLICATION_WORKLOAD_CHURN_KINDS.includes(churn.kind)) {
-        return [toIssue(
+        return [toPublicationWorkloadIssue(
             '$.churn',
             'invalid-churn',
             `Expected a churn of kind ${PUBLICATION_WORKLOAD_CHURN_KINDS.join(' or ')}.`
@@ -79,7 +81,7 @@ function validateChurnersPerRoom(
     if (ownIssue !== undefined || subscriberCount === undefined || churn.churnersPerRoom < subscriberCount) {
         return ownIssue;
     }
-    return toIssue(
+    return toPublicationWorkloadIssue(
         '$.churn.churnersPerRoom',
         'churners-leave-no-stable-subscriber',
         `Expected at most ${subscriberCount - 1}, so that one of the room's ${subscriberCount} subscribers stays.`
@@ -96,7 +98,7 @@ function validateChurnInsideWindow(
         return [];
     }
     const cyclesMs = churn.cycleCount * (churn.presentMs + churn.absentMs);
-    return cyclesMs < windowMs ? [] : [toIssue(
+    return cyclesMs < windowMs ? [] : [toPublicationWorkloadIssue(
         '$.churn',
         'churn-outside-window',
         `Expected cycles that end inside the window of ${windowMs} ms, so the last rejoin starts in it; ` +
@@ -109,9 +111,7 @@ function validateWholeField(
     field: PublicationWorkloadChurnField
 ): RallarValidationIssue | undefined {
     const { code, message } = CHURN_FIELD_ISSUES[field];
-    return decodePositiveInteger(churn[field]) === undefined ? toIssue(`$.churn.${field}`, code, message) : undefined;
-}
-
-function toIssue(path: string, code: string, message: string): RallarValidationIssue {
-    return { path, code, message };
+    return decodePositiveInteger(churn[field]) === undefined
+        ? toPublicationWorkloadIssue(`$.churn.${field}`, code, message)
+        : undefined;
 }

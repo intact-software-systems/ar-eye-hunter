@@ -7,8 +7,13 @@ import { PUBLICATION_WORKLOAD_APPLICATION_DISPOSITIONS } from './create-publicat
 import { resolvePublicationWorkloadArrivalRows } from './decode-publication-workload-arrivals.ts';
 import { PUBLICATION_WORKLOAD_FRAME_TYPE_ID } from './to-publication-workload-payload.ts';
 
-/** A member a granted topic excludes: it holds `subscribe` and never subscribes, or it holds no grant. */
-export type PublicationWorkloadExcludedRole = 'unsubscribed-holder' | 'non-holder';
+/**
+ * The members a granted topic excludes, in the order a room hands them out: one holds `subscribe` and never subscribes,
+ * the other holds no grant.
+ */
+export const PUBLICATION_WORKLOAD_EXCLUDED_ROLES = ['unsubscribed-holder', 'non-holder'] as const;
+
+export type PublicationWorkloadExcludedRole = typeof PUBLICATION_WORKLOAD_EXCLUDED_ROLES[number];
 
 /** What one excluded member's page left: every row of the recorder's `events.jsonl`, its own and others'. */
 export interface PublicationWorkloadExcludedResults {
@@ -18,14 +23,18 @@ export interface PublicationWorkloadExcludedResults {
 }
 
 /**
- * What an excluded member's page did with the frames, each count a frame once, by its message id. The recipe's gates
- * hold `recordedCopies` and `deliveredFrames` at 0; the others are reported only. A page records a frame it admitted
+ * What an excluded member's page did with the frames. `recordedCopies` counts rows; the other three count frames, each
+ * once by its message id. The recipe's gates hold `recordedCopies` and `deliveredFrames` at 0; the others are reported
+ * only. A page records a frame it admitted
  * only where its ALM diagnostics are on, as an excluded member's are.
  */
 export interface PublicationWorkloadExcludedFigures {
     readonly agentId: string;
     readonly role: PublicationWorkloadExcludedRole;
-    /** Frame copies on the page's inbound log, the copies a listener of the application got. */
+    /**
+     * The rows of copies of the frame type on the page's inbound log, the copies a listener of the application got:
+     * one per copy logged, so a frame logged twice counts twice.
+     */
     readonly recordedCopies: number;
     /** Frames the page admitted: an `admission-outcome` of `committed`. A relay that only forwards admits too. */
     readonly receivedFrames: number;

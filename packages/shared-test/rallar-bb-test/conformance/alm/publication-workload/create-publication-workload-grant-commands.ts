@@ -5,6 +5,7 @@ import type {
     RallarBlackBoxTestRecipe
 } from '../../../rallar-black-box-test-contracts.ts';
 
+import { toAlmDiagnosticsAppliedWait } from '../alm-conformance-cell-parts.ts';
 import { toGroupAppliedHeadCommands } from '../cell/to-applied-head-wait-commands.ts';
 import { computeAlmCohortGroupRequestTimeoutMs } from '../cohort/create-alm-cohort-setup-commands.ts';
 import { toSubscribeUntilActiveCommand } from '../granted-topic/to-subscribe-until-active-command.ts';
@@ -103,17 +104,11 @@ export function createPublicationWorkloadSubscribeCommand(commandPrefix: string)
  * having recorded nothing.
  */
 export function createPublicationWorkloadDiagnosticsOnWait(commandPrefix: string): RallarBlackBoxTestCommand {
-    return {
-        kind: 'wait',
+    return toAlmDiagnosticsAppliedWait({
         commandId: `${commandPrefix}-diagnostics-on`,
-        match: {
-            kind: 'diagnostic',
-            connection: commandPrefix,
-            topic: 'rallar.browser.connect.phase_completed',
-            payloadFields: { 'data.phase': 'rallar-connect', 'data.almDiagnostics': true }
-        },
-        timeoutMs: 0
-    };
+        connection: commandPrefix,
+        almDiagnostics: true
+    });
 }
 
 /**

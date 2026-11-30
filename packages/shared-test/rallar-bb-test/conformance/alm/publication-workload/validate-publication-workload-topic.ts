@@ -1,5 +1,8 @@
 import type { RallarValidationIssue } from '@shared/api/rallar-validation.ts';
 
+import { toPublicationWorkloadIssue } from './to-publication-workload-issue.ts';
+import type { PublicationWorkloadChurn } from './validate-publication-workload-churn.ts';
+
 /**
  * The family's granted topic. A server grants a topic over WS only if it declared the topic when it started, so the
  * local full-stack API server and the API-v1 black-box runner declare this one.
@@ -31,7 +34,7 @@ export interface PublicationWorkloadGrantedTopic {
 export interface PublicationWorkloadTopicBounds {
     /** One room's agents less its publishers. */
     readonly nonPublisherCount: number | undefined;
-    readonly churnKind: string;
+    readonly churnKind: PublicationWorkloadChurn['kind'];
 }
 
 type PublicationWorkloadTopicCountField = Exclude<keyof PublicationWorkloadGrantedTopic, 'kind'>;
@@ -59,7 +62,7 @@ export function validatePublicationWorkloadTopic(
     bounds: PublicationWorkloadTopicBounds
 ): readonly RallarValidationIssue[] {
     if (!PUBLICATION_WORKLOAD_TOPIC_KINDS.includes(topic.kind)) {
-        return [toIssue(
+        return [toPublicationWorkloadIssue(
             '$.topic',
             'invalid-topic',
             `Expected a topic of kind ${PUBLICATION_WORKLOAD_TOPIC_KINDS.join(' or ')}.`
@@ -73,7 +76,7 @@ export function validatePublicationWorkloadTopic(
     return [
         ...countIssues,
         ...(countIssues.length === 0 ? validateTopicLeavesSubscriber(topic, bounds.nonPublisherCount) : []),
-        ...(bounds.churnKind === 'none' ? [] : [toIssue(
+        ...(bounds.churnKind === 'none' ? [] : [toPublicationWorkloadIssue(
             '$.topic',
             'granted-topic-with-churn',
             'Expected no churn on a granted topic: a rejoining churner would need an election of its own.'
@@ -91,7 +94,7 @@ function validateTopicLeavesSubscriber(
     nonPublisherCount: number | undefined
 ): readonly RallarValidationIssue[] {
     const excludedCount = computePublicationWorkloadExcludedCount(topic);
-    return nonPublisherCount === undefined || excludedCount < nonPublisherCount ? [] : [toIssue(
+    return nonPublisherCount === undefined || excludedCount < nonPublisherCount ? [] : [toPublicationWorkloadIssue(
         '$.topic',
         'topic-leaves-no-subscriber',
         `Expected at most ${nonPublisherCount - 1} unsubscribed holders and non-holders together, so that one of the ` +
@@ -105,9 +108,7 @@ function validateCount(
 ): RallarValidationIssue | undefined {
     const { code, message } = TOPIC_COUNT_ISSUES[field];
     const count = topic[field];
-    return Number.isInteger(count) && count >= 0 ? undefined : toIssue(`$.topic.${field}`, code, message);
-}
-
-function toIssue(path: string, code: string, message: string): RallarValidationIssue {
-    return { path, code, message };
+    return Number.isInteger(count) && count >= 0
+        ? undefined
+        : toPublicationWorkloadIssue(`$.topic.${field}`, code, message);
 }

@@ -44,6 +44,10 @@ export function toAlmCellGroupRead(read: AlmCellGroupReadInput): RallarBlackBoxT
     });
 }
 
+/**
+ * One idempotent GET of the group's snapshot, or of its formation view, under the caller's command id and timeout: the
+ * read a lane cell and the publication workload both build their applied-head waits on.
+ */
 export function toAlmGroupRead(read: AlmGroupReadInput): RallarBlackBoxTestHttpRequestCommand {
     const path = toAlmGroupPath(read.group);
     return {

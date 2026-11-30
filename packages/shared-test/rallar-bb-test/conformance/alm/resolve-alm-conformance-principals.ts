@@ -16,16 +16,16 @@ export function toPrincipalPlaceholder(key: string): string {
  */
 export function resolveAlmConformancePrincipals(
     recipe: RallarBlackBoxTestRecipe,
-    principalIdsByRole: Readonly<Partial<Record<string, string>>>
+    principalIdsByKey: Readonly<Partial<Record<string, string>>>
 ): RallarBlackBoxTestRecipe {
     const text = JSON.stringify(recipe);
     if (!text.includes('{principal:')) {
         return recipe;
     }
     const resolved = text.replace(PRINCIPAL_PLACEHOLDER_PATTERN, (placeholder, key: string) => {
-        const principalId = Object.hasOwn(principalIdsByRole, key) ? principalIdsByRole[key] : undefined;
+        const principalId = Object.hasOwn(principalIdsByKey, key) ? principalIdsByKey[key] : undefined;
         if (principalId === undefined) {
-            throw new Error(`${recipe.recipeId} names ${placeholder}, which principalIdsByRole does not resolve.`);
+            throw new Error(`${recipe.recipeId} names ${placeholder}, which principalIdsByKey does not resolve.`);
         }
         return principalId;
     });
