@@ -11,10 +11,15 @@ import {
     toALPublicationLaneKey,
     toALPublicationStreamKey
 } from '@shared/al-contracts/publication/to-al-publication-stream-key.ts';
+import { fnv1a64 } from '@shared/queuebox/AppQueueIdentity.ts';
 
 const ROOM = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' };
 const OTHER_ROOM = { ...ROOM, groupId: 'other-room' };
 const PRINCIPAL = { applicationId: 'app', workspaceId: 'workspace', principalId: 'principal-1' };
+/** `live-stream-` and a 64-bit digest in base 36, which is at most 13 characters. */
+const MAX_STREAM_KEY_CHARACTERS = 25;
+/** The widest fixed list a room send may name, of session ids as long as a UUID. */
+const WIDEST_FIXED_LIST = Array.from({ length: 256 }, (_, index) => `session-${String(index).padStart(28, '0')}`);
 
 function route(resourceId = 'entity-1') {
     return { topicId: 'live', resourceId, contextId: 'room' };
@@ -62,8 +67,8 @@ describe('toALPublicationStreamKey (D467)', () => {
             })));
     });
 
-    it('is the JSON of the fourteen-field tuple with absent fields as null', () => {
-        expect(JSON.parse(toALPublicationStreamKey(roomMulticast()))).toEqual([
+    it('is live-stream- and the 64-bit digest of the JSON of the fourteen-field tuple, absent fields as null', () => {
+        const tuple = JSON.stringify([
             'sender',
             'multicast',
             'app',
@@ -79,6 +84,26 @@ describe('toALPublicationStreamKey (D467)', () => {
             'pose.v1',
             'entity-1'
         ]);
+
+        expect(toALPublicationStreamKey(roomMulticast())).toBe(`live-stream-${fnv1a64(tuple)}`);
+    });
+
+    it(`is at most ${MAX_STREAM_KEY_CHARACTERS} characters for a broadcast and for a fixed list of 256 sessions`, () => {
+        const roomBroadcast = newALBroadcastMessage({
+            createdAtEpochMs: Date.now(),
+            senderId: 'sender',
+            route: route(),
+            scope: 'room',
+            typeId: 'pose.v1',
+            resource: { x: 1 },
+            options: { groupRef: ROOM }
+        });
+        const keys = [roomBroadcast, fixedList(WIDEST_FIXED_LIST), roomMulticast()].map(toALPublicationStreamKey);
+
+        for (const key of keys) {
+            expect(key).toMatch(/^live-stream-[0-9a-z]{1,13}$/);
+            expect(key.length).toBeLessThanOrEqual(MAX_STREAM_KEY_CHARACTERS);
+        }
     });
 
     it('differs for two groupIds', () => {
