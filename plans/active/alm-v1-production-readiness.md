@@ -1775,8 +1775,8 @@ ruled as written on 2026-11-27 (decision 4).
    no cell of a 1.0 mode holds an `unproven` proof (T4).
 2. **No silent loss or duplication is known** in the 1.0 modes. Every Blocker in 5.1 and 5.7 is
    closed, and every Decide and Should is either closed or printed in a limits page an
-   application developer reads. R1 is read closed in the measurement cell of #927, at its
-   reference shapes.
+   application developer reads. R1 is closed by its typed refusal on `main` and its ceiling in the
+   limits page, the ceiling measured on `main` in the cell of #927 (#1002).
 3. **The gate holds.** The full scope is required on all three carriers under the rule of D702.
 4. **A crash is survivable.** With three replicas, losing one leaves every receipt exact and every
    presence true within a stated bound, shown by cluster recipes that kill a process.
@@ -1843,11 +1843,6 @@ and none is met in full.
    the clause on AppInbox waits on the receipt record's `end`, which is ruled after its measurement,
    and on the ledger in the registry (section 7). The direct-write guard is a
    governance-gate phase (#959).
-
-A note on criterion 2's wording, from the session of 2026-11-29: it still reads that R1 is read
-closed in the measurement cell of #927, at its reference shapes. That no longer fits decision 18's
-ruling: a stated ceiling and a typed refusal, with no lever built. Amending the criterion is the
-maintainer's; this plan does not amend it, and the criterion stands as written until they do.
 
 ## 7. The plan
 
@@ -2313,10 +2308,8 @@ and added one row to the matrix.
 
 ### Notes for the maintainer, not queued
 
-Three notes from the session of 2026-11-29. None is ALM work, and none is queued here.
+Two notes from the session of 2026-11-29. Neither is ALM work, and neither is queued here.
 
-- **Exit criterion 2's wording.** It no longer fits decision 18's ruling (section 6). Amending it is
-  the maintainer's.
 - **CodeQL alert 84, "Use of password hash with insufficient computational effort"**, raised on
   #975, is a false positive by the session's reading.
   - Its sink is the SHA-256 of `computeSha256CanonicalJson`
@@ -2481,7 +2474,7 @@ reference set is not rerun on #885's later heads or on `main` as merged (R1).
     `apps/relic-hunters-v1/src/game/subscribe-relic-round-transitions.ts`, which reads a resync
     cursor, and in no game send.
 
-### Rulings of 2026-11-27 to 2026-11-29 on the work in progress
+### Rulings of 2026-11-27 to 2026-11-30 on the work in progress
 
 Each with what was asked and the answer as recorded, in the order of the items it concerns. Where
 an item's note holds the detail, the line names the item.
@@ -2491,6 +2484,17 @@ an item's note holds the detail, the line names the item.
   https://github.com/intact-software-systems/ar-eye-hunter/pull/976 for rulings not yet in main",
   option 1 being "No: limit plus refusal (Recommended)". The question and every option are quoted
   under decision 18 above (R1, queue item 21).
+- **Exit criterion 2 (R1), 2026-11-30.** Asked: "Exit criterion 2 of the ALM 1.0 plan reads: 'No
+  silent loss or duplication is known in the 1.0 modes. Every Blocker in 5.1 and 5.7 is closed, and
+  every Decide and Should is either closed or printed in a limits page an application developer
+  reads. R1 is read closed in the measurement cell of #927, at its reference shapes.' Its last
+  sentence no longer fits decision 18 ('No: limit plus refusal'): no lever is built, so R1 will
+  never read closed in that cell. The plan says amending the criterion is yours. How should the
+  last sentence read?" Options: "Refusal plus ceiling (Recommended)": "'R1 is closed by its typed
+  refusal on `main` and its ceiling in the limits page, the ceiling measured on `main` in the cell
+  of #927 (#1002).' The cell still measures the figure; it no longer has to keep up."; "Drop the
+  sentence"; "Keep it as written". Answer: "Refusal plus ceiling (Recommended)". Section 6 carries
+  the amended sentence.
 - **The torn read and the live path (slice 1), 2026-11-27.** R16: design the live-path repair now,
   not the recommended option; R17: a stated limit, which closes it. A failed NOTIFY was to be a
   stated limit until the design answered; the design's ruling M7 replaced that.
@@ -2825,3 +2829,7 @@ an item's note holds the detail, the line names the item.
   "My answers here stand (Recommended)". That option read: "Your answers from this session are the
   rulings. I'll record them in the review document and in the transport admission path's doctrine
   section, quoting your words, in a small docs PR." Both now record them (A10).
+- **Final reviews while Fable is limited, 2026-11-30.** Asked what happens to the final reviews
+  that ran on Opus while Fable is limited until 2026-12-02, the maintainer answered "Accept the
+  Opus reviews (Recommended)": each pull request merges on its Opus review and its gate, and from
+  2026-12-02 final reviews go back to Fable.
