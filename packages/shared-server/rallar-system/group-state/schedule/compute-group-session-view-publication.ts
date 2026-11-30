@@ -4,7 +4,8 @@ import { jsonEquals } from '@shared/repository/state-utils.ts';
 import { computeSha256CanonicalJson } from '../../protocol/compute-sha256-canonical-json.ts';
 import {
     computeViewInvalidationPublication,
-    type ViewInvalidationPublication
+    type ViewInvalidationPublication,
+    type ViewInvalidationPublicationFacts
 } from '../../websocket/outbox/compute-view-invalidation-publication.ts';
 import type {
     GroupMutationCommand,
@@ -34,19 +35,19 @@ export function computeGroupSessionViewPublication(input: GroupSessionViewChange
     const before = read.group?.value;
     const oldSchedule = before === undefined ? null : readGroupSessionSchedule(before.metadata);
     const schedule = readGroupSessionSchedule(group.metadata);
-    const changed = !jsonEquals(oldSchedule, schedule) || before?.status !== group.status ||
+    const roomChanged = !jsonEquals(oldSchedule, schedule) || before?.status !== group.status ||
         before?.displayName !== group.displayName || before?.maxMembers !== group.maxMembers ||
         before?.ownerPrincipalId !== group.ownerPrincipalId || before?.joinMode !== group.joinMode ||
-        members.length > 0 || reservations !== null;
-    if ((oldSchedule === null && schedule === null) || !changed) {
+        members.length > 0;
+    if ((oldSchedule === null && schedule === null) || (!roomChanged && reservations === null)) {
         return { outbox: [], provenance: [] };
     }
     if (before !== undefined && oldSchedule !== null && read.sessionViewAudience === null) {
         throw new TypeError('Changed scheduled previews require their captured account audience');
     }
-    return computeViewInvalidationPublication({
-        resource: 'sessions',
-        scope: { applicationId: group.applicationId, workspaceId: group.workspaceId },
+    const seatsChanged = reservations !== null && !jsonEquals(read.sessionReservations?.value.principalIds ?? [], reservations.value.principalIds);
+    const wakeGuests = Boolean(oldSchedule?.guestBooking || schedule?.guestBooking) && (roomChanged || seatsChanged);
+    return computeSessionViewNotices(group, wakeGuests, {
         principalIds: [
             ...(read.sessionViewAudience?.principalIds ?? []),
             group.ownerPrincipalId,
@@ -65,4 +66,19 @@ export function computeGroupSessionViewPublication(input: GroupSessionViewChange
         serviceId: facts.serviceId,
         traceId: facts.traceId
     });
+}
+
+/** Keep account notices private. One owner-targeted room hint also wakes proof-authorized guest sockets on each node. */
+export function computeSessionViewNotices(
+    group: Group,
+    guestBooking: boolean,
+    facts: ViewInvalidationPublicationFacts & { readonly principalIds: readonly string[] }
+): ViewInvalidationPublication {
+    const scope = { applicationId: group.applicationId, workspaceId: group.workspaceId };
+    const accounts = computeViewInvalidationPublication({ ...facts, scope, resource: 'sessions' });
+    if (!guestBooking) return accounts;
+    const guests = computeViewInvalidationPublication({
+        ...facts, scope, resource: 'guest-booking', groupId: group.groupId, principalIds: [group.ownerPrincipalId]
+    });
+    return { outbox: [...accounts.outbox, ...guests.outbox], provenance: [...accounts.provenance, ...guests.provenance] };
 }

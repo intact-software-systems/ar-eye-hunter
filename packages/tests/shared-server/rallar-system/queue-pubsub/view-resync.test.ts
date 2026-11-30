@@ -90,16 +90,16 @@ describe('view recovery after a subscriber loses notifications', () => {
     });
 });
 
-it('delivers a session hint only to the proof-bound principal in its workspace and releases a closed watch', () => {
+it('delivers a session hint only to proof-authorized watchers in the same room and releases a closed watch', () => {
     const observers = new SessionViewObservers();
     const scope = { applicationId: 'pickup', workspaceId: 'north' };
     let own = 0;
     let other = 0;
-    const stop = observers.subscribe(scope, 'guest-a', () => { own++; });
-    const otherGuest = observers.subscribe(scope, 'guest-b', () => { other++; });
-    const otherWorkspace = observers.subscribe({ ...scope, workspaceId: 'south' }, 'guest-a', () => { other++; });
+    const stop = observers.subscribe({ ...scope, groupId: 'court' }, () => { own++; });
+    const otherGuest = observers.subscribe({ ...scope, groupId: 'other' }, () => { other++; });
+    const otherWorkspace = observers.subscribe({ ...scope, workspaceId: 'south', groupId: 'court' }, () => { other++; });
     const publication = computeViewInvalidationPublication({
-        scope, resource: 'sessions', principalIds: ['guest-a'], changeId: 'guest-seat', createdAtEpochMs: 1_000,
+        scope, groupId: 'court', resource: 'guest-booking', principalIds: ['owner'], changeId: 'guest-seat', createdAtEpochMs: 1_000,
         retentionMs: 60_000, serviceId: 'group-state', traceId: 'test'
     });
     const message = decodePersistedALMessageRow(publication.outbox[0].entry);
@@ -107,7 +107,7 @@ it('delivers a session hint only to the proof-bound principal in its workspace a
     expect([own, other]).toEqual([1, 0]);
     stop();
     let replacement = 0;
-    const stopReplacement = observers.subscribe(scope, 'guest-a', () => { replacement++; });
+    const stopReplacement = observers.subscribe({ ...scope, groupId: 'court' }, () => { replacement++; });
     stop();
     observers.acceptCommitted(message);
     expect(replacement).toBe(1);

@@ -1,4 +1,6 @@
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
+import type { GuestTransferCommand } from '@shared/api/room-guests/guest-transfer-command.ts';
+import { SessionViewObservers } from '@shared/services/ws-queue-box-server/session-view-observers.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
 import { decodeViewInvalidationMessage } from '@shared/api/views/view-invalidation.ts';
 import { toGuestBookingCommand } from '@shared-server/rallar-system/group-state/schedule/guest-booking-command.ts';
@@ -90,6 +92,36 @@ describe('scheduled-session SQL concurrency and rollback', () => {
             expect((await retryMutation(fixture, timely)).outcome).toBe('replay');
             expect((await fixture.repository.findSessionReservationsEntry(ref))?.value.principalIds).toEqual([]);
             expect((await fixture.repository.findMember({ ...ref, principalId }))?.guestLease?.admittedAtEpochMs).toBe(fixture.nowEpochMs);
+        } finally { await fixture.storage.close(); }
+    });
+
+    it('signals a first-time guest in the same room when the last reservation is withdrawn', async () => {
+        const fixture = await createScheduledFixture(1_200_000, false, true);
+        const holder = 'guest-' + 'a'.repeat(64);
+        const viewer = 'guest-' + 'b'.repeat(64);
+        const observers = new SessionViewObservers();
+        let changes = 0;
+        let unrelated = 0;
+        const commitBooking = async (decision: GuestTransferCommand | { action: 'reserve' | 'withdraw' }) => {
+            const command = toGuestBookingCommand({
+                roomRef: ref, principalId: holder, expectedScheduleRevision: 1, requestId: decision.action, ...decision
+            });
+            const ingress = await fixture.mutations.captureGuestMembershipMutationIngress(command, fixture.nowEpochMs);
+            const write = requireMutationWrite(await retryMutation(fixture, ingress));
+            await commitMutation(fixture, write);
+            for (const row of write.outboxWrites) observers.acceptCommitted(decodePersistedALMessage(row.entry.resource));
+        };
+        try {
+            await commitBooking({ action: 'reserve' });
+            expect(await fixture.mutations.sessionDirectory.read(ref, viewer, 'guest-booking')).toMatchObject({ canReserve: false });
+            observers.subscribe(ref, () => { changes++; });
+            observers.subscribe({ ...ref, groupId: 'another-room' }, () => { unrelated++; });
+            await commitBooking({ action: 'issue-transfer', transferDigest: 'c'.repeat(64), windowMs: 60_000 });
+            await commitBooking({ action: 'cancel-transfer' });
+            expect(changes).toBe(0);
+            await commitBooking({ action: 'withdraw' });
+            expect([changes, unrelated]).toEqual([1, 0]);
+            expect(await fixture.mutations.sessionDirectory.read(ref, viewer, 'guest-booking')).toMatchObject({ canReserve: true });
         } finally { await fixture.storage.close(); }
     });
 

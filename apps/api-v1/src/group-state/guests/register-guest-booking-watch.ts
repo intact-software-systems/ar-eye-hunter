@@ -83,7 +83,7 @@ class GuestBookingSocket {
                 return;
             }
             clearTimeout(this.deadline);
-            this.stop = this.input.observers.subscribe(this.room, clientId, () => this.send('changed'));
+            this.stop = this.input.observers.subscribe(this.room, () => this.send('changed'));
             this.send('ready');
         } catch (error) {
             this.close(error instanceof TypeError ? 1008 : 1011, 'Booking watch unavailable');
