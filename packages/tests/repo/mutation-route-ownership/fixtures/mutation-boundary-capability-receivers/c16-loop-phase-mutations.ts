@@ -17,5 +17,5 @@ export function mutatePostLoopAfterBreak(repository: ClientStateRepository): voi
     for (;; repository.updatePrincipal({} as never, 0)) {
         break;
     }
-    void repository.deletePrincipal({} as never, 0);
+    void repository.deleteInstance({} as never, 0);
 }

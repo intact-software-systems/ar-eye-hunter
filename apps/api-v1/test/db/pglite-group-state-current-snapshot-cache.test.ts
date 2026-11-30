@@ -6,6 +6,7 @@ import { GroupStateRepository } from '@shared-server/rallar-system/group-state/p
 import { canReadGroupSnapshot } from '@shared-server/rallar-system/group-state/policy/group-snapshot-visibility-policy.ts';
 import { createCachedGroupStateService } from '@shared-server/rallar-system/group-state/snapshot/cached-group-state-service.ts';
 import { GroupStateCurrentSnapshotCache } from '@shared-server/rallar-system/group-state/snapshot/group-state-current-snapshot-cache.ts';
+import { createPrincipalGroupList } from '@shared-server/rallar-system/group-state/snapshot/principal-group-list.ts';
 import { InMemoryGroupStateEventStore } from '@shared-server/rallar-system/state-events/in-memory-group-state-event-store.ts';
 import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
 import type { RuntimeStateReadBatchSelector } from '@shared-server/runtime-state/read-batch/runtime-state-read-batch.ts';
@@ -108,7 +109,7 @@ test('five principal audiences share unchanged group values while retaining dura
         seeded.takeValueRows();
 
         for (const principalId of ['alice', 'member-0', 'member-1', 'member-2', 'member-3']) {
-            const snapshots = await seeded.repository.listSnapshotsForPrincipal(REF, principalId, seeded.cache);
+            const snapshots = (await seeded.repository.readSnapshotListForPrincipal(REF, principalId, seeded.cache)).snapshots;
             assert.equal(snapshots.length, 1);
             assert.equal(snapshots[0].members.length, 50);
         }
@@ -128,17 +129,17 @@ test('a principal audience observes revoked membership and expired presence desp
         assert.ok(group);
         await seeded.repository.putMember(activeMemberFixture(REF, 'bob', 'member'));
         await seeded.repository.putGroup({ ...group, activeMemberCount: 2 });
-        const first = await seeded.repository.listSnapshotsForPrincipal(REF, 'alice', seeded.cache);
+        const first = (await seeded.repository.readSnapshotListForPrincipal(REF, 'alice', seeded.cache)).snapshots;
         assert.equal(first[0].activeSessions.length, 1);
         seeded.setNow(SESSION_EXPIRES_AT_EPOCH_MS);
-        const expired = await seeded.repository.listSnapshotsForPrincipal(REF, 'alice', seeded.cache);
+        const expired = (await seeded.repository.readSnapshotListForPrincipal(REF, 'alice', seeded.cache)).snapshots;
         assert.equal(expired[0].activeSessions.length, 0);
         assert.equal(seeded.fullReads(), 2);
 
         const member = activeMemberFixture(REF, 'alice', 'owner');
         await seeded.repository.putMember({ ...member, status: 'left', left: canonicalAuditStamp(2) });
         await seeded.repository.putGroup({ ...group, activeMemberCount: 1 });
-        assert.deepEqual(await seeded.repository.listSnapshotsForPrincipal(REF, 'alice', seeded.cache), []);
+        assert.deepEqual((await seeded.repository.readSnapshotListForPrincipal(REF, 'alice', seeded.cache)).snapshots, []);
     }
     finally {
         await seeded.close();
@@ -155,7 +156,7 @@ test('a group written between the snapshot read and the second selection is read
             await seeded.repository.putGroup({ ...group, activeMemberCount: 2, snapshotVersion: group.snapshotVersion + 1 });
         });
 
-        const snapshots = await seeded.repository.listSnapshotsForPrincipal(REF, 'alice', seeded.cache);
+        const snapshots = (await seeded.repository.readSnapshotListForPrincipal(REF, 'alice', seeded.cache)).snapshots;
 
         assert.deepEqual(snapshots[0].members.map((member) => member.principalId), ['alice', 'bob']);
     }
@@ -172,9 +173,9 @@ test('a principal member row that moved between the two selections is read again
             await seeded.repository.putMember({ ...activeMemberFixture(REF, 'alice', 'owner'), invitedByPrincipalId: 'nobody' });
         };
 
-        const snapshots = await seeded.repository.listSnapshotsForPrincipal(REF, 'alice', {
+        const snapshots = (await seeded.repository.readSnapshotListForPrincipal(REF, 'alice', {
             readSnapshots: async () => stale
-        });
+        })).snapshots;
 
         assert.equal(snapshots[0].members[0]?.invitedByPrincipalId, 'nobody');
     }
@@ -191,9 +192,9 @@ test('revocation committed between the two selections excludes the group', async
             await seeded.repository.removeMember({ ...REF, principalId: 'alice' });
         };
 
-        const snapshots = await seeded.repository.listSnapshotsForPrincipal(REF, 'alice', {
+        const snapshots = (await seeded.repository.readSnapshotListForPrincipal(REF, 'alice', {
             readSnapshots: async () => stale
-        });
+        })).snapshots;
 
         assert.deepEqual(snapshots, []);
     }
@@ -207,12 +208,12 @@ test('a failed current group read preserves the failure and allows a later fresh
     try {
         const failure = new Error('version reader unavailable');
         await assert.rejects(
-            seeded.repository.listSnapshotsForPrincipal(REF, 'alice', {
+            seeded.repository.readSnapshotListForPrincipal(REF, 'alice', {
                 readSnapshots: () => Promise.reject(failure)
             }),
             (error) => error === failure
         );
-        const snapshots = await seeded.repository.listSnapshotsForPrincipal(REF, 'alice', seeded.cache);
+        const snapshots = (await seeded.repository.readSnapshotListForPrincipal(REF, 'alice', seeded.cache)).snapshots;
         assert.equal(snapshots[0].group.groupId, REF.groupId);
     }
     finally {
@@ -227,8 +228,8 @@ test('principal audience cache entries remain isolated by workspace', async () =
         await seeded.repository.putGroup(groupFixture(other, 'Other workspace'));
         await seeded.repository.putMember({ ...activeMemberFixture(REF, 'alice', 'owner'), ...other });
 
-        const first = await seeded.repository.listSnapshotsForPrincipal(REF, 'alice', seeded.cache);
-        const second = await seeded.repository.listSnapshotsForPrincipal(other, 'alice', seeded.cache);
+        const first = (await seeded.repository.readSnapshotListForPrincipal(REF, 'alice', seeded.cache)).snapshots;
+        const second = (await seeded.repository.readSnapshotListForPrincipal(other, 'alice', seeded.cache)).snapshots;
         assert.equal(first[0].group.workspaceId, REF.workspaceId);
         assert.equal(second[0].group.workspaceId, other.workspaceId);
         assert.equal(second[0].group.displayName, 'Other workspace');
@@ -377,13 +378,13 @@ test('a principal in 21 unchanged kept groups costs one version statement for al
             await seeded.repository.putGroup(groupFixture(ref, `Kept ${ref.groupId}`));
             await seeded.repository.putMember({ ...activeMemberFixture(REF, 'alice', 'owner'), ...ref });
         }
-        const warm = await seeded.repository.listSnapshotsForPrincipal(REF, 'alice', seeded.cache);
+        const warm = (await seeded.repository.readSnapshotListForPrincipal(REF, 'alice', seeded.cache)).snapshots;
         assert.equal(warm.length, 21);
         seeded.runtime.versionReads = 0;
         seeded.runtime.versionedValueReads = 0;
         seeded.takeStatements();
 
-        const kept = await seeded.repository.listSnapshotsForPrincipal(REF, 'alice', seeded.cache);
+        const kept = (await seeded.repository.readSnapshotListForPrincipal(REF, 'alice', seeded.cache)).snapshots;
 
         assert.deepEqual(kept, warm);
         assert.equal(seeded.runtime.versionReads, 1, 'one version statement probes every kept group');
@@ -398,7 +399,7 @@ test('a principal in 21 unchanged kept groups costs one version statement for al
         seeded.runtime.versionReads = 0;
         seeded.takeStatements();
 
-        const afterChange = await seeded.repository.listSnapshotsForPrincipal(REF, 'alice', seeded.cache);
+        const afterChange = (await seeded.repository.readSnapshotListForPrincipal(REF, 'alice', seeded.cache)).snapshots;
 
         assert.equal(afterChange.find((snapshot) => snapshot.group.groupId === changed.groupId)?.group.displayName, 'renamed');
         assert.equal(seeded.runtime.versionReads, 1);
@@ -429,13 +430,15 @@ test('the cached principal group list answers in group-key order, as the scan an
             durable,
             cache: { findOrLoadByRef: (ref) => durable.readSnapshot(ref), observe: () => 'inserted' },
             current: durable,
-            principalGroups: {
-                listSnapshotsForPrincipal: async (groupScope, principalId) =>
-                    await seeded.repository.listSnapshotsForPrincipal(groupScope, principalId, seeded.cache)
-            }
+            principalGroups: createPrincipalGroupList({
+                repository: seeded.repository,
+                currentSnapshots: seeded.cache,
+                timing: undefined,
+                serviceId: 'pglite-principal-group-list'
+            })
         });
 
-        const memberIndexOrder = await seeded.repository.listSnapshotsForPrincipal(scope, 'alice', seeded.cache);
+        const memberIndexOrder = (await seeded.repository.readSnapshotListForPrincipal(scope, 'alice', seeded.cache)).snapshots;
         const listed = await service.listSnapshotsForPrincipal(scope, 'alice');
         const scanned = (await durable.listSnapshots(scope))
             .filter((snapshot) => canReadGroupSnapshot({ snapshot, actor: { principalId: 'alice' } }).allowed);

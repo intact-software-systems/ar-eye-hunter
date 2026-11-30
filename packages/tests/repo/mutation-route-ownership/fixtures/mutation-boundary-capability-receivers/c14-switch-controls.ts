@@ -32,7 +32,7 @@ export function ignoreCaseAfterThrow(
         case 'read':
             throw new Error('stop');
         case 'write':
-            void repository.deletePrincipal({} as never, 1);
+            void repository.deleteInstance({} as never, 1);
     }
 }
 

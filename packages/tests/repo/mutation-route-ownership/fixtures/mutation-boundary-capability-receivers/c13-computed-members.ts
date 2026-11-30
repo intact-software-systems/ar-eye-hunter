@@ -8,12 +8,12 @@ export function mutateComputedMembers(repository: ClientStateRepository): void {
     const conditionalMethod = enabled ? 'insertPrincipal' : 'insertPrincipal';
     const logicalMethod = (enabled && 'updatePrincipal') || 'updatePrincipal';
     const differentMethod = enabled ? 'insertPrincipal' : 'updatePrincipal';
-    const unknownMethod = enabled ? 'deletePrincipal' : dynamicMethod;
+    const unknownMethod = enabled ? 'deleteInstance' : dynamicMethod;
 
     void repository[conditionalMethod]({} as never);
     void repository[logicalMethod]({} as never, 0);
     void repository[differentMethod]({} as never, 0);
-    void repository[unknownMethod as 'deletePrincipal']({} as never, 0);
+    void repository[unknownMethod as 'deleteInstance']({} as never, 0);
 }
 
 export function mutateComputedFactory(): void {

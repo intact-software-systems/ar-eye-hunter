@@ -3,7 +3,6 @@ import type {
     ClientInstance,
     ClientInstanceRef,
     ClientPrincipal,
-    ClientPrincipalRef,
     ClientSession,
     ClientSessionRef
 } from '@shared/api/client-types.ts';
@@ -62,17 +61,6 @@ export class ClientStateRepository extends ClientStateSnapshotRepository {
                 expireAtTimestamp: NEVER_EXPIRE_AT_TIMESTAMP,
                 expectedRevision
             }
-        );
-    }
-
-    async deletePrincipal(
-        ref: ClientPrincipalRef,
-        expectedRevision: number
-    ): Promise<RuntimeStateConditionalDeleteResult> {
-        return await this.deleteValueIfRevision(
-            CLIENT_STATE_PRINCIPALS_NAMESPACE,
-            clientStatePrincipalStorageKey(ref),
-            expectedRevision
         );
     }
 

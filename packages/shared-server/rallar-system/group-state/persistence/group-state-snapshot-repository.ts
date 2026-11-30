@@ -65,7 +65,7 @@ import {
 import {
     readGroupStateSnapshotsForPrincipal,
     type GroupStatePrincipalSnapshotList
-} from './read-group-state-snapshots-for-principal.ts';
+} from './read-group-state-for-principal.ts';
 
 /**
  * A snapshot, or undefined for a group without a live row, and the version of exactly the stored rows the read selected;
@@ -121,19 +121,11 @@ export abstract class GroupStateSnapshotRepository extends RuntimeStateJsonStore
         return snapshots.filter((snapshot): snapshot is GroupSnapshot => snapshot !== undefined);
     }
 
-    async listSnapshotsForPrincipal(
-        scope: GroupScope,
-        principalId: string,
-        currentSnapshots?: Pick<GroupStateCurrentSnapshotCache, 'readSnapshots'>
-    ): Promise<readonly GroupSnapshot[]> {
-        return (await this.readSnapshotListForPrincipal(scope, principalId, currentSnapshots)).snapshots;
-    }
-
     /** The principal's groups with the statements the read issued, for a caller that records them. */
     async readSnapshotListForPrincipal(
         scope: GroupScope,
         principalId: string,
-        currentSnapshots: Pick<GroupStateCurrentSnapshotCache, 'readSnapshots'> | undefined
+        currentSnapshots: Pick<GroupStateCurrentSnapshotCache, 'readSnapshots'>
     ): Promise<GroupStatePrincipalSnapshotList> {
         return await readGroupStateSnapshotsForPrincipal({
             repository: this.repository,

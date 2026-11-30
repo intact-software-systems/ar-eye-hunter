@@ -38,13 +38,13 @@ export function mutateThroughApplySpreadSlots(
     repository: ClientStateRepository
 ): void {
     let invoke:
-        | ClientStateRepository['deletePrincipal']
+        | ClientStateRepository['deleteInstance']
         | ClientStateRepository['readSnapshot'] = repository.readSnapshot;
     const install = (_ignored: unknown, callback: () => void = () => undefined) => callback();
 
     install.apply(undefined, [
         ...([, () => {
-            invoke = repository.deletePrincipal;
+            invoke = repository.deleteInstance;
         }] as const)
     ]);
     void invoke({} as never);
@@ -78,12 +78,12 @@ export function mutateThroughConservativeSpread(
     repository: ClientStateRepository
 ): void {
     let invoke:
-        | ClientStateRepository['deletePrincipal']
+        | ClientStateRepository['deleteInstance']
         | ClientStateRepository['readSnapshot'] = repository.readSnapshot;
     const install = (callback: () => void = () => undefined) => callback();
     const arguments_ = enabled
         ? [() => {
-            invoke = repository.deletePrincipal;
+            invoke = repository.deleteInstance;
         }]
         : externalArguments;
 

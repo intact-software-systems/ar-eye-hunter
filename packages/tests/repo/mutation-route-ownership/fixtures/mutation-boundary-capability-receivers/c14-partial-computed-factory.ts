@@ -21,5 +21,5 @@ export function mutateJoinedFactory(): void {
         factoryName = dynamicName;
     }
     const repository = factories[factoryName]();
-    void repository.deletePrincipal({} as never, 0);
+    void repository.deleteInstance({} as never, 0);
 }

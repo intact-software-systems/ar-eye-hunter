@@ -46,6 +46,6 @@ export function mutateAfterPossibleThrow(
         }
         /* falls through */
         case 'write':
-            void repository.deletePrincipal({} as never, 0);
+            void repository.deleteInstance({} as never, 0);
     }
 }

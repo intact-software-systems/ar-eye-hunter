@@ -9,5 +9,5 @@ export function mutateAfterConditionalBreak(
             break;
         }
     }
-    void repository.deletePrincipal({} as never, 0);
+    void repository.deleteInstance({} as never, 0);
 }

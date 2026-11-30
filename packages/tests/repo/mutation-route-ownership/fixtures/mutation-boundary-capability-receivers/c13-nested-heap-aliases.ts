@@ -45,13 +45,13 @@ export function mutateThroughNestedAlias(
     repository: ClientStateRepository
 ): void {
     let invoke:
-        | ClientStateRepository['deletePrincipal']
+        | ClientStateRepository['deleteInstance']
         | ClientStateRepository['readSnapshot'] = repository.readSnapshot;
     const root = { callbacks: { nested: { write: () => undefined } } };
     const nested = root.callbacks.nested;
     const select = () => {
         nested.write = () => {
-            invoke = repository.deletePrincipal;
+            invoke = repository.deleteInstance;
         };
     };
 
@@ -103,13 +103,13 @@ export function mutateThroughConditionalAlias(
     repository: ClientStateRepository
 ): void {
     let invoke:
-        | ClientStateRepository['deletePrincipal']
+        | ClientStateRepository['deleteInstance']
         | ClientStateRepository['readSnapshot'] = repository.readSnapshot;
     const root = { callbacks: { write: () => undefined } };
     const callbacks = enabled ? root.callbacks : root.callbacks;
     const select = () => {
         callbacks.write = () => {
-            invoke = repository.deletePrincipal;
+            invoke = repository.deleteInstance;
         };
     };
 

@@ -26,6 +26,6 @@ export function ignoreDirectThrow(repository: ClientStateRepository): void {
         case 'read':
             throw new Error('stop');
         case 'write':
-            void repository.deletePrincipal({} as never, 0);
+            void repository.deleteInstance({} as never, 0);
     }
 }

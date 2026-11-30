@@ -26,7 +26,7 @@ describe('Mutation route owner loop and switch flow contracts', () => {
 
     it('uses ordered rebinds for direct, nested, and destructured heap aliases', () => {
         expectMutation('c14-ordered-heap-rebinds.ts', [
-            'ClientStateRepository.deletePrincipal',
+            'ClientStateRepository.deleteInstance',
             'ClientStateRepository.updatePrincipal'
         ]);
     });
@@ -40,7 +40,7 @@ describe('Mutation route owner loop and switch flow contracts', () => {
 
     it('snapshots a captured outer heap alias at its invocation', () => {
         expectMutation('c14-ordered-heap-captured.ts', [
-            'ClientStateRepository.deletePrincipal',
+            'ClientStateRepository.deleteInstance',
             'ClientStateRepository.insertPrincipal'
         ]);
     });
@@ -51,7 +51,7 @@ describe('Mutation route owner loop and switch flow contracts', () => {
 
     it('retains known capability factories across partially unknown computed keys', () => {
         expectMutation('c14-partial-computed-factory.ts', [
-            'ClientStateRepository.deletePrincipal',
+            'ClientStateRepository.deleteInstance',
             'ClientStateRepository.insertPrincipal',
             'ClientStateRepository.updatePrincipal'
         ]);
@@ -63,7 +63,7 @@ describe('Mutation route owner loop and switch flow contracts', () => {
 
     it('executes boundary switch cases through reachable fallthrough', () => {
         expectMutation('c14-switch-fallthrough.ts', [
-            'ClientStateRepository.deletePrincipal',
+            'ClientStateRepository.deleteInstance',
             'ClientStateRepository.insertPrincipal',
             'ClientStateRepository.updatePrincipal'
         ]);

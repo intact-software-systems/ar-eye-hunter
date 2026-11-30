@@ -34,10 +34,10 @@ describe('Mutation route owner loop divergence contracts', { timeout: 30_000 }, 
 
     it('retains post-loop writers on conditional, owned, and exact-false exits', () => {
         expectBoundaryMutation('c17-loop-conditional-break.ts', [
-            'ClientStateRepository.deletePrincipal'
+            'ClientStateRepository.deleteInstance'
         ]);
         expectBoundaryMutation('c17-loop-owned-break.ts', ['ClientStateRepository.insertPrincipal']);
-        expectBoundaryMutation('c17-loop-false-exit.ts', ['ClientStateRepository.deletePrincipal']);
+        expectBoundaryMutation('c17-loop-false-exit.ts', ['ClientStateRepository.deleteInstance']);
     });
 
     it.each([

@@ -27,7 +27,7 @@ describe('Mutation route owner abrupt completion contracts', { timeout: 30_000 }
 
     it('retains writers reachable after an unknown break, return, or throw branch', () => {
         expectBoundaryMutation('c15-boundary-possible-abrupt.ts', [
-            'ClientStateRepository.deletePrincipal',
+            'ClientStateRepository.deleteInstance',
             'ClientStateRepository.insertPrincipal',
             'ClientStateRepository.updatePrincipal'
         ]);

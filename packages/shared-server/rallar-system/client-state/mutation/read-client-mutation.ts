@@ -24,7 +24,7 @@ import type { AuthWsTicketConsumptionClaim } from '../../auth/ws-ticket/auth-ws-
 import { readFriendsPresence } from '../../friends/compute-friends-presence-publication.ts';
 import type { FriendsRepository } from '../../friends/friends-repository.ts';
 import type { GroupStateMembership } from '../../group-state/persistence/membership/group-state-membership.ts';
-import { readGroupStateMembershipsForPrincipal } from '../../group-state/persistence/read-group-state-snapshots-for-principal.ts';
+import { readGroupStateMembershipsForPrincipal } from '../../group-state/persistence/read-group-state-for-principal.ts';
 import type { GroupStateMembershipCache } from '../../group-state/snapshot/group-state-membership-cache.ts';
 import { readPartyMemberView } from '../../parties/party-member-view-publication.ts';
 import type { PartyRepository } from '../../parties/persistence/party-repository.ts';

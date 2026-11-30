@@ -38,7 +38,7 @@ describe('Mutation route owner loop fixed-point contracts', () => {
             expect.objectContaining({
                 filePath: root,
                 directMutatorCalls: [
-                    'ClientStateRepository.deletePrincipal',
+                    'ClientStateRepository.deleteInstance',
                     'ClientStateRepository.insertPrincipal',
                     'ClientStateRepository.updatePrincipal'
                 ]

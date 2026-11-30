@@ -2,7 +2,7 @@ import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import { GroupStateRepository } from '@shared-server/rallar-system/group-state/persistence/group-state-repository.ts';
-import { readGroupStateMembershipsForPrincipal } from '@shared-server/rallar-system/group-state/persistence/read-group-state-snapshots-for-principal.ts';
+import { readGroupStateMembershipsForPrincipal } from '@shared-server/rallar-system/group-state/persistence/read-group-state-for-principal.ts';
 import { GroupStateMembershipCache } from '@shared-server/rallar-system/group-state/snapshot/group-state-membership-cache.ts';
 import { InMemoryGroupStateEventStore } from '@shared-server/rallar-system/state-events/in-memory-group-state-event-store.ts';
 import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';

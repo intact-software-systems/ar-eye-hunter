@@ -5,6 +5,7 @@ import { AppInboxType } from '@shared-server/rallar-system/app-inbox/app-inbox-c
 import type { GroupStateWritten } from '@shared-server/rallar-system/group-state/group-state-service-contracts.ts';
 import { createCachedGroupStateService, type CachedGroupStateService } from '@shared-server/rallar-system/group-state/snapshot/cached-group-state-service.ts';
 import { createGroupStateSnapshotReadThroughCache } from '@shared-server/rallar-system/group-state/snapshot/group-state-snapshot-read-through-cache.ts';
+import { createTestPrincipalGroupList } from '@shared-test/shared-server/create-test-principal-group-list.ts';
 
 import { createGroupStateRouteAuthorization, type GroupStateRouteAuthorization } from '../../../apps/api-v1/src/group-state/group-state-route-authorization.ts';
 import { configureTestCacheRepositories } from '../configure-test-cache-repositories.ts';
@@ -102,7 +103,7 @@ function createCachedRouteAuthority(harness: AuthorityHarness): CachedRouteAutho
         durable: harness.groupStateService,
         cache,
         current: harness.groupStateService,
-        principalGroups: harness.repository
+        principalGroups: createTestPrincipalGroupList(harness.repository)
     });
     return {
         service,

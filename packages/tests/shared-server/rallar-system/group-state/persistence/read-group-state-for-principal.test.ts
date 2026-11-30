@@ -11,12 +11,15 @@ import { groupStateMemberStorageKey } from '@shared-server/rallar-system/group-s
 import type { GroupStateMembership } from '@shared-server/rallar-system/group-state/persistence/membership/group-state-membership.ts';
 import {
     readGroupStateMembershipsForPrincipal,
-    type GroupStatePrincipalMembershipList
-} from '@shared-server/rallar-system/group-state/persistence/read-group-state-snapshots-for-principal.ts';
+    type GroupStatePrincipalMembershipList,
+    type GroupStatePrincipalSnapshotList
+} from '@shared-server/rallar-system/group-state/persistence/read-group-state-for-principal.ts';
+import type { GroupStateCurrentSnapshotCache } from '@shared-server/rallar-system/group-state/snapshot/group-state-current-snapshot-cache.ts';
 import type {
     RuntimeStateReadBatchSelection,
     RuntimeStateReadBatchSelector
 } from '@shared-server/runtime-state/read-batch/runtime-state-read-batch.ts';
+import { createTestCurrentGroupSnapshots } from '@shared-test/shared-server/create-test-principal-group-list.ts';
 import { createTestGroupStateRepository } from '@shared-test/shared-server/create-test-state-repositories.ts';
 import type {
     AuditStamp,
@@ -65,7 +68,7 @@ class PrincipalReadRuntime extends FakeRuntimeStateRepository {
 }
 
 describe('group-state snapshots for a principal', () => {
-    it('returns each active group of the principal with its full roster, in member key order', async () => {
+    it('returns each active group of the principal with its full roster, selecting member rows and then member and group rows', async () => {
         const { runtime, groups } = createRuntime();
         await seedGroup(groups, {
             groupId: 'room-one',
@@ -92,23 +95,24 @@ describe('group-state snapshots for a principal', () => {
             leftIds: []
         });
 
-        const snapshots = await groups.listSnapshotsForPrincipal(SCOPE, 'alice');
+        const { snapshots } = await listSnapshots(groups);
 
         expect(snapshots.map(toRoster)).toEqual([
             { groupId: 'room-one', members: ['alice:active', 'bob:active', 'carol:left'] },
             { groupId: 'room-two', members: ['alice:active', 'dave:active'] }
         ]);
-        expect(runtime.batches.map((batch) => batch.map((selector) => selector.kind))).toEqual([
+        expect(
+            runtime.batches
+                .filter((batch) => batch[0]?.kind === 'prefix-suffix')
+                .map((batch) => batch.map((selector) => selector.kind))
+        ).toEqual([
             ['prefix-suffix'],
-            ['key', 'key'],
-            ['prefix', 'key', 'prefix', 'prefix', 'prefix', 'key', 'prefix', 'prefix'],
-            ['prefix-suffix'],
-            ['key', 'key']
+            ['prefix-suffix', 'key', 'key']
         ]);
     });
 
     it.each([0, 8, 32])(
-        'documents today\'s cost: a principal read beside %i unrelated groups takes at most five batches and two scans of the scope\'s member rows',
+        'a principal read beside %i unrelated groups takes two selections and one current read, scanning at most the scope\'s member rows',
         async (unrelatedGroupCount) => {
             const { runtime, groups } = createRuntime();
             await seedGroup(groups, { groupId: 'room-one', ownerId: 'alice', activeIds: ['bob'], leftIds: [] });
@@ -120,15 +124,14 @@ describe('group-state snapshots for a principal', () => {
                     leftIds: []
                 });
             }
-            const batchesBefore = runtime.batches.length;
             const scansBefore = runtime.scannedSuffixRangeRows.length;
 
-            await groups.listSnapshotsForPrincipal(SCOPE, 'alice');
+            const list = await listSnapshots(groups);
 
             const scopeMemberRows = 2 + 2 * unrelatedGroupCount;
             const scans = runtime.scannedSuffixRangeRows.slice(scansBefore);
-            expect(runtime.batches.length - batchesBefore).toBeLessThanOrEqual(5);
-            expect(scans.length).toBeLessThanOrEqual(2);
+            expect(list.statements).toBe(3);
+            expect(scans).toHaveLength(2);
             for (const scannedRows of scans) {
                 expect(scannedRows).toBeLessThanOrEqual(scopeMemberRows);
             }
@@ -179,7 +182,7 @@ describe('group-state snapshots for a principal', () => {
             { namespace: MEMBERS_NAMESPACE, key: expiredMemberKey, value: requireValue(expiredMember), expireAtTimestamp: Date.now() - 1 }
         );
 
-        const snapshots = await groups.listSnapshotsForPrincipal(SCOPE, 'alice');
+        const { snapshots } = await listSnapshots(groups);
 
         expect(snapshots.map((snapshot) => snapshot.group)).toEqual([
             expect.objectContaining({ ...SCOPE, groupId: 'kept' })
@@ -212,7 +215,7 @@ describe('group-state snapshots for a principal', () => {
             }
         );
 
-        const snapshots = await groups.listSnapshotsForPrincipal(SCOPE, 'alice');
+        const { snapshots } = await listSnapshots(groups);
 
         expect(snapshots.map((snapshot) => snapshot.group.groupId)).toEqual(['room-one']);
     });
@@ -243,7 +246,7 @@ describe('group-state snapshots for a principal', () => {
         });
         await runtime.upsert({ namespace, key: toStorageKey(), value: '{', expireAtTimestamp: NEVER_EXPIRES_MS });
 
-        await expect(groups.listSnapshotsForPrincipal(SCOPE, 'alice')).rejects.toMatchObject({
+        await expect(listSnapshots(groups)).rejects.toMatchObject({
             code: 'group-state-repository-invariant-corruption',
             storageKey: toStorageKey()
         });
@@ -269,7 +272,7 @@ describe('group-state snapshots for a principal', () => {
             }
         );
 
-        await expect(groups.listSnapshotsForPrincipal(SCOPE, 'alice')).rejects.toMatchObject({
+        await expect(listSnapshots(groups)).rejects.toMatchObject({
             code: 'group-state-repository-invariant-corruption',
             storageKey: groupKey
         });
@@ -288,7 +291,7 @@ describe('group-state snapshots for a principal', () => {
         }
 
         const selected = await Promise.all(
-            principalIds.map(async (principalId) => (await groups.listSnapshotsForPrincipal(SCOPE, principalId)).map((snapshot) => snapshot.group.groupId))
+            principalIds.map(async (principalId) => (await listSnapshots(groups, principalId)).snapshots.map((snapshot) => snapshot.group.groupId))
         );
 
         expect(selected).toEqual(principalIds.map((_principalId, index) => [`room-${index}`]));
@@ -318,14 +321,15 @@ describe('group-state snapshots for a principal', () => {
             return true;
         };
 
-        const snapshots = await groups.listSnapshotsForPrincipal(SCOPE, 'alice');
+        const list = await listSnapshots(groups);
 
-        expect(snapshots.map(toRoster)).toEqual([
+        expect(list.snapshots.map(toRoster)).toEqual([
             { groupId: 'joined-room', members: ['alice:active', 'bob:active', 'mallory:active'] }
         ]);
+        expect(list.fallbackReads).toBe(1);
     });
 
-    it('drops a group the principal leaves after its children were read', async () => {
+    it('drops a group the principal leaves after its current snapshot was read', async () => {
         const { runtime, groups } = createRuntime();
         await seedGroup(groups, {
             groupId: 'left-room',
@@ -339,8 +343,9 @@ describe('group-state snapshots for a principal', () => {
             activeIds: [],
             leftIds: []
         });
+        const kept = await readKeptSnapshots(runtime, groups);
         runtime.afterBatch = async (selectors) => {
-            if (!selectors.some((selector) => selector.selectorId.startsWith('members:'))) {
+            if (selectors[0]?.kind !== 'prefix-suffix') {
                 return false;
             }
             await groups.putMember(
@@ -355,12 +360,12 @@ describe('group-state snapshots for a principal', () => {
             return true;
         };
 
-        const snapshots = await groups.listSnapshotsForPrincipal(SCOPE, 'alice');
+        const { snapshots } = await listSnapshots(groups, 'alice', kept);
 
         expect(snapshots.map((snapshot) => snapshot.group.groupId)).toEqual(['kept-room']);
     });
 
-    it('assembles again from current authority when the group or the member revision moved', async () => {
+    it('reads a kept snapshot again from current authority when the group or the member revision moved', async () => {
         const { runtime, groups } = createRuntime();
         await seedGroup(groups, {
             groupId: 'grown-room',
@@ -374,8 +379,9 @@ describe('group-state snapshots for a principal', () => {
             activeIds: ['alice'],
             leftIds: []
         });
+        const kept = await readKeptSnapshots(runtime, groups);
         runtime.afterBatch = async (selectors) => {
-            if (!selectors.some((selector) => selector.selectorId.startsWith('members:'))) {
+            if (selectors[0]?.kind !== 'prefix-suffix') {
                 return false;
             }
             await groups.putMember(
@@ -398,18 +404,19 @@ describe('group-state snapshots for a principal', () => {
             return true;
         };
 
-        const snapshots = await groups.listSnapshotsForPrincipal(SCOPE, 'alice');
+        const list = await listSnapshots(groups, 'alice', kept);
 
-        expect(snapshots.map(toRoster)).toEqual([
+        expect(list.snapshots.map(toRoster)).toEqual([
             { groupId: 'grown-room', members: ['alice:active', 'erin:active'] },
             { groupId: 'promoted-room', members: ['alice:active', 'mallory:active'] }
         ]);
-        expect(snapshots[1].members.find((entry) => entry.principalId === 'alice')?.role).toBe(
+        expect(list.snapshots[1]?.members.find((entry) => entry.principalId === 'alice')?.role).toBe(
             'admin'
         );
+        expect(list.fallbackReads).toBe(2);
     });
 
-    it('reuses the children read when neither the group nor the member revision moved', async () => {
+    it('serves the kept snapshot when neither the group nor the member revision moved', async () => {
         const { runtime, groups } = createRuntime();
         await seedGroup(groups, {
             groupId: 'room-one',
@@ -417,11 +424,17 @@ describe('group-state snapshots for a principal', () => {
             activeIds: ['bob'],
             leftIds: []
         });
+        const kept = await readKeptSnapshots(runtime, groups);
+        const [keptSnapshot] = (await kept.readSnapshots([{ ...SCOPE, groupId: 'room-one' }])).snapshots;
 
-        const [snapshot] = await groups.listSnapshotsForPrincipal(SCOPE, 'alice');
+        const list = await listSnapshots(groups, 'alice', kept);
 
-        expect(snapshot.group.groupId).toBe('room-one');
-        expect(runtime.batches).toHaveLength(5);
+        expect(list.snapshots).toEqual([keptSnapshot]);
+        expect(list.snapshots[0]).toBe(keptSnapshot);
+        expect(list.fallbackReads).toBe(0);
+        // The first selection, the probe, and the second selection.
+        expect(list.statements).toBe(3);
+        expect(runtime.batches).toHaveLength(2);
     });
 });
 
@@ -522,6 +535,26 @@ describe('group-state memberships for a principal', () => {
         await expect(readMemberships(runtime, () => Promise.reject(failure))).rejects.toBe(failure);
     });
 });
+
+type CurrentSnapshots = Pick<GroupStateCurrentSnapshotCache, 'readSnapshots'>;
+
+async function listSnapshots(
+    groups: GroupStateRepository,
+    principalId = 'alice',
+    currentSnapshots: CurrentSnapshots = createTestCurrentGroupSnapshots(groups)
+): Promise<GroupStatePrincipalSnapshotList> {
+    return await groups.readSnapshotListForPrincipal(SCOPE, principalId, currentSnapshots);
+}
+
+/** The principal's snapshots as read now, served later as kept snapshots whose rows may since have moved. */
+async function readKeptSnapshots(runtime: PrincipalReadRuntime, groups: GroupStateRepository): Promise<CurrentSnapshots> {
+    const read = await listSnapshots(groups);
+    runtime.batches.length = 0;
+    const byGroupId = new Map(read.snapshots.map((snapshot) => [snapshot.group.groupId, snapshot]));
+    return {
+        readSnapshots: async (refs) => ({ snapshots: refs.map((ref) => byGroupId.get(ref.groupId)), probes: 1, reads: 0 })
+    };
+}
 
 type ReadCurrentMemberships = (refs: readonly GroupRef[]) => Promise<VersionProbedReads<GroupStateMembership>>;
 

@@ -24,7 +24,7 @@ export function invokeWriterAfterRebind(
 export function invokeWriterAfterMultipleRebinds(
     repository: ClientStateRepository
 ): void {
-    let invoke: ClientStateRepository['readSnapshot'] | ClientStateRepository['deletePrincipal'] = repository.readSnapshot;
+    let invoke: ClientStateRepository['readSnapshot'] | ClientStateRepository['deleteInstance'] = repository.readSnapshot;
     const readers = {
         nested: {
             run: () => {
@@ -35,7 +35,7 @@ export function invokeWriterAfterMultipleRebinds(
     const writers = {
         nested: {
             run: () => {
-                invoke = repository.deletePrincipal;
+                invoke = repository.deleteInstance;
             }
         }
     };

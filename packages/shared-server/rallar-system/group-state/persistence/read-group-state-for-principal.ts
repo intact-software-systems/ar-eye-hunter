@@ -1,13 +1,4 @@
-import type { GroupPublicationGrant } from '@shared/api/group-publication/group-publication-grants.ts';
-import type {
-    Group,
-    GroupMember,
-    GroupPresenceSession,
-    GroupPresenceSummary,
-    GroupRef,
-    GroupScope,
-    GroupSnapshot
-} from '@shared/api/group-types.ts';
+import type { Group, GroupMember, GroupRef, GroupScope, GroupSnapshot } from '@shared/api/group-types.ts';
 import type { VersionProbedReads } from '@shared/cache/store-backed/version-probed-read-through-cache.ts';
 
 import { resolveRuntimeStateReadBatchLiveValues } from '../../../runtime-state/read-batch/resolve-runtime-state-read-batch-live-values.ts';
@@ -24,20 +15,12 @@ import {
     groupStateGroupStorageKey,
     groupStateScopeStorageKey
 } from './aggregate/group-aggregate-storage-keys.ts';
-import { assembleGroupStateSnapshot } from './assemble-group-state-snapshot.ts';
 import {
     assertDecodedGroupScope,
     decodeStoredGroupStateKey,
-    GroupStateRepositoryInvariantCorruptionError,
     toLiveGroupStateEntryValue
 } from './group-state-persistence-contracts.ts';
-import {
-    GROUPS_NAMESPACE,
-    MEMBERS_NAMESPACE,
-    PRESENCE_SUMMARIES_NAMESPACE,
-    PUBLICATION_GRANTS_NAMESPACE,
-    SESSIONS_NAMESPACE
-} from './group-state-runtime-namespaces.ts';
+import { GROUPS_NAMESPACE, MEMBERS_NAMESPACE } from './group-state-runtime-namespaces.ts';
 import { canonicalStoredMember } from './membership/group-membership-repository.ts';
 import {
     decodeGroupStateMemberStorageKey,
@@ -45,11 +28,6 @@ import {
 } from './membership/group-membership-storage-key.ts';
 import type { GroupStateMembership } from './membership/group-state-membership.ts';
 import { readGroupStateMemberships } from './membership/read-group-state-memberships.ts';
-import {
-    canonicalStoredSession,
-    canonicalStoredSummary
-} from './presence/group-presence-repository.ts';
-import { canonicalStoredPublicationGrants } from './publication/group-publication-grant-codec.ts';
 
 /** What a principal list selects the principal's member rows and group rows from. */
 interface PrincipalGroupSelectionInput {
@@ -61,24 +39,12 @@ interface PrincipalGroupSelectionInput {
 
 export interface ReadGroupStateSnapshotsForPrincipalInput extends PrincipalGroupSelectionInput {
     readonly readSnapshot: (ref: GroupRef) => Promise<GroupSnapshot | undefined>;
-    readonly currentSnapshots?: Pick<GroupStateCurrentSnapshotCache, 'readSnapshots'>;
+    readonly currentSnapshots: Pick<GroupStateCurrentSnapshotCache, 'readSnapshots'>;
 }
 
 export interface ReadGroupStateMembershipsForPrincipalInput extends PrincipalGroupSelectionInput {
     /** Undefined without a row-version reader: the groups are read directly, in one statement for all of them. */
     readonly memberships?: Pick<GroupStateMembershipCache, 'readMemberships'>;
-}
-
-interface PrincipalGroupSelection {
-    readonly member: RuntimeStateEntryValue<GroupMember>;
-    readonly group: RuntimeStateEntryValue<Group>;
-}
-
-interface PrincipalGroupChildren {
-    readonly members: readonly GroupMember[];
-    readonly summary: GroupPresenceSummary | undefined;
-    readonly sessions: readonly GroupPresenceSession[];
-    readonly publicationGrants: readonly GroupPublicationGrant[];
 }
 
 /** What a principal's group list cost: one statement per selection, revision probe, full read and fallback. */
@@ -105,8 +71,6 @@ interface PrincipalGroupValueReader<T extends GroupStateMembership> {
     readonly readAgain: (ref: GroupRef) => Promise<T | undefined>;
 }
 
-const PRINCIPAL_GROUP_CHILD_SELECTOR_COUNT = 4;
-
 /** The statements one list issued, accumulated as it reads. */
 interface PrincipalListTally {
     statements: number;
@@ -117,9 +81,7 @@ export async function readGroupStateSnapshotsForPrincipal(
     input: ReadGroupStateSnapshotsForPrincipalInput
 ): Promise<GroupStatePrincipalSnapshotList> {
     const tally: PrincipalListTally = { statements: 0, fallbackReads: 0 };
-    const read = input.currentSnapshots === undefined
-        ? await readAssembledPrincipalSnapshots(input, tally)
-        : await readCurrentPrincipalGroups(input, toCurrentSnapshotReader(input, input.currentSnapshots), tally);
+    const read = await readCurrentPrincipalGroups(input, createCurrentSnapshotReader(input), tally);
     return {
         snapshots: toActivePrincipalGroups(read.values, input.principalId),
         selectedMembers: read.selectedMembers,
@@ -132,7 +94,7 @@ export async function readGroupStateMembershipsForPrincipal(
     input: ReadGroupStateMembershipsForPrincipalInput
 ): Promise<GroupStatePrincipalMembershipList> {
     const tally: PrincipalListTally = { statements: 0, fallbackReads: 0 };
-    const read = await readCurrentPrincipalGroups(input, toMembershipReader(input), tally);
+    const read = await readCurrentPrincipalGroups(input, createMembershipReader(input), tally);
     return {
         memberships: toActivePrincipalGroups(read.values, input.principalId),
         selectedMembers: read.selectedMembers,
@@ -140,10 +102,10 @@ export async function readGroupStateMembershipsForPrincipal(
     };
 }
 
-function toCurrentSnapshotReader(
-    input: ReadGroupStateSnapshotsForPrincipalInput,
-    currentSnapshots: Pick<GroupStateCurrentSnapshotCache, 'readSnapshots'>
+function createCurrentSnapshotReader(
+    input: ReadGroupStateSnapshotsForPrincipalInput
 ): PrincipalGroupValueReader<GroupSnapshot> {
+    const { currentSnapshots } = input;
     return {
         readCurrent: async (refs) => {
             const read = await currentSnapshots.readSnapshots(refs);
@@ -153,7 +115,7 @@ function toCurrentSnapshotReader(
     };
 }
 
-function toMembershipReader(
+function createMembershipReader(
     input: ReadGroupStateMembershipsForPrincipalInput
 ): PrincipalGroupValueReader<GroupStateMembership> {
     const readDirect = async (refs: readonly GroupRef[]) =>
@@ -229,27 +191,6 @@ async function readCurrentPrincipalGroups<T extends GroupStateMembership>(
     return { values, selectedMembers: membersBefore.length };
 }
 
-/** Assembles each group from its children, read between two selections of the member and group rows. */
-async function readAssembledPrincipalSnapshots(
-    input: ReadGroupStateSnapshotsForPrincipalInput,
-    tally: PrincipalListTally
-): Promise<PrincipalGroupReads<GroupSnapshot>> {
-    const selectedBefore = await readPrincipalGroupSelections(input, tally);
-    const children = await readPrincipalGroupChildren(input.repository, selectedBefore, tally);
-    const readByGroupKey = new Map(selectedBefore.map((selection, index) => [
-        selection.group.entry.key,
-        { selection, children: children[index]! }
-    ]));
-    const selectedAfter = await readPrincipalGroupSelections(input, tally);
-    const values = await Promise.all(selectedAfter.map(async (selection) => {
-        const read = readByGroupKey.get(selection.group.entry.key);
-        return read === undefined || !isSamePrincipalGroupSelection(read.selection, selection)
-            ? await readGroupAgain(input.readSnapshot, selection.group.value, tally)
-            : toPrincipalGroupSnapshot(selection.group.value, read.children, input.observedAtEpochMs);
-    }));
-    return { values, selectedMembers: selectedBefore.length };
-}
-
 async function readGroupAgain<T extends GroupStateMembership>(
     readAgain: (ref: GroupRef) => Promise<T | undefined>,
     ref: GroupRef,
@@ -315,33 +256,6 @@ async function readPrincipalMembersAndGroups(
     };
 }
 
-async function readPrincipalGroupSelections(
-    input: ReadGroupStateSnapshotsForPrincipalInput,
-    tally: PrincipalListTally
-): Promise<readonly PrincipalGroupSelection[]> {
-    const activeMembers = await readActivePrincipalMembers(input, tally);
-    if (activeMembers.length === 0) {
-        return [];
-    }
-    const storedGroups = await readLiveSelections(
-        input.repository,
-        activeMembers.map((member, index) => ({
-            selectorId: `group:${index}`,
-            kind: 'key',
-            namespace: GROUPS_NAMESPACE,
-            key: groupStateGroupStorageKey(member.value)
-        })),
-        tally
-    );
-    return activeMembers.flatMap((member, index) => {
-        const [storedGroup] = storedGroups[index];
-        const group = storedGroup === undefined
-            ? undefined
-            : canonicalStoredGroup(storedGroup, toGroupRef(member.value));
-        return group === undefined ? [] : [{ member, group }];
-    });
-}
-
 function toPrincipalMember(
     stored: RuntimeStateEntryValue<JsonWireValue>,
     input: PrincipalGroupSelectionInput
@@ -352,52 +266,6 @@ function toPrincipalMember(
         ...toGroupRef(decoded),
         principalId: input.principalId
     });
-}
-
-async function readPrincipalGroupChildren(
-    repository: RuntimeStateRepositoryLike,
-    selections: readonly PrincipalGroupSelection[],
-    tally: PrincipalListTally
-): Promise<readonly PrincipalGroupChildren[]> {
-    if (selections.length === 0) {
-        return [];
-    }
-    const read = await readLiveSelections(
-        repository,
-        selections.flatMap(({ group }, index) => toPrincipalGroupChildSelectors(group.value, index)),
-        tally
-    );
-    return selections.map(({ group }, index) => {
-        const [members, [summary], sessions, publicationGrants] = read.slice(
-            index * PRINCIPAL_GROUP_CHILD_SELECTOR_COUNT,
-            (index + 1) * PRINCIPAL_GROUP_CHILD_SELECTOR_COUNT
-        );
-        return {
-            members: members.map((entry) => canonicalStoredMember(entry, group.value).value),
-            summary: summary === undefined
-                ? undefined
-                : canonicalStoredSummary(summary, group.value).value,
-            sessions: sessions.map((entry) => canonicalStoredSession(entry, group.value).value),
-            publicationGrants: canonicalStoredPublicationGrants(publicationGrants, group.value).map((entry) =>
-                entry.value
-            )
-        };
-    });
-}
-
-function toPrincipalGroupChildSelectors(ref: GroupRef, index: number): readonly RuntimeStateReadBatchSelector[] {
-    const groupKey = groupStateGroupStorageKey(ref);
-    return [
-        { selectorId: `members:${index}`, kind: 'prefix', namespace: MEMBERS_NAMESPACE, keyPrefix: `${groupKey}:` },
-        { selectorId: `summary:${index}`, kind: 'key', namespace: PRESENCE_SUMMARIES_NAMESPACE, key: groupKey },
-        { selectorId: `sessions:${index}`, kind: 'prefix', namespace: SESSIONS_NAMESPACE, keyPrefix: `${groupKey}:` },
-        {
-            selectorId: `publication-grants:${index}`,
-            kind: 'prefix',
-            namespace: PUBLICATION_GRANTS_NAMESPACE,
-            keyPrefix: `${groupKey}:`
-        }
-    ];
 }
 
 async function readLiveSelections(
@@ -416,34 +284,6 @@ async function readLiveSelections(
         throw new StateSnapshotReadConflictError(toRuntimeStateReadBatchSelectedKey(selectors[0]));
     }
     return resolved.selections.map((selection) => selection.entries);
-}
-
-function isSamePrincipalGroupSelection(
-    before: PrincipalGroupSelection,
-    after: PrincipalGroupSelection
-): boolean {
-    return before.group.entry.revision === after.group.entry.revision &&
-        before.member.entry.revision === after.member.entry.revision;
-}
-
-function toPrincipalGroupSnapshot(
-    group: Group,
-    children: PrincipalGroupChildren,
-    observedAtEpochMs: number
-): GroupSnapshot {
-    return assembleGroupStateSnapshot(
-        {
-            group,
-            members: children.members,
-            summary: children.summary,
-            authoritativeSessions: children.sessions,
-            publicationGrants: children.publicationGrants,
-            groupRevision: group.snapshotVersion,
-            observedAtEpochMs,
-            sessionLeaseFields: 'authoritative'
-        },
-        (storageKey, message) => new GroupStateRepositoryInvariantCorruptionError(storageKey, message)
-    );
 }
 
 function toGroupRef(ref: GroupRef): GroupRef {
