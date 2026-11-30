@@ -1199,7 +1199,9 @@ snapshot, narrowed to the listed sessions, the principal's sessions or the one
 peer, so the signed targets and a receipt's expected recipients are that
 audience; a peer send rides as a frozen multicast of one, relayed through the
 room's tree. A named session without `subscribe` is left out silently. A
-receipted peer send to such a session, or to the sending session itself, is
+receipted peer send to such a session, to a holder of `subscribe` whose session
+or member row the cached room's authority does not admit (one in another scope),
+or to the sending session itself, is
 refused `unauthorized` by the sending page under `rtc`, as WS refuses it, and
 under `rtc-with-ws-fallback` moves to WS at admission, where the server decides
 from its live audience; an `ack: 'none'` one falls back on `no-route`, and
@@ -1247,6 +1249,22 @@ refuses it answers the NACK and starts no receipt, and the handle reads
 `rejected`. The
 cached check is advisory: a cache older than a grant refuses the send until the
 grant's delta lands.
+
+**Limits:** the sending page judges a receipted peer send by the receipt it
+states and by grants, never by subscriptions, and from its cached room. Over RTC
+a peer send that states no receipt and takes `receiver` from a carrier's QoS
+provider default is not judged: one to an addressee the check would refuse is
+frozen to nobody and reads `acknowledged` with zero recipients. The facade
+installs no provider and every facade send states its `ack`, so only a carrier
+composed from the package entry can send one. Over RTC, on either strategy, a
+peer that holds `subscribe` but no active subscription is sent the frame,
+delivers nothing and answers `not-subscribed`, so the receipt records it outside
+and runs out (`receipt-exhausted`): under `rtc` the handle ends `failed` there,
+and under `rtc-with-ws-fallback` the send then moves to WS. WS refuses such a
+send `unauthorized` at once. Under `rtc` alone a cache older than the
+addressee's grant refuses a send the server would deliver, until the grant's
+delta or the next snapshot reaches the page; under `rtc-with-ws-fallback` the
+server decides.
 
 A granted channel reaches only sessions that subscribed: `subscribe(handler)`
 registers the handler and returns a `RallarTopicSubscription` token whose

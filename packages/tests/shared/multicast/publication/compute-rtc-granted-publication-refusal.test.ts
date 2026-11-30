@@ -8,17 +8,28 @@ import {
     type ALAckMode,
     type ALMessage
 } from '@shared/al-contracts/al-contract.ts';
+import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import {
     computeRtcGrantedPublicationRefusal,
     resolveRtcGrantedAddresseeRefusal,
     resolveRtcGrantedPublicationShapeRefusal,
-    RTC_GRANTED_PUBLICATION_REFUSALS
+    RTC_GRANTED_PUBLICATION_REFUSALS,
+    type ResolveRtcGrantedAddresseeRefusalInput
 } from '@shared/multicast/publication/compute-rtc-granted-publication-refusal.ts';
 
-import { ORIGIN_PRINCIPAL_REF, ORIGIN_ROOM, toOriginFrozenTargets } from '../rtc-origin-overlay-fixture.ts';
+import {
+    createOriginSnapshot,
+    ORIGIN_PRINCIPAL_REF,
+    ORIGIN_ROOM,
+    toOriginFrozenTargets,
+    toOtherScopeMember,
+    toOtherScopeSession
+} from '../rtc-origin-overlay-fixture.ts';
 
 const ROUTE = { topicId: 'room.granted-feed', resourceId: 'feed-1', contextId: ORIGIN_ROOM.groupId };
 const PROOF = { alg: 'ES256', keyId: 'k'.repeat(43), signature: 's'.repeat(86) } as const;
+/** The room that admits `a`, `b` and `c`. */
+const ADMITTING_ROOM = createOriginSnapshot(['a', 'b', 'c'], 1);
 
 describe('computeRtcGrantedPublicationRefusal', () => {
     it.each<ALAckMode>(['none', 'receiver', 'group-leader'])('carries a signed room multicast asking ack %s unchanged', (ack) => {
@@ -121,7 +132,15 @@ describe('resolveRtcGrantedAddresseeRefusal', () => {
         ['a non-holder, the receipt asked by its quality of service', { ...createUnicast('none', 'c'), qos: { ack: { algo: 'receiver' } } }, ['b']],
         ['a non-holder, the receipt asked as all-logical-recipients', createUnicast('all-logical-recipients', 'c'), ['b']]
     ])('refuses a receiver unicast to %s', (_name, msg, holders) => {
-        expect(resolveRtcGrantedAddresseeRefusal({ msg, selfSessionId: 'a', subscribeHolders: new Set(holders) }))
+        expect(resolveRtcGrantedAddresseeRefusal(toAddresseeInput(msg, holders, ADMITTING_ROOM)))
+            .toBe(RTC_GRANTED_PUBLICATION_REFUSALS.addresseeNotSubscribed);
+    });
+
+    it.each<[string, GroupSnapshot]>([
+        ['whose session its room does not admit', toOtherScopeSession(ADMITTING_ROOM, 'b')],
+        ['whose member row its room does not admit', toOtherScopeMember(ADMITTING_ROOM, 'b')]
+    ])('refuses a receiver unicast to a holder of subscribe %s, which the freeze would leave out', (_name, snapshot) => {
+        expect(resolveRtcGrantedAddresseeRefusal(toAddresseeInput(createUnicast('receiver', 'b'), ['b'], snapshot)))
             .toBe(RTC_GRANTED_PUBLICATION_REFUSALS.addresseeNotSubscribed);
     });
 
@@ -132,9 +151,13 @@ describe('resolveRtcGrantedAddresseeRefusal', () => {
         ['a receiver multicast', createMulticast('receiver')],
         ['a receiver room list naming a non-holder', { ...createRoomBroadcast(), delivery: { reliability: 'best-effort', ack: 'receiver' } }]
     ])('passes %s', (_name, msg) => {
-        expect(resolveRtcGrantedAddresseeRefusal({ msg, selfSessionId: 'a', subscribeHolders: new Set(['b']) })).toBeUndefined();
+        expect(resolveRtcGrantedAddresseeRefusal(toAddresseeInput(msg, ['b'], ADMITTING_ROOM))).toBeUndefined();
     });
 });
+
+function toAddresseeInput(msg: ALMessage, holders: readonly string[], snapshot: GroupSnapshot): ResolveRtcGrantedAddresseeRefusalInput {
+    return { msg, selfSessionId: 'a', subscribeHolders: new Set(holders), snapshot, nowEpochMs: Date.now() };
+}
 
 function createMulticast(ack: ALAckMode): ALMessage {
     return newALMulticastMessage({

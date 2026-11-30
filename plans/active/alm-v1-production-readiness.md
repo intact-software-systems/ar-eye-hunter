@@ -1676,7 +1676,16 @@ These should be closed:
   default is not judged; a grant holder with no live subscription row is admitted on RTC, where
   WS would refuse it; and under `rtc` alone a stale cached room refuses a send that WS would
   deliver. The maintainer ruled on the four on 2026-11-27: fix the first in a pull request of its
-  own, test first, and state the other three as limits. None of that is done.
+  own, test first, and state the other three as limits. #992 does both. The first was a holder
+  whose session or member row is in another scope: `computeGrantedSubscribeHolders` let it pass,
+  and the freeze, which draws its audience by the room authority's `resolveRtcRoomPeerDenial`,
+  left it out. A left, absent or expired member was already refused. The addressee is now judged
+  by that predicate too, and ends as #939's shapes do on both strategies. The other three are
+  stated in the API reference's granted-channel **Limits** paragraph and as proofs on the matrix
+  row, each pinned: the provider default and the unsubscribed holder by a new test each, the
+  stale cache by #939's tests. On RTC the unsubscribed holder is not `acknowledged`: it answers
+  `not-subscribed`, the receipt records it outside and runs out (`receipt-exhausted`), and under
+  `rtc-with-ws-fallback` the send then moves to WS, which refuses it.
 - **T3.** Closed by #930 (D787). `awaitReply` on a request whose topic WS cannot carry resolves
   `unanswerable` at once, with the `$.topicId` issue the responder's `reply()` would be refused
   with, and arms no timer. Before, it read `timeout` after the full wait. `awaitReply` still
@@ -2216,7 +2225,8 @@ and added one row to the matrix.
 11. **The two receipt rules of R10 (decision 10).** Design first, after the caps. Unblocked by:
     nothing.
 12. **The small ruled fixes.** The fix for a grant holder the room authority does not admit
-    reading `acknowledged` with zero recipients, test first, in a pull request of its own (T2);
+    reading `acknowledged` with zero recipients, test first, in a pull request of its own, and
+    T2's other three stated as limits: #992 (T2);
     with the two of item 1 and T5 of item 3, the four small fixes the rulings of 2026-11-27 order,
     which start as the open branches merge (ruled 2026-11-28). Unblocked by: nothing.
 13. **The second write path's written requirements (A10).** Done (#986). Question 1 is ruled: the
@@ -2748,7 +2758,7 @@ an item's note holds the detail, the line names the item.
 - **The publication workload family (P1), 2026-11-27.** The campaign's fault leg 2 and its
   recovery rule for `live` (P1). P12: the drift is the contract for now (P12).
 - **#939's four leftovers (T2), 2026-11-27.** Fix the first, test first, in its own pull request;
-  state the other three as limits.
+  state the other three as limits. Done in #992.
 - **Documents, 2026-11-27.** Criterion 4 of the product description is met with two notes and
   criterion 2 is partial. Criterion 5 was ruled partial until the pin's rise was ruled, which it
   was on 2026-11-28 (A2). Asked after #943 merged, criterion 6 stays partial.
