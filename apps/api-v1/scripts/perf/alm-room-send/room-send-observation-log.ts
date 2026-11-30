@@ -25,6 +25,7 @@ export type RoomSendObservedReads = Omit<
     | 'sendEnds'
     | 'declinedRepairs'
     | 'liveResendByInstance'
+    | 'capacityByInstance'
 >;
 
 /** One frame a session's socket read while observation lasted. */

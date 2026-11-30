@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { ReadAdminOverview } from '@shared-server/rallar-system/admin-operations/read-admin-overview.ts';
+import { createDefaultWsQueueBoxServerCapacityCounts } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-counts.ts';
+
 import { createRtcTopologyAdminMetrics } from './test-support/create-rtc-topology-admin-metrics.ts';
 
 const NOW_EPOCH_MS = 1_700_000_000_000;
@@ -61,6 +63,10 @@ describe('ReadAdminOverview', () => {
                     almReceipts: {
                         diagnostics: { capacity: 256, messages: [] },
                         losses: { droppedCounts: 0, expiredOpenReceipts: 0, unstoredTerminalReceipts: 0, absentEndedHeads: 0, abandonedEndedReceipts: 0 },
+                        processLocal: true
+                    },
+                    almCapacity: {
+                        counts: createDefaultWsQueueBoxServerCapacityCounts().getCounts(),
                         processLocal: true
                     },
                     almInbound: { losses: { lostParks: 0 }, processLocal: true },

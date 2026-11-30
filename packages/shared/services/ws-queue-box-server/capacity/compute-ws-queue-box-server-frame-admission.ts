@@ -6,7 +6,7 @@ import {
     type WsQueueBoxServerConnectionCapacityLimits
 } from './ws-queue-box-server-capacity-limits.ts';
 
-/** A frame as the socket delivers it, before anything parses it. */
+/** A frame as the socket delivered it: the gate measures its raw size, whatever the socket parsed of it since. */
 export type WsQueueBoxServerFrame = string | ArrayBufferLike;
 
 /** The connection gate's state at an instant: its two buckets and the frames whose handling has not settled. */

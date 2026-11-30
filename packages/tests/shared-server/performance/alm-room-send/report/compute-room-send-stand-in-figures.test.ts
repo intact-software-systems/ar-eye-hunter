@@ -48,6 +48,7 @@ const OBSERVATIONS: RoomSendCellObservations = {
         { msgId: 'unknown-1', reason: 'send-ended', atMs: 31_002 },
         { msgId: 'unknown-1', reason: 'send-ended', atMs: 31_003 }
     ],
+    capacityByInstance: [],
     liveResendByInstance: [],
     observationEndedAtMs: 95_000
 };

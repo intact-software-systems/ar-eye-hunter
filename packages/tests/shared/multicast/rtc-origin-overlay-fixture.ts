@@ -398,6 +398,22 @@ export function toOriginDirectedSnapshot(snapshot: GroupSnapshot, directorSessio
     };
 }
 
+/** The room with `sessionId`'s session row in another workspace: it holds `subscribe`, and its room's authority refuses it. */
+export function toOtherScopeSession(snapshot: GroupSnapshot, sessionId: string): GroupSnapshot {
+    return {
+        ...snapshot,
+        activeSessions: snapshot.activeSessions.map((session) => session.sessionId === sessionId ? { ...session, workspaceId: 'other-workspace' } : session)
+    };
+}
+
+/** The room with `principalId`'s member row in another workspace: it holds `subscribe`, and its room's authority refuses it. */
+export function toOtherScopeMember(snapshot: GroupSnapshot, principalId: string): GroupSnapshot {
+    return {
+        ...snapshot,
+        members: snapshot.members.map((member) => member.principalId === principalId ? { ...member, workspaceId: 'other-workspace' } : member)
+    };
+}
+
 export function createOriginOverlay(
     nextHopSessionIds: readonly string[],
     nextHopsBySessionId?: OverlayInfo['nextHopsBySessionId']

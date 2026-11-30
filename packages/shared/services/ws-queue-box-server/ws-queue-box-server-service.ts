@@ -78,6 +78,12 @@ import {
 import type { InboxOutboxEngine } from '../inbox-outbox-engine.ts';
 import { QueueBoxUtilities } from '../queue-box-utilities.ts';
 import type { OnWebSocketServerMessageCallback } from '../queue-message-callbacks.ts';
+import {
+    createDefaultWsQueueBoxServerCapacityCounts,
+    type WsQueueBoxServerCapacityCounts
+} from './capacity/ws-queue-box-server-capacity-counts.ts';
+import { WsQueueBoxServerConnectionCapacity } from './capacity/ws-queue-box-server-connection-capacity.ts';
+import { WsQueueBoxServerSenderCapacity } from './capacity/ws-queue-box-server-sender-capacity.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from './decode-ws-queue-box-server-prepared-message.ts';
 import { WsQueueBoxServerSocketIngress } from './ingress/ws-queue-box-server-socket-ingress.ts';
 import type { WsQueueBoxServerFirstLivePublicationDto } from './live-resend/compute-ws-queue-box-server-live-resend-entry.ts';
@@ -179,6 +185,10 @@ export namespace WsQueueBoxServerService {
         readonly receiptObserver?: WsQueueBoxServerReceiptObserver;
         /** The receipts this server loses, counted in memory; a counter of its own when absent. */
         readonly receiptLosses?: WsQueueBoxServerReceiptLosses;
+        /** What the capacity gates count, and the figures they judge by; default figures in counts of its own when absent. */
+        readonly capacityCounts?: WsQueueBoxServerCapacityCounts;
+        /** The signals the sender gate exempts from its rates and its ledger; none when absent. */
+        readonly isExemptSignal?: (message: ALMessage) => boolean;
         /** The parks this server loses, counted in memory; a counter of its own when absent. */
         readonly parkLosses?: ALInboundParkLosses;
         readonly dequeueTiming?: ALOutboundDequeuedAdmission.TimingSink;
@@ -241,6 +251,8 @@ export namespace WsQueueBoxServerService {
         readonly inboundDiagnostics: ALInboundRuntimeDiagnosticsSink | undefined;
         readonly receiptObserver?: WsQueueBoxServerReceiptObserver;
         readonly receiptLosses: WsQueueBoxServerReceiptLosses;
+        readonly capacityCounts: WsQueueBoxServerCapacityCounts;
+        readonly isExemptSignal: (message: ALMessage) => boolean;
         readonly parkLosses: ALInboundParkLosses;
         readonly dequeueTiming?: ALOutboundDequeuedAdmission.TimingSink;
         readonly outboundDeliveryOutcome: ((outcome: WsOutboxDeliveryOutcome) => void) | undefined;
@@ -317,7 +329,7 @@ export class WsQueueBoxServerService {
         this.inboundAuthority = this.createInboundAuthority(dependencies);
         this.inboundDelivery = this.createInboundDelivery(dependencies);
         this.inboundRuntime = this.createInboundRuntime(dependencies);
-        this.socketIngress = this.createSocketIngress();
+        this.socketIngress = this.createSocketIngress(dependencies);
         this.registerSocketIngress();
     }
 
@@ -709,22 +721,41 @@ export class WsQueueBoxServerService {
         };
     }
 
-    private createSocketIngress(): WsQueueBoxServerSocketIngress {
+    /** The gates date a message on the admission's own clock, and hold a track as long as either lane's store keeps it. */
+    private createSocketIngress(dependencies: WsQueueBoxServerService.Dependencies): WsQueueBoxServerSocketIngress {
+        const { inboundRuntime, capacityCounts } = dependencies;
         return new WsQueueBoxServerSocketIngress({
             serverPeerId: this.name,
             receiptObserver: this.receiptObserver,
             inboundAuthority: this.inboundAuthority,
             inboundRuntime: this.inboundRuntime,
-            receipts: this.receipts
+            clock: inboundRuntime.clock,
+            receipts: this.receipts,
+            connectionCapacity: new WsQueueBoxServerConnectionCapacity(capacityCounts),
+            senderCapacity: new WsQueueBoxServerSenderCapacity({
+                counts: capacityCounts,
+                trackHoldMs: Math.max(
+                    inboundRuntime.admissionStore.orderingTrackTtlMs,
+                    inboundRuntime.volatileStores?.admissionStore.orderingTrackTtlMs ?? 0
+                ),
+                isExemptSignal: dependencies.isExemptSignal
+            })
         });
     }
 
     private registerSocketIngress(): void {
         this.socket.onMessageDo(this.name, {
             maxMessageBytes: AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes,
-            onMessage: async (connection: ConnectionContext, data) => {
-                await this.acceptIncomingMessage(data, connection.id);
+            onMessage: async (connection: ConnectionContext, value, event) => {
+                await this.socketIngress.acceptIncomingFrame({
+                    connection,
+                    frame: event.data,
+                    decoded: decodeALMessageValue(value)
+                });
             }
+        });
+        this.socket.onWebsocketCallbacksDo(this.name, {
+            onClose: (connection) => this.socketIngress.dropConnection(connection)
         });
     }
 
@@ -733,6 +764,8 @@ export class WsQueueBoxServerService {
         this.liveResend.dispose();
         this.inboundAuthority.dispose();
         this.socket.removeOnMessageCallbackById(this.name);
+        this.socket.removeWebsocketCallbackById(this.name);
+        this.socketIngress.dispose();
         const inboundDisposed = this.inboundRuntime.dispose();
         const receiptsDisposed = this.receipts.dispose();
         const outboundDisposed = this.outboundRuntime.dispose();
@@ -1153,6 +1186,8 @@ export function createDefaultWsQueueBoxServerService(input: WsQueueBoxServerServ
         inboundDiagnostics: input.inboundDiagnostics,
         receiptObserver: input.receiptObserver,
         receiptLosses: input.receiptLosses ?? new WsQueueBoxServerReceiptLosses(),
+        capacityCounts: input.capacityCounts ?? createDefaultWsQueueBoxServerCapacityCounts(),
+        isExemptSignal: input.isExemptSignal ?? (() => false),
         parkLosses: input.parkLosses ?? new ALInboundParkLosses(),
         dequeueTiming: input.dequeueTiming,
         outboundDeliveryOutcome: input.outboundDeliveryOutcome,
