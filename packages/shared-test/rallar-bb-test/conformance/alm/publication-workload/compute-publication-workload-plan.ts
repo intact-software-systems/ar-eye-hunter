@@ -10,8 +10,12 @@ export interface PublicationWorkloadPlan {
     readonly roomCount: number;
     /** The agents of every room together. */
     readonly agentCount: number;
-    /** The agents of one room that only subscribe. */
+    /** The agents of one room that only subscribe, the stable and the churning together. */
     readonly subscriberCount: number;
+    /** One room's subscribers that stay through the window. */
+    readonly stableSubscriberCount: number;
+    /** One room's subscribers that leave and rejoin in it; 0 for a point with no churn. */
+    readonly churningSubscriberCount: number;
     /**
      * The frames one publisher's publication stage is expected to hand to a carrier. A loss acts later, on the written
      * frame, so it takes none of them away.
@@ -58,12 +62,16 @@ export function computePublicationWorkloadPlan(parameters: PublicationWorkloadPa
     const expectedAdmissions = frameCount;
     const expectedLostFrames = computePublicationWorkloadLostFrameCount(parameters, frameCount);
     const expectedInboundMessages = (expectedAdmissions - expectedLostFrames) * publisherCount;
+    const subscriberCount = participantCount - publisherCount;
+    const churningSubscriberCount = parameters.churn.kind === 'cycles' ? parameters.churn.churnersPerRoom : 0;
     return {
         frameCount,
         configuredRateHz: 1_000 / parameters.publishIntervalMs,
         roomCount,
         agentCount: roomCount * participantCount,
-        subscriberCount: participantCount - publisherCount,
+        subscriberCount,
+        stableSubscriberCount: subscriberCount - churningSubscriberCount,
+        churningSubscriberCount,
         expectedAdmissions,
         expectedLostFrames,
         expectedInboundMessages,
@@ -77,10 +85,13 @@ export function computePublicationWorkloadPlan(parameters: PublicationWorkloadPa
 }
 
 /**
- * The smallest whole count whose share of `expected` reaches the ratio. The count is tested as a share because the
- * product alone can land under the whole number it stands for: 100 x 0.57 is 56.99999999999999.
+ * The smallest whole count whose share of `expected` reaches the ratio, and none of none. The count is tested as a share
+ * because the product alone can land under the whole number it stands for: 100 x 0.57 is 56.99999999999999.
  */
 export function computePublicationWorkloadMinimumCount(expected: number, ratio: number): number {
+    if (expected === 0) {
+        return 0;
+    }
     const floor = Math.floor(expected * ratio);
     return floor / expected >= ratio ? floor : floor + 1;
 }

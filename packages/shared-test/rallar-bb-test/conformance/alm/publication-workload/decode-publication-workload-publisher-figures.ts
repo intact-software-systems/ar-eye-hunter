@@ -1,20 +1,25 @@
 import type { ALOutboundPublicationStageReport } from '@shared/alm/outbound/publication/al-outbound-publication-stage.ts';
 import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
-import { Either } from '@shared/resilience/Either.ts';
+import { Either, EitherCollectors } from '@shared/resilience/Either.ts';
 import { decodeTransportFaultActedCounts } from '@shared/transport-faults/to-transport-fault-acted-counts.ts';
 
 import { decodeALOutboundPublicationStageReport } from '../../../alm/decode-al-outbound-publication-stage-report.ts';
 import {
     decodeFiniteNumber,
+    decodeNonBlankText,
     decodeNonNegativeInteger,
+    decodePositiveInteger,
     decodeRecord
 } from '../../../runtime/decode-runtime-result-values.ts';
 
+import type { PublicationWorkloadSend } from './compute-publication-workload-churn-figures.ts';
 import type { PublicationWorkloadLoss } from './validate-publication-workload-loss.ts';
 
 /** What one publisher of a room left: a value is `undefined` where the command's result holds none. */
 export interface PublicationWorkloadPublisherResults {
     readonly agentId: string;
+    /** The `value` of the result of the publisher's connect: its `sessionId` names its frames on a subscriber's page. */
+    readonly connect: ApiJsonValue | undefined;
     /** The `value` of the result of the publisher's `loop`. */
     readonly loop: ApiJsonValue | undefined;
     /** The `value` of the result of the `stats` the publisher read after its window. */
@@ -163,4 +168,44 @@ function decodeDroppedSends(
         (issue) => Either.ofLeft([`${path}.acted must be the fault's acted counts: ${issue}`]),
         (acted) => Either.ofRight(acted.drop)
     );
+}
+
+/**
+ * The frames the publisher's loop sent, frame k at the start of iteration k's send, and its page's session as their
+ * sender. The left names every field it cannot read: `<path>.connect.sessionId`, or under `<path>.loop.results` a child
+ * of the loop.
+ */
+export function decodePublicationWorkloadSends(
+    publisher: PublicationWorkloadPublisherResults,
+    path: string
+): Either<readonly string[], readonly PublicationWorkloadSend[]> {
+    const senderId = decodeNonBlankText(decodeRecord(publisher.connect).sessionId);
+    const { results } = decodeRecord(publisher.loop);
+    const children = Array.isArray(results)
+        ? results.map((child, index) => decodeSentFrame(child, `${path}.loop.results[${index}]`))
+        : [Either.ofLeft<readonly string[], SentFrame>([`${path}.loop.results must be the loop's child results`])];
+    const issues = [
+        ...(senderId === undefined ? [`${path}.connect.sessionId must name the publisher page's session`] : []),
+        ...EitherCollectors.toListFoldLefts(children).flat()
+    ];
+    if (issues.length > 0 || senderId === undefined) {
+        return Either.ofLeft(issues);
+    }
+    return Either.ofRight(EitherCollectors.toListFoldRights(children).map((frame) => ({ senderId, ...frame })));
+}
+
+type SentFrame = Omit<PublicationWorkloadSend, 'senderId'>;
+
+/** The loop's iteration k sends sequence number k. */
+function decodeSentFrame(child: unknown, path: string): Either<readonly string[], SentFrame> {
+    const record = decodeRecord(child);
+    const seq = decodePositiveInteger(record.iteration);
+    const sentAtEpochMs = decodeFiniteNumber(decodeRecord(record.result).startedAtEpochMs);
+    if (seq === undefined || sentAtEpochMs === undefined) {
+        return Either.ofLeft([
+            ...(seq === undefined ? [`${path}.iteration must be a whole number of at least 1`] : []),
+            ...(sentAtEpochMs === undefined ? [`${path}.result.startedAtEpochMs must be a finite number`] : [])
+        ]);
+    }
+    return Either.ofRight({ seq, sentAtEpochMs });
 }

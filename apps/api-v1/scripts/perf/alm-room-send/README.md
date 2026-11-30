@@ -261,6 +261,13 @@ unordered run of one shape never share a name. It holds:
 - each instance's live resend, `observations.liveResendByInstance`: the `wsLiveResend` block of the
   group formation metrics, as the API's admin reads state it, at the end of observation, and its
   `republished` count read at the window's opening and once a second after it;
+- each instance's capacity counts, `observations.capacityByInstance`: what its WS server's
+  capacity gates counted, as the API's admin realtime read reports `almCapacity.counts`, read once
+  observation ended. The gates count and refuse nothing. Each instance's service is wired as the
+  middleware wires the API's, with `isInstanceLocalRtcSignal` as its exempt signal and counts of its
+  own at the default figures. The cell hands each frame to the service's `acceptIncomingMessage`,
+  below the socket bridge, so only the sender gate judges it: the connection gate's counts, its
+  peaks and its held connections are zero by construction;
 - of the observations, the count of each list, and:
   - in full, with their instants: the later offers (`resends`), the receipts, the NACKs and repair
     requests (`controls`), any control of another kind (`unclassifiedControls`), the sends the
@@ -416,6 +423,12 @@ orderings unless it says otherwise below: two lines are worded by the ordering, 
   (`notScheduled.ownerFull`). The count of copies written more than once, on the line of the repeats,
   holds the silent recipients' copies the live resend wrote again too; the copies written again at
   the recipients that ACK are the rest of it.
+
+- **Capacity by instance.** One line for each instance, before the process lines: what its sender
+  gate would have refused, counted and not enforced, by limit (send rate, send bytes, live messages,
+  live bytes, tracks, deadline horizon, id length), and the most it held for one sender: live
+  messages and bytes, tracks, and the farthest data deadline ahead it admitted. The connection
+  gate's counts are not printed: the cell enters below the socket bridge, so they are zero.
 
 Three more lines appear only when a count of theirs is above zero: what the run recorded beside the
 sends it knows, delays that came out below zero, and copies written before their send's offer was

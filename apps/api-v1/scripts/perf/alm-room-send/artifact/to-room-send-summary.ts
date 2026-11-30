@@ -5,13 +5,16 @@ import type { RoomSendDelaySummary } from '../report/compute-room-send-delay-sum
 import type { RoomSendLiveResendInstanceFigures } from '../report/compute-room-send-live-resend-figures.ts';
 import type { RoomSendReport } from '../report/compute-room-send-report.ts';
 import type { RoomSendResendCauseFigures } from '../report/compute-room-send-resend-figures.ts';
+import type { RoomSendCellInstanceCapacity } from '../room-send-cell-observations.ts';
 import type { RoomSendArtifact } from './to-room-send-artifact.ts';
 
 /** What of an artifact its summary prints. */
-export type RoomSendSummarySource = Pick<
-    RoomSendArtifact,
-    'commit' | 'dirty' | 'shape' | 'applicationPool' | 'observation' | 'loadAverage' | 'run' | 'report'
->;
+export type RoomSendSummarySource =
+    & Pick<
+        RoomSendArtifact,
+        'commit' | 'dirty' | 'shape' | 'applicationPool' | 'observation' | 'loadAverage' | 'run' | 'report'
+    >
+    & { readonly observations: Pick<RoomSendArtifact['observations'], 'capacityByInstance'>; };
 
 const MS_PER_SECOND = 1_000;
 const SHORT_COMMIT_LENGTH = 7;
@@ -33,7 +36,8 @@ const NO_TRACK = 'not applicable: unordered sends have no track';
  * when it was recorded. The copies written out of the order offered are worded by the ordering of the run's sends,
  * and the two figures that need a track, the copies past a predecessor never written and the view before each
  * track's first control, are printed as not applicable for a run of unordered sends. A run with silent recipients
- * prints what they were written and what each instance's live resend did, after the recovery lines. The last three
+ * prints what they were written and what each instance's live resend did, after the recovery lines. Each instance's
+ * capacity line says what its sender gate would have refused and held, counted and not enforced. The last three
  * lines are there only when a count of theirs is above zero.
  */
 export function toRoomSendSummary(source: RoomSendSummarySource): readonly string[] {
@@ -44,6 +48,7 @@ export function toRoomSendSummary(source: RoomSendSummarySource): readonly strin
         ...toReceiptLines(source.report),
         ...toRecoveryLines(source),
         ...toSilentRecipientLines(source.report),
+        ...source.observations.capacityByInstance.map(toCapacityLine),
         toProcessLine('send window', source.run.sendWindow),
         toProcessLine('tail', source.run.tail),
         ...toStrayLines(source.report)
@@ -214,6 +219,17 @@ function toLiveResendLine(instance: RoomSendLiveResendInstanceFigures): string {
         `held passes ${wsLiveResend.heldPasses}, late resends ${wsLiveResend.lateResends}, ` +
         `dropped at their deadline ${wsLiveResend.droppedAtDeadline}, ` +
         `not scheduled for a sender at its bound ${wsLiveResend.notScheduled.ownerFull}`;
+}
+
+/** The cell enters below the socket bridge, so only the sender gate's counts are printed: the connection gate's are 0. */
+function toCapacityLine({ instanceIndex, almCapacity }: RoomSendCellInstanceCapacity): string {
+    const { wouldRefuse, peaks } = almCapacity;
+    return `capacity, instance ${toRoomSendInstanceLetter(instanceIndex)} (counted, not enforced): the sender gate ` +
+        `would refuse send rate ${wouldRefuse.sendRate}, send bytes ${wouldRefuse.sendBytes}, ` +
+        `live messages ${wouldRefuse.liveMessages}, live bytes ${wouldRefuse.liveBytes}, tracks ${wouldRefuse.tracks}, ` +
+        `deadline horizon ${wouldRefuse.deadlineHorizon}, id length ${wouldRefuse.idLength}; peaks live messages ` +
+        `${peaks.liveMessages}, live bytes ${peaks.liveBytes}, tracks ${peaks.tracks}, farthest data deadline ` +
+        toSeconds(peaks.farthestDeadlineAheadMs.data);
 }
 
 /** How loaded the run's process was over one span. The loop's lag says whether its one event loop kept up. */
