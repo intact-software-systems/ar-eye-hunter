@@ -9,11 +9,16 @@ import { GroupStateCurrentSnapshotCache } from '@shared-server/rallar-system/gro
 import { InMemoryGroupStateEventStore } from '@shared-server/rallar-system/state-events/in-memory-group-state-event-store.ts';
 import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
 import type { RuntimeStateReadBatchSelector } from '@shared-server/runtime-state/read-batch/runtime-state-read-batch.ts';
-import type { GroupMember, GroupPresenceSession, GroupRef } from '@shared/api/group-types.ts';
+import type { GroupRef } from '@shared/api/group-types.ts';
 
 import { TEST_APP_INBOX_FINISHED_RETENTION_MS } from '../../../../packages/tests/shared-server/rallar-system/app-inbox/test-support/test-app-inbox-finished-retention.ts';
 import { createApiV1TestPGliteDatabaseLifecycle } from './api-v1-test-pglite-database.ts';
-import { canonicalAuditStamp, groupFixture } from './pglite-state-mutation-test-runtime.ts';
+import {
+    activeMemberFixture,
+    canonicalAuditStamp,
+    groupFixture,
+    presenceSessionFixture
+} from './pglite-state-mutation-test-runtime.ts';
 
 const REF: GroupRef = { applicationId: 'app-1', workspaceId: 'workspace-1', groupId: 'cached-room' };
 const SESSION_EXPIRES_AT_EPOCH_MS = Date.parse('2999-01-01T00:00:00.000Z');
@@ -97,7 +102,7 @@ test('five principal audiences share unchanged group values while retaining dura
         const group = await seeded.repository.findGroup(REF);
         assert.ok(group);
         for (let index = 0; index < 49; index += 1) {
-            await seeded.repository.putMember(createMember(`member-${index}`, 'member'));
+            await seeded.repository.putMember(activeMemberFixture(REF, `member-${index}`, 'member'));
         }
         await seeded.repository.putGroup({ ...group, activeMemberCount: 50 });
         seeded.takeValueRows();
@@ -121,7 +126,7 @@ test('a principal audience observes revoked membership and expired presence desp
     try {
         const group = await seeded.repository.findGroup(REF);
         assert.ok(group);
-        await seeded.repository.putMember(createMember('bob', 'member'));
+        await seeded.repository.putMember(activeMemberFixture(REF, 'bob', 'member'));
         await seeded.repository.putGroup({ ...group, activeMemberCount: 2 });
         const first = await seeded.repository.listSnapshotsForPrincipal(REF, 'alice', seeded.cache);
         assert.equal(first[0].activeSessions.length, 1);
@@ -130,7 +135,7 @@ test('a principal audience observes revoked membership and expired presence desp
         assert.equal(expired[0].activeSessions.length, 0);
         assert.equal(seeded.fullReads(), 2);
 
-        const member = createMember('alice', 'owner');
+        const member = activeMemberFixture(REF, 'alice', 'owner');
         await seeded.repository.putMember({ ...member, status: 'left', left: canonicalAuditStamp(2) });
         await seeded.repository.putGroup({ ...group, activeMemberCount: 1 });
         assert.deepEqual(await seeded.repository.listSnapshotsForPrincipal(REF, 'alice', seeded.cache), []);
@@ -146,7 +151,7 @@ test('a group written between the snapshot read and the second selection is read
         const group = await seeded.repository.findGroup(REF);
         assert.ok(group);
         seeded.runtime.holdSecondMemberSelection(async () => {
-            await seeded.repository.putMember(createMember('bob', 'member'));
+            await seeded.repository.putMember(activeMemberFixture(REF, 'bob', 'member'));
             await seeded.repository.putGroup({ ...group, activeMemberCount: 2, snapshotVersion: group.snapshotVersion + 1 });
         });
 
@@ -164,7 +169,7 @@ test('a principal member row that moved between the two selections is read again
     try {
         const stale = await seeded.cache.readSnapshots([REF]);
         seeded.runtime.afterMemberSelection = async () => {
-            await seeded.repository.putMember({ ...createMember('alice', 'owner'), invitedByPrincipalId: 'nobody' });
+            await seeded.repository.putMember({ ...activeMemberFixture(REF, 'alice', 'owner'), invitedByPrincipalId: 'nobody' });
         };
 
         const snapshots = await seeded.repository.listSnapshotsForPrincipal(REF, 'alice', {
@@ -220,7 +225,7 @@ test('principal audience cache entries remain isolated by workspace', async () =
     try {
         const other = { ...REF, workspaceId: 'other-workspace' };
         await seeded.repository.putGroup(groupFixture(other, 'Other workspace'));
-        await seeded.repository.putMember({ ...createMember('alice', 'owner'), ...other });
+        await seeded.repository.putMember({ ...activeMemberFixture(REF, 'alice', 'owner'), ...other });
 
         const first = await seeded.repository.listSnapshotsForPrincipal(REF, 'alice', seeded.cache);
         const second = await seeded.repository.listSnapshotsForPrincipal(other, 'alice', seeded.cache);
@@ -262,10 +267,10 @@ test('a write to the group, a member or a session moves the probe, and the next 
         assert.equal((await seeded.cache.readSnapshot(REF))?.group.displayName, 'renamed');
         assert.equal(seeded.takeStatements(), 2);
 
-        await seeded.repository.putMember({ ...createMember('alice', 'owner'), invitedByPrincipalId: 'nobody' });
+        await seeded.repository.putMember({ ...activeMemberFixture(REF, 'alice', 'owner'), invitedByPrincipalId: 'nobody' });
         assert.equal((await seeded.cache.readSnapshot(REF))?.members[0]?.invitedByPrincipalId, 'nobody');
 
-        await seeded.repository.putPresenceSession({ ...createSession(), lastHeartbeatAtEpochMs: 7 });
+        await seeded.repository.putPresenceSession({ ...presenceSessionFixture(REF, SESSION_EXPIRES_AT_EPOCH_MS), lastHeartbeatAtEpochMs: 7 });
         assert.equal((await seeded.cache.readSnapshot(REF))?.activeSessions[0]?.lastHeartbeatAtEpochMs, 7);
         await seeded.cache.readSnapshot(REF);
         assert.equal(seeded.fullReads(), 4);
@@ -280,7 +285,7 @@ test('a removed member, session or group moves the probe as a shorter row set, a
     try {
         const group = await seeded.repository.findGroup(REF);
         assert.ok(group);
-        await seeded.repository.putMember(createMember('bob', 'member'));
+        await seeded.repository.putMember(activeMemberFixture(REF, 'bob', 'member'));
         await seeded.repository.putGroup({ ...group, activeMemberCount: 2 });
         assert.equal((await seeded.cache.readSnapshot(REF))?.members.length, 2);
 
@@ -324,7 +329,7 @@ test('the cache sizes the groups it keeps and never keeps more than its entries 
         const refs = ['second-room', 'third-room'].map((groupId) => ({ ...REF, groupId }));
         for (const ref of refs) {
             await seeded.repository.putGroup(groupFixture(ref, `Kept ${ref.groupId}`));
-            await seeded.repository.putMember({ ...createMember('alice', 'owner'), ...ref });
+            await seeded.repository.putMember({ ...activeMemberFixture(REF, 'alice', 'owner'), ...ref });
         }
         assert.equal(seeded.cache.size(), 0);
 
@@ -347,7 +352,7 @@ test('reading one group past the entries cap drops the oldest and reading it aga
     try {
         for (const ref of [second, third]) {
             await seeded.repository.putGroup(groupFixture(ref, `Kept ${ref.groupId}`));
-            await seeded.repository.putMember({ ...createMember('alice', 'owner'), ...ref });
+            await seeded.repository.putMember({ ...activeMemberFixture(REF, 'alice', 'owner'), ...ref });
         }
 
         await seeded.cache.readSnapshot(REF);
@@ -370,7 +375,7 @@ test('a principal in 21 unchanged kept groups costs one version statement for al
         const refs = Array.from({ length: 20 }, (_, index) => ({ ...REF, groupId: `kept-room-${index}` }));
         for (const ref of refs) {
             await seeded.repository.putGroup(groupFixture(ref, `Kept ${ref.groupId}`));
-            await seeded.repository.putMember({ ...createMember('alice', 'owner'), ...ref });
+            await seeded.repository.putMember({ ...activeMemberFixture(REF, 'alice', 'owner'), ...ref });
         }
         const warm = await seeded.repository.listSnapshotsForPrincipal(REF, 'alice', seeded.cache);
         assert.equal(warm.length, 21);
@@ -411,7 +416,7 @@ test('the cached principal group list answers in group-key order, as the scan an
         const scope = { applicationId: REF.applicationId, workspaceId: REF.workspaceId };
         const longer = { ...REF, groupId: `${REF.groupId}-2` };
         await seeded.repository.putGroup(groupFixture(longer, 'Longer room id'));
-        await seeded.repository.putMember({ ...createMember('alice', 'owner'), ...longer });
+        await seeded.repository.putMember({ ...activeMemberFixture(REF, 'alice', 'owner'), ...longer });
         const durable = createGroupStateService({
             finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS,
             runtimeRepository: seeded.runtime,
@@ -452,14 +457,14 @@ async function seedCache(maxEntries = 8): Promise<SeededCache> {
     const runtime = new AudienceReadRuntime(lifecycle.database);
     const repository = new GroupStateRepository(runtime, new InMemoryGroupStateEventStore());
     await repository.putGroup(groupFixture(REF, 'Cached room'));
-    await repository.putMember(createMember('alice', 'owner'));
-    await repository.putPresenceSession(createSession());
+    await repository.putMember(activeMemberFixture(REF, 'alice', 'owner'));
+    await repository.putPresenceSession(presenceSessionFixture(REF, SESSION_EXPIRES_AT_EPOCH_MS));
     await repository.insertPresenceSummary({
         ...REF,
         causalRevision: { groupRevision: 1, presenceRevision: 1 },
         activePrincipalIds: ['alice'],
         activeSessionIds: ['session-alice'],
-        activeSessions: [createSession()],
+        activeSessions: [presenceSessionFixture(REF, SESSION_EXPIRES_AT_EPOCH_MS)],
         activePrincipalCount: 1,
         activeSessionCount: 1,
         computedAtEpochMs: 1
@@ -498,43 +503,5 @@ async function seedCache(maxEntries = 8): Promise<SeededCache> {
             nowEpochMs = epochMs;
         },
         close: async () => await lifecycle.close()
-    };
-}
-
-function createMember(
-    principalId: string,
-    role: GroupMember['role']
-): Extract<GroupMember, { status: 'active'; }> {
-    const audit = canonicalAuditStamp(1);
-    return {
-        ...REF,
-        principalId,
-        role,
-        status: 'active',
-        joined: audit,
-        updated: audit,
-        invitedByPrincipalId: null,
-        invitationExpiresAtEpochMs: null,
-        left: null,
-        removed: null,
-        banned: null
-    };
-}
-
-function createSession(): GroupPresenceSession {
-    return {
-        ...REF,
-        principalId: 'alice',
-        sessionId: 'session-alice',
-        generationId: 'generation-alice',
-        connectionGenerationId: 'ws-generation-alice',
-        publicationKey: null,
-        generationVersion: 1,
-        status: 'active',
-        disconnectedAtEpochMs: null,
-        disconnectReason: null,
-        connectedAtEpochMs: 1,
-        lastHeartbeatAtEpochMs: 1,
-        expiresAtEpochMs: SESSION_EXPIRES_AT_EPOCH_MS
     };
 }

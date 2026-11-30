@@ -1,11 +1,12 @@
 import { toGroupDirectoryListing } from '@shared/api/group-directory/group-directory-listing.ts';
 import type { GroupPolicyResult } from '@shared/api/group-policy-types.ts';
-import type { Group, GroupMember, GroupSnapshot } from '@shared/api/group-types.ts';
+import type { Group, GroupMember } from '@shared/api/group-types.ts';
+import type { GroupStateMembership } from '../persistence/membership/group-state-membership.ts';
 import { denyForBlockedGroupMember, findGroupMember } from './group-policy-primitives.ts';
 import { denyGroupPolicy, GROUP_POLICY_ALLOWED, type GroupPolicyActor } from './group-policy-result.ts';
 
 export interface CanReadGroupSnapshotInput {
-    readonly snapshot: Pick<GroupSnapshot, 'group' | 'members'>;
+    readonly snapshot: GroupStateMembership;
     readonly actor: GroupPolicyActor;
     readonly nowEpochMs?: number;
 }

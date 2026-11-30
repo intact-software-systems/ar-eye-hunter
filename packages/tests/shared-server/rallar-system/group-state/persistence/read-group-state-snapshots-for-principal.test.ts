@@ -8,6 +8,11 @@ import {
     MEMBERS_NAMESPACE
 } from '@shared-server/rallar-system/group-state/persistence/group-state-runtime-namespaces.ts';
 import { groupStateMemberStorageKey } from '@shared-server/rallar-system/group-state/persistence/membership/group-membership-storage-key.ts';
+import type { GroupStateMembership } from '@shared-server/rallar-system/group-state/persistence/membership/group-state-membership.ts';
+import {
+    readGroupStateMembershipsForPrincipal,
+    type GroupStatePrincipalMembershipList
+} from '@shared-server/rallar-system/group-state/persistence/read-group-state-snapshots-for-principal.ts';
 import type {
     RuntimeStateReadBatchSelection,
     RuntimeStateReadBatchSelector
@@ -16,10 +21,11 @@ import { createTestGroupStateRepository } from '@shared-test/shared-server/creat
 import type {
     AuditStamp,
     GroupMember,
+    GroupRef,
     GroupRole,
-    GroupScope,
-    GroupSnapshot
+    GroupScope
 } from '@shared/api/group-types.ts';
+import type { VersionProbedReads } from '@shared/cache/store-backed/version-probed-read-through-cache.ts';
 import { describe, expect, it } from 'vitest';
 
 import { createTestGroup } from '../../../../create-test-group.ts';
@@ -419,6 +425,127 @@ describe('group-state snapshots for a principal', () => {
     });
 });
 
+describe('group-state memberships for a principal', () => {
+    it('lists each group the principal is an active member of, as its group row and member rows', async () => {
+        const { runtime, groups } = createRuntime();
+        await seedGroup(groups, { groupId: 'room-one', ownerId: 'alice', activeIds: ['bob'], leftIds: ['carol'] });
+        await seedGroup(groups, { groupId: 'room-two', ownerId: 'dave', activeIds: ['alice'], leftIds: [] });
+        await seedGroup(groups, { groupId: 'left-room', ownerId: 'mallory', activeIds: [], leftIds: ['alice'] });
+        await seedGroup(groups, { groupId: 'unrelated', ownerId: 'mallory', activeIds: ['erin'], leftIds: [] });
+        await seedGroup(groups, { groupId: 'purged', ownerId: 'alice', activeIds: [], leftIds: [] });
+        await groups.removeGroup({ ...SCOPE, groupId: 'purged' });
+
+        const list = await readMemberships(runtime);
+
+        expect(list.memberships.map(toRoster)).toEqual([
+            { groupId: 'room-one', members: ['alice:active', 'bob:active', 'carol:left'] },
+            { groupId: 'room-two', members: ['alice:active', 'dave:active'] }
+        ]);
+        expect(list.fallbackReads).toBe(0);
+    });
+
+    it('reads only group and member rows: no presence-session, summary or publication-grant selector', async () => {
+        const { runtime, groups } = createRuntime();
+        await seedGroup(groups, { groupId: 'room-one', ownerId: 'alice', activeIds: ['bob'], leftIds: [] });
+        await seedGroup(groups, { groupId: 'room-two', ownerId: 'dave', activeIds: ['alice'], leftIds: [] });
+
+        const list = await readMemberships(runtime);
+
+        expect(list.memberships).toHaveLength(2);
+        expect(new Set(runtime.batches.flat().map((selector) => selector.namespace))).toEqual(
+            new Set([GROUPS_NAMESPACE, MEMBERS_NAMESPACE])
+        );
+        // The first selection, the one direct read of both groups, and the second selection.
+        expect(list.statements).toBe(3);
+        expect(runtime.batches).toHaveLength(3);
+    });
+
+    it('reads a group again from current authority when the principal member row moved between the selections', async () => {
+        const { runtime, groups } = createRuntime();
+        await seedGroup(groups, { groupId: 'promoted-room', ownerId: 'mallory', activeIds: ['alice'], leftIds: [] });
+        const stale = await readKeptMemberships(runtime);
+        runtime.afterBatch = async (selectors) => {
+            if (selectors[0]?.kind !== 'prefix-suffix') {
+                return false;
+            }
+            await groups.putMember(
+                member({ groupId: 'promoted-room', principalId: 'alice', role: 'admin', status: 'active' })
+            );
+            return true;
+        };
+
+        const list = await readMemberships(runtime, stale);
+
+        expect(list.memberships[0]?.members.find((entry) => entry.principalId === 'alice')?.role).toBe('admin');
+        expect(list.fallbackReads).toBe(1);
+    });
+
+    it('reads a group again from current authority when its group row was written past the current read', async () => {
+        const { runtime, groups } = createRuntime();
+        await seedGroup(groups, { groupId: 'grown-room', ownerId: 'alice', activeIds: [], leftIds: [] });
+        const stale = await readKeptMemberships(runtime);
+        await groups.putMember(member({ groupId: 'grown-room', principalId: 'erin', role: 'member', status: 'active' }));
+        await bumpGroup(groups, 'grown-room', 1);
+
+        const list = await readMemberships(runtime, stale);
+
+        expect(list.memberships.map(toRoster)).toEqual([
+            { groupId: 'grown-room', members: ['alice:active', 'erin:active'] }
+        ]);
+        expect(list.fallbackReads).toBe(1);
+    });
+
+    it('excludes a group whose membership is revoked between the selections', async () => {
+        const { runtime, groups } = createRuntime();
+        await seedGroup(groups, { groupId: 'revoked-room', ownerId: 'mallory', activeIds: ['alice'], leftIds: [] });
+        await seedGroup(groups, { groupId: 'kept-room', ownerId: 'alice', activeIds: [], leftIds: [] });
+        const stale = await readKeptMemberships(runtime);
+        runtime.afterBatch = async (selectors) => {
+            if (selectors[0]?.kind !== 'prefix-suffix') {
+                return false;
+            }
+            await groups.removeMember({ ...SCOPE, groupId: 'revoked-room', principalId: 'alice' });
+            await bumpGroup(groups, 'revoked-room', -1);
+            return true;
+        };
+
+        const list = await readMemberships(runtime, stale);
+
+        expect(list.memberships.map((membership) => membership.group.groupId)).toEqual(['kept-room']);
+    });
+
+    it('preserves a failed current read', async () => {
+        const { runtime, groups } = createRuntime();
+        await seedGroup(groups, { groupId: 'room-one', ownerId: 'alice', activeIds: [], leftIds: [] });
+        const failure = new Error('version reader unavailable');
+
+        await expect(readMemberships(runtime, () => Promise.reject(failure))).rejects.toBe(failure);
+    });
+});
+
+type ReadCurrentMemberships = (refs: readonly GroupRef[]) => Promise<VersionProbedReads<GroupStateMembership>>;
+
+async function readMemberships(
+    runtime: PrincipalReadRuntime,
+    readCurrent?: ReadCurrentMemberships
+): Promise<GroupStatePrincipalMembershipList> {
+    return await readGroupStateMembershipsForPrincipal({
+        repository: runtime,
+        scope: SCOPE,
+        principalId: 'alice',
+        observedAtEpochMs: Date.now(),
+        ...(readCurrent === undefined ? {} : { memberships: { readMemberships: readCurrent } })
+    });
+}
+
+/** The principal's memberships as read now, served later as a kept read whose rows have since moved. */
+async function readKeptMemberships(runtime: PrincipalReadRuntime): Promise<ReadCurrentMemberships> {
+    const read = await readMemberships(runtime);
+    runtime.batches.length = 0;
+    const byGroupId = new Map(read.memberships.map((membership) => [membership.group.groupId, membership]));
+    return async (refs) => ({ values: refs.map((ref) => byGroupId.get(ref.groupId)), probes: 1, reads: 0 });
+}
+
 interface SeedGroupInput {
     readonly groupId: string;
     readonly ownerId: string;
@@ -534,7 +661,7 @@ interface RosterProjection {
 }
 
 function toRoster(
-    snapshot: GroupSnapshot
+    snapshot: GroupStateMembership
 ): RosterProjection {
     return {
         groupId: snapshot.group.groupId,

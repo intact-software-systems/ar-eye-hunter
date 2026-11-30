@@ -25,6 +25,12 @@ export interface VersionProbedReads<V> {
     readonly reads: number;
 }
 
+/** A read's valid-until from the instants at which what it shows ends: the first still ahead of the read, else null. */
+export function computeVersionProbedValidUntil(instants: readonly number[], nowEpochMs: number): number | null {
+    const upcoming = instants.filter((instant) => instant > nowEpochMs);
+    return upcoming.length === 0 ? null : Math.min(...upcoming);
+}
+
 interface VersionedEntry<V> {
     readonly version: string;
     readonly value: V;
