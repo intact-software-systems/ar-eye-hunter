@@ -113,6 +113,34 @@ it('recovers the new occurrence on WebSocket reconnect and makes zero recurring 
     } finally { event.stop(); }
 });
 
+it('recovers the released guest seat through the saved lobby when the court socket closes before its final notice', async () => {
+    const fixture = trial();
+    let released = false;
+    let authorityFailures = 0;
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+        if (init.method !== 'GET') return Response.json({ revision: 4, room: court, access: courtAccess });
+        if (!released) return Response.json({ ...view, offer: { ...view.offer, deadline: null } });
+        if (new Headers(init.headers).get('authorization') !== 'Bearer lobby-proof') {
+            authorityFailures++;
+            return new Response(null, { status: 403 });
+        }
+        return Response.json({ ...view, revision: 5, offer: null });
+    });
+    const event = fixture.open();
+    try {
+        await event.start();
+        await event.enterCourt();
+        expect(event.getState().view?.offer?.deadline).toBeNull();
+        released = true;
+        fixture.push.close(1008);
+        await expect.poll(() => event.getState().view).toMatchObject({ revision: 5, offer: null });
+        vi.useFakeTimers();
+        fixture.push.close(1008);
+        await vi.advanceTimersByTimeAsync(300_000);
+        expect(authorityFailures).toBe(1);
+    } finally { event.stop(); }
+});
+
 it('refuses an admission for a different principal or a different assigned court', async () => {
     const fixture = trial();
     const event = fixture.open();

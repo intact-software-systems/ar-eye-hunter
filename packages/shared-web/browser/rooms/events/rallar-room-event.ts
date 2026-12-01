@@ -17,7 +17,7 @@ import { ApiHttpError } from '../../api/http-error.ts';
 import { readApiView } from '../../api/read-api-view.ts';
 import { sendApiHttpRequest } from '../../api/send-api-http-request.ts';
 import { toStateGroupHttpPath } from '../../api/state-http-path.ts';
-import { subscribeViewInvalidations } from '../../api/subscribe-view-invalidations.ts';
+import { subscribeEventView } from './subscribe-event-view.ts';
 import type { SubscribeViewRecovery } from '../../api/subscribe-view-recovery.ts';
 import { browserCredentialStore } from '../../auth/browser-credential-store.ts';
 import { BrowserActivity } from '../../browser-activity.ts';
@@ -179,19 +179,6 @@ async function postEventAction({ path, requestId, body, authSession, signal }: E
         path: toApiMutationRequestPath(path, requestId), method: 'POST', body, options: { signal, authSession } });
     if (!isApiJsonObject(result) || !Number.isSafeInteger(result.revision)) throw new TypeError('Invalid event acknowledgement.');
     return result;
-}
-
-interface EventViewSubscription {
-    readonly browser: RallarRoomEvent.Browser;
-    readonly scope: GroupRef;
-    readonly resource: 'room-event' | 'room-event-organizer';
-    readonly changed: () => void;
-}
-
-function subscribeEventView(input: EventViewSubscription) {
-    return subscribeViewInvalidations({ ...input, changed: notice => {
-        if (!notice || ('groupId' in notice && notice.groupId === input.scope.groupId)) input.changed();
-    } });
 }
 
 async function readPrivateEventView(lobby: GroupRef, path: string, { session, signal }: AuthenticatedResource.ReadInput): Promise<RoomEvent.View | null> {
