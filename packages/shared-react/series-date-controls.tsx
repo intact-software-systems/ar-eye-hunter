@@ -17,56 +17,77 @@ interface SeriesDateControlsProps {
 }
 
 export function SeriesDateControls({ series, session, selected, view, busy, run, change }: SeriesDateControlsProps) {
+    const [editScope, setEditScope] = useState<SeriesEdit['scope']>('date');
     const [host, setHost] = useState<SeriesHostView>();
     const [reviewed, setReviewed] = useState<{ edit: SeriesEdit; preview: SeriesPreview }>();
     const [error, report] = useState('');
-    const controller = useRef(new AbortController());
+    const previewLifetime = useRef(new AbortController());
     useEffect(() => {
         const lifetime = new AbortController();
-        controller.current = lifetime;
+        previewLifetime.current = lifetime;
+        return () => lifetime.abort();
+    }, []);
+    useEffect(() => {
+        const lifetime = new AbortController();
         void series.host(selected.ordinal, session, lifetime.signal).then(current => {
-            if (!lifetime.signal.aborted) { setHost(current); report(''); }
+            if (lifetime.signal.aborted) return;
+            setHost(current);
+            if (!current.canManageSeries) setReviewed(undefined);
+            report('');
         }).catch(reason => {
             if (lifetime.signal.aborted) return;
             setHost(undefined);
+            setReviewed(undefined);
             if (!(reason instanceof ApiHttpError && [401, 403, 404].includes(reason.status))) report(toError(reason).message);
         });
-        setReviewed(undefined);
         return () => lifetime.abort();
     }, [series, session.sessionId, selected.ordinal, view]);
+    const selectedStart = new Date(selected.startsAtEpochMs);
+    const zone = { timeZone: view.schedule.timeZone };
+    const selectedDate = selectedStart.toLocaleDateString('sv-SE', { ...zone, year: 'numeric', month: '2-digit', day: '2-digit' });
+    const selectedTime = selectedStart.toLocaleTimeString('en-GB', { ...zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
     return <>
         {error && <p role="alert">{error}</p>}
-            {host?.canManageSeries && <>
-                <form key={selected.ordinal} onSubmit={event => {
-                    event.preventDefault();
-                    const data = new FormData(event.currentTarget);
-                    const edit: SeriesEdit = { scope: data.get('apply') === 'future' ? 'future' : 'date',
-                        ordinal: selected.ordinal, schedule: data.get('operation') === 'cancel' ? null : weeklyFields(data) };
-                    void run(async () => {
-                        const signal = controller.current.signal;
-                        const preview = await series.preview(edit, session, signal);
-                        signal.throwIfAborted();
-                        setReviewed({ edit, preview });
-                    });
-                }} onChange={() => setReviewed(undefined)}>
-                    <label>Apply to<select name="apply"><option value="date">This date only</option><option value="future">This and future dates</option></select></label>
-                    <label>Date change<select aria-label="Date change" name="operation"><option value="reschedule">Reschedule</option><option value="cancel">Cancel</option></select></label>
-                    <CalendarFields schedule={{ ...view.schedule, firstDate: selected.localDate }} />
-                    <button disabled={busy}>Preview changes</button>
-                </form>
-                {reviewed && <><ul>{reviewed.preview.changes.map(change => <li key={change.ordinal}>
-                    {change.before === null ? 'New date' : new Date(change.before).toLocaleString()} · {change.outcome} · {change.bookings} bookings
-                    {change.after !== null && ' · ' + new Date(change.after).toLocaleString()}
-                </li>)}</ul>
-                    <button disabled={busy} onClick={() => void run(() => change({ action: 'edit', edit: reviewed.edit, previewId: reviewed.preview.previewId }))}>Confirm changes</button></>}
-                <form onSubmit={event => {
-                    event.preventDefault();
-                    const recipientId = String(new FormData(event.currentTarget).get('recipient'));
-                    void run(() => change({ action: 'offer-host', ordinal: selected.ordinal, recipientId }));
-                }}><label>Present participant ID<input required name="recipient" /></label><button disabled={busy}>Offer hosting for this date</button></form>
-            </>}
-            {host?.offer?.recipientId === session.clientId && <button disabled={busy} onClick={() => {
-                if (host.offer) void run(() => change({ action: 'accept-host', ordinal: selected.ordinal, offerId: host.offer!.offerId }));
-            }}>Accept hosting for this date</button>}
+        {host?.canManageSeries && <>
+            <form onSubmit={event => {
+                event.preventDefault();
+                const data = new FormData(event.currentTarget);
+                const edit: SeriesEdit = { scope: editScope,
+                    ordinal: selected.ordinal, schedule: data.get('operation') === 'cancel' ? null : weeklyFields(data) };
+                void run(async () => {
+                    const signal = previewLifetime.current.signal;
+                    const preview = await series.preview(edit, session, signal);
+                    signal.throwIfAborted();
+                    setReviewed({ edit, preview });
+                });
+            }} onChange={() => setReviewed(undefined)}>
+                <fieldset disabled={busy}>
+                    <label>Apply to<select value={editScope} onChange={event => setEditScope(event.target.value === 'future' ? 'future' : 'date')}>
+                        <option value="date">This date only</option>
+                        <option value="future">This and future dates</option>
+                    </select></label>
+                    <label>Date change<select name="operation">
+                        <option value="reschedule">Reschedule</option>
+                        <option value="cancel">Cancel</option>
+                    </select></label>
+                    <CalendarFields key={editScope} singleDate={editScope === 'date'} schedule={{ ...view.schedule, firstDate: editScope === 'date' ? selectedDate : selected.localDate,
+                        localTime: editScope === 'date' ? selectedTime : view.schedule.localTime }} />
+                    <button>Preview changes</button>
+                </fieldset>
+            </form>
+            {reviewed && <><ul>{reviewed.preview.changes.map(change => <li key={change.ordinal}>
+                {change.before === null ? 'New date' : new Date(change.before).toLocaleString()} · {change.outcome} · {change.bookings} bookings
+                {change.after !== null && ' · ' + new Date(change.after).toLocaleString()}
+            </li>)}</ul>
+                <button disabled={busy} onClick={() => void run(() => change({ action: 'edit', edit: reviewed.edit, previewId: reviewed.preview.previewId }))}>Confirm changes</button></>}
+            <form onSubmit={event => {
+                event.preventDefault();
+                const recipientId = String(new FormData(event.currentTarget).get('recipient'));
+                void run(() => change({ action: 'offer-host', ordinal: selected.ordinal, recipientId }));
+            }}><label>Present participant ID<input required name="recipient" /></label><button disabled={busy}>Offer hosting for this date</button></form>
+        </>}
+        {host?.offer?.recipientId === session.clientId && <button disabled={busy} onClick={() => {
+            if (host.offer) void run(() => change({ action: 'accept-host', ordinal: selected.ordinal, offerId: host.offer!.offerId }));
+        }}>Accept hosting for this date</button>}
     </>;
 }

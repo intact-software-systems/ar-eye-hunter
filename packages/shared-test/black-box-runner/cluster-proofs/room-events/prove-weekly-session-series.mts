@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { toApiMutationRequestPath } from '@shared/api/mutation/api-mutation-request.ts';
+import { decodeGroupSessionPreview } from '@shared/api/group-sessions/decode-group-session-preview.ts';
 import { decodeSeriesPreview, decodeSeriesView } from '@shared/api/group-sessions/decode-session-series-view.ts';
 import { requestJson, type ProofSession } from '../../topology-replay/api-v1-rtc-topology-proof-api.mts';
 
@@ -29,7 +30,7 @@ export async function proveWeeklySessionSeries(owner: ProofSession, visitor: Pro
     assert.ok(firstDate && secondDate);
     const guest = scope + '/groups/' + firstDate.roomRef.groupId + '/session/guest';
     const guestSecret = randomBytes(32).toString('hex');
-    const edit = { scope: 'date', ordinal: 1, schedule: { ...schedule, firstDate: date(15), endDate: date(15) } };
+    const edit = { scope: 'date', ordinal: 1, schedule: { ...schedule, firstDate: date(23), endDate: date(23) } };
     const preview = async () => decodeSeriesPreview(await requestJson(first, series + '/preview', { session: owner, method: 'POST', body: edit }));
     const old = await preview();
     await requestJson(second, request(guest), { method: 'POST', body: { action: 'reserve', expectedScheduleRevision: 1, guestSecret } });
@@ -49,9 +50,14 @@ export async function proveWeeklySessionSeries(owner: ProofSession, visitor: Pro
     assert.equal(seat.availableSeats, 0);
     const shorten = { scope: 'future', ordinal: 1, schedule: { ...schedule, endDate: date(21) } };
     const shortened = decodeSeriesPreview(await requestJson(second, series + '/preview', { method: 'POST', session: owner, body: shorten }));
-    assert.deepEqual(shortened.changes.map(change => change.outcome), ['exception', 'unchanged', 'cancel']);
+    assert.deepEqual(shortened.changes.map(change => change.outcome), ['cancel', 'unchanged', 'cancel']);
+    assert.equal(shortened.changes[0]?.bookings, 1);
     await requestJson(first, request(series), { method: 'POST', session: owner, body: { action: 'edit', edit: shorten, previewId: shortened.previewId } });
     const remaining = decodeSeriesView(await requestJson(second, series, { method: 'GET' }));
-    assert.equal(remaining.occurrences[0]?.localDate, edit.schedule.firstDate);
+    assert.equal(remaining.occurrences[0]?.cancelled, true);
+    assert.deepEqual(remaining.occurrences[1], secondDate);
+    const cancelledSeat = decodeGroupSessionPreview(await requestJson(second, guest + '/preview', { method: 'POST', body: { guestSecret } }));
+    assert.equal(cancelledSeat.timing.phase, 'cancelled');
+    assert.equal(cancelledSeat.participation, 'none');
     assert.equal(remaining.occurrences[2]?.cancelled, true);
 }

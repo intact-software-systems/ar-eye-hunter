@@ -45,18 +45,21 @@ export function planSeriesEdit({ series, edit, bookings, now }: PlanSeriesEditIn
     if (edit.scope === 'date' && times && times.length !== 1) throw new TypeError('A single-date edit must choose one date.');
     const length = edit.scope === 'date' ? edit.ordinal : Math.max(series.occurrences.length, edit.ordinal - 1 + (times?.length ?? 0));
     if (length > 104) throw new TypeError('A weekly series can contain at most 104 dates.');
+    const shortenedEnd = edit.scope === 'future' && edit.schedule && edit.schedule.endDate < series.schedule.endDate
+        ? edit.schedule.endDate : null;
     const changes: SeriesPreview['changes'][number][] = [];
     const dates = [...series.occurrences];
     for (let ordinal = edit.ordinal; ordinal <= length; ordinal++) {
         const old = dates[ordinal - 1];
-        const time = times?.[ordinal - edit.ordinal];
+        const outsideShortenedSeason = old?.exception && shortenedEnd !== null && old.localDate > shortenedEnd;
+        const time = outsideShortenedSeason ? undefined : times?.[ordinal - edit.ordinal];
         let outcome: SeriesPreview['changes'][number]['outcome'];
         if (!old) {
             if (!time) throw new TypeError('Missing occurrence time.');
             dates.push(occurrence({ series: { ...first.roomRef, groupId: series.seriesId }, ordinal, time, now }));
             outcome = 'create';
         } else if (now >= opensAt(old.startsAtEpochMs)) outcome = 'protected';
-        else if (edit.scope === 'future' && old.exception && (time || old.cancelled)) outcome = 'exception';
+        else if (edit.scope === 'future' && old.exception && (old.cancelled || (edit.schedule && !outsideShortenedSeason))) outcome = 'exception';
         else if (!time && old.cancelled || (time?.startsAtEpochMs === old.startsAtEpochMs && !old.cancelled)) outcome = 'unchanged';
         else {
             if (time && now >= opensAt(time.startsAtEpochMs)) throw new TypeError('The rescheduled lobby must open in the future.');

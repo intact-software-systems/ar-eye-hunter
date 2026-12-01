@@ -68,7 +68,7 @@ export function SessionSeriesEditor({ scope, session }: SessionSeriesPanelProps)
     }
 
     if (!seriesId) return session && !session.guestRoom && <>
-        <form onSubmit={event => {
+        <form aria-label="Publish weekly series" onSubmit={event => {
             event.preventDefault();
             const form = new FormData(event.currentTarget);
             void run(() => change({ action: 'publish', displayName: String(form.get('title')), capacity: Number(form.get('capacity')), schedule: weeklyFields(form) }));
@@ -99,7 +99,7 @@ export function SessionSeriesEditor({ scope, session }: SessionSeriesPanelProps)
             <label>Manage date<select value={ordinal} onChange={event => select(Number(event.target.value))}>
                 {view.occurrences.map(date => <option key={date.ordinal} value={date.ordinal}>{date.localDate}</option>)}
             </select></label>
-            <SeriesDateControls key={selected.ordinal} series={series} session={session} selected={selected} view={view} busy={busy} run={run} change={change} />
+            <SeriesDateControls key={JSON.stringify([view.seriesId, view.revision, selected.ordinal, session.sessionId])} series={series} session={session} selected={selected} view={view} busy={busy} run={run} change={change} />
         </>}
         <button disabled={busy} onClick={() => refresh(value => value + 1)}>Refresh series</button>
         {error && <p role="alert">{error}</p>}

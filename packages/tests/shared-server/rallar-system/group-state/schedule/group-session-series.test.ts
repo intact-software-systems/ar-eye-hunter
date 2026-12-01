@@ -107,3 +107,18 @@ it('refuses two bookable occurrences on the same local date even at different ti
         ...schedule, firstDate: schedule.firstDate, endDate: schedule.firstDate, localTime: '20:00'
     } }, bookings: booked, now })).toThrow(/overlap/);
 });
+
+it('shortens a season using the booked exceptions’ actual dates, including the new last day', () => {
+    let season = publishWeeklySeries(ref, { action: 'publish', displayName: 'Spring', capacity: 5, schedule }, now);
+    const bookings = new Map([[2, 2], [4, 1]]);
+    for (const [ordinal, localDate] of [[2, '2027-04-20'], [4, '2027-04-08']] as const) {
+        season = planSeriesEdit({ series: season, edit: { scope: 'date', ordinal,
+            schedule: { ...schedule, firstDate: localDate, endDate: localDate } }, bookings, now }).after;
+    }
+    const shortened = planSeriesEdit({ series: season, edit: { scope: 'future', ordinal: 1,
+        schedule: { ...schedule, endDate: '2027-04-08' } }, bookings, now });
+    expect(shortened.changes[1]).toMatchObject({ outcome: 'cancel', after: null, bookings: 2 });
+    expect(shortened.changes[3]).toMatchObject({ outcome: 'exception', bookings: 1 });
+    expect(shortened.after.occurrences.filter(date => !date.cancelled).map(date => date.localDate))
+        .toEqual(['2027-03-23', '2027-04-06', '2027-04-08']);
+});

@@ -66,7 +66,7 @@ export function computeSessionWrite(
 ): GroupMutationComputed {
     const { command, read, facts, stored } = mutation;
     const consentChanged = command.input.action === 'enable-seat-alerts' ||
-        command.input.action === 'disable-seat-alerts';
+        command.input.action === 'disable-seat-alerts' || command.input.action === 'redeem-transfer';
     const devices = (consentChanged ? changes.reservations.alerts : mutation.reservations.value.alerts) ?? [];
     return computeGroupMutationWriteResult({
         command,

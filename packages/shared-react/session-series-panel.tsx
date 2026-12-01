@@ -14,10 +14,10 @@ export function SessionSeriesPanel(props: SessionSeriesPanelProps) {
     const [opened, setOpened] = useState(false);
     const invited = new URL(location.href).searchParams.get('series');
     if (invited !== null && !validateRallarRouteId(invited).ok) return <p role="alert">Invalid weekly series invitation.</p>;
-    const editor = <Suspense fallback={<p role="status">Opening weekly series…</p>}><SeriesEditor {...props} /></Suspense>;
-    if (invited) return editor;
-    if (!props.session || props.session.guestRoom) return null;
-    return <details onToggle={event => setOpened(event.currentTarget.open)}><summary>Host a weekly series</summary>
-        {opened && editor}
-    </details>;
+    const mayPublish = props.session && !props.session.guestRoom;
+    if (!invited && !mayPublish) return null;
+    return <>
+        {!invited && <button type="button" aria-expanded={opened} onClick={() => setOpened(value => !value)}>Host a weekly series</button>}
+        {(invited || opened) && <Suspense fallback={<p role="status">Opening weekly series…</p>}><SeriesEditor {...props} /></Suspense>}
+    </>;
 }

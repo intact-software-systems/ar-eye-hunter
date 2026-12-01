@@ -14,7 +14,12 @@ import {
     type GroupSessionMutation
 } from '../group-session-write.ts';
 import { withPendingTransfers } from './group-session-reservation-storage.ts';
-import { replaceSessionWaitlist, transferableSessionPrincipals } from './group-session-waitlist.ts';
+import {
+    allocateScheduledSeats,
+    replaceSessionWaitlist,
+    transferableSessionPrincipals
+} from './group-session-waitlist.ts';
+import { occupiedSessionPlayers } from './settle-scheduled-seats.ts';
 
 export function computeReservationTransfer(
     mutation: GroupSessionMutation,
@@ -32,8 +37,24 @@ export function computeReservationTransfer(
     ) {
         return refuse('Guest transfer unavailable.');
     }
-    const transferable = new Set(transferableSessionPrincipals(stored, now));
-    const current = (stored.pendingTransfers ?? []).filter((offer) => offer.expiresAtEpochMs > now);
+    const lobby = read.lobbyState?.lobby?.value;
+    const settled = lobby && allocateLobbyPlaces(lobby, now, lobby.revision + 1);
+    if (mutation.stored.value.maxMembers === null) {
+        throw new TypeError('Scheduled rooms require explicit capacity');
+    }
+    const places = allocateScheduledSeats({
+        reservations: stored,
+        schedule,
+        nowEpochMs: now,
+        activePlayerPrincipalIds: occupiedSessionPlayers(read, now),
+        allocationRevision: mutation.stored.value.snapshotVersion + 1,
+        maxPlayers: mutation.stored.value.maxMembers,
+        cutoffEpochMs: settled?.registration.atEpochMs ?? undefined
+    });
+    const transferable = new Set(transferableSessionPrincipals(places, now));
+    const current = (stored.pendingTransfers ?? []).filter((offer) =>
+        offer.expiresAtEpochMs > now && transferable.has(offer.principalId)
+    );
     if (transfer.action !== 'redeem-transfer') {
         if (!transferable.has(principalId) || !read.sessionIntent) {
             return refuse('A current scheduled place is required.');
@@ -55,20 +76,18 @@ export function computeReservationTransfer(
         }
         return computeSessionWrite(mutation, {
             schedule,
-            reservations: withPendingTransfers(stored, pendingTransfers),
+            reservations: withPendingTransfers({ ...command.aggregateRef, ...places }, pendingTransfers),
             intentEffects: [],
             editsSchedule: false
         });
     }
 
     const offer = current.find((candidate) => candidate.digest === transfer.transferDigest);
-    if (!offer || !transferable.has(offer.principalId)) {
+    if (!offer) {
         return refuse('Guest transfer unavailable.');
     }
-    const lobby = read.lobbyState?.lobby?.value;
-    const settled = lobby && allocateLobbyPlaces(lobby, now, lobby.revision + 1);
-    const occupied = transferable.has(principalId) ||
-        stored.waitlist?.some((row) => row.principalId === principalId && row.state !== 'expired') ||
+    const occupied = places.principalIds.includes(principalId) ||
+        places.waitlist?.some((row) => row.principalId === principalId && row.state !== 'expired') ||
         mutation.activeMembers.some((member) => member.principalId === principalId) ||
         settled?.seats.some((seat) => seat.principalId === principalId) ||
         settled?.waiters.some((waiter) => waiter.principalId === principalId);
@@ -99,18 +118,22 @@ export function computeReservationTransfer(
             transferred: true
         })
     };
-    const waitlist = (stored.waitlist ?? []).filter((row) => row.principalId !== principalId)
+    const waitlist = (places.waitlist ?? []).filter((row) => row.principalId !== principalId)
         .map((row) => row.principalId === offer.principalId ? { ...row, principalId } : row);
     const transferred = replaceSessionWaitlist({
-        ...stored,
-        principalIds: stored.principalIds.map((id) => id === offer.principalId ? principalId : id)
+        ...places,
+        principalIds: places.principalIds.map((id) => id === offer.principalId ? principalId : id)
     }, waitlist);
     return computeSessionWrite(mutation, {
         schedule,
         editsSchedule: false,
         intentEffects: recipient ? [source, recipient] : [source],
         reservations: withPendingTransfers(
-            { ...command.aggregateRef, ...transferred },
+            {
+                ...command.aggregateRef,
+                ...transferred,
+                alerts: stored.alerts?.filter((device) => device.principalId !== principalId)
+            },
             current.filter((candidate) => candidate !== offer)
         )
     });
