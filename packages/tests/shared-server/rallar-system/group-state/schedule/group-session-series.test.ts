@@ -122,3 +122,35 @@ it('shortens a season using the booked exceptions’ actual dates, including the
     expect(shortened.after.occurrences.filter(date => !date.cancelled).map(date => date.localDate))
         .toEqual(['2027-03-23', '2027-04-06', '2027-04-08']);
 });
+
+it('keeps a shortened exception cancelled through later edits until individually restored', () => {
+    const season = publishWeeklySeries(ref, { action: 'publish', displayName: 'Spring', capacity: 5, schedule }, now);
+    const dateEdit = { scope: 'date', ordinal: 2, schedule: { ...schedule, firstDate: '2027-04-20', endDate: '2027-04-20' } } as const;
+    const moved = planSeriesEdit({ series: season, edit: dateEdit, bookings: booked, now });
+    const shorten = { scope: 'future', ordinal: 1, schedule: { ...schedule, endDate: '2027-04-08' } } as const;
+    const shortened = planSeriesEdit({ series: moved.after, edit: shorten, bookings: booked, now });
+    const repeated = planSeriesEdit({ series: shortened.after, edit: shorten, bookings: new Map(), now });
+    expect(repeated.changes[1]).toMatchObject({ outcome: 'exception', before: null, after: null });
+    const restore = { ...dateEdit, schedule: { ...schedule, firstDate: '2027-04-01', endDate: '2027-04-01' } };
+    const restored = planSeriesEdit({ series: repeated.after, edit: restore, bookings: new Map(), now });
+    expect(restored.after.occurrences[1]).toMatchObject({ roomRef: season.occurrences[1]!.roomRef, cancelled: false, localDate: '2027-04-01' });
+});
+
+it('compares a moved booking with the inclusive end date in the new season time zone', () => {
+    const season = publishWeeklySeries(ref, { action: 'publish', displayName: 'Spring', capacity: 5, schedule }, now);
+    const move = { scope: 'date', ordinal: 2, schedule: {
+        firstDate: '2027-04-08', endDate: '2027-04-08', localTime: '23:30', timeZone: 'America/Puerto_Rico'
+    } } as const;
+    const moved = planSeriesEdit({ series: season, edit: move, bookings: booked, now });
+    const edit = { scope: 'future', ordinal: 1, schedule: { ...schedule, endDate: '2027-04-08', timeZone: 'UTC' } } as const;
+    const shortened = planSeriesEdit({ series: moved.after, edit, bookings: booked, now });
+    expect(shortened.changes[1]).toMatchObject({ before: Date.parse('2027-04-09T03:30:00Z'), outcome: 'cancel', after: null, bookings: 3 });
+});
+
+it('rejects two distinct instants on the same season calendar date across edit time zones', () => {
+    const season = publishWeeklySeries(ref, { action: 'publish', displayName: 'Spring', capacity: 5, schedule }, now);
+    const edit = { scope: 'date', ordinal: 2, schedule: {
+        firstDate: '2027-03-22', endDate: '2027-03-22', localTime: '23:30', timeZone: 'America/Puerto_Rico'
+    } } as const;
+    expect(() => planSeriesEdit({ series: season, edit, bookings: booked, now })).toThrow(/overlap/);
+});

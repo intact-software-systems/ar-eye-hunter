@@ -1,8 +1,13 @@
+import { Temporal } from '@js-temporal/polyfill';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { SeriesCommand, SeriesEdit, SeriesOccurrence, SeriesPreview, SeriesView } from '@shared/api/group-sessions/group-session-series.ts';
 import { toGroupSessionTiming } from '@shared/api/group-sessions/group-session-schedule.ts';
 import { computeSha256CanonicalJson } from '../../../protocol/compute-sha256-canonical-json.ts';
 import { expandWeeklySeries, type WeeklyOccurrenceTime } from './expand-weekly-series.ts';
+
+function seasonDate(startsAtEpochMs: number, timeZone: string): string {
+    return Temporal.Instant.fromEpochMilliseconds(startsAtEpochMs).toZonedDateTimeISO(timeZone).toPlainDate().toString();
+}
 
 function opensAt(startsAtEpochMs: number): number {
     return toGroupSessionTiming({ revision: 1, startsAtEpochMs, cancelledAtEpochMs: null }, startsAtEpochMs).lobbyOpensAtEpochMs;
@@ -45,13 +50,13 @@ export function planSeriesEdit({ series, edit, bookings, now }: PlanSeriesEditIn
     if (edit.scope === 'date' && times && times.length !== 1) throw new TypeError('A single-date edit must choose one date.');
     const length = edit.scope === 'date' ? edit.ordinal : Math.max(series.occurrences.length, edit.ordinal - 1 + (times?.length ?? 0));
     if (length > 104) throw new TypeError('A weekly series can contain at most 104 dates.');
-    const shortenedEnd = edit.scope === 'future' && edit.schedule && edit.schedule.endDate < series.schedule.endDate
-        ? edit.schedule.endDate : null;
+    const schedule = edit.scope === 'future' && edit.schedule ? edit.schedule : series.schedule;
+    const shortenedEnd = schedule.endDate < series.schedule.endDate ? schedule.endDate : null;
     const changes: SeriesPreview['changes'][number][] = [];
     const dates = [...series.occurrences];
     for (let ordinal = edit.ordinal; ordinal <= length; ordinal++) {
         const old = dates[ordinal - 1];
-        const outsideShortenedSeason = old?.exception && shortenedEnd !== null && old.localDate > shortenedEnd;
+        const outsideShortenedSeason = old?.exception && shortenedEnd !== null && seasonDate(old.startsAtEpochMs, schedule.timeZone) > shortenedEnd;
         const time = outsideShortenedSeason ? undefined : times?.[ordinal - edit.ordinal];
         let outcome: SeriesPreview['changes'][number]['outcome'];
         if (!old) {
@@ -64,15 +69,14 @@ export function planSeriesEdit({ series, edit, bookings, now }: PlanSeriesEditIn
         else {
             if (time && now >= opensAt(time.startsAtEpochMs)) throw new TypeError('The rescheduled lobby must open in the future.');
             outcome = time ? 'reschedule' : 'cancel';
-            dates[ordinal - 1] = { ...old, ...time, cancelled: !time, exception: edit.scope === 'date' };
+            dates[ordinal - 1] = { ...old, ...time, cancelled: !time, exception: old.exception || edit.scope === 'date' };
         }
         const date = dates[ordinal - 1]!;
         changes.push({ ordinal, roomRef: date.roomRef, outcome, before: old && !old.cancelled ? old.startsAtEpochMs : null,
             after: date.cancelled ? null : date.startsAtEpochMs, bookings: bookings.get(ordinal) ?? 0 });
     }
-    const active = dates.filter(date => !date.cancelled);
-    if (new Set(active.map(date => date.localDate)).size !== active.length ||
-        new Set(active.map(date => date.startsAtEpochMs)).size !== active.length) throw new TypeError('An edit would create overlapping occurrences.');
-    const after = { ...series, revision: series.revision + 1, schedule: edit.scope === 'future' && edit.schedule ? edit.schedule : series.schedule, occurrences: dates };
+    const activeDates = dates.filter(date => !date.cancelled).map(date => seasonDate(date.startsAtEpochMs, schedule.timeZone));
+    if (new Set(activeDates).size !== activeDates.length) throw new TypeError('An edit would create overlapping occurrences.');
+    const after = { ...series, revision: series.revision + 1, schedule, occurrences: dates };
     return { after, changes };
 }
