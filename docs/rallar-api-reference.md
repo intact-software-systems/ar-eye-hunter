@@ -341,11 +341,13 @@ not reported as failed merely because the previous room preserved its ban. Expli
 prevents stale cached presence from reselecting that room; a new successful entry selects it anew.
 
 A session that relays for others in its accepted RTC layout (two or more neighbours) drains before it leaves: it
-writes the drain, waits until its room snapshot names an accepted layout planned after the drain (from a presence
-revision at or past the one the drain answered), keeps relaying for the forwarding half of the replaced-layout overlap,
-and only then writes its departure, so `rooms.leave` resolves about half the overlap after the room's re-plan. A drain
-the server answers without marking the session, or refuses, leaves at once; a promotion not seen within 5 s
-(`RELAY_DRAIN_PROMOTION_CAP_MS`) leaves anyway. A session with fewer neighbours leaves at once.
+writes the drain, waits until its room snapshot shows it draining and then names an accepted layout planned after the
+drain (from a presence revision at or past the first one that showed the mark), keeps relaying for the forwarding half
+of the replaced-layout overlap, and only then writes its departure, so `rooms.leave` resolves about half the overlap
+after the room's re-plan. The drain's own answer can precede the presence summary that shows the mark, so the room's
+later snapshot may be the first to show it. A refused drain leaves at once; a mark or promotion not seen within 5 s of
+the drain's answer (`RELAY_DRAIN_PROMOTION_CAP_MS`), as for a drain the server did not mark, leaves then. A session with
+fewer neighbours leaves at once.
 
 An abort of the operation ends the drain, not the leave: the departure (the presence disconnect, then the membership
 leave) is still written, outside the aborted signal and with the operation's own retry and timeout, the room is

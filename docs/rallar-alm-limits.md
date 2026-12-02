@@ -322,7 +322,7 @@ test or a documented limit may prove a cell the lane cannot stage.
   - Applies to: `rtc`; `rooms.leave` of a relay.
   - Removed by: Nothing planned; retry the leave.
   - Source: [API reference, `rooms.leave`](rallar-api-reference.md); `packages/tests/shared-web/rooms/leave-room-relay.test.ts`. [plan item 22]
-- **Open: added by #1011.** A drain's re-plan is frozen as any re-plan is while the room's lifecycle stage freezes topology work (`connecting`, `reconnecting`). The relay then sees no promotion, waits its 5 s cap and leaves as it did before the drain, so the members below it can lose live frames until the next layout.
+- **Open: added by #1011.** A drain's re-plan is frozen as any re-plan is while the room's lifecycle stage freezes topology work (`connecting`, `reconnecting`). The relay then sees no promotion, waits its 5 s cap and leaves as it did before the drain, so the members below it can lose live frames until the next layout. A drain the server does not mark (the browser saw a relay layout the room has already replaced) also costs the leave that 5 s.
   - Applies to: `rtc`; a relay that leaves while its room connects or reconnects.
   - Removed by: Nothing planned.
   - Source: `resolveGroupTopologyWorkDisposition` in [`resolve-group-topology-work-disposition.ts`](../packages/shared/api/group-lifecycle/resolve-group-topology-work-disposition.ts); `RELAY_DRAIN_PROMOTION_CAP_MS` in [`leave-room.ts`](../packages/shared-web/browser/rooms/leave-room.ts). [plan item 22]

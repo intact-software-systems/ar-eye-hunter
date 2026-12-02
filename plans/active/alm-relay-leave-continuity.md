@@ -377,13 +377,18 @@ reviewer. This is what it does.
 ### The browser's leave
 
 - `rooms.leave` reads the session's accepted room layout. A session with fewer than two neighbours leaves as before.
-- A relay writes the drain. It then waits for its room snapshot to name an accepted layout planned after the drain:
-  one whose `presenceRevision` is at or past that of the snapshot the drain answered.
+- A relay writes the drain. It then waits for a room snapshot that shows it draining, and for its room snapshot to
+  name an accepted layout planned after the drain: one whose `presenceRevision` is at or past that of the first
+  snapshot that showed the mark.
+- The drain's answer is the room's current snapshot, which shows the mark only once the presence summary has run. The
+  local black-box run of `api-v1-group-presence-relay-drain` saw an answer without it, so the room store's later
+  snapshot may be the first to show the mark.
 - It then relays for `computeReplacedLayoutForwardingMs` of the served overlap, half of it. Then it writes the
   disconnect and the membership leave, and only then does `rooms.leave` resolve.
-- A drain answered without a mark, or refused, leaves at once.
-- The cap is 5 s (`RELAY_DRAIN_PROMOTION_CAP_MS`). A promotion not seen by then leaves anyway. #995 measured a whole
-  re-plan at 0.8 to 1.6 s, so 5 s is several times that under load.
+- A refused drain leaves at once.
+- The cap is 5 s from the drain's answer (`RELAY_DRAIN_PROMOTION_CAP_MS`). A mark or promotion not seen by then leaves
+  anyway, as for a drain the server did not mark. #995 measured a whole re-plan at 0.8 to 1.6 s, so 5 s is several
+  times that under load.
 - An abort ends the drain, not the leave. The departure is still written, outside the aborted signal and with the
   operation's own retry and timeout. `rooms.leave` then rejects with the abort's reason.
 - A departure that fails after a drain rejects the leave and leaves the session draining. It stays so until the app

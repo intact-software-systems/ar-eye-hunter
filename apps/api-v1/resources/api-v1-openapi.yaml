@@ -3089,9 +3089,11 @@ paths:
       summary: Drain self group presence session
       description: >
         Marks the caller's own active session draining before it leaves: the session stays an active
-        member that relays and delivers, and the room re-plans without it. The first drain sets
-        `drainingAtEpochMs` to the server's time; a repeat keeps that instant and writes nothing, and a
-        drain of a session of another generation, or one no longer active, writes nothing. An unknown
+        member that relays and delivers, and the room re-plans without it. Only a relay may drain: the
+        session is marked only when the room's accepted layout gives it two or more neighbours, and any
+        other drain writes nothing and queues no re-plan. The first drain sets `drainingAtEpochMs` to the
+        server's time; a repeat keeps that instant and writes nothing, and a drain of a session of another
+        generation, or one no longer active, writes nothing. An unknown
         group is refused `400` `group-mutation-rejected` ("Group not found"), and a session with no
         presence row in the group `400` `group-mutation-rejected` ("Group presence session not found").
       security:

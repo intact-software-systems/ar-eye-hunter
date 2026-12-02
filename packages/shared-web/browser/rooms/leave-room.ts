@@ -215,10 +215,8 @@ function isRoomRelay(accepted: OverlayInfo | undefined, roomRef: GroupRef): bool
  * ends at once; a drain whose mark or promotion does not show within the cap ends then.
  */
 async function drainRoomRelay(input: DrainRoomRelayInput): Promise<RelayDrainEnd> {
-    const drained = await drainStateGroupPresence(input.leave).catch((error: unknown) =>
-        input.signal?.aborted ? undefined : Promise.reject(error)
-    );
-    if (input.signal?.aborted) {
+    const drained = await writeRelayDrain(input);
+    if (drained === 'aborted' || input.signal?.aborted) {
         return 'aborted';
     }
     if (drained === undefined) {
@@ -247,6 +245,19 @@ async function drainRoomRelay(input: DrainRoomRelayInput): Promise<RelayDrainEnd
         (): RelayDrainEnd => 'ended',
         (): RelayDrainEnd => 'aborted'
     );
+}
+
+/** The drain's answer; a failure the operation's abort caused ends the drain as aborted. */
+async function writeRelayDrain(input: DrainRoomRelayInput): Promise<StateGroupWorkflowValue | 'aborted'> {
+    try {
+        return await drainStateGroupPresence(input.leave);
+    }
+    catch (error) {
+        if (input.signal?.aborted) {
+            return 'aborted';
+        }
+        throw error;
+    }
 }
 
 interface WaitForRelayDrainReadInput<T> {
