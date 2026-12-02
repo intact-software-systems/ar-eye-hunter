@@ -123,12 +123,9 @@ WS server and Node keep the always-owned default.
   own 60 s schedule; this is idempotent. After the volatile pair's ordinary expiry sweep,
   that same turn can also release a canonical envelope whose direct work has completed
   ([`evictTerminalVolatileInboundMessages`](./admission/evict-terminal-volatile-inbound-messages.ts)) and
-  which no buffered slot or owed child-forwarding receipt still needs, and, from its reclaim
-  time, the owner row of an unreceipted message that no control fact names: the deadline plus
-  the 30 s receipt grace, at most the message-owner lifetime
-  ([`computeALInboundVolatileOwnerReclaimAtMs`](./admission/al-inbound-delivery-mutations.ts), ruled
-  2026-12-02), so a copy of its live id stays a duplicate until then. Its dedup and control facts
-  keep their original retention. A pending or queued admission write prevents
+  which no buffered slot or owed child-forwarding receipt still needs, and the owner row of an
+  unreceipted message that no control fact names. Its dedup and control facts keep their
+  original retention, and so does its live-id marker (below). A pending or queued admission write prevents
   this early release; the durable and checkpoint pairs keep their existing policy.
 - **The age limit bounds counted admissions, not tracks.** Every pair keeps an ordering
   track's snapshot for `orderingTrackTtlMs`, the repository's 1 h, the volatile pair too
@@ -225,9 +222,14 @@ A copy is also `duplicate` while the message-owner row of its id and sender live
 ([`computeALInboundPlanningObservations`](./al-inbound-planner-snapshot.ts), ruled 2026-11-29 and 2026-12-02, S7). So
 a dedup window shorter than the owner row no longer readmits the same id and sender: the windows above decide only how
 long a copy under the same key with another id, or from another sender, is dropped. The owner row lives
-`msgOwnerTtlMs` on the durable lane and the receipt grace past the deadline on the volatile lane, where the sweep keeps an
-unreceipted message's row until then (at most `msgOwnerTtlMs`); the planning reads it
-in the same read session as the dedup row, on every carrier. Such a copy writes the duplicate path's rows and gets its
+`msgOwnerTtlMs` on the durable lane and the receipt grace past the deadline on the volatile lane. There the sweep reclaims
+an unreceipted message's owner row early, so the admission also writes a live-id marker of its id and sender
+(`toALInboundLiveIdMarkerKey`, ruled 2026-12-02, "Keep a small id marker"): a key and a flag in the lane's memory, never
+in a database, which nothing decodes, kept until the deadline plus the 30 s receipt grace and at most `msgOwnerTtlMs`. The
+lane's expiry sweep removes it then, so the markers are bounded by their lifetime: a receiver holds about (deadline +
+30 s) × rate of them, 90 per unreceipted message a second for a 60 s deadline and at most 3,600 (the hour cap) for one
+that names no deadline or a longer one. The planning reads the owner row and, on the volatile lane, the marker in the
+same read session as the dedup row, on every carrier. Such a copy writes the duplicate path's rows and gets its
 answers, as a same-key duplicate does; the origin-authenticated readmission above is unchanged.
 
 What is partitioned per carrier is which QueueBox work rows a runtime may

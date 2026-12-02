@@ -100,8 +100,9 @@ The dedup row lives at least 60 s by default, and as long as the message's deadl
 capped at 60 minutes
 ([`computeALInboundDedupExpiryMs`](../packages/shared/alm/inbound/admission/al-inbound-delivery-mutations.ts)).
 A copy of the same id and sender is also dropped while the message-owner row lives, whatever dedup
-key or window it names: until the deadline plus 30 s (at most 60 minutes) on a page's in-memory lane,
-for 60 minutes on a `local-inbox` lane. A copy is delivered again only after both rows expired.
+key or window it names: for 60 minutes on a `local-inbox` lane, and until the deadline plus 30 s on a
+page's in-memory lane, where an unreceipted message keeps a small id marker that long, at most 60
+minutes, once its owner row is reclaimed. A copy is delivered again only after these expired.
 
 ### When a handler sees a message twice
 
