@@ -12,7 +12,7 @@ import { toError } from '@shared/resilience/to-error.ts';
 import { readGroupPresenceCreationEpochMs } from '../session/group-presence-policy.ts';
 
 import { adoptJoinedRoom } from './adopt-joined-room.ts';
-import { leaveRoom } from './leave-room.ts';
+import { leaveRoom, type LeaveRoomInput } from './leave-room.ts';
 import type { RallarCreateRoomInput, RallarRoomSwitchPartialFailureError } from './rallar-room-contracts.ts';
 import { requireOwnWsConnectionGenerationId } from './require-own-ws-connection-generation-id.ts';
 import type { GroupRef, GroupSnapshot, StateScope } from './room-group-state-translation.ts';
@@ -91,7 +91,7 @@ async function createAuthenticatedRoom(input: CreateAndJoinRoomInput): Promise<G
     }
 }
 
-export interface CreateAndSwitchRoomInput extends CreateAndJoinRoomInput {
+export interface CreateAndSwitchRoomInput extends CreateAndJoinRoomInput, Pick<LeaveRoomInput, 'roomLayoutSlots'> {
     readonly leaveRoom: (
         input: Parameters<typeof leaveRoom>[0]
     ) => Promise<GroupSnapshot | undefined>;

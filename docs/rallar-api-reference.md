@@ -340,6 +340,13 @@ revocation or inventing a snapshot. Other failures still reject. A successful de
 not reported as failed merely because the previous room preserved its ban. Explicit departure also
 prevents stale cached presence from reselecting that room; a new successful entry selects it anew.
 
+A session that relays for others in its accepted RTC layout (two or more neighbours) drains before it leaves: it
+writes the drain, waits until its room snapshot names a later accepted layout, keeps relaying for the forwarding half
+of the replaced-layout overlap, and only then writes its departure, so `rooms.leave` resolves about half the overlap
+after the room's re-plan. A drain the server answers without marking the session, or refuses, leaves at once; a
+promotion not seen within 5 s (`RELAY_DRAIN_PROMOTION_CAP_MS`) leaves anyway; an abort of the operation ends the wait
+and answers the departure as any aborted leave. A session with fewer neighbours leaves at once.
+
 A bound room session's `refresh()` also clears the matching active selection when the server explicitly
 reports `member-banned` or `member-removed`, then rejects with that policy error. It evicts only the
 snapshot observed when that read began; a newer observation or replacement authentication session
