@@ -1,0 +1,173 @@
+import { Temporal } from '@js-temporal/polyfill';
+import { describe, expect, it } from 'vitest';
+
+import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { createInMemoryALAdmissionState, InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
+import { ALAdmissionCorruptionError } from '@shared/alm/al-admission-decoder.ts';
+import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
+import {
+    createALOutboundAdmissionStore,
+    type ALOutboundAdmissionStore,
+    type ALOutboundPlanner
+} from '@shared/alm/outbound/admission/al-outbound-admission-store.ts';
+import { readALOutboundCanonicalWrites } from '@shared/alm/outbound/admission/al-outbound-canonical-fact-writes.ts';
+import {
+    captureALOutboundCreationExpiry,
+    toALOutboundCanonicalKey,
+    toALOutboundIdentityKey
+} from '@shared/alm/outbound/al-outbound-canonical-message.ts';
+import { computeALOutboundDispatch } from '@shared/alm/outbound/compute-al-outbound-dispatch.ts';
+import { EnqueuedType } from '@shared/api/api-config.ts';
+import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
+import type { ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
+import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
+
+import { createOutboundMessage } from '../../outbound-runtime-test-fixture.ts';
+import { decodeOutboundTestPayload, type OutboundTestPayload } from '../../outbound-test-payload.ts';
+
+/** The store's clock, which its own expiry reads, stands this far ahead of the instance's. */
+const STORE_CLOCK_AHEAD_MS = 10_000;
+/** The message's life on the instance's clock, so its facts expired 8 s ago on the store's. */
+const SHORT_LIVED_MS = 2_000;
+
+const DURABLE_PLANNER: ALOutboundPlanner<OutboundTestPayload> = (msg) => ({
+    msg,
+    dropReasonCode: undefined,
+    lane: 'durable',
+    preparedMessages: [{ text: msg.id.msgId }]
+});
+
+/** An admitted WS outbox message over an in-memory store whose work queue reads its own clock. */
+interface AdmittedFixture {
+    readonly store: ALOutboundAdmissionStore<OutboundTestPayload>;
+    readonly workQueue: InMemoryQueueBox;
+    readonly message: ALMessage;
+    readonly canonical: ResourceEntry;
+    readonly clock: { storeAheadMs: number; };
+}
+
+// Each read below takes a reference as live by the instance's clock and then reads a canonical or identity fact the
+// store's expiry may already have removed by its own clock. Memory and IndexedDB evict lazily on the queue's clock,
+// which the runtime may run apart from the instance's; PostgreSQL's sweep reads the database's.
+describe('outbound reads of a reference whose facts the store expired on its own clock', () => {
+    it('answers the captured policy of a row whose identity fact the store expired', async () => {
+        const fixture = await admitWithStoreClockAhead();
+
+        await expect(fixture.store.readCapturedPolicy(fixture.message, fixture.canonical))
+            .resolves.toMatchObject({ persist: true });
+    });
+
+    it('reads no sent message for a reference whose facts the store expired', async () => {
+        const fixture = await admitWithStoreClockAhead();
+
+        expect(await fixture.store.readSentMessage(fixture.message.id.msgId)).toBeUndefined();
+    });
+
+    it('reads no canonical message on a repeated admission of a reference whose facts the store expired', async () => {
+        const fixture = await admitWithStoreClockAhead();
+
+        const read = await readRepeatedAdmission(fixture);
+
+        expect(read.canonicalEntry).toBeUndefined();
+        expect(read.sentSnapshot).toBeUndefined();
+    });
+
+    it('plans the canonical writes of a claimed row whose identity fact the store expired', async () => {
+        const fixture = await admitWithStoreClockAhead();
+
+        const writes = await readClaimedCanonicalWrites(fixture);
+
+        expect(writes.map((write) => write.entry.key.topicId)).toEqual(['AL_OUTBOUND_MESSAGE', 'AL_OUTBOUND_IDENTITY']);
+    });
+
+    it('still reads a lost identity fact as corrupt while the store\'s clock has not reached the reference\'s expiry', async () => {
+        const fixture = await admit();
+        await fixture.workQueue.removeItem(toALOutboundIdentityKey(fixture.canonical.key));
+
+        await expect(fixture.store.readCapturedPolicy(fixture.message, fixture.canonical))
+            .rejects.toBeInstanceOf(ALAdmissionCorruptionError);
+        await expect(fixture.store.readSentMessage(fixture.message.id.msgId))
+            .rejects.toBeInstanceOf(ALAdmissionCorruptionError);
+        await expect(readRepeatedAdmission(fixture)).rejects.toBeInstanceOf(ALAdmissionCorruptionError);
+        await expect(readClaimedCanonicalWrites(fixture)).rejects.toBeInstanceOf(ALAdmissionCorruptionError);
+    });
+
+    it('still reads a lost canonical row as corrupt while the store\'s clock has not reached the reference\'s expiry', async () => {
+        const fixture = await admit();
+        await fixture.workQueue.removeItem(fixture.canonical.key);
+
+        await expect(fixture.store.readSentMessage(fixture.message.id.msgId))
+            .rejects.toBeInstanceOf(ALAdmissionCorruptionError);
+        await expect(readRepeatedAdmission(fixture)).rejects.toBeInstanceOf(ALAdmissionCorruptionError);
+    });
+});
+
+async function admitWithStoreClockAhead(): Promise<AdmittedFixture> {
+    const fixture = await admit();
+    fixture.clock.storeAheadMs = STORE_CLOCK_AHEAD_MS;
+    return fixture;
+}
+
+async function admit(): Promise<AdmittedFixture> {
+    const clock = { storeAheadMs: 0 };
+    const workQueue = new InMemoryQueueBox(
+        undefined,
+        () => Temporal.Instant.fromEpochMilliseconds(Date.now() + clock.storeAheadMs)
+    );
+    const backend = new InMemoryAdmissionBackend(createInMemoryALAdmissionState(workQueue), Date.now);
+    const namespace = `swept-canonical-facts-${crypto.randomUUID()}`;
+    const store = createALOutboundAdmissionStore({
+        nowMs: Date.now,
+        namespace,
+        canonicalScope: namespace,
+        decodePrepared: decodeOutboundTestPayload,
+        supersedenceTrackTtlMs: 60_000,
+        retention: normalizeALRuntimeStoreRetention(),
+        backend
+    });
+    const message = createOutboundMessage('short-lived', { ttlMs: SHORT_LIVED_MS });
+    const read = await store.readOutgoingMessage({
+        msg: message,
+        planner: DURABLE_PLANNER,
+        observedCanonicalEntry: undefined,
+        intent: 'enqueue',
+        stampsAppliedSupersedence: true
+    });
+    const computed = computeALOutboundDispatch({
+        read,
+        outboxEntry: {
+            ...QueueBoxUtilities.toResourceEntryFromMsg(read.msg, EnqueuedType.WS_OUTBOX, Temporal.Now.instant()),
+            key: toALOutboundCanonicalKey(namespace, read.msg)
+        },
+        dispatchAtMs: Date.now(),
+        intent: 'enqueue',
+        phase: 'immediate',
+        options: {}
+    });
+    expect(await store.commitBundle(computed.bundle!)).toBe('committed');
+    return { store, workQueue, message: read.msg, canonical: computed.bundle!.canonicalEntry!, clock };
+}
+
+async function readRepeatedAdmission(fixture: AdmittedFixture) {
+    return await fixture.store.readOutgoingMessage({
+        msg: fixture.message,
+        planner: DURABLE_PLANNER,
+        observedCanonicalEntry: undefined,
+        intent: 'enqueue',
+        stampsAppliedSupersedence: true
+    });
+}
+
+/** The canonical row as a claim returned it before the store's expiry, so only its identity fact is read now. */
+async function readClaimedCanonicalWrites(fixture: AdmittedFixture) {
+    return await readALOutboundCanonicalWrites({
+        queue: fixture.workQueue,
+        workQueue: fixture.workQueue,
+        scope: fixture.store.canonicalScope,
+        entry: fixture.canonical,
+        claimed: fixture.canonical,
+        creationExpiry: captureALOutboundCreationExpiry(fixture.message),
+        activatePendingCanonical: false,
+        nowMs: Date.now
+    });
+}

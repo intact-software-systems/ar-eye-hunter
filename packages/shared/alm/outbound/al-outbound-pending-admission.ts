@@ -127,6 +127,7 @@ export async function retainALOutboundPendingAdmission<TPrepared>(
     const canonical = { ...input.canonicalEntry, status: EntityStatus.COMPLETED };
     const facts = await readALOutboundCanonicalWrites({
         queue: backend.workQueue,
+        workQueue: backend.workQueue,
         scope: input.payload.message.scope,
         entry: canonical,
         claimed: undefined,

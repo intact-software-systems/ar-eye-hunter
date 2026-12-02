@@ -490,6 +490,26 @@ payload-dependent sends and repair stop at the deadline. Live missing or mismatc
 references are corruption. Superseding messages retain separate canonical payloads;
 they do not overwrite a predecessor's envelope.
 
+A reference is live while its deadline is ahead of the instance's clock (R = D), but the queue removes an expired
+fact on its own clock, and the identity fact expires at that deadline exactly. On PostgreSQL the expiry sweep
+deletes on the database's clock, so with that clock ahead of the instance's the sweep can delete a fact the
+instance still reads as live. So a read that finds a canonical row or identity fact missing for a reference live by
+the instance's clock asks the queue whether the clock its own expiry removes rows on has reached the deadline
+(`readExpiryReached`, [`readALOutboundReferenceExpiredInStore`](./al-outbound-canonical-storage.ts)): reached, the
+fact left with its expiry and the read answers as for an expired reference; not reached, the fact is lost and the
+read throws `ALAdmissionCorruptionError` as before. The four reads that decide this are the captured-policy read and
+the sent-message read ([`ALOutboundAdmissionReads`](./admission/al-outbound-admission-reads.ts)), the canonical
+read of an outgoing send (`readALOutboundCanonicalMessage`), and the canonical writes a commit or a retained pending
+admission plans (`readALOutboundCanonicalWrites`). Only that torn path reads the queue's clock: on PostgreSQL one
+autocommit `select` of the database's clock against the deadline, the sweep's own predicate, and no transaction;
+memory and IndexedDB answer from the clock their queue evicts on. A read whose facts are all present costs nothing
+more. The sweep and every write are unchanged.
+[`al-outbound-swept-canonical-facts.test.ts`](../../../tests/shared-server/integration/postgres/al-outbound-swept-canonical-facts.test.ts)
+runs the sweep with the instance's clock 10 s behind the database's and pins the four answers, a lost identity fact
+before the deadline still thrown, and the one added statement; its memory twin under
+[`admission/`](../../../tests/shared/alm/outbound/admission/al-outbound-swept-canonical-facts.test.ts) pins the
+same answers with the queue's clock ahead of the instance's.
+
 A claim reads the canonical pair its work row references unless the durable lane's own commit handed
 it over. [`ALOutboundCanonicalHandoff`](./lane/al-outbound-canonical-handoff.ts) holds the committed
 canonical row for each prepared send the commit wrote, keyed by that send's work slot, in a

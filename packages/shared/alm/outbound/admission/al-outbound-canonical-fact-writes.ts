@@ -12,6 +12,7 @@ import {
     toALOutboundIdentityEntry,
     toALOutboundMessageReference
 } from '../al-outbound-canonical-message.ts';
+import { readALOutboundReferenceExpiredInStore } from '../al-outbound-canonical-storage.ts';
 
 export interface ALOutboundCanonicalFactWrite {
     readonly entry: ResourceEntry;
@@ -23,6 +24,8 @@ export interface ALOutboundCanonicalFactWrite {
 
 export interface ALOutboundCanonicalWriteReadInput {
     readonly queue: Pick<QueueBoxResourceEntryRepository, 'getItem'>;
+    /** The store's own work queue, read outside `queue`'s session only when the identity fact is missing. */
+    readonly workQueue: Pick<QueueBoxResourceEntryRepository, 'readExpiryReached'>;
     readonly scope: string;
     readonly entry: ResourceEntry | undefined;
     /** The canonical row as the caller's own claim returned it; it answers for that row instead of a read. */
@@ -47,8 +50,12 @@ export async function readALOutboundCanonicalWrites(
         queue.getItem(identity.key)
     ]);
     const replacing = isALOutboundCanonicalReplacement(activatePendingCanonical, expected, entry);
-    // R = D: an awaited getter may already have evicted the other fact at expiry.
-    if (reference.expiresAtMs > input.nowMs()) {
+    const identityMissing = expected?.key.topicId === 'AL_OUTBOUND_MESSAGE' && !expectedIdentity;
+    // R = D: an awaited getter may already have evicted the other fact at expiry, on this clock or on the store's.
+    if (
+        reference.expiresAtMs > input.nowMs() &&
+        !(identityMissing && await readALOutboundReferenceExpiredInStore(input.workQueue, reference))
+    ) {
         if (expectedIdentity) {
             decodeALOutboundCanonicalMessage(reference, entry, expectedIdentity);
             if (decodeALOutboundIdentityFact(JSON.parse(expectedIdentity.resource)).creationExpiry !== creationExpiry) {
@@ -58,7 +65,7 @@ export async function readALOutboundCanonicalWrites(
                 );
             }
         }
-        if (expected?.key.topicId === 'AL_OUTBOUND_MESSAGE' && !expectedIdentity) {
+        if (identityMissing) {
             throw new ALAdmissionCorruptionError(
                 JSON.stringify(expected.key),
                 new TypeError('Live canonical identity fact is missing')

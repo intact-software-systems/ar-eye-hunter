@@ -397,6 +397,14 @@ AppInbox reservation lease, as it does when the loss bound above is exceeded.
   is storage maintenance rather than liveness authority.
 - ResourceInbox maintenance deletes expired entries every 15 seconds. Active
   reservation and retry queries also exclude expired rows.
+- ResourceInbox reads drop expired rows on the instance's clock, but the
+  maintenance sweep deletes on the database's
+  (`expire_ts <= now() at time zone 'UTC'`), so with that clock ahead a read can
+  find gone a row its own clock still reads as live. A reader that must tell such
+  a row from a lost one asks `readExpiryReached`, the sweep's predicate on one
+  instant in one autocommit statement, and only on that path; the ALM outbound
+  canonical reads do (`packages/shared/alm/outbound/README.md`, "Canonical
+  message storage").
 - App-data stores may derive `expireAt` from a fixed TTL or current typed value;
   optimistic revision guards protect refreshes from stale expiry writes.
 - CRDT retention and quota policy are owned under `rallar-system/crdt/`, not by

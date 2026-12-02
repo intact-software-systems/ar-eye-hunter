@@ -38,7 +38,10 @@ import {
     decodeALOutboundCanonicalMessage,
     toALOutboundIdentityKey
 } from '../al-outbound-canonical-message.ts';
-import { readALOutboundCanonicalMessage } from '../al-outbound-canonical-storage.ts';
+import {
+    readALOutboundCanonicalMessage,
+    readALOutboundReferenceExpiredInStore
+} from '../al-outbound-canonical-storage.ts';
 import type { ALOutboundDispatchPlan } from '../al-outbound-message-runtime.ts';
 import { toALOutboundWorkKey } from '../al-outbound-work-entry.ts';
 import type { ALControlAdmissionRead } from '../compute-al-outbound-control-admission.ts';
@@ -230,6 +233,7 @@ export class ALOutboundAdmissionReads<TPrepared> {
         const { entry: canonicalEntry, message: canonical, creationExpiry } = await readALOutboundCanonicalMessage({
             nowMs: this.nowMs,
             queue: { getItem: (key) => this.readQueueItem(session, key) },
+            workQueue: this.backend.workQueue,
             scope: this.canonicalScope,
             message: msg,
             stored,
@@ -403,8 +407,13 @@ export class ALOutboundAdmissionReads<TPrepared> {
         timing?.markIdentityReadStart();
         const identity = await this.readQueueItem(session, identityKey);
         timing?.markIdentityReadEnd();
-        // R = D: the awaited getter may already have evicted the identity fact at expiry; the dispatch expires the row.
-        if (stored.reference.expiresAtMs > this.nowMs()) {
+        // R = D: the awaited getter may already have evicted the identity fact at expiry, on this clock or on the
+        // store's; the dispatch expires the row.
+        if (
+            stored.reference.expiresAtMs > this.nowMs() &&
+            !(identity === undefined &&
+                await readALOutboundReferenceExpiredInStore(this.backend.workQueue, stored.reference))
+        ) {
             const canonical = decodeALOutboundCanonicalMessage(stored.reference, entry, identity);
             if (!jsonEquals(canonical, message)) {
                 throw new ALAdmissionCorruptionError(
@@ -912,7 +921,12 @@ export class ALOutboundAdmissionReads<TPrepared> {
             this.readQueueItem(session, stored.reference.key),
             this.readQueueItem(session, toALOutboundIdentityKey(stored.reference.key))
         ]);
-        if (stored.reference.expiresAtMs <= this.nowMs()) {
+        // R = D: an awaited getter may already have evicted a fact at expiry, on this clock or on the store's.
+        if (
+            stored.reference.expiresAtMs <= this.nowMs() ||
+            ((canonical === undefined || identity === undefined) &&
+                await readALOutboundReferenceExpiredInStore(this.backend.workQueue, stored.reference))
+        ) {
             return undefined;
         }
         const msg = decodeALOutboundCanonicalMessage(stored.reference, canonical, identity);

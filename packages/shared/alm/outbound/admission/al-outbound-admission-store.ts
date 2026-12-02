@@ -955,6 +955,7 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
         const captured = bundle.mutations.find((mutation) => mutation.kind === 'set-sent-message')?.creationExpiry;
         return await readALOutboundCanonicalWrites({
             queue: { getItem: (key) => session.readWork(key) },
+            workQueue: this.backend.workQueue,
             scope: this.canonicalScope,
             entry: bundle.canonicalEntry,
             claimed: bundle.claimedCanonical,

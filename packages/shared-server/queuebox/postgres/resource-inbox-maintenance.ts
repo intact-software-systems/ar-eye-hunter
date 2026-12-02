@@ -1,3 +1,5 @@
+import type { Temporal } from '@js-temporal/polyfill';
+
 import type { Timers } from '@shared/resilience/timers.ts';
 import { startDrainableRepeating } from '@shared/resilience/timing/start-drainable-repeating.ts';
 
@@ -33,6 +35,14 @@ export class PSqlResourceInboxMaintenance {
         `;
 
         return rows.length;
+    }
+
+    /** `deleteExpired`'s predicate on a row whose `expire_ts` is `expiryTs`, bound as that column's values are. */
+    async readExpiryReached(expiryTs: Temporal.Instant): Promise<boolean> {
+        const [row] = await this.sql<{ reached: boolean; }[]>`
+            select ${new Date(expiryTs.epochMilliseconds)} <= (now() at time zone 'UTC') as reached
+        `;
+        return row?.reached === true;
     }
 }
 
