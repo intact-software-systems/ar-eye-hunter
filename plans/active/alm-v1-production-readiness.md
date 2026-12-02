@@ -790,8 +790,9 @@ Notes on the rows that need them:
   D754). Decision 9 is built: the outbound diagnostic `message-end-stored` is stated once an end
   is committed or its `end-message` row is retained, and the lane's owner waits up to 750 ms for
   it after its cancel in place of #912's fixed pause, so a cancel that is not stored in time fails
-  the owner's `cancel-stored-2` wait, not the receiver's `absent-cancelled`. It costs the browser
-  facade 102 bytes brotli (346,999 to 347,101 of 347,136).
+  the owner's `cancel-stored-2` wait, not the receiver's `absent-cancelled`. The browser facade
+  measures 347,280 bytes brotli (quality 11) here against 347,253 on main 7ed657d10, under the
+  348,160-byte budget (340 KiB since #988).
 - **R10.** One requester's `repair-exhausted` ends the message for every receiver. A relay can
   spend a recipient's repair budget. One counted recipient's signed terminal NACK ends everyone's
   receipt. An at-least-once `ack: 'receiver'` send can read delivered when no handler saw it. A

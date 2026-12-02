@@ -12,8 +12,8 @@ import type { ALOutboundAdmissionStore, ALOutboundDurableEffect } from '../admis
 import { toALOutboundMessageReference } from '../al-outbound-canonical-message.ts';
 import {
     writeALOutboundRuntimeDiagnostic,
-    type ALOutboundRuntimeDiagnosticsEvent,
-    type ALOutboundRuntimeDiagnosticsSink
+    type ALOutboundRuntimeDiagnosticsSink,
+    type ALOutboundStoredEndLanding
 } from '../al-outbound-message-runtime.ts';
 import { toALOutboundPendingAdmissionId } from '../al-outbound-pending-admission.ts';
 import {
@@ -118,13 +118,13 @@ export class ALOutboundLaneMessageEnd<TPrepared> {
             }
             const outcome = await writeALOutboundMessageEnd(this.input.admissionStore, msgId, endedReason);
             const owed = toOwedEnd(outcome, admissionEnd, retained);
-            if (owed !== undefined) {
-                const rows = await this.retainEnd(
-                    { kind: 'end-message', msgId, endedReason, admissionEffectId: owed.admissionEffectId },
-                    owed.expiresAtMs
-                );
+            const retainedRows = owed === undefined ? undefined : await this.retainEnd(
+                { kind: 'end-message', msgId, endedReason, admissionEffectId: owed.admissionEffectId },
+                owed.expiresAtMs
+            );
+            if (retainedRows !== undefined) {
                 this.writeStoredEnd(msgId, endedReason, 'retained');
-                return rows;
+                return retainedRows;
             }
             if (isCommittedEnd(outcome, admissionEnd)) {
                 this.writeStoredEnd(msgId, endedReason, 'committed');
@@ -172,7 +172,7 @@ export class ALOutboundLaneMessageEnd<TPrepared> {
     private writeStoredEnd(
         msgId: string,
         endedReason: ALOutboundEndedReason,
-        landing: Extract<ALOutboundRuntimeDiagnosticsEvent, { kind: 'message-end-stored'; }>['landing']
+        landing: ALOutboundStoredEndLanding
     ): void {
         writeALOutboundRuntimeDiagnostic(this.input.diagnostics, {
             kind: 'message-end-stored',
@@ -217,14 +217,18 @@ export class ALOutboundLaneMessageEnd<TPrepared> {
         }
     }
 
-    /** Unfenced and written once: a second retain of the same end finds the first row and writes nothing. */
+    /**
+     * Unfenced and written once: a second retain of the same end finds the first row and writes nothing. Answers the
+     * rows to announce while the row the store holds is pending; an earlier row a run already settled is not written
+     * again, so no end of the message is due and it answers undefined.
+     */
     private async retainEnd(
         end: ALOutboundLaneMessageEnd.EndMessage,
         expiresAtMs: number
-    ): Promise<ALWorkCommittedRows> {
+    ): Promise<ALWorkCommittedRows | undefined> {
         const { workPort, admissionStore } = this.input;
         const effectId = toALOutboundEndMessageEffectId(end.msgId);
-        await workPort.retainIfAbsent(computeALOutboundWorkEntry({
+        const held = await workPort.retainIfAbsent(computeALOutboundWorkEntry({
             namespace: admissionStore.namespace,
             effectId,
             payload: end,
@@ -232,10 +236,12 @@ export class ALOutboundLaneMessageEnd<TPrepared> {
             retryAtMs: ALOutboundLaneMessageEnd.END_MESSAGE_DUE_AT_MS,
             expireAtTimestamp: expiresAtMs
         }));
-        return {
-            dueByMs: ALOutboundLaneMessageEnd.END_MESSAGE_DUE_AT_MS,
-            writtenKeys: [toKeyAsString(toALOutboundWorkKey(admissionStore.namespace, effectId))]
-        };
+        return isPendingALOutboundWork(held)
+            ? {
+                dueByMs: ALOutboundLaneMessageEnd.END_MESSAGE_DUE_AT_MS,
+                writtenKeys: [toKeyAsString(toALOutboundWorkKey(admissionStore.namespace, effectId))]
+            }
+            : undefined;
     }
 }
 
@@ -261,7 +267,11 @@ function toOwedEnd(
     return outcome.kind === 'conflict' ? { expiresAtMs: outcome.expiresAtMs, admissionEffectId: null } : undefined;
 }
 
-/** An end whose commit ended the stored row or completed the retained admission is stored; nothing else is. */
+/**
+ * An end whose commit ended the stored row, completed the retained admission, or, for a hand-over of a row an earlier
+ * end already marked, deleted that row's receipt (writeALOutboundMessageEnd answers `ended` for it) is stored; no other
+ * end is.
+ */
 function isCommittedEnd(
     outcome: ALOutboundMessageEndOutcome,
     admissionEnd: ALOutboundLaneMessageEnd.AdmissionEnd

@@ -395,14 +395,18 @@ every session the page opens. The event's `data` is the event itself:
   `endedReason` (`cancelled` or `handed-over`) and `landing` — `committed` (its own
   commit marked the stored row ended, completed the retained admission, or, for a
   hand-over of a row an earlier end already marked, deleted that row's receipt) or
-  `retained` (its `end-message` row is stored, due before every other row, so any later
-  batch ends the message before it claims a copy) — and no payload. An end that found
+  `retained` (the `end-message` row it retained is pending, due before every other row,
+  so any later batch ends the message before it claims a copy; an earlier row a run
+  already settled is not written again and states nothing) — and no payload. An end that found
   nothing to end states nothing: every carrier's owner of the page ends a cancelled
   message, whether it held it or not, so only the holder states it. A memory pair's
   end (the volatile or checkpoint lane) does not outlive the page and states nothing.
   A retained end's later run states `committed` once it lands, and nothing when it finds
-  the row already ended with no admission to complete; a run that conflicts states
-  nothing
+  the row already ended or gone with no admission to complete (as when a replay that
+  `runAdmissionUnlessEnding` skipped never stored it); a run that conflicts states
+  nothing. "The durable lane" is the lane the runtime composes as durable, IndexedDB in
+  the browser; a runtime composed without stores gets a memory-backed durable lane, which
+  states the event for an end that does not outlive the runtime
 - `durationMs`: how long that phase took, on every kind but `commit-phases`, `effect-drain-started`,
   `control-admission`, `relay-forward-not-enqueued`, `receipt-confirmation`, `congestion`, the three `rtc-*` kinds, `track-index-end`, `message-end-stored` and the two
   `publication-*` kinds, which are outcomes, not phases: `commit-phases` splits its own into the two halves
