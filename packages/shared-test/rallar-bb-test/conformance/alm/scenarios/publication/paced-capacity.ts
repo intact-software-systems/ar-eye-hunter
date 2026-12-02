@@ -16,7 +16,7 @@ import {
     type AlmConformanceScenarioDefinition,
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
-import { toLimitsReconnectCommands } from '../../to-limits-reconnect-commands.ts';
+import { toLimitsReconnectCommands, toLimitsReconnectResettle } from '../../to-limits-reconnect-commands.ts';
 import { toPauseCommand } from '../../to-pause-command.ts';
 import {
     NEVER_ATTEMPTED,
@@ -48,7 +48,8 @@ const REFUSED_INDEX = 3;
  * D477: the sender reconnects with two staged values allowed; send 0 is admitted at once, so the stage holds nothing
  * when sends 1 to 3 stage, each on a stream of its own within one cadence: the third would pass the bound and ends
  * `rejected` with `refused`/`capacity`, limit `staged-values` and no carrier attempt, and the lane's next opportunity
- * admits the first two. The sender restores the product's limits after.
+ * admits the first two. The sender restores the product's limits after. In the lane every page applies the room's
+ * head after the lowered reconnect before send 0.
  */
 export const pacedCapacity: AlmConformanceScenarioDefinition = {
     scenarioId: 'paced-capacity',
@@ -57,6 +58,7 @@ export const pacedCapacity: AlmConformanceScenarioDefinition = {
     carriers: ALM_CONFORMANCE_CARRIERS,
     roles: ['sender', 'receiver'],
     laneFamily: 'two-agent',
+    resettles: [toLimitsReconnectResettle('sender', 'lowered')],
     toSenderCommands: toPacedCapacitySenderCommands,
     toRecipientCommands: (receiver) => [
         toReconnectedLeadArrivalCommand(receiver),

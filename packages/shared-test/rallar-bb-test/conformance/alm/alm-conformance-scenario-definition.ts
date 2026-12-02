@@ -48,6 +48,48 @@ export interface AlmCellBarrieredSettle {
     readonly rtcReplacedLayoutOverlapMs: number;
 }
 
+/**
+ * A point of a barriered cell's body after which a page in the room must admit a frame that another role sends at a
+ * room state the body just changed. The page that made the change, or that the change re-planned the room around,
+ * holds the new state first, so its next send names a floor a page that has not applied that state yet refuses
+ * `not-yet-in-sync` over RTC and admits only once it refreshed. No cell's claim may rest on that refresh, so the lane
+ * re-settles the room here (`toAlmCellResettledRest`): every settle role meets at `<name>-changed`; after a re-plan the
+ * room's owner polls until the room settled and every role meets at `<name>-settled`; every page reads the room's
+ * head and waits until it applied it, and every role meets at `<name>-applied` before it runs its next step. A cell
+ * created without a barriered settle runs none of it.
+ *
+ * The role that makes the change arrives only once the server's snapshot holds it, so the owner's formation poll
+ * judges the room the change left and every head read after it is at or past the change, never the head the start
+ * settle's wait already matched. A write's command returns once its AppInbox entry committed: an appointment and a
+ * grant each advance the group's revision in that commit. A lane connect, a reload's restored reconnect included, joins
+ * the cell's room and returns only once the room's snapshot lists the page's new presence: a presence commits before
+ * its summary, which is what advances `presenceRevision` and mints the re-plan. A product socket's reopen re-asserts
+ * the presence after it returns, so its role arrives after a poll that the room's snapshot names the new socket.
+ */
+export interface AlmCellResettle {
+    /** Names the re-settle's barriers and commands, unique within the cell. */
+    readonly name: string;
+    /**
+     * `write`: one group write that is no input of the room's RTC plan, such as a grant, so it re-plans nothing.
+     * `replan`: a change of a planning input, which can re-plan the room's layout: a reconnect, a product socket's
+     * reopen or a reload changes its sessions, an appointment its leader.
+     */
+    readonly change: 'write' | 'replan';
+    /**
+     * The step of each role's body its arrival at `<name>-changed` follows: for the role that makes the change, the
+     * change itself or the poll that proves the server's snapshot holds it; for another role, the last step the change
+     * waits for or that must precede it. A role not named arrives right after its previous barrier.
+     */
+    readonly after: Readonly<Partial<Record<AlmConformanceRole, string>>>;
+    /**
+     * Absent when every settle role takes part. Otherwise the role whose page left the room with the change, such as a
+     * sibling that closed its product socket: its page applies no state the room moves on to, so it meets at none of
+     * the re-settle's barriers and runs none of its commands, and it names no step in `after`. The room's owner, which
+     * runs the formation poll, never departs.
+     */
+    readonly departed?: AlmConformanceRole;
+}
+
 export type AlmConformanceScenarioId =
     | 'backpressure-deferred'
     | 'backpressure-hands-over'
@@ -340,6 +382,11 @@ interface AlmConformanceScenarioCore {
      * assessment reads after the run: at least one of them must have admitted the request through a relay.
      */
     readonly relayedGapRenewalOrigins?: AlmConformanceRelayedGapRenewalOrigins;
+    /**
+     * Absent when the body changes the room before no other page must admit a frame. Otherwise the cell's mid-body
+     * re-settles, in the order its body reaches them.
+     */
+    readonly resettles?: readonly AlmCellResettle[];
     /** Absent when the sender keeps its page. Otherwise the sync points both roles carry around its one reload. */
     readonly toReloadCheckpoint?: (step: AlmConformanceStepInput) => AlmReloadCheckpoint;
     /** Absent when the successor starts once the owner page ended; otherwise the owner's step it starts after. */

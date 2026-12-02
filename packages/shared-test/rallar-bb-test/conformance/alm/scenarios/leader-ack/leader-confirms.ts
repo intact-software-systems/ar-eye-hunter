@@ -10,6 +10,7 @@ import { toReceivedCommand, toSingleArrivalReceiverCommands } from '../../alm-co
 import { ALM_CONFORMANCE_THREE_AGENT_ROLES } from '../../alm-conformance-roles.ts';
 import { FULL_TAGS, type AlmConformanceScenarioDefinition } from '../../alm-conformance-scenario-definition.ts';
 import {
+    DIRECTOR_APPOINT_RESETTLE,
     toDirectorAppointCommand,
     toDirectorResignCommand,
     toLeaderActivityWait
@@ -25,7 +26,7 @@ const RECEIVER_CONFIRMED: AlmConformanceReceiptRoles = {
  * The receiver appoints itself the room's director; once the sender's own snapshot reads it active, the sender's room
  * send asks for the leader. The receiver receives it once and confirms it; recipient-b, in the room, never receives
  * it. The receipt expects the receiver alone, in the leader mode. The receiver resigns after its window, so the next
- * cell finds the room without a director.
+ * cell finds the room without a director. In the lane every page applies the appointment before the send.
  */
 export const leaderConfirms: AlmConformanceScenarioDefinition = {
     scenarioId: 'leader-confirms',
@@ -35,6 +36,7 @@ export const leaderConfirms: AlmConformanceScenarioDefinition = {
     roles: ALM_CONFORMANCE_THREE_AGENT_ROLES,
     laneFamily: 'three-agent',
     toReceiptRoles: () => RECEIVER_CONFIRMED,
+    resettles: [DIRECTOR_APPOINT_RESETTLE],
     toSenderCommands: (sender) => [
         toLeaderActivityWait(sender, true),
         ...toAudienceSendCommands({ sender, ttlMs: NON_EXPIRING_TTL_MS, ack: 'group-leader' }),

@@ -788,9 +788,12 @@ Notes on the rows that need them:
   developer guide (A5).
 - **R9.** The cancel: a hosted `durable-takeover` run failed `absent-cancelled` because the owner's
   page died about 65 ms after `cancel()` returned, before the cancel reached storage (limit 1 of
-  D754). The lane's owner pauses 750 ms after its cancel (#912, D763). The pause widens a margin;
-  it does not prove the cancel was stored. A diagnostic stated when the end's commit or its
-  `end-message` row lands is a product change (decision 9).
+  D754). Decision 9 is built: the outbound diagnostic `message-end-stored` is stated once an end
+  is committed or its `end-message` row is retained, and the lane's owner waits up to 750 ms for
+  it after its cancel in place of #912's fixed pause, so a cancel that is not stored in time fails
+  the owner's `cancel-stored-2` wait, not the receiver's `absent-cancelled`. The browser facade
+  measures 347,280 bytes brotli (quality 11) here against 347,253 on main 7ed657d10, under the
+  348,160-byte budget (340 KiB since #988).
 - **R10.** One requester's `repair-exhausted` ends the message for every receiver. A relay can
   spend a recipient's repair budget. One counted recipient's signed terminal NACK ends everyone's
   receipt. An at-least-once `ack: 'receiver'` send can read delivered when no handler saw it. A
@@ -1191,12 +1194,30 @@ Notes on the rows that need them:
   since #966: its job `alm-replan-exposure` runs the three-agent family over `rtc` at the server's
   default 15 s re-plan age, and nothing waits for it (G2).
 - **P4.** In the failed run the longest durable batch took 21.4 s and a repair-hint claim 2.4 s.
-  The cause is not established and the direct admission path has no timing. Bounding a running
-  batch was measured and not built. Since #989 the flake ledger records a leading candidate, not
-  established, for `relayed-unreceipted-gap-renewal`'s failure on a slow store: on the slower two of
-  three local green runs the owner's durable lane was busy 27.6 and 29.6 s of the cell's 30 s wait,
-  mostly replaying controls that lost their version fence, while the sender's renewals queued 2 to
-  7 s. By the ruling of 2026-11-29, why those replays lose their fence and queue behind claims is
+  Bounding a running batch was measured and not built. Measured on 2026-11-29 with a build that
+  times every control admission and every IndexedDB transaction (branch
+  `claude/alm-slow-claim-measurement`, never merged; CI runs 46312777736, about 22 ms/op, green, and
+  46312786069, 62 to 72 ms/op, both relayed cells red). On the origin pages a directly admitted
+  control (gap NACK, repair, ACK) took 1.6 s at the median on the fast runner and 3.1 to 5.6 s on
+  the slow one (p90 up to 10.5 s): reads about 41 %, writing the parked row about 31 %, the commit
+  13 %, the repair authority 9 % and the proof 6 % on the slow sender. Its transactions waited up
+  to 0.9 s (fast) and 3 to 4 s (slow) before their first answer, behind the durable batch's on the
+  one database the inbound and outbound lanes share; a store request took about 21 to 24 ms (fast)
+  and 30 to 108 ms (slow). Half (fast) to three quarters (slow) of these admissions then lost their
+  message's version fence (`version-moved`, `write-fence(msg-version)`) to another commit for the
+  same message, were parked, and ran again inside the batch with 9 reads: that is why a request is
+  admitted twice. Recipient-b, with no batch beside it, admits the same controls in 2 to 10 ms. The
+  per-admission read count also counts the batch's concurrent reads, so a direct admission's own
+  reads are not separated; the expedited run's 9 are. Across 14 earlier `main` runs the relayed
+  cells failed in the five whose median `admit-control` claim took 405 to 2,642 ms and passed in
+  those at 8 to 73 ms (one at 261). The proposed fix: on the origin, admit a control for a message
+  the lane holds work for in the lane's own order, not by a direct attempt that races the batch.
+  Asked where to build it, the maintainer answered "In R1b's design (Recommended)" (2026-11-30).
+  Since #989 the flake ledger records the leading candidate for `relayed-unreceipted-gap-renewal`'s
+  failure on a slow store: on the slower two of three local green runs the owner's durable lane was
+  busy 27.6 and 29.6 s of the cell's 30 s wait, mostly replaying controls that lost their version
+  fence, while the sender's renewals queued 2 to 7 s; the measurement above shows that path on CI.
+  By the ruling of 2026-11-29, why those replays lose their fence and queue behind claims is
   designed in the parked control's fix slice (G2, queue item 18).
 - **P5.** Ruled on 2026-11-27 (decision 11): server-side WS backpressure is decided after the first
   hosted rung. Its class stays Decide until then.
@@ -1258,10 +1279,10 @@ Notes on the rows that need them:
   request (D639, D702). The ledger that counts exists (#882). The workflow reports success whatever
   the cells did, so only the ledger shows a red.
 - **G2.** `relayed-gap-renewal` and `relayed-unreceipted-gap-renewal` over `rtc` (P4 is the
-  cause as measured). `missing-recipient-retry` over `rtc`, about one run in four, waits on a
-  ruling: a product in-sync readiness signal a recipe can wait on, or a pre-start phase in the
-  hosted combiner. `durable-takeover` runs with the pause of #912 (R9); its runs since that merge
-  are not read here. The two relayed cells failed again in the full-scope observation of #929 at
+  cause as measured). `missing-recipient-retry` over `rtc` is closed: #822's start settle already waits on
+  `rallar.browser.group_state.applied`, and the cell failed in none of 40 `main` push runs read on
+  2026-11-29 (the flake ledger records it). `durable-takeover` failed in none of them either; it
+  ran with the pause of #912 (R9). The two relayed cells failed again in the full-scope observation of #929 at
   `3d58e79` (#929), and the same `rtc` three-agent leg failed on #885's last head (checked, run
   46048247130; its cells are not read here).
 
@@ -1311,9 +1332,20 @@ Notes on the rows that need them:
   ledger records the cause as the leading candidate. The ruling did not take the option "Measure the
   slow claim first"; the slow-claim measurement above is not changed by it.
 
+  The slow-claim measurement is done (P4). Asked where its fix is built, the maintainer answered
+  "In R1b's design (Recommended)" (2026-11-30).
+
   Decision 8 is ruled: recipes wait on the product signal `rallar.browser.group_state.applied`, not
-  on a harness pre-start phase. Decision 9 is ruled: the product diagnostic for a stored cancel is
-  added, and the lane waits on it. Neither is built.
+  on a harness pre-start phase. It is built: the cell-start settle of #822 waits on it, and #998
+  re-settles the room after a change inside a cell's body. In 14 `main` full-scope runs the
+  refusals left were all mid-cell, after an appointment, a grant, a reconnect, a socket reopen or
+  a reload, in `leader-confirms` (1 run), `subscription-token-count` (3, fallback),
+  `own-share-under-inbound` (2), `subscription-revoke-disconnected` (2) and `edge-order-reload`
+  (2, fallback), each survived by the receiver's re-admission; #998 re-settles those and seven
+  cells of the same shape, one of them after a page's departure. Its runs at its first head hold no
+  refusal outside the two cells that provoke one; one at its reviewed head held one, after the
+  departure that a re-settle now covers; its two runs at its final head hold none. Decision 9 is ruled: the product diagnostic for a stored cancel is added, and
+  the lane waits on it. Decision 9 is built (`message-end-stored`, R9).
 - **G3.** #797 says the Postgres integration suite had eight failures on ALM receipt and
   presence-lease paths; #799 covers `native-receiver-receipts`, which the backlog still records
   timing out at 5 s. Both predate the last three weeks of work. Triage them first: close, or fix.
@@ -1739,7 +1771,7 @@ These should be closed:
   #930, #939 and #943 added one row each. The conformance catalogue reads its carriers and its
   carrier verdict facts from the matrix, and the lane fails an un-narrowed full run whose plan
   leaves out a cell the matrix names. It merged with 16 proofs marked `unproven`. What remains is 7,
-  in 6 cells (checked in the matrix file at `5593e6a`, and again after #973). Each names what
+  in 6 cells (checked in the matrix file at `5593e6a`, after #973, and at `ba2b97d`, which #952 last changed without moving the count; the lane work of #998 and #999 changes no proof). Each names what
   closes it, and `packages/tests/shared-test/alm-carrier-matrix.test.ts` pins the list.
   - Three wait on one lifecycle or one ordering track across the hand-over, and close with T1:
     `ordered-gap-repair`, `repair-budget-exhausted` and `snapshot-floor-catch-up`, each over the
@@ -2200,18 +2232,20 @@ and added one row to the matrix.
 1. **The lane's four intermittents (G2), then start the count (G1), with the matrix's unproven
    proofs (T4).** Decisions 8 and 9 are ruled: build the wait on
    `rallar.browser.group_state.applied` and the stored-cancel diagnostic, two of the four small
-   fixes the rulings order. The relayed gap cells' recipe is fixed (#966); the lane wait after a
-   failed cell for the knock-on is on `main` (#980). On its first CI run the unreceipted cell failed
-   at its gap-request wait, not at `send-1`; with the wait it has failed on 1 of 3 runs on record,
-   and by the ruling "Fold into the R1b slice (Recommended)" its leading candidate is designed in
-   item 18, with no change to its budgets (G2). Next, the slow-claim measurement, which also
-   attributes the durable-store slowdown (P4). The unproven proofs that need no product change are
+   fixes the rulings order; #998 builds the first (a re-settle of the room after a change inside a
+   cell's body; the cell-start settle of #822 already waited on it) and #999 the second. The relayed
+   gap cells' recipe is fixed (#966); the lane wait after a failed cell for the knock-on is on `main`
+   (#980). On its first CI run the unreceipted cell failed at its gap-request wait, not at `send-1`;
+   with the wait it has failed on 1 of 3 runs on record, and by the ruling "Fold into the R1b slice
+   (Recommended)" its leading candidate is designed in item 18, with no change to its budgets (G2).
+   The slow-claim measurement is done (P4): its fix goes to R1b's design (item 18), and the two
+   relayed cells stay open until it lands. The unproven proofs that need no product change are
    closed (T4), the last of them, a granted publication to more than 256 subscribed sessions, by a
    server test (#949). The call-time refusal witness is built (#952); it closed no `unproven` proof.
-   #934 names one more cheap step: the control-server reload model replays `repair-exhausted` over
-   `rtc` alone. Unblocked by: nothing. Meets: `packages/shared-test/rallar-bb-test/conformance/alm/`
-   and `packages/tests/shared-test/alm-carrier-matrix.test.ts`, which #943, #949 and #952 also
-   changed.
+   #998 also takes the cheap step #934 named: the control-server reload model replays
+   `repair-exhausted` over `ws` as well as `rtc`. Unblocked by: nothing. Meets:
+   `packages/shared-test/rallar-bb-test/conformance/alm/` and
+   `packages/tests/shared-test/alm-carrier-matrix.test.ts`, which #943, #949 and #952 also changed.
 2. **Fallback continuity (T1).** Design first, because R5 needs a protocol change. The acceptance is
    a lane family over `rtc-with-ws-fallback` in which a hand-over mid-stream keeps order, settles
    every receipt, and survives a reload. It closes four of the matrix's unproven proofs, and a fifth
@@ -2346,7 +2380,9 @@ and added one row to the matrix.
     leading candidate for `relayed-unreceipted-gap-renewal`'s failure on a slow store (G2), and
     brings it with its questions. No change is made to that cell's budgets. Unblocked by: its
     design. Meets: the `admit-control` row's paths, inbound and outbound; the rest is the design's
-    to name.
+    to name. Its design also takes the slow-claim measurement (P4): the origin's direct control
+    admission races the durable batch and is mostly parked and run again; ruled 2026-11-30, "In
+    R1b's design (Recommended)".
 19. **A review of the row lock on claimed queue rows (A10, question 5).** Done (#981). As the
     maintainer asked: "review that it is actually the right choice and not just an agent that did
     something without checking around". The review found the lock correct and kept it, recorded it
@@ -3179,6 +3215,9 @@ an item's note holds the detail, the line names the item.
     "Fix both in their own slice (Recommended)": refuse a differing control with a NACK instead of
     dropping it, and re-check permission on each replay; design first; any write outside AppInbox
     asked separately with an AppInbox option (queue item 18).
+  - Where the fix of the slow-claim measurement (P4) is built, asked on 2026-11-30 with the
+    figures of P4. Options: in R1b's design (Recommended); a slice of its own, next; measure more
+    first. Ruled: "In R1b's design (Recommended)" (queue item 18).
 - **AppInbox (A10), the evening of 2026-11-29: which record of questions 4, 7, 8, 9 and 10 is
   right.** Asked because the review and the doctrine on `main` (after the other session's #982 and
   #986) said questions 4, 7, 8, 9 and 10 are unanswered, while this session recorded answers.
