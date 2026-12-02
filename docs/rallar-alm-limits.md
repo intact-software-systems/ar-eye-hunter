@@ -312,12 +312,12 @@ test or a documented limit may prove a cell the lane cannot stage.
   - Source: [API reference, the **Limits:** paragraph](rallar-api-reference.md#ordering-repair-and-resynchronization). [T1]
 - **Open: changed by #1011.** Over `rtc`, a member that relays live frames and leaves the room closes its lanes at once, and the members below it get no live frame until the next layout is accepted, about 0.8 to 1.6 s in local runs. A live frame is not sent again. Make-before-break covers a planned re-plan, not a leave. #1011 makes `rooms.leave` of a relay drain first: the room re-plans without it while it still relays, and it departs half the overlap after its promotion, so a voluntary leave loses no live frame; the three entries below then remain.
   - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`; `live` sends through a relay.
-  - Removed by: The drain in #1011; acceptance is three `six-agent-churn` runs over `rtc`.
-  - Source: the membership-churn point of the publication workload family (#995); [`alm-relay-leave-continuity.md`](../plans/active/alm-relay-leave-continuity.md). Ruled 2026-11-29: "Record it, queue a fix design (Recommended)"; ruled 2026-11-30: "O1 drain, then leave (Recommended)". [P1, plan item 22]
+  - Removed by: The drain in #1011, accepted on 2026-12-02 in eight local `six-agent-churn` runs over `rtc`, five with a stable subscriber behind a leaving churner and no frame lost.
+  - Source: the membership-churn point of the publication workload family (#995); [plan item 22](../plans/active/alm-v1-production-readiness.md) and #1011. Ruled 2026-11-29: "Record it, queue a fix design (Recommended)"; ruled 2026-11-30: "O1 drain, then leave (Recommended)". [P1, plan item 22]
 - **Open: added by #1011.** A relay whose page unloads or crashes has no time to drain: the members below it get no live frame until the next layout is accepted, about 0.8 to 1.6 s in local runs.
   - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`; `live` sends through a relay.
   - Removed by: Nothing planned for 1.0.
-  - Source: [`alm-relay-leave-continuity.md`](../plans/active/alm-relay-leave-continuity.md), section 6. Ruled 2026-11-30: "State it as a 1.0 limit (Recommended)". [plan item 22, ruling 5]
+  - Source: [plan item 22](../plans/active/alm-v1-production-readiness.md) and #1011. Ruled 2026-11-30: "State it as a 1.0 limit (Recommended)". [plan item 22, ruling 5]
 - **Open: added by #1011.** A relay's departure that fails after its drain (a 5xx or a network failure) rejects `rooms.leave` and leaves the session marked draining, so the room keeps planning it out while it still relays over the layout it holds. It stays so until the app retries the leave, the page reconnects with a new presence generation, or the presence lease ends.
   - Applies to: `rtc`; `rooms.leave` of a relay.
   - Removed by: Nothing planned; retry the leave.
