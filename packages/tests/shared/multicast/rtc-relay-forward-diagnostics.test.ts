@@ -42,12 +42,12 @@ function createFrame(reliability: Reliability, resourceId: string): ALMessage {
 }
 
 /**
- * The copy the origin `a` hands its relay `c`: a receipted one frozen to `c` and `d` and signed with `a`'s registered
- * key, which a relay verifies before it forwards it (D756); a best-effort one as it is.
+ * The copy the origin `a` hands its relay `c`: frozen to `c` and `d` and signed with `a`'s registered key, which a
+ * relay verifies before it forwards any room send.
  */
 async function createRelayedFrame(reliability: Reliability, resourceId: string): Promise<ALMessage> {
     const frame = createFrame(reliability, resourceId);
-    return reliability === 'best-effort' ? frame : await signPublication(ROOM_PUBLICATION_CRYPTO, {
+    return await signPublication(ROOM_PUBLICATION_CRYPTO, {
         ...frame,
         targets: toOriginFrozenTargets(['c', 'd'], 4),
         constraints: { ...frame.constraints, expiresAtMs: frame.id.ts + 30_000 }

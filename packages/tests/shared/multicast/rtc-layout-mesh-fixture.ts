@@ -56,14 +56,6 @@ export interface TransportCopy {
     readonly carriedAtMs: number;
 }
 
-/** What the transport does to each copy it carries: the copy that arrives, and how long it travels. */
-export interface ExchangeTransit {
-    toCarried(message: ALMessage): ALMessage;
-    readonly delayMs: number;
-}
-
-const DIRECT_TRANSIT: ExchangeTransit = { toCarried: (message) => message, delayMs: 0 };
-
 /** One re-plan promotes the layout one version past the initial one. */
 const PROMOTED_LAYOUT_VERSION = 2;
 
@@ -132,7 +124,7 @@ export function acceptMeshLayout(mesh: LayoutMesh, sessionId: string, layout: Ro
  * Carries every new frame over every open edge, in the order of the mesh's sessions, until no edge has one. A frame
  * that reaches the origin is a control it accepts, or a copy it only records. More than the budget fails the test.
  */
-export async function exchangeUntilQuiet(mesh: LayoutMesh, transit: ExchangeTransit = DIRECT_TRANSIT): Promise<readonly TransportCopy[]> {
+export async function exchangeUntilQuiet(mesh: LayoutMesh): Promise<readonly TransportCopy[]> {
     const carried: TransportCopy[] = [];
     for (let moved = true; moved;) {
         moved = false;
@@ -143,12 +135,9 @@ export async function exchangeUntilQuiet(mesh: LayoutMesh, transit: ExchangeTran
                 const fresh = sent.slice(mesh.carriedCounts.get(key) ?? 0);
                 mesh.carriedCounts.set(key, sent.length);
                 for (const sentMessage of fresh) {
-                    const copy = { fromPeerId, toPeerId, message: transit.toCarried(sentMessage), carriedAtMs: Date.now() };
+                    const copy = { fromPeerId, toPeerId, message: sentMessage, carriedAtMs: Date.now() };
                     carried.push(copy);
                     expect(carried.length, 'the exchange stops within its copy budget').toBeLessThanOrEqual(mesh.copyBudget);
-                    if (transit.delayMs > 0) {
-                        await vi.advanceTimersByTimeAsync(transit.delayMs);
-                    }
                     await carry(mesh, copy);
                     moved = true;
                 }

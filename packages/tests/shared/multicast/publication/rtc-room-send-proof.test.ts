@@ -44,11 +44,10 @@ const ACK_TIMEOUT_MS = 2_000;
 const CHAT_TYPE_ID = 'chat.message.v1';
 
 /**
- * D756: an ordinary RTC room multicast that asks a `receiver` or `leader` receipt is signed at its origin with the
- * session publication key and verified at every hop as a granted publication is; one that asks no logical receipt
- * stays unsigned.
+ * D756 and S1: an ordinary RTC room send, whatever receipt it asks, is signed at its origin with the session
+ * publication key and verified at every hop as a granted publication is.
  */
-describe('the publisher proof of an ordinary receipted RTC room send (D756)', () => {
+describe('the publisher proof of an ordinary RTC room send (D756, S1)', () => {
     useFakeClock();
 
     it('signs a receiver room multicast once in its first admission: the stored row and every copy carry one proof', async () => {
@@ -71,21 +70,22 @@ describe('the publisher proof of an ordinary receipted RTC room send (D756)', ()
         ['no receipt', 'none'],
         ['a hop receipt', 'hop'],
         ['a subtree receipt', 'subtree']
-    ])('leaves a room multicast that asks %s unsigned: no proof on the wire, no sign and no verify', async (_name, algo) => {
+    ])('signs a room multicast that asks %s once at its origin, and its recipient verifies it once and delivers it', async (_name, algo) => {
         const chain = await createRelayChain(['a', 'c'], {});
         const originCounting = createCountingSubtleCrypto();
         const origin = createChainOrigin(chain, ['c'], toCounted(chain, 'a', originCounting));
         const recipientCounting = createCountingSubtleCrypto();
         const c = createChainHop(chain, { selfPeerId: 'c', neighbourPeerIds: ['a'], publicationCrypto: toCounted(chain, 'c', recipientCounting) });
-        const message = createOriginMulticast(`unsigned-${algo}`, algo);
+        const message = createOriginMulticast(`signed-${algo}`, algo);
 
         const admitted = await enqueueAndDrain(origin.manager, message);
         await c.receive(origin.channels.c!.sent[0]!, 'a');
 
         expect(admitted.verdict.kind, admitted.reason).toBe('admitted');
-        expect([admitted.message.proof, origin.channels.c!.sent[0]!.proof]).toEqual([undefined, undefined]);
+        expect(admitted.message.proof).toEqual({ alg: 'ES256', keyId: chain.keys.a!.keyPair.keyId, signature: expect.any(String) });
+        expect(origin.channels.c!.sent[0]!.proof).toEqual(admitted.message.proof);
         expect(c.delivered.map((delivered) => delivered.id.msgId)).toEqual([message.id.msgId]);
-        expect([originCounting.counts.sign, recipientCounting.counts.verify]).toEqual([0, 0]);
+        expect([originCounting.counts.sign, recipientCounting.counts.verify]).toEqual([1, 1]);
     });
 
     it.each(['receiver', 'leader'] as const)(
@@ -227,37 +227,77 @@ describe('the publisher proof of an ordinary receipted RTC room send (D756)', ()
     });
 });
 
-/** The two receipted room shapes the proof requirement does not sign: neither can be forged into a confirmed receipt. */
-describe('the receipted RTC room sends that carry no publisher proof (D756)', () => {
+/** D759, restated: a member can no longer hand on a room send under another member's id, whatever receipt it asks. */
+describe('a forged copy of an unreceipted RTC room send (S1)', () => {
     useFakeClock();
 
-    it('refuses a receiver room broadcast naming only its exclusions as unsupported: its origin never freezes or signs it', async () => {
-        const chain = await createRelayChain(['a', 'b', 'c', 'd'], {});
-        const origin = createChainOrigin(chain, ['b', 'c']);
-        const message = createExclusionsOnlyBroadcast('exclusions-only');
+    it('refuses an unsigned copy under another member\'s id at the first hop, missing-proof: never delivered or forwarded', async () => {
+        const chain = await createRelayChain(['a', 'b', 'r', 'c'], {});
+        const relay = createChainHop(chain, { selfPeerId: 'r', neighbourPeerIds: ['b', 'c'] });
+        const forged = toFrozenTransportCopy(createOriginMulticast('forged-unsigned', 'none'), ['r', 'c'], 'r');
 
-        const leg = await origin.manager.enqueueLegIfAbsent(message, 'hand-over');
-        const carried = await enqueueAndDrain(origin.manager, { ...message, id: { ...message.id, msgId: `${message.id.msgId}-carried` } });
+        await relay.receive(forged, 'b');
 
-        for (const result of [leg, carried]) {
-            expect(result.verdict).toMatchObject({ kind: 'refused', reason: 'unsupported' });
-            expect(result.message.targets).toEqual(message.targets);
-        }
-        expect([...origin.channels.b!.sent, ...origin.channels.c!.sent]).toEqual([]);
+        expect([relay.delivered, await relay.readSent('c'), await relay.readSent('b')]).toEqual([[], [], []]);
+        expect(readAdmissionReasons(relay)).toEqual(['unauthorized: missing-proof']);
     });
 
-    it('refuses an unsigned receiver room broadcast naming only its exclusions at a recipient: nothing delivered or answered', async () => {
+    it.each<[string, (chain: RelayChain) => string, string]>([
+        ['its own key id', (chain) => chain.keys.b!.keyPair.keyId, 'not-yet-in-sync: unknown-key'],
+        ['the origin\'s key id', (chain) => chain.keys.a!.keyPair.keyId, 'unauthorized: invalid-signature']
+    ])('refuses a copy the forger signed with its own key under the origin\'s id and %s, never delivering or forwarding it', async (_name, toKeyId, reason) => {
+        const chain = await createRelayChain(['a', 'b', 'r', 'c'], {});
+        const relay = createChainHop(chain, { selfPeerId: 'r', neighbourPeerIds: ['b', 'c'] });
+        const signed = await signPublication(chain.keys.b!, toFrozenTransportCopy(createOriginMulticast('forged-signed', 'none'), ['r', 'c'], 'r'));
+        const forged = { ...signed, proof: { ...signed.proof!, keyId: toKeyId(chain) } };
+
+        await relay.receive(forged, 'b');
+
+        expect([relay.delivered, await relay.readSent('c')]).toEqual([[], []]);
+        expect(readAdmissionReasons(relay)).toEqual([reason]);
+    });
+});
+
+/** Q1: a room broadcast naming only its exclusions is frozen at its origin as any other room send, and signed. */
+describe('a room broadcast naming only its exclusions over RTC (S1, Q1)', () => {
+    useFakeClock();
+
+    it.each(['receiver', 'none'] as const)(
+        'freezes a %s one at its origin to the room less its exclusions, signs it, and its recipient delivers it',
+        async (ack) => {
+            const chain = await createRelayChain(['a', 'b', 'c', 'd'], {});
+            const origin = createChainOrigin(chain, ['b', 'c']);
+            const c = createChainHop(chain, { selfPeerId: 'c', neighbourPeerIds: ['a'] });
+            const message = createExclusionsOnlyBroadcast(`exclusions-only-${ack}`, ack);
+
+            const admitted = await enqueueAndDrain(origin.manager, message);
+            const [copy] = origin.channels.c!.sent;
+            await c.receive(copy!, 'a');
+
+            expect(admitted.verdict.kind, admitted.reason).toBe('admitted');
+            expect(admitted.message.targets).toMatchObject({ mode: 'multicast', recipientPeerIds: ['b', 'c'] });
+            expect(copy!.proof).toEqual({ alg: 'ES256', keyId: chain.keys.a!.keyPair.keyId, signature: expect.any(String) });
+            expect(c.delivered.map((delivered) => delivered.id.msgId)).toEqual([message.id.msgId]);
+        }
+    );
+
+    it('refuses an unsigned room broadcast naming only its exclusions at a recipient: nothing delivered or answered', async () => {
         const chain = await createRelayChain(['a', 'b', 'c'], {});
         const c = createChainHop(chain, { selfPeerId: 'c', neighbourPeerIds: ['a', 'b'] });
-        const message = createExclusionsOnlyBroadcast('forged-exclusions-only');
+        const message = createExclusionsOnlyBroadcast('forged-exclusions-only', 'receiver');
 
         await c.receive({ ...message, forwarding: { ...message.forwarding, nextHopPeerIds: ['c'] } }, 'b');
 
         expect([c.delivered, await c.readSent('b')]).toEqual([[], []]);
         expect(readAdmissionReasons(c)).toEqual(['unauthorized: missing-proof']);
     });
+});
 
-    it('never relays a receiver room unicast: a hop that is not its addressee neither forwards nor delivers it', async () => {
+/** A room unicast travels only over its origin's own channel, so it needs no publisher proof. */
+describe('an RTC room unicast', () => {
+    useFakeClock();
+
+    it('is never relayed: a hop that is not its addressee neither forwards nor delivers it', async () => {
         const chain = await createRelayChain(['a', 'r', 'c'], {});
         const r = createChainHop(chain, { selfPeerId: 'r', neighbourPeerIds: ['a', 'c'] });
         const unicast = createReceiverUnicast('relayed-unicast');
@@ -305,6 +345,16 @@ function createOriginMulticast(resourceId: string, algo: ALAckAlgo): ALMessage {
             ...(algo === 'none' ? {} : { qos: { ack: { algo } } })
         }
     });
+}
+
+/** `message` as its transport copy to `nextHopPeerId`: frozen to `recipientPeerIds` at snapshot 3, expiry bound. */
+function toFrozenTransportCopy(message: ALMessage, recipientPeerIds: readonly string[], nextHopPeerId: string): ALMessage {
+    return {
+        ...message,
+        targets: toOriginFrozenTargets(recipientPeerIds, 3),
+        forwarding: { ...message.forwarding, nextHopPeerIds: [nextHopPeerId] },
+        constraints: { ...message.constraints, expiresAtMs: message.id.ts + 30_000 }
+    };
 }
 
 /** The transport copy an origin that did not sign would send its relay `r`, frozen to `c` and asking `mode`. */
@@ -374,8 +424,8 @@ function readAdmissionReasons(fixture: RtcRelayOverlayFixture): readonly string[
     return fixture.diagnostics.flatMap((event) => event.kind === 'admission-outcome' && event.typeId === CHAT_TYPE_ID ? [event.reason] : []);
 }
 
-/** A receiver room broadcast from `a` that names only its exclusions, which its origin never freezes. */
-function createExclusionsOnlyBroadcast(resourceId: string): ALMessage {
+/** A room broadcast from `a` asking `ack` that names only its exclusions, `d`. */
+function createExclusionsOnlyBroadcast(resourceId: string, ack: 'receiver' | 'none'): ALMessage {
     return newALBroadcastMessage({
         createdAtEpochMs: Date.now(),
         senderId: 'a',
@@ -383,7 +433,13 @@ function createExclusionsOnlyBroadcast(resourceId: string): ALMessage {
         scope: 'room',
         typeId: CHAT_TYPE_ID,
         resource: { text: resourceId },
-        options: { ack: 'receiver', reliability: 'at-least-once', ttlMs: 30_000, groupRef: ORIGIN_ROOM, exceptPeerIds: ['d'] }
+        options: {
+            ack,
+            reliability: ack === 'none' ? 'best-effort' : 'at-least-once',
+            ttlMs: 30_000,
+            groupRef: ORIGIN_ROOM,
+            exceptPeerIds: ['d']
+        }
     });
 }
 

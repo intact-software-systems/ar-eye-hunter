@@ -26,13 +26,12 @@ import {
     resolveRtcGrantedLeaderRefusal,
     resolveRtcGrantedPublicationShapeRefusal,
     RTC_GRANTED_PUBLICATION_REFUSALS,
-    toRtcOriginShapeRefusal,
     type RtcGrantedPublicationRefusalInput
 } from './compute-rtc-granted-publication-refusal.ts';
 import { computeRtcPublicationAdmission } from './compute-rtc-publication-admission.ts';
 import { computeRtcRepairRefusal, type RtcRepairRefusal } from './compute-rtc-repair-refusal.ts';
 import { computeRtcRepairTargetAdmission } from './compute-rtc-repair-target-admission.ts';
-import { isRtcPublisherProofRequired, resolveRtcReceiptedRoomShapeRefusal } from './is-rtc-publisher-proof-required.ts';
+import { isRtcPublisherProofRequired } from './is-rtc-publisher-proof-required.ts';
 import type { RtcGrantedTopicReader } from './rtc-granted-topic-reader.ts';
 import type { RtcPublicationProofVerifierPort } from './rtc-publication-proof-verifier-port.ts';
 import type { RtcTopicSubscriptionReader } from './rtc-topic-subscription-reader.ts';
@@ -86,10 +85,10 @@ export namespace RtcSignedPublicationCarrier {
 }
 
 /**
- * The RTC carrier's signed frames: granted publications, and room sends that ask a `receiver` or `leader` receipt
- * (`isRtcPublisherProofRequired`). An origin admits one as a leg and signs it in the first dispatch that holds its
- * frozen audience and its room snapshot, and a relay or receiver verifies its proof before it plans it, forwarding or
- * delivering only an admitted frame. Only a granted publication also answers to its topic's grants.
+ * The RTC carrier's signed frames: granted publications, and every room send whatever receipt it asks
+ * (`isRtcPublisherProofRequired`). An origin signs one in the first dispatch that holds its frozen audience and its
+ * room snapshot, and a relay or receiver verifies its proof before it plans it, forwarding or delivering only an
+ * admitted frame. Only a granted publication is also admitted as a leg and answers to its topic's grants.
  */
 export class RtcSignedPublicationCarrier {
     readonly #dependencies: Omit<RtcSignedPublicationCarrier.Dependencies, 'publicationCrypto'>;
@@ -106,7 +105,7 @@ export class RtcSignedPublicationCarrier {
         return this.#dependencies.grantedTopics.isGrantedTopic(readALTargetGroupRef(msg), msg.route.topicId);
     }
 
-    /** Whether RTC carries the frame only with its origin's proof: a granted publication, or a receipted room send. */
+    /** Whether RTC carries the frame only with its origin's proof: a granted publication, or any room send. */
     isProofRequired(msg: ALMessage): boolean {
         return isRtcPublisherProofRequired({ message: msg, topicGranted: this.isGrantedPublication(msg) });
     }
@@ -167,8 +166,8 @@ export class RtcSignedPublicationCarrier {
     /**
      * Signs the session's own frame that must carry a proof and carries none yet, as the dispatch that admits or first
      * freezes it carries it, after the read stamped its sequence and record. Any other frame passes as it is: one that
-     * needs no proof, one already signed, a relayed one that keeps its origin's proof, and a receipted room send still
-     * held unfrozen, which the dequeue that freezes it signs. Left: why it could not sign, which drops it `unsupported`.
+     * needs no proof, one already signed, a relayed one that keeps its origin's proof, and a room send still held
+     * unfrozen, which the dequeue that freezes it signs. Left: why it could not sign, which drops it `unsupported`.
      */
     async signAdmitted(msg: ALMessage): Promise<Either<string, ALMessage>> {
         const { selfSessionId, clock } = this.#dependencies;
@@ -186,9 +185,9 @@ export class RtcSignedPublicationCarrier {
     }
 
     /**
-     * A granted frame its leg froze is signed at once. A receipted room send is signed by the dispatch that holds both
-     * its frozen audience and the room snapshot that attests the key; until then it is held unsigned, as a send without
-     * its room snapshot is held (D585), and never sent.
+     * A granted frame its leg froze is signed at once. Any other room send is signed by the dispatch that holds both its
+     * frozen audience and the room snapshot that attests the key; until then it is held unsigned, as a send without its
+     * room snapshot is held (D585), and never sent.
      */
     private isSignableNow(msg: ALMessage): boolean {
         return this.isGrantedPublication(msg) ||
@@ -261,9 +260,8 @@ export class RtcSignedPublicationCarrier {
     /**
      * A frame its room refused keeps the room's refusal. A frame that must carry a proof, and a proof on a frame that
      * needs none, is judged by the publication admission on a plan its room authorized, or with no readable snapshot (a
-     * granted frame then fails closed, while a receipted room send keeps its room's not-yet-in-sync hold; a proof that
-     * is not needed is held while the page's snapshot is behind the frame's and refused once it is not). Any other
-     * frame keeps its room plan.
+     * granted frame then fails closed, an ordinary room send keeps its room's not-yet-in-sync hold, and a proof that is
+     * not needed is refused). Any other frame keeps its room plan.
      */
     planIncomingPublication(input: RtcSignedPublicationCarrier.IncomingPlanInput): ALMessageHandlingPlan {
         const { msg, snapshot, admission } = input;
@@ -307,19 +305,14 @@ export class RtcSignedPublicationCarrier {
     /**
      * The origin carries a granted publication only as a room multicast, a listed or principal room broadcast, or a
      * room unicast, re-sends a stored one only signed, only as the multicast its leg admission froze and only while it
-     * holds `publish`. A receipted room broadcast it never freezes, one naming only its exclusions, is refused as
-     * unsupported, since it could never be signed (D756); any other message passes.
+     * holds `publish`. Any other message passes: an ordinary room send is frozen before it is sent, whatever its shape.
      */
     computeOriginRefusal(
         input: RtcGrantedPublicationRefusalInput
     ): Either<ALOutboundDispatchPlan<ALOutboundTransportMessage>, ALMessage> {
         const { carried } = input;
         if (!this.isGrantedPublication(carried)) {
-            return toRtcOriginShapeRefusal(
-                carried,
-                input.original,
-                resolveRtcReceiptedRoomShapeRefusal(input.original)
-            );
+            return Either.ofRight(carried);
         }
         return computeRtcGrantedPublicationRefusal(input).flatMap(
             (refusal) => Either.ofLeft(refusal),
@@ -338,7 +331,7 @@ interface RoomPlanKeepingInput {
 
 /**
  * The room's plan stands for a frame that neither needs nor carries a proof, for one its readable room refused, and
- * for a receipted room send with no readable snapshot, which the room holds not yet in sync until it can judge the key.
+ * for an ordinary room send with no readable snapshot, which the room holds not yet in sync until it can judge the key.
  */
 function keepsRoomPlan(input: RoomPlanKeepingInput): boolean {
     const { snapshot, proofRequired } = input;

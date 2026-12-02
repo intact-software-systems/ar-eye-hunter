@@ -480,7 +480,7 @@ describe('the RTC origin of a granted publication', () => {
         expect(Object.values(manager)).not.toContain(crypto);
     });
 
-    it('carries a publication on a topic that is not granted unsigned', async () => {
+    it('signs a room send on a topic that is not granted too, with the same page key, though it asks no receipt', async () => {
         const crypto = await createAvailablePublicationCryptoFixture();
         const fixture = createGrantedFixture(crypto, toKeyedSnapshot(crypto));
         const message = { ...createGrantedMulticast('none'), route: { ...createGrantedMulticast('none').route, topicId: 'room.chat' } };
@@ -488,7 +488,8 @@ describe('the RTC origin of a granted publication', () => {
         const admitted = await enqueueLegAndDrain(fixture, message, 'hold');
 
         expect(admitted.verdict.kind, admitted.reason).toBe('admitted');
-        expect(fixture.channels.b!.sent.map((sent) => sent.proof)).toEqual([undefined]);
+        expect(fixture.channels.b!.sent.map((sent) => sent.proof)).toEqual([admitted.message.proof]);
+        expect((await verifyProof(crypto, admitted.message)).left).toBeUndefined();
     });
 });
 

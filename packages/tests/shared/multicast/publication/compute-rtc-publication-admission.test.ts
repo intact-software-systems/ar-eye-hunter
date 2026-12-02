@@ -34,11 +34,11 @@ const ROOM: PublicationRoomInput = {
     grants: { a: PUBLISH_AND_SUBSCRIBE, b: PUBLISH_AND_SUBSCRIBE }
 };
 
-/** A frame whose topic the page does not grant and that asks no logical receipt: it needs no proof. */
+/** A frame whose topic the page does not grant and that is no room send, a room unicast: it needs no proof. */
 const NEEDS_NO_PROOF = { topicGranted: false, proofRequired: false } as const;
 
-/** A receipted room send on a topic the page does not grant: it needs a proof and no grant (D756). */
-const RECEIPTED_ROOM_SEND = { topicGranted: false, proofRequired: true } as const;
+/** An ordinary room send, on a topic the page does not grant: it needs a proof and no grant, whatever its receipt. */
+const ORDINARY_ROOM_SEND = { topicGranted: false, proofRequired: true } as const;
 
 describe('computeRtcPublicationAdmission', () => {
     it.each<[string, Partial<RtcPublicationAdmissionInput>, RtcPublicationRefusalCode]>([
@@ -83,19 +83,19 @@ describe('computeRtcPublicationAdmission', () => {
         expect(admission.left).toEqual({ code: 'unbound-target' });
     });
 
-    it.each<[string, RtcPublicationRefusalCode, Partial<RtcPublicationAdmissionInput>]>([
-        ['no readable snapshot', 'authority-ahead', { snapshot: null }],
-        ['a snapshot older than the frame', 'authority-ahead', {
-            snapshot: createPublicationRoomSnapshot({ ...ROOM, snapshotVersion: 2 })
-        }],
-        ['a snapshot as new as the frame', 'proof-not-required', {}],
-        ['a snapshot newer than the frame', 'proof-not-required', {
-            snapshot: createPublicationRoomSnapshot({ ...ROOM, snapshotVersion: 4 })
-        }]
-    ])('judges a proof on a frame that needs none by snapshot freshness first: %s answers %s', (_name, code, override) => {
-        const admission = computeRtcPublicationAdmission({ ...toAdmissionInput(), ...NEEDS_NO_PROOF, ...override });
+    it.each<[string, Partial<RtcPublicationAdmissionInput>]>([
+        ['no readable snapshot', { snapshot: null }],
+        ['a snapshot older than the frame', { snapshot: createPublicationRoomSnapshot({ ...ROOM, snapshotVersion: 2 }) }],
+        ['a snapshot newer than the frame', { snapshot: createPublicationRoomSnapshot({ ...ROOM, snapshotVersion: 4 }) }]
+    ])('refuses a proof on a room unicast, which needs none, whatever the receiver holds: %s', (_name, override) => {
+        const admission = computeRtcPublicationAdmission({
+            ...toAdmissionInput(),
+            ...NEEDS_NO_PROOF,
+            message: { ...createSignedLookingMulticast(), targets: { mode: 'unicast', toPeerId: 'b', groupRef: ORIGIN_ROOM } },
+            ...override
+        });
 
-        expect(admission.left).toEqual({ code });
+        expect(admission.left).toEqual({ code: 'proof-not-required' });
     });
 
     it('refuses a proof on a frame that needs none and names no room before anything else: no snapshot can grant it', () => {
@@ -172,22 +172,41 @@ describe('computeRtcPublicationAdmission', () => {
         }, 'unknown-key'],
         ['a proof the verifier did not verify', { signatureValid: false }, 'invalid-signature'],
         ['no readable snapshot', { snapshot: null }, 'no-authority']
-    ])('refuses a receipted room send with %s as %s, as it refuses a granted frame', (_name, override, code) => {
-        const admission = computeRtcPublicationAdmission({ ...toAdmissionInput(), ...RECEIPTED_ROOM_SEND, ...override });
+    ])('refuses an ordinary room send with %s as %s, as it refuses a granted frame', (_name, override, code) => {
+        const admission = computeRtcPublicationAdmission({ ...toAdmissionInput(), ...ORDINARY_ROOM_SEND, ...override });
 
         expect(admission.left).toEqual({ code });
     });
 
-    it('delivers a verified receipted room send by its room plan alone: it reads no grant and no token', () => {
+    it('delivers a verified ordinary room send by its room plan alone: it reads no grant and no token', () => {
         const admission = computeRtcPublicationAdmission({
             ...toAdmissionInput(),
-            ...RECEIPTED_ROOM_SEND,
+            ...ORDINARY_ROOM_SEND,
             snapshot: createPublicationRoomSnapshot({ ...ROOM, grants: {} }),
             ownSubscriptionActive: false,
             frozenRecipient: false
         });
 
         expect(admission.right).toEqual({ delivery: 'deliver' });
+    });
+
+    it('judges an ordinary room send by its sender\'s key alone: a receiver whose snapshot is behind the freeze delivers it', () => {
+        const behind = createPublicationRoomSnapshot({ ...ROOM, snapshotVersion: 2 });
+
+        const ordinary = computeRtcPublicationAdmission({ ...toAdmissionInput(), ...ORDINARY_ROOM_SEND, snapshot: behind });
+        const granted = computeRtcPublicationAdmission({ ...toAdmissionInput(), snapshot: behind });
+
+        expect([ordinary.right, granted.left]).toEqual([{ delivery: 'deliver' }, { code: 'authority-ahead' }]);
+    });
+
+    it('refuses an ordinary room send whose sender\'s key a snapshot behind the freeze does not name as unknown-key', () => {
+        const admission = computeRtcPublicationAdmission({
+            ...toAdmissionInput(),
+            ...ORDINARY_ROOM_SEND,
+            snapshot: createPublicationRoomSnapshot({ ...ROOM, snapshotVersion: 2, keys: { b: KEYS.b!, r: KEYS.r! } })
+        });
+
+        expect(admission.left).toEqual({ code: 'unknown-key' });
     });
 
     it('carries no payload resource in any refusal it returns', () => {

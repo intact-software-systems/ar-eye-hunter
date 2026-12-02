@@ -1,6 +1,5 @@
 import {
     isALAudienceSession,
-    isALLeaderRoomBroadcast,
     toALLeaderNarrowing,
     type ALAudienceNarrowing
 } from '../al-contracts/al-audience-narrowing.ts';
@@ -90,8 +89,9 @@ export function computeRtcBroadcastScopeRefusal(
 /**
  * The origin freezes its own room send once, from the sessions its room authority admits at the first plan that
  * has one: a message that already carries its audience keeps it on every later attempt, whatever the room has
- * become since. A principal or listed room broadcast is frozen as the room multicast of its narrowed audience; until
- * then it waits for its room like any unfrozen multicast, and is never sent unfrozen.
+ * become since. A room or principal broadcast is frozen as the room multicast of its audience, narrowed to its list or
+ * principal and less its exclusions; until then it waits for its room like any unfrozen multicast, and is never sent
+ * unfrozen, so RTC carries every room send as a frozen multicast its origin can sign.
  */
 export function toRtcOriginFrozenMessage(
     message: ALMessage,
@@ -115,11 +115,21 @@ export function toRtcOriginFrozenMessage(
     return admission.kind === 'authorized' ? toRtcFrozenRoomMessage(message, admission, origin) : message;
 }
 
-/** A room broadcast that names its own audience, or addresses its room's leader, is frozen as a multicast. */
+/**
+ * A room send its origin has not frozen yet: a multicast without its audience, a room broadcast -- listed, naming only
+ * its exclusions, or addressing its room's leader -- or a principal broadcast naming its principal.
+ */
 export function isRtcUnfrozenRoomMessage(message: ALMessage): boolean {
     const targets = message.targets;
-    return toRtcAudienceNarrowing(message) !== undefined || isALLeaderRoomBroadcast(message) ||
-        (targets?.mode === 'multicast' && resolveALFrozenMulticastAudience(targets) === undefined);
+    switch (targets?.mode) {
+        case 'multicast':
+            return resolveALFrozenMulticastAudience(targets) === undefined;
+        case 'broadcast':
+            return (targets.scope === 'room' && targets.groupRef !== undefined) ||
+                toRtcAudienceNarrowing(message) !== undefined;
+        default:
+            return false;
+    }
 }
 
 export function toRtcFrozenRoomMessage(
