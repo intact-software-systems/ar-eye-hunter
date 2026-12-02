@@ -8,7 +8,6 @@ import {
 import { resolveALMessageExpireAtMs, type ALMessageHandlingPlan } from '../../al-contracts/al-policy.ts';
 import type { ALOrderingObservation, ALSeqRange } from '../../al-contracts/al-runtime.ts';
 import type { ResourceEntry } from '../../queuebox/ResourceEntry.ts';
-import { computeALInboundVolatileOwnerReclaimAtMs } from './admission/al-inbound-delivery-mutations.ts';
 import { computeALInboundWitnessedCompletedThrough } from './admission/al-inbound-delivery-progress.ts';
 import type {
     ALInboundAdmissionMutation,
@@ -167,15 +166,15 @@ function toProvenanceMutations(
             ...mutation,
             expireAtTimestamp: Math.max(mutation.expireAtTimestamp, ...ownedWorkExpiries)
         };
+        // The marker keeps the owner row's own lifetime, the deadline plus the receipt grace, within the owner TTL.
         return read.durability === 'volatile' && effective.ack.algo === 'none'
             ? [owner, {
                 kind: 'mark-terminal-volatile-msg-owner',
                 msgId: owner.value.msgId,
                 senderId: owner.value.senderId,
-                reclaimAtMs: computeALInboundVolatileOwnerReclaimAtMs(
-                    read,
-                    resolveALMessageExpireAtMs(toPreparedALInboundMessage(read), effective) ??
-                        read.nowMs + read.retention.durableEffectTtlMs
+                liveIdMarkerExpireAtTimestamp: Math.min(
+                    mutation.expireAtTimestamp,
+                    read.nowMs + read.retention.msgOwnerTtlMs
                 )
             }]
             : [owner];

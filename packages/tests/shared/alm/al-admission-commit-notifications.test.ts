@@ -27,11 +27,7 @@ it('finishes joint rows, queue index and terminal proof before any observer and 
     });
     const dirty = new ALCheckpointDirtySet({ backend, nowMs: Date.now });
     backend.workQueue.onChangeDo(() => {
-        views.push([
-            backend.peek('first')?.value === 'one',
-            backend.peek('second')?.value === 'two',
-            backend.isReclaimableTerminalVolatileRow(backend.peek('first')!)
-        ]);
+        views.push([backend.peek('first')?.value === 'one', backend.peek('second')?.value === 'two', backend.isTerminalVolatileRow(backend.peek('first')!)]);
         seen.push('queue');
     });
     backend.onChangeDo((key) => {
@@ -45,7 +41,7 @@ it('finishes joint rows, queue index and terminal proof before any observer and 
 
     await expect(backend.write(async (tx) => {
         await tx.set('first', 'one');
-        markTerminalVolatileAdmissionRow(tx, 'first', 0);
+        markTerminalVolatileAdmissionRow(tx, 'first');
         await tx.set('second', 'two');
         await tx.readWork(entry.key);
         tx.writeWork(entry);
@@ -114,15 +110,15 @@ it('replaces and removes volatile proof before publishing cleanup', async () => 
     const backend = new InMemoryAdmissionBackend(createInMemoryALAdmissionState(), Date.now);
     await backend.write(async (tx) => {
         await tx.set('row', 'volatile');
-        markTerminalVolatileAdmissionRow(tx, 'row', 0);
+        markTerminalVolatileAdmissionRow(tx, 'row');
     });
     const original = backend.peek('row')!;
     const proof: boolean[] = [];
-    backend.onChangeDo(() => proof.push(backend.isReclaimableTerminalVolatileRow(original)));
+    backend.onChangeDo(() => proof.push(backend.isTerminalVolatileRow(original)));
     await backend.write(async (tx) => {
         await tx.set('row', 'replacement');
     });
-    expect(backend.isReclaimableTerminalVolatileRow(backend.peek('row')!)).toBe(false);
+    expect(backend.isTerminalVolatileRow(backend.peek('row')!)).toBe(false);
     expect(backend.removeObservedRowsIfNoWrites([backend.peek('row')!])).toBe(true);
     expect(proof).toEqual([false, false]);
     expect(backend.peek('row')).toBeUndefined();

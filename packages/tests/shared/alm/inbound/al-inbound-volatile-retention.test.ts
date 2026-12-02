@@ -111,7 +111,7 @@ describe('the owner row a volatile inbound message keeps (D74)', () => {
         await expect.poll(() => rtc.controlSends.flat().length).toBe(1);
     });
 
-    it('reclaims a no-ACK owner-only admission at its reclaim time, a duplicate until then', async () => {
+    it('reclaims a no-ACK owner-only admission while preserving its dedup horizon', async () => {
         useFakeDate();
         const pairs = await createReadyObservedPairs();
         const message: ALMessage = {
@@ -127,17 +127,13 @@ describe('the owner row a volatile inbound message keeps (D74)', () => {
                 canonicalMessage: undefined
             });
 
-        const backend = new InMemoryAdmissionBackend(pairs.volatile, Date.now);
-        vi.setSystemTime(admittedAtMs + 60 * 60_000 - 1);
-        evictTerminalVolatileInboundMessages(backend, NAMESPACE);
+        evictTerminalVolatileInboundMessages(new InMemoryAdmissionBackend(pairs.volatile, Date.now), NAMESPACE);
 
-        expect(readRowExpiries(pairs.volatile, message).owner).toBeDefined();
+        expect(readRowExpiries(pairs.volatile, message).owner).toBeUndefined();
         expect(pairs.fixture.delivered).toEqual([]);
+        vi.setSystemTime(admittedAtMs + 60 * 60_000 - 1);
         expect((await pairs.fixture.runtime.admitIncomingMessage(message, INBOUND_TEST_SOURCE)).right)
             .toEqual({ kind: 'duplicate' });
-        vi.setSystemTime(admittedAtMs + 60 * 60_000);
-        evictTerminalVolatileInboundMessages(backend, NAMESPACE);
-        expect(readRowExpiries(pairs.volatile, message).owner).toBeUndefined();
     });
 
     it('keeps reclaimable provenance while a nacks history row names its message', async () => {
@@ -193,7 +189,6 @@ describe('the owner row a volatile inbound message keeps (D74)', () => {
             }
             else {
                 if (change === 'terminal reload') {
-                    vi.setSystemTime(Date.now() + 60 * 60_000);
                     evictTerminalVolatileInboundMessages(backend, NAMESPACE);
                     expect(readRowExpiries(state, message).owner).toBeUndefined();
                 }
@@ -216,16 +211,18 @@ describe('the owner row a volatile inbound message keeps (D74)', () => {
         expect((await admit()).right).toEqual({ kind: 'admitted' });
         await expect.poll(() => pairs.fixture.delivered.length).toBe(1);
         const backend = new InMemoryAdmissionBackend(pairs.volatile, Date.now);
+        const observed: RowExpiries[] = [];
+        backend.onChangeDo(() => observed.push(readRowExpiries(pairs.volatile, message)));
         evictTerminalVolatileInboundMessages(backend, NAMESPACE);
-        expect(readRowExpiries(pairs.volatile, message)).toMatchObject({ canonicalMessage: undefined });
+        expect(readRowExpiries(pairs.volatile, message).owner).toBeUndefined();
+        expect(observed).toEqual([
+            { owner: undefined, canonicalMessage: undefined },
+            { owner: undefined, canonicalMessage: undefined }
+        ]);
         vi.setSystemTime(admittedAtMs + 60 * 60_000 - 1);
         expect((await admit()).right).toMatchObject({ kind: 'duplicate' });
 
         vi.setSystemTime(admittedAtMs + 60 * 60_000);
-        const observed: RowExpiries[] = [];
-        backend.onChangeDo(() => observed.push(readRowExpiries(pairs.volatile, message)));
-        evictTerminalVolatileInboundMessages(backend, NAMESPACE);
-        expect(observed).toEqual([{ owner: undefined, canonicalMessage: undefined }]);
         backend.evictExpired();
         expect(readRowExpiries(pairs.volatile, message).owner).toBeUndefined();
         expect([...pairs.volatile.data.keys()].filter((key) => key.includes(':dedup:'))).toEqual([]);
@@ -239,7 +236,6 @@ describe('the owner row a volatile inbound message keeps (D74)', () => {
         expect((await pairs.fixture.runtime.admitIncomingMessage(message, { kind: 'trusted-server' })).right)
             .toEqual({ kind: 'admitted' });
         await expect.poll(() => pairs.fixture.delivered.length).toBe(1);
-        vi.setSystemTime(Date.now() + 60 * 60_000);
         evictTerminalVolatileInboundMessages(new InMemoryAdmissionBackend(pairs.volatile, Date.now), NAMESPACE);
 
         expect(readRowExpiries(pairs.volatile, message).owner).toBeUndefined();
@@ -261,7 +257,7 @@ describe('the owner row a volatile inbound message keeps (D74)', () => {
             .toBe(readDeadlineMs(message) + AL_RECEIPT_DEADLINE_GRACE_MS);
     });
 
-    it('plateaus across three retention horizons while fresh dedup identities remain protected', async () => {
+    it('plateaus across three retention horizons while fresh dedup identities and live-id markers remain protected', async () => {
         useFakeDate();
         const pairs = await createReadyObservedPairs();
         const backend = new InMemoryAdmissionBackend(pairs.volatile, Date.now);
@@ -275,10 +271,12 @@ describe('the owner row a volatile inbound message keeps (D74)', () => {
             await expect.poll(() => pairs.fixture.delivered.length, { interval: 1 }).toBe(minute + 1);
             backend.evictExpired();
             evictTerminalVolatileInboundMessages(backend, NAMESPACE);
+            expect([...pairs.volatile.data.keys()].filter((key) => key.includes(':msg-owner:'))).toEqual([]);
             if ((minute + 1) % 60 === 0) {
-                counts.push([':msg-owner:', ':dedup:'].map((part) => [...pairs.volatile.data.keys()].filter((key) => key.includes(part)).length));
+                counts.push([':dedup:', ':live-id:'].map((part) => [...pairs.volatile.data.keys()].filter((key) => key.includes(part)).length));
             }
         }
+        // A message that names no deadline keeps its marker for the owner TTL, an hour: 60 at one message a minute.
         expect(counts).toEqual([[60, 60], [60, 60], [60, 60]]);
     });
 
@@ -343,16 +341,15 @@ describe('the owner row a volatile inbound message keeps (D74)', () => {
     });
 });
 
-// Ruled 2026-12-02, "Keep the row to deadline+30s (Recommended)": the in-memory lane keeps an unreceipted message's owner
-// row until its deadline plus the receipt grace, so a copy of its live id under another dedup key stays a duplicate
-// after the lane's sweep.
-describe('the live id of an unreceipted message on the volatile lane', () => {
-    it('stays a duplicate under another dedup key after the lane\'s sweep, delivered once', async () => {
+// Ruled 2026-12-02, "Keep a small id marker (Recommended)": the in-memory lane's sweep reclaims an unreceipted message's
+// owner row as before, and a marker of its id and sender keeps a copy under another dedup key a duplicate until the
+// deadline plus the receipt grace, at most the owner TTL.
+describe('the live-id marker of an unreceipted message on the volatile lane', () => {
+    it('keeps a copy under another dedup key a duplicate after the lane\'s sweep, delivered once', async () => {
         useFakeDate();
         const receiver = await createSweepingReceiver();
-        const first = toUnreceiptedCopy('K1');
 
-        expect((await receiver.fixture.runtime.admitIncomingMessage(first, INBOUND_TEST_SOURCE)).right)
+        expect((await receiver.fixture.runtime.admitIncomingMessage(toUnreceiptedCopy('K1'), INBOUND_TEST_SOURCE)).right)
             .toEqual({ kind: 'admitted' });
         await expect.poll(() => receiver.fixture.delivered.length).toBe(1);
         receiver.volatileStores.evictExpired();
@@ -363,23 +360,37 @@ describe('the live id of an unreceipted message on the volatile lane', () => {
         expect(receiver.fixture.delivered).toEqual(['dispatched']);
     });
 
-    it('leaves the owner row at the sweep after the deadline plus the receipt grace, and not before', async () => {
+    it('survives the sweep\'s reclaim of the owner row', async () => {
         useFakeDate();
         const receiver = await createSweepingReceiver();
         const first = toUnreceiptedCopy('K1');
         expect((await receiver.fixture.runtime.admitIncomingMessage(first, INBOUND_TEST_SOURCE)).right)
             .toEqual({ kind: 'admitted' });
         await expect.poll(() => receiver.fixture.delivered.length).toBe(1);
-        const reclaimAtMs = readDeadlineMs(first) + AL_RECEIPT_DEADLINE_GRACE_MS;
 
-        vi.setSystemTime(reclaimAtMs - 1);
         receiver.volatileStores.evictExpired();
-        expect((await readInboundTestDecisionSurface(receiver.volatileStores.admissionStore, first)).observations.messageOwner)
-            .toBeDefined();
-        vi.setSystemTime(reclaimAtMs);
+
+        const read = await readInboundTestDecisionSurface(receiver.volatileStores.admissionStore, toUnreceiptedCopy('K2'));
+        expect(read.observations.messageOwner).toBeUndefined();
+        expect(read.liveIdMarked).toBe(true);
+    });
+
+    it('lives until the deadline plus the receipt grace, and not a millisecond longer', async () => {
+        useFakeDate();
+        const receiver = await createSweepingReceiver();
+        const first = toUnreceiptedCopy('K1');
+        expect((await receiver.fixture.runtime.admitIncomingMessage(first, INBOUND_TEST_SOURCE)).right)
+            .toEqual({ kind: 'admitted' });
+        await expect.poll(() => receiver.fixture.delivered.length).toBe(1);
+        const markerEndsAtMs = readDeadlineMs(first) + AL_RECEIPT_DEADLINE_GRACE_MS;
+        const readMarked = async () => (await readInboundTestDecisionSurface(receiver.volatileStores.admissionStore, toUnreceiptedCopy('K2'))).liveIdMarked;
+
+        vi.setSystemTime(markerEndsAtMs - 1);
         receiver.volatileStores.evictExpired();
-        expect((await readInboundTestDecisionSurface(receiver.volatileStores.admissionStore, first)).observations.messageOwner)
-            .toBeUndefined();
+        expect(await readMarked()).toBe(true);
+        vi.setSystemTime(markerEndsAtMs);
+        receiver.volatileStores.evictExpired();
+        expect(await readMarked()).toBe(false);
     });
 });
 

@@ -13,8 +13,7 @@ import type {
     ALAdmissionBackend,
     ALAdmissionBackendEntry,
     ALAdmissionStoredValue,
-    ALAdmissionWriteContext,
-    ALTerminalVolatileRow
+    ALAdmissionWriteContext
 } from '../al-admission-backend.ts';
 import { decodeALAdmissionValue, type ALAdmissionDecoder } from '../al-admission-decoder.ts';
 import { decodeALAdmissionNumber } from '../al-admission-value-validation.ts';
@@ -22,7 +21,7 @@ import type { ALAdmissionWorkWriteContext } from '../al-admission-work-backend.t
 
 export class InMemoryAdmissionWorkWriteBuffer implements ALAdmissionWorkWriteContext {
     private readonly pending = new KeyedWriteSet<string, ALAdmissionStoredValue>();
-    private readonly markedTerminalVolatileRows = new Map<ALAdmissionStoredValue, number>();
+    private readonly markedTerminalVolatileRows = new Set<ALAdmissionStoredValue>();
     private readonly storage: Pick<ALAdmissionBackend, 'read' | 'list'>;
     private readonly nowMs: () => number;
     private readonly workQueue: InMemoryQueueBox;
@@ -93,18 +92,18 @@ export class InMemoryAdmissionWorkWriteBuffer implements ALAdmissionWorkWriteCon
         });
     }
 
-    markTerminalVolatileRow(key: string, reclaimAtMs: number): void {
+    markTerminalVolatileRow(key: string): void {
         const pending = this.pending.lookup(key);
         if (pending.kind !== 'value') {
             throw new TypeError('Terminal volatile eligibility requires a provenance write in the same transaction');
         }
-        this.markedTerminalVolatileRows.set(pending.value, reclaimAtMs);
+        this.markedTerminalVolatileRows.add(pending.value);
     }
 
-    terminalVolatileRows(): readonly ALTerminalVolatileRow[] {
-        return [...this.markedTerminalVolatileRows].flatMap(([row, reclaimAtMs]) => {
+    terminalVolatileRows(): readonly ALAdmissionStoredValue[] {
+        return [...this.markedTerminalVolatileRows].filter((row) => {
             const pending = this.pending.lookup(row.key);
-            return pending.kind === 'value' && pending.value === row ? [{ row, reclaimAtMs }] : [];
+            return pending.kind === 'value' && pending.value === row;
         });
     }
 
@@ -142,13 +141,9 @@ export class InMemoryAdmissionWorkWriteBuffer implements ALAdmissionWorkWriteCon
 }
 
 /** Only a memory transaction can retain volatile proof; persisted transactions fail closed. */
-export function markTerminalVolatileAdmissionRow(
-    transaction: ALAdmissionWriteContext,
-    key: string,
-    reclaimAtMs: number
-): void {
+export function markTerminalVolatileAdmissionRow(transaction: ALAdmissionWriteContext, key: string): void {
     if (!(transaction instanceof InMemoryAdmissionWorkWriteBuffer)) {
         throw new TypeError('Terminal volatile eligibility requires an in-memory admission transaction');
     }
-    transaction.markTerminalVolatileRow(key, reclaimAtMs);
+    transaction.markTerminalVolatileRow(key);
 }

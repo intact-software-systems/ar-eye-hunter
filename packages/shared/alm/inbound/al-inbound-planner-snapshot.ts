@@ -45,6 +45,8 @@ export interface ALInboundPlannerSnapshot {
     readonly dedupExpiresAt: number | undefined;
     /** Holds the owner row of the copy's id and sender; a read never returns one past its expiry. */
     readonly observations: Pick<ALInboundAdmissionObservations, 'messageOwner'>;
+    /** Whether the in-memory lane's marker of the id and sender lives, which outlives an unreceipted owner row. */
+    readonly liveIdMarked: boolean;
     /** The session holding a live claim on an exclusive message's resource key; never read for any other message. */
     readonly claimHolderPeerId: string | undefined;
     readonly supersedence: ALInboundSupersedenceReadState;
@@ -86,8 +88,8 @@ export interface ALInboundArrivalPlanningObservations extends ALInboundPlanningO
 }
 
 /**
- * A copy is a duplicate while its dedup row lives, or while the owner row of its id and sender lives, whatever dedup key
- * it names; unless it is an origin-authenticated readmission over a first admission that was not
+ * A copy is a duplicate while its dedup row lives, or while the owner row or the live-id marker of its id and sender
+ * lives, whatever dedup key it names; unless it is an origin-authenticated readmission over a first admission that was not
  * (`isALInboundOriginAuthenticatedReadmission`).
  */
 export function computeALInboundPlanningObservations(
@@ -122,7 +124,7 @@ function resolveALInboundDuplicateCause(read: ALInboundPlannerSnapshot): ALInbou
     if (read.dedupExpiresAt !== undefined && read.dedupExpiresAt > read.nowMs) {
         return 'dedup-row';
     }
-    return read.observations.messageOwner === undefined ? undefined : 'live-id';
+    return read.observations.messageOwner === undefined && !read.liveIdMarked ? undefined : 'live-id';
 }
 
 /** `copy` is the caller's: a stored copy is admitted for its local delivery, and arriving for a relay's forward of it. */

@@ -77,7 +77,9 @@ import {
 import type { ALInboundPendingAdmission } from './al-inbound-pending-admission.ts';
 import type { ALInboundPlannerSnapshot } from './al-inbound-planner-snapshot.ts';
 import {
+    readALInboundLiveIdMarker,
     readALInboundMessageOwner,
+    toALInboundLiveIdMarkerKey,
     toALInboundMessageOwnerKey,
     toALStoredInboundMessageOwnerRow
 } from './al-inbound-source-validation.ts';
@@ -287,8 +289,8 @@ export type ALInboundAdmissionMutation =
         kind: 'mark-terminal-volatile-msg-owner';
         msgId: string;
         senderId: string;
-        /** From when the lane's sweep may reclaim the row (`computeALInboundVolatileOwnerReclaimAtMs`). */
-        reclaimAtMs: number;
+        /** Until when the id's marker keeps a copy a duplicate once the sweep reclaimed the owner row. */
+        liveIdMarkerExpireAtTimestamp: number;
     }>
     | Readonly<{
         kind: 'set-msg-owner';
@@ -629,11 +631,13 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
             const { pendingAck, acks, nacks } = await readStoredAcknowledgements(rows);
             const controlOwners = await readStoredControlOwnerIndex(session, this.namespace, msg.id.msgId);
             const storedMessage = await readALInboundStoredMessageRetention(rows, messageOwner);
+            const liveIdMarked = this.durability === 'volatile' && await readALInboundLiveIdMarker(rows);
             return toALInboundAdmissionRead({
                 namespace: this.namespace,
                 request: input,
                 messageOwner,
                 storedMessage,
+                liveIdMarked,
                 dedupExpiresAt,
                 claim,
                 ordering,
@@ -1108,12 +1112,12 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
         }>
     ): Promise<void> {
         switch (mutation.kind) {
-            case 'mark-terminal-volatile-msg-owner':
-                return markTerminalVolatileAdmissionRow(
-                    tx,
-                    toALInboundMessageOwnerKey(this.namespace, mutation.msgId, mutation.senderId),
-                    mutation.reclaimAtMs
-                );
+            case 'mark-terminal-volatile-msg-owner': {
+                const { msgId, senderId, liveIdMarkerExpireAtTimestamp } = mutation;
+                markTerminalVolatileAdmissionRow(tx, toALInboundMessageOwnerKey(this.namespace, msgId, senderId));
+                const markerKey = toALInboundLiveIdMarkerKey(this.namespace, msgId, senderId);
+                return await tx.set(markerKey, true, liveIdMarkerExpireAtTimestamp);
+            }
             case 'set-msg-owner':
                 return await tx.set(
                     toALInboundMessageOwnerKey(this.namespace, mutation.value.msgId, mutation.value.senderId),
@@ -1238,6 +1242,7 @@ interface ToALInboundAdmissionReadInput {
     readonly request: ReadALInboundMessageInput;
     readonly messageOwner: ALInboundMessageOwner | undefined;
     readonly storedMessage: Readonly<{ retained: boolean; }>;
+    readonly liveIdMarked: boolean;
     readonly dedupExpiresAt: number | undefined;
     readonly claim: ALInboundAdmissionObservations['claim'];
     readonly ordering: ProviderBackedALInboundAdmissionStore.OrderingRead;
@@ -1294,6 +1299,7 @@ function toALInboundAdmissionRead(observed: ToALInboundAdmissionReadInput): ALIn
         controlOwners,
         supersedence,
         dedupExpiresAt,
+        liveIdMarked: observed.liveIdMarked,
         claimHolderPeerId: claim?.holderPeerId,
         orderingTrackKey: ordering.trackKey,
         orderingSnapshot: ordering.snapshot,

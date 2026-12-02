@@ -74,10 +74,7 @@ interface HeldInboundRows {
     readonly pending: readonly HeldPending[];
 }
 
-/**
- * Release terminal envelopes, and non-receipted provenance from its reclaim time on, so a copy of its live id stays a
- * duplicate until then; dedup keeps its independent replay horizon.
- */
+/** Release terminal envelopes and non-receipted provenance; dedup keeps its independent replay horizon. */
 export function evictTerminalVolatileInboundMessages(backend: InMemoryAdmissionBackend, namespace: string): void {
     const rows = readHeldInboundRows(backend, namespace);
     const work = readHeldInboundWork(backend, namespace);
@@ -98,7 +95,7 @@ function isReclaimableProvenance(
     namespace: string,
     held: HeldProvenance
 ): boolean {
-    if (!backend.isReclaimableTerminalVolatileRow(held.row)) {
+    if (!backend.isTerminalVolatileRow(held.row)) {
         return false;
     }
     const { msgId, senderId } = held.owner;
@@ -284,6 +281,7 @@ function requireCanonical(canonical: Map<string, HeldCanonical>, key: string, de
 function isKnownOtherInboundKey(key: string, namespace: string): boolean {
     return [
         'msg-owner:',
+        'live-id:',
         'dedup:',
         'claim:',
         'ordering:',
