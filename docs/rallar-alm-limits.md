@@ -160,14 +160,22 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: `ws`; receipted room sends under database load.
   - Removed by: Nothing planned.
   - Source: [WS server README, limit 15](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path); #968. Ruled: "Keep 2 s, state the limit".
-- **Change ruled; not started.** A receiver can confirm `delivered` for a message it completed without handing it to the application, in four cases: a later message of its `supersedenceKey` replaced it while held; that later copy arrived over the other carrier; a retried copy arrived after the gap-closing copy was admitted and before a release that delivered nothing; a retried copy arrived after the deadline while the dedup row lives (up to about 30 s past a 60 s send's deadline at the defaults).
+- **Change ruled; not started.** A receiver can confirm `delivered` for a message it completed without handing it to the application, in three cases: a later message of its `supersedenceKey` replaced it while held; that later copy arrived over the other carrier; a retried copy arrived after the gap-closing copy was admitted and before a release that delivered nothing. A retried copy after the message's deadline is answered nothing: its admission finds it expired before it writes.
   - Applies to: Every carrier; hop-ordered tracks.
   - Removed by: Rewriting the owner row's `deliveredLocally` in the same direct transaction that completes the message without a delivery.
   - Source: [API reference, the **Limits:** paragraph](rallar-api-reference.md#ordering-repair-and-resynchronization); #965. Ruled 2026-11-29: "Fix it on the second path". [R20]
-- **Open: changed by #1018.** A second copy of a live message id is admitted again when it names another `semanticKey`, or `msg-id+sender` dedup after `msg-id` (or the reverse); it replaces the stored envelope and moves its expiry. A recipient is handed the message once, but the second copy's payload when the first delivery was still owed. Do not reuse a message id under another dedup key. #1018 answers such a copy, on every carrier, as a duplicate of the live id while its message-owner row lives, whatever dedup key or window it names.
-  - Applies to: Every carrier; the inbound store.
-  - Removed by: #1018.
-  - Source: [inbound README, dedup retention](../packages/shared/alm/inbound/README.md#dedup-retention); #964's review. Ruled 2026-11-29: "No: pin it, then refuse (Recommended)", "Shared planning, all (Recommended)", "While owner row lives (Recommended)". [S7]
+- **Open: added by #1018.** A message id is refused for reuse while its owner row lives: a later copy of the same id and sender is a duplicate whatever dedup key or window it names, for up to an hour (`msgOwnerTtlMs`) on a durable lane and until the deadline plus 30 s on an in-memory lane. Give every new message a new id.
+  - Applies to: Every carrier and durability.
+  - Removed by: Nothing planned.
+  - Source: [inbound README, dedup retention](../packages/shared/alm/inbound/README.md#dedup-retention); #1018. Ruled 2026-11-29: "While owner row lives (Recommended)"; 2026-12-02: "Yes, the id governs (Recommended)", "Keep the row to deadline+30s (Recommended)". [S7]
+- **Open: added by #1018.** A copy that names another durability than the first copy goes to the other lane's store, whose owner row it does not see, so it is admitted again there.
+  - Applies to: Every carrier; a copy whose durability differs from its first copy's.
+  - Removed by: Nothing planned.
+  - Source: [inbound README, dedup retention](../packages/shared/alm/inbound/README.md#dedup-retention); #1018's review. [S7]
+- **Open: added by #1018.** The in-memory lane's owner rows are per instance: a copy that reaches another API instance, or a page that reloaded, finds no owner row there and is admitted again. The WS server's PostgreSQL lane is shared by every instance.
+  - Applies to: `ws` and `rtc`; in-memory (volatile) lanes; a cluster, and a reloaded page.
+  - Removed by: Nothing planned.
+  - Source: [inbound README, dedup retention](../packages/shared/alm/inbound/README.md#dedup-retention); #1018's review. [S7]
 
 ## Receipts
 
@@ -459,8 +467,8 @@ Each line names the open pull request and the entries on this page it changes. N
 - #1010: how fast a lost server's closes run ([Delivery and repeats](#delivery-and-repeats), the
   presence entry): 1,000 sockets of one lost holder take about 94 s today, over the 90 s bound.
 - #1011: a relay that leaves ([Carriers](#carriers)); the reproduction and a fix design.
-- #1018: a second copy of a live message id under another dedup key
-  ([Delivery and repeats](#delivery-and-repeats)): answered as a duplicate of the live id on every carrier.
+- #1018: a second copy of a live message id under another dedup key is answered as a duplicate of the live id on
+  every carrier, and three limits of that rule are added ([Delivery and repeats](#delivery-and-repeats), [S7]).
 
 Open and changing no entry here: #998 (lane recipes wait on `rallar.browser.group_state.applied`),
 #999 (a new `message-end-stored` outbound diagnostic), #1007 (a re-sent control keeps its expiry,

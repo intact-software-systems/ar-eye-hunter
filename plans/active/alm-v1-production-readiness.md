@@ -1100,9 +1100,9 @@ Notes on the rows that need them:
   change and the receipt row a refused receipted copy writes were both put in the AppInbox rule's
   words and answered "Approve it (Recommended)"; an id is live "While owner row lives
   (Recommended)"; such a copy is answered "As a same-key duplicate (Recommended)"; and the ledger
-  keys a data copy "by id and sender (Recommended)". The refusal itself is still to build. #1018
-  builds the live-id refusal: the shared planning answers such a copy as a duplicate while the
-  owner row lives, and the ledger keys a data copy by its id within the sender's own ledger.
+  keys a data copy "by id and sender (Recommended)". #1018 builds the refusal: the shared planning
+  answers such a copy as a duplicate while the owner row lives, and the ledger keys a data copy by
+  its id within the sender's own ledger.
 
 ### 5.3 Scale, performance and overload
 
