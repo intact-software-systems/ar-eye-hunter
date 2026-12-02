@@ -105,13 +105,11 @@ function createTrackSession(): TrackSession {
     let clockReading = true;
     const clock = createDefaultBrowserServerClockFixture();
     const serverTime: ApiMiddleware['serverTime'] = {
-        signal: clock.signal,
         readWindow: () =>
             clockReading
                 ? clock.readWindow()
                 : Either.ofLeft({ code: 'closed', cause: new Error('The test clock has no reading.') }),
-        readWorkEpochMs: () => clock.readWorkEpochMs(),
-        close: async (reason) => await clock.close(reason)
+        readWorkEpochMs: () => clock.readWorkEpochMs()
     };
     const admitOnWs = async (message: ALMessage, entry: WsAdmission['entry']): Promise<ALOutboundEnqueueResult> => {
         const result = await ws.enqueueIfAbsent(message);

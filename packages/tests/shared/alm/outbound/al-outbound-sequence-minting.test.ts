@@ -306,6 +306,7 @@ describe('a browser room send that asks its outbound for a sequence', () => {
         const mutations = new ALOutboundAdmissionMutations({
             namespace: 'outbound-test',
             orderingHeadNamespace: 'outbound-test',
+            supersedenceNamespace: 'outbound-test',
             canonicalScope: 'outbound-test',
             retention: normalizeALRuntimeStoreRetention({ sentMessageTtlMs: 60_000 }),
             supersedenceTrackTtlMs: 60_000,
