@@ -366,7 +366,7 @@ Answer: "Build now, phone before ready (Recommended)".
 
 All four questions are ruled. The build starts when #992 has merged, with Q3's census first.
 
-## 13. Q3's census, 2026-12-02
+## 13. Q3's census, 2026-12-02 (wrong: it missed non-room shapes; see Q6 in section 12)
 
 Read on `main` at `7ed657d`. `isALInboundOriginAuthenticatedReadmission` admits a copy as new only when the arriving
 copy is origin-authenticated, the stored owner row is not, the copy asks a `receiver` or `leader` receipt, and it is

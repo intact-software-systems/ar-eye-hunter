@@ -1245,11 +1245,22 @@ authority than it, is dropped `not-yet-in-sync` and the hop refreshes its
 snapshot once. A frame is delivered only to a session holding `subscribe` and an
 `active` subscription; a relay needs only membership to forward it. The proof
 authenticates the publisher, never the payload's confidentiality: relays read the
-payload bytes. An ordinary room send that asks a `receiver` or `leader` receipt
-is signed and verified the same way and needs no grant: a recipient neither
-delivers nor acknowledges one whose signature does not verify, a page that
-cannot sign yet has that send refused `unsupported` over RTC, and a send that
-asks no receipt stays unsigned. Every other granted RTC send (an exclusions-only, `world` or
+payload bytes. A granted frame carries a signed `granted` mark, so a hop whose
+snapshot does not yet grant its topic still holds it `not-yet-in-sync` and
+refreshes once, and refuses it `no-publish-grant` once its snapshot is as new
+as the frame. Every ordinary room send over RTC, whatever receipt it asks, is
+signed and verified the same way and needs no grant: the sending page freezes it
+to the room's authorized sessions (less its exclusions, for a room broadcast
+that names only those), signs it once, and a relay or recipient neither
+forwards, delivers nor acknowledges one whose signature does not verify. It is
+judged by its sender's key in the hop's snapshot alone, so a hop whose snapshot
+is older than the frame still delivers it. A page that cannot sign yet (no
+WebCrypto, or its key not yet in its snapshot) has the send refused
+`unsupported` over RTC, so `rtc-with-ws-fallback` sends it over WS and `rtc`
+alone ends `rejected`; a page without WebCrypto verifies nothing either, so no
+RTC room send reaches it. Over RTC a copy that is neither a room send nor a peer
+send must come from its sender's own channel; any other is dropped
+`unauthorized`. Every other granted RTC send (an exclusions-only, `world` or
 exclusive send, a `group-leader` send whose director holds no `subscribe` on the
 topic, one whose frozen audience passes the RTC room limit of 256 sessions, or
 one from a page whose key is absent or not yet in its snapshot) is refused
@@ -2526,8 +2537,7 @@ lifetime (60 min by default), and with `semantic-key` dedup for the window only,
 so a 60 s send with the default dedup is answered `delivered` up to about 30 s
 after its deadline and a 2 s send up to about 58 s after it; a copy a relay handed over while
 it was an authorized neighbour is delivered after that relay left the room or
-was removed or expelled, and for a send with no publisher proof that relay is
-the only witness of its content. A server record that counts the RTC origin's
+was removed or expelled, carrying its origin's proof. A server record that counts the RTC origin's
 sends is a later outcome.
 
 The missing sequence releases the buffered ones in order. Each release runs

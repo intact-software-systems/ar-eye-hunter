@@ -1172,8 +1172,8 @@ edge were judged when it arrived. The sender's verdict, the room topology's own 
 audience, expiry and supersedence are judged again (the planner is told which copy it plans,
 `ALInboundPlanningObservations.copy`, and every other plan states `arriving`). So a copy a relay handed
 over while it was an authorized neighbour is delivered after that relay left the room or was removed or
-expelled. For a send that carries no publisher proof, that relay is the only witness of the content it
-handed over. The WS server applies the same two floors and fences a sender with no
+expelled; the copy carries its origin's publisher proof, so the relay vouches only for when it handed it over. The
+WS server applies the same two floors and fences a sender with no
 live session or no active member at its admission and its dispatch-time re-authorization
 ([`ws-topic-room-authorizer.ts`](../../../shared-server/rallar-system/websocket/ws-topic-room-authorizer.ts)); the
 receiving WS client trusts it. Behind either floor at its admission the WS server retains the

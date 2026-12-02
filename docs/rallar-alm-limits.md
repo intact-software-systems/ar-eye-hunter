@@ -449,8 +449,14 @@ Each line names the open pull request and the entries on this page it changes. N
 - #1002: the ceiling of one hop-ordered track and its typed refusal ([Ordering](#ordering)); a
   design, nothing built.
 - #1003: the parked control's two gaps ([Receipts](#receipts)); a design and pins, nothing built.
-- #1005: signing every ordinary RTC room send ([Carriers](#carriers), a Blocker); a design and a
-  desktop measurement, nothing built.
+- #1005: signing every ordinary RTC room send ([Carriers](#carriers), fix of the S1, S2 Blocker):
+  every RTC room send carries its origin's proof and a granted one a signed mark; an RTC copy that
+  is neither a room send nor a peer send must come from its sender's channel; the relay entry under
+  [Carriers](#carriers) loses its "no publisher proof" clause; the mixed-build entry under
+  [Upgrade skew](#upgrade-skew) widens to unreceipted room sends, its IndexedDB sentence turns
+  round (a newer tab cannot decode an owner row an older one marked origin-authenticated, until the
+  message's retention ends), and a page outside a secure context can neither send nor receive an RTC
+  room send.
 - #1006: one lifecycle across the hand-over of `rtc-with-ws-fallback` ([Carriers](#carriers),
   three Blockers); a design, nothing built.
 - #1008: the caps contract states the frame and payload sizes ([Capacity](#capacity)), and the

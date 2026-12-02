@@ -1649,10 +1649,10 @@ by release.
 
    **Partial.** Evidenced: one envelope decoder with the resource ceilings at every ingress
    (`decodeALMessageValue`), the control decoder (`decodeALControlMessage`) and the
-   persisted-envelope decoders on every stored row. Not evidenced: the origin of an RTC room
-   send that asks no logical receipt. It is unsigned, so a room member can deliver content
-   under another session's id (D759, limit 1). Whether every ordinary RTC room send is signed
-   is open: decision 3 of `plans/active/alm-v1-production-readiness.md`.
+   persisted-envelope decoders on every stored row, and the origin of every RTC room send:
+   each carries its origin's publisher proof, which every hop verifies before it forwards or
+   delivers, and an RTC copy that is no room send must come from its sender's own channel
+   (D791, #1005).
 3. At-least-once cannot be selected without an effective receipt strategy, and
    data-channel drops cannot be reported as successful sends. Partial progress
    and non-delivery uncertainty remain visible, including after cancellation.
