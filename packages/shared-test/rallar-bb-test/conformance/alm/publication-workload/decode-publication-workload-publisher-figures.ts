@@ -13,7 +13,15 @@ import {
 } from '../../../runtime/decode-runtime-result-values.ts';
 
 import type { PublicationWorkloadSend } from './compute-publication-workload-churn-figures.ts';
+import {
+    computePublicationWorkloadBoundaryFigures,
+    type PublicationWorkloadBoundaryFigures
+} from './lateness/compute-publication-workload-boundary-figures.ts';
+import { decodePublicationWorkloadLaneEvents } from './lateness/decode-publication-workload-lane-events.ts';
+import { PUBLICATION_WORKLOAD_FRAME_TYPE_ID } from './to-publication-workload-payload.ts';
 import type { PublicationWorkloadLoss } from './validate-publication-workload-loss.ts';
+import type { PublicationWorkloadParameters } from './validate-publication-workload-parameters.ts';
+import { toPublicationWorkloadTopicId } from './validate-publication-workload-topic.ts';
 
 /** What one publisher of a room left: a value is `undefined` where the command's result holds none. */
 export interface PublicationWorkloadPublisherResults {
@@ -26,6 +34,11 @@ export interface PublicationWorkloadPublisherResults {
     readonly stats: ApiJsonValue | undefined;
     /** The `value` of the result of the publisher's loss release; a point with no loss arms none and has none. */
     readonly lossRelease: ApiJsonValue | undefined;
+    /**
+     * Every row of the recorder's `events.jsonl`, its own and others', for a point that measures its lateness; a point
+     * that does not records no diagnostics on a publisher's page and has none.
+     */
+    readonly eventRows: readonly ApiJsonValue[] | undefined;
 }
 
 export interface PublicationWorkloadPublisherFigures {
@@ -52,34 +65,56 @@ export interface PublicationWorkloadPublisherFigures {
      * none: never 0 in its place.
      */
     readonly droppedSends: number | null;
+    /**
+     * When the stage ran its lane's opportunities against when each was due, read from the page's diagnostics. `null`
+     * for a point that does not measure its lateness, whose publishers' pages record none: never empty in its place.
+     */
+    readonly boundaries: PublicationWorkloadBoundaryFigures | null;
 }
+
+/** What a publisher's figures are read against: the point's loss, its lateness, its cadence and its lane. */
+export type PublicationWorkloadPublisherPoint = Pick<
+    PublicationWorkloadParameters,
+    'loss' | 'lateness' | 'publication' | 'topic'
+>;
 
 type PublicationWorkloadLoopFigures = Omit<
     PublicationWorkloadPublisherFigures,
-    'agentId' | 'publicationStage' | 'droppedSends'
+    'agentId' | 'publicationStage' | 'droppedSends' | 'boundaries'
 >;
 
 /**
- * The left names every field of the publisher's three result values that cannot be read, each issue starting with the
- * field's path: under `<path>.loop` a field of the loop's result, under `<path>.stats` one of the page's stage, and at
- * `<path>.lossRelease` a release a seeded point lacks or a point with no loss has.
+ * The left names every field of the publisher's result values that cannot be read, each issue starting with the
+ * field's path: under `<path>.loop` a field of the loop's result, under `<path>.stats` one of the page's stage, at
+ * `<path>.lossRelease` a release a seeded point lacks or a point with no loss has, and at `<path>.eventRows` rows a
+ * point that measures its lateness lacks, a point that does not has, or that hold no opportunity of the lane.
  */
 export function decodePublicationWorkloadPublisherFigures(
     publisher: PublicationWorkloadPublisherResults,
     path: string,
-    loss: PublicationWorkloadLoss
+    point: PublicationWorkloadPublisherPoint
 ): Either<readonly string[], PublicationWorkloadPublisherFigures> {
     const loop = decodeLoopFigures(publisher.loop, `${path}.loop`);
     const publicationStage = decodePublicationStage(publisher.stats, `${path}.stats.rallar.alm`);
-    const droppedSends = decodeDroppedSends(publisher.lossRelease, `${path}.lossRelease`, loss);
-    if (loop.right === undefined || publicationStage.right === undefined || droppedSends.right === undefined) {
-        return Either.ofLeft([...(loop.left ?? []), ...(publicationStage.left ?? []), ...(droppedSends.left ?? [])]);
+    const droppedSends = decodeDroppedSends(publisher.lossRelease, `${path}.lossRelease`, point.loss);
+    const boundaries = decodeBoundaries(publisher, `${path}.eventRows`, point);
+    if (
+        loop.right === undefined || publicationStage.right === undefined || droppedSends.right === undefined ||
+        boundaries.right === undefined
+    ) {
+        return Either.ofLeft([
+            ...(loop.left ?? []),
+            ...(publicationStage.left ?? []),
+            ...(droppedSends.left ?? []),
+            ...(boundaries.left ?? [])
+        ]);
     }
     return Either.ofRight({
         agentId: publisher.agentId,
         ...loop.right,
         publicationStage: publicationStage.right,
-        droppedSends: droppedSends.right
+        droppedSends: droppedSends.right,
+        boundaries: boundaries.right
     });
 }
 
@@ -167,6 +202,35 @@ function decodeDroppedSends(
     return decodeTransportFaultActedCounts(decodeRecord(lossRelease).acted).flatMap(
         (issue) => Either.ofLeft([`${path}.acted must be the fault's acted counts: ${issue}`]),
         (acted) => Either.ofRight(acted.drop)
+    );
+}
+
+/**
+ * A point that measures its lateness reads the publisher page's own diagnostics of the family's lane, `topicId/typeId`
+ * as the page's stage names its lane; a point that does not has no rows to read.
+ */
+function decodeBoundaries(
+    publisher: PublicationWorkloadPublisherResults,
+    path: string,
+    point: PublicationWorkloadPublisherPoint
+): Either<readonly string[], PublicationWorkloadBoundaryFigures | null> {
+    const { eventRows } = publisher;
+    if (point.lateness.kind !== 'measured') {
+        return eventRows === undefined
+            ? Either.ofRight(null)
+            : Either.ofLeft([
+                `${path} must be absent: a point that does not measure its lateness reads no diagnostics`
+            ]);
+    }
+    if (eventRows === undefined) {
+        return Either.ofLeft([`${path} must be the recorder's events: a point that measures its lateness reads them`]);
+    }
+    const laneKey = `${toPublicationWorkloadTopicId(point.topic)}/${PUBLICATION_WORKLOAD_FRAME_TYPE_ID}`;
+    return decodePublicationWorkloadLaneEvents({ agentId: publisher.agentId, laneKey, eventRows }, path).flatMap(
+        (issues) => Either.ofLeft(issues),
+        (events) =>
+            computePublicationWorkloadBoundaryFigures(events, point.publication.cadenceMs)
+                .mapLeft((issue) => [`${path} ${issue}`])
     );
 }
 

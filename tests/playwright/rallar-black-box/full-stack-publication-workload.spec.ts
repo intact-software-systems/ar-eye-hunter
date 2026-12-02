@@ -635,7 +635,8 @@ interface RoomResultsInput {
 /**
  * A room's results are those of the agents that ran one of the room's own recipes. A recipe's id holds its room, so no
  * agent's results reach two rooms. A subscriber's copies are its own rows of `events.jsonl`, and a churner's cycles
- * are its cycle results whole: their start and end time the cycle.
+ * are its cycle results whole: their start and end time the cycle. A publisher of a point that measures its lateness
+ * gives `events.jsonl` whole, from which the record reads its page's own diagnostics.
  */
 function toRoomResults(input: RoomResultsInput): PublicationWorkloadRoomResults {
     const { room, agentRuns, eventRows, parameters } = input;
@@ -657,7 +658,8 @@ function toRoomResults(input: RoomResultsInput): PublicationWorkloadRoomResults 
             connect: readResultValue(run, RESULT_COMMAND_IDS.publisherConnect),
             loop: readResultValue(run, RESULT_COMMAND_IDS.publisherFrames),
             stats: readResultValue(run, RESULT_COMMAND_IDS.publisherStats),
-            lossRelease: readResultValue(run, RESULT_COMMAND_IDS.publisherLossRelease)
+            lossRelease: readResultValue(run, RESULT_COMMAND_IDS.publisherLossRelease),
+            eventRows: parameters.lateness.kind === 'measured' ? eventRows : undefined
         })),
         subscribers: runsOf(['subscriber']).map(toSubscriber),
         churners: runsOf(['churning-subscriber']).map((run) => ({

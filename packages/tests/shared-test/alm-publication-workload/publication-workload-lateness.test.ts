@@ -243,7 +243,8 @@ function toStretchBeforeSettling(recipe: RallarBlackBoxTestRecipe): readonly Ral
 
 function toConnectAlmDiagnostics(recipe: RallarBlackBoxTestRecipe): boolean | undefined {
     const [connect] = recipe.commands.filter((command) => command.kind === 'rtc.connect');
-    return connect?.rallar?.almDiagnostics;
+    const almDiagnostics = connect?.rallar?.almDiagnostics;
+    return typeof almDiagnostics === 'boolean' ? almDiagnostics : undefined;
 }
 
 describe('the recipes of a point that measures its lateness', () => {

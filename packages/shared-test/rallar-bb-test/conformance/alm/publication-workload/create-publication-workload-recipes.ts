@@ -48,7 +48,7 @@ import {
     validatePublicationWorkloadParameters,
     type PublicationWorkloadParameters
 } from './validate-publication-workload-parameters.ts';
-import { PUBLICATION_WORKLOAD_GRANTED_TOPIC_ID } from './validate-publication-workload-topic.ts';
+import { toPublicationWorkloadTopicId } from './validate-publication-workload-topic.ts';
 
 export interface PublicationWorkloadRecipes {
     /** One entry per group of the point, in the point's order. */
@@ -147,8 +147,6 @@ const RECIPE_ROLES: Readonly<Record<PublicationWorkloadRecipeRole, PublicationWo
  * diagnostics, so those pages keep all of it.
  */
 const FULL_EVENT_HISTORY = { mode: 'full' } as const;
-/** The room's members topic, which every member of the room hears. */
-const ROOM_TOPIC_ID = 'room.publication-workload';
 /** A live send names its stream. Every publisher names this one: a stream's key holds its sender, so each has its own. */
 const STREAM_RESOURCE_ID = 'publication-workload';
 /**
@@ -471,7 +469,7 @@ function createSetupCommands(
  * connects without them.
  */
 function toCohortInput(room: PublicationWorkloadRoom, memberKind: PublicationWorkloadRoleKind): AlmCohortSetupInput {
-    const topicId = toTopicId(room.parameters);
+    const topicId = toPublicationWorkloadTopicId(room.parameters.topic);
     return {
         group: room.group,
         participantCount: room.parameters.participantCount,
@@ -488,10 +486,6 @@ function toCohortInput(room: PublicationWorkloadRoom, memberKind: PublicationWor
             }
             : { typeId: PUBLICATION_WORKLOAD_FRAME_TYPE_ID, topicId }
     };
-}
-
-function toTopicId(parameters: PublicationWorkloadParameters): string {
-    return parameters.topic.kind === 'granted' ? PUBLICATION_WORKLOAD_GRANTED_TOPIC_ID : ROOM_TOPIC_ID;
 }
 
 /**
@@ -537,7 +531,7 @@ function createPublishLoop(room: PublicationWorkloadRoom): RallarBlackBoxTestLoo
             connection: prefix,
             carrier: parameters.carrier,
             roomRef: { ...group },
-            topicId: toTopicId(parameters),
+            topicId: toPublicationWorkloadTopicId(parameters.topic),
             typeId: PUBLICATION_WORKLOAD_FRAME_TYPE_ID,
             purpose: 'live',
             publication: parameters.publication,

@@ -281,7 +281,7 @@ function decodeRoom(
     const { parameters } = point;
     const publishers = room.publishers
         .map((publisher, index) =>
-            decodePublicationWorkloadPublisherFigures(publisher, `${path}.publishers[${index}]`, parameters.loss)
+            decodePublicationWorkloadPublisherFigures(publisher, `${path}.publishers[${index}]`, parameters)
         );
     const subscribers = room.subscribers
         .map((subscriber, index) => decodePublicationWorkloadSubscriber(subscriber, `${path}.subscribers[${index}]`));
