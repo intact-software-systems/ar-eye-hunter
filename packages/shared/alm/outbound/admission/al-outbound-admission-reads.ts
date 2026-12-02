@@ -31,6 +31,8 @@ import type {
 import {
     acceptALSupersedenceObservation,
     computeALSupersedenceObservation,
+    toALSupersedenceLatestKey,
+    toALSupersedenceReplacementKey,
     type ALReplacementSupersedenceValue
 } from '../../compute-al-supersedence-observation.ts';
 import {
@@ -57,8 +59,6 @@ import {
     toALOutboundOriginMessageKey,
     toALOutboundRepairAttemptKey,
     toALOutboundSentMessageKey,
-    toALOutboundSupersedenceLatestKey,
-    toALOutboundSupersedenceReplacementKey,
     toALOutboundVersionKey,
     type ALOutboundPendingAckRef
 } from './al-outbound-admission-keys.ts';
@@ -624,7 +624,7 @@ export class ALOutboundAdmissionReads<TPrepared> {
         const [latest, replacement, replacesReplacement] = await Promise.all([
             this.readValue(
                 session,
-                toALOutboundSupersedenceLatestKey(this.namespace, senderId, key),
+                toALSupersedenceLatestKey(this.namespace, senderId, key),
                 (value) => decodeALAdmissionSupersedenceValue(value, 'latest')
             ),
             this.readReplacementSupersedence(session, senderId, msgId),
@@ -642,7 +642,7 @@ export class ALOutboundAdmissionReads<TPrepared> {
     ): Promise<ALReplacementSupersedenceValue | undefined> {
         return await this.readValue(
             session,
-            toALOutboundSupersedenceReplacementKey(this.namespace, senderId, msgId),
+            toALSupersedenceReplacementKey(this.namespace, senderId, msgId),
             (value) => decodeALAdmissionSupersedenceValue(value, 'replacement')
         );
     }

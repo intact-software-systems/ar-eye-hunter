@@ -123,12 +123,13 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('inbound shared supers
         expect(await completeEffects(stores)).toEqual([newer.id.msgId]);
     });
 
-    it('allows unrelated work and recomputes a newer message after conflict', async () => {
+    // sender-c names the same key as sender-a: its row is its own, so it commits beside sender-a's and moves nothing of it.
+    it('allows another sender on the same key and recomputes a newer message after conflict', async () => {
         const stores = await createStore(storage);
         const store = stores.admissionStore;
         const older = createMessage('sender-a', 1);
         const newer = createMessage('sender-a', 2);
-        const unrelated = createMessage('sender-c', 3, 'other-topic');
+        const unrelated = createMessage('sender-c', 3);
         const oldDecision = await readDecision(store, older);
         const newDecision = await readDecision(store, newer);
         const otherDecision = await readDecision(store, unrelated);

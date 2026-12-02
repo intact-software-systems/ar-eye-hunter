@@ -28,16 +28,14 @@ import { ALAdmissionBackendConflictError } from '../ALAdmissionBackendConflictEr
 import type { NormalizedALRuntimeStoreRetentionConfig } from '../ALStoreRetention.ts';
 import type { ALOrderingAcceptance } from '../compute-al-ordering-observation.ts';
 import {
+    toALSupersedenceLatestKey,
+    toALSupersedenceReplacementKey,
     type ALLatestSupersedenceValue,
     type ALReplacementSupersedenceValue,
     type ALSupersedenceAcceptance
 } from '../compute-al-supersedence-observation.ts';
 import { markTerminalVolatileAdmissionRow } from '../storage/in-memory-admission-work-write-buffer.ts';
 import { ALInboundDeliveredMarkerIndex } from './admission/al-inbound-delivered-marker-index.ts';
-import {
-    toALInboundSupersedenceLatestKey,
-    toALInboundSupersedenceReplacementKey
-} from './admission/al-inbound-delivery-mutations.ts';
 import {
     computeALInboundDeliveryCompletionMutations,
     toALInboundDeliveredMarkers,
@@ -1042,11 +1040,11 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
         }
 
         const latest = await database.read(
-            toALInboundSupersedenceLatestKey(this.namespace, senderId, key),
+            toALSupersedenceLatestKey(this.namespace, senderId, key),
             (value) => decodeALAdmissionSupersedenceValue(value, 'latest')
         );
         const replacement = await database.read(
-            toALInboundSupersedenceReplacementKey(this.namespace, senderId, msgId),
+            toALSupersedenceReplacementKey(this.namespace, senderId, msgId),
             (value) => decodeALAdmissionSupersedenceValue(value, 'replacement')
         );
 
@@ -1086,13 +1084,13 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
                 );
             case 'set-supersedence-latest':
                 return await tx.set(
-                    toALInboundSupersedenceLatestKey(this.namespace, mutation.senderId, mutation.supersedenceKey),
+                    toALSupersedenceLatestKey(this.namespace, mutation.senderId, mutation.supersedenceKey),
                     mutation.value,
                     mutation.value.updatedAtMs + this.supersedenceTrackTtlMs
                 );
             case 'set-supersedence-replacement':
                 return await tx.set(
-                    toALInboundSupersedenceReplacementKey(this.namespace, mutation.senderId, mutation.msgId),
+                    toALSupersedenceReplacementKey(this.namespace, mutation.senderId, mutation.msgId),
                     mutation.value,
                     mutation.value.updatedAtMs + this.supersedenceTrackTtlMs
                 );

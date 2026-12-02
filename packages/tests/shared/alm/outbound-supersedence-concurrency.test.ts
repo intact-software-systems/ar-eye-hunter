@@ -30,7 +30,6 @@ interface ReadSupersedenceDecisionInput {
     readonly message: ALMessage;
     readonly creationNow: QueueBoxUtilities.CreationClock;
     readonly clock: ALOutboundMessageRuntime.Clock;
-    readonly supersedenceKey?: string;
 }
 
 // A latest-wins row is keyed by its sender (ruled 2026-12-02), so the decisions that share it are one sender's.
@@ -94,7 +93,8 @@ describe('outbound shared supersedence decisions', () => {
         }
     );
 
-    it.each(['memory', 'indexeddb'] as const)('allows independent %s work and a newer message recomputed after conflict', async (storage) => {
+    // sender-c names the same key as sender-a: its row is its own, so it commits beside sender-a's and moves nothing of it.
+    it.each(['memory', 'indexeddb'] as const)('allows another sender on the same key and a newer message recomputed after conflict in %s', async (storage) => {
         const stores = createStore(storage);
         const store = stores.admissionStore;
         const older = createMessage('sender-a', 1);
@@ -106,8 +106,7 @@ describe('outbound shared supersedence decisions', () => {
             store: store,
             message: other,
             creationNow: () => Temporal.Now.instant(),
-            clock: { nowMs: () => Date.now() },
-            supersedenceKey: 'other-topic'
+            clock: { nowMs: () => Date.now() }
         });
 
         expect(await store.commitBundle(oldDecision.bundle!)).toBe('committed');
@@ -115,21 +114,40 @@ describe('outbound shared supersedence decisions', () => {
         expect(await store.commitBundle(newDecision.bundle!)).toBe('conflict');
         const retry = await readDecision({ store: store, message: newer, creationNow: () => Temporal.Now.instant(), clock: { nowMs: () => Date.now() } });
         expect(await store.commitBundle(retry.bundle!)).toBe('committed');
-        const latest = await store.readOutgoingMessage({
-            msg: createMessage('sender-a', 4),
-            planner: (message) => ({
-                msg: message,
-                dropReasonCode: undefined,
-                lane: 'volatile',
-                preparedMessages: [],
-                supersedenceTracking: { enabled: true, algo: 'latest-wins', key: 'shared-topic' }
-            }),
-            observedCanonicalEntry: undefined,
-            intent: 'enqueue',
-            stampsAppliedSupersedence: false
-        });
-        expect(latest.supersedence.latest?.latestMsgId).toBe(newer.id.msgId);
+        expect((await readLatest(store, 'sender-a'))?.latestMsgId).toBe(newer.id.msgId);
+        expect((await readLatest(store, 'sender-c'))?.latestMsgId).toBe(other.id.msgId);
         expect(JSON.stringify((await store.readSentMessage(other.id.msgId))?.msg)).toBe(JSON.stringify(other));
+    });
+
+    // Every writer of a latest row is its one sender, whose version every such commit fences and moves, so the version
+    // decides any race between two writers. The latest row's own guard is left one case of its own: the row expires
+    // between a decision's read and its commit, which no version records.
+    it('conflicts when the latest row the decision read expires before its commit', async () => {
+        let nowMs = Date.now();
+        const clock = { nowMs: () => nowMs };
+        const backend = new InMemoryAdmissionBackend(createInMemoryALAdmissionState(), clock.nowMs);
+        const store = createALOutboundAdmissionStore({
+            nowMs: clock.nowMs,
+            canonicalScope: 'outbound',
+            decodePrepared: decodeOutboundTestPayload,
+            namespace: 'outbound',
+            backend,
+            supersedenceTrackTtlMs: 1_000,
+            retention: normalizeALRuntimeStoreRetention()
+        });
+        const creationNow = () => Temporal.Instant.fromEpochMilliseconds(nowMs);
+        const older = createMessage('sender-a', 1);
+        const newer = createMessage('sender-a', 2);
+        const first = await readDecision({ store, message: older, creationNow, clock });
+        expect(await store.commitBundle(first.bundle!)).toBe('committed');
+        const stale = await readDecision({ store, message: newer, creationNow, clock });
+        expect(stale.verdict).toMatchObject({ kind: 'admitted' });
+
+        nowMs += 1_001;
+
+        expect(await store.commitBundle(stale.bundle!)).toBe('conflict');
+        const recomputed = await readDecision({ store, message: newer, creationNow, clock });
+        expect(await store.commitBundle(recomputed.bundle!)).toBe('committed');
     });
 });
 
@@ -165,6 +183,24 @@ function createMessage(senderId: string, sequence: number): ALMessage {
     return { ...message, id: { ...message.id, senderId }, ordering: { orderingKey: 'shared-topic', seq: sequence } };
 }
 
+/** The latest row of `senderId`'s stream on the shared key, as a later message of that sender reads it. */
+async function readLatest(store: ALOutboundAdmissionStore<OutboundTestPayload>, senderId: string) {
+    const read = await store.readOutgoingMessage({
+        msg: createMessage(senderId, 9),
+        planner: (message) => ({
+            msg: message,
+            dropReasonCode: undefined,
+            lane: 'volatile',
+            preparedMessages: [],
+            supersedenceTracking: { enabled: true, algo: 'latest-wins', key: 'shared-topic' }
+        }),
+        observedCanonicalEntry: undefined,
+        intent: 'enqueue',
+        stampsAppliedSupersedence: false
+    });
+    return read.supersedence.latest;
+}
+
 async function readDecision(input: ReadSupersedenceDecisionInput): Promise<ALOutboundComputedDto<OutboundTestPayload>> {
     const read = await input.store.readOutgoingMessage({
         msg: input.message,
@@ -173,7 +209,7 @@ async function readDecision(input: ReadSupersedenceDecisionInput): Promise<ALOut
             dropReasonCode: undefined,
             lane: 'volatile',
             preparedMessages: [{ text: input.message.id.msgId }],
-            supersedenceTracking: { enabled: true, algo: 'latest-wins', key: input.supersedenceKey ?? 'shared-topic' }
+            supersedenceTracking: { enabled: true, algo: 'latest-wins', key: 'shared-topic' }
         }),
         observedCanonicalEntry: undefined,
         intent: 'enqueue',

@@ -158,7 +158,8 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('outbound admission fe
         expect(await fixture.backend.read(`${FENCE_NAMESPACE}:version:second`, (value) => value)).toBe(1);
     });
 
-    // A latest-wins row is keyed by its sender (ruled 2026-12-02), so the commit that moves it is the same sender's.
+    // A latest-wins row is keyed by its sender (ruled 2026-12-02), so the commit that moves it is the same sender's, and
+    // the sender version that commit moved is the fence that aborts the stale one.
     it('aborts a moved supersedence observation without a write or a revision bump', async () => {
         const fixture = await createFenceFixture(storage);
         const stale = await readSupersedingBundle(fixture.store, createSupersedingMessage('sender-a', 1));

@@ -28,6 +28,25 @@ const postgresIt = process.env.RALLAR_POSTGRES_INTEGRATION === '1' ? it : it.ski
 
 // A latest-wins row is keyed by its sender (ruled 2026-12-02), so the decisions that share it are one sender's.
 describe('Postgres inbound shared supersedence', () => {
+    // sender-b names sender-a's key from another connection: its row is its own, so both commit and both rows remain.
+    postgresIt('commits two senders on one key across concurrent connections and keeps both latest rows', async () => {
+        const [firstStores, secondStores] = await createStores();
+        const first = firstStores.admissionStore;
+        const second = secondStores.admissionStore;
+        const fromA = createMessage('sender-a', 1);
+        const fromB = createMessage('sender-b', 2);
+        const aDecision = await readDecision(first, fromA);
+        const bDecision = await readDecision(second, fromB);
+
+        expect(await Promise.all([first.commitBundle(aDecision.bundle), second.commitBundle(bDecision.bundle)]))
+            .toEqual(['committed', 'committed']);
+
+        expect((await readDecision(first, createMessage('sender-a', 3))).read.supersedence.latest?.latestMsgId)
+            .toBe(fromA.id.msgId);
+        expect((await readDecision(first, createMessage('sender-b', 4))).read.supersedence.latest?.latestMsgId)
+            .toBe(fromB.id.msgId);
+    });
+
     postgresIt('admits independent messages from the same sender across concurrent connections', async () => {
         const [firstStores, secondStores] = await createStores();
         const first = firstStores.admissionStore;
