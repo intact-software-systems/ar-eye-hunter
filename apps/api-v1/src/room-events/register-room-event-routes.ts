@@ -1,3 +1,4 @@
+import { isGuestTransferCommand } from '@shared/api/room-guests/guest-transfer-command.ts';
 import type { Context, Hono } from 'hono';
 import { readRoomGuestRequest, readRoomGuestSession } from '@shared-server/http/room-guest-request.ts';
 import { hashAuthSecret } from '@shared-server/rallar-system/auth/credentials/hash-auth-secret.ts';
@@ -69,7 +70,7 @@ async function changeEvent(context: Context, dependencies: RoomEventRouteDepende
     if (!isApiJsonObject(requestBody)) throw new TypeError('Expected an event mutation object.');
     const { courtSecret, ...body } = requestBody;
     const command = decodeRoomEventCommand(body);
-    if (command.action === 'settle' || (command.action !== 'claim' && courtSecret !== undefined)) throw new TypeError('Invalid public event action.');
+    if (isGuestTransferCommand(command.action) || command.action === 'settle' || (command.action !== 'claim' && courtSecret !== undefined)) throw new TypeError('Invalid public event action.');
     const incoming = command.action === 'release' ? await readRoomGuestRequest(context.req) : undefined;
     const scope = command.action === 'release' && incoming?.roomRef.groupId === command.groupId
         ? { ...lobby, groupId: command.groupId } : lobby;
@@ -81,7 +82,7 @@ async function changeEvent(context: Context, dependencies: RoomEventRouteDepende
         : undefined;
     const result = await dependencies.events.mutate.submit({
         command: { lobby, principalId: session.clientId, sessionId: session.sessionId, requestId, command,
-            ...(claim && { courtTransport: { sessionId: claim.credential.sessionId, accessTokenDigest: await hashAuthSecret(claim.credential.accessToken) } }) },
+            ...(claim && { guestTransport: { sessionId: claim.credential.sessionId, accessTokenDigest: await hashAuthSecret(claim.credential.accessToken) } }) },
         traceId: readApiRequestTraceId(context)
     });
     if (result.left) throw toApiMutationRouteFailure(result.left);

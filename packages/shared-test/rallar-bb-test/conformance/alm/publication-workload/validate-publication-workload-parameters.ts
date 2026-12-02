@@ -19,6 +19,10 @@ import {
     computePublicationWorkloadMinimumCount
 } from './compute-publication-workload-plan.ts';
 import { computePublicationWorkloadMinimumPayloadBytes } from './to-publication-workload-payload.ts';
+import {
+    validatePublicationWorkloadChurn,
+    type PublicationWorkloadChurn
+} from './validate-publication-workload-churn.ts';
 import { validatePublicationWorkloadLoss, type PublicationWorkloadLoss } from './validate-publication-workload-loss.ts';
 
 /** One point of the publication workload family. The family has no default for any field. */
@@ -47,6 +51,7 @@ export interface PublicationWorkloadParameters {
     readonly minSendSuccessRatio: number;
     readonly readyTimeoutMs: number;
     readonly loss: PublicationWorkloadLoss;
+    readonly churn: PublicationWorkloadChurn;
 }
 
 const PUBLICATION_WORKLOAD_LIMITS = {
@@ -66,8 +71,8 @@ const PUBLICATION_WORKLOAD_LIMITS = {
 const SMALLEST_FRAME_COUNT = 1;
 
 /**
- * A field contributes the first bound it breaks; each group, `publication` and `loss` contribute every issue of their
- * own validators. A bound stated against another field is checked only when that other field holds its own bound.
+ * A field contributes the first bound it breaks; each group, `publication`, `loss` and `churn` contribute every issue of
+ * their own validators. A bound stated against another field is checked only when that other field holds its own bound.
  */
 export function validatePublicationWorkloadParameters(
     parameters: PublicationWorkloadParameters
@@ -77,10 +82,12 @@ export function validatePublicationWorkloadParameters(
     const windowIssue = validateWindowMs(parameters, wholeFrameCount);
     const sendSuccessIssue = validateShare(parameters, 'minSendSuccessRatio', 'invalid-min-send-success-ratio');
     const frameCount = windowIssue === undefined ? wholeFrameCount : undefined;
+    const participantIssue = validateParticipantCount(parameters.participantCount);
+    const publisherIssue = validatePublisherCount(parameters);
     return [
         ...validateGroups(parameters),
-        validateParticipantCount(parameters.participantCount),
-        validatePublisherCount(parameters),
+        participantIssue,
+        publisherIssue,
         validateCarrier(parameters.carrier),
         validatePublishIntervalMs(parameters, publicationIssues),
         windowIssue,
@@ -95,6 +102,12 @@ export function validatePublicationWorkloadParameters(
             minAcceptedSends: frameCount === undefined || sendSuccessIssue !== undefined
                 ? undefined
                 : computePublicationWorkloadMinimumCount(frameCount, parameters.minSendSuccessRatio)
+        }),
+        ...validatePublicationWorkloadChurn(parameters.churn, {
+            subscriberCount: participantIssue === undefined && publisherIssue === undefined
+                ? parameters.participantCount - parameters.publisherCount
+                : undefined,
+            windowMs: decodePositiveInteger(parameters.windowMs)
         })
     ].filter((issue) => issue !== undefined);
 }

@@ -661,6 +661,219 @@ describe('Rallar server WS live cluster publication', () => {
         expect(fixture.sockets.get('foreign')!.sent).toEqual([]);
     });
 
+    const UNICAST_SIZES = [{ size: 'small', text: 'hello' }, { size: 'large', text: 'x'.repeat(9_000) }] as const;
+
+    it.each(UNICAST_SIZES)('writes a $size server unicast to its addressee\'s current connection here and publishes no notice', async ({ text }) => {
+        const notices: LiveWsNotice[] = [];
+        const fixture = createScopedSocketsFixture(notices, undefined, async () => true);
+        const message = createServerUnicast('in-scope', text);
+
+        const result = await fixture.router.publish({ message, fanout: 'live-only', scope: SCOPE });
+
+        expect(result).toMatchObject({ status: 'sent-live', sentCount: 1 });
+        expect(notices).toEqual([]);
+        expect(fixture.sockets.get('in-scope')!.sent).toHaveLength(1);
+        expect(fixture.sockets.get('foreign')!.sent).toEqual([]);
+    });
+
+    it.each(UNICAST_SIZES)(
+        'publishes one notice for a $size server unicast written to a socket here that is not its session\'s current connection',
+        async ({ text }) => {
+            const notices: LiveWsNotice[] = [];
+            const read: string[] = [];
+            const fixture = createScopedSocketsFixture(notices, undefined, async (connection) => {
+                read.push(connection.id);
+                return false;
+            });
+            const message = createServerUnicast('in-scope', text);
+
+            const result = await fixture.router.publish({ message, fanout: 'live-only', scope: SCOPE });
+
+            expect(result.status).toBe('cluster-published');
+            expect(result.reason).toBeUndefined();
+            expect(read).toEqual(['in-scope']);
+            expect(notices).toMatchObject([{ delivery: 'inline', scope: SCOPE, audience: { mode: 'peer', recipientSessionIds: ['in-scope'] } }]);
+            expect(fixture.sockets.get('in-scope')!.sent).toHaveLength(1);
+        }
+    );
+
+    it('publishes one notice for a server unicast written here when its currentness read throws', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const notices: LiveWsNotice[] = [];
+        const fixture = createScopedSocketsFixture(notices, undefined, async () => {
+            throw new Error('client snapshot read failed');
+        });
+
+        const result = await fixture.router.publish({ message: createServerUnicast('in-scope', 'hello'), fanout: 'live-only', scope: SCOPE });
+
+        expect(result.status).toBe('cluster-published');
+        expect(notices).toMatchObject([{ delivery: 'inline', audience: { mode: 'peer', recipientSessionIds: ['in-scope'] } }]);
+        expect(fixture.sockets.get('in-scope')!.sent).toHaveLength(1);
+    });
+
+    it.each(UNICAST_SIZES)('publishes a $size server unicast first and then writes it here when no currentness reader is composed', async ({ text }) => {
+        const notices: LiveWsNotice[] = [];
+        const fixture = createScopedSocketsFixture(notices, undefined, undefined);
+        const socket = fixture.sockets.get('in-scope')!;
+        const send = socket.send.bind(socket);
+        const noticesAtWrite: number[] = [];
+        socket.send = (frame) => {
+            noticesAtWrite.push(notices.length);
+            return send(frame);
+        };
+
+        const result = await fixture.router.publish({ message: createServerUnicast('in-scope', text), fanout: 'live-only', scope: SCOPE });
+
+        expect(result.status).toBe('cluster-published');
+        expect(result.reason).toBeUndefined();
+        expect(notices).toMatchObject([{ audience: { mode: 'peer', recipientSessionIds: ['in-scope'] } }]);
+        expect(noticesAtWrite).toEqual([1]);
+    });
+
+    it.each(UNICAST_SIZES)('publishes one notice for a $size server unicast whose addressee is not connected here', async ({ text }) => {
+        const notices: LiveWsNotice[] = [];
+        const read: string[] = [];
+        const fixture = createScopedSocketsFixture(notices, undefined, async (connection) => {
+            read.push(connection.id);
+            return true;
+        });
+        const message = createServerUnicast('remote-session', text);
+
+        const result = await fixture.router.publish({ message, fanout: 'live-only', scope: SCOPE });
+
+        expect(result.status).toBe('cluster-published');
+        expect(result.reason).toBeUndefined();
+        expect(read).toEqual([]);
+        expect(notices).toMatchObject([{ delivery: 'inline', scope: SCOPE, audience: { mode: 'peer', recipientSessionIds: ['remote-session'] } }]);
+        expect(fixture.sockets.get('in-scope')!.sent).toEqual([]);
+        expect(fixture.sockets.get('foreign')!.sent).toEqual([]);
+    });
+
+    it.each(UNICAST_SIZES)('publishes one notice for a $size server unicast whose socket here is not authorized for the scope', async ({ text }) => {
+        const notices: LiveWsNotice[] = [];
+        const fixture = createScopedSocketsFixture(notices, undefined, async () => true);
+        const message = createServerUnicast('foreign', text);
+
+        const result = await fixture.router.publish({ message, fanout: 'live-only', scope: SCOPE });
+
+        expect(result.status).toBe('cluster-published');
+        expect(notices).toMatchObject([{ delivery: 'inline', audience: { mode: 'peer', recipientSessionIds: ['foreign'] } }]);
+        expect(fixture.sockets.get('foreign')!.sent).toEqual([]);
+    });
+
+    it.each([70_000, 300_000])(
+        'fails a server unicast of %i characters to its addressee here, writing and publishing nothing',
+        async (characters) => {
+            const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+            onTestFinished(() => errors.mockRestore());
+            const notices: LiveWsNotice[] = [];
+            const fixture = createScopedSocketsFixture(notices, undefined, async () => true);
+
+            const result = await fixture.router.publish({
+                message: createServerUnicast('in-scope', 'x'.repeat(characters)),
+                fanout: 'live-only',
+                scope: SCOPE
+            });
+
+            expect(result.status).toBe('failed');
+            expect(notices).toEqual([]);
+            expect(fixture.sockets.get('in-scope')!.sent).toEqual([]);
+        }
+    );
+
+    it('publishes a server unicast whose write to its addressee here fails and reports the local failure', async () => {
+        const notices: LiveWsNotice[] = [];
+        const router = createFailingLocalWriteRouter(async (notice) => {
+            notices.push(notice);
+        });
+
+        const result = await router.publish({ message: createServerUnicast('local-session', 'hello'), fanout: 'live-only', scope: SCOPE });
+
+        expect(result.status).toBe('cluster-published');
+        expect(result.reason).toContain('Local WS send failed before publication: 1/1 local recipients');
+        expect(result.reason).toContain('socket send failed');
+        expect(notices).toMatchObject([{ audience: { mode: 'peer', recipientSessionIds: ['local-session'] } }]);
+    });
+
+    it('fails a server unicast whose write here and whose publication both fail, naming both', async () => {
+        const router = createFailingLocalWriteRouter(async () => {
+            throw new Error('notify unavailable');
+        });
+
+        const result = await router.publish({ message: createServerUnicast('local-session', 'hello'), fanout: 'live-only', scope: SCOPE });
+
+        expect(result.status).toBe('failed');
+        expect(result.reason).toContain('notify unavailable');
+        expect(result.reason).toContain('socket send failed');
+    });
+
+    it('reports a server unicast whose write here finds it past its deadline as expired and publishes nothing', async () => {
+        const dateNow = vi.spyOn(Date, 'now').mockImplementation(() => 201);
+        onTestFinished(() => dateNow.mockRestore());
+        const notices: LiveWsNotice[] = [];
+        const read: string[] = [];
+        const fixture = createScopedSocketsFixture(notices, undefined, async (connection) => {
+            read.push(connection.id);
+            return true;
+        });
+        const base = createServerUnicast('in-scope', 'hello');
+
+        const result = await fixture.router.publish({
+            message: { ...base, constraints: { expiresAtMs: 200 } },
+            fanout: 'live-only',
+            scope: SCOPE
+        });
+
+        expect(result.status).toBe('expired');
+        expect(read).toEqual([]);
+        expect(notices).toEqual([]);
+        expect(fixture.sockets.get('in-scope')!.sent).toEqual([]);
+    });
+
+    it('fails a server principal publication whose notice exceeds 256 KiB and publishes nothing', async () => {
+        const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+        onTestFinished(() => errors.mockRestore());
+        const notices: LiveWsNotice[] = [];
+        const service = createDefaultWsQueueBoxServerService({
+            inboundVolatileStores: undefined,
+            readAuthenticatedConnectionScope: () => undefined,
+            outbox: new InMemoryQueueBox(new Map()),
+            socket: new JsonWebSocketServer(),
+            name: 'server-a'
+        });
+        onTestFinished(() => service.dispose());
+        const router = new RallarServerWsRouter(service, {
+            grantedTopics: new WsGrantedTopicSet(),
+            nowEpochMs: () => 100,
+            livePublication: {
+                transport: {
+                    publish: async (notice) => {
+                        notices.push(notice);
+                    },
+                    subscribe: async () => {}
+                },
+                channel: 'ws-channel',
+                publisherId: 'server-a',
+                readPrincipalSessionIds: async () => Array.from({ length: 15_000 }, (_, index) => `session-${String(index).padStart(6, '0')}`)
+            }
+        });
+        const principalRef = { ...SCOPE, principalId: 'alice' };
+        const base = newALBroadcastMessage({
+            createdAtEpochMs: Date.now(),
+            senderId: 'server-a',
+            route: newALRoute('app.alert', 'message', 'all'),
+            scope: 'all',
+            typeId: 'app.alert.v1',
+            resource: { text: 'x'.repeat(10_000) }
+        });
+        const message = { ...base, targets: { mode: 'broadcast' as const, scope: 'principal' as const, principalRef } };
+
+        const result = await router.publish({ message, fanout: 'live-only' });
+
+        expect(result).toMatchObject({ status: 'failed', reason: expect.stringContaining('oversized') });
+        expect(notices).toEqual([]);
+    });
+
     it.each(['live-only', 'outbox', 'none'] as const)('fails a %s world publication that names no scope and publishes nothing', async (fanout) => {
         const notices: LiveWsNotice[] = [];
         const fixture = createScopedSocketsFixture(notices);
@@ -1346,10 +1559,26 @@ interface ScopedSocketsFixture {
     readonly sockets: ReadonlyMap<string, TestWebSocket>;
 }
 
-/** A router over two authenticated sockets, `in-scope` in app-1/workspace-1 and `foreign` in another application. */
+function createServerUnicast(toPeerId: string, text: string): ALMessage {
+    const base = newALBroadcastMessage({
+        createdAtEpochMs: Date.now(),
+        senderId: 'server-a',
+        route: newALRoute('app.live', 'message', 'reply'),
+        scope: 'all',
+        typeId: 'app.live.v1',
+        resource: { text }
+    });
+    return { ...base, targets: { mode: 'unicast', toPeerId } };
+}
+
+/**
+ * A router over two authenticated sockets, `in-scope` in app-1/workspace-1 and `foreign` in another application, with
+ * the connection currentness reader its live publication composes, if any.
+ */
 function createScopedSocketsFixture(
     notices: LiveWsNotice[],
-    authorizeRoomMessage?: RallarServerWsRoomAuthorizer
+    authorizeRoomMessage?: RallarServerWsRoomAuthorizer,
+    readConnectionCurrentness?: (connection: ConnectionContext) => Promise<boolean>
 ): ScopedSocketsFixture {
     const socket = new JsonWebSocketServer();
     const sockets = new Map<string, TestWebSocket>();
@@ -1386,10 +1615,44 @@ function createScopedSocketsFixture(
                 subscribe: async () => {}
             },
             channel: 'ws-channel',
-            publisherId: 'server-a'
+            publisherId: 'server-a',
+            ...(readConnectionCurrentness === undefined ? {} : { readConnectionCurrentness })
         }
     });
     return { router, sockets };
+}
+
+/** A router whose one socket, `local-session`, is current and authorized but throws on every write. */
+function createFailingLocalWriteRouter(publish: (notice: LiveWsNotice) => Promise<void>): RallarServerWsRouter {
+    class FailingWebSocket extends TestWebSocket {
+        override send(): number {
+            throw new Error('socket send failed');
+        }
+    }
+    const socket = new JsonWebSocketServer();
+    const native = new FailingWebSocket('ws://local');
+    native.open();
+    attachTestWebSocket(socket, new ConnectionContext({ id: 'local-session', socket: native }));
+    const service = createDefaultWsQueueBoxServerService({
+        inboundVolatileStores: undefined,
+        outbox: new InMemoryQueueBox(new Map()),
+        socket,
+        name: 'server-a',
+        readAuthenticatedConnectionScope: () => ({ scope: SCOPE, expiresAtEpochMs: Number.MAX_SAFE_INTEGER })
+    });
+    onTestFinished(() => service.dispose());
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    onTestFinished(() => error.mockRestore());
+    return new RallarServerWsRouter(service, {
+        grantedTopics: new WsGrantedTopicSet(),
+        nowEpochMs: () => 100,
+        livePublication: {
+            transport: { publish, subscribe: async () => {} },
+            channel: 'ws-channel',
+            publisherId: 'server-a',
+            readConnectionCurrentness: async () => true
+        }
+    });
 }
 
 interface CanonicalRoomRow {

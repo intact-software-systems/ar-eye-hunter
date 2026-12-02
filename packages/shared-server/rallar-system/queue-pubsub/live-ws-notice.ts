@@ -1,4 +1,4 @@
-import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { isRoomScopedALMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { decodeALMessageValue } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import type { ALInboundMessageReference } from '@shared/alm/inbound/al-inbound-canonical-message.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
@@ -9,7 +9,7 @@ import { decodeJsonWireValue } from '../protocol/json-wire-identity.ts';
 import { decodeLiveWsNoticeShape } from './decode-live-ws-notice-shape.ts';
 
 export const MAX_LIVE_WS_NOTICE_BYTES = 8_000;
-// The AL envelope is already bounded at 128 KiB. The private notice also carries the frozen room generations.
+// The AL envelope is already bounded at 128 KiB. An inline notice also carries its frozen audience and room generations.
 export const MAX_FRAGMENTED_LIVE_WS_NOTICE_BYTES = 256 * 1024;
 
 /** A server topic's room audience: each recipient session with the connection generation admission captured. */
@@ -48,7 +48,8 @@ interface LiveWsNoticeBase {
 /** The one audience a notice carries without a scope: the server's `all`, which crosses every scope. */
 type UnscopedLiveWsAudience = Extract<LiveWsAudience, { readonly targetMode: 'all'; }>;
 type ScopedLiveWsAudience = Exclude<LiveWsAudience, UnscopedLiveWsAudience>;
-type ListedLiveWsAudienceMode = Exclude<LiveWsAudience['mode'], 'broad' | 'generation-room'>;
+/** The listed audiences a receiving process rebuilds from the stored row; a principal audience travels only inline. */
+type KeyedListedLiveWsAudienceMode = Extract<LiveWsAudience['mode'], 'room' | 'peer'>;
 
 export type LiveWsNotice =
     | (LiveWsNoticeBase & {
@@ -80,7 +81,7 @@ export type LiveWsNotice =
     | (LiveWsNoticeBase & {
         readonly delivery: 'inbound-key';
         readonly scope: GroupScope;
-        readonly audienceMode: ListedLiveWsAudienceMode;
+        readonly audienceMode: KeyedListedLiveWsAudienceMode;
         readonly inbound: LiveWsInboundReference;
     });
 
@@ -135,15 +136,13 @@ export function encodeLiveWsNotice(input: LiveWsPublicationInput): EncodeLiveWsN
         return { kind: 'inline', ...inlineEncoded };
     }
 
-    if (input.audience.mode === 'generation-room') {
+    // A live-only publication with no stored row, or a room snapshot, which keeps its generation fence only inline.
+    if (input.inbound === undefined || input.audience.mode === 'generation-room') {
         return inlineBytes <= MAX_FRAGMENTED_LIVE_WS_NOTICE_BYTES
             ? { kind: 'fragmented', ...inlineEncoded }
             : { kind: 'oversize', inlineBytes, keyBytes: undefined };
     }
-    if (
-        input.inbound === undefined || input.audience.mode === 'principal' ||
-        (input.audience.mode === 'peer' && !isRtcSignalingPeerNotice(input))
-    ) {
+    if (!hasKeyForm(input)) {
         return { kind: 'oversize', inlineBytes, keyBytes: undefined };
     }
     if (
@@ -198,9 +197,36 @@ function toKeyLiveWsNotice(input: LiveWsPublicationInput, inbound: LiveWsInbound
     };
 }
 
-function isRtcSignalingPeerNotice(input: LiveWsPublicationInput): boolean {
-    return input.audience.mode === 'peer' && input.message.route.topicId === AppTopics.rtcSignaling &&
-        input.message.payload.typeId === AppTopics.rtcSignaling;
+/**
+ * A receiving process rebuilds the audience from the stored row for a room, a broad audience and a unicast a peer key
+ * recovers. A principal audience keeps its frozen session list only inline.
+ */
+function hasKeyForm(input: LiveWsPublicationInput): boolean {
+    if (input.audience.mode === 'principal') {
+        return false;
+    }
+    return input.audience.mode !== 'peer' || resolvePeerKeyRecovery(input.message) !== undefined;
+}
+
+/**
+ * How a receiving process recovers a peer key's addressee, the one rule the publisher and every receiving process read:
+ * `sender-scope` for an RTC signal or a unicast that names no room, in the scope its sender authenticated in;
+ * `room-admitted` for a room unicast, from the stored send's admitted audience in the room's scope. Undefined for any
+ * other message, which has no peer key.
+ */
+export function resolvePeerKeyRecovery(message: ALMessage): 'sender-scope' | 'room-admitted' | undefined {
+    if (message.targets?.mode !== 'unicast') {
+        return undefined;
+    }
+    if (isRtcSignalingMessage(message) || !isRoomScopedALMessage(message)) {
+        return 'sender-scope';
+    }
+    return message.targets.groupRef === undefined ? undefined : 'room-admitted';
+}
+
+/** An RTC signal names its topic as both its route and its payload type. */
+export function isRtcSignalingMessage(message: ALMessage): boolean {
+    return message.route.topicId === AppTopics.rtcSignaling && message.payload.typeId === AppTopics.rtcSignaling;
 }
 
 function toLiveWsNoticeBase(input: LiveWsPublicationInput): LiveWsNoticeBase {
@@ -227,10 +253,8 @@ export function decodeLiveWsNotice(value: unknown, expectedChannel: string, nowM
         return undefined;
     }
     const notice = decodeLiveWsNoticeShape(value, expectedChannel, nowMs);
-    return size < MAX_LIVE_WS_NOTICE_BYTES ||
-            notice?.delivery === 'inline' && notice.audience.mode === 'generation-room'
-        ? notice
-        : undefined;
+    // The transport splits only an inline notice; a key notice is always carried whole.
+    return size < MAX_LIVE_WS_NOTICE_BYTES || notice?.delivery === 'inline' ? notice : undefined;
 }
 
 function toEncodedLiveWsNotice(

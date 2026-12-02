@@ -18,6 +18,7 @@ import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/decode-ws-queue-box-server-prepared-message.ts';
+import { readWsQueueBoxServerIngressAdmission } from '@shared/services/ws-queue-box-server/receipt/read-ws-queue-box-server-ingress-admission.ts';
 import { toWsQueueBoxServerEndedReceiptControlId } from '@shared/services/ws-queue-box-server/receipt/to-ws-queue-box-server-receipt-control.ts';
 import type { WsQueueBoxServerReceiptObservation } from '@shared/services/ws-queue-box-server/ws-queue-box-server-receipt-observation.ts';
 
@@ -190,6 +191,28 @@ describe('the WS server counts a receipt through the record every instance share
         expect(readOriginReceipts(cluster.originSockets, MSG_ID)[0]!.receipt.confirmedRecipientPeerIds).toEqual(['r1']);
     });
 
+    // Pins the addressee's ACK of a unicast that names no room refused while its head is absent: no stored audience.
+    it.each([
+        { case: 'counts the addressee\'s', sender: 'r1', refused: undefined, phases: ['admitted', 'complete'] },
+        { case: 'refuses another session\'s', sender: 'r2', refused: 'unauthorized', phases: ['admitted'] }
+    ])('$case ACK of a unicast that names no room, arriving before its head', async ({ sender, refused, phases }) => {
+        const cluster = createRecordCluster();
+        const hold = createWorkerHold();
+        const a = await startInstance(cluster, { ...instanceInput('a', ROOM), toRecordStores: holding(hold) });
+        const b = await startInstance(cluster, instanceInput('b', ROOM));
+        await connectOrigin(cluster, a);
+        await connect(b, sender);
+
+        const admitting = a.service.acceptIncomingMessage(roomLessUnicast(cluster, 'r1'), ORIGIN);
+        await hold.arrived;
+        expect((await b.service.acceptIncomingMessage(ackOf(cluster, sender), sender)).left?.code).toBe(refused);
+        hold.release();
+
+        expect((await admitting).right?.kind).toBe('admitted');
+        await expect.poll(() => tickPhases(cluster)).toEqual(phases);
+        expect(readOriginReceipts(cluster.originSockets, MSG_ID)[0]!.receipt.expectedRecipientPeerIds).toEqual(['r1']);
+    });
+
     // Pins a headless ACK counted from a sender the origin's admission row does not hold.
     it('refuses an ACK for a message its sender was never admitted to', async () => {
         const cluster = createRecordCluster();
@@ -255,7 +278,7 @@ describe('the WS server counts a receipt through the record every instance share
 
         const admitting = a.service.acceptIncomingMessage(volatileMessage(cluster), ORIGIN);
         await hold.arrived;
-        expect(await a.inboundStores.admissionStore.readIngressAudience(MSG_ID, ORIGIN)).toBeUndefined();
+        expect(await readIngressRecipients(a.inboundStores.admissionStore, MSG_ID, ORIGIN)).toBeUndefined();
         expect((await a.service.acceptIncomingMessage(ackOf(cluster, 'r1'), 'r1')).left).toBeUndefined();
         hold.release();
 
@@ -277,7 +300,7 @@ describe('the WS server counts a receipt through the record every instance share
 
         const admitting = a.service.acceptIncomingMessage(durableMessage(cluster), ORIGIN);
         await hold.arrived;
-        expect(await a.inboundStores.admissionStore.readIngressAudience(MSG_ID, ORIGIN)).toEqual(['o', 'r1']);
+        expect(await readIngressRecipients(a.inboundStores.admissionStore, MSG_ID, ORIGIN)).toEqual(['o', 'r1']);
         expect((await a.service.acceptIncomingMessage(ackOf(cluster, 'r1'), 'r1')).left).toBeUndefined();
         hold.release();
 
@@ -567,7 +590,7 @@ describe('the WS server counts a receipt through the record every instance share
         await connectOrigin(cluster, a);
         cluster.roomView.inSync = false;
         expect((await a.service.acceptIncomingMessage(message(cluster), ORIGIN)).right?.kind).toBe('pending-admission');
-        expect(await a.inboundStores.admissionStore.readIngressAudience(MSG_ID, ORIGIN)).toBeUndefined();
+        expect(await readIngressRecipients(a.inboundStores.admissionStore, MSG_ID, ORIGIN)).toBeUndefined();
 
         expect((await a.service.acceptIncomingMessage(message(cluster), ORIGIN)).right?.kind).toBe('pending-admission');
         await settleEngines([a]);
@@ -614,7 +637,7 @@ describe('the WS server counts a receipt through the record every instance share
 
         // The head, clamped to the window, and its rows expire; the admission row lives on.
         cluster.clock.nowMs += 31 * 60_000 + 1_000;
-        expect(await instances.c.inboundStores.admissionStore.readIngressAudience(MSG_ID, ORIGIN)).toEqual(ROOM);
+        expect(await readIngressRecipients(instances.c.inboundStores.admissionStore, MSG_ID, ORIGIN)).toEqual(ROOM);
         expect((await instances.c.service.acceptIncomingMessage(longLived, ORIGIN)).right?.kind).toBe('duplicate');
         await settleEngines(Object.values(instances));
 
@@ -788,6 +811,12 @@ function message(cluster: RecordCluster, lifetimeMs = LIFETIME_MS): ALMessage {
     return roomMessage({ msgId: MSG_ID, originPeerId: ORIGIN, nowMs: cluster.sentAtMs, lifetimeMs });
 }
 
+/** The origin's `receiver` send to one session, on a topic that names no room. */
+function roomLessUnicast(cluster: RecordCluster, toPeerId: string): ALMessage {
+    const send = message(cluster);
+    return { ...send, route: { ...send.route, topicId: 'app.notice' }, targets: { mode: 'unicast', toPeerId } };
+}
+
 function volatileMessage(cluster: RecordCluster): ALMessage {
     return { ...message(cluster), qos: { durability: { algo: 'volatile' } } };
 }
@@ -841,11 +870,11 @@ function failingRecordReads(failing: 'read' | 'list'): (stores: ALReceiptRecordS
     return (stores) => ({ ...stores, backend: createDelegatingALAdmissionWorkBackend(stores.backend, { [failing]: fail }) });
 }
 
-/** The instance's inbound stores, whose admission store fails every read of an admission row's audience. */
+/** The instance's inbound stores, whose admission store fails every read of an admission row's provenance. */
 function failingIngressAudience(stores: ALInboundRuntimeStores): ALInboundRuntimeStores {
     const failing: ALInboundAdmissionStore = new Proxy(stores.admissionStore, {
         get: (target, property, receiver) =>
-            property === 'readIngressAudience'
+            property === 'readMessageProvenance'
                 ? async () => {
                     throw new Error('storage down');
                 }
@@ -958,4 +987,15 @@ function readConfirmationKeys(cluster: RecordCluster): readonly string[] {
 
 function readHeadKeys(cluster: RecordCluster): readonly string[] {
     return cluster.recordBackend.peekKeys().filter((key) => key === toALReceiptRecordHeadKey(cluster.recordNamespace, ref));
+}
+
+/** Whom the store holds the origin's send admitted to, as the WS server's receipt reads its admission. */
+async function readIngressRecipients(store: ALInboundAdmissionStore, msgId: string, originPeerId: string): Promise<readonly string[] | undefined> {
+    const admission = await readWsQueueBoxServerIngressAdmission({
+        stores: [store],
+        reference: { senderId: originPeerId, msgId },
+        nowMs: Date.now(),
+        asksReceipt: () => true
+    });
+    return admission?.recipientPeerIds;
 }

@@ -44,6 +44,8 @@ import {
     ORIGIN_ROOM,
     toOriginDirectedSnapshot,
     toOriginFrozenTargets,
+    toOtherScopeMember,
+    toOtherScopeSession,
     type RtcOriginOverlayFixture
 } from './rtc-origin-overlay-fixture.ts';
 import {
@@ -57,12 +59,15 @@ import {
 const GRANTED_ROUTE = { topicId: PUBLICATION_TOPIC_ID, resourceId: 'feed-1', contextId: ORIGIN_ROOM.groupId };
 
 /**
- * The addressees RTC cannot reach with a granted receiver unicast: a session that holds no `subscribe`, and the sender
- * itself, which here holds `subscribe` so only the self check can refuse it.
+ * The addressees RTC cannot reach with a granted receiver unicast, and the cached room that says so: a session that
+ * holds no `subscribe`; the sender itself, which here holds `subscribe` so only the self check can refuse it; and a
+ * holder of `subscribe` whose session row, or whose member row, the room's authority refuses as in another scope.
  */
-const UNREACHABLE_ADDRESSEES: readonly [string, Readonly<Record<string, GroupPublicationTopicPermissions>>, string][] = [
-    ['a non-holder', { b: PUBLISH_ONLY }, 'b'],
-    ['its own sender', { a: PUBLISH_AND_SUBSCRIBE, b: SUBSCRIBE_ONLY, c: SUBSCRIBE_ONLY }, 'a']
+const UNREACHABLE_ADDRESSEES: readonly [string, (crypto: AvailablePublicationCrypto) => GroupSnapshot, string][] = [
+    ['a non-holder', (crypto) => toKeyedSnapshot(crypto, { b: PUBLISH_ONLY }), 'b'],
+    ['its own sender', (crypto) => toKeyedSnapshot(crypto, { a: PUBLISH_AND_SUBSCRIBE, b: SUBSCRIBE_ONLY, c: SUBSCRIBE_ONLY }), 'a'],
+    ['a holder whose session its room does not admit', (crypto) => toOtherScopeSession(toKeyedSnapshot(crypto), 'b'), 'b'],
+    ['a holder whose member row its room does not admit', (crypto) => toOtherScopeMember(toKeyedSnapshot(crypto), 'b'), 'b']
 ];
 
 describe('the RTC origin of a granted publication', () => {
@@ -220,9 +225,9 @@ describe('the RTC origin of a granted publication', () => {
 
     it.each(UNREACHABLE_ADDRESSEES)(
         'refuses a granted receiver unicast to %s as unauthorized on a leg with no fallback carrier: nothing sent, nothing stored, no receipt',
-        async (_name, grants, toPeerId) => {
+        async (_name, toSnapshot, toPeerId) => {
             const crypto = await createAvailablePublicationCryptoFixture();
-            const fixture = createGrantedFixture(crypto, toKeyedSnapshot(crypto, grants));
+            const fixture = createGrantedFixture(crypto, toSnapshot(crypto));
             const message = createGrantedUnicast('receiver', toPeerId);
 
             const refused = await enqueueLegAndDrain(fixture, message, 'hold');
@@ -240,9 +245,9 @@ describe('the RTC origin of a granted publication', () => {
 
     it.each(UNREACHABLE_ADDRESSEES)(
         'answers a granted receiver unicast to %s unroutable no-route on a leg with a fallback carrier, naming the unicast its sender gave',
-        async (_name, grants, toPeerId) => {
+        async (_name, toSnapshot, toPeerId) => {
             const crypto = await createAvailablePublicationCryptoFixture();
-            const fixture = createGrantedFixture(crypto, toKeyedSnapshot(crypto, grants));
+            const fixture = createGrantedFixture(crypto, toSnapshot(crypto));
             const message = createGrantedUnicast('receiver', toPeerId);
 
             const handedOver = await enqueueLegAndDrain(fixture, message, 'hand-over');
@@ -268,6 +273,40 @@ describe('the RTC origin of a granted publication', () => {
         expect(isALDeliveryAdmissionFallbackVerdict(refused.verdict)).toBe(true);
         expect([...fixture.channels.b!.sent, ...fixture.channels.c!.sent]).toEqual([]);
     });
+
+    // A stated limit: the addressee refusal reads the receipt the sender states, never one its provider defaults to.
+    it.each<RtcCarrierGapAdmission>(['hold', 'hand-over'])(
+        'admits a granted unicast that states no receipt and takes receiver from its provider default under %s: frozen to nobody, acknowledged with zero recipients',
+        async (carrierGap) => {
+            const crypto = await createAvailablePublicationCryptoFixture();
+            const fixture = createRtcOriginOverlayFixture({
+                snapshot: toKeyedSnapshot(crypto, { b: PUBLISH_ONLY }),
+                nextHopPeerIds: ['b', 'c'],
+                grantedTopics: createRtcGrantedTopicsFixture([PUBLICATION_TOPIC_ID]),
+                publicationCrypto: crypto,
+                qosProvider: { defaultsForMessage: () => ({ ack: { algo: 'receiver', opts: { timeoutMs: 2_000 } } }) }
+            });
+            const message = newALUnicastMessage({
+                createdAtEpochMs: Date.now(),
+                senderId: 'a',
+                route: GRANTED_ROUTE,
+                toPeerId: 'b',
+                typeId: 'room.granted-feed.v1',
+                resource: { text: 'feed' },
+                options: { groupRef: ORIGIN_ROOM, ttlMs: 30_000 }
+            });
+
+            const admitted = await enqueueLegAndDrain(fixture, message, carrierGap);
+
+            expect(message.delivery).toBeUndefined();
+            expect(admitted.verdict.kind, admitted.reason).toBe('admitted');
+            expect(admitted.message.targets).toEqual(toOriginFrozenTargets([], 3));
+            expect([...fixture.channels.b!.sent, ...fixture.channels.c!.sent]).toEqual([]);
+            expect(fixture.settlements.filter((settlement) => settlement.kind === 'acknowledgement')).toEqual([
+                expect.objectContaining({ msgId: message.id.msgId, mode: 'receiver', expectedRecipientPeerIds: [], complete: true })
+            ]);
+        }
+    );
 
     it('freezes a granted principal broadcast in its room to that principal\'s subscribing sessions', async () => {
         const crypto = await createAvailablePublicationCryptoFixture();

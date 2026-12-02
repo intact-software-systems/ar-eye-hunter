@@ -211,6 +211,7 @@ export function readString(value: JsonWireValue | undefined, label: string): str
 function authKind(type: AppInboxType): string {
     const kinds: Readonly<Partial<Record<AppInboxType, string>>> = {
         [AppInboxType.AUTH_USER_REGISTER]: 'register-user',
+        [AppInboxType.AUTH_USER_VERIFIER_UPGRADE]: 'upgrade-user-verifier',
         [AppInboxType.AUTH_SESSION_ISSUE]: 'issue-session',
         [AppInboxType.AUTH_SESSION_LOGOUT]: 'logout-session',
         [AppInboxType.AUTH_WS_TICKET_ISSUE]: 'issue-ws-ticket',

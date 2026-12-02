@@ -58,6 +58,7 @@ const OBSERVATIONS: RoomSendCellObservations = {
     unclassifiedControls: [],
     sendEnds: [],
     declinedRepairs: [],
+    capacityByInstance: [],
     liveResendByInstance: [],
     observationEndedAtMs: 95_000
 };

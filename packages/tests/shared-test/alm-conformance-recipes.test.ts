@@ -231,9 +231,12 @@ function toAdmissionOutcomeTypeIds(contains: string | undefined): readonly strin
     return typeId === undefined || typeId.startsWith('al.control.') ? [] : [typeId];
 }
 
-/** A cell's topics: the world cell's own app topic, the granted one of the subscription and granted rtc cells, or the members one. */
+/**
+ * A cell's topics: the world cells' own app topic, the granted one of the subscription and granted rtc cells, or the
+ * members one.
+ */
 function toTopicCell(scenario: AlmConformanceScenario): 'world' | 'granted' | 'members' {
-    return scenario.scenarioId === 'world-routing'
+    return scenario.scenarioId === 'world-routing' || scenario.scenarioId === 'room-less-unicast-receipt'
         ? 'world'
         : scenario.scenarioId.startsWith('subscription-') || scenario.scenarioId.startsWith('granted-rtc-')
         ? 'granted'
@@ -307,6 +310,7 @@ const SCENARIO_KEYS_BY_CARRIER = {
         'edge-order-supersedence',
         'edge-order-live-stream',
         'ws-unicast-receipt',
+        'room-less-unicast-receipt',
         'server-command',
         'server-originated',
         'server-ordered-entry',
@@ -500,7 +504,13 @@ describe('alm-conformance recipe family', () => {
         expect(scenarios.filter((scenario) => scenario.laneFamily === 'addressed').map(({ scenarioId }) => scenarioId))
             .toEqual(
                 carrier === 'ws'
-                    ? ['ws-unicast-receipt', 'server-command', ...VOLATILE_BOUND_KEYS, ...REPLY_ADDRESSED_KEYS_BY_CARRIER.ws]
+                    ? [
+                        'ws-unicast-receipt',
+                        'room-less-unicast-receipt',
+                        'server-command',
+                        ...VOLATILE_BOUND_KEYS,
+                        ...REPLY_ADDRESSED_KEYS_BY_CARRIER.ws
+                    ]
                     : carrier === 'rtc'
                     ? [
                         'ws-unicast-receipt',

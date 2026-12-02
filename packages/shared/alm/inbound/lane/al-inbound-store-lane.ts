@@ -175,6 +175,11 @@ export class ALInboundStoreLane {
         return await this.readiness.ready();
     }
 
+    /** The lifetime this lane's store gives a message that names no deadline: its own retention value. */
+    getDurableEffectTtlMs(): number {
+        return this.input.stores.admissionStore.retention.durableEffectTtlMs;
+    }
+
     async dispose(): Promise<void> {
         this.disposed = true;
         this.removeForeignCommitListener?.();

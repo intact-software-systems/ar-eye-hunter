@@ -49,6 +49,7 @@ import { toCellHistoryMarkedCommands } from './cell/to-cell-history-marked-comma
 import { resolveAlmConformancePrincipals } from './resolve-alm-conformance-principals.ts';
 import { fixedListDelivery } from './scenarios/audiences/fixed-list-delivery.ts';
 import { principalDelivery } from './scenarios/audiences/principal-delivery.ts';
+import { roomLessUnicastReceipt } from './scenarios/audiences/room-less-unicast-receipt.ts';
 import { worldRouting } from './scenarios/audiences/world-routing.ts';
 import { boundedRejection } from './scenarios/bounded-rejection.ts';
 import { serverCommandRefusedAtCall } from './scenarios/call-refusal/server-command-refused-at-call.ts';
@@ -272,6 +273,7 @@ const ALM_CONFORMANCE_SCENARIOS: readonly AlmConformanceScenarioDefinition[] = [
     receiptExhaustedFallback,
     noFallbackAfterDeadline,
     wsUnicastReceipt,
+    roomLessUnicastReceipt,
     unicastFallback,
     serverCommand,
     serverCommandRefusedAtCall,

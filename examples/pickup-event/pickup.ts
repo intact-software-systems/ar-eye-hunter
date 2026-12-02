@@ -1,19 +1,14 @@
-import { pickupStatus } from './pickup-status.ts';
+import { PickupTransferRecovery } from './pickup-transfer-recovery.ts';
+import { controls, renderPickupEvent } from './pickup-event-view.ts';
 import { followPickupAlert } from './follow-pickup-alert.ts';
 import { openPickupInvitation, joinPickupLobby } from './pickup-invitation.ts';
 import { preparePickupAlerts, showInstalledAlertSupport } from './pickup-alerts.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
-import { browserCredentialStore } from '@shared-web/browser/auth/browser-credential-store.ts';
+import { GuestEventTransfer } from '@shared-web/browser/rooms/events/guest-event-transfer.ts';
 import { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
-import { courtAlertStatus } from '@shared-web/browser/rooms/events/court-alert-notification.ts';
 import { disableCourtReadyNotifications, enableCourtReadyNotifications } from '@shared-web/browser/rooms/events/court-ready-notifications.ts';
 
-const button = (id: string) => document.querySelector<HTMLButtonElement>('#' + id)!;
-const join = button('join'), queue = button('queue'), enter = button('enter'), leave = button('leave');
-const notify = button('notify'), disable = button('disable'), retry = button('retry');
-const status = document.querySelector<HTMLElement>('[role=status]')!;
-const notice = document.querySelector<HTMLElement>('#notifications')!;
-const error = document.querySelector<HTMLElement>('[role=alert]')!;
+const { queue, leave, enter, notify, disable, status, notice, error, retry, join, source, target, code, entered } = controls;
 const lifetime = new AbortController();
 let event: RallarRoomEvent | undefined;
 let busy = false;
@@ -30,36 +25,42 @@ function bind(control: HTMLButtonElement, action: () => Promise<void>): void {
 }
 
 async function open(): Promise<void> {
-    const { key, lobby, invitationSecret } = await openPickupInvitation(lifetime.signal);
+    const { lobby, invitationSecret } = await openPickupInvitation(lifetime.signal);
     const alerts = await preparePickupAlerts(notice, lifetime.signal);
 
+    const transfer = new GuestEventTransfer(lobby);
+    const recovery = new PickupTransferRecovery(transfer, lifetime.signal, () => {
+        event?.stop();
+        for (const control of [join, queue, enter, leave, notify, disable, retry, source]) control.hidden = true;
+        code.value = ''; code.hidden = true;
+        notice.textContent = error.textContent = '';
+        status.textContent = 'Your place moved to another browser.';
+        target.hidden = false;
+    });
+    bind(controls.issue, async () => { code.value = await transfer.issue(lifetime.signal); code.hidden = false; });
+    bind(controls.cancel, async () => { await transfer.cancel(lifetime.signal); code.value = ''; code.hidden = true; });
+    bind(controls.redeem, async () => {
+        await transfer.redeem(entered.value, lifetime.signal);
+        entered.value = '';
+        if (recovery.moved) {
+            // Release listeners for the former admission and mount the newly saved grant.
+            location.reload();
+        } else if (event) {
+            await event.refresh();
+        } else await joinEvent();
+    });
+
     async function joinEvent(): Promise<void> {
-        const access = await joinPickupLobby({ lobby, key, invitationSecret, signal: lifetime.signal });
+        const access = await joinPickupLobby({ lobby, transfer, invitationSecret, signal: lifetime.signal });
         const resource = new RallarRoomEvent(rallar, lobby);
         event = resource;
-        join.hidden = true;
+        join.hidden = target.hidden = true;
+        recovery.watch();
         let inCourt = false;
         const clicked = followPickupAlert({ lobby, event: resource, signal: lifetime.signal, reportError: message => { error.textContent = message; } });
         function render(): void {
-            const { view, busy: working, error: failure, retryPending } = resource.getState();
-            retry.hidden = !retryPending;
-            retry.disabled = working;
-            if (failure) error.textContent = failure;
-            if (!view || view.closed) {
-                queue.hidden = leave.hidden = enter.hidden = notify.hidden = disable.hidden = true;
-                status.textContent = view?.closed ? 'Event closed.' : 'Recovering your event…';
-                return;
-            }
-            const offered = view.offer;
-            const alertStatus = courtAlertStatus(clicked.current(), view, rallar.deadlineAfter(0));
-            status.textContent = pickupStatus(view, alertStatus === 'expired');
-            queue.hidden = !!offered || !!view.queue;
-            leave.hidden = !view.queue;
-            enter.hidden = !offered || (inCourt && offered.deadline === null);
-            enter.textContent = offered ? 'Enter ' + offered.groupId : 'Enter court';
-            notify.hidden = !alerts;
-            disable.hidden = !alerts || Notification.permission !== 'granted';
-            for (const control of [queue, leave, enter, notify, disable]) control.disabled = working || retryPending;
+            if (recovery.moved) return;
+            renderPickupEvent({ state: resource.getState(), opened: clicked.current(), serverTime: rallar.deadlineAfter(0), alerts: !!alerts, inCourt });
         }
         resource.onChange(render);
         await resource.start();
@@ -84,10 +85,15 @@ async function open(): Promise<void> {
             notice.textContent = 'Court alerts are off for this event.';
         });
     }
-    if (await browserCredentialStore.read(key + '.seat')) await joinEvent();
+    if (await transfer.savedAccess()) {
+        if (!await recovery.restore(controls.recover)) {
+            try { await joinEvent(); }
+            catch (failure) { if (!await recovery.check()) throw failure; }
+        }
+    }
     else {
         status.textContent = 'Join this pickup event to queue for a court.';
-        join.hidden = false;
+        join.hidden = target.hidden = false;
         bind(join, joinEvent);
     }
 }

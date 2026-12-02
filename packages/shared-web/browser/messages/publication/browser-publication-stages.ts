@@ -138,6 +138,7 @@ export class BrowserPublicationStages {
         const { message, carrier } = delivery;
         const result = stage.stage({
             msg: message,
+            streamKey: delivery.publication.streamKey,
             carrier,
             policy: delivery.publication.policy,
             bytes: computeALMessageEnvelopeBytes(message).right ?? AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes,

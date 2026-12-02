@@ -1,3 +1,4 @@
+import { encodeJsonWireValue } from '../../../protocol/json-wire-identity.ts';
 import { authSessionKey } from '../../../auth/persistence/auth-storage-keys.ts';
 import { decodePersistedAuthSession } from '../../../auth/persistence/persisted-auth-session.ts';
 import { readGroupSessionSchedule } from '@shared/api/group-sessions/group-session-schedule.ts';
@@ -230,7 +231,7 @@ function assertSessionReservationRead(read: GroupMutationRead, command: GroupMut
         'Stored session reservations',
         groupStateGroupStorageKey(command.aggregateRef)
     );
-    canonicalStoredGroupSessionReservations({ entry: stored.entry, value: { ...stored.value } }, command.aggregateRef);
+    canonicalStoredGroupSessionReservations({ entry: stored.entry, value: encodeJsonWireValue(stored.value) }, command.aggregateRef);
     if (stored.value.scheduleRevision !== schedule.revision) {
         throw new TypeError('Session reservation state differs from the current schedule revision');
     }

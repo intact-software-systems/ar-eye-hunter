@@ -20,7 +20,8 @@ type ExpectedAuthMutationDiscriminant =
     | 'logout-session'
     | 'issue-ws-ticket'
     | 'issue-agent-tickets'
-    | 'consume-agent-ticket';
+    | 'consume-agent-ticket'
+    | 'upgrade-user-verifier';
 
 type ExpectedAuthMutationResultDiscriminant =
     | 'registeredAtEpochMs'
@@ -28,7 +29,8 @@ type ExpectedAuthMutationResultDiscriminant =
     | 'session-issued'
     | 'ws-ticket-issued'
     | 'agent-tickets-issued'
-    | 'agent-ticket-consumed';
+    | 'agent-ticket-consumed'
+    | 'user-verifier-upgrade';
 
 const user = {
     clientId: 'client-1',
@@ -122,6 +124,24 @@ const commandFixtures = [
         requestId: 'agent-consume-request',
         capturedAtEpochMs: 1_002,
         ticketDigest: 'agent-ticket-digest'
+    },
+    {
+        version: 1,
+        kind: 'upgrade-user-verifier',
+        requestId: 'upgrade-request',
+        capturedAtEpochMs: 1_003,
+        expected: {
+            clientId: 'client-1',
+            normalizedUsername: 'alice',
+            userRevision: 3,
+            passwordHash: 'password-hash'
+        },
+        verifier: {
+            passwordHash: 'upgraded-password-hash',
+            passwordSalt: 'upgraded-password-salt',
+            passwordAlgorithm: 'pbkdf2-sha256',
+            passwordIterations: 600_000
+        }
     }
 ] as const;
 
@@ -164,7 +184,8 @@ const resultFixtures = [
         requestId: 'agent-consume-request',
         kind: 'agent-ticket-consumed',
         ...session
-    }
+    },
+    { requestId: 'upgrade-request', kind: 'user-verifier-upgrade', outcome: 'upgraded' }
 ] as const;
 
 const [
@@ -191,7 +212,7 @@ it('catches a contract that drops or adds a command or durable-result discrimina
     resultType.toEqualTypeOf<ExpectedAuthMutationResultDiscriminant>();
 });
 
-it('catches a decoder that drops any of the six command discriminants', () => {
+it('catches a decoder that drops any of the seven command discriminants', () => {
     for (const command of commandFixtures) {
         const decoded = decodeAuthMutationCommand(command);
 

@@ -164,6 +164,7 @@ export type AlmConformanceScenarioId =
     | 'reply-first-wins'
     | 'reply-timeout-late'
     | 'reply-undelivered'
+    | 'room-less-unicast-receipt'
     | 'seeded-jitter-stream'
     | 'seeded-loss-stream'
     | 'seeded-loss-unreceipted-stream'
