@@ -292,16 +292,17 @@ its frame's hold in flight at once, since enforcement would answer it there.
   (`isInstanceLocalRtcSignal`, injected by the middleware as `isExemptSignal`;
   none when the service is built without one), and holds a track as long as
   either lane's store keeps it (the stores' `orderingTrackTtlMs`, an hour by
-  default). The ledger counts each message id once, until the deadline of the
-  copy it charged: the inbound admission answers any copy of a live id and
-  sender as a duplicate whatever dedup key, deadline or size it names, and
-  stores nothing for it (see the inbound README's
-  [dedup retention](../../alm/inbound/README.md#dedup-retention)), so such a copy
-  spends only the send buckets. A copy that claims another sender id never
-  reaches the gate: the inbound authority's origin check refuses it first. A
-  copy the gate charged and a check past the gate then refused keeps its charge
-  until its deadline, and a later copy of that id within that charge is not
-  charged again. A sender that holds nothing
+  default). The ledger counts each message id once: the inbound admission
+  answers any copy of a live id and sender as a duplicate whatever dedup key,
+  deadline or size it names, and stores nothing for it (see the inbound README's
+  [dedup retention](../../alm/inbound/README.md#dedup-retention)). A copy that
+  claims another sender id never reaches the gate: the inbound authority's origin
+  check refuses it first. A copy the gate charged can still be refused past the
+  gate without being stored (a stale ordering sequence, superseded, held by
+  another session, unmet requirements), and a later copy of that id stored in its
+  place, so a copy of a charged id raises the charge to its larger bytes and later
+  deadline, under the age and byte bounds; one no larger and no longer-lived
+  spends only the send buckets. A sender that holds nothing
   (an empty ledger, no track the stores still keep, both buckets full) is
   evicted, at most once a minute, on a later call of the gate. A control is not
   judged at all: the ingress passes it before it resolves any policy.

@@ -187,6 +187,29 @@ describe('the per-session volatile budget (D74)', () => {
         ]);
     });
 
+    it('raises a held charge to the larger bytes and the later deadline, counting the id once', () => {
+        const budget = createBudget({});
+        budget.tryCharge(toAdmission('raised', { bytes: 10, deadlineAtMs: NOW_MS + 1_000 }));
+
+        expect(budget.tryCharge(toAdmission('raised', { bytes: 500, deadlineAtMs: NOW_MS + 5_000 })).right)
+            .toMatchObject({ admissions: 1, bytes: 500 });
+        expect(budget.tryCharge(toAdmission('raised', { bytes: 20, deadlineAtMs: NOW_MS + 2_000 })).right)
+            .toMatchObject({ admissions: 1, bytes: 500 });
+        expect(budget.readReport(NOW_MS + 4_999).usage).toMatchObject({ admissions: 1, bytes: 500 });
+        expect(budget.readReport(NOW_MS + 5_000).usage).toMatchObject({ admissions: 0, bytes: 0 });
+    });
+
+    it('refuses a raise past the age or byte bound and keeps the held charge, and admits a new id as tryAdmit does', () => {
+        const budget = createBudget({ maxBytes: 300, maxAgeMs: 10_000 });
+        budget.tryCharge(toAdmission('held', { bytes: 100, deadlineAtMs: NOW_MS + 1_000 }));
+
+        expect(budget.tryCharge(toAdmission('held', { bytes: 100, deadlineAtMs: NOW_MS + 10_001 })).left?.limit).toBe('age');
+        expect(budget.tryCharge(toAdmission('held', { bytes: 301, deadlineAtMs: NOW_MS + 1_000 })).left?.limit).toBe('bytes');
+        expect(budget.readReport(NOW_MS).usage).toMatchObject({ admissions: 1, bytes: 100 });
+        expect(budget.readReport(NOW_MS + 1_000).usage.admissions).toBe(0);
+        expect(budget.tryCharge(toAdmission('new', { bytes: 300, deadlineAtMs: NOW_MS + 1_000 })).right).toMatchObject({ admissions: 1, bytes: 300 });
+    });
+
     it('holds nothing for an admission whose deadline already passed', () => {
         const budget = createBudget({ maxAdmissions: 1, maxBytes: 1_000 });
 

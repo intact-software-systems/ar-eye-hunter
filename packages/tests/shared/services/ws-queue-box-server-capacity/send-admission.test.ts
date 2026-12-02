@@ -178,7 +178,7 @@ describe('the WS server sender gate: rates and the ledger', () => {
 
     // Ruled 2026-11-29 (caps S7): the admission answers a copy of a live id and sender as a duplicate whatever dedup
     // key, deadline or size it names, and stores nothing for it.
-    it('charges a copy of a live id nothing under another dedup key, deadline or size, until the first charge\'s deadline', () => {
+    it('counts copies of a live id under other dedup keys as one live message, at the largest copy\'s bytes', () => {
         const state = createState();
         const withDedup = (dedup: NonNullable<ALMessage['qos']>['dedup'], text: string, deadlineAtMs: number): ALMessage => ({
             ...toSend({ msgId: 'm-1', text, deadlineAtMs }),
@@ -186,7 +186,7 @@ describe('the WS server sender gate: rates and the ledger', () => {
         });
         const first = withDedup({ algo: 'msg-id', opts: { windowMs: 60_000 } }, 'hello', T0 + 1_000);
         const copies = [
-            withDedup({ algo: 'msg-id+sender', opts: { windowMs: 60_000 } }, 'x'.repeat(50 * KIB), T0 + THIRTY_MINUTES_MS),
+            withDedup({ algo: 'msg-id+sender', opts: { windowMs: 60_000 } }, 'hello', T0 + 1_000),
             withDedup({ algo: 'semantic-key', opts: { windowMs: 60_000, semanticKey: 'K1' } }, 'hello', T0 + 1_000),
             withDedup({ algo: 'semantic-key', opts: { windowMs: 0, semanticKey: 'K2' } }, 'hello', T0 + 1_000)
         ];
@@ -195,45 +195,54 @@ describe('the WS server sender gate: rates and the ledger', () => {
             expect(admit({ message, state }).left).toBeUndefined();
         }
 
-        expect(state.ledger.readReport(T0).usage).toMatchObject({ admissions: 1, bytes: toUtf8Bytes(first) });
+        expect(state.ledger.readReport(T0).usage)
+            .toMatchObject({ admissions: 1, bytes: Math.max(...[first, ...copies].map(toUtf8Bytes)) });
         expect(countSpendableSends(state)).toBe(36);
         expect(state.ledger.readReport(T0 + 1_000).usage.admissions).toBe(0);
     });
 
-    // A message that names no deadline keeps its dedup row only for the sender's window, which may be 0; the owner row
-    // of its id outlives the charge, so the admission answers a later copy as a duplicate.
-    it('charges a later and larger copy of an id that names no deadline nothing, past its dedup window', () => {
+    // A message that names no deadline resolves a later one at each copy, so a later copy of the id raises its charge's
+    // deadline though the admission answers it as a duplicate past the sender's dedup window.
+    it('charges a later copy of an id that names no deadline once, until its own later deadline', () => {
         const state = createState();
-        const noDeadline = (text: string): ALMessage => ({
-            ...toSend({ msgId: 'm-1', text }),
-            qos: { dedup: { algo: 'msg-id', opts: { windowMs: 0 } } }
-        });
-        const small = noDeadline('hello');
+        const copy: ALMessage = { ...toSend({ msgId: 'm-1', text: 'hello' }), qos: { dedup: { algo: 'msg-id', opts: { windowMs: 0 } } } };
 
-        expect(admit({ message: small, state }).left).toBeUndefined();
-        expect(admit({ message: noDeadline('x'.repeat(50 * KIB)), state, nowEpochMs: T0 + 1_000 }).left).toBeUndefined();
+        expect(admit({ message: copy, state }).left).toBeUndefined();
+        expect(admit({ message: copy, state, nowEpochMs: T0 + 1_000 }).left).toBeUndefined();
 
-        expect(state.ledger.readReport(T0 + 1_000).usage).toMatchObject({ admissions: 1, bytes: toUtf8Bytes(small) });
-        expect(state.ledger.readReport(T0 + THIRTY_MINUTES_MS).usage.admissions).toBe(0);
+        expect(state.ledger.readReport(T0 + THIRTY_MINUTES_MS).usage).toMatchObject({ admissions: 1, bytes: toUtf8Bytes(copy) });
+        expect(state.ledger.readReport(T0 + 1_000 + THIRTY_MINUTES_MS).usage.admissions).toBe(0);
     });
 
-    // The gate charges as it decides, before any check past it: a charged copy that a later check refuses keeps its
-    // charge until its deadline, and a later copy of that id within that charge is not charged again.
-    it('keeps a charge until its deadline, charging a later copy of that id within it nothing and one after it as new', () => {
+    // The gate charges as it decides, before any check past it. A copy that a later check refuses without storing it
+    // leaves its charge, so a later copy of that id that is larger or lives longer raises the charge to its own bytes
+    // and deadline: the store may hold that copy.
+    it('raises the charge of a charged id to a later copy\'s larger bytes and later deadline', () => {
         const copy = (text: string, deadlineAtMs: number): ALMessage => ({
             ...toSend({ msgId: 'm-1', text, deadlineAtMs }),
             qos: { dedup: { algo: 'msg-id', opts: { windowMs: 60_000 } } }
         });
         const state = createState();
-        const charged = copy('hello', T0 + 1_000);
         const later = copy('x'.repeat(50 * KIB), T0 + THIRTY_MINUTES_MS);
 
-        expect(admit({ message: charged, state }).left).toBeUndefined();
+        expect(admit({ message: copy('hello', T0 + 1_000), state }).left).toBeUndefined();
         expect(admit({ message: later, state, nowEpochMs: T0 + 100 }).left).toBeUndefined();
-        expect(state.ledger.readReport(T0 + 100).usage).toMatchObject({ admissions: 1, bytes: toUtf8Bytes(charged) });
 
-        expect(admit({ message: later, state, nowEpochMs: T0 + 1_000 }).left).toBeUndefined();
-        expect(state.ledger.readReport(T0 + 1_000).usage).toMatchObject({ admissions: 1, bytes: toUtf8Bytes(later) });
+        expect(state.ledger.readReport(T0 + 100).usage).toMatchObject({ admissions: 1, bytes: toUtf8Bytes(later) });
+        expect(state.ledger.readReport(T0 + THIRTY_MINUTES_MS - 1).usage).toMatchObject({ admissions: 1, bytes: toUtf8Bytes(later) });
+        expect(state.ledger.readReport(T0 + THIRTY_MINUTES_MS).usage.admissions).toBe(0);
+    });
+
+    it('refuses a raise past the live bytes, spending nothing, and keeps the first charge', () => {
+        const limits: WsQueueBoxServerSenderCapacityLimits = { ...DEFAULTS, liveBytes: 16 * KIB };
+        const state = createState(limits);
+        const small = toSend({ msgId: 'm-1', deadlineAtMs: T0 + 30_000 });
+
+        expect(admit({ message: small, state, limits }).left).toBeUndefined();
+        expect(admit({ message: toSend({ msgId: 'm-1', text: 'x'.repeat(20 * KIB), deadlineAtMs: T0 + 30_000 }), state, limits }).left)
+            .toMatchObject({ code: 'capacity', limit: 'live-bytes' });
+        expect(countSpendableSends(state)).toBe(39);
+        expect(state.ledger.readReport(T0).usage).toMatchObject({ admissions: 1, bytes: toUtf8Bytes(small) });
     });
 
     it('charges two ids under one named semantic key as two live messages', () => {

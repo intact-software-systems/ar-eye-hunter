@@ -54,9 +54,10 @@ export function createWsQueueBoxServerSenderCapacityState(
  *
  * The ledger keys a copy by its message id alone, since it is the proven sender's own: the admission answers any
  * copy of a live id and sender as a duplicate whatever dedup key, deadline or size it names, and stores nothing for
- * it, so a copy of a charged id spends the buckets and not the ledger. A copy that claims another sender id never
- * reaches the gate: the authority's origin check refuses it first. A copy the gate charged and a check past it then
- * refused keeps its charge until its deadline, and a later copy of that id within that charge is not charged again.
+ * it. A copy that claims another sender id never reaches the gate: the authority's origin check refuses it first. A
+ * copy the gate charged may be refused past it without being stored, and a later copy of that id stored instead, so a
+ * copy of a charged id raises the charge to its larger bytes and later deadline, under the age and byte bounds; one no
+ * larger and no longer-lived spends the buckets and not the ledger.
  */
 export function admitWsQueueBoxServerSend(
     input: WsQueueBoxServerSendAdmitInput
@@ -67,7 +68,7 @@ export function admitWsQueueBoxServerSend(
     if (admission === undefined || admission.kind !== 'data') {
         return decision;
     }
-    const charged = state.ledger.tryAdmit({
+    const charged = state.ledger.tryCharge({
         msgId: input.message.id.msgId,
         bytes: admission.envelopeBytes,
         deadlineAtMs: admission.deadlineAtMs,
