@@ -100,18 +100,20 @@ costs a bounded page of indexed reads and dispatch commits per execution and no 
 twice. The repair budget (`maxRepairs`, 4 by default for an at-least-once multicast: the first report and three
 renewals) is charged by dispatch admission under the sender's fence, once per attempt identity, so a hint re-executed
 after a conflict or an expired lease finds its sends committed and charges nothing more. A ranged hint's sequences are
-charged per gap -- requester, ordering track, sequence, recipient and request number
-([`toALOutboundRepairGapAttemptIdentity`](./to-al-outbound-effect-id.ts)) -- so a later frame's report of the same
-gap, which repeats its number, charges nothing, and a renewal is a new attempt that writes a frame; a hint without a
-track or ranges keeps its own identity. Each requester has its own count in the message's one repair-attempt row
-(`attemptsByRequester`), keyed by [`toALOutboundRepairRequesterKey`](./to-al-outbound-effect-id.ts): the receiver that
-misses the sequence, which is the logical recipient a request names or else the requesting peer, so a relay that
+charged per gap -- receiver, ordering track, sequence and request number
+([`toALOutboundRepairGapAttemptIdentity`](./to-al-outbound-effect-id.ts)), never the hop that reported it -- so a
+later frame's report of the same gap, which repeats its number, charges nothing, and a renewal is a new attempt that
+writes a frame; a hint without a track or ranges keeps its own identity. Each requester has its own count in the
+message's one repair-attempt row (`attemptsByRequester`), keyed by
+[`toALOutboundRepairRequesterKey`](./to-al-outbound-effect-id.ts): the receiver that misses the sequence, which is the logical recipient a request names or else the requesting peer, so a relay that
 carries a request earns it no second budget. The charge is
 [`computeALOutboundRepairAttemptCharge`](./repair-budget/compute-al-outbound-repair-attempt-charge.ts); a message can
-cost its requesters times the budget in frames, and each resend goes to its requester alone. At the defaults no gap
-request on one route is past a budget; a send that lowers `maxRepairs` meets one, and so can a receiver reported both
-directly and through a relay, whose two attempts per request number spend one budget. When dispatch finds a requester's budget spent it
-answers `skipped`/`repair-exhausted`, and that commit ends the message: it marks the stored row ended and deletes the
+cost its requesters times the budget in frames, and each resend goes to its requester alone. For a numbered request
+a receiver's count is the highest request number charged, so a request is charged once whichever hop reported it: a
+receiver reported directly and through a relay spends one attempt per request number, while each route's report
+still draws its own frame on that route. At the defaults no gap request is past a budget on any number of routes; a
+send that lowers `maxRepairs` meets one. When dispatch finds a requester's budget spent it answers
+`skipped`/`repair-exhausted`, and that commit ends the message: it marks the stored row ended and deletes the
 open receipt with its timer, the first-hop wait with its timer and the repair-attempt row
 ([Receipt ends and the hand-over](#receipt-ends-and-the-hand-over)). Once it lands the retransmitter
 settles the message with that verdict through the lane's settlement sink: the handle reads `failed` with
@@ -1659,7 +1661,9 @@ Every receipt this owner tracks ends in a settlement (S3b, D63, D64):
   deadline, which the handle reads as `expired`. Downtime leaves unspent attempts available until the original message
   deadline.
 - **A requester's repair budget.** `repair-exhausted` ends the open receipt at once with its message (`maxRepairs`,
-  above), keeping its row, so the message's other receivers lose the receipt's remaining retries.
+  above), keeping its row, so the message's other receivers lose the receipt's remaining retries. The budget counts
+  the receiver's requests, not the hops that report them: a request reported directly and through a relay is charged
+  once.
 - **The first hop.** A WS client's first-hop wait whose retries are spent ends the message and states
   `receipt-exhausted`; a receipt from the server ends the wait instead and leaves the receipt to the server
   ([Server receipts on WS](#server-receipts-on-ws)), and the server's `not-yet-in-sync` ends it with nothing stated.

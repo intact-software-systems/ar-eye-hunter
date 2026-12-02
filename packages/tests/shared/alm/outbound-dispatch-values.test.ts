@@ -249,7 +249,7 @@ describe('outbound dispatch value ownership', () => {
             dispatchAtMs: 1_000,
             intent: 'repair',
             phase: 'immediate',
-            options: { repairBudget: { requesterKey: 'peer-1', maxAttempts: 3 } }
+            options: { repairBudget: { requesterKey: 'peer-1', maxAttempts: 3, requestNumber: undefined } }
         });
 
         expect(computed.verdict.kind).toBe('skipped');
@@ -267,19 +267,33 @@ describe('the repair budget a dispatch charges', () => {
     const message = createOutboundMessage('per-requester-repair');
     const msgId = message.id.msgId;
 
+    /** A request's budget beside its requester: four attempts and no request number unless a case names them. */
+    interface RepairRequest {
+        readonly maxAttempts?: number;
+        readonly requestNumber?: number;
+    }
+
     async function createRepairCharge(): Promise<
-        (attemptsByRequester: Readonly<Record<string, number>>, requesterKey: string, maxAttempts?: number) => ALOutboundComputedDto<OutboundTestPayload>
+        (
+            attemptsByRequester: Readonly<Record<string, number>>,
+            requesterKey: string,
+            request?: RepairRequest
+        ) => ALOutboundComputedDto<OutboundTestPayload>
     > {
         const { store, read: observed } = await readAdmittedMessage(message, toVolatilePlanner(message, 'per-requester-repair'));
-        return (attemptsByRequester, requesterKey, maxAttempts = 4) =>
+        return (attemptsByRequester, requesterKey, { maxAttempts = 4, requestNumber } = {}) =>
             computeALOutboundDispatch({
                 read: freezeValues({ ...observed, repairAttempt: { msgId, attemptsByRequester } }),
                 outboxEntry: createOutboundCanonicalEntry(store, observed.msg, Temporal.Now.instant()),
                 dispatchAtMs: 1_000,
                 intent: 'repair',
                 phase: 'immediate',
-                options: { repairBudget: { requesterKey, maxAttempts } }
+                options: { repairBudget: { requesterKey, maxAttempts, requestNumber } }
             });
+    }
+
+    function toSendCount(computed: ALOutboundComputedDto<OutboundTestPayload>): number {
+        return computed.bundle?.durableEffects.filter((effect) => effect.payload.kind === 'send-prepared').length ?? 0;
     }
 
     function toChargedRow(computed: ALOutboundComputedDto<OutboundTestPayload>): ALOutboundRepairAttemptSnapshot | undefined {
@@ -312,15 +326,61 @@ describe('the repair budget a dispatch charges', () => {
         const direct = toALOutboundRepairRequesterKey({ requestedByPeerId: 'member' });
         const throughRelay = toALOutboundRepairRequesterKey({ requestedByPeerId: 'relay', logicalRecipientPeerId: 'member' });
         const otherThroughRelay = toALOutboundRepairRequesterKey({ requestedByPeerId: 'relay', logicalRecipientPeerId: 'other' });
-        const afterDirect = toChargedRow(charge({}, direct, 1))!;
+        const afterDirect = toChargedRow(charge({}, direct, { maxAttempts: 1, requestNumber: 1 }))!;
 
-        expect(charge(afterDirect.attemptsByRequester, throughRelay, 1).verdict).toEqual({
+        const relayedSame = charge(afterDirect.attemptsByRequester, throughRelay, { maxAttempts: 1, requestNumber: 1 });
+        expect(relayedSame.verdict.kind).not.toBe('skipped');
+        expect(toChargedRow(relayedSame)).toBeUndefined();
+        expect(toSendCount(relayedSame)).toBe(1);
+        expect(charge(afterDirect.attemptsByRequester, throughRelay, { maxAttempts: 1, requestNumber: 2 }).verdict).toEqual({
             kind: 'skipped',
             reason: 'repair-exhausted',
             detail: `The repair of ${msgId} ran out of retransmits after 1 of 1.`
         });
-        expect(toChargedRow(charge(afterDirect.attemptsByRequester, otherThroughRelay, 1))?.attemptsByRequester)
+        expect(toChargedRow(charge(afterDirect.attemptsByRequester, otherThroughRelay, { maxAttempts: 1, requestNumber: 1 }))?.attemptsByRequester)
             .toEqual({ [direct]: 1, [otherThroughRelay]: 1 });
+    });
+
+    it('charges nothing for a request whose number the requester\'s count covers, and still serves it', async () => {
+        const charge = await createRepairCharge();
+
+        for (const requestNumber of [1, 2]) {
+            const covered = charge({ 'peer-1': 2 }, 'peer-1', { requestNumber });
+            expect(covered.verdict.kind).not.toBe('skipped');
+            expect(toChargedRow(covered)).toBeUndefined();
+            expect(toSendCount(covered)).toBe(1);
+        }
+    });
+
+    it('sets the requester\'s count to a higher request number', async () => {
+        const charge = await createRepairCharge();
+
+        expect(toChargedRow(charge({ 'peer-1': 1, 'peer-2': 2 }, 'peer-1', { requestNumber: 3 })))
+            .toEqual({ msgId, attemptsByRequester: { 'peer-1': 3, 'peer-2': 2 } });
+    });
+
+    it('leaves a request numbered below one already charged uncharged when the numbers arrive out of order', async () => {
+        const charge = await createRepairCharge();
+        const afterSecond = toChargedRow(charge({}, 'peer-1', { requestNumber: 2 }))!;
+
+        expect(afterSecond.attemptsByRequester).toEqual({ 'peer-1': 2 });
+        expect(toChargedRow(charge(afterSecond.attemptsByRequester, 'peer-1', { requestNumber: 1 }))).toBeUndefined();
+    });
+
+    it('charges one attempt for a request without a number, as every unnumbered attempt is charged', async () => {
+        const charge = await createRepairCharge();
+
+        expect(toChargedRow(charge({ 'peer-1': 2 }, 'peer-1'))).toEqual({ msgId, attemptsByRequester: { 'peer-1': 3 } });
+    });
+
+    it('refuses a numbered request past a spent budget as exhausted', async () => {
+        const charge = await createRepairCharge();
+
+        expect(charge({ 'peer-1': 4 }, 'peer-1', { requestNumber: 5 }).verdict).toEqual({
+            kind: 'skipped',
+            reason: 'repair-exhausted',
+            detail: `The repair of ${msgId} ran out of retransmits after 4 of 4.`
+        });
     });
 
     it.each(['__proto__', 'constructor'])('charges and serves a requester named %s, an Object.prototype name, in a row that decodes', async (requester) => {
@@ -428,7 +488,7 @@ describe('a dispatch and the end of its message', () => {
             repairAttempt: { msgId, attemptsByRequester: { 'peer-1': 1 } }
         });
 
-        const computed = dispatch(store, read, 'repair', { repairBudget: { requesterKey: 'peer-1', maxAttempts: 1 } });
+        const computed = dispatch(store, read, 'repair', { repairBudget: { requesterKey: 'peer-1', maxAttempts: 1, requestNumber: undefined } });
 
         expect(computed.verdict).toMatchObject({ kind: 'skipped', reason: 'repair-exhausted' });
         expect(computed.bundle?.mutations).toEqual([

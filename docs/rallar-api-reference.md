@@ -2577,9 +2577,9 @@ settles the message `skipped` with reason `repair-exhausted`, once, so its
 handle reads `failed` with `failure: { kind: 'skipped', reason:
 'repair-exhausted' }`, and ends the message for every receiver: nothing is
 sent for it afterwards, so its other receivers also lose its remaining receipt
-retries. At the defaults no request on one route is past a budget; a receiver
-reported both directly and through a relay spends two attempts of its one
-budget per request. The
+retries. A request is charged once however many hops report it, so the
+defaults cover a receiver's first report and three renewals on any number of
+routes. The
 receiver's later
 sequences stay buffered behind the missing one until the
 track expires or the sender's next epoch opens a new track. Repair never serves

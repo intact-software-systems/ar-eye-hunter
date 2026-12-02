@@ -444,7 +444,7 @@ describe('the repair budget runs out', () => {
 
         expect(signed.kind).toBe('committed');
         expect(repairs).toEqual([first.id.msgId, second.id.msgId]);
-        expect(await readRepairAttempts(stores, [first, second], 'peer-3')).toEqual([1, 1]);
+        expect(await readRepairAttempts(stores, [first, second], 'peer-3')).toEqual([3, 3]);
     });
 
     it('charges one attempt per gap: a re-executed hint and a later frame\'s report of the same gap neither charge again nor exhaust, and write no new row', async () => {

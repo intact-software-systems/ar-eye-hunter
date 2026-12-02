@@ -40,7 +40,7 @@ describe('an RTC origin whose member reports one gap directly and through a rela
         vi.useRealTimers();
     });
 
-    it('charges the member twice for one request reported on both routes, and sends a repair copy to each requester', async () => {
+    it('charges the member once for one request reported on both routes, and sends a repair copy to each requester', async () => {
         const chain = await createOriginRelayChain(GRANTS, ['a', 'r', 'c'], MEMBER_ON_TWO_ROUTES);
         const { origin } = chain;
         const [missing, revealing] = await publishUnfrozenFrames(origin);
@@ -53,31 +53,32 @@ describe('an RTC origin whose member reports one gap directly and through a rela
         await drainUntil(() => readRepairCopies(origin, missing).r > repairsBefore.r);
 
         expect(outcomes).toEqual(['committed', 'committed']);
-        expect(await readMemberRepairAttempts(origin, missing)).toBe(2);
+        expect(await readMemberRepairAttempts(origin, missing)).toBe(1);
         expect(readRepairCopies(origin, missing)).toEqual({ c: repairsBefore.c + 1, r: repairsBefore.r + 1 });
     });
 
-    it('settles the member\'s third request skipped as exhausted after two requests on both routes spent the budget of four', async () => {
+    it('settles the member\'s fifth request skipped as exhausted after four requests on both routes spent the budget of four', async () => {
         const chain = await createOriginRelayChain(GRANTS, ['a', 'r', 'c'], MEMBER_ON_TWO_ROUTES);
         const { origin } = chain;
         const [missing, revealing] = await publishUnfrozenFrames(origin);
         const repairsBefore = readRepairCopies(origin, missing);
-        const served: readonly GapReport[] = [
-            { route: 'direct', gapRequestNumber: 1 },
-            { route: 'relayed', gapRequestNumber: 1 },
-            { route: 'direct', gapRequestNumber: 2 },
-            { route: 'relayed', gapRequestNumber: 2 }
-        ];
+        const served = [1, 2, 3, 4].flatMap((gapRequestNumber): readonly GapReport[] => [
+            { route: 'direct', gapRequestNumber },
+            { route: 'relayed', gapRequestNumber }
+        ]);
         const attemptsAfterEach: number[] = [];
         for (const gap of served) {
+            const peerId = gap.route === 'direct' ? 'c' : 'r';
+            const copiesBefore = readRepairCopies(origin, missing)[peerId];
             await reportGap(chain, revealing, gap);
-            await drainUntil(async () => await readMemberRepairAttempts(origin, missing) > attemptsAfterEach.length);
+            await drainUntil(() => readRepairCopies(origin, missing)[peerId] > copiesBefore);
             attemptsAfterEach.push(await readMemberRepairAttempts(origin, missing));
         }
-        expect(attemptsAfterEach).toEqual([1, 2, 3, 4]);
+        expect(attemptsAfterEach).toEqual([1, 1, 2, 2, 3, 3, 4, 4]);
+        expect(readRepairCopies(origin, missing)).toEqual({ c: repairsBefore.c + 4, r: repairsBefore.r + 4 });
         expect(readSkippedVerdicts(origin, missing)).toEqual([]);
 
-        await reportGap(chain, revealing, { route: 'direct', gapRequestNumber: 3 });
+        await reportGap(chain, revealing, { route: 'direct', gapRequestNumber: 5 });
         await drainUntil(() => readSkippedVerdicts(origin, missing).length > 0);
 
         expect(readSkippedVerdicts(origin, missing)).toEqual([{
@@ -85,7 +86,8 @@ describe('an RTC origin whose member reports one gap directly and through a rela
             reason: 'repair-exhausted',
             detail: `The repair of ${missing.id.msgId} ran out of retransmits after 4 of 4.`
         }]);
-        expect(readRepairCopies(origin, missing)).toEqual({ c: repairsBefore.c + 2, r: repairsBefore.r + 2 });
+        expect(readRepairCopies(origin, missing)).toEqual({ c: repairsBefore.c + 4, r: repairsBefore.r + 4 });
+        expect(await readMessageEnded(origin, missing)).toBe(true);
     });
 });
 
@@ -175,4 +177,15 @@ async function readMemberRepairAttempts(origin: RtcOriginOverlayFixture, message
         }
     }
     return 0;
+}
+
+/** Whether the origin ended the message, in whichever pair holds it. */
+async function readMessageEnded(origin: RtcOriginOverlayFixture, message: ALMessage): Promise<boolean> {
+    for (const store of [origin.resources.admissionStore, origin.resources.volatileStores?.admissionStore]) {
+        const stored = store === undefined ? undefined : await store.readStoredMessage(message.id.msgId);
+        if (stored !== undefined) {
+            return stored.ended;
+        }
+    }
+    return false;
 }

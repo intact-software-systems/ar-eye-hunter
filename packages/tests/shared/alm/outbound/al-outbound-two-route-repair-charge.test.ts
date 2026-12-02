@@ -161,46 +161,40 @@ function toSkippedVerdicts(settlements: readonly ALDeliverySettlement[], msgId: 
 }
 
 describe('a receiver whose one gap request reaches the origin directly and through a relay', () => {
-    it('charges a receiver twice for one request reported directly and through a relay, and writes a repair frame to each', async () => {
+    it('charges a receiver once for one request reported directly and through a relay, and writes a repair frame to each', async () => {
         const fixture = await createTwoRouteFixture();
 
         expect(await fixture.report({ route: 'direct', gapRequestNumber: 1 })).toBe('committed');
         expect(await fixture.report({ route: 'relayed', gapRequestNumber: 1 })).toBe('committed');
 
-        expect(await readMemberRepairAttempts(fixture.stores, fixture.first)).toBe(2);
+        expect(await readMemberRepairAttempts(fixture.stores, fixture.first)).toBe(1);
         expect(fixture.repairs).toEqual([`${fixture.first.id.msgId} to ${MEMBER}`, `${fixture.first.id.msgId} to ${RELAY}`]);
         expect(toSkippedVerdicts(fixture.settlements, fixture.first.id.msgId)).toEqual([]);
     });
 
-    it('spends a budget of four on two requests reported on both routes, and settles the third request skipped as exhausted and ends the message', async () => {
+    it('serves four requests reported on both routes within a budget of four, and settles the fifth request skipped as exhausted and ends the message', async () => {
         const fixture = await createTwoRouteFixture();
-        const served: readonly GapReport[] = [
-            { route: 'direct', gapRequestNumber: 1 },
-            { route: 'relayed', gapRequestNumber: 1 },
-            { route: 'direct', gapRequestNumber: 2 },
-            { route: 'relayed', gapRequestNumber: 2 }
-        ];
+        const served = [1, 2, 3, 4].flatMap((gapRequestNumber): readonly GapReport[] => [
+            { route: 'direct', gapRequestNumber },
+            { route: 'relayed', gapRequestNumber }
+        ]);
         const attemptsAfterEach: number[] = [];
         for (const gap of served) {
             await fixture.report(gap);
             attemptsAfterEach.push(await readMemberRepairAttempts(fixture.stores, fixture.first));
         }
-        expect(attemptsAfterEach).toEqual([1, 2, 3, 4]);
-        expect(fixture.repairs).toHaveLength(4);
+        expect(attemptsAfterEach).toEqual([1, 1, 2, 2, 3, 3, 4, 4]);
+        expect(fixture.repairs).toHaveLength(8);
         expect(toSkippedVerdicts(fixture.settlements, fixture.first.id.msgId)).toEqual([]);
 
-        await fixture.report({ route: 'direct', gapRequestNumber: 3 });
+        await fixture.report({ route: 'direct', gapRequestNumber: 5 });
 
-        expect(fixture.repairs).toHaveLength(4);
+        expect(fixture.repairs).toHaveLength(8);
         expect(toSkippedVerdicts(fixture.settlements, fixture.first.id.msgId)).toEqual([{
             kind: 'skipped',
             reason: 'repair-exhausted',
             detail: `The repair of ${fixture.first.id.msgId} ran out of retransmits after 4 of 4.`
         }]);
         expect((await fixture.stores.admissionStore.readStoredMessage(fixture.first.id.msgId))?.ended).toBe(true);
-
-        expect(await fixture.report({ route: 'relayed', gapRequestNumber: 3 })).toBe('committed');
-        expect(fixture.repairs).toHaveLength(4);
-        expect(toSkippedVerdicts(fixture.settlements, fixture.first.id.msgId)).toHaveLength(1);
     });
 });

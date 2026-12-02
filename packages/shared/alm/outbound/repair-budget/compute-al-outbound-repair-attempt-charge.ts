@@ -3,10 +3,15 @@ import { Either } from '../../../resilience/Either.ts';
 import type { ALOutboundAdmissionMutation } from '../admission/al-outbound-admission-mutations.ts';
 import type { ALOutboundMessageReadDto } from '../admission/al-outbound-admission-store.ts';
 
-/** The requester a budgeted repair is charged to, and how many attempts each requester may spend. */
+/** The requester a budgeted repair is charged to, how many attempts each requester may spend, and the request's number. */
 export interface ALOutboundRepairBudget {
     readonly requesterKey: string;
     readonly maxAttempts: number;
+    /**
+     * The receiver's gap request number the repair answers; `undefined` for a hint that carries no number, the
+     * repair of the message itself.
+     */
+    readonly requestNumber: number | undefined;
 }
 
 /** A repair budget a dispatch found spent, as the message's `repair-exhausted` settlement states it. */
@@ -17,8 +22,11 @@ export interface ALOutboundRepairExhaustion {
 /**
  * The one charge a budgeted repair makes to its requester, or the exhaustion it finds instead. The charge
  * belongs to the attempt's sends: a hint re-executed after a conflict or an expired lease finds them committed
- * and charges nothing more, so a budget is spent once per attempt identity. Each requester has its own budget;
- * a new requester past the row's bound of requesters is refused.
+ * and charges nothing more. A numbered request is charged once, whichever hop reported it: the requester's
+ * count is the highest request number charged, so a number the count covers is the same request another hop
+ * already reported and charges nothing, while its sends are still written; a higher number sets the count to
+ * that number. A request without a number charges one attempt. Each requester has its own budget; a new
+ * requester past the row's bound of requesters is refused.
  */
 export function computeALOutboundRepairAttemptCharge<TPrepared>(
     read: ALOutboundMessageReadDto<TPrepared>,
@@ -27,10 +35,15 @@ export function computeALOutboundRepairAttemptCharge<TPrepared>(
     if (!repairBudget || read.repairAttemptCommitted) {
         return Either.ofRight([]);
     }
-    const { requesterKey, maxAttempts } = repairBudget;
+    const { requesterKey, maxAttempts, requestNumber } = repairBudget;
     const msgId = read.msg.id.msgId;
     const attemptsByRequester = read.repairAttempt?.attemptsByRequester ?? {};
     const isKnownRequester = Object.hasOwn(attemptsByRequester, requesterKey);
+    // Own-key access only: a requester named like an Object.prototype member must read as a new requester.
+    const attempts = isKnownRequester ? attemptsByRequester[requesterKey] ?? 0 : 0;
+    if (requestNumber !== undefined && requestNumber <= attempts) {
+        return Either.ofRight([]);
+    }
     const requesterCount = Object.keys(attemptsByRequester).length;
     if (!isKnownRequester && requesterCount >= AL_MESSAGE_RESOURCE_LIMITS.collectionEntries) {
         return Either.ofLeft({
@@ -38,8 +51,6 @@ export function computeALOutboundRepairAttemptCharge<TPrepared>(
                 `The repair of ${msgId} is refused to a new requester: ${requesterCount} requesters already hold its budget.`
         });
     }
-    // Own-key access only: a requester named like an Object.prototype member must read as a new requester.
-    const attempts = isKnownRequester ? attemptsByRequester[requesterKey] ?? 0 : 0;
     if (attempts >= maxAttempts) {
         return Either.ofLeft({
             detail: `The repair of ${msgId} ran out of retransmits after ${attempts} of ${maxAttempts}.`
@@ -47,6 +58,9 @@ export function computeALOutboundRepairAttemptCharge<TPrepared>(
     }
     return Either.ofRight([{
         kind: 'set-repair-attempt',
-        snapshot: { msgId, attemptsByRequester: { ...attemptsByRequester, [requesterKey]: attempts + 1 } }
+        snapshot: {
+            msgId,
+            attemptsByRequester: { ...attemptsByRequester, [requesterKey]: requestNumber ?? attempts + 1 }
+        }
     }]);
 }

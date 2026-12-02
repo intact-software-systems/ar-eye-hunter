@@ -38,6 +38,8 @@ interface ALOutboundCommitRepairInput<TPrepared> {
     /** The requester the attempt is charged to: `toALOutboundRepairRequesterKey` of its hint. */
     readonly requesterKey: string;
     readonly maxAttempts: number;
+    /** The hint's gap request number, which the requester's count is charged up to; `undefined` for an unnumbered hint. */
+    readonly requestNumber: number | undefined;
     readonly attemptIdentity: string;
 }
 
@@ -178,6 +180,7 @@ export class ALOutboundRepairRetransmission<TPrepared> {
             plan: repairedPlan,
             requesterKey: toALOutboundRepairRequesterKey(request),
             maxAttempts: repair.maxAttempts,
+            requestNumber: request.gapRequestNumber,
             attemptIdentity
         });
     }
@@ -322,7 +325,11 @@ export class ALOutboundRepairRetransmission<TPrepared> {
             phase: 'immediate',
             origin: 'repair',
             options: {
-                repairBudget: { requesterKey: repair.requesterKey, maxAttempts: repair.maxAttempts },
+                repairBudget: {
+                    requesterKey: repair.requesterKey,
+                    maxAttempts: repair.maxAttempts,
+                    requestNumber: repair.requestNumber
+                },
                 attemptIdentity: repair.attemptIdentity
             }
         });

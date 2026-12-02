@@ -273,7 +273,7 @@ describe('a terminal settlement ends its message', () => {
 
         expect(framesOf(fixture, 1)).toEqual(['first-send', 'gap-repair(peer-1#2)']);
         expect((await readRepairAttempt(fixture, first))?.attemptsByRequester).toEqual({
-            [toALOutboundRepairRequesterKey({ requestedByPeerId: 'peer-1' })]: 1
+            [toALOutboundRepairRequesterKey({ requestedByPeerId: 'peer-1' })]: 2
         });
         expect(framesOf(fixture, 2)).toEqual(secondFrames);
         expect(await readRepairAttempt(fixture, second)).toBeUndefined();
