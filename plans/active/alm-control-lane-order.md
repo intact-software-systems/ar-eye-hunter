@@ -149,9 +149,11 @@ if it is wrong.
 - **The turn.** `BoundedTurnQueue` (`packages/shared/resilience/bounded-turn-queue.ts`) is the generic mechanism: turns
   offered while it is open wait, at most a bound of them, and its runner runs those waiting when it reaches them,
   oldest first, one after another; closing starts every waiting turn at once. `ALWorkHandler.runInTurn` offers to it,
-  bounded at the owner's `pageSize` (16 for the outbound lane). A batch opens it when it starts. `shiftClaim` takes the
-  expedited claims first; with none held it runs the waiting turns, claims a row a turn parked, then shifts its next
-  claim. Disposal closes it, so the waiting turns run directly.
+  bounded at the owner's `pageSize` (16 for the outbound lane), and runs the task at once itself when the queue refuses
+  it, so its callers hold no branch. A batch opens it when it starts. `shiftClaim` takes the expedited claims first;
+  with none held it runs the waiting turns, claims a row a turn parked, then shifts its next claim. Disposal closes it,
+  so the waiting turns run directly, and so does a batch that fails: handed on, they would start one failing batch
+  after another.
 - **One change from section 3.** "The batch does not end while turns are queued" was built first as written: the
   batch ran turns until none waited. On the fence probe at 100 ms a stream of arrivals then held one batch open for
   the whole 10.8 s window, and no `repair-hint` or `ack-timeout` claim ran, since a batch selects once. As built, a
@@ -159,7 +161,10 @@ if it is wrong.
   which the handler starts for it (`runOwedBatch`). No turn waits for a batch that never comes: the handler closes the
   queue whenever no batch follows.
 - **The lane.** `ALOutboundStoreLane.acceptControlMessage` and `acceptReceipt` hand their admission, unchanged, to
-  `runInTurn`, or run it themselves when it answers no batch. A turn's verdict still reads `admission: 'direct'`.
+  `runInTurn`. A turn's verdict still reads `admission: 'direct'`.
+- **Style.** `packages/shared/resilience` now holds 23 primitives, one past its reviewed density disposition of 22;
+  the disposition in `scripts/repo-style-check/reviewed-dispositions.mjs` is raised to 23 on the same ground (one
+  primitive per file), for the maintainer to confirm.
 - **The deadlock check.** No production path has a claim or a turn of an outbound lane wait for that lane's
   `acceptControlMessage` or `acceptReceipt`, so nothing admits directly from inside a claim. The callers are the
   runtime's two methods, reached from: incoming RTC frames and the RTC inbound lane's replay of a parked inbound control
@@ -187,7 +192,8 @@ if it is wrong.
   turns, and asserts no arrival parks, where it asserted that direct attempts lost on a slow store.
 - **New tests.** `packages/tests/shared/resilience/bounded-turn-queue.test.ts`;
   `packages/tests/shared/alm/work/al-work-handler-turns.test.ts` (between claims, oldest first, after the expedited
-  claims, a row a turn parked, the bound, no batch, the batch's last turns, a failing turn, disposal), with the
+  claims, a row a turn parked, the bound, no batch, the batch's last turns, a failing batch, a failing turn, disposal),
+  with the
   expedite harness moved to `al-work-expedite-harness.ts`; `packages/tests/shared/alm/outbound/al-outbound-control-turn.test.ts`
   (a control arriving during a held claim is admitted after it, committed, with no `admit-control` row).
 - **The probe, before and after.** Per store operation, 50 / 100 / 200 ms: parked arrivals 4 / 4 / 4 before, 0 after;
