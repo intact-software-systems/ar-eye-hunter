@@ -987,7 +987,12 @@ below `seq`, within the repair window (`p` at most 256). It then treats the copy
 copy and asks the gap `1` to `p` through the gap NACK, renewal and release path above. The record speaks only for the
 copy's frozen audience, so a copy whose audience does not name the recipient enters as it always did: the WS server,
 ordering hop of every track, is never in an RTC copy's frozen audience, so the RTC admission's message a client hands
-over to it after admission enters there. A copy of a client's own WS send carries no frozen audience (the server keeps
+over to it after admission enters there, unless the client states a carrier prior on it. A browser origin's WS-leg copy
+that states `carrierPriorSeq` above `0` owes the WS server the start instead: the server opens the track at `0`,
+buffers the copy and asks for that one WS send alone, since the sequences between went over RTC
+([`toALOrderingTrackStartSeq`](./admission/is-al-ordering-track-start-owed.ts) starts the held start range there),
+under the same plan and eviction rules and the same bounded hold; the WS send it waits for follows its own carrier
+prior, so `0` there delivers it at once. A copy of a client's own WS send carries no frozen audience (the server keeps
 the audience it freezes at ingress beside the message, not in it), and neither does a unicast copy, so a WS client
 enters at such a copy; but an RTC leg handed over to WS after its freeze keeps its frozen multicast verbatim, so a WS
 client that audience names takes the rule on the server's copy, with the server's own record for it. Any
