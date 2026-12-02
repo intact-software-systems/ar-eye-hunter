@@ -1,4 +1,4 @@
-import { changeStandbyCommitment } from '@shared-server/rallar-system/group-state/schedule/standby-commitments.ts';
+import { changeStandbyCommitment } from '@shared-server/rallar-system/group-state/schedule/standby/standby-commitments.ts';
 import { describe, expect, it } from 'vitest';
 
 const a = { applicationId: 'app', workspaceId: 'club', groupId: 'A' };

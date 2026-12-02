@@ -1,4 +1,4 @@
-import { decodeStandbyCommitment, STANDBY_COMMITMENTS_NAMESPACE } from '../schedule/standby-commitments.ts';
+import { decodeStandbyCommitment, STANDBY_COMMITMENTS_NAMESPACE } from '../schedule/standby/standby-commitments.ts';
 import type { GroupDirectoryEntry } from '@shared/api/group-directory/group-directory-types.ts';
 import { projectGroupLobbyOccupancy } from '../directory/compute-group-directory-page.ts';
 import { GROUP_LOBBIES_NAMESPACE, GROUP_LOBBY_COMMITMENTS_NAMESPACE, lobbyCommitmentKey, decodeStoredLobby, decodeStoredCommitment } from '../lobby/group-lobby-storage.ts';

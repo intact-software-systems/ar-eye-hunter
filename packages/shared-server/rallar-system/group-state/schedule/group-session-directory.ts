@@ -1,4 +1,4 @@
-import { readPriorStandbyPlaces } from './read-prior-standby-places.ts';
+import { readPriorStandbyPlaces } from './standby/read-prior-standby-places.ts';
 import { activeSessionHost } from './active-session-host.ts';
 import { liveStandbyAdmission } from './reservations/live-standby-allocation.ts';
 import { sessionAttendance } from './session-attendance.ts';

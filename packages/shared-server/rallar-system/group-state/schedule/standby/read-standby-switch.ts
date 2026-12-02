@@ -1,33 +1,33 @@
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import { readGroupSessionSchedule } from '@shared/api/group-sessions/group-session-schedule.ts';
-import type { RuntimeStateGuardedBatchEffect } from '../../../runtime-state/guarded-batch/runtime-state-guarded-batch.ts';
+import type { RuntimeStateGuardedBatchEffect } from '../../../../runtime-state/guarded-batch/runtime-state-guarded-batch.ts';
 import {
     computeRuntimeStateObservations,
     type RuntimeStateObservations
-} from '../../../runtime-state/observation/runtime-state-observation.ts';
-import { RuntimeStateWriteConflictError } from '../../../runtime-state/optimistic-runtime-state-write.ts';
-import type { RuntimeStateRepositoryLike } from '../../../runtime-state/runtime-state-repository.ts';
-import { computeSha256CanonicalJson } from '../../protocol/compute-sha256-canonical-json.ts';
-import { computeMutationCommandDigest, decodeJsonWireValue } from '../../protocol/json-wire-identity.ts';
-import { toGroupMutationEventId } from '../group-mutation-authority.ts';
+} from '../../../../runtime-state/observation/runtime-state-observation.ts';
+import { RuntimeStateWriteConflictError } from '../../../../runtime-state/optimistic-runtime-state-write.ts';
+import type { RuntimeStateRepositoryLike } from '../../../../runtime-state/runtime-state-repository.ts';
+import { computeSha256CanonicalJson } from '../../../protocol/compute-sha256-canonical-json.ts';
+import { computeMutationCommandDigest, decodeJsonWireValue } from '../../../protocol/json-wire-identity.ts';
+import { toGroupMutationEventId } from '../../group-mutation-authority.ts';
 import type {
     GroupMutationCommand,
     GroupMutationFacts,
     GroupMutationRead
-} from '../mutation/group-mutation-contracts.ts';
-import { readGroupMutation } from '../mutation/read/read-group-mutation.ts';
-import { groupStateGroupStorageKey } from '../persistence/aggregate/group-aggregate-storage-keys.ts';
-import type { GroupStateRepository } from '../persistence/group-state-repository.ts';
-import { GROUPS_NAMESPACE } from '../persistence/group-state-runtime-namespaces.ts';
-import { requireActiveGroup } from '../policy/group-policy-primitives.ts';
-import { computeGroupSessionMutation } from './compute-group-session-mutation.ts';
-import { readGroupSessionViewAudience } from './read-group-session-view-audience.ts';
+} from '../../mutation/group-mutation-contracts.ts';
+import { readGroupMutation } from '../../mutation/read/read-group-mutation.ts';
+import { groupStateGroupStorageKey } from '../../persistence/aggregate/group-aggregate-storage-keys.ts';
+import type { GroupStateRepository } from '../../persistence/group-state-repository.ts';
+import { GROUPS_NAMESPACE } from '../../persistence/group-state-runtime-namespaces.ts';
+import { requireActiveGroup } from '../../policy/group-policy-primitives.ts';
+import { computeGroupSessionMutation } from '../compute-group-session-mutation.ts';
+import { readGroupSessionViewAudience } from '../read-group-session-view-audience.ts';
 import {
     GROUP_SESSION_RESERVATIONS_NAMESPACE,
     withPendingTransfers,
     withScheduledDeviceConsents
-} from './reservations/group-session-reservation-storage.ts';
-import { replaceSessionWaitlist } from './reservations/group-session-waitlist.ts';
+} from '../reservations/group-session-reservation-storage.ts';
+import { replaceSessionWaitlist } from '../reservations/group-session-waitlist.ts';
 import { hasLiveStandbyPlace, standbyPlace, type StandbySlot } from './standby-commitments.ts';
 
 export interface StandbySwitchRead {

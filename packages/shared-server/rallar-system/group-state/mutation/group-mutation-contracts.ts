@@ -1,4 +1,4 @@
-import type { StandbyLobbySeatsRead } from '../schedule/read-standby-lobby-seats.ts';
+import type { StandbyLobbySeatsRead } from '../schedule/standby/read-standby-lobby-seats.ts';
 import type { SessionOfferWindows } from '@shared/api/group-sessions/session-offer-windows.ts';
 import type { PersistedAuthSession } from '../../auth/persistence/persisted-auth-session.ts';
 import type { GroupGuestAdmission } from './membership/group-guest-admission.ts';
@@ -508,7 +508,7 @@ export interface GroupMutationIdempotencyRecord {
 
 export interface GroupMutationRead {
     readonly standbyLobbySeats?: StandbyLobbySeatsRead;
-    readonly standbySwitch?: import('../schedule/read-standby-switch.ts').StandbySwitchRead;
+    readonly standbySwitch?: import('../schedule/standby/read-standby-switch.ts').StandbySwitchRead;
     readonly guestTransportRows?: readonly RuntimeStateEntryValue<PersistedAuthSession>[];
     readonly sessionViewAudience: GroupSessionViewAudience | null;
     readonly sessionIntent: RuntimeStateEntryValue<StoredGroupSessionIntent> | null;

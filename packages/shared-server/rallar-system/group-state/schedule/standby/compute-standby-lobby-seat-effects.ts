@@ -1,22 +1,22 @@
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import { changeRoomLobby, type RoomLobbyAccountView } from '@shared/api/room-lobbies/room-lobby.ts';
-import type { RuntimeStateGuardedBatchEffect } from '../../../runtime-state/guarded-batch/runtime-state-guarded-batch.ts';
-import { RuntimeStateWriteConflictError } from '../../../runtime-state/optimistic-runtime-state-write.ts';
-import { computeSha256CanonicalJson } from '../../protocol/compute-sha256-canonical-json.ts';
+import type { RuntimeStateGuardedBatchEffect } from '../../../../runtime-state/guarded-batch/runtime-state-guarded-batch.ts';
+import { RuntimeStateWriteConflictError } from '../../../../runtime-state/optimistic-runtime-state-write.ts';
+import { computeSha256CanonicalJson } from '../../../protocol/compute-sha256-canonical-json.ts';
 import {
     computeViewInvalidationPublication,
     type ViewInvalidationPublication
-} from '../../websocket/outbox/compute-view-invalidation-publication.ts';
-import { computeGroupLobbyPublication } from '../lobby/compute-group-lobby-publication.ts';
+} from '../../../websocket/outbox/compute-view-invalidation-publication.ts';
+import { computeGroupLobbyPublication } from '../../lobby/compute-group-lobby-publication.ts';
 import {
     computeGroupLobbyEffects,
     GROUP_LOBBY_COMMITMENTS_NAMESPACE,
     lobbyCommitmentKey
-} from '../lobby/group-lobby-storage.ts';
-import type { GroupSessionReservationWrite } from '../mutation/group-mutation-contracts.ts';
-import type { GroupMutationWriteInput } from '../mutation/group-mutation-result.ts';
-import { denyGroupPolicy, GroupPolicyDeniedError } from '../policy/group-policy-result.ts';
-import type { SessionWaiter } from './reservations/group-session-waitlist.ts';
+} from '../../lobby/group-lobby-storage.ts';
+import type { GroupSessionReservationWrite } from '../../mutation/group-mutation-contracts.ts';
+import type { GroupMutationWriteInput } from '../../mutation/group-mutation-result.ts';
+import { denyGroupPolicy, GroupPolicyDeniedError } from '../../policy/group-policy-result.ts';
+import type { SessionWaiter } from '../reservations/group-session-waitlist.ts';
 
 import { priorLobbySeatGroup, type StandbyLobbySeatsRead } from './read-standby-lobby-seats.ts';
 

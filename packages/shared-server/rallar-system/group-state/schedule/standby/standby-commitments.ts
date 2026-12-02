@@ -3,11 +3,11 @@ import { requireExactKeys, requireRecord, requireString } from '@shared/api/exac
 import type { GroupSessionChange } from '@shared/api/group-sessions/group-session-schedule.ts';
 import type { GroupRef, GroupScope } from '@shared/api/group-types.ts';
 import { decodeExactGroupRef } from '@shared/encoding/decode-exact-group-ref.ts';
-import type { RuntimeStateEntryValue } from '../../../runtime-state/runtime-state-json-store.ts';
-import type { JsonWireValue } from '../../protocol/json-wire-identity.ts';
-import { lobbyCommitmentKey } from '../lobby/group-lobby-storage.ts';
-import { GroupStateRepositoryInvariantCorruptionError } from '../persistence/group-state-persistence-contracts.ts';
-import type { SessionWaiter } from './reservations/group-session-waitlist.ts';
+import type { RuntimeStateEntryValue } from '../../../../runtime-state/runtime-state-json-store.ts';
+import type { JsonWireValue } from '../../../protocol/json-wire-identity.ts';
+import { lobbyCommitmentKey } from '../../lobby/group-lobby-storage.ts';
+import { GroupStateRepositoryInvariantCorruptionError } from '../../persistence/group-state-persistence-contracts.ts';
+import type { SessionWaiter } from '../reservations/group-session-waitlist.ts';
 
 export interface StandbyCommitment {
     readonly queue: GroupRef | null;

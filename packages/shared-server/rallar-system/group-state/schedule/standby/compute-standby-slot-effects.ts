@@ -1,11 +1,11 @@
 import type { GroupSessionChange } from '@shared/api/group-sessions/group-session-schedule.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
-import type { RuntimeStateGuardedBatchEffect } from '../../../runtime-state/guarded-batch/runtime-state-guarded-batch.ts';
-import { RuntimeStateWriteConflictError } from '../../../runtime-state/optimistic-runtime-state-write.ts';
-import { lobbyCommitmentKey } from '../lobby/group-lobby-storage.ts';
-import { denyGroupPolicy, GroupPolicyDeniedError } from '../policy/group-policy-result.ts';
-import type { SessionWaiter } from './reservations/group-session-waitlist.ts';
+import type { RuntimeStateGuardedBatchEffect } from '../../../../runtime-state/guarded-batch/runtime-state-guarded-batch.ts';
+import { RuntimeStateWriteConflictError } from '../../../../runtime-state/optimistic-runtime-state-write.ts';
+import { lobbyCommitmentKey } from '../../lobby/group-lobby-storage.ts';
+import { denyGroupPolicy, GroupPolicyDeniedError } from '../../policy/group-policy-result.ts';
+import type { SessionWaiter } from '../reservations/group-session-waitlist.ts';
 import {
     changeStandbyCommitment,
     STANDBY_COMMITMENTS_NAMESPACE,

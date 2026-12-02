@@ -1,6 +1,6 @@
-import type { RuntimeStateGuardedBatchEffect } from '../../../runtime-state/guarded-batch/runtime-state-guarded-batch.ts';
-import type { GroupMutationComputedWrite, GroupSessionReservationWrite } from '../mutation/group-mutation-contracts.ts';
-import type { GroupMutationWriteInput } from '../mutation/group-mutation-result.ts';
+import type { RuntimeStateGuardedBatchEffect } from '../../../../runtime-state/guarded-batch/runtime-state-guarded-batch.ts';
+import type { GroupMutationComputedWrite, GroupSessionReservationWrite } from '../../mutation/group-mutation-contracts.ts';
+import type { GroupMutationWriteInput } from '../../mutation/group-mutation-result.ts';
 import { computeStandbySlotEffects } from './compute-standby-slot-effects.ts';
 import { computeStandbySourceRelease } from './read-standby-switch.ts';
 

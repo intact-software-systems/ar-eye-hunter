@@ -160,10 +160,17 @@ it('prompts a waiter from the sessions list without changing their selected room
     const session = { roomRef: room, displayName: 'Court A', schedule, timing: toGroupSessionTiming(schedule, 3_500_000),
         serverNowEpochMs: 3_500_000, maxPlayers: 2, availableSeats: 0, standbyOpen: true, participation: 'waiting' as const,
         canReserve: false, canEnter: false, isOrganizer: false, admissionDenial: null };
+    const other = { ...session, displayName: 'Court B', roomRef: { ...room, groupId: 'court-b' } };
+    let activeRoom = other.roomRef;
+    let state = { sessions: [session], selected: other, hasMore: false, busy: false, retryPending: false, error: null };
+    let update: (next: typeof state) => void = () => {};
     const owner: ScheduledSessionsPanelProps['owner'] = {
-        getState: () => ({ sessions: [session], selected: null, hasMore: false, busy: false, retryPending: false, error: null }),
-        onChange: () => () => {}, start: vi.fn(), stop: vi.fn(), refresh: vi.fn(), loadMore: vi.fn(), select: vi.fn(),
-        create: vi.fn(), act: vi.fn(), setAlerts: vi.fn(), retry: vi.fn(), enterLobby: vi.fn()
+        getState: () => state,
+        onChange: listener => { update = listener; return () => {}; },
+        start: vi.fn(), stop: vi.fn(), refresh: vi.fn(), loadMore: vi.fn(),
+        select: async () => { state = { ...state, selected: session }; update(state); },
+        create: vi.fn(), act: vi.fn(), setAlerts: vi.fn(), retry: vi.fn(),
+        enterLobby: async () => { activeRoom = session.roomRef; }
     };
     const container = document.createElement('div');
     const root = createRoot(container);
@@ -173,7 +180,7 @@ it('prompts a waiter from the sessions list without changing their selected room
         expect(button?.disabled).toBe(false);
         await act(async () => button?.click());
         expect(owner.act).toHaveBeenCalledWith('confirm-standby', null, session);
-        expect(owner.select).not.toHaveBeenCalled();
-        expect(owner.enterLobby).not.toHaveBeenCalled();
+        expect(container.querySelector('[aria-label="Session details"] h4')?.textContent).toBe('Court B');
+        expect(activeRoom).toEqual(other.roomRef);
     } finally { await act(async () => root.unmount()); }
 });

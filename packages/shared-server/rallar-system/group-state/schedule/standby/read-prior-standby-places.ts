@@ -1,8 +1,8 @@
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import type { GroupSessionPreview } from '@shared/api/group-sessions/group-session-schedule.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
-import type { GroupStateRepository } from '../persistence/group-state-repository.ts';
-import { requireActiveGroup } from '../policy/group-policy-primitives.ts';
+import type { GroupStateRepository } from '../../persistence/group-state-repository.ts';
+import { requireActiveGroup } from '../../policy/group-policy-primitives.ts';
 import { priorLobbySeatGroup } from './read-standby-lobby-seats.ts';
 import { hasLiveStandbyPlace, standbyPlace } from './standby-commitments.ts';
 

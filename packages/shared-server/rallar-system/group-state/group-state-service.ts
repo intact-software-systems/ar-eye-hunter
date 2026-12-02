@@ -1,5 +1,5 @@
-import { readStandbyLobbySeats } from './schedule/read-standby-lobby-seats.ts';
-import { readStandbySwitch } from './schedule/read-standby-switch.ts';
+import { readStandbyLobbySeats } from './schedule/standby/read-standby-lobby-seats.ts';
+import { readStandbySwitch } from './schedule/standby/read-standby-switch.ts';
 import { scheduledSeatIngress } from './schedule/scheduled-seat-ingress.ts';
 import { readGroupSessionSchedule } from '@shared/api/group-sessions/group-session-schedule.ts';
 import { AuthSessionPersistence } from '../auth/persistence/auth-session-persistence.ts';

@@ -1,5 +1,5 @@
-import { computeStandbySwitchEffects } from '../schedule/compute-standby-switch-effects.ts';
-import { computeStandbyLobbySeatEffects } from '../schedule/release-prior-lobby-seat.ts';
+import { computeStandbySwitchEffects } from '../schedule/standby/compute-standby-switch-effects.ts';
+import { computeStandbyLobbySeatEffects } from '../schedule/standby/compute-standby-lobby-seat-effects.ts';
 import { issuedGroupGuestTransport } from './membership/group-guest-transport-lifecycle.ts';
 import { computeGroupGuestSeatDeadlines } from '../schedule/group-guest-seat-deadline.ts';
 import { computeGroupTimelineDeadlines } from '../schedule/group-timeline-deadline.ts';

@@ -2,11 +2,11 @@ import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import { readGroupSessionSchedule } from '@shared/api/group-sessions/group-session-schedule.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { RoomLobbyAccountView } from '@shared/api/room-lobbies/room-lobby.ts';
-import { RuntimeStateWriteConflictError } from '../../../runtime-state/optimistic-runtime-state-write.ts';
-import type { RuntimeStateEntryValue } from '../../../runtime-state/runtime-state-json-store.ts';
-import { readGroupLobbyCommitments } from '../lobby/group-lobby-storage.ts';
-import type { GroupMutationCommand, GroupMutationRead } from '../mutation/group-mutation-contracts.ts';
-import type { GroupStateRepository } from '../persistence/group-state-repository.ts';
+import { RuntimeStateWriteConflictError } from '../../../../runtime-state/optimistic-runtime-state-write.ts';
+import type { RuntimeStateEntryValue } from '../../../../runtime-state/runtime-state-json-store.ts';
+import { readGroupLobbyCommitments } from '../../lobby/group-lobby-storage.ts';
+import type { GroupMutationCommand, GroupMutationRead } from '../../mutation/group-mutation-contracts.ts';
+import type { GroupStateRepository } from '../../persistence/group-state-repository.ts';
 
 interface PriorLobbyAccount {
     readonly principalId: string;
