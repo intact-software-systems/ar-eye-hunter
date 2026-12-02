@@ -1,18 +1,16 @@
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 
+import type { RallarBlackBoxDistributedGroupRef } from '../../../distributed-run.ts';
 import type { RallarBlackBoxTestWaitMatch } from '../../../rallar-black-box-test-contracts.ts';
 
-import type { AlmConformanceStepInput } from '../alm-conformance-scenario-definition.ts';
-
 /**
- * The page applied the cell's room and holds it: a `held` application of the cell's group, plus the `extra` fields a
- * wait adds to the same event. The bridged diagnostic names no connection, so the match names none.
+ * The page applied the room and holds it: a `held` application of the group, plus the `extra` fields a wait adds to
+ * the same event. The bridged diagnostic names no connection, so the match names none.
  */
 export function toHeldGroupAppliedMatch(
-    step: AlmConformanceStepInput,
+    group: RallarBlackBoxDistributedGroupRef,
     extra: Readonly<Record<string, ApiJsonValue>>
 ): RallarBlackBoxTestWaitMatch {
-    const group = step.input.group;
     return {
         kind: 'diagnostic',
         topic: 'rallar.browser.group_state.applied',

@@ -26,7 +26,8 @@ export const POINT: PublicationWorkloadParameters = {
     minSendSuccessRatio: 0.95,
     readyTimeoutMs: 45_000,
     loss: { kind: 'none' },
-    churn: { kind: 'none' }
+    churn: { kind: 'none' },
+    topic: { kind: 'room' }
 };
 
 /** `{"seq":60,"sentAtEpochMs":9999999999999,"pad":""}` is 49 bytes, so 256 bytes take 207 of filler. */
@@ -41,7 +42,7 @@ export const QUARTER_LOSS = { kind: 'seeded', ratio: 0.25, seed: 7 } as const;
 export const WS_LOSS_POINT: PublicationWorkloadParameters = { ...POINT, carrier: 'ws', loss: QUARTER_LOSS };
 
 /** One subscriber of each room leaves after 6 s and rejoins 3 s later, twice: 2 x 9,000 ms, as the local churn points do. */
-export const ONE_CHURNER = { kind: 'cycles', churnersPerRoom: 1, cycleCount: 2, presentMs: 6_000, absentMs: 3_000 } as const;
+export const ONE_CHURNER = { kind: 'cycles', of: 'membership', churnersPerRoom: 1, cycleCount: 2, presentMs: 6_000, absentMs: 3_000 } as const;
 
 /** The point with one of its two subscribers churning: of the 30 s window, the cycles take 18 s and their rejoins. */
 export const CHURN_POINT: PublicationWorkloadParameters = { ...POINT, churn: ONE_CHURNER };
@@ -52,6 +53,19 @@ export const SIX_AGENT_CHURN_POINT: PublicationWorkloadParameters = {
     participantCount: 6,
     churn: { ...ONE_CHURNER, churnersPerRoom: 2 }
 };
+
+/**
+ * The local granted point's room: of five agents on rtc, one publishes, two subscribe, one holds `subscribe` and never
+ * subscribes, and one holds no grant.
+ */
+export const GRANTED_POINT: PublicationWorkloadParameters = {
+    ...POINT,
+    participantCount: 5,
+    topic: { kind: 'granted', unsubscribedHolderCount: 1, nonHolderCount: 1 }
+};
+
+/** The principal id each agent of a room of five signed in as, in the order the family hands its agents out. */
+export const GRANTED_ROOM_PRINCIPAL_IDS = ['principal-1', 'principal-2', 'principal-3', 'principal-4', 'principal-5'];
 
 export function createRooms(parameters: PublicationWorkloadParameters): readonly PublicationWorkloadRoomRecipes[] {
     const created = createPublicationWorkloadRecipes(parameters);
