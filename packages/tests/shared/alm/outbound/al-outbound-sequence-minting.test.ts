@@ -13,6 +13,7 @@ import {
     newALRoute,
     type ALMessage
 } from '@shared/al-contracts/al-contract.ts';
+import { AL_CONTROL_ACK_TYPE_ID } from '@shared/al-contracts/al-control-type-ids.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import { DEFAULT_AL_REPOSITORY_TTL_MS, normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
@@ -244,6 +245,16 @@ describe('the browser minting plan', () => {
         const plan = { ...base, msg: createRoomSend('keyed', { orderingKey: 'chat' }) };
 
         expect(toALOutboundMintingPlan(plan, stage, BROWSER_SESSION_ID)).toBe(plan);
+    });
+
+    it.each([
+        { name: 'a room send', msg: createRoomSend('control-keyed', { orderingKey: 'chat' }) },
+        { name: 'a world broadcast', msg: createWorldBroadcast('control-keyed') }
+    ])('never charges a control that names a key on $name', ({ msg }) => {
+        const control = { ...msg, payload: { typeId: AL_CONTROL_ACK_TYPE_ID, resource: '{}' } };
+
+        expect(toALOutboundMintingPlan({ ...base, msg: control }, 'admission', BROWSER_SESSION_ID).chargesOrderedTrackRate)
+            .toBeUndefined();
     });
 
     it('leaves an unkeyed send, a relayed frame and a dropping plan as they are', () => {

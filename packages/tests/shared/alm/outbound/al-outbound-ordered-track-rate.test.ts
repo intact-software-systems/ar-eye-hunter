@@ -1,3 +1,4 @@
+import { Temporal } from '@js-temporal/polyfill';
 import { describe, expect, it } from 'vitest';
 
 import { newALMulticastMessage, newALRoute, type ALMessage } from '@shared/al-contracts/al-contract.ts';
@@ -19,6 +20,10 @@ import {
     createDefaultOutboundTestRuntime,
     createDefaultOutboundTestStores,
     createVolatileOutboundTestStores,
+    loseOutboundCommitAttempts,
+    readOutboundTestAdmission,
+    runOutboundWorkTask,
+    waitForOutboundWorkDrained,
     type OutboundTestStores
 } from '../outbound-runtime-test-fixture.ts';
 import type { OutboundTestPayload } from '../outbound-test-payload.ts';
@@ -41,7 +46,8 @@ interface SessionCarrierInput {
     readonly carrier?: ALDeliveryCarrier;
     /** The msgIds this carrier plans at stage `hand-over`, as the WS client does for a copy RTC admitted. */
     readonly handedOverMsgIds?: ReadonlySet<string>;
-    readonly planOutgoingMessage?: ALOutboundPlanner<OutboundTestPayload>;
+    /** The carrier's own plan before the minting plan marks it; one volatile copy unless a test says otherwise. */
+    readonly carrierPlanner?: ALOutboundPlanner<OutboundTestPayload>;
 }
 
 interface SessionCarrier {
@@ -55,18 +61,19 @@ function createSessionCarrier(input: SessionCarrierInput): SessionCarrier {
     const stores = createDefaultOutboundTestStores();
     const volatileStores = createVolatileOutboundTestStores();
     const handedOver = input.handedOverMsgIds ?? new Set<string>();
+    const carrierPlanner = input.carrierPlanner ?? VOLATILE_PLANNER;
     const runtime = createDefaultOutboundTestRuntime({
         carrier: input.carrier,
         stores,
         volatileStores,
         orderedTrackRate: input.orderedTrackRate,
         nowMs: () => input.clock.nowMs,
-        planOutgoingMessage: input.planOutgoingMessage ?? ((msg, authority) =>
+        planOutgoingMessage: (msg, authority) =>
             toALOutboundMintingPlan(
-                VOLATILE_PLANNER(msg, authority),
+                carrierPlanner(msg, authority),
                 authority !== undefined ? 'replan' : handedOver.has(msg.id.msgId) ? 'hand-over' : 'admission',
                 SESSION_ID
-            )),
+            ),
         sendPreparedMessage: async () => ({ status: 'sent', submissionAttempted: true })
     });
     return { runtime, stores, volatileStores };
@@ -190,15 +197,13 @@ describe('the ordered track rate at a browser carrier\'s first admission (R1)', 
         expect(third.verdict).toMatchObject({ kind: 'refused', reason: 'capacity', limit: 'ordered-track-rate' });
     });
 
-    it('never charges an unordered send or a control, even one its planner marks', async () => {
+    it('never charges an unordered send or a control that names a key', async () => {
         const clock = createClock();
         const ledger = createLedger();
         // The envelope every browser planner states, so the control's own deadline survives its plan.
-        const markAll: ALOutboundPlanner<OutboundTestPayload> = (msg, authority) => ({
-            ...VOLATILE_PLANNER(toALOutboundMessage(msg, normalizeALQosPolicy(msg, {}).effective), authority),
-            chargesOrderedTrackRate: true
-        });
-        const { runtime } = createSessionCarrier({ orderedTrackRate: ledger, clock, planOutgoingMessage: markAll });
+        const enveloping: ALOutboundPlanner<OutboundTestPayload> = (msg, authority) =>
+            VOLATILE_PLANNER(toALOutboundMessage(msg, normalizeALQosPolicy(msg, {}).effective), authority);
+        const { runtime } = createSessionCarrier({ orderedTrackRate: ledger, clock, carrierPlanner: enveloping });
         const control = { ...createAck(), ordering: { orderingKey: 'chat' } };
 
         const results = await runtime.enqueueAllIfAbsent([
@@ -212,24 +217,87 @@ describe('the ordered track rate at a browser carrier\'s first admission (R1)', 
         expect(chargeProbes(ledger, control, clock.nowMs)).toEqual(['spent', 'spent']);
     });
 
-    it('never charges a plan that is already dropping', async () => {
+    it('never charges an edge-ordered room send, which carries its stamp in its payload and names no key', async () => {
+        const clock = createClock();
+        const { runtime } = createSessionCarrier({ orderedTrackRate: createLedger(), clock });
+        const edgeOrdered = [1, 2, 3].map((position) =>
+            createRoomSend(`edge-${position}`, {}, {
+                edgeOrder: { stream: 'stream-1', position, lowestOpenPosition: 1, earlierCanArriveUntilMs: 0 },
+                payload: { position }
+            })
+        );
+
+        const results = await runtime.enqueueAllIfAbsent(edgeOrdered);
+
+        expect(results.map(({ verdict }) => verdict.kind)).toEqual(['admitted', 'admitted', 'admitted']);
+    });
+
+    it('never charges a send its carrier\'s plan already drops', async () => {
         const clock = createClock();
         const ledger = createLedger();
-        const dropping: ALOutboundPlanner<OutboundTestPayload> = (msg) => ({
+        const noRoute: ALOutboundPlanner<OutboundTestPayload> = (msg) => ({
             msg,
             dropReason: 'No route',
             dropReasonCode: 'no-route',
             lane: 'volatile',
-            preparedMessages: [],
-            chargesOrderedTrackRate: true
+            preparedMessages: []
         });
-        const { runtime } = createSessionCarrier({ orderedTrackRate: ledger, clock, planOutgoingMessage: dropping });
+        const { runtime } = createSessionCarrier({ orderedTrackRate: ledger, clock, carrierPlanner: noRoute });
         const send = createRoomSend('m-1', { orderingKey: 'chat' });
 
         const result = await runtime.enqueueIfAbsent(send);
 
         expect(result.verdict).toMatchObject({ kind: 'unroutable', reason: 'no-route' });
         expect(chargeProbes(ledger, send, clock.nowMs)).toEqual(['spent', 'spent']);
+    });
+
+    it('answers a re-enqueue of an admitted msgId within the window duplicate, spending nothing', async () => {
+        const clock = createClock();
+        const { runtime } = createSessionCarrier({ orderedTrackRate: createLedger(), clock });
+        const send = createRoomSend('m-1', { orderingKey: 'chat' });
+        await runtime.enqueueIfAbsent(send);
+
+        const again = await runtime.enqueueIfAbsent(send);
+        const second = await runtime.enqueueIfAbsent(createRoomSend('m-2', { orderingKey: 'chat' }));
+        const third = await runtime.enqueueIfAbsent(createRoomSend('m-3', { orderingKey: 'chat' }));
+
+        expect(again.verdict).toEqual({ kind: 'duplicate' });
+        expect(again.message.ordering?.seq).toBe(1);
+        expect(second.verdict).toMatchObject({ kind: 'admitted' });
+        expect(third.verdict).toMatchObject({ kind: 'refused', reason: 'capacity', limit: 'ordered-track-rate' });
+    });
+
+    it('spends one token for a send whose commit lost the track\'s head and was replayed', async () => {
+        const startedAtMs = Date.now();
+        // The work queue schedules the replay on the real clock, so this runtime reads it too.
+        const clock = {
+            get nowMs() {
+                return Date.now();
+            }
+        };
+        const ledger = createLedger();
+        const { runtime, stores } = createSessionCarrier({ orderedTrackRate: ledger, clock });
+        const early = createRoomSend('early', { orderingKey: 'chat' });
+        const late = createRoomSend('late', { orderingKey: 'chat' });
+        // Another tab's send of the track commits before each attempt of `late`, so each loses the head it read.
+        loseOutboundCommitAttempts(stores.admissionStore, async (commit) => {
+            const bundle = await readOutboundTestAdmission({
+                store: stores.admissionStore,
+                message: early,
+                creationNow: () => Temporal.Now.instant(),
+                clock: { nowMs: () => Date.now() },
+                planner: (msg, authority) => ({ ...VOLATILE_PLANNER(msg, authority), mintsSequence: true, lane: 'durable' })
+            });
+            expect(await commit(bundle)).toBe('committed');
+        });
+
+        expect((await runtime.enqueueIfAbsent(late)).verdict.kind).toBe('pending');
+        await runOutboundWorkTask(runtime);
+        await waitForOutboundWorkDrained(stores);
+
+        expect((await stores.admissionStore.readSentMessage(late.id.msgId))?.msg.ordering?.seq).toBe(2);
+        // Read at the instant of the charge, before any refill: the one token `late` left, and no second spend.
+        expect(chargeProbes(ledger, late, startedAtMs)).toEqual(['spent', 'refused']);
     });
 
     it('charges nothing in a runtime without a ledger, as the WS server and relays are', async () => {
@@ -251,14 +319,18 @@ function chargeProbes(ledger: ALOrderedTrackRate, msg: ALMessage, nowMs: number)
     return ['probe-1', 'probe-2'].map((msgId) => ledger.charge({ msgId, trackKey, nowMs }).right ?? 'refused');
 }
 
-function createRoomSend(name: string, ordering: Readonly<{ orderingKey?: string; seq?: number; }>): ALMessage {
+function createRoomSend(
+    name: string,
+    ordering: Readonly<{ orderingKey?: string; seq?: number; }>,
+    resource: Readonly<Record<string, unknown>> = { name }
+): ALMessage {
     return newALMulticastMessage({
         createdAtEpochMs: Date.now(),
         senderId: SESSION_ID,
         route: newALRoute('room.chat', ROOM.groupId, name),
         groupRef: ROOM,
         typeId: 'room.chat.v1',
-        resource: { name },
+        resource,
         options: { ttlMs: 60_000, ...ordering }
     });
 }

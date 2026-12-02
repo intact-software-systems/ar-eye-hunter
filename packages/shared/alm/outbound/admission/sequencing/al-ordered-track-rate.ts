@@ -14,24 +14,6 @@ export interface ALOrderedTrackRateLimits {
 /** Frozen: every session's ledger shares it, and each usage report returns it to the facade's readers. */
 export const AL_ORDERED_TRACK_RATE_LIMITS: ALOrderedTrackRateLimits = Object.freeze({ sendsPerSecond: 2, burst: 2 });
 
-export namespace ALOrderedTrackRate {
-    export interface Charge {
-        readonly msgId: string;
-        readonly trackKey: string;
-        readonly nowMs: number;
-    }
-
-    export interface Refusal {
-        readonly limit: ALOrderedTrackRateLimit;
-        readonly limits: ALOrderedTrackRateLimits;
-        /** How long until the track holds its next token. */
-        readonly waitMs: number;
-    }
-
-    /** `already-charged`: the track charged this msgId before, so this admission spent nothing. */
-    export type Charged = 'spent' | 'already-charged';
-}
-
 interface ALOrderedTrackRateTrack {
     readonly bucket: RateLimiter;
     /** Oldest first. */
@@ -49,6 +31,24 @@ export function toALOrderedTrackRateKey(msg: ALMessage): string | undefined {
     }
     const groupRef = readALTargetGroupRef(msg);
     return JSON.stringify([msg.id.senderId, groupRef === undefined ? null : toALGroupTargetKey(groupRef), orderingKey]);
+}
+
+export namespace ALOrderedTrackRate {
+    export interface Charge {
+        readonly msgId: string;
+        readonly trackKey: string;
+        readonly nowMs: number;
+    }
+
+    export interface Refusal {
+        readonly limit: ALOrderedTrackRateLimit;
+        readonly limits: ALOrderedTrackRateLimits;
+        /** How long until the track holds its next token. */
+        readonly waitMs: number;
+    }
+
+    /** `already-charged`: the track charged this msgId before, so this admission spent nothing. */
+    export type Charged = 'spent' | 'already-charged';
 }
 
 /**
