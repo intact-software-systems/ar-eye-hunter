@@ -485,7 +485,11 @@ export function setNextInboundCommitConflicted(admissionStore: ALInboundAdmissio
         if (competing !== 'committed') {
             throw new Error(`The competing writer left the surface unmoved: ${competing}`);
         }
-        return await commitBundle(bundle);
+        const status = await commitBundle(bundle);
+        if (status !== 'conflict') {
+            throw new Error(`The store's fence let the stale decision through: ${status}`);
+        }
+        return status;
     });
 }
 

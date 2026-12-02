@@ -136,6 +136,25 @@ describe('inbound dedup retention', () => {
         }
     );
 
+    // The realistic race: the competitor is the message's own admission, over another runtime of the same store.
+    it.each<InboundTestStorage>(['memory', 'indexeddb'])(
+        'answers a copy whose write loses to its own message\'s admission as a duplicate on its retry, delivered once, over %s',
+        async (storage) => {
+            const runtime = createRuntime(storage);
+            const copy = createRetriedCopy('lost-to-its-own-admission');
+            const { admissionStore } = runtime.stores;
+            const commitBundle = admissionStore.commitBundle.bind(admissionStore);
+            vi.spyOn(admissionStore, 'commitBundle').mockImplementationOnce(async (bundle) => {
+                expect(await commitBundle(bundle)).toBe('committed');
+                return await commitBundle(bundle);
+            });
+
+            await runtime.runtime.ready();
+            expect((await runtime.runtime.admitIncomingMessage(copy, SOURCE)).right).toEqual({ kind: 'duplicate' });
+            await expect.poll(() => runtime.delivered).toEqual(['dispatched']);
+        }
+    );
+
     it.each<InboundTestStorage>(['memory', 'indexeddb'])(
         'keeps the semantic-key window although the message deadline is longer over %s',
         async (storage) => {
