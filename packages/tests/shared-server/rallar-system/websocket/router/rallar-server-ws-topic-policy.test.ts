@@ -7,6 +7,7 @@ import { newALBroadcastMessage, newALRoute, type ALMessage } from '@shared/al-co
 import { parseALControlMessage } from '@shared/al-contracts/al-control.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { createDefaultInMemoryALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
+import { decodeRallarServerWsTopicPolicy } from '@shared/api/ws-topic-policy/decode-rallar-server-ws-topic-policy.ts';
 import { isRallarServerWsCarriedTopic } from '@shared/api/ws-topic-policy/is-rallar-server-ws-carried-topic.ts';
 import { isRallarServerWsRefusedLivePublication } from '@shared/api/ws-topic-policy/is-rallar-server-ws-refused-live-publication.ts';
 import type { RallarServerWsTopicPolicy } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
@@ -115,6 +116,27 @@ describe('RallarServerWsRouter.readTopicPolicy', () => {
             topics: [{ topicId: 'app.chat', participation: 'members', fanout: 'live-only' }],
             proxyRoutes: []
         });
+    });
+});
+
+describe('decodeRallarServerWsTopicPolicy over the router\'s advertised policy', () => {
+    it('decodes the policy the router reads, after a JSON round trip, to the same value', () => {
+        const { router } = createPolicyFixture({ defaultFanout: 'outbox', allowImplicitUserTopics: false });
+        router
+            .defineTopic({ topicId: 'app.chat', participation: 'members' })
+            .defineTopic({
+                topicId: 'room.feed',
+                typeId: 'feed.v1',
+                participation: 'granted',
+                scope: 'room',
+                fanout: 'live-only',
+                serverProducerIds: []
+            });
+        router.proxy({ id: 'moves', from: { typeId: 'move.v1' }, fanout: 'none', suppressDefaultFanout: true });
+        router.proxy({ id: 'chat-relay', from: { topicId: 'app.chat' } });
+        const policy = router.readTopicPolicy();
+
+        expect(decodeRallarServerWsTopicPolicy(JSON.parse(JSON.stringify(policy))).right).toStrictEqual(policy);
     });
 });
 

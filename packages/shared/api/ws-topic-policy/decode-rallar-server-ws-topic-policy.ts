@@ -1,0 +1,89 @@
+import { Either } from '../../resilience/Either.ts';
+import { isApiJsonObject, type ApiJsonValue } from '../api-json-value.ts';
+import type {
+    RallarServerWsFanout,
+    RallarServerWsSelector,
+    RallarServerWsTopicParticipation,
+    RallarServerWsTopicPolicy
+} from './rallar-server-ws-topic-policy.ts';
+
+const FANOUTS: readonly RallarServerWsFanout[] = ['live-only', 'outbox', 'none'];
+const PARTICIPATIONS: readonly RallarServerWsTopicParticipation[] = ['members', 'granted', 'server'];
+
+/** The advertised policy rebuilt field by field: a field the policy does not state is left out, never carried. */
+export function decodeRallarServerWsTopicPolicy(value: ApiJsonValue): Either<string, RallarServerWsTopicPolicy> {
+    if (
+        !isApiJsonObject(value) || !isFanout(value.defaultFanout) ||
+        typeof value.allowImplicitUserTopics !== 'boolean'
+    ) {
+        return Either.ofLeft('The WS topic policy states no defaultFanout or allowImplicitUserTopics.');
+    }
+    const topics = decodeEach(value.topics, decodeTopic);
+    const proxyRoutes = decodeEach(value.proxyRoutes, decodeProxyRoute);
+    if (topics === undefined) {
+        return Either.ofLeft('The WS topic policy states a topic without a topic id, a participation or a fanout.');
+    }
+    if (proxyRoutes === undefined) {
+        return Either.ofLeft('The WS topic policy states a proxy route without a selector or suppressDefaultFanout.');
+    }
+    return Either.ofRight({
+        defaultFanout: value.defaultFanout,
+        allowImplicitUserTopics: value.allowImplicitUserTopics,
+        topics,
+        proxyRoutes
+    });
+}
+
+function decodeEach<T>(values: ApiJsonValue, decode: (value: ApiJsonValue) => T | undefined): T[] | undefined {
+    const decoded = Array.isArray(values) ? values.map(decode) : [undefined];
+    return decoded.every((item): item is T => item !== undefined) ? decoded : undefined;
+}
+
+function decodeTopic(value: ApiJsonValue): RallarServerWsTopicPolicy.Topic | undefined {
+    const selector = decodeSelector(value);
+    return isApiJsonObject(value) && selector?.topicId !== undefined &&
+            isOneOf(PARTICIPATIONS, value.participation) && isFanout(value.fanout)
+        ? {
+            ...selector,
+            topicId: selector.topicId,
+            participation: value.participation,
+            fanout: value.fanout
+        }
+        : undefined;
+}
+
+function decodeProxyRoute(value: ApiJsonValue): RallarServerWsTopicPolicy.ProxyRoute | undefined {
+    const from = isApiJsonObject(value) ? decodeSelector(value.from) : undefined;
+    return isApiJsonObject(value) && from !== undefined && Object.keys(from).length > 0 &&
+            (value.fanout === undefined || isFanout(value.fanout)) &&
+            typeof value.suppressDefaultFanout === 'boolean'
+        ? {
+            from,
+            ...(value.fanout === undefined ? {} : { fanout: value.fanout }),
+            suppressDefaultFanout: value.suppressDefaultFanout
+        }
+        : undefined;
+}
+
+/** A present selector field is a non-empty string, as the router's own selector check reads an empty one as absent. */
+function decodeSelector(value: ApiJsonValue): RallarServerWsSelector | undefined {
+    if (!isApiJsonObject(value) || !isOptionalId(value.topicId) || !isOptionalId(value.typeId)) {
+        return undefined;
+    }
+    return {
+        ...(value.topicId === undefined ? {} : { topicId: value.topicId }),
+        ...(value.typeId === undefined ? {} : { typeId: value.typeId })
+    };
+}
+
+function isOptionalId(value: ApiJsonValue | undefined): value is string | undefined {
+    return value === undefined || typeof value === 'string' && value.length > 0;
+}
+
+function isFanout(value: ApiJsonValue | undefined): value is RallarServerWsFanout {
+    return isOneOf(FANOUTS, value);
+}
+
+function isOneOf<T extends string>(values: readonly T[], value: ApiJsonValue | undefined): value is T {
+    return values.some((candidate) => candidate === value);
+}
