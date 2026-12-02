@@ -262,8 +262,11 @@ unordered run of one shape never share a name. It holds:
   group formation metrics, as the API's admin reads state it, at the end of observation, and its
   `republished` count read at the window's opening and once a second after it;
 - each instance's capacity counts, `observations.capacityByInstance`: what its WS server's
-  capacity gates counted, as the API's admin realtime read reports `almCapacity.counts`, read once
-  observation ended. The gates count and refuse nothing. Each instance's service is wired as the
+  capacity gates refused and held, and what became of the NACKs that answered each refusal, as the
+  API's admin realtime read reports `almCapacity.counts`, read once observation ended. The gates
+  refuse past a limit: a refused offer is answered `rejected` with the code `capacity` and, within
+  the connection's NACK budget of 10 a second, an `overloaded` NACK the stand-in reads, and nothing
+  is stored for it. Each instance's service is wired as the
   middleware wires the API's, with `isInstanceLocalRtcSignal` as its exempt signal and counts of its
   own at the default figures. The cell hands each frame to the service's `acceptIncomingMessage`,
   below the socket bridge, so only the sender gate judges it: the connection gate's counts, its
@@ -425,10 +428,16 @@ orderings unless it says otherwise below: two lines are worded by the ordering, 
   the recipients that ACK are the rest of it.
 
 - **Capacity by instance.** One line for each instance, before the process lines: what its sender
-  gate would have refused, counted and not enforced, by limit (send rate, send bytes, live messages,
-  live bytes, tracks, deadline horizon, id length), and the most it held for one sender: live
-  messages and bytes, tracks, and the farthest data deadline ahead it admitted. The connection
-  gate's counts are not printed: the cell enters below the socket bridge, so they are zero.
+  gate refused, by limit (send rate, send bytes, live messages, live bytes, tracks, deadline
+  horizon, id length); what became of the NACKs that answered those refusals (sent, withheld by
+  the 10-a-second budget, unaddressed); and the most it held for one sender: live messages and
+  bytes, tracks, and the farthest data deadline ahead it admitted. The connection gate's counts are
+  not printed: the cell enters below the socket bridge, so they are zero. A refused offer is
+  answered `rejected` with the code `capacity` in the sends line too. The stand-in handles the
+  `overloaded` NACK as the client does: `mayALOutboundControlEndSend` is false for it, so the
+  first-hop wait stays and the same id is offered again at its deadline; it draws no repair. A
+  refused first offer is admitted only when a later copy passes, 2 s later at the earliest, and on
+  an ordered shape it opens a gap whose repair re-offers spend the send bucket too.
 
 Three more lines appear only when a count of theirs is above zero: what the run recorded beside the
 sends it knows, delays that came out below zero, and copies written before their send's offer was

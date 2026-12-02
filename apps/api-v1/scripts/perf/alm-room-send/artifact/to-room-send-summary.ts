@@ -37,8 +37,8 @@ const NO_TRACK = 'not applicable: unordered sends have no track';
  * and the two figures that need a track, the copies past a predecessor never written and the view before each
  * track's first control, are printed as not applicable for a run of unordered sends. A run with silent recipients
  * prints what they were written and what each instance's live resend did, after the recovery lines. Each instance's
- * capacity line says what its sender gate would have refused and held, counted and not enforced. The last three
- * lines are there only when a count of theirs is above zero.
+ * capacity line says what its sender gate refused, what became of the NACKs that answered it, and what it held. The
+ * last three lines are there only when a count of theirs is above zero.
  */
 export function toRoomSendSummary(source: RoomSendSummarySource): readonly string[] {
     return [
@@ -223,12 +223,13 @@ function toLiveResendLine(instance: RoomSendLiveResendInstanceFigures): string {
 
 /** The cell enters below the socket bridge, so only the sender gate's counts are printed: the connection gate's are 0. */
 function toCapacityLine({ instanceIndex, almCapacity }: RoomSendCellInstanceCapacity): string {
-    const { wouldRefuse, peaks } = almCapacity;
-    return `capacity, instance ${toRoomSendInstanceLetter(instanceIndex)} (counted, not enforced): the sender gate ` +
-        `would refuse send rate ${wouldRefuse.sendRate}, send bytes ${wouldRefuse.sendBytes}, ` +
-        `live messages ${wouldRefuse.liveMessages}, live bytes ${wouldRefuse.liveBytes}, tracks ${wouldRefuse.tracks}, ` +
-        `deadline horizon ${wouldRefuse.deadlineHorizon}, id length ${wouldRefuse.idLength}; peaks live messages ` +
-        `${peaks.liveMessages}, live bytes ${peaks.liveBytes}, tracks ${peaks.tracks}, farthest data deadline ` +
+    const { refused, refusalNacks, peaks } = almCapacity;
+    return `capacity, instance ${toRoomSendInstanceLetter(instanceIndex)} (enforced): the sender gate refused ` +
+        `send rate ${refused.sendRate}, send bytes ${refused.sendBytes}, live messages ${refused.liveMessages}, ` +
+        `live bytes ${refused.liveBytes}, tracks ${refused.tracks}, deadline horizon ${refused.deadlineHorizon}, ` +
+        `id length ${refused.idLength}; its NACKs sent ${refusalNacks.sent}, withheld ${refusalNacks.withheld}, ` +
+        `unaddressed ${refusalNacks.unaddressed}; peaks live messages ${peaks.liveMessages}, live bytes ` +
+        `${peaks.liveBytes}, tracks ${peaks.tracks}, farthest data deadline ` +
         toSeconds(peaks.farthestDeadlineAheadMs.data);
 }
 
