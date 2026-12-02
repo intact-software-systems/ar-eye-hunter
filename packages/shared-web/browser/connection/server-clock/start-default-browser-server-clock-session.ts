@@ -43,8 +43,9 @@ export async function startDefaultBrowserServerClockSession(
         timers: createDefaultBackgroundTimers(),
         // Leave ten seconds of the existing validity budget for a delayed timer, a timeout and a retry.
         refreshIntervalMs: BROWSER_SERVER_CLOCK_DEFAULTS.policy.maxAgeMs - 10_000,
-        // Several timed-out or imprecise attempts must fit those ten seconds before the observation expires.
-        renewalRetryBackoff: { baseMs: 500, maxMs: 2_000 },
+        // Several timed-out or imprecise renewals must fit those ten seconds before the observation expires.
+        retryBackoff: { baseMs: 500, maxMs: 2_000 },
+        acquisitionAttempts: 4,
         // A tab whose socket was replaced by another tab of the same session keeps its clock over HTTP.
         renewClock: () =>
             input.readSocket()?.readyState === 1

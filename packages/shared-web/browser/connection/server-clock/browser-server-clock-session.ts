@@ -1,6 +1,6 @@
 import type { BrowserPageLifecycleFlush } from '@shared-web/browser/al-runtime/browser-page-lifecycle-flush.ts';
 import { Either } from '@shared/resilience/Either.ts';
-import type { FailureBackoff } from '@shared/resilience/failure-backoff.ts';
+import { FailureBackoff } from '@shared/resilience/failure-backoff.ts';
 import type { RemoteClockWindow } from '@shared/resilience/remote-clock.ts';
 import { SingleFlight } from '@shared/resilience/single-flight.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
@@ -23,8 +23,10 @@ export namespace BrowserServerClockSession {
         readonly timers: Timers;
         readonly page: BrowserPageLifecycleFlush.Page;
         readonly refreshIntervalMs: number;
-        /** The waits between failed renewals; they must fit the validity left after the refresh interval. */
-        readonly renewalRetryBackoff: FailureBackoff.Config;
+        /** The waits between failed acquisitions or renewals; renewals must fit the validity the interval leaves. */
+        readonly retryBackoff: FailureBackoff.Config;
+        /** Counts the first sample: a busy browser can exceed the precision bound or time out on several. */
+        readonly acquisitionAttempts: number;
         readonly renewClock: () => ReturnType<BrowserServerClock['refresh']>;
     }
 }
@@ -95,29 +97,51 @@ export class BrowserServerClockSession {
             await this.close(new Error('Cannot calibrate a hidden browser connection.'));
             return this.#input.clock.readWindow();
         }
-        // A busy browser can exceed the precision bound or time out on its first sample.
-        let acquired = await this.#input.clock.refresh();
-        if (
-            !this.signal.aborted && (acquired.left?.code === 'invalid-observation' || acquired.left?.code === 'timeout')
-        ) {
-            acquired = await this.#input.clock.refresh();
+        const acquired = await this.#acquire();
+        if (this.signal.aborted) {
+            return this.#input.clock.readWindow();
         }
         if (acquired.left !== undefined) {
             await this.close(acquired.left.cause);
             return acquired;
-        }
-        if (this.signal.aborted) {
-            return this.#input.clock.readWindow();
         }
         this.#lastWorkEpochMs = acquired.right!.latestEpochMs;
         this.#stopRefresh = startRepeating({
             timers: this.#input.timers,
             intervalMs: this.#input.refreshIntervalMs,
             firstRun: 'after-interval',
-            retryBackoff: this.#input.renewalRetryBackoff,
+            retryBackoff: this.#input.retryBackoff,
             run: () => this.#refresh()
         });
         return acquired;
+    }
+
+    async #acquire(): Promise<Either<BrowserServerClock.Failure, RemoteClockWindow>> {
+        const { clock, timers } = this.#input;
+        const backoff = new FailureBackoff(this.#input.retryBackoff);
+        let acquired = await clock.refresh();
+        for (let attempt = 1; attempt < this.#input.acquisitionAttempts && isRetryable(acquired); attempt += 1) {
+            const nowMs = timers.nowMs();
+            await this.#wait(backoff.recordFailure(nowMs) - nowMs);
+            if (this.signal.aborted) {
+                return acquired;
+            }
+            acquired = await clock.refresh();
+        }
+        return acquired;
+    }
+
+    /** Ends early when the lifetime ends. */
+    #wait(delayMs: number): Promise<void> {
+        return new Promise((resolve) => {
+            const stop = (): void => {
+                cancel();
+                this.signal.removeEventListener('abort', stop);
+                resolve();
+            };
+            const cancel = this.#input.timers.schedule(stop, delayMs);
+            this.signal.addEventListener('abort', stop, { once: true });
+        });
     }
 
     #listenForSuspension(): void {
@@ -144,6 +168,10 @@ export class BrowserServerClockSession {
             throw result.left.cause;
         }
     }
+}
+
+function isRetryable(acquired: Either<BrowserServerClock.Failure, RemoteClockWindow>): boolean {
+    return acquired.left?.code === 'invalid-observation' || acquired.left?.code === 'timeout';
 }
 
 /** Expiry decisions use the latest possible server time; unavailable calibration cannot authorize work. */
