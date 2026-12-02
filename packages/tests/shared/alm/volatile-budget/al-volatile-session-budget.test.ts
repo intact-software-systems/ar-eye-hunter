@@ -210,6 +210,15 @@ describe('the per-session volatile budget (D74)', () => {
         expect(budget.tryCharge(toAdmission('new', { bytes: 300, deadlineAtMs: NOW_MS + 1_000 })).right).toMatchObject({ admissions: 1, bytes: 300 });
     });
 
+    // A retry that raises nothing is charged as it stands, so a clock that stepped back cannot refuse it at the age bound.
+    it('takes a copy of a held id that raises nothing without judging it again, on a clock that stepped back', () => {
+        const budget = createBudget({ maxAgeMs: 10_000 });
+        const held = toAdmission('held', { bytes: 100, deadlineAtMs: NOW_MS + 1_000 });
+        budget.tryCharge(held);
+
+        expect(budget.tryCharge({ ...held, nowMs: NOW_MS - 20_000 }).right).toMatchObject({ admissions: 1, bytes: 100 });
+    });
+
     it('holds nothing for an admission whose deadline already passed', () => {
         const budget = createBudget({ maxAdmissions: 1, maxBytes: 1_000 });
 

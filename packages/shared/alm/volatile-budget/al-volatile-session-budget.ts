@@ -85,7 +85,7 @@ type ALVolatileSessionPool = 'own' | 'inbound';
 interface ALVolatileSessionEntry {
     readonly bytes: number;
     readonly admittedAtMs: number;
-    /** The deadline it is released at; a raise moves it later, leaving the earlier release to pass it by. */
+    /** The deadline it is released at; a raise moves it, and its one release, later. */
     readonly deadlineAtMs: number;
     readonly trackKey: string | undefined;
     readonly pool: ALVolatileSessionPool;
@@ -129,9 +129,10 @@ export class ALVolatileSessionBudget {
     }
 
     /**
-     * Charges an id as `tryAdmit` does, and raises one already held to the larger bytes and the later deadline. The
-     * raise is refused past the age or byte bound and changes nothing then; it adds no admission and opens no track, so
-     * the count and track bounds hold as they stand.
+     * Charges an id as `tryAdmit` does, and raises one already held to the larger bytes and the later deadline. A copy
+     * that raises nothing is taken as it stands, so a clock that stepped back cannot refuse an identical retry. A raise
+     * is refused past the age or byte bound and changes nothing then; it adds no admission and opens no track, so the
+     * count and track bounds hold as they stand.
      */
     tryCharge(
         input: ALVolatileSessionBudget.Admission
@@ -146,6 +147,9 @@ export class ALVolatileSessionBudget {
             deadlineAtMs: Math.max(held.deadlineAtMs, input.deadlineAtMs)
         };
         const usage = this.toUsage(input.nowMs);
+        if (raise.bytes === 0 && raise.deadlineAtMs === held.deadlineAtMs) {
+            return Either.ofRight(usage);
+        }
         const own = this.toOwnUsage();
         const limit = raise.deadlineAtMs - input.nowMs > this.limits.maxAgeMs
             ? 'age'
@@ -229,7 +233,7 @@ export class ALVolatileSessionBudget {
     private releaseDue(nowMs: number): void {
         for (let due = this.releases.popDue(nowMs); due !== undefined; due = this.releases.popDue(nowMs)) {
             const entry = this.entriesByMsgId.get(due.msgId);
-            if (entry !== undefined && entry.deadlineAtMs === due.deadlineAtMs) {
+            if (entry !== undefined) {
                 this.entriesByMsgId.delete(due.msgId);
                 this.bytes -= entry.bytes;
                 this.releaseOwn(entry);
@@ -249,9 +253,7 @@ export class ALVolatileSessionBudget {
         if (held.pool === 'own') {
             this.ownBytes += raise.bytes;
         }
-        if (raise.deadlineAtMs !== held.deadlineAtMs) {
-            this.releases.push({ msgId: input.msgId, deadlineAtMs: raise.deadlineAtMs });
-        }
+        this.releases.moveLater(input.msgId, raise.deadlineAtMs);
         return this.toUsage(input.nowMs);
     }
 

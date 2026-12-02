@@ -3,13 +3,32 @@ export interface ALVolatileSessionRelease {
     readonly deadlineAtMs: number;
 }
 
-/** A binary min-heap by deadline, so the budget releases what is due without walking what is not. */
+/**
+ * A binary min-heap by deadline, so the budget releases what is due without walking what is not. It holds one release
+ * per id: a later deadline moves that id's release in place, so the heap never holds more releases than held ids.
+ */
 export class ALVolatileSessionReleaseQueue {
     private readonly heap: ALVolatileSessionRelease[] = [];
+    private readonly positionsByMsgId = new Map<string, number>();
+
+    get size(): number {
+        return this.heap.length;
+    }
 
     push(release: ALVolatileSessionRelease): void {
         this.heap.push(release);
+        this.positionsByMsgId.set(release.msgId, this.heap.length - 1);
         this.siftUp(this.heap.length - 1);
+    }
+
+    /** Moves the id's release to a later deadline; an id it holds no release of is left as it is. */
+    moveLater(msgId: string, deadlineAtMs: number): void {
+        const position = this.positionsByMsgId.get(msgId);
+        if (position === undefined || this.heap[position]!.deadlineAtMs >= deadlineAtMs) {
+            return;
+        }
+        this.heap[position] = { msgId, deadlineAtMs };
+        this.siftDown(position);
     }
 
     popDue(nowMs: number): ALVolatileSessionRelease | undefined {
@@ -17,9 +36,11 @@ export class ALVolatileSessionReleaseQueue {
         if (earliest === undefined || earliest.deadlineAtMs > nowMs) {
             return undefined;
         }
+        this.positionsByMsgId.delete(earliest.msgId);
         const last = this.heap.pop();
         if (last !== undefined && this.heap.length > 0) {
             this.heap[0] = last;
+            this.positionsByMsgId.set(last.msgId, 0);
             this.siftDown(0);
         }
         return earliest;
@@ -61,5 +82,7 @@ export class ALVolatileSessionReleaseQueue {
         const held = this.heap[first]!;
         this.heap[first] = this.heap[second]!;
         this.heap[second] = held;
+        this.positionsByMsgId.set(this.heap[first]!.msgId, first);
+        this.positionsByMsgId.set(held.msgId, second);
     }
 }

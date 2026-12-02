@@ -302,7 +302,9 @@ its frame's hold in flight at once, since enforcement would answer it there.
   another session, unmet requirements), and a later copy of that id stored in its
   place, so a copy of a charged id raises the charge to its larger bytes and later
   deadline, under the age and byte bounds; one no larger and no longer-lived
-  spends only the send buckets. A sender that holds nothing
+  spends only the send buckets and is judged no further, so a clock that stepped
+  back cannot refuse it. The ledger holds one release per charged id, which a
+  raise moves in place, so its releases never outnumber its live messages. A sender that holds nothing
   (an empty ledger, no track the stores still keep, both buckets full) is
   evicted, at most once a minute, on a later call of the gate. A control is not
   judged at all: the ingress passes it before it resolves any policy.
