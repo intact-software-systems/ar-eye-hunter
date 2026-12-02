@@ -17,9 +17,11 @@ import { isRallarServerWsRefusedLivePublication } from '@shared/api/ws-topic-pol
 import type {
     RallarServerWsFanout,
     RallarServerWsSelector,
-    RallarServerWsTopicDeclarations
+    RallarServerWsTopicDeclarations,
+    RallarServerWsTopicPolicy
 } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import { resolveRallarServerWsTopicFanout } from '@shared/api/ws-topic-policy/resolve-rallar-server-ws-topic-fanout.ts';
+import { toRallarServerWsTopicPolicy } from '@shared/api/ws-topic-policy/to-rallar-server-ws-topic-policy.ts';
 import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { toError } from '@shared/resilience/to-error.ts';
@@ -236,6 +238,11 @@ export class RallarServerWsRouter {
             producerId: input.producerId
         });
         return publication.result;
+    }
+
+    /** The topic policy a client reads before it sends: the declarations and defaults in force at this call. */
+    readTopicPolicy(): RallarServerWsTopicPolicy {
+        return toRallarServerWsTopicPolicy(this.getTopicDeclarations());
     }
 
     status(): RallarServerWsStatus {
