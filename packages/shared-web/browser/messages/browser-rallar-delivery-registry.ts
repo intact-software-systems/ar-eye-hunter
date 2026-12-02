@@ -13,6 +13,7 @@ import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade
 import type { RallarUnsubscribe } from '@shared-web/browser/rallar-shared-contracts.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-codec.ts';
+import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import { toALCorrId } from '@shared/al-contracts/reply/to-al-reply-actions.ts';
 import {
     createInitialALDeliveryLifecycle,
@@ -28,6 +29,7 @@ import {
 } from '@shared/alm/delivery/compute-al-delivery-lifecycle.ts';
 import { resolveALDeliveryReceiptAlgo } from '@shared/alm/delivery/resolve-al-delivery-receipt-algo.ts';
 import type { RallarValidationIssue } from '@shared/api/rallar-validation.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import type { RtcSignalingDiagnostics } from '@shared/webrtc/rtc-signaling-diagnostics.ts';
 import {
     BrowserMessageFallbackController,
@@ -113,7 +115,7 @@ export class BrowserRallarDeliveryRegistry {
 
     constructor(input: BrowserRallarDeliveryRegistry.Input) {
         this.input = input;
-        this.fallback = new BrowserMessageFallbackController();
+        this.fallback = new BrowserMessageFallbackController(createDefaultTimers());
     }
 
     /** Returns the existing handle for the same msgId, because a fallback re-sends the same envelope. */
@@ -159,30 +161,46 @@ export class BrowserRallarDeliveryRegistry {
     }
 
     /**
-     * Runs a first RTC leg of a fallback send, or its hand-over, after every leg of its ordering track given before it,
-     * so the WS pair admits the track's sequences in ascending order (ruling 9).
+     * Runs a task of an ordering track's WS work -- a fallback send's first RTC leg, any other WS first admission, a
+     * hand-over -- after every one given for the track before it, so the WS pair admits the track's sequences in
+     * ascending order (ruling 9).
      */
-    async writeInTrackOrder<T>(trackKey: string | undefined, task: () => Promise<T>): Promise<T> {
-        return await this.fallback.writeInTrackOrder(trackKey, task);
+    async runInTrackOrder<T>(trackKey: string | undefined, task: () => Promise<T>): Promise<T> {
+        return await this.fallback.runInTrackOrder(trackKey, task);
     }
 
     /**
-     * Hands every watched RTC leg of the track to WS, ascending, before an admission-time fallback mints the track's
-     * next sequence there; the caller runs in the track's order (`writeInTrackOrder`).
+     * Hands every leg of the track the fallback owner still holds to WS, ascending, before a WS first admission mints
+     * the track's next sequence there; the caller runs in the track's order (`runInTrackOrder`).
      */
     async handOverTrack(trackKey: string, context: ApiMiddleware): Promise<void> {
-        const taken = this.fallback.takeTrack(trackKey, context);
-        this.recordEach(taken.settlements);
-        await this.fallback.writeHandOvers(taken.candidates);
+        await this.writeTakenHandOvers(this.fallback.takeTrack(trackKey, Number.POSITIVE_INFINITY, context));
     }
 
     /**
      * A msgId the registry never opened is ignored: it observes only the messages it handed a handle for, and the
-     * fallback owner watches only legs whose entry is open (a terminal or evicted entry releases its watch). A hand-over
-     * may take lower legs of its track with it, whose own `carrier-fallback` each lands on its own handle.
+     * fallback owner watches only legs whose entry is open (a terminal or evicted entry releases its watch). A leg the
+     * settlement hands over is handed over in its track's order, with the lower legs of its track, unless a WS first
+     * admission of the track took it first; each taken lower leg's own `carrier-fallback` lands on its own handle.
      */
     record(settlement: ALDeliverySettlement): void {
-        this.recordEach(this.fallback.recordSettlement(settlement));
+        const recorded = this.fallback.recordSettlement(settlement);
+        this.recordEach(recorded.settlements);
+        if (recorded.handOver !== undefined) {
+            void this.writeHandOver(recorded.handOver);
+        }
+    }
+
+    private async writeHandOver(candidate: BrowserMessageFallbackCandidate): Promise<void> {
+        await this.fallback.runInTrackOrder(
+            toALOrderingTrackKey(candidate.message),
+            async () => await this.writeTakenHandOvers(this.fallback.takeHandOver(candidate))
+        );
+    }
+
+    private async writeTakenHandOvers(taken: BrowserMessageFallbackController.Take): Promise<void> {
+        this.recordEach(taken.settlements);
+        await this.fallback.writeHandOvers(taken.candidates);
     }
 
     private recordEach(settlements: readonly ALDeliverySettlement[]): void {

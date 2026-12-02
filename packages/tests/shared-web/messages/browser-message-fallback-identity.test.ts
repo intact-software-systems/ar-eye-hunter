@@ -559,7 +559,7 @@ describe('typed message fallback identity', () => {
         });
 
         const stated = () =>
-            recorded.mock.results.flatMap((result) => result.type === 'return' ? result.value : [])
+            recorded.mock.results.flatMap((result) => result.type === 'return' ? result.value.settlements : [])
                 .map((settlement) => [settlement.carrier, settlement.kind, settlement.traceId]);
         await vi.waitFor(() => expect(stated()).toContainEqual(['ws', 'admission', 'trace-hand-over']));
         expect(stated()).toEqual([

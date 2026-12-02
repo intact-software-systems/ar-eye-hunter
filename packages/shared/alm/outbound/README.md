@@ -1146,15 +1146,21 @@ such a copy's track the start at `carrierPriorSeq` and asks for that one send pe
 
 **A track reaches WS in ascending order (ruling 9).** The WS server reads a sequence that overtook a lower one as the
 lower one's omission and drops the lower one as stale when it arrives. So when any sequence of a track goes to WS, by
-a hand-over or an admission-time fallback, the browser's
+a hand-over or by a WS first admission (an admission-time fallback, a `ws-then-rtc` first leg, or a plain `ws` send),
+the browser's
 [`BrowserMessageFallbackController`](../../../shared-web/browser/messages/browser-message-fallback-controller.ts) hands
-over every lower leg of the track it still watches -- admitted on RTC and not ended, so able to hand over later --
-first, ascending, each re-admitted on WS before the next. Each keeps its msgId, deadline, frozen audience and handle,
-and its handle records its own `carrier-fallback` with reason `track-order`. A fallback send's first RTC leg, with its
-admission-time fallback, and every hand-over run one at a time per track (`KeyedSerialRuns`), so a fresh WS mint
-never overtakes a lower RTC admission or hand-over. A recipient that already took a lower sequence over RTC drops its
-WS copy as a duplicate by msgId. A leg the page no longer watches (a resumed durable send, D64, or a plain `rtc`
-send) is not handed over, and its RTC frame stays the recipient's gap to fill.
+over every lower leg of the track it still holds first, ascending, each re-admitted on WS before the next. It holds a
+leg from its RTC admission, while it can still hand over later, until its hand-over runs: a leg whose own settlement
+started its hand-over stays takeable while that hand-over waits its turn, so a WS first admission that runs before it
+takes it. Each taken leg keeps its msgId, deadline, frozen audience and handle, and records its own `carrier-fallback`
+(reason `track-order` for a leg taken with another). A leg whose deadline is past, or that no server-clock reading
+can judge, is let go instead: it stays on RTC to its own end and never reaches WS behind a later sequence (its WS
+admission would fail on the unjudged deadline anyway). A fallback send's first RTC leg, with its admission-time
+fallback, every WS first admission and every hand-over run one at a time per track (`KeyedSerialRuns`), so a fresh WS
+mint never overtakes a lower RTC admission or hand-over; a task holds its track at most 10.5 s, the longest a receiver
+holds a gap (D713), so one that never settles stops nothing behind it. A recipient that already took a lower sequence
+over RTC drops its WS copy as a duplicate by msgId. A leg the page no longer watches (a resumed durable send, D64, or a
+plain `rtc` send) is not handed over, and its RTC frame stays the recipient's gap to fill.
 
 **Sent positions (S4-R1, S4-R2).** The authority that finalizes a copy's audience records, per track and recipient,
 the last sequence it sent that recipient. A plan names those recipients in `recordsSentPositions` (the RTC origin at

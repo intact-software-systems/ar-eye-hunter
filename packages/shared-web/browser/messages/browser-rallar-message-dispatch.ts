@@ -169,20 +169,18 @@ export class BrowserRallarMessageDispatch {
     }
 
     /**
-     * One carrier leg, whose failure is stated as its admission and never thrown. The first RTC leg of a fallback send
-     * runs in its track's order with the track's hand-overs, so its admission-time fallback finds every lower leg of
-     * the track watched (ruling 9).
+     * One carrier leg, whose failure is stated as its admission and never thrown. A leg that can send a sequence of
+     * its track to WS first -- a fallback send's first RTC leg, with its admission-time fallback, and any WS first
+     * admission -- runs in its track's order with the track's hand-overs, so it finds every lower leg of the track
+     * the fallback owner holds (ruling 9). A leg already refused admits nothing on either carrier, so it settles at once.
      */
     private async writeLeg(
         delivery: BrowserRallarMessageDispatch.Delivery,
         lifetime: BrowserDeliverySettlements.Epoch,
         refusal: CapturedMessageAdmission | undefined
     ): Promise<void> {
-        const trackKey = delivery.canFallback && delivery.carrier === 'rtc'
-            ? toTrackOrderKey(delivery.message)
-            : undefined;
-        await this.input.deliveries.writeInTrackOrder(
-            trackKey,
+        await this.input.deliveries.runInTrackOrder(
+            refusal === undefined && isTrackOrderedLeg(delivery) ? toTrackOrderKey(delivery.message) : undefined,
             async () => await this.writeCapturedMessage(delivery, lifetime, refusal)
         ).catch((caught) => {
             if (lifetime.isOpen()) {
@@ -206,6 +204,10 @@ export class BrowserRallarMessageDispatch {
     ): Promise<void> {
         if (!lifetime.isOpen()) {
             return;
+        }
+        const mintTrackKey = toWsMintTrackKey(delivery, refusal);
+        if (mintTrackKey !== undefined) {
+            await this.input.deliveries.handOverTrack(mintTrackKey, delivery.context);
         }
         const result = refusal ?? await this.writeChannelAdmission(delivery, lifetime);
         if (result === undefined || !lifetime.isOpen()) {
@@ -234,28 +236,12 @@ export class BrowserRallarMessageDispatch {
                 message: result.message,
                 canFallback: false
             };
-            const fallbackRefusal = this.readAdmissionRefusal(fallback);
-            await this.writeTrackHandOverBeforeFallback(fallback, fallbackRefusal);
-            await this.writeCapturedMessage(fallback, lifetime, fallbackRefusal);
+            await this.writeCapturedMessage(fallback, lifetime, this.readAdmissionRefusal(fallback));
             return;
         }
         const end = toCarrierAdmissionEndSettlement(admission, delivery.context.serverTime.readWorkEpochMs());
         if (end) {
             sink(end);
-        }
-    }
-
-    /**
-     * An admission-time fallback to WS mints its track's next sequence there, so every lower leg of the track still
-     * watched on RTC is handed over first; the first leg's track order covers this call.
-     */
-    private async writeTrackHandOverBeforeFallback(
-        fallback: BrowserRallarMessageDispatch.Delivery,
-        refusal: CapturedMessageAdmission | undefined
-    ): Promise<void> {
-        const trackKey = toTrackOrderKey(fallback.message);
-        if (fallback.carrier === 'ws' && refusal === undefined && trackKey !== undefined) {
-            await this.input.deliveries.handOverTrack(trackKey, fallback.context);
         }
     }
 
@@ -425,6 +411,25 @@ function writeCongestionHandOverDiagnostic(
         atMs,
         ...toALMessageTrace(result.message)
     });
+}
+
+/**
+ * The track a WS first admission mints its next sequence on, so every lower leg of it still on RTC is handed over
+ * first, inside the leg's track order (`writeLeg`); none for a refused leg or a handed-over copy, which keeps its
+ * sequence.
+ */
+function toWsMintTrackKey(
+    delivery: BrowserRallarMessageDispatch.Delivery,
+    refusal: CapturedMessageAdmission | undefined
+): string | undefined {
+    return delivery.carrier === 'ws' && !delivery.admittedCopy && refusal === undefined
+        ? toTrackOrderKey(delivery.message)
+        : undefined;
+}
+
+/** A fallback send's first RTC leg, or a WS first admission: the legs that can send a sequence of a track to WS first. */
+function isTrackOrderedLeg(delivery: BrowserRallarMessageDispatch.Delivery): boolean {
+    return delivery.carrier === 'rtc' ? delivery.canFallback : !delivery.admittedCopy;
 }
 
 /** The ordering track a send's sequence is or will be minted on; none for a send without an ordering key. */
