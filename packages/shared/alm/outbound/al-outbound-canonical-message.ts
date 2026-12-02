@@ -7,6 +7,7 @@ import {
 } from '../../al-contracts/al-frozen-multicast-audience.ts';
 import { decodePersistedALMessageRow } from '../../al-contracts/al-message-persistence-validation.ts';
 import { resolveALMessageExpireAtMs } from '../../al-contracts/al-policy.ts';
+import { toALOriginUnstatedMessage } from '../../al-contracts/to-al-origin-unstated-message.ts';
 import { fnv1a64 } from '../../queuebox/AppQueueIdentity.ts';
 import {
     EntityStatus,
@@ -187,8 +188,8 @@ export function decodeALOutboundCanonicalMessage(
  * Whether a candidate may replace the canonical row it differs from: a replay whose admission added to its request,
  * activating a pending row that still holds the message as its sender asked for it and differing from it by what that
  * admission added alone (a minted sequence, a recorded record, a proof); a plan that froze the audience of a room
- * send the row holds without one; or a WS leg that states the origin's word on the envelope another carrier admitted
- * and handed over, differing from it by that word alone.
+ * send the row holds without one; or a WS leg that states the origin's word on a row whose sequence is already fixed
+ * (the envelope another carrier admitted and handed over), differing from it by that word alone.
  */
 export function isALOutboundCanonicalReplacement(
     activatesPendingRow: boolean,
@@ -207,8 +208,9 @@ export function isALOutboundCanonicalReplacement(
     }
     const requested = decodeALOutboundRetainedMessage(expected);
     return (freezes && isALFreezeOfMessage(requested, candidate)) ||
-        ((admits || (states && requested.ordering?.carrierPriorSeq === undefined)) &&
-            jsonEquals(requested, toALOutboundRequestComparableMessage(requested, candidate)));
+        (admits && jsonEquals(requested, toALOutboundRequestComparableMessage(requested, candidate))) ||
+        (states && requested.ordering?.seq !== undefined &&
+            jsonEquals(requested, toALOriginUnstatedMessage(candidate)));
 }
 
 /**
