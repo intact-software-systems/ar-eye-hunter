@@ -1,4 +1,4 @@
-import type { Sql } from 'postgres';
+import postgres from 'postgres';
 import {
     describe,
     expect,
@@ -24,24 +24,14 @@ vi.mock('@shared-server/rallar-system/client-state/client-state-service.ts', asy
     };
 });
 
-/** Construction must not query: every capability the API-v1 client adapter requires refuses. */
-function createRefusingSql(): Sql {
-    const refuse = () => {
-        throw new Error('The state-write runtime queried while it was being built.');
-    };
-    return Object.assign(refuse, {
-        begin: refuse,
-        notify: refuse,
-        listen: refuse,
-        end: refuse,
-        unsafe: refuse
-    }) as unknown as Sql;
-}
-
 describe('state-write service runtime', () => {
-    it('reads client audiences through the version-probed membership cache, as API-v1 does', () => {
+    it('reads client audiences through the version-probed membership cache, as API-v1 does', async (context) => {
+        // A postgres.js client connects on its first query; nothing listens on port 1, so building the runtime
+        // proves it issues none.
+        const sql = postgres('postgres://state-write@127.0.0.1:1/none', { max: 1 });
+        context.onTestFinished(() => sql.end());
         createStateWriteServiceRuntime({
-            sql: createRefusingSql(),
+            sql,
             serviceId: 'state-write-membership-cache',
             context: { sql: createEmptySqlMetrics(), timingEvents: [], attemptReleases: [] },
             timing: () => undefined
