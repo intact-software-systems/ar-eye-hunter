@@ -117,7 +117,7 @@ were not written ended `expired` or `first-hop-exhausted`.
 | Rate | Kept up                                                                    |
 | ---- | -------------------------------------------------------------------------- |
 | 1/s  | 1 of 1                                                                     |
-| 2/s  | 3 of 4 (the one miss, run 1, was the session's first run, at a load of 29) |
+| 2/s  | 2 of 3 (the one miss, run 1, was the session's first run, at a load of 29) |
 | 3/s  | 1 of 3                                                                     |
 | 4/s  | 0 of 3                                                                     |
 | 5/s  | 0 of 2                                                                     |
@@ -346,6 +346,11 @@ All five were ruled on 2026-11-29, each on its recommended option.
   "Ordering" section rather than starting `docs/alm-limits.md`.
 
 ## Rulings
+
+**A correction, 2026-12-02.** Rulings 1 and 3 were asked with "2/s in 3 of 4" runs at +5 ms. The table above has
+three runs at 2 a second and +5 ms (runs 1, 12 and 16), of which two kept up. The fourth run counted, run 11, was at
++0 ms. So the count was 2 of 3. The rulings are quoted below as asked. Ruling 3's reason still holds on the corrected
+count: 2 a second is the highest rate that kept up in most runs at +5 ms (2 of 3, against 1 of 3 at 3 a second).
 
 ### Ruling 1, 2026-11-29: where the refusal is decided
 
