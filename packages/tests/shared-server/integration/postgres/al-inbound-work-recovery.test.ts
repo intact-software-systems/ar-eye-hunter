@@ -298,7 +298,7 @@ async function admit(store: ALInboundAdmissionStore, message: ALMessage): Promis
     const plan = planALMessageHandling(message, {
         selfPeerId: 'receiver',
         fromPeerId: 'sender',
-        ...computeALInboundPlanningObservations(read, false)
+        ...computeALInboundPlanningObservations(read)
     });
     const facts = readALInboundEffectFacts(nowMs, {
         selfPeerId: 'receiver',
@@ -308,8 +308,6 @@ async function admit(store: ALInboundAdmissionStore, message: ALMessage): Promis
     expect(
         await store.commitBundle(
             computeALInboundAdmission({
-                originAuthenticated: false,
-                readmission: false,
                 read,
                 plan,
                 facts,

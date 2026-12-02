@@ -71,18 +71,12 @@ export interface ALInboundStoredPlannerSnapshot {
     readonly supersedenceTrackTtlMs: number;
 }
 
-/**
- * A copy is a duplicate while its dedup row lives, unless it is an origin-authenticated readmission over a first
- * admission that was not (`isALInboundOriginAuthenticatedReadmission`).
- */
-export function computeALInboundPlanningObservations(
-    read: ALInboundPlannerSnapshot,
-    readmission: boolean
-): ALInboundPlanningObservations {
+/** A copy is a duplicate while its dedup row lives. */
+export function computeALInboundPlanningObservations(read: ALInboundPlannerSnapshot): ALInboundPlanningObservations {
     return {
         nowMs: read.nowMs,
         copy: 'arriving',
-        dedupSeen: read.dedupExpiresAt !== undefined && read.dedupExpiresAt > read.nowMs && !readmission,
+        dedupSeen: read.dedupExpiresAt !== undefined && read.dedupExpiresAt > read.nowMs,
         claimHolderPeerId: read.claimHolderPeerId,
         orderingObservation: computeALInboundOrderingAcceptance(read, false).observation,
         supersedenceObservation: computeALSupersedenceObservation({

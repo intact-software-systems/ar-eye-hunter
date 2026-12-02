@@ -249,6 +249,41 @@ describe('inbound frozen room audience', () => {
     });
 });
 
+/** Q6: an RTC copy that is neither a room send nor a unicast names its channel peer as its sender, as a unicast does. */
+describe('the sender of a non-room RTC copy', () => {
+    const receiver = toALInboundReceiver('receiver', undefined, undefined);
+    const shapes: ReadonlyArray<readonly [string, ALMessage['targets']]> = [
+        ['world broadcast', { mode: 'broadcast', scope: 'world' }],
+        ['all broadcast', { mode: 'broadcast', scope: 'all' }],
+        ['untargeted message', undefined]
+    ];
+
+    it.each(shapes)('refuses a %s whose sender is not its channel peer', async (_name, targets) => {
+        const authorization = await readALInboundMessageAuthorization(
+            createNonRoomMessage(targets),
+            { kind: 'rtc-peer', peerId: 'member' },
+            receiver
+        );
+
+        expect(authorization.left).toEqual({ code: 'unauthorized', message: 'AL origin does not match the authenticated peer' });
+    });
+
+    it.each(shapes)('admits a %s its channel peer sends as its own', async (_name, targets) => {
+        const message = createNonRoomMessage(targets);
+
+        expect((await readALInboundMessageAuthorization(message, { kind: 'rtc-peer', peerId: 'origin' }, receiver)).right).toBe(message);
+    });
+});
+
+function createNonRoomMessage(targets: ALMessage['targets']): ALMessage {
+    return {
+        id: { v: 4, msgId: 'non-room', senderId: 'origin', ts: 1, traceId: 'trace-read-al-inbound-message-authorization' },
+        route: { topicId: 'chat', resourceId: 'resource', contextId: 'world' },
+        ...(targets === undefined ? {} : { targets }),
+        payload: { typeId: 'chat', resource: '{}' }
+    };
+}
+
 function toWsClientSource(peerId: string): ALInboundMessageRuntime.Source {
     return { kind: 'ws-client', peerId, authenticatedScope: { applicationId: 'app', workspaceId: 'workspace' } };
 }

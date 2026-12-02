@@ -1,4 +1,4 @@
-import type { ALMessage } from '../../al-contracts/al-contract.ts';
+import { isRoomScopedALMessage, type ALMessage } from '../../al-contracts/al-contract.ts';
 import {
     decodeALControlMessage,
     toALControlRecipientPeerId,
@@ -59,11 +59,7 @@ export async function readALInboundMessageAuthorization(
     source: ALInboundMessageRuntime.Source,
     receiver: ALInboundReceiver
 ): Promise<Either<ALMessageRejection, ALMessage>> {
-    if (
-        source.kind !== 'trusted-server' &&
-        (source.kind === 'ws-client' || msg.targets?.mode === 'unicast') &&
-        msg.id.senderId !== source.peerId
-    ) {
+    if (source.kind !== 'trusted-server' && isALSenderBoundToPeer(msg, source) && msg.id.senderId !== source.peerId) {
         return Either.ofLeft({ code: 'unauthorized', message: 'AL origin does not match the authenticated peer' });
     }
     if (source.kind === 'rtc-peer' && msg.targets?.mode === 'unicast' && msg.targets.toPeerId !== receiver.selfPeerId) {
@@ -85,6 +81,14 @@ export async function readALInboundMessageAuthorization(
         }
     }
     return Either.ofRight(msg);
+}
+
+/**
+ * A WS session sends only as itself. Over RTC, a unicast travels only over its origin's own channel, and so does a copy
+ * that is not a room send, which no relay forwards; a room send's origin is proven by its publisher proof instead (Q6).
+ */
+function isALSenderBoundToPeer(msg: ALMessage, source: ALInboundMessageRuntime.PeerSource): boolean {
+    return source.kind === 'ws-client' || msg.targets?.mode === 'unicast' || !isRoomScopedALMessage(msg);
 }
 
 /**
