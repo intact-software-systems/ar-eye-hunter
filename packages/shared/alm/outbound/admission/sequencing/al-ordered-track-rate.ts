@@ -62,7 +62,8 @@ export namespace ALOrderedTrackRate {
  * RTC leg refused at admission) follows its first. A repeat after its track was dropped meets a full bucket.
  */
 export class ALOrderedTrackRate {
-    private readonly limits: ALOrderedTrackRateLimits;
+    /** The figures every track's bucket is filled to; a session's usage report reads them here. */
+    readonly limits: ALOrderedTrackRateLimits;
     private readonly tracks = new LatestRepository<string, ALOrderedTrackRateTrack>({ evictsPerWindow: 0 });
 
     constructor(limits: ALOrderedTrackRateLimits) {

@@ -19,6 +19,10 @@ import {
 } from '@shared/al-contracts/publication/al-publication-stage-limits.ts';
 import type { ALDeliverySettlementSink } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { resolveALDeliveryReceiptAlgo } from '@shared/alm/delivery/resolve-al-delivery-receipt-algo.ts';
+import {
+    AL_ORDERED_TRACK_RATE_LIMITS,
+    type ALOrderedTrackRateLimits
+} from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import type { ALOutboundEnqueueResult } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import {
     AL_VOLATILE_SESSION_LIMITS,
@@ -113,8 +117,9 @@ describe('browser runtime construction', () => {
         const qosProvider: ALQosInputProvider = {};
         const volatileLimits: ALVolatileSessionLimits = { ...AL_VOLATILE_SESSION_LIMITS, maxAdmissions: 3 };
         const stageLimits: ALPublicationStageLimits = { ...AL_PUBLICATION_STAGE_LIMITS, maxStagedValues: 2 };
+        const trackRateLimits: ALOrderedTrackRateLimits = { sendsPerSecond: 1, burst: 1 };
         let composed = false;
-        const recorded: [ALQosInputProvider, ALVolatileSessionLimits, ALPublicationStageLimits, string][] = [];
+        const recorded: [ALQosInputProvider, ALVolatileSessionLimits, ALPublicationStageLimits, ALOrderedTrackRateLimits, string][] = [];
         runtime.readSession.mockImplementation(() => {
             if (!composed) {
                 throw new Error('The session was read before the participant core was composed.');
@@ -127,6 +132,7 @@ describe('browser runtime construction', () => {
                 options.qosProvider,
                 options.readVolatileSessionLimits(),
                 options.readPublicationStageLimits(),
+                options.readOrderedTrackRateLimits(),
                 publicationCrypto.kind === 'available' ? publicationCrypto.keyPair.keyId : publicationCrypto.kind
             ]);
             return { middleware: runtime.middleware.middleware, rtcCaptureReceipt, serverClock: createDefaultBrowserServerClockFixture(), checkpoints: [] };
@@ -137,7 +143,8 @@ describe('browser runtime construction', () => {
             delivery: browserDeliveryComposition,
             qosProvider,
             readVolatileSessionLimits: () => volatileLimits,
-            readPublicationStageLimits: () => stageLimits
+            readPublicationStageLimits: () => stageLimits,
+            readOrderedTrackRateLimits: () => trackRateLimits
         });
         composed = true;
         await core.session.session.connect();
@@ -147,7 +154,8 @@ describe('browser runtime construction', () => {
         expect(recorded[0][0]).toBe(qosProvider);
         expect(recorded[0][1]).toBe(volatileLimits);
         expect(recorded[0][2]).toBe(stageLimits);
-        expect(recorded[0][3]).toBe(publicationKeyStore.pairs.get(runtime.middleware.session.sessionId)?.keyId);
+        expect(recorded[0][3]).toBe(trackRateLimits);
+        expect(recorded[0][4]).toBe(publicationKeyStore.pairs.get(runtime.middleware.session.sessionId)?.keyId);
         const health = runtime.middleware.middleware.webSocketQueueBox.readHealth();
         expect(core.realtime.wsController.facade.status()).toMatchObject({
             connectState: foundation.connectionRuntime.readConnectState(),
@@ -233,9 +241,14 @@ describe('browser runtime construction', () => {
 
     it('hands the product session the shipped limits and no application QoS from its composition root', async () => {
         const { createRallarFacade } = await import('@shared-web/browser/composition/create-rallar-facade.ts');
-        const recorded: [ALVolatileSessionLimits, ALPublicationStageLimits, ALQosInputProvider][] = [];
+        const recorded: [ALVolatileSessionLimits, ALPublicationStageLimits, ALOrderedTrackRateLimits, ALQosInputProvider][] = [];
         runtime.initialiseMiddleware.mockImplementation(async (_session, _topic, options) => {
-            recorded.push([options.readVolatileSessionLimits(), options.readPublicationStageLimits(), options.qosProvider]);
+            recorded.push([
+                options.readVolatileSessionLimits(),
+                options.readPublicationStageLimits(),
+                options.readOrderedTrackRateLimits(),
+                options.qosProvider
+            ]);
             return { middleware: runtime.middleware.middleware, rtcCaptureReceipt, serverClock: createDefaultBrowserServerClockFixture(), checkpoints: [] };
         });
         const facade = createRallarFacade();
@@ -245,7 +258,8 @@ describe('browser runtime construction', () => {
 
         expect(recorded[0][0]).toBe(AL_VOLATILE_SESSION_LIMITS);
         expect(recorded[0][1]).toBe(AL_PUBLICATION_STAGE_LIMITS);
-        expect(recorded[0][2]).toEqual({});
+        expect(recorded[0][2]).toBe(AL_ORDERED_TRACK_RATE_LIMITS);
+        expect(recorded[0][3]).toEqual({});
     });
 
     it('shares one bounded session observation owner across facades', async () => {

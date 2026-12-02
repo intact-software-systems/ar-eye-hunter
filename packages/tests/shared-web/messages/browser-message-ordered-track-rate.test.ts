@@ -1,0 +1,240 @@
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+
+import type { RallarMessageHandle, RallarTypedMessageSendOptions } from '@shared-web/browser/messages/rallar-message-contracts.ts';
+import type { RallarFacade } from '@shared-web/browser/rallar-facade-contract.ts';
+import type { RallarRoomMessageChannelDefinition } from '@shared-web/browser/rallar-messages.ts';
+import { toALGroupTargetKey, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-codec.ts';
+import { AL_DELIVERY_ADMITTED_STATES, type ALDeliveryAdmissionVerdict } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
+import {
+    AL_ORDERED_TRACK_RATE_LIMITS,
+    ALOrderedTrackRate
+} from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
+import type { ALOutboundEnqueueResult } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
+import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
+import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
+import { createDefaultWsQueueBoxClientService } from '@shared/services/ws-queue-box-client-service.ts';
+import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
+import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
+
+import {
+    createOriginOverlay,
+    createOriginSnapshot,
+    createRtcOriginOverlayFixture,
+    ORIGIN_ROOM,
+    type RtcOriginOverlayFixture
+} from '../../shared/multicast/rtc-origin-overlay-fixture.ts';
+import { TestWebSocket } from '../../shared/websocket/test-web-socket.ts';
+import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
+import { installFakeBroadcastChannelPerTest } from '../data/rallar-data-test-runtime.ts';
+import {
+    createRallarTestFacade,
+    getRallarFacadeMocks,
+    resetRallarFacadeTestRuntime,
+    setRallarFacadeRoomSnapshots
+} from './rallar-facade-test-runtime.ts';
+
+interface ChatLine {
+    readonly text: string;
+}
+
+/** One carrier admission a send reached: the message the carrier admitted or refused, and its verdict. */
+interface CarrierAdmission {
+    readonly carrier: ALDeliveryCarrier;
+    readonly message: ALMessage;
+    readonly verdict: ALDeliveryAdmissionVerdict;
+}
+
+type OrderedStrategy = 'ws' | 'rtc' | 'rtc-with-ws-fallback';
+
+/** A facade whose middleware holds the session's two real carriers over one ordered-track ledger. */
+interface OrderedTrackFixture {
+    readonly facade: RallarFacade;
+    readonly rtc: RtcOriginOverlayFixture;
+    readonly socket: TestWebSocket;
+    readonly admissions: readonly CarrierAdmission[];
+    /** A send on the room's chat channel; absent options, it names the `chat` ordering key. */
+    send(strategy: OrderedStrategy, text: string, options?: RallarTypedMessageSendOptions<ChatLine>): Promise<RallarMessageHandle>;
+}
+
+/** The session is `a` of the room of `a`, `b` and `c`. */
+const SESSION_ID = 'a';
+
+const CHAT_DEFINITION: RallarRoomMessageChannelDefinition = {
+    topicId: 'room.chat',
+    typeId: 'room.chat.v1',
+    roomRef: ORIGIN_ROOM,
+    purpose: 'notification',
+    access: 'members'
+};
+
+const ORDERED_TRACK_RATE_FAILURE = { kind: 'refused', reason: 'capacity', limit: 'ordered-track-rate' } as const;
+
+const mocks = getRallarFacadeMocks();
+
+installFakeBroadcastChannelPerTest();
+
+/** The session's WS client on an open test socket, charging `orderedTrackRate`. */
+async function openOrderedTrackWsClient(orderedTrackRate: ALOrderedTrackRate) {
+    vi.stubGlobal('WebSocket', TestWebSocket);
+    const socket = new JsonWebSocketClient(() => 'ws://ordered-track-rate-test', createPassThroughTransportFaultPort());
+    const ws = createDefaultWsQueueBoxClientService({
+        qosProvider: {},
+        socket,
+        sessionId: SESSION_ID,
+        serverPeerId: 'server',
+        outbox: new InMemoryQueueBox(),
+        outboundOrderedTrackRate: orderedTrackRate
+    });
+    onTestFinished(() => {
+        ws.close();
+        vi.unstubAllGlobals();
+        TestWebSocket.instances.length = 0;
+    });
+    const connecting = socket.connect();
+    await Promise.resolve();
+    const native = TestWebSocket.instances[0]!;
+    native.open();
+    await connecting;
+    return { ws, socket: native };
+}
+
+/** Both carriers charge the one ledger, as a connect's WS client and RTC overlay do, and log each admission. */
+async function openOrderedTrackFixture(): Promise<OrderedTrackFixture> {
+    const orderedTrackRate = new ALOrderedTrackRate(AL_ORDERED_TRACK_RATE_LIMITS);
+    const snapshot = createOriginSnapshot([SESSION_ID, 'b', 'c'], 4);
+    setRallarFacadeRoomSnapshots([snapshot]);
+    const rtc = createRtcOriginOverlayFixture({ snapshot, nextHopPeerIds: ['b', 'c'], orderedTrackRate });
+    // The facade names the room's scoped overlay, so the origin's layout is accepted under that id too.
+    const overlayId = toScopedOverlayId(ORIGIN_ROOM);
+    rtc.overlays.accept(overlayId, { ...createOriginOverlay(['b', 'c']), overlayId });
+    const { ws, socket } = await openOrderedTrackWsClient(orderedTrackRate);
+    const admissions: CarrierAdmission[] = [];
+    const record = (carrier: ALDeliveryCarrier, result: ALOutboundEnqueueResult): ALOutboundEnqueueResult => {
+        admissions.push({ carrier, message: result.message, verdict: result.verdict });
+        return result;
+    };
+    mocks.apiMiddleware = createDefaultApiMiddlewareTestDouble({
+        session: { sessionId: SESSION_ID, clientId: SESSION_ID },
+        middleware: {
+            rtcRxStreamer: {
+                enqueueOutboxIfAbsent: async (message, carrierGap) => record('rtc', await rtc.manager.enqueueLegIfAbsent(message, carrierGap)),
+                handOverOutbox: async (msgId) => await rtc.manager.handOver(msgId)
+            },
+            webSocketQueueBox: {
+                enqueueOutboxIfAbsent: async (message) => record('ws', await ws.enqueueOutboxIfAbsent(message))
+            },
+            orderedTrackRateLimits: orderedTrackRate.limits
+        }
+    });
+    const facade = createRallarTestFacade();
+    const channel = facade.messages.room<ChatLine>(CHAT_DEFINITION);
+    return {
+        facade,
+        rtc,
+        socket,
+        admissions,
+        send: async (strategy, text, options = { orderingKey: 'chat' }) => await channel.send({ text }, { ...options, strategy })
+    };
+}
+
+/** The msgIds the carriers wrote: the frames the WS socket and the RTC overlay's next hops were handed. */
+function readWrittenMsgIds(carriers: OrderedTrackFixture): readonly string[] {
+    return [
+        ...carriers.socket.sent.map((frame) => (JSON.parse(frame) as ALMessage).id.msgId),
+        ...carriers.rtc.channels.b!.sent.map((sent) => sent.id.msgId),
+        ...carriers.rtc.channels.c!.sent.map((sent) => sent.id.msgId)
+    ];
+}
+
+describe('a hop-ordered room send past its track\'s rate, through the facade over the real carriers (R1)', () => {
+    beforeEach(() => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+        vi.clearAllMocks();
+        resetRallarFacadeTestRuntime();
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+        vi.useRealTimers();
+    });
+
+    it.each(['ws', 'rtc', 'rtc-with-ws-fallback'] as const)(
+        'ends the third send of one burst rejected for the ordered track rate on %s, with no carrier attempt',
+        async (strategy) => {
+            const carriers = await openOrderedTrackFixture();
+            const admitted = [await carriers.send(strategy, 'one'), await carriers.send(strategy, 'two')];
+            for (const handle of admitted) {
+                expect((await handle.wait({ until: AL_DELIVERY_ADMITTED_STATES })).lifecycle.state).toBe('queued');
+            }
+
+            const refused = await carriers.send(strategy, 'three');
+            const { lifecycle } = await refused.wait();
+            await vi.advanceTimersByTimeAsync(0);
+
+            expect(lifecycle).toMatchObject({
+                state: 'rejected',
+                evidence: { failure: ORDERED_TRACK_RATE_FAILURE, carrierFallback: undefined }
+            });
+            expect(lifecycle.evidence.reason).toContain('2 sends a second on this track, burst 2; next in 500 ms');
+            expect(lifecycle.evidence.attempts).toEqual([]);
+            const firstCarrier = strategy === 'ws' ? 'ws' : 'rtc';
+            expect(carriers.admissions.map(({ carrier, verdict }) => [carrier, verdict.kind])).toEqual([
+                [firstCarrier, 'admitted'],
+                [firstCarrier, 'admitted'],
+                [firstCarrier, 'refused']
+            ]);
+            expect(readWrittenMsgIds(carriers)).not.toContain(refused.msgId);
+        }
+    );
+
+    it.each(['ws', 'rtc', 'rtc-with-ws-fallback'] as const)(
+        'admits the next send on %s once the track has refilled, at the sequence the refused one would have taken',
+        async (strategy) => {
+            const carriers = await openOrderedTrackFixture();
+            for (const text of ['one', 'two']) {
+                await (await carriers.send(strategy, text)).wait({ until: AL_DELIVERY_ADMITTED_STATES });
+            }
+            const refused = await carriers.send(strategy, 'three');
+            expect((await refused.wait()).lifecycle.state).toBe('rejected');
+
+            await vi.advanceTimersByTimeAsync(500);
+            const next = await carriers.send(strategy, 'four');
+
+            expect((await next.wait({ until: AL_DELIVERY_ADMITTED_STATES })).lifecycle.state).toBe('queued');
+            expect(
+                carriers.admissions
+                    .filter(({ verdict }) => verdict.kind === 'admitted')
+                    .map(({ message }) => message.ordering?.seq)
+            ).toEqual([1, 2, 3]);
+        }
+    );
+
+    it('charges an RTC room send that states its sequence alone on the room\'s track', async () => {
+        const carriers = await openOrderedTrackFixture();
+        const roomTrack = toALGroupTargetKey(ORIGIN_ROOM);
+        for (const [text, seq] of [['one', 1], ['two', 2]] as const) {
+            await (await carriers.send('rtc', text, { seq })).wait({ until: AL_DELIVERY_ADMITTED_STATES });
+        }
+
+        const refused = await carriers.send('rtc', 'three', { seq: 3 });
+
+        expect((await refused.wait()).lifecycle).toMatchObject({
+            state: 'rejected',
+            evidence: { failure: ORDERED_TRACK_RATE_FAILURE }
+        });
+        expect(carriers.admissions.map(({ message, verdict }) => [message.ordering?.orderingKey, verdict.kind])).toEqual([
+            [roomTrack, 'admitted'],
+            [roomTrack, 'admitted'],
+            [roomTrack, 'refused']
+        ]);
+    });
+
+    it('reports the figures the session\'s ledger charges in readUsage', async () => {
+        const { facade } = await openOrderedTrackFixture();
+        await facade.connect();
+
+        expect(facade.messages.readUsage().orderedTrackRate).toEqual({ sendsPerSecond: 2, burst: 2 });
+    });
+});
