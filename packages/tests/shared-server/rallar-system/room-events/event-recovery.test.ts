@@ -5,7 +5,7 @@ import { AuthSessionPersistence } from '@shared-server/rallar-system/auth/persis
 import { AuthSessionRepository } from '@shared-server/rallar-system/auth/persistence/auth-session-repository.ts';
 import { mutationDescriptor } from '@shared-server/rallar-system/group-state/group-mutation-authority.ts';
 import { TemporaryEventService } from '@shared-server/rallar-system/room-events/temporary-event-service.ts';
-import { EventRoomAccessEffects } from '@shared-server/rallar-system/room-events/event-room-access-effects.ts';
+import { EventRoomAccessEffects } from '@shared-server/rallar-system/room-events/group-access/event-room-access-effects.ts';
 import { createSqlServerAppInbox } from '../../rallar-server/create-test-server-app-inbox.ts';
 import { createTestAuthSession } from '../group-state/group-state-test-runtime.ts';
 import { createAppInboxTestResilience } from '../app-inbox/test-support/app-inbox-resource-fixtures.ts';

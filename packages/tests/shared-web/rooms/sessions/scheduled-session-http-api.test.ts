@@ -35,6 +35,17 @@ describe('scheduled-session HTTP acknowledgement', () => {
         expect(create).toHaveBeenCalledWith(expect.objectContaining({ options: expect.objectContaining({ requestId: 'scheduled-create-once-0001' }) }));
     });
 
+    it('sends the exact seat offer reviewed by the signed-in player', async () => {
+        vi.mocked(sendApiHttpRequest).mockResolvedValue({ accepted: true });
+        await scheduledSessionHttpApi.change({
+            ref, session, signal: new AbortController().signal,
+            request: { requestId: 'scheduled-accept-offer-0001', action: 'accept-offer', startsAtEpochMs: null, expectedScheduleRevision: 4, offerRevision: 2 }
+        });
+        expect(sendApiHttpRequest).toHaveBeenCalledWith(expect.objectContaining({
+            body: { action: 'accept-offer', startsAtEpochMs: null, expectedScheduleRevision: 4, offerRevision: 2 }
+        }));
+    });
+
     it('accepts RSVP acknowledgement while preserving the stable request path', async () => {
         vi.mocked(sendApiHttpRequest).mockResolvedValue({ accepted: true });
         await expect(

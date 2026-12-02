@@ -173,7 +173,8 @@ function decodeGroupMutationIngressFacts(
             'joinCodeVerifier',
             'internalAuthority',
             'capacity',
-            'authenticatedAuthority'
+            'authenticatedAuthority',
+            ...(Object.hasOwn(facts, 'sessionOfferWindows') ? ['sessionOfferWindows'] : [])
         ],
         'Group mutation ingress facts'
     );
@@ -188,6 +189,7 @@ function decodeGroupMutationIngressFacts(
         resolvedJoinCode: decodedFacts.resolvedJoinCode,
         joinCodeVerifier: decodedFacts.joinCodeVerifier,
         internalAuthority: decodedFacts.internalAuthority,
+        ...(decodedFacts.sessionOfferWindows && { sessionOfferWindows: decodedFacts.sessionOfferWindows }),
         capacity: decodedFacts.capacity,
         authenticatedAuthority: decodedFacts.authenticatedAuthority
     };

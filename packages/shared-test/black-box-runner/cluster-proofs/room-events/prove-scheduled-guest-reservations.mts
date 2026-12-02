@@ -43,11 +43,11 @@ export async function proveScheduledGuestReservations(owner: ProofSession, playe
     } });
     const revised = await preview(player.apiBaseUrl);
     assert.equal(revised.participation, 'needs-confirmation');
-    assert.equal(revised.availableSeats, 1);
+    assert.equal(revised.availableSeats, 0);
     await requestJson(player.apiBaseUrl, command(guest), { method: 'POST', expectedStatus: 400,
         body: { guestSecret, action: 'reserve', expectedScheduleRevision: 1 } });
     await requestJson(player.apiBaseUrl, command(guest), { method: 'POST',
-        body: { guestSecret, action: 'reserve', expectedScheduleRevision: 2 } });
+        body: { guestSecret, action: 'reconfirm', expectedScheduleRevision: 2 } });
     assert.equal((await preview(owner.apiBaseUrl)).participation, 'reserved');
     await proveScheduledGuestTransfer(owner, player, groups);
 }

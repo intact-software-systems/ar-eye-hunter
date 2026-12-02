@@ -20,8 +20,9 @@ import type {
 } from '@shared/api/group-types.ts';
 import { computeGroupPresenceSummaryEntry } from '@shared/queuebox/GroupPresenceSummaryEntryContract.ts';
 import type { ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
-import { computeGroupSessionMembershipEffects } from '../schedule/compute-group-session-membership-effects.ts';
+import { computeGroupSessionMembershipEffects } from '../schedule/reservations/compute-group-session-membership-effects.ts';
 import { computeGroupObservationPublication } from '../schedule/compute-group-observation-publication.ts';
+import { computeScheduledSeatAlertSignals } from '../schedule/seat-alerts/scheduled-seat-alert.ts';
 import { computeGroupSessionViewPublication } from '../schedule/compute-group-session-view-publication.ts';
 import { computeGroupSessionDeadlines } from '../schedule/group-session-deadline.ts';
 
@@ -163,7 +164,7 @@ export function computeGroupMutationWriteResult(
             publicationGrantEffects: input.publicationGrantEffects,
             directorPresenceChanged: input.directorPresenceGroup !== undefined
         });
-    const sessionEffects = computeGroupSessionMembershipEffects(command, input.read, input.members);
+    const sessionEffects = computeGroupSessionMembershipEffects(input, group);
     const sessionReservationWrite = input.sessionReservationWrite ?? sessionEffects.sessionReservationWrite;
     const lobby = computeGroupLobbyMutation(sessionReservationWrite ? {...input, sessionReservationWrite} : input, group);
     const scheduled = computeScheduledMutationWrites(input, group, sessionReservationWrite);
@@ -447,6 +448,7 @@ function computeScheduledMutationWrites(
         timelineChanged: command.operation === 'settleTimeline' || (command.operation === 'updateGroup' && command.input.roomClock !== undefined)
     });
     const deadlines = computeGroupSessionDeadlines({
+        reservations: reservations?.value, previousReservations: read.sessionReservations?.value,
         changedMembers: members,
         previousMembers: [read.actorMember, read.targetMember, read.authorityMember, read.directorMember].filter((
             member
@@ -459,7 +461,7 @@ function computeScheduledMutationWrites(
         traceId: facts.traceId
     });
     return {
-        outboxWrites: [...publication.outbox, ...observation.outbox, ...deadlines, ...timelineDeadlines, ...guestDeadlines],
+        outboxWrites: [...(reservations ? computeScheduledSeatAlertSignals(read.sessionReservations?.value, reservations.value, { ...facts, createdAtEpochMs: facts.nowEpochMs }) : []), ...publication.outbox, ...observation.outbox, ...deadlines, ...timelineDeadlines, ...guestDeadlines],
         viewProvenance: [...publication.provenance, ...observation.provenance]
     };
 }

@@ -1,3 +1,4 @@
+import { readGroupSessionSchedule } from './group-sessions/group-session-schedule.ts';
 import { readRoomDirectorSuccession } from './room-directors/room-director-succession-record.ts';
 import type { AuthSession } from './api-config.ts';
 import { isApiJsonObject, type ApiJsonObject, type ApiJsonValue } from './api-json-value.ts';
@@ -215,6 +216,13 @@ export function resolveRallarGroupDirectorAppointmentEligibility(
         };
     }
 
+    const schedule = readGroupSessionSchedule(snapshot.group.metadata);
+    if (schedule?.seriesId) {
+        const allowed = (schedule.seriesHostId ?? snapshot.group.ownerPrincipalId) === localPrincipalId;
+        return { allowed, status: allowed ? 'allowed' : 'not-authorized',
+            ...(allowed ? {} : { reason: 'Only the host of this occurrence may direct play.' }),
+            localPrincipalId, localPeerId, localRole: member.role, localMemberStatus: member.status };
+    }
     if (isOwnerOrAdmin(member)) {
         return {
             allowed: true,

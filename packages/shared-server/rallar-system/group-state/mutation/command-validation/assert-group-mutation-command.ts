@@ -1,4 +1,4 @@
-import { assertSessionMutationInput } from '../../schedule/guest-booking-transfer.ts';
+import { assertSessionMutationInput } from '../../schedule/reservations/guest-booking-transfer.ts';
 import { assertGuestInvitationVerifier } from '../membership/group-guest-admission.ts';
 import { requireEpoch } from '@shared/api/exact-object-decoding.ts';
 import { decodeRoomDirectorSuccessionCommand } from '@shared/api/room-directors/room-director-succession-record.ts';
@@ -466,7 +466,7 @@ const GROUP_MUTATION_INPUT_KEYS: Readonly<Record<GroupMutationCommand['operation
         'invitedByPrincipalId',
         'invitationExpiresAtEpochMs'
     ],
-    changeGroupSession: [...ACTOR_INPUT_KEYS, 'action', 'expectedScheduleRevision', 'startsAtEpochMs', 'transferDigest', 'windowMs'],
+    changeGroupSession: [...ACTOR_INPUT_KEYS, 'action', 'expectedScheduleRevision', 'offerRevision', 'subscription', 'startsAtEpochMs', 'groupCreatedAtEpochMs', 'dueAtEpochMs', 'transferDigest', 'windowMs'],
     rotateGroupJoinCode: [...ACTOR_INPUT_KEYS, 'joinCode', 'expiresAtEpochMs'],
     connectPresence: [
         ...ACTOR_INPUT_KEYS,
