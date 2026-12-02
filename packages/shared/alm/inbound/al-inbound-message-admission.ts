@@ -543,7 +543,10 @@ function toAdmissionAcceptance(
         return { kind: 'resync-required' };
     }
     if (plan.dropReasonCode === 'duplicate') {
-        return duplicateCause === 'live-id' ? { kind: 'duplicate', liveIdOnly: true } : { kind: 'duplicate' };
+        if (duplicateCause === undefined) {
+            throw new TypeError('An arrival planned as a duplicate names no duplicate cause');
+        }
+        return { kind: 'duplicate', cause: duplicateCause };
     }
     return plan.dropReason ? { kind: 'not-admitted', reason: plan.dropReason } : { kind: 'admitted' };
 }

@@ -526,7 +526,7 @@ export class WsQueueBoxClientService {
         }
         const message = decoded.right!;
         if (message.id.senderId === this.sessionId) {
-            return Either.ofRight({ kind: 'duplicate' });
+            return Either.ofRight({ kind: 'duplicate', cause: 'own-echo' });
         }
         return await this.inboundRuntime.admitIncomingMessage(message, { kind: 'trusted-server' });
     }

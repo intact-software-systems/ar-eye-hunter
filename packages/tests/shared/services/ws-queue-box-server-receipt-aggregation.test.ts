@@ -628,14 +628,18 @@ describe('WS server receipt aggregation over the receipt record', () => {
         expect(rejection?.message).toBe(refused);
     });
 
-    it.each(['pending-admission', 'duplicate'] as const)(
-        'answers a copy the runtime accepts %s while its head is open with admitted again, from the head it opened',
-        async (kind) => {
+    it.each<ALInboundMessageRuntime.Acceptance>([
+        { kind: 'pending-admission' },
+        { kind: 'duplicate', cause: 'dedup-row' },
+        { kind: 'duplicate', cause: 'live-id' }
+    ])(
+        'answers a copy the runtime accepts %o while its head is open with admitted again, from the head it opened',
+        async (acceptance) => {
             const fixture = createAggregation();
             const admitted = admittedRoomMessage({ kind: 'admitted' });
 
             await fixture.aggregation.writeAdmittedReceipt(admitted);
-            await fixture.aggregation.writeAdmittedReceipt({ ...admitted, acceptance: { kind } });
+            await fixture.aggregation.writeAdmittedReceipt({ ...admitted, acceptance });
 
             expect(readReceipts(fixture)).toMatchObject([
                 { phase: 'admitted', expectedRecipientPeerIds: ['b', 'c'] },
@@ -648,7 +652,7 @@ describe('WS server receipt aggregation over the receipt record', () => {
     // Pins a copy that finds its head open and complete, the count that completed it having lost its `end`, answering
     // `admitted` and leaving the head open until a window or its deadline ends it.
     // A copy that is a duplicate by its live id alone may end it too (ruled 2026-12-02, "Open nothing; end approved").
-    it.each<ALInboundMessageRuntime.Acceptance>([{ kind: 'duplicate' }, { kind: 'duplicate', liveIdOnly: true }])(
+    it.each<ALInboundMessageRuntime.Acceptance>([{ kind: 'duplicate', cause: 'dedup-row' }, { kind: 'duplicate', cause: 'live-id' }])(
         'ends a complete open head a re-sent copy finds, and its ended work delivers the complete receipt (%o)',
         async (acceptance) => {
             const fixture = createAggregation();
@@ -673,8 +677,12 @@ describe('WS server receipt aggregation over the receipt record', () => {
     // that is a duplicate by its live id alone opens nothing and is answered nothing then; a same-key duplicate opens the
     // record its admission never opened, as before (ruled 2026-12-02, "Open nothing; end approved").
     it.each<{ readonly name: string; readonly acceptance: ALInboundMessageRuntime.Acceptance; readonly phases: readonly string[]; }>([
-        { name: 'by its live id alone opens nothing and is answered nothing', acceptance: { kind: 'duplicate', liveIdOnly: true }, phases: [] },
-        { name: 'by its own key\'s dedup row opens the head and is answered admitted', acceptance: { kind: 'duplicate' }, phases: ['admitted'] }
+        { name: 'by its live id alone opens nothing and is answered nothing', acceptance: { kind: 'duplicate', cause: 'live-id' }, phases: [] },
+        {
+            name: 'by its own key\'s dedup row opens the head and is answered admitted',
+            acceptance: { kind: 'duplicate', cause: 'dedup-row' },
+            phases: ['admitted']
+        }
     ])('a duplicate whose head is gone $name', async ({ acceptance, phases }) => {
         const fixture = createAggregation({ ingressAudience: ['a', 'b', 'c'], recordStores: undefined, originSocket: 'elsewhere' });
 
@@ -709,7 +717,7 @@ describe('WS server receipt aggregation over the receipt record', () => {
         const other = createAggregation({ ingressAudience: undefined, recordStores: admitting.recordStores, originSocket: 'elsewhere' });
         await admitting.aggregation.writeAdmittedReceipt(admittedRoomMessage({ kind: 'admitted' }));
 
-        await other.aggregation.writeAdmittedReceipt(admittedRoomMessage({ kind: 'duplicate' }));
+        await other.aggregation.writeAdmittedReceipt(admittedRoomMessage({ kind: 'duplicate', cause: 'dedup-row' }));
 
         expect(readPhases(admitting)).toEqual(['admitted']);
         expect(readPhases(other)).toEqual(['admitted']);
@@ -823,7 +831,7 @@ describe('WS server receipt aggregation of the admitted receipt on the origin\'s
         await runWorker(fixture);
         expect((await fixture.record.read(RECORD_REF)).right?.head.phase).toBe('complete');
 
-        await fixture.aggregation.writeAdmittedReceipt(admittedRoomMessage({ kind: 'duplicate' }));
+        await fixture.aggregation.writeAdmittedReceipt(admittedRoomMessage({ kind: 'duplicate', cause: 'dedup-row' }));
 
         expect(readPhases(fixture)).toEqual(['complete', 'complete']);
         expect(fixture.live.map((message) => toReceipt(message).phase)).toEqual(['admitted']);
@@ -884,7 +892,7 @@ describe('WS server receipt aggregation of a re-sent copy whose admission opened
         const fixture = createAggregation({ ingressAudience: ['a', 'b', 'c'], recordStores: undefined, originSocket: 'elsewhere' });
 
         await fixture.aggregation.writeAdmittedReceipt({
-            ...admittedRoomMessage({ kind: 'duplicate' }),
+            ...admittedRoomMessage({ kind: 'duplicate', cause: 'dedup-row' }),
             roomAudience: { recipientPeerIds: ['a', 'b'], snapshotVersion: SNAPSHOT_VERSION + 2 }
         });
 
@@ -902,7 +910,7 @@ describe('WS server receipt aggregation of a re-sent copy whose admission opened
     it('opens nothing for a copy whose admission row freezes to nobody', async () => {
         const fixture = createAggregation({ ingressAudience: ['a'], recordStores: undefined, originSocket: 'elsewhere' });
 
-        await fixture.aggregation.writeAdmittedReceipt(admittedRoomMessage({ kind: 'duplicate' }));
+        await fixture.aggregation.writeAdmittedReceipt(admittedRoomMessage({ kind: 'duplicate', cause: 'dedup-row' }));
 
         expect(fixture.enqueued).toEqual([]);
         expect((await fixture.record.read(RECORD_REF)).left).toEqual({ kind: 'head-absent' });
@@ -921,7 +929,7 @@ describe('WS server receipt aggregation of a re-sent copy whose admission opened
         }
     ])('opens nothing for a copy of a message that $name', async ({ toMessage }) => {
         const fixture = createAggregation({ ingressAudience: ['a', 'b', 'c'], recordStores: undefined, originSocket: 'elsewhere' });
-        const copy = admittedRoomMessage({ kind: 'duplicate' });
+        const copy = admittedRoomMessage({ kind: 'duplicate', cause: 'dedup-row' });
 
         await fixture.aggregation.writeAdmittedReceipt({ ...copy, message: toMessage(copy.message) });
 
@@ -940,7 +948,7 @@ describe('WS server receipt aggregation of a re-sent copy whose admission opened
         });
         const admitting = createAggregation({ ingressAudience: undefined, recordStores, originSocket: 'elsewhere' });
 
-        const answering = copying.aggregation.writeAdmittedReceipt(admittedRoomMessage({ kind: 'duplicate' }));
+        const answering = copying.aggregation.writeAdmittedReceipt(admittedRoomMessage({ kind: 'duplicate', cause: 'dedup-row' }));
         await hold.arrived;
         await admitting.aggregation.writeAdmittedReceipt(admittedRoomMessage({ kind: 'admitted' }));
         hold.release();

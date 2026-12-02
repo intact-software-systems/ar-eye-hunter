@@ -17,6 +17,7 @@ import type { ALVolatileSessionBudget } from '../volatile-budget/al-volatile-ses
 import type { ALDurableWorkOwnership } from '../work/al-durable-work-ownership.ts';
 import type { ALOrderingObserver } from './admission/resolve-al-ordering-observer-role.ts';
 import type { ALInboundAdmissionStore, ALInboundPlanner } from './al-inbound-admission-store.ts';
+import type { ALInboundDuplicateCause } from './al-inbound-planner-snapshot.ts';
 import type { ALInboundResyncRequired } from './al-inbound-resync-required.ts';
 import {
     recordALInboundAdmissionOutcome,
@@ -86,14 +87,7 @@ export namespace ALInboundMessageRuntime {
 
     export type Acceptance =
         | { readonly kind: 'admitted' | 'resync-required' | 'disposed' | 'pending-admission'; }
-        | {
-            readonly kind: 'duplicate';
-            /**
-             * Present only on a copy that is a duplicate by the live owner row of its id and sender alone, no dedup row
-             * of its own key living (S7): a receipt answer opens no record for it.
-             */
-            readonly liveIdOnly?: true;
-        }
+        | { readonly kind: 'duplicate'; readonly cause: ALInboundDuplicateCause; }
         | { readonly kind: 'not-admitted'; readonly reason: string; }
         | { readonly kind: 'control'; readonly handled: boolean; };
 

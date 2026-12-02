@@ -42,15 +42,15 @@ describe('toRoomSendCellAnswer', () => {
 
     it.each(
         [
-            'admitted',
-            'duplicate',
-            'resync-required',
-            'disposed',
-            'pending-admission'
+            { kind: 'admitted' },
+            { kind: 'duplicate', cause: 'dedup-row' },
+            { kind: 'resync-required' },
+            { kind: 'disposed' },
+            { kind: 'pending-admission' }
         ] as const
-    )('answers a send the entry accepted as %s with that kind alone', (kind) => {
-        expect(toRoomSendCellAnswer(accepted({ kind }), ANSWERED_AT_MS))
-            .toEqual({ acceptance: kind, answeredAtMs: 1_234.5625 });
+    )('answers a send the entry accepted as $kind with that kind alone', (acceptance) => {
+        expect(toRoomSendCellAnswer(accepted(acceptance), ANSWERED_AT_MS))
+            .toEqual({ acceptance: acceptance.kind, answeredAtMs: 1_234.5625 });
     });
 
     it('answers an offer the entry took for a control as a control, without the flag that says nothing of an ACK', () => {

@@ -77,10 +77,11 @@ export interface ALInboundStoredPlannerSnapshot {
 }
 
 /**
- * Why an arriving copy is a duplicate: a live dedup row of the key it names, or only the live owner row of its id and
- * sender (ruled 2026-11-29, S7), which a receipt answer tells apart.
+ * Why an arriving copy is a duplicate: a live dedup row of the key it names; only the live owner row or marker of its id
+ * and sender (ruled 2026-11-29, S7), which a receipt answer tells apart; or, at a WS client, its own message the server
+ * echoed back, which it never plans.
  */
-export type ALInboundDuplicateCause = 'dedup-row' | 'live-id';
+export type ALInboundDuplicateCause = 'dedup-row' | 'live-id' | 'own-echo';
 
 export interface ALInboundArrivalPlanningObservations extends ALInboundPlanningObservations {
     /** `undefined` for a copy that is no duplicate. */

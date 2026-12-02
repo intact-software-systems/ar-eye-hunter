@@ -215,7 +215,7 @@ describe('ALInboundMessageRuntime', () => {
         await expect.poll(() => restarted.dispatchedTexts).toEqual(['one', 'two']);
         expect(restarted.forwardedIds).toEqual([seq2.id.msgId, seq1.id.msgId]);
         const duplicate = await restarted.runtime.admitIncomingMessage(seq2, source);
-        expect(duplicate.right).toEqual({ kind: 'duplicate' });
+        expect(duplicate.right).toEqual({ kind: 'duplicate', cause: 'dedup-row' });
         expect(restarted.dispatchedTexts).toEqual(['one', 'two']);
         expect(restarted.forwardedIds).toEqual([seq2.id.msgId, seq1.id.msgId]);
     });

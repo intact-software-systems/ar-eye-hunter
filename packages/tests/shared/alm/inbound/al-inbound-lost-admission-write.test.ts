@@ -196,7 +196,7 @@ it('answers duplicate when its own message was admitted during its lost write', 
         return 'conflict';
     });
 
-    expect((await fixture.runtime.admitIncomingMessage(FIRST, INBOUND_TEST_SOURCE)).right).toEqual({ kind: 'duplicate' });
+    expect((await fixture.runtime.admitIncomingMessage(FIRST, INBOUND_TEST_SOURCE)).right).toEqual({ kind: 'duplicate', cause: 'dedup-row' });
 
     expect(await readRetainedAdmissions(fixture.stores)).toEqual([]);
     await runInboundWorkDueNow(fixture);

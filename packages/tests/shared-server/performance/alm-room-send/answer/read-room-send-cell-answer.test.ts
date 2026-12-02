@@ -21,7 +21,7 @@ describe('readRoomSendCellAnswer', () => {
 
         const answer = await readRoomSendCellAnswer(async (): Promise<EntryAnswer> => {
             offeredAtMs = nowMs();
-            return Either.ofRight({ kind: 'duplicate' });
+            return Either.ofRight({ kind: 'duplicate', cause: 'dedup-row' });
         }, nowMs);
 
         expect(offeredAtMs).toBe(100);

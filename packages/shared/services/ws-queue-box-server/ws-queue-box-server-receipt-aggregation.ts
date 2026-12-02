@@ -665,7 +665,7 @@ export class WsQueueBoxServerReceiptAggregation {
             await this.answerFromView(read.right);
             return;
         }
-        if (acceptance?.kind === 'duplicate' && acceptance.liveIdOnly === true) {
+        if (acceptance?.kind === 'duplicate' && acceptance.cause === 'live-id') {
             return;
         }
         const ingress = await this.#dependencies.readIngressAdmission(ref.msgId, ref.originPeerId);

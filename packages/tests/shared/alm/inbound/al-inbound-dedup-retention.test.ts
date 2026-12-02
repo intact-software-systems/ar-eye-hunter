@@ -108,7 +108,7 @@ describe('inbound dedup retention', () => {
 
             // The replay's answer is read first, so the replay's own batch has settled before any verdict.
             await expect.poll(() => readAcks(runtime)).toEqual([ack, ack]);
-            expect(replay.right).toEqual({ kind: 'duplicate' });
+            expect(replay.right).toEqual({ kind: 'duplicate', cause: 'dedup-row' });
             expect(runtime.delivered).toEqual(['dispatched']);
         }
     );
@@ -131,7 +131,7 @@ describe('inbound dedup retention', () => {
             const second = await runtime.runtime.admitIncomingMessage(underAnotherKey, SOURCE);
 
             await expect.poll(() => readAcks(runtime)).toEqual([ack, ack]);
-            expect(second.right).toEqual({ kind: 'duplicate', liveIdOnly: true });
+            expect(second.right).toEqual({ kind: 'duplicate', cause: 'live-id' });
             expect(runtime.delivered).toEqual(['dispatched']);
         }
     );
@@ -150,7 +150,7 @@ describe('inbound dedup retention', () => {
             });
 
             await runtime.runtime.ready();
-            expect((await runtime.runtime.admitIncomingMessage(copy, SOURCE)).right).toEqual({ kind: 'duplicate' });
+            expect((await runtime.runtime.admitIncomingMessage(copy, SOURCE)).right).toEqual({ kind: 'duplicate', cause: 'dedup-row' });
             await expect.poll(() => runtime.delivered).toEqual(['dispatched']);
         }
     );
@@ -182,7 +182,7 @@ describe('inbound dedup retention', () => {
 
             expect([first.right, insideTheWindow.right, pastTheWindow.right]).toEqual([
                 { kind: 'admitted' },
-                { kind: 'duplicate' },
+                { kind: 'duplicate', cause: 'dedup-row' },
                 { kind: 'admitted' }
             ]);
             await expect.poll(() => runtime.delivered).toEqual(['dispatched', 'dispatched']);

@@ -48,7 +48,7 @@ describe('an origin-authenticated readmission at the inbound runtime (ruling 1)'
         const message = createInboundTestRoomMessage('unreceipted', 'none', 'volatile');
 
         expect((await receiver.overRtc.runtime.admitIncomingMessage(message, RTC_ARRIVAL)).right).toEqual({ kind: 'admitted' });
-        expect((await receiver.overWs.runtime.admitIncomingMessage(message, WS_ARRIVAL)).right).toEqual({ kind: 'duplicate' });
+        expect((await receiver.overWs.runtime.admitIncomingMessage(message, WS_ARRIVAL)).right).toEqual({ kind: 'duplicate', cause: 'dedup-row' });
         await drainBoth(receiver);
 
         expect([...receiver.overRtc.delivered, ...receiver.overWs.delivered]).toEqual(['dispatched']);
@@ -73,7 +73,7 @@ describe('an origin-authenticated readmission at the inbound runtime (ruling 1)'
             expect(readAckStatuses(receiver.overWs)).toEqual(['delivered']);
             expect(await receiver.readOwner(origin)).toMatchObject({ originAuthenticated: true });
             // The origin's authenticated admission now owns the row: a further unsigned copy is its duplicate.
-            expect((await receiver.overRtc.runtime.admitIncomingMessage(forged, RTC_ARRIVAL)).right).toEqual({ kind: 'duplicate' });
+            expect((await receiver.overRtc.runtime.admitIncomingMessage(forged, RTC_ARRIVAL)).right).toEqual({ kind: 'duplicate', cause: 'dedup-row' });
         }
     );
 

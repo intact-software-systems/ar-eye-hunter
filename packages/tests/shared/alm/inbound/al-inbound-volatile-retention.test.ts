@@ -107,7 +107,7 @@ describe('the owner row a volatile inbound message keeps (D74)', () => {
                 kind: 'rtc-peer',
                 peerId: INBOUND_TEST_SENDER_PEER_ID
             })).right
-        ).toEqual({ kind: 'duplicate' });
+        ).toEqual({ kind: 'duplicate', cause: 'dedup-row' });
         await expect.poll(() => rtc.controlSends.flat().length).toBe(1);
     });
 
@@ -133,7 +133,7 @@ describe('the owner row a volatile inbound message keeps (D74)', () => {
         expect(pairs.fixture.delivered).toEqual([]);
         vi.setSystemTime(admittedAtMs + 60 * 60_000 - 1);
         expect((await pairs.fixture.runtime.admitIncomingMessage(message, INBOUND_TEST_SOURCE)).right)
-            .toEqual({ kind: 'duplicate' });
+            .toEqual({ kind: 'duplicate', cause: 'dedup-row' });
     });
 
     it('keeps reclaimable provenance while a nacks history row names its message', async () => {
@@ -220,7 +220,7 @@ describe('the owner row a volatile inbound message keeps (D74)', () => {
             { owner: undefined, canonicalMessage: undefined }
         ]);
         vi.setSystemTime(admittedAtMs + 60 * 60_000 - 1);
-        expect((await admit()).right).toMatchObject({ kind: 'duplicate' });
+        expect((await admit()).right).toMatchObject({ kind: 'duplicate', cause: 'dedup-row' });
 
         vi.setSystemTime(admittedAtMs + 60 * 60_000);
         backend.evictExpired();
@@ -355,7 +355,7 @@ describe('the live-id marker of an unreceipted message on the volatile lane', ()
         receiver.volatileStores.evictExpired();
 
         expect((await receiver.fixture.runtime.admitIncomingMessage(toUnreceiptedCopy('K2'), INBOUND_TEST_SOURCE)).right)
-            .toEqual({ kind: 'duplicate', liveIdOnly: true });
+            .toEqual({ kind: 'duplicate', cause: 'live-id' });
         await runInboundWorkDueNow({ queueEngine: receiver.fixture.queueEngine, stores: receiver.volatileStores });
         expect(receiver.fixture.delivered).toEqual(['dispatched']);
     });
