@@ -27,6 +27,7 @@ import { AL_OUTBOUND_COMMIT_ATTEMPTS, ALOutboundControlAdmission } from '@shared
 import { ALWorkHandler } from '@shared/alm/work/al-work-handler.ts';
 import type { ALWorkClaim } from '@shared/alm/work/al-work-queue-port.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
+import { BoundedTurnQueue } from '@shared/resilience/bounded-turn-queue.ts';
 
 import { createOutboundMessage, createOutboundTestRuntimeFor } from '../outbound-runtime-test-fixture.ts';
 import { decodeOutboundTestPayload, type OutboundTestPayload } from '../outbound-test-payload.ts';
@@ -269,11 +270,16 @@ function instrumentClaimWriters(claimRuns: ClaimRun[], elapsed: () => number): v
  * batch took.
  */
 function instrumentTurnWriters(): { readonly count: number; } {
-    const prototype = ALWorkHandler.prototype;
-    const runInTurn = prototype.runInTurn;
+    const handler = ALWorkHandler.prototype;
+    const runInTurn = handler.runInTurn;
+    vi.spyOn(handler, 'runInTurn').mockImplementation(function<T> (this: ALWorkHandler, task: () => Promise<T>) {
+        return runInTurn.call(this, AsyncLocalStorage.bind(task)) as Promise<T>;
+    });
+    const queue = BoundedTurnQueue.prototype;
+    const offer = queue.offer;
     const taken = { count: 0 };
-    vi.spyOn(prototype, 'runInTurn').mockImplementation(function<T> (this: ALWorkHandler, task: () => Promise<T>) {
-        const answer = runInTurn.call(this, AsyncLocalStorage.bind(task)) as Promise<T> | undefined;
+    vi.spyOn(queue, 'offer').mockImplementation(function<T> (this: BoundedTurnQueue, task: () => Promise<T>) {
+        const answer = offer.call(this, task) as Promise<T> | undefined;
         taken.count += answer === undefined ? 0 : 1;
         return answer;
     });

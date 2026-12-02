@@ -316,18 +316,11 @@ export class ALOutboundStoreLane<TPrepared> {
         msg: ALMessage,
         source: ALOutboundControlSource
     ): Promise<ALOutboundControlAdmissionResult> {
-        return await this.admitInTurn(() => this.admitControlMessage(msg, source));
+        return await this.work.runInTurn(() => this.admitControlMessage(msg, source));
     }
 
     async acceptReceipt(control: ALMessage): Promise<ALOutboundControlAdmissionResult> {
-        return await this.admitInTurn(() => this.admitReceipt(control));
-    }
-
-    /** The running batch's turn admits it, or, with no batch to take the turn, this call does. */
-    private async admitInTurn(
-        admit: () => Promise<ALOutboundControlAdmissionResult>
-    ): Promise<ALOutboundControlAdmissionResult> {
-        return await (this.work.runInTurn(admit) ?? admit());
+        return await this.work.runInTurn(() => this.admitReceipt(control));
     }
 
     private async admitControlMessage(

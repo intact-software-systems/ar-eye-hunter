@@ -410,14 +410,14 @@ export class ALWorkHandler<TSuccession = never> {
     }
 
     /**
-     * Hands the running batch a task it runs between two of its claims: after the claim in flight and the expedited
+     * Runs the task in the running batch's turn, between two of its claims: after the claim in flight and the expedited
      * claims it took, before its next claim, oldest first. One handed after the batch's last turns waits for the batch
-     * that follows, which the handler starts for it. Undefined when no batch takes it -- none runs, a page of turns
-     * already waits, or the handler is disposed -- and the caller runs the task itself. Neither a claim nor a turn may
-     * wait for a turn it hands: the batch reaches that turn only once they settled.
+     * that follows, which the handler starts for it. With no batch to take it -- none runs, a page of turns already
+     * waits, or the handler is disposed -- the task runs at once. Neither a claim nor a turn may wait for a turn it
+     * hands: the batch reaches that turn only once they settled.
      */
-    runInTurn<T>(task: () => Promise<T>): Promise<T> | undefined {
-        return this.turns.offer(task);
+    async runInTurn<T>(task: () => Promise<T>): Promise<T> {
+        return await (this.turns.offer(task) ?? task());
     }
 
     /**
@@ -566,6 +566,8 @@ export class ALWorkHandler<TSuccession = never> {
     private failBatch(error: Error, report: ALWorkBatchReport): void {
         this.readiness.settle(undefined);
         report.end('failed');
+        // Handed to the batch that follows, the waiting turns would start batch after failing batch.
+        this.turns.close();
         if (error instanceof ALAdmissionCorruptionError) {
             throw error;
         }

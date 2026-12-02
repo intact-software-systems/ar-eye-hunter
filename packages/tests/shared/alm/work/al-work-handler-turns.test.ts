@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
 import { AL_WORK_UNDESCRIBED_COMMIT } from '@shared/alm/work/al-work-readiness-memory.ts';
 
@@ -10,8 +10,8 @@ import {
 } from './al-work-expedite-harness.ts';
 import { newWorkEntry } from './al-work-test-entries.ts';
 
-/** Hands the batch a turn that logs `turn:<id>` when it runs and answers its id; undefined when the handler refused it. */
-function offerTurn(harness: ExpediteHarness, id: string): Promise<string> | undefined {
+/** Hands the batch a turn that logs `turn:<id>` when it runs and answers its id. */
+function offerTurn(harness: ExpediteHarness, id: string): Promise<string> {
     return harness.handler.runInTurn(async () => {
         harness.log.push(`turn:${id}`);
         return id;
@@ -28,11 +28,13 @@ async function startBatchWithSelectionHeld(harness: ExpediteHarness): Promise<()
     return open;
 }
 
-it('answers that no batch runs, so the caller runs the task itself', () => {
+it('runs a task at once while no batch runs', async () => {
     const harness = createExpediteHarness(16);
 
-    expect(offerTurn(harness, 'idle')).toBeUndefined();
-    expect(harness.log).toEqual([]);
+    const answer = offerTurn(harness, 'idle');
+
+    expect(harness.log).toEqual(['turn:idle']);
+    await expect(answer).resolves.toBe('idle');
 });
 
 it('runs a turn handed to a running batch after the claim in flight and before its next claim', async () => {
@@ -95,18 +97,17 @@ it('claims a row a turn named before the batch\'s next selected claim', async ()
     ]);
 });
 
-it('refuses a turn past a page of waiting turns, so that caller runs its task itself', async () => {
+it('runs a task at once past a page of waiting turns, beside the claim in flight', async () => {
     const harness = createExpediteHarness(2);
     const open = await startBatchHeldOn(harness, 'in-flight');
 
     const taken = [offerTurn(harness, 'a'), offerTurn(harness, 'b')];
-    const refused = offerTurn(harness, 'past-the-bound');
+    const pastTheBound = offerTurn(harness, 'past-the-bound');
+    expect(harness.log).toEqual(['run:in-flight', 'turn:past-the-bound']);
     open();
 
-    expect(taken.every((answer) => answer !== undefined)).toBe(true);
-    expect(refused).toBeUndefined();
-    await Promise.all(taken);
-    expect(harness.log).toEqual(['run:in-flight', 'turn:a', 'turn:b']);
+    await Promise.all([...taken, pastTheBound]);
+    expect(harness.log).toEqual(['run:in-flight', 'turn:past-the-bound', 'turn:a', 'turn:b']);
 });
 
 it('runs the turns waiting when its claims are done before the batch ends', async () => {
@@ -144,6 +145,33 @@ it('hands a turn handed during the batch\'s last turns to the batch that follows
     await expect.poll(() => harness.batches).toHaveLength(2);
 });
 
+it('runs the turns waiting when its batch fails at once, and starts no batch for them', async () => {
+    const harness = createExpediteHarness(16);
+    const claim = harness.port.claim.bind(harness.port);
+    const selecting = Promise.withResolvers<void>();
+    const failSelection = Promise.withResolvers<void>();
+    let selections = 0;
+    vi.spyOn(harness.port, 'claim').mockImplementation(async (input) => {
+        selections += 1;
+        if (selections > 1) {
+            return await claim(input);
+        }
+        selecting.resolve();
+        await failSelection.promise;
+        throw new Error('selection failed');
+    });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    harness.handler.committed(AL_WORK_UNDESCRIBED_COMMIT);
+    await selecting.promise;
+
+    const answer = offerTurn(harness, 'a');
+    failSelection.resolve();
+
+    await expect(answer).resolves.toBe('a');
+    await new Promise<void>((resolve) => setTimeout(resolve, 50));
+    expect(selections).toBe(1);
+});
+
 it('gives a turn\'s failure to its caller and runs the batch\'s next claim', async () => {
     const harness = createExpediteHarness(16);
     const open = await startBatchWithSelectionHeld(harness);
@@ -157,7 +185,7 @@ it('gives a turn\'s failure to its caller and runs the batch\'s next claim', asy
     await expect.poll(() => harness.log).toContain('run:z-selected');
 });
 
-it('runs the waiting turns at once when the handler is disposed, and refuses every turn after', async () => {
+it('runs the waiting turns at once when the handler is disposed, and every task handed after it at once', async () => {
     const harness = createExpediteHarness(16);
     const open = await startBatchHeldOn(harness, 'in-flight');
     const answer = offerTurn(harness, 'a');
@@ -166,7 +194,8 @@ it('runs the waiting turns at once when the handler is disposed, and refuses eve
 
     await expect(answer).resolves.toBe('a');
     expect(harness.log).toEqual(['run:in-flight', 'turn:a']);
-    expect(offerTurn(harness, 'after-disposal')).toBeUndefined();
+    await expect(offerTurn(harness, 'after-disposal')).resolves.toBe('after-disposal');
+    expect(harness.log).toEqual(['run:in-flight', 'turn:a', 'turn:after-disposal']);
     open();
     await disposed;
 });

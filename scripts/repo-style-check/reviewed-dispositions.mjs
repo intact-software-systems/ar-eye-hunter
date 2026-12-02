@@ -120,7 +120,8 @@ export const reviewedDispositions = Object.freeze([
     }),
     // Untrusted persisted account arrays are checked for bounded length, strings and uniqueness before entering reservation computation.
     Object.freeze({
-        path: 'packages/shared-server/rallar-system/group-state/schedule/reservations/decode-group-session-reservations.ts',
+        path:
+            'packages/shared-server/rallar-system/group-state/schedule/reservations/decode-group-session-reservations.ts',
         rule: 'boundary.unknown',
         symbol: 'decodeGroupSessionReservations',
         maximumMagnitude: 1
@@ -556,13 +557,13 @@ export const reviewedDispositions = Object.freeze([
         maximumMagnitude: 27
     }),
     // One resilience primitive per file (atomic-long, atomic-reference, sliding-window-counter, rate-limiter,
-    // circuit-breaker and the admission, timer and settle owners), each named for its export; the cache folder
+    // circuit-breaker and the admission, turn, timer and settle owners), each named for its export; the cache folder
     // precedent above holds 27.
     Object.freeze({
         path: 'packages/shared/resilience',
         rule: 'layout.directory-density',
         symbol: 'resilience',
-        maximumMagnitude: 22
+        maximumMagnitude: 23
     }),
     // One owner per concern of the WS server (dequeue authority, live delivery, track order, receipts, ...) beside the
     // `scope/` subfolder of per-recipient functions; 22 is the current count.
