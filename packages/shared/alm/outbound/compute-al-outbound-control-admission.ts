@@ -146,7 +146,8 @@ export function computeALOutboundControlAdmission(
 ): ALControlAdmissionCandidate {
     const history = appendControlHistory(read);
     const pending = computePendingAckWrite(read, history);
-    const terminal = isTerminalNackControl(read.parsed) && (read.pending === undefined || pending.kind === 'remove');
+    const terminal = read.parsed.type === 'nack' && isALTerminalNackReason(read.parsed.payload.reason) &&
+        (read.pending === undefined || pending.kind === 'remove');
     const receiptEnded = terminal || pending.kind === 'remove' ||
         (pending.kind === 'set' && isALOutboundReceiptComplete(pending.value));
     const messageEnd = toALOutboundControlMessageEnd({ read, pending });
@@ -306,7 +307,8 @@ function computePendingAckWrite(
             value: acceptALOutboundOutsideAudienceNack(read.pending, read.parsed.payload.logicalRecipientPeerId)
         };
     }
-    return isTerminalNackControl(read.parsed) && read.pending && endsReceipt(read, read.pending, history)
+    return read.parsed.type === 'nack' && isALTerminalNackReason(read.parsed.payload.reason) && read.pending &&
+            history.kind === 'nacks' && endsReceipt(read, read.pending, history.values)
         ? { kind: 'remove' }
         : { kind: 'unchanged' };
 }
@@ -318,10 +320,10 @@ function computePendingAckWrite(
 function endsReceipt(
     read: ALControlAdmissionRead,
     receipt: ALOutboundPendingAckSnapshot,
-    history: ALControlHistory
+    nacks: readonly ALNackPayload[]
 ): boolean {
     return read.source === 'trusted-server' || resolveALOutboundRelayRejection(read) !== undefined ||
-        (history.kind === 'nacks' && toALOutboundOwedPeerIds(receipt, history.values).length === 0);
+        toALOutboundOwedPeerIds(receipt, nacks).length === 0;
 }
 
 /**
@@ -376,8 +378,4 @@ export function mayALOutboundControlEndSend(parsed: ALPeerControlMessage): boole
     return parsed.type === 'nack' &&
         (isALTerminalNackReason(parsed.payload.reason) || isALOutboundRelayRejectionReason(parsed.payload.reason) ||
             parsed.payload.reason === 'not-yet-in-sync');
-}
-
-function isTerminalNackControl(parsed: ALPeerControlMessage): boolean {
-    return parsed.type === 'nack' && isALTerminalNackReason(parsed.payload.reason);
 }
