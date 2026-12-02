@@ -787,6 +787,25 @@ reliability. No hosted manifest carries them (D505).
   (`packages/tests/shared/multicast/rtc-relay-gap-repair.test.ts`) is the blocking proof of the relay's forward: it
   forwards the leaf's own signed gap NACK, which the origin verifies before it repairs the gap.
 
+The `room-rtc` conformance scenarios (`scenarios/room-rtc/`) prove that an ordinary room send, on the members topic
+with no grant, rides RTC signed and is judged by each page it reaches. They run in the three-agent family, full scope,
+over `rtc` and `rtc-with-ws-fallback`, after the granted cells that keep the room's topology. Each forges its frames
+with the same `rewrite` fault the granted cells use. No hosted manifest carries them.
+
+- `room-rtc-missing-proof`: a `strip-proof` rewrite deletes the proof of each `ack: 'none'` room send the sender
+  signed; the receiver and recipient-b each drop it `unauthorized: missing-proof`, and the publication is absent
+  on both.
+- `room-rtc-forged-sender`: a `forgeSender` rewrite names each signed `ack: 'none'` room send as recipient-b's live
+  session and registered key; the receiver and recipient-b each drop it `unauthorized: invalid-signature`, and the
+  publication is absent on both.
+- `room-rtc-forged-ordered-sequence` (S2): recipient-b publishes `ack: 'none'` on the cell's ordering key, minting
+  its sequence, under a `forgeSender` rewrite naming the sender, so each forged copy states the sender's id and the
+  next sequence of the sender's track, the first sequence 1. The receiver drops one `unauthorized:
+  invalid-signature` and cues; recipient-b releases its rewrite and cues `released`; only then does the sender send
+  sequence 1 of the track asking `ack: 'receiver'`, which ends `acknowledged`. The receiver receives it, its
+  `ordering-position` reads `entered` with prior `0` on the sender's track, no `omitted` event appears, and no forged
+  copy is delivered.
+
 `receipted-relay-path` (`scenarios/relay-path/`, three-agent, `rtc`, full scope)
 sends a non-granted receipted multicast through the forced path. The receiver owns
 the room, so its start state PUTs the path config the granted path cells use

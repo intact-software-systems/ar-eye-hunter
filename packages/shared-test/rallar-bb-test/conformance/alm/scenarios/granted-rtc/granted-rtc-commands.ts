@@ -47,10 +47,12 @@ const CUE_ATTEMPT_WAIT_MS = 1_500;
 
 export type GrantedRtcInboundRefusal = 'invalid-signature' | 'missing-proof';
 
-/** Every granted send states its receipt, so no cell leans on a channel default. */
+/** Every send of an RTC cell states its receipt, so no cell leans on a channel default. */
 export interface GrantedRtcDelivery {
     readonly ack: NonNullable<RallarBlackBoxTestMessagesSendCommand['ack']>;
     readonly reliability: NonNullable<RallarBlackBoxTestMessagesSendCommand['reliability']>;
+    /** Absent, the send rides no track; present, each send mints the next sequence of this track. */
+    readonly orderingKey?: string;
 }
 
 /** A publication asking no receipt, which only the receiver's cue confirms. */
@@ -75,14 +77,18 @@ export function toGrantedRtcOwnerCommands(owner: AlmConformanceStepInput): reado
  * says it saw the outcome. An attempt before the sender's snapshot holds its grant and key is refused, and one before
  * the receiver's snapshot names them is dropped there; both only make the loop publish again.
  */
-export function toPublishUntilCueCommand(step: AlmConformanceStepInput, cue: string): RallarBlackBoxTestCommand {
+export function toPublishUntilCueCommand(
+    step: AlmConformanceStepInput,
+    cue: string,
+    delivery: GrantedRtcDelivery
+): RallarBlackBoxTestCommand {
     const name = 'publish';
     return toPollCommand({
         step,
         name,
         phaseMs: SUBSCRIPTION_PHASE_MS,
         commands: [
-            toGrantedRtcSend(step, name, UNRECEIPTED_DELIVERY),
+            toRtcPublicationSend(step, name, delivery),
             { ...toCueWait(step, cue), timeoutMs: CUE_ATTEMPT_WAIT_MS }
         ]
     });
@@ -94,10 +100,14 @@ export function toRtcArrivalWait(receiver: AlmConformanceStepInput): RallarBlack
     return { ...wait, match: { ...wait.match, payloadFields: { 'data.transport': 'rtc' } } };
 }
 
-/** The publisher signs; this page rewrites each signed frame it writes until the cue, then releases the hold. */
+/**
+ * The publisher signs each `delivery` publication; this page rewrites each signed frame it writes until the cue, then
+ * releases the hold.
+ */
 export function toRewritingPublisherCommands(
     sender: AlmConformanceStepInput,
-    rewrite: AlmFaultRewrite
+    rewrite: AlmFaultRewrite,
+    delivery: GrantedRtcDelivery
 ): readonly RallarBlackBoxTestCommand[] {
     return [
         ...toCueListenCommands(sender),
@@ -110,7 +120,7 @@ export function toRewritingPublisherCommands(
                 toRtcRewriteFaultCommand(sender, { name: 'rewrite-hold-inject', rewrite, remaining: 'until-cleared' })
             ]
         }),
-        toPublishUntilCueCommand(sender, 'refused'),
+        toPublishUntilCueCommand(sender, 'refused', delivery),
         toRtcRewriteFaultCommand(sender, { name: 'rewrite-release', rewrite, remaining: 0 })
     ];
 }
@@ -125,11 +135,22 @@ export function toRefusedReceiverCommands(
 ): readonly RallarBlackBoxTestCommand[] {
     return [
         ...toGrantedRtcOwnerCommands(receiver),
-        toInboundRefusalWait(receiver, refusal),
-        ...toCueSendCommands(receiver, 'refused'),
-        toPublicationWait(receiver, PUBLICATION, true),
+        ...toRefusedFrameCommands(receiver, refusal),
         ...toUnsubscribeCommands(receiver, 'receiver')
     ];
+}
+
+/** This page drops the rewritten frame `unauthorized` for `refusal`, tells the publisher so, and never delivers it. */
+export function toRefusedFrameCommands(
+    step: AlmConformanceStepInput,
+    refusal: GrantedRtcInboundRefusal
+): readonly RallarBlackBoxTestCommand[] {
+    return [toInboundRefusalWait(step, refusal), ...toCueSendCommands(step, 'refused'), toUndeliveredWait(step)];
+}
+
+/** The cell's publication never reached this page's application. */
+export function toUndeliveredWait(step: AlmConformanceStepInput): RallarBlackBoxTestWaitCommand {
+    return toPublicationWait(step, PUBLICATION, true);
 }
 
 /** This page dropped a rewritten frame `unauthorized` for `refusal`. */
@@ -214,8 +235,8 @@ export function toOverlayNextHopsCommand(step: AlmConformanceStepInput): RallarB
     };
 }
 
-/** One room publication on the granted topic over the cell's carrier, its handle new on each attempt of the poll. */
-function toGrantedRtcSend(
+/** One room publication on the cell's topic over the cell's carrier, its handle new on each attempt of the poll. */
+function toRtcPublicationSend(
     step: AlmConformanceStepInput,
     name: string,
     delivery: GrantedRtcDelivery
@@ -229,7 +250,6 @@ function toGrantedRtcSend(
     return {
         ...send,
         commandId: toCommandId(step, `${name}-send`),
-        topicId: ALM_CONFORMANCE_GRANTED_TOPIC_ID,
         handleId: toLoopIterationSendHandleId(step)
     };
 }

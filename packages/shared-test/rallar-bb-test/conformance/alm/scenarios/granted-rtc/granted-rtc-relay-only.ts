@@ -2,8 +2,13 @@ import { ALM_CONFORMANCE_THREE_AGENT_ROLES } from '../../alm-conformance-roles.t
 import { FULL_TAGS, type AlmConformanceScenarioDefinition } from '../../alm-conformance-scenario-definition.ts';
 import { resolveAlmCarrierMatrixCellCarriers } from '../../carrier-matrix/resolve-alm-carrier-matrix-cell-carriers.ts';
 import { TOPIC_SUBSCRIPTION_SELECTOR } from '../topic-subscription/topic-subscription-commands.ts';
-import { toCueWait, toPublicationWait } from '../topic-subscription/topic-subscription-publications.ts';
-import { toPublishUntilCueCommand, toRtcArrivalWait } from './granted-rtc-commands.ts';
+import { toCueWait } from '../topic-subscription/topic-subscription-publications.ts';
+import {
+    toPublishUntilCueCommand,
+    toRtcArrivalWait,
+    toUndeliveredWait,
+    UNRECEIPTED_DELIVERY
+} from './granted-rtc-commands.ts';
 import { toPathMemberCommands, toPathOwnerCommands, toPathSenderCommands } from './granted-rtc-path.ts';
 import { PATH_START_GRANTS } from './granted-rtc-start-grants.ts';
 
@@ -29,12 +34,13 @@ export const grantedRtcRelayOnly: AlmConformanceScenarioDefinition = {
     messageSelector: TOPIC_SUBSCRIPTION_SELECTOR,
     startGrants: PATH_START_GRANTS,
     connect: { minReadyPeers: 1 },
-    toSenderCommands: (sender) => toPathSenderCommands(sender, [toPublishUntilCueCommand(sender, 'received')]),
+    toSenderCommands: (sender) =>
+        toPathSenderCommands(sender, [toPublishUntilCueCommand(sender, 'received', UNRECEIPTED_DELIVERY)]),
     toRecipientCommands: (recipient) =>
         recipient.role === 'receiver'
             ? toPathOwnerCommands(recipient, [toRtcArrivalWait(recipient)])
             : toPathMemberCommands(recipient, [
                 toCueWait(recipient, 'received'),
-                toPublicationWait(recipient, 'publication', true)
+                toUndeliveredWait(recipient)
             ])
 };

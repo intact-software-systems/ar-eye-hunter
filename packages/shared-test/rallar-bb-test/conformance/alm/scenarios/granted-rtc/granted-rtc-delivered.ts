@@ -14,7 +14,8 @@ import {
     GRANTED_RTC_CARRIERS,
     toGrantedRtcOwnerCommands,
     toPublishUntilCueCommand,
-    toRtcArrivalWait
+    toRtcArrivalWait,
+    UNRECEIPTED_DELIVERY
 } from './granted-rtc-commands.ts';
 import { LISTENER_AND_PUBLISHER_START_GRANTS } from './granted-rtc-start-grants.ts';
 
@@ -33,7 +34,9 @@ export const grantedRtcDelivered: AlmConformanceScenarioDefinition = {
     principalRoles: ['receiver', 'sender'],
     messageSelector: TOPIC_SUBSCRIPTION_SELECTOR,
     startGrants: LISTENER_AND_PUBLISHER_START_GRANTS,
-    toSenderCommands: (sender) => [...toCueListenCommands(sender), toPublishUntilCueCommand(sender, 'received')],
+    toSenderCommands: (
+        sender
+    ) => [...toCueListenCommands(sender), toPublishUntilCueCommand(sender, 'received', UNRECEIPTED_DELIVERY)],
     toRecipientCommands: toDeliveredReceiverCommands
 };
 

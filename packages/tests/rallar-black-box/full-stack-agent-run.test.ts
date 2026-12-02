@@ -60,7 +60,7 @@ function toScenarios(carrier: (typeof ALM_CONFORMANCE_CARRIERS)[number]) {
 }
 
 describe('ALM run on an agent per role', () => {
-    it('selects exactly the exhausted repair, paced list-isolation, receipted-audience, membership fence, leader, claim and reply-first-wins scenarios for the three-agent family on every carrier', () => {
+    it('selects exactly the exhausted repair, paced list-isolation, receipted-audience, membership fence, leader, claim, reply-first-wins and room frame proof scenarios for the three-agent family on every carrier', () => {
         const rtcScenarioKeys = [
             'aggregated-receipt',
             'missing-recipient-retry',
@@ -96,6 +96,9 @@ describe('ALM run on an agent per role', () => {
                 'leader-confirms',
                 'no-leader-refused',
                 'claim-refused-on-rtc',
+                // The forged sender names recipient-b's principal, which this run's callers do not name.
+                'room-rtc-missing-proof',
+                'room-rtc-forged-ordered-sequence',
                 'receipted-relay-path',
                 'relayed-gap-renewal',
                 'relayed-unreceipted-gap-renewal'
@@ -104,7 +107,9 @@ describe('ALM run on an agent per role', () => {
                 'paced-isolation-lists',
                 ...fallbackScenarioKeys,
                 'leader-confirms',
-                'claim-first-wins'
+                'claim-first-wins',
+                'room-rtc-missing-proof',
+                'room-rtc-forged-ordered-sequence'
             ]
         };
         for (const carrier of ALM_CONFORMANCE_CARRIERS) {

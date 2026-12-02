@@ -8,7 +8,8 @@ import { toCueListenCommands, toCueWait } from '../topic-subscription/topic-subs
 import {
     toInboundRefusalWait,
     toRefusedReceiverCommands,
-    toRewritingPublisherCommands
+    toRewritingPublisherCommands,
+    UNRECEIPTED_DELIVERY
 } from './granted-rtc-commands.ts';
 import { LISTENER_AND_PUBLISHER_START_GRANTS } from './granted-rtc-start-grants.ts';
 
@@ -31,7 +32,11 @@ export const grantedRtcForgedSender: AlmConformanceScenarioDefinition = {
     messageSelector: TOPIC_SUBSCRIPTION_SELECTOR,
     startGrants: [...LISTENER_AND_PUBLISHER_START_GRANTS, { grantee: 'recipient-b', publish: false, subscribe: false }],
     toSenderCommands: (sender) =>
-        toRewritingPublisherCommands(sender, { forgeSender: { principal: toPrincipalPlaceholder('recipient-b') } }),
+        toRewritingPublisherCommands(
+            sender,
+            { forgeSender: { principal: toPrincipalPlaceholder('recipient-b') } },
+            UNRECEIPTED_DELIVERY
+        ),
     toRecipientCommands: (recipient) =>
         recipient.role === 'receiver'
             ? toRefusedReceiverCommands(recipient, FORGED_SENDER_REFUSAL)

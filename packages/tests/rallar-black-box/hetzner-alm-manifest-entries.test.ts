@@ -6,6 +6,7 @@ import {
 
 import {
     ALM_CONFORMANCE_CARRIERS,
+    ALM_CONFORMANCE_RTC_CARRIERS,
     ALM_CONFORMANCE_SINGLE_HOP_CARRIERS
 } from '@shared-test/rallar-bb-test/conformance/alm/alm-conformance-carriers.ts';
 import {
@@ -274,7 +275,12 @@ describe('ALM conformance hosted lane families', () => {
             'alm-rtc-forged-recipient-ack',
             'alm-rtc-receipted-relay-path',
             'alm-rtc-relayed-gap-renewal',
-            'alm-rtc-relayed-unreceipted-gap-renewal'
+            'alm-rtc-relayed-unreceipted-gap-renewal',
+            // The room frame proof cells' evidence is the local full lane's; the forged sender names recipient-b's
+            // principal, which no caller here names, so only these two are defined.
+            ...['room-rtc-missing-proof', 'room-rtc-forged-ordered-sequence'].flatMap((key) =>
+                ALM_CONFORMANCE_RTC_CARRIERS.map((carrier) => `alm-${carrier}-${key}`)
+            )
         ];
         const defined = toFamilyCells(['three-agent']);
 
