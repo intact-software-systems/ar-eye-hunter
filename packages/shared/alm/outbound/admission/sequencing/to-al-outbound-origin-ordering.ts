@@ -111,7 +111,8 @@ export function toALOutboundOriginOrdering(input: ToALOutboundOriginOrderingInpu
  * The highest lower send the server may still be waiting for, `0` for none. A walk that stopped at its limit names the
  * highest servable send it read instead, since one it never read may still be awaited: a server that kept the track
  * holds or passed that send and waits behind it as it would behind the one below, and one that lost the track asks for
- * it, which the pair can still write.
+ * it, which the pair can still write. Not `0` even when every send it read is confirmed: one may sit buffered behind an
+ * unread one, and a server that kept the track would deliver the new copy ahead of it at its own position.
  */
 export function resolveALOutboundCarrierPriorSeq(walk: ALOutboundCarrierPriorWalk): number {
     const awaited = walk.sends.find(isALOutboundCarrierSendAwaited);

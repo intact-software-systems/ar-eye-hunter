@@ -1157,7 +1157,12 @@ at most (`AL_OUTBOUND_CARRIER_PRIOR_WALK_LIMIT`, one repair page). A server's `a
 position passed the send, since a copy it holds behind a gap is admitted too, so a confirmed send does not end the walk.
 A walk that reads 32 sends without an awaited one names the highest servable send it read: a server that kept the
 track holds or passed it and waits behind it as it would behind the one below, and one that lost the track asks for
-it, which the pair can still write. The server owes
+it, which the pair can still write. Naming `0` there instead, even with all 32 confirmed, is not safe: a confirmed send
+may sit buffered behind an unconfirmed one the walk never read, and a server that kept the track would read `0` as a
+prior at its own position and deliver the new copy ahead of those buffered copies. The cost falls on a server that lost
+the track while more than 32 confirmed sends are still servable: each re-sent copy names the next one down, so it walks
+that chain one gap round per send, highest first, until a walk reaches the track's lowest send within 32 or meets an
+awaited one, within its bounded hold (D713); past the hold it gives the rest up. The server owes
 such a copy's track the start at `carrierPriorSeq` and asks for that one send per gap round
 ([the inbound README](../inbound/README.md)).
 
@@ -1170,12 +1175,19 @@ over every lower leg of the track it still holds first, ascending, each re-admit
 leg from its RTC admission, while it can still hand over later, until its hand-over runs: a leg whose own settlement
 started its hand-over stays takeable while that hand-over waits its turn, so a WS first admission that runs before it
 takes it. Each taken leg keeps its msgId, deadline, frozen audience and handle, and records its own `carrier-fallback`
-(reason `track-order` for a leg taken with another). A leg whose deadline is past, or that no server-clock reading
-can judge, is let go instead: it stays on RTC to its own end and never reaches WS behind a later sequence (its WS
-admission would fail on the unjudged deadline anyway). A fallback send's first RTC leg, with its admission-time
+(reason `track-order` for a leg taken with another). A watched leg whose deadline is past, or that no server-clock
+reading can judge, is let go instead: it stays on RTC to its own end and never reaches WS behind a later sequence. A leg
+already handing over is taken all the same, since its RTC owner gave it up: its WS admission judges its deadline
+again, and with no clock reading one that states a deadline fails there, so its handle reads `failed`. A fallback send's first RTC leg, with its admission-time
 fallback, every WS first admission and every hand-over run one at a time per track (`KeyedSerialRuns`), so a fresh WS
 mint never overtakes a lower RTC admission or hand-over; a task holds its track at most 10.5 s, the longest a receiver
-holds a gap (D713), so one that never settles stops nothing behind it. A recipient that already took a lower sequence
+holds a gap (D713), so one that never settles stops nothing behind it. A task past that bound loses its turn, and with
+it the right to write WS: the dispatch reads the turn just before each WS admission, so a hand-over whose RTC hand-over
+or earlier re-admission stalled past the bound, or a fallback send whose RTC admission did, takes no lower leg and
+admits nothing on WS, and each leg it still had to admit there settles `failed`. The residue is a WS admission already
+past that read when the bound passes, stalled in the WS pair's `ready()` or its commit: it cannot be called back, so it
+can commit behind a later sequence of its track, which the server then drops as stale with no answer (ruling 8's open
+item; slice 2 answers it). A recipient that already took a lower sequence
 over RTC drops its WS copy as a duplicate by msgId. A leg the page no longer watches (a resumed durable send, D64, or a
 plain `rtc` send) is not handed over, and its RTC frame stays the recipient's gap to fill.
 

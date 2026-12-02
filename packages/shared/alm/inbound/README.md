@@ -995,7 +995,11 @@ server's receipt already answered for them or the origin can no longer write the
 under the same plan and eviction rules and the same bounded hold; the WS send it waits for follows its own carrier
 prior, so `0` there delivers it at once. The origin states the carrier prior again at each send of a copy, from reads
 alone, so a copy sent again to answer the gap NACK names the WS send still outstanding then, not the one its admission
-named. A copy that follows no WS send the server may still be waiting for states `0`, and a server that lost the track
+named. That reaches the server only where it reads the arriving copy: a server that already parks the message as a
+pending admission keeps the first copy's `carrierPriorSeq` in that row
+([`al-inbound-message-admission.ts`](./al-inbound-message-admission.ts), `retainPending`), takes a re-sent copy that
+differs from it by the origin's word alone as the same message, and replays the parked copy. A copy that follows no
+WS send the server may still be waiting for states `0`, and a server that lost the track
 (a restart, another instance) enters at it; one that names a send takes one gap round per lower WS send the origin can
 still write and has no confirmation of (an `ack: 'none'` send stays named while it is servable), within the bounded
 hold. A copy of a client's own WS send carries no
