@@ -4,7 +4,7 @@ import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { newALNackControlMessage } from '@shared/al-contracts/al-control.ts';
 import { AL_GAP_NACK_RELAY_HOP_LIMIT } from '@shared/al-contracts/al-message-resource-limits.ts';
 import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
-import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
+import type { ALDeliveryAdmissionVerdict, ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import type { ALOutboundPlanner } from '@shared/alm/outbound/admission/al-outbound-admission-store.ts';
 import type {
     ALOutboundDispatchPlan,
@@ -152,7 +152,10 @@ async function createTwoRouteFixture(): Promise<TwoRouteFixture> {
     };
 }
 
-function toSkippedVerdicts(settlements: readonly ALDeliverySettlement[], msgId: string): readonly unknown[] {
+function toSkippedVerdicts(
+    settlements: readonly ALDeliverySettlement[],
+    msgId: string
+): readonly ALDeliveryAdmissionVerdict[] {
     return settlements.flatMap((settlement) =>
         settlement.kind === 'admission' && settlement.msgId === msgId && settlement.verdict.kind === 'skipped'
             ? [settlement.verdict]

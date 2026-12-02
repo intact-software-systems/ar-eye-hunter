@@ -10,6 +10,7 @@ import {
 import { newALBroadcastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { newALNackControlMessage } from '@shared/al-contracts/al-control.ts';
 import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
+import type { ALDeliveryAdmissionVerdict } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { toALOutboundRepairRequesterKey } from '@shared/alm/outbound/to-al-outbound-effect-id.ts';
 
 import { drainUntil } from '../advance-until.ts';
@@ -152,7 +153,10 @@ function readRepairCopies(origin: RtcOriginOverlayFixture, message: ALMessage): 
     return { c: count('c'), r: count('r') };
 }
 
-function readSkippedVerdicts(origin: RtcOriginOverlayFixture, message: ALMessage): readonly unknown[] {
+function readSkippedVerdicts(
+    origin: RtcOriginOverlayFixture,
+    message: ALMessage
+): readonly ALDeliveryAdmissionVerdict[] {
     return origin.settlements.flatMap((settlement) =>
         settlement.kind === 'admission' && settlement.msgId === message.id.msgId && settlement.verdict.kind === 'skipped'
             ? [settlement.verdict]
