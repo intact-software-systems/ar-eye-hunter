@@ -29,6 +29,7 @@ import {
 } from '@shared/alm/delivery/compute-al-delivery-lifecycle.ts';
 import { resolveALDeliveryReceiptAlgo } from '@shared/alm/delivery/resolve-al-delivery-receipt-algo.ts';
 import type { RallarValidationIssue } from '@shared/api/rallar-validation.ts';
+import type { KeyedSerialRuns } from '@shared/resilience/keyed-serial-runs.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 import type { RtcSignalingDiagnostics } from '@shared/webrtc/rtc-signaling-diagnostics.ts';
 import {
@@ -167,16 +168,19 @@ export class BrowserRallarDeliveryRegistry {
      * hand-over -- after every one given for the track before it, so the WS pair admits the track's sequences in
      * ascending order (ruling 9).
      */
-    async runInTrackOrder<T>(trackKey: string | undefined, task: () => Promise<T>): Promise<T> {
+    async runInTrackOrder<T>(
+        trackKey: string | undefined,
+        task: (turn: KeyedSerialRuns.Turn) => Promise<T>
+    ): Promise<T> {
         return await this.fallback.runInTrackOrder(trackKey, task);
     }
 
     /**
      * Hands every leg of the track the fallback owner still holds to WS, ascending, before a WS first admission mints
-     * the track's next sequence there; the caller runs in the track's order (`runInTrackOrder`).
+     * the track's next sequence there; the caller runs in the track's order (`runInTrackOrder`), in `turn`.
      */
-    async handOverTrack(trackKey: string, context: ApiMiddleware): Promise<void> {
-        await this.writeTakenHandOvers(this.fallback.takeTrack(trackKey, Number.POSITIVE_INFINITY, context));
+    async handOverTrack(trackKey: string, context: ApiMiddleware, turn: KeyedSerialRuns.Turn): Promise<void> {
+        await this.writeTakenHandOvers(this.fallback.takeTrack(trackKey, Number.POSITIVE_INFINITY, context), turn);
     }
 
     /**
@@ -196,13 +200,16 @@ export class BrowserRallarDeliveryRegistry {
     private async writeHandOver(candidate: BrowserMessageFallbackCandidate): Promise<void> {
         await this.fallback.runInTrackOrder(
             toALOrderingTrackKey(candidate.message),
-            async () => await this.writeTakenHandOvers(this.fallback.takeHandOver(candidate))
+            async (turn) => await this.writeTakenHandOvers(this.fallback.takeHandOver(candidate), turn)
         );
     }
 
-    private async writeTakenHandOvers(taken: BrowserMessageFallbackController.Take): Promise<void> {
+    private async writeTakenHandOvers(
+        taken: BrowserMessageFallbackController.Take,
+        turn: KeyedSerialRuns.Turn
+    ): Promise<void> {
         this.recordEach(taken.settlements);
-        await this.fallback.writeHandOvers(taken.candidates);
+        await this.fallback.writeHandOvers(taken.candidates, turn);
     }
 
     private recordEach(settlements: readonly ALDeliverySettlement[]): void {

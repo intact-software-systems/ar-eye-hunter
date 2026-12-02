@@ -28,6 +28,7 @@ import type { GroupPublicationTopicPermissions } from '@shared/api/group-publica
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { RallarValidationIssue } from '@shared/api/rallar-validation.ts';
 import type { RtcGrantedTopicReader } from '@shared/multicast/publication/rtc-granted-topic-reader.ts';
+import type { KeyedSerialRuns } from '@shared/resilience/keyed-serial-runs.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 import { readBrowserServerExpiryEpochMs } from '../connection/server-clock/browser-server-clock-session.ts';
 
@@ -52,6 +53,18 @@ interface CapturedMessageAdmission {
     readonly trackedReceiptAlgo: ALAckAlgo;
     readonly durabilityDowngrade: ALDeliveryDurabilityDowngrade | undefined;
 }
+
+/** The settlement epoch a leg settles in, and its task's turn on its ordering track. */
+interface LegScope {
+    readonly lifetime: BrowserDeliverySettlements.Epoch;
+    readonly turn: KeyedSerialRuns.Turn;
+}
+
+/** A WS admission whose track task outlived its hold bound: a later sequence of its track may already be on WS. */
+const TRACK_TURN_LOST: ALDeliveryAdmissionVerdict = {
+    kind: 'failed',
+    detail: 'Its ordering track\'s task held the track past its bound, so a later sequence may already be on WS.'
+};
 
 /** The verdict of one carrier leg and what the strategy does next with it. */
 interface CarrierAdmission {
@@ -169,7 +182,7 @@ export class BrowserRallarMessageDispatch {
     }
 
     /**
-     * One carrier leg, whose failure is stated as its admission and never thrown. A leg that can send a sequence of
+     * One carrier leg, in its track's order where it has one (`writeTurnLeg`). A leg that can send a sequence of
      * its track to WS first -- a fallback send's first RTC leg, with its admission-time fallback, and any WS first
      * admission -- runs in its track's order with the track's hand-overs, so it finds every lower leg of the track
      * the fallback owner holds (ruling 9). A leg already refused admits nothing on either carrier, so it settles at once.
@@ -181,8 +194,18 @@ export class BrowserRallarMessageDispatch {
     ): Promise<void> {
         await this.input.deliveries.runInTrackOrder(
             refusal === undefined && isTrackOrderedLeg(delivery) ? toTrackOrderKey(delivery.message) : undefined,
-            async () => await this.writeCapturedMessage(delivery, lifetime, refusal)
-        ).catch((caught) => {
+            async (turn) => await this.writeTurnLeg(delivery, { lifetime, turn }, refusal)
+        );
+    }
+
+    /** One leg inside its task's turn on its track, whose failure is stated as its admission and never thrown. */
+    private async writeTurnLeg(
+        delivery: BrowserRallarMessageDispatch.Delivery,
+        scope: LegScope,
+        refusal: CapturedMessageAdmission | undefined
+    ): Promise<void> {
+        const { lifetime } = scope;
+        await this.writeCapturedMessage(delivery, scope, refusal).catch((caught) => {
             if (lifetime.isOpen()) {
                 lifetime.settlements[delivery.carrier]({
                     kind: 'admission',
@@ -197,19 +220,26 @@ export class BrowserRallarMessageDispatch {
         });
     }
 
+    /**
+     * A WS first admission takes its track's lower legs first. A task whose turn no longer holds the track takes none
+     * and admits nothing on WS: its leg fails (`TRACK_TURN_LOST`), read just before the WS admission.
+     */
     private async writeCapturedMessage(
         delivery: BrowserRallarMessageDispatch.Delivery,
-        lifetime: BrowserDeliverySettlements.Epoch,
+        scope: LegScope,
         refusal: CapturedMessageAdmission | undefined
     ): Promise<void> {
+        const { lifetime, turn } = scope;
         if (!lifetime.isOpen()) {
             return;
         }
         const mintTrackKey = toWsMintTrackKey(delivery, refusal);
-        if (mintTrackKey !== undefined) {
-            await this.input.deliveries.handOverTrack(mintTrackKey, delivery.context);
+        if (mintTrackKey !== undefined && turn.holdsKey()) {
+            await this.input.deliveries.handOverTrack(mintTrackKey, delivery.context, turn);
         }
-        const result = refusal ?? await this.writeChannelAdmission(delivery, lifetime);
+        const result = refusal ?? (delivery.carrier === 'ws' && !turn.holdsKey()
+            ? toUnadmittedAdmission(delivery.message, TRACK_TURN_LOST)
+            : await this.writeChannelAdmission(delivery, lifetime));
         if (result === undefined || !lifetime.isOpen()) {
             return;
         }
@@ -236,7 +266,7 @@ export class BrowserRallarMessageDispatch {
                 message: result.message,
                 canFallback: false
             };
-            await this.writeCapturedMessage(fallback, lifetime, this.readAdmissionRefusal(fallback));
+            await this.writeCapturedMessage(fallback, scope, this.readAdmissionRefusal(fallback));
             return;
         }
         const end = toCarrierAdmissionEndSettlement(admission, delivery.context.serverTime.readWorkEpochMs());
@@ -311,7 +341,7 @@ export class BrowserRallarMessageDispatch {
         this.input.deliveries.watchFallback({
             message: result.message,
             context: delivery.context,
-            readmit: () => this.writeLeg(wsLeg, lifetime, this.readAdmissionRefusal(wsLeg))
+            readmit: (turn) => this.writeTurnLeg(wsLeg, { lifetime, turn }, this.readAdmissionRefusal(wsLeg))
         });
     }
 

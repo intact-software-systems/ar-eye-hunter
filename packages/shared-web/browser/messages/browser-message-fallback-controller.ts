@@ -13,8 +13,10 @@ import { toError } from '@shared/resilience/to-error.ts';
 
 /**
  * The longest a receiver holds a gap before it gives the missing sequences up (D713): the renewal intervals at their
- * widest stretch, 10.5 s. A track task that holds its track longer no longer holds the sends behind it, since a lower
- * sequence that reached WS later still would be dropped as stale wherever it went.
+ * widest stretch, 10.5 s. A track task that holds its track longer no longer holds the sends behind it, so one that
+ * never settles stops nothing. It loses its right to write WS with its turn: the sends behind it were queued, not sent,
+ * so no receiver holds a gap for its lower sequence, and once one of them reaches WS first the server drops that lower
+ * sequence as stale.
  */
 const TRACK_TASK_MAX_HOLD_MS = AL_MESSAGE_RESOURCE_LIMITS.gapRenewalIntervalsMs.reduce((sum, ms) => sum + ms, 0) *
     AL_MESSAGE_RESOURCE_LIMITS.gapRenewalMaxStretch;
@@ -28,8 +30,11 @@ export interface BrowserMessageFallbackCandidate {
     readonly message: ALMessage;
     /** The middleware whose RTC owner hands the message over. */
     readonly context: ApiMiddleware;
-    /** Admits `message` on WS with `canFallback: false` in the epoch the first leg captured; never rejects. */
-    readonly readmit: () => Promise<void>;
+    /**
+     * Admits `message` on WS with `canFallback: false` in the epoch the first leg captured, inside the hand-over task's
+     * turn on its track; a turn that no longer holds the track admits nothing and fails the leg. Never rejects.
+     */
+    readonly readmit: (turn: KeyedSerialRuns.Turn) => Promise<void>;
 }
 
 /**
@@ -46,6 +51,9 @@ interface BrowserMessageFallbackCause {
     readonly reason: ALDeliveryFallbackReason;
     readonly detail: string;
 }
+
+/** The turn of a message on no ordering track: nothing waits behind it, so it never lets anything by. */
+const UNORDERED_TURN: KeyedSerialRuns.Turn = { holdsKey: () => true };
 
 /** A lower leg handed over because a later sequence of its track went to WS (ruling 9). */
 const TRACK_ORDER_FALLBACK: BrowserMessageFallbackCause = {
@@ -79,7 +87,9 @@ export namespace BrowserMessageFallbackController {
  * first admission, and each hand-over. Whichever of them sends a sequence to WS first takes every lower leg of the
  * track it finds -- handing over, or watched inside its deadline -- and hands them over before it, ascending, each with
  * its own `carrier-fallback`; a leg it cannot judge it lets go. A task holds its track at most
- * `TRACK_TASK_MAX_HOLD_MS`, so a hand-over or admission that never settles stops nothing behind it.
+ * `TRACK_TASK_MAX_HOLD_MS`, so a hand-over or admission that never settles stops nothing behind it; a task past it
+ * writes nothing more to WS (its turn, read just before each WS admission), and a leg it still had to admit there fails.
+ * A WS admission already in its commit when the bound passes cannot be called back, and may land behind a later one.
  */
 export class BrowserMessageFallbackController {
     private readonly watches = new Map<string, BrowserMessageFallbackWatch>();
@@ -102,8 +112,11 @@ export class BrowserMessageFallbackController {
     }
 
     /** Runs `task` after every task of the track given before it; a message on no track runs at once. */
-    async runInTrackOrder<T>(trackKey: string | undefined, task: () => Promise<T>): Promise<T> {
-        return trackKey === undefined ? await task() : await this.trackRuns.run(trackKey, task);
+    async runInTrackOrder<T>(
+        trackKey: string | undefined,
+        task: (turn: KeyedSerialRuns.Turn) => Promise<T>
+    ): Promise<T> {
+        return trackKey === undefined ? await task(UNORDERED_TURN) : await this.trackRuns.run(trackKey, task);
     }
 
     /**
@@ -152,10 +165,16 @@ export class BrowserMessageFallbackController {
         return { candidates: [candidate], settlements: [] };
     }
 
-    /** Hands each leg to WS in turn, each re-admitted on WS before the next is handed over. */
-    async writeHandOvers(candidates: readonly BrowserMessageFallbackCandidate[]): Promise<void> {
+    /**
+     * Hands each leg to WS in turn, each re-admitted on WS before the next is handed over, inside the turn of the task
+     * that took them: a leg re-admitted once that turn no longer holds the track fails instead (`readmit`).
+     */
+    async writeHandOvers(
+        candidates: readonly BrowserMessageFallbackCandidate[],
+        turn: KeyedSerialRuns.Turn
+    ): Promise<void> {
         for (const candidate of candidates) {
-            await writeFallback(candidate);
+            await writeFallback(candidate, turn);
         }
     }
 
@@ -228,10 +247,10 @@ function toCarrierFallback(
 }
 
 /** A hand-over that fails leaves the WS leg to try anyway: the RTC owner is gone or disposed. */
-async function writeFallback(candidate: BrowserMessageFallbackCandidate): Promise<void> {
+async function writeFallback(candidate: BrowserMessageFallbackCandidate, turn: KeyedSerialRuns.Turn): Promise<void> {
     const msgId = candidate.message.id.msgId;
     await candidate.context.middleware.rtcRxStreamer.handOverOutbox(msgId).catch((caught) => {
         console.error(`AL RTC hand-over of ${msgId} failed; admitting it on WS anyway`, toError(caught));
     });
-    await candidate.readmit();
+    await candidate.readmit(turn);
 }
