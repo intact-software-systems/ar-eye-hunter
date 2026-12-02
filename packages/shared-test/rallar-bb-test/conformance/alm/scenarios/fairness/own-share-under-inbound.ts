@@ -24,6 +24,7 @@ import {
 } from '../../alm-conformance-scenario-definition.ts';
 import { toStatsCommand } from '../../alm-conformance-session-commands.ts';
 import { toCommandId } from '../../alm-conformance-step-identities.ts';
+import { toLimitsReconnectResettle } from '../../to-limits-reconnect-commands.ts';
 import { toSettledStateCommands } from '../../to-settled-state-commands.ts';
 import {
     toBoundReconnectCommands,
@@ -66,7 +67,9 @@ const READY_REPEAT_MS = 8_000;
  * its own pool is under its share, and acknowledged; its ledger then reads the inbound pool at the bound, the own pool
  * under its share and no overload. One shared pool would have refused that send `capacity`. The receiver reconnects
  * with its constants last. The ledger is carrier-independent, and the lowered-limit reconnect is not stable under
- * `rtc-with-ws-fallback`'s readiness, so the cell runs on `ws` and `rtc`.
+ * `rtc-with-ws-fallback`'s readiness, so the cell runs on `ws` and `rtc`. The lowered reconnect re-plans the room for
+ * seconds, so in the lane every page applies the room's head once it settled, before the receiver's ready send and the
+ * flood that follows it.
  */
 export const ownShareUnderInbound: AlmConformanceScenarioDefinition = {
     scenarioId: 'own-share-under-inbound',
@@ -75,6 +78,7 @@ export const ownShareUnderInbound: AlmConformanceScenarioDefinition = {
     carriers: ALM_CONFORMANCE_SINGLE_HOP_CARRIERS,
     roles: ['sender', 'receiver'],
     laneFamily: 'two-agent',
+    resettles: [toLimitsReconnectResettle('receiver', 'lowered')],
     toSenderCommands: (sender) => [
         toReconnectedArrivalsCommand(sender, READY_INDEX, 0),
         toSendLoopCommand({
