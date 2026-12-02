@@ -1105,6 +1105,29 @@
       "description": "No-browser API-v1 authenticated raw WebSocket routing recipe."
     },
     {
+      "id": "api-v1-ws-capacity-refusal",
+      "recipe": "tests/api-v1/api-v1-ws-capacity-refusal.json",
+      "category": "api-v1-black-box",
+      "mode": "run",
+      "tier": 1,
+      "profiles": [
+        "api-v1-black-box",
+        "api-v1-black-box-recipes"
+      ],
+      "expectedExitCode": 0,
+      "artifactName": "api-v1-ws-capacity-refusal",
+      "requires": {
+        "httpServices": [
+          {
+            "name": "Rallar API",
+            "env": "RALLAR_API_BASE_URL",
+            "default": "http://127.0.0.1:18080"
+          }
+        ]
+      },
+      "description": "No-browser API-v1 WS server capacity refusal: a room member's send whose semanticKey is one character over the id rule is answered with one overloaded NACK naming it, and no recipient reads it."
+    },
+    {
       "id": "api-v1-state-read-convergence",
       "recipe": "tests/api-v1/api-v1-state-read-convergence.json",
       "category": "api-v1-black-box",
@@ -2329,7 +2352,10 @@
       "category": "api-v1-black-box",
       "mode": "run",
       "tier": 1,
-      "profiles": ["api-v1-black-box", "api-v1-black-box-recipes"],
+      "profiles": [
+        "api-v1-black-box",
+        "api-v1-black-box-recipes"
+      ],
       "expectedExitCode": 0,
       "artifactName": "api-v1-server-time",
       "requires": {
