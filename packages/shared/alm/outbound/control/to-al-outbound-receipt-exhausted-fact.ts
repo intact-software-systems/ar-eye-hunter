@@ -1,3 +1,4 @@
+import type { ALNackPayload } from '../../../al-contracts/al-control.ts';
 import type { ALOutboundPendingAckSnapshot } from '../../al-runtime-state-stores.ts';
 import type { ALDeliveryReceiptExhaustion } from '../../delivery/al-delivery-failure.ts';
 import type { ALOutboundSettlementFact } from '../al-outbound-message-runtime.ts';
@@ -28,4 +29,18 @@ export function toALOutboundReceiptExhaustedFact(
         ...exhaustion,
         detail
     };
+}
+
+/** A receipt a hop's terminal NACK ended, naming that hop and its reason. */
+export function toALOutboundHopRefusedFact(
+    receipt: ToALOutboundReceiptExhaustedFactInput['receipt'],
+    refusal: ALNackPayload,
+    traceId: string
+): ALOutboundSettlementFact {
+    return toALOutboundReceiptExhaustedFact({
+        receipt,
+        exhaustion: { cause: 'hop-refused', hopPeerId: refusal.fromPeerId, nackReason: refusal.reason },
+        detail: `Hop ${refusal.fromPeerId} refused the message: ${refusal.reason}.`,
+        traceId
+    });
 }

@@ -40,53 +40,69 @@ interface RelayFixture {
 }
 
 describe('a session\'s terminal NACK of a relayed, outbox-fanned receiver room send', () => {
-    it('ends the server\'s receipt row for both sessions when one answers a terminal NACK addressed to the origin', async () => {
+    it('keeps the server\'s receipt row and the stored message when one session answers a terminal NACK addressed to the origin', async () => {
         const fixture = await createRelayFixture();
         await relayRoomMessage(fixture);
-        expect(await readServerReceipt(fixture)).toMatchObject({
+        const receipt = {
             mode: 'receiver',
             expectedPeerIds: ['b', 'c'],
             ackedPeerIds: [],
             outsideAudiencePeerIds: []
-        });
+        };
+        expect(await readServerReceipt(fixture)).toMatchObject(receipt);
 
         expect(await fixture.service.acceptIncomingMessage(terminalNack(fixture, 'b'), 'b')).toEqual({
             right: { kind: 'control', handled: false }
         });
         await settleQueueEngine(fixture.engine);
 
+        expect(await readServerReceipt(fixture)).toMatchObject(receipt);
+        expect((await fixture.stores.admissionStore.readStoredMessage(MSG_ID))?.ended).toBe(false);
+        expect(readControlAdmissions(fixture)).toEqual([['nack-b', 'committed', 'none']]);
+        expect(readReceiptFacts(fixture)).toEqual([]);
+    });
+
+    it('ends the server\'s receipt row hop-refused at the second session\'s terminal NACK when both refuse', async () => {
+        const fixture = await createRelayFixture();
+        await relayRoomMessage(fixture);
+        await fixture.service.acceptIncomingMessage(terminalNack(fixture, 'b'), 'b');
+        await settleQueueEngine(fixture.engine);
+
+        expect(await fixture.service.acceptIncomingMessage(terminalNack(fixture, 'c'), 'c')).toEqual({
+            right: { kind: 'control', handled: false }
+        });
+        await settleQueueEngine(fixture.engine);
+
         expect(await readServerReceipt(fixture)).toBeUndefined();
         expect((await fixture.stores.admissionStore.readStoredMessage(MSG_ID))?.ended).toBe(true);
-        expect(fixture.diagnostics.flatMap((event) => event.kind === 'control-admission' ? [[event.msgId, event.outcome, event.reason]] : []))
-            .toEqual([['nack-b', 'committed', 'none']]);
+        expect(readControlAdmissions(fixture)).toEqual([['nack-b', 'committed', 'none'], ['nack-c', 'committed', 'none']]);
         const common = { msgId: MSG_ID, traceId: TRACE_ID, carrier: 'ws', atMs: expect.any(Number), lane: 'durable' };
-        expect(fixture.settlements.filter((settlement) => settlement.kind === 'acknowledgement' || settlement.kind === 'receipt-exhausted'))
-            .toEqual([
-                {
-                    ...common,
-                    kind: 'acknowledgement',
-                    mode: 'receiver',
-                    confirmedHopPeerIds: [],
-                    unconfirmedHopPeerIds: [],
-                    expectedRecipientPeerIds: ['b', 'c'],
-                    confirmedRecipientPeerIds: [],
-                    unconfirmedRecipientPeerIds: ['b', 'c'],
-                    outsideAudienceRecipientPeerIds: [],
-                    complete: false
-                },
-                {
-                    ...common,
-                    kind: 'receipt-exhausted',
-                    mode: 'receiver',
-                    confirmedPeerIds: [],
-                    unconfirmedPeerIds: ['b', 'c'],
-                    outsideAudiencePeerIds: [],
-                    cause: 'hop-refused',
-                    hopPeerId: 'b',
-                    nackReason: 'expired',
-                    detail: 'Hop b refused the message: expired.'
-                }
-            ]);
+        expect(readReceiptFacts(fixture)).toEqual([
+            {
+                ...common,
+                kind: 'acknowledgement',
+                mode: 'receiver',
+                confirmedHopPeerIds: [],
+                unconfirmedHopPeerIds: [],
+                expectedRecipientPeerIds: ['b', 'c'],
+                confirmedRecipientPeerIds: [],
+                unconfirmedRecipientPeerIds: ['b', 'c'],
+                outsideAudienceRecipientPeerIds: [],
+                complete: false
+            },
+            {
+                ...common,
+                kind: 'receipt-exhausted',
+                mode: 'receiver',
+                confirmedPeerIds: [],
+                unconfirmedPeerIds: ['b', 'c'],
+                outsideAudiencePeerIds: [],
+                cause: 'hop-refused',
+                hopPeerId: 'c',
+                nackReason: 'expired',
+                detail: 'Hop c refused the message: expired.'
+            }
+        ]);
     });
 
     it('retransmits to both sessions at the ACK timeout when neither answered', async () => {
@@ -98,7 +114,7 @@ describe('a session\'s terminal NACK of a relayed, outbox-fanned receiver room s
         await expect.poll(() => [readCopies(fixture.sockets.b), readCopies(fixture.sockets.c)]).toEqual([2, 2]);
     });
 
-    it('retransmits to neither session at the ACK timeout once one answered a terminal NACK', async () => {
+    it('retransmits to the other session alone at the ACK timeout once one answered a terminal NACK', async () => {
         const fixture = await createRelayFixture();
         await relayRoomMessage(fixture);
         await fixture.service.acceptIncomingMessage(terminalNack(fixture, 'b'), 'b');
@@ -106,7 +122,7 @@ describe('a session\'s terminal NACK of a relayed, outbox-fanned receiver room s
 
         await runPastAckTimeout(fixture);
 
-        expect([readCopies(fixture.sockets.b), readCopies(fixture.sockets.c)]).toEqual([1, 1]);
+        await expect.poll(() => [readCopies(fixture.sockets.b), readCopies(fixture.sockets.c)]).toEqual([1, 2]);
     });
 
     it('tells the origin nothing of the refusal, counts the other session\'s later ACK, and times its receipt out at the deadline', async () => {
@@ -282,6 +298,14 @@ async function runEnginePasses(fixture: RelayFixture): Promise<void> {
         await fixture.engine.executeOnce();
     }
     await settleQueueEngine(fixture.engine);
+}
+
+function readControlAdmissions(fixture: RelayFixture): readonly (readonly string[])[] {
+    return fixture.diagnostics.flatMap((event) => event.kind === 'control-admission' ? [[event.msgId, event.outcome, event.reason]] : []);
+}
+
+function readReceiptFacts(fixture: RelayFixture): readonly ALDeliverySettlement[] {
+    return fixture.settlements.filter((settlement) => settlement.kind === 'acknowledgement' || settlement.kind === 'receipt-exhausted');
 }
 
 function readOriginFrameTypes(fixture: RelayFixture): readonly string[] {

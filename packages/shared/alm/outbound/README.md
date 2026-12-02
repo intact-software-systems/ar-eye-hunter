@@ -1784,6 +1784,23 @@ left to that batch, which reads the ended receipt and completes. For a complete 
 batch also cleared the receipt row; that row now waits for its own expiry, which is harmless: every
 reader treats a complete receipt as ended.
 
+**A terminal NACK ends only its sender's part of a receipt (R10).** A terminal NACK (`expired`, `unauthorized`,
+`stale`, `resync-required`, `membership-fenced`, `held-by-other`, `unsupported`, `no-publish-grant`;
+[`isALTerminalNackReason`](../delivery/is-al-terminal-nack-reason.ts)) speaks for the peer the receipt counts: its
+`logicalRecipientPeerId` under `receiver` and `leader`, its `fromPeerId` under `hop` and `subtree`. That peer is refused
+while it is unconfirmed: a confirmation outranks a refusal, and a peer outside the audience or one the receipt does not
+count has no part to refuse. The refusal is read from the message's NACK history, the row every admitted NACK already
+writes; the receipt row has no refused class and lists a refused peer as unconfirmed
+([`to-al-outbound-receipt-classes.ts`](./control/to-al-outbound-receipt-classes.ts)). A peer's terminal NACK that
+leaves the receipt owing another peer is stored and ends nothing: the row, its timer, the repair-attempt row, the
+first-hop wait and the message stay, and nothing is stated. The ack-timeout retry targets only the peers still owed. A
+receipt that owes nobody but refused peers ends `receipt-exhausted` with `cause: 'hop-refused'`, naming the hop that
+sent the last refusal and its reason: at that refusal's own commit, as before, or, when its last answer is a
+confirmation after a refusal, at its next ACK timeout, since an ACK's admission does not read the NACK history. The
+trusted server's terminal NACK and a relay rejection end the whole send at once, whatever the receipt still owes, and a
+terminal NACK for a send with no receipt row is unchanged. The history keeps the last 256 NACKs of a message; a refusal
+that left it is owed again.
+
 **The hand-over (D66).** `ALOutboundMessageRuntime.handOver(msgId)` gives a message to another carrier's
 owner: it remembers the id for `DEFAULT_AL_REPOSITORY_TTL_MS` (60 minutes, D181), aborts the live attempt (which still settles its own
 `attempt-settled`), completes every later effect of the message silently, ends the message on the carrier it

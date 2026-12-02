@@ -2744,7 +2744,12 @@ A receiver judges a room send against the room snapshot it holds:
   and the handle reads `failed` with `failure: { kind: 'receipt-exhausted',
   cause: 'hop-refused', hopPeerId, nackReason: 'membership-fenced' }`, as any
   receipted send does when a hop refuses it; a room send with `ack: 'none'`
-  never hears it.
+  never hears it. With several recipients the fence ends only the fencing
+  recipient's part: the others keep their retries and their confirmations
+  count. The receipt ends `receipt-exhausted` with `cause: 'hop-refused'` when
+  it owes nobody but recipients that refused, naming the last refusal: at that
+  refusal, or at the next ACK timeout when the last answer was a confirmation
+  after a refusal.
 - On RTC a sender whose session is absent while its member is present waits as
   `not-yet-in-sync` at its own roster (presence is not the roster) and is fenced
   in a roster beyond its stamp; the WS server, whose presence is its own

@@ -28,6 +28,8 @@ interface DirectRecipientsFixture {
     readonly toC: ALMessage;
     readonly settlements: ALDeliverySettlement[];
     readonly sendCount: () => number;
+    /** The peers each ACK-timeout retry was planned for. */
+    readonly retriedFor: (readonly string[])[];
 }
 
 const ACTIVE_TOKEN = createRtcTopicSubscriptionsFixture([PUBLICATION_TOPIC_ID]);
@@ -44,50 +46,47 @@ describe('an RTC origin\'s receiver receipt over two direct recipients, one of w
         vi.useRealTimers();
     });
 
-    it('ends the receipt of both recipients on one recipient\'s membership-fenced NACK and refuses the other\'s later ACK', async () => {
+    it('counts the other recipient\'s ACK after one recipient fences the sender, and ends the receipt hop-refused at the next ACK timeout', async () => {
         const fixture = await createDirectRecipientsFixture();
         await fixture.b.receive(fixture.toB, 'a');
         await fixture.c.receive(fixture.toC, 'a');
         expect(toControlTuples(await fixture.b.readSentControls('a'))).toEqual([['ack', 'b', 'delivered']]);
         expect(toControlTuples(await fixture.c.readSentControls('a'))).toEqual([['nack', 'c', 'membership-fenced']]);
 
-        const [fence] = await fixture.c.readSent('a');
-        const [ack] = await fixture.b.readSent('a');
-        expect(await fixture.origin.acceptControlMessage(fence!, 'peer')).toEqual({ kind: 'committed' });
-        expect(await fixture.origin.acceptControlMessage(ack!, 'peer')).toEqual({
-            kind: 'rejected',
-            reason: 'AL acknowledgement confirms no peer of the pending outbound receipt'
-        });
+        await deliverAll([...await fixture.c.readSent('a'), ...await fixture.b.readSent('a')], fixture.origin);
+        expect(readReceiptFacts(fixture).map((fact) => fact.kind)).toEqual(['acknowledgement']);
+
+        await vi.advanceTimersByTimeAsync(ACK_TIMEOUT_MS + 2);
 
         expect([fixture.b.delivered.length, fixture.c.delivered.length]).toEqual([1, 0]);
+        expect(fixture.sendCount()).toBe(1);
         const common = { msgId: fixture.toB.id.msgId, traceId: 'trace-feed-1', carrier: 'rtc', atMs: expect.any(Number), lane: 'durable' };
-        expect(fixture.settlements.filter((settlement) => settlement.kind === 'acknowledgement' || settlement.kind === 'receipt-exhausted'))
-            .toEqual([
-                {
-                    ...common,
-                    kind: 'acknowledgement',
-                    mode: 'receiver',
-                    confirmedHopPeerIds: [],
-                    unconfirmedHopPeerIds: ['b', 'c'],
-                    expectedRecipientPeerIds: ['b', 'c'],
-                    confirmedRecipientPeerIds: [],
-                    unconfirmedRecipientPeerIds: ['b', 'c'],
-                    outsideAudienceRecipientPeerIds: [],
-                    complete: false
-                },
-                {
-                    ...common,
-                    kind: 'receipt-exhausted',
-                    mode: 'receiver',
-                    confirmedPeerIds: [],
-                    unconfirmedPeerIds: ['b', 'c'],
-                    outsideAudiencePeerIds: [],
-                    cause: 'hop-refused',
-                    hopPeerId: 'c',
-                    nackReason: 'membership-fenced',
-                    detail: 'Hop c refused the message: membership-fenced.'
-                }
-            ]);
+        expect(readReceiptFacts(fixture)).toEqual([
+            {
+                ...common,
+                kind: 'acknowledgement',
+                mode: 'receiver',
+                confirmedHopPeerIds: ['b'],
+                unconfirmedHopPeerIds: ['c'],
+                expectedRecipientPeerIds: ['b', 'c'],
+                confirmedRecipientPeerIds: ['b'],
+                unconfirmedRecipientPeerIds: ['c'],
+                outsideAudienceRecipientPeerIds: [],
+                complete: false
+            },
+            {
+                ...common,
+                kind: 'receipt-exhausted',
+                mode: 'receiver',
+                confirmedPeerIds: ['b'],
+                unconfirmedPeerIds: ['c'],
+                outsideAudiencePeerIds: [],
+                cause: 'hop-refused',
+                hopPeerId: 'c',
+                nackReason: 'membership-fenced',
+                detail: 'Hop c refused the message: membership-fenced.'
+            }
+        ]);
     });
 
     it('retries the silent recipient at the ACK timeout when no recipient refused', async () => {
@@ -98,16 +97,19 @@ describe('an RTC origin\'s receiver receipt over two direct recipients, one of w
         await vi.advanceTimersByTimeAsync(5 * ACK_TIMEOUT_MS);
 
         expect(fixture.sendCount()).toBe(4);
+        expect(fixture.retriedFor).toEqual([['c'], ['c'], ['c']]);
     });
 
-    it('retries nobody at the ACK timeout once one recipient\'s membership-fenced NACK ended the receipt', async () => {
+    it('retries the silent recipient and not the one that fenced the sender at the ACK timeout', async () => {
         const fixture = await createDirectRecipientsFixture();
         await fixture.c.receive(fixture.toC, 'a');
         await deliverAll(await fixture.c.readSent('a'), fixture.origin);
 
-        await vi.advanceTimersByTimeAsync(5 * ACK_TIMEOUT_MS);
+        await vi.advanceTimersByTimeAsync(ACK_TIMEOUT_MS + 2);
 
-        expect(fixture.sendCount()).toBe(1);
+        expect(fixture.retriedFor).toEqual([['b']]);
+        expect(fixture.sendCount()).toBe(2);
+        expect(readReceiptFacts(fixture)).toEqual([]);
     });
 });
 
@@ -121,6 +123,7 @@ async function createDirectRecipientsFixture(): Promise<DirectRecipientsFixture>
     const toB = await signPublication(chain.keys.a!, { ...frozen, forwarding: { ...frozen.forwarding, nextHopPeerIds: ['b'] } });
     const toC: ALMessage = { ...toB, forwarding: { ...toB.forwarding!, nextHopPeerIds: ['c'] } };
     const settlements: ALDeliverySettlement[] = [];
+    const retriedFor: (readonly string[])[] = [];
     let sends = 0;
     const origin = createDefaultOutboundTestRuntime({
         carrier: 'rtc',
@@ -142,16 +145,24 @@ async function createDirectRecipientsFixture(): Promise<DirectRecipientsFixture>
                 expectedPeerIds: ['b', 'c'],
                 nextHopPeerIds: ['b', 'c']
             }
-        })
+        }),
+        planRepairMessage: async (msg, request) => {
+            retriedFor.push(request.failedPeerIds);
+            return { msg, dropReasonCode: undefined, lane: 'volatile', preparedMessages: [{ kind: 'send', msgId: msg.id.msgId }] };
+        }
     });
     await enqueueOutboundOrThrow(origin, toB);
-    return { origin, b, c, toB, toC, settlements, sendCount: () => sends };
+    return { origin, b, c, toB, toC, settlements, sendCount: () => sends, retriedFor };
 }
 
 async function deliverAll(controls: readonly ALMessage[], origin: ALOutboundMessageRuntime<OutboundTestPayload>): Promise<void> {
     for (const control of controls) {
         expect(await origin.acceptControlMessage(control, 'peer')).toEqual({ kind: 'committed' });
     }
+}
+
+function readReceiptFacts(fixture: DirectRecipientsFixture): readonly ALDeliverySettlement[] {
+    return fixture.settlements.filter((settlement) => settlement.kind === 'acknowledgement' || settlement.kind === 'receipt-exhausted');
 }
 
 function toRemovedMember(member: GroupMember): GroupMember {
