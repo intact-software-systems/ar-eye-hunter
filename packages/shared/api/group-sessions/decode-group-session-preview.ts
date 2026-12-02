@@ -1,6 +1,7 @@
 import {
     requireEpoch,
     requireExactKeys,
+    requireExactOptionalKeys,
     requireOneOf,
     requirePositiveInteger,
     requireRecord,
@@ -21,7 +22,7 @@ import {
 /** Decode only the public projection; private reservation or membership rows are never accepted. */
 export function decodeGroupSessionPreview(value: unknown): GroupSessionPreview {
     const preview = requireRecord(value, 'Session preview');
-    requireExactKeys(preview, [
+    requireExactOptionalKeys({ value: preview, required: [
         'roomRef',
         'displayName',
         'schedule',
@@ -34,7 +35,7 @@ export function decodeGroupSessionPreview(value: unknown): GroupSessionPreview {
         'canReserve',
         'canEnter',
         'admissionDenial'
-    ], 'Session preview');
+    ], optional: ['offer','reconfirmByEpochMs'], label: 'Session preview' });
     const ref = requireRecord(preview.roomRef, 'Session room');
     requireExactKeys(ref, ['applicationId', 'workspaceId', 'groupId'], 'Session room');
     const roomRef = toCanonicalGroupRef(assertValidRallarGroupRef(ref));
@@ -54,7 +55,21 @@ export function decodeGroupSessionPreview(value: unknown): GroupSessionPreview {
     ) {
         throw new TypeError('Session permissions must be booleans');
     }
+    let offer: GroupSessionPreview['offer'];
+    if (preview.participation === 'offered') {
+        const current = requireRecord(preview.offer, 'Private scheduled offer');
+        requireExactKeys(current, ['revision','expiresAtEpochMs'], 'Private scheduled offer');
+        requirePositiveInteger(current.revision, 'Scheduled offer revision');
+        requireEpoch(current.expiresAtEpochMs, 'Scheduled offer expiry');
+        offer = { revision: Number(current.revision), expiresAtEpochMs: current.expiresAtEpochMs };
+    } else if (preview.offer !== undefined) throw new TypeError('Only the offered player can see a scheduled offer.');
+    if (preview.reconfirmByEpochMs !== undefined) {
+        requireEpoch(preview.reconfirmByEpochMs, 'Reconfirmation deadline');
+        if (preview.participation !== 'needs-confirmation') throw new TypeError('A reconfirmation deadline requires a pending decision.');
+    }
     return {
+        ...(offer && { offer }),
+        ...(preview.reconfirmByEpochMs !== undefined && { reconfirmByEpochMs: preview.reconfirmByEpochMs }),
         roomRef,
         displayName: preview.displayName,
         schedule: { ...preview.schedule },
@@ -64,7 +79,7 @@ export function decodeGroupSessionPreview(value: unknown): GroupSessionPreview {
         availableSeats: preview.availableSeats,
         participation: requireOneOf(
             preview.participation,
-            ['none', 'reserved', 'admitted', 'needs-confirmation', 'transferred'],
+            ['none', 'reserved', 'admitted', 'needs-confirmation', 'transferred', 'waiting', 'offered', 'offer-expired'],
             'Session participation'
         ),
         isOrganizer: preview.isOrganizer,

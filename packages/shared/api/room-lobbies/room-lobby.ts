@@ -47,6 +47,7 @@ export namespace RoomLobby {
         readonly dueAtEpochMs: number;
     }
     export interface CapacityClaims extends ReturnWindow {
+        readonly heldPlaces?: number;
         readonly principalIds: readonly string[];
     }
     export interface Waiter {
@@ -162,7 +163,8 @@ export function decodeRoomLobby(value: unknown): RoomLobby {
     const registration = decodeRoomLobbyRegistration(record.registration);
     const capacityClaims = decodeCapacityClaims(record.capacityClaims, revision, capacity);
     const occupied = new Set([...principals, ...(capacityClaims?.principalIds ?? [])]);
-    if (occupied.size > capacity || !Array.isArray(record.waiters) || (registration.closed && record.waiters.length > 0) || (record.waiters.length && occupied.size !== capacity)) {
+    const occupiedCount = occupied.size + (capacityClaims?.heldPlaces ?? 0);
+    if (occupiedCount > capacity || !Array.isArray(record.waiters) || (registration.closed && record.waiters.length > 0) || (record.waiters.length && occupiedCount !== capacity)) {
         throw new TypeError('Invalid lobby queue');
     }
     let previousGeneration = 0;

@@ -47,6 +47,7 @@ import {
     type CachedGroupStateService
 } from '@shared-server/rallar-system/group-state/snapshot/cached-group-state-service.ts';
 import { GroupStateCurrentSnapshotCache } from '@shared-server/rallar-system/group-state/snapshot/group-state-current-snapshot-cache.ts';
+import { GroupStateMembershipCache } from '@shared-server/rallar-system/group-state/snapshot/group-state-membership-cache.ts';
 import { GroupStateSnapshotReadThroughCache } from '@shared-server/rallar-system/group-state/snapshot/group-state-snapshot-read-through-cache.ts';
 import { createPrincipalGroupList } from '@shared-server/rallar-system/group-state/snapshot/principal-group-list.ts';
 import type {
@@ -114,6 +115,7 @@ export interface CreateApiV1MutationRuntimeInput {
     readonly appInboxFinishedRetentionMs: number;
     readonly disconnectedSessionRetentionMs: number;
     readonly groupCapacity: GroupPolicyCapacityConfig;
+    /** The entries the group current-snapshot cache and the group membership cache each keep at most. */
     readonly groupCurrentSnapshotCacheMaxEntries: number;
     readonly groupFormationRecomputeDebounceMs: number;
     readonly groupFormationRecomputeMaxWaitMs: number;
@@ -140,6 +142,7 @@ export interface ApiV1MutationRuntime {
     readonly clientSnapshotCache: ClientStateSnapshotReadThroughCache;
     readonly groupSnapshotCache: GroupStateSnapshotReadThroughCache;
     readonly groupCurrentSnapshotCache: GroupStateCurrentSnapshotCache;
+    readonly groupMembershipCache: GroupStateMembershipCache;
     readonly groupFormationMetrics: RallarGroupFormationMetricsRecorder;
     readonly groupStateService: CachedGroupStateService;
     readonly appInboxDequeueOptions: InboxQueueReader.Options;
@@ -167,7 +170,6 @@ interface ApiV1StateMutationDependencies {
     readonly clientStateEventStore: PSqlClientStateEventRepository;
     readonly clientSnapshotCache: ClientStateSnapshotReadThroughCache;
     readonly groupSnapshotCache: GroupStateSnapshotReadThroughCache;
-    readonly groupCurrentSnapshotCache: GroupStateCurrentSnapshotCache;
     readonly groupFormationMetrics: RallarGroupFormationMetricsRecorder;
 }
 
@@ -184,6 +186,7 @@ interface ApiV1MutationResources {
     readonly clientSnapshotCache: ClientStateSnapshotReadThroughCache;
     readonly groupSnapshotCache: GroupStateSnapshotReadThroughCache;
     readonly groupCurrentSnapshotCache: GroupStateCurrentSnapshotCache;
+    readonly groupMembershipCache: GroupStateMembershipCache;
     readonly groupFormationMetrics: RallarGroupFormationMetricsRecorder;
 }
 
@@ -195,6 +198,7 @@ interface CreateGroupStateInboxServiceFactoryInput extends ApiV1StateMutationDep
 }
 
 interface CreateAppClientInboxServiceFactoryInput extends ApiV1StateMutationDependencies {
+    readonly groupMembershipCache: GroupStateMembershipCache;
     readonly disconnectedSessionRetentionMs: number;
     readonly wsOutboundAdmissionNamespace: string;
 }
@@ -238,6 +242,7 @@ export function createApiV1MutationRuntime(
         clientSnapshotCache: resources.clientSnapshotCache,
         groupSnapshotCache: resources.groupSnapshotCache,
         groupCurrentSnapshotCache: resources.groupCurrentSnapshotCache,
+        groupMembershipCache: resources.groupMembershipCache,
         groupFormationMetrics: resources.groupFormationMetrics,
         groupStateService,
         appInboxDequeueOptions,
@@ -250,6 +255,7 @@ export function createApiV1MutationRuntime(
         }),
         createAppClientInboxService: createAppClientInboxServiceFactory({
             ...stateDependencies,
+            groupMembershipCache: resources.groupMembershipCache,
             disconnectedSessionRetentionMs: input.disconnectedSessionRetentionMs,
             wsOutboundAdmissionNamespace: input.wsOutboundAdmissionNamespace
         }),
@@ -342,6 +348,11 @@ function createApiV1MutationResources(
             nowEpochMs,
             maxEntries: input.groupCurrentSnapshotCacheMaxEntries
         }),
+        groupMembershipCache: new GroupStateMembershipCache({
+            versionReader: runtimeStateRepository,
+            nowEpochMs,
+            maxEntries: input.groupCurrentSnapshotCacheMaxEntries
+        }),
         groupFormationMetrics: createGroupFormationMetricsRecorder()
     };
 }
@@ -365,7 +376,6 @@ function createApiV1StateMutationDependencies(
         clientStateEventStore: resources.clientStateEventStore,
         clientSnapshotCache: resources.clientSnapshotCache,
         groupSnapshotCache: resources.groupSnapshotCache,
-        groupCurrentSnapshotCache: resources.groupCurrentSnapshotCache,
         groupFormationMetrics: resources.groupFormationMetrics
     };
 }
@@ -465,7 +475,8 @@ function createAppClientInboxServiceFactory(
                 clientStateEventStore: input.clientStateEventStore,
                 serviceId: input.serviceId,
                 timing: input.timing,
-                currentGroupSnapshots: input.groupCurrentSnapshotCache
+                nowMs: input.nowEpochMs,
+                groupMemberships: input.groupMembershipCache
             }),
             cache: input.clientSnapshotCache
         });

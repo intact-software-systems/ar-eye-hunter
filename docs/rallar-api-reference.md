@@ -3529,10 +3529,11 @@ Read routes:
 - `GET /api/admin/operations/queues` returns QueueBox and app-inbox result row
   counts by type/status plus expiry pressure.
 - `GET /api/admin/operations/realtime` returns process-local WebSocket status,
-  RTC topology metrics, group-formation metrics, the ALM receipt diagnostics (`almReceipts`), and the
-  group audience cache size (`caches.groupAudienceSnapshots`, the groups whose current snapshot that cache
-  keeps; it holds the process's only version-probed read-through cache today). Responses include a warning
-  because these metrics are process-local in multi-server deployments. Each `almReceipts.diagnostics.messages`
+  RTC topology metrics, group-formation metrics, the ALM receipt diagnostics (`almReceipts`), and the sizes
+  of the process's two version-probed read-through caches: `caches.groupAudienceSnapshots`, the groups whose
+  current snapshot the group current-snapshot cache keeps, and `caches.groupAudienceMemberships`, the groups
+  whose group and member rows the group membership cache keeps for client audience reads. Responses include a
+  warning because these metrics are process-local in multi-server deployments. Each `almReceipts.diagnostics.messages`
   entry carries a required `traceId`, the trace of the message's latest receipt fact. `alm.deliveredMarkers` counts
   the unexpired delivered markers in the shared Postgres store; when that read fails, the whole response fails.
 - `GET /api/admin/operations/state` and

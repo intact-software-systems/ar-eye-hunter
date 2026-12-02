@@ -58,13 +58,13 @@ export function requireEpoch(value: unknown, label: string): asserts value is nu
     }
 }
 
-export function requirePositiveInteger(value: unknown, label: string): void {
+export function requirePositiveInteger(value: unknown, label: string): asserts value is number {
     if (!Number.isSafeInteger(value) || (value as number) <= 0) {
         throw new TypeError(`${label} must be a positive safe integer`);
     }
 }
 
-export function requireNullableEpoch(value: unknown, label: string): void {
+export function requireNullableEpoch(value: unknown, label: string): asserts value is number | null {
     if (value !== null) {
         requireEpoch(value, label);
     }

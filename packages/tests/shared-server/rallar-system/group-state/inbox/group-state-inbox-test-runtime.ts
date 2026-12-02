@@ -18,6 +18,7 @@ import {
     type CachedGroupStateServiceCache
 } from '@shared-server/rallar-system/group-state/snapshot/cached-group-state-service.ts';
 import type { RallarTimingSink } from '@shared-server/rallar-system/observability/timing.ts';
+import { createTestPrincipalGroupList } from '@shared-test/shared-server/create-test-principal-group-list.ts';
 import { createTestGroupStateRepository } from '@shared-test/shared-server/create-test-state-repositories.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
@@ -100,7 +101,7 @@ export async function createAuthorityHarness(
             durable: durableGroupStateService,
             cache: options.snapshotCache,
             current: durableGroupStateService,
-            principalGroups: repository
+            principalGroups: createTestPrincipalGroupList(repository)
         })
         : durableGroupStateService;
     return {

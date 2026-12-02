@@ -44,7 +44,7 @@ import {
     groupStateUpdateTopicSubscriptionDescriptor,
     toTopicSubscriptionDeleteBatchEffect
 } from '../../persistence/subscription/group-topic-subscription-write-descriptors.ts';
-import { GROUP_SESSION_RESERVATIONS_NAMESPACE } from '../../schedule/group-session-reservation-storage.ts';
+import { GROUP_SESSION_RESERVATIONS_NAMESPACE } from '../../schedule/reservations/group-session-reservation-storage.ts';
 import type {
     GroupMutationDomainWrite,
     GroupMutationFacts,

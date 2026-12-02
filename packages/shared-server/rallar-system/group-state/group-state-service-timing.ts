@@ -68,6 +68,7 @@ type InternalCommandIngressCapture =
     | 'captureFormationCriterionMutationIngress'
     | 'captureFormationAutomationMutationIngress'
     | 'captureTopologyPublicationMutationIngress'
+    | 'captureSessionSeatDeadlineMutationIngress'
     | 'captureTimelineDeadlineMutationIngress'
     | 'captureGuestMembershipMutationIngress'
     | 'captureActivationStatusMutationIngress';
@@ -129,6 +130,7 @@ function createTimedIngressCaptureOperations(
         captureFormationAutomationMutationIngress: timedCommand('captureFormationAutomationMutationIngress'),
         captureTopologyPublicationMutationIngress: timedCommand('captureTopologyPublicationMutationIngress'),
         captureGuestMembershipMutationIngress: timedCommand('captureGuestMembershipMutationIngress'),
+        captureSessionSeatDeadlineMutationIngress: timedCommand('captureSessionSeatDeadlineMutationIngress'),
         captureTimelineDeadlineMutationIngress: timedCommand('captureTimelineDeadlineMutationIngress'),
         captureActivationStatusMutationIngress: timedCommand('captureActivationStatusMutationIngress'),
         captureExpiredPresenceMutationIngresses: async (atEpochMs) =>

@@ -18,6 +18,7 @@ export namespace EventOrganizerRecovery {
 }
 
 export interface EventOrganizerRecovery extends EventOrganizerRecovery.Policy {
+    readonly policyRevision: number;
     readonly loss: EventOrganizerRecovery.Loss | null;
 }
 
@@ -34,17 +35,19 @@ export function decodeEventRecoveryPolicy(value: unknown): EventOrganizerRecover
     requireExactOptionalKeys({ value: row, required: [], optional: ['replacementId', 'deputyId', 'graceMs', 'tierWindowMs'], label: 'Organizer recovery policy' });
     const replacementId = row.replacementId == null ? null : assertValidRallarRouteId(row.replacementId);
     const deputyId = row.deputyId == null ? null : assertValidRallarRouteId(row.deputyId);
-    if (replacementId !== null && replacementId === deputyId) throw new TypeError('Organizer priority tiers must name different staff.');
+    if (replacementId !== null && replacementId === deputyId) throw new TypeError('Organizer priority tiers must name different participants.');
     return { replacementId, deputyId, graceMs: decodeRecoveryDuration(row.graceMs === undefined ? 120_000 : row.graceMs),
         tierWindowMs: decodeRecoveryDuration(row.tierWindowMs === undefined ? 60_000 : row.tierWindowMs) };
 }
 
 export function decodeEventOrganizerRecovery(value: unknown): EventOrganizerRecovery {
     const row = requireRecord(value, 'Stored organizer recovery');
-    requireExactKeys(row, ['replacementId', 'deputyId', 'graceMs', 'tierWindowMs', 'loss'], 'Stored organizer recovery');
-    const { loss, ...policy } = row;
+    requireExactKeys(row, ['replacementId', 'deputyId', 'graceMs', 'tierWindowMs', 'policyRevision', 'loss'], 'Stored organizer recovery');
+    const { policyRevision, loss, ...policy } = row;
+    requireEpoch(policyRevision, 'Organizer policy revision');
+    if (!policyRevision) throw new TypeError('Invalid organizer policy revision.');
     const settings = decodeEventRecoveryPolicy(policy);
-    if (loss === null) return { ...settings, loss };
+    if (loss === null) return { ...settings, policyRevision, loss };
     const observed = requireRecord(loss, 'Organizer loss');
     requireExactKeys(observed, ['lossId', 'absentSince', 'opened', 'nextTierAt', 'eligibleDigest'], 'Organizer loss');
     requireEpoch(observed.absentSince, 'Organizer absence');
@@ -52,7 +55,7 @@ export function decodeEventOrganizerRecovery(value: unknown): EventOrganizerReco
     if (opened !== null && opened !== 'replacement' && opened !== 'deputy' && opened !== 'staff') throw new TypeError('Invalid organizer claim tier.');
     if (nextTierAt !== null) requireEpoch(nextTierAt, 'Organizer tier boundary');
     if ((opened === 'staff') !== (nextTierAt === null) || (nextTierAt !== null && nextTierAt < observed.absentSince)) throw new TypeError('Invalid organizer claim boundary.');
-    return { ...settings, loss: { lossId: assertValidRallarRouteId(observed.lossId), eligibleDigest: assertValidRallarRouteId(observed.eligibleDigest), absentSince: observed.absentSince, opened, nextTierAt } };
+    return { ...settings, policyRevision, loss: { lossId: assertValidRallarRouteId(observed.lossId), eligibleDigest: assertValidRallarRouteId(observed.eligibleDigest), absentSince: observed.absentSince, opened, nextTierAt } };
 }
 
 export function decodeEventRecoveryFields(row: PlainJsonRecord) {

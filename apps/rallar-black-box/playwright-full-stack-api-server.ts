@@ -9,6 +9,7 @@ import {
     FULL_STACK_POSTGRES_API_START_TIMEOUT_MS
 } from '../../packages/shared-test/rallar-bb-test/browser-test-budgets/full-stack-web-server-start-timeouts.ts';
 import { ALM_CONFORMANCE_GRANTED_TOPIC_ID } from '../../packages/shared-test/rallar-bb-test/conformance/alm/alm-conformance-step-identities.ts';
+import { PUBLICATION_WORKLOAD_GRANTED_TOPIC_ID } from '../../packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/validate-publication-workload-topic.ts';
 
 /**
  * How long the timed full-stack API may take to stop gracefully once Playwright stops it. It runs after the tests, so
@@ -263,7 +264,11 @@ export async function evaluateFullStackConfiguredServiceEvidence(
 }
 
 export function createFullStackApiProfileEnvironment(): Readonly<Record<string, string>> {
-    const grantedTopics = [{ topicId: ALM_CONFORMANCE_GRANTED_TOPIC_ID, fanout: 'outbox', serverProducerIds: [] }];
+    // The publication workload sends live publications, which a server refuses on an outbox topic (D482).
+    const grantedTopics = [
+        { topicId: ALM_CONFORMANCE_GRANTED_TOPIC_ID, fanout: 'outbox', serverProducerIds: [] },
+        { topicId: PUBLICATION_WORKLOAD_GRANTED_TOPIC_ID, fanout: 'live-only', serverProducerIds: [] }
+    ];
     return {
         RALLAR_API_CONFIGURATION_PROFILE: 'prod-in-memory',
         RALLAR_ROOM_OWNED_APP_DATA_BINDINGS_JSON: '[]',

@@ -66,11 +66,12 @@ it:
    cell, for the knock-on #966 left, is on `main` (#980). On its first CI run the next cell failed
    at a later step instead; the leading candidate, not established, is that cell failing on its
    own on a slow store, and its fix is folded into the parked control's fix slice by ruling (G2).
-4. **Nothing is measured at scale.** The publication workload family has six local points: over
+4. **Nothing is measured at scale.** The publication workload family has nine local points: over
    `rtc`, one room of three agents with one publisher (#923) and two rooms of three agents with
    two publishers each (#933); that first point under seeded loss, over `ws` and over `rtc`
-   (#953); and membership churn in rooms of three and of six agents over `rtc` (#995). The first
-   hosted
+   (#953); membership churn in rooms of three and of six agents over `rtc` (#995); and a granted
+   topic in a room of five, with subscription churn on it over `rtc` and over `ws` (#1009). The
+   first hosted
    campaign has not run, and no latency or memory level is set (D643). The last hosted 50-agent
    delivery runs failed, on a cause that is fixed in code and has no hosted read.
 5. **Security has open work, and its rulings are made.** Any room member can still deliver an
@@ -787,9 +788,12 @@ Notes on the rows that need them:
   developer guide (A5).
 - **R9.** The cancel: a hosted `durable-takeover` run failed `absent-cancelled` because the owner's
   page died about 65 ms after `cancel()` returned, before the cancel reached storage (limit 1 of
-  D754). The lane's owner pauses 750 ms after its cancel (#912, D763). The pause widens a margin;
-  it does not prove the cancel was stored. A diagnostic stated when the end's commit or its
-  `end-message` row lands is a product change (decision 9).
+  D754). Decision 9 is built: the outbound diagnostic `message-end-stored` is stated once an end
+  is committed or its `end-message` row is retained, and the lane's owner waits up to 750 ms for
+  it after its cancel in place of #912's fixed pause, so a cancel that is not stored in time fails
+  the owner's `cancel-stored-2` wait, not the receiver's `absent-cancelled`. The browser facade
+  measures 347,280 bytes brotli (quality 11) here against 347,253 on main 7ed657d10, under the
+  348,160-byte budget (340 KiB since #988).
 - **R10.** One requester's `repair-exhausted` ends the message for every receiver. A relay can
   spend a recipient's repair budget. One counted recipient's signed terminal NACK ends everyone's
   receipt. An at-least-once `ack: 'receiver'` send can read delivered when no handler saw it. A
@@ -1106,7 +1110,7 @@ Notes on the rows that need them:
 
 | Id  | Item                                                                             | Source                       | Class   |
 | --- | -------------------------------------------------------------------------------- | ---------------------------- | ------- |
-| P1  | Publication workload family: six local points; no owner probes, no campaign      | #923, #933, #953, D642, D643 | Blocker |
+| P1  | Publication workload family: nine local points; no owner probes, no campaign     | #923, #933, #953, D642, D643 | Blocker |
 | P2  | Make-before-break routing has no hosted read                                     | D645                         | Blocker |
 | P3  | The baseline's hosted half; the local median is not a regression figure          | D652, D664, D695             | Should  |
 | P4  | The durable store runs 10 to 20 times slower on some CI runners                  | D761                         | Should  |
@@ -1154,10 +1158,15 @@ Notes on the rows that need them:
   (before its first leave, and from each rejoin's accepted layout to its next leave), split from
   the recorder's events in test code. It found
   that a relay's leave loses live frames below it until the next layout is accepted, about 0.8 to
-  1.6 s: in 8 of 10 runs of the six-agent point a stable subscriber sat behind a churner, and each of those lost 1 to 4 frames; one run of 60 frames failed the band, and the final three runs of 90 frames lost 2 at most (the same document). Not
-  built: a rate above the publication cadence, subscription churn, a hosted manifest, and the
-  clock offset between machines, which every hosted age holds. Only the six local points have a
-  test that runs them, and no CI lane runs those tests.
+  1.6 s: in 8 of 10 runs of the six-agent point a stable subscriber sat behind a churner, and each of those lost 1 to 4 frames; one run of 60 frames failed the band, and the final three runs of 90 frames lost 2 at most (the same document). The fifth, #1009, made the
+  topic a required parameter, `{ kind: 'room' }` or a granted topic with members that hold the
+  subscribe grant without subscribing and members with no grant, and made churn name what
+  churns, membership or subscription. Its three local points run a granted room of five over
+  `rtc`, and subscription churn in it over `rtc` and over `ws`: each subscriber got every frame,
+  each churner every frame it was owed, and no excluded member and no unsubscribed churner
+  delivered a frame, in three runs each. Not built: a rate above the publication cadence, a
+  hosted manifest, and the clock offset between machines, which every hosted age holds. Only the
+  nine local points have a test that runs them, and no CI lane runs those tests.
 
   The campaign's targets, as ruled on 2026-11-27 while the seeded-loss slice was planned, each the
   recommended option. Fault leg 2 keeps its mechanism and is reworded: over `rtc` and
@@ -1185,12 +1194,30 @@ Notes on the rows that need them:
   since #966: its job `alm-replan-exposure` runs the three-agent family over `rtc` at the server's
   default 15 s re-plan age, and nothing waits for it (G2).
 - **P4.** In the failed run the longest durable batch took 21.4 s and a repair-hint claim 2.4 s.
-  The cause is not established and the direct admission path has no timing. Bounding a running
-  batch was measured and not built. Since #989 the flake ledger records a leading candidate, not
-  established, for `relayed-unreceipted-gap-renewal`'s failure on a slow store: on the slower two of
-  three local green runs the owner's durable lane was busy 27.6 and 29.6 s of the cell's 30 s wait,
-  mostly replaying controls that lost their version fence, while the sender's renewals queued 2 to
-  7 s. By the ruling of 2026-11-29, why those replays lose their fence and queue behind claims is
+  Bounding a running batch was measured and not built. Measured on 2026-11-29 with a build that
+  times every control admission and every IndexedDB transaction (branch
+  `claude/alm-slow-claim-measurement`, never merged; CI runs 46312777736, about 22 ms/op, green, and
+  46312786069, 62 to 72 ms/op, both relayed cells red). On the origin pages a directly admitted
+  control (gap NACK, repair, ACK) took 1.6 s at the median on the fast runner and 3.1 to 5.6 s on
+  the slow one (p90 up to 10.5 s): reads about 41 %, writing the parked row about 31 %, the commit
+  13 %, the repair authority 9 % and the proof 6 % on the slow sender. Its transactions waited up
+  to 0.9 s (fast) and 3 to 4 s (slow) before their first answer, behind the durable batch's on the
+  one database the inbound and outbound lanes share; a store request took about 21 to 24 ms (fast)
+  and 30 to 108 ms (slow). Half (fast) to three quarters (slow) of these admissions then lost their
+  message's version fence (`version-moved`, `write-fence(msg-version)`) to another commit for the
+  same message, were parked, and ran again inside the batch with 9 reads: that is why a request is
+  admitted twice. Recipient-b, with no batch beside it, admits the same controls in 2 to 10 ms. The
+  per-admission read count also counts the batch's concurrent reads, so a direct admission's own
+  reads are not separated; the expedited run's 9 are. Across 14 earlier `main` runs the relayed
+  cells failed in the five whose median `admit-control` claim took 405 to 2,642 ms and passed in
+  those at 8 to 73 ms (one at 261). The proposed fix: on the origin, admit a control for a message
+  the lane holds work for in the lane's own order, not by a direct attempt that races the batch.
+  Asked where to build it, the maintainer answered "In R1b's design (Recommended)" (2026-11-30).
+  Since #989 the flake ledger records the leading candidate for `relayed-unreceipted-gap-renewal`'s
+  failure on a slow store: on the slower two of three local green runs the owner's durable lane was
+  busy 27.6 and 29.6 s of the cell's 30 s wait, mostly replaying controls that lost their version
+  fence, while the sender's renewals queued 2 to 7 s; the measurement above shows that path on CI.
+  By the ruling of 2026-11-29, why those replays lose their fence and queue behind claims is
   designed in the parked control's fix slice (G2, queue item 18).
 - **P5.** Ruled on 2026-11-27 (decision 11): server-side WS backpressure is decided after the first
   hosted rung. Its class stays Decide until then.
@@ -1252,10 +1279,10 @@ Notes on the rows that need them:
   request (D639, D702). The ledger that counts exists (#882). The workflow reports success whatever
   the cells did, so only the ledger shows a red.
 - **G2.** `relayed-gap-renewal` and `relayed-unreceipted-gap-renewal` over `rtc` (P4 is the
-  cause as measured). `missing-recipient-retry` over `rtc`, about one run in four, waits on a
-  ruling: a product in-sync readiness signal a recipe can wait on, or a pre-start phase in the
-  hosted combiner. `durable-takeover` runs with the pause of #912 (R9); its runs since that merge
-  are not read here. The two relayed cells failed again in the full-scope observation of #929 at
+  cause as measured). `missing-recipient-retry` over `rtc` is closed: #822's start settle already waits on
+  `rallar.browser.group_state.applied`, and the cell failed in none of 40 `main` push runs read on
+  2026-11-29 (the flake ledger records it). `durable-takeover` failed in none of them either; it
+  ran with the pause of #912 (R9). The two relayed cells failed again in the full-scope observation of #929 at
   `3d58e79` (#929), and the same `rtc` three-agent leg failed on #885's last head (checked, run
   46048247130; its cells are not read here).
 
@@ -1305,9 +1332,20 @@ Notes on the rows that need them:
   ledger records the cause as the leading candidate. The ruling did not take the option "Measure the
   slow claim first"; the slow-claim measurement above is not changed by it.
 
+  The slow-claim measurement is done (P4). Asked where its fix is built, the maintainer answered
+  "In R1b's design (Recommended)" (2026-11-30).
+
   Decision 8 is ruled: recipes wait on the product signal `rallar.browser.group_state.applied`, not
-  on a harness pre-start phase. Decision 9 is ruled: the product diagnostic for a stored cancel is
-  added, and the lane waits on it. Neither is built.
+  on a harness pre-start phase. It is built: the cell-start settle of #822 waits on it, and #998
+  re-settles the room after a change inside a cell's body. In 14 `main` full-scope runs the
+  refusals left were all mid-cell, after an appointment, a grant, a reconnect, a socket reopen or
+  a reload, in `leader-confirms` (1 run), `subscription-token-count` (3, fallback),
+  `own-share-under-inbound` (2), `subscription-revoke-disconnected` (2) and `edge-order-reload`
+  (2, fallback), each survived by the receiver's re-admission; #998 re-settles those and seven
+  cells of the same shape, one of them after a page's departure. Its runs at its first head hold no
+  refusal outside the two cells that provoke one; one at its reviewed head held one, after the
+  departure that a re-settle now covers; its two runs at its final head hold none. Decision 9 is ruled: the product diagnostic for a stored cancel is added, and
+  the lane waits on it. Decision 9 is built (`message-end-stored`, R9).
 - **G3.** #797 says the Postgres integration suite had eight failures on ALM receipt and
   presence-lease paths; #799 covers `native-receiver-receipts`, which the backlog still records
   timing out at 5 s. Both predate the last three weeks of work. Triage them first: close, or fix.
@@ -1733,7 +1771,7 @@ These should be closed:
   #930, #939 and #943 added one row each. The conformance catalogue reads its carriers and its
   carrier verdict facts from the matrix, and the lane fails an un-narrowed full run whose plan
   leaves out a cell the matrix names. It merged with 16 proofs marked `unproven`. What remains is 7,
-  in 6 cells (checked in the matrix file at `5593e6a`, and again after #973). Each names what
+  in 6 cells (checked in the matrix file at `5593e6a`, after #973, and at `ba2b97d`, which #952 last changed without moving the count; the lane work of #998 and #999 changes no proof). Each names what
   closes it, and `packages/tests/shared-test/alm-carrier-matrix.test.ts` pins the list.
   - Three wait on one lifecycle or one ordering track across the hand-over, and close with T1:
     `ordered-gap-repair`, `repair-budget-exhausted` and `snapshot-floor-catch-up`, each over the
@@ -1865,7 +1903,7 @@ and none is met in full.
    after that close; one sent at the crash still ends `timed-out` (D779).
    `api-v1-cluster-suspended-server-fenced` reads a server suspended past its lease fenced and
    its client present again elsewhere; a PostgreSQL test pins the lone restart.
-5. _The first rung is passed._ Open. The workload family has six local points (#923, #933, #953, #995)
+5. _The first rung is passed._ Open. The workload family has nine local points (#923, #933, #953, #995, #1009)
    and nothing hosted. The campaign's fault leg 2 and its recovery rule for `live` are reworded by
    ruling (P1). No go-ahead now (decision 13).
 6. _The trust contract is written._ Open. S3 is closed: the server half by #937, the refusal at the
@@ -1902,14 +1940,14 @@ maintainer's; this plan does not amend it, and the criterion stands as written u
 Six milestones. A and D can start now; B and C run beside each other; E needs B and C; F needs
 all.
 
-| Milestone            | Outcome                                                                       | Closes                          | State after #989                                                                         |
-| -------------------- | ----------------------------------------------------------------------------- | ------------------------------- | ---------------------------------------------------------------------------------------- |
-| A. In flight         | #885 on `main`, as #923 and #927 are; documents state the truth               | R2, A6                          | Done: #885 is on `main`, R2 is closed and A6 is closed (#950).                           |
-| B. Reliability       | No Blocker left in 5.1; each Decide ruled; one lifecycle across the hand-over | R1, R3 to R22, T1 to T3, T5, T6 | R3, R15, R17, R20, R22, T2, T3 closed. R16, R21 (#997 open) in progress. Rest open.      |
-| C. A lane that gates | Full scope required on three carriers; no `unproven` proof in a 1.0 mode      | G1 to G3, G6, G9, T4            | Open. 7 of 16 `unproven` proofs left. Recipe (#966), lane wait (#980) on `main`.         |
-| D. Trust             | Authorization debts closed; signing ruled; server limits enforced             | S1 to S8                        | S3 closed (#937, #943). Signing ruled. Caps: contract (#964), slice 2 (#978).            |
-| E. Measured envelope | Workload family past its first point, probes, first rung, levels set          | P1 to P12, G4                   | The family has six local points, two under seeded loss, two under churn. Nothing hosted. |
-| F. Product           | Upgrade rule, runbook, guide, a consumer per mode, adoption                   | C1 to C6, A1 to A8, A10, G5     | Open. A2, A6 closed (#950). A10: two exceptions; the second path written (#986).         |
+| Milestone            | Outcome                                                                       | Closes                          | State after #989                                                                    |
+| -------------------- | ----------------------------------------------------------------------------- | ------------------------------- | ----------------------------------------------------------------------------------- |
+| A. In flight         | #885 on `main`, as #923 and #927 are; documents state the truth               | R2, A6                          | Done: #885 is on `main`, R2 is closed and A6 is closed (#950).                      |
+| B. Reliability       | No Blocker left in 5.1; each Decide ruled; one lifecycle across the hand-over | R1, R3 to R22, T1 to T3, T5, T6 | R3, R15, R17, R20, R22, T2, T3 closed. R16, R21 (#997 open) in progress. Rest open. |
+| C. A lane that gates | Full scope required on three carriers; no `unproven` proof in a 1.0 mode      | G1 to G3, G6, G9, T4            | Open. 7 of 16 `unproven` proofs left. Recipe (#966), lane wait (#980) on `main`.    |
+| D. Trust             | Authorization debts closed; signing ruled; server limits enforced             | S1 to S8                        | S3 closed (#937, #943). Signing ruled. Caps: contract (#964), slice 2 (#978).       |
+| E. Measured envelope | Workload family past its first point, probes, first rung, levels set          | P1 to P12, G4                   | The family has nine local points: loss, churn, a granted topic. Nothing hosted.     |
+| F. Product           | Upgrade rule, runbook, guide, a consumer per mode, adoption                   | C1 to C6, A1 to A8, A10, G5     | Open. A2, A6 closed (#950). A10: two exceptions; the second path written (#986).    |
 
 ### The next two slices
 
@@ -2012,7 +2050,7 @@ Where it stands after #989:
   verified when the socket connected; only that AppInbox command's validation changes, and nothing
   writes outside AppInbox. Q-A, a connect the dying server accepted but never upgraded: "Keep 90 s,
   add a clause (Recommended)"; the constants stay, and slice 4's contract gains a clause that such a
-  connect ends within 90 s plus one close. #987's body states its acceptance as met in local runs: three instances on PostgreSQL, one disposed without closing, each of its generations ended once as `server-lost`, dated at the lapse; a session that reconnected elsewhere stays present; at 200 sessions the last close lands 5.2 to 5.5 s after the lapse; recipe 7.1's second step and the new 7.3 green, the cluster profile 20 of 20 on three runs. Its further rulings are in section 8 (R3). Its body names as follow-up the close throughput at scale: one lost server's 1,000 sockets in one workspace took 87 s from lapse to last close locally, since room cleanups in one scope run one after another.
+  connect ends within 90 s plus one close. #987's body states its acceptance as met in local runs: three instances on PostgreSQL, one disposed without closing, each of its generations ended once as `server-lost`, dated at the lapse; a session that reconnected elsewhere stays present; at 200 sessions the last close lands 5.2 to 5.5 s after the lapse; recipe 7.1's second step and the new 7.3 green, the cluster profile 20 of 20 on three runs. Its further rulings are in section 8 (R3). Its body names as follow-up the close throughput at scale: one lost server's 1,000 sockets in one workspace took 87 s from lapse to last close locally. Measured on #1010, the cost was each close's principal audience read (full room snapshots, O(N²) per drain), not the cleanup exclusion key; #1010 narrows the read (maintainer rulings R1-R5) and the three-instance proof drains 1,000 in 26-37 s locally and 50.5 s on CI, asserting < 60 s.
 - Slice 4, #1004: the suspended server's fence on its own clock (the ruling of 2026-11-29 in
   section 8), the recipe `api-v1-cluster-suspended-server-fenced`, the lone restart pinned on
   PostgreSQL with no product change, and the contract's words. It closes R3.
@@ -2194,18 +2232,20 @@ and added one row to the matrix.
 1. **The lane's four intermittents (G2), then start the count (G1), with the matrix's unproven
    proofs (T4).** Decisions 8 and 9 are ruled: build the wait on
    `rallar.browser.group_state.applied` and the stored-cancel diagnostic, two of the four small
-   fixes the rulings order. The relayed gap cells' recipe is fixed (#966); the lane wait after a
-   failed cell for the knock-on is on `main` (#980). On its first CI run the unreceipted cell failed
-   at its gap-request wait, not at `send-1`; with the wait it has failed on 1 of 3 runs on record,
-   and by the ruling "Fold into the R1b slice (Recommended)" its leading candidate is designed in
-   item 18, with no change to its budgets (G2). Next, the slow-claim measurement, which also
-   attributes the durable-store slowdown (P4). The unproven proofs that need no product change are
+   fixes the rulings order; #998 builds the first (a re-settle of the room after a change inside a
+   cell's body; the cell-start settle of #822 already waited on it) and #999 the second. The relayed
+   gap cells' recipe is fixed (#966); the lane wait after a failed cell for the knock-on is on `main`
+   (#980). On its first CI run the unreceipted cell failed at its gap-request wait, not at `send-1`;
+   with the wait it has failed on 1 of 3 runs on record, and by the ruling "Fold into the R1b slice
+   (Recommended)" its leading candidate is designed in item 18, with no change to its budgets (G2).
+   The slow-claim measurement is done (P4): its fix goes to R1b's design (item 18), and the two
+   relayed cells stay open until it lands. The unproven proofs that need no product change are
    closed (T4), the last of them, a granted publication to more than 256 subscribed sessions, by a
    server test (#949). The call-time refusal witness is built (#952); it closed no `unproven` proof.
-   #934 names one more cheap step: the control-server reload model replays `repair-exhausted` over
-   `rtc` alone. Unblocked by: nothing. Meets: `packages/shared-test/rallar-bb-test/conformance/alm/`
-   and `packages/tests/shared-test/alm-carrier-matrix.test.ts`, which #943, #949 and #952 also
-   changed.
+   #998 also takes the cheap step #934 named: the control-server reload model replays
+   `repair-exhausted` over `ws` as well as `rtc`. Unblocked by: nothing. Meets:
+   `packages/shared-test/rallar-bb-test/conformance/alm/` and
+   `packages/tests/shared-test/alm-carrier-matrix.test.ts`, which #943, #949 and #952 also changed.
 2. **Fallback continuity (T1).** Design first, because R5 needs a protocol change. The acceptance is
    a lane family over `rtc-with-ws-fallback` in which a hand-over mid-stream keeps order, settles
    every receipt, and survives a reload. It closes four of the matrix's unproven proofs, and a fifth
@@ -2220,14 +2260,14 @@ and added one row to the matrix.
    `validateBrowserPeerServer` and which #943 changed (T5); the matrix's `left-sender-send` row and
    its test (T6).
 4. **The rest of the publication workload family (P1).** In the order ruled on 2026-11-27:
-   seeded loss, on `main` (#953), then membership churn (#995), then subscription churn. After them: a
+   seeded loss, on `main` (#953), then membership churn (#995), then subscription churn on a
+   granted-topic point (#1009). After them: a
    rate above the publication cadence, reported with its measured lateness before anything is
    gated, as ruled for P12; the clock offset between machines; the games' frame sizes
    measured;
    a hosted manifest whose roles resolve their principals at run time, which also unblocks G4.
    Beside it, run the two approved guidance runs of manifests 07 and 09 (P2). Unblocked by:
-   subscription churn needs a granted-topic point first, which the family does not have (#933).
-   Meets:
+   nothing. Meets:
    `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/`,
    `tests/playwright/rallar-black-box/full-stack-publication-workload.spec.ts` and
    `packages/shared-test/rallar-bb-test/docs/alm-publication-workload.md`. #933 changed no
@@ -2340,7 +2380,9 @@ and added one row to the matrix.
     leading candidate for `relayed-unreceipted-gap-renewal`'s failure on a slow store (G2), and
     brings it with its questions. No change is made to that cell's budgets. Unblocked by: its
     design. Meets: the `admit-control` row's paths, inbound and outbound; the rest is the design's
-    to name.
+    to name. Its design also takes the slow-claim measurement (P4): the origin's direct control
+    admission races the durable batch and is mostly parked and run again; ruled 2026-11-30, "In
+    R1b's design (Recommended)".
 19. **A review of the row lock on claimed queue rows (A10, question 5).** Done (#981). As the
     maintainer asked: "review that it is actually the right choice and not just an agent that did
     something without checking around". The review found the lock correct and kept it, recorded it
@@ -3054,6 +3096,34 @@ an item's note holds the detail, the line names the item.
   - A slow rejoin left a cycle no frame after its ready point. Options: "45 s window for churn
     points (Recommended)"; "Shorter present stretch"; "Keep the timing". Answer: "45 s window for
     churn points (Recommended)".
+- **The granted-topic point (P1), 2026-11-30.** Asked: "Membership churn is done (#995). Next in
+  the workload family, by your 2026-11-27 order, is subscription churn, which needs a granted-topic
+  point first; the family has none. Start the granted-topic point now?" Options: "Start it now
+  (Recommended)": "A session adds a granted-topic point to the publication workload family (test
+  packages only, over `rtc` locally), then subscription churn on top of it, asking you each design
+  question first."; "After #995 merges"; "Not for 1.0". Answer: "Start it now (Recommended)"
+  (queue item 4).
+  - The topic. Options: "The family's own topic (Recommended)"; "Reuse the lane's topic"; "An
+    undeclared topic, rtc only". Answer: "The family's own topic (Recommended)".
+  - Who is in the room. Options: "Required topic parameter (Recommended)"; "Subscribed members
+    only"; "Non-holders only". Answer: "Required topic parameter (Recommended)".
+  - What is gated, granted topics being preview (decision 4). Options: "Gate delivery and
+    exclusion (Recommended)"; "Gate exclusion only"; "Report everything". Answer: "Gate delivery
+    and exclusion (Recommended)".
+  - The local points. Options: "One rtc room of five (Recommended)"; "Add the same point over ws";
+    "A room of three only". Answer: "One rtc room of five (Recommended)".
+- **Subscription churn (P1), 2026-11-30.** Four questions, each answered with its recommended
+  option (queue item 4).
+  - How it is parameterised. Options: "Extend churn with what churns (Recommended)"; "A separate
+    parameter". Answer: "Extend churn with what churns (Recommended)".
+  - What a churner is owed, and delivery while unsubscribed. Options: "Owed from active; gate none
+    while away on rtc (Recommended)"; "Same, but report the away count"; "Owed from the subscribe
+    call". Answer: "Owed from active; gate none while away on rtc (Recommended)".
+  - The local point over `rtc`. Options: "As proposed (Recommended)": the granted room of five,
+    one of its two subscribers churning, 90 frames in 45 s, two cycles of 6 s and 3 s; "Both
+    subscribers churn"; "Shorter cycles". Answer: "As proposed (Recommended)".
+  - A `ws` run. Options: "Add a ws run (Recommended)"; "rtc only". Answer: "Add a ws run
+    (Recommended)".
 - **#939's four leftovers (T2), 2026-11-27.** Fix the first, test first, in its own pull request;
   state the other three as limits. Done in #992.
 - **Documents, 2026-11-27.** Criterion 4 of the product description is met with two notes and
@@ -3145,6 +3215,9 @@ an item's note holds the detail, the line names the item.
     "Fix both in their own slice (Recommended)": refuse a differing control with a NACK instead of
     dropping it, and re-check permission on each replay; design first; any write outside AppInbox
     asked separately with an AppInbox option (queue item 18).
+  - Where the fix of the slow-claim measurement (P4) is built, asked on 2026-11-30 with the
+    figures of P4. Options: in R1b's design (Recommended); a slice of its own, next; measure more
+    first. Ruled: "In R1b's design (Recommended)" (queue item 18).
 - **AppInbox (A10), the evening of 2026-11-29: which record of questions 4, 7, 8, 9 and 10 is
   right.** Asked because the review and the doctrine on `main` (after the other session's #982 and
   #986) said questions 4, 7, 8, 9 and 10 are unanswered, while this session recorded answers.

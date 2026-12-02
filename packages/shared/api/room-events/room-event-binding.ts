@@ -3,6 +3,7 @@ import { requirePositiveInteger, requireRecord, requireString } from '../exact-o
 
 /** A room owned by the event lifecycle. Its organizer may enter a court as a player only while assigned. */
 export interface RoomEventBinding {
+    readonly guestHosted?: true;
     readonly lobbyGroupId: string;
     readonly recoverOrganizer?: true;
     readonly organizerPlaying: boolean;
@@ -13,7 +14,9 @@ export function validatedRoomEventFields(group: object): readonly string[] {
     if (!('eventRoom' in group)) return [];
     const value = requireRecord(group.eventRoom, 'Event room binding');
     const hasRecovery = Object.hasOwn(value, 'recoverOrganizer');
-    if (Object.keys(value).length !== (hasRecovery ? 4 : 3) || (hasRecovery && value.recoverOrganizer !== true)) {
+    const hasGuestHost = Object.hasOwn(value, 'guestHosted');
+    if (Object.keys(value).length !== 3 + Number(hasRecovery) + Number(hasGuestHost) ||
+        (hasRecovery && value.recoverOrganizer !== true) || (hasGuestHost && value.guestHosted !== true)) {
         throw new TypeError('Invalid event room fields.');
     }
     requireString(value.lobbyGroupId, 'Event lobby');

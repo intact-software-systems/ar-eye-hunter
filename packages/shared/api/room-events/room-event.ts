@@ -3,7 +3,7 @@ import { decodeEventRecoveryPolicy, type EventOrganizerRecovery } from './event-
 import { changeGuestEventTransfer, forgetGuestTransfer, retainCurrentGuestTransfers } from './room-event-guest-transfer.ts';
 import type { GuestTransferCommand } from '../room-guests/guest-transfer-command.ts';
 import { enableEventAlerts, withoutEventAlerts, type EventAlertConsent, type EventPushSubscription } from './room-event-alerts.ts';
-import { changeEventHandover, clearEventHandover } from './room-event-handover.ts';
+import { changeEventHandover, clearEventHandover, visibleEventHandover } from './room-event-handover.ts';
 import { assertCourtCapacity, changeCourt, closeEvent, forgetExpiredOffers, offerCourts, projectPlayerOffers, removeCourtPlayer, settleOffers } from './room-event-courts.ts';
 import { NEVER_EXPIRE_AT_TIMESTAMP } from '../../persistence/PersistenceProvider.ts';
 import type { GroupRef } from '../group-types.ts';
@@ -11,6 +11,7 @@ import { assertValidRallarRouteId } from '../rallar-validation.ts';
 import { requireEpoch, requirePositiveInteger } from '../exact-object-decoding.ts';
 
 export interface RoomEvent {
+    readonly guestHosted?: true;
     readonly lobby: GroupRef;
     readonly organizerId: string;
     readonly organizerRecovery?: EventOrganizerRecovery;
@@ -53,6 +54,7 @@ export namespace RoomEvent {
     }
     export interface Handover { readonly offerId: string; readonly recipientId: string; readonly offeredBy: string; readonly expiresAt: number; }
     export interface View {
+        readonly isOrganizer: boolean;
         readonly handover: Handover | null;
         readonly recoveryClaim?: string;
         readonly principalId: string;
@@ -77,6 +79,7 @@ export namespace RoomEvent {
         | { readonly action: 'create'; readonly organizerRecovery?: Partial<EventOrganizerRecovery.Policy>; readonly courts: readonly CourtSetup[]; readonly closesAt: number; readonly claimWindowMs?: number; readonly emptyReturnWindowMs?: number }
         | { readonly action: 'enable-court-alerts'; readonly subscription: EventPushSubscription }
         | { readonly action: 'disable-court-alerts'; readonly endpoint: string }
+        | { readonly action: 'set-organizer-successors'; readonly replacementId: string | null; readonly deputyId: string | null }
         | { readonly action: 'claim-organizer'; readonly lossId: string }
         | { readonly action: 'offer-handover'; readonly recipientId: string }
         | { readonly action: 'cancel-handover' | 'accept-handover'; readonly offerId: string }
@@ -89,7 +92,7 @@ export namespace RoomEvent {
 }
 
 export function createRoomEvent(input: {
-    lobby: GroupRef; organizerId: string; nowEpochMs: number; command: Extract<RoomEvent.Command, { action: 'create' }>;
+    guestHosted?: true; lobby: GroupRef; organizerId: string; nowEpochMs: number; command: Extract<RoomEvent.Command, { action: 'create' }>;
 }): RoomEvent {
     const { command, lobby, organizerId, nowEpochMs } = input;
     requireEpoch(command.closesAt, 'Event closing time');
@@ -107,7 +110,7 @@ export function createRoomEvent(input: {
         ids.add(groupId);
         return { groupId, capacity, occurrence: 1, seats: [] };
     });
-    return { lobby, organizerId, ...(command.organizerRecovery && { organizerWakeAt: nowEpochMs, organizerRecovery: { ...decodeEventRecoveryPolicy(command.organizerRecovery), loss: null } }), createdAt: nowEpochMs, emptyReturnWindowMs, closesAt: command.closesAt, revision: 1, claimWindowMs, closed: false,
+    return { lobby, organizerId, ...(input.guestHosted && { guestHosted: input.guestHosted }), ...(command.organizerRecovery && { organizerWakeAt: nowEpochMs, organizerRecovery: { ...decodeEventRecoveryPolicy(command.organizerRecovery), policyRevision: 1, loss: null } }), createdAt: nowEpochMs, emptyReturnWindowMs, closesAt: command.closesAt, revision: 1, claimWindowMs, closed: false,
         courts, queue: [], proposals: [], removed: [] };
 }
 
@@ -116,10 +119,8 @@ export function projectRoomEvent(event: RoomEvent, principalId: string, nowEpoch
     if (event.removed.includes(principalId)) throw new TypeError('Event access has ended.');
     const courts = event.courts.map(({ groupId, capacity, occurrence, seats }) =>
         ({ groupId, capacity, occurrence, availableSeats: event.closed ? 0 : capacity - seats.length }));
-    const pending = event.handover;
-    const handover = pending && (nowEpochMs === undefined || pending.expiresAt > nowEpochMs) &&
-        (principalId === pending.recipientId || principalId === pending.offeredBy) ? pending : null;
-    return { principalId, handover, ...projectPlayerOffers(event, principalId, nowEpochMs), lobby: event.lobby, closesAt: event.closesAt, revision: event.revision, closed: event.closed, courts,
+    const handover = visibleEventHandover(event, principalId, nowEpochMs);
+    return { principalId, isOrganizer: !event.closed && principalId === event.organizerId, handover, ...projectPlayerOffers(event, principalId, nowEpochMs), lobby: event.lobby, closesAt: event.closesAt, revision: event.revision, closed: event.closed, courts,
         queue: event.queue.find(party => party.players.includes(principalId)) ?? null,
         proposals: event.proposals.filter(party => party.players.includes(principalId)) };
 }
@@ -131,6 +132,13 @@ function applyCommand(input: RoomEvent.ChangeInput): RoomEvent {
             return changeGuestEventTransfer(input, command);
         case 'offer-handover': case 'accept-handover': case 'cancel-handover':
             return changeEventHandover({ ...input, command });
+        case 'set-organizer-successors': {
+            const recovery = event.organizerRecovery;
+            if (!recovery || player !== event.organizerId) throw new TypeError('Only the current organizer may designate successors.');
+            if (recovery.replacementId === command.replacementId && recovery.deputyId === command.deputyId) return event;
+            return { ...event, organizerWakeAt: input.nowEpochMs, organizerRecovery: { ...recovery, replacementId: command.replacementId,
+                deputyId: command.deputyId, policyRevision: event.revision + 1, loss: null } };
+        }
         case 'claim-organizer': {
             if (!event.organizerRecovery?.loss || event.organizerRecovery.loss.lossId !== command.lossId) throw new TypeError('Organizer recovery has changed.');
             return { ...clearEventHandover(event), organizerId: player };

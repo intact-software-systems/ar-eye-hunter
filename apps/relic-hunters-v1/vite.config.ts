@@ -32,7 +32,9 @@ export default defineConfig({
         emptyOutDir: true,
         target: 'es2023',
         rolldownOptions: {
+            input: { app: 'index.html', 'seat-alert-worker': 'seat-alert-worker.js' },
             output: {
+                entryFileNames: chunk => chunk.name === 'seat-alert-worker' ? 'seat-alert-worker.js' : 'assets/[name]-[hash].js',
                 manualChunks(id) {
                     if (id.includes('@babylonjs/core')) {
                         return 'babylon';
