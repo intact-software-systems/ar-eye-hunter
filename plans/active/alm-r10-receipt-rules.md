@@ -47,16 +47,19 @@ A terminal NACK is one with reason `expired`, `unauthorized`, `stale`, `membersh
 rejection, section 2.2). Today one such NACK from one expected peer removes the whole receipt row,
 ends the message, removes the repair-attempt row and completes the receipt's timer. The owner states
 `acknowledgement`, then `receipt-exhausted` with `cause: 'hop-refused'`. The other recipients lose
-the receipt's remaining retries, and their later ACKs name an ended message (D590).
+the receipt's remaining retries, and their later ACKs are refused: they confirm no peer of a receipt
+that is gone (D590).
 
 Where a terminal NACK reaches a receipt's owner:
 
-- `rtc`: from a direct child of the origin, its own word. RTC peers produce `expired`,
-  `held-by-other` and `membership-fenced`. A relay forwards no terminal NACK, so one from a recipient
-  behind a relay stops at the relay.
+- `rtc`: from a direct child of the origin, its own word. In practice the reason is
+  `membership-fenced`: a receiver whose roster has removed the sender. A receiver drops an expired
+  copy without a NACK. A relay forwards no terminal NACK, so one from a recipient behind a relay
+  stops at the relay.
 - `ws`, at the server: from a session of the admitted audience, for a message the server relayed
-  through its outbox. The server's own receipt row is ended whole; the receipt record is not
-  touched, so the origin still reads `timed-out` at the deadline.
+  through its outbox. The server's own receipt row is ended whole, so no session is retransmitted
+  to. The receipt record is not touched: it goes on counting the other sessions' ACKs, which never
+  reach that row, and the origin reads `timed-out` at the deadline with them confirmed.
 - `ws`, at a client: only from the trusted server, which speaks for every copy of the send.
 
 ## 2. The rules as designed
@@ -109,11 +112,11 @@ and its `fromPeerId` under `hop` and `subtree`: the peer the receipt counts.
 
 When one recipient refuses and the others confirm:
 
-| Carrier                                | Ends as                                                                                     |
-| -------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `rtc`, and the RTC leg of the fallback | `failed`, `receipt-exhausted`, `hop-refused` naming the refuser; confirmed lists the others |
-| `ws`, the origin's handle              | as today: `timed-out` at the message deadline, the refuser unconfirmed; then `expired`      |
-| `ws`, the server's own receipt row     | the other sessions keep the server's retries; the row ends as on `rtc`                      |
+| Carrier                                | Ends as                                                                                                                                  |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `rtc`, and the RTC leg of the fallback | `failed`, `receipt-exhausted`, `hop-refused` naming the refuser; confirmed lists the others                                              |
+| `ws`, the origin's handle              | as today: `timed-out` at the message deadline, the refuser unconfirmed; then `expired`                                                   |
+| `ws`, the server's own receipt row     | the other sessions keep the server's retries; the row ends with the record's terminal receipt, or as on `rtc` when every session refused |
 
 ## 3. What is built here, and what waits
 
