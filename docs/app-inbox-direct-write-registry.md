@@ -2180,6 +2180,11 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
       "basis": "An exported key builder of the inbound admission store: the prefix of the buffered ordering slot rows of one track in runtime_state_store."
     },
     {
+      "id": "packages/shared/alm/inbound/admission/evict-terminal-volatile-inbound-messages.ts#toALInboundLiveIdMarkerKey",
+      "class": "browser-or-memory",
+      "basis": "The volatile lane's live-id marker of an unreceipted message, a key and a flag in the in-memory pair. The store writes it only beside packages/shared/alm/storage/in-memory-admission-work-write-buffer.ts#markTerminalVolatileAdmissionRow, which throws for any transaction but an in-memory one, so no database holds it (ruled 2026-12-02, \"Keep a small id marker (Recommended)\": \"Memory only, no database write\")."
+    },
+    {
       "id": "packages/shared/alm/inbound/al-inbound-source-validation.ts#toALInboundMessageOwnerKey",
       "class": "transport-direct",
       "stores": [
