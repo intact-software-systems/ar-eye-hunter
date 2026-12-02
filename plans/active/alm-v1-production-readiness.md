@@ -3239,6 +3239,20 @@ an item's note holds the detail, the line names the item.
     slice: #1003 stays in draft while P4 is designed, ruled and built in it. One pull request closes
     the lane intermittent, but the verified part waits for the design round." Ruled: "Own PR,
     started now (Recommended)" (queue item 18).
+  - Decided under the maintainer's overnight instruction of 2026-12-02, to be confirmed (R1b and P4,
+    queue item 18; each with its options and its cost if wrong in #1003, #1024, #1025 and
+    `plans/active/alm-control-lane-order.md`):
+    - #1003's one line of registry description moved to #1024, which waits for the maintainer:
+      "Move it to its own PR (Recommended)", over "Keep it in #1003".
+    - P4's design, the batch admits a control between claims: accepted.
+    - How the origin admits a control while its lane's batch runs: "The batch admits it between
+      claims (Recommended)", over "Park it at once" and "Separate the lanes' databases".
+    - Where it applies: "Every composition (Recommended)", over "The browser only".
+    - The bound: "A page of turns, then direct (Recommended)", over "No bound".
+    - The batch's end: "A batch runs the turns waiting when it reaches them; later ones go to the
+      next batch (Recommended)", over "The batch does not end while turns are queued".
+    - Where the turn queue lives: "Beside the handler, in `alm/work/` (Recommended)", over raising
+      `packages/shared/resilience`'s density disposition from 22 to 23.
 - **AppInbox (A10), the evening of 2026-11-29: which record of questions 4, 7, 8, 9 and 10 is
   right.** Asked because the review and the doctrine on `main` (after the other session's #982 and
   #986) said questions 4, 7, 8, 9 and 10 are unanswered, while this session recorded answers.

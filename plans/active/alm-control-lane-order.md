@@ -122,6 +122,20 @@ if it is wrong.
    - Taken: "A page of turns, then direct (Recommended)".
    - Cost if wrong: under a burst past 16, some controls race the batch as on #1003.
 4. **The design itself.** Accepted under the same instruction, to be confirmed.
+5. **The batch's end, found in the build.**
+   - Options:
+     - "A batch runs the turns waiting when it reaches them; later ones go to the next batch (Recommended)".
+     - "The batch does not end while turns are queued", as section 3 first said: on the probe, a stream of arrivals
+       held one batch open for 10.8 s and its timer claims never ran.
+   - Taken: "A batch runs the turns waiting when it reaches them; later ones go to the next batch (Recommended)".
+   - Cost if wrong: a turn handed during a batch's last turns waits for the next batch's start, one selection later.
+6. **Where the turn queue lives.**
+   - Options:
+     - "Beside the handler, in `alm/work/` (Recommended)": no reviewed limit changes.
+     - "In `packages/shared/resilience`, raising its density disposition from 22 to 23": a loosened reviewed limit,
+       which waits for the maintainer.
+   - Taken: "Beside the handler, in `alm/work/` (Recommended)".
+   - Cost if wrong: one file moves to `resilience/` with the disposition raised, once the maintainer approves.
 
 ## 5. Validation
 
@@ -162,9 +176,9 @@ if it is wrong.
   queue whenever no batch follows.
 - **The lane.** `ALOutboundStoreLane.acceptControlMessage` and `acceptReceipt` hand their admission, unchanged, to
   `runInTurn`. A turn's verdict still reads `admission: 'direct'`.
-- **Style.** `packages/shared/resilience` now holds 23 primitives, one past its reviewed density disposition of 22;
-  the disposition in `scripts/repo-style-check/reviewed-dispositions.mjs` is raised to 23 on the same ground (one
-  primitive per file), for the maintainer to confirm.
+- **Style.** The turn queue lives beside the handler, in `alm/work/`, its one user. In `packages/shared/resilience` it
+  would have been a 23rd primitive against that folder's reviewed density disposition of 22, and loosening a reviewed
+  limit is not decided under the overnight instruction (decision 6).
 - **The deadlock check.** No production path has a claim or a turn of an outbound lane wait for that lane's
   `acceptControlMessage` or `acceptReceipt`, so nothing admits directly from inside a claim. The callers are the
   runtime's two methods, reached from: incoming RTC frames and the RTC inbound lane's replay of a parked inbound control
