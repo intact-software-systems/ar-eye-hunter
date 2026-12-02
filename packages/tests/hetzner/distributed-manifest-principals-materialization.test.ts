@@ -77,7 +77,7 @@ async function runPrincipalMaterializer(
     };
 }
 
-/** The smoke manifest whose recipe also grants two other agents by their principals, as a granted point's owner does. */
+/** The smoke manifest whose recipe also grants other agents by their principals, as a granted point's owner does. */
 async function readGrantingSourceText(placeholders: readonly string[]): Promise<string> {
     const manifest = JSON.parse(await readFile(SMOKE_MANIFEST_PATH, 'utf8'));
     const [selection] = manifest.recipes;
@@ -101,7 +101,7 @@ async function expectRefused(context: TestContext, input: PrincipalMaterializati
 
 describe('materializing a hosted manifest that names its agents\' principals', () => {
     it('materializes a manifest that names no principal alike with or without a principals file', async (context) => {
-        const sourceText = await readFile(SMOKE_MANIFEST_PATH, 'utf8');
+        const sourceText = await readGrantingSourceText([]);
         const without = await runPrincipalMaterializer(context, await createDirectory(context), { sourceText });
         const withFile = await runPrincipalMaterializer(context, await createDirectory(context), {
             sourceText,
