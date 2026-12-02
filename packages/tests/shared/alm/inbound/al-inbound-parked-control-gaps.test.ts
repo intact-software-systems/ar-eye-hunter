@@ -115,6 +115,24 @@ describe('the identity-conflict NACK a refused control\'s sender is answered wit
     });
 });
 
+describe('a parked control the outbound owner refuses on its replay', () => {
+    it('answers the sender with the identity-conflict NACK and completes its row', async () => {
+        const replay = await replayRefusedParkedAck({ failsNack: false });
+
+        expect(replay.nacks.map(toSentNack)).toEqual([IDENTITY_CONFLICT_NACK]);
+        expect(replay.droppedNacks).toBe(0);
+        expect(await readParkedControls(replay.stores)).toEqual([]);
+    });
+
+    it('completes its row when the NACK\'s hand-off fails, counting the NACK as dropped', async () => {
+        const replay = await replayRefusedParkedAck({ failsNack: true });
+
+        expect(replay.nacks.map(toSentNack)).toEqual([IDENTITY_CONFLICT_NACK]);
+        expect(replay.droppedNacks).toBe(1);
+        expect(await readParkedControls(replay.stores)).toEqual([]);
+    });
+});
+
 describe('an identity-conflict NACK whose hand-off fails', () => {
     it('keeps this runtime\'s refusal and counts the NACK as dropped', async () => {
         const { stores } = await createRelayStores();
@@ -254,6 +272,36 @@ async function replayParkedRelayedAck(input: Readonly<{ revokes: boolean; }>): P
             event.kind === 'admission-outcome' && event.msgId === 'ack' ? [[event.outcome, event.reason] as const] : []
         ),
         handedOver
+    };
+}
+
+interface RefusedParkedAckReplay {
+    readonly stores: ALInboundRuntimeStores;
+    /** The identity-conflict NACKs the runtime handed to its carrier. */
+    readonly nacks: readonly ALMessage[];
+    readonly droppedNacks: number;
+}
+
+/** `receiver`'s ACK parks on a lost commit; its replay commits, and the outbound owner it is handed to refuses it. */
+async function replayRefusedParkedAck(input: Readonly<{ failsNack: boolean; }>): Promise<RefusedParkedAckReplay> {
+    const { stores } = await createRelayStores();
+    const parkLosses = new ALInboundParkLosses();
+    const fixture = createRelayRuntime(stores, {
+        onControlMessage: async () => ({ kind: 'rejected', reason: 'held', senderNack: 'identity-conflict' }),
+        failControlSend: (msg) => input.failsNack && isALIdentityConflictNack(msg),
+        parkLosses
+    });
+    await fixture.runtime.ready();
+    vi.spyOn(stores.admissionStore, 'commitBundle').mockResolvedValueOnce('conflict');
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    expect((await fixture.runtime.admitIncomingMessage(toAck(1), RECEIVER_SOCKET)).right).toEqual({ kind: 'pending-admission' });
+    await runInboundWorkDueNow(fixture);
+
+    return {
+        stores,
+        nacks: fixture.controlSends.flat().filter(isALIdentityConflictNack),
+        droppedNacks: parkLosses.getDroppedIdentityConflictNacks()
     };
 }
 

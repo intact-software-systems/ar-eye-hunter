@@ -6,6 +6,7 @@ import { NonRetryableException } from '../../../queuebox/resource-inbox/create-d
 import { EntityStatus, type ResourceEntry } from '../../../queuebox/ResourceEntry.ts';
 import { Either } from '../../../resilience/Either.ts';
 import { AL_VOLATILE_STORE_EVICTION_INTERVAL_MS } from '../../ALStoreRetention.ts';
+import { isALControlIdentityConflict } from '../../delivery/al-control-identity-conflict.ts';
 import { ALStorageReadiness } from '../../storage/al-storage-readiness.ts';
 import type { ALStorageRecoveryReporter } from '../../storage/al-storage-recovery-reporter.ts';
 import {
@@ -62,6 +63,7 @@ import {
     type ALInboundPendingControl
 } from '../control/al-inbound-control-admission.ts';
 import { readALInboundControlReplayRejection } from '../control/read-al-inbound-control-replay-rejection.ts';
+import { sendALInboundIdentityConflictNack } from '../control/send-al-inbound-identity-conflict-nack.ts';
 import { ALInboundGapRenewal } from '../gap-renewal/al-inbound-gap-renewal.ts';
 import { computeALGapRenewalStretch } from '../gap-renewal/compute-al-inbound-gap-renewal.ts';
 import type { ALInboundReceiver } from '../read-al-inbound-message-authorization.ts';
@@ -665,6 +667,9 @@ export class ALInboundStoreLane {
             return replayed.outcome;
         }
         const handedOver = await this.dependencies.onControlMessage?.(payload.msg, replayed.acceptance);
+        if (handedOver !== undefined && isALControlIdentityConflict(handedOver)) {
+            await sendALInboundIdentityConflictNack(this.dependencies, payload.msg);
+        }
         return handedOver?.kind === 'storage-unavailable' ? { status: 'retry' } : replayed.outcome;
     }
 
