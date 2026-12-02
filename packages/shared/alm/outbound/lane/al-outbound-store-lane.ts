@@ -307,8 +307,30 @@ export class ALOutboundStoreLane<TPrepared> {
         }
     }
 
-    /** A control its store cannot persist wrote nothing; its caller decides between a retry and not handled. */
+    /**
+     * A control its store cannot persist wrote nothing; its caller decides between a retry and not handled. One that
+     * arrives while this lane's batch runs is admitted in that batch's turn, between two of its claims, so its reads
+     * and commits never run beside the batch's.
+     */
     async acceptControlMessage(
+        msg: ALMessage,
+        source: ALOutboundControlSource
+    ): Promise<ALOutboundControlAdmissionResult> {
+        return await this.admitInTurn(() => this.admitControlMessage(msg, source));
+    }
+
+    async acceptReceipt(control: ALMessage): Promise<ALOutboundControlAdmissionResult> {
+        return await this.admitInTurn(() => this.admitReceipt(control));
+    }
+
+    /** The running batch's turn admits it, or, with no batch to take the turn, this call does. */
+    private async admitInTurn(
+        admit: () => Promise<ALOutboundControlAdmissionResult>
+    ): Promise<ALOutboundControlAdmissionResult> {
+        return await (this.work.runInTurn(admit) ?? admit());
+    }
+
+    private async admitControlMessage(
         msg: ALMessage,
         source: ALOutboundControlSource
     ): Promise<ALOutboundControlAdmissionResult> {
@@ -326,7 +348,7 @@ export class ALOutboundStoreLane<TPrepared> {
         return admitted;
     }
 
-    async acceptReceipt(control: ALMessage): Promise<ALOutboundControlAdmissionResult> {
+    private async admitReceipt(control: ALMessage): Promise<ALOutboundControlAdmissionResult> {
         const admitted = await this.readiness.runStoreOperation(
             () => this.receiptAdmission.admit(control),
             (unavailable): ALOutboundControlAdmissionResult => ({ kind: 'storage-unavailable', ...unavailable })

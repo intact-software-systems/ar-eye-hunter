@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { createTestALOutboundReceiptAdmission } from '@shared-test/shared/create-test-al-outbound-work-port.ts';
+
 import {
     newALBroadcastMessage,
     newALRoute,
@@ -608,12 +610,23 @@ function toTerminalKinds(fixture: FirstHopFixture): readonly string[] {
 }
 
 /** Lands `receipt` right after the commit that holds a resend's next wait, before the resend's dispatch commits. */
+/**
+ * The receipt lands between the resend's two commits as another runtime of the session admits it: this runtime's own
+ * arrivals wait for its batch's turn, after the resend's claim.
+ */
 function admitBetweenResendCommits(fixture: FirstHopFixture, receipt: ALMessage): void {
+    const otherRuntime = createTestALOutboundReceiptAdmission({
+        ...fixture.stores,
+        nowMs: Date.now,
+        carrier: 'ws',
+        recipientAuthentication: { kind: 'carrier' },
+        settlements: (fact) => fixture.settlements.push({ ...fact, carrier: 'ws', atMs: Date.now() })
+    });
     const commitBundle = fixture.stores.admissionStore.commitBundle.bind(fixture.stores.admissionStore);
     vi.spyOn(fixture.stores.admissionStore, 'commitBundle').mockImplementation(async (bundle, observation) => {
         const status = await commitBundle(bundle, observation);
         if (status === 'committed' && bundle.mutations.some((mutation) => mutation.kind === 'set-first-hop-wait')) {
-            expect(await fixture.ws.acceptReceipt(receipt)).toEqual({ kind: 'committed' });
+            expect(await otherRuntime.admit(receipt)).toEqual({ kind: 'committed' });
         }
         return status;
     });
