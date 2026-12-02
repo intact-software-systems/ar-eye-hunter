@@ -119,7 +119,7 @@ describe('the recipes of a point whose subscribers churn their election', () => 
             commands: [
                 {
                     kind: 'messages.subscribe',
-                    commandId: 'publication-workload-subscriber-cycle-1-subscribe-token',
+                    commandId: 'publication-workload-subscriber-cycle-1-subscribe-election',
                     connection: 'publication-workload-subscriber',
                     subscriptionId: 'publication-workload'
                 },

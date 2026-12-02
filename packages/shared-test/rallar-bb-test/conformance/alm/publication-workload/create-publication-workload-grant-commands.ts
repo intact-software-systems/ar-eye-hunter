@@ -97,7 +97,7 @@ export function createPublicationWorkloadSubscribeCommand(
 ): RallarBlackBoxTestCommand {
     return toSubscribeUntilActiveCommand({
         pollCommandId: `${commandPrefix}-subscribe`,
-        subscribeCommandId: `${commandPrefix}-subscribe-token`,
+        subscribeCommandId: `${commandPrefix}-subscribe-election`,
         assertCommandId: `${commandPrefix}-assert-subscribed`,
         connection,
         subscriptionId: PUBLICATION_WORKLOAD_SUBSCRIPTION_ID
