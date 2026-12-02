@@ -1,0 +1,145 @@
+# A control admitted in the lane's own order (P4)
+
+Queue item 18's second part. On 2026-11-30 the maintainer ruled that the fix of the slow-claim measurement (P4) is
+built "In R1b's design (Recommended)". On 2026-12-02 the ruling "Own PR, started now (Recommended)" moved it to a pull
+request of its own, stacked on #1003. This design was accepted, and its questions were answered, under the maintainer's
+overnight instruction of 2026-12-02. Each answer is marked to be confirmed.
+
+## 1. What was measured
+
+The measurement is on branch `claude/alm-slow-claim-measurement`, not merged. Runs 46312777736 (fast) and 46312786069
+(slow, both relayed cells red). The figures are in P4 of `alm-v1-production-readiness.md`.
+
+- **Who is slow.** On the origin pages, a directly admitted control (gap NACK, repair, ACK) took 1.6 s at the median on
+  the fast runner and 3.1 to 5.6 s on the slow one, with p90 up to 10.5 s.
+- **Where the time goes.** On the slow sender: reads 41 %, writing the parked row 31 %, the commit 13 %, the repair
+  authority 9 %, the proof 6 %.
+- **Why the reads are slow.** The transactions waited up to 3 to 4 s before their first answer. They queued behind the
+  durable batch's transactions on the one IndexedDB database the lanes share.
+- **Why controls run twice.** Half to three quarters of these admissions then lost the message's version fence to
+  another commit for the same message. They were parked and ran again inside the batch.
+- **The contrast.** Recipient-b, with no batch beside it, admits the same controls in 2 to 10 ms.
+
+#1003 built F1 (expedited replays run oldest first) and F2 (up to three in-call commit attempts). F2 cut the parked
+controls from 42–53 a run to 7–27, and claims run twice from 2–6 to 0–1. Both relayed gap cells still failed on the slow
+runners, at 62 to 83 ms/op. The direct admission still reads and commits beside a running batch. On an IndexedDB store,
+each of its transactions waits for the batch's.
+
+## 2. How the code stands
+
+File references are at #1003's head.
+
+- **The arrival.** A control reaches `ALOutboundStoreLane.acceptControlMessage`, or `acceptReceipt` for a receipt
+  (`outbound/lane/al-outbound-store-lane.ts`). It is admitted directly: repair authority, read, proof, effect slots,
+  and a commit under the `msg-version` fence, up to three attempts.
+- **The park.** After three lost attempts, it writes an `admit-control` row. `expedite` names that row to the running
+  batch.
+- **The batch.** `ALWorkHandler` (`work/al-work-handler.ts`) runs one batch at a time. Before each claim, `shiftClaim`
+  takes the expedited rows, oldest first.
+- **What a batch is.** Its claims run one after another. Each claim's reads and commit are IndexedDB transactions.
+- **The database.** The inbound and outbound lanes, and the WS-client and RTC-overlay outbound stores, use one database
+  per scope (`toBrowserALRuntimeDbName`). Each has its own connection; all share the `entries` and `alm-work` stores.
+- **The conflict.** A readwrite over overlapping stores waits for the readwrites created before it, whichever connection
+  made them. So a direct admission beside a running batch waits for the batch's transactions, and the batch commits
+  the same message's rows while the admission reads.
+- **Nothing in memory answers "does the lane hold work for this message".** Only "a batch is running" is known
+  (`ALWorkHandler.batch`).
+
+## 3. The design: the batch admits it between claims
+
+A control that arrives while the lane's batch is running does not race the batch. It is queued in memory and admitted
+by the batch itself, between two claims, in arrival order.
+
+- **`ALWorkHandler`** gains a generic turn: a task handed to it while a batch runs is queued, in memory, and run by
+  that batch before its next claim. The batch takes its expedited claims first, then the queued turns, oldest first,
+  then its next claim. With no batch running, the handler answers that there is no batch, and the caller runs the task
+  itself. The batch does not end while turns are queued.
+- **`ALOutboundStoreLane.acceptControlMessage` and `acceptReceipt`** hand their admission to that turn. With no batch,
+  they admit directly as today. The admission is the same code in both cases: repair authority once per arrival, F2's
+  three attempts, and the park when all three lose.
+- **The caller's promise** settles when the turn ran, with the same result as today. The carrier waits as it already
+  waits for a direct admission.
+- **Order.** Turns run oldest first (F1's rule) and after the expedited claims already taken. A turn's admission never
+  interleaves with a claim of the same batch. That removes the version-fence races with the batch, and the reads that
+  waited for the batch's transactions.
+- **The bound.** At most `AL_OUTBOUND_WORK_PAGE_SIZE` (16) turns wait per lane. An arrival past the bound is admitted
+  directly, as today. When a batch is disposed, its queued turns are run directly. So no arrival waits forever, and none
+  is dropped by the queue.
+- **No turn inside a claim.** A batch that waited on a turn queued from inside its own claim would never reach that
+  turn. So the build first confirms, from the callers, that no claim of a lane awaits that lane's
+  `acceptControlMessage` or `acceptReceipt`. A call made from inside a running claim, if one is found, admits
+  directly, and a test pins it.
+- **What is not changed.** The inbound lane's batch still shares the database. A turn's transactions can still wait for
+  the inbound lane's, and those waits are not measured on their own. The lane rerun says whether what is left matters.
+
+### The transport admission path
+
+| Requirement                                                | How this design meets it                                                                                                                      |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Read, compute, validate, write                          | Unchanged. The turn runs the same admission.                                                                                                  |
+| 2. Reads before the transaction                            | Unchanged.                                                                                                                                    |
+| 3. Conditional writes, fences first                        | Unchanged. The fence now loses less often.                                                                                                    |
+| 4. A lost write is the typed conflict                      | Unchanged.                                                                                                                                    |
+| 5. A work row alone is one insert-if-absent                | Unchanged. The park is still `retainIfAbsent`, and runs less often.                                                                           |
+| 6. An undecodable row fails closed                         | Unchanged.                                                                                                                                    |
+| 7. Only the dequeue lock                                   | No lock is added. The turn is an in-memory order, not a store lock.                                                                           |
+| 8. One implementation for memory, IndexedDB and PostgreSQL | The turn lives in `ALWorkHandler` and the lane, which every composition uses. The WS server's outbound lane admits its controls the same way. |
+| 9. At most three in-call retries                           | Unchanged: F2's three attempts, inside the turn.                                                                                              |
+| 10. One authorization per arrival                          | Unchanged: the repair authority is read once, inside the turn.                                                                                |
+
+**Writes.** No write is added, moved or widened. A turn writes what the direct admission writes, and the park's
+`admit-control` row is written less often. `docs/app-inbox-direct-write-registry.md` is not changed.
+
+**Durability.** A queued arrival is not admitted until its turn runs. If the page dies first, the control is lost, as
+one that arrives at a closed page is. Its sender renews it, as a gap NACK, a repair request and an ACK already are.
+
+## 4. Questions, decided under the overnight instruction of 2026-12-02
+
+Each would have been put to the maintainer one at a time with AskUserQuestion. Each was decided under the maintainer's
+overnight instruction of 2026-12-02 and is to be confirmed. Each lists every option, the option taken, and what it costs
+if it is wrong.
+
+1. **How the origin admits a control while its lane's batch runs.**
+   - Options:
+     - "The batch admits it between claims (Recommended)": in memory, no row, no direct attempt.
+     - "Park it at once": write the `admit-control` row without a direct attempt. The write and its wait stay.
+     - "Separate the lanes' databases": an IndexedDB schema split. It cuts the cross-lane waits, but not the version
+       fence races.
+   - Taken: "The batch admits it between claims (Recommended)".
+   - Cost if wrong: the turn is undone in `ALWorkHandler` and the lane, and the direct path is as it is on #1003.
+2. **Where it applies.**
+   - Options:
+     - "Every composition (Recommended)": memory, IndexedDB and PostgreSQL, through the one lane, as requirement 8
+       asks.
+     - "The browser only": a composition flag, and two behaviours to test.
+   - Taken: "Every composition (Recommended)".
+   - Cost if wrong: the WS server's control admissions also wait for its batch. The PostgreSQL integration suite and
+     the medium-scale black-box gate check that before merge.
+3. **The bound.**
+   - Options:
+     - "A page of turns, then direct (Recommended)": 16 per lane. An arrival past it is admitted directly.
+     - "No bound": every arrival waits for the batch.
+   - Taken: "A page of turns, then direct (Recommended)".
+   - Cost if wrong: under a burst past 16, some controls race the batch as on #1003.
+4. **The design itself.** Accepted under the same instruction, to be confirmed.
+
+## 5. Validation
+
+- **Test first.**
+  - The turn in `ALWorkHandler`: it runs between claims, oldest first, after the expedited claims; the bound; the
+    direct answer with no batch; and disposal.
+  - The lane: a control that arrives during a batch is admitted in a turn and does not park.
+  - The fence probe (`al-outbound-control-fence-contention.test.ts`): parks fall to none at the probe's delays where
+    the batch was the only writer.
+- **The suites.** `packages/tests/shared/alm`; the WS server and receipt-capture suites; the PostgreSQL integration
+  suite on a fresh database; and `test:api-v1:black-box:postgres:medium-scale`, since the server's lane changes too.
+- **Gates.** `typecheck`, the tests typecheck ratchet, `check:direct-writes`, the changed style gates, and the bundle
+  budgets measured merged with `main`. `browser/rallar.ts` is at 340.1 of 341 KiB on #1003.
+- **The lane.** Three full-scope `alm-conformance-observation.yml` runs on the branch, each with `alm-replan-exposure`.
+  Read the job conclusions. Compare with #1003's runs and the 14-run `main` baseline on these figures:
+  - `admit-control` p50 and p90;
+  - claims run twice;
+  - the longest batch;
+  - parked controls;
+  - the relayed gap cells' result on slow runners.
+- **Budgets.** The cells' budgets are not changed.
