@@ -51,6 +51,7 @@ import { Either } from '../../../packages/shared/resilience/Either.ts';
 import { computeAllLocalAlmObservationDeadlines } from './compute-all-local-alm-observation-deadlines.ts';
 import { expectWorldFleetGroupAssertions, expectWorldFleetManifest } from './expect-world-fleet-manifest.ts';
 import {
+    createOwnedHeadlessWorkerCredentials,
     readLocalControlRunSnapshot,
     startOwnedHeadlessWorker,
     stopOwnedHeadlessWorker,
@@ -105,7 +106,7 @@ test('observes the selected authored ALM manifest with complete native evidence'
     const launch: OwnedHeadlessWorkerLaunch = {
         services: { apiBaseUrl, spaBaseUrl, controlBaseUrl },
         manifest,
-        agentCount: selection.participantCount,
+        credentials: createOwnedHeadlessWorkerCredentials(selection.participantCount),
         idleExitMs: deadlines.harnessTimeoutMs
     };
     let worker: ChildProcess | undefined;
