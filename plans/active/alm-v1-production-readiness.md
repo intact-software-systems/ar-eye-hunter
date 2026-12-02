@@ -1339,8 +1339,9 @@ Notes on the rows that need them:
   a reload, in `leader-confirms` (1 run), `subscription-token-count` (3, fallback),
   `own-share-under-inbound` (2), `subscription-revoke-disconnected` (2) and `edge-order-reload`
   (2, fallback), each survived by the receiver's re-admission; #998 re-settles those and seven
-  cells of the same shape, one of them after a page's departure, and its first two full-scope runs hold no refusal outside the two cells
-  that provoke one. Decision 9 is ruled: the product diagnostic for a stored cancel is added, and
+  cells of the same shape, one of them after a page's departure. Its runs at its first head hold no
+  refusal outside the two cells that provoke one; one at its reviewed head held one, after the
+  departure that a re-settle now covers; its two runs at its final head hold none. Decision 9 is ruled: the product diagnostic for a stored cancel is added, and
   the lane waits on it.
 - **G3.** #797 says the Postgres integration suite had eight failures on ALM receipt and
   presence-lease paths; #799 covers `native-receiver-receipts`, which the backlog still records
