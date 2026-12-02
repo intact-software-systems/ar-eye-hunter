@@ -14,6 +14,7 @@ import { JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts
 
 import { toRoomGuestCredential } from '@shared-server/rallar-system/auth/credentials/room-guest-credential.ts';
 import { TEST_WS_CONNECTION_HOLDER_ID } from '../../../../packages/tests/shared-server/rallar-system/client-state/connection-holder/test-support/test-ws-connection-holder.ts';
+import { NO_DECLARATIONS } from '../../../../packages/tests/shared/api/ws-topic-policy/ws-topic-policy-messages.ts';
 import {
     constructApiV1RouteInstallers,
     type ApiV1RouteInstallerOperations,
@@ -32,7 +33,7 @@ test('route installers mount representative API and websocket behavior in order'
 
     installers.webSocket(app);
     for (const install of installers.rest) {
-        install(app);
+        install(app, { readTopicPolicy: () => NO_DECLARATIONS });
     }
 
     assert.equal((await app.request('/api/ws/session-1')).status, 426);
@@ -42,7 +43,8 @@ test('route installers mount representative API and websocket behavior in order'
         wsBaseUrl: 'ws://localhost:8080',
         endpoints: { createWs: '/api/ws/:id' },
         rtcReplacedLayoutOverlapMs: 7_000,
-        serverPeerId: 'default-qbox-server'
+        serverPeerId: 'default-qbox-server',
+        wsTopicPolicy: NO_DECLARATIONS
     });
     assert.equal((await app.request('/api/webrtc/ice')).status, 401);
     assert.equal(
@@ -129,7 +131,7 @@ test('a guest self-read follows the current seat when another replica remembers 
     };
     const app = new Hono();
     for (const install of constructApiV1RouteInstallers({ ...input, runtime }, TEST_OPERATIONS).rest) {
-        install(app);
+        install(app, { readTopicPolicy: () => NO_DECLARATIONS });
     }
     const path = '/api/state/apps/' + room.applicationId + '/workspaces/' + room.workspaceId + '/clients/' + guest.clientId;
     const headers = { authorization: 'Bearer ' + guest.accessToken, 'x-client-id': guest.clientId };
@@ -214,7 +216,14 @@ function createInput(): CreateApiV1RouteInstallersInput<ApiV1RouteInstallerRunti
             mutationQuota: { timebasedFilterMs: 60000, maxNumberToAllow: 60 }
         },
         series: { read: rejectUnusedOperation, readHost: rejectUnusedOperation, preview: rejectUnusedOperation, mutate: { submit: rejectUnusedOperation } },
-        roomEvents: { createGuest: { submit: rejectUnusedOperation }, guestTransferred: rejectUnusedOperation, pushPublicKey: null, read: rejectUnusedOperation, readOrganizer: rejectUnusedOperation, mutate: { submit: rejectUnusedOperation } },
+        roomEvents: {
+            createGuest: { submit: rejectUnusedOperation },
+            guestTransferred: rejectUnusedOperation,
+            pushPublicKey: null,
+            read: rejectUnusedOperation,
+            readOrganizer: rejectUnusedOperation,
+            mutate: { submit: rejectUnusedOperation }
+        },
         tournaments: {
             catalog: { read: rejectUnusedOperation },
             reader: { read: rejectUnusedOperation },

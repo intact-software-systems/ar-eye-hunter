@@ -1,9 +1,10 @@
 import { newALBroadcastMessage, newALRoute, type ALMessage } from '@shared/al-contracts/al-contract.ts';
-import type { RallarServerWsTopicDeclarations } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
+import type { RallarServerWsTopicPolicy } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 
 export const SERVER_PEER_ID = 'server-1';
 
-export const NO_DECLARATIONS: RallarServerWsTopicDeclarations = {
+/** The router's defaults with no topic or proxy route: the smallest valid advertised policy. */
+export const NO_DECLARATIONS: RallarServerWsTopicPolicy = {
     defaultFanout: 'live-only',
     allowImplicitUserTopics: true,
     topics: [],

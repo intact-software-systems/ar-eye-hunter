@@ -18,6 +18,7 @@ import { clearSession, writeSession } from '@shared/api/auth.ts';
 import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
 
 import '../../setup-browser-indexeddb.ts';
+import { NO_DECLARATIONS } from '../../shared/api/ws-topic-policy/ws-topic-policy-messages.ts';
 import { NO_RTC_GRANTED_TOPICS } from '../../shared/multicast/rtc-granted-topic-reader-fixtures.ts';
 import { KEYLESS_PUBLICATION_VERIFIER } from '../../shared/multicast/rtc-publication-proof-verifier-fixtures.ts';
 import { NO_RTC_TOPIC_SUBSCRIPTIONS } from '../../shared/multicast/rtc-topic-subscription-reader-fixtures.ts';
@@ -28,6 +29,7 @@ const apiConfiguration: ApiConfigResponse = {
     wsBaseUrl: 'wss://first.test',
     endpoints: { createWs: '/ws' },
     rtcReplacedLayoutOverlapMs: 15_000,
+    wsTopicPolicy: NO_DECLARATIONS,
     serverPeerId: 'ice-fixture-server'
 };
 const session = { clientId: 'ice-client', sessionId: 'ice-session', username: 'test', accessToken: 'initial', expiresAtEpochMs: 1_000_000 };

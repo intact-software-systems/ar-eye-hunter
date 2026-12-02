@@ -1,13 +1,16 @@
-import { registerGroupSeriesRoutes, type SeriesRouteDependencies } from '../group-state/register-group-series-routes.ts';
-import type { GroupStateRouteDependencies } from '../group-state/group-state-route-contracts.ts';
-import { registerEventGuestTransferRoutes } from '../room-events/register-event-guest-transfer-routes.ts';
-import { registerGuestBookingWatch } from '../group-state/guests/register-guest-booking-watch.ts';
 import { availableGuestSnapshot } from '@shared-server/http/available-guest-snapshot.ts';
 import { readRoomGuestSession } from '@shared-server/http/room-guest-request.ts';
 import type { ReadAdminRoomTopologyPlans } from '@shared-server/rallar-system/admin-operations/rooms/read-admin-room-topology-plans.ts';
 import type { ReadAdminRoomTopologyWork } from '@shared-server/rallar-system/admin-operations/rooms/read-admin-room-topology-work.ts';
 import type { Hono } from 'hono';
 import { upgradeWebSocket } from 'hono/bun';
+import type { GroupStateRouteDependencies } from '../group-state/group-state-route-contracts.ts';
+import { registerGuestBookingWatch } from '../group-state/guests/register-guest-booking-watch.ts';
+import {
+    registerGroupSeriesRoutes,
+    type SeriesRouteDependencies
+} from '../group-state/register-group-series-routes.ts';
+import { registerEventGuestTransferRoutes } from '../room-events/register-event-guest-transfer-routes.ts';
 import { registerRoomEventRoutes, type RoomEventRouteDependencies } from '../room-events/register-room-event-routes.ts';
 import { registerRoomLobbyReadRoute } from '../room-lobbies/register-room-lobby-read-route.ts';
 import {
@@ -17,7 +20,6 @@ import {
 import { registerViewWatchRoutes, type ViewWatchRouteDependencies } from '../view-watch/register-view-watch-routes.ts';
 
 import { readGroupGraphDiagnostic, readScopedGlobalGraphDiagnostic } from '@shared-graph/graph-diagnostics-service.ts';
-import type { RallarServerRouteInstaller } from '@shared-server/rallar-server/rallar-server-application.ts';
 import type { AdminOperationUseCases } from '@shared-server/rallar-system/admin-operations/admin-operation-use-cases.ts';
 import type { ReadAdminRoomDirectory } from '@shared-server/rallar-system/admin-operations/rooms/read-admin-room-directory.ts';
 import type { AdminSupportUseCases } from '@shared-server/rallar-system/admin-support/admin-support-contracts.ts';
@@ -26,7 +28,7 @@ import type { IssuedAuthSession } from '@shared-server/rallar-system/auth/persis
 import type { AuthUserRepository } from '@shared-server/rallar-system/auth/persistence/auth-user-repository.ts';
 import type { PersistedAuthSession } from '@shared-server/rallar-system/auth/persistence/persisted-auth-session.ts';
 import type { PersistedWebSocketTicket } from '@shared-server/rallar-system/auth/persistence/persisted-auth-ticket.ts';
-import type { ApiConfigResponse } from '@shared/api/api-config.ts';
+import type { RallarServerWsRouter } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts';
 import type { RallarCrdtAdminReadRepository } from '@shared/crdt/mod.ts';
 
 import { registerAdminOperationsRoutes } from '../admin-operations/register-admin-operations-routes.ts';
@@ -130,13 +132,19 @@ export interface CreateApiV1RouteInstallersInput<
     readonly friends: Omit<FriendsRouteDependencies, 'requireSession'>;
     readonly matchmaking: Omit<MatchmakingRouteDependencies, 'requireSession'>;
     readonly series: SeriesRouteDependencies['series'];
-    readonly roomEvents: RoomEventRouteDependencies['events'] & Pick<import('@shared-server/rallar-system/room-events/temporary-event-service.ts').TemporaryEventService, 'guestTransferred'> & { readonly createGuest: GroupStateRouteDependencies['createGuestEvent'] };
+    readonly roomEvents:
+        & RoomEventRouteDependencies['events']
+        & Pick<
+            import('@shared-server/rallar-system/room-events/temporary-event-service.ts').TemporaryEventService,
+            'guestTransferred'
+        >
+        & { readonly createGuest: GroupStateRouteDependencies['createGuestEvent']; };
     readonly tournaments: Omit<TournamentRouteDependencies, 'requireSession'>;
     readonly parties: Omit<PartyRouteDependencies, 'requireSession'>;
     readonly authUserRepository: AuthUserRepository;
     readonly authentication: configRoutes.ConfigRouteDependencies['authentication'];
     readonly operatorToken: ApiV1OperatorTokenConfiguration;
-    readonly publicConfiguration: ApiConfigResponse;
+    readonly publicConfiguration: configRoutes.ConfigRouteDependencies['publicConfiguration'];
     readonly ice: ApiV1IceConfiguration;
     readonly guestTransferWindowMsByApplication: ApiV1GroupConfiguration['guestTransferWindowMsByApplication'];
     readonly guestBookingByApplication: ApiV1GroupConfiguration['guestBookingByApplication'];
@@ -150,8 +158,8 @@ export interface CreateApiV1RouteInstallersInput<
 }
 
 export interface ApiV1RouteInstallers {
-    readonly webSocket: RallarServerRouteInstaller<Hono>;
-    readonly rest: readonly RallarServerRouteInstaller<Hono>[];
+    readonly webSocket: (app: Hono) => void;
+    readonly rest: readonly ((app: Hono, ws: Pick<RallarServerWsRouter, 'readTopicPolicy'>) => void)[];
 }
 
 export interface ApiV1RouteInstallerOperations<Runtime extends ApiV1RouteInstallerRuntime> {
@@ -201,8 +209,8 @@ export function constructApiV1RouteInstallers<
     operations: ApiV1RouteInstallerOperations<Runtime>
 ): ApiV1RouteInstallers {
     const construction = createApiV1RouteConstruction(input, operations);
-    function installApiV1RestRoutes(app: Hono): void {
-        registerApiV1StateRoutes(app, construction);
+    function installApiV1RestRoutes(app: Hono, ws: Pick<RallarServerWsRouter, 'readTopicPolicy'>): void {
+        registerApiV1StateRoutes(app, construction, ws);
         registerViewWatchRoutes(app, {
             mutation: input.runtime.viewWatches.mutate,
             requireSession: construction.requireSession
@@ -216,10 +224,20 @@ export function constructApiV1RouteInstallers<
             }
         });
         registerMatchmakingRoutes(app, { ...input.matchmaking, requireSession: construction.requireSession });
-        registerEventGuestTransferRoutes(app, { events: input.roomEvents, readRoom: construction.readGuestRoom, nowEpochMs: input.nowEpochMs,
-            groupAdmissionQuota: construction.snapshots.groupAdmissionQuota, guestTransferWindowMsByApplication: input.guestTransferWindowMsByApplication });
-        registerGroupSeriesRoutes(app, { series: input.series, guestBookingByApplication: input.guestBookingByApplication,
-            requireSession: construction.requireSession, nowEpochMs: input.nowEpochMs, readRoom: construction.readGuestRoom });
+        registerEventGuestTransferRoutes(app, {
+            events: input.roomEvents,
+            readRoom: construction.readGuestRoom,
+            nowEpochMs: input.nowEpochMs,
+            groupAdmissionQuota: construction.snapshots.groupAdmissionQuota,
+            guestTransferWindowMsByApplication: input.guestTransferWindowMsByApplication
+        });
+        registerGroupSeriesRoutes(app, {
+            series: input.series,
+            guestBookingByApplication: input.guestBookingByApplication,
+            requireSession: construction.requireSession,
+            nowEpochMs: input.nowEpochMs,
+            readRoom: construction.readGuestRoom
+        });
         registerRoomEventRoutes(app, {
             events: input.roomEvents,
             requireSession: construction.requireSession,
@@ -287,7 +305,7 @@ function createApiV1WsRouteInstaller<
     Topology extends ApiV1RouteInstallerTopology,
 >(
     construction: ApiV1RouteConstruction<Runtime, Topology>
-): RallarServerRouteInstaller<Hono> {
+): (app: Hono) => void {
     const { input, operations } = construction;
     return (app) => {
         registerGuestBookingWatch(app, {
@@ -316,7 +334,11 @@ function createApiV1WsRouteInstaller<
 function registerApiV1StateRoutes<
     Runtime extends ApiV1RouteInstallerRuntime,
     Topology extends ApiV1RouteInstallerTopology,
->(app: Hono, construction: ApiV1RouteConstruction<Runtime, Topology>): void {
+>(
+    app: Hono,
+    construction: ApiV1RouteConstruction<Runtime, Topology>,
+    ws: Pick<RallarServerWsRouter, 'readTopicPolicy'>
+): void {
     const { input, requireSession, snapshots } = construction;
     const requireTransportSession = async (request: ApiV1RouteAuthRequest) =>
         await readRoomGuestSession({
@@ -334,7 +356,8 @@ function registerApiV1StateRoutes<
         authUserRepository: input.authUserRepository,
         authentication: input.authentication,
         operatorToken: input.operatorToken,
-        publicConfiguration: input.publicConfiguration
+        publicConfiguration: input.publicConfiguration,
+        readWsTopicPolicy: () => ws.readTopicPolicy()
     });
     iceRoutes.registerIceRoutes(app, {
         requireApiAuthSession: requireTransportSession,

@@ -16,7 +16,8 @@ export interface RallarServerRuntime {
     readonly qboxEngine: RallarServerQueueEngine;
 }
 
-export type RallarServerRouteInstaller<TApp> = (app: TApp) => void;
+/** A route installer reads the application's WS router at mount, so a route can answer from its live declarations. */
+export type RallarServerRouteInstaller<TApp> = (app: TApp, ws: RallarServerWsRouter) => void;
 
 export interface RallarServerApplicationSystemInstallers<TRuntime extends RallarServerRuntime> {
     readonly installSystemTopics: (
@@ -98,7 +99,7 @@ export class RallarServerApplication<TRuntime extends RallarServerRuntime, TApp>
 
     mountWebSocket(app: TApp): this {
         if (!this.webSocketMounted) {
-            this.routeInstallers.webSocket(app);
+            this.routeInstallers.webSocket(app, this.ws);
             this.webSocketMounted = true;
         }
         return this;
@@ -107,7 +108,7 @@ export class RallarServerApplication<TRuntime extends RallarServerRuntime, TApp>
     mountRest(app: TApp): this {
         if (!this.restMounted) {
             for (const install of this.routeInstallers.rest) {
-                install(app);
+                install(app, this.ws);
             }
             this.restMounted = true;
         }

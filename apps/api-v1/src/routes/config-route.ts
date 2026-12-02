@@ -6,6 +6,7 @@ import type { AppAuthInboxService } from '@shared-server/rallar-system/auth/inbo
 import type { IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';
 import type { AuthUserRepository } from '@shared-server/rallar-system/auth/persistence/auth-user-repository.ts';
 import type { ApiConfigResponse, ServerTimeResponse } from '@shared/api/api-config.ts';
+import type { RallarServerWsTopicPolicy } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 
 import type {
     ApiV1AuthenticationConfiguration,
@@ -47,7 +48,9 @@ export interface ConfigRouteDependencies {
         | 'webSocketTicketTtlMs'
     >;
     readonly operatorToken: ApiV1OperatorTokenConfiguration;
-    readonly publicConfiguration: ApiConfigResponse;
+    readonly publicConfiguration: Omit<ApiConfigResponse, 'wsTopicPolicy'>;
+    /** Read per request: a topic declared after the server was composed is part of the policy. */
+    readonly readWsTopicPolicy: () => RallarServerWsTopicPolicy;
 }
 
 export function registerConfigRoutes(
@@ -56,7 +59,13 @@ export function registerConfigRoutes(
 ): void {
     app.get(
         '/api/config',
-        (c) => c.json(dependencies.publicConfiguration)
+        (c) =>
+            c.json(
+                {
+                    ...dependencies.publicConfiguration,
+                    wsTopicPolicy: dependencies.readWsTopicPolicy()
+                } satisfies ApiConfigResponse
+            )
     );
 
     app.get('/api/time', (context) => {

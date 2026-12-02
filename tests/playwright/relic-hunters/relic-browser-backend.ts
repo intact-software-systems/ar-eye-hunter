@@ -1,10 +1,10 @@
-import { replyToSocketClockRequest } from '@shared/websocket/socket-clock.ts';
 import {
     expect,
     type Page,
     type Route,
     type WebSocketRoute
 } from '@playwright/test';
+import { replyToSocketClockRequest } from '@shared/websocket/socket-clock.ts';
 
 import {
     newALBroadcastMessage,
@@ -48,6 +48,7 @@ import {
     createGroupSnapshotFixture
 } from '../../../packages/tests/shared-web/authoritative-group-fixtures.ts';
 
+import { NO_DECLARATIONS } from '../../../packages/tests/shared/api/ws-topic-policy/ws-topic-policy-messages.ts';
 import { createEmptyRelicSnapshot, createRelicSnapshotWithPlayers } from './relic-browser-snapshots.ts';
 
 export const session = {
@@ -348,7 +349,8 @@ class RelicBrowserBackend {
                     wsBaseUrl: 'ws://127.0.0.1:5175',
                     endpoints: { createWs: '/api/ws/:id' },
                     serverPeerId: 'default-qbox-server',
-                    rtcReplacedLayoutOverlapMs: 15_000
+                    rtcReplacedLayoutOverlapMs: 15_000,
+                    wsTopicPolicy: NO_DECLARATIONS
                 }
             });
         }

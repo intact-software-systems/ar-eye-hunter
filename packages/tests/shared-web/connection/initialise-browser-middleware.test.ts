@@ -58,6 +58,7 @@ import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts
 
 import '../../setup-browser-indexeddb.ts';
 import { configureTestCacheRepositories } from '../../configure-test-cache-repositories.ts';
+import { NO_DECLARATIONS } from '../../shared/api/ws-topic-policy/ws-topic-policy-messages.ts';
 import { NO_RTC_GRANTED_TOPICS } from '../../shared/multicast/rtc-granted-topic-reader-fixtures.ts';
 import { KEYLESS_PUBLICATION_VERIFIER } from '../../shared/multicast/rtc-publication-proof-verifier-fixtures.ts';
 import { NO_RTC_TOPIC_SUBSCRIPTIONS } from '../../shared/multicast/rtc-topic-subscription-reader-fixtures.ts';
@@ -141,7 +142,8 @@ describe('server clock startup gate', () => {
             apiBaseUrl: 'http://test',
             wsBaseUrl: 'ws://test',
             endpoints: { createWs: '/ws' },
-            rtcReplacedLayoutOverlapMs: 15_000
+            rtcReplacedLayoutOverlapMs: 15_000,
+            wsTopicPolicy: NO_DECLARATIONS
         });
         vi.spyOn(websocketFactory, 'createBrowserWebSocketQueueBox').mockImplementation(async (input) => {
             observed.push(input.nowEpochMs());
@@ -191,7 +193,8 @@ describe('server clock startup gate', () => {
             apiBaseUrl: 'http://test',
             wsBaseUrl: 'ws://test',
             endpoints: { createWs: '/ws' },
-            rtcReplacedLayoutOverlapMs: 15_000
+            rtcReplacedLayoutOverlapMs: 15_000,
+            wsTopicPolicy: NO_DECLARATIONS
         });
         vi.stubGlobal('fetch', async () => new Response('', { status: 503 }));
         vi.spyOn(websocketFactory, 'createBrowserWebSocketQueueBox').mockRejectedValue(
@@ -239,7 +242,8 @@ describe('native observation handoff cleanup', () => {
             apiBaseUrl: 'http://test',
             wsBaseUrl: 'ws://test',
             endpoints: { createWs: '/ws' },
-            rtcReplacedLayoutOverlapMs: 15_000
+            rtcReplacedLayoutOverlapMs: 15_000,
+            wsTopicPolicy: NO_DECLARATIONS
         });
         vi.spyOn(connectionHttp, 'readIceCandidates').mockResolvedValue({ iceServers: [], expiresAtEpochMs: 1000 });
         vi.spyOn(websocketFactory, 'createBrowserWebSocketQueueBox').mockResolvedValue(middleware.middleware.webSocketQueueBox);
@@ -302,7 +306,8 @@ describe('the inbound stores a connect hands its two carriers', () => {
             apiBaseUrl: 'http://test',
             wsBaseUrl: 'ws://test',
             endpoints: { createWs: '/ws' },
-            rtcReplacedLayoutOverlapMs: 15_000
+            rtcReplacedLayoutOverlapMs: 15_000,
+            wsTopicPolicy: NO_DECLARATIONS
         });
         vi.spyOn(connectionHttp, 'readIceCandidates').mockResolvedValue({ iceServers: [], expiresAtEpochMs: 1000 });
         vi.spyOn(websocketFactory, 'createBrowserWebSocketQueueBox').mockImplementation(async (input) => {
@@ -357,7 +362,8 @@ describe('browser RTC layout adoption composition', () => {
             apiBaseUrl: 'http://test',
             wsBaseUrl: 'ws://test',
             endpoints: { createWs: '/ws' },
-            rtcReplacedLayoutOverlapMs: 15_000
+            rtcReplacedLayoutOverlapMs: 15_000,
+            wsTopicPolicy: NO_DECLARATIONS
         });
         vi.spyOn(connectionHttp, 'readIceCandidates').mockResolvedValue({ iceServers: [], expiresAtEpochMs: Date.now() + 600_000 });
         vi.spyOn(JsonWebSocketClient.prototype, 'connect').mockResolvedValue();
@@ -781,7 +787,8 @@ describe('failed browser startup owns acquired transport completion', () => {
             apiBaseUrl: 'http://test',
             wsBaseUrl: 'ws://test',
             endpoints: { createWs: '/ws' },
-            rtcReplacedLayoutOverlapMs: 15_000
+            rtcReplacedLayoutOverlapMs: 15_000,
+            wsTopicPolicy: NO_DECLARATIONS
         });
         const original = wsClientFactory.createDefaultWsQueueBoxClientService;
         vi.spyOn(wsClientFactory, 'createDefaultWsQueueBoxClientService').mockImplementation((input) => {
@@ -922,7 +929,8 @@ function configureFailedStartup(
         apiBaseUrl: 'http://test',
         wsBaseUrl: 'ws://test',
         endpoints: { createWs: '/ws' },
-        rtcReplacedLayoutOverlapMs: 15_000
+        rtcReplacedLayoutOverlapMs: 15_000,
+        wsTopicPolicy: NO_DECLARATIONS
     });
     const ice = vi.spyOn(connectionHttp, 'readIceCandidates');
     if (boundary === 'rtc-request') {

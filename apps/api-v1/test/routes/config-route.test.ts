@@ -1,7 +1,10 @@
 import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 
+import type { RallarServerWsTopicPolicy } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import { toApiV1PublicConfiguration } from '../../src/configuration/to-api-v1-public-configuration.ts';
+
+import { NO_DECLARATIONS } from '../../../../packages/tests/shared/api/ws-topic-policy/ws-topic-policy-messages.ts';
 import { createConfigRouteTestApp, createConfigRouteTestDependencies } from './config-route-test-runtime.ts';
 
 test('/api/time observes the server clock for each uncached response', async () => {
@@ -45,14 +48,32 @@ test('/api/config serves the configured replaced-layout overlap', async () => {
         wsBaseUrl: 'wss://api.example.test',
         endpoints: { createWs: '/api/ws/:id' },
         rtcReplacedLayoutOverlapMs: 7_000,
-        serverPeerId: 'default-qbox-server'
+        serverPeerId: 'default-qbox-server',
+        wsTopicPolicy: NO_DECLARATIONS
     });
+});
+
+test('/api/config reads the WS topic policy when it answers each request', async () => {
+    let wsTopicPolicy: RallarServerWsTopicPolicy = NO_DECLARATIONS;
+    const app = createConfigRouteTestApp({ readWsTopicPolicy: () => wsTopicPolicy });
+    assert.deepEqual((await (await app.request('/api/config')).json()).wsTopicPolicy, NO_DECLARATIONS);
+
+    wsTopicPolicy = {
+        ...NO_DECLARATIONS,
+        topics: [{ topicId: 'app.late', participation: 'members', fanout: 'outbox' }]
+    };
+
+    assert.deepEqual((await (await app.request('/api/config')).json()).wsTopicPolicy, wsTopicPolicy);
 });
 
 test('clock reads identify the configured node while messaging keeps its shared peer', async () => {
     const { publicConfiguration } = createConfigRouteTestDependencies();
     const app = createConfigRouteTestApp({ publicConfiguration: { ...publicConfiguration, clockPeerId: 'node-a' } });
 
-    assert.deepEqual(await (await app.request('/api/config')).json(), { ...publicConfiguration, clockPeerId: 'node-a' });
+    assert.deepEqual(await (await app.request('/api/config')).json(), {
+        ...publicConfiguration,
+        clockPeerId: 'node-a',
+        wsTopicPolicy: NO_DECLARATIONS
+    });
     assert.deepEqual(await (await app.request('/api/time')).json(), { serverPeerId: 'node-a', serverNowEpochMs: 2_000 });
 });

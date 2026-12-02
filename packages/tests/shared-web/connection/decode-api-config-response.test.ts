@@ -4,6 +4,8 @@ import { decodeApiConfigResponse } from '@shared-web/browser/connection/decode-a
 import { MAX_RTC_REPLACED_LAYOUT_OVERLAP_MS } from '@shared/api/api-config.ts';
 import { DEFAULT_WEBRTC_OVERLAY_TRANSITION_GRACE_MS } from '@shared/services/group-dial/web-rtc-group-peer-ledger.ts';
 
+import { NO_DECLARATIONS } from '../../shared/api/ws-topic-policy/ws-topic-policy-messages.ts';
+
 const API_URL = new URL('https://api.example.test/api/config');
 
 const SERVED = {
@@ -11,7 +13,8 @@ const SERVED = {
     wsBaseUrl: 'wss://api.example.test',
     endpoints: { createWs: '/api/ws/:id' },
     serverPeerId: 'default-qbox-server',
-    rtcReplacedLayoutOverlapMs: 7_000
+    rtcReplacedLayoutOverlapMs: 7_000,
+    wsTopicPolicy: NO_DECLARATIONS
 };
 
 const NO_OVERLAP = 'The /api/config response states no rtcReplacedLayoutOverlapMs that is an integer from 0 to 15000.';
@@ -58,6 +61,35 @@ describe('the /api/config boundary decoder', () => {
 
     it.each([-1, 1.5, '7000', null])('refuses the overlap %j, which is not a whole number of milliseconds in range', (overlap) => {
         expect(decodeApiConfigResponse({ ...SERVED, rtcReplacedLayoutOverlapMs: overlap }, API_URL).left).toBe(NO_OVERLAP);
+    });
+
+    it('returns the WS topic policy the server states, rebuilt by its own decoder', () => {
+        const wsTopicPolicy = {
+            ...NO_DECLARATIONS,
+            topics: [{ topicId: 'room.feed', participation: 'granted', fanout: 'outbox', scope: 'room' }]
+        };
+
+        expect(decodeApiConfigResponse({ ...SERVED, wsTopicPolicy }, API_URL).right?.wsTopicPolicy).toStrictEqual({
+            ...NO_DECLARATIONS,
+            topics: [{ topicId: 'room.feed', participation: 'granted', fanout: 'outbox' }]
+        });
+    });
+
+    it('refuses a response that states no WS topic policy, as from a server that predates it', () => {
+        const { wsTopicPolicy: _wsTopicPolicy, ...olderServer } = SERVED;
+
+        expect(decodeApiConfigResponse(olderServer, API_URL).left).toBe(
+            'The /api/config response states no valid wsTopicPolicy: The WS topic policy states no defaultFanout or allowImplicitUserTopics.'
+        );
+    });
+
+    it('refuses a WS topic policy its decoder refuses, with the decoder\'s reason', () => {
+        const wsTopicPolicy = { ...NO_DECLARATIONS, topics: [{ topicId: 'room.feed', participation: 'granted' }] };
+
+        expect(decodeApiConfigResponse({ ...SERVED, wsTopicPolicy }, API_URL).left).toBe(
+            'The /api/config response states no valid wsTopicPolicy: ' +
+                'The WS topic policy states a topic without a topic id, a participation or a fanout.'
+        );
     });
 
     it('rejects a response missing the required WS server identity', () => {
