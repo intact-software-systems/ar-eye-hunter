@@ -132,10 +132,12 @@ const GRANTED_ONE_ROOM_PARAMETERS: PublicationWorkloadParameters = {
  * point on the family's granted topic, in a room of five that holds one member of each kind the topic excludes. The
  * three lateness points are the one-room point with its lateness measured: at 500 ms, the cost of the diagnostics beside
  * `one-room`; at the 100 ms cadence; and at 50 ms, above it. The three game-frame points send payloads of the sizes the
- * games' own builders give, at the games' rates, each at a cadence of its own interval, so each measures its lateness:
- * an AR Eye pose as its director republishes it, a Relic motion frame, and the AR Eye arena snapshot of eight players,
- * the largest frame either game sends on a live path. The sizes are the games'; the carriage is the family's own live
- * publication, which is not how a game sends a pose or a motion frame.
+ * games' own builders give: an AR Eye pose as its director republishes it, a Relic motion frame, and the AR Eye arena
+ * snapshot of eight players at its once a second. The pose and the motion point take the game's rate as the cadence, 50
+ * and 33 ms, and offer above it, 40 and 25 ms apart: a loop sleeps one interval after each send returns, so an offer at
+ * the cadence's own interval would leave the lane idle between sends and no boundary would pace a frame. The sizes are
+ * the games'; the carriage is the family's own live publication, which is not how a game sends a pose or a motion
+ * frame.
  */
 const LOCAL_POINTS: readonly LocalPoint[] = [
     {
@@ -332,21 +334,20 @@ const LOCAL_POINTS: readonly LocalPoint[] = [
     },
     {
         name: 'one-room-pose-frames',
-        description: 'AR Eye pose frames, 1,867 bytes, at the game\'s 20 Hz: 600 live frames 50 ms apart on rtc.',
+        description: 'AR Eye pose frames, 1,867 bytes, at the game\'s 20 Hz cadence: 750 live frames 40 ms apart on rtc.',
         parameters: {
             ...ONE_ROOM_LATENESS_PARAMETERS,
-            publishIntervalMs: 50,
+            publishIntervalMs: 40,
             publication: { cadenceMs: 50, retainNewest: 1, drain: { messages: 8, bytes: 65_536 } },
             payloadBytes: PUBLICATION_WORKLOAD_GAME_FRAME_BYTES.arEyeHunter.directorPlayerState.payloadBytes
         }
     },
     {
         name: 'one-room-motion-frames',
-        description: 'Relic motion frames, 464 bytes, at the game\'s 33 ms while moving: 900 live frames on rtc.',
+        description: 'Relic motion frames, 464 bytes, at the game\'s 33 ms cadence: 1,200 live frames 25 ms apart on rtc.',
         parameters: {
             ...ONE_ROOM_LATENESS_PARAMETERS,
-            publishIntervalMs: 33,
-            windowMs: 29_700,
+            publishIntervalMs: 25,
             publication: { cadenceMs: 33, retainNewest: 1, drain: { messages: 8, bytes: 65_536 } },
             payloadBytes: PUBLICATION_WORKLOAD_GAME_FRAME_BYTES.relicHunters.motion.payloadBytes
         }
