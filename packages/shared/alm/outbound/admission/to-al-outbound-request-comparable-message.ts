@@ -1,6 +1,9 @@
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
-import { toALOrderingTrackKey, toALSequenceMintTrackKey } from '../../../al-contracts/al-runtime.ts';
-import { toALOriginUnstatedMessage } from '../../../al-contracts/to-al-origin-unstated-message.ts';
+import {
+    toALOrderingTrackKey,
+    toALOriginUnstatedMessage,
+    toALSequenceMintTrackKey
+} from '../../../al-contracts/al-runtime.ts';
 
 /**
  * The candidate as its request would compare to it: what an admission adds to a request is removed -- a sequence

@@ -1,6 +1,5 @@
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
-import { toALOrderingTrackKey } from '../../../al-contracts/al-runtime.ts';
-import { toALOriginUnstatedMessage } from '../../../al-contracts/to-al-origin-unstated-message.ts';
+import { toALOrderingTrackKey, toALOriginUnstatedMessage } from '../../../al-contracts/al-runtime.ts';
 import {
     computeALOrderingPriorSeqRecord
 } from '../../../alm/outbound/admission/compute-al-ordering-prior-seq-record.ts';

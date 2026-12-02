@@ -7,7 +7,7 @@ import {
 } from '../../al-contracts/al-frozen-multicast-audience.ts';
 import { decodePersistedALMessageRow } from '../../al-contracts/al-message-persistence-validation.ts';
 import { resolveALMessageExpireAtMs } from '../../al-contracts/al-policy.ts';
-import { toALOriginUnstatedMessage } from '../../al-contracts/to-al-origin-unstated-message.ts';
+import { toALOriginUnstatedMessage } from '../../al-contracts/al-runtime.ts';
 import { fnv1a64 } from '../../queuebox/AppQueueIdentity.ts';
 import {
     EntityStatus,
