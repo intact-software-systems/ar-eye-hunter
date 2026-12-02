@@ -7,7 +7,6 @@ import {
     type AlmConformanceScenarioDefinition,
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
-import { toOrderedTrackRefillPause } from '../../to-ordered-track-rate-commands.ts';
 import {
     computeUnelectedOutsideCount,
     PRODUCERS_START_GRANTS,
@@ -17,6 +16,7 @@ import {
     toUnsubscribeCommands
 } from './topic-subscription-commands.ts';
 import {
+    RAISED_PRODUCERS_ORDERED_TRACK_RATE,
     toElectionAppliedCueCommands,
     toElectionAppliedCueWaitCommands,
     toOrderedAbsenceWaits,
@@ -54,6 +54,7 @@ export const subscriptionOrderedEntry: AlmConformanceScenarioDefinition = {
     carriers: TOPIC_SUBSCRIPTION_CARRIERS,
     roles: ALM_CONFORMANCE_FOUR_ROLE_ROLES,
     laneFamily: 'four-role',
+    orderedTrackRate: RAISED_PRODUCERS_ORDERED_TRACK_RATE,
     principalRoles: ['receiver', 'publisher-b', 'sender'],
     messageSelector: TOPIC_SUBSCRIPTION_SELECTOR,
     startGrants: PRODUCERS_START_GRANTS,
@@ -64,8 +65,7 @@ export const subscriptionOrderedEntry: AlmConformanceScenarioDefinition = {
 
 /**
  * Over RTC the unelected sibling and the other producer are frozen into each copy before the sibling elects, and the
- * other producer alone after. `p3`, past the shipped burst of the ordered track rate, follows a refill of the
- * producer's track bucket, paused before the wait for the sibling's election, so the rate does not refuse it.
+ * other producer alone after.
  */
 function toProducerCommands(producer: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
     const beforeEntry = {
@@ -78,7 +78,6 @@ function toProducerCommands(producer: AlmConformanceStepInput): readonly RallarB
         ...toReadinessProbeCommands(producer, beforeEntry.confirmations, beforeEntry.outsideAudience),
         ...toOrderedPublishCommands({ ...beforeEntry, publication: 1 }),
         ...toOrderedPublishCommands({ ...beforeEntry, publication: 2 }),
-        toOrderedTrackRefillPause(producer, 'p3'),
         ...toElectionAppliedCueWaitCommands(producer, ENTERED, 'held'),
         ...toOrderedPublishCommands({
             step: producer,

@@ -15,10 +15,7 @@ import {
     type AlmConformanceScenarioDefinition,
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
-import {
-    toAfterOrderedTrackRateReconnectWait,
-    toOrderedTrackRateReconnectCommands
-} from '../../to-ordered-track-rate-commands.ts';
+import { RAISED_SENDER_ORDERED_TRACK_RATE } from '../../to-ordered-track-rate-commands.ts';
 
 /**
  * The first send of a new ordered track is not lost when later sends reach the track's ordering hop before it: the hop
@@ -35,6 +32,7 @@ export const lostStreamStart: AlmConformanceScenarioDefinition = {
     carriers: ALM_CONFORMANCE_SINGLE_HOP_CARRIERS,
     roles: ['sender', 'receiver'],
     laneFamily: 'two-agent',
+    orderedTrackRate: RAISED_SENDER_ORDERED_TRACK_RATE,
     toSenderCommands: toLostStreamStartSenderCommands,
     toRecipientCommands: toLostStreamStartReceiverCommands
 };
@@ -43,21 +41,18 @@ export const lostStreamStart: AlmConformanceScenarioDefinition = {
  * The hold is released only once the sender admitted a gap NACK about its track, a later send having reached the hop
  * before the first, and committed a repair of send 1: the origin served the gap, so the cell fails where it cannot,
  * whatever the release delivers. Sends 2 and 3 are not awaited before the release: a copy the hop holds may already be
- * acknowledged. The three sends leave at once on one key, past the shipped ordered track rate, so the sender reconnects
- * at a figure they never reach first, and at the shipped one once all three are acknowledged.
+ * acknowledged.
  */
 function toLostStreamStartSenderCommands(sender: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
     const first = { ...sender, index: 1 };
     return [
-        ...toOrderedTrackRateReconnectCommands(sender, 'raised'),
         ...toHeldSendCommands(first, toOrderedSendCommands(sender, 1, { ack: 'receiver' })),
         ...toOrderedSendCommands(sender, 2, { ack: 'receiver' }),
         ...toOrderedSendCommands(sender, 3, { ack: 'receiver' }),
         toGapNackWait({ step: sender, name: 'gap-nack', orderingKey: toOrderingKey(sender), absent: false }),
         toRepairDispatchWait(first, 'repair-dispatch-1'),
         ...toHeldMessageFaultCommands(first, 'release-message-1', 0),
-        ...[1, 2, 3].flatMap((seq) => toReachedCommands({ ...sender, index: seq })),
-        ...toOrderedTrackRateReconnectCommands(sender, 'shipped')
+        ...[1, 2, 3].flatMap((seq) => toReachedCommands({ ...sender, index: seq }))
     ];
 }
 
@@ -67,9 +62,7 @@ function toLostStreamStartSenderCommands(sender: AlmConformanceStepInput): reado
  */
 function toLostStreamStartReceiverCommands(receiver: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
     return [
-        toAfterOrderedTrackRateReconnectWait(
-            toReceivedCommand({ ...receiver, index: 3, count: 3, absent: false, ascendingBy: 'seq' })
-        ),
+        toReceivedCommand({ ...receiver, index: 3, count: 3, absent: false, ascendingBy: 'seq' }),
         toReceivedCommand({ ...receiver, index: 4, count: 4, absent: true }),
         toOrderingPositionWait(receiver, {
             name: 'no-before-entry',

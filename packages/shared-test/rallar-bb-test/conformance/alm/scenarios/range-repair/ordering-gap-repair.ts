@@ -11,10 +11,7 @@ import {
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
 import { resolveAlmCarrierMatrixCellCarriers } from '../../carrier-matrix/resolve-alm-carrier-matrix-cell-carriers.ts';
-import {
-    toAfterOrderedTrackRateReconnectWait,
-    toOrderedTrackRateReconnectCommands
-} from '../../to-ordered-track-rate-commands.ts';
+import { RAISED_SENDER_ORDERED_TRACK_RATE } from '../../to-ordered-track-rate-commands.ts';
 
 /**
  * An in-window gap is repaired by range: the sender's second frame is held, the third reveals the gap, the hop NACKs
@@ -31,6 +28,7 @@ export const orderingGapRepair: AlmConformanceScenarioDefinition = {
     carriers: resolveAlmCarrierMatrixCellCarriers('ordering-gap-repair'),
     roles: ['sender', 'receiver'],
     laneFamily: 'two-agent',
+    orderedTrackRate: RAISED_SENDER_ORDERED_TRACK_RATE,
     toSenderCommands: toOrderingGapRepairSenderCommands,
     toRecipientCommands: toOrderingGapRepairReceiverCommands
 };
@@ -38,16 +36,12 @@ export const orderingGapRepair: AlmConformanceScenarioDefinition = {
 /**
  * The release follows the admitted NACK and the repair dispatch it raised, so the retransmission is proved before any
  * frame of the second message can leave: under the hold the original is resubmitted as well, and a release right after
- * the NACK would deliver seq 2 even if the hint were never served. The three sends leave at once on one key, past the
- * shipped ordered track rate, so the sender first reconnects at a figure they never reach. Its page keeps that figure
- * until its next reconnect: the released second frame leaves after the sender's last step, so a close at the end of its
- * body could cut its delivery.
+ * the NACK would deliver seq 2 even if the hint were never served.
  */
 function toOrderingGapRepairSenderCommands(
     sender: AlmConformanceStepInput
 ): readonly RallarBlackBoxTestCommand[] {
     return [
-        ...toOrderedTrackRateReconnectCommands(sender, 'raised'),
         ...toHeldSecondSendCommands(sender),
         toRepairDispatchWait({ ...sender, index: 2 }, 'repair-dispatch-2'),
         ...toHeldMessageFaultCommands({ ...sender, index: 2 }, 'release-message-2', 0)
@@ -64,7 +58,7 @@ function toOrderingGapRepairReceiverCommands(
     receiver: AlmConformanceStepInput
 ): readonly RallarBlackBoxTestCommand[] {
     return [
-        toAfterOrderedTrackRateReconnectWait(toReceivedCommand({ ...receiver, index: 1, count: 1, absent: false })),
+        toReceivedCommand({ ...receiver, index: 1, count: 1, absent: false }),
         toReceivedCommand({ ...receiver, index: 3, count: 3, absent: false }),
         ...(receiver.input.carrier === 'rtc' ? toBufferedReleaseWaits(receiver) : []),
         toReceivedCommand({ ...receiver, index: 4, count: 4, absent: true })

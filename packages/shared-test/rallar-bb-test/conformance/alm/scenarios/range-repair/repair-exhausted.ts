@@ -22,7 +22,7 @@ import {
 } from '../../alm-conformance-scenario-definition.ts';
 import { ALM_CARRIER_MATRIX } from '../../carrier-matrix/alm-carrier-matrix.ts';
 import { resolveAlmCarrierMatrixCellCarriers } from '../../carrier-matrix/resolve-alm-carrier-matrix-cell-carriers.ts';
-import { toOrderedTrackRefillPause } from '../../to-ordered-track-rate-commands.ts';
+import { RAISED_SENDER_ORDERED_TRACK_RATE } from '../../to-ordered-track-rate-commands.ts';
 import { toCueStep } from '../receipted-audience.ts';
 import {
     toCueListenCommands,
@@ -56,6 +56,7 @@ export const repairExhausted: AlmConformanceScenarioDefinition = {
     carriers: resolveAlmCarrierMatrixCellCarriers('repair-exhausted'),
     roles: ALM_CONFORMANCE_THREE_AGENT_ROLES,
     laneFamily: 'three-agent',
+    orderedTrackRate: RAISED_SENDER_ORDERED_TRACK_RATE,
     toSenderCommands: toRepairExhaustedSenderCommands,
     toRecipientCommands: toRepairExhaustedRecipientCommands
 };
@@ -65,9 +66,7 @@ export const repairExhausted: AlmConformanceScenarioDefinition = {
  * request number and charges nothing (D573), so the exhausting request is a renewal. The hold is never released: a
  * late second frame would reach a receiver inside its absence window. The gap is opened only once both receivers
  * delivered the first frame: a receiver whose first frame is the third enters the track there, reads the first as
- * before its entry and never reports the gap (D630), and its channel reads the third and fourth. The held second and the
- * third, and later the fourth, each follow a refill of the track's bucket at the shipped ordered track rate, so the
- * rate refuses none of them; how soon a frame follows the one before it is not what the cell proves.
+ * before its entry and never reports the gap (D630), and its channel reads the third and fourth.
  */
 function toRepairExhaustedSenderCommands(
     sender: AlmConformanceStepInput
@@ -79,9 +78,7 @@ function toRepairExhaustedSenderCommands(
         ...toCueListenCommands(cue),
         ...toOrderedSendCommands(sender, 1, ONE_REPAIR),
         ...sender.roles.filter((role) => role !== 'sender').map((role) => toCueWait(cue, toDeliveredCue(role))),
-        toOrderedTrackRefillPause(sender, 'held-gap'),
         ...toHeldGapCommands(sender, ONE_REPAIR),
-        toOrderedTrackRefillPause(sender, 'fourth'),
         ...toOrderedSendCommands(sender, 4, ONE_REPAIR),
         toObserveCommand({ ...sender, index: 2, state: 'failed', budgetMs: NON_EXPIRING_SEND_TIMEOUT_MS }),
         ...failure.map(([field, expected]) =>

@@ -211,6 +211,25 @@ describe('a hop-ordered room send past its track\'s rate, through the facade ove
         }
     );
 
+    it.each(['ws', 'rtc', 'rtc-with-ws-fallback'] as const)(
+        'charges sends offered on one key in one tick in the order they were called on %s, minting their sequences in that order',
+        async (strategy) => {
+            const carriers = await openOrderedTrackFixture();
+            // The lane's ordered-track-rate cell offers its burst this way, so its third send is the refused one.
+            const [first, second, third] = await Promise.all(['one', 'two', 'three'].map((text) => carriers.send(strategy, text)));
+
+            expect((await third!.wait()).lifecycle).toMatchObject({ state: 'rejected', evidence: { failure: ORDERED_TRACK_RATE_FAILURE } });
+            for (const handle of [first!, second!]) {
+                expect((await handle.wait({ until: AL_DELIVERY_ADMITTED_STATES })).lifecycle.state).toBe('queued');
+            }
+            expect(
+                carriers.admissions
+                    .filter(({ verdict }) => verdict.kind === 'admitted')
+                    .map(({ message }) => [message.id.msgId, message.ordering?.seq])
+            ).toEqual([[first!.msgId, 1], [second!.msgId, 2]]);
+        }
+    );
+
     it('charges an RTC room send that states its sequence alone on the room\'s track', async () => {
         const carriers = await openOrderedTrackFixture();
         const roomTrack = toALGroupTargetKey(ORIGIN_ROOM);

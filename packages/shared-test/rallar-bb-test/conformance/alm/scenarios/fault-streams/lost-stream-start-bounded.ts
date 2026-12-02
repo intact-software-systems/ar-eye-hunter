@@ -13,7 +13,7 @@ import {
     type AlmConformanceScenarioDefinition,
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
-import { toOrderedTrackRefillPause } from '../../to-ordered-track-rate-commands.ts';
+import { RAISED_SENDER_ORDERED_TRACK_RATE } from '../../to-ordered-track-rate-commands.ts';
 import { toCueStep } from '../receipted-audience.ts';
 import {
     toCueListenCommands,
@@ -36,16 +36,14 @@ export const lostStreamStartBounded: AlmConformanceScenarioDefinition = {
     carriers: ALM_CONFORMANCE_RTC_ALONE_CARRIERS,
     roles: ['sender', 'receiver'],
     laneFamily: 'two-agent',
+    orderedTrackRate: RAISED_SENDER_ORDERED_TRACK_RATE,
     toSenderCommands: toBoundedSenderCommands,
     toRecipientCommands: toBoundedReceiverCommands
 };
 
 /**
  * The sender listens for the receiver's cue as its arming run, then holds send 1 by its message id and sends 2 and 3.
- * The release waits for the receiver's cue, which follows its entry, so no frame of send 1 can reach it before. Send 3
- * follows a refill of the track's bucket at the shipped ordered track rate, so the rate refuses none of the three: the
- * hold opens with send 2's arrival and lasts seconds, so how soon send 3 follows is not what the cell proves, and a
- * reconnect at a raised figure would close the cue subscription the sender opens in its arming run.
+ * The release waits for the receiver's cue, which follows its entry, so no frame of send 1 can reach it before.
  */
 function toBoundedSenderCommands(sender: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
     const first = { ...sender, index: 1 };
@@ -54,7 +52,6 @@ function toBoundedSenderCommands(sender: AlmConformanceStepInput): readonly Rall
         ...toCueListenCommands(cue),
         ...toHeldSendCommands(first, toOrderedSendCommands(sender, 1, { ack: 'receiver' })),
         ...toOrderedSendCommands(sender, 2, { ack: 'receiver' }),
-        toOrderedTrackRefillPause(sender, 'third'),
         ...toOrderedSendCommands(sender, 3, { ack: 'receiver' }),
         toGapNackWait({ step: sender, name: 'gap-nack', orderingKey: toOrderingKey(sender), absent: false }),
         toCueWait(cue, 'entered'),

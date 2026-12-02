@@ -741,8 +741,6 @@ describe('ALM ordered subscription entry conformance', () => {
                     ...toPublishSteps('probe-ready'),
                     ...toPublishOnceSteps(`${track}-p1`),
                     ...toPublishOnceSteps(`${track}-p2`),
-                    // p3, past the shipped burst of the ordered track rate, follows a refill of the track's bucket.
-                    'ordered-track-refill-p3',
                     'cue-entered-applied-by-receiver-received',
                     ...toPublishOnceSteps(`${track}-p3`),
                     'no-gap-nack',
@@ -822,16 +820,11 @@ describe('ALM ordered subscription entry conformance', () => {
                 ...toPublishSteps('probe-ready'),
                 ...toPublishOnceSteps(`${track}-p1`),
                 ...toPublishOnceSteps(`${track}-p2`),
-                // Each of p3 to p5, past the shipped burst of the ordered track rate, follows a refill of the track's
-                // bucket.
-                'ordered-track-refill-p3',
                 'cue-revoked-received',
                 'revoke-head-read',
                 'revoke-head-applied',
                 ...toPublishOnceSteps(`${track}-p3`),
-                'ordered-track-refill-p4',
                 ...toPublishOnceSteps(`${track}-p4`),
-                'ordered-track-refill-p5',
                 'cue-resubscribed-applied-by-receiver-received',
                 // The producer applies the head carrying the re-grant before p5, as it applied the revoke's before p3.
                 'regrant-head-read',
@@ -1284,17 +1277,12 @@ describe('ALM ordered subscription reconnect conformance', () => {
                 ...toPublishSteps('probe-ready'),
                 ...toPublishOnceSteps(`${track}-p1`),
                 ...toPublishOnceSteps(`${track}-p2`),
-                // Each of p3 to p5, past the shipped burst of the ordered track rate, follows a refill of the track's
-                // bucket.
-                'ordered-track-refill-p3',
                 'cue-leaving-received',
                 'sibling-session-gone',
                 'sibling-left',
                 ...toPublishSteps('probe-receiver-alone'),
                 ...toPublishOnceSteps(`${track}-p3`),
-                'ordered-track-refill-p4',
                 ...toPublishOnceSteps(`${track}-p4`),
-                'ordered-track-refill-p5',
                 'cue-reentered-applied-by-receiver-received',
                 'cue-reentered-applied-by-sibling-received',
                 'reentered-head-read',

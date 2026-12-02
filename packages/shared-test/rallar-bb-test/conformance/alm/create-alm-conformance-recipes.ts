@@ -539,6 +539,9 @@ function toRoleCells(
             ...diagnostics,
             commands,
             roomTopology,
+            orderedTrackRate: definition.orderedTrackRate?.roles.includes(role) === true
+                ? definition.orderedTrackRate.figure
+                : undefined,
             receiptRoles: role === 'sender' ? definition.toReceiptRoles?.(input.carrier) : undefined,
             reloadCheckpoint: definition.toReloadCheckpoint?.(step),
             relayedReceiptOrigins: role === 'sender' ? definition.relayedReceiptOrigins : undefined,

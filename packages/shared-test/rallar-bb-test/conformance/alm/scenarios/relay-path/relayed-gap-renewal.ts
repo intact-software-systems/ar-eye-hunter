@@ -34,7 +34,6 @@ import { toCommandId } from '../../alm-conformance-step-identities.ts';
 import { computeCommandsTimeoutMs } from '../../cell/compute-commands-timeout-ms.ts';
 import { toLayoutReadCommands } from '../../cell/to-layout-read-commands.ts';
 import { toPathTopologyConfigCommand } from '../../cell/to-path-topology-config-command.ts';
-import { toOrderedTrackRefillPause } from '../../to-ordered-track-rate-commands.ts';
 import { toCueStep } from '../receipted-audience.ts';
 import {
     toCueListenCommands,
@@ -180,6 +179,7 @@ function toRelayedGapRenewal(statement: RelayedGapRenewalStatement): AlmConforma
         carriers: ALM_CONFORMANCE_RTC_ALONE_CARRIERS,
         roles: ALM_CONFORMANCE_THREE_AGENT_ROLES,
         laneFamily: 'three-agent',
+        orderedTrackRate: { figure: 'raised', roles: ORIGINS },
         connect: { minReadyPeers: 1 },
         relayedGapRenewalOrigins: { roles: ORIGINS, requestNumber: statement.requestNumber },
         toRecipeRunExtensionMs: (step) =>
@@ -287,11 +287,7 @@ function toOriginTrackCommands(
     return toTrackCommands(origin, statement, ttlMs);
 }
 
-/**
- * The origin's sends, its hold, its waits for the requests, the release and its handles; `ttlMs` absent, no lifetime.
- * The held second and the third follow a refill of the track's bucket at the shipped ordered track rate, so the rate
- * refuses neither.
- */
+/** The origin's sends, its hold, its waits for the requests, the release and its handles; `ttlMs` absent, no lifetime. */
 function toTrackCommands(
     origin: AlmConformanceStepInput,
     statement: RelayedGapRenewalStatement,
@@ -310,7 +306,6 @@ function toTrackCommands(
         toReceivedCommand({ ...origin, index: 1, count: 1, absent: false }),
         ...toEnteredCommands(origin, toOtherOrigin(origin.role)),
         ...receivers.map((receiver) => toCueWait(toCueStep(origin), toEnteredCue(receiver, origin.role))),
-        toOrderedTrackRefillPause(origin, 'held-gap'),
         layout.beforeHold,
         ...toHeldSendCommands({ ...origin, index: 2 }, toOrderedSendCommands(origin, 2, options)),
         ...toOrderedSendCommands(origin, 3, options),

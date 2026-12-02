@@ -5,24 +5,33 @@ import {
 
 import type {
     RallarBlackBoxTestCommand,
-    RallarBlackBoxTestMessagesReceivedCommand,
+    RallarBlackBoxTestRtcConnectCommand,
     RallarBlackBoxTestWaitCommand
 } from '../../rallar-black-box-test-contracts.ts';
 
-import { CONNECT_READINESS_TIMEOUT_MS } from './alm-conformance-budgets.ts';
-import type { AlmConformanceStepInput } from './alm-conformance-scenario-definition.ts';
-import { toLimitsReconnectCommands } from './to-limits-reconnect-commands.ts';
+import type {
+    AlmConformanceOrderedTrackRate,
+    AlmConformanceOrderedTrackRateFigure,
+    AlmConformanceStepInput
+} from './alm-conformance-scenario-definition.ts';
+import { toCommandId } from './alm-conformance-step-identities.ts';
 import { toPauseCommand } from './to-pause-command.ts';
 
 /**
  * A figure no lane cell's sends on one ordering key reach: the most is `buffered-track-drains`'s 66, at about 13 a
- * second. A cell whose subject is ordering under a burst reconnects its producer with it (ruling 6, 2026-12-02), so the
- * shipped figures refuse nothing it sends.
+ * second. A cell whose subject is ordering under a burst connects its producers at it (ruling 6, 2026-12-02), so the
+ * rate refuses nothing it sends.
  */
 export const UNREACHED_ORDERED_TRACK_RATE: ALOrderedTrackRateLimits = Object.freeze({
     sendsPerSecond: 1_000,
     burst: 1_000
 });
+
+/** A cell whose sender alone sends past the shipped ordered track rate on one key, by design. */
+export const RAISED_SENDER_ORDERED_TRACK_RATE: AlmConformanceOrderedTrackRate = {
+    figure: 'raised',
+    roles: ['sender']
+};
 
 /**
  * At the shipped figures a track's bucket refills one send in `1000 / sendsPerSecond` ms; the margin covers the
@@ -30,35 +39,32 @@ export const UNREACHED_ORDERED_TRACK_RATE: ALOrderedTrackRateLimits = Object.fre
  */
 export const ORDERED_TRACK_REFILL_MS = 1_000 / AL_ORDERED_TRACK_RATE_LIMITS.sendsPerSecond + 100;
 
-/**
- * The page closes and connects again at the figure named: `raised`, `UNREACHED_ORDERED_TRACK_RATE`; `shipped`, without
- * the field, so its next session reads the shipped figures. A session reads its figures once, when it initialises, and
- * a lane page keeps its session from cell to cell, so a cell that raised the figure and can close safely once its
- * sends were acknowledged connects again at the shipped one, and a cell that proves the shipped figure connects at it
- * itself whatever cell ran before it.
- */
-export function toOrderedTrackRateReconnectCommands(
-    step: AlmConformanceStepInput,
-    figure: 'raised' | 'shipped'
-): readonly RallarBlackBoxTestCommand[] {
-    return toLimitsReconnectCommands(
-        step,
-        `ordered-track-rate-${figure}`,
-        figure === 'raised' ? { almOrderedTrackRate: { ...UNREACHED_ORDERED_TRACK_RATE } } : {}
-    );
-}
+/** The prologue's close names its budget, so the cell's `connected` barrier counts it among the other roles' prologues. */
+export const ORDERED_TRACK_RATE_CLOSE_TIMEOUT_MS = 10_000;
 
 /**
- * A page that waits while the producer reconnects at an ordered track rate opens its window before that reconnect, so
- * it also owns one RTC readiness budget, as `toReconnectedArrivalsCommand` does.
+ * The prologue's connect at `figure`: the page closes first, so its next session reads the figure whatever an earlier
+ * cell left it at; `raised` names `UNREACHED_ORDERED_TRACK_RATE`, `shipped` names no figure. A close on a page that holds
+ * no session closes nothing. Undefined, the connect alone.
  */
-export function toAfterOrderedTrackRateReconnectWait<
-    TWait extends RallarBlackBoxTestMessagesReceivedCommand | RallarBlackBoxTestWaitCommand,
->(wait: TWait): TWait {
-    const timeoutMs = (wait.timeoutMs ?? 0) + CONNECT_READINESS_TIMEOUT_MS;
-    return 'windowMs' in wait && wait.windowMs !== undefined
-        ? { ...wait, windowMs: wait.windowMs + CONNECT_READINESS_TIMEOUT_MS, timeoutMs }
-        : { ...wait, timeoutMs };
+export function toOrderedTrackRateConnectCommands(
+    step: AlmConformanceStepInput,
+    connect: RallarBlackBoxTestRtcConnectCommand,
+    figure: AlmConformanceOrderedTrackRateFigure | undefined
+): readonly RallarBlackBoxTestCommand[] {
+    if (figure === undefined) {
+        return [connect];
+    }
+    return [
+        {
+            kind: 'close',
+            commandId: toCommandId(step, 'close-before-ordered-track-rate'),
+            timeoutMs: ORDERED_TRACK_RATE_CLOSE_TIMEOUT_MS
+        },
+        figure === 'raised'
+            ? { ...connect, rallar: { ...connect.rallar, almOrderedTrackRate: { ...UNREACHED_ORDERED_TRACK_RATE } } }
+            : connect
+    ];
 }
 
 /**

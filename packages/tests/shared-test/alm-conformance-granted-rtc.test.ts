@@ -575,7 +575,6 @@ describe('the granted rtc cells', () => {
             '-send-1',
             '-observe-acknowledged-1',
             '-assert-reached-1',
-            '-ordered-track-refill-held-gap',
             '-hold-rtc',
             '-send-2',
             '-hold-message-2-rtc',
@@ -588,9 +587,7 @@ describe('the granted rtc cells', () => {
         ].map((suffix) => toStepIndex(sender, suffix));
         expect(order).toEqual(order.toSorted((left, right) => left - right));
         // `p1` reached the receiver before the hold: its receipt ended acknowledged, whichever next hops the layout drew.
-        // `p2` and `p3` then follow a refill of the track's bucket at the shipped ordered track rate.
-        expect(toStepIndex(sender, '-ordered-track-refill-held-gap')).toBe(toStepIndex(sender, '-assert-reached-1') + 1);
-        expect(toStepIndex(sender, '-hold-rtc')).toBe(toStepIndex(sender, '-ordered-track-refill-held-gap') + 1);
+        expect(toStepIndex(sender, '-hold-rtc')).toBe(toStepIndex(sender, '-assert-reached-1') + 1);
         expect(toNestedRecipeCommands(sender).find(({ commandId }) => commandId === `${prefix}-observe-acknowledged-1`)).toMatchObject({
             kind: 'messages.observe',
             handleId: 'alm-rtc-granted-rtc-ordered-relay-send-1',

@@ -7,7 +7,7 @@ import {
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
 import { resolveAlmCarrierMatrixCellCarriers } from '../../carrier-matrix/resolve-alm-carrier-matrix-cell-carriers.ts';
-import { toOrderedTrackRateReconnectCommands } from '../../to-ordered-track-rate-commands.ts';
+import { RAISED_SENDER_ORDERED_TRACK_RATE } from '../../to-ordered-track-rate-commands.ts';
 import { STREAM_SENDS, toOrderedStreamReceiverCommands, toSequences } from './ordered-stream.ts';
 import { toLossDroppedAssertion, toSeededLossCommand } from './seeded-loss-stream.ts';
 
@@ -17,10 +17,7 @@ import { toLossDroppedAssertion, toSeededLossCommand } from './seeded-loss-strea
  * reveals it, so the loss is released before the last send: send 20 always arrives and reveals what is still missing.
  * A lost last frame under `ack: 'none'` is a stated limit, pinned by `lost-repair-frame-stream.test.ts`. The release
  * must read at least one dropped frame. The cell runs over `ws`, where the server orders the track and asks for what it
- * misses; over `rtc` a lost unreceipted frame has no such hop. Its twenty sends on one key pass the shipped ordered
- * track rate, so the sender reconnects at a figure they never reach first. Its page keeps that figure until its next
- * reconnect: the sends ask for no receipt, and the repairs send 20 reveals leave after the sender's last step, so a
- * close at the end of its body could cut them.
+ * misses; over `rtc` a lost unreceipted frame has no such hop.
  */
 export const seededLossUnreceiptedStream: AlmConformanceScenarioDefinition = {
     scenarioId: 'seeded-loss-unreceipted-stream',
@@ -29,6 +26,7 @@ export const seededLossUnreceiptedStream: AlmConformanceScenarioDefinition = {
     carriers: resolveAlmCarrierMatrixCellCarriers('seeded-loss-unreceipted-stream'),
     roles: ['sender', 'receiver'],
     laneFamily: 'two-agent',
+    orderedTrackRate: RAISED_SENDER_ORDERED_TRACK_RATE,
     toSenderCommands: toSeededLossUnreceiptedStreamSenderCommands,
     toRecipientCommands: toOrderedStreamReceiverCommands
 };
@@ -37,7 +35,6 @@ function toSeededLossUnreceiptedStreamSenderCommands(
     sender: AlmConformanceStepInput
 ): readonly RallarBlackBoxTestCommand[] {
     return [
-        ...toOrderedTrackRateReconnectCommands(sender, 'raised'),
         toSeededLossCommand(sender, 'arm'),
         ...toSequences(1, STREAM_SENDS - 1).flatMap((seq) => toOrderedSendCommands(sender, seq, { ack: 'none' })),
         toSeededLossCommand(sender, 'release'),

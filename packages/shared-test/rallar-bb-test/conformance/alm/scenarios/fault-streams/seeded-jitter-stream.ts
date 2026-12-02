@@ -15,7 +15,7 @@ import {
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
 import { toCommandId, toScenarioTypeId } from '../../alm-conformance-step-identities.ts';
-import { toOrderedTrackRateReconnectCommands } from '../../to-ordered-track-rate-commands.ts';
+import { RAISED_SENDER_ORDERED_TRACK_RATE } from '../../to-ordered-track-rate-commands.ts';
 import { toSettledStateCommands } from '../../to-settled-state-commands.ts';
 import { STREAM_SENDS, toOrderedStreamReceiverCommands, toSequences } from './ordered-stream.ts';
 import { toReorderedStreamSendCommands } from './to-reordered-stream-send-commands.ts';
@@ -29,9 +29,7 @@ const JITTER = { jitter: { minDelayMs: 0, maxDelayMs: 80, seed: 11 } } as const;
  * send reaches the server after a later one: all twenty arrive in sequence order, nothing arrives twice, and every
  * handle ends `acknowledged`. Every matching frame draws a delay, so the release must read one for each send at least.
  * Whether the delays alone reorder the frames depends on the runner's pace, so send 2 is held until send 3 is on the
- * socket, and the sender must have admitted the gap NACK the server sends when a later sequence reached it first. The
- * twenty sends on one key pass the shipped ordered track rate, so the sender reconnects at a figure they never reach,
- * and at the shipped one once all twenty are acknowledged.
+ * socket, and the sender must have admitted the gap NACK the server sends when a later sequence reached it first.
  */
 export const seededJitterStream: AlmConformanceScenarioDefinition = {
     scenarioId: 'seeded-jitter-stream',
@@ -40,6 +38,7 @@ export const seededJitterStream: AlmConformanceScenarioDefinition = {
     carriers: JITTER_CARRIERS,
     roles: ['sender', 'receiver'],
     laneFamily: 'two-agent',
+    orderedTrackRate: RAISED_SENDER_ORDERED_TRACK_RATE,
     toSenderCommands: toSeededJitterStreamSenderCommands,
     toRecipientCommands: toOrderedStreamReceiverCommands
 };
@@ -47,7 +46,6 @@ export const seededJitterStream: AlmConformanceScenarioDefinition = {
 function toSeededJitterStreamSenderCommands(sender: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
     const sequences = toSequences(1, STREAM_SENDS);
     return [
-        ...toOrderedTrackRateReconnectCommands(sender, 'raised'),
         toJitterCommand(sender, 'arm'),
         ...toReorderedStreamSendCommands({
             sender,
@@ -64,8 +62,7 @@ function toSeededJitterStreamSenderCommands(sender: AlmConformanceStepInput): re
             field: 'acted.delay',
             operator: 'gte',
             expected: STREAM_SENDS
-        }),
-        ...toOrderedTrackRateReconnectCommands(sender, 'shipped')
+        })
     ];
 }
 
