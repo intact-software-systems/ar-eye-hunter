@@ -106,7 +106,7 @@ import {
 } from './sequencing/al-outbound-room-sent-floor.ts';
 import { computeALOutboundSequenceMint } from './sequencing/compute-al-outbound-sequence-mint.ts';
 import { isALOutboundSequencedRoomSend } from './sequencing/to-al-outbound-minting-plan.ts';
-import { toALOutboundOriginOrdering } from './to-al-outbound-origin-ordering.ts';
+import { resolveALOutboundSentPriorSeqs, toALOutboundOriginOrdering } from './to-al-outbound-origin-ordering.ts';
 import { toALOutboundSentPositionPriors } from './to-al-outbound-sent-position-priors.ts';
 
 export type ALOutboundControlHistoryKind = 'acks' | 'nacks' | 'repairs';
@@ -456,13 +456,22 @@ export class ALOutboundAdmissionReads<TPrepared> {
         session: ALAdmissionReadSession,
         trackKey: string
     ): Promise<readonly ALOrderingIndexedSequence[]> {
+        return await this.listTrackSequences(session, this.namespace, trackKey);
+    }
+
+    /** One namespace's live index rows of a track, ascending. */
+    private async listTrackSequences(
+        session: ALAdmissionReadSession,
+        namespace: string,
+        trackKey: string
+    ): Promise<readonly ALOrderingIndexedSequence[]> {
         this.readOperationCount += 1;
         const rows = await session.list(
-            toALOutboundOrderingTrackPrefix(this.namespace, trackKey),
+            toALOutboundOrderingTrackPrefix(namespace, trackKey),
             decodeALAdmissionString
         );
         return rows.map(({ key, value }) => {
-            const position = decodeALOutboundOrderingMessageKey(this.namespace, key);
+            const position = decodeALOutboundOrderingMessageKey(namespace, key);
             if (position?.trackKey !== trackKey) {
                 throw new ALAdmissionCorruptionError(
                     key,
@@ -723,8 +732,10 @@ export class ALOutboundAdmissionReads<TPrepared> {
     /**
      * A WS leg beside the recording carrier states the origin's word to the server at its first admission of the
      * session's keyed room send (`toALOutboundOriginOrdering`): a fresh send reads that carrier's positions on the track,
-     * a handed-over envelope carries them in its record, and both read this pair's own sequences of the track. The
-     * carrier's positions are fenced by its head: a sequence it mints after this read conflicts this pair's mint.
+     * a handed-over envelope carries them in its record, and both read which carrier each sequence of the track went
+     * over, and what this pair's copy of a sequence a recipient was last sent stated for it. The carrier's positions are
+     * fenced by its head, a sequence it mints after this read conflicting this pair's mint; this pair's own sequences
+     * by the sender version, which every admission of a track moves.
      */
     private async readOriginOrdering(
         session: ALAdmissionReadSession,
@@ -740,15 +751,43 @@ export class ALOutboundAdmissionReads<TPrepared> {
         ) {
             return plan;
         }
-        const [recordedPositions, carrierSequences] = await Promise.all([
+        const [recordedPositions, carrierSequences, recordingSequences] = await Promise.all([
             plan.msg.ordering?.priorSeqByRecipient === undefined
                 ? this.listTrackPositions(session, namespace, trackKey)
                 : {},
-            this.listOrderingMessages(session, trackKey)
+            this.listOrderingMessages(session, trackKey),
+            this.listTrackSequences(session, namespace, trackKey)
         ]);
-        const carrierSeqs = carrierSequences.map((indexed) => indexed.seq);
-        const ordering = toALOutboundOriginOrdering({ msg: plan.msg, seq, recordedPositions, carrierSeqs });
+        const sentPriorSeqs = resolveALOutboundSentPriorSeqs(plan.msg, recordedPositions);
+        const ordering = toALOutboundOriginOrdering({
+            msg: plan.msg,
+            seq,
+            sentPriorSeqs,
+            recordingSeqs: recordingSequences.map((indexed) => indexed.seq),
+            carrierSeqs: carrierSequences.map((indexed) => indexed.seq),
+            carrierOriginRecords: await this.readCarrierOriginRecords(
+                session,
+                carrierSequences,
+                Object.values(sentPriorSeqs)
+            )
+        });
         return { ...plan, msg: { ...plan.msg, ordering } };
+    }
+
+    /** The origin record this pair's copy of each named sequence stated; a copy no longer held states none. */
+    private async readCarrierOriginRecords(
+        session: ALAdmissionReadSession,
+        carrierSequences: readonly ALOrderingIndexedSequence[],
+        seqs: readonly number[]
+    ): Promise<Readonly<Record<number, Readonly<Record<string, number>>>>> {
+        const named = carrierSequences.filter((indexed) => seqs.includes(indexed.seq));
+        const sent = await Promise.all(named.map((indexed) => this.readSentMessage(session, indexed.msgId)));
+        return Object.fromEntries(
+            named.flatMap((indexed, index) => {
+                const record = sent[index]?.msg.ordering?.originPriorSeqByRecipient;
+                return record === undefined ? [] : [[indexed.seq, record]];
+            })
+        );
     }
 
     /** Every recipient's sent-position row of one track in one namespace; a key that names no recipient is corrupt. */

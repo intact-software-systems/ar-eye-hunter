@@ -7,6 +7,7 @@ import {
     type ALAckMode,
     type ALMessage
 } from '@shared/al-contracts/al-contract.ts';
+import { resolveALOrderingPriorSeq } from '@shared/al-contracts/al-runtime.ts';
 import { InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
 import type { ALOutboundMessageRuntime } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import {
@@ -15,6 +16,7 @@ import {
 } from '@shared/alm/outbound/al-outbound-transport-message.ts';
 import { createInMemoryALAdmissionState } from '@shared/mod.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
+import { toWsQueueBoxServerRecipientCopy } from '@shared/services/ws-queue-box-server/scope/to-ws-queue-box-server-recipient-copy.ts';
 
 import '../../../setup-browser-indexeddb.ts';
 import {
@@ -68,23 +70,70 @@ describe('the WS leg of a session whose carriers share a track: the origin\'s re
         expect(first.ordering).toMatchObject({ seq: 1, originPriorSeqByRecipient: {}, carrierPriorSeq: 0 });
     });
 
-    it('states, on a handed-over RTC envelope, each frozen recipient\'s prior before that envelope\'s own sequence', async () => {
-        const { ws, origin, handedOver } = createFallbackSession();
+    it('states, on a handed-over RTC envelope, each frozen recipient\'s last RTC sequence before the envelope\'s own', async () => {
+        const session = createFallbackSession();
+        await sendOnRtc(session.origin, 'rtc-1', 1);
+
+        const copy = await handOver(session, 'rtc-2');
+
+        // The RTC-minted sequence and record stay; 1 may still be in flight to every recipient over RTC.
+        expect(copy.ordering).toMatchObject({
+            seq: 2,
+            originPriorSeqByRecipient: { b: 1, c: 1, d: 1 },
+            carrierPriorSeq: 0
+        });
+        // The server never sent d anything, yet d waits for the RTC frame.
+        expect(toServerCopyPriorSeq(copy, 'd', { b: 0, c: 0, d: 0 })).toBe(1);
+    });
+
+    it('states nothing, on a handed-over RTC envelope, for a sequence the receipt named over WS', async () => {
+        const session = createFallbackSession();
         const fallback = createRoomBroadcast('fallback-1', 'all-logical-recipients');
-        await sendOnWs(ws, fallback);
+        await sendOnWs(session.ws, fallback);
         // The server routed the WS leg to b and c only: d was never sent 1.
-        await ws.acceptReceipt(createServerReceipt(fallback, 'admitted', ['b', 'c']));
-        // The envelope the RTC admission fixed, as the fallback watch re-admits it on WS.
-        const { message: rtc } = await origin.manager.enqueueLegIfAbsent(createRoomMulticast('rtc-2'), 'hand-over');
-        handedOver.add(rtc.id.msgId);
+        await session.ws.acceptReceipt(createServerReceipt(fallback, 'admitted', ['b', 'c']));
 
-        const copy = await sendOnWs(ws, rtc);
+        const copy = await handOver(session, 'rtc-2');
 
-        // The RTC-minted sequence and record stay; the RTC admission already moved b, c and d to 2.
-        expect(copy.ordering).toEqual({
-            ...rtc.ordering,
-            originPriorSeqByRecipient: { b: 1, c: 1, d: 0 },
-            carrierPriorSeq: 1
+        expect(copy.ordering).toMatchObject({ seq: 2, carrierPriorSeq: 1 });
+        expect(copy.ordering?.originPriorSeqByRecipient).toEqual({});
+        expect(toServerCopyPriorSeq(copy, 'd', { b: 1, c: 1, d: 0 })).toBe(0);
+    });
+
+    it('states nothing, on a handed-over RTC envelope, for a WS send no receipt named: d left out of 1 never waits for it', async () => {
+        const session = createFallbackSession();
+        await sendOnWs(session.ws, createRoomBroadcast('fallback-1', 'none'));
+
+        const copy = await handOver(session, 'rtc-2');
+
+        expect(copy.ordering).toMatchObject({ seq: 2, carrierPriorSeq: 1 });
+        expect(copy.ordering?.originPriorSeqByRecipient).toEqual({});
+        expect(toServerCopyPriorSeq(copy, 'd', { b: 1, c: 1, d: 0 })).toBe(0);
+    });
+
+    it('states nothing, on a fresh WS-leg send, for a handed-over sequence, and counts it as the carrier prior', async () => {
+        const session = createFallbackSession();
+        await handOver(session, 'rtc-1');
+
+        const second = await sendOnWs(session.ws, createRoomBroadcast('fallback-2'));
+
+        expect(second.ordering).toMatchObject({ seq: 2, carrierPriorSeq: 1 });
+        expect(second.ordering?.originPriorSeqByRecipient).toEqual({});
+        // The server's dequeue of 1 dropped d: d never waits for it.
+        expect(toServerCopyPriorSeq(second, 'd', { b: 1, c: 1, d: 0 })).toBe(0);
+    });
+
+    it('states, on a fresh WS-leg send, the last RTC sequence below a handed-over one', async () => {
+        const session = createFallbackSession();
+        await sendOnRtc(session.origin, 'rtc-1', 1);
+        await handOver(session, 'rtc-2');
+
+        const third = await sendOnWs(session.ws, createRoomBroadcast('fallback-3'));
+
+        expect(third.ordering).toMatchObject({
+            seq: 3,
+            originPriorSeqByRecipient: { b: 1, c: 1, d: 1 },
+            carrierPriorSeq: 2
         });
     });
 
@@ -97,6 +146,23 @@ describe('the WS leg of a session whose carriers share a track: the origin\'s re
         expect(rtc.ordering?.carrierPriorSeq).toBeUndefined();
     });
 });
+
+/** The RTC origin's room multicast as its RTC admission fixed it, re-admitted on WS as the fallback watch hands it over. */
+async function handOver(session: FallbackSession, name: string): Promise<ALMessage> {
+    const { message: rtc } = await session.origin.manager.enqueueLegIfAbsent(createRoomMulticast(name), 'hand-over');
+    session.handedOver.add(rtc.id.msgId);
+    return await sendOnWs(session.ws, rtc);
+}
+
+/** The prior the WS server's copy of `message` names for `recipientPeerId`, given the server's own positions. */
+function toServerCopyPriorSeq(
+    message: ALMessage,
+    recipientPeerId: string,
+    sentPositions: Readonly<Record<string, number>>
+): number | undefined {
+    const copy = toWsQueueBoxServerRecipientCopy({ message, recipientPeerId, sentPositions });
+    return copy.right === undefined ? undefined : resolveALOrderingPriorSeq(copy.right, recipientPeerId);
+}
 
 interface FallbackSession {
     readonly ws: ALOutboundMessageRuntime<ALOutboundTransportMessage>;

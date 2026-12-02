@@ -107,10 +107,10 @@ export interface ALOrdering {
      */
     readonly priorSeqByRecipient?: Readonly<Record<string, number>>;
     /**
-     * Recipient -> the last sequence below `seq` the origin sent it on the track over any carrier, for every recipient
-     * the origin holds a sent position for. Unfiltered: a recipient it does not list is one the origin says nothing
-     * about, not one last sent `seq - 1`. Present only on a browser origin's WS-leg envelope, as its word to the WS
-     * server, which never forwards it.
+     * Recipient -> the last sequence below `seq` the origin sent it on the track over RTC, which the WS server cannot
+     * know of; for a WS-carried sequence the server's own position speaks. Unfiltered: a recipient it does not list is
+     * one the origin says nothing about, not one last sent `seq - 1`. Present only on a browser origin's WS-leg
+     * envelope, as its word to the WS server, which never forwards it.
      */
     readonly originPriorSeqByRecipient?: Readonly<Record<string, number>>;
     /**
