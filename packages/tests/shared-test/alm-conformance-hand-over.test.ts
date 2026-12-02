@@ -406,7 +406,7 @@ describe('the hand-over cells of the ordering report (slice 2)', () => {
         }
     });
 
-    it('hands over the left-out sends 2 (no receipt) and 4 (receipted), each skipping recipient-b, on RTC holds alone', () => {
+    it('sends the left-out sends 2 (no receipt, handed over) and 4 (receipted) over WS, each skipping recipient-b', () => {
         const sends = toSends(leftOut.sender);
         expect(sends.map(({ seq, ack, exceptPeers }) => [seq, ack, exceptPeers])).toEqual([
             [1, 'receiver', undefined],
@@ -416,18 +416,17 @@ describe('the hand-over cells of the ordering report (slice 2)', () => {
             [5, 'receiver', undefined]
         ]);
         expect(toFaults(leftOut.sender).every((fault) => fault.carrier === 'rtc')).toBe(true);
-        const [reached1, hold2, send3, reached3, hold4, send5, noGapNack] = toPlaces(leftOut.sender, [
+        const places = toPlaces(leftOut.sender, [
             'assert-reached-1',
             'hold-message-2-rtc',
             'send-3',
             'assert-reached-3',
-            'hold-message-4-rtc',
+            'send-4',
+            'assert-attemptRefusalReasons-0-4',
             'send-5',
             'no-gap-nack'
         ]);
-        expect([reached1, hold2, send3, reached3, hold4, send5, noGapNack]).toEqual(
-            [reached1, hold2, send3, reached3, hold4, send5, noGapNack].toSorted((left, right) => left! - right!)
-        );
+        expect(places).toEqual(places.toSorted((left, right) => left - right));
         expect(findCommand(leftOut.sender, 'no-gap-nack')).toMatchObject({ absent: true });
     });
 

@@ -1899,10 +1899,8 @@ describe('alm-conformance recipe family', () => {
             ),
             // The mid-stream hand-over holds sends 4 to 6 on their RTC leg alone, once send 3 was acknowledged.
             'rtc-with-ws-fallback hand-over-mid-stream sender alm-rtc-with-ws-fallback-hand-over-mid-stream-sender-hold-4-5-6-rtc',
-            // The left-out cell holds send 2 once send 1, and send 4 once send 3, was acknowledged.
-            ...['hold-2-rtc', 'hold-4-rtc'].map((hold) =>
-                `rtc-with-ws-fallback hand-over-left-out sender alm-rtc-with-ws-fallback-hand-over-left-out-sender-${hold}`
-            )
+            // The left-out cell holds send 2 once send 1 was acknowledged.
+            'rtc-with-ws-fallback hand-over-left-out sender alm-rtc-with-ws-fallback-hand-over-left-out-sender-hold-2-rtc'
         ]);
         expect(uncovered).toEqual([]);
     });

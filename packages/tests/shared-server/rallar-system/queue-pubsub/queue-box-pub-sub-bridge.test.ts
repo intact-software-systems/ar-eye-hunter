@@ -1927,8 +1927,8 @@ function createTestQueueBoxPubSubWsService(
             input.outsideWrites?.push({ msgId: message.id.msgId, sessionIds, judgement });
             return Promise.resolve();
         },
-        sendOrderingReport(message, policy, judgedDrops) {
-            input.orderingReports?.push({ msgId: message.id.msgId, audiencePeerIds: policy?.admittedAudience, judgedDrops });
+        sendOrderingReport(message, audiencePeerIds, judgedDrops) {
+            input.orderingReports?.push({ msgId: message.id.msgId, audiencePeerIds, judgedDrops });
         },
         sendToTargetsWithResult(send) {
             input.sends?.push(send);

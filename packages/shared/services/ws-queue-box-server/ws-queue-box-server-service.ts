@@ -580,7 +580,7 @@ export class WsQueueBoxServerService {
         finally {
             this.sessionViewObservers.acceptCommitted(message);
             const judgedDrops = toWsQueueBoxServerJudgedDrops(admission.committedPolicy, admission.dequeueAuthority);
-            this.sendOrderingReport(message, admission.committedPolicy, judgedDrops);
+            this.sendOrderingReport(message, admission.committedPolicy?.admittedAudience, judgedDrops);
             await this.clusterPublication.writeDequeuedRow(message, entry, {
                 committedPolicy: admission.committedPolicy,
                 judgedDrops
@@ -590,17 +590,18 @@ export class WsQueueBoxServerService {
     }
 
     /**
-     * The ordering report a dequeued WS-leg row asked for, sent live to its origin's socket here and never written
-     * (ruling 2): a cluster instance that holds the origin's socket sends it from the row's notice instead.
+     * The ordering report a WS-leg row asked for, sent live to its origin's socket here and never written (ruling 2):
+     * at the row's dequeue, at a live-only room publication, and from a cluster notice on an instance that holds the
+     * origin's socket.
      */
     sendOrderingReport(
         message: ALMessage,
-        policy: ALOutboundCapturedPolicy | undefined,
+        audiencePeerIds: readonly string[] | undefined,
         judgedDrops: readonly string[] | undefined
     ): void {
         const report = toWsQueueBoxServerOrderingReport({
             message,
-            audiencePeerIds: policy?.admittedAudience,
+            audiencePeerIds,
             droppedPeerIds: judgedDrops ?? [],
             serverPeerId: this.name,
             nowMs: this.clock.nowMs()

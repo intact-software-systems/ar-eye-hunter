@@ -180,16 +180,17 @@ async function publishRallarServerWsFanout(
         }
         case 'live-only': {
             const groupRef = readALTargetGroupRef(input.message);
+            const recipientSessionIds = input.audience === undefined ? undefined : resolveAuthorizedRoomSessionIds({
+                message: input.message,
+                audience: input.audience,
+                admittedPeerIds: input.admittedPeerIds,
+                topic: input.topic,
+                nowEpochMs: input.nowEpochMs
+            });
             const result = input.service.sendToTargetsWithResult({
                 message: input.message,
                 sentPositions: null,
-                recipientSessionIds: input.audience === undefined ? undefined : resolveAuthorizedRoomSessionIds({
-                    message: input.message,
-                    audience: input.audience,
-                    admittedPeerIds: input.admittedPeerIds,
-                    topic: input.topic,
-                    nowEpochMs: input.nowEpochMs
-                }),
+                recipientSessionIds,
                 admittedPeerIds: input.admittedPeerIds,
                 roomSessionGenerations: input.topic.participation === 'server'
                     ? input.audience?.recipientConnectionGenerationIds
@@ -203,6 +204,7 @@ async function publishRallarServerWsFanout(
             if (result.status === 'no-recipients') {
                 console.warn(`Rallar server WS topic had no recipients: ${input.message.route.topicId}`);
             }
+            input.service.sendOrderingReport(input.message, recipientSessionIds, []);
             return toRallarServerWsLivePublishResult(input.message, input.fanout, result);
         }
     }
