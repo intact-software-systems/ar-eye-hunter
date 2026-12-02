@@ -1,4 +1,3 @@
-import type { RoomSchedule } from '@shared/api/group-deadlines/room-schedule.ts';
 import type { BrowserALStorageAvailability } from '@shared-web/browser/al-runtime/browser-al-storage-availability.ts';
 import type { RallarApiClientConfig } from '@shared-web/browser/api-client-config.ts';
 import type { BrowserInboundOrderingCountersSink } from '@shared-web/browser/connection/browser-inbound-ordering-counters-sink.ts';
@@ -18,12 +17,14 @@ import type { ALOutboundRuntimeDiagnosticsSink } from '@shared/alm/outbound/al-o
 import type { ALRuntimeStorage } from '@shared/alm/storage/al-runtime-storage.ts';
 import type { ALVolatileSessionBudget } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
+import type { RoomSchedule } from '@shared/api/group-deadlines/room-schedule.ts';
 import type {
     ApplicationId,
     GroupRef,
     WorkspaceId
 } from '@shared/api/group-types.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
+import type { RallarServerWsTopicPolicy } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import type { CommandsOrchestrator, CommandsOrchestratorPolicies } from '@shared/cache/CommandsOrchestrator.ts';
 import type { WebRtcOverlayMulticastManager } from '@shared/multicast/web-rtc-overlay-multicast-manager.ts';
 import type { GroupStateSnapshotChangeSink } from '@shared/repository/group-state-snapshot-change-sink.ts';
@@ -75,6 +76,8 @@ export interface RallarBrowserMiddleware {
     readonly congestionEpisodes: Pick<BrowserOutboundCongestionEpisodesSink, 'readReport'>;
     /** What the connect's publication stage holds at once (D477), read once when the connect began. */
     readonly publicationStageLimits: ALPublicationStageLimits;
+    /** The WS server's topic policy as `/api/config` advertised it when the connect began (A7). */
+    readonly wsTopicPolicy: RallarServerWsTopicPolicy;
     /**
      * The connect's outbound diagnostics sink, which both carriers' runtimes report to; the dispatch reports its
      * hand-overs there (D186).

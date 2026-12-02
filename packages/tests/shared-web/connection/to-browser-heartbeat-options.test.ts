@@ -16,6 +16,7 @@ import type { AuthSession } from '@shared/api/api-config.ts';
 import type { GroupPresencePublicationKey } from '@shared/api/group-types.ts';
 import type { PublicationCrypto } from '@shared/signature/publication-crypto.ts';
 
+import { NO_DECLARATIONS } from '../../shared/api/ws-topic-policy/ws-topic-policy-messages.ts';
 import { NO_RTC_GRANTED_TOPICS } from '../../shared/multicast/rtc-granted-topic-reader-fixtures.ts';
 import { KEYLESS_PUBLICATION_VERIFIER } from '../../shared/multicast/rtc-publication-proof-verifier-fixtures.ts';
 import { NO_RTC_TOPIC_SUBSCRIPTIONS } from '../../shared/multicast/rtc-topic-subscription-reader-fixtures.ts';
@@ -38,7 +39,8 @@ const TRANSPORT_DEPENDENCIES: BrowserTransportDependencies = {
     nowEpochMs: Date.now,
     workNowEpochMs: Date.now,
     publicationCrypto: UNAVAILABLE_PUBLICATION_CRYPTO,
-    publicationVerifier: KEYLESS_PUBLICATION_VERIFIER
+    publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
+    wsTopicPolicy: NO_DECLARATIONS
 };
 
 const OPTIONS: BrowserConnectOptions = {

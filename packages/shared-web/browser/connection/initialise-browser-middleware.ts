@@ -72,6 +72,7 @@ import { readSession } from '@shared/api/auth.ts';
 import { validateAuthoritativeGroupSnapshotList } from '@shared/api/authoritative-state-validation.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
+import type { RallarServerWsTopicPolicy } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import { Command, type CommandOptions } from '@shared/cache/Command.ts';
 import type { RtcGrantedTopicReader } from '@shared/multicast/publication/rtc-granted-topic-reader.ts';
 import type { RtcPublicationProofVerifierPort } from '@shared/multicast/publication/rtc-publication-proof-verifier-port.ts';
@@ -203,6 +204,7 @@ export interface InitialiseBrowserTransportInput {
     readonly inboundOrderingCounters: BrowserInboundOrderingCountersSink;
     readonly congestionEpisodes: BrowserOutboundCongestionEpisodesSink;
     readonly publicationStageLimits: ALPublicationStageLimits;
+    readonly wsTopicPolicy: RallarServerWsTopicPolicy;
     /** Built once per connect, under its claim; the WS client and the RTC overlay each take their own. */
     readonly checkpointStores: BrowserALCheckpointStores;
     /** The session's one key, which each group heartbeat registers and the RTC overlay signs with. */
@@ -211,10 +213,18 @@ export interface InitialiseBrowserTransportInput {
     readonly options: BrowserConnectOptions;
 }
 
-/** Dependencies acquired before transport construction: calibrated time, the session key and page verifier. */
+/**
+ * Dependencies acquired before transport construction: calibrated time, the session key, the page verifier and the
+ * advertised topic policy.
+ */
 export type BrowserTransportDependencies = Pick<
     InitialiseBrowserTransportInput,
-    'publicationCrypto' | 'publicationVerifier' | 'nowEpochMs' | 'workNowEpochMs' | 'rttCreationNowEpochMs'
+    | 'publicationCrypto'
+    | 'publicationVerifier'
+    | 'nowEpochMs'
+    | 'workNowEpochMs'
+    | 'rttCreationNowEpochMs'
+    | 'wsTopicPolicy'
 >;
 
 interface BrowserWebSocketTransport {
@@ -322,7 +332,8 @@ export async function initialiseMiddleware(
             rttCreationNowEpochMs: () => readBrowserServerCreationEpochMs(serverClock),
             workNowEpochMs: () => serverClock.readWorkEpochMs(),
             publicationCrypto,
-            publicationVerifier: options.publicationVerifier
+            publicationVerifier: options.publicationVerifier,
+            wsTopicPolicy: apiConfig.wsTopicPolicy
         });
         transports = await initialiseBrowserTransports(transportInput, rtcSignalingTopicId, apiConfig);
         presence = await initialiseBrowserSessionPresence(transportInput, transports);
@@ -484,6 +495,7 @@ export function toBrowserMiddleware(
         | 'orderingCounters'
         | 'congestionEpisodes'
         | 'publicationStageLimits'
+        | 'wsTopicPolicy'
         | 'outboundDiagnostics'
         | 'groupStateDiagnostics'
     >
@@ -494,6 +506,7 @@ export function toBrowserMiddleware(
         orderingCounters: input.inboundOrderingCounters,
         congestionEpisodes: input.congestionEpisodes,
         publicationStageLimits: input.publicationStageLimits,
+        wsTopicPolicy: input.wsTopicPolicy,
         outboundDiagnostics: input.congestionEpisodes.diagnostics,
         groupStateDiagnostics: input.options.diagnosticsPorts.groupStateDiagnostics
     };
