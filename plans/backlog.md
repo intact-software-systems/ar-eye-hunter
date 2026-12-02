@@ -103,9 +103,10 @@ and it has no status list.
   (`configuredStorageKind`, `activeStorageKind`, `memorySession`; S9-R2,
   D610). Ruled its own slice (D642): an injected session-store port, its Web
   Storage implementation in shared-web, both games moved at once, and no
-  compatibility global; both games and the black-box app import the file.
-  This is work outside the ALM 1.0 plan (ruled 2026-12-02, "Not an ALM 1.0
-  item (Recommended)"): no ALM mode depends on it.
+  compatibility global; both games, the black-box app, Grumpy Town
+  (`open-guest-match.ts`) and three api-v1 tests import the file. This is work
+  outside the ALM 1.0 plan (ruled 2026-12-02, "Not an ALM 1.0 item
+  (Recommended)"): no ALM mode depends on it.
 - The black-box proofs keep three raw WebSocket clients, `ClusterProofSocket`,
   `ApiV1RtcTopologyProofSocket` and the inline `LogoutProofSocket` in
   `api-v1-auth-logout-cluster-proof.mts` (S9-R5, D613). Their waits differ,

@@ -22,19 +22,19 @@ Each entry starts with its state in bold, then the limit. Under it:
 
 The states:
 
-| State                            | Meaning                                                                                                                                     |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Stated limit for 1.0             | Ruled, or stated in a README or the API reference, as part of the 1.0 contract. Build around it.                                            |
-| Stated; not ruled                | A README or the API reference states it; no ruling makes it a 1.0 limit or orders a fix. Build around it until a ruling says otherwise.     |
-| Change ruled; not started        | The maintainer ruled a change and no pull request holds it yet. Today's behaviour is the one the entry states.                              |
-| Open: changed by #N              | An open pull request changes it. The entry states `main`; one sentence says what #N changes. Nothing here is permanent until #N is decided. |
-| Open: added by #N                | An open pull request adds it. It is not on `main`; it applies once #N merges.                                                               |
-| Blocker for 1.0; fix not started | 1.0 is not called while it is open, and no pull request holds the fix yet.                                                                  |
-| Blocker for 1.0; fix in #N       | 1.0 is not called while it is open; the open pull request #N holds the fix.                                                                 |
-| Outside 1.0                      | Ruled out of 1.0. Nothing in 1.0 covers it.                                                                                                 |
-| Decision deferred                | A ruling that is due at a named point, such as after the first hosted rung. Nothing is built meanwhile.                                     |
-| Closed by #N                     | A merged pull request removed it. It is listed under [Closed](#closed) and kept out of the sections.                                        |
-| Preview                          | A capability that ships labelled preview (see [Preview capabilities](#preview-capabilities)).                                               |
+| State                            | Meaning                                                                                                                                           |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Stated limit for 1.0             | Ruled, or stated in a README or the API reference, as part of the 1.0 contract. Build around it.                                                  |
+| Stated; not ruled                | A README, the API reference or the code states it; no ruling makes it a 1.0 limit or orders a fix. Build around it until a ruling says otherwise. |
+| Change ruled; not started        | The maintainer ruled a change and no pull request holds it yet. Today's behaviour is the one the entry states.                                    |
+| Open: changed by #N              | An open pull request changes it. The entry states `main`; one sentence says what #N changes. Nothing here is permanent until #N is decided.       |
+| Open: added by #N                | An open pull request adds it. It is not on `main`; it applies once #N merges.                                                                     |
+| Blocker for 1.0; fix not started | 1.0 is not called while it is open, and no pull request holds the fix yet.                                                                        |
+| Blocker for 1.0; fix in #N       | 1.0 is not called while it is open; the open pull request #N holds the fix.                                                                       |
+| Outside 1.0                      | Ruled out of 1.0. Nothing in 1.0 covers it.                                                                                                       |
+| Decision deferred                | A ruling that is due at a named point, such as after the first hosted rung. Nothing is built meanwhile.                                           |
+| Closed by #N                     | A merged pull request removed it. It is listed under [Closed](#closed) and kept out of the sections.                                              |
+| Preview                          | A capability that ships labelled preview (see [Preview capabilities](#preview-capabilities)).                                                     |
 
 Every entry states `main` as of #1010. Pull requests that are open are listed in
 [Changed by open pull requests](#changed-by-open-pull-requests).
@@ -49,10 +49,10 @@ Every entry states `main` as of #1010. Pull requests that are open are listed in
   - Applies to: `ws`; a room send on a `live-only` topic.
   - Removed by: Nothing planned.
   - Source: [WS server README, limit 3](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path).
-- **Stated limit for 1.0.** The WS server does not keep the order of a room's messages on the wire. A Rallar receiver's hop ordering restores the order of an ordered track; an unordered send promises no order. A raw socket can read two closely spaced messages of one track out of order; nothing was lost or handed over twice.
+- **Stated limit for 1.0.** The WS server does not keep the order of a room's messages on the wire. A Rallar receiver's hop ordering restores the order of an ordered track; an unordered send promises no order. A raw socket can read two closely spaced messages of one track out of order, and can read a frame twice; nothing was lost, the subscriber was handed each message once, and a page drops the repeat.
   - Applies to: `ws`; room sends through the WS server.
   - Removed by: Nothing planned.
-  - Source: the receipt record README's measurement, not traced in code: a raw socket read 14 frames out of order in one loaded run, and a Rallar receiver's ordered delivery restored the order ([Receipt record README, "Stated limits"](../packages/shared/alm/receipt-record/README.md#stated-limits)). Ruled 2026-12-02: "Stated limit (Recommended)".
+  - Source: the receipt record README's measurements, not traced in code: a raw socket read 14 frames out of order in one loaded run, and a Rallar receiver's ordered delivery restored the order; recipients read room frames twice on one track at 10 a second, though the subscriber was handed each message once ([Receipt record README, "Stated limits"](../packages/shared/alm/receipt-record/README.md#stated-limits)). Ruled 2026-12-02: "Stated limit (Recommended)".
 - **Stated limit for 1.0.** A receiver buffers at most 256 sequences ahead of the expected one, 256 messages or 1 MiB a track. A copy past any of these is refused `resync-required` and its sender is NACKed; the application's recovery handler resynchronizes.
   - Applies to: Every carrier; hop-ordered tracks.
   - Removed by: Nothing planned.
@@ -124,7 +124,7 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: `ws`; a cluster on PostgreSQL, and a single server's restart.
   - Removed by: Nothing planned.
   - Source: [Persistence and replay, "WebSocket connection holders"](../packages/shared-server/docs/persistence-and-replay.md#websocket-connection-holders); cluster recipes `api-v1-cluster-subscriber-instance-loss`, `api-v1-cluster-lost-server-presence-bound` and `api-v1-cluster-suspended-server-fenced` in [`packages/shared-test/black-box-runner/tests/api-v1/`](../packages/shared-test/black-box-runner/tests/api-v1/); #987, #1004; #1010 (1,000 closes of one lost server finish in about 30 s locally and 50.5 s on CI from the lapse to the last close; `lost-ws-connection-holder-closes.test.ts` asserts under 60 s). [R3]
-- **Stated limit for 1.0.** A lapsed presence lease is removed by a sweep that runs every 60 s, so a session can stay present up to 60 s past its lease. The interval is not configurable. Until the sweep, a receipted room send still expects that session one retry longer, as it does a session whose socket closed before its AppInbox close committed.
+- **Stated limit for 1.0.** A lapsed presence lease is removed by a sweep that runs every 60 s, so a session can stay present up to 60 s past its lease. The interval is not configurable. A receipted room send sent before the sweep still expects that session, one retry longer, as it does a session whose socket closed before its AppInbox close committed.
   - Applies to: `ws`; every deployment; presence and receipted room sends.
   - Removed by: Nothing planned.
   - Source: `DEFAULT_PRESENCE_EXPIRY_RECONCILIATION_INTERVAL_MSECS` in [`reconcile-expired-group-presence.ts`](../packages/shared-server/rallar-system/group-state/presence/reconcile-expired-group-presence.ts), passed as a constant in [`create-api-v1-runtime.ts`](../apps/api-v1/src/composition/create-api-v1-runtime.ts); the one retry longer is roadmap rows D568 and D569; [runbook](rallar-alm-operations-runbook.md#receipts-ending-timed-out). Ruled 2026-12-02: "Stated limit (Recommended)".
@@ -168,7 +168,7 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: `ws`; unicasts that name no room.
   - Removed by: Nothing planned for delivery.
   - Source: [WS server README, limit 11](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path); #990; #997; cluster recipe `api-v1-cluster-room-less-unicast` (#985, turned by #990). Ruled 2026-11-29: "Router's live notice (Recommended)" and "Yes, as a room unicast (Recommended)". [R21]
-- **Stated limit for 1.0.** The WS server decides whether a live publication may use a topic from its proxy rules' declarations, without running their `authorize` or `targets`. A rule that publishes to an `outbox` topic makes the server refuse a live publication `unsupported` even when that rule would skip it; a suppressing rule that would skip still leaves the topic's own fan-out to decide. No application registers a proxy rule today.
+- **Stated; not ruled.** The WS server decides whether a live publication may use a topic from its proxy rules' declarations, without running their `authorize` or `targets`. A rule that publishes to an `outbox` topic makes the server refuse a live publication `unsupported` even when that rule would skip it. A rule that suppresses the topic's own fan-out but would skip at runtime still leaves that fan-out published, so the server can admit a live publication the rule would have suppressed. No application registers a proxy rule today.
   - Applies to: `ws`; server applications that register proxy rules.
   - Removed by: Nothing planned: running a rule's callbacks there would put application code inside the pure check before admission.
   - Source: `resolveFanouts` in [`rallar-server-ws-topic-registry.ts`](../packages/shared-server/rallar-system/websocket/router/rallar-server-ws-topic-registry.ts) and its comment; `RallarServerWsRouter.proxy` in [`rallar-server-ws-router.ts`](../packages/shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts), called only from tests; roadmap row D482.
@@ -196,9 +196,9 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: Every carrier; hop-ordered tracks.
   - Removed by: Rewriting the owner row's `deliveredLocally` in the same direct transaction that completes the message without a delivery.
   - Source: [API reference, the **Limits:** paragraph](rallar-api-reference.md#ordering-repair-and-resynchronization); #965. Ruled 2026-11-29: "Fix it on the second path". [R20]
-- **Open: changed by #1018.** A second copy of a live message id is admitted again when it names another `semanticKey`, or `msg-id+sender` dedup after `msg-id`; it replaces the stored envelope and moves its expiry. Whether recipients are handed it twice is not checked. Do not reuse a message id under another dedup key. #1018's failing pins show it today.
+- **Open: changed by #1018.** A second copy of a live message id is admitted again when it names another `semanticKey`, or `msg-id+sender` dedup after `msg-id`; it replaces the stored envelope and moves its expiry. Whether recipients are handed it twice is not checked. Do not reuse a message id under another dedup key. #1018, a draft, builds the refusal; on `main` the copy is still admitted.
   - Applies to: `ws`; the WS server's inbound store.
-  - Removed by: #1018 (draft): the server answers such a copy as a duplicate of the live id, whatever dedup key it names.
+  - Removed by: #1018 (a draft that builds it): the server answers such a copy (the same id and sender) as a duplicate of the live id, whatever dedup key or window it names.
   - Source: #964's review; #1018. Ruled 2026-11-29: "No: pin it, then refuse (Recommended)". [S7]
 - **Open: changed by #1019.** A latest-wins row is keyed by its `supersedenceKey` alone, in a namespace every WS client shares, and a replacement row by message id alone. A room member that names another member's key, or its message id in `replacesMsgId`, supersedes that member's values at the WS server and in a receiving store.
   - Applies to: Every carrier; latest-wins and replacement supersedence.
@@ -259,9 +259,9 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: `ws`; a cluster.
   - Removed by: Nothing planned.
   - Source: [Receipt record README, "One server name per cluster"](../packages/shared/alm/receipt-record/README.md#stated-limits).
-- **Change ruled; not started.** A control (an ACK or a NACK) the server keeps until it can judge it: a differing control for the same slot is dropped silently, and a replayed control is not checked against the sender's current permissions.
+- **Open: changed by #1003.** A control (an ACK or a NACK) the server keeps until it can judge it: a differing control for the same slot is dropped silently, and a replayed control is not checked against the sender's current permissions.
   - Applies to: `ws`; the WS server's inbound and outbound stores.
-  - Removed by: A differing control refused with a NACK, and permission checked again on each replay; designed in #1003 (open).
+  - Removed by: A differing control refused with a NACK, and permission checked again on each replay; built in #1003 (open).
   - Source: `plans/active/app-inbox-direct-writes-review.md`, question 1. Ruled 2026-11-29: "Fix both in their own slice (Recommended)". [R1b]
 - **Stated limit for 1.0.** Three more on granted receipted unicasts, judged by the sending page from its cached room. Over RTC, a send that states no receipt and takes `receiver` from a carrier's QoS provider default is not judged, and one to an addressee the check would refuse reads `acknowledged` with zero recipients; the facade installs no provider, so only a carrier composed from the package entry can send one. Over RTC, a peer that holds `subscribe` but no active subscription is sent the frame, answers `not-subscribed`, and the receipt runs out: under `rtc` the handle ends `failed`, under `rtc-with-ws-fallback` the send moves to WS, which refuses it `unauthorized`. Under `rtc` alone a cache older than the addressee's grant refuses a send the server would deliver, until the grant's delta or the next snapshot reaches the page.
   - Applies to: `rtc`, `rtc-with-ws-fallback`; granted topics (preview).
@@ -368,7 +368,7 @@ test or a documented limit may prove a cell the lane cannot stage.
   - Source: [API reference, the **Limits:** paragraph](rallar-api-reference.md#ordering-repair-and-resynchronization). [T1]
 - **Open: changed by #1011.** Over `rtc`, a member that relays live frames and leaves the room closes its lanes at once, and the members below it get no live frame until the next layout is accepted, about 0.8 to 1.6 s in local runs. A live frame is not sent again. Make-before-break covers a planned re-plan, not a leave.
   - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`; `live` sends through a relay.
-  - Removed by: #1011 (open, a draft): a relay's `rooms.leave` drains before it leaves.
+  - Removed by: #1011 (open): a relay's `rooms.leave` drains before it leaves.
   - Source: the membership-churn point of the publication workload family (#995); `packages/tests/shared/multicast/rtc-relay-leave-delivery.test.ts` in #1011. Ruled 2026-11-29: "Record it, queue a fix design (Recommended)". [P1, plan item 22]
 - **Stated limit for 1.0.** A copy a relay handed over while it was an authorized neighbour is delivered after that relay left the room or was removed; for a send with no publisher proof that relay is the only witness of its content.
   - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`.
@@ -523,16 +523,16 @@ Each line names the open pull request and the entries on this page it changes. N
 
 - #1002: the ceiling of one hop-ordered track and its typed refusal ([Ordering](#ordering)); a
   design, nothing built.
-- #1003: the parked control's two gaps ([Receipts](#receipts)); a design and pins, nothing built.
+- #1003: the parked control's two gaps ([Receipts](#receipts)); the design, the pins and the build.
 - #1005: signing every ordinary RTC room send ([Carriers](#carriers), a Blocker); built, with a
   desktop and a phone timing. It also changes the unsigned gap request of a page that
   cannot sign ([Carriers](#carriers)): a page without WebCrypto then receives no RTC room send.
 - #1006: one lifecycle across the hand-over of `rtc-with-ws-fallback` ([Carriers](#carriers),
   three Blockers); a design, nothing built.
-- #1011: a relay that leaves ([Carriers](#carriers)); a draft that builds the fix: a relay's
-  `rooms.leave` drains before it leaves.
+- #1011: a relay that leaves ([Carriers](#carriers)); built: a relay's `rooms.leave` drains
+  before it leaves.
 - #1018: a second copy of a live message id ([Delivery and repeats](#delivery-and-repeats)); a
-  draft, the pins in and the refusal not yet built.
+  draft that builds the refusal.
 - #1019: latest-wins and replacement supersedence keyed by the proven sender
   ([Delivery and repeats](#delivery-and-repeats)).
 
