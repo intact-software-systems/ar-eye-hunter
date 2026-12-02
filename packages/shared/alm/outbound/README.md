@@ -532,9 +532,12 @@ The commits that are not dispatches fence as the version-row paragraph of
 [the admission directory](#the-admission-directory) states: a message end, an ACK window, a repair hint's follow-up
 and a first-hop wait's own commits on both versions, a peer control on its message's alone, a server receipt on its
 message's and on the sender's too only when it read the track positions, and the not-yet-in-sync retry schedule on the
-sender's alone. Of these only a server receipt retries at once, in a loop of its own: three attempts with no pause
-between them (not the dispatch policy above), before it retains its control; a peer control that loses is retained as
-work the outbound worker replays, and the others throw a retryable conflict to their work's retry.
+sender's alone. Of these only a server receipt and a peer control retry at once, each in a loop of its own:
+`AL_OUTBOUND_COMMIT_ATTEMPTS` (3) attempts with no pause between them (not the dispatch policy above), each a fresh
+read, computation, validation and conditional write, before it retains its control as work the outbound worker
+replays; the others throw a retryable conflict to their work's retry. A peer control's attempts share the
+authorization its arrival read once, its repair authority and its recipient proof (ruled 2026-11-29, R1b question 4:
+"F1 and F2 (Recommended)").
 
 Past the bound a send retains its request: the canonical payload, immutable identity and compact
 `admit-message` work, atomically, through
@@ -595,11 +598,22 @@ that terminal commit can still complete a live receipt, but an ACK at or after t
 is refused even if a receipt can still be read. Every carrier discards `acceptControlMessage`'s answer, so repair
 admission records it as the `control-admission` outbound diagnostic (outcome, the reasons of a
 `rejected` or `duplicate` refusal, a NACK's own reason and the track it asks about, a repair's gap request number
-and requester, and how the admission ran) for every control it decides. A control whose commit lost to this owner's
+and requester, and how the admission ran) for every control it decides. A control whose every in-call commit lost to this owner's
 own writes reads `pending-control` and is retained as `admit-control` work, which `expedite()` puts ahead of the
-running batch's remaining claims: its verdict on arrival reads `admission: 'direct'`, each replay the running batch
-gives it `admission: 'expedited'` with its `run` (up to three), and a replay a later batch's selection claims
-`admission: 'replay'` with `run` 1.
+running batch's remaining claims, behind the controls parked before it: expedited replays run oldest first, and one
+that answers `retry` with runs left runs again in its own place. Its verdict on arrival reads `admission: 'direct'`,
+each replay the running batch gives it `admission: 'expedited'` with its `run` (up to three), and a replay a later
+batch's selection claims `admission: 'replay'` with `run` 1. Each replay reads the repair authority again, as an
+arrival does: one it refuses completes its row and is stated `not-handled` with its run. The parked row keeps the
+control's source, which says who spoke, never what they may do.
+
+The parked row's key (`toALOutboundPendingControlId`: sender, control id and type) holds one control. A repeat of the
+parked control waits on it, `pending-control`, writing nothing; a control of other content under that key is refused
+`rejected` with `senderNack: 'identity-conflict'`, writes nothing, and the inbound runtime that handed it over answers
+its sender with an `identity-conflict` NACK about the control's own id (R1b, ruled 2026-11-29). That NACK is not
+retryable: no copy of that identity can be admitted. Its sender keeps no row for a control it handed to its carrier,
+so its own outbound owner refuses the NACK as naming no message it owns, and settles nothing. A parked row that does
+not decode fails closed with `ALAdmissionCorruptionError`.
 A committed `resync-required` NACK is a hop's refusal of a
 retained send (D50): it states a `relay-rejected` settlement, which ends a receipt-tracked handle
 `rejected`, and like a `stale` NACK it ends the receipt row and its repair attempts, so nothing resends

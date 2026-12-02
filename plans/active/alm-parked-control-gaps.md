@@ -396,3 +396,44 @@ All four are ruled; the build waits for the pull requests named in section 5.
    - F1, F2 and F3.
 
    Answer, 2026-11-29: "F1 and F2 (Recommended)". The lane cell is rerun after the build, as in section 5.
+
+## 7. Built
+
+The rulings above are unchanged. Each fix, with its commit on this branch:
+
+- **3.1, the differing control (007f16d8f).** Both `retainPendingControl`s read the row `retainIfAbsent` returns. A
+  repeat stays `pending-control` and writes nothing; other content is `rejected` with `senderNack:
+  'identity-conflict'`, and a row that does not decode fails closed. `ALNackReason` gains `identity-conflict`. The
+  inbound runtime sends the NACK for its own refusal and for the outbound owner's, which now comes back through
+  `onControlMessage`. On the WS server the NACK goes live only; without a socket it is dropped and counted as
+  `almInbound.losses.droppedIdentityConflictNacks`, on the same in-memory counter as `lostParks`. Read differently
+  from section 3.1: the sender's outbound owner answers the NACK `rejected` ("no retained outbound message
+  obligation"), not `not-handled`. It still settles and writes nothing.
+- **3.2, permission on each replay (eb8c049ad).** Outbound: one `admitControl` runs `readRepairAuthority` for an
+  arrival and for each replay; `ALOutboundControlAdmission.replay` is gone. Inbound: the lane's `replayControl`
+  runs `readALInboundControlReplayRejection` first, with the receiver the runtime builds once and hands each lane.
+  The parked row holds no scope, so a relayed ACK is judged in the scope its acknowledged message was admitted in,
+  read from that message's provenance row: one more read per replay of a relayed ACK.
+- **F1, oldest first (42f8a401d).** The batch keeps its expedited claims in the order they were named, ahead of
+  its selection; a rerun keeps its own place. The probe asserts the order.
+- **F2, three in-call attempts (3f10f67cf).** `admit` makes up to `AL_OUTBOUND_COMMIT_ATTEMPTS` attempts. The
+  recipient proof is read once per call, and the repair authority once per call by its caller. The
+  `control-admission` diagnostic keeps its `admission` and `run`. It gains no attempt count, because its type lives
+  in `al-outbound-message-runtime.ts`, which another pull request owns.
+- **Docs.** The registry's `admit-control` text, the doctrine's insert-if-absent and one-authorization differences,
+  both ALM READMEs, the WS server README and the operations runbook, in the commit that adds this section.
+
+The probe of section 2 after F1 and F2, one run each, on a machine whose load average stood between 17 and 50
+`[run]`. "Lost attempts" counts lost fence checks, now up to three per arrival; "parked" counts arrivals whose every
+attempt lost. The replay cost includes the replay's repair-authority read.
+
+| ms/op | Lost attempts | Parked | Replays / lost again | Lane claim time (control replays) | Mean replay claim | Worst arrival to commit | Worst park to first replay |
+| ----: | ------------- | -----: | -------------------- | --------------------------------- | ----------------: | ----------------------: | -------------------------: |
+|     0 | 0 of 9        | 0 of 9 | 0                    | 0.15 s                            |                 - |                   17 ms |                       none |
+|    20 | 10 of 17      | 2 of 9 | 2 / 0                | 2.6 s (0.4 s)                     |            0.20 s |                  0.84 s |                     0.10 s |
+|   100 | 15 of 20      | 4 of 9 | 6 / 2                | 9.8 s (6.4 s)                     |             1.6 s |                   7.1 s |                      2.9 s |
+|   200 | 17 of 22      | 4 of 9 | 6 / 2                | 19.6 s (12.9 s)                   |             3.2 s |                  15.1 s |                      7.2 s |
+
+F2 cut the parked controls at 100 and 200 ms (6 and 7 of 9 before), and F1 puts the replays in park order. The
+worst waits did not fall: a replay can now make three attempts, and at 100 ms a replay's claim cost 1.6 s, about 16
+store operations. Whether this brings the lane cell inside its 30 s is still the lane rerun of section 5.
