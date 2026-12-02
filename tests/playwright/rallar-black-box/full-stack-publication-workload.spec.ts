@@ -334,7 +334,8 @@ const LOCAL_POINTS: readonly LocalPoint[] = [
     },
     {
         name: 'one-room-pose-frames',
-        description: 'AR Eye pose frames, 1,867 bytes, at the game\'s 20 Hz cadence: 750 live frames 40 ms apart on rtc.',
+        description:
+            'AR Eye pose frames, 1,867 bytes, at the game\'s 20 Hz cadence: 750 live frames 40 ms apart on rtc.',
         parameters: {
             ...ONE_ROOM_LATENESS_PARAMETERS,
             publishIntervalMs: 40,
@@ -344,7 +345,8 @@ const LOCAL_POINTS: readonly LocalPoint[] = [
     },
     {
         name: 'one-room-motion-frames',
-        description: 'Relic motion frames, 464 bytes, at the game\'s 33 ms cadence: 1,200 live frames 25 ms apart on rtc.',
+        description:
+            'Relic motion frames, 464 bytes, at the game\'s 33 ms cadence: 1,200 live frames 25 ms apart on rtc.',
         parameters: {
             ...ONE_ROOM_LATENESS_PARAMETERS,
             publishIntervalMs: 25,
