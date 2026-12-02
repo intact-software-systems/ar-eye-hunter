@@ -33,14 +33,19 @@ export async function readALInboundControlReplayRejection(
     ) {
         return undefined;
     }
-    return await readALInboundRelayedControlRejection(pending.msg, control, async () => {
-        if (control.type !== 'ack') {
-            return undefined;
-        }
-        const owner = await admissionStore.readMessageProvenance({
-            senderId: control.payload.originPeerId,
-            msgId: control.payload.ackedMsgId
-        });
-        return owner?.source.kind === 'ws-client' ? owner.source.authenticatedScope : undefined;
-    }, receiver);
+    return await readALInboundRelayedControlRejection({
+        msg: pending.msg,
+        control,
+        readSenderScope: async () => {
+            if (control.type !== 'ack') {
+                return undefined;
+            }
+            const owner = await admissionStore.readMessageProvenance({
+                senderId: control.payload.originPeerId,
+                msgId: control.payload.ackedMsgId
+            });
+            return owner?.source.kind === 'ws-client' ? owner.source.authenticatedScope : undefined;
+        },
+        receiver
+    });
 }

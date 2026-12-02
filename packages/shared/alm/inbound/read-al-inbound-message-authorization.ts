@@ -122,12 +122,20 @@ async function readALInboundControlRejection(
     if (source.kind !== 'ws-client' || control.type === 'receipt') {
         return NOT_THIS_RECEIVER;
     }
-    return await readALInboundRelayedControlRejection(
+    return await readALInboundRelayedControlRejection({
         msg,
         control,
-        () => Promise.resolve(source.authenticatedScope),
+        readSenderScope: () => Promise.resolve(source.authenticatedScope),
         receiver
-    );
+    });
+}
+
+/** A WS session's control addressed past this receiver, and where the scope its sender speaks in is read. */
+export interface ReadALInboundRelayedControlRejectionInput {
+    readonly msg: ALMessage;
+    readonly control: ALPeerControlMessage;
+    readonly readSenderScope: () => Promise<StateScope | undefined>;
+    readonly receiver: ALInboundReceiver;
 }
 
 /**
@@ -136,11 +144,9 @@ async function readALInboundControlRejection(
  * origin's row. Only an ACK reads the scope; one that answers none leaves the ACK to its admission, which finds no row.
  */
 export async function readALInboundRelayedControlRejection(
-    msg: ALMessage,
-    control: ALPeerControlMessage,
-    readSenderScope: () => Promise<StateScope | undefined>,
-    receiver: ALInboundReceiver
+    input: ReadALInboundRelayedControlRejectionInput
 ): Promise<ALMessageRejection | undefined> {
+    const { msg, control, readSenderScope, receiver } = input;
     if (control.type !== 'ack') {
         return await receiver.readRelayedRepairRequestRejection(control.payload, msg.id.senderId);
     }

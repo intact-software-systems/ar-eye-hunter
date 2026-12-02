@@ -1,5 +1,6 @@
 import { AL_MESSAGE_ENVELOPE_VERSION, type ALMessage } from '../../al-contracts/al-contract.ts';
 import { decodeALControlMessage, prepareALNackControlMessage } from '../../al-contracts/al-control.ts';
+import type { ALMessageRejection } from '../../al-contracts/al-message-persistence-validation.ts';
 import { toALMessageWithoutTransport } from '../../al-contracts/to-al-message-without-transport.ts';
 import { jsonEquals } from '../../repository/state-utils.ts';
 import { Either } from '../../resilience/Either.ts';
@@ -67,10 +68,19 @@ export function toALIdentityConflictNack(input: ToALIdentityConflictNackInput): 
             proof: null
         }
     );
-    if (prepared.left) {
-        throw new TypeError(prepared.left.message);
+    const nack = prepared.right;
+    assertALIdentityConflictNackFits(nack, prepared.left);
+    return nack;
+}
+
+/** The NACK repeats the ids and peers of a control already admitted, so it fits every limit that control met. */
+function assertALIdentityConflictNackFits(
+    nack: ALMessage | undefined,
+    rejection: ALMessageRejection | undefined
+): asserts nack is ALMessage {
+    if (nack === undefined) {
+        throw new TypeError(`An identity-conflict NACK does not fit the limits its control met: ${rejection?.message}`);
     }
-    return prepared.right!;
 }
 
 export function isALIdentityConflictNack(message: ALMessage): boolean {
