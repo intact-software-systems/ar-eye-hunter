@@ -96,13 +96,6 @@ export interface CreateAndSwitchRoomInput extends CreateAndJoinRoomInput, Pick<L
     readonly resolveDefaultRoomRef: () => GroupRef | undefined;
 }
 
-interface CreateRoomSwitchPartialFailureErrorInput {
-    readonly operation: RallarRoomSwitchPartialFailureError['operation'];
-    readonly joinedRoom: GroupSnapshot;
-    readonly previousRoomRef: GroupRef;
-    readonly leaveError: RallarRoomSwitchPartialFailureError['leaveError'];
-}
-
 export async function createAndSwitchRoom(input: CreateAndSwitchRoomInput): Promise<GroupSnapshot> {
     return await input.runAuthAwareOperation(() => createAndSwitchAuthenticatedRoom(input));
 }
@@ -135,7 +128,10 @@ async function createAndSwitchAuthenticatedRoom(input: CreateAndSwitchRoomInput)
     return snapshot;
 }
 
-interface LeaveSwitchedFromRoomInput extends Omit<CreateRoomSwitchPartialFailureErrorInput, 'leaveError'> {
+interface LeaveSwitchedFromRoomInput {
+    readonly operation: RallarRoomSwitchPartialFailureError['operation'];
+    readonly joinedRoom: GroupSnapshot;
+    readonly previousRoomRef: GroupRef;
     readonly leave: () => Promise<RoomLeaveEnd>;
 }
 
@@ -145,32 +141,18 @@ interface LeaveSwitchedFromRoomInput extends Omit<CreateRoomSwitchPartialFailure
  * reason and names no room as not left.
  */
 export async function leaveSwitchedFromRoom({ leave, ...room }: LeaveSwitchedFromRoomInput): Promise<void> {
-    const end = await leave().catch((error: unknown) => {
-        throw createRoomSwitchPartialFailureError({ ...room, leaveError: toError(error) });
+    const end = await leave().catch((error): never => {
+        const leaveError = toError(error);
+        throw Object.assign(
+            new Error(
+                `Room switch joined ${room.joinedRoom.group.groupId}, but leaving ${room.previousRoomRef.groupId} failed: ${leaveError.message}`
+            ),
+            { ...room, name: 'RallarRoomSwitchPartialFailureError' as const, leaveError }
+        ) satisfies RallarRoomSwitchPartialFailureError;
     });
     if (end.kind === 'departed-after-abort') {
         throw end.reason;
     }
-}
-
-function createRoomSwitchPartialFailureError(
-    input: CreateRoomSwitchPartialFailureErrorInput
-): RallarRoomSwitchPartialFailureError {
-    const message = input.leaveError.message;
-    const joinedRoomId = input.joinedRoom.group.groupId;
-    const previousRoomId = input.previousRoomRef.groupId;
-    return Object.assign(
-        new Error(
-            `Room switch joined ${joinedRoomId}, but leaving ${previousRoomId} failed: ${message}`
-        ),
-        {
-            name: 'RallarRoomSwitchPartialFailureError' as const,
-            operation: input.operation,
-            joinedRoom: input.joinedRoom,
-            previousRoomRef: input.previousRoomRef,
-            leaveError: input.leaveError
-        }
-    );
 }
 
 function toCreateOptions(
