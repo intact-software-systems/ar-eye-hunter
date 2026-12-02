@@ -8,7 +8,8 @@ import { planALMessageHandling, type ALMessageHandlingPlan } from '@shared/al-co
 import {
     createInMemoryALAdmissionState,
     InMemoryAdmissionBackend,
-    type ALAdmissionMemoryState
+    type ALAdmissionMemoryState,
+    type ALAdmissionWriteContext
 } from '@shared/alm/al-admission-backend.ts';
 import { createVolatileALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import {
@@ -25,6 +26,7 @@ import { toALInboundMessageKey } from '@shared/alm/inbound/al-inbound-canonical-
 import type { ALVolatileInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { toALInboundMessageOwnerKey } from '@shared/alm/inbound/al-inbound-source-validation.ts';
 import { toALInboundControlAcksKey, toALInboundControlNacksKey } from '@shared/alm/inbound/control/al-inbound-control-rows.ts';
+import { markALInboundVolatileOwnerTerminal } from '@shared/alm/inbound/lane/al-inbound-live-id-marker.ts';
 import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 
@@ -34,6 +36,7 @@ import {
     INBOUND_TEST_SELF_PEER_ID,
     INBOUND_TEST_SENDER_PEER_ID,
     INBOUND_TEST_SOURCE,
+    readInboundTestAdmission,
     readInboundTestDecisionSurface,
     runInboundWorkDueNow,
     type InboundTestRuntime
@@ -372,7 +375,7 @@ describe('the live-id marker of an unreceipted message on the volatile lane', ()
 
         const read = await readInboundTestDecisionSurface(receiver.volatileStores.admissionStore, toUnreceiptedCopy('K2'));
         expect(read.observations.messageOwner).toBeUndefined();
-        expect(read.liveIdMarked).toBe(true);
+        expect(read.observations.liveIdMarker).toEqual({ held: { originAuthenticated: false, deliveredLocally: true } });
     });
 
     it('lives until the deadline plus the receipt grace, and not a millisecond longer', async () => {
@@ -383,7 +386,9 @@ describe('the live-id marker of an unreceipted message on the volatile lane', ()
             .toEqual({ kind: 'admitted' });
         await expect.poll(() => receiver.fixture.delivered.length).toBe(1);
         const markerEndsAtMs = readDeadlineMs(first) + AL_RECEIPT_DEADLINE_GRACE_MS;
-        const readMarked = async () => (await readInboundTestDecisionSurface(receiver.volatileStores.admissionStore, toUnreceiptedCopy('K2'))).liveIdMarked;
+        const readMarked = async () =>
+            (await readInboundTestDecisionSurface(receiver.volatileStores.admissionStore, toUnreceiptedCopy('K2'))).observations.liveIdMarker?.held !==
+                undefined;
 
         vi.setSystemTime(markerEndsAtMs - 1);
         receiver.volatileStores.evictExpired();
@@ -393,6 +398,70 @@ describe('the live-id marker of an unreceipted message on the volatile lane', ()
         expect(await readMarked()).toBe(false);
     });
 });
+
+describe('the live-id marker as a fenced observation', () => {
+    // B reads with no owner row and no marker; A commits; the sweep reclaims A's owner row, leaving its marker. B's
+    // decision is stale, and its commit's guard, which reads the marker again, refuses it.
+    it('conflicts a commit read before the marker appeared, once the sweep reclaimed the owner row', async () => {
+        useFakeDate();
+        const volatile = createVolatileALInboundRuntimeStores({ namespace: NAMESPACE }, undefined);
+        const ownerOnly = (semanticKey: string): ALMessage => ({
+            ...toUnreceiptedCopy(semanticKey),
+            targets: { mode: 'unicast', toPeerId: 'another-peer' }
+        });
+        const staleB = await readInboundTestAdmission(volatile.admissionStore, ownerOnly('K2'));
+
+        expect(await volatile.admissionStore.commitBundle(await readInboundTestAdmission(volatile.admissionStore, ownerOnly('K1'))))
+            .toBe('committed');
+        volatile.evictExpired();
+        expect((await readInboundTestDecisionSurface(volatile.admissionStore, ownerOnly('K2'))).observations)
+            .toMatchObject({ messageOwner: undefined, liveIdMarker: { held: { originAuthenticated: false } } });
+
+        expect(await volatile.admissionStore.commitBundle(staleB)).toBe('conflict');
+    });
+});
+
+// The registry classes the marker's key builder `browser-or-memory`: these pin the two facts that class rests on.
+describe('the live-id marker stays in memory', () => {
+    it('is not written by a durable lane on an in-memory backend', async () => {
+        useFakeDate();
+        const pairs = await createReadyObservedPairs();
+        const durable: ALMessage = {
+            ...createInboundTestMessage({ msgId: 'durable-unreceipted', durability: 'local-inbox' }),
+            targets: { mode: 'unicast', toPeerId: 'another-peer' }
+        };
+
+        expect((await pairs.fixture.runtime.admitIncomingMessage(durable, INBOUND_TEST_SOURCE)).right).toEqual({ kind: 'admitted' });
+
+        expect(readOwnerKeys(pairs.durable)).toHaveLength(1);
+        expect([...pairs.durable.data.keys(), ...pairs.volatile.data.keys()].filter((key) => key.includes(':live-id:'))).toEqual([]);
+    });
+
+    it('is refused, with the owner row\'s terminal mark, by a transaction that is not in memory', async () => {
+        const writes: string[] = [];
+        const persisted: ALAdmissionWriteContext = {
+            read: async () => undefined,
+            list: async () => [],
+            set: async (key) => {
+                writes.push(key);
+            },
+            remove: async () => undefined
+        };
+
+        await expect(markALInboundVolatileOwnerTerminal(persisted, NAMESPACE, {
+            kind: 'mark-terminal-volatile-msg-owner',
+            msgId: 'persisted',
+            senderId: INBOUND_TEST_SENDER_PEER_ID,
+            liveIdMarker: { originAuthenticated: false, deliveredLocally: true },
+            liveIdMarkerExpireAtTimestamp: Date.now() + 60_000
+        })).rejects.toThrow(TypeError);
+        expect(writes).toEqual([]);
+    });
+});
+
+function readOwnerKeys(state: ALAdmissionMemoryState): readonly string[] {
+    return [...state.data.keys()].filter((key) => key.includes(':msg-owner:'));
+}
 
 interface SweepingReceiver {
     readonly fixture: InboundTestRuntime;

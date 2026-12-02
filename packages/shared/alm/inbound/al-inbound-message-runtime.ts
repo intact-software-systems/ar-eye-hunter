@@ -87,7 +87,8 @@ export namespace ALInboundMessageRuntime {
 
     export type Acceptance =
         | { readonly kind: 'admitted' | 'resync-required' | 'disposed' | 'pending-admission'; }
-        | { readonly kind: 'duplicate'; readonly cause: ALInboundDuplicateCause; }
+        /** `own-echo`: at a WS client, its own message the server echoed back, which it never plans. */
+        | { readonly kind: 'duplicate'; readonly cause: ALInboundDuplicateCause | 'own-echo'; }
         | { readonly kind: 'not-admitted'; readonly reason: string; }
         | { readonly kind: 'control'; readonly handled: boolean; };
 

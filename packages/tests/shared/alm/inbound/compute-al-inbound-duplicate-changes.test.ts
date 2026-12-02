@@ -10,7 +10,7 @@ import {
 import { AL_GAP_NACK_RELAY_HOP_LIMIT, AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-resource-limits.ts';
 import { planALMessageHandling } from '@shared/al-contracts/al-policy.ts';
 import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
-import { createDefaultInMemoryALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
+import { createDefaultInMemoryALInboundRuntimeStores, createVolatileALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
 import { isALRelayedNackReason, type ALRelayedNackReason } from '@shared/alm/delivery/is-al-relayed-nack-reason.ts';
 import {
@@ -403,6 +403,29 @@ describe('a duplicate on the other carrier than its first admission (D56, R-S3b-
             status: 'subtree-complete-not-subscribed'
         }]);
         expect(bundle.durableEffects.map((effect) => effect.payload.kind)).toEqual(['send-control']);
+    });
+
+    // On the volatile lane the sweep reclaims an unreceipted first copy's owner row; its live-id marker keeps that the
+    // first admission delivered nothing, so a later receipted copy still confirms nobody.
+    it('answers a receipted retried WS copy with the ACK that confirms nobody after the volatile sweep reclaimed an unreceipted RTC copy\'s owner row', async () => {
+        const volatile = createVolatileALInboundRuntimeStores({ namespace: 'duplicate-changes-volatile' }, undefined);
+        const receipted = createFrozenReceiverMessage('not-subscribed-swept');
+        const unreceipted: ALMessage = {
+            ...receipted,
+            delivery: { reliability: 'best-effort', ack: 'none' },
+            qos: { durability: { algo: 'volatile' } }
+        };
+        const first = await computeArrival(volatile.admissionStore, unreceipted, { peer: NOT_SUBSCRIBED_OVER_RTC_PEER, carrier: 'rtc' });
+        expect(await volatile.admissionStore.commitBundle(first)).toBe('committed');
+        volatile.evictExpired();
+
+        const retried = toRetriedHopCopy({ ...receipted, qos: { durability: { algo: 'volatile' } } });
+        const bundle = await computeArrival(volatile.admissionStore, retried, {
+            peer: NOT_SUBSCRIBED_OVER_RTC_PEER,
+            carrier: 'ws'
+        });
+
+        expect(toRepeatedAcks(bundle).map((ack) => ack.status)).toEqual(['subtree-complete-not-subscribed']);
     });
 
     it('keeps the delivered ACK for a WS copy of a message its RTC copy delivered', async () => {

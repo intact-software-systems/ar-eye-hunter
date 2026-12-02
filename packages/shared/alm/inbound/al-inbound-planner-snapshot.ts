@@ -29,6 +29,7 @@ import type {
 } from './al-inbound-admission-store.ts';
 import type { ALInboundOrderedDeliveryRead } from './al-inbound-durable-effect-store.ts';
 import type { ALInboundOrderedDelivery } from './al-inbound-ordered-delivery.ts';
+import { toALInboundFirstAdmission } from './lane/al-inbound-live-id-marker.ts';
 
 export interface ALInboundPlannerSnapshot {
     readonly msg: ALMessage;
@@ -43,10 +44,11 @@ export interface ALInboundPlannerSnapshot {
     readonly bufferedSnapshots: readonly ALBufferedOrderedMessageSnapshot[];
     readonly orderingTrackTtlMs: number;
     readonly dedupExpiresAt: number | undefined;
-    /** Holds the owner row of the copy's id and sender; a read never returns one past its expiry. */
-    readonly observations: Pick<ALInboundAdmissionObservations, 'messageOwner'>;
-    /** Whether the in-memory lane's marker of the id and sender lives, which outlives an unreceipted owner row. */
-    readonly liveIdMarked: boolean;
+    /**
+     * Holds the owner row of the copy's id and sender, and on the volatile lane its live-id marker, which outlives an
+     * unreceipted owner row; a read never returns either past its expiry.
+     */
+    readonly observations: Pick<ALInboundAdmissionObservations, 'messageOwner' | 'liveIdMarker'>;
     /** The session holding a live claim on an exclusive message's resource key; never read for any other message. */
     readonly claimHolderPeerId: string | undefined;
     readonly supersedence: ALInboundSupersedenceReadState;
@@ -77,11 +79,10 @@ export interface ALInboundStoredPlannerSnapshot {
 }
 
 /**
- * Why an arriving copy is a duplicate: a live dedup row of the key it names; only the live owner row or marker of its id
- * and sender (ruled 2026-11-29, S7), which a receipt answer tells apart; or, at a WS client, its own message the server
- * echoed back, which it never plans.
+ * Why an arriving copy is a duplicate: a live dedup row of the key it names, or only the live owner row or marker of its
+ * id and sender (ruled 2026-11-29, S7), which a receipt answer tells apart.
  */
-export type ALInboundDuplicateCause = 'dedup-row' | 'live-id' | 'own-echo';
+export type ALInboundDuplicateCause = 'dedup-row' | 'live-id';
 
 export interface ALInboundArrivalPlanningObservations extends ALInboundPlanningObservations {
     /** `undefined` for a copy that is no duplicate. */
@@ -125,7 +126,7 @@ function resolveALInboundDuplicateCause(read: ALInboundPlannerSnapshot): ALInbou
     if (read.dedupExpiresAt !== undefined && read.dedupExpiresAt > read.nowMs) {
         return 'dedup-row';
     }
-    return read.observations.messageOwner === undefined && !read.liveIdMarked ? undefined : 'live-id';
+    return toALInboundFirstAdmission(read.observations) === undefined ? undefined : 'live-id';
 }
 
 /** `copy` is the caller's: a stored copy is admitted for its local delivery, and arriving for a relay's forward of it. */

@@ -486,7 +486,7 @@
       "class": "transport-direct",
       "stores": ["alm-inbound-admission"]
     },
-    "rowFamilies packages/shared/alm/inbound/admission/evict-terminal-volatile-inbound-messages.ts#toALInboundLiveIdMarkerKey": {
+    "rowFamilies packages/shared/alm/inbound/lane/al-inbound-live-id-marker.ts#toALInboundLiveIdMarkerKey": {
       "class": "browser-or-memory"
     },
     "rowFamilies packages/shared/alm/inbound/al-inbound-source-validation.ts#toALInboundMessageOwnerKey": {

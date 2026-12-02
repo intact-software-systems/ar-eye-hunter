@@ -16,8 +16,11 @@ export interface IsALInboundOriginAuthenticatedReadmissionInput {
     readonly ackAlgo: ALAckAlgo;
     /** Whether the arriving copy is origin-authenticated (`isALInboundOriginAuthenticated`). */
     readonly originAuthenticated: boolean;
-    /** The first admission's owner row; absent once it expired, when the copy stays the duplicate its dedup row says. */
-    readonly owner: ALInboundMessageOwner | undefined;
+    /**
+     * The first admission's owner row, or its live-id marker once the volatile sweep reclaimed the row; absent once both
+     * expired, when the copy stays the duplicate its dedup row says.
+     */
+    readonly owner: Pick<ALInboundMessageOwner, 'originAuthenticated'> | undefined;
 }
 
 /**

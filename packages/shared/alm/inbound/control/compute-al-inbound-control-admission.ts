@@ -127,7 +127,8 @@ export function toALInboundControlObservations(
         acks: surface.acks,
         nacks: surface.nacks,
         controlOwners: surface.controlOwners,
-        storedMessage: undefined
+        storedMessage: undefined,
+        liveIdMarker: undefined
     };
 }
 

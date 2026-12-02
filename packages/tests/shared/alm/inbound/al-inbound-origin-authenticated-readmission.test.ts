@@ -5,9 +5,10 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { parseALControlMessage } from '@shared/al-contracts/al-control.ts';
 import type { ALDurabilityAlgo } from '@shared/al-contracts/al-policy.ts';
+import { createVolatileALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import type { ALInboundMessageOwner } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import { toALInboundLocalDeliveryEffectId } from '@shared/alm/inbound/al-inbound-effect-intent.ts';
-import type { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
+import type { ALInboundMessageRuntime, ALVolatileInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { toALInboundWorkKey } from '@shared/alm/inbound/al-inbound-work-entry.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
 import { EntityStatus, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
@@ -77,6 +78,27 @@ describe('an origin-authenticated readmission at the inbound runtime (ruling 1)'
         }
     );
 
+    // The volatile lane's sweep reclaims the forged unreceipted copy's owner row; its live-id marker keeps that the first
+    // admission was not origin-authenticated, so the origin's copy under another key is still readmitted (D756).
+    it('readmits the WS copy of a receipted send under another key after the volatile sweep reclaimed the forged copy\'s owner row', async () => {
+        const receiver = await createVolatileTwoCarrierReceiver();
+        const origin = createInboundTestRoomMessage('receipted-volatile-swept', 'receiver', 'volatile');
+        const forged = toInboundTestForgedCopy(origin);
+        const underAnotherKey: ALMessage = {
+            ...origin,
+            qos: { ...origin.qos, dedup: { algo: 'semantic-key', opts: { windowMs: 60_000, semanticKey: 'another-key' } } }
+        };
+
+        expect((await receiver.overRtc.runtime.admitIncomingMessage(forged, RTC_ARRIVAL)).right).toEqual({ kind: 'admitted' });
+        await drainVolatile(receiver);
+        receiver.volatileStores.evictExpired();
+        expect((await receiver.overWs.runtime.admitIncomingMessage(underAnotherKey, WS_ARRIVAL)).right).toEqual({ kind: 'admitted' });
+        await drainVolatile(receiver);
+
+        expect(readDeliveredTexts(receiver)).toEqual([toInboundTestForgedText(origin), originText(origin)]);
+        expect(readAckStatuses(receiver.overWs)).toEqual(['delivered']);
+    });
+
     it('waits while the forged copy\'s delivery is still queued, then delivers each content once, the origin\'s last', async () => {
         const receiver = await createTwoCarrierReceiver('memory');
         const origin = createInboundTestRoomMessage('queued-first', 'receiver', 'volatile');
@@ -138,6 +160,31 @@ async function createTwoCarrierReceiver(
     return { overRtc, overWs, readOwner };
 }
 
+interface VolatileTwoCarrierReceiver extends Omit<TwoCarrierReceiver, 'readOwner'> {
+    readonly volatileStores: ALVolatileInboundRuntimeStores;
+}
+
+/** Both carriers over one durable pair and the session's production volatile pair, with its sweep. */
+async function createVolatileTwoCarrierReceiver(): Promise<VolatileTwoCarrierReceiver> {
+    const { stores } = createInboundTestBackendStores({
+        namespace: 'readmission-volatile',
+        storage: 'memory',
+        observer: createPassThroughIndexedDbOperationObserver()
+    });
+    const volatileStores = createVolatileALInboundRuntimeStores({ namespace: 'readmission-volatile' }, undefined);
+    const overRtc = createInboundTestRuntime({ carrier: 'rtc', stores, volatileStores, effectWorkerId: 'al-inbound:readmission-rtc-volatile' });
+    const overWs = createInboundTestRuntime({ carrier: 'ws', stores, volatileStores, effectWorkerId: 'al-inbound:readmission-ws-volatile' });
+    await overRtc.runtime.ready();
+    await overWs.runtime.ready();
+    return { overRtc, overWs, volatileStores };
+}
+
+async function drainVolatile(receiver: VolatileTwoCarrierReceiver): Promise<void> {
+    for (const fixture of [receiver.overRtc, receiver.overWs]) {
+        await runInboundWorkDueNow({ queueEngine: fixture.queueEngine, stores: receiver.volatileStores });
+    }
+}
+
 async function drainBoth(receiver: TwoCarrierReceiver): Promise<void> {
     await runInboundWorkDueNow(receiver.overRtc);
     await runInboundWorkDueNow(receiver.overWs);
@@ -155,7 +202,7 @@ function originText(origin: ALMessage): string {
 }
 
 /** Each content the receiving application got, over either carrier, in dispatch order. */
-function readDeliveredTexts(receiver: TwoCarrierReceiver): readonly string[] {
+function readDeliveredTexts(receiver: Pick<TwoCarrierReceiver, 'overRtc' | 'overWs'>): readonly string[] {
     return [...receiver.overRtc.deliveredMessages, ...receiver.overWs.deliveredMessages].map((message) => message.payload.resource);
 }
 

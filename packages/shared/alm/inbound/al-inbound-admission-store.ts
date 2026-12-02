@@ -47,10 +47,6 @@ import {
     evictALInboundOrderingTracksPastCap,
     type ALInboundOrderingTracksReport
 } from './admission/evict-al-inbound-ordering-tracks-past-cap.ts';
-import {
-    markALInboundVolatileOwnerTerminal,
-    readALInboundLiveIdMarker
-} from './admission/evict-terminal-volatile-inbound-messages.ts';
 import type { ALOrderingObserver } from './admission/resolve-al-ordering-observer-role.ts';
 import { validateALInboundCommitBundle } from './admission/validate-al-inbound-commit-bundle.ts';
 import {
@@ -97,6 +93,12 @@ import {
     type NacksControlValue,
     type PendingControlValue
 } from './control/al-inbound-control-rows.ts';
+import {
+    markALInboundVolatileOwnerTerminal,
+    readALInboundLiveIdMarker,
+    type ALInboundLiveIdMarker,
+    type ALInboundLiveIdMarkerRead
+} from './lane/al-inbound-live-id-marker.ts';
 
 export interface ALInboundMessageOwner {
     readonly msgId: string;
@@ -188,6 +190,8 @@ export interface ALInboundAdmissionObservations {
     readonly controlOwners: ALInboundControlOwnerIndex | undefined;
     /** Read only for an arriving copy: whether its envelope is held, which a duplicate's retried forward reads. */
     readonly storedMessage: ALInboundStoredMessageRetention | undefined;
+    /** Read only for an arriving copy on the volatile lane: its id's marker, which outlives a reclaimed owner row. */
+    readonly liveIdMarker: ALInboundLiveIdMarkerRead | undefined;
 }
 
 export interface ALInboundMessageReadDto {
@@ -291,6 +295,7 @@ export type ALInboundAdmissionMutation =
         kind: 'mark-terminal-volatile-msg-owner';
         msgId: string;
         senderId: string;
+        liveIdMarker: ALInboundLiveIdMarker;
         /** Until when the id's marker keeps a copy a duplicate once the sweep reclaimed the owner row. */
         liveIdMarkerExpireAtTimestamp: number;
     }>
@@ -549,6 +554,7 @@ namespace ProviderBackedALInboundAdmissionStore {
         readonly buffered?: Readonly<{ trackKey: string; seq: number; }>;
         readonly deliveryProgress?: Readonly<{ trackKey: string; }>;
         readonly storedMessage?: ALInboundStoredMessageRetention;
+        readonly liveIdMarker?: ALInboundLiveIdMarkerRead;
     }
 
     export interface OrderingRead {
@@ -628,13 +634,15 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
             const { pendingAck, acks, nacks } = await readStoredAcknowledgements(rows);
             const controlOwners = await readStoredControlOwnerIndex(session, this.namespace, msg.id.msgId);
             const storedMessage = await readALInboundStoredMessageRetention(rows, messageOwner);
-            const liveIdMarked = this.durability === 'volatile' && await readALInboundLiveIdMarker(rows);
+            const liveIdMarker = this.durability === 'volatile'
+                ? { held: await readALInboundLiveIdMarker(rows) }
+                : undefined;
             return toALInboundAdmissionRead({
                 namespace: this.namespace,
                 request: input,
                 messageOwner,
                 storedMessage,
-                liveIdMarked,
+                liveIdMarker,
                 dedupExpiresAt,
                 claim,
                 ordering,
@@ -1014,7 +1022,8 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
             },
             buffered: buffered && await this.readBufferedMessage(database, buffered.trackKey, buffered.seq),
             deliveryProgress: await this.readDeliveryProgress(database, rows.deliveryProgress?.trackKey),
-            storedMessage: rows.storedMessage && await readALInboundStoredMessageRetention(reference, messageOwner)
+            storedMessage: rows.storedMessage && await readALInboundStoredMessageRetention(reference, messageOwner),
+            liveIdMarker: rows.liveIdMarker && { held: await readALInboundLiveIdMarker(reference) }
         };
     }
 
@@ -1235,7 +1244,7 @@ interface ToALInboundAdmissionReadInput {
     readonly request: ReadALInboundMessageInput;
     readonly messageOwner: ALInboundMessageOwner | undefined;
     readonly storedMessage: ALInboundStoredMessageRetention;
-    readonly liveIdMarked: boolean;
+    readonly liveIdMarker: ALInboundLiveIdMarkerRead | undefined;
     readonly dedupExpiresAt: number | undefined;
     readonly claim: ALInboundAdmissionObservations['claim'];
     readonly ordering: ProviderBackedALInboundAdmissionStore.OrderingRead;
@@ -1284,7 +1293,8 @@ function toALInboundAdmissionRead(observed: ToALInboundAdmissionReadInput): ALIn
             acks,
             nacks,
             controlOwners,
-            storedMessage: observed.storedMessage
+            storedMessage: observed.storedMessage,
+            liveIdMarker: observed.liveIdMarker
         },
         pendingAck,
         acks,
@@ -1292,7 +1302,6 @@ function toALInboundAdmissionRead(observed: ToALInboundAdmissionReadInput): ALIn
         controlOwners,
         supersedence,
         dedupExpiresAt,
-        liveIdMarked: observed.liveIdMarked,
         claimHolderPeerId: claim?.holderPeerId,
         orderingTrackKey: ordering.trackKey,
         orderingSnapshot: ordering.snapshot,
@@ -1346,7 +1355,8 @@ function toALInboundBufferedReleaseReadDto(
             acks,
             nacks,
             controlOwners,
-            storedMessage: undefined
+            storedMessage: undefined,
+            liveIdMarker: undefined
         },
         snapshot,
         supersedence,

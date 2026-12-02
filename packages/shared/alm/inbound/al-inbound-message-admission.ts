@@ -24,6 +24,7 @@ import { toALInboundResyncCursor } from './al-inbound-resync-required.ts';
 import { isAuthorizedStoredWsClientDelivery, toALDeliveryCarrier } from './al-inbound-source-validation.ts';
 import { computeALInboundWorkEntry, decodeALInboundWorkEntry, toALInboundWorkKey } from './al-inbound-work-entry.ts';
 import { toALInboundGapRenewalsDueAt } from './gap-renewal/compute-al-inbound-gap-renewal.ts';
+import { toALInboundFirstAdmission } from './lane/al-inbound-live-id-marker.ts';
 import { readALInboundEffectFacts, type ALInboundEffectFacts } from './prepare-al-inbound-commit-bundle.ts';
 import { readALInboundMessageAuthorization, toALInboundReceiver } from './read-al-inbound-message-authorization.ts';
 import { resolveALInboundSignFailurePolicy } from './receipt-proof/is-al-inbound-recipient-receipt.ts';
@@ -193,7 +194,7 @@ export class ALInboundMessageAdmission {
             msg: admitted,
             ackAlgo: prePlan.ack.algo,
             originAuthenticated: preparation.originAuthenticated,
-            owner: read.observations.messageOwner
+            owner: toALInboundFirstAdmission(read.observations)
         });
         const observations = computeALInboundPlanningObservations(read, readmission);
         const plan = planner(admitted, source, observations);
