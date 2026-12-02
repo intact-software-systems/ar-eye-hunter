@@ -1,5 +1,8 @@
 import { readALTargetGroupRef, type ALMessage } from '../../al-contracts/al-contract.ts';
-import { resolveALFrozenMulticastAudience } from '../../al-contracts/al-frozen-multicast-audience.ts';
+import {
+    isALMarkedGranted,
+    resolveALFrozenMulticastAudience
+} from '../../al-contracts/al-frozen-multicast-audience.ts';
 import type { ALAckAlgo, ALMessageHandlingPlan } from '../../al-contracts/al-policy.ts';
 import { assertALPublicationProofSigningInputKept } from '../../al-contracts/publication-proof/al-publication-proof.ts';
 import type { ALDeliveryRefusalReason } from '../../alm/delivery/al-delivery-lifecycle.ts';
@@ -204,9 +207,10 @@ export class RtcSignedPublicationCarrier {
     }
 
     /**
-     * A repair of a granted publication: the origin serves its own only while it holds `publish`, and a repair serves
-     * only targets the responder still admits; `plan` reads the same admission for the recipients it retries. A refused
-     * requester gets no copy, never a widened one. Any other repair is planned as it is.
+     * A repair of a granted publication, or of a frame its origin marked granted (Q5) though this page does not grant
+     * its topic yet: the origin serves its own only while it holds `publish`, and a repair serves only targets the
+     * responder still admits; `plan` reads the same admission for the recipients it retries. A refused requester gets no
+     * copy, never a widened one. Any other repair is planned as it is.
      */
     planRepair(
         msg: ALMessage,
@@ -222,7 +226,8 @@ export class RtcSignedPublicationCarrier {
     }
 
     /**
-     * The origin re-sends its own stored granted publication only while its snapshot still grants it `publish` (S3-R8).
+     * The origin re-sends its own stored granted publication, or one it marked granted, only while its snapshot still
+     * grants it `publish` (S3-R8).
      * Any other message, and a snapshot that attests nothing, passes to the room-authority planning. Left: the drop the
      * re-send is planned as, which ends its handle as the dispatch's own refusal does.
      */
@@ -230,7 +235,7 @@ export class RtcSignedPublicationCarrier {
         msg: ALMessage
     ): Either<ALOutboundDispatchPlan<ALOutboundTransportMessage>, ALMessage> {
         const { selfSessionId, selfPrincipalId, clock } = this.#dependencies;
-        if (msg.id.senderId !== selfSessionId || !this.isGrantedPublication(msg)) {
+        if (msg.id.senderId !== selfSessionId || !this.isRepairedAsGranted(msg)) {
             return Either.ofRight(msg);
         }
         const refusal = computeRtcRepairRefusal({
@@ -244,7 +249,7 @@ export class RtcSignedPublicationCarrier {
 
     private isRepairTargetAdmitted(input: RtcRepairTargetInput): boolean {
         const { msg } = input;
-        if (!this.isGrantedPublication(msg)) {
+        if (!this.isRepairedAsGranted(msg)) {
             return true;
         }
         return computeRtcRepairTargetAdmission({
@@ -255,6 +260,11 @@ export class RtcSignedPublicationCarrier {
             receiptMode: input.receiptMode,
             nowEpochMs: this.#dependencies.clock.nowMs()
         }).fold(() => false, () => true);
+    }
+
+    /** The page grants the frame's topic, or the frame's origin marked it granted, which its proof signs (Q5). */
+    private isRepairedAsGranted(msg: ALMessage): boolean {
+        return this.isGrantedPublication(msg) || isALMarkedGranted(msg.targets);
     }
 
     /**

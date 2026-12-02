@@ -96,9 +96,9 @@ describe('ALM run on an agent per role', () => {
                 'leader-confirms',
                 'no-leader-refused',
                 'claim-refused-on-rtc',
-                // The forged sender names recipient-b's principal, which this run's callers do not name.
+                // The forged sender and the forged ordered sequence name recipient-b's principal, which this run's
+                // callers do not name.
                 'room-rtc-missing-proof',
-                'room-rtc-forged-ordered-sequence',
                 'receipted-relay-path',
                 'relayed-gap-renewal',
                 'relayed-unreceipted-gap-renewal'
@@ -108,8 +108,7 @@ describe('ALM run on an agent per role', () => {
                 ...fallbackScenarioKeys,
                 'leader-confirms',
                 'claim-first-wins',
-                'room-rtc-missing-proof',
-                'room-rtc-forged-ordered-sequence'
+                'room-rtc-missing-proof'
             ]
         };
         for (const carrier of ALM_CONFORMANCE_CARRIERS) {

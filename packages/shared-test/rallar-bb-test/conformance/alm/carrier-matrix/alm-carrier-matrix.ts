@@ -1018,7 +1018,7 @@ export const ALM_CARRIER_MATRIX = {
     },
     'forged-ordered-sequence': {
         statement:
-            'An ordered room send whose sequence a member\'s forged copy under the origin\'s id took first is still delivered in order: the recipient refuses the forged copy for its signature, so its track enters at the origin\'s own copy.',
+            'An ordered room send whose sequence a member\'s unsigned forged copy under the origin\'s id took first (D759) is still delivered in order: the recipient refuses the forged copy for its missing proof, so its track enters at the origin\'s own copy.',
         cells: {
             ws: {
                 kind: 'not-applicable',

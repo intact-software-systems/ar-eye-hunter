@@ -275,7 +275,7 @@ describe('a granted publication\'s repair a relay asks for a recipient below it 
         ackTracking: { enabled: true, timeoutMs: 1_000, maxAttempts: 1, expectedPeerIds: ['leaf'], nextHopPeerIds: ['r'], mode: 'receiver' }
     };
 
-    function planRelayRepair(logicalRecipientPeerId: string | undefined) {
+    function planRelayRepair(logicalRecipientPeerId: string | undefined, carrier = createKeylessCarrier(ROOM)) {
         const request: ALOutboundRepairRequest = {
             trigger: 'nack',
             repair: { enabled: true, algo: 'retransmit', maxAttempts: 1 },
@@ -286,7 +286,7 @@ describe('a granted publication\'s repair a relay asks for a recipient below it 
             orderingTrackKey: 'room.granted-feed:a:1',
             missingRanges: [{ from: 2, to: 2 }]
         };
-        return createKeylessCarrier(ROOM).planRepair(REPAIRED, request, () => PLANNED);
+        return carrier.planRepair(REPAIRED, request, () => PLANNED);
     }
 
     it('sends the copy to the relay for a recipient the origin froze into the message', () => {
@@ -299,6 +299,64 @@ describe('a granted publication\'s repair a relay asks for a recipient below it 
 
     it('admits a requester that names no other recipient on itself, as before: a relay outside the audience gets no copy', () => {
         expect(planRelayRepair(undefined)).toBeUndefined();
+    });
+});
+
+/**
+ * Q5 at a repair responder: a frame its origin marked granted is repaired under the granted rules though the responder's
+ * own reader does not grant the topic yet, so the mark the receiver honours binds every page that re-sends the frame.
+ */
+describe('the repair of a frame its origin marked granted, on a page that does not grant its topic yet', () => {
+    const MARKED = createFrozenGrantedMulticast({
+        senderId: 'a',
+        resourceId: 'feed-marked',
+        recipientPeerIds: ['a', 'leaf'],
+        snapshotVersion: 3,
+        ack: 'receiver',
+        granted: true
+    });
+    const ROOM = createPublicationRoomSnapshot({
+        sessionIds: ['a', 'r', 'leaf', 'late'],
+        snapshotVersion: 3,
+        keys: {},
+        grants: { a: PUBLISH_AND_SUBSCRIBE, r: PUBLISH_ONLY, leaf: SUBSCRIBE_ONLY, late: SUBSCRIBE_ONLY }
+    });
+    const PLANNED: ALOutboundDispatchPlan<ALOutboundTransportMessage> = {
+        msg: MARKED,
+        dropReasonCode: undefined,
+        lane: 'volatile',
+        preparedMessages: [],
+        ackTracking: { enabled: true, timeoutMs: 1_000, maxAttempts: 1, expectedPeerIds: ['leaf'], nextHopPeerIds: ['r'], mode: 'receiver' }
+    };
+
+    function planRepair(input: Readonly<{ snapshot: GroupSnapshot; logicalRecipientPeerId: string; }>) {
+        const request: ALOutboundRepairRequest = {
+            trigger: 'nack',
+            repair: { enabled: true, algo: 'retransmit', maxAttempts: 1 },
+            requestedByPeerId: 'r',
+            logicalRecipientPeerId: input.logicalRecipientPeerId,
+            failedPeerIds: [],
+            completedHopPeerIds: [],
+            orderingTrackKey: 'room.granted-feed:a:1',
+            missingRanges: [{ from: 2, to: 2 }]
+        };
+        return createCarrier(UNAVAILABLE_PUBLICATION_CRYPTO, input.snapshot, NO_GRANTED_TOPICS).planRepair(MARKED, request, () => PLANNED);
+    }
+
+    it('serves a recipient the origin froze into the frame, and sends no copy for one outside its frozen audience', () => {
+        expect(planRepair({ snapshot: ROOM, logicalRecipientPeerId: 'leaf' })).toBe(PLANNED);
+        expect(planRepair({ snapshot: ROOM, logicalRecipientPeerId: 'late' })).toBeUndefined();
+    });
+
+    it('refuses the origin\'s own re-send once its snapshot no longer grants it publish', () => {
+        const revoked = createPublicationRoomSnapshot({
+            sessionIds: ['a', 'r', 'leaf'],
+            snapshotVersion: 4,
+            keys: {},
+            grants: { a: SUBSCRIBE_ONLY, r: PUBLISH_ONLY, leaf: SUBSCRIBE_ONLY }
+        });
+
+        expect(planRepair({ snapshot: revoked, logicalRecipientPeerId: 'leaf' })).toMatchObject({ dropReasonCode: 'no-publish-grant' });
     });
 });
 
@@ -320,14 +378,20 @@ function createKeyedSnapshot(crypto: AvailablePublicationCrypto): GroupSnapshot 
     });
 }
 
-function createCarrier(publicationCrypto: PublicationCrypto, snapshot: GroupSnapshot | undefined): RtcSignedPublicationCarrier {
+const NO_GRANTED_TOPICS = createRtcGrantedTopicsFixture([]);
+
+function createCarrier(
+    publicationCrypto: PublicationCrypto,
+    snapshot: GroupSnapshot | undefined,
+    grantedTopics = createRtcGrantedTopicsFixture([PUBLICATION_TOPIC_ID])
+): RtcSignedPublicationCarrier {
     const groupCache = new LatestRepository<string, GroupSnapshot>();
     if (snapshot !== undefined) {
         groupCache.accept(snapshot.group.groupId, snapshot);
     }
     return new RtcSignedPublicationCarrier({
         groupCache,
-        grantedTopics: createRtcGrantedTopicsFixture([PUBLICATION_TOPIC_ID]),
+        grantedTopics,
         publicationCrypto,
         publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
         topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,

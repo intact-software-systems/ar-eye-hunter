@@ -7,7 +7,8 @@ import {
 } from '../../alm-conformance-scenario-definition.ts';
 import { toOriginRefusalFacts } from '../../carrier-matrix/to-alm-carrier-outcome-facts.ts';
 import { toAlmCellPrincipalStartCommands } from '../../granted-topic/to-alm-cell-start-state.ts';
-import { GRANTED_RTC_CARRIERS, toGrantedRefusalPollCommand, UNRECEIPTED_DELIVERY } from './granted-rtc-commands.ts';
+import { UNRECEIPTED_DELIVERY } from '../rtc-publication-commands.ts';
+import { GRANTED_RTC_CARRIERS, toGrantedRefusalPollCommand } from './granted-rtc-commands.ts';
 
 /**
  * The receiver holds `subscribe` alone and publishes on the granted topic through the `rallar.messages.rtc.send` lane

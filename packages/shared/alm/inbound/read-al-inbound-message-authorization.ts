@@ -1,4 +1,4 @@
-import { isRoomScopedALMessage, type ALMessage } from '../../al-contracts/al-contract.ts';
+import { isALRoomSend, type ALMessage } from '../../al-contracts/al-contract.ts';
 import {
     decodeALControlMessage,
     toALControlRecipientPeerId,
@@ -84,11 +84,13 @@ export async function readALInboundMessageAuthorization(
 }
 
 /**
- * A WS session sends only as itself. Over RTC, a unicast travels only over its origin's own channel, and so does a copy
- * that is not a room send, which no relay forwards; a room send's origin is proven by its publisher proof instead (Q6).
+ * A WS session sends only as itself. Over RTC, every copy that is no room send -- a unicast, or a copy that is
+ * room-scoped by its topic alone -- travels only over its origin's own channel, which no relay forwards; a room send's
+ * origin is proven by the publisher proof RTC requires of it instead (`isRtcPublisherProofRequired`), so no RTC copy is
+ * neither (Q6).
  */
 function isALSenderBoundToPeer(msg: ALMessage, source: ALInboundMessageRuntime.PeerSource): boolean {
-    return source.kind === 'ws-client' || msg.targets?.mode === 'unicast' || !isRoomScopedALMessage(msg);
+    return source.kind === 'ws-client' || !isALRoomSend(msg);
 }
 
 /**

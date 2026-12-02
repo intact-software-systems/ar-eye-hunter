@@ -1,14 +1,14 @@
 import { ALM_CONFORMANCE_THREE_AGENT_ROLES } from '../../alm-conformance-roles.ts';
 import { FULL_TAGS, type AlmConformanceScenarioDefinition } from '../../alm-conformance-scenario-definition.ts';
 import { resolveAlmCarrierMatrixCellCarriers } from '../../carrier-matrix/resolve-alm-carrier-matrix-cell-carriers.ts';
-import { TOPIC_SUBSCRIPTION_SELECTOR } from '../topic-subscription/topic-subscription-commands.ts';
-import { toCueWait } from '../topic-subscription/topic-subscription-publications.ts';
 import {
     toPublishUntilCueCommand,
     toRtcArrivalWait,
     toUndeliveredWait,
     UNRECEIPTED_DELIVERY
-} from './granted-rtc-commands.ts';
+} from '../rtc-publication-commands.ts';
+import { TOPIC_SUBSCRIPTION_SELECTOR } from '../topic-subscription/topic-subscription-commands.ts';
+import { toCueWait } from '../topic-subscription/topic-subscription-publications.ts';
 import { toPathMemberCommands, toPathOwnerCommands, toPathSenderCommands } from './granted-rtc-path.ts';
 import { PATH_START_GRANTS } from './granted-rtc-start-grants.ts';
 

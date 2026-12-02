@@ -18,6 +18,14 @@ export function resolveALFrozenMulticastAudience(
     return { recipientPeerIds: targets.recipientPeerIds, snapshotVersion: targets.snapshotVersion };
 }
 
+/**
+ * Whether the origin marked its frozen room send granted (Q5): signed into the proof, so every page that judges or
+ * re-sends the frame treats it as granted though its own snapshot does not grant the topic yet.
+ */
+export function isALMarkedGranted(targets: ALTargets | undefined): boolean {
+    return targets?.mode === 'multicast' && targets.granted === true;
+}
+
 /** Whether a copy's frozen audience names `peerId`: the scope in which a recorded copy speaks for that peer's entry. */
 export function isALFrozenMulticastRecipient(targets: ALTargets | undefined, peerId: string): boolean {
     return resolveALFrozenMulticastAudience(targets)?.recipientPeerIds.includes(peerId) === true;

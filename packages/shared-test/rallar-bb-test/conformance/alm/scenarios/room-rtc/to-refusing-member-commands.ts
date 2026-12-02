@@ -5,8 +5,8 @@ import {
     toInboundRefusalWait,
     toRefusedFrameCommands,
     toUndeliveredWait,
-    type GrantedRtcInboundRefusal
-} from '../granted-rtc/granted-rtc-commands.ts';
+    type RtcInboundRefusal
+} from '../rtc-publication-commands.ts';
 import { toCueListenCommands, toCueWait } from '../topic-subscription/topic-subscription-publications.ts';
 
 /**
@@ -15,7 +15,7 @@ import { toCueListenCommands, toCueWait } from '../topic-subscription/topic-subs
  */
 export function toRefusingMemberCommands(
     member: AlmConformanceStepInput,
-    refusal: GrantedRtcInboundRefusal
+    refusal: RtcInboundRefusal
 ): readonly RallarBlackBoxTestCommand[] {
     return member.role === 'receiver'
         ? [...toCueListenCommands(member), ...toRefusedFrameCommands(member, refusal)]

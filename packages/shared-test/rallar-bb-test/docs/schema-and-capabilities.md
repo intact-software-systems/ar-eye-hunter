@@ -790,7 +790,10 @@ reliability. No hosted manifest carries them (D505).
 The `room-rtc` conformance scenarios (`scenarios/room-rtc/`) prove that an ordinary room send, on the members topic
 with no grant, rides RTC signed and is judged by each page it reaches. They run in the three-agent family, full scope,
 over `rtc` and `rtc-with-ws-fallback`, after the granted cells that keep the room's topology. Each forges its frames
-with the same `rewrite` fault the granted cells use. No hosted manifest carries them.
+with the same `rewrite` fault the granted cells use. Each page that publishes first holds a rewrite naming its own
+principal, which resolves only once its room snapshot names its own live session and registered key: until then
+the page cannot sign, so the send is refused `unsupported` and, under `rtc-with-ws-fallback`, WS would carry it
+unrewritten. No hosted manifest carries them.
 
 - `room-rtc-missing-proof`: a `strip-proof` rewrite deletes the proof of each `ack: 'none'` room send the sender
   signed; the receiver and recipient-b each drop it `unauthorized: missing-proof`, and the publication is absent
@@ -799,9 +802,9 @@ with the same `rewrite` fault the granted cells use. No hosted manifest carries 
   session and registered key; the receiver and recipient-b each drop it `unauthorized: invalid-signature`, and the
   publication is absent on both.
 - `room-rtc-forged-ordered-sequence` (S2): recipient-b publishes `ack: 'none'` on the cell's ordering key, minting
-  its sequence, under a `forgeSender` rewrite naming the sender, so each forged copy states the sender's id and the
-  next sequence of the sender's track, the first sequence 1. The receiver drops one `unauthorized:
-  invalid-signature` and cues; recipient-b releases its rewrite and cues `released`; only then does the sender send
+  its sequence, under a `forgeUnsignedSender` rewrite naming the sender, so each forged copy states the sender's id
+  and the next sequence of the sender's track, the first sequence 1, and carries no proof. The receiver drops one
+  `unauthorized: missing-proof` and cues; recipient-b releases its rewrite and cues `released`; only then does the sender send
   sequence 1 of the track asking `ack: 'receiver'`, which ends `acknowledged`. The receiver receives it, its
   `ordering-position` reads `entered` with prior `0` on the sender's track, no `omitted` event appears, and no forged
   copy is delivered.
@@ -1411,10 +1414,11 @@ carries no frame and no payload. A storage or product-socket injection returns
 `{ faultId, injected }` alone.
 
 On the `rtc` carrier, `action: { rewrite }` writes each matching frame in place of the frame the page signed:
-`'strip-proof'` deletes its publication proof, and `{ forgeSender: { principal } }` names that principal's one
+`'strip-proof'` deletes its publication proof, `{ forgeSender: { principal } }` names that principal's one
 live session in the page's room snapshot as the frame's sender and that session's registered key id in the
-proof, keeping the signature. The page resolves the principal at injection and fails the command when its
-snapshot holds no live session of it, more than one, or a session with no registered key. A rewrite on any
+proof, keeping the signature, and `{ forgeUnsignedSender: { principal } }` names that session as the sender and
+deletes the proof. The page resolves the principal at injection and fails the command when its snapshot holds no
+live session of it, more than one, or, for `forgeSender`, a session with no registered key. A rewrite on any
 other carrier is refused.
 
 `messages.subscribe` names a `subscriptionId` (and optionally `connection`) and elects the page's

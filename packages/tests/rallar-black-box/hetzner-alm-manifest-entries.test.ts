@@ -276,11 +276,9 @@ describe('ALM conformance hosted lane families', () => {
             'alm-rtc-receipted-relay-path',
             'alm-rtc-relayed-gap-renewal',
             'alm-rtc-relayed-unreceipted-gap-renewal',
-            // The room frame proof cells' evidence is the local full lane's; the forged sender names recipient-b's
-            // principal, which no caller here names, so only these two are defined.
-            ...['room-rtc-missing-proof', 'room-rtc-forged-ordered-sequence'].flatMap((key) =>
-                ALM_CONFORMANCE_RTC_CARRIERS.map((carrier) => `alm-${carrier}-${key}`)
-            )
+            // The room frame proof cells' evidence is the local full lane's; the forged sender and the forged ordered
+            // sequence name recipient-b's principal, which no caller here names, so only the missing proof is defined.
+            ...ALM_CONFORMANCE_RTC_CARRIERS.map((carrier) => `alm-${carrier}-room-rtc-missing-proof`)
         ];
         const defined = toFamilyCells(['three-agent']);
 

@@ -95,6 +95,8 @@ export interface RtcOriginOverlayFixtureInput {
     /** Numerical epoch domain of the supplied limiter; absent, the fixture's Date clock. */
     readonly quotaNow?: () => number;
     readonly snapshot: GroupSnapshot;
+    /** The page's room cache, which the fixture seeds with `snapshot`; absent, a cache of its own. */
+    readonly groups?: LatestRepository<string, GroupSnapshot>;
     /** The overlay next hops of the origin, each with an open channel. */
     readonly nextHopPeerIds: readonly string[];
     /** The accepted layout's whole adjacency; absent, the overlay carries none, as a bootstrap overlay does. */
@@ -145,7 +147,7 @@ export function createRtcOriginOverlayFixture(input: RtcOriginOverlayFixtureInpu
     const ready = { peerIds: input.nextHopPeerIds };
     const channels = Object.fromEntries(CHANNEL_PEER_IDS.map((peerId) => [peerId, createOpenChannel(peerId)]));
     const connection = createConnectionService(ready, channels);
-    const groups = new LatestRepository<string, GroupSnapshot>();
+    const groups = input.groups ?? new LatestRepository<string, GroupSnapshot>();
     groups.accept('room', input.snapshot);
     const overlays = new LatestRepository<string, OverlayInfo>();
     const initialOverlay = createOriginOverlay(input.nextHopPeerIds, input.nextHopsBySessionId);

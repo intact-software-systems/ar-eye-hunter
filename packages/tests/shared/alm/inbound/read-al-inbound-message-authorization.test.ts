@@ -249,18 +249,28 @@ describe('inbound frozen room audience', () => {
     });
 });
 
-/** Q6: an RTC copy that is neither a room send nor a unicast names its channel peer as its sender, as a unicast does. */
-describe('the sender of a non-room RTC copy', () => {
+/**
+ * Q6: an RTC copy that is no room send -- neither a room multicast nor a broadcast naming its room -- names its channel
+ * peer as its sender, as a unicast does; a room send's origin is proven by the proof RTC requires of it instead. The
+ * shapes between the two, a copy on a room topic that names no room and a room broadcast without its room, are bound to
+ * the channel peer too, so no RTC copy is neither proven nor bound.
+ */
+describe('the sender of an RTC copy that is no room send', () => {
     const receiver = toALInboundReceiver('receiver', undefined, undefined);
-    const shapes: ReadonlyArray<readonly [string, ALMessage['targets']]> = [
-        ['world broadcast', { mode: 'broadcast', scope: 'world' }],
-        ['all broadcast', { mode: 'broadcast', scope: 'all' }],
-        ['untargeted message', undefined]
+    const shapes: ReadonlyArray<readonly [string, string, ALMessage['targets']]> = [
+        ['world broadcast', 'chat', { mode: 'broadcast', scope: 'world' }],
+        ['all broadcast', 'chat', { mode: 'broadcast', scope: 'all' }],
+        ['untargeted message', 'chat', undefined],
+        ['untargeted message on a room topic', 'room.chat', undefined],
+        ['world broadcast on a room topic', 'room.chat', { mode: 'broadcast', scope: 'world' }],
+        ['all broadcast on a room topic', 'room.chat', { mode: 'broadcast', scope: 'all' }],
+        ['room broadcast naming no room', 'room.chat', { mode: 'broadcast', scope: 'room' }],
+        ['principal broadcast naming no room', 'chat', { mode: 'broadcast', scope: 'principal' }]
     ];
 
-    it.each(shapes)('refuses a %s whose sender is not its channel peer', async (_name, targets) => {
+    it.each(shapes)('refuses a %s whose sender is not its channel peer', async (_name, topicId, targets) => {
         const authorization = await readALInboundMessageAuthorization(
-            createNonRoomMessage(targets),
+            createNonRoomMessage(topicId, targets),
             { kind: 'rtc-peer', peerId: 'member' },
             receiver
         );
@@ -268,17 +278,24 @@ describe('the sender of a non-room RTC copy', () => {
         expect(authorization.left).toEqual({ code: 'unauthorized', message: 'AL origin does not match the authenticated peer' });
     });
 
-    it.each(shapes)('admits a %s its channel peer sends as its own', async (_name, targets) => {
-        const message = createNonRoomMessage(targets);
+    it.each(shapes)('admits a %s its channel peer sends as its own', async (_name, topicId, targets) => {
+        const message = createNonRoomMessage(topicId, targets);
 
         expect((await readALInboundMessageAuthorization(message, { kind: 'rtc-peer', peerId: 'origin' }, receiver)).right).toBe(message);
     });
+
+    it('leaves the origin of a room send to its proof: a room broadcast naming its room passes another peer', async () => {
+        const room = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' };
+        const message = createNonRoomMessage('room.chat', { mode: 'broadcast', scope: 'room', groupRef: room });
+
+        expect((await readALInboundMessageAuthorization(message, { kind: 'rtc-peer', peerId: 'relay' }, receiver)).right).toBe(message);
+    });
 });
 
-function createNonRoomMessage(targets: ALMessage['targets']): ALMessage {
+function createNonRoomMessage(topicId: string, targets: ALMessage['targets']): ALMessage {
     return {
         id: { v: 4, msgId: 'non-room', senderId: 'origin', ts: 1, traceId: 'trace-read-al-inbound-message-authorization' },
-        route: { topicId: 'chat', resourceId: 'resource', contextId: 'world' },
+        route: { topicId, resourceId: 'resource', contextId: 'world' },
         ...(targets === undefined ? {} : { targets }),
         payload: { typeId: 'chat', resource: '{}' }
     };

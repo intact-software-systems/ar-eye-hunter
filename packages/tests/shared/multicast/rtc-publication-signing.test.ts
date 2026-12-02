@@ -20,6 +20,7 @@ import { reconstructALOutboundTransportMessage } from '@shared/alm/outbound/al-o
 import { toGroupPresencePublicationKey } from '@shared/api/group-presence/to-group-presence-publication-key.ts';
 import type { GroupPublicationTopicPermissions } from '@shared/api/group-publication/group-publication-grants.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
+import { LatestRepository } from '@shared/cache/LatestRepository.ts';
 import type { RtcCarrierGapAdmission } from '@shared/multicast/compute-rtc-outbound-carrier-availability.ts';
 import { RTC_GRANTED_PUBLICATION_REFUSALS } from '@shared/multicast/publication/compute-rtc-granted-publication-refusal.ts';
 import {
@@ -727,17 +728,19 @@ interface LateRoomAuthorityFixture {
  * leg is admitted; `snapshot` lands at the send-quota read that follows the leg's admission, before its first dispatch.
  */
 function createLateRoomAuthorityFixture(crypto: PublicationCrypto, snapshot: GroupSnapshot): LateRoomAuthorityFixture {
+    const groups = new LatestRepository<string, GroupSnapshot>();
     let armed = false;
     let landed = false;
     const fixture = createRtcOriginOverlayFixture({
         snapshot: { ...snapshot, members: snapshot.members.filter((member) => member.principalId !== 'a') },
+        groups,
         nextHopPeerIds: ['b', 'c'],
         grantedTopics: createRtcGrantedTopicsFixture([PUBLICATION_TOPIC_ID]),
         publicationCrypto: crypto,
         quotaNow: () => {
             if (armed && !landed) {
                 landed = true;
-                fixture.groups.accept('room', snapshot);
+                groups.accept('room', snapshot);
             }
             return Date.now();
         }

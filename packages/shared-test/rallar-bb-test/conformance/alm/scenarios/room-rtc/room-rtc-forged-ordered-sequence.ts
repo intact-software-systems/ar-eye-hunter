@@ -12,7 +12,11 @@ import {
 import { ALM_CARRIER_MATRIX } from '../../carrier-matrix/alm-carrier-matrix.ts';
 import { resolveAlmCarrierMatrixCellCarriers } from '../../carrier-matrix/resolve-alm-carrier-matrix-cell-carriers.ts';
 import { toPrincipalPlaceholder } from '../../resolve-alm-conformance-principals.ts';
-import { toRefusedFrameCommands, toRewritingPublisherCommands } from '../granted-rtc/granted-rtc-commands.ts';
+import {
+    toOwnKeyGateCommands,
+    toRefusedFrameCommands,
+    toRewritingPublisherCommands
+} from '../rtc-publication-commands.ts';
 import {
     toCueListenCommands,
     toCueSendCommands,
@@ -25,10 +29,11 @@ import {
 const ORIGIN_PUBLICATION = 'origin';
 
 /**
- * S2: recipient-b forges the origin's ordered track. Its page names each frame it signed on the cell's ordering key as
- * the sender's, that member's live session and registered key, so each forged copy states the origin's id and the next
- * sequence of the origin's track, the first of them sequence 1. The receiver drops each for its signature and cues;
- * recipient-b then releases its rewrite and cues, and only then does the sender publish sequence 1 of that track asking a
+ * S2 as D759 states it: recipient-b forges the origin's ordered track unsigned. Once its snapshot names its own key, its
+ * page names each frame it signed on the cell's ordering key as the sender's, that member's live session, and deletes
+ * the proof, so each forged copy states the origin's id and the next sequence of the origin's track, the first of them
+ * sequence 1, asking no receipt. The receiver drops each for its missing proof and cues; recipient-b then releases its
+ * rewrite and cues, and only then does the sender, its own key named, publish sequence 1 of that track asking a
  * `receiver` receipt. The forged copy reached the receiver first, yet the origin's own copy ends `acknowledged`, and
  * the receiver enters the track at it, prior 0, with no omission, and never delivers a forged copy.
  */
@@ -39,18 +44,18 @@ export const roomRtcForgedOrderedSequence: AlmConformanceScenarioDefinition = {
     carriers: resolveAlmCarrierMatrixCellCarriers('room-rtc-forged-ordered-sequence'),
     roles: ALM_CONFORMANCE_THREE_AGENT_ROLES,
     laneFamily: 'three-agent',
-    principalRoles: ['sender'],
+    principalRoles: ['sender', 'recipient-b'],
     toSenderCommands: toOriginCommands,
     toRecipientCommands: (recipient) =>
         recipient.role === 'receiver' ? toOrderedReceiverCommands(recipient) : toForgerCommands(recipient)
 };
 
-/** The forger publishes, asking no receipt, on the origin's track until the receiver refused a forged copy. */
+/** The forger publishes unsigned, asking no receipt, on the origin's track until the receiver refused a forged copy. */
 function toForgerCommands(forger: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
     return [
         ...toRewritingPublisherCommands(
             forger,
-            { forgeSender: { principal: toPrincipalPlaceholder('sender') } },
+            { forgeUnsignedSender: { principal: toPrincipalPlaceholder('sender') } },
             { ack: 'none', reliability: 'at-least-once', orderingKey: toOrderingKey(forger) }
         ),
         ...toCueSendCommands(forger, 'released')
@@ -62,6 +67,7 @@ function toOriginCommands(sender: AlmConformanceStepInput): readonly RallarBlack
     const origin = { ...sender, index: 1 };
     return [
         ...toCueListenCommands(sender),
+        ...toOwnKeyGateCommands(sender),
         toCueWait(sender, 'released'),
         toSendCommand({
             ...origin,
@@ -74,15 +80,16 @@ function toOriginCommands(sender: AlmConformanceStepInput): readonly RallarBlack
 }
 
 /**
- * The receiver refuses a forged copy and delivers none, then receives the origin's publication and enters the origin's
- * track at it: the track's key names the origin's peer id, which the receiver reads from that arrival.
+ * The receiver refuses a forged copy for its missing proof and delivers none, then receives the origin's publication
+ * and enters the origin's track at it: the track's key names the origin's peer id, which the receiver reads from that
+ * arrival.
  */
 function toOrderedReceiverCommands(receiver: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
     const arrival = toPublicationWait(receiver, ORIGIN_PUBLICATION, false);
     const track = `${toOrderingKey(receiver)}:{resultCache.${arrival.commandId}.value.event.payload.senderId}`;
     return [
         ...toCueListenCommands(receiver),
-        ...toRefusedFrameCommands(receiver, ALM_CARRIER_MATRIX['frame-with-forged-sender'].cells.rtc.outcome.code),
+        ...toRefusedFrameCommands(receiver, ALM_CARRIER_MATRIX['frame-without-proof'].cells.rtc.outcome.code),
         arrival,
         toOrderingPositionWait(receiver, { name: 'entered-origin', status: 'entered', priorSeq: 0, track }),
         toOrderingPositionWait(receiver, { name: 'no-omitted', status: 'omitted', track, absent: true })

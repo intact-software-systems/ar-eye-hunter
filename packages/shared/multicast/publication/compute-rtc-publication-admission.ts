@@ -1,4 +1,5 @@
 import { readALTargetGroupRef, type ALMessage } from '../../al-contracts/al-contract.ts';
+import { isALMarkedGranted } from '../../al-contracts/al-frozen-multicast-audience.ts';
 import { resolvePublicationKey } from '../../api/group-presence/resolve-publication-key.ts';
 import { resolveGroupPublicationPermissions } from '../../api/group-publication/group-publication-grants.ts';
 import type { GroupSnapshot } from '../../api/group-types.ts';
@@ -87,7 +88,7 @@ export function computeRtcPublicationAdmission(
     if (resolvePublicationKey(snapshot, message.id.senderId, input.nowEpochMs)?.keyId !== proof.keyId) {
         return toRefusal('unknown-key');
     }
-    const granted = input.topicGranted || targets.granted === true;
+    const granted = input.topicGranted || isALMarkedGranted(targets);
     if (granted && snapshot.group.snapshotVersion < targets.snapshotVersion) {
         return toRefusal('authority-ahead');
     }
