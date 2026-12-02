@@ -10,11 +10,11 @@ import {
 } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
 
 describe('the WS server capacity counts', () => {
-    it('reads as unenforced, with the configured figures and nothing counted, before any gate counts', () => {
+    it('reads as enforced, with the configured figures and nothing refused or answered, before any gate judges', () => {
         expect(createDefaultWsQueueBoxServerCapacityCounts().getCounts()).toEqual({
-            enforced: false,
+            enforced: true,
             limits: WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS,
-            wouldRefuse: {
+            refused: {
                 frameRate: 0,
                 frameBytes: 0,
                 framesInFlight: 0,
@@ -27,6 +27,7 @@ describe('the WS server capacity counts', () => {
                 deadlineHorizon: 0,
                 idLength: 0
             },
+            refusalNacks: { sent: 0, withheld: 0, unaddressed: 0 },
             peaks: {
                 framesInFlight: 0,
                 bytesInFlight: 0,
@@ -48,8 +49,19 @@ describe('the WS server capacity counts', () => {
 
         counts.recordRefusal({ code: 'capacity', limit: 'tracks', message: 'tracks' });
 
-        expect(read.wouldRefuse.tracks).toBe(1);
-        expect(counts.getCounts().wouldRefuse.tracks).toBe(2);
+        expect(read.refused.tracks).toBe(1);
+        expect(counts.getCounts().refused.tracks).toBe(2);
+    });
+
+    it('counts each refusal NACK under what became of it', () => {
+        const counts = createDefaultWsQueueBoxServerCapacityCounts();
+
+        counts.recordRefusalNack('sent');
+        counts.recordRefusalNack('sent');
+        counts.recordRefusalNack('withheld');
+        counts.recordRefusalNack('unaddressed');
+
+        expect(counts.getCounts().refusalNacks).toEqual({ sent: 2, withheld: 1, unaddressed: 1 });
     });
 
     it('refuses to construct over figures that fail validation, naming each', () => {

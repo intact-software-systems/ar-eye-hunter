@@ -1,96 +1,114 @@
-import { Temporal } from '@js-temporal/polyfill';
-import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-import { AL_WS_SERVER_CAPABILITIES, toALCarrierQosInputProvider } from '@shared/al-contracts/al-carrier-capabilities.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { newALAckControlMessage } from '@shared/al-contracts/al-control.ts';
 import { toALPublicationStreamKey } from '@shared/al-contracts/publication/to-al-publication-stream-key.ts';
-import { createInMemoryALAdmissionState, InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
-import { createVolatileALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
-import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
-import {
-    createALInboundAdmissionStore,
-    type ALInboundAdmissionStore,
-    type ALInboundMessageOwner
-} from '@shared/alm/inbound/al-inbound-admission-store.ts';
-import type { ALVolatileInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
-import { readALInboundMessageOwner } from '@shared/alm/inbound/al-inbound-source-validation.ts';
-import { createDefaultALInboundRuntimeResources } from '@shared/alm/inbound/create-default-al-inbound-message-runtime.ts';
-import { ALInboundParkLosses } from '@shared/alm/inbound/lane/al-inbound-park-losses.ts';
-import {
-    createDefaultALOutboundDequeueResilience,
-    createDefaultALOutboundRuntimeResources
-} from '@shared/alm/outbound/create-default-al-outbound-message-runtime.ts';
-import { createInMemoryALReceiptRecordStores } from '@shared/alm/receipt-record/al-receipt-record-stores.ts';
-import { EnqueuedType } from '@shared/api/api-config.ts';
-import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
-import { Either } from '@shared/resilience/Either.ts';
-import { createDefaultBackgroundTimers } from '@shared/resilience/timers.ts';
-import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
-import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
-import { WsQueueBoxServerCapacityCounts } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-counts.ts';
 import {
     WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS,
     type WsQueueBoxServerCapacityLimits
 } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
-import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/decode-ws-queue-box-server-prepared-message.ts';
-import { WsQueueBoxServerReceiptLosses } from '@shared/services/ws-queue-box-server/ws-queue-box-server-receipt-losses.ts';
-import { WsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
-import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
-import { SimulatedWebSocket } from '../../native-websocket-fixture.ts';
-import { attachTestWebSocket } from '../../websocket/attach-test-web-socket.ts';
-import { createIncomingMessage, createRoomMessage } from '../ws-queue-box-server-ingress-fixture.ts';
+import {
+    connect,
+    createCapacityService,
+    dispatchFrame,
+    DURABLE_EFFECT_TTL_MS,
+    flushTurns,
+    holdAdmissions,
+    PEER_ID,
+    readNacks,
+    readOwner,
+    toMessage,
+    toRoomMessage,
+    TWO_FRAME_LIMITS,
+    VOLATILE_EFFECT_TTL_MS,
+    type CapacityServiceFixture
+} from './socket-ingress-capacity-fixture.ts';
 
 import { toTestALAckPayload } from '../../../al-control-test-payloads.ts';
 
-const PEER_ID = 'session-1';
-const DURABLE_EFFECT_TTL_MS = 123_000;
-const VOLATILE_EFFECT_TTL_MS = 45_000;
-/** The outbound clock runs this far behind the inbound one, so a gate that read it would date every deadline later. */
-const OUTBOUND_CLOCK_LAG_MS = 600_000;
-/** Two frames a second with a burst of two, and two frames in flight. */
-const TWO_FRAME_LIMITS: WsQueueBoxServerCapacityLimits = {
-    ...WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS,
-    connection: {
-        ...WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS.connection,
-        frameRate: { perSecond: 2, burst: 2 },
-        framesInFlight: 2
+const KIB = 1024;
+const OVER_ID_LIMIT = 'k'.repeat(129);
+/** About 70 KiB of payload: two of them pass a 128 KiB byte figure, one does not. */
+const LARGE_RESOURCE = JSON.stringify({ text: 'x'.repeat(70 * KIB) });
+
+interface SenderLimitCase {
+    readonly limit: string;
+    readonly sender: Partial<WsQueueBoxServerCapacityLimits['sender']>;
+    /** The message the gate admits first, if the limit needs one held; then the refused one. */
+    readonly toMessages: (fixture: CapacityServiceFixture) => readonly [ALMessage | undefined, ALMessage];
+}
+
+const SENDER_LIMIT_CASES: readonly SenderLimitCase[] = [
+    {
+        limit: 'send-bytes',
+        sender: { sendBytes: { perSecond: 128 * KIB, burst: 128 * KIB } },
+        toMessages: () => [toLargeMessage('first'), toLargeMessage('refused')]
+    },
+    {
+        limit: 'live-messages',
+        sender: { liveMessages: 1 },
+        toMessages: () => [toMessage('first'), toMessage('refused')]
+    },
+    {
+        limit: 'live-bytes',
+        sender: { liveBytes: 128 * KIB },
+        toMessages: () => [toLargeMessage('first'), toLargeMessage('refused')]
+    },
+    {
+        limit: 'tracks',
+        sender: { tracks: 1 },
+        toMessages: () => [toOrderedMessage('first', 'track-a'), toOrderedMessage('refused', 'track-b')]
+    },
+    {
+        limit: 'deadline-horizon',
+        sender: {},
+        toMessages: (fixture) => [undefined, {
+            ...toMessage('refused'),
+            constraints: { expiresAtMs: fixture.clock.epochMs + 31 * 60_000 }
+        }]
+    },
+    {
+        limit: 'id-length, message id',
+        sender: {},
+        toMessages: () => [undefined, toMessage(OVER_ID_LIMIT)]
+    },
+    {
+        limit: 'id-length, ordering key',
+        sender: {},
+        toMessages: () => [undefined, toOrderedMessage('refused', OVER_ID_LIMIT)]
+    },
+    {
+        limit: 'id-length, semantic key',
+        sender: {},
+        toMessages: () => [undefined, toSemanticKeyMessage('refused', OVER_ID_LIMIT)]
+    },
+    {
+        limit: 'id-length, supersedence key',
+        sender: {},
+        toMessages: () => [undefined, toSupersedingMessage('refused', { supersedenceKey: OVER_ID_LIMIT })]
+    },
+    {
+        limit: 'id-length, replaced message id',
+        sender: {},
+        toMessages: () => [undefined, toSupersedingMessage('refused', { supersedenceKey: 'stream', replacesMsgId: OVER_ID_LIMIT })]
     }
-};
+];
 
-interface CapacityServiceFixture {
-    readonly service: WsQueueBoxServerService;
-    readonly server: JsonWebSocketServer;
-    readonly connection: ConnectionContext;
-    readonly counts: WsQueueBoxServerCapacityCounts;
-    readonly backend: InMemoryAdmissionBackend;
-    readonly admissionStore: ALInboundAdmissionStore;
-    readonly namespace: string;
-    /** Disposes the service once; the test's teardown calls it too. */
-    readonly dispose: () => Promise<void>;
-    /** The inbound admission's clock, which the test moves. */
-    readonly clock: { epochMs: number; };
-}
-
-interface CapacityServiceInput {
-    readonly limits?: WsQueueBoxServerCapacityLimits;
-    readonly volatileStores?: 'with-volatile-lane';
-}
-
-describe('the WS server counting what its capacity gates would refuse', () => {
-    it('admits a burst of 41 data sends from one sender in one instant as before, and counts send-rate once', async () => {
+describe('the WS server enforcing its capacity gates', () => {
+    it('refuses the 41st data send of one instant, stores nothing for it, NACKs it, and admits it 50 ms later', async () => {
         const fixture = await createCapacityService({});
 
-        const results = [];
         for (let index = 0; index < 41; index += 1) {
-            results.push(await fixture.service.acceptIncomingMessage(toMessage(`burst-${index}`), PEER_ID));
+            await dispatchFrame(fixture, toMessage(`burst-${index}`));
         }
 
-        expect(results.map((result) => result.right?.kind)).toEqual(Array.from({ length: 41 }, () => 'admitted'));
+        await expect(readOwner(fixture, 'burst-39')).resolves.toBeDefined();
+        await expect(readOwner(fixture, 'burst-40')).resolves.toBeUndefined();
+        expect(readNacks(fixture.socket)).toEqual([toCapacityNack(fixture, 'burst-40')]);
         expect(fixture.counts.getCounts()).toMatchObject({
-            enforced: false,
-            wouldRefuse: {
+            enforced: true,
+            refused: {
                 frameRate: 0,
                 frameBytes: 0,
                 framesInFlight: 0,
@@ -103,12 +121,153 @@ describe('the WS server counting what its capacity gates would refuse', () => {
                 deadlineHorizon: 0,
                 idLength: 0
             },
+            refusalNacks: { sent: 1, withheld: 0, unaddressed: 0 },
             peaks: { liveMessages: 40 },
             held: { senders: 1 }
         });
+
+        fixture.clock.epochMs += 50;
+        await dispatchFrame(fixture, toMessage('burst-40'));
+
+        await expect(readOwner(fixture, 'burst-40')).resolves.toBeDefined();
+        expect(readNacks(fixture.socket)).toHaveLength(1);
     });
 
-    it('holds a frame in flight until its admission resolves, and admits a frame it counts as refused (wiring condition 3)', async () => {
+    it.each(SENDER_LIMIT_CASES)('refuses a send past $limit the same way', async ({ sender, toMessages }) => {
+        const limits = { ...WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS, sender: { ...WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS.sender, ...sender } };
+        const fixture = await createCapacityService({ limits });
+        const [admitted, refused] = toMessages(fixture);
+
+        if (admitted !== undefined) {
+            expect((await fixture.service.acceptIncomingMessage(admitted, PEER_ID)).right?.kind).toBe('admitted');
+        }
+        const result = await fixture.service.acceptIncomingMessage(refused, PEER_ID);
+
+        expect(result.left).toEqual({ code: 'capacity', message: expect.any(String) });
+        await expect(readOwner(fixture, refused.id.msgId)).resolves.toBeUndefined();
+        expect(readNacks(fixture.socket)).toEqual([toCapacityNack(fixture, refused.id.msgId)]);
+        expect(Object.values(fixture.counts.getCounts().refused).reduce((sum, count) => sum + count, 0)).toBe(1);
+    });
+
+    it('answers a retained send past a limit with no pending row and one overloaded NACK, not the room\'s', async () => {
+        const fixture = await createCapacityService({});
+        fixture.service.authorizeInboundMessagesWith({
+            sendNacks: true,
+            authorize: async () => ({
+                authorized: false,
+                reason: 'not-yet-in-sync',
+                logMessage: 'Room snapshot is catching up',
+                sendNack: true,
+                serverSnapshotVersion: 1
+            })
+        });
+        const refused = toSemanticKeyMessage('retained-refused', OVER_ID_LIMIT, toRoomMessage('retained-refused'));
+
+        await dispatchFrame(fixture, refused);
+        const result = await fixture.service.acceptIncomingMessage(
+            toSemanticKeyMessage('retained-refused-direct', OVER_ID_LIMIT, toRoomMessage('retained-refused-direct')),
+            PEER_ID
+        );
+
+        expect(result.left?.code).toBe('capacity');
+        expect(await fixture.workQueue.getAllKeys()).toEqual([]);
+        expect(readNacks(fixture.socket)).toEqual([
+            toCapacityNack(fixture, 'retained-refused'),
+            toCapacityNack(fixture, 'retained-refused-direct')
+        ]);
+        expect(fixture.counts.getCounts().held.senders).toBe(1);
+    });
+
+    it('answers the public message entry as the socket: the sender gate refuses with a capacity rejection', async () => {
+        const fixture = await createCapacityService({});
+
+        const results = [];
+        for (let index = 0; index < 41; index += 1) {
+            results.push(await fixture.service.acceptIncomingMessage(toMessage(`direct-${index}`), PEER_ID));
+        }
+
+        expect(results.slice(0, 40).every((result) => result.right?.kind === 'admitted')).toBe(true);
+        expect(results[40]?.left).toEqual({
+            code: 'capacity',
+            message: 'The send-rate limit does not hold a cost of 1 now; it does in 50 ms.'
+        });
+        expect(Object.keys(results[40]?.left ?? {})).toEqual(['code', 'message']);
+        expect(readNacks(fixture.socket)).toEqual([toCapacityNack(fixture, 'direct-40')]);
+    });
+
+    it('refuses a data frame past the frame burst before any authority reads it, and NACKs it', async () => {
+        const fixture = await createCapacityService({ limits: TWO_FRAME_LIMITS });
+        const authorized: string[] = [];
+        fixture.service.authorizeInboundMessagesWith({
+            sendNacks: false,
+            authorize: async (message) => {
+                authorized.push(message.id.msgId);
+                return { authorized: true };
+            }
+        });
+
+        for (const msgId of ['first', 'second', 'refused-frame']) {
+            await dispatchFrame(fixture, toRoomMessage(msgId));
+        }
+
+        expect(authorized).toEqual(['first', 'second']);
+        await expect(readOwner(fixture, 'refused-frame')).resolves.toBeUndefined();
+        expect(readNacks(fixture.socket)).toEqual([toCapacityNack(fixture, 'refused-frame')]);
+        expect(fixture.counts.getCounts().refused).toMatchObject({ frameRate: 1, sendRate: 0 });
+        expect(fixture.counts.getCounts().held.senders).toBe(1);
+    });
+
+    it('drops a control, an undecodable frame and a frame claiming another sender past the frame burst, NACKing none', async () => {
+        const fixture = await createCapacityService({ limits: TWO_FRAME_LIMITS });
+        await dispatchFrame(fixture, toMessage('first'));
+        await dispatchFrame(fixture, toMessage('second'));
+        const ack = newALAckControlMessage(
+            { v: 4, msgId: 'ack-1', senderId: PEER_ID, ts: fixture.clock.epochMs, traceId: 'trace-capacity-ack' },
+            toTestALAckPayload({ ackedMsgId: 'first', fromPeerId: PEER_ID, toPeerId: 'origin' })
+        );
+        const foreign: ALMessage = { ...toMessage('foreign'), id: { ...toMessage('foreign').id, senderId: 'another-session' } };
+
+        await dispatchFrame(fixture, ack);
+        await fixture.server.dispatchConnectionMessage(fixture.connection, '{"not":"a message"}');
+        await dispatchFrame(fixture, foreign);
+
+        expect(readNacks(fixture.socket)).toEqual([]);
+        expect(fixture.counts.getCounts().refused.frameRate).toBe(3);
+        expect(fixture.counts.getCounts().refusalNacks).toEqual({ sent: 0, withheld: 0, unaddressed: 3 });
+    });
+
+    it('releases a frame\'s hold in flight once the sender gate refuses its message, and keeps an admitted one\'s', async () => {
+        const limits: WsQueueBoxServerCapacityLimits = {
+            ...TWO_FRAME_LIMITS,
+            sender: { ...WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS.sender, sendRate: { perSecond: 1, burst: 1 } }
+        };
+        const fixture = await createCapacityService({ limits });
+        const releaseAdmissions = holdAdmissions(fixture.admissionStore);
+
+        const dispatched: Promise<void>[] = [];
+        try {
+            dispatched.push(dispatchFrame(fixture, toMessage('admitted')));
+            dispatched.push(dispatchFrame(fixture, toMessage('refused-send')));
+            await expect.poll(() => fixture.counts.getCounts().refused.sendRate).toBe(1);
+            fixture.clock.epochMs += 1_000;
+            dispatched.push(dispatchFrame(fixture, toMessage('after-release')));
+            expect(fixture.counts.getCounts().refused.framesInFlight).toBe(0);
+            fixture.clock.epochMs += 1_000;
+            dispatched.push(dispatchFrame(fixture, toMessage('over-limit')));
+            expect(fixture.counts.getCounts().refused.framesInFlight).toBe(1);
+        }
+        finally {
+            releaseAdmissions();
+        }
+        await Promise.all(dispatched);
+        await expect(readOwner(fixture, 'admitted')).resolves.toBeDefined();
+        await expect(readOwner(fixture, 'refused-send')).resolves.toBeUndefined();
+        await expect(readOwner(fixture, 'after-release')).resolves.toBeDefined();
+        await expect(readOwner(fixture, 'over-limit')).resolves.toBeUndefined();
+        expect(readNacks(fixture.socket).map(({ msgId }) => msgId)).toEqual(['refused-send', 'over-limit']);
+    });
+
+    it('holds a frame in flight until its admission resolves, and refuses one past the frames in flight (wiring condition 3)', async () => {
         const fixture = await createCapacityService({ limits: TWO_FRAME_LIMITS });
         let releaseAuthorization: () => void = () => undefined;
         const authorized = new Promise<void>((resolve) => {
@@ -125,18 +284,18 @@ describe('the WS server counting what its capacity gates would refuse', () => {
         const held = ['held-1', 'held-2'].map((msgId) => dispatchFrame(fixture, toRoomMessage(msgId)));
         await flushTurns();
         fixture.clock.epochMs += 1_000;
-        const overLimit = dispatchFrame(fixture, toRoomMessage('over-limit'));
-        await flushTurns();
+        await dispatchFrame(fixture, toRoomMessage('over-limit'));
 
-        expect(fixture.counts.getCounts().wouldRefuse).toMatchObject({ frameRate: 0, framesInFlight: 1 });
+        expect(fixture.counts.getCounts().refused).toMatchObject({ frameRate: 0, framesInFlight: 1 });
         expect(fixture.counts.getCounts().peaks.framesInFlight).toBe(2);
         releaseAuthorization();
-        await Promise.all([...held, overLimit]);
+        await Promise.all(held);
         await dispatchFrame(fixture, toRoomMessage('after-release'));
-        expect(fixture.counts.getCounts().wouldRefuse.framesInFlight).toBe(1);
-        for (const msgId of ['held-1', 'held-2', 'over-limit', 'after-release']) {
+        expect(fixture.counts.getCounts().refused.framesInFlight).toBe(1);
+        for (const msgId of ['held-1', 'held-2', 'after-release']) {
             await expect(readOwner(fixture, msgId)).resolves.toBeDefined();
         }
+        await expect(readOwner(fixture, 'over-limit')).resolves.toBeUndefined();
     });
 
     it('drops a closed connection\'s gate state and keeps its sender\'s state across the reconnect', async () => {
@@ -149,11 +308,12 @@ describe('the WS server counting what its capacity gates would refuse', () => {
         fixture.server.dispatchConnectionClose(fixture.connection, 1000, 'reconnect');
         expect(fixture.counts.getCounts().held).toEqual({ connections: 0, senders: 1 });
         const reconnected = await connect(fixture.server);
-        await fixture.server.dispatchConnectionMessage(reconnected, JSON.stringify(toMessage('after-reconnect')));
+        await fixture.server.dispatchConnectionMessage(reconnected.connection, JSON.stringify(toMessage('after-reconnect')));
 
-        expect(fixture.counts.getCounts().wouldRefuse.sendRate).toBe(1);
+        expect(fixture.counts.getCounts().refused.sendRate).toBe(1);
         expect(fixture.counts.getCounts().held).toEqual({ connections: 1, senders: 1 });
-        await expect(readOwner(fixture, 'after-reconnect')).resolves.toBeDefined();
+        await expect(readOwner(fixture, 'after-reconnect')).resolves.toBeUndefined();
+        expect(readNacks(reconnected.socket)).toEqual([toCapacityNack(fixture, 'after-reconnect')]);
     });
 
     it('dates a deadline on the inbound admission\'s clock, not the outbound one (wiring condition 1)', async () => {
@@ -176,62 +336,15 @@ describe('the WS server counting what its capacity gates would refuse', () => {
         expect(fixture.counts.getCounts().peaks.farthestDeadlineAheadMs.data).toBe(DURABLE_EFFECT_TTL_MS);
     });
 
-    it('judges no message at the sender gate whose frame the connection gate would refuse', async () => {
-        const limits: WsQueueBoxServerCapacityLimits = {
-            ...TWO_FRAME_LIMITS,
-            sender: { ...WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS.sender, sendRate: { perSecond: 2, burst: 3 } }
-        };
-        const fixture = await createCapacityService({ limits });
-
-        for (const msgId of ['first', 'second', 'refused-frame']) {
-            await dispatchFrame(fixture, toMessage(msgId));
-        }
-
-        expect(fixture.counts.getCounts().wouldRefuse).toMatchObject({ frameRate: 1, sendRate: 0 });
-        expect(fixture.counts.getCounts().peaks).toMatchObject({ liveMessages: 2, deepestDraws: { sendRate: 2 } });
-        for (const msgId of ['first', 'second', 'refused-frame']) {
-            await expect(readOwner(fixture, msgId)).resolves.toBeDefined();
-        }
-    });
-
-    it('releases a frame\'s hold in flight once the sender gate would refuse its message, and keeps a charged one\'s', async () => {
-        const limits: WsQueueBoxServerCapacityLimits = {
-            ...TWO_FRAME_LIMITS,
-            sender: { ...WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS.sender, sendRate: { perSecond: 1, burst: 1 } }
-        };
-        const fixture = await createCapacityService({ limits });
-        const releaseAdmissions = holdAdmissions(fixture.admissionStore);
-
-        const dispatched: Promise<void>[] = [];
-        try {
-            dispatched.push(dispatchFrame(fixture, toMessage('charged')));
-            dispatched.push(dispatchFrame(fixture, toMessage('refused-send')));
-            await expect.poll(() => fixture.counts.getCounts().wouldRefuse.sendRate).toBe(1);
-            fixture.clock.epochMs += 1_000;
-            dispatched.push(dispatchFrame(fixture, toMessage('after-release')));
-            expect(fixture.counts.getCounts().wouldRefuse.framesInFlight).toBe(0);
-            fixture.clock.epochMs += 1_000;
-            dispatched.push(dispatchFrame(fixture, toMessage('over-limit')));
-            expect(fixture.counts.getCounts().wouldRefuse.framesInFlight).toBe(1);
-        }
-        finally {
-            releaseAdmissions();
-        }
-        await Promise.all(dispatched);
-        for (const msgId of ['charged', 'refused-send', 'after-release', 'over-limit']) {
-            await expect(readOwner(fixture, msgId)).resolves.toBeDefined();
-        }
-    });
-
-    it('counts a socket frame whose room authority is behind, on the retain path', async () => {
+    it('judges a socket frame whose room authority is behind on the retain path, and retains one within the limits', async () => {
         const fixture = await createCapacityService({});
         fixture.service.authorizeInboundMessagesWith({
-            sendNacks: true,
+            sendNacks: false,
             authorize: async () => ({
                 authorized: false,
                 reason: 'not-yet-in-sync',
                 logMessage: 'Room snapshot is catching up',
-                sendNack: true,
+                sendNack: false,
                 serverSnapshotVersion: 1
             })
         });
@@ -241,6 +354,7 @@ describe('the WS server counting what its capacity gates would refuse', () => {
 
         expect(fixture.counts.getCounts().peaks).toMatchObject({ liveMessages: 1, farthestDeadlineAheadMs: { data: 60_000 } });
         expect(fixture.counts.getCounts().held).toEqual({ connections: 1, senders: 1 });
+        expect(await fixture.workQueue.getAllKeys()).toHaveLength(1);
     });
 
     it('keeps a replacing connection\'s state when the connection it replaced closes after it', async () => {
@@ -248,18 +362,18 @@ describe('the WS server counting what its capacity gates would refuse', () => {
         await dispatchFrame(fixture, toMessage('on-replaced'));
         const replacement = await connect(fixture.server);
         for (const msgId of ['on-replacement-1', 'on-replacement-2']) {
-            await fixture.server.dispatchConnectionMessage(replacement, JSON.stringify(toMessage(msgId)));
+            await fixture.server.dispatchConnectionMessage(replacement.connection, JSON.stringify(toMessage(msgId)));
         }
         expect(fixture.counts.getCounts().held.connections).toBe(2);
 
         fixture.server.dispatchConnectionClose(fixture.connection, 1000, 'connection-replaced');
-        await fixture.server.dispatchConnectionMessage(replacement, JSON.stringify(toMessage('on-replacement-3')));
+        await fixture.server.dispatchConnectionMessage(replacement.connection, JSON.stringify(toMessage('on-replacement-3')));
 
         expect(fixture.counts.getCounts().held.connections).toBe(1);
-        expect(fixture.counts.getCounts().wouldRefuse.frameRate).toBe(1);
+        expect(fixture.counts.getCounts().refused.frameRate).toBe(1);
     });
 
-    it('counts no id-length refusal for a live channel\'s send to the two other sessions of a three-agent room', async () => {
+    it('refuses no live channel\'s send to the two other sessions of a three-agent room for its key\'s length', async () => {
         const fixture = await createCapacityService({});
         fixture.service.authorizeInboundMessagesWith({ sendNacks: false, authorize: async () => ({ authorized: true }) });
         const room = toRoomMessage('live-pose');
@@ -280,7 +394,8 @@ describe('the WS server counting what its capacity gates would refuse', () => {
         await dispatchFrame(fixture, live);
 
         expect(fixture.counts.getCounts().held.senders).toBe(1);
-        expect(fixture.counts.getCounts().wouldRefuse.idLength).toBe(0);
+        expect(fixture.counts.getCounts().refused.idLength).toBe(0);
+        await expect(readOwner(fixture, 'live-pose')).resolves.toBeDefined();
     });
 
     it('judges no control at the sender gate, so a control holds no sender state', async () => {
@@ -306,133 +421,35 @@ describe('the WS server counting what its capacity gates would refuse', () => {
     });
 });
 
-async function createCapacityService(input: CapacityServiceInput): Promise<CapacityServiceFixture> {
-    const clock = { epochMs: Date.now() };
-    const nowMs = () => clock.epochMs;
-    const server = new JsonWebSocketServer();
-    const connection = await connect(server);
-    const engine = new InboxOutboxEngine();
-    const workQueue = new InMemoryQueueBox(undefined, () => Temporal.Instant.fromEpochMilliseconds(Date.now()));
-    const backend = new InMemoryAdmissionBackend(createInMemoryALAdmissionState(workQueue), nowMs);
-    const namespace = 'ws-server-capacity';
-    const admissionStore = createALInboundAdmissionStore({
-        namespace,
-        nowMs,
-        backend,
-        orderingTrackTtlMs: 60 * 60_000,
-        supersedenceTrackTtlMs: 5 * 60_000,
-        retention: normalizeALRuntimeStoreRetention({ durableEffectTtlMs: DURABLE_EFFECT_TTL_MS }),
-        maxOrderingTracks: undefined,
-        maxDeliveredMarkers: undefined
-    });
-    const counts = new WsQueueBoxServerCapacityCounts(input.limits ?? WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS);
-    const service = new WsQueueBoxServerService({
-        creationNow: Temporal.Now.instant,
-        socket: server,
-        name: 'server',
-        qosProvider: toALCarrierQosInputProvider(AL_WS_SERVER_CAPABILITIES, undefined),
-        targetResolver: { requiresFrozenAudience: () => false },
-        readProducerProvenance: undefined,
-        capturedRecipientEligibilityFilters: undefined,
-        timers: createDefaultBackgroundTimers(),
-        inboundRuntime: createDefaultALInboundRuntimeResources({
-            selfPeerId: 'server',
-            nowMs,
-            workNowMs: Date.now,
-            stores: { admissionStore, workQueue },
-            volatileStores: input.volatileStores === undefined ? undefined : createVolatileStores(nowMs),
-            queueEngine: engine,
-            toInboxEntry: (message) => QueueBoxUtilities.toResourceEntryFromMsg(message, EnqueuedType.WS_INBOX, Temporal.Now.instant())
-        }),
-        outboundRuntime: createDefaultALOutboundRuntimeResources({
-            decodePrepared: decodeWsQueueBoxServerPreparedMessage,
-            nowMs: () => Date.now() - OUTBOUND_CLOCK_LAG_MS,
-            queueEngine: engine
-        }),
-        receiptRecordStores: createInMemoryALReceiptRecordStores('server', Date.now),
-        receiptLosses: new WsQueueBoxServerReceiptLosses(),
-        capacityCounts: counts,
-        isExemptSignal: () => false,
-        parkLosses: new ALInboundParkLosses(),
-        dequeueResilience: createDefaultALOutboundDequeueResilience(),
-        outboundDiagnostics: undefined,
-        outboundSettlements: undefined,
-        inboundDiagnostics: undefined,
-        outboundDeliveryOutcome: undefined,
-        deliveryDiagnostics: undefined,
-        authorizeInboundMessage: Either.ofRight,
-        readAuthenticatedConnectionScope: () => ({
-            scope: { applicationId: 'app', workspaceId: 'workspace' },
-            expiresAtEpochMs: Number.MAX_SAFE_INTEGER
-        }),
-        forwardsRoomScopedMessages: true
-    });
-    engine.start();
-    let disposed: Promise<void> | undefined;
-    const dispose = () => disposed ??= service.dispose();
-    onTestFinished(async () => {
-        await dispose();
-        await engine.stop();
-    });
-    return { service, server, connection, counts, backend, admissionStore, namespace, clock, dispose };
-}
-
-function createVolatileStores(nowMs: () => number): ALVolatileInboundRuntimeStores {
-    return createVolatileALInboundRuntimeStores({
-        nowMs,
-        namespace: 'ws-server-capacity-volatile',
-        retention: { durableEffectTtlMs: VOLATILE_EFFECT_TTL_MS }
-    }, undefined);
-}
-
-async function connect(server: JsonWebSocketServer): Promise<ConnectionContext> {
-    const socket = new SimulatedWebSocket('ws://server');
-    await socket.open();
-    const connection = new ConnectionContext({ id: PEER_ID, socket });
-    attachTestWebSocket(server, connection);
-    return connection;
-}
-
-/** The production entry the Bun bridge calls for a frame; it resolves once every registered callback settled. */
-function dispatchFrame(fixture: CapacityServiceFixture, message: ALMessage): Promise<void> {
-    return fixture.server.dispatchConnectionMessage(fixture.connection, JSON.stringify(message));
-}
-
-/** Holds every admission at its store read until the returned release runs, after the gates have judged it. */
-function holdAdmissions(admissionStore: ALInboundAdmissionStore): () => void {
-    let release: () => void = () => undefined;
-    const released = new Promise<void>((resolve) => {
-        release = resolve;
-    });
-    const readIncomingMessage = admissionStore.readIncomingMessage.bind(admissionStore);
-    vi.spyOn(admissionStore, 'readIncomingMessage').mockImplementation(async (input) => {
-        await released;
-        return await readIncomingMessage(input);
-    });
-    return release;
-}
-
-async function flushTurns(): Promise<void> {
-    for (let turn = 0; turn < 20; turn += 1) {
-        await Promise.resolve();
-    }
-}
-
-async function readOwner(fixture: CapacityServiceFixture, msgId: string): Promise<ALInboundMessageOwner | undefined> {
-    return await readALInboundMessageOwner({
-        database: fixture.backend,
-        namespace: fixture.namespace,
+function toCapacityNack(fixture: CapacityServiceFixture, msgId: string): unknown {
+    return {
+        fromPeerId: 'server',
+        toPeerId: PEER_ID,
+        logicalRecipientPeerId: 'server',
+        originPeerId: PEER_ID,
         msgId,
-        senderId: PEER_ID
-    });
+        reason: 'overloaded',
+        observedAtEpochMs: fixture.clock.epochMs,
+        proof: null
+    };
 }
 
-function toMessage(msgId: string): ALMessage {
-    const message = createIncomingMessage();
-    return { ...message, id: { ...message.id, msgId } };
+function toLargeMessage(msgId: string): ALMessage {
+    const message = toMessage(msgId);
+    return { ...message, payload: { ...message.payload, resource: LARGE_RESOURCE } };
 }
 
-function toRoomMessage(msgId: string): ALMessage {
-    const message = createRoomMessage();
-    return { ...message, id: { ...message.id, msgId } };
+function toOrderedMessage(msgId: string, orderingKey: string): ALMessage {
+    return { ...toMessage(msgId), ordering: { orderingKey, seq: 1 } };
+}
+
+function toSemanticKeyMessage(msgId: string, semanticKey: string, message: ALMessage = toMessage(msgId)): ALMessage {
+    return { ...message, qos: { dedup: { algo: 'semantic-key', opts: { windowMs: 60_000, semanticKey } } } };
+}
+
+function toSupersedingMessage(
+    msgId: string,
+    opts: Readonly<{ supersedenceKey: string; replacesMsgId?: string; }>
+): ALMessage {
+    return { ...toMessage(msgId), qos: { supersedence: { algo: 'latest-wins', opts } } };
 }
