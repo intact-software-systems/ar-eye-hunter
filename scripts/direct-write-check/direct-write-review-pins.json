@@ -570,6 +570,10 @@
       "class": "transport-direct",
       "stores": ["alm-outbound-admission"]
     },
+    "rowFamilies packages/shared/alm/outbound/admission/al-outbound-ordering-track-keys.ts#toALOutboundSentPositionTrackPrefix": {
+      "class": "transport-direct",
+      "stores": ["alm-outbound-admission"]
+    },
     "rowFamilies packages/shared/alm/outbound/al-outbound-canonical-message.ts#toALOutboundCanonicalKey": {
       "class": "transport-direct",
       "stores": ["alm-outbound-admission"]
