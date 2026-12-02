@@ -731,11 +731,11 @@ export class ALOutboundAdmissionReads<TPrepared> {
 
     /**
      * A WS leg beside the recording carrier states the origin's word to the server at its first admission of the
-     * session's keyed room send (`toALOutboundOriginOrdering`): a fresh send reads that carrier's positions on the track,
-     * a handed-over envelope carries them in its record, and both read which carrier each sequence of the track went
-     * over, and what this pair's copy of a sequence a recipient was last sent stated for it. The carrier's positions are
-     * fenced by its head, a sequence it mints after this read conflicting this pair's mint; this pair's own sequences
-     * by the sender version, which every admission of a track moves.
+     * session's keyed room send (`toALOutboundOriginOrdering`): a fresh send reads that carrier's positions on the
+     * track, a handed-over envelope carries them in its record, and both read which carrier each sequence of the track
+     * went over, and what this pair's copy of a sequence a recipient was last sent stated for it. The carrier's
+     * positions are fenced by its head, a sequence it mints after this read conflicting this pair's mint; this pair's
+     * own sequences by the sender version, which every admission of a track moves.
      */
     private async readOriginOrdering(
         session: ALAdmissionReadSession,

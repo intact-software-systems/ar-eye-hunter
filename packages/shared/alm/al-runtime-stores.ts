@@ -68,7 +68,9 @@ export interface CreateInMemoryALRuntimeStoresInput {
     readonly canonicalScope?: string;
     /** The ordering-head namespace the session's carrier pairs share over one store; absent, the pair's own. */
     readonly orderingHeadNamespace?: string;
-    /** The store namespace of the session's carrier pair that records sent positions, read by its WS leg; absent: none. */
+    /**
+     * The store namespace of the session's carrier pair that records sent positions, read by its WS leg; absent, none.
+     */
     readonly recordingCarrierNamespace?: string;
     /** Absent, each inbound resolve builds its own backend; present, every resolve shares it. */
     readonly inboundBackend?: ALAdmissionWorkBackend;
@@ -117,7 +119,9 @@ export interface CreateDefaultALRuntimeStoresInput {
     readonly canonicalScope?: string;
     /** The ordering-head namespace the session's carrier pairs share over one store; absent, the pair's own. */
     readonly orderingHeadNamespace?: string;
-    /** The store namespace of the session's carrier pair that records sent positions, read by its WS leg; absent: none. */
+    /**
+     * The store namespace of the session's carrier pair that records sent positions, read by its WS leg; absent, none.
+     */
     readonly recordingCarrierNamespace?: string;
     /** Absent, each inbound resolve builds its own backend; present, every resolve shares it. */
     readonly inboundBackend?: ALAdmissionWorkBackend;

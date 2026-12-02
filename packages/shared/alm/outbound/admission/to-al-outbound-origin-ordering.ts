@@ -7,7 +7,7 @@ export interface ToALOutboundOriginOrderingInput {
     /** The WS leg's copy at its first admission, its sequence fixed. */
     readonly msg: ALMessage;
     readonly seq: number;
-    /** Each recipient's last sequence below `seq` the session sent it over either carrier (`resolveALOutboundSentPriorSeqs`). */
+    /** Each recipient's last sequence below `seq` the session sent it over either carrier. */
     readonly sentPriorSeqs: Readonly<Record<string, number>>;
     /** The sequences of the track the recording carrier holds an index row for. */
     readonly recordingSeqs: readonly number[];
