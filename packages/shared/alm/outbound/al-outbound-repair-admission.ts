@@ -301,8 +301,9 @@ export class ALOutboundRepairAdmission<TPrepared> {
     }
 
     /**
-     * A re-plan refused for good ends the message under the version its decision read: a same-sender commit since, such
-     * as a completing ACK, conflicts and the retry decides again; the commit's success states the refusal once.
+     * A re-plan refused for good, or a receipt that owes nobody but peers whose terminal NACK refused it, ends the
+     * message under the version its decision read: a same-sender commit since, such as a completing ACK, conflicts and
+     * the retry decides again; the commit's success states the refusal once.
      */
     private async commitRefusedReceipt(
         msg: ALMessage,

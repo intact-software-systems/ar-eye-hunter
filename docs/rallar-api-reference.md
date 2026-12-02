@@ -2747,10 +2747,18 @@ A receiver judges a room send against the room snapshot it holds:
   receipted send does when a hop refuses it; a room send with `ack: 'none'`
   never hears it. With several recipients the fence ends only the fencing
   recipient's part: the others keep their retries and their confirmations
-  count. The receipt ends `receipt-exhausted` with `cause: 'hop-refused'` when
-  it owes nobody but recipients that refused, naming the last refusal: at that
-  refusal, or at the next ACK timeout when the last answer was a confirmation
-  after a refusal.
+  count. Only a recipient's own NACK refuses it; one sent for another
+  recipient refuses nobody. Over RTC a refusing recipient gets no retry and
+  no retry is routed through it, so a recipient reachable only through it is
+  not retried. A later confirmation or `not-subscribed` answer of a refusing
+  recipient outranks its refusal; after `not-subscribed` it is outside the
+  audience and the receipt can complete. The receipt ends `receipt-exhausted`
+  with `cause: 'hop-refused'` when it owes nobody but recipients that refused,
+  naming the last refusal: at that refusal, or at the next ACK timeout when
+  the last answer was not a refusal (a confirmation or an outside-audience
+  answer). A refusal is forgotten once it leaves the message's NACK history,
+  by its bound of 256 or by the control-history retention, whichever comes
+  first, and the recipient is then retried again.
 - On RTC a sender whose session is absent while its member is present waits as
   `not-yet-in-sync` at its own roster (presence is not the roster) and is fenced
   in a roster beyond its stamp; the WS server, whose presence is its own
