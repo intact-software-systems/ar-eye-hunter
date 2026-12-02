@@ -34,6 +34,7 @@ import {
 import { describe, expect, it } from 'vitest';
 import { FakeRuntimeStateRepository } from '../../../runtime-state/test-support/fake-runtime-state-repository.ts';
 
+import { createRelayAcceptedLayoutRow } from '../mutation/group-mutation-test-runtime.ts';
 import {
     createGovernedOperationCase,
     createInviteOperationCase,
@@ -131,8 +132,11 @@ describe('GroupStateInboxService authenticated authority', () => {
     it(
         'runs every advertised group operation through real AppGroup phases and one transaction',
         async () => {
-            const harness = await createAuthorityHarness(['owner', 'bob', 'charlie']);
             const groupId = 'operation-matrix-room';
+            // Only a relay may drain (ruling 8), so the drained room's accepted layout makes Bob's session one.
+            const harness = await createAuthorityHarness(['owner', 'bob', 'charlie'], {
+                readAcceptedLayoutRow: async (ref) => ref.groupId === groupId ? createRelayAcceptedLayoutRow(ref, 'bob-session') : null
+            });
             const reconfigureGroupId = 'operation-matrix-reconfigure';
             const phasedGroupId = 'operation-matrix-phased';
             const resetGroupId = 'operation-matrix-reset';

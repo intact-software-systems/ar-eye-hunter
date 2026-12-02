@@ -1,3 +1,4 @@
+import type { GroupStateServiceDependencies } from '@shared-server/rallar-system/group-state/group-state-service-contracts.ts';
 import { GroupStateRepository } from '@shared-server/rallar-system/group-state/persistence/group-state-repository.ts';
 import {
     computeGroupPresenceSummaryState,
@@ -29,10 +30,12 @@ interface CreatePresenceTestServiceInput {
     readonly attemptCount: number;
     readonly injectedRandomId: (() => string) | undefined;
     readonly timing: ((event: RallarTimingEvent) => void) | undefined;
+    /** The room's accepted layout a drain reads; absent, no room has one. */
+    readonly readAcceptedLayoutRow?: GroupStateServiceDependencies['readAcceptedLayoutRow'];
 }
 
 export function createService(
-    { runtimeRepository, nowEpochMs, attemptCount, injectedRandomId, timing }: CreatePresenceTestServiceInput
+    { runtimeRepository, nowEpochMs, attemptCount, injectedRandomId, timing, readAcceptedLayoutRow }: CreatePresenceTestServiceInput
 ): GroupStateTestService {
     let id = 0;
     const currentNow = () => (typeof nowEpochMs === 'function' ? nowEpochMs() : nowEpochMs);
@@ -42,7 +45,8 @@ export function createService(
         randomId: injectedRandomId ?? (() => `id-${currentNow()}-${++id}`),
         attemptCount,
         serviceId: 'group-service',
-        timing
+        timing,
+        readAcceptedLayoutRow
     });
 }
 

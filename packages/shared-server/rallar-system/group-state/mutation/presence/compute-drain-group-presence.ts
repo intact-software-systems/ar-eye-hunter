@@ -1,4 +1,5 @@
 import type { GroupPresenceSession } from '@shared/api/group-types.ts';
+import { isLayoutRelay } from '@shared/api/overlay-topology.ts';
 
 import { canMutateActiveGroup } from '../../policy/group-lifecycle-policy.ts';
 import { isExactlyAdmitted } from '../aggregate/group-aggregate-mutation-policy.ts';
@@ -15,8 +16,10 @@ import { validateGroupPresenceMutationAuthority } from './validate-group-presenc
 
 /**
  * Marks the caller's own live session draining, once: the session stays an active member that relays and delivers
- * while the room re-plans without it. A repeat keeps the first instant; a session no longer live, or a group no longer
- * active (an expired temporary or event room), writes nothing, so the leaver has nothing to wait for and leaves at once.
+ * while the room re-plans without it. Only a relay may drain (ruling 8 of 2026-12-02): a session the room's accepted
+ * layout gives fewer than two neighbours writes nothing, so its drain never re-plans the room or passes a commanded
+ * room's hold. A repeat keeps the first instant; a session no longer live, or a group no longer active (an expired
+ * temporary or event room), writes nothing, so the leaver has nothing to wait for and leaves at once.
  */
 export function computeDrainGroupPresence(
     command: Extract<GroupMutationCommand, { operation: 'drainPresence'; }>,
@@ -35,7 +38,8 @@ export function computeDrainGroupPresence(
         existing.value.disconnectedAtEpochMs !== null ||
         existing.value.drainingAtEpochMs !== null ||
         !isExactlyAdmitted(read.targetAdmission?.value, existing.value) ||
-        read.targetMember?.status !== 'active'
+        read.targetMember?.status !== 'active' ||
+        !isAcceptedLayoutRelay(read, command.sessionId)
     ) {
         return noOp(command, read, facts);
     }
@@ -49,4 +53,9 @@ export function computeDrainGroupPresence(
         eventType: 'session-draining',
         presenceSummaryWork: 'enqueue'
     });
+}
+
+function isAcceptedLayoutRelay(read: GroupMutationRead, sessionId: string): boolean {
+    const accepted = read.acceptedLayoutRow?.snapshot;
+    return accepted?.state === 'active' && isLayoutRelay(accepted.nextHopsBySessionId[sessionId] ?? []);
 }

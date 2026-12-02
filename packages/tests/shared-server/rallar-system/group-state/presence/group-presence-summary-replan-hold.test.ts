@@ -32,7 +32,7 @@ import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 import { OutboxQueueReader } from '@shared/services/outbox-queue-reader.ts';
 
 import { GroupBarrierRepository } from '../group-barrier-repository.ts';
-import { groupRef, SCOPE } from '../mutation/group-mutation-test-runtime.ts';
+import { createAcceptedLayoutRow, createRelayAcceptedLayoutRow, groupRef, SCOPE } from '../mutation/group-mutation-test-runtime.ts';
 import {
     convergeSummaryForTest,
     createService,
@@ -60,6 +60,8 @@ interface HoldScenario {
      * for Bob's connect.
      */
     readonly afterConnect?: 'drain' | 'drain-then-disconnect' | 'drain-summarized-then-join';
+    /** False when Bob's session is a leaf of the accepted layout, so its drain writes nothing; absent, it relays. */
+    readonly bobRelays?: false;
 }
 
 const SUMMARIZED_EVENT_TYPE = {
@@ -285,6 +287,24 @@ describe('group presence summary replan hold', () => {
         })).toBe('plan');
     });
 
+    // Ruling 8 of 2026-12-02: a leaf's drain writes nothing, so it never passes a commanded room's hold.
+    it('writes nothing for the drain of a leaf in a commanded group, so nothing passes its hold', async () => {
+        const runtime = new GroupBarrierRepository();
+        const { ref } = await seedScenarioGroup(runtime, {
+            groupId: 'leaf-drain-held',
+            policy: MATCH,
+            lifecycleState: 'active',
+            plannedLayout: 'active',
+            afterConnect: 'drain',
+            bobRelays: false
+        });
+
+        const repository = createTestGroupStateRepository(runtime);
+        expect((await repository.listEvents(ref)).map((event) => event.eventType)).not.toContain('session-draining');
+        expect((await repository.findPresenceSession({ ...ref, sessionId: 'leaf-drain-held-bob-session' }))?.drainingAtEpochMs)
+            .toBeNull();
+    });
+
     it('still holds the departure that follows a drain in a commanded group', async () => {
         const seeded = await seedScenario({
             groupId: 'departure-after-drain-held',
@@ -301,18 +321,7 @@ describe('group presence summary replan hold', () => {
 
 async function seedScenario(input: HoldScenario): Promise<SeededScenario> {
     const runtime = new GroupBarrierRepository();
-    const service = createService({ runtimeRepository: runtime, nowEpochMs: BASE_EPOCH_MS, attemptCount: 1, injectedRandomId: undefined, timing: undefined });
-    const ref = groupRef(input.groupId);
-    await service.createGroup(SCOPE, {
-        groupId: input.groupId,
-        displayName: input.groupId,
-        kind: 'room',
-        joinMode: 'open',
-        createdByPrincipalId: 'alice',
-        requestId: `seed-${input.groupId}`,
-        lifecyclePolicy: input.policy
-    });
-    await seedScenarioPresence(service, input);
+    const { service, ref } = await seedScenarioGroup(runtime, input);
     const repository = createTestGroupStateRepository(runtime);
     const stored = await repository.findGroupEntry(ref);
     if (!stored) {
@@ -359,6 +368,39 @@ async function seedScenario(input: HoldScenario): Promise<SeededScenario> {
             event
         }
     };
+}
+
+interface SeededScenarioGroup {
+    readonly service: GroupStateTestService;
+    readonly ref: GroupRef;
+}
+
+/** The scenario's group, created under its policy, with Bob's session connected and its after-connect steps run. */
+async function seedScenarioGroup(runtime: GroupBarrierRepository, input: HoldScenario): Promise<SeededScenarioGroup> {
+    // Only a relay may drain (ruling 8), so Bob's session relays in the accepted layout unless the scenario says not.
+    const bobSessionId = `${input.groupId}-bob-session`;
+    const service = createService({
+        runtimeRepository: runtime,
+        nowEpochMs: BASE_EPOCH_MS,
+        attemptCount: 1,
+        injectedRandomId: undefined,
+        timing: undefined,
+        readAcceptedLayoutRow: async (ref) =>
+            input.bobRelays === false
+                ? createAcceptedLayoutRow(ref, { [bobSessionId]: ['upstream-session'], 'upstream-session': [bobSessionId] })
+                : createRelayAcceptedLayoutRow(ref, bobSessionId)
+    });
+    await service.createGroup(SCOPE, {
+        groupId: input.groupId,
+        displayName: input.groupId,
+        kind: 'room',
+        joinMode: 'open',
+        createdByPrincipalId: 'alice',
+        requestId: `seed-${input.groupId}`,
+        lifecyclePolicy: input.policy
+    });
+    await seedScenarioPresence(service, input);
+    return { service, ref: groupRef(input.groupId) };
 }
 
 async function seedPlannedLayout(

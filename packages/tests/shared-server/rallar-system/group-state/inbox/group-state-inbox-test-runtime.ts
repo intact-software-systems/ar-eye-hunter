@@ -62,6 +62,8 @@ interface HarnessOptions {
     readonly timing?: RallarTimingSink;
     /** The stored planned layout a fenced command reads, when a case needs one. */
     readonly readPlannedLayoutRow?: Parameters<typeof createGroupStateService>[0]['readPlannedLayoutRow'];
+    /** The stored accepted layout a promotion or a drain reads, when a case needs one. */
+    readonly readAcceptedLayoutRow?: Parameters<typeof createGroupStateService>[0]['readAcceptedLayoutRow'];
     /** Lets a case seed durable rows before the harness is constructed. */
     readonly runtimeRepository?: FakeRuntimeStateRepository;
     /** Optional real cache boundary for inbox-to-cache convergence cases. */
@@ -90,7 +92,7 @@ export async function createAuthorityHarness(
         groupStateEventStore: database.groupEventStore,
         serviceId: 'server-12345678',
         readPlannedLayoutRow: options.readPlannedLayoutRow ?? (async () => null),
-        readAcceptedLayoutRow: async () => null,
+        readAcceptedLayoutRow: options.readAcceptedLayoutRow ?? (async () => null),
         now: options.now ?? (() => nowEpochMs),
         timing: options.timing
     });

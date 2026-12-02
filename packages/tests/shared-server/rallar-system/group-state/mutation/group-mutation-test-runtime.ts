@@ -1,3 +1,4 @@
+import type { GroupAcceptedLayoutRow } from '@shared-server/rallar-system/group-state/mutation/aggregate/compute-planned-layout-promotion.ts';
 import type {
     GroupLifecycleTransitionOperation,
     GroupMutationCommand,
@@ -24,6 +25,7 @@ import type {
     RuntimeStateOptimisticTransactionRepositoryLike
 } from '@shared-server/runtime-state/runtime-state-repository.ts';
 import { TestGroupStateEventStore } from '@shared-test/shared-server/test-group-state-event-store.ts';
+import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 import { resolveGroupLifecyclePolicyPreset } from '@shared/api/group-lifecycle/group-lifecycle-policy-presets.ts';
 import type {
     AuditStamp,
@@ -101,6 +103,40 @@ export function presenceFor(
 
 export function groupRef(groupId: string): GroupRef {
     return { ...SCOPE, groupId };
+}
+
+/** The room's accepted layout row giving each named session its neighbours, as a drain's read loads it. */
+export function createAcceptedLayoutRow(
+    ref: GroupRef,
+    nextHopsBySessionId: Readonly<Record<string, readonly string[]>>
+): GroupAcceptedLayoutRow {
+    return {
+        revision: 1,
+        snapshot: {
+            sourceGroupStateCausalRevision: { groupRevision: 1, presenceRevision: 1 },
+            state: 'active',
+            overlayId: toScopedOverlayId(ref),
+            groupRef: ref,
+            name: `${ref.groupId}-overlay`,
+            topology: 'tree',
+            activeSessionIds: Object.keys(nextHopsBySessionId),
+            nextHopsBySessionId,
+            degreeLimit: 2,
+            version: 1,
+            createdByClientId: 'topology-service',
+            createdAtEpochMs: 900,
+            updatedAtEpochMs: 900
+        }
+    };
+}
+
+/** An accepted layout in which `relaySessionId` relays between two other sessions. */
+export function createRelayAcceptedLayoutRow(ref: GroupRef, relaySessionId: string): GroupAcceptedLayoutRow {
+    return createAcceptedLayoutRow(ref, {
+        [relaySessionId]: ['upstream-session', 'downstream-session'],
+        'upstream-session': [relaySessionId],
+        'downstream-session': [relaySessionId]
+    });
 }
 
 export interface GroupAuthorityReadOptions {
