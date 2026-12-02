@@ -2,6 +2,7 @@ import type { ALReceiptMode } from '../al-contracts/al-policy.ts';
 import type { ALDeliverySettlement } from '../alm/delivery/al-delivery-lifecycle.ts';
 import type { RallarGroupFormationMetrics } from '../rtc/group-formation-metrics.ts';
 import type { RtcTopologyAdminMetrics } from '../rtc/rtc-topology-admin-metrics.ts';
+import type { WsQueueBoxServerCapacityCountsDto } from '../services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-counts.ts';
 import type { GroupTopologyConfigPatch } from './graph-topology-management-types.ts';
 import type { GroupRef } from './group-types.ts';
 import type { StateScope } from './state-types.ts';
@@ -178,6 +179,10 @@ export type AdminOperationsRealtimeResponse =
         almReceipts: Readonly<{
             diagnostics: AdminOperationsAlmReceiptDiagnostics;
             losses: AdminOperationsAlmReceiptLosses;
+            processLocal: boolean;
+        }>;
+        almCapacity: Readonly<{
+            counts: WsQueueBoxServerCapacityCountsDto;
             processLocal: boolean;
         }>;
         almInbound: Readonly<{

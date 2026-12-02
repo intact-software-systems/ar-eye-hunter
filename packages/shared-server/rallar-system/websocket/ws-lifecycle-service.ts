@@ -1,5 +1,7 @@
 import type { WebSocketServerCallbacks } from '@shared/websocket/json-web-socket-server.ts';
 
+import { compareWsSessionGeneration } from './ws-session-generation-computation.ts';
+
 export interface RallarWsLifecycleCloseInput {
     readonly sessionId: string;
     readonly generationId: string;
@@ -15,16 +17,27 @@ export interface RallarWsLifecycleRetryConfig {
 
 export interface RallarWsLifecycleHandlers {
     now(): number;
+    /**
+     * Enqueued only once the group cleanup is stored: the disconnect releases the holder record, the only trigger a
+     * surviving process has to close the session, so a failed cleanup must leave the record in place.
+     */
     enqueueClientSessionDisconnect(input: RallarWsLifecycleCloseInput): Promise<void>;
     enqueueGroupSessionCleanup(input: RallarWsLifecycleCloseInput): Promise<void>;
     hasCloseFacts(input: RallarWsLifecycleCloseInput): boolean;
     releaseCloseFacts(input: RallarWsLifecycleCloseInput): void;
+    /**
+     * Whether this process still holds the liveness lease its sockets' records name, read once per close attempt
+     * before any enqueue. A process that lost it enqueues nothing: a surviving process closes those sockets instead.
+     * A rejection is retried on `retry` like a failed enqueue.
+     */
+    readHoldsLease(): Promise<boolean>;
+    /** Called once per process, with the first close dropped because its lease read not live; later drops are silent. */
+    onFirstCloseDroppedWithoutLease(input: RallarWsLifecycleCloseInput): void;
     readonly retry: RallarWsLifecycleRetryConfig;
 }
 
 export interface RallarWsLifecycleRuntime {
     getPendingCloseCount(): number;
-    retryPending(): Promise<void>;
     stop(): Promise<void>;
 }
 
@@ -58,6 +71,7 @@ class WsLifecycleCloseRuntime implements RallarWsLifecycleRuntime {
     private readonly handlers: RallarWsLifecycleHandlers;
     private readonly pending = new Map<string, PendingClose>();
     private stopped = false;
+    private droppedCloseWithoutLease = false;
     private readonly closeWrites = new Set<Promise<void>>();
 
     constructor(
@@ -88,16 +102,11 @@ class WsLifecycleCloseRuntime implements RallarWsLifecycleRuntime {
         return this.pending.size;
     }
 
-    async retryPending(): Promise<void> {
-        await Promise.all([...this.pending.values()].map(async (entry) => {
-            entry.cancelScheduledRetry?.();
-            await this.startCloseWrite(entry.input, entry.token);
-        }));
-    }
-
     async stop(): Promise<void> {
         this.stopped = true;
-        for (const entry of [...this.pending.values()]) {
+        // A close waiting for a scheduled retry is dropped; one in flight is joined below: it finishes its lease read
+        // and the enqueues that follow, then releases its facts itself.
+        for (const entry of [...this.pending.values()].filter(isWaitingForRetry)) {
             this.release(entry.input);
         }
         this.wsQBoxServerService.socket.removeWebsocketCallbackById(WS_LIFECYCLE_CALLBACK_ID);
@@ -112,10 +121,13 @@ class WsLifecycleCloseRuntime implements RallarWsLifecycleRuntime {
     }
 
     private observeClose(input: RallarWsLifecycleCloseInput): void {
+        // A newer generation supersedes an older close only while that one waits for a scheduled retry. One in flight
+        // finishes: its disconnect is what releases its own holder record.
         for (const existing of [...this.pending.values()]) {
             if (
                 existing.input.sessionId === input.sessionId &&
-                compareGeneration(existing.input, input) < 0
+                compareWsSessionGeneration(existing.input, input) < 0 &&
+                isWaitingForRetry(existing)
             ) {
                 this.release(existing.input);
             }
@@ -140,7 +152,7 @@ class WsLifecycleCloseRuntime implements RallarWsLifecycleRuntime {
     private hasNewerGeneration(input: RallarWsLifecycleCloseInput): boolean {
         return [...this.pending.values()].some((candidate) =>
             candidate.input.sessionId === input.sessionId &&
-            compareGeneration(candidate.input, input) > 0
+            compareWsSessionGeneration(candidate.input, input) > 0
         );
     }
 
@@ -158,11 +170,8 @@ class WsLifecycleCloseRuntime implements RallarWsLifecycleRuntime {
         input: RallarWsLifecycleCloseInput,
         token: object
     ): Promise<void> {
-        const current = this.pending.get(closeKey(input));
-        if (
-            this.stopped || current?.token !== token ||
-            !this.handlers.hasCloseFacts(input)
-        ) {
+        const current = this.getCurrentClose(input, token);
+        if (this.stopped || !current) {
             return;
         }
         const attempted: PendingClose = {
@@ -173,28 +182,30 @@ class WsLifecycleCloseRuntime implements RallarWsLifecycleRuntime {
         };
         this.pending.set(closeKey(input), attempted);
         try {
-            const outcomes = await Promise.allSettled([
-                (async () => await this.handlers.enqueueClientSessionDisconnect(input))(),
-                (async () => await this.handlers.enqueueGroupSessionCleanup(input))()
-            ]);
-            const failures = outcomes.filter((outcome) => outcome.status === 'rejected');
-            if (failures.length > 0) {
-                throw new AggregateError(failures.map((failure) => failure.reason), 'WebSocket close enqueues failed');
+            const holdsLease = await this.handlers.readHoldsLease();
+            if (!this.getCurrentClose(input, token)) {
+                return;
             }
+            if (!holdsLease) {
+                this.dropWithoutLease(input);
+                return;
+            }
+            await this.handlers.enqueueGroupSessionCleanup(input);
+            await this.handlers.enqueueClientSessionDisconnect(input);
             this.release(input);
         }
         catch (error) {
-            console.error('WebSocket lifecycle durable enqueue failed:', error);
+            console.error('WebSocket lifecycle close attempt failed:', error);
             this.schedule(attempted);
         }
     }
 
     private schedule(entry: PendingClose): void {
-        const current = this.pending.get(closeKey(entry.input));
-        if (
-            this.stopped || current?.token !== entry.token ||
-            !this.handlers.hasCloseFacts(entry.input)
-        ) {
+        if (!this.getCurrentClose(entry.input, entry.token)) {
+            return;
+        }
+        if (this.stopped) {
+            this.release(entry.input);
             return;
         }
         const delayIndex = Math.min(
@@ -206,6 +217,22 @@ class WsLifecycleCloseRuntime implements RallarWsLifecycleRuntime {
             async () => await this.startCloseWrite(entry.input, entry.token)
         );
         this.pending.set(closeKey(entry.input), { ...entry, cancelScheduledRetry });
+    }
+
+    /** The pending close this attempt still owns, or none once it was released, superseded, or lost its facts. */
+    private getCurrentClose(input: RallarWsLifecycleCloseInput, token: object): PendingClose | undefined {
+        const current = this.pending.get(closeKey(input));
+        return current?.token === token && this.handlers.hasCloseFacts(input)
+            ? current
+            : undefined;
+    }
+
+    private dropWithoutLease(input: RallarWsLifecycleCloseInput): void {
+        this.release(input);
+        if (!this.droppedCloseWithoutLease) {
+            this.droppedCloseWithoutLease = true;
+            this.handlers.onFirstCloseDroppedWithoutLease(input);
+        }
     }
 
     private release(input: RallarWsLifecycleCloseInput): void {
@@ -233,12 +260,9 @@ function validateRetryConfig(config: RallarWsLifecycleRetryConfig): void {
     }
 }
 
-function compareGeneration(
-    left: Pick<RallarWsLifecycleCloseInput, 'generationStartedAtEpochMs' | 'generationId'>,
-    right: Pick<RallarWsLifecycleCloseInput, 'generationStartedAtEpochMs' | 'generationId'>
-): number {
-    return left.generationStartedAtEpochMs - right.generationStartedAtEpochMs ||
-        left.generationId.localeCompare(right.generationId);
+/** A close with a scheduled retry has no attempt running; one without is in flight from its first attempt on. */
+function isWaitingForRetry(close: PendingClose): boolean {
+    return close.cancelScheduledRetry !== null;
 }
 
 function closeKey(input: RallarWsLifecycleCloseInput): string {

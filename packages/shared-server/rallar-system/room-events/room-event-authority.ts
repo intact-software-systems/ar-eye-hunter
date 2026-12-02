@@ -1,3 +1,4 @@
+import { readOrganizerRecovery } from './organizer-recovery/read-organizer-recovery.ts';
 import { fenceRuntimeStateEntry } from '../../runtime-state/guarded-batch/fence-runtime-state-entry.ts';
 import { readHandoverPresence } from './read-handover-presence.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
@@ -14,7 +15,8 @@ import { GroupMutationAuthorizationError } from '../group-state/group-mutation-a
 import { isExactlyAdmitted } from '../group-state/mutation/aggregate/group-aggregate-mutation-policy.ts';
 import type { GroupStateRepository } from '../group-state/persistence/group-state-repository.ts';
 import { GROUPS_NAMESPACE, PRESENCE_ADMISSIONS_NAMESPACE, SESSIONS_NAMESPACE } from '../group-state/persistence/group-state-runtime-namespaces.ts';
-import type { RoomEventActor } from './room-event-command.ts';
+import { roomGuestTransportSessionId } from '../auth/credentials/room-guest-credential.ts';
+import type { RoomEventMutation, RoomEventActor } from './room-event-command.ts';
 
 export namespace RoomEventAuthority {
     export interface Dependencies {
@@ -31,14 +33,20 @@ export namespace RoomEventAuthority {
 /** The roster and session that authorized the command are fenced in the event transaction. */
 export class RoomEventAuthority {
     private readonly dependencies: RoomEventAuthority.Dependencies;
-    private readonly organizers: readonly string[];
+    private readonly organizers: ReadonlySet<string>;
 
     private readonly organizersByApplication: Readonly<Record<string, readonly string[]>>;
 
     constructor(dependencies: RoomEventAuthority.Dependencies, organizers: readonly string[], organizersByApplication: Readonly<Record<string, readonly string[]>> = {}) {
         this.organizersByApplication = organizersByApplication;
         this.dependencies = dependencies;
-        this.organizers = organizers;
+        this.organizers = new Set(organizers);
+    }
+
+    async recovery(event: RoomEvent, now: number, actor?: RoomEventActor) {
+        if (!event.organizerRecovery || event.closed || now >= event.closesAt) return null;
+        const permitted = new Set([...this.organizers, ...this.applicationOrganizers(event.lobby.applicationId)]);
+        return await readOrganizerRecovery({ ...this.dependencies, event, policy: event.organizerRecovery, permitted, now, actor });
     }
 
     async read(input: RoomEventActor & {lobby: GroupRef; command?: RoomEvent.Command}, event: RoomEvent | null, now: number): Promise<RoomEventAuthority.Verified & { readonly members: readonly GroupMember[] }> {
@@ -60,6 +68,9 @@ export class RoomEventAuthority {
         const actor = active.find(member => member.principalId === input.principalId);
         if (!actor) throw new GroupMutationAuthorizationError('Event lobby access has ended.');
         const command = input.command;
+        if ((command?.action === 'issue-transfer' || command?.action === 'cancel-transfer') && (!actor.guestLease || actor.guestLease.temporaryManager)) {
+            throw new GroupMutationAuthorizationError('A current guest membership is required.');
+        }
         const permitted = this.canOrganize(input.lobby.applicationId, input.principalId);
         if (command?.action === 'create' && (session.value.guestRoom || lobby.value.ownerPrincipalId !== input.principalId ||
             !permitted)) {
@@ -93,9 +104,28 @@ export class RoomEventAuthority {
         return { fences, audience, members: active, guestLease: actor.guestLease };
     }
 
+    async readMutation(input: RoomEventMutation, event: RoomEvent | null, now: number): Promise<RoomEventAuthority.Verified> {
+        if (input.command.action !== 'redeem-transfer') return await this.read(input, event, now);
+        const digest = input.command.transferDigest;
+        const source = event?.guestTransfers?.find(candidate => candidate.digest === digest && candidate.expiresAtEpochMs > now);
+        if (!event || !source || !input.guestTransport || input.guestTransport.sessionId !== input.sessionId ||
+            input.sessionId !== await roomGuestTransportSessionId(input.principalId)) {
+            throw new GroupMutationAuthorizationError('Event transfer unavailable.');
+        }
+        const previous = await this.read({ lobby: input.lobby, principalId: source.principalId,
+            sessionId: await roomGuestTransportSessionId(source.principalId) }, event, now);
+        if (!previous.guestLease || previous.guestLease.temporaryManager) {
+            throw new GroupMutationAuthorizationError('Event transfer unavailable.');
+        }
+        return { fences: previous.fences, audience: [...new Set([...previous.audience, input.principalId])], guestLease: previous.guestLease };
+    }
+
+    private applicationOrganizers(applicationId: string): readonly string[] {
+        return Object.hasOwn(this.organizersByApplication, applicationId) ? this.organizersByApplication[applicationId] : [];
+    }
+
     private canOrganize(applicationId: string, principalId: string): boolean {
-        return this.organizers.includes(principalId) || (Object.hasOwn(this.organizersByApplication, applicationId) &&
-            this.organizersByApplication[applicationId].includes(principalId));
+        return this.organizers.has(principalId) || this.applicationOrganizers(applicationId).includes(principalId);
     }
 
     private async directorFences(court: GroupRef, actor: RoomEventActor, now: number): Promise<RuntimeStateGuardedBatchEffect[]> {

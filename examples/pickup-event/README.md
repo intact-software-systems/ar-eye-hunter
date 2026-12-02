@@ -4,6 +4,12 @@ Installable guest client for a Rallar room event. An organizer creates an invite
 
 Run `node examples/pickup-event/build.mjs tmp/pickup-event` and serve the output directory over HTTPS. Place a private `event.json` beside the assets containing `lobby` (applicationId, workspaceId and groupId), `invitationSecret`, and optionally `apiBaseUrl`. Everyone with this invitation can redeem a guest seat. The example stores the issued guest credential in the browser's credential store.
 
+## Move a place to another browser
+
+While waiting or holding a court offer, select **Get transfer code**. Open the same event on the receiving device, enter that code and select **Transfer my place** before joining. The receiving device takes over the existing place even when the lobby is full. If the response is lost, return to the event on that device and enter the same code again. The original browser can cancel an unused code or request a replacement.
+
+The pickup example uses `GuestEventTransfer` from `packages/shared-web/browser/rooms/events/guest-event-transfer.ts`. It shares the scoped browser proof used by `GuestSessionBooking`. The original device shows that the place moved, including when an old court alert opens the event. The recipient can enable court alerts independently.
+
 ## Configure delivery
 
 Configure all API worker replicas with the same secret environment variable `RALLAR_WEB_PUSH_VAPID_JSON`, containing a JSON object with `subject` (operator contact mailto or HTTPS URL), `publicKey` and `privateKey`. Generate the P-256 key pair once with the web-push library and keep the private key in deployment secret storage. The public capability route returns the public key or null. Apple Push Notification service, Firefox's Mozilla push service and Google's FCM endpoint are supported. Provider redirects are rejected.
@@ -11,3 +17,13 @@ Configure all API worker replicas with the same secret environment variable `RAL
 On iPhone, open the invitation in Safari, use Share → Add to Home Screen, then launch the installed app. Tap Join event, then Notify me when my court is ready, and allow notifications. Join the queue and close the app. When a court is offered, tapping its notification reads the current event. A live offer can be claimed. An expired offer leaves the player free to join the queue again.
 
 Turn off court alerts from the event to remove that device's event consent. Event closure and participant removal also revoke consent. Browser push service delivery is best effort. Each notification identifies its original offer, and assignment is always verified with the server when opened.
+
+## Qualify Android guest transfer and closed-app alerts
+
+Use a disposable HTTPS event with one court, a separate organizer and at least one other player. Keep the organizer's event roster open on a second device so the tester can compare the phone's result with the actual allocation. Configure Web Push before starting. Record the phone model, Android version, source browser, installed app's browser and versions. Keep invitation links, transfer codes, guest proofs and push endpoints out of the report.
+
+1. Install the event web app on the phone. Open the event in an independent browser profile and join the queue while another player holds the court. Open the installed app at the same event. Verify it shows a separate visit before entering a code. If the two already share a seat, use an independent source browser on the phone.
+2. Request a transfer code in the source browser and enter it in the installed app. Check that the organizer sees one waiting player in the same position, the source shows the place moved, and the installed app can opt in to alerts. Give notification permission there and close the app.
+3. Have the organizer release the court. Tap the actual Android notification before its offer expires. Claim the court and verify on the organizer device that the player occupies exactly one seat. Reopening the notification must not add a seat or change the court occurrence.
+4. Release the court, queue the transferred player again and place another player behind them. Close the installed app. Leave the next notification unopened until the organizer sees the offer expire and the other player claim the court. Tap the older notification. Verify the installed app shows the expired offer and a requeue action. Requeue and check that the other player's seat is still occupied.
+5. Record what the phone and the organizer actually displayed for each case, including whether a notification arrived while the app was closed. A browser simulator or a directly opened notification URL cannot establish delivery to a physical phone.

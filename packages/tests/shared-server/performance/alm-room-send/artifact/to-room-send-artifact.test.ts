@@ -1,6 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
+import {
+    createDefaultWsQueueBoxServerCapacityCounts,
+    type WsQueueBoxServerCapacityCountsDto
+} from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-counts.ts';
 import { toRoomSendThrownAnswer } from '../../../../../../apps/api-v1/scripts/perf/alm-room-send/answer/to-room-send-cell-answer.ts';
 import {
     toRoomSendArtifact,
@@ -95,12 +99,16 @@ const INPUT: ToRoomSendArtifactInput = {
             unclassifiedControls: [],
             sendEnds: [],
             declinedRepairs: [],
+            capacityByInstance: [],
             liveResendByInstance: [],
             observationEndedAtMs: 76_500.25
         },
         runtime: { sendWindow: SEND_WINDOW, tail: TAIL, applicationPoolMaxConnections: 10 }
     }
 };
+
+/** What one instance's capacity gates counted: a burst its sender gate would have refused once. */
+const CAPACITY = { instanceIndex: 0, almCapacity: toCapacityCounts() };
 
 /** What one instance's live resend did: it published one copy again, read in the second second. */
 const LIVE_RESEND = {
@@ -211,7 +219,8 @@ describe('toRoomSendArtifact', () => {
             unclassifiedControls: [{ typeId: 'al.control.ack.v3', atMs: 1_800 }],
             sendEnds: [{ msgId: admitted.msgId, cause: 'first-hop-exhausted', atMs: 9_010 } as const],
             declinedRepairs: [{ msgId: admitted.msgId, reason: 'send-ended', atMs: 9_500 } as const],
-            liveResendByInstance: [LIVE_RESEND]
+            liveResendByInstance: [LIVE_RESEND],
+            capacityByInstance: [CAPACITY]
         };
 
         const artifact = toRoomSendArtifact({ ...INPUT, run: { ...INPUT.run, observations } });
@@ -239,6 +248,7 @@ describe('toRoomSendArtifact', () => {
             silentRecipientPeerIds: [],
             silentRecipientArrivals: [],
             liveResendByInstance: [LIVE_RESEND],
+            capacityByInstance: [CAPACITY],
             declinedRepairs: {
                 countByReason: { 'send-ended': 1, 'send-expired': 0, 'named-send-expired': 0 },
                 firstDeclined: [{ msgId: 'session-01-a-send-1', reason: 'send-ended', atMs: 9_500 }],
@@ -298,3 +308,9 @@ describe('toRoomSendArtifact', () => {
         }
     });
 });
+
+function toCapacityCounts(): WsQueueBoxServerCapacityCountsDto {
+    const counts = createDefaultWsQueueBoxServerCapacityCounts();
+    counts.recordRefusal({ code: 'capacity', limit: 'send-rate', retryAfterMs: 50, message: 'send-rate' });
+    return counts.getCounts();
+}

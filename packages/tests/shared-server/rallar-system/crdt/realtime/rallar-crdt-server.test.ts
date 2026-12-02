@@ -36,6 +36,7 @@ import {
 } from '@shared/mod.ts';
 import { attachTestWebSocket } from '../../../../shared/websocket/attach-test-web-socket.ts';
 import { TestWebSocket } from '../../../../shared/websocket/test-web-socket.ts';
+import { createRecordingLiveWsPublication } from '../../websocket/router/recording-live-ws-publication.ts';
 
 const roomRef = {
     applicationId: 'rallar-test',
@@ -500,6 +501,17 @@ describe('installRallarCrdtWsTopics', () => {
         expect(response.page.lastSequence).toBe(2);
     });
 
+    it.each([{ size: 'below the notice limit', title: 'Inspect north entrance' }, { size: 'of 8,000 bytes or more', title: 'x'.repeat(9_000) }])(
+        'writes a durable catch-up response $size to its requester\'s current connection here and publishes no notice on a server with a live publication',
+        async ({ title }) => {
+            const { responses, notices, currentnessReads } = await requestDurableCatchUp(title);
+
+            expect(responses.map((entry) => entry.connectionId)).toEqual([REQUESTER_SESSION_ID]);
+            expect(currentnessReads).toEqual([REQUESTER_SESSION_ID]);
+            expect(notices).toEqual([]);
+        }
+    );
+
     it('hands principal updates to durable mutation ingress without live fanout', async () => {
         const { router, socket } = createRouter();
         const logRepository = new InMemoryRallarCrdtLogRepository({
@@ -582,6 +594,65 @@ describe('installRallarCrdtWsTopics', () => {
         expect(socket.sent).toHaveLength(0);
     });
 });
+
+/** A session's id is its connection's id, as on api-v1; a live publication's local write resolves it no other way. */
+const REQUESTER_SESSION_ID = 'conn-1';
+
+/**
+ * One stored update whose title is `title`, then the requester's durable catch-up request for it on a live publication
+ * that reads the requester's socket here as its current connection.
+ */
+async function requestDurableCatchUp(title: string) {
+    const recording = createRecordingLiveWsPublication();
+    const currentnessReads: string[] = [];
+    const { router, socket } = createRouter({
+        authorizeRoomMessage: () => true,
+        livePublication: {
+            ...recording.livePublication,
+            readConnectionCurrentness: async (connection) => {
+                currentnessReads.push(connection.id);
+                return true;
+            }
+        }
+    });
+    const logRepository = new InMemoryRallarCrdtLogRepository({ now: () => 2_000, serverId: 'server-1' });
+    await logRepository.append({
+        update: createUpdateEnvelope({
+            payload: { kind: 'batch', operations: [{ kind: 'register.set', path: ['title'], policy: 'lww', value: title }] }
+        }),
+        trusted: { actorId: 'peer-1', principalId: 'peer-1', sessionId: 'session-1', serverId: 'server-1', authorizationScope: 'room' }
+    });
+    installRallarCrdtWsTopics(router, { logRepository });
+    const request = {
+        protocolVersion: RALLAR_CRDT_PROTOCOL_VERSION,
+        document: roomDocumentRef,
+        requestId: 'catch-up-1',
+        replicaId: 'replica-late',
+        createdAtEpochMs: 3_000,
+        afterSequence: 0,
+        maxUpdateCount: 10,
+        includeSnapshot: false
+    };
+
+    await router.route(
+        newALBroadcastMessage({
+            createdAtEpochMs: Date.now(),
+            senderId: REQUESTER_SESSION_ID,
+            route: newALRoute(RALLAR_CRDT_ROOM_TOPIC_ID, 'room-1', request.requestId),
+            scope: 'room',
+            typeId: RALLAR_CRDT_CATCH_UP_REQUEST_TYPE_ID,
+            resource: request,
+            options: { groupRef: roomRef }
+        }),
+        { kind: 'ws-client', peerId: REQUESTER_SESSION_ID, authenticatedScope: { applicationId: 'rallar-test', workspaceId: 'main' } }
+    );
+
+    return {
+        responses: socket.sent.filter((entry) => entry.data.payload.typeId === RALLAR_CRDT_CATCH_UP_RESPONSE_TYPE_ID),
+        notices: recording.notices,
+        currentnessReads
+    };
+}
 
 function createRouter(options?: Omit<ConstructorParameters<typeof RallarServerWsRouter>[1], 'grantedTopics'>) {
     const socket = new RecordingJsonWebSocketServer();

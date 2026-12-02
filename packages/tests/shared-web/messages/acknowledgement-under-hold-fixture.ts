@@ -425,8 +425,8 @@ function toWsHeldMessage(input: Readonly<{ sessionId: string; resourceId: string
             }
         }),
         delivery: { reliability: 'at-least-once', ack: 'receiver' },
-        // A roomless WS unicast refuses `receiver` (D42): the server's own ACK counts as the hop's (R-S3a-4). The
-        // scenario reads its receipt row back from the carrier's durable store, so the send opts into `local-outbox`.
+        // The server's own ACK counts as the hop's (R-S3a-4), so the scenario needs no receiver. It reads its receipt
+        // row back from the carrier's durable store, so the send opts into `local-outbox`.
         qos: { ack: { algo: 'hop' }, durability: { algo: 'local-outbox' } }
     };
 }

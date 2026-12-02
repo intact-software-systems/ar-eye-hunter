@@ -30,11 +30,20 @@ export async function retireExpiredRtcTopologyReplayConsumerCursors(
     return { deletedCursorCount: deleted.length };
 }
 
+/**
+ * Deletes lapsed empty streams no cursor names, in the run that first releases caught-up cursors on them. A stream is
+ * kept until its lapse is past the floor and, until its lapse is past the cap, while a live holding row names it: a
+ * stream's row is also its process's holder lease, so it must outlive the holder's records for their closes to be
+ * judged lapsed, never absent. A kept stream gets a cursor from each consumer's discovery, released by each run.
+ */
 export async function retireRtcTopologyReplayEmptyStreams(
     sql: PSqlSql,
     input: RtcTopologyReplayStreamRetirementInput
 ): Promise<RtcTopologyReplayStreamRetirementResult> {
     validateRetirementPageSize(input.pageSize);
+    validatePositiveSafeInteger(input.retireAfterLapseMs, 'retirement floor');
+    validatePositiveSafeInteger(input.holderRetentionCapMs, 'holder retention cap');
+    const { holdingRows } = input;
     return await sql.begin(async (transaction) => {
         await releaseSafePublisherCursors(transaction, input.pageSize);
         const deleted = await transaction<Readonly<{ stream_id: string; }>[]>`
@@ -42,7 +51,8 @@ export async function retireRtcTopologyReplayEmptyStreams(
       where stream_id in (
         select stream.stream_id
         from rtc_topology_delivery_stream as stream
-        where stream.lease_expires_at <= clock_timestamp()
+        where stream.lease_expires_at <=
+              clock_timestamp() - ${input.retireAfterLapseMs} * interval '1 millisecond'
           and stream.retained_from_sequence = stream.head_sequence + 1
           and not exists (
             select 1
@@ -54,6 +64,22 @@ export async function retireRtcTopologyReplayEmptyStreams(
             from rtc_topology_replay_cursor as cursor
             where cursor.consumer_stream_id = stream.stream_id
                or cursor.publisher_stream_id = stream.stream_id
+          )
+          and (
+            stream.lease_expires_at <=
+              clock_timestamp() - ${input.holderRetentionCapMs} * interval '1 millisecond'
+            or not exists (
+              select 1
+              from runtime_state_store as holding
+              where holding.store_namespace = ${holdingRows.namespace}
+                and holding.store_key collate "C" >=
+                    ${holdingRows.keyPrefixBeforeStreamId} || stream.stream_id::text ||
+                    ${holdingRows.keyPrefixAfterStreamId}
+                and holding.store_key collate "C" <
+                    ${holdingRows.keyPrefixBeforeStreamId} || stream.stream_id::text ||
+                    ${holdingRows.keyPrefixEndAfterStreamId}
+                and holding.expire_at_ts > clock_timestamp()
+            )
           )
         order by stream.updated_at, stream.stream_id
         limit ${input.pageSize}

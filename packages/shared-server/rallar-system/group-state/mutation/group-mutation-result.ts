@@ -1,3 +1,4 @@
+import { issuedGroupGuestTransport } from './membership/group-guest-transport-lifecycle.ts';
 import { computeGroupGuestSeatDeadlines } from '../schedule/group-guest-seat-deadline.ts';
 import { computeGroupTimelineDeadlines } from '../schedule/group-timeline-deadline.ts';
 import { directorAuthorityFences } from './orchestration/director-authority-fences.ts';
@@ -67,7 +68,7 @@ export interface GroupMutationWriteInput {
     readonly eventGuestTransportSession?: GroupMutationDomainWrite['guestTransportSession'];
     readonly directorPresenceGroup?: Group;
     readonly revisedLobby?: RoomLobby;
-    readonly sessionIntentEffect?: RuntimeStateGuardedBatchEffect;
+    readonly sessionIntentEffects?: readonly RuntimeStateGuardedBatchEffect[];
     readonly sessionReservationWrite?: GroupSessionReservationWrite;
     readonly command: GroupMutationCommand;
     readonly read: GroupMutationRead;
@@ -178,29 +179,15 @@ export function computeGroupMutationWriteResult(
         subscriptionOutcome: input.subscriptionOutcome,
         rejection: null
     });
-    const admittedGuest = facts.internalAuthority === 'guest-redemption' && command.operation === 'joinGroup'
-        ? input.members.find(member => member.principalId === command.targetPrincipalId)
-        : command.operation === 'createGroup' && command.input.temporaryCreator ? input.members[0] : undefined;
-    const guestTransport = command.operation === 'joinGroup' ? command.input.guestTransport
-        : command.operation === 'createGroup' ? command.input.temporaryCreator?.guestTransport : undefined;
+    const guestTransportSession = issuedGroupGuestTransport(input);
     const computed: GroupMutationDomainWrite = {
-        ...(input.eventGuestTransportSession && { guestTransportSession: input.eventGuestTransportSession }),
-        ...(admittedGuest?.guestLease && guestTransport && {
-            guestTransportSession: {
-                ...guestTransport,
-                guestRoom: command.aggregateRef,
-                username: admittedGuest.principalId,
-                clientId: admittedGuest.principalId,
-                issuedAtEpochMs: admittedGuest.guestLease.admittedAtEpochMs,
-                expiresAtEpochMs: admittedGuest.guestLease.expiresAtEpochMs
-            }
-        }),
+        ...(guestTransportSession && { guestTransportSession }),
         outcome: 'write',
         viewProvenance: [...scheduled.viewProvenance, ...lobby.provenance],
         ...(input.directorPresenceGroup ? { directorPresenceGroup: input.directorPresenceGroup } : {}),
         directorAuthorityFences: directorAuthorityFences(command, read, group),
         lobbyEffects: lobby.effects,
-        sessionIntentEffect: input.sessionIntentEffect ?? sessionEffects.sessionIntentEffect,
+        sessionIntentEffects: input.sessionIntentEffects ?? sessionEffects.sessionIntentEffects,
         sessionReservationWrite,
         guard: input.guard,
         members: input.members,

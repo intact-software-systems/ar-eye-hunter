@@ -20,6 +20,7 @@ const NO_ORDERED_OBSERVATIONS: RoomSendCellObservations = {
     unclassifiedControls: [],
     sendEnds: [],
     declinedRepairs: [],
+    capacityByInstance: [],
     liveResendByInstance: [],
     observationEndedAtMs: 0
 };

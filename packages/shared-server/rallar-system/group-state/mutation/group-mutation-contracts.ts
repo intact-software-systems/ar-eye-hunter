@@ -21,6 +21,7 @@ import type {
     GroupTopicSubscription,
     GroupTopicSubscriptionOutcome
 } from '@shared/api/group-publication/group-topic-subscriptions.ts';
+import type { GuestTransferCommand } from '@shared/api/room-guests/guest-transfer-command.ts';
 import type { GroupSessionChange } from '@shared/api/group-sessions/group-session-schedule.ts';
 import type {
     AuditStamp,
@@ -93,7 +94,7 @@ export type GroupMutationCommand =
         & GroupMutationCommandBase
         & Readonly<{
             operation: 'changeGroupSession';
-            input: NullableActorInput & GroupSessionChange;
+            input: NullableActorInput & (GroupSessionChange | GuestTransferCommand & { readonly startsAtEpochMs: null; readonly expectedScheduleRevision: number });
         }>
     )
     | (
@@ -709,7 +710,7 @@ export interface GroupMutationDomainWrite {
     readonly directorPresenceGroup?: Group;
     readonly directorAuthorityFences?: readonly RuntimeStateGuardedBatchEffect[];
     readonly lobbyEffects: readonly RuntimeStateGuardedBatchEffect[];
-    readonly sessionIntentEffect: RuntimeStateGuardedBatchEffect | null;
+    readonly sessionIntentEffects: readonly RuntimeStateGuardedBatchEffect[];
     readonly sessionReservationWrite: GroupSessionReservationWrite | null;
     readonly outcome: 'write';
     readonly guard: GroupGuardCandidate | PresenceGuardCandidate | SubscriptionGuardCandidate;

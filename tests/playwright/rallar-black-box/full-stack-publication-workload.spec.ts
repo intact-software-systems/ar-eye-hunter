@@ -13,13 +13,17 @@ import {
     toControllerAgentIds
 } from '../../../apps/rallar-black-box/src/hetzner/hetzner-manifest-entry.ts';
 import { decodeRallarBlackBoxTestResult } from '../../../packages/shared-test/rallar-bb-test/composite-results.ts';
+import { computePublicationWorkloadMinimumCount } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/compute-publication-workload-plan.ts';
+import { toPublicationWorkloadChurnerCycleCommandIds } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/create-publication-workload-churner-commands.ts';
 import {
     createPublicationWorkloadRecipes,
+    type PublicationWorkloadRecipeRole,
     type PublicationWorkloadRecipes,
     type PublicationWorkloadRoleKind,
     type PublicationWorkloadRoleRecipe,
     type PublicationWorkloadRoomRecipes
 } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/create-publication-workload-recipes.ts';
+import { resolvePublicationWorkloadArrivalRows } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/decode-publication-workload-arrivals.ts';
 import {
     toPublicationWorkloadFigures,
     type PublicationWorkloadFigures,
@@ -87,7 +91,8 @@ const LOCAL_POINTS: readonly LocalPoint[] = [
             minReceiveRatio: 0.95,
             minSendSuccessRatio: 0.95,
             readyTimeoutMs: 45_000,
-            loss: { kind: 'none' }
+            loss: { kind: 'none' },
+            churn: { kind: 'none' }
         }
     },
     {
@@ -107,7 +112,8 @@ const LOCAL_POINTS: readonly LocalPoint[] = [
             minReceiveRatio: 0.9,
             minSendSuccessRatio: 0.95,
             readyTimeoutMs: 45_000,
-            loss: { kind: 'none' }
+            loss: { kind: 'none' },
+            churn: { kind: 'none' }
         }
     },
     {
@@ -128,7 +134,8 @@ const LOCAL_POINTS: readonly LocalPoint[] = [
             minReceiveRatio: 1,
             minSendSuccessRatio: 1,
             readyTimeoutMs: 45_000,
-            loss: { kind: 'seeded', ratio: 0.25, seed: 7 }
+            loss: { kind: 'seeded', ratio: 0.25, seed: 7 },
+            churn: { kind: 'none' }
         }
     },
     {
@@ -150,23 +157,68 @@ const LOCAL_POINTS: readonly LocalPoint[] = [
             minReceiveRatio: 0.95,
             minSendSuccessRatio: 0.95,
             readyTimeoutMs: 45_000,
-            loss: { kind: 'seeded', ratio: 0.25, seed: 7 }
+            loss: { kind: 'seeded', ratio: 0.25, seed: 7 },
+            churn: { kind: 'none' }
+        }
+    },
+    {
+        name: 'one-room-churn',
+        description: 'One room of three on rtc for 45 s: one subscriber leaves after 6 s and rejoins 3 s later, twice.',
+        parameters: {
+            groups: [HETZNER_DISTRIBUTED_MANIFEST_GROUP],
+            participantCount: 3,
+            publisherCount: 1,
+            carrier: 'rtc',
+            publishIntervalMs: 500,
+            windowMs: 45_000,
+            publication: { cadenceMs: 100, retainNewest: 1, drain: { messages: 8, bytes: 65_536 } },
+            payloadBytes: 256,
+            ttlMs: 5_000,
+            minReceiveRatio: 0.95,
+            minSendSuccessRatio: 0.95,
+            readyTimeoutMs: 45_000,
+            loss: { kind: 'none' },
+            churn: { kind: 'cycles', churnersPerRoom: 1, cycleCount: 2, presentMs: 6_000, absentMs: 3_000 }
+        }
+    },
+    {
+        name: 'six-agent-churn',
+        description: 'One room of one publisher and five subscribers for 45 s, two of which leave and rejoin twice.',
+        parameters: {
+            groups: [HETZNER_DISTRIBUTED_MANIFEST_GROUP],
+            participantCount: 6,
+            publisherCount: 1,
+            carrier: 'rtc',
+            publishIntervalMs: 500,
+            windowMs: 45_000,
+            publication: { cadenceMs: 100, retainNewest: 1, drain: { messages: 8, bytes: 65_536 } },
+            payloadBytes: 256,
+            ttlMs: 5_000,
+            minReceiveRatio: 0.95,
+            minSendSuccessRatio: 0.95,
+            readyTimeoutMs: 45_000,
+            loss: { kind: 'none' },
+            churn: { kind: 'cycles', churnersPerRoom: 2, cycleCount: 2, presentMs: 6_000, absentMs: 3_000 }
         }
     }
 ];
 
+/** A subscriber's commands, a churner's among them, carry this prefix; its cycles' ids extend it. */
+const SUBSCRIBER_COMMAND_PREFIX = 'publication-workload-subscriber';
+
 /** The commands whose result values the figures record is read from. */
 const RESULT_COMMAND_IDS = {
+    publisherConnect: 'publication-workload-publisher-connect',
     publisherFrames: 'publication-workload-publisher-frames',
     publisherStats: 'publication-workload-publisher-stats',
     publisherLossRelease: 'publication-workload-publisher-loss-release',
-    subscriberReceived: 'publication-workload-subscriber-received'
+    subscriberReceived: `${SUBSCRIBER_COMMAND_PREFIX}-received`
 } as const;
 
 /** Each role's last `stats`, read after its window. */
 const STATS_COMMAND_IDS: Readonly<Record<PublicationWorkloadRoleKind, string>> = {
     publisher: RESULT_COMMAND_IDS.publisherStats,
-    subscriber: 'publication-workload-subscriber-stats'
+    subscriber: `${SUBSCRIBER_COMMAND_PREFIX}-stats`
 };
 
 test('is asked for a point it holds', () => {
@@ -235,9 +287,12 @@ for (const point of LOCAL_POINTS) {
                 artifactDir,
                 distributed.commandLinks.filter((link) => link.phase === 'start')
             );
+            const eventRows = await readEventRows(artifactDir);
             const figures = toPublicationWorkloadFigures({
                 parameters: point.parameters,
-                rooms: recipes.rooms.map((room) => toRoomResults(room, agentRuns))
+                rooms: recipes.rooms.map((room) =>
+                    toRoomResults({ room, agentRuns, eventRows, parameters: point.parameters })
+                )
             });
             const figuresPath = testInfo.outputPath('publication-workload-figures.json');
             await writeFile(figuresPath, `${JSON.stringify(figures.right ?? { issues: figures.left }, null, 2)}\n`);
@@ -254,6 +309,7 @@ for (const point of LOCAL_POINTS) {
             ).toBeDefined();
             expectPointFigures(figures.right!);
             expectLossFigures(figures.right!);
+            expectChurnFigures(figures.right!);
             expectAgentPages(recipes, agentRuns);
         }
         finally {
@@ -285,7 +341,10 @@ function expectPointFigures(figures: PublicationWorkloadFigures): void {
     for (const [index, room] of measured.rooms.entries()) {
         const roomName = `room ${index + 1}`;
         expect(room.publishers, `Every publisher of ${roomName} has figures`).toHaveLength(parameters.publisherCount);
-        expect(room.subscribers, `Every subscriber of ${roomName} has figures`).toHaveLength(plan.subscriberCount);
+        expect(room.subscribers, `Every stable subscriber of ${roomName} has figures`)
+            .toHaveLength(plan.stableSubscriberCount);
+        expect(room.churners, `Every churning subscriber of ${roomName} has figures`)
+            .toHaveLength(plan.churningSubscriberCount);
         for (const { agentId, publicationStage } of room.publishers) {
             expect(publicationStage.counters.admitted, `The stage of ${agentId} handed enough frames to a carrier`)
                 .toBeGreaterThanOrEqual(plan.minAcceptedSends);
@@ -350,6 +409,31 @@ function expectLossFigures(figures: PublicationWorkloadFigures): void {
 }
 
 /**
+ * Every subscriber page, a churner's too, logged each frame once; a churner got enough of the frames it was owed: those
+ * sent before its first leave and after each ready point. Every cycle was owed a frame after its ready point, so no
+ * cycle passes having measured nothing after its rejoin. What it got while away, and how long each rejoin took, is
+ * reported, not asserted.
+ */
+function expectChurnFigures(figures: PublicationWorkloadFigures): void {
+    const { configured: { parameters }, measured } = figures;
+    for (const room of measured.rooms) {
+        for (const { agentId, duplicateArrivals } of [...room.subscribers, ...room.churners]) {
+            expect(duplicateArrivals, `The page of ${agentId} logged no frame twice`).toBe(0);
+        }
+        for (const { agentId, churn } of room.churners) {
+            expect(churn.owedDelivered, `${agentId} received enough of the ${churn.owedFrames} frames it was owed`)
+                .toBeGreaterThanOrEqual(
+                    computePublicationWorkloadMinimumCount(churn.owedFrames, parameters.minReceiveRatio)
+                );
+            for (const [index, { owedAfterReady }] of churn.cycles.entries()) {
+                expect(owedAfterReady, `${agentId} was owed a frame after the ready point of cycle ${index + 1}`)
+                    .toBeGreaterThanOrEqual(1);
+            }
+        }
+    }
+}
+
+/**
  * A page that dropped events would under-count, and a page the product held over its volatile budget would have refused
  * frames the point's level then blames on delivery.
  */
@@ -369,29 +453,51 @@ function expectAgentPages(recipes: PublicationWorkloadRecipes, agentRuns: readon
     }
 }
 
+interface RoomResultsInput {
+    readonly room: PublicationWorkloadRoomRecipes;
+    readonly agentRuns: readonly AgentRecipeRun[];
+    /** Every row of the recorder's `events.jsonl`. */
+    readonly eventRows: readonly ApiJsonValue[];
+    readonly parameters: PublicationWorkloadParameters;
+}
+
 /**
  * A room's results are those of the agents that ran one of the room's own recipes. A recipe's id holds its room, so no
- * agent's results reach two rooms.
+ * agent's results reach two rooms. A subscriber's copies are its own rows of `events.jsonl`, and a churner's cycles
+ * are its cycle results whole: their start and end time the cycle.
  */
-function toRoomResults(
-    room: PublicationWorkloadRoomRecipes,
-    agentRuns: readonly AgentRecipeRun[]
-): PublicationWorkloadRoomResults {
-    const runsOfKind = (kind: PublicationWorkloadRoleKind): readonly AgentRecipeRun[] =>
+function toRoomResults(input: RoomResultsInput): PublicationWorkloadRoomResults {
+    const { room, agentRuns, eventRows, parameters } = input;
+    const runsOf = (roles: readonly PublicationWorkloadRecipeRole[]): readonly AgentRecipeRun[] =>
         agentRuns.filter((run) =>
-            room.roles.some((role) => role.kind === kind && role.recipe.recipeId === run.recipeId)
+            room.roles.some((role) => roles.includes(role.role) && role.recipe.recipeId === run.recipeId)
         );
+    const toSubscriber = (run: AgentRecipeRun) => ({
+        agentId: run.agentId,
+        received: readResultValue(run, RESULT_COMMAND_IDS.subscriberReceived),
+        arrivals: resolvePublicationWorkloadArrivalRows(eventRows, run.agentId)
+    });
+    const cycleCount = parameters.churn.kind === 'cycles' ? parameters.churn.cycleCount : 0;
     return {
         group: room.group,
-        publishers: runsOfKind('publisher').map((run) => ({
+        publishers: runsOf(['publisher', 'joining-publisher']).map((run) => ({
             agentId: run.agentId,
+            connect: readResultValue(run, RESULT_COMMAND_IDS.publisherConnect),
             loop: readResultValue(run, RESULT_COMMAND_IDS.publisherFrames),
             stats: readResultValue(run, RESULT_COMMAND_IDS.publisherStats),
             lossRelease: readResultValue(run, RESULT_COMMAND_IDS.publisherLossRelease)
         })),
-        subscribers: runsOfKind('subscriber').map((run) => ({
-            agentId: run.agentId,
-            received: readResultValue(run, RESULT_COMMAND_IDS.subscriberReceived)
+        subscribers: runsOf(['subscriber']).map(toSubscriber),
+        churners: runsOf(['churning-subscriber']).map((run) => ({
+            ...toSubscriber(run),
+            cycles: Array.from({ length: cycleCount }, (_, index) => {
+                const ids = toPublicationWorkloadChurnerCycleCommandIds(SUBSCRIBER_COMMAND_PREFIX, index + 1);
+                return {
+                    leave: readResult(run, ids.leave),
+                    rejoin: readResult(run, ids.rejoin),
+                    layoutAccepted: readResult(run, ids.layoutAccepted)
+                };
+            })
         }))
     };
 }
@@ -491,4 +597,15 @@ async function readAgentRecipeRuns(
 /** Absent when the agent's recipe ran no such command, or its result holds no value. */
 function readResultValue(run: AgentRecipeRun, commandId: string): ApiJsonValue | undefined {
     return decodeJsonValue(run.results.find((result) => result.commandId === commandId)?.value);
+}
+
+/** The whole result, with its start and end; absent when the agent's recipe ran no such command. */
+function readResult(run: AgentRecipeRun, commandId: string): ApiJsonValue | undefined {
+    return decodeJsonValue(run.results.find((result) => result.commandId === commandId));
+}
+
+/** The recorder's `events.jsonl`: one JSON event a line, every agent's together. */
+async function readEventRows(artifactDir: string): Promise<readonly ApiJsonValue[]> {
+    return (await readFile(path.join(artifactDir, 'events.jsonl'), 'utf8')).split('\n').filter(Boolean)
+        .map((row) => decodeJsonValue(JSON.parse(row)) ?? null);
 }
