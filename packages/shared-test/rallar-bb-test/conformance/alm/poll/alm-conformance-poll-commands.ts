@@ -1,7 +1,10 @@
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 
 import type { RallarBlackBoxTestAssertComparisonOperator } from '../../../assert/is-assert-comparison.ts';
-import type { RallarBlackBoxTestCommand } from '../../../rallar-black-box-test-contracts.ts';
+import {
+    RALLAR_BLACK_BOX_TEST_COMPOSITE_LIMITS,
+    type RallarBlackBoxTestCommand
+} from '../../../rallar-black-box-test-contracts.ts';
 
 import type { AlmConformanceStepInput } from '../alm-conformance-scenario-definition.ts';
 import { toCommandId } from '../alm-conformance-step-identities.ts';
@@ -78,23 +81,34 @@ export interface PollChildInput {
 
 /**
  * Each attempt runs every child in order and stops at its first failure; the first complete attempt ends the poll. A
- * failed attempt waits `POLL_INTERVAL_MS` before the next, and the loop starts no attempt once `phaseMs` passed (its
+ * failed attempt waits the poll's interval (`computePollIntervalMs`) before the next, and the loop starts no attempt once `phaseMs` passed (its
  * `durationMs`). Its deadline is the phase plus one attempt's budget, the timeouts of the children that wait (an assert
  * reads results already cached), so the last attempt started inside the phase runs its whole budget. The count caps
  * attempts at those a phase starts when each fails at once, which the phase reaches first.
  */
 export function toPollCommand({ step, name, phaseMs, commands }: PollCommandInput): RallarBlackBoxTestCommand {
     const commandId = toCommandId(step, name);
+    const intervalMs = computePollIntervalMs(phaseMs, commands.length);
     return {
         kind: 'loop',
         commandId,
         until: 'first-success',
-        count: phaseMs / POLL_INTERVAL_MS,
-        intervalMs: POLL_INTERVAL_MS,
+        count: Math.ceil(phaseMs / intervalMs),
+        intervalMs,
         durationMs: phaseMs,
         timeoutMs: phaseMs + computeAttemptTimeoutMs(commands, commandId),
         commands
     };
+}
+
+/**
+ * `POLL_INTERVAL_MS`, or a whole multiple of it for a phase long enough that attempts at that pace could run more
+ * commands than a loop may expand (`maxExpandedCommands`), so the poll ends on its phase, never on that limit.
+ */
+function computePollIntervalMs(phaseMs: number, attemptCommands: number): number {
+    const commandsAtPace = (phaseMs / POLL_INTERVAL_MS) * attemptCommands;
+    return POLL_INTERVAL_MS *
+        Math.max(1, Math.ceil(commandsAtPace / RALLAR_BLACK_BOX_TEST_COMPOSITE_LIMITS.maxExpandedCommands));
 }
 
 function computeAttemptTimeoutMs(commands: readonly RallarBlackBoxTestCommand[], commandId: string): number {

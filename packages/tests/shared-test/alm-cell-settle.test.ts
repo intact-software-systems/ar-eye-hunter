@@ -78,16 +78,20 @@ describe('alm-conformance cell parts', () => {
                         continue;
                     }
                     expect(recipe.commands.slice(0, prologue.length + 1), `${scenario.scenarioKey} ${role}`).toEqual([...prologue, barriers[0]]);
-                    // After the start settle's three, a cell's barriers are its mid-body re-settles', whose participants
-                    // leave out a role that departed with the change; their own test pins them.
+                    // After the start settle's three, a cell's barriers are its mid-body re-settles'. Every settle role
+                    // meets at each of them but a role that departed with the change, whose recipe carries none of it.
                     const startPhases = new Set<string>(SETTLE_BARRIER_PHASES);
+                    const meetsAt = (phase: string) =>
+                        settleRoles.filter((other) =>
+                            toAlmConformanceRoleRecipe(scenario, other)!.commands.some((command) => command.commandId === `${cellPrefix}-${other}-${phase}`)
+                        );
                     expect(barriers, `${scenario.scenarioKey} ${role}`).toEqual(
                         [...SETTLE_BARRIER_PHASES, ...toResettlePhases(recipe, cellPrefix, role)].map((phase) => ({
                             kind: 'barrier',
                             commandId: `${cellPrefix}-${role}-${phase}`,
                             barrierId: `${cellPrefix}-${phase}`,
                             timeoutMs: expect.any(Number),
-                            participants: startPhases.has(phase) ? settleRoles : expect.arrayContaining([role]),
+                            participants: startPhases.has(phase) ? settleRoles : meetsAt(phase),
                             metadata: { cellSettle: 'lane' }
                         }))
                     );
@@ -484,9 +488,13 @@ describe('alm-conformance cell parts', () => {
 
                 // Every cell has a receiver, which creates the room and owns it.
                 expect(scenario.roles, scenario.scenarioKey).toContain('receiver');
-                // The cue-ordered polls and the mid-body re-settles' polls interleave in body order.
-                expect(polls.map((command) => command.commandId).toSorted(), scenario.scenarioKey)
-                    .toEqual([`${cellPrefix}-receiver-formation-poll`, ...resettled, ...resettlePolls].toSorted());
+                // A cell's cue-ordered polls follow its mid-body re-settles' polls only where it has both, and there in
+                // the order its body reaches them.
+                expect(polls.map((command) => command.commandId), scenario.scenarioKey).toEqual([
+                    `${cellPrefix}-receiver-formation-poll`,
+                    ...(INTERLEAVED_POLLS[scenario.scenarioKey]?.map((name) => `${cellPrefix}-receiver-${name}`) ??
+                        [...resettled, ...resettlePolls])
+                ]);
                 for (const poll of polls) {
                     expect(poll, scenario.scenarioKey).toMatchObject({
                         kind: 'loop',
@@ -688,6 +696,14 @@ function toArmingRun(
     expect(armedAt, `${recipe.recipeId} armed`).toBeGreaterThan(connectedAt);
     return recipe.commands.slice(connectedAt + 1, armedAt);
 }
+
+/**
+ * The receiver's polls after its start settle's, in body order, for a cell whose cue-ordered re-settle and mid-body
+ * re-settles both poll: the sibling's departure re-settles the room before its re-entry does.
+ */
+const INTERLEAVED_POLLS: Readonly<Record<string, readonly string[]>> = {
+    'subscription-ordered-reconnect': ['left-formation-poll', 'reentered-formation-poll']
+};
 
 /** The settle's barrier phases, in the order every settle role meets at them. */
 const SETTLE_BARRIER_PHASES = ['connected', 'formation-settled', 'armed'] as const;

@@ -56,8 +56,8 @@ const RELOAD_RESETTLE: AlmCellResettle = {
  * In the lane every page applies the room's head after the reconnect before send 5. Send 4 must still be able to
  * arrive when 5 leaves, so it lives the browser's default lifetime and the reload's re-settle budget, the longest that
  * holds the stream's sender, which arrives last (`computeAlmCellResettleBudgetMs`). The cell cancels 4 rather than
- * waiting its lifetime out, so the longer lifetime costs no time. It holds whether or not the cell re-settles, so the
- * cell's authored commands are the same either way.
+ * waiting its lifetime out, so the longer lifetime costs no time and no role's recipe runs longer for it. It holds
+ * whether or not the cell re-settles, so the cell's authored commands are the same either way.
  *
  * The joining page is a new document of the session that heard the first run, not another session or agent: a cell
  * with a third page would need that page to leave and rejoin the room around the first run, and an edge-ordered cell

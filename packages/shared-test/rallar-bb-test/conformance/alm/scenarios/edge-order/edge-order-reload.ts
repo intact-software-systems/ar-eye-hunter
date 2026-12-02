@@ -54,9 +54,10 @@ const RELOAD_RESETTLE: AlmCellResettle = {
  * before send 4, and the budget is the longest that holds the sender, which arrives last
  * (`computeAlmCellResettleBudgetMs`). A reload slower than the deadline hands 3 over before the new sends and fails
  * the order. Send 3 outlives send 2 by a send's budget, so the receiver hands 3 over at send 2's end, not its own, and
- * the receiver's arrivals wait out send 2's lifetime, so they run that budget longer; every role's recipe does too, as
- * every re-settled cell's does (`computeAlmCellResettlesBudgetMs`). The
- * lifetimes include the budget whether or not the cell re-settles, so its authored commands are the same either way.
+ * the receiver's arrivals wait out send 2's lifetime, so they and every role's recipe run that budget longer
+ * (`computeHeldLifetimeGrowthMs`). The lifetimes and that run grow whether or not the cell re-settles, so its authored
+ * commands are the same either way; a barriered cell's recipes run each re-settle's budget longer on top of it, as every
+ * re-settled cell's do (`computeAlmCellResettlesBudgetMs`).
  * Nothing is restored: edge order keeps no state across a document, and every send is volatile.
  */
 export const edgeOrderReload: AlmConformanceScenarioDefinition = {
@@ -68,6 +69,7 @@ export const edgeOrderReload: AlmConformanceScenarioDefinition = {
     laneFamily: 'two-agent',
     order: 'edge',
     resettles: [RELOAD_RESETTLE],
+    toRecipeRunExtensionMs: computeHeldLifetimeGrowthMs,
     toSenderCommands: toEdgeOrderReloadSenderCommands,
     toRecipientCommands: toEdgeOrderReloadReceiverCommands,
     toReloadCheckpoint: (step) =>
@@ -81,7 +83,7 @@ export const edgeOrderReload: AlmConformanceScenarioDefinition = {
 };
 
 function toEdgeOrderReloadSenderCommands(sender: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
-    const heldLifetimeMs = sender.input.deadlineMs + computeAlmCellResettleBudgetMs(sender, RELOAD_RESETTLE);
+    const heldLifetimeMs = sender.input.deadlineMs + computeHeldLifetimeGrowthMs(sender);
     const reloadedSends = toSequences(FIRST_RELOADED_SEND, EDGE_ORDER_STREAM_SENDS);
     return [
         ...toEdgeOrderSendCommands(sender, 1, { turn: 1 }),
@@ -110,7 +112,7 @@ function toEdgeOrderReloadSenderCommands(sender: AlmConformanceStepInput): reado
  */
 function toEdgeOrderReloadReceiverCommands(receiver: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
     const received = EDGE_ORDER_STREAM_SENDS - 1;
-    const arrivalsMs = receiver.input.deadlineMs + computeAlmCellResettleBudgetMs(receiver, RELOAD_RESETTLE) +
+    const arrivalsMs = receiver.input.deadlineMs + computeHeldLifetimeGrowthMs(receiver) +
         NON_EXPIRING_SEND_TIMEOUT_MS;
     return [
         toReloadPhaseHealthCommand(receiver, 'health-before'),
@@ -127,4 +129,13 @@ function toEdgeOrderReloadReceiverCommands(receiver: AlmConformanceStepInput): r
         }),
         toReceivedCommand({ ...receiver, index: received + 1, count: received + 1, absent: true })
     ];
+}
+
+/**
+ * How much longer than the deadline send 2 lives: the reload's re-settle budget, the longest it holds the sender. The
+ * receiver's arrivals and every role's recipe wait that much longer too, since the receiver hands 3 over only at send
+ * 2's end.
+ */
+function computeHeldLifetimeGrowthMs(step: AlmConformanceStepInput): number {
+    return computeAlmCellResettleBudgetMs(step, RELOAD_RESETTLE);
 }

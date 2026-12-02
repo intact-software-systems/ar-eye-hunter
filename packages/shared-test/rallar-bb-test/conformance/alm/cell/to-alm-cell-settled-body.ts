@@ -10,7 +10,11 @@ import { toAlmCellSettleCommand } from './to-alm-cell-authored-commands.ts';
 import { toAlmCellBarrier, type AlmCellBarrierPhase } from './to-alm-cell-barrier.ts';
 import { toAlmCellCommandPrefix } from './to-alm-cell-command-prefix.ts';
 import { toAlmCellPlacedBody } from './to-alm-cell-placed-body.ts';
-import { toAlmCellResettledRest, type AlmCellResettleStepInput } from './to-alm-cell-resettled-rest.ts';
+import {
+    toAlmCellResettledRest,
+    type AlmCellResettledRest,
+    type AlmCellResettleStepInput
+} from './to-alm-cell-resettled-rest.ts';
 import {
     isAlmCellSettleRole,
     toAlmCellSettle,
@@ -36,8 +40,8 @@ interface SettleBarrierInput {
  * `formation-settled`; each page then waits until it applied the room's head, runs
  * its arming run, and meets at `armed`, so no role's body sends before every page holds the settled room and every
  * role armed its faults and its cue subscription. Where the body changes the room before another page must admit a
- * frame, the roles meet at that re-settle's barriers too. The successor connects as a step of the cell and carries no
- * barrier; the settle roles are every other role of the cell.
+ * frame, the roles meet at that re-settle's barriers too; every id a re-settle adds must be the role's own. The
+ * successor connects as a step of the cell and carries no barrier; the settle roles are every other role of the cell.
  */
 export function toAlmCellSettledBody(
     step: AlmCellResettleStepInput,
@@ -56,24 +60,55 @@ export function toAlmCellSettledBody(
     const resettledOf = (role: AlmConformanceRole) =>
         toAlmCellResettledRest({ ...step, role }, toAlmCellArming(partsOf(role).body).rest);
     const { formation, head } = settleOf(step.role);
-    const { stages, tail } = resettledOf(step.role);
-    return [
+    const settled = [
         toBarrier('connected', (role) => partsOf(role).prologue),
         ...formation,
         toBarrier('formation-settled', (role) => settleOf(role).formation),
         ...head,
         ...armingOf(step.role),
         toBarrier('armed', (role) => [...settleOf(role).head, ...armingOf(role)]),
-        ...stages.flatMap(({ commands, phase, participants: resettlers }) => [
+        ...toResettledCommands(step, resettledOf)
+    ];
+    assertCommandIdsOwn(step, [...partsOf(step.role).prologue, ...settled]);
+    return settled;
+}
+
+/** The role's rest with each of its re-settles' barriers, each timed over the stage of every role that meets there. */
+function toResettledCommands(
+    step: AlmCellResettleStepInput,
+    resettledOf: (role: AlmConformanceRole) => AlmCellResettledRest
+): readonly RallarBlackBoxTestCommand[] {
+    const { stages, tail } = resettledOf(step.role);
+    return [
+        ...stages.flatMap(({ commands, phase, participants }) => [
             ...commands,
             toSettleBarrier(step, {
                 phase,
-                participants: resettlers,
+                participants,
                 toCommands: (role) => resettledOf(role).stages.find((stage) => stage.phase === phase)!.commands
             })
         ]),
         ...tail
     ];
+}
+
+/**
+ * No two commands of a role's recipe share an id: a re-settle whose name makes a barrier or a command id the recipe
+ * already holds, its start settle's or its body's, or another re-settle's, is a programmer error. A barrier's id is its
+ * cell prefix and phase, so its command id being the role's own makes it so too. A loop's children are not compared:
+ * their results are keyed under their loop's id and iteration, so two polls may share a child's id.
+ */
+function assertCommandIdsOwn(step: AlmCellResettleStepInput, commands: readonly RallarBlackBoxTestCommand[]): void {
+    const ids = commands.flatMap((command) => command.commandId === undefined ? [] : [command.commandId]);
+    const repeated = ids.filter((id, index) => ids.indexOf(id) !== index);
+    if (repeated.length > 0) {
+        throw new Error(
+            `${step.scenarioKey}'s ${step.role} recipe holds the command ids ${
+                JSON.stringify([...new Set(repeated)])
+            }` +
+                ' more than once: a re-settle\'s name must make ids no other command of the recipe has.'
+        );
+    }
 }
 
 /** The step's arrival at one of its cell's barriers, timed over the commands of the roles that meet there. */

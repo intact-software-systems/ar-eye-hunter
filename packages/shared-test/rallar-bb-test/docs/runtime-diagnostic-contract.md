@@ -329,9 +329,8 @@ role; a role it names nothing for arrives right after its previous barrier. A `c
 sessions, which a reconnect, reopen, reload or departure changes, and the leader, which an
 appointment changes) and `write` otherwise (a grant). A re-settle may name one `departed` role:
 the page that left the room with the change, such as a sibling whose product socket closed, which
-applies nothing the room moves on to. It meets at none of the re-settle's barriers, runs none of
-its commands and adds nothing to the barriers' timeouts, which name and wait out only the other
-settle roles; recipe creation throws when the departed role is not a settle role of the cell, is
+applies nothing the room moves on to. It meets at none of the re-settle's barriers and runs none
+of its commands, and the barriers' participants and timeouts are the other settle roles' alone; recipe creation throws when the departed role is not a settle role of the cell, is
 the `receiver`, or names an arrival step. In a barriered cell (`toAlmCellResettledRest`) every
 settle role then meets at `<name>-changed`; after a `replan` the `receiver` runs the formation poll
 (`<name>-formation-poll`, as above) and every role meets at `<name>-settled`; every page reads the
@@ -356,13 +355,18 @@ Each barrier's timeout is the longest sum of the other roles' command timeouts s
 before it, plus `RALLAR_BLACK_BOX_BARRIER_RESOLUTION_GRACE_MS`, as for the start settle. Every
 command the re-settle adds carries `metadata.cellSettle: 'lane'`, so a role's authored commands and
 the hosted combined recipe, which is created without a settle, leave all of it out. Names are the
-cell's own: recipe creation throws on two re-settles of one name, or one whose barrier or command
-ids are the start settle's (`formation`, `head`). `computeAlmCellResettleBudgetMs` is the longest
+cell's own: recipe creation throws when a re-settle's barrier or command id is one the role's
+recipe already holds, its start settle's (`formation` makes `formation-settled`), its body's (a
+`reentered` re-settle would make `subscription-ordered-reconnect`'s `reentered-head-read`) or
+another re-settle's. `computeAlmCellResettleBudgetMs` is the longest
 a re-settle holds the role that arrives last at `<name>-changed`. Recipe creation adds it, once per
-re-settle a role takes part in, to the run budget of every role recipe of a barriered cell
-(`computeAlmCellResettlesBudgetMs`). A cell whose timing must outlast the re-settle adds it too:
-`edge-order-reload` lengthens its held send's lifetime by it, and `edge-order-late-join` its open
-send's.
+re-settle, to the run budget of every role recipe of a barriered cell
+(`computeAlmCellResettlesBudgetMs`), a departed role's included: its recipe can go on after its
+departure, as a sibling whose socket reopens does, and then waits through the re-settle too. A cell whose timing must outlast the re-settle adds it too:
+`edge-order-reload` lengthens its held send's lifetime by it, and with it every role's run budget,
+whether or not the cell re-settles; `edge-order-late-join` its open send's, which it cancels, so
+no run grows for it; and `subscription-revoke-disconnected` its sibling's `rows-revoked` phase by
+the `left` re-settle's budget and the leave's proof.
 
 **The two wait selectors.** Both are fields of a wait's `match`:
 
