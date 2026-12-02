@@ -2,7 +2,7 @@ import { computePublicationWorkloadLostFrameCount } from './compute-publication-
 import {
     computePublicationWorkloadOffer,
     type PublicationWorkloadOffer
-} from './validate-publication-workload-lateness.ts';
+} from './lateness/validate-publication-workload-lateness.ts';
 import type { PublicationWorkloadParameters } from './validate-publication-workload-parameters.ts';
 import { computePublicationWorkloadExcludedCount } from './validate-publication-workload-topic.ts';
 

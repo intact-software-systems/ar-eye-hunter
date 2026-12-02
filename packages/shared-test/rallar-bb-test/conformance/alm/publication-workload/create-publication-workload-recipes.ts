@@ -38,6 +38,7 @@ import {
     createPublicationWorkloadLossCommands,
     type PublicationWorkloadLossCommands
 } from './create-publication-workload-loss-commands.ts';
+import { createPublicationWorkloadPublisherGate } from './lateness/create-publication-workload-publisher-gate.ts';
 import {
     PUBLICATION_WORKLOAD_FRAME_TYPE_ID,
     PUBLICATION_WORKLOAD_SENT_AT_FIELD,
@@ -113,8 +114,11 @@ interface PublicationWorkloadRoom {
 interface PublicationWorkloadRoleRecipeInput {
     readonly role: PublicationWorkloadRecipeRole;
     readonly agentCount: number;
-    /** Between the cohort's gathering and its settling; none on the room topic. */
-    readonly grantedSetupCommands: readonly RallarBlackBoxTestCommand[];
+    /**
+     * Between the cohort's gathering and its settling: on a granted topic the role's grants and election, and for a
+     * publisher of a point that measures its lateness the proof that its page records ALM diagnostics.
+     */
+    readonly middleSetupCommands: readonly RallarBlackBoxTestCommand[];
     readonly windowCommands: readonly RallarBlackBoxTestCommand[];
 }
 
@@ -138,19 +142,15 @@ const RECIPE_ROLES: Readonly<Record<PublicationWorkloadRecipeRole, PublicationWo
     'non-holder': { kind: 'excluded', cohortRole: 'member', title: 'non-holder', grant: 'none' }
 };
 /**
- * A subscriber's count reads its page's whole inbound log, and an excluded member's gates its whole history of copies
- * and diagnostics, so those pages keep all of it.
+ * A subscriber's count reads its page's whole inbound log, an excluded member's gates its whole history of copies and
+ * diagnostics, and the record of a publisher that measures its lateness its whole history of staging and opportunity
+ * diagnostics, so those pages keep all of it.
  */
-const RECEIVER_EVENT_HISTORY = { mode: 'full' } as const;
+const FULL_EVENT_HISTORY = { mode: 'full' } as const;
 /** The room's members topic, which every member of the room hears. */
 const ROOM_TOPIC_ID = 'room.publication-workload';
 /** A live send names its stream. Every publisher names this one: a stream's key holds its sender, so each has its own. */
 const STREAM_RESOURCE_ID = 'publication-workload';
-/**
- * A page's ALM diagnostics put an event per send and per arrival on the page whose load a point measures, so the
- * family's publishers and subscribers connect without them.
- */
-const ALM_DIAGNOSTICS = false;
 /**
  * A loop pauses one interval after each send returns, so the sends' own durations stretch its window. A loop still
  * running at twice its window has sent at under half the configured rate, and ends there instead of holding the cohort.
@@ -232,13 +232,14 @@ function createRoomRoles(room: PublicationWorkloadRoom): readonly PublicationWor
     const agentCounts = toRoleAgentCounts(room);
     const windowCommands = createRoleWindowCommands(room);
     const grantedSetup = createGrantedSetupCommands(room, agentCounts);
+    const latenessSetup = createLatenessSetupCommands(room.parameters);
     return ROOM_ROLE_ORDER
         .filter((role) => agentCounts[role] > 0)
         .map((role) =>
             createRoleRecipe(room, {
                 role,
                 agentCount: agentCounts[role],
-                grantedSetupCommands: grantedSetup[role],
+                middleSetupCommands: [...grantedSetup[role], ...latenessSetup[RECIPE_ROLES[role].kind]],
                 windowCommands: windowCommands[role]
             })
         );
@@ -317,6 +318,23 @@ function createGrantedSetupCommands(
 }
 
 /**
+ * A publisher of a point that measures its lateness proves, once its page applied any grants and before the settling,
+ * that its page records the ALM diagnostics the record reads its boundaries from. Its connect turned them on, so the
+ * wait reads its connect's phase at once. No other role runs anything for it.
+ */
+function createLatenessSetupCommands(
+    parameters: PublicationWorkloadParameters
+): Readonly<Record<PublicationWorkloadRoleKind, readonly RallarBlackBoxTestCommand[]>> {
+    return {
+        publisher: parameters.lateness.kind === 'measured'
+            ? [createPublicationWorkloadDiagnosticsOnWait(toPublicationWorkloadCommandPrefix('publisher'))]
+            : [],
+        subscriber: [],
+        excluded: []
+    };
+}
+
+/**
  * Every publisher runs the same window, meets the subscribers at the complete barrier and then answers its own gates,
  * under a loss the loss's too; a subscriber that stays waits at that barrier through a publisher's whole window and
  * then counts, and one that churns runs its cycles before it waits there. The barrier's timeout holds the longer of the
@@ -343,7 +361,7 @@ function createRoleWindowCommands(
     const publisherCommands = [
         ...window,
         createBarrier('publisher', 'complete', completeTimeoutMs),
-        createAcceptedSendsAssert(plan),
+        createPublicationWorkloadPublisherGate(plan, toPublicationWorkloadCommandPrefix('publisher')),
         ...lossCommands.asserts
     ];
     return {
@@ -399,7 +417,9 @@ function createRoleRecipe(
             recipeId: `${SCOPE}-room-${room.roomNumber}-${input.role}`,
             name: `Publication workload room ${room.roomNumber} ${title}`,
             continueOnFailure: false,
-            ...(kind === 'publisher' ? {} : { eventHistory: RECEIVER_EVENT_HISTORY }),
+            ...(kind === 'publisher' && room.parameters.lateness.kind === 'not-measured'
+                ? {}
+                : { eventHistory: FULL_EVENT_HISTORY }),
             commands: [...createSetupCommands(room, input), ...input.windowCommands]
         }
     };
@@ -430,11 +450,11 @@ function createBarrier(
  */
 function createSetupCommands(
     room: PublicationWorkloadRoom,
-    { role, grantedSetupCommands }: PublicationWorkloadRoleRecipeInput
+    { role, middleSetupCommands }: PublicationWorkloadRoleRecipeInput
 ): readonly RallarBlackBoxTestCommand[] {
     const { kind, cohortRole } = RECIPE_ROLES[role];
     const setup = createAlmCohortSetupCommands(toCohortInput(room, kind), cohortRole);
-    const commands = [...setup.entry, ...setup.gathering, ...grantedSetupCommands, ...setup.settling];
+    const commands = [...setup.entry, ...setup.gathering, ...middleSetupCommands, ...setup.settling];
     return role === 'churning-subscriber' && room.parameters.churn.kind === 'cycles' &&
             room.parameters.churn.of === 'membership'
         ? commands.map((command) =>
@@ -445,7 +465,10 @@ function createSetupCommands(
 
 /**
  * The room's cohort, its member named by the kind whose commands and connection it runs. On a granted topic every
- * connect hears the topic as granted, and an excluded member's page records ALM diagnostics, which its gates read.
+ * connect hears the topic as granted. A page's ALM diagnostics put an event per send and per arrival on the page, so
+ * only a page whose diagnostics are read records them: an excluded member's, which its gates read, and a publisher's
+ * of a point that measures its lateness, which the record reads. Every other page, whose ages the point measures,
+ * connects without them.
  */
 function toCohortInput(room: PublicationWorkloadRoom, memberKind: PublicationWorkloadRoleKind): AlmCohortSetupInput {
     const topicId = toTopicId(room.parameters);
@@ -453,7 +476,8 @@ function toCohortInput(room: PublicationWorkloadRoom, memberKind: PublicationWor
         group: room.group,
         participantCount: room.parameters.participantCount,
         readyTimeoutMs: room.parameters.readyTimeoutMs,
-        almDiagnostics: memberKind === 'excluded' || ALM_DIAGNOSTICS,
+        almDiagnostics: memberKind === 'excluded' ||
+            (memberKind === 'publisher' && room.parameters.lateness.kind === 'measured'),
         scope: SCOPE,
         roleNames: { owner: 'publisher', member: memberKind },
         channel: room.parameters.topic.kind === 'granted'
@@ -489,24 +513,6 @@ function createPublisherWindowCommands(
         ...lossCommands.release,
         { kind: 'stats', commandId: `${prefix}-stats`, timeoutMs: STATS_TIMEOUT_MS }
     ];
-}
-
-/**
- * The gate on a publisher: its stage's `admitted`, the values its opportunities handed to a carrier, counted over
- * the connect, which sends nothing but the window's frames. The loop's `passed` is no such count: a live send returns
- * as soon as its value is staged or refused, so a frame the stage refused, displaced or let expire still passed. The
- * gate comes after the complete barrier: a publisher that fails it has already met the subscribers there, so they
- * still count what did arrive.
- */
-function createAcceptedSendsAssert(plan: PublicationWorkloadPlan): RallarBlackBoxTestCommand {
-    const prefix = toPublicationWorkloadCommandPrefix('publisher');
-    return {
-        kind: 'assert',
-        commandId: `${prefix}-assert-accepted-sends`,
-        source: `resultCache.${prefix}-stats.value.rallar.alm.publication.counters.admitted`,
-        operator: 'gte',
-        expected: plan.minAcceptedSends
-    };
 }
 
 /**
@@ -565,18 +571,19 @@ function createSubscriberCountCommands(
             windowMs: parameters.ttlMs,
             timeoutMs: parameters.ttlMs + RESPONSE_MARGIN_MS
         },
-        ...createSubscriberCountGuards(plan.expectedInboundMessages),
+        ...createSubscriberCountGuards(plan.maxInboundMessages),
         { kind: 'stats', commandId: `${prefix}-stats`, timeoutMs: STATS_TIMEOUT_MS }
     ];
 }
 
 /**
  * The count's three guards need no arithmetic: no message without an age, as many ages as messages, and no more
- * messages than `expectedInboundMessages`, the frames of the room's publishers together less those a `ws` loss drops.
- * A page's one inbound store delivers a message once whichever carriers brought it, so a count above them holds another
- * sender's messages or another run's. A `ws` publisher that wrote fewer frames meets no more passing draws among them.
+ * messages than `maxInboundMessages`: below the cadence the frames of the room's publishers together less those a `ws`
+ * loss drops, at or above it every frame they offered. A page's one inbound store delivers a message once whichever
+ * carriers brought it, so a count above them holds another sender's messages or another run's. A `ws` publisher that
+ * wrote fewer frames meets no more passing draws among them.
  */
-function createSubscriberCountGuards(expectedInboundMessages: number): readonly RallarBlackBoxTestCommand[] {
+function createSubscriberCountGuards(maxInboundMessages: number): readonly RallarBlackBoxTestCommand[] {
     const prefix = toPublicationWorkloadCommandPrefix('subscriber');
     const received = `resultCache.${prefix}-received.value`;
     return [
@@ -599,7 +606,7 @@ function createSubscriberCountGuards(expectedInboundMessages: number): readonly 
             commandId: `${prefix}-assert-copies-within-frames`,
             source: `${received}.observed`,
             operator: 'lte',
-            expected: expectedInboundMessages
+            expected: maxInboundMessages
         }
     ];
 }

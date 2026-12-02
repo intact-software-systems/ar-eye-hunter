@@ -18,18 +18,18 @@ import {
     computePublicationWorkloadFrameCount,
     computePublicationWorkloadMinimumCount
 } from './compute-publication-workload-plan.ts';
+import {
+    computePublicationWorkloadOffer,
+    validatePublicationWorkloadLateness,
+    type PublicationWorkloadLateness,
+    type PublicationWorkloadOffer
+} from './lateness/validate-publication-workload-lateness.ts';
 import { toPublicationWorkloadIssue } from './to-publication-workload-issue.ts';
 import { computePublicationWorkloadMinimumPayloadBytes } from './to-publication-workload-payload.ts';
 import {
     validatePublicationWorkloadChurn,
     type PublicationWorkloadChurn
 } from './validate-publication-workload-churn.ts';
-import {
-    computePublicationWorkloadOffer,
-    validatePublicationWorkloadLateness,
-    type PublicationWorkloadLateness,
-    type PublicationWorkloadOffer
-} from './validate-publication-workload-lateness.ts';
 import { validatePublicationWorkloadLoss, type PublicationWorkloadLoss } from './validate-publication-workload-loss.ts';
 import {
     resolvePublicationWorkloadExcludedCount,

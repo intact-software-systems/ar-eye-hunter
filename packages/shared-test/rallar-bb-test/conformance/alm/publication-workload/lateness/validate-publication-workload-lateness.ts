@@ -1,7 +1,7 @@
 import type { RallarValidationIssue } from '@shared/api/rallar-validation.ts';
 
-import { toPublicationWorkloadIssue } from './to-publication-workload-issue.ts';
-import type { PublicationWorkloadParameters } from './validate-publication-workload-parameters.ts';
+import { toPublicationWorkloadIssue } from '../to-publication-workload-issue.ts';
+import type { PublicationWorkloadParameters } from '../validate-publication-workload-parameters.ts';
 
 /**
  * Whether each publisher's page reads the lateness of its stage's boundaries: stated outright, so a point that does not

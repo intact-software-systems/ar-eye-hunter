@@ -5,9 +5,23 @@ import {
     validatePublicationWorkloadParameters,
     type PublicationWorkloadParameters
 } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/validate-publication-workload-parameters.ts';
+import { validateRallarBlackBoxTestCommand } from '@shared-test/rallar-bb-test/control/validate-rallar-black-box-test-command.ts';
+import { distributedRecipePreflight } from '@shared-test/rallar-bb-test/distributed-recipe-preflight/distributed-recipe-preflight.ts';
+import type { RallarBlackBoxTestCommand, RallarBlackBoxTestRecipe } from '@shared-test/rallar-bb-test/mod.ts';
+import { RALLAR_BLACK_BOX_TEST_RECIPE_SCHEMA } from '@shared-test/rallar-bb-test/schema.ts';
+import { validateJsonSchema } from '@shared-test/rallar-bb-test/schema/json-schema-validation.ts';
 import type { RallarValidationIssue } from '@shared/api/rallar-validation.ts';
 
-import { ONE_CHURNER, POINT, QUARTER_LOSS } from './publication-workload-test-point.ts';
+import { toNestedCommands } from '../to-nested-commands.ts';
+import {
+    createRecipes,
+    createRoles,
+    GRANTED_POINT,
+    ONE_CHURNER,
+    POINT,
+    QUARTER_LOSS,
+    toCommandsAfterBarrier
+} from './publication-workload-test-point.ts';
 
 const UNKNOWN_LATENESS_KIND: string = 'estimated';
 
@@ -204,5 +218,117 @@ describe('the plan of a point at or above the cadence', () => {
             minStagedSends: 57,
             maxInboundMessages: 60
         });
+    });
+});
+
+/** The wait by which a publisher's page proves its connect turned its ALM diagnostics on. */
+const PUBLISHER_DIAGNOSTICS_ON = {
+    kind: 'wait',
+    commandId: 'publication-workload-publisher-diagnostics-on',
+    match: {
+        kind: 'diagnostic',
+        connection: 'publication-workload-publisher',
+        topic: 'rallar.browser.connect.phase_completed',
+        payloadFields: { 'data.phase': 'rallar-connect', 'data.almDiagnostics': true }
+    },
+    timeoutMs: 0
+};
+
+/** The commands from the connected barrier to the settling's accepted-layout gate, both left out. */
+function toStretchBeforeSettling(recipe: RallarBlackBoxTestRecipe): readonly RallarBlackBoxTestCommand[] {
+    const start = recipe.commands.findIndex((command) => command.kind === 'barrier' && command.barrierId === 'publication-workload-connected');
+    const end = recipe.commands.findIndex((command) => command.commandId?.endsWith('-layout-accepted') === true);
+    return recipe.commands.slice(start + 1, end);
+}
+
+function toConnectAlmDiagnostics(recipe: RallarBlackBoxTestRecipe): boolean | undefined {
+    const [connect] = recipe.commands.filter((command) => command.kind === 'rtc.connect');
+    return connect?.rallar?.almDiagnostics;
+}
+
+describe('the recipes of a point that measures its lateness', () => {
+    it('turns ALM diagnostics on for every publisher alone, the joining one too, and has each prove it after the audience wait and keep its whole event history', () => {
+        const roles = createRoles({ ...POINT, publisherCount: 2, participantCount: 4, lateness: MEASURED });
+
+        expect(roles.map(({ role, recipe }) => ({ role, almDiagnostics: toConnectAlmDiagnostics(recipe) }))).toEqual([
+            { role: 'publisher', almDiagnostics: true },
+            { role: 'joining-publisher', almDiagnostics: true },
+            { role: 'subscriber', almDiagnostics: false }
+        ]);
+        for (const { role, kind, recipe } of roles) {
+            const stretch = toStretchBeforeSettling(recipe);
+            expect(stretch.at(-1), role).toEqual(
+                kind === 'publisher' ? PUBLISHER_DIAGNOSTICS_ON : expect.objectContaining({ commandId: 'publication-workload-subscriber-audience-ready' })
+            );
+            expect(recipe.eventHistory, role).toEqual({ mode: 'full' });
+        }
+    });
+
+    it('has a publisher of a granted point prove its diagnostics once its page applied the grants', () => {
+        const publisher = createRoles({ ...GRANTED_POINT, lateness: MEASURED }).find((role) => role.role === 'publisher');
+        const stretch = toStretchBeforeSettling(publisher!.recipe);
+
+        expect(stretch.slice(-2).map((command) => command.commandId)).toEqual([
+            'publication-workload-publisher-grants-applied',
+            'publication-workload-publisher-diagnostics-on'
+        ]);
+    });
+
+    it('leaves a publisher that does not measure its lateness without diagnostics, their wait and a history of its own', () => {
+        const { publisher } = createRecipes(POINT);
+
+        expect(toConnectAlmDiagnostics(publisher.recipe)).toBe(false);
+        expect(toNestedCommands(publisher.recipe.commands).map((command) => command.commandId))
+            .not.toContain('publication-workload-publisher-diagnostics-on');
+        expect(publisher.recipe.eventHistory).toBeUndefined();
+    });
+
+    it('builds recipes of a point above the cadence that the schema, the control validation and the preflight admit', () => {
+        for (const { role, recipe } of createRoles(ABOVE_CADENCE_POINT)) {
+            expect(validateJsonSchema(RALLAR_BLACK_BOX_TEST_RECIPE_SCHEMA, recipe), role).toEqual({ ok: true, errors: [] });
+            expect(toNestedCommands(recipe.commands).map((command) => validateRallarBlackBoxTestCommand(command)), role)
+                .toEqual(toNestedCommands(recipe.commands).map(() => ({ ok: true })));
+            expect(distributedRecipePreflight(recipe).errors, role).toEqual([]);
+        }
+    });
+});
+
+describe('the recipes of a point at or above the cadence', () => {
+    it('sends 600 frames 50 ms apart in one loop that may take two windows', () => {
+        const loop = createRecipes(ABOVE_CADENCE_POINT).publisher.recipe.commands.find((command) =>
+            command.commandId === 'publication-workload-publisher-frames'
+        );
+
+        expect(loop).toMatchObject({ commandId: 'publication-workload-publisher-frames', count: 600, intervalMs: 50, timeoutMs: 60_000 });
+    });
+
+    it('gates a publisher on what its stage staged, 570 of its 600 frames, and not on what it admitted', () => {
+        const { publisher } = createRecipes(ABOVE_CADENCE_POINT);
+
+        expect(toCommandsAfterBarrier(publisher.recipe, 'publication-workload-complete')).toEqual([{
+            kind: 'assert',
+            commandId: 'publication-workload-publisher-assert-staged-sends',
+            source: 'resultCache.publication-workload-publisher-stats.value.rallar.alm.publication.counters.staged',
+            operator: 'gte',
+            expected: 570
+        }]);
+    });
+
+    it('has a subscriber count one frame and refuse more than the 600 its publisher offered', () => {
+        const { subscriber } = createRecipes(ABOVE_CADENCE_POINT);
+        const commands = toCommandsAfterBarrier(subscriber.recipe, 'publication-workload-complete');
+
+        expect(commands.find((command) => command.kind === 'messages.received')).toMatchObject({ count: 1 });
+        expect(commands.find((command) => command.commandId === 'publication-workload-subscriber-assert-copies-within-frames'))
+            .toMatchObject({ operator: 'lte', expected: 600 });
+    });
+
+    it('keeps the gates of a point below the cadence that measures its lateness', () => {
+        const measured = createRecipes({ ...POINT, lateness: MEASURED });
+        const notMeasured = createRecipes(POINT);
+
+        expect(toCommandsAfterBarrier(measured.publisher.recipe, 'publication-workload-complete'))
+            .toEqual(toCommandsAfterBarrier(notMeasured.publisher.recipe, 'publication-workload-complete'));
+        expect(measured.subscriber.recipe).toEqual(notMeasured.subscriber.recipe);
     });
 });
