@@ -101,7 +101,8 @@ function createTrackSession(): TrackSession {
     const wsAdmissions: WsAdmission[] = [];
     const rtcHandedOver: string[] = [];
     const refused = new Set<string>();
-    let rtcAdmissionHold: Promise<void> | undefined;
+    /** The holds an RTC admission waits for before it runs; a release empties them. */
+    const rtcAdmissionHolds: Promise<void>[] = [];
     let clockReading = true;
     const clock = createDefaultBrowserServerClockFixture();
     const serverTime: ApiMiddleware['serverTime'] = {
@@ -122,7 +123,7 @@ function createTrackSession(): TrackSession {
         middleware: {
             rtcRxStreamer: {
                 enqueueOutboxIfAbsent: async (message, carrierGap) => {
-                    await rtcAdmissionHold;
+                    await Promise.all(rtcAdmissionHolds);
                     return refused.has(message.id.msgId)
                         ? {
                             verdict: { kind: 'unroutable', reason: 'no-route', detail: 'No RTC route.' },
@@ -196,9 +197,9 @@ function createTrackSession(): TrackSession {
         settle: (settlement) => epoch.settlements[settlement.carrier](settlement),
         holdRtcAdmissions: () => {
             const hold = Promise.withResolvers<void>();
-            rtcAdmissionHold = hold.promise;
+            rtcAdmissionHolds.push(hold.promise);
             return () => {
-                rtcAdmissionHold = undefined;
+                rtcAdmissionHolds.splice(0);
                 hold.resolve();
             };
         },

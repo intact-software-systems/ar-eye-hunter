@@ -44,7 +44,7 @@ export class KeyedSerialRuns<K> {
     }
 
     /** Settles, never rejecting, when the task settles or its hold bound passes, whichever comes first. */
-    private toHeld(ran: Promise<unknown>): Promise<void> {
+    private toHeld<T>(ran: Promise<T>): Promise<void> {
         const settled = ran.then(ignoreOutcome, ignoreOutcome);
         if (this.holdBound === undefined) {
             return settled;

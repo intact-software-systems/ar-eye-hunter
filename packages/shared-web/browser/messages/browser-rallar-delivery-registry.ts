@@ -204,9 +204,7 @@ export class BrowserRallarDeliveryRegistry {
     }
 
     private recordEach(settlements: readonly ALDeliverySettlement[]): void {
-        for (const settlement of settlements) {
-            this.recordOn(this.entries.get(settlement.msgId), settlement);
-        }
+        settlements.forEach((settlement) => this.recordOn(this.entries.get(settlement.msgId), settlement));
     }
 
     private recordOn(entry: DeliveryEntry | undefined, settlement: ALDeliverySettlement): void {
