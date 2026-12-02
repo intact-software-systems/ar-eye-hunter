@@ -35,6 +35,7 @@ import {
     createServerReceipt,
     createSharedHeadCarrierStores,
     createWsClientMintingPlanner,
+    holdOutboundClaims,
     type SharedHeadCarrierStores
 } from '../outbound-runtime-test-fixture.ts';
 
@@ -277,16 +278,86 @@ describe('the WS leg\'s carrier-prior walk: at most 32 lower WS sends, from the 
     it('costs a first admission the same reads behind 33 confirmed lower WS sends as behind 40', async () => {
         const reads = [];
         for (const confirmed of [33, 40]) {
-            const session = createFallbackSession();
+            let sent = 0;
+            const session = createFallbackSession(async () => {
+                sent += 1;
+                return { status: 'sent', submissionAttempted: true };
+            });
             await sendConfirmedOnWs(session.ws, confirmed);
+            await vi.waitFor(() => expect(sent).toBe(confirmed));
+            // No send runs while the admission is counted: a send's own reads are not the admission's.
+            const claims = holdOutboundClaims(session.wsStores);
             const before = session.wsStores.admissionStore.getReadOperationCount();
             await sendOnWs(session.ws, createRoomBroadcast(`fallback-${confirmed + 1}`));
             reads.push(session.wsStores.admissionStore.getReadOperationCount() - before);
+            await claims.release(session.ws);
         }
 
         expect(reads[1]).toBe(reads[0]);
     });
 });
+
+describe('a WS-leg copy states its carrier prior again at each send, from reads alone', () => {
+    it('sends a copy whose named lower WS send the server confirmed since its admission naming none', async () => {
+        const second = await resendSecondAfterFirstSettles({ firstAck: 'all-logical-recipients', confirmFirst: true });
+
+        expect(second.sentCarrierPriorSeqs).toEqual([1, 0]);
+        // The stored copy keeps the value of its admission: the send states the current one without a write.
+        expect(second.storedCarrierPriorSeq).toBe(1);
+    });
+
+    it('keeps naming a lower WS send the server has not answered for', async () => {
+        const second = await resendSecondAfterFirstSettles({ firstAck: 'all-logical-recipients', confirmFirst: false });
+
+        expect(second.sentCarrierPriorSeqs).toEqual([1, 1]);
+    });
+
+    it('keeps naming an unreceipted lower WS send while the pair can still write it', async () => {
+        const second = await resendSecondAfterFirstSettles({ firstAck: 'none', confirmFirst: false });
+
+        expect(second.sentCarrierPriorSeqs).toEqual([1, 1]);
+    });
+});
+
+interface ResentSecondInput {
+    readonly firstAck: ALAckMode;
+    /** Whether the server's `admitted` receipt for the first send lands between the second's two attempts. */
+    readonly confirmFirst: boolean;
+}
+
+interface ResentSecond {
+    /** The carrier prior each attempt of the second send put on the wire. */
+    readonly sentCarrierPriorSeqs: readonly (number | undefined)[];
+    readonly storedCarrierPriorSeq: number | undefined;
+}
+
+/** Two WS sends of a track; the second's first attempt fails, and its retry goes after the first send's receipt. */
+async function resendSecondAfterFirstSettles(input: ResentSecondInput): Promise<ResentSecond> {
+    const sentCarrierPriorSeqs: (number | undefined)[] = [];
+    const firstAttempt = Promise.withResolvers<void>();
+    const session = createFallbackSession(async (_prepared, _phase, lifecycle) => {
+        if (lifecycle.canonicalMessage.ordering?.seq !== 2) {
+            return { status: 'sent', submissionAttempted: true };
+        }
+        sentCarrierPriorSeqs.push(lifecycle.canonicalMessage.ordering.carrierPriorSeq);
+        if (sentCarrierPriorSeqs.length > 1) {
+            return { status: 'sent', submissionAttempted: true };
+        }
+        await firstAttempt.promise;
+        return { status: 'failed', submissionAttempted: true, reason: 'The socket closed.', retryAfterMs: 1 };
+    });
+    const first = await sendOnWs(session.ws, createRoomBroadcast('fallback-1', input.firstAck));
+    const second = await sendOnWs(session.ws, createRoomBroadcast('fallback-2'));
+    await vi.waitFor(() => expect(sentCarrierPriorSeqs).toHaveLength(1));
+    if (input.confirmFirst) {
+        expect(await session.ws.acceptReceipt(createServerReceipt(first, 'admitted', ['b', 'c'])))
+            .toEqual({ kind: 'committed' });
+    }
+    firstAttempt.resolve();
+    await vi.waitFor(() => expect(sentCarrierPriorSeqs).toHaveLength(2));
+    const stored = await session.wsStores.admissionStore.readSentMessage(second.id.msgId);
+    return { sentCarrierPriorSeqs, storedCarrierPriorSeq: stored?.msg.ordering?.carrierPriorSeq };
+}
 
 /** Sends `count` receipted WS room sends, each confirmed by the server's `admitted` receipt before the next. */
 async function sendConfirmedOnWs(
@@ -366,7 +437,12 @@ interface FallbackSession {
 }
 
 /** The WS carrier runtime and the RTC origin of one session, minting on one head per track, sending to b, c and d. */
-function createFallbackSession(): FallbackSession {
+function createFallbackSession(
+    sendPreparedMessage: ALOutboundMessageRuntime.Dependencies<ALOutboundTransportMessage>['sendPreparedMessage'] = async () => ({
+        status: 'sent',
+        submissionAttempted: true
+    })
+): FallbackSession {
     const backend = new InMemoryAdmissionBackend(createInMemoryALAdmissionState(new InMemoryQueueBox(new Map())), Date.now);
     const stores = createSharedHeadCarrierStores(SESSION_ID, backend);
     const origin = createRtcOriginOverlayFixture({
@@ -383,7 +459,7 @@ function createFallbackSession(): FallbackSession {
         ),
         decodePreparedMessage: decodeALOutboundTransportMessage,
         planOutgoingMessage: createWsClientMintingPlanner(SESSION_ID, handedOver),
-        sendPreparedMessage: async () => ({ status: 'sent', submissionAttempted: true })
+        sendPreparedMessage
     });
     return { backend, ws, wsStores: stores.ws, origin, handedOver };
 }
