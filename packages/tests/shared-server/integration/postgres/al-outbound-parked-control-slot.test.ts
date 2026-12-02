@@ -29,34 +29,36 @@ import { toTestALAckPayload } from '../../../al-control-test-payloads.ts';
 
 const runsOnPostgres = process.env.RALLAR_POSTGRES_INTEGRATION === '1';
 const postgresIt = runsOnPostgres ? it : it.skip;
-const postgresItFails = runsOnPostgres ? it.fails : it.skip;
 
 const NAMESPACE = 'parked-control-slot';
 
 afterEach(() => vi.restoreAllMocks());
 
 describe('Postgres: a second, differing control for a parked control\'s slot (gap 1)', () => {
-    // Pins gap 1 on PostgreSQL: `enqueueIfAbsent` keeps the parked row, yet the outbound admission answers the second
-    // control `pending-control`. The fix flips this to `it`.
-    postgresItFails('refuses a differing control whose slot a parked control holds, keeping the parked one', async () => {
+    postgresIt('refuses a differing control whose slot a parked control holds, keeping the parked one', async () => {
         await withParkedAck(async ({ store, control, message, loseNextCommit }) => {
             loseNextCommit();
 
-            expect(await control.admit(toDeliveredAck(message, 2), 'peer')).toMatchObject({ kind: 'rejected' });
+            expect(await control.admit(toDeliveredAck(message, 2), 'peer')).toMatchObject({
+                kind: 'rejected',
+                senderNack: 'identity-conflict'
+            });
             expect(await readParkedControl(store, message)).toEqual(toDeliveredAck(message, 1));
         });
     }, 60_000);
 
-    postgresIt('today answers the differing control pending-control and keeps only the parked one', async () => {
+    postgresIt('answers a repeat of the parked control pending-control and keeps the parked row', async () => {
         await withParkedAck(async ({ store, control, message, loseNextCommit }) => {
+            const key = toALOutboundWorkKey(NAMESPACE, toALOutboundPendingControlId(toDeliveredAck(message, 1)));
+            const parked = await store.backend.workQueue.getItem(key);
             loseNextCommit();
 
-            expect(await control.admit(toDeliveredAck(message, 2), 'peer')).toEqual({ kind: 'pending-control' });
-            expect(await readParkedControl(store, message)).toEqual(toDeliveredAck(message, 1));
+            expect(await control.admit(toDeliveredAck(message, 1), 'peer')).toEqual({ kind: 'pending-control' });
+            expect((await store.backend.workQueue.getItem(key))?.resource).toBe(parked?.resource);
         });
     }, 60_000);
 
-    // The queue answer the admission ignores: the row already under the key, with nothing of the candidate written.
+    // The queue answer the admission reads: the row already under the key, with nothing of the candidate written.
     postgresIt('answers enqueueIfAbsent of a differing admit-control row with the parked row and writes nothing', async () => {
         await withParkedAck(async ({ store, message }) => {
             const key = toALOutboundWorkKey(NAMESPACE, toALOutboundPendingControlId(toDeliveredAck(message, 2)));

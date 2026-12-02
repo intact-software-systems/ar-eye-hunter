@@ -11,8 +11,10 @@ import { createTestALOutboundControlAdmission } from '@shared-test/shared/create
 import { newALBroadcastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { newALAckControlMessage, newALNackControlMessage } from '@shared/al-contracts/al-control.ts';
 import { createInMemoryALAdmissionState, InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
+import { ALAdmissionCorruptionError } from '@shared/alm/al-admission-decoder.ts';
 import { ALAdmissionBackendConflictError } from '@shared/alm/ALAdmissionBackendConflictError.ts';
 import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
+import { toALIdentityConflictNack } from '@shared/alm/delivery/al-control-identity-conflict.ts';
 import {
     createALOutboundAdmissionStore,
     type ALOutboundAdmissionStore,
@@ -25,7 +27,7 @@ import type {
 import { decodeALOutboundTransportMessage, type ALOutboundTransportMessage } from '@shared/alm/outbound/al-outbound-transport-message.ts';
 import { toALOutboundWorkType } from '@shared/alm/outbound/al-outbound-work-entry.ts';
 import type { QueueBoxResourceEntryRepository } from '@shared/queuebox/queue-box-types.ts';
-import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
+import { EntityStatus, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 
 import {
@@ -41,23 +43,59 @@ import { toTestALAckPayload, toTestALNackPayload } from '../../../al-control-tes
 afterEach(() => vi.restoreAllMocks());
 
 describe('a second, differing control for a parked control\'s slot (gap 1)', () => {
-    // Pins gap 1: the slot is (sender, control msgId, typeId) and `retainIfAbsent` keeps the first row, yet the second
-    // control is answered `pending-control`. The fix flips this to `it`.
-    it.fails('refuses a differing control whose slot a parked control holds, keeping the parked one', async () => {
+    it('refuses a differing control whose slot a parked control holds, keeping the parked one', async () => {
         const { admissionStore, workQueue, control, loseNextCommit } = await createParkedAckFixture();
+        const parkedRows = await readParkedRows(admissionStore, workQueue);
         loseNextCommit();
 
-        expect(await control.admit(toAck(2), 'peer')).toMatchObject({ kind: 'rejected' });
+        expect(await control.admit(toAck(2), 'peer')).toEqual({
+            kind: 'rejected',
+            reason: 'Another control holds the identity of control ack from receiver',
+            senderNack: 'identity-conflict'
+        });
         expect(await readParkedControls(admissionStore, workQueue)).toEqual([toAck(1)]);
+        expect(await readParkedRows(admissionStore, workQueue)).toEqual(parkedRows);
     });
 
-    it('today answers the differing control pending-control and keeps only the parked one', async () => {
+    it('answers a repeat of the parked control pending-control and writes nothing', async () => {
         const { admissionStore, workQueue, control, loseNextCommit } = await createParkedAckFixture();
+        const parkedRows = await readParkedRows(admissionStore, workQueue);
         loseNextCommit();
 
-        expect(await control.admit(toAck(2), 'peer')).toEqual({ kind: 'pending-control' });
-        // Nothing of the second control is stored: the replay will admit the first.
-        expect(await readParkedControls(admissionStore, workQueue)).toEqual([toAck(1)]);
+        expect(await control.admit(toAck(1), 'peer')).toEqual({ kind: 'pending-control' });
+        expect(await readParkedRows(admissionStore, workQueue)).toEqual(parkedRows);
+    });
+
+    it('fails closed on a parked control slot whose row does not decode', async () => {
+        const { admissionStore, workQueue, control, loseNextCommit } = await createParkedAckFixture();
+        const [parked] = await readParkedRows(admissionStore, workQueue);
+        await workQueue.enqueue({ ...parked!, resource: '{"namespace":"parked-control-gaps"}' });
+        loseNextCommit();
+
+        await expect(control.admit(toAck(2), 'peer')).rejects.toBeInstanceOf(ALAdmissionCorruptionError);
+    });
+});
+
+describe('the sender of a refused control', () => {
+    it('refuses the identity-conflict NACK about it as about no message it owns, settling and writing nothing', async () => {
+        const stores = createDefaultOutboundTestStores();
+        const settlements: unknown[] = [];
+        const runtime = createDefaultOutboundTestRuntime({
+            stores,
+            queueEngine: new InboxOutboxEngine(),
+            settlements: (settlement) => settlements.push(settlement),
+            planOutgoingMessage: toRoomPlan,
+            sendPreparedMessage: async () => ({ status: 'sent', submissionAttempted: true })
+        });
+        // The sender handed its ACK to the carrier and kept no row for it; the owner refused it.
+        const nack = toALIdentityConflictNack({ control: toAck(2), selfPeerId: 'sender', nackMsgId: 'nack', nowMs: Date.now() });
+
+        expect(await runtime.acceptControlMessage(nack, 'peer')).toEqual({
+            kind: 'rejected',
+            reason: 'AL control has no retained outbound message obligation'
+        });
+        expect(settlements).toEqual([]);
+        expect(await stores.workQueue.getAllKeys()).toEqual([]);
     });
 });
 
@@ -172,11 +210,11 @@ function toAck(observedAtEpochMs: number): ALMessage {
     );
 }
 
-/** The controls the owner's parked `admit-control` rows hold, decoded the way its worker decodes them. */
-async function readParkedControls(
+/** The owner's waiting work rows, as the queue holds them. */
+async function readParkedRows(
     admissionStore: ALOutboundAdmissionStore<ALOutboundTransportMessage>,
     workQueue: QueueBoxResourceEntryRepository
-): Promise<readonly ALMessage[]> {
+): Promise<readonly ResourceEntry[]> {
     const page = await workQueue.readWorkPage({
         typeId: toALOutboundWorkType(admissionStore.namespace),
         status: EntityStatus.NEW,
@@ -184,8 +222,16 @@ async function readParkedControls(
         order: 'key',
         cursor: null
     });
+    return page.entries;
+}
+
+/** The controls the owner's parked `admit-control` rows hold, decoded the way its worker decodes them. */
+async function readParkedControls(
+    admissionStore: ALOutboundAdmissionStore<ALOutboundTransportMessage>,
+    workQueue: QueueBoxResourceEntryRepository
+): Promise<readonly ALMessage[]> {
     const payloads: ALOutboundDurableEffect<ALOutboundTransportMessage>[] = await Promise.all(
-        page.entries.map(async (entry) => (await admissionStore.readWorkSnapshot(entry, undefined)).payload)
+        (await readParkedRows(admissionStore, workQueue)).map(async (entry) => (await admissionStore.readWorkSnapshot(entry, undefined)).payload)
     );
     return payloads.flatMap((payload) => payload.kind === 'admit-control' ? [payload.msg] : []);
 }

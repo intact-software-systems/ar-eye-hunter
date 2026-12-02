@@ -9,6 +9,11 @@ import type { QueueBoxResourceEntryRepository } from '../../queuebox/queue-box-t
 import type { ResourceEntry } from '../../queuebox/ResourceEntry.ts';
 import { Either } from '../../resilience/Either.ts';
 import type { InboxOutboxEngine } from '../../services/inbox-outbox-engine.ts';
+import {
+    isALControlIdentityConflict,
+    toALIdentityConflictNack,
+    type ALControlIdentityConflict
+} from '../delivery/al-control-identity-conflict.ts';
 import type { ALStorageHealth } from '../storage/al-storage-health.ts';
 import type { ALStorageReadiness } from '../storage/al-storage-readiness.ts';
 import type { ALStorageRecoveryLane, ALStorageRecoveryReporter } from '../storage/al-storage-recovery-reporter.ts';
@@ -184,11 +189,14 @@ export namespace ALInboundMessageRuntime {
         readonly keepsVolatileMessageInMemory?: (msg: ALMessage) => boolean;
         /** Sends the control messages of one batch as one outbound admission, or a single one alone. */
         readonly sendControlMessages: (msgs: readonly ALMessage[]) => Promise<void>;
-        /** Answers `storage-unavailable` when the outbound store could not persist the control: a replay claim retries. */
+        /**
+         * Answers `storage-unavailable` when the outbound store could not persist the control: a replay claim retries.
+         * Answers the outbound owner's identity-conflict refusal, which this runtime answers the control's sender for.
+         */
         readonly onControlMessage?: (
             msg: ALMessage,
             acceptance: ALControlAcceptance
-        ) => Promise<void | UnpersistedControl>;
+        ) => Promise<void | UnpersistedControl | ALControlIdentityConflict>;
         readonly forwardMessage?: (input: ForwardMessageInputDto) => Promise<void | 'completed' | 'retry'>;
         /** Absence means a retried copy of an admitted message is never forwarded again. */
         readonly forwardRetriedCopy?: (copy: RetriedCopy) => Promise<void | 'completed' | 'retry'>;
@@ -468,13 +476,11 @@ export class ALInboundMessageRuntime {
                 result = { kind: 'pending-admission' };
                 return result;
             }
-            const acceptance: ALControlAcceptance = admitted.kind === 'committed'
-                ? admitted.acceptance
-                : { handled: false, completedPendingAcks: [] };
-            const handedOver = this.disposed ? undefined : await this.dependencies.onControlMessage?.(msg, acceptance);
-            const unpersisted = admitted.kind === 'storage-unavailable' ? admitted : handedOver || undefined;
+            const unpersisted = admitted.kind === 'storage-unavailable'
+                ? admitted
+                : await this.handOverControl(msg, admitted);
             result = unpersisted === undefined
-                ? { kind: 'control', handled: acceptance.handled }
+                ? { kind: 'control', handled: admitted.kind === 'committed' && admitted.acceptance.handled }
                 : {
                     kind: 'unpersisted-control',
                     unavailable: { cause: unpersisted.cause, detail: unpersisted.detail }
@@ -484,6 +490,42 @@ export class ALInboundMessageRuntime {
         finally {
             evidence?.publishAssociation('ingress', result?.kind ?? 'threw');
         }
+    }
+
+    /**
+     * A control this runtime refused because a parked control of other content holds its identity is not handed over;
+     * its sender is told so, as it is when the outbound owner refuses it the same way.
+     */
+    private async handOverControl(
+        msg: ALMessage,
+        admitted: Exclude<
+            ALInboundControlAdmissionResult,
+            Readonly<{ kind: 'pending-control' | 'storage-unavailable'; }>
+        >
+    ): Promise<ALInboundMessageRuntime.UnpersistedControl | undefined> {
+        const acceptance: ALControlAcceptance = admitted.kind === 'committed'
+            ? admitted.acceptance
+            : { handled: false, completedPendingAcks: [] };
+        const handedOver = this.disposed || isALControlIdentityConflict(admitted)
+            ? undefined
+            : await this.dependencies.onControlMessage?.(msg, acceptance) || undefined;
+        if (
+            isALControlIdentityConflict(admitted) ||
+            (handedOver !== undefined && isALControlIdentityConflict(handedOver))
+        ) {
+            await this.sendIdentityConflictNack(msg);
+        }
+        return handedOver?.kind === 'storage-unavailable' ? handedOver : undefined;
+    }
+
+    private async sendIdentityConflictNack(control: ALMessage): Promise<void> {
+        const { effectPreparation, clock } = this.dependencies;
+        await this.dependencies.sendControlMessages([toALIdentityConflictNack({
+            control,
+            selfPeerId: effectPreparation.selfPeerId,
+            nackMsgId: effectPreparation.newControlId(),
+            nowMs: clock.nowMs()
+        })]);
     }
 
     /** Memory first, so a control the memory lane handles never reaches IndexedDB. */

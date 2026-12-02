@@ -1,5 +1,5 @@
-import { SessionViewObservers } from './session-view-observers.ts';
 import { Temporal } from '@js-temporal/polyfill';
+import { SessionViewObservers } from './session-view-observers.ts';
 
 import { AL_WS_SERVER_CAPABILITIES, toALCarrierQosInputProvider } from '../../al-contracts/al-carrier-capabilities.ts';
 import {
@@ -25,6 +25,7 @@ import {
 import { isALWorldBroadcast } from '../../al-contracts/is-al-world-broadcast.ts';
 import { isALLogicalReceiptMode } from '../../al-contracts/validate-al-ack-support.ts';
 import type { ALOutboundPendingAckSnapshot } from '../../alm/al-runtime-state-stores.ts';
+import { isALControlIdentityConflict } from '../../alm/delivery/al-control-identity-conflict.ts';
 import type { ALDeliverySettlementSink } from '../../alm/delivery/al-delivery-lifecycle.ts';
 import {
     ALInboundMessageRuntime,
@@ -426,7 +427,8 @@ export class WsQueueBoxServerService {
             clock: this.clock,
             liveDelivery: this.liveDelivery,
             clusterPublication: this.clusterPublication,
-            outbound: this.outboundRuntime
+            outbound: this.outboundRuntime,
+            inboundLosses: dependencies.parkLosses
         });
         return { receipts, controlDelivery };
     }
@@ -683,7 +685,8 @@ export class WsQueueBoxServerService {
             dispatchInboxEntry: (entry, plan, source) => this.inboundDelivery.dispatchInboxEntry(entry, plan, source),
             sendControlMessages: (messages) => this.controlDelivery.sendControlMessages(messages),
             onControlMessage: async (message) => {
-                await this.receipts.acceptControlMessage(message);
+                const admitted = await this.receipts.acceptControlMessage(message);
+                return admitted !== undefined && isALControlIdentityConflict(admitted) ? admitted : undefined;
             },
             onReplayAdmitted: async (replayed) => {
                 const admitted = toWsQueueBoxServerReplayedAdmittedMessage(replayed);

@@ -370,7 +370,8 @@
           "almInbound": {
             "processLocal": true,
             "losses": {
-              "lostParks": "integer"
+              "lostParks": "integer",
+              "droppedIdentityConflictNacks": "integer"
             }
           },
           "caches": {

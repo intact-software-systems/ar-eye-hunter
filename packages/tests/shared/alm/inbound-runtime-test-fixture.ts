@@ -223,6 +223,10 @@ export interface CreateInboundTestRuntimeInput {
     readonly readGapNackRelayHops?: ALInboundMessageRuntime.Dependencies['readGapNackRelayHops'];
     /** Absent, the runtime relays no origin-addressed ACK, as a browser session does. */
     readonly readRelayedAckRejection?: ALInboundMessageRuntime.Dependencies['readRelayedAckRejection'];
+    /** Absent, the runtime relays no session's NACK or repair, as a browser session does. */
+    readonly readRelayedRepairRequestRejection?: ALInboundMessageRuntime.Dependencies['readRelayedRepairRequestRejection'];
+    /** Absent hands no control over, as a runtime without an outbound owner does. */
+    readonly onControlMessage?: ALInboundMessageRuntime.Dependencies['onControlMessage'];
 }
 
 /** The runtime never owns its engine here: a test drives every round it runs beyond a commit's own. */
@@ -263,6 +267,8 @@ export function createInboundTestRuntime(input: CreateInboundTestRuntimeInput): 
         isRoutedPeerReady: input.isRoutedPeerReady ?? (() => false),
         readPendingAdmissionAuthority: input.readPendingAdmissionAuthority,
         readRelayedAckRejection: input.readRelayedAckRejection,
+        readRelayedRepairRequestRejection: input.readRelayedRepairRequestRejection,
+        onControlMessage: input.onControlMessage,
         onReplayAdmitted: input.onReplayAdmitted,
         dispatchInboxEntry: async (entry) => {
             const msg = decodePersistedALMessage(entry.resource);

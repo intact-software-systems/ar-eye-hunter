@@ -32,6 +32,7 @@ describe('ReadAdminRealtime', () => {
         const parkLosses = new ALInboundParkLosses();
         parkLosses.recordLostPark();
         parkLosses.recordLostPark();
+        parkLosses.recordDroppedIdentityConflictNack();
         const readRealtime = new ReadAdminRealtime({
             nowEpochMs: () => NOW_EPOCH_MS,
             serverId: 'test-server',
@@ -51,7 +52,10 @@ describe('ReadAdminRealtime', () => {
             readAlmReceipts: () => ({ capacity: 256, messages: [] }),
             readAlmReceiptLosses: () => receiptLosses.getCounts(),
             readAlmCapacity: () => capacityCounts.getCounts(),
-            readAlmInboundLosses: () => ({ lostParks: parkLosses.getLostParks() }),
+            readAlmInboundLosses: () => ({
+                lostParks: parkLosses.getLostParks(),
+                droppedIdentityConflictNacks: parkLosses.getDroppedIdentityConflictNacks()
+            }),
             readCacheSizes: () => ({ groupAudienceSnapshots: 7 }),
             readAlmDeliveredMarkers: () => Promise.resolve(259)
         });
@@ -72,7 +76,10 @@ describe('ReadAdminRealtime', () => {
         });
         expect(realtime.almCapacity).toEqual({ counts: capacityCounts.getCounts(), processLocal: true });
         expect(realtime.almCapacity.counts).toMatchObject({ enforced: false, wouldRefuse: { sendRate: 1 } });
-        expect(realtime.almInbound).toEqual({ losses: { lostParks: 2 }, processLocal: true });
+        expect(realtime.almInbound).toEqual({
+            losses: { lostParks: 2, droppedIdentityConflictNacks: 1 },
+            processLocal: true
+        });
         expect(realtime).toMatchObject({
             generatedAtEpochMs: NOW_EPOCH_MS,
             serverId: 'test-server',

@@ -69,7 +69,7 @@ describe('ReadAdminOverview', () => {
                         counts: createDefaultWsQueueBoxServerCapacityCounts().getCounts(),
                         processLocal: true
                     },
-                    almInbound: { losses: { lostParks: 0 }, processLocal: true },
+                    almInbound: { losses: { lostParks: 0, droppedIdentityConflictNacks: 0 }, processLocal: true },
                     caches: { groupAudienceSnapshots: 0, processLocal: true },
                     alm: { deliveredMarkers: 0, processLocal: false }
                 })

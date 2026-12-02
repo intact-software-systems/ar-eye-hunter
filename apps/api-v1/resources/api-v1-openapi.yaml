@@ -7042,9 +7042,9 @@ components:
     AdminOperationsAlmInboundLosses:
       type: object
       description: >-
-        The pending admissions the WS server's inbound runtime lost in this process since it started, counted in its
-        memory whether or not an inbound diagnostics sink is wired.
-      required: [lostParks]
+        What the WS server's inbound runtime lost in this process since it started, counted in its memory whether or
+        not an inbound diagnostics sink is wired.
+      required: [lostParks, droppedIdentityConflictNacks]
       properties:
         lostParks:
           type: integer
@@ -7055,6 +7055,13 @@ components:
             delivery. It can over-count: a write whose call fails after its row committed is counted though the row
             exists, and a park a later call saves (the sender's retry, or the next lost-write retention) was counted
             once per failed call before it.
+        droppedIdentityConflictNacks:
+          type: integer
+          minimum: 0
+          description: >-
+            The `identity-conflict` NACKs this instance dropped: each answers a control refused because a parked
+            control of other content holds its identity, and is sent live only, so with no socket of the control's
+            sender here it is dropped and counted, and no row is written for it.
 
     AdminOperationsAlmReceiptEntry:
       type: object

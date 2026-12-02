@@ -334,7 +334,7 @@ export class WsQueueBoxServerReceiptAggregation {
      * is ended; a losing `end` is routine, since the last two ACKs of a message often both read a complete set, and
      * the winner's ended work delivers the receipt.
      */
-    async acceptControlMessage(message: ALMessage): Promise<void> {
+    async acceptControlMessage(message: ALMessage): Promise<ALOutboundControlAdmissionResult | undefined> {
         const control = decodeALControlMessage(message).right;
         const { serverPeerId } = this.#dependencies;
         if (
@@ -342,12 +342,13 @@ export class WsQueueBoxServerReceiptAggregation {
             (control.payload.toPeerId !== serverPeerId || isWsQueueBoxServerCountableAck(control.payload, serverPeerId))
         ) {
             await this.acceptAck(message, control.payload);
-            return;
+            return undefined;
         }
-        await this.#dependencies.acceptServerControl(message);
+        const admitted = await this.#dependencies.acceptServerControl(message);
         if (control?.type === 'nack' && isWsQueueBoxServerOwnOutsideAudienceNack(control.payload, serverPeerId)) {
             await this.writeOutsideAudienceNack(control.payload);
         }
+        return admitted;
     }
 
     /**

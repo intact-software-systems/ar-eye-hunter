@@ -1,15 +1,17 @@
 import { createTestALInboundControlAdmission } from '@shared-test/shared/create-test-al-inbound-work-port.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { decodeALNackPayload } from '@shared/al-contracts/al-control-value-codec.ts';
 import { newALAckControlMessage } from '@shared/al-contracts/al-control.ts';
 import type { ALMessageRejection } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { planALMessageHandling } from '@shared/al-contracts/al-policy.ts';
 import { createInMemoryALAdmissionState, InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
+import { ALAdmissionCorruptionError } from '@shared/alm/al-admission-decoder.ts';
 import { ALAdmissionBackendConflictError } from '@shared/alm/ALAdmissionBackendConflictError.ts';
 import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
 import { createALInboundAdmissionStore, type ALInboundAdmissionStore } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import type { ALInboundMessageRuntime, ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { decodeALInboundWorkEntry, toALInboundWorkType } from '@shared/alm/inbound/al-inbound-work-entry.ts';
-import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
+import { EntityStatus, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import {
     afterEach,
     describe,
@@ -35,23 +37,83 @@ const RECEIVER_SOCKET: ALInboundMessageRuntime.Source = { kind: 'ws-client', pee
 afterEach(() => vi.restoreAllMocks());
 
 describe('a second, differing control for a parked control\'s slot (gap 1)', () => {
-    // Pins gap 1: the slot is (sender, control msgId) and `retainIfAbsent` keeps the first row, yet the second
-    // control is answered `pending-control`. The fix flips this to `it`.
-    it.fails('refuses a differing control whose slot a parked control holds, keeping the parked one', async () => {
+    it('refuses a differing control whose slot a parked control holds, keeping the parked one', async () => {
         const { stores, control, backend } = await createParkedAckFixture();
+        const parkedRows = await readParkedRows(stores);
         loseNextWrite(backend);
 
-        expect(await control.admit(toAck(2), RECEIVER_SOCKET)).toMatchObject({ kind: 'rejected' });
+        expect(await control.admit(toAck(2), RECEIVER_SOCKET)).toEqual({
+            kind: 'rejected',
+            reason: 'Another control holds the identity of control ack from receiver',
+            senderNack: 'identity-conflict'
+        });
         expect(await readParkedControls(stores)).toEqual([toAck(1)]);
+        expect(await readParkedRows(stores)).toEqual(parkedRows);
     });
 
-    it('today answers the differing control pending-control and keeps only the parked one', async () => {
+    it('answers a repeat of the parked control pending-control and writes nothing', async () => {
         const { stores, control, backend } = await createParkedAckFixture();
+        const parkedRows = await readParkedRows(stores);
         loseNextWrite(backend);
 
-        expect(await control.admit(toAck(2), RECEIVER_SOCKET)).toEqual({ kind: 'pending-control' });
-        // Nothing of the second control is stored: the replay will admit the first.
-        expect(await readParkedControls(stores)).toEqual([toAck(1)]);
+        expect(await control.admit(toAck(1), RECEIVER_SOCKET)).toEqual({ kind: 'pending-control' });
+        expect(await readParkedRows(stores)).toEqual(parkedRows);
+    });
+
+    it('fails closed on a parked control slot whose row does not decode', async () => {
+        const { stores, control, backend } = await createParkedAckFixture();
+        const [parked] = await readParkedRows(stores);
+        await stores.workQueue.enqueue({ ...parked!, resource: '{"namespace":"parked-control-gaps"}' });
+        loseNextWrite(backend);
+
+        await expect(control.admit(toAck(2), RECEIVER_SOCKET)).rejects.toBeInstanceOf(ALAdmissionCorruptionError);
+    });
+});
+
+describe('the identity-conflict NACK a refused control\'s sender is answered with', () => {
+    it('answers the sender when this runtime refuses the control, and hands nothing over', async () => {
+        const { stores } = await createRelayStores();
+        const handedOver: string[] = [];
+        const fixture = createRelayRuntime(stores, {
+            onControlMessage: async (msg) => {
+                handedOver.push(msg.id.msgId);
+            }
+        });
+        await fixture.runtime.ready();
+        vi.spyOn(stores.admissionStore, 'commitBundle').mockResolvedValue('conflict');
+
+        expect((await fixture.runtime.admitIncomingMessage(toAck(1), RECEIVER_SOCKET)).right).toEqual({ kind: 'pending-admission' });
+        expect((await fixture.runtime.admitIncomingMessage(toAck(2), RECEIVER_SOCKET)).right).toEqual({ kind: 'control', handled: false });
+
+        expect(handedOver).toEqual([]);
+        expect(fixture.controlSends.flat().map(toSentNack)).toEqual([IDENTITY_CONFLICT_NACK]);
+    });
+
+    it('answers the sender when the outbound owner refuses the control it was handed', async () => {
+        const fixture = createRelayRuntime((await createRelayStores()).stores, {
+            onControlMessage: async () => ({ kind: 'rejected', reason: 'held', senderNack: 'identity-conflict' })
+        });
+        await fixture.runtime.ready();
+        // An ACK of the server's own message: no relay row admits it, so it goes to the outbound owner.
+        const ownAck = newALAckControlMessage(
+            { v: 4, msgId: 'ack', ts: 1, senderId: 'receiver', traceId: 'trace-parked-control-gaps' },
+            toTestALAckPayload({
+                ackedMsgId: 'server-message',
+                originPeerId: 'server',
+                logicalRecipientPeerId: 'receiver',
+                fromPeerId: 'receiver',
+                toPeerId: 'server',
+                status: 'delivered',
+                observedAtEpochMs: 1,
+                carrier: 'ws'
+            })
+        );
+
+        expect((await fixture.runtime.admitIncomingMessage(ownAck, RECEIVER_SOCKET)).right).toEqual({
+            kind: 'control',
+            handled: false
+        });
+        expect(fixture.controlSends.flat().map(toSentNack)).toEqual([IDENTITY_CONFLICT_NACK]);
     });
 });
 
@@ -144,6 +206,45 @@ async function replayRelayedAckAfterRevocation(): Promise<RevokedReplay> {
     return { acks: stored.acks.map((ack) => ack.fromPeerId), rejectionReads };
 }
 
+/** The NACK `receiver` is owed for its ACK `ack`: from the server, speaking for the server, about the ACK's own id. */
+const IDENTITY_CONFLICT_NACK = {
+    envelope: { senderId: 'server', toPeerId: 'receiver' },
+    msgId: 'ack',
+    fromPeerId: 'server',
+    toPeerId: 'receiver',
+    logicalRecipientPeerId: 'server',
+    originPeerId: 'receiver',
+    reason: 'identity-conflict'
+};
+
+function toSentNack(msg: ALMessage): typeof IDENTITY_CONFLICT_NACK {
+    const nack = decodeALNackPayload(JSON.parse(msg.payload.resource));
+    return {
+        envelope: { senderId: msg.id.senderId, toPeerId: msg.targets?.mode === 'unicast' ? msg.targets.toPeerId : '' },
+        msgId: nack.msgId,
+        fromPeerId: nack.fromPeerId,
+        toPeerId: nack.toPeerId,
+        logicalRecipientPeerId: nack.logicalRecipientPeerId,
+        originPeerId: nack.originPeerId,
+        reason: nack.reason
+    };
+}
+
+/** The WS server's runtime over a relay's stores: it admits every ACK a session relays for its origin. */
+function createRelayRuntime(
+    stores: ALInboundRuntimeStores,
+    input: Pick<Parameters<typeof createInboundTestRuntime>[0], 'onControlMessage' | 'readRelayedAckRejection'>
+): ReturnType<typeof createInboundTestRuntime> {
+    return createInboundTestRuntime({
+        stores,
+        carrier: 'ws',
+        effectWorkerId: 'server-worker',
+        selfPeerId: 'server',
+        readRelayedAckRejection: input.readRelayedAckRejection ?? (async () => undefined),
+        onControlMessage: input.onControlMessage
+    });
+}
+
 /** A relay's stores holding `message`'s row: an ACK owed by `receiver`, to be relayed to `sender`. */
 async function createRelayStores(): Promise<{ backend: InMemoryAdmissionBackend; stores: ALInboundRuntimeStores; }> {
     const state = createInMemoryALAdmissionState();
@@ -230,8 +331,8 @@ function toAck(observedAtEpochMs: number): ALMessage {
     );
 }
 
-/** The controls the lane's parked `admit-control` rows hold. */
-async function readParkedControls(stores: ALInboundRuntimeStores): Promise<readonly ALMessage[]> {
+/** The lane's waiting work rows, as the queue holds them. */
+async function readParkedRows(stores: ALInboundRuntimeStores): Promise<readonly ResourceEntry[]> {
     const page = await stores.workQueue.readWorkPage({
         typeId: toALInboundWorkType(stores.admissionStore.namespace, 'ws'),
         status: EntityStatus.NEW,
@@ -239,7 +340,12 @@ async function readParkedControls(stores: ALInboundRuntimeStores): Promise<reado
         order: 'key',
         cursor: null
     });
-    return page.entries.flatMap((entry) => {
+    return page.entries;
+}
+
+/** The controls the lane's parked `admit-control` rows hold. */
+async function readParkedControls(stores: ALInboundRuntimeStores): Promise<readonly ALMessage[]> {
+    return (await readParkedRows(stores)).flatMap((entry) => {
         const { payload } = decodeALInboundWorkEntry(entry, stores.admissionStore.namespace);
         return payload.kind === 'admit-control' ? [payload.msg] : [];
     });

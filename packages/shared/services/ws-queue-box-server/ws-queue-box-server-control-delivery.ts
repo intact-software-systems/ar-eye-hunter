@@ -1,4 +1,6 @@
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
+import { isALIdentityConflictNack } from '../../alm/delivery/al-control-identity-conflict.ts';
+import type { ALInboundParkLosses } from '../../alm/inbound/lane/al-inbound-park-losses.ts';
 import type {
     ALOutboundDispatchPlan,
     ALOutboundMessageRuntime
@@ -16,6 +18,7 @@ export namespace WsQueueBoxServerControlDelivery {
         readonly liveDelivery: Pick<WsQueueBoxServerLiveDelivery, 'sendToResolvedPeer'>;
         readonly clusterPublication: Pick<WsQueueBoxServerClusterPublication, 'hasPublisher'>;
         readonly outbound: Pick<ALOutboundMessageRuntime<WsQueueBoxServerPreparedMessage>, 'enqueueIfAbsent'>;
+        readonly inboundLosses: Pick<ALInboundParkLosses, 'recordDroppedIdentityConflictNack'>;
     }
 }
 
@@ -23,6 +26,8 @@ export namespace WsQueueBoxServerControlDelivery {
  * Sends the controls this instance's inbound work produces. Any instance may claim that work, so a
  * control whose target has no socket here goes to the outbox, whose dequeue publishes it to every
  * instance once; without a cluster publisher no other instance exists and the control is dropped.
+ * An `identity-conflict` NACK is the one exception: it goes live only and is dropped and counted
+ * without a socket here, so it writes no row (ruled 2026-11-29).
  */
 export class WsQueueBoxServerControlDelivery {
     readonly #dependencies: WsQueueBoxServerControlDelivery.Dependencies;
@@ -44,6 +49,10 @@ export class WsQueueBoxServerControlDelivery {
             return;
         }
         if (this.#dependencies.liveDelivery.sendToResolvedPeer({ peerId: toPeerId, message }) > 0) {
+            return;
+        }
+        if (isALIdentityConflictNack(message)) {
+            this.#dependencies.inboundLosses.recordDroppedIdentityConflictNack();
             return;
         }
         if (!this.#dependencies.clusterPublication.hasPublisher()) {

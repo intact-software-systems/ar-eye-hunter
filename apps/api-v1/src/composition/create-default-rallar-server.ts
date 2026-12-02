@@ -320,7 +320,10 @@ function createDefaultApiV1AdminServices(
         readAlmReceipts: runtime.almReceiptDiagnostics.readDiagnostics,
         readAlmReceiptLosses: () => runtime.almReceiptLosses.getCounts(),
         readAlmCapacity: () => runtime.almCapacityCounts.getCounts(),
-        readAlmInboundLosses: () => ({ lostParks: runtime.almParkLosses.getLostParks() }),
+        readAlmInboundLosses: () => ({
+            lostParks: runtime.almParkLosses.getLostParks(),
+            droppedIdentityConflictNacks: runtime.almParkLosses.getDroppedIdentityConflictNacks()
+        }),
         readCacheSizes: () => ({ groupAudienceSnapshots: runtime.groupCurrentSnapshotCache.size() }),
         readAlmDeliveredMarkers: runtime.readAlmDeliveredMarkers,
         crdtAdminRepository: crdtLogRepository,
