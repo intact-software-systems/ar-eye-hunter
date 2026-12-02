@@ -531,6 +531,29 @@ What the build found that the design did not say:
 - **B5 cannot be staged on the lane under the strategy.** Any RTC hold hands the frame over (D56), so no RTC frame
   arrives late. `packages/tests/shared/services/ws-queue-box-server-recipient-copy.test.ts` proves it.
 
+Fix round 4 (the final review's findings):
+
+- **B1. A leg stays takeable until its hand-over runs.** A leg whose settlement starts its hand-over is held as handing
+  over, not dropped from the watches, until its task runs in the track's order; a WS first admission that runs first
+  takes it. A lower leg that settled while a higher fresh fallback waited in the track, or sat in its RTC admission,
+  reached WS after it before.
+- **S6. Every WS first admission runs in its track's order.** A plain `ws` send and a `ws-then-rtc` first leg take the
+  track's lower RTC legs first, as an admission-time fallback does. A refused leg mints nothing and settles at once.
+  Without a server-clock reading the take lets an unjudged leg go (it stays on RTC and never reaches WS late), and a
+  track task holds its track at most 10.5 s, the longest a receiver holds a gap.
+- **S1. The carrier prior is stated again at each send, from reads alone.** The send guards read it from the send
+  the admission named downwards; the stored copy keeps its admission's value, so no write. The server's parked
+  admission compares a re-sent copy without the origin's word. The record is not stated again: the RTC pair's
+  positions may have moved past the copy. An `ack: 'none'` send stays named while it is servable.
+- **S2. The volatile pairs share a supersedence namespace and no ordering head.** The volatile lane mints no sequence
+  (a sequenced room send runs durable), so it takes no room-floor read, shared-position read or `admitted`-receipt
+  position write.
+- **S3. The carrier-prior walk reads at most 32 lower WS sends.** A server's `admitted` receipt does not say its
+  position passed the send (a copy held behind a gap is admitted too). A capped walk names the highest servable send
+  it read.
+- **N3.** The RTC send strips the origin's word, which a shared canonical row holds after a WS leg's hand-over and an
+  RTC pair whose hand-over failed could still send from.
+
 Open item, folded into slice 2 by ruling 8: a WS-leg copy that reaches the server after its bounded hold has ended is
 dropped `stale` without an answer, and the sender's handle runs to `receipt-exhausted`.
 
@@ -539,8 +562,8 @@ dropped `stale` without an answer, and the sender's handle runs to `receipt-exha
 Every slice works test first, in a draft pull request, with Opus subagents for building and review. Every slice that
 changes browser code measures both bundle budgets after merging `main`:
 
-- the facade `browser/rallar.ts` measured 339.9 of 340 KiB after slice 1's first build;
-- the headless agent measured 441.7 of 443 KiB, after slice 1 raised its budget from 442.
+- the facade `browser/rallar.ts` measured 341.3 of 342 KiB after slice 1's fourth fix round (main's budget is 340);
+- the headless agent measured 443.8 of 445 KiB after the same round (main's budget is 443).
 
 A slice that crosses a budget raises it to the smallest whole KiB above its measurement, as D714 did.
 
@@ -550,6 +573,14 @@ A slice that crosses a budget raises it to the smallest whole KiB above its meas
      shared supersedence row) and `compute-al-ordering-prior-seq-record.ts`.
    - Meets the server: `packages/shared/services/ws-queue-box-server/scope/to-ws-queue-box-server-recipient-copy.ts`,
      and the server's inbound gate through `packages/shared/alm/inbound/` (`computeALOrderingObservation`).
+   - Meets the browser messages: `packages/shared-web/browser/messages/` (`browser-message-fallback-controller.ts`,
+     `browser-rallar-message-dispatch.ts`, `browser-rallar-delivery-registry.ts`) and
+     `packages/shared/resilience/keyed-serial-runs.ts` (its hold bound).
+   - Meets the stores: `packages/shared/alm/al-runtime-stores.ts`, the browser composition root
+     (`initialise-browser-middleware.ts`) and the store wiring (`browser-al-runtime-stores.ts`,
+     `initialise-browser-rtc-runtime.ts`, `create-browser-web-socket-queue-box.ts`).
+   - Meets the send path: `al-outbound-message-effects.ts`, `read-al-outbound-send-guards.ts` and the inbound parked
+     admission (`al-inbound-message-admission.ts`).
    - Meets the lane: the fault helper and two cells.
    - Conflicts with:
      - #999 (`al-outbound-message-runtime.ts`, `lane/`, `message-end/`);
