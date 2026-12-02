@@ -410,9 +410,10 @@ describe('a loop through the union of two layouts', () => {
 
     // A frame that reaches a peer with no deadline (a proof-carrying frame passed on untouched, or a foreign sender's)
     // holds its message-id dedupe row only for the window. Every copy here arrives without a deadline and 1 s after it
-    // was sent, so each repeat meets a dedupe row that has already expired; the message-owner row of its id and sender
-    // still lives, so the repeat is a duplicate, neither delivered nor forwarded again.
-    it('a frame without a deadline and with a dedupe window of 0 still stops at the first repeat in a union with a cycle', async () => {
+    // was sent, so each repeat meets a dedupe row that has already expired. The message-owner row of its id and sender
+    // still lives, and outlives the first delivery's row, so the repeat is answered `duplicate` at admission: it is
+    // neither delivered nor forwarded again, and no delivery or forward row is written for it.
+    it('answers the first repeat of a deadline-free frame with a dedupe window of 0 as a duplicate of the live id, in a union with a cycle', async () => {
         const mesh = createOverlapMesh({
             sessionIds: ['a', 'b', 'c', 'd'],
             previousTree: CHAIN_PREVIOUS,

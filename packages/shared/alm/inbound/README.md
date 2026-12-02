@@ -218,10 +218,12 @@ store write the row through the one mutation.
 
 A copy is also `duplicate` while the message-owner row of its id and sender lives, whatever dedup key it names: another
 `semanticKey`, `msg-id+sender` after `msg-id` or the reverse, or its own key past that key's window
-([`computeALInboundPlanningObservations`](./al-inbound-planner-snapshot.ts), ruled 2026-11-29, S7). The owner row
-lives `msgOwnerTtlMs` on the durable lane and the receipt grace past the deadline on the volatile lane; the planning
-reads it in the same read session as the dedup row, on every carrier. Such a copy writes the duplicate path's rows and
-gets its answers, as a same-key duplicate does; the origin-authenticated readmission above is unchanged.
+([`computeALInboundPlanningObservations`](./al-inbound-planner-snapshot.ts), ruled 2026-11-29 and 2026-12-02, S7). So
+a dedup window shorter than the owner row no longer readmits the same id and sender: the windows above decide only how
+long a copy under the same key with another id, or from another sender, is dropped. The owner row lives
+`msgOwnerTtlMs` on the durable lane and the receipt grace past the deadline on the volatile lane; the planning reads it
+in the same read session as the dedup row, on every carrier. Such a copy writes the duplicate path's rows and gets its
+answers, as a same-key duplicate does; the origin-authenticated readmission above is unchanged.
 
 What is partitioned per carrier is which QueueBox work rows a runtime may
 claim. [`toALInboundWorkType`](./al-inbound-work-entry.ts) types a work row
@@ -449,8 +451,9 @@ held holds its own on the same carrier as the first, so each receipt is confirme
 slot holding `collectionEntries` (256) pairs, the most its decoder reads, records no further pair, whose copy then
 draws no answer at the release.
 
-No retried copy is delivered locally twice: a copy meets the dedup row. The one admitted message is handed to the
-application again only when its own work runs twice: an ordered delivery's completion that hands the work back (below,
+No retried copy is delivered locally twice: a copy meets the dedup row, or the owner row of its id and sender. The
+one admitted message is handed to the application again only when its own work runs twice: an ordered delivery's
+completion that hands the work back (below,
 "A delivery's completion"), a crash between dispatch and completion, or a second instance that claims the work after
 the first one's lease ran out. A next hop outside the frozen audience reads complete at the origin once
 its own terminal hop-end arrives, which confirms no recipient but completes its hop in the origin's hop view, so a

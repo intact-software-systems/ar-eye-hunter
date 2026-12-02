@@ -2519,12 +2519,16 @@ later message of its `supersedenceKey` replaced it while it was held, when that
 later copy arrives over the other carrier, when a retried copy arrives after
 the copy that closed the gap was admitted and before a release that then
 delivers nothing, and when a retried copy arrives after the message's
-deadline while the recipient still keeps the message's dedup row: with identity
-dedup (the default) until the later of its admission plus the dedup window (60 s
-by default) and its deadline plus 30 s, that term at most the message-owner
-lifetime (60 min by default), and with `semantic-key` dedup for the window only,
-so a 60 s send with the default dedup is answered `delivered` up to about 30 s
-after its deadline and a 2 s send up to about 58 s after it; a copy a relay handed over while
+deadline while the recipient still keeps the message's dedup row or its
+message-owner row: the dedup row with identity dedup (the default) until the
+later of its admission plus the dedup window (60 s by default) and its deadline
+plus 30 s, that term at most the message-owner lifetime (60 min by default), and
+with `semantic-key` dedup for the window only; the owner row until the deadline
+plus 30 s on a page's in-memory lane, and for the message-owner lifetime on a
+`local-inbox` lane. So on the in-memory lane a 60 s send with the default dedup
+is answered `delivered` up to about 30 s after its deadline and a 2 s send up to
+about 58 s after it, and on a `local-inbox` lane up to the owner lifetime after
+its admission; a copy a relay handed over while
 it was an authorized neighbour is delivered after that relay left the room or
 was removed or expelled, and for a send with no publisher proof that relay is
 the only witness of its content. A server record that counts the RTC origin's

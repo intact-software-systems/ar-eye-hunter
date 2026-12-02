@@ -1100,7 +1100,9 @@ Notes on the rows that need them:
   change and the receipt row a refused receipted copy writes were both put in the AppInbox rule's
   words and answered "Approve it (Recommended)"; an id is live "While owner row lives
   (Recommended)"; such a copy is answered "As a same-key duplicate (Recommended)"; and the ledger
-  keys a data copy "by id and sender (Recommended)". The refusal itself is still to build.
+  keys a data copy "by id and sender (Recommended)". The refusal itself is still to build. #1018
+  builds the live-id refusal: the shared planning answers such a copy as a duplicate while the
+  owner row lives, and the ledger keys a data copy by its id within the sender's own ledger.
 
 ### 5.3 Scale, performance and overload
 
@@ -2261,7 +2263,7 @@ and added one row to the matrix.
     (Recommended)"), and the caps contract states the four frame sizes `main` enforces ("Stands;
     trace the sizes (Recommended)"). Next: the refusal of a live message id admitted again under
     another dedup key, whose pin is on branch `claude/alm-caps-readmission-pin` and whose design is
-    ruled; a sender supersedes only its own streams ("Own streams only (Recommended)"), pinned
+    ruled (#1018 builds the live-id refusal); a sender supersedes only its own streams ("Own streams only (Recommended)"), pinned
     first, its store-write change put to the maintainer in the AppInbox rule's words; then
     enforcement. Unblocked by: nothing. Meets: the WS server's socket ingress owner of #978,
     `packages/shared/services/ws-queue-box-server/ingress/ws-queue-box-server-socket-ingress.ts`, which #988 also
@@ -3027,6 +3029,20 @@ an item's note holds the detail, the line names the item.
   key."; "Pin it, ask again": "Write the test that shows what the stores and a recipient see when
   one member names another's stream key, change nothing, and bring this question back with that
   evidence." Answer: "Own streams only (Recommended)" (S7, queue item 10).
+- **The caps (S7), the live id and its own dedup window, 2026-12-02.** Asked: "Caps slice 5
+  (#1018), the live-id refusal you ruled (an id is live 'While owner row lives', about an
+  hour): implemented that way, it also makes a copy under its OWN dedup key a duplicate after that
+  key's dedup window, while the owner row lives. Two existing RTC tests relied on the old reading:
+  `semantic-key` with a 0 window, and `msg-id` with a 0 window and no deadline, where a repeat
+  round past the window was `admitted` and now is `duplicate`; delivery stays once per peer. So for
+  one id and sender, a dedup window shorter than the owner row no longer admits a later copy. Is
+  that what you want?" Options: "Yes, the id governs (Recommended)": "Keep it: one id and sender is
+  admitted once while its owner row lives, whatever key or window a copy names. The inbound README
+  states that a dedup window shorter than the owner row no longer readmits the same id; the two RTC
+  tests keep their new `duplicate` expectations."; "Only another key": "Narrow the rule: the owner
+  row makes a copy a duplicate only when it names another dedup key; a copy under its own key keeps
+  that key's window as before (a semantic-key or msg-id copy past its window is admitted again)."
+  Answer: "Yes, the id governs (Recommended)" (S7, queue item 10).
 - **The bundle budget, 2026-11-28.** The headless agent's budget rises from 441 to 442 KiB (#947,
   P9).
 - **The publication workload family (P1), 2026-11-27.** The campaign's fault leg 2 and its

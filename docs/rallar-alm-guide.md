@@ -99,7 +99,9 @@ send that the next tab sends again, and a repeated round of the WS server's outb
 The dedup row lives at least 60 s by default, and as long as the message's deadline plus 30 s,
 capped at 60 minutes
 ([`computeALInboundDedupExpiryMs`](../packages/shared/alm/inbound/admission/al-inbound-delivery-mutations.ts)).
-A copy that arrives after the row expired is delivered again.
+A copy of the same id and sender is also dropped while the message-owner row lives, whatever dedup
+key or window it names: until the deadline plus 30 s on a page's in-memory lane, for 60 minutes on a
+`local-inbox` lane. A copy is delivered again only after both rows expired.
 
 ### When a handler sees a message twice
 
