@@ -420,7 +420,8 @@ inbound runtime sends one to the sender of a control refused because a parked
 control of other content holds its identity. `WsQueueBoxServerControlDelivery`
 sends it live only, ruled 2026-11-29 ("Live only, no row"): with no socket of
 the sender on this instance it is dropped and counted, never handed to the
-cluster outbox, so it writes no row. The admin realtime read reports it as
+cluster outbox, so it writes no row. A hand-off that fails is counted the same
+way, and the refusal stands. The admin realtime read reports it as
 `almInbound.losses.droppedIdentityConflictNacks`.
 
 ## Two steps before a final outbox row

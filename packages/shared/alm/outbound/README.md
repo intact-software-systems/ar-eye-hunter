@@ -608,12 +608,12 @@ arrival does: one it refuses completes its row and is stated `not-handled` with 
 control's source, which says who spoke, never what they may do.
 
 The parked row's key (`toALOutboundPendingControlId`: sender, control id and type) holds one control. A repeat of the
-parked control waits on it, `pending-control`, writing nothing; a control of other content under that key is refused
-`rejected` with `senderNack: 'identity-conflict'`, writes nothing, and the inbound runtime that handed it over answers
-its sender with an `identity-conflict` NACK about the control's own id (R1b, ruled 2026-11-29). That NACK is not
-retryable: no copy of that identity can be admitted. Its sender keeps no row for a control it handed to its carrier,
-so its own outbound owner refuses the NACK as naming no message it owns, and settles nothing. A parked row that does
-not decode fails closed with `ALAdmissionCorruptionError`.
+parked control, compared without its per-copy transport fields, waits on it, `pending-control`, writing nothing; a
+control of other content under that key is refused `rejected` with `senderNack: 'identity-conflict'`, writes nothing,
+and the inbound runtime that handed it over answers its sender with an `identity-conflict` NACK about the control's own
+id (R1b, ruled 2026-11-29). That NACK is not retryable: no copy of that identity can be admitted. Its sender keeps no
+row for a control it handed to its carrier, so its own outbound owner refuses the NACK as naming no message it owns,
+and settles nothing. A parked row that does not decode fails closed with `ALAdmissionCorruptionError`.
 A committed `resync-required` NACK is a hop's refusal of a
 retained send (D50): it states a `relay-rejected` settlement, which ends a receipt-tracked handle
 `rejected`, and like a `stale` NACK it ends the receipt row and its repair attempts, so nothing resends

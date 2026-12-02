@@ -26,7 +26,7 @@ session: a bearer token and the `x-client-id` header of a client named in `AUTH_
   [`alm-receipt-diagnostics.ts`](../packages/shared-server/rallar-system/observability/alm-receipt-diagnostics.ts)).
 - `almInbound.losses.lostParks`: parked messages whose park failed ([Parked messages](#parked-messages)).
 - `almInbound.losses.droppedIdentityConflictNacks`: `identity-conflict` NACKs dropped because the refused control's
-  socket was not on the instance. Each answers a control refused because a parked control of other content holds its
+  socket was not on the instance, or because the carrier refused the hand-off. Each answers a control refused because a parked control of other content holds its
   identity; it is sent live only and no row is written for it. A count that rises names a sender reusing control ids.
 - `groupFormation.metrics.wsLiveResend`: what the live resend did ([Live resends](#live-resends)).
 - `almCapacity.counts`: what each capacity limit would refuse, counted and not enforced
