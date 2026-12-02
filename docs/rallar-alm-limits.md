@@ -164,7 +164,7 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: Every carrier; hop-ordered tracks.
   - Removed by: Rewriting the owner row's `deliveredLocally` in the same direct transaction that completes the message without a delivery.
   - Source: [API reference, the **Limits:** paragraph](rallar-api-reference.md#ordering-repair-and-resynchronization); #965. Ruled 2026-11-29: "Fix it on the second path". [R20]
-- **Open: added by #1018.** A message id is refused for reuse while its owner row lives: a later copy of the same id and sender is a duplicate whatever dedup key or window it names, for up to an hour (`msgOwnerTtlMs`) on a durable lane and until the deadline plus 30 s on an in-memory lane, at most an hour. Give every new message a new id.
+- **Open: added by #1018.** A message id is refused for reuse while its owner row lives: a later copy of the same id and sender is a duplicate whatever dedup key or window it names, for up to an hour (`msgOwnerTtlMs`) on a durable lane and until the deadline plus 30 s on an in-memory lane. On the in-memory lane the hour cap holds for an unreceipted message's live-id marker only; a receipted message's owner row there lives to its deadline plus 30 s, however far that is. Give every new message a new id.
   - Applies to: Every carrier and durability.
   - Removed by: Nothing planned.
   - Source: [inbound README, dedup retention](../packages/shared/alm/inbound/README.md#dedup-retention); #1018. Ruled 2026-11-29: "While owner row lives (Recommended)"; 2026-12-02: "Yes, the id governs (Recommended)", "Keep the row to deadline+30s (Recommended)", then "Keep a small id marker (Recommended)". [S7]

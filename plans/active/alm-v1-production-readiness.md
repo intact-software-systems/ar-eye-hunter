@@ -3029,71 +3029,76 @@ an item's note holds the detail, the line names the item.
   key."; "Pin it, ask again": "Write the test that shows what the stores and a recipient see when
   one member names another's stream key, change nothing, and bring this question back with that
   evidence." Answer: "Own streams only (Recommended)" (S7, queue item 10).
-- **The caps (S7), the live id and its own dedup window, 2026-12-02.** Asked: "Caps slice 5
-  (#1018), the live-id refusal you ruled (an id is live 'While owner row lives', about an
-  hour): implemented that way, it also makes a copy under its OWN dedup key a duplicate after that
-  key's dedup window, while the owner row lives. Two existing RTC tests relied on the old reading:
-  `semantic-key` with a 0 window, and `msg-id` with a 0 window and no deadline, where a repeat
-  round past the window was `admitted` and now is `duplicate`; delivery stays once per peer. So for
-  one id and sender, a dedup window shorter than the owner row no longer admits a later copy. Is
-  that what you want?" Options: "Yes, the id governs (Recommended)": "Keep it: one id and sender is
-  admitted once while its owner row lives, whatever key or window a copy names. The inbound README
-  states that a dedup window shorter than the owner row no longer readmits the same id; the two RTC
-  tests keep their new `duplicate` expectations."; "Only another key": "Narrow the rule: the owner
-  row makes a copy a duplicate only when it names another dedup key; a copy under its own key keeps
-  that key's window as before (a semantic-key or msg-id copy past its window is admitted again)."
-  Answer: "Yes, the id governs (Recommended)" (S7, queue item 10).
-- **The caps (S7), the volatile lane's owner row, 2026-12-02.** Asked: "Correction to the earlier live-id
-  question: on the in-memory (volatile) lane, an UNRECEIPTED message's owner row is reclaimed at the lane's
-  next sweep (at most 60 s), not kept to the deadline plus the receipt grace as my option text said. A
-  reviewer probe (#1018): after the sweep, a copy under another key is admitted and delivered twice. This
-  affects every browser's in-memory lane on both carriers and an API server in memory mode; a PostgreSQL-mode
-  server keeps only instance-local RTC signals in memory, so its data is not affected. What should the live-id
-  rule do there?" Options: "Keep the row to deadline+30s (Recommended)": "The volatile lane keeps an
-  unreceipted message's owner row until its deadline plus the 30 s receipt grace instead of reclaiming it at
-  the next sweep, so the rule holds there as on the durable lane. Memory only, no database write; it costs one
-  small row per live unreceipted message for its deadline, inside the volatile budgets."; "State it as a
-  limit": "No change: the limits page and the docs say that on the in-memory lane the live-id rule for an
-  unreceipted message ends when the lane's sweep reclaims it, within 60 s, after which a copy under another
-  key is admitted again." Answer: "Keep the row to deadline+30s (Recommended)" (S7, queue item 10).
-- **The caps (S7), the receipt record for a live-id duplicate, 2026-12-02 (AppInbox rule).** Asked: "This
-  writes outside AppInbox. It departs from the rule 'AppInbox is mandatory for every incoming database
-  mutation'. When you approved answering a refused receipted copy (`receiver` or `group-leader` room send) of
-  a live id 'As a same-key duplicate', I said the receipt record is not written. The #1018 review found two
-  branches where it is, in the `alm-receipt-record` store (under review), for a copy that wrote nothing there
-  before: (1) the copy finds the first copy's head open but complete and ends it (the head's end and its
-  terminal work row); (2) the first copy's head is gone (it expires at its deadline + 30 s, while the id stays
-  live up to an hour), so the copy opens a new head from the owner row's stored audience and sends an
-  `admitted` receipt for a message it delivers nothing for, which then times out. Path: a WebSocket data frame
-  → `WsQueueBoxServerSocketIngress.admitAuthorizedMessage` →
-  `WsQueueBoxServerReceiptAggregation.writeAdmittedReceipt` with `duplicate` → `answerCopy` → the receipt
-  record's own transaction. What AppInbox would cost instead: not measured. Which do you choose?" Options:
-  "Open nothing; end approved (Recommended)": "A copy that is a duplicate only by its live id, whose first
-  head is gone, opens nothing and gets no receipt (as such a copy gets today); a copy that finds the head open
-  and complete may end it, which the head's next count or deadline pass would write anyway — that end is
-  approved in the `alm-receipt-record` store. A test pins both."; "Approve both writes": "Treat such a copy
-  exactly as a same-key duplicate is treated today, including opening a new head when the first is gone (and
-  its timeout); both writes are approved in the `alm-receipt-record` store."; "Behind AppInbox": "Decide and
-  write this behind AppInbox: question 1 option (c) of the AppInbox direct-writes review, 'Move every ALM
-  runtime write behind AppInbox, a redesign of the server's transport'." Answer: "Open nothing; end approved
+- **The caps (S7), the live id and its own dedup window, 2026-12-02.** Asked: "Caps slice 5 (#1018),
+  the live-id refusal you ruled (an id is live "While owner row lives", about an hour): implemented
+  that way, it also makes a copy under its OWN dedup key a duplicate after that key's dedup window,
+  while the owner row lives. Two existing RTC tests relied on the old reading: `semantic-key` with a
+  0 window, and `msg-id` with a 0 window and no deadline, where a repeat round past the window was
+  `admitted` and now is `duplicate`; delivery stays once per peer. So for one id and sender, a dedup
+  window shorter than the owner row no longer admits a later copy. Is that what you want?" Options:
+  "Yes, the id governs (Recommended)": "Keep it: one id and sender is admitted once while its owner
+  row lives, whatever key or window a copy names. The inbound README states that a dedup window
+  shorter than the owner row no longer readmits the same id; the two RTC tests keep their new
+  `duplicate` expectations."; "Only another key": "Narrow the rule: the owner row makes a copy a
+  duplicate only when it names another dedup key; a copy under its own key keeps that key's window
+  as before (a semantic-key or msg-id copy past its window is admitted again)." Answer: "Yes, the id
+  governs (Recommended)" (S7, queue item 10).
+- **The caps (S7), the volatile lane's owner row, 2026-12-02.** Asked: "Correction to the earlier
+  live-id question: on the in-memory (volatile) lane, an UNRECEIPTED message's owner row is
+  reclaimed at the lane's next sweep (at most 60 s), not kept to the deadline plus the receipt grace
+  as my option text said. A reviewer probe (#1018): after the sweep, a copy under another key is
+  admitted and delivered twice. This affects every browser's in-memory lane on both carriers and an
+  API server in memory mode; a PostgreSQL-mode server keeps only instance-local RTC signals in
+  memory, so its data is not affected. What should the live-id rule do there?" Options: "Keep the
+  row to deadline+30s (Recommended)": "The volatile lane keeps an unreceipted message's owner row
+  until its deadline plus the 30 s receipt grace instead of reclaiming it at the next sweep, so the
+  rule holds there as on the durable lane. Memory only, no database write; it costs one small row
+  per live unreceipted message for its deadline, inside the volatile budgets."; "State it as a
+  limit": "No change: the limits page and the docs say that on the in-memory lane the live-id rule
+  for an unreceipted message ends when the lane's sweep reclaims it, within 60 s, after which a copy
+  under another key is admitted again." Answer: "Keep the row to deadline+30s (Recommended)" (S7,
+  queue item 10).
+- **The caps (S7), the receipt record for a live-id duplicate, 2026-12-02 (AppInbox rule).** Asked:
+  "This writes outside AppInbox. It departs from the rule "AppInbox is mandatory for every incoming
+  database mutation". When you approved answering a refused receipted copy (`receiver` or
+  `group-leader` room send) of a live id "As a same-key duplicate", I said the receipt record is not
+  written. The #1018 review found two branches where it is, in the `alm-receipt-record` store (under
+  review), for a copy that wrote nothing there before: (1) the copy finds the first copy's head open
+  but complete and ends it (the head's end and its terminal work row); (2) the first copy's head is
+  gone (it expires at its deadline + 30 s, while the id stays live up to an hour), so the copy opens
+  a new head from the owner row's stored audience and sends an `admitted` receipt for a message it
+  delivers nothing for, which then times out. Path: a WebSocket data frame →
+  `WsQueueBoxServerSocketIngress.admitAuthorizedMessage` →
+  `WsQueueBoxServerReceiptAggregation.writeAdmittedReceipt` with `duplicate` → `answerCopy` → the
+  receipt record's own transaction. What AppInbox would cost instead: not measured. Which do you
+  choose?" Options: "Open nothing; end approved (Recommended)": "A copy that is a duplicate only by
+  its live id, whose first head is gone, opens nothing and gets no receipt (as such a copy gets
+  today); a copy that finds the head open and complete may end it, which the head's next count or
+  deadline pass would write anyway — that end is approved in the `alm-receipt-record` store. A test
+  pins both."; "Approve both writes": "Treat such a copy exactly as a same-key duplicate is treated
+  today, including opening a new head when the first is gone (and its timeout); both writes are
+  approved in the `alm-receipt-record` store."; "Behind AppInbox": "Decide and write this behind
+  AppInbox: question 1 option (c) of the AppInbox direct-writes review, "Move every ALM runtime
+  write behind AppInbox, a redesign of the server's transport"." Answer: "Open nothing; end approved
   (Recommended)" (S7, queue item 10).
-- **The caps (S7), the volatile lane's memory cost, 2026-12-02.** Asked: "A second correction, to your ruling
-  'Keep the row to deadline+30s' (#1018). My option text said it costs one small row per live unreceipted
-  message 'inside the volatile budgets'; the re-review shows that is wrong: the volatile budget counts an
-  arrival for 30 s only, so the kept owner rows are not bounded by it. Measured by reading: about 1,830 owner
-  rows held per message a second of steady unreceipted traffic (3,600 at the 60-minute cap), where it was at
-  most about 60; the lane's 60-second sweep decodes every owner row; and on an API server in memory mode each
-  row carries the room's recipient list, so rows grow with room size. A browser receiving 10 unreceipted
-  messages a second would hold about 18,000 such rows. Which do you choose?" Options: "Keep a small id marker
-  (Recommended)": "Keep the rule, but hold only a small id-and-sender marker until the deadline plus 30 s (at
-  most an hour) and reclaim the owner row at the sweep as before: same live-id answer, a few tens of bytes an
-  entry, nothing for the sweep to decode. Memory only, no database write; the docs state the entry count per
-  message a second."; "Keep the owner row, state cost": "Keep the change as built: the owner row stays until
-  the deadline plus 30 s (at most an hour); the docs and limits page state the memory figures above."; "State
-  it as a limit": "Undo the change: the sweep reclaims an unreceipted message's owner row as before (within 60
-  s), and the limits page says the live-id rule ends there for an unreceipted in-memory message, after which a
-  copy under another key is admitted again." Answer: "Keep a small id marker (Recommended)" (S7, queue item
-  10).
+- **The caps (S7), the volatile lane's memory cost, 2026-12-02.** Asked: "A second correction, to
+  your ruling "Keep the row to deadline+30s" (#1018). My option text said it costs one small row per
+  live unreceipted message "inside the volatile budgets"; the re-review shows that is wrong: the
+  volatile budget counts an arrival for 30 s only, so the kept owner rows are not bounded by it.
+  Measured by reading: about 1,830 owner rows held per message a second of steady unreceipted
+  traffic (3,600 at the 60-minute cap), where it was at most about 60; the lane's 60-second sweep
+  decodes every owner row; and on an API server in memory mode each row carries the room's recipient
+  list, so rows grow with room size. A browser receiving 10 unreceipted messages a second would hold
+  about 18,000 such rows. Which do you choose?" Options: "Keep a small id marker (Recommended)":
+  "Keep the rule, but hold only a small id-and-sender marker until the deadline plus 30 s (at most
+  an hour) and reclaim the owner row at the sweep as before: same live-id answer, a few tens of
+  bytes an entry, nothing for the sweep to decode. Memory only, no database write; the docs state
+  the entry count per message a second."; "Keep the owner row, state cost": "Keep the change as
+  built: the owner row stays until the deadline plus 30 s (at most an hour); the docs and limits
+  page state the memory figures above."; "State it as a limit": "Undo the change: the sweep reclaims
+  an unreceipted message's owner row as before (within 60 s), and the limits page says the live-id
+  rule ends there for an unreceipted in-memory message, after which a copy under another key is
+  admitted again." Answer: "Keep a small id marker (Recommended)" (S7, queue item 10).
 - **The bundle budget, 2026-11-28.** The headless agent's budget rises from 441 to 442 KiB (#947,
   P9).
 - **The publication workload family (P1), 2026-11-27.** The campaign's fault leg 2 and its

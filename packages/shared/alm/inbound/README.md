@@ -224,12 +224,16 @@ a dedup window shorter than the owner row no longer readmits the same id and sen
 long a copy under the same key with another id, or from another sender, is dropped. The owner row lives
 `msgOwnerTtlMs` on the durable lane and the receipt grace past the deadline on the volatile lane. There the sweep reclaims
 an unreceipted message's owner row early, so the admission also writes a live-id marker of its id and sender
-(`toALInboundLiveIdMarkerKey`, ruled 2026-12-02, "Keep a small id marker"): a key and a flag in the lane's memory, never
-in a database, which nothing decodes, kept until the deadline plus the 30 s receipt grace and at most `msgOwnerTtlMs`. The
-lane's expiry sweep removes it then, so the markers are bounded by their lifetime: a receiver holds about (deadline +
-30 s) × rate of them, 90 per unreceipted message a second for a 60 s deadline and at most 3,600 (the hour cap) for one
-that names no deadline or a longer one. The planning reads the owner row and, on the volatile lane, the marker in the
-same read session as the dedup row, on every carrier. Such a copy writes the duplicate path's rows and gets its
+([`al-inbound-live-id-marker.ts`](./lane/al-inbound-live-id-marker.ts), ruled 2026-12-02, "Keep a small id marker"): a
+key and the two facts a later copy reads from the owner row, whether the first admission was origin-authenticated (the
+readmission above) and whether it delivered the message here (a repeated own ACK), in the lane's memory, never in a
+database, and nothing the sweep decodes. It is kept until the deadline plus the 30 s receipt grace and at most
+`msgOwnerTtlMs`; the lane's expiry sweep removes it then, so the markers are bounded by their lifetime: a receiver holds
+about (deadline + 30 s) × rate of them, 90 per unreceipted message a second for a 60 s deadline and at most 3,600 (the
+hour cap) for one that names no deadline or a longer one. An entry costs about 200 bytes (its key, its row object and its
+map slot), not the few tens of bytes the ruling's option text said; the count bound stands. The planning reads the owner
+row and, on the volatile lane, the marker in the same read session as the dedup row, on every carrier, and the commit's
+guard reads the marker again. Such a copy writes the duplicate path's rows and gets its
 answers, as a same-key duplicate does; the origin-authenticated readmission above is unchanged.
 
 What is partitioned per carrier is which QueueBox work rows a runtime may
