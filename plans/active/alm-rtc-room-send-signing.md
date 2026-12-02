@@ -388,6 +388,6 @@ not a unicast. Every path that writes an owner row that is not authenticated, an
 So after the change no production path reaches the readmission, and Q3's answer applies: the rule, the mark, the
 decoder's optional field and their tests are deleted. Since the server's `alm-inbound-admission` store has never written
 the mark, its rows do not change, and no write outside AppInbox is added, moved or widened. A browser's IndexedDB rows
-written by an older build may carry the mark; once the mark leaves the decoder such a row reads as an unknown field
-until the message's retention expires, the mixed-build cost decision 5's upgrade rule names, as D759 limit 4 named the
+written by an older build may carry the mark; once the mark leaves the decoder such a row fails to decode (`decodeALAdmissionRecord` refuses an
+unknown field) until the message's retention expires, the mixed-build cost decision 5's upgrade rule names, as D759 limit 4 named the
 reverse.
