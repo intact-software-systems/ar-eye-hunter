@@ -2,6 +2,7 @@ import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import type {
     ALAckPayload,
     ALNackPayload,
+    ALOrderingReportPayload,
     ALRepairPayload
 } from '../../../al-contracts/al-control.ts';
 import { resolveALMessageExpireAtMs } from '../../../al-contracts/al-policy.ts';
@@ -42,6 +43,7 @@ import { readALOutboundCanonicalMessage } from '../al-outbound-canonical-storage
 import type { ALOutboundDispatchPlan } from '../al-outbound-message-runtime.ts';
 import { toALOutboundWorkKey } from '../al-outbound-work-entry.ts';
 import type { ALControlAdmissionRead } from '../compute-al-outbound-control-admission.ts';
+import { toALOrderingReportReachedPeerIds } from '../control/compute-al-outbound-ordering-report-admission.ts';
 import type { ALOutboundFirstHopWaitSnapshot } from '../first-hop/compute-al-outbound-first-hop-wait.ts';
 import { decodeALOutboundFirstHopWait } from '../first-hop/decode-al-outbound-first-hop-wait.ts';
 import {
@@ -68,9 +70,8 @@ import type {
     ALOutboundMessageVersion,
     ALOutboundOutgoingReadInput,
     ALOutboundPlanner,
-    ALOutboundReceiptAdmissionReadInput,
-    ALOutboundReceiptTrackPositions,
     ALOutboundRepairReadDto,
+    ALOutboundReportTrackPositions,
     ALOutboundSendAttemptIdentity,
     ALOutboundSupersedenceReadState
 } from './al-outbound-admission-store.ts';
@@ -709,7 +710,8 @@ export class ALOutboundAdmissionReads<TPrepared> {
             trackKey,
             head,
             roomFloor,
-            sharesHead: this.sharesOrderingHead
+            sharesHead: this.sharesOrderingHead,
+            nowMs: this.nowMs()
         });
     }
 
@@ -895,25 +897,30 @@ export class ALOutboundAdmissionReads<TPrepared> {
                 ? this.readTrackPositions(session, this.orderingHeadNamespace, trackKey, recipientPeerIds)
                 : []
         ]);
-        return toALOutboundSentPositionPriors({ recipientPeerIds, positions, sharedPositions, roomFloor });
+        return toALOutboundSentPositionPriors({
+            recipientPeerIds,
+            positions,
+            sharedPositions,
+            roomFloor,
+            nowMs: this.nowMs()
+        });
     }
 
     /**
-     * The shared-head rows an `admitted` receipt moves: each recipient it names, as last named on the receipted
-     * message's track, and that track's room-wide sent position. Another phase names no routed audience, and a pair
-     * that shares no head has no other carrier to tell.
+     * The shared-head rows an ordering report moves: each recipient it says the server sent the sequence, as last named
+     * on the reported message's track, and that track's room-wide sent position. A report that names a sequence its
+     * message does not hold moves nothing, and a pair that shares no head has no other carrier to tell.
      */
-    async readReceiptTrackPositions(
+    async readReportTrackPositions(
         session: ALAdmissionReadSession,
-        receipt: ALOutboundReceiptAdmissionReadInput,
+        report: ALOrderingReportPayload,
         stored: ALStoredOutboundMessage | undefined
-    ): Promise<ALOutboundReceiptTrackPositions | undefined> {
+    ): Promise<ALOutboundReportTrackPositions | undefined> {
         const trackKey = stored?.orderingTrackKey ?? null;
-        const seq = stored?.orderingSeq ?? null;
-        if (!this.sharesOrderingHead || receipt.phase !== 'admitted' || trackKey === null || seq === null) {
+        if (!this.sharesOrderingHead || trackKey === null || stored?.orderingSeq !== report.seq) {
             return undefined;
         }
-        const recipientPeerIds = receipt.expectedRecipientPeerIds;
+        const recipientPeerIds = toALOrderingReportReachedPeerIds(report);
         const [roomFloor, positions] = await Promise.all([
             this.readRoomSentFloor(session, trackKey),
             this.readTrackPositions(session, this.orderingHeadNamespace, trackKey, recipientPeerIds)
@@ -921,7 +928,7 @@ export class ALOutboundAdmissionReads<TPrepared> {
         const priorSeqByRecipient = Object.fromEntries(
             recipientPeerIds.map((recipientPeerId, index) => [recipientPeerId, positions[index]?.seq ?? 0])
         );
-        return { positions: { trackKey, seq, priorSeqByRecipient }, roomFloor };
+        return { positions: { trackKey, seq: report.seq, priorSeqByRecipient }, roomFloor };
     }
 
     private async readRoomSentFloor(

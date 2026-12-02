@@ -986,6 +986,21 @@ export class ALOutboundMessageRuntime<TPrepared> {
     }
 
     /**
+     * The WS server's ordering report about a sequence this owner's WS leg sent; it moves the shared head the session's
+     * carrier pairs read, never work unless its commit keeps losing.
+     */
+    async acceptOrderingReport(control: ALMessage): Promise<ALOutboundControlAdmissionResult> {
+        if (this.disposed) {
+            return { kind: 'not-handled' };
+        }
+        await this.ready();
+        if (this.disposed) {
+            return { kind: 'not-handled' };
+        }
+        return await (await this.readLaneForControl(control)).acceptOrderingReport(control);
+    }
+
+    /**
      * Plans the message once, for the lane its plan names, and states a congestion drop of that plan. A planner
      * that throws is left to the durable lane's admission, which plans it again and states that failure where a
      * single send always has.

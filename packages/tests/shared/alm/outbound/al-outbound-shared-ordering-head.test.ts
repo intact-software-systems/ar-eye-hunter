@@ -41,6 +41,7 @@ import {
 } from '../../multicast/rtc-origin-overlay-fixture.ts';
 import {
     createOutboundTestRuntimeFor,
+    createServerOrderingReport,
     createServerReceipt,
     createSharedHeadCarrierStores,
     createWsClientMintingPlanner,
@@ -150,7 +151,7 @@ describe('one ordering head per session track, whichever carrier mints on it', (
             .toEqual([[2, {}], [3, {}], [4, {}]]);
     });
 
-    it('reads the recipients the WS leg\'s admitted receipt named at its sequence and one it left out at its own position', async () => {
+    it('reads the recipients the WS leg\'s ordering report named at its sequence and one it left out at its own position', async () => {
         const stores = createSessionCarrierStores();
         const ws = createCarrierRuntime(stores.ws);
         const origin = createRtcOriginOverlayFixture({
@@ -158,36 +159,25 @@ describe('one ordering head per session track, whichever carrier mints on it', (
             nextHopPeerIds: ['b'],
             stores: stores.rtc
         });
-        const fallback = createRoomBroadcast('fallback-1', 'all-logical-recipients');
-        expect(await enqueueMintedSeq(ws, fallback)).toBe(1);
+        const fallback = await enqueueMinted(ws, createRoomBroadcast('fallback-1'));
+        expect(fallback.ordering?.seq).toBe(1);
         // The server sent the WS leg to b and c only: d was outside the room audience it routed.
-        expect(await ws.acceptReceipt(createServerReceipt(fallback, 'admitted', ['b', 'c']))).toEqual({ kind: 'committed' });
+        expect(await ws.acceptOrderingReport(createServerOrderingReport(fallback, ['b', 'c']))).toEqual({ kind: 'committed' });
 
-        await origin.manager.enqueueLegIfAbsent(createRoomMulticast('rtc-2'), 'hand-over');
-        await vi.waitFor(() => expect(origin.channels.b!.sent).toHaveLength(1));
-        const second = origin.channels.b!.sent[0]!;
+        const second = await sendOnRtc(origin, 'rtc-2', 1);
 
         // b and c read 1 (seq - 1, left out of the record); d reads its own position, none.
         expect([second.ordering?.seq, second.ordering?.priorSeqByRecipient]).toEqual([2, { d: 0 }]);
     });
 
-    it('does not stall a recipient the WS leg left out on the sequence it never sent it', async () => {
-        const stores = createSessionCarrierStores();
-        const ws = createCarrierRuntime(stores.ws);
-        const origin = createRtcOriginOverlayFixture({
-            snapshot: createOriginSnapshot(['a', 'b', 'c', 'd'], 1),
-            nextHopPeerIds: ['b'],
-            stores: stores.rtc
-        });
-        await origin.manager.enqueueLegIfAbsent(createRoomMulticast('rtc-1'), 'hand-over');
-        await vi.waitFor(() => expect(origin.channels.b!.sent).toHaveLength(1));
-        const fallback = createRoomBroadcast('fallback-2', 'all-logical-recipients');
-        expect(await enqueueMintedSeq(ws, fallback)).toBe(2);
-        await ws.acceptReceipt(createServerReceipt(fallback, 'admitted', ['b', 'c']));
+    it('does not stall a recipient the WS leg\'s dequeue dropped on the sequence it never sent it (W1)', async () => {
+        const { ws, origin } = createFallbackSession();
+        await sendOnRtc(origin, 'rtc-1', 1);
+        const fallback = await enqueueMinted(ws, createRoomBroadcast('fallback-2', 'all-logical-recipients'));
+        expect(fallback.ordering?.seq).toBe(2);
+        await ws.acceptOrderingReport(createServerOrderingReport(fallback, ['b', 'c', 'd'], ['d']));
 
-        await origin.manager.enqueueLegIfAbsent(createRoomMulticast('rtc-3'), 'hand-over');
-        await vi.waitFor(() => expect(origin.channels.b!.sent).toHaveLength(2));
-        const third = origin.channels.b!.sent[1]!;
+        const third = await sendOnRtc(origin, 'rtc-3', 2);
 
         expect([third.ordering?.seq, third.ordering?.priorSeqByRecipient]).toEqual([3, { d: 1 }]);
         // d holds 1 and was never sent 2: it reads the omission and delivers 3 rather than asking for 2.
@@ -195,40 +185,62 @@ describe('one ordering head per session track, whichever carrier mints on it', (
         expect(observeAtRecipient(third, 'b', 1).status).toBe('gap');
     });
 
-    it('keeps a WS send that asked for no receipt as a floor a later send\'s receipt does not answer', async () => {
+    it('stops waiting on a WS send that asked for no receipt once its report names whom it reached (W2)', async () => {
         const { ws, origin } = createFallbackSession();
         await sendOnRtc(origin, 'rtc-1', 1);
-        expect(await enqueueMintedSeq(ws, createRoomBroadcast('unreceipted-2', 'none'))).toBe(2);
-        const receipted = createRoomBroadcast('receipted-3', 'all-logical-recipients');
-        expect(await enqueueMintedSeq(ws, receipted)).toBe(3);
-        await ws.acceptReceipt(createServerReceipt(receipted, 'admitted', ['b', 'c']));
+        const unreceipted = await enqueueMinted(ws, createRoomBroadcast('unreceipted-2', 'none'));
+        expect(unreceipted.ordering?.seq).toBe(2);
+        await ws.acceptOrderingReport(createServerOrderingReport(unreceipted, ['b', 'c']));
 
-        const fourth = await sendOnRtc(origin, 'rtc-4', 2);
+        const third = await sendOnRtc(origin, 'rtc-3', 2);
 
-        // 2 may still be in flight to d: d asks for it rather than reading 4 as an omission past it.
-        expect([fourth.ordering?.seq, fourth.ordering?.priorSeqByRecipient]).toEqual([4, { d: 2 }]);
-        expect(observeAtRecipient(fourth, 'd', 1).status).toBe('gap');
+        // d was never sent 2: it reads 3 as an omission past it, not a gap nobody can serve.
+        expect([third.ordering?.seq, third.ordering?.priorSeqByRecipient]).toEqual([3, { d: 1 }]);
+        expect(observeAtRecipient(third, 'd', 1).status).toBe('omitted');
     });
 
-    it.each([
-        { label: 'only the later receipt has landed', receipted: [3], record: { d: 2 } },
-        { label: 'both receipts have landed, the later first', receipted: [3, 2], record: { d: 1 } }
-    ])('reads a recipient no receipt named no lower than a receipted WS send still waiting on its receipt: $label', async ({ receipted, record }) => {
+    it('takes the report of a send a terminal receipt already ended (W3)', async () => {
         const { ws, origin } = createFallbackSession();
         await sendOnRtc(origin, 'rtc-1', 1);
-        const sends = new Map<number, ALMessage>();
-        for (const seq of [2, 3]) {
-            const send = createRoomBroadcast(`receipted-${seq}`, 'all-logical-recipients');
-            expect(await enqueueMintedSeq(ws, send)).toBe(seq);
-            sends.set(seq, send);
-        }
-        for (const seq of receipted) {
-            await ws.acceptReceipt(createServerReceipt(sends.get(seq)!, 'admitted', ['b', 'c']));
-        }
+        const receipted = await enqueueMinted(ws, createRoomBroadcast('receipted-2', 'all-logical-recipients'));
+        expect(
+            await ws.acceptReceipt(createServerReceipt(receipted, 'complete', ['b', 'c'], {
+                controlMsgId: 'receipt-complete-receipted-2',
+                confirmedRecipientPeerIds: ['b', 'c']
+            }))
+        ).toEqual({ kind: 'committed' });
+        expect(await ws.acceptOrderingReport(createServerOrderingReport(receipted, ['b', 'c']))).toEqual({ kind: 'committed' });
 
-        const fourth = await sendOnRtc(origin, 'rtc-4', 2);
+        const third = await sendOnRtc(origin, 'rtc-3', 2);
 
-        expect(fourth.ordering?.priorSeqByRecipient).toEqual(record);
+        expect(third.ordering?.priorSeqByRecipient).toEqual({ d: 1 });
+    });
+
+    it('refuses a report that moves nothing, a second copy of one already taken among them', async () => {
+        const { ws } = createFallbackSession();
+        const fallback = await enqueueMinted(ws, createRoomBroadcast('fallback-1'));
+        const report = createServerOrderingReport(fallback, ['b']);
+        expect(await ws.acceptOrderingReport(report)).toEqual({ kind: 'committed' });
+
+        expect(await ws.acceptOrderingReport(report)).toMatchObject({ kind: 'rejected' });
+        expect(
+            await ws.acceptOrderingReport(createServerOrderingReport({
+                ...fallback,
+                ordering: { ...fallback.ordering, seq: 7 }
+            }, ['b']))
+        ).toMatchObject({ kind: 'rejected' });
+    });
+
+    it('moves nobody past a position a later report already gave it', async () => {
+        const { ws, origin } = createFallbackSession();
+        const second = await enqueueMinted(ws, createRoomBroadcast('fallback-1'));
+        const third = await enqueueMinted(ws, createRoomBroadcast('fallback-2'));
+        await ws.acceptOrderingReport(createServerOrderingReport(third, ['b', 'c', 'd']));
+        await ws.acceptOrderingReport(createServerOrderingReport(second, ['b', 'c', 'd']));
+
+        const next = await sendOnRtc(origin, 'rtc-3', 1);
+
+        expect([next.ordering?.seq, next.ordering?.priorSeqByRecipient]).toEqual([3, {}]);
     });
 });
 
@@ -306,6 +318,15 @@ async function readSentSeq(
     message: ALMessage
 ): Promise<number | undefined> {
     return (await stores.admissionStore.readSentMessage(message.id.msgId))?.msg.ordering?.seq;
+}
+
+async function enqueueMinted(
+    runtime: Pick<ALOutboundMessageRuntime<ALOutboundTransportMessage>, 'enqueueIfAbsent'>,
+    message: ALMessage
+): Promise<ALMessage> {
+    const result = await runtime.enqueueIfAbsent(message);
+    expect(result.verdict.kind, result.reason).toBe('admitted');
+    return result.message;
 }
 
 async function enqueueMintedSeq(

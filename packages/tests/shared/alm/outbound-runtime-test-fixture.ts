@@ -12,6 +12,7 @@ import {
 import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-codec.ts';
 import {
     newALAckControlMessage,
+    newALOrderingReportControlMessage,
     newALReceiptControlMessage,
     type ALReceiptPayload
 } from '@shared/al-contracts/al-control.ts';
@@ -543,6 +544,26 @@ export function createServerReceipt(
             outsideAudienceRecipientPeerIds: [],
             snapshotVersion: 1,
             phase,
+            observedAtEpochMs: Date.now()
+        }
+    );
+}
+
+/** The WS server's ordering report of a WS-leg send: whom it routed the sequence to, and whom its dequeue dropped. */
+export function createServerOrderingReport(
+    message: ALMessage,
+    audiencePeerIds: readonly string[],
+    droppedPeerIds: readonly string[] = []
+): ALMessage {
+    return newALOrderingReportControlMessage(
+        { v: 4, msgId: `report-${message.id.msgId}`, senderId: 'server', ts: Date.now(), traceId: 'trace-server-report' },
+        {
+            msgId: message.id.msgId,
+            originPeerId: message.id.senderId,
+            orderingKey: message.ordering!.orderingKey!,
+            seq: message.ordering!.seq!,
+            audiencePeerIds,
+            droppedPeerIds,
             observedAtEpochMs: Date.now()
         }
     );

@@ -1,5 +1,8 @@
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
-import { AL_CONTROL_RECEIPT_TYPE_ID } from '../../../al-contracts/al-control-type-ids.ts';
+import {
+    AL_CONTROL_ORDERING_REPORT_TYPE_ID,
+    AL_CONTROL_RECEIPT_TYPE_ID
+} from '../../../al-contracts/al-control-type-ids.ts';
 import type { ALStoreDurability } from '../../../al-contracts/al-policy.ts';
 import type { Unsubscribe } from '../../../cache/RepositoryInterfaces.ts';
 import { NonRetryableException } from '../../../queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
@@ -64,6 +67,7 @@ import {
     AL_OUTBOUND_COMMIT_ATTEMPTS,
     type ALOutboundControlAdmission
 } from '../control/al-outbound-control-admission.ts';
+import { ALOutboundOrderingReportAdmission } from '../control/al-outbound-ordering-report-admission.ts';
 import { ALOutboundReceiptAdmission } from '../control/al-outbound-receipt-admission.ts';
 import type { ALOutboundControlAdmissionResult } from '../control/read-al-outbound-recipient-proof.ts';
 import { ALOutboundFirstHopWait } from '../first-hop/al-outbound-first-hop-wait.ts';
@@ -123,6 +127,7 @@ export class ALOutboundStoreLane<TPrepared> {
     private readonly repairAdmission: ALOutboundRepairAdmission<TPrepared>;
     private readonly firstHopWait: ALOutboundFirstHopWait<TPrepared>;
     private readonly receiptAdmission: ALOutboundReceiptAdmission<TPrepared>;
+    private readonly orderingReportAdmission: ALOutboundOrderingReportAdmission<TPrepared>;
     private readonly repairRetransmission: ALOutboundRepairRetransmission<TPrepared>;
     private readonly work: ALWorkHandler;
     /** The sweep limiter pair this lane's work port spends and its readiness scan peeks. */
@@ -149,6 +154,7 @@ export class ALOutboundStoreLane<TPrepared> {
         this.repairAdmission = admissions.repairAdmission;
         this.firstHopWait = admissions.firstHopWait;
         this.receiptAdmission = admissions.receiptAdmission;
+        this.orderingReportAdmission = admissions.orderingReportAdmission;
         this.repairRetransmission = admissions.repairRetransmission;
         const workType = toALOutboundWorkType(stores.admissionStore.namespace);
         this.work = this.createWorkHandler(workPort, workType);
@@ -327,8 +333,19 @@ export class ALOutboundStoreLane<TPrepared> {
     }
 
     async acceptReceipt(control: ALMessage): Promise<ALOutboundControlAdmissionResult> {
+        return await this.acceptServerControl(control, this.receiptAdmission);
+    }
+
+    async acceptOrderingReport(control: ALMessage): Promise<ALOutboundControlAdmissionResult> {
+        return await this.acceptServerControl(control, this.orderingReportAdmission);
+    }
+
+    private async acceptServerControl(
+        control: ALMessage,
+        admission: Pick<ALOutboundReceiptAdmission<TPrepared>, 'admit'>
+    ): Promise<ALOutboundControlAdmissionResult> {
         const admitted = await this.readiness.runStoreOperation(
-            () => this.receiptAdmission.admit(control),
+            () => admission.admit(control),
             (unavailable): ALOutboundControlAdmissionResult => ({ kind: 'storage-unavailable', ...unavailable })
         );
         if (admitted.kind === 'pending-control') {
@@ -592,9 +609,14 @@ export class ALOutboundStoreLane<TPrepared> {
         payload: Extract<ALOutboundDurableEffect<TPrepared>, { kind: 'admit-control'; }>
     ): Promise<ALWorkAttemptResult> {
         const claimRun = this.work.getClaimRun(effect.entry.key);
-        return payload.msg.payload.typeId === AL_CONTROL_RECEIPT_TYPE_ID
-            ? await this.receiptAdmission.replay(payload, claimRun)
-            : await this.repairAdmission.replayControlAdmission(payload, claimRun);
+        switch (payload.msg.payload.typeId) {
+            case AL_CONTROL_RECEIPT_TYPE_ID:
+                return await this.receiptAdmission.replay(payload, claimRun);
+            case AL_CONTROL_ORDERING_REPORT_TYPE_ID:
+                return await this.orderingReportAdmission.replay(payload, claimRun);
+            default:
+                return await this.repairAdmission.replayControlAdmission(payload, claimRun);
+        }
     }
 
     private readSettledBeforeEffect(
@@ -740,6 +762,7 @@ interface ALOutboundLaneAdmissions<TPrepared> {
     readonly repairAdmission: ALOutboundRepairAdmission<TPrepared>;
     readonly firstHopWait: ALOutboundFirstHopWait<TPrepared>;
     readonly receiptAdmission: ALOutboundReceiptAdmission<TPrepared>;
+    readonly orderingReportAdmission: ALOutboundOrderingReportAdmission<TPrepared>;
     readonly repairRetransmission: ALOutboundRepairRetransmission<TPrepared>;
 }
 
@@ -792,6 +815,12 @@ function createALOutboundLaneAdmissions<TPrepared>(
         repairAdmission: createALOutboundLaneRepairAdmission(input, controlAdmission, settlements),
         firstHopWait: createALOutboundLaneFirstHopWait(input, dispatchAdmission, settlements),
         receiptAdmission: createALOutboundLaneReceiptAdmission(input, controlAdmission, settlements),
+        orderingReportAdmission: new ALOutboundOrderingReportAdmission({
+            admissionStore: stores.admissionStore,
+            clock: runtime.clock,
+            diagnostics: runtime.diagnostics,
+            pendingControls: controlAdmission
+        }),
         repairRetransmission: new ALOutboundRepairRetransmission({
             admissionStore: stores.admissionStore,
             dispatchAdmission,

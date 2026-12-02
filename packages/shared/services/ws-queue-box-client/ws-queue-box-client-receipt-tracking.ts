@@ -88,16 +88,21 @@ function toServerUnknownReceiptAudience(
 }
 
 /**
- * A control the WS client admitted from its server: a receipt moves the receipt row of the origin, and
- * every other control goes to control admission as the word of the trusted server. The WS server never
- * relays a peer NACK, so a NACK here is the verdict of the server itself as the relay.
+ * A control the WS client admitted from its server: a receipt moves the receipt row of the origin, an ordering
+ * report the shared head its carriers read, and every other control goes to control admission as the word of the
+ * trusted server. The WS server never relays a peer NACK, so a NACK here is the verdict of the server itself as the
+ * relay.
  */
 export async function acceptWsQueueBoxClientControlMessage<TPrepared>(
     outboundRuntime: ALOutboundMessageRuntime<TPrepared>,
     msg: ALMessage
 ): Promise<ALOutboundControlAdmissionResult> {
-    const control = decodeALControlMessage(msg).right;
-    return control?.type === 'receipt'
-        ? await outboundRuntime.acceptReceipt(msg)
-        : await outboundRuntime.acceptControlMessage(msg, 'trusted-server');
+    switch (decodeALControlMessage(msg).right?.type) {
+        case 'receipt':
+            return await outboundRuntime.acceptReceipt(msg);
+        case 'ordering-report':
+            return await outboundRuntime.acceptOrderingReport(msg);
+        default:
+            return await outboundRuntime.acceptControlMessage(msg, 'trusted-server');
+    }
 }

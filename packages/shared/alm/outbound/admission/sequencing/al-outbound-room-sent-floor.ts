@@ -5,14 +5,18 @@ import {
 } from '../../../al-admission-value-validation.ts';
 
 /**
- * The sequences a carrier of the session sent one track to an audience it did not record (a WS leg hands its audience
- * to the server) whose recipients no receipt has named: any recipient may hold one of them. `unreceiptedSeq` is the
- * highest one whose send asked for no logical receipt, which no receipt will ever answer; `pendingReceiptSeqs` are the
- * ones, ascending, whose `admitted` receipt has not landed yet.
+ * One sequence a WS leg of the session sent the track to an audience it did not record, whose ordering report has
+ * not landed: any recipient may hold it until the report names whom the server sent it. It counts until the message
+ * it names expires, after which the server sends it nobody (a lost report is a stated limit).
  */
+export interface ALOutboundPendingReportSeq {
+    readonly seq: number;
+    readonly expiresAtMs: number;
+}
+
+/** The track's sequences whose ordering report is pending, ascending. */
 export interface ALOutboundRoomSentFloorRow {
-    readonly unreceiptedSeq: number;
-    readonly pendingReceiptSeqs: readonly number[];
+    readonly pendingReportSeqs: readonly ALOutboundPendingReportSeq[];
 }
 
 /** A commit's move of the room-wide floor: the floor its read found, written only while the row still holds it. */
@@ -21,66 +25,64 @@ export interface ALOutboundRoomSentFloorChange {
     readonly value: ALOutboundRoomSentFloorRow;
 }
 
-/** How many receipts a track's floor waits on at once; past it, the oldest wait becomes one no receipt answers. */
-export const AL_OUTBOUND_MAX_PENDING_RECEIPT_SEQS = 64;
-
-const EMPTY_ROOM_SENT_FLOOR: ALOutboundRoomSentFloorRow = { unreceiptedSeq: 0, pendingReceiptSeqs: [] };
+/**
+ * How many reports a track's floor waits on at once; past it, the oldest wait goes. The priors read only the highest
+ * live sequence, which every dropped one lies below, so dropping one loses nothing they read.
+ */
+export const AL_OUTBOUND_MAX_PENDING_REPORT_SEQS = 64;
 
 export function decodeALOutboundRoomSentFloorRow(value: unknown): ALOutboundRoomSentFloorRow {
-    const record = decodeALAdmissionRecord(value, ['unreceiptedSeq', 'pendingReceiptSeqs']);
-    const pendingReceiptSeqs = decodeALAdmissionArray(record.pendingReceiptSeqs, decodeALAdmissionNumber);
+    const record = decodeALAdmissionRecord(value, ['pendingReportSeqs']);
+    const pendingReportSeqs = decodeALAdmissionArray(record.pendingReportSeqs, decodeALOutboundPendingReportSeq);
     if (
-        pendingReceiptSeqs.length > AL_OUTBOUND_MAX_PENDING_RECEIPT_SEQS ||
-        pendingReceiptSeqs.some((seq, index) => seq <= (pendingReceiptSeqs[index - 1] ?? 0))
+        pendingReportSeqs.length > AL_OUTBOUND_MAX_PENDING_REPORT_SEQS ||
+        pendingReportSeqs.some(({ seq }, index) => seq <= (pendingReportSeqs[index - 1]?.seq ?? 0))
     ) {
-        throw new TypeError('Stored outbound pending receipt sequences are invalid');
+        throw new TypeError('Stored outbound pending report sequences are invalid');
     }
-    return { unreceiptedSeq: decodeALAdmissionNumber(record.unreceiptedSeq), pendingReceiptSeqs };
+    return { pendingReportSeqs };
 }
 
-/**
- * The floor after a send that records none of its recipients takes `seq`: a send whose `admitted` receipt will name
- * them waits for it, any other never resolves. A wait past the cap, or one below the unanswered sequence, says nothing
- * that sequence does not, so it is folded into it.
- */
+/** The floor after a send that records none of its recipients takes `seq`: it waits for that send's report. */
 export function computeALOutboundRoomSentFloorMint(
     observed: ALOutboundRoomSentFloorRow | undefined,
-    seq: number,
-    receipted: boolean
+    pending: ALOutboundPendingReportSeq,
+    nowMs: number
 ): ALOutboundRoomSentFloorRow {
-    const current = observed ?? EMPTY_ROOM_SENT_FLOOR;
-    if (!receipted) {
-        return toFoldedALOutboundRoomSentFloor(Math.max(current.unreceiptedSeq, seq), current.pendingReceiptSeqs);
-    }
-    const pendingReceiptSeqs = [...current.pendingReceiptSeqs, seq].toSorted((left, right) => left - right);
-    const overflow = pendingReceiptSeqs.length - AL_OUTBOUND_MAX_PENDING_RECEIPT_SEQS;
-    return toFoldedALOutboundRoomSentFloor(
-        Math.max(current.unreceiptedSeq, ...pendingReceiptSeqs.slice(0, Math.max(overflow, 0))),
-        pendingReceiptSeqs
-    );
+    const pendingReportSeqs = [...toALOutboundLivePendingReportSeqs(observed, nowMs), pending]
+        .toSorted((left, right) => left.seq - right.seq);
+    return { pendingReportSeqs: pendingReportSeqs.slice(-AL_OUTBOUND_MAX_PENDING_REPORT_SEQS) };
 }
 
-/** The floor once the `admitted` receipt of `seq` named its recipients; undefined when the floor does not wait on it. */
-export function computeALOutboundRoomSentFloorReceipt(
-    observed: ALOutboundRoomSentFloorRow,
+/** The floor once the report of `seq` landed; undefined when the floor does not wait on it. */
+export function computeALOutboundRoomSentFloorReport(
+    observed: ALOutboundRoomSentFloorRow | undefined,
     seq: number
 ): ALOutboundRoomSentFloorRow | undefined {
-    return observed.pendingReceiptSeqs.includes(seq)
-        ? {
-            unreceiptedSeq: observed.unreceiptedSeq,
-            pendingReceiptSeqs: observed.pendingReceiptSeqs.filter((pending) => pending !== seq)
-        }
+    return observed?.pendingReportSeqs.some((pending) => pending.seq === seq) === true
+        ? { pendingReportSeqs: observed.pendingReportSeqs.filter((pending) => pending.seq !== seq) }
         : undefined;
 }
 
-/** The highest sequence any recipient may hold that no receipt has named, `0` for none. */
-export function toALOutboundUnknownAudienceSeq(row: ALOutboundRoomSentFloorRow | undefined): number {
-    return Math.max(row?.unreceiptedSeq ?? 0, row?.pendingReceiptSeqs.at(-1) ?? 0);
+/** The floor's waits whose message has not expired, ascending. */
+export function toALOutboundLivePendingReportSeqs(
+    row: ALOutboundRoomSentFloorRow | undefined,
+    nowMs: number
+): readonly ALOutboundPendingReportSeq[] {
+    return (row?.pendingReportSeqs ?? []).filter((pending) => pending.expiresAtMs > nowMs);
 }
 
-function toFoldedALOutboundRoomSentFloor(
-    unreceiptedSeq: number,
-    pendingReceiptSeqs: readonly number[]
-): ALOutboundRoomSentFloorRow {
-    return { unreceiptedSeq, pendingReceiptSeqs: pendingReceiptSeqs.filter((seq) => seq > unreceiptedSeq) };
+/** The highest live sequence any recipient may hold that no report has named, `0` for none. */
+export function toALOutboundUnknownAudienceSeq(row: ALOutboundRoomSentFloorRow | undefined, nowMs: number): number {
+    return toALOutboundLivePendingReportSeqs(row, nowMs).at(-1)?.seq ?? 0;
+}
+
+/** The row lives as long as its longest wait, and no shorter than the write that moved it. */
+export function toALOutboundRoomSentFloorExpiryMs(row: ALOutboundRoomSentFloorRow, writeExpiryMs: number): number {
+    return Math.max(writeExpiryMs, ...row.pendingReportSeqs.map((pending) => pending.expiresAtMs));
+}
+
+function decodeALOutboundPendingReportSeq(value: unknown): ALOutboundPendingReportSeq {
+    const record = decodeALAdmissionRecord(value, ['seq', 'expiresAtMs']);
+    return { seq: decodeALAdmissionNumber(record.seq), expiresAtMs: decodeALAdmissionNumber(record.expiresAtMs) };
 }

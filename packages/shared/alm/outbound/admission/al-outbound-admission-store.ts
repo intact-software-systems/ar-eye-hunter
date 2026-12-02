@@ -2,6 +2,7 @@ import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import type {
     ALAckPayload,
     ALNackPayload,
+    ALOrderingReportPayload,
     ALReceiptPayload,
     ALRepairPayload
 } from '../../../al-contracts/al-control.ts';
@@ -52,6 +53,7 @@ import {
     ALOutboundControlAdmission,
     type CreateALOutboundControlAdmissionInput
 } from '../control/al-outbound-control-admission.ts';
+import type { ALOutboundOrderingReportAdmissionSurface } from '../control/compute-al-outbound-ordering-report-admission.ts';
 import type { ALOutboundReceiptAdmissionSurface } from '../control/compute-al-outbound-receipt-admission.ts';
 import { writeALOutboundTimeoutCompletions } from '../control/write-al-outbound-timeout-completions.ts';
 import type { ALOutboundFirstHopWaitSnapshot } from '../first-hop/compute-al-outbound-first-hop-wait.ts';
@@ -262,17 +264,15 @@ export interface ALOutboundSentPositions {
     readonly priorSeqByRecipient: Readonly<Record<string, number>>;
 }
 
-/** What the origin reads for a receipt: the message and origin it names, and the audience the server routed. */
-export type ALOutboundReceiptAdmissionReadInput = Pick<
-    ALReceiptPayload,
-    'msgId' | 'originPeerId' | 'phase' | 'expectedRecipientPeerIds'
->;
+/** What the origin reads for a receipt: the message and origin it names. */
+export type ALOutboundReceiptAdmissionReadInput = Pick<ALReceiptPayload, 'msgId' | 'originPeerId'>;
 
 /**
- * The shared-head rows an `admitted` receipt answers: each recipient it names in the namespace the session's pairs
- * share, as last sent on the receipted message's track, and that track's room-wide sent position.
+ * The shared-head rows an ordering report answers: each recipient it says the server sent the sequence, in the
+ * namespace the session's pairs share, as last sent on the reported message's track, and that track's room-wide sent
+ * position.
  */
-export interface ALOutboundReceiptTrackPositions {
+export interface ALOutboundReportTrackPositions {
     readonly positions: ALOutboundSentPositions;
     readonly roomFloor: ALOutboundRoomSentFloorRow | undefined;
 }
@@ -560,6 +560,11 @@ export interface ALOutboundAdmissionStore<TPrepared> extends ALReadyable {
     readonly readReceiptAdmission: (
         receipt: ALOutboundReceiptAdmissionReadInput
     ) => Promise<ALOutboundReceiptAdmissionSurface>;
+
+    /** The reported message, its origin's version fence and the shared-head rows the report moves, in one session. */
+    readonly readOrderingReportAdmission: (
+        report: ALOrderingReportPayload
+    ) => Promise<ALOutboundOrderingReportAdmissionSurface>;
 
     /**
      * Decodes one claimed work row of this scope, including the canonical message its payload
@@ -853,8 +858,25 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
                 pending: await this.reads.readReceiptState(session, receipt),
                 firstHopWait: await this.reads.readFirstHopWait(session, receipt.msgId),
                 clientRecord,
+                messageVersion
+            };
+        });
+    }
+
+    async readOrderingReportAdmission(
+        report: ALOrderingReportPayload
+    ): Promise<ALOutboundOrderingReportAdmissionSurface> {
+        return await this.backend.readWithin(async (session) => {
+            const [clientRecord, messageVersion, stored] = await Promise.all([
+                this.reads.readClientRecord(session, report.originPeerId),
+                this.reads.readMessageVersion(session, report),
+                this.reads.readStoredMessage(session, report.msgId)
+            ]);
+            return {
+                stored,
+                clientRecord,
                 messageVersion,
-                trackPositions: await this.reads.readReceiptTrackPositions(session, receipt, stored)
+                trackPositions: await this.reads.readReportTrackPositions(session, report, stored)
             };
         });
     }

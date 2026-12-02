@@ -16,10 +16,7 @@ import {
     toALOutboundSentPositionKey
 } from '@shared/alm/outbound/admission/al-outbound-ordering-track-keys.ts';
 import { decodeALOutboundTrackPositionRow } from '@shared/alm/outbound/admission/decode-al-outbound-track-position-row.ts';
-import {
-    decodeALOutboundRoomSentFloorRow,
-    type ALOutboundRoomSentFloorRow
-} from '@shared/alm/outbound/admission/sequencing/al-outbound-room-sent-floor.ts';
+import { decodeALOutboundRoomSentFloorRow } from '@shared/alm/outbound/admission/sequencing/al-outbound-room-sent-floor.ts';
 import type { ALOutboundMessageRuntime } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import {
     decodeALOutboundTransportMessage,
@@ -31,6 +28,7 @@ import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { ORIGIN_ROOM } from '../../multicast/rtc-origin-overlay-fixture.ts';
 import {
     createOutboundTestRuntimeFor,
+    createServerOrderingReport,
     createServerReceipt,
     createSharedHeadCarrierStores,
     createWsClientMintingPlanner,
@@ -57,108 +55,100 @@ interface ReceiptAdmissionFixture {
     readonly beforeNextCommit: (() => Promise<void>)[];
 }
 
-describe('the WS leg\'s receipt admission on a head both carriers share', () => {
+describe('the WS leg\'s ordering report admission on a head both carriers share', () => {
     afterEach(() => {
         vi.restoreAllMocks();
     });
 
-    it('moves each recipient an admitted receipt names to its sequence and stops the floor waiting on it', async () => {
+    it('moves each recipient a report says the server sent to its sequence and stops the floor waiting on it', async () => {
         const fixture = createReceiptAdmissionFixture();
         const sends = await sendRoomBroadcasts(fixture, ['first', 'second', 'third']);
         const trackKey = toALOrderingTrackKey(sends[2]!)!;
-        expect(await readRoomFloor(fixture, trackKey)).toEqual({ unreceiptedSeq: 0, pendingReceiptSeqs: [1, 2, 3] });
+        expect(await readPendingSeqs(fixture, trackKey)).toEqual([1, 2, 3]);
 
-        expect(await fixture.ws.acceptReceipt(createServerReceipt(sends[2]!, 'admitted', ['a', 'b'])))
+        expect(await fixture.ws.acceptOrderingReport(createServerOrderingReport(sends[2]!, ['a', 'b', 'c'], ['c'])))
             .toEqual({ kind: 'committed' });
 
+        expect(fixture.commits.at(-1)).toEqual({
+            kinds: ['set-sent-position', 'set-sent-position', 'set-room-sent-floor'],
+            status: 'committed'
+        });
+        // c was dropped by the dequeue: the server sent it nothing.
         expect(await readSharedPositions(fixture, trackKey, ['a', 'b', 'c'])).toEqual({ a: 3, b: 3, c: undefined });
-        // 1 and 2 are still on their way to an audience no receipt has named.
-        expect(await readRoomFloor(fixture, trackKey)).toEqual({ unreceiptedSeq: 0, pendingReceiptSeqs: [1, 2] });
+        // 1 and 2 are still on their way to an audience no report has named.
+        expect(await readPendingSeqs(fixture, trackKey)).toEqual([1, 2]);
     });
 
-    it('keeps a recipient a later receipt already moved further, and the floor empties as each receipt lands', async () => {
+    it('keeps a recipient a later report already moved further, and the floor empties as each report lands', async () => {
         const fixture = createReceiptAdmissionFixture();
-        const sends = await sendRoomBroadcasts(fixture, ['first', 'second']);
+        const sends = await sendRoomBroadcasts(fixture, ['first', 'second'], 'none');
         const trackKey = toALOrderingTrackKey(sends[0]!)!;
-        await fixture.ws.acceptReceipt(createServerReceipt(sends[1]!, 'admitted', ['a']));
-        expect(await readRoomFloor(fixture, trackKey)).toEqual({ unreceiptedSeq: 0, pendingReceiptSeqs: [1] });
+        await fixture.ws.acceptOrderingReport(createServerOrderingReport(sends[1]!, ['a']));
+        expect(await readPendingSeqs(fixture, trackKey)).toEqual([1]);
 
-        await fixture.ws.acceptReceipt(createServerReceipt(sends[0]!, 'admitted', ['a', 'b']));
+        await fixture.ws.acceptOrderingReport(createServerOrderingReport(sends[0]!, ['a', 'b']));
 
         expect(await readSharedPositions(fixture, trackKey, ['a', 'b'])).toEqual({ a: 2, b: 1 });
-        expect(await readRoomFloor(fixture, trackKey)).toEqual({ unreceiptedSeq: 0, pendingReceiptSeqs: [] });
+        expect(await readPendingSeqs(fixture, trackKey)).toEqual([]);
     });
 
-    it('writes the recipients\' rows but leaves the floor alone for a sequence a send with no receipt already covers', async () => {
-        const fixture = createReceiptAdmissionFixture();
-        const [receipted] = await sendRoomBroadcasts(fixture, ['receipted']);
-        await sendRoomBroadcasts(fixture, ['unreceipted'], 'none');
-        const trackKey = toALOrderingTrackKey(receipted!)!;
-        expect(await readRoomFloor(fixture, trackKey)).toEqual({ unreceiptedSeq: 2, pendingReceiptSeqs: [] });
-
-        await fixture.ws.acceptReceipt(createServerReceipt(receipted!, 'admitted', ['a']));
-
-        expect(fixture.commits.at(-1)).toEqual({ kinds: ['set-pending-ack', 'set-sent-position'], status: 'committed' });
-        expect(await readSharedPositions(fixture, trackKey, ['a'])).toEqual({ a: 1 });
-        expect(await readRoomFloor(fixture, trackKey)).toEqual({ unreceiptedSeq: 2, pendingReceiptSeqs: [] });
-    });
-
-    it('re-reads the floor when the other carrier moved it between the receipt\'s read and its commit', async () => {
+    it('re-reads the floor when the other carrier moved it between the report\'s read and its commit', async () => {
         const fixture = createReceiptAdmissionFixture();
         const sends = await sendRoomBroadcasts(fixture, ['first', 'second']);
         const trackKey = toALOrderingTrackKey(sends[0]!)!;
         fixture.beforeNextCommit.push(() => commitRtcPairMint(fixture.stores, createRoomBroadcast('rtc-3', 'chat')));
 
-        expect(await fixture.ws.acceptReceipt(createServerReceipt(sends[1]!, 'admitted', ['a'])))
+        expect(await fixture.ws.acceptOrderingReport(createServerOrderingReport(sends[1]!, ['a'])))
             .toEqual({ kind: 'committed' });
 
         expect(fixture.commits.slice(-2).map((commit) => commit.status)).toEqual(['conflict', 'committed']);
-        expect(await readRoomFloor(fixture, trackKey)).toEqual({ unreceiptedSeq: 0, pendingReceiptSeqs: [1, 3] });
+        expect(await readPendingSeqs(fixture, trackKey)).toEqual([1, 3]);
     });
 
-    it('keeps the higher sent position when a later sequence\'s receipt commits between an earlier one\'s read and its commit', async () => {
+    it('keeps the higher sent position when a later sequence\'s report commits between an earlier one\'s read and its commit', async () => {
         const fixture = createReceiptAdmissionFixture();
         const sends = await sendRoomBroadcasts(fixture, ['first', 'second']);
-        // A later send with no receipt covers both sequences, so neither receipt moves the room floor: the sent position
-        // is the one row the two receipts share, and it carries no guard of its own.
-        await sendRoomBroadcasts(fixture, ['unreceipted'], 'none');
         const trackKey = toALOrderingTrackKey(sends[0]!)!;
-        expect(await readRoomFloor(fixture, trackKey)).toEqual({ unreceiptedSeq: 3, pendingReceiptSeqs: [] });
         fixture.beforeNextCommit.push(async () => {
-            expect(await fixture.ws.acceptReceipt(createServerReceipt(sends[1]!, 'admitted', ['a'])))
+            expect(await fixture.ws.acceptOrderingReport(createServerOrderingReport(sends[1]!, ['a'])))
                 .toEqual({ kind: 'committed' });
         });
 
-        expect(await fixture.ws.acceptReceipt(createServerReceipt(sends[0]!, 'admitted', ['a'])))
+        expect(await fixture.ws.acceptOrderingReport(createServerOrderingReport(sends[0]!, ['a'])))
             .toEqual({ kind: 'committed' });
 
-        // The earlier receipt read `a` at 0 and would write 1; the sender fence makes it read `a` at 2 again.
+        // The earlier report read `a` at 0 and would write 1; the sender fence makes it read `a` at 2 again.
         expect(await readSharedPositions(fixture, trackKey, ['a'])).toEqual({ a: 2 });
         expect(fixture.commits.slice(-3).map((commit) => commit.status)).toEqual(['committed', 'conflict', 'committed']);
     });
 
-    it('writes no position for a complete receipt: only the admitted one carries the routed audience', async () => {
+    it.each(['admitted', 'complete'] as const)('writes no shared-head row for a %s receipt: only the report names whom the server sent', async (phase) => {
         const fixture = createReceiptAdmissionFixture();
         const [send] = await sendRoomBroadcasts(fixture, ['first']);
         const trackKey = toALOrderingTrackKey(send!)!;
 
-        expect(await fixture.ws.acceptReceipt(createServerReceipt(send!, 'complete', ['a', 'b'])))
+        expect(await fixture.ws.acceptReceipt(createServerReceipt(send!, phase, ['a', 'b'])))
             .toEqual({ kind: 'committed' });
 
         expect(fixture.commits.at(-1)).toEqual({ kinds: ['set-pending-ack'], status: 'committed' });
         expect(await readSharedPositions(fixture, trackKey, ['a', 'b'])).toEqual({ a: undefined, b: undefined });
-        expect(await readRoomFloor(fixture, trackKey)).toEqual({ unreceiptedSeq: 0, pendingReceiptSeqs: [1] });
+        expect(await readPendingSeqs(fixture, trackKey)).toEqual([1]);
     });
 
-    it('writes no position for the admitted receipt of a send with no sequence', async () => {
+    it('refuses the report of a send with no sequence, which holds no track', async () => {
         const fixture = createReceiptAdmissionFixture();
         const unsequenced = createRoomBroadcast('unsequenced', undefined);
         expect((await fixture.ws.enqueueIfAbsent(unsequenced)).message.ordering?.seq).toBeUndefined();
+        const committed = fixture.commits.length;
 
-        expect(await fixture.ws.acceptReceipt(createServerReceipt(unsequenced, 'admitted', ['a', 'b'])))
-            .toEqual({ kind: 'committed' });
+        expect(
+            await fixture.ws.acceptOrderingReport(createServerOrderingReport({
+                ...unsequenced,
+                ordering: { orderingKey: 'chat', seq: 1 }
+            }, ['a', 'b']))
+        ).toMatchObject({ kind: 'rejected' });
 
-        expect(fixture.commits.at(-1)).toEqual({ kinds: ['set-pending-ack'], status: 'committed' });
+        expect(fixture.commits).toHaveLength(committed);
     });
 });
 
@@ -299,16 +289,15 @@ async function readSharedPositions(
     return Object.fromEntries(recipientPeerIds.map((recipientPeerId, index) => [recipientPeerId, positions[index]?.seq]));
 }
 
-async function readRoomFloor(
-    fixture: ReceiptAdmissionFixture,
-    trackKey: string
-): Promise<ALOutboundRoomSentFloorRow | undefined> {
-    return await fixture.backend.readWithin((session) =>
+/** The sequences the track's room-wide floor still waits on a report for. */
+async function readPendingSeqs(fixture: ReceiptAdmissionFixture, trackKey: string): Promise<readonly number[] | undefined> {
+    const row = await fixture.backend.readWithin((session) =>
         session.read(
             toALOutboundRoomSentFloorKey(fixture.stores.headNamespace, trackKey),
             decodeALOutboundRoomSentFloorRow
         )
     );
+    return row?.pendingReportSeqs.map((pending) => pending.seq);
 }
 
 /** A WS room broadcast with the receipt mode given, on the ordering key given or on none. */
