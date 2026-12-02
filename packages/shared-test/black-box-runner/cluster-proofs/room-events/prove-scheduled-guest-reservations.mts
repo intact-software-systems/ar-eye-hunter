@@ -1,3 +1,4 @@
+import { decodeGroupSessionPreview } from '@shared/api/group-sessions/decode-group-session-preview.ts';
 import { watchBookingTransfer } from './watch-booking-transfer.mts';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
@@ -49,18 +50,37 @@ export async function proveScheduledGuestReservations(owner: ProofSession, playe
     await requestJson(player.apiBaseUrl, command(guest), { method: 'POST',
         body: { guestSecret, action: 'reconfirm', expectedScheduleRevision: 2 } });
     assert.equal((await preview(owner.apiBaseUrl)).participation, 'reserved');
-    await proveScheduledGuestTransfer(owner, player, groups);
+    await proveScheduledGuestTransfer(owner, player, groups, 'reservation');
+    await proveScheduledGuestTransfer(owner, player, groups, 'standby');
 }
 
-async function proveScheduledGuestTransfer(owner: ProofSession, player: ProofSession, groups: string): Promise<void> {
-    const guest = groups + '/transfer/session/guest';
+async function proveScheduledGuestTransfer(
+    owner: ProofSession, player: ProofSession, groups: string, place: 'reservation' | 'standby'
+): Promise<void> {
+    const groupId = 'transfer-' + place;
+    const guest = groups + '/' + groupId + '/session/guest';
     const command = (path: string) => toApiMutationRequestPath(path, crypto.randomUUID());
     const guestSecret = randomBytes(32).toString('hex');
     await requestJson(owner.apiBaseUrl, command(groups), { method: 'POST', session: owner, expectedStatus: 201,
-        body: { groupId: 'transfer', displayName: 'Open lobby', kind: 'room', joinMode: 'open',
+        body: { groupId, displayName: 'Open lobby', kind: 'room', joinMode: 'open',
             createdByPrincipalId: owner.clientId, retention: { mode: 'temporary' }, maxMembers: 2,
-            scheduledStartAtEpochMs: Date.now() + 120_000, guestBooking: true } });
-    await requestJson(owner.apiBaseUrl, command(guest), { method: 'POST', body: { guestSecret, action: 'reserve', expectedScheduleRevision: 1 } });
+            scheduledStartAtEpochMs: Date.now() + 120_000, guestBooking: true, ...(place === 'standby' && { liveStandby: true }) } });
+    const preview = async (origin: string, secret: string) => decodeGroupSessionPreview(
+        await requestJson(origin, guest + '/preview', { method: 'POST', body: { guestSecret: secret } })
+    );
+    const decide = (action: string, fields = {}) => requestJson(owner.apiBaseUrl, command(guest), { method: 'POST',
+        body: { guestSecret, expectedScheduleRevision: 1, action, ...fields } });
+    let entryDeadline: number | undefined;
+    if (place === 'standby') {
+        await decide('confirm-standby');
+        const offered = await preview(player.apiBaseUrl, guestSecret);
+        assert.ok(offered.offer);
+        await decide('accept-standby', { offerRevision: offered.offer.revision });
+        entryDeadline = (await preview(player.apiBaseUrl, guestSecret)).entryByEpochMs;
+        assert.ok(entryDeadline && entryDeadline > Date.now());
+    } else {
+        await decide('reserve');
+    }
     const transferCode = randomBytes(8).toString('hex').slice(0, 12).toUpperCase();
     await requestJson(owner.apiBaseUrl, command(guest), {
         method: 'POST', body: { guestSecret, action: 'issue-transfer', expectedScheduleRevision: 1, transferCode }
@@ -89,7 +109,8 @@ async function proveScheduledGuestTransfer(owner: ProofSession, player: ProofSes
         assert.equal(source.participation, 'transferred');
         for (const contender of contenders) {
             const view = await requestJson(origin, guest + '/preview', { method: 'POST', body: { guestSecret: contender.body.guestSecret } });
-            assert.equal(view.participation, contender === winner ? 'reserved' : 'none');
+            assert.equal(view.participation, contender === winner ? (place === 'standby' ? 'standby-accepted' : 'reserved') : 'none');
+            if (contender === winner) assert.equal(view.entryByEpochMs, entryDeadline);
             assert.equal(view.availableSeats, 0);
         }
     }

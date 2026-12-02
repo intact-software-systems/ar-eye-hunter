@@ -1,3 +1,5 @@
+import { activeSessionHost } from './active-session-host.ts';
+import { requireActiveGroup } from '../policy/group-policy-primitives.ts';
 import { hasLiveStandbyPlace } from './standby-commitments.ts';
 import { priorLobbySeatRoom } from './release-prior-lobby-seat.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
@@ -21,7 +23,7 @@ import { countGroupSessionOccupiedSeats } from './reservations/count-group-sessi
 
 export namespace GroupSessionDirectory {
     export interface Dependencies {
-        readonly repository: Pick<GroupStateRepository, 'readMutationExactEntries' | 'listSessionIntentsPage' | 'readStandbySlots' | 'findLobbyCommitmentEntry' | 'findSessionReservationsEntry'>;
+        readonly repository: Pick<GroupStateRepository, 'readMutationExactEntries' | 'listSessionIntentsPage' | 'readStandbySlots' | 'findLobbyCommitmentEntry' | 'findSessionReservationsEntry' | 'findGroupEntry'>;
         readonly now: () => number;
     }
 }
@@ -68,11 +70,16 @@ export class GroupSessionDirectory {
         const commitment = slots[0]?.stored?.value;
         const isLive = async (room: GroupRef | null | undefined) => {
             if (!room || isSameGroupRef(room, ref)) return null;
-            const rows = await this.dependencies.repository.findSessionReservationsEntry(room);
+            const [group,rows] = await Promise.all([
+                this.dependencies.repository.findGroupEntry(room),
+                this.dependencies.repository.findSessionReservationsEntry(room)
+            ]);
+            if (!group || requireActiveGroup(group.value,now)) return null;
             return hasLiveStandbyPlace(rows?.value.waitlist?.find(row => row.principalId === principalId), now) ? room : null;
         };
         const [scheduledSeat, queue] = await Promise.all([isLive(commitment?.seat), isLive(commitment?.queue)]);
-        const seat = scheduledSeat ?? priorLobbySeatRoom(ordinary?.value, ref, now);
+        const seat = scheduledSeat ?? (ordinary?.value.seat?.status === 'standby-accepted'
+            ? undefined : priorLobbySeatRoom(ordinary?.value, ref, now));
         return { ...preview,
             ...(queue && { previousStandbyRoom: queue }),
             ...(preview.participation === 'standby-offered' && seat && !isSameGroupRef(seat, ref) && { previousSeatRoom: seat })
@@ -146,8 +153,11 @@ function toGroupSessionPreview(
     });
     const { seriesHostId: _privateHost, ...publicSchedule } = schedule;
     const attendance = sessionAttendance({
-        liveStandby: schedule.liveStandby === true, hostId: schedule.seriesHostId ?? snapshot.group.ownerPrincipalId,
+        liveStandby: schedule.liveStandby === true,
+        hostId: activeSessionHost(snapshot.group, schedule, snapshot.members.find(member => member.principalId === principalId), nowEpochMs),
         checkedIn: lobby ? lobby.seats.filter(seat => seat.present).length : activePlayers.length,
+        reservedAwaitingEntry: reservations.principalIds.filter(id => !activePlayers.includes(id)).length,
+        reservationsExpireAt: timing.reservationsExpireAtEpochMs,
         waitlist: reservations.waitlist ?? [], now: nowEpochMs
     }, principalId);
     return {

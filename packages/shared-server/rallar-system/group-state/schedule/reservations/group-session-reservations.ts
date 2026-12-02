@@ -3,13 +3,13 @@ import {
     requireString
 } from '@shared/api/exact-object-decoding.ts';
 import { toGroupSessionTiming } from '@shared/api/group-sessions/group-session-schedule.ts';
-import { changeStandbyPlace } from './live-standby-allocation.ts';
+import { allocateLiveStandby, changeStandbyPlace } from './live-standby-allocation.ts';
 import { countGroupSessionOccupiedSeats } from './count-group-session-occupied-seats.ts';
 import { MAX_SCHEDULED_PLACES, requireCurrentReservations } from './decode-group-session-reservations.ts';
 
 import type { SessionOfferWindows } from '@shared/api/group-sessions/session-offer-windows.ts';
 import {
-    allocateScheduledSeats,
+    allocateAdvanceSeats,
     replaceSessionWaitlist,
     type SessionAllocation,
     type SessionWaiter
@@ -46,6 +46,14 @@ export type GroupSessionReservationResult =
             | 'offer-unavailable'
             | 'reconfirmation-unavailable';
     }>;
+
+/** Claims, withdrawals, admissions, transfers and deadline delivery settle the same capacity. */
+export function allocateScheduledSeats(input: SessionAllocation): GroupSessionReservations {
+    if (input.schedule.liveStandby && input.nowEpochMs >= toGroupSessionTiming(input.schedule,input.nowEpochMs).lobbyOpensAtEpochMs) {
+        return allocateLiveStandby(input).reservations;
+    }
+    return allocateAdvanceSeats(input);
+}
 
 export function computeGroupSessionReservation(
     reservation: GroupSessionReservationInput

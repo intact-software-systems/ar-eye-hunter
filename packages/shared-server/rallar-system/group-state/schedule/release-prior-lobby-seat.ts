@@ -107,9 +107,11 @@ export function computeStandbyLobbySeatEffects(
             if (prior?.value.seat?.status !== 'standby-accepted' || !isSameGroupRef(prior.value.seat.roomRef, room)) continue;
             // An exact retirement cannot delete a new incarnation of this account slot.
             effects.push({ ...identity, operation: 'update-exact', expectedRevision: prior.entry.revision,
-                expectedValue: prior.entry.value, value: prior.entry.value, expireAtTimestamp: facts.attemptAtEpochMs });
+                expectedValue: prior.entry.value, value: prior.entry.value, expireAtTimestamp: 0 });
         } else {
-            const source = priorLobbySeatRoom(prior?.value, room, facts.attemptAtEpochMs);
+            const retired = read.standbySwitch?.retiredSource && read.standbySwitch.expiredPrior?.previousSeatRoom;
+            const source = retired && prior?.value.seat?.status === 'standby-accepted' && isSameGroupRef(prior.value.seat.roomRef,retired)
+                ? undefined : priorLobbySeatRoom(prior?.value, room, facts.attemptAtEpochMs);
             const reviewed = command.operation === 'changeGroupSession' && command.input.action === 'accept-standby'
                 ? command.input.previousSeatRoom : undefined;
             if (source ? !reviewed || !isSameGroupRef(source, reviewed) : reviewed !== undefined) {

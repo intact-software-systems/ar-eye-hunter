@@ -1,3 +1,4 @@
+import { allocateScheduledSeats } from './group-session-reservations.ts';
 import { toGroupSessionTiming } from '@shared/api/group-sessions/group-session-schedule.ts';
 import type { GuestTransferCommand } from '@shared/api/room-guests/guest-transfer-command.ts';
 import { allocateLobbyPlaces } from '@shared/api/room-lobbies/room-lobby-allocation.ts';
@@ -15,7 +16,6 @@ import {
 } from '../group-session-write.ts';
 import { withPendingTransfers } from './group-session-reservation-storage.ts';
 import {
-    allocateScheduledSeats,
     replaceSessionWaitlist,
     transferableSessionPrincipals
 } from './group-session-waitlist.ts';

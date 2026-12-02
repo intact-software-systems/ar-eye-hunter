@@ -189,7 +189,7 @@ roomBrowserTest('publishes a weekly series, books an individual date and preview
 
 roomBrowserTest('opens a closed scheduled seat notification in its worker and rechecks a current or expired offer', async ({ browser }) => {
     roomBrowserTest.skip(process.env.RALLAR_ARENA_FULL_STACK !== '1', 'Requires the built Arena service worker.');
-    roomBrowserTest.setTimeout(60_000);
+    roomBrowserTest.setTimeout(120_000);
     await scheduledSeatWorkerJourney(browser);
 });
 

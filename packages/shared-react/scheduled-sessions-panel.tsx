@@ -81,15 +81,26 @@ function SessionList({ state, owner, disabled }: SessionListProps) {
         <div className="stack" aria-label="Your scheduled sessions">
             {state.sessions.length === 0 && <p>No scheduled sessions saved for this account.</p>}
             {state.sessions.map((session) => (
+                <div key={session.roomRef.groupId}>
                 <button
                     type="button"
-                    key={session.roomRef.groupId}
                     disabled={disabled}
                     onClick={() => void owner.select(session.roomRef)}
                 >
                     {session.displayName} · {formatInstant(session.schedule.startsAtEpochMs)}
                     {session.timing.phase === 'cancelled' ? ' · Cancelled' : ''}
                 </button>
+                {state.selected?.roomRef.groupId !== session.roomRef.groupId && session.standbyOpen && session.participation === 'waiting' && <>
+                    {session.previousStandbyRoom && <p>Confirming releases your standby place in {session.previousStandbyRoom.groupId}.</p>}
+                    <button type="button" disabled={disabled} onClick={() => void owner.act('confirm-standby', null, session)}>
+                        Confirm standby for {session.displayName}
+                    </button>
+                </>}
+                {state.selected?.roomRef.groupId !== session.roomRef.groupId && session.participation === 'standby-offered' &&
+                    <button type="button" disabled={disabled} onClick={() => void owner.select(session.roomRef)}>
+                        Review seat offer for {session.displayName}
+                    </button>}
+                </div>
             ))}
             {state.hasMore && (
                 <button type="button" disabled={disabled} onClick={() => void owner.loadMore()}>
@@ -182,7 +193,8 @@ function SessionCard({ session, owner, disabled }: SessionCardProps) {
             <p>{session.availableSeats} of {session.maxPlayers} player seats available.</p>
             <p role="status">{sessionStatus(session)}</p>
             <SessionShareLink roomRef={session.roomRef} />
-            <ScheduledBookingActions setAlerts={subscription => owner.setAlerts(subscription)} session={session} busy={disabled} decide={action => void owner.act(action)} />
+            <ScheduledBookingActions setAlerts={subscription => owner.setAlerts(subscription)} session={session} busy={disabled} decide={action => action === 'confirm-standby' || action === 'accept-standby' ?
+                void owner.act(action, null, session) : void owner.act(action)} />
             <button type="button" disabled={disabled || !session.canEnter} onClick={() => void owner.enterLobby()}>
                 Enter lobby
             </button>

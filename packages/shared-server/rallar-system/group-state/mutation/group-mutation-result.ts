@@ -177,6 +177,7 @@ export function computeGroupMutationWriteResult(
         ? computeStandbySlotEffects(command.aggregateRef, read.sessionReservations?.value.waitlist ?? [], sessionReservationWrite.value.waitlist ?? [],
             switchRead.slots, command.input.actorPrincipalId, { ...reviewed, ...switchRead.expiredPrior }, switchRead.releasingPrincipalId) : [];
     const standbyRelease = switchRead && standbyEffects.length ? computeStandbySourceRelease(switchRead, facts) : undefined;
+    const retiredStandby = standbyEffects.length ? switchRead?.retiredSource : undefined;
     const standbyLobby = computeStandbyLobbySeatEffects(input, sessionReservationWrite, lobby.effects);
     const scheduled = computeScheduledMutationWrites(input, group, sessionReservationWrite);
     const outboxEntries = computeMutationFollowupEntries(input, causalRevision, event);
@@ -199,7 +200,7 @@ export function computeGroupMutationWriteResult(
         ...(input.directorPresenceGroup ? { directorPresenceGroup: input.directorPresenceGroup } : {}),
         directorAuthorityFences: directorAuthorityFences(command, read, group),
         lobbyEffects: [...lobby.effects, ...standbyLobby.effects],
-        sessionIntentEffects: [...(input.sessionIntentEffects ?? sessionEffects.sessionIntentEffects), ...standbyEffects],
+        sessionIntentEffects: [...(input.sessionIntentEffects ?? sessionEffects.sessionIntentEffects), ...standbyEffects,...(retiredStandby?.releases ?? [])],
         sessionReservationWrite,
         guard: input.guard,
         members: input.members,
@@ -217,7 +218,7 @@ export function computeGroupMutationWriteResult(
         publicationGrantEffects: input.publicationGrantEffects,
         subscriptionEffects: input.subscriptionEffects
     };
-    return { ...computed, ...(standbyRelease && { standbyRelease }), persistence: computeGroupMutationPersistence(computed, facts, read) };
+    return { ...computed, ...(retiredStandby && {retiredStandbyObservations:retiredStandby.observations}), ...(standbyRelease && { standbyRelease }), persistence: computeGroupMutationPersistence(computed, facts, read) };
 }
 
 function toGroupMutationIdempotency(

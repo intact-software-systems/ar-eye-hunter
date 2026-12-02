@@ -1,5 +1,4 @@
 import type { RoomLobby } from '@shared/api/room-lobbies/room-lobby.ts';
-import { allocateLiveStandby } from './live-standby-allocation.ts';
 import { requirePositiveInteger } from '@shared/api/exact-object-decoding.ts';
 import { toGroupSessionTiming, type GroupSessionSchedule } from '@shared/api/group-sessions/group-session-schedule.ts';
 import {
@@ -70,12 +69,8 @@ export interface SessionAllocation {
     readonly offerWindows?: SessionOfferWindows;
 }
 
-/** Claim, withdrawal, membership departure and the durable wake all use this allocator. */
-export function allocateScheduledSeats(input: SessionAllocation): GroupSessionReservations {
+export function allocateAdvanceSeats(input: SessionAllocation): GroupSessionReservations {
     const { reservations, nowEpochMs, schedule } = input;
-    if (schedule.liveStandby && nowEpochMs >= toGroupSessionTiming(schedule, nowEpochMs).lobbyOpensAtEpochMs) {
-        return allocateLiveStandby(input);
-    }
     if (!reservations.waitlist?.length) {
         return reservations;
     }

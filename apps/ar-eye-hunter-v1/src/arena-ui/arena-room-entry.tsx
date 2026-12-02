@@ -46,7 +46,7 @@ export function ArenaRoomEntry({ arena }: ArenaRoomEntryProps) {
             <h3>Enter a shared arena</h3>
             <ActiveGuestAttendance session={arena.session} rooms={arena.rooms} entry={arenaRoomEntry} />
             <SessionSeriesPanel key={arena.session?.sessionId} scope={ARENA_ROOM_SCOPE} session={arena.session} />
-            {!arena.session && entry.destination?.intent === 'preview-session' && (
+            {(!arena.session || arena.session.guestRoom) && entry.destination?.intent === 'preview-session' && (
                 <GuestSessionBookingPanel key={JSON.stringify(entry.destination.roomRef)} room={entry.destination.roomRef} entry={arenaRoomEntry} />
             )}
             <ArenaRoomEntryForm

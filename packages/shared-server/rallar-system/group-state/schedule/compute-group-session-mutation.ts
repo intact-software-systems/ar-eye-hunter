@@ -1,3 +1,4 @@
+import { activeSessionHost } from './active-session-host.ts';
 import { readGroupSessionSchedule, toGroupSessionTiming } from '@shared/api/group-sessions/group-session-schedule.ts';
 import type {
     GroupMutationCommand,
@@ -63,8 +64,7 @@ export function computeGroupSessionMutation(
         activeMembers: read.activeMembers
     };
     if (command.input.action === 'start-session') {
-        if (!schedule.liveStandby || mutation.principalId !== (schedule.seriesHostId ?? stored.value.ownerPrincipalId) ||
-            read.actorMember?.status !== 'active' || schedule.cancelledAtEpochMs !== null || facts.attemptAtEpochMs < schedule.startsAtEpochMs) {
+        if (!schedule.liveStandby || mutation.principalId !== activeSessionHost(stored.value, schedule, read.actorMember, facts.attemptAtEpochMs) || schedule.cancelledAtEpochMs !== null || facts.attemptAtEpochMs < schedule.startsAtEpochMs) {
             return refuse('Only the current host can start an open standby session at its scheduled time.');
         }
         if (schedule.startedAtEpochMs !== undefined) return noOp(command,read,facts);

@@ -1,3 +1,4 @@
+import { allocateScheduledSeats } from './group-session-reservations.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 import { toGroupSessionTiming } from '@shared/api/group-sessions/group-session-schedule.ts';
 import { isGroupSpectator } from '@shared/api/group-spectating.ts';
@@ -6,7 +7,7 @@ import type { GroupMutationRead } from '../../mutation/group-mutation-contracts.
 import { noOp, rejected } from '../../mutation/group-mutation-result.ts';
 import { computeSessionWrite, type GroupSessionMutation } from '../group-session-write.ts';
 import { withPendingTransfers } from './group-session-reservation-storage.ts';
-import { allocateScheduledSeats, transferableSessionPrincipals } from './group-session-waitlist.ts';
+import { transferableSessionPrincipals } from './group-session-waitlist.ts';
 
 export function settleScheduledSeats(
     { command, read, facts, stored, schedule }: Pick<

@@ -264,9 +264,8 @@ export class RallarScheduledSessions {
         return this.resource.act({ kind: 'create', groupId: this.dependencies.createId(), create: input });
     }
 
-    public act(action: GroupSessionChange['action'], startsAtEpochMs: number | null = null): Promise<void> {
-        const selected = this.state.selected;
-        if (selected === null || this.operationPending) {
+    public act(action: GroupSessionChange['action'], startsAtEpochMs: number | null = null, selected = this.state.selected): Promise<void> {
+        if (!selected || this.operationPending || (selected !== this.state.selected && !this.state.sessions.includes(selected))) {
             return Promise.resolve();
         }
         const accepting = action === 'accept-offer' || action === 'accept-standby';

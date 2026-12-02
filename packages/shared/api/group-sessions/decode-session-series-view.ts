@@ -1,7 +1,8 @@
+import { decodeLiveStandby } from './group-session-schedule.ts';
 import { decodeExactGroupRef } from '../../encoding/decode-exact-group-ref.ts';
 import { requireEpoch, requireExactKeys, requireExactOptionalKeys, requireNullableEpoch, requirePositiveInteger, requireOneOf, requireRecord, requireString } from '../exact-object-decoding.ts';
 import { assertValidRallarRouteId } from '../rallar-validation.ts';
-import { decodeLiveStandby, decodeWeeklySchedule, type SeriesHostView, type SeriesPreview, type SeriesView } from './group-session-series.ts';
+import { decodeWeeklySchedule, type SeriesHostView, type SeriesPreview, type SeriesView } from './group-session-series.ts';
 
 export function decodeSeriesView(value: unknown): SeriesView {
     const row = requireRecord(value, 'Series');

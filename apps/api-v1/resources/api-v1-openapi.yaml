@@ -1931,7 +1931,7 @@ paths:
               required: [guestSecret, action, expectedScheduleRevision]
               properties:
                 guestSecret: { type: string, pattern: '^[0-9a-f]{64}$', writeOnly: true }
-                action: { type: string, enum: [reserve, withdraw, wait, accept-offer, confirm-standby, accept-standby, reconfirm, enable-seat-alerts, disable-seat-alerts, claim, issue-transfer, cancel-transfer, redeem-transfer] }
+                action: { type: string, enum: [reserve, withdraw, wait, accept-offer, confirm-standby, accept-standby, start-session, reconfirm, enable-seat-alerts, disable-seat-alerts, claim, issue-transfer, cancel-transfer, redeem-transfer] }
                 transferCode: { type: string, pattern: '^[0-9A-HJKMNP-TV-Z]{12}$', writeOnly: true }
                 subscription: { $ref: '#/components/schemas/ScheduledPushSubscription' }
                 offerRevision: { type: integer, minimum: 1, description: Required for accepting the displayed scheduled or live offer. }
@@ -9385,6 +9385,8 @@ components:
           additionalProperties: false
           properties:
             temporaryManager: { type: boolean, const: true }
+            bookingSessionId: { type: string, pattern: '^guest-session-[0-9a-f]{64}$' }
+            courtSessionId: { type: string, pattern: '^guest-session-[0-9a-f]{64}$' }
             displayName: { type: string, minLength: 1, maxLength: 64 }
             admittedAtEpochMs: { type: integer, minimum: 0 }
             expiresAtEpochMs: { type: integer, minimum: 1 }

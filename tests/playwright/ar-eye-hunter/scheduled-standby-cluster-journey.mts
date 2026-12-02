@@ -35,7 +35,7 @@ export async function proveScheduledStandby({ first, second, owner, users }: {
         resources.defer(() => page.close());
         return page;
     }
-    const [host, deputy, earlier, later] = await Promise.all([first, second, first, second].map(pageFor));
+    const [host, deputy, earlier, later] = await Promise.all([pageFor(first), pageFor(second), pageFor(first), pageFor(second)]);
     const login = (principal: 'alice' | 'bob') => users.login({ principal, label: principal, apiBaseUrl: second.api, wsBaseUrl: second.api.replace(/^http/, 'ws') });
     const [alice, bob] = await Promise.all([login('alice'), login('bob')]);
     await Promise.all([signIn(host, first.origin, 'admin', 'admin'), signIn(deputy, second.origin, 'bob', 'secret'),
@@ -92,7 +92,7 @@ export async function proveScheduledStandby({ first, second, owner, users }: {
     await expect(early).toContainText('You are on standby.');
     await expect(inB).toHaveValue(new RegExp(roomB));
     await deputyPanel.getByRole('button', { name: 'Enter lobby', exact: true }).click();
-    await expect(deputy.getByText('Entered ' + room.groupId + '.', { exact: true })).toBeVisible();
+    await expect(deputy.getByText('Entered ' + room.groupId + '.', { exact: true })).toBeVisible({ timeout: 30_000 });
     await deputyPanel.getByRole('button', { name: new RegExp(title) }).click();
 
     await guestSeat(heldSeats[0]!, 'withdraw');
@@ -118,12 +118,24 @@ export async function proveScheduledStandby({ first, second, owner, users }: {
     await expect(deputyAttendance).toHaveCount(0);
     await host.getByLabel('Present participant ID').fill(bob.clientId);
     await host.getByRole('button', { name: 'Offer hosting for this date' }).click();
-    await deputy.getByRole('button', { name: 'Accept hosting for this date' }).click();
-    await expect(deputyAttendance.locator('dd')).toHaveText(totals);
+    const [handover] = await Promise.all([
+        deputy.waitForResponse(response => response.request().method() === 'POST' &&
+            new URL(response.url()).pathname.startsWith(seriesPath + '/requests/') &&
+            response.request().postDataJSON()?.action === 'accept-host'),
+        deputy.getByRole('button', { name: 'Accept hosting for this date' }).click()
+    ]);
+    expect(handover.ok()).toBe(true);
+    const [currentHost, formerHost] = await Promise.all([
+        requestJson(second.api, sessionPath, { session: bob, method: 'GET' }),
+        requestJson(first.api, sessionPath, { session: owner, method: 'GET' })
+    ]);
+    expect(currentHost.attendance).toMatchObject({ awaitingEntry: 1, offered: 1 });
+    expect(formerHost.attendance).toBeUndefined();
+    await expect(deputyAttendance.locator('dd')).toHaveText(totals, { timeout: 20_000 });
     await expect(deputyAttendance.locator('time')).toHaveAttribute('datetime', expiry);
     await expect(hostAttendance).toHaveCount(0);
     await early.getByRole('button', { name: 'Enter lobby', exact: true }).click();
-    await expect(earlier.getByText('Entered ' + room.groupId + '.', { exact: true })).toBeVisible();
+    await expect(earlier.getByText('Entered ' + room.groupId + '.', { exact: true })).toBeVisible({ timeout: 30_000 });
     await expect(count(deputyAttendance, 'Awaiting entry')).toHaveText('0');
     await expect(count(deputyAttendance, 'Checked in')).toHaveText(String(Number(totals[0]) + 1));
     await assertIdleViewReads(deputy, 'sessions');

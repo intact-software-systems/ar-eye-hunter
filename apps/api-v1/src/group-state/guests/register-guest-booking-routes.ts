@@ -63,7 +63,7 @@ async function readGuestBookingMutation(
     roomRef: GroupRef, body: ApiJsonObject & { requestId: string },
     dependencies: Pick<GroupStateRouteDependencies, 'guestTransferWindowMsByApplication' | 'groupAdmissionQuota'>
 ): Promise<GuestBookingMutation> {
-    const action = requireOneOf(body.action, ['enable-seat-alerts', 'disable-seat-alerts', 'reserve', 'withdraw', 'wait', 'reconfirm', 'confirm-standby', 'accept-standby', 'accept-offer', 'claim', 'issue-transfer', 'redeem-transfer', 'cancel-transfer'] as const, 'Guest booking action');
+    const action = requireOneOf(body.action, ['enable-seat-alerts', 'disable-seat-alerts', 'reserve', 'withdraw', 'wait', 'reconfirm', 'confirm-standby', 'accept-standby', 'start-session', 'accept-offer', 'claim', 'issue-transfer', 'redeem-transfer', 'cancel-transfer'] as const, 'Guest booking action');
     const acceptsOffer = action === 'accept-offer' || action === 'accept-standby';
     const usesCode = action === 'issue-transfer' || action === 'redeem-transfer';
     const previous = action === 'confirm-standby' && body.previousStandbyRoom !== undefined

@@ -237,6 +237,23 @@ describe('scheduled-session SQL concurrency and rollback', () => {
         }
     });
 
+    it('protects outstanding standby offers when the organizer lowers managed capacity', async () => {
+        const fixture = await createScheduledFixture(30_000,true,true,{liveStandby:true});
+        try {
+            fixture.nowEpochMs += 10_001;
+            for (const principalId of ['alice','bob']) {
+                const wait = mutationDescriptor({operation:'changeGroupSession',groupId:ref.groupId,scope:ref,
+                    request:{requestId:'wait-'+principalId,actorPrincipalId:principalId,action:'confirm-standby',expectedScheduleRevision:1,startsAtEpochMs:null}});
+                await commitMutation(fixture,requireMutationWrite((await prepareForAccount(fixture,principalId,wait)).computed));
+            }
+            const downsize = mutationDescriptor({operation:'updateGroup',groupId:ref.groupId,scope:ref,
+                request:{requestId:'shrink',actorPrincipalId:'owner',maxMembers:1}});
+            expect((await prepareForAccount(fixture,'owner',downsize)).computed.outcome).toBe('rejected');
+        } finally {
+            await fixture.storage.close();
+        }
+    });
+
     it.each([false, true])('keeps an accepted no-show replacement through host start (managed lobby %s)', async managed => {
         const fixture = await createScheduledFixture(1_200_000,managed,true,{liveStandby:true});
         const guest = 'guest-'+'a'.repeat(64);
@@ -1188,6 +1205,50 @@ it('commits a reviewed standby queue switch across two rooms and rolls the losin
     }
 });
 
+it.each(['archived','deleted'] as const)('recovers standby from a %s source without asking the player to release it', async state => {
+    const fixture = await createScheduledFixture(120_000,false,false,{liveStandby:true});
+    const player = 'standby-traveller';
+    try {
+        const confirm = (room:GroupRef) => prepareForAccount(fixture,player,mutationDescriptor({
+            operation:'changeGroupSession',scope:room,groupId:room.groupId,request:{
+                actorPrincipalId:player,action:'confirm-standby',expectedScheduleRevision:1,startsAtEpochMs:null,requestId:crypto.randomUUID()
+            }
+        }));
+        await commitMutation(fixture,requireMutationWrite((await confirm(ref)).computed));
+        const archive = await prepareMutation(fixture,mutationDescriptor({operation:'updateGroup',scope:ref,groupId:ref.groupId,
+            request:{requestId:'archive-standby',actorPrincipalId:'owner',status:'archived'}}));
+        await commitMutation(fixture,requireMutationWrite(archive.computed));
+        if (state==='deleted') {
+            fixture.nowEpochMs += 604_800_000;
+            const ingress = fixture.retention.capture({groupRef:ref,requestId:'remove-standby',observedAtEpochMs:fixture.nowEpochMs});
+            const read = await fixture.retention.read(ingress,{attemptCount:1,traceId:'standby-retirement'});
+            await fixture.storage.sql.begin(sql=>fixture.retention.write(sql,fixture.retention.compute(read)));
+        }
+        const next = {...ref,groupId:'next-standby'};
+        const created = await prepareMutation(fixture,mutationDescriptor({operation:'createGroup',scope:next,groupId:next.groupId,request:{
+            requestId:'create-next',groupId:next.groupId,displayName:'Next',createdByPrincipalId:'owner',actorPrincipalId:'owner',
+            maxMembers:2,joinMode:'open',kind:'room',retention:{mode:'temporary'},scheduledStartAtEpochMs:fixture.nowEpochMs+120_000,liveStandby:true
+        }}));
+        await commitMutation(fixture,requireMutationWrite(created.computed));
+        expect((await fixture.mutations.sessionDirectory.read(next,player))?.previousStandbyRoom).toBeUndefined();
+        const planned = requireMutationWrite((await confirm(next)).computed);
+        if (state === 'archived') {
+            // A concurrent deletion changes the observed source before the proposed switch commits.
+            const remove = await prepareMutation(fixture,mutationDescriptor({operation:'updateGroup',scope:ref,groupId:ref.groupId,
+                request:{requestId:'delete-archived-source',actorPrincipalId:'owner',status:'deleted'}}));
+            await commitMutation(fixture,requireMutationWrite(remove.computed));
+            await expect(commitMutation(fixture,planned)).rejects.toThrow(RuntimeStateWriteConflictError);
+            expect((await fixture.repository.findSessionReservationsEntry(next))?.value.waitlist).toBeUndefined();
+            await commitMutation(fixture,requireMutationWrite((await confirm(next)).computed));
+        } else {
+            await commitMutation(fixture,planned);
+        }
+        expect((await fixture.repository.readStandbySlots(next,[player]))[0]?.stored?.value.queue).toEqual(next);
+    } finally {
+        await fixture.storage.close();
+    }
+});
+
 it('protects a concurrently acquired managed-lobby seat until the player reviews and accepts its release', async () => {
     const { seedRetentionRoom } = await import('../retention/group-retention-database-fixture.ts');
     const fixture = await createScheduledFixture(120_000, false, false, { liveStandby: true });
@@ -1222,5 +1283,164 @@ it('protects a concurrently acquired managed-lobby seat until the player reviews
             scope: previousRoom, request: { requestId: 'try-another-seat', actorPrincipalId: player } });
         await expect(prepareForAccount(fixture, player, rejoin)).rejects.toThrow('Release the existing lobby seat');
         expect((await fixture.repository.findLobbyCommitmentEntry(ref, player))?.value.seat?.roomRef).toEqual(ref);
+    } finally { await fixture.storage.close(); }
+});
+
+it('replaces a reviewed ordinary seat while settling an earlier standby seat whose worker is delayed', async () => {
+    const { seedRetentionRoom } = await import('../retention/group-retention-database-fixture.ts');
+    const fixture = await createScheduledFixture(120_000, false, false, { liveStandby: true });
+    const expiredRoom = { ...ref, groupId: 'earlier-session' };
+    const ordinaryRoom = { ...ref, groupId: 'ordinary-lobby' };
+    const player = 'traveller';
+    const submit = async (room: GroupRef, action: 'confirm-standby' | 'accept-standby', offerRevision?: number, previousSeatRoom?: GroupRef) => {
+        const prepared = await prepareForAccount(fixture, player, mutationDescriptor({
+            operation: 'changeGroupSession', scope: room, groupId: room.groupId, request: {
+                requestId: crypto.randomUUID(), actorPrincipalId: player, action, expectedScheduleRevision: 1,
+                startsAtEpochMs: null, offerRevision, previousSeatRoom
+            }
+        }));
+        await commitMutation(fixture, requireMutationWrite(prepared.computed));
+    };
+    try {
+        // SQL uses wall time for visibility. Issue the earlier seat in the past so that its
+        // ephemeral account lease expires while its durable scheduled row still awaits settlement.
+        const now = fixture.nowEpochMs;
+        fixture.nowEpochMs -= 120_000;
+        const created = await prepareMutation(fixture, mutationDescriptor({
+            operation: 'createGroup', scope: expiredRoom, groupId: expiredRoom.groupId, request: {
+                requestId: 'create-earlier', groupId: expiredRoom.groupId, displayName: 'Earlier session',
+                createdByPrincipalId: 'owner', actorPrincipalId: 'owner', maxMembers: 3, joinMode: 'open',
+                kind: 'room', retention: { mode: 'temporary' }, scheduledStartAtEpochMs: now, liveStandby: true
+            }
+        }));
+        await commitMutation(fixture, requireMutationWrite(created.computed));
+        await submit(expiredRoom, 'confirm-standby');
+        const earlier = await fixture.mutations.sessionDirectory.read(expiredRoom, player);
+        await submit(expiredRoom, 'accept-standby', earlier?.offer?.revision);
+        fixture.nowEpochMs = now;
+        expect((await fixture.repository.findSessionReservationsEntry(expiredRoom))?.value.waitlist)
+            .toContainEqual(expect.objectContaining({ principalId: player, state: 'standby-accepted', expiresAtEpochMs: expect.any(Number) }));
+        await seedRetentionRoom(fixture, ordinaryRoom, { returnWindowMs: 120_000, claimWindowMs: 60_000 });
+        const joined = await prepareForAccount(fixture, player, mutationDescriptor({
+            operation: 'joinGroup', scope: ordinaryRoom, groupId: ordinaryRoom.groupId,
+            request: { requestId: 'join-ordinary', actorPrincipalId: player }
+        }));
+        await commitMutation(fixture, requireMutationWrite(joined.computed));
+        await submit(ref, 'confirm-standby');
+        const offer = await fixture.mutations.sessionDirectory.read(ref, player);
+        expect(offer?.previousSeatRoom).toEqual(ordinaryRoom);
+        await submit(ref, 'accept-standby', offer?.offer?.revision, ordinaryRoom);
+        expect((await fixture.repository.readStandbySlots(ref, [player]))[0]?.stored?.value).toMatchObject({ queue: null, seat: ref });
+        expect((await fixture.repository.findGroupLobbyEntry(ordinaryRoom))?.value.seats.map(row => row.principalId)).not.toContain(player);
+        expect((await fixture.repository.findSessionReservationsEntry(expiredRoom))?.value.waitlist ?? [])
+            .not.toContainEqual(expect.objectContaining({ principalId: player, state: 'standby-accepted' }));
+        expect((await fixture.repository.findLobbyCommitmentEntry(ref, player))?.value.seat?.roomRef).toEqual(ref);
+    } finally {
+        await fixture.storage.close();
+    }
+});
+
+it('moves a held standby seat and its commitment to the new device without extending the entry deadline', async () => {
+    const fixture = await createScheduledFixture(120_000, false, true, { liveStandby: true });
+    const sender = 'guest-' + '1'.repeat(64);
+    const recipient = 'guest-' + '2'.repeat(64);
+    const digest = '9'.repeat(64);
+    const mutate = async (principalId: string, decision: GuestTransferCommand | { action: 'confirm-standby' } |
+        { action: 'accept-standby'; offerRevision: number } | { action: 'claim'; guestTransport: { sessionId: string; accessTokenDigest: string } }) => {
+        const command = toGuestBookingCommand({ ...decision, principalId, roomRef: ref, requestId: crypto.randomUUID(), expectedScheduleRevision: 1 });
+        const ingress = await fixture.mutations.captureGuestMembershipMutationIngress(command, fixture.nowEpochMs);
+        return commitMutation(fixture, requireMutationWrite(await retryMutation(fixture, ingress)));
+    };
+    try {
+        await mutate(sender, { action: 'confirm-standby' });
+        const offered = await fixture.mutations.sessionDirectory.read(ref, sender, 'guest-booking');
+        if (!offered?.offer) throw new Error('The free seat should be offered immediately.');
+        await mutate(sender, { action: 'accept-standby', offerRevision: offered.offer.revision });
+        const accepted = await fixture.mutations.sessionDirectory.read(ref, sender, 'guest-booking');
+        expect(accepted?.entryByEpochMs).toBeGreaterThan(fixture.nowEpochMs);
+        await mutate(sender, { action: 'issue-transfer', transferDigest: digest, windowMs: 300_000 });
+        fixture.nowEpochMs += 20_000;
+        await mutate(recipient, { action: 'redeem-transfer', transferDigest: digest });
+        const moved = await fixture.mutations.sessionDirectory.read(ref, recipient, 'guest-booking');
+        expect(moved?.entryByEpochMs).toBe(accepted?.entryByEpochMs);
+        expect(await fixture.repository.findLobbyCommitmentEntry(ref, sender)).toBeUndefined();
+        expect((await fixture.mutations.sessionDirectory.read(ref, sender, 'guest-booking'))?.participation).toBe('transferred');
+        expect((await fixture.repository.findLobbyCommitmentEntry(ref, recipient))?.value.seat).toMatchObject({ roomRef: ref, deadlineEpochMs: accepted?.entryByEpochMs });
+        const entered = { action: 'claim' as const, guestTransport: { sessionId: 'guest-session-' + '6'.repeat(64), accessTokenDigest: 'A'.repeat(43) } };
+        await expect(mutate(sender, entered)).rejects.toThrow();
+        await mutate(recipient, entered);
+        const member = (await fixture.repository.readSnapshot(ref))?.members.find(row => row.principalId === recipient);
+        expect(member?.guestLease?.bookingSessionId).toBe(entered.guestTransport.sessionId);
+    } finally { await fixture.storage.close(); }
+});
+
+it('redeems a standby transfer when the recipient’s previous queue offer expired before its worker ran', async () => {
+    const fixture = await createScheduledFixture(120_000, false, true, { liveStandby: true });
+    const previous = { ...ref, groupId: 'earlier-queue' };
+    const sender = 'guest-' + '4'.repeat(64);
+    const recipient = 'guest-' + '5'.repeat(64);
+    const code = '7'.repeat(64);
+    const submit = async (roomRef: GroupRef, principalId: string, decision: GuestTransferCommand | { action: 'confirm-standby' }) => {
+        const command = toGuestBookingCommand({ roomRef, principalId, requestId: crypto.randomUUID(), expectedScheduleRevision: 1, ...decision });
+        const ingress = await fixture.mutations.captureGuestMembershipMutationIngress(command, fixture.nowEpochMs);
+        return commitMutation(fixture, requireMutationWrite(await retryMutation(fixture, ingress)));
+    };
+    try {
+        const created = await prepareMutation(fixture, mutationDescriptor({
+            operation: 'createGroup', scope: previous, groupId: previous.groupId, request: {
+                requestId: 'create-old-queue', groupId: previous.groupId, displayName: 'Old queue',
+                createdByPrincipalId: 'owner', actorPrincipalId: 'owner', maxMembers: 2, joinMode: 'open',
+                kind: 'room', retention: { mode: 'temporary' }, scheduledStartAtEpochMs: fixture.nowEpochMs + 120_000,
+                liveStandby: true, guestBooking: true
+            }
+        }));
+        await commitMutation(fixture, requireMutationWrite(created.computed));
+        await submit(previous, recipient, { action: 'confirm-standby' });
+        const older = await fixture.mutations.sessionDirectory.read(previous, recipient, 'guest-booking');
+        if (!older?.offer) throw new Error('Previous room must publish an offer.');
+        fixture.nowEpochMs = older.offer.expiresAtEpochMs - 1_000;
+        await submit(ref, sender, { action: 'confirm-standby' });
+        await submit(ref, sender, { action: 'issue-transfer', transferDigest: code, windowMs: 300_000 });
+        await expect(submit(ref, recipient, { action: 'redeem-transfer', transferDigest: code })).rejects.toThrow();
+        fixture.nowEpochMs = older.offer.expiresAtEpochMs;
+        await submit(ref, recipient, { action: 'redeem-transfer', transferDigest: code });
+        expect((await fixture.repository.readStandbySlots(ref, [recipient]))[0]?.stored?.value.queue).toEqual(ref);
+        expect((await fixture.repository.readStandbySlots(ref, [sender]))[0]?.stored).toBeNull();
+        expect((await fixture.repository.findSessionReservationsEntry(previous))?.value.waitlist ?? [])
+            .not.toContainEqual(expect.objectContaining({ principalId: recipient, state: 'standby-offered' }));
+    } finally {
+        await fixture.storage.close();
+    }
+});
+
+it('requires the current admitted guest date host to close standby through the guest booking path', async () => {
+    const fixture = await createScheduledFixture(5_000, false, true, { liveStandby: true });
+    const host = 'guest-' + '3'.repeat(64);
+    const visitor = 'guest-' + '4'.repeat(64);
+    try {
+        const submit = async (booking: Parameters<typeof toGuestBookingCommand>[0]) => {
+            const ingress = await fixture.mutations.captureGuestMembershipMutationIngress(toGuestBookingCommand(booking), fixture.nowEpochMs);
+            const computed = await retryMutation(fixture, ingress);
+            if (computed.outcome === 'write') await commitMutation(fixture, computed);
+            return computed.outcome;
+        };
+        const who = (principalId: string) => ({ principalId, roomRef: ref, expectedScheduleRevision: 1, requestId: crypto.randomUUID() });
+        await submit({ ...who(host), action: 'claim', guestTransport: { sessionId: 'guest-session-' + 'c'.repeat(64), accessTokenDigest: 'A'.repeat(43) } });
+        const group = await fixture.repository.findGroup(ref);
+        if (!group) throw new Error('Scheduled test room missing.');
+        const { readGroupSessionSchedule, GROUP_SESSION_SCHEDULE_METADATA_KEY } = await import('@shared/api/group-sessions/group-session-schedule.ts');
+        const schedule = readGroupSessionSchedule(group.metadata)!;
+        await fixture.repository.putGroup({ ...group, metadata: { ...group.metadata,
+            [GROUP_SESSION_SCHEDULE_METADATA_KEY]: { ...schedule, seriesId: 'weekly', seriesHostId: host } } });
+        fixture.nowEpochMs += 5_000;
+        expect(await submit({ ...who(visitor), action: 'start-session' })).toBe('rejected');
+        const playable = fixture.nowEpochMs;
+        fixture.nowEpochMs += 14_400_000;
+        expect((await fixture.mutations.sessionDirectory.read(ref, host, 'guest-booking'))?.attendance).toBeUndefined();
+        expect(await submit({ ...who(host), action: 'start-session' })).toBe('rejected');
+        fixture.nowEpochMs = playable;
+        expect((await fixture.mutations.sessionDirectory.read(ref, host, 'guest-booking'))?.standbyOpen).toBe(true);
+        expect(await submit({ ...who(host), action: 'start-session' })).toBe('write');
+        expect((await fixture.mutations.sessionDirectory.read(ref, host, 'guest-booking'))?.standbyOpen).toBe(false);
     } finally { await fixture.storage.close(); }
 });

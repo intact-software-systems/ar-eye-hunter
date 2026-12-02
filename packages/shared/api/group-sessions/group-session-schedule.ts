@@ -48,6 +48,12 @@ export function readGroupSessionSchedule(metadata: ApiJsonObject): GroupSessionS
     };
 }
 
+export function decodeLiveStandby(value: unknown): { readonly liveStandby?: true } {
+    if (value === undefined) return {};
+    if (value !== true) throw new TypeError('Invalid live standby setting.');
+    return { liveStandby: true };
+}
+
 export function assertGroupSessionSchedule(value: unknown): asserts value is GroupSessionSchedule {
     const schedule = requireRecord(value, 'Scheduled session');
     requireExactOptionalKeys({ value: schedule, required: ['revision', 'startsAtEpochMs', 'cancelledAtEpochMs'], optional: ['startedAtEpochMs', 'liveStandby', 'guestBooking', 'seriesId', 'seriesHostId'], label: 'Scheduled session' });
@@ -56,7 +62,7 @@ export function assertGroupSessionSchedule(value: unknown): asserts value is Gro
         assertValidRallarRouteId(schedule.seriesHostId);
     }
     if (schedule.seriesId !== undefined) assertValidRallarRouteId(schedule.seriesId);
-    if (schedule.liveStandby !== undefined && schedule.liveStandby !== true) throw new TypeError('Invalid live standby setting.');
+    decodeLiveStandby(schedule.liveStandby);
     if (schedule.guestBooking !== undefined && schedule.guestBooking !== true) throw new TypeError('Invalid scheduled guest booking policy.');
     requirePositiveInteger(schedule.revision, 'Scheduled session revision');
     assertScheduleTimestamp(schedule.startsAtEpochMs);

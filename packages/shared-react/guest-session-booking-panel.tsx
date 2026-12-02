@@ -13,7 +13,7 @@ export function GuestSessionBookingPanel(props: GuestSessionBookingProps) {
         {preview && <>
             <h4>{preview.displayName}</h4>
             <p>Starts {new Date(preview.schedule.startsAtEpochMs).toLocaleString()}</p>
-            {preview.participation === 'standby-accepted' || (preview.standbyOpen && preview.canEnter && preview.participation === 'none') ?
+            {preview.participation === 'standby-accepted' || (preview.standbyOpen && preview.canEnter && ['none', 'waiting', 'offer-expired', 'transferred'].includes(preview.participation)) ?
                 <button type="button" disabled={busy || !preview.canEnter} onClick={() => void decide('claim')}>Enter lobby</button> :
                 preview.participation === 'reserved' || preview.participation === 'admitted' ? <>
                 <p>Your lobby seat is reserved.</p>

@@ -1,3 +1,4 @@
+import { decodeLiveStandby } from './group-session-schedule.ts';
 import { requireEpoch, requireExactKeys, requireExactOptionalKeys, requireOneOf, requirePositiveInteger, requireRecord, requireString } from '../exact-object-decoding.ts';
 import { assertValidRallarRouteId } from '../rallar-validation.ts';
 import type { GroupRef } from '../group-types.ts';
@@ -50,12 +51,6 @@ export interface SeriesHostView {
     readonly canManageSeries: boolean;
     readonly hostId: string;
     readonly offer: { readonly recipientId: string; readonly offerId: string; readonly expiresAtEpochMs: number } | null;
-}
-
-export function decodeLiveStandby(value: unknown): { readonly liveStandby?: true } {
-    if (value === undefined) return {};
-    if (value !== true) throw new TypeError('Invalid live standby setting.');
-    return { liveStandby: true };
 }
 
 export function decodeWeeklySchedule(value: unknown): WeeklySeriesSchedule {

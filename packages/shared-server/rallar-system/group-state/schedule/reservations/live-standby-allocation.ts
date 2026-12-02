@@ -10,7 +10,9 @@ import type {
 } from './group-session-reservations.ts';
 import { replaceSessionWaitlist, type SessionAllocation, type SessionWaiter } from './group-session-waitlist.ts';
 
-export function allocateLiveStandby(input: SessionAllocation): GroupSessionReservations {
+export function allocateLiveStandby(
+    input: SessionAllocation
+): { reservations: GroupSessionReservations; occupied: number; } {
     const { reservations, nowEpochMs, schedule } = input;
     const { lobbyOpensAtEpochMs, reservationsExpireAtEpochMs } = toGroupSessionTiming(schedule, nowEpochMs);
     const policy = input.lobbyPolicy ?? DEFAULT_ROOM_LOBBY_POLICY;
@@ -61,11 +63,12 @@ export function allocateLiveStandby(input: SessionAllocation): GroupSessionReser
             ...(row.eligibleUntilEpochMs !== undefined && { eligibleUntilEpochMs: row.eligibleUntilEpochMs })
         };
     });
-    return replaceSessionWaitlist({
+    const settled = replaceSessionWaitlist({
         ...reservations,
         principalIds,
         ...(priorityUntil !== undefined && { standbyPriorityUntilEpochMs: priorityUntil })
     }, waitlist);
+    return { reservations: settled, occupied: occupied.size };
 }
 
 export function changeStandbyPlace(
@@ -129,7 +132,8 @@ export function changeStandbyPlace(
     }
     return {
         outcome: 'accepted',
-        reservations: allocateLiveStandby({ ...input, reservations: replaceSessionWaitlist(reservations, waitlist) })
+        reservations:
+            allocateLiveStandby({ ...input, reservations: replaceSessionWaitlist(reservations, waitlist) }).reservations
     };
 }
 
@@ -140,24 +144,18 @@ export function liveStandbyAdmission(input: SessionAllocation, principalId: stri
     if (!schedule.liveStandby || timing.phase === 'upcoming' || timing.phase === 'cancelled') {
         return null;
     }
-    const settled = allocateLiveStandby({ ...input, allocationRevision: input.allocationRevision ?? 1 });
-    const occupied = new Set([...input.activePlayerPrincipalIds, ...settled.principalIds]);
-    for (const row of settled.waitlist ?? []) {
-        if (
-            row.state === 'standby-accepted' || row.state === 'standby-offered' || row.state === 'offered' ||
-            row.state === 'reconfirm-holder'
-        ) {
-            occupied.add(row.principalId);
-        }
-    }
+    const { reservations: settled, occupied } = allocateLiveStandby({
+        ...input,
+        allocationRevision: input.allocationRevision ?? 1
+    });
     const mine = settled.waitlist?.find((row) => row.principalId === principalId);
     const accepted = mine?.state === 'standby-accepted';
     const protectedSeat = accepted || settled.principalIds.includes(principalId);
     const walkIn = schedule.startedAtEpochMs === undefined &&
         nowEpochMs >= (settled.standbyPriorityUntilEpochMs ?? 0) &&
-        occupied.size < input.maxPlayers && (!mine || mine.state === 'standby-invited');
+        occupied < input.maxPlayers && (!mine || mine.state === 'standby-invited');
     return {
-        occupied: occupied.size,
+        occupied,
         accepted,
         canEnter: protectedSeat || input.activePlayerPrincipalIds.includes(principalId) || walkIn
     };

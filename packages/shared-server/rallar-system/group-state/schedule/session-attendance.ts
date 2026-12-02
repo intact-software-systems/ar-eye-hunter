@@ -3,18 +3,20 @@ import type { SessionWaiter } from './reservations/group-session-waitlist.ts';
 
 interface AttendanceInput {
     readonly liveStandby: boolean;
-    readonly hostId: string;
+    readonly hostId: string | null;
     readonly checkedIn: number;
+    readonly reservedAwaitingEntry: number;
+    readonly reservationsExpireAt: number;
     readonly waitlist: readonly SessionWaiter[];
     readonly now: number;
 }
 
 export function sessionAttendance(state: AttendanceInput, viewerId: string): SessionAttendance | undefined {
     if (!state.liveStandby || state.hostId !== viewerId) return undefined;
-    let awaitingEntry = 0;
+    let awaitingEntry = state.now < state.reservationsExpireAt ? state.reservedAwaitingEntry : 0;
     let offered = 0;
     let waiting = 0;
-    let nextDeadlineEpochMs: number | null = null;
+    let nextDeadlineEpochMs: number | null = awaitingEntry > 0 ? state.reservationsExpireAt : null;
     for (const row of state.waitlist) {
         if ((row.eligibleUntilEpochMs ?? Infinity) <= state.now) continue;
         if (row.state === 'standby-waiting') waiting++;

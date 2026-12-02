@@ -16,7 +16,7 @@ export type GuestBookingCommand =
     }
     & (
         | GuestTransferCommand
-        | { readonly action: 'reserve' | 'withdraw' | 'wait' | 'reconfirm' | 'confirm-standby' | 'disable-seat-alerts'; }
+        | { readonly action: 'reserve' | 'withdraw' | 'wait' | 'reconfirm' | 'confirm-standby' | 'start-session' | 'disable-seat-alerts'; }
         | { readonly action: 'enable-seat-alerts'; readonly subscription: EventPushSubscription; }
         | { readonly action: 'accept-offer' | 'accept-standby'; readonly offerRevision: number; }
         | { readonly action: 'claim'; readonly guestTransport: GroupGuestAdmission.Transport; }
@@ -74,7 +74,7 @@ export function assertGuestBookingCommand(command: GroupMutationCommand): void {
         command.operation !== 'changeGroupSession' || command.input.actorSessionId !== null ||
         !/^guest-[a-f0-9]{64}$/.test(command.input.actorPrincipalId ?? '') ||
         (!isGuestTransferCommand(command.input.action) &&
-            !['enable-seat-alerts', 'disable-seat-alerts', 'reserve', 'withdraw', 'reconfirm', 'wait', 'accept-offer', 'confirm-standby', 'accept-standby']
+            !['enable-seat-alerts', 'disable-seat-alerts', 'reserve', 'withdraw', 'reconfirm', 'wait', 'accept-offer', 'confirm-standby', 'accept-standby', 'start-session']
                 .includes(command.input.action))
     ) {
         throw new TypeError('A guest booking requires a scoped identity and reservation decision.');

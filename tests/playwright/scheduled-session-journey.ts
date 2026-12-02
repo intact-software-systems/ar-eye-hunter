@@ -89,8 +89,10 @@ export async function scheduledSessionPlayJourney(host: Page, guest: Page, game:
     const session = await scheduleThroughControls(host, liveStandby ? 25_000 : 90_000, { liveStandby });
     await followSessionLink(guest, session.link, game);
     const guestPanel = guest.getByRole('region', { name: 'Scheduled sessions', exact: true });
-    await guestPanel.getByRole('button', { name: 'Reserve a seat', exact: true }).click();
-    await expect(guestPanel.getByRole('article', { name: 'Session details' })).toContainText('Your seat is reserved');
+    if (!liveStandby) {
+        await guestPanel.getByRole('button', { name: 'Reserve a seat', exact: true }).click();
+        await expect(guestPanel.getByRole('article', { name: 'Session details' })).toContainText('Your seat is reserved');
+    }
     for (const page of [host, guest]) {
         const panel = page.getByRole('region', { name: 'Scheduled sessions', exact: true });
         await panel.getByRole('button', { name: 'Enter lobby', exact: true }).click();
