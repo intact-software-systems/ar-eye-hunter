@@ -409,7 +409,9 @@ reviewer. This is what it does.
 - A departure that fails after a drain rejects the leave and leaves the session draining. It stays so until the app
   retries the leave, the page reconnects with a new generation, or the presence lease ends.
 - A room switch waits for the drain (ruling 7). `rooms.join` and `rooms.create` enter the new room, then leave the old
-  one, so a relay's switch takes about 6 to 9 s longer.
+  one, so a relay's switch takes about 6 to 9 s longer. The leave answers how it ended as a value
+  (`leaveRoomToEnd`): a switch whose drain an abort ended has still departed, so it rejects with the abort's reason,
+  not as a partial failure naming the previous room as not left.
 
 ### What remains
 

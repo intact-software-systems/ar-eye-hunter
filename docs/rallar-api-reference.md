@@ -360,7 +360,9 @@ ends.
 
 A room switch waits for that drain. `rooms.join(...)` and `rooms.create(...)` enter the new room first and then leave
 the current one, so for a relay they resolve only once its drain and departure have finished, about 6 to 9 s at the
-default overlap, and the room-change queue waits with them.
+default overlap, and the room-change queue waits with them. A switch aborted during that drain still departs the
+previous room and then rejects with the abort's reason; only a leave that failed rejects with
+`RallarRoomSwitchPartialFailureError` naming the previous room.
 
 A bound room session's `refresh()` also clears the matching active selection when the server explicitly
 reports `member-banned` or `member-removed`, then rejects with that policy error. It evicts only the

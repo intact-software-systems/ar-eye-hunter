@@ -45,15 +45,33 @@ export interface LeaveRoomInput {
     readonly acceptSnapshots: (input: RallarStateSnapshotAcceptanceInput) => Promise<void>;
 }
 
+/**
+ * How a leave ended: departed, with the snapshot its membership leave answered; or departed after an abort ended the
+ * relay's drain, with the abort's reason.
+ */
+export type RoomLeaveEnd =
+    | Readonly<{ kind: 'departed'; snapshot: GroupSnapshot | undefined; }>
+    | Readonly<{ kind: 'departed-after-abort'; reason: unknown; }>;
+
+/** Leaves the room; a leave whose drain an abort ended rejects with the abort's reason once it has departed. */
 export async function leaveRoom(input: LeaveRoomInput): Promise<GroupSnapshot | undefined> {
+    const end = await leaveRoomToEnd(input);
+    if (end.kind === 'departed-after-abort') {
+        throw end.reason;
+    }
+    return end.snapshot;
+}
+
+/** Leaves the room and answers how the leave ended, so a room switch tells an abort that still departed from a failure. */
+export async function leaveRoomToEnd(input: LeaveRoomInput): Promise<RoomLeaveEnd> {
     return await input.runAuthAwareOperation(() => leaveAuthenticatedRoom(input));
 }
 
 /**
  * A relay drains before it departs (O1). An abort ends the drain, not the leave: the departure is still written, outside
- * the aborted signal and with the operation's own retry and timeout, and the leave then rejects with the abort's reason.
+ * the aborted signal and with the operation's own retry and timeout, and the leave ends departed after the abort.
  */
-async function leaveAuthenticatedRoom(input: LeaveRoomInput): Promise<GroupSnapshot | undefined> {
+async function leaveAuthenticatedRoom(input: LeaveRoomInput): Promise<RoomLeaveEnd> {
     const leaveOptions = typeof input.input === 'string' ? { roomId: input.input } : (input.input ?? {});
     const operationOptions = input.resolveOperationOptions(leaveOptions);
     const sessionFence = input.sessionFence ?? captureRoomSession(input.requireSession, operationOptions.signal);
@@ -62,16 +80,16 @@ async function leaveAuthenticatedRoom(input: LeaveRoomInput): Promise<GroupSnaps
     sessionFence.assertCurrent();
     const target = resolveLeaveTarget(input, leaveOptions);
     if (!target.roomId) {
-        return undefined;
+        return { kind: 'departed', snapshot: undefined };
     }
     const departure: RoomDeparture = { input, context, target: { ...target, roomId: target.roomId }, leaveOptions };
     const leave = toLeaveStateGroupInput({ departure, fence: sessionFence, operationOptions });
     const drain = await drainRoomRelayBeforeLeave(departure, leave, operationOptions.signal);
     if (drain === 'aborted') {
         await departAfterAbortedDrain(departure, sessionFence, operationOptions);
-        throw operationOptions.signal?.reason;
+        return { kind: 'departed-after-abort', reason: operationOptions.signal?.reason };
     }
-    return await departRoom(departure, leave, sessionFence);
+    return { kind: 'departed', snapshot: await departRoom(departure, leave, sessionFence) };
 }
 
 /** The departure an aborted drain still owes: outside the aborted signal, still fenced to the leaving session. */
