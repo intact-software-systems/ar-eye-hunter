@@ -76,7 +76,10 @@ export class RallarServerWsTopicRegistry {
         if (index < 0) {
             return false;
         }
-        this.definitions.splice(index, 1);
+        const [removed] = this.definitions.splice(index, 1);
+        if (!isRallarServerWsGrantedTopic(this.definitions, removed.topicId)) {
+            this.grantedTopics.delete(removed.topicId);
+        }
         return true;
     }
 

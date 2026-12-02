@@ -29,6 +29,7 @@ interface PolicyFixture {
     readonly service: WsQueueBoxServerService;
     readonly router: RallarServerWsRouter;
     readonly origin: TestWebSocket;
+    readonly grantedTopics: WsGrantedTopicSet;
 }
 
 describe('RallarServerWsRouter.readTopicPolicy', () => {
@@ -114,6 +115,34 @@ describe('RallarServerWsRouter.readTopicPolicy', () => {
             topics: [{ topicId: 'app.chat', participation: 'members', fanout: 'live-only' }],
             proxyRoutes: []
         });
+    });
+});
+
+describe('RallarServerWsRouter.removeTopic and the granted topic set', () => {
+    it('keeps a granted topic id in the set while another type id of it stays declared, and forgets it after the last', () => {
+        const { router, grantedTopics } = createPolicyFixture({});
+        router
+            .defineTopic({
+                topicId: 'room.feed',
+                typeId: 'feed.v1',
+                participation: 'granted',
+                scope: 'room',
+                serverProducerIds: []
+            })
+            .defineTopic({
+                topicId: 'room.feed',
+                typeId: 'feed.v2',
+                participation: 'granted',
+                scope: 'room',
+                serverProducerIds: []
+            });
+
+        expect(router.removeTopic({ topicId: 'room.feed', typeId: 'feed.v1' })).toBe(true);
+        expect(grantedTopics.has('room.feed')).toBe(true);
+
+        expect(router.removeTopic({ topicId: 'room.feed', typeId: 'feed.v2' })).toBe(true);
+        expect(grantedTopics.has('room.feed')).toBe(false);
+        expect(router.readTopicPolicy().topics).toStrictEqual([]);
     });
 });
 
@@ -227,8 +256,9 @@ function createPolicyFixture(
         }
     });
     onTestFinished(() => service.dispose());
-    const router = new RallarServerWsRouter(service, { ...options, grantedTopics: new WsGrantedTopicSet() }).install();
-    return { service, router, origin: sockets.origin };
+    const grantedTopics = new WsGrantedTopicSet();
+    const router = new RallarServerWsRouter(service, { ...options, grantedTopics }).install();
+    return { service, router, origin: sockets.origin, grantedTopics };
 }
 
 /** The wire signature of a live channel's send: best-effort, no receipt, volatile and latest-wins. */
