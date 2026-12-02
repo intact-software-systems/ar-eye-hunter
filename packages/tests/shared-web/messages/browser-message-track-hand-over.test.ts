@@ -183,7 +183,7 @@ function toNotYetInSyncExhausted(handle: RallarMessageHandle): ALDeliverySettlem
         carrier: 'rtc',
         atMs: Date.now(),
         detail: 'The not-yet-in-sync retry budget of 3 ran out.',
-        traceId: handle.lifecycle().traceId ?? 'trace-track-hand-over'
+        traceId: 'trace-track-hand-over'
     };
 }
 

@@ -75,7 +75,7 @@ describe('the origin\'s record and carrier prior on a browser origin\'s WS-leg s
         expect(decodeALMessageValue({ ...WS_LEG, ordering }).left).toMatchObject({ code: 'malformed' });
     });
 
-    it.each([
+    it.each<{ readonly label: string; readonly changes: Readonly<Record<string, PersistedALValue>>; }>([
         { label: 'a record without a carrier prior', changes: { originPriorSeqByRecipient: { 'session-b': 4 } } },
         { label: 'a carrier prior without a record', changes: { carrierPriorSeq: 2 } }
     ])('refuses $label as malformed: the origin states both or neither', ({ changes }) => {

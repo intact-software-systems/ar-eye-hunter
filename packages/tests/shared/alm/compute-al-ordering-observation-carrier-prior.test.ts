@@ -124,7 +124,7 @@ function positionAt(lastContiguousSeq: number): ALOrderingTrackSnapshot {
     return { lastContiguousSeq, bufferedSeqs: [], updatedAtMs: NOW_MS };
 }
 
-/** Origin `a`'s WS-leg copy of `seq` on its track, frozen to `b`, naming the last sequence `a` sent the track over WS. */
+/** Origin `a`'s WS-leg copy of `seq` on its track, naming the last sequence `a` sent the track over WS. */
 function wsLegCopy(seq: number, carrierPriorSeq: number): ALMessage {
     const message = newALMulticastMessage(
         {
@@ -133,8 +133,7 @@ function wsLegCopy(seq: number, carrierPriorSeq: number): ALMessage {
             route: newALRoute('room.chat', ROOM.groupId, `chat-${seq}`),
             groupRef: ROOM,
             typeId: 'chat.message.v1',
-            resource: { seq },
-            options: { recipientPeerIds: ['b'] }
+            resource: { seq }
         }
     );
     return {
