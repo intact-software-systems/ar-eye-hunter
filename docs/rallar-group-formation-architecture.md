@@ -201,7 +201,8 @@ hold of a group whose replanning policy is `commanded` (the `match` preset); the
 automatic work. The planner, its RTT pairs and its input fingerprint leave a draining session out
 (`toTopologyPlanningGroup`), while authorization still counts it a member. A layout is delivered to
 the sessions it names, so the draining session sees the layout without it only as the group's
-`acceptedLayoutIdentity`. RTT refreshes are the machinery's own work and are queued directly as
+`acceptedLayoutIdentity`; it keeps the layout it holds and routes over it until it leaves
+(`reconcileGroupSnapshotAcceptedLayout`, `isRoutedRoomLayoutOverlay`). RTT refreshes are the machinery's own work and are queued directly as
 new rows, outside this window. A separate, longer age governs them: the RTT re-plan minimum layout
 age `topology.planning.rttReplanMinimumLayoutAgeMs` (15 000 ms by default, the browser overlay
 transition grace; `RALLAR_RTC_TOPOLOGY_RTT_REPLAN_MINIMUM_LAYOUT_AGE_MS`). An RTT refresh whose

@@ -14,6 +14,7 @@ import { findAcceptedOverlayById } from '@shared/repository/overlays-repository.
 import { acceptGroupSnapshotUpdate, type GroupSnapshotRtcSyncPort } from '@shared/services/group-snapshot-rtc-sync.ts';
 
 import { configureTestCacheRepositories } from '../../configure-test-cache-repositories.ts';
+import { toDrainingGroupSnapshot } from '../../shared-server/rallar-system/topology/rtc-topology-test-fixtures.ts';
 import { createGroupSnapshotFixture } from '../authoritative-group-fixtures.ts';
 
 const roomRef = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' };
@@ -69,6 +70,38 @@ describe('RTC authority advancing past the layout received before reconnect', ()
         expect(availability().kind).toBe('available');
         expect(findAcceptedOverlayById(overlayId)?.overlayVersion).toBe(9);
         expect(await publish(whileAway, deferredTopologies)).toMatchObject({ role: 'superseded', changed: false });
+        expect(availability().kind).toBe('available');
+    });
+});
+
+describe('a draining session whose room moves past the layout it holds', () => {
+    // The layout planned without the draining session reaches only the sessions it names, so the session sees it only as
+    // its room's accepted identity; it keeps relaying over the layout it holds until it leaves.
+    it('keeps the layout it holds and stays available over it', async () => {
+        const deferredTopologies = new DeferredOverlayTopologies();
+        const held = topology({ groupRevision: 35, presenceRevision: 25 }, 7);
+        await acceptSnapshot(snapshot({ groupRevision: 36, presenceRevision: 25 }, held));
+        await publish(held, deferredTopologies);
+
+        const withoutSender = topology({ groupRevision: 36, presenceRevision: 26 }, 8, ['receiver']);
+        await acceptSnapshot(toDrainingGroupSnapshot(snapshot({ groupRevision: 36, presenceRevision: 26 }, withoutSender), 'sender', 1_000));
+
+        expect(findAcceptedOverlayById(overlayId)?.overlayVersion).toBe(7);
+        expect(availability().kind).toBe('available');
+    });
+
+    // A re-plan that still names the session, published before its drain was planned, is promoted as for any session.
+    it('still promotes a layout it holds planned that the room names accepted', async () => {
+        const deferredTopologies = new DeferredOverlayTopologies();
+        const held = topology({ groupRevision: 35, presenceRevision: 25 }, 7);
+        await acceptSnapshot(snapshot({ groupRevision: 36, presenceRevision: 25 }, held));
+        await publish(held, deferredTopologies);
+        const stillNamingSender = topology({ groupRevision: 36, presenceRevision: 25 }, 8);
+        await publish(stillNamingSender, deferredTopologies);
+
+        await acceptSnapshot(toDrainingGroupSnapshot(snapshot({ groupRevision: 36, presenceRevision: 26 }, stillNamingSender), 'sender', 1_000));
+
+        expect(findAcceptedOverlayById(overlayId)?.overlayVersion).toBe(8);
         expect(availability().kind).toBe('available');
     });
 });

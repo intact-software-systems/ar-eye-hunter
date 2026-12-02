@@ -604,7 +604,10 @@ export class WebRtcOverlayMulticastManager {
         if (admissionPlan.dropReason) {
             return undefined;
         }
-        const context = toAcceptedOverlayContext(this.readOutboundObservation(msg));
+        const context = toAcceptedOverlayContext(
+            this.readOutboundObservation(msg),
+            this.connectionService.input.sessionId
+        );
         if (!context) {
             return undefined;
         }
@@ -1283,7 +1286,10 @@ export class WebRtcOverlayMulticastManager {
                 preparedMessages: []
             };
         }
-        const normalized = this.readOutgoingQosPolicy(msg, toAcceptedOverlayContext(this.readOutboundObservation(msg)));
+        const normalized = this.readOutgoingQosPolicy(
+            msg,
+            toAcceptedOverlayContext(this.readOutboundObservation(msg), this.connectionService.input.sessionId)
+        );
         return {
             dropReasonCode: undefined,
             lane: 'volatile',

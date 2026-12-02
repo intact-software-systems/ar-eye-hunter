@@ -56,6 +56,7 @@ import { QRtcMediaChannel } from '@shared/webrtc/qrtc-media-channel.ts';
 import { QRtcPeerConnection } from '@shared/webrtc/qrtc-peer-connection.ts';
 
 import { configureTestCacheRepositories } from '../../configure-test-cache-repositories.ts';
+import { toDrainingGroupSnapshot } from '../../shared-server/rallar-system/topology/rtc-topology-test-fixtures.ts';
 import { createAuditStampFixture, createGroupSnapshotFixture } from '../../shared-web/authoritative-group-fixtures.ts';
 import {
     ROOM_PUBLICATION_CRYPTO,
@@ -369,6 +370,24 @@ export function toOriginSnapshotAfterLeave(snapshot: GroupSnapshot, sessionId: s
             return { ...member, status: 'left', left, updated: left, removed: null, banned: null };
         }),
         activeSessions: snapshot.activeSessions.filter((session) => session.sessionId !== sessionId)
+    };
+}
+
+/**
+ * The room as every session sees it once `sessionId` asked to drain: the session stays an active member, marked
+ * draining, and presence and the snapshot each move one version on. The accepted layout is unchanged; the server plans
+ * the layout without the session next.
+ */
+export function toOriginSnapshotWhileDraining(snapshot: GroupSnapshot, sessionId: string): GroupSnapshot {
+    const draining = toDrainingGroupSnapshot(snapshot, sessionId, Date.now());
+    return {
+        ...draining,
+        causalRevision: { ...snapshot.causalRevision, presenceRevision: snapshot.causalRevision.presenceRevision + 1 },
+        group: {
+            ...snapshot.group,
+            snapshotVersion: snapshot.group.snapshotVersion + 1,
+            presenceVersion: snapshot.group.presenceVersion + 1
+        }
     };
 }
 
