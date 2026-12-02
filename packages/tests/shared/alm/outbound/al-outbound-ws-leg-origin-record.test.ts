@@ -34,7 +34,8 @@ import {
     createOutboundTestRuntimeFor,
     createServerReceipt,
     createSharedHeadCarrierStores,
-    createWsClientMintingPlanner
+    createWsClientMintingPlanner,
+    type SharedHeadCarrierStores
 } from '../outbound-runtime-test-fixture.ts';
 
 /** The browser session both carriers send for. */
@@ -254,6 +255,50 @@ describe('the WS leg\'s carrier prior: only a lower WS send the server may still
     });
 });
 
+describe('the WS leg\'s carrier-prior walk: at most 32 lower WS sends, from the highest down', () => {
+    it('reads every confirmed lower WS send up to 32, and names none', async () => {
+        const session = createFallbackSession();
+        await sendConfirmedOnWs(session.ws, 32);
+
+        const next = await sendOnWs(session.ws, createRoomBroadcast('fallback-33'));
+
+        expect(next.ordering).toMatchObject({ seq: 33, carrierPriorSeq: 0 });
+    });
+
+    it('stops after 32 confirmed lower WS sends and names the highest it read, which the server holds or can be sent', async () => {
+        const session = createFallbackSession();
+        await sendConfirmedOnWs(session.ws, 40);
+
+        const next = await sendOnWs(session.ws, createRoomBroadcast('fallback-41'));
+
+        expect(next.ordering).toMatchObject({ seq: 41, carrierPriorSeq: 40 });
+    });
+
+    it('costs a first admission the same reads behind 33 confirmed lower WS sends as behind 40', async () => {
+        const reads = [];
+        for (const confirmed of [33, 40]) {
+            const session = createFallbackSession();
+            await sendConfirmedOnWs(session.ws, confirmed);
+            const before = session.wsStores.admissionStore.getReadOperationCount();
+            await sendOnWs(session.ws, createRoomBroadcast(`fallback-${confirmed + 1}`));
+            reads.push(session.wsStores.admissionStore.getReadOperationCount() - before);
+        }
+
+        expect(reads[1]).toBe(reads[0]);
+    });
+});
+
+/** Sends `count` receipted WS room sends, each confirmed by the server's `admitted` receipt before the next. */
+async function sendConfirmedOnWs(
+    ws: ALOutboundMessageRuntime<ALOutboundTransportMessage>,
+    count: number
+): Promise<void> {
+    for (let index = 1; index <= count; index += 1) {
+        const sent = await sendOnWs(ws, createRoomBroadcast(`fallback-${index}`, 'all-logical-recipients'));
+        expect(await ws.acceptReceipt(createServerReceipt(sent, 'admitted', ['b', 'c']))).toEqual({ kind: 'committed' });
+    }
+}
+
 /** The WS server's gate on the origin's track, as an instance that holds no position on it (a restart, another one). */
 function observeAtServerWithoutTrack(copy: ALMessage): ALOrderingAcceptance {
     return computeALOrderingObservation({
@@ -313,6 +358,8 @@ function holdNextWrite(backend: InMemoryAdmissionBackend): { readonly held: Prom
 interface FallbackSession {
     readonly backend: InMemoryAdmissionBackend;
     readonly ws: ALOutboundMessageRuntime<ALOutboundTransportMessage>;
+    /** The WS leg's durable pair, whose reads the admissions count. */
+    readonly wsStores: SharedHeadCarrierStores['ws'];
     readonly origin: RtcOriginOverlayFixture;
     /** The msgIds the WS leg plans at stage `hand-over`, as `enqueueHandedOverIfAbsent` marks them. */
     readonly handedOver: Set<string>;
@@ -338,7 +385,7 @@ function createFallbackSession(): FallbackSession {
         planOutgoingMessage: createWsClientMintingPlanner(SESSION_ID, handedOver),
         sendPreparedMessage: async () => ({ status: 'sent', submissionAttempted: true })
     });
-    return { backend, ws, origin, handedOver };
+    return { backend, ws, wsStores: stores.ws, origin, handedOver };
 }
 
 /** The RTC origin's room multicast, as the `count`th copy its next hop b captured. */
