@@ -8,9 +8,11 @@ import { createInMemoryALAdmissionState, InMemoryAdmissionBackend } from '@share
 import { ALAdmissionCorruptionError } from '@shared/alm/al-admission-decoder.ts';
 import { ALAdmissionBackendConflictError } from '@shared/alm/ALAdmissionBackendConflictError.ts';
 import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
+import { isALIdentityConflictNack } from '@shared/alm/delivery/al-control-identity-conflict.ts';
 import { createALInboundAdmissionStore, type ALInboundAdmissionStore } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import type { ALInboundMessageRuntime, ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { decodeALInboundWorkEntry, toALInboundWorkType } from '@shared/alm/inbound/al-inbound-work-entry.ts';
+import { ALInboundParkLosses } from '@shared/alm/inbound/lane/al-inbound-park-losses.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import { EntityStatus, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import {
@@ -104,26 +106,46 @@ describe('the identity-conflict NACK a refused control\'s sender is answered wit
             onControlMessage: async () => ({ kind: 'rejected', reason: 'held', senderNack: 'identity-conflict' })
         });
         await fixture.runtime.ready();
-        // An ACK of the server's own message: no relay row admits it, so it goes to the outbound owner.
-        const ownAck = newALAckControlMessage(
-            { v: 4, msgId: 'ack', ts: 1, senderId: 'receiver', traceId: 'trace-parked-control-gaps' },
-            toTestALAckPayload({
-                ackedMsgId: 'server-message',
-                originPeerId: 'server',
-                logicalRecipientPeerId: 'receiver',
-                fromPeerId: 'receiver',
-                toPeerId: 'server',
-                status: 'delivered',
-                observedAtEpochMs: 1,
-                carrier: 'ws'
-            })
-        );
 
-        expect((await fixture.runtime.admitIncomingMessage(ownAck, RECEIVER_SOCKET)).right).toEqual({
+        expect((await fixture.runtime.admitIncomingMessage(toServerMessageAck(), RECEIVER_SOCKET)).right).toEqual({
             kind: 'control',
             handled: false
         });
         expect(fixture.controlSends.flat().map(toSentNack)).toEqual([IDENTITY_CONFLICT_NACK]);
+    });
+});
+
+describe('an identity-conflict NACK whose hand-off fails', () => {
+    it('keeps this runtime\'s refusal and counts the NACK as dropped', async () => {
+        const { stores } = await createRelayStores();
+        const parkLosses = new ALInboundParkLosses();
+        const fixture = createRelayRuntime(stores, { failControlSend: isALIdentityConflictNack, parkLosses });
+        await fixture.runtime.ready();
+        vi.spyOn(stores.admissionStore, 'commitBundle').mockResolvedValue('conflict');
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+        expect((await fixture.runtime.admitIncomingMessage(toAck(1), RECEIVER_SOCKET)).right).toEqual({ kind: 'pending-admission' });
+        expect((await fixture.runtime.admitIncomingMessage(toAck(2), RECEIVER_SOCKET)).right).toEqual({ kind: 'control', handled: false });
+
+        expect(fixture.controlSends.flat().map(toSentNack)).toEqual([IDENTITY_CONFLICT_NACK]);
+        expect(parkLosses.getDroppedIdentityConflictNacks()).toBe(1);
+    });
+
+    it('keeps the outbound owner\'s refusal and counts the NACK as dropped', async () => {
+        const parkLosses = new ALInboundParkLosses();
+        const fixture = createRelayRuntime((await createRelayStores()).stores, {
+            onControlMessage: async () => ({ kind: 'rejected', reason: 'held', senderNack: 'identity-conflict' }),
+            failControlSend: isALIdentityConflictNack,
+            parkLosses
+        });
+        await fixture.runtime.ready();
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+        expect((await fixture.runtime.admitIncomingMessage(toServerMessageAck(), RECEIVER_SOCKET)).right).toEqual({
+            kind: 'control',
+            handled: false
+        });
+        expect(parkLosses.getDroppedIdentityConflictNacks()).toBe(1);
     });
 });
 
@@ -262,10 +284,12 @@ function toSentNack(msg: ALMessage): typeof IDENTITY_CONFLICT_NACK {
 /** The WS server's runtime over a relay's stores: it admits every ACK a session relays for its origin. */
 function createRelayRuntime(
     stores: ALInboundRuntimeStores,
-    input: Pick<Parameters<typeof createInboundTestRuntime>[0], 'onControlMessage' | 'readRelayedAckRejection'>
+    input: Pick<Parameters<typeof createInboundTestRuntime>[0], 'onControlMessage' | 'readRelayedAckRejection' | 'failControlSend' | 'parkLosses'>
 ): ReturnType<typeof createInboundTestRuntime> {
     return createInboundTestRuntime({
         stores,
+        failControlSend: input.failControlSend,
+        parkLosses: input.parkLosses,
         carrier: 'ws',
         effectWorkerId: 'server-worker',
         selfPeerId: 'server',
@@ -368,6 +392,23 @@ function toRelayedCopy(control: ALMessage): ALMessage {
         constraints: { ...control.constraints, ttlHops: 3, expiresAtMs: Date.now() + 30_000 },
         diagnostics: { visitedPeerIds: ['relay'] }
     };
+}
+
+/** An ACK of the server's own message: no relay row admits it, so it goes to the outbound owner. */
+function toServerMessageAck(): ALMessage {
+    return newALAckControlMessage(
+        { v: 4, msgId: 'ack', ts: 1, senderId: 'receiver', traceId: 'trace-parked-control-gaps' },
+        toTestALAckPayload({
+            ackedMsgId: 'server-message',
+            originPeerId: 'server',
+            logicalRecipientPeerId: 'receiver',
+            fromPeerId: 'receiver',
+            toPeerId: 'server',
+            status: 'delivered',
+            observedAtEpochMs: 1,
+            carrier: 'ws'
+        })
+    );
 }
 
 /** The lane's waiting work rows, as the queue holds them. */

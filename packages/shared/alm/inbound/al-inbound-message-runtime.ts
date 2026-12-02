@@ -11,7 +11,6 @@ import { Either } from '../../resilience/Either.ts';
 import type { InboxOutboxEngine } from '../../services/inbox-outbox-engine.ts';
 import {
     isALControlIdentityConflict,
-    toALIdentityConflictNack,
     type ALControlIdentityConflict
 } from '../delivery/al-control-identity-conflict.ts';
 import type { ALStorageHealth } from '../storage/al-storage-health.ts';
@@ -31,6 +30,7 @@ import { toALDeliveryCarrier } from './al-inbound-source-validation.ts';
 import type { ALInboundAcknowledgementEvidence } from './control/al-inbound-acknowledgement-evidence.ts';
 import type { ALInboundControlAdmissionResult } from './control/al-inbound-control-admission.ts';
 import { isALOriginAcknowledgement } from './control/is-al-origin-acknowledgement.ts';
+import { sendALInboundIdentityConflictNack } from './control/send-al-inbound-identity-conflict-nack.ts';
 import { admitALInboundVolatileBudget } from './lane/admit-al-inbound-volatile-budget.ts';
 import type { ALInboundParkLosses } from './lane/al-inbound-park-losses.ts';
 import { ALInboundStoreLane } from './lane/al-inbound-store-lane.ts';
@@ -513,19 +513,9 @@ export class ALInboundMessageRuntime {
             isALControlIdentityConflict(admitted) ||
             (handedOver !== undefined && isALControlIdentityConflict(handedOver))
         ) {
-            await this.sendIdentityConflictNack(msg);
+            await sendALInboundIdentityConflictNack(this.dependencies, msg);
         }
         return handedOver?.kind === 'storage-unavailable' ? handedOver : undefined;
-    }
-
-    private async sendIdentityConflictNack(control: ALMessage): Promise<void> {
-        const { effectPreparation, clock } = this.dependencies;
-        await this.dependencies.sendControlMessages([toALIdentityConflictNack({
-            control,
-            selfPeerId: effectPreparation.selfPeerId,
-            nackMsgId: effectPreparation.newControlId(),
-            nowMs: clock.nowMs()
-        })]);
     }
 
     /** Memory first, so a control the memory lane handles never reaches IndexedDB. */

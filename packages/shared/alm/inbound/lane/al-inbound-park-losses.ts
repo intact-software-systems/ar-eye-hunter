@@ -1,7 +1,8 @@
 /**
  * What this process's inbound owner lost, in its memory since it started, whatever observer is wired: each retention of
- * a pending admission whose work-row write failed, and each `identity-conflict` NACK its WS server dropped because the
- * refused control's socket was not on this instance. It writes nothing anywhere.
+ * a pending admission whose work-row write failed, and each `identity-conflict` NACK it dropped: on the WS server because
+ * the refused control's socket was not on this instance, on any carrier because the carrier could not take it. It writes
+ * nothing anywhere.
  */
 export class ALInboundParkLosses {
     #lostParks = 0;
@@ -16,7 +17,7 @@ export class ALInboundParkLosses {
         return this.#lostParks;
     }
 
-    /** The NACK is sent live only, so with no socket here it is dropped: no row is written for it. */
+    /** The NACK is best-effort and sent live only, so a NACK no socket or carrier takes is dropped: no row is written. */
     recordDroppedIdentityConflictNack(): void {
         this.#droppedIdentityConflictNacks += 1;
     }
