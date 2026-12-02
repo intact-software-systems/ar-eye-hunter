@@ -136,7 +136,7 @@ function expectCorruptReadAndComputedRejection(): void {
                 snapshot: computed.snapshot,
                 receiptEvent: null,
                 audienceObservedAtEpochMs: 1_000,
-                audienceGroupSnapshots: [],
+                audienceGroupMemberships: [],
                 partyMemberView: null,
                 friendsPresence: null,
                 viewWatchCleanup: null,

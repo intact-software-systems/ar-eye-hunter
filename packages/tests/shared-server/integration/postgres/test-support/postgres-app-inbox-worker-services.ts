@@ -16,6 +16,7 @@ import type { GroupStateService } from '@shared-server/rallar-system/group-state
 import { createGroupStateService } from '@shared-server/rallar-system/group-state/group-state-service.ts';
 import { GroupStateInboxService } from '@shared-server/rallar-system/group-state/inbox/group-state-inbox-service.ts';
 import { toGroupCommandExclusionKey } from '@shared-server/rallar-system/group-state/inbox/to-group-command-exclusion-key.ts';
+import { GroupStateMembershipCache } from '@shared-server/rallar-system/group-state/snapshot/group-state-membership-cache.ts';
 import { PSqlClientStateEventRepository } from '@shared-server/rallar-system/state-events/postgres/p-sql-client-state-event-repository.ts';
 import { PSqlGroupStateEventRepository } from '@shared-server/rallar-system/state-events/postgres/p-sql-group-state-event-repository.ts';
 import { GroupTopologyConfigRepository } from '@shared-server/rallar-system/topology/config/persistence/group-topology-config-repository.ts';
@@ -34,6 +35,7 @@ import { createTestGroupStateRepository } from '@shared-test/shared-server/creat
 import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 
 import type { WsConnectionHolderLeaseReader } from '@shared-server/rallar-system/client-state/connection-holder/ws-connection-holder-lease.ts';
+import apiDefaults from '../../../../../../apps/api-v1/resources/configuration/defaults-config.json' with { type: 'json' };
 import { TEST_WS_OUTBOUND_ADMISSION_NAMESPACE } from '../../../rallar-system/client-state/client-state-test-runtime.ts';
 import { TEST_DISCONNECTED_SESSION_RETENTION_MS } from '../../../rallar-system/client-state/test-disconnected-session-retention.ts';
 import type {
@@ -84,10 +86,17 @@ export function createPostgresAppInboxWorkerServices(
         waitMaxRetryIntervalMsecs: 5,
         waitJitterRatio: 0
     };
+    // The client audience reads memberships through the cache api-v1 builds, at its default size, on one clock.
     const clientState = createClientStateService({
         runtimeRepository,
         clientStateEventStore: new PSqlClientStateEventRepository(input.sql),
-        serviceId: input.serviceId
+        serviceId: input.serviceId,
+        nowMs: Date.now,
+        groupMemberships: new GroupStateMembershipCache({
+            versionReader: runtimeRepository,
+            nowEpochMs: Date.now,
+            maxEntries: apiDefaults.group.currentSnapshotCacheMaxEntries
+        })
     });
     const groupEventStore = new PSqlGroupStateEventRepository(input.sql);
     const groupState = createGroupStateService({
