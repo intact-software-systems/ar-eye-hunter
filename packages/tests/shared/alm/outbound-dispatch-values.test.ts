@@ -383,6 +383,48 @@ describe('the repair budget a dispatch charges', () => {
         });
     });
 
+    it('finds the budget spent for a first request numbered past it, and draws nothing', async () => {
+        const charge = await createRepairCharge();
+
+        const pastBudget = charge({}, 'peer-1', { requestNumber: 1_000 });
+        expect(pastBudget.verdict).toEqual({
+            kind: 'skipped',
+            reason: 'repair-exhausted',
+            detail: `The repair of ${msgId} ran out of retransmits: request 1000 is past its 4.`
+        });
+        expect(toChargedRow(pastBudget)).toBeUndefined();
+        expect(toSendCount(pastBudget)).toBe(0);
+    });
+
+    it('serves every number below the budget\'s own once that is charged, refuses a higher one, and never counts past the budget', async () => {
+        const charge = await createRepairCharge();
+        const atBudget = toChargedRow(charge({}, 'peer-1', { requestNumber: 4 }))!;
+        expect(atBudget.attemptsByRequester).toEqual({ 'peer-1': 4 });
+
+        for (const requestNumber of [1, 2, 3]) {
+            const lower = charge(atBudget.attemptsByRequester, 'peer-1', { requestNumber });
+            expect(lower.verdict.kind).not.toBe('skipped');
+            expect(toChargedRow(lower)).toBeUndefined();
+            expect(toSendCount(lower)).toBe(1);
+        }
+        for (const requestNumber of [5, 1_000]) {
+            const higher = charge(atBudget.attemptsByRequester, 'peer-1', { requestNumber });
+            expect(higher.verdict).toEqual({
+                kind: 'skipped',
+                reason: 'repair-exhausted',
+                detail: `The repair of ${msgId} ran out of retransmits after 4 of 4.`
+            });
+            expect(toChargedRow(higher)).toBeUndefined();
+            expect(toSendCount(higher)).toBe(0);
+        }
+        for (let requestNumber = 1; requestNumber <= 6; requestNumber += 1) {
+            for (const attempts of [0, 1, 3]) {
+                const count = toChargedRow(charge({ 'peer-1': attempts }, 'peer-1', { requestNumber }))?.attemptsByRequester['peer-1'];
+                expect(count ?? attempts).toBeLessThanOrEqual(4);
+            }
+        }
+    });
+
     it.each(['__proto__', 'constructor'])('charges and serves a requester named %s, an Object.prototype name, in a row that decodes', async (requester) => {
         const charge = await createRepairCharge();
         const requesterKey = toALOutboundRepairRequesterKey({ requestedByPeerId: requester });

@@ -268,12 +268,12 @@ describe('a terminal settlement ends its message', () => {
         expect((await fixture.stores.admissionStore.readStoredMessage(first.id.msgId))?.ended).toBe(false);
         const secondFrames = framesOf(fixture, 2);
 
-        expect(await requestGap(fixture, { peer: 'peer-1', number: 2, from: 1 })).toEqual({ kind: 'committed' });
+        expect(await requestGap(fixture, { peer: 'peer-1', number: 1, from: 1 })).toEqual({ kind: 'committed' });
         await advanceTo(fixture, 1_425);
 
-        expect(framesOf(fixture, 1)).toEqual(['first-send', 'gap-repair(peer-1#2)']);
+        expect(framesOf(fixture, 1)).toEqual(['first-send', 'gap-repair(peer-1#1)']);
         expect((await readRepairAttempt(fixture, first))?.attemptsByRequester).toEqual({
-            [toALOutboundRepairRequesterKey({ requestedByPeerId: 'peer-1' })]: 2
+            [toALOutboundRepairRequesterKey({ requestedByPeerId: 'peer-1' })]: 1
         });
         expect(framesOf(fixture, 2)).toEqual(secondFrames);
         expect(await readRepairAttempt(fixture, second)).toBeUndefined();

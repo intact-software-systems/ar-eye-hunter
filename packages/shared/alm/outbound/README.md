@@ -111,7 +111,9 @@ carries a request earns it no second budget. The charge is
 cost its requesters times the budget in frames, and each resend goes to its requester alone. For a numbered request
 a receiver's count is the highest request number charged, so a request is charged once whichever hop reported it: a
 receiver reported directly and through a relay spends one attempt per request number, while each route's report
-still draws its own frame on that route. At the defaults no gap request is past a budget on any number of routes; a
+still draws its own frame on that route. A receiver's requests numbered 1 to `maxRepairs` are served, and a higher
+number finds the budget spent whatever the count, so a request numbered past the budget cannot raise the count and
+make every lower number free. At the defaults no gap request is past a budget on any number of routes; a
 send that lowers `maxRepairs` meets one. When dispatch finds a requester's budget spent it answers
 `skipped`/`repair-exhausted`, and that commit ends the message: it marks the stored row ended and deletes the
 open receipt with its timer, the first-hop wait with its timer and the repair-attempt row

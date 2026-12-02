@@ -437,14 +437,14 @@ describe('the repair budget runs out', () => {
         expect(await readRepairAttempts(stores, [first, second], 'peer-3')).toEqual([0, 0]);
 
         const signed = await runtime.acceptControlMessage(
-            await toSignedRelayedGapNack(relayed('relayed-signed', 3), ROOM_PUBLICATION_CRYPTO),
+            await toSignedRelayedGapNack(relayed('relayed-signed', 1), ROOM_PUBLICATION_CRYPTO),
             'peer'
         );
         await waitForOutboundWorkDrained(stores);
 
         expect(signed.kind).toBe('committed');
         expect(repairs).toEqual([first.id.msgId, second.id.msgId]);
-        expect(await readRepairAttempts(stores, [first, second], 'peer-3')).toEqual([3, 3]);
+        expect(await readRepairAttempts(stores, [first, second], 'peer-3')).toEqual([1, 1]);
     });
 
     it('charges one attempt per gap: a re-executed hint and a later frame\'s report of the same gap neither charge again nor exhaust, and write no new row', async () => {

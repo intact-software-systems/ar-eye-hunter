@@ -2579,7 +2579,8 @@ handle reads `failed` with `failure: { kind: 'skipped', reason:
 sent for it afterwards, so its other receivers also lose its remaining receipt
 retries. A request is charged once however many hops report it, so the
 defaults cover a receiver's first report and three renewals on any number of
-routes. The
+routes: a receiver's requests numbered 1 to `maxRepairs` are served, and a
+higher number finds the budget spent. The
 receiver's later
 sequences stay buffered behind the missing one until the
 track expires or the sender's next epoch opens a new track. Repair never serves

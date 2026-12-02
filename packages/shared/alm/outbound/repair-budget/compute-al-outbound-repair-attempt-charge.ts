@@ -24,9 +24,11 @@ export interface ALOutboundRepairExhaustion {
  * belongs to the attempt's sends: a hint re-executed after a conflict or an expired lease finds them committed
  * and charges nothing more. A numbered request is charged once, whichever hop reported it: the requester's
  * count is the highest request number charged, so a number the count covers is the same request another hop
- * already reported and charges nothing, while its sends are still written; a higher number sets the count to
- * that number. A request without a number charges one attempt. Each requester has its own budget; a new
- * requester past the row's bound of requesters is refused.
+ * already reported and charges nothing, while its sends are still written; a higher number within the budget
+ * sets the count to that number. The budget is the requester's requests numbered 1 to `maxAttempts`: a number
+ * past it finds the budget spent whatever the count, so no count passes `maxAttempts` and no requester draws more
+ * than `maxAttempts` repairs. A request without a number charges one attempt. Each requester has its own budget;
+ * a new requester past the row's bound of requesters is refused.
  */
 export function computeALOutboundRepairAttemptCharge<TPrepared>(
     read: ALOutboundMessageReadDto<TPrepared>,
@@ -54,6 +56,12 @@ export function computeALOutboundRepairAttemptCharge<TPrepared>(
     if (attempts >= maxAttempts) {
         return Either.ofLeft({
             detail: `The repair of ${msgId} ran out of retransmits after ${attempts} of ${maxAttempts}.`
+        });
+    }
+    if (requestNumber !== undefined && requestNumber > maxAttempts) {
+        return Either.ofLeft({
+            detail:
+                `The repair of ${msgId} ran out of retransmits: request ${requestNumber} is past its ${maxAttempts}.`
         });
     }
     return Either.ofRight([{

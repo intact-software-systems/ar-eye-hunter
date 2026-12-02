@@ -39,7 +39,8 @@ export interface ALOutboundPendingAckSnapshot {
 /**
  * The repair attempts each requester has spent on one message, keyed by `toALOutboundRepairRequesterKey`. For a
  * numbered request the count is the highest request number charged, so a request reported by several hops is
- * charged once; a request without a number adds one.
+ * charged once, and a number past the budget finds it spent, so the count never passes the budget; a request
+ * without a number adds one.
  */
 export interface ALOutboundRepairAttemptSnapshot {
     readonly msgId: string;
