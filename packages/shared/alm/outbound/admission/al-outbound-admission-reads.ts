@@ -106,7 +106,10 @@ import {
 } from './sequencing/al-outbound-room-sent-floor.ts';
 import { computeALOutboundSequenceMint } from './sequencing/compute-al-outbound-sequence-mint.ts';
 import { isALOutboundSequencedRoomSend } from './sequencing/to-al-outbound-minting-plan.ts';
-import { resolveALOutboundSentPriorSeqs, toALOutboundOriginOrdering } from './to-al-outbound-origin-ordering.ts';
+import {
+    resolveALOutboundSentPriorSeqs,
+    toALOutboundOriginOrdering
+} from './sequencing/to-al-outbound-origin-ordering.ts';
 import { toALOutboundSentPositionPriors } from './to-al-outbound-sent-position-priors.ts';
 
 export type ALOutboundControlHistoryKind = 'acks' | 'nacks' | 'repairs';

@@ -1,7 +1,7 @@
-import type { ALMessage, ALOrdering } from '../../../al-contracts/al-contract.ts';
-import { resolveALFrozenMulticastAudience } from '../../../al-contracts/al-frozen-multicast-audience.ts';
-import { AL_MESSAGE_RESOURCE_LIMITS } from '../../../al-contracts/al-message-resource-limits.ts';
-import { resolveALOrderingPriorSeq } from '../../../al-contracts/al-runtime.ts';
+import type { ALMessage, ALOrdering } from '../../../../al-contracts/al-contract.ts';
+import { resolveALFrozenMulticastAudience } from '../../../../al-contracts/al-frozen-multicast-audience.ts';
+import { AL_MESSAGE_RESOURCE_LIMITS } from '../../../../al-contracts/al-message-resource-limits.ts';
+import { resolveALOrderingPriorSeq } from '../../../../al-contracts/al-runtime.ts';
 
 export interface ToALOutboundOriginOrderingInput {
     /** The WS leg's copy at its first admission, its sequence fixed. */
