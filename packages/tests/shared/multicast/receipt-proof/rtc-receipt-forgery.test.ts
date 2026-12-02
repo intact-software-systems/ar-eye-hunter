@@ -244,7 +244,31 @@ describe('a true receipt control at an RTC origin (S8-R5, S8-R7)', () => {
         expect(subtle.counts.digest).toBe(digestsBeforeReplay + 1);
     });
 
-    it('the fence decides the race', async () => {
+    it('refuses a control replayed after the refusal of the last peer the receipt owed ended the message meanwhile', async () => {
+        const subtle = createCountingSubtleCrypto();
+        const { chain, origin } = await createStarOrigin(subtle);
+        const message = await sendReceipted(origin, 'ended-race');
+        const [fromB, fromC] = await signOwnAcks(chain, message, ['b', 'c']);
+        expect(await origin.manager.acceptControlMessage(fromB!)).toEqual({ kind: 'committed' });
+        const terminal = await signTestALReceiptControl(
+            chain.keys.c!,
+            toNackControl({ msgId: message.id.msgId, fromPeerId: 'c', logicalRecipientPeerId: 'c', reason: 'expired' })
+        );
+
+        const release = subtle.holdNextVerify();
+        const held = origin.manager.acceptControlMessage(fromC!);
+        await drainUntil(() => subtle.counts.verify === 2);
+        expect(await origin.manager.acceptControlMessage(toControlMessage(terminal, 'terminal'))).toEqual({ kind: 'committed' });
+        release();
+        expect(await held).toEqual({ kind: 'pending-control' });
+        await drainUntil(() => readControlOutcomes(origin, fromC!).length === 2);
+
+        expect(readControlOutcomes(origin, fromC!)).toEqual(['pending-control', 'rejected']);
+        expect(await readReceipt(origin, message)).toBeUndefined();
+        expect(origin.settlements.filter((settlement) => settlement.kind === 'receipt-exhausted')).toHaveLength(1);
+    });
+
+    it('counts a control replayed after a refusal that ended only its refuser\'s part of the receipt', async () => {
         const subtle = createCountingSubtleCrypto();
         const { chain, origin } = await createStarOrigin(subtle);
         const message = await sendReceipted(origin, 'fenced-race');
@@ -262,7 +286,6 @@ describe('a true receipt control at an RTC origin (S8-R5, S8-R7)', () => {
         expect(await held).toEqual({ kind: 'pending-control' });
         await drainUntil(() => readControlOutcomes(origin, fromC!).length === 2);
 
-        // `b`'s refusal ends only its own part, so the replay finds `c` still owed and counts it.
         expect(readControlOutcomes(origin, fromC!)).toEqual(['pending-control', 'committed']);
         expect((await readReceipt(origin, message))?.ackedPeerIds).toEqual(['c']);
         expect(origin.settlements.filter((settlement) => settlement.kind === 'receipt-exhausted')).toHaveLength(0);
