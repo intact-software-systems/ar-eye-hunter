@@ -19,7 +19,7 @@ import { toALInboundLocalDeliveryEffectId } from './al-inbound-effect-intent.ts'
 import { toALInboundMessageWithDeadline } from './al-inbound-message-deadline.ts';
 import type { ALInboundMessageRuntime } from './al-inbound-message-runtime.ts';
 import { toALInboundPendingAdmissionId, type ALInboundPendingAdmission } from './al-inbound-pending-admission.ts';
-import { computeALInboundPlanningObservations } from './al-inbound-planner-snapshot.ts';
+import { computeALInboundPlanningObservations, type ALInboundDuplicateCause } from './al-inbound-planner-snapshot.ts';
 import { toALInboundResyncCursor } from './al-inbound-resync-required.ts';
 import { isAuthorizedStoredWsClientDelivery, toALDeliveryCarrier } from './al-inbound-source-validation.ts';
 import { computeALInboundWorkEntry, decodeALInboundWorkEntry, toALInboundWorkKey } from './al-inbound-work-entry.ts';
@@ -142,6 +142,7 @@ interface ALInboundAttemptDecision {
     readonly plan: ALMessageHandlingPlan;
     readonly readmission: boolean;
     readonly deadline: number;
+    readonly duplicateCause: ALInboundDuplicateCause | undefined;
 }
 
 interface ALInboundAttemptRouting {
@@ -194,7 +195,8 @@ export class ALInboundMessageAdmission {
             originAuthenticated: preparation.originAuthenticated,
             owner: read.observations.messageOwner
         });
-        const plan = planner(admitted, source, computeALInboundPlanningObservations(read, readmission));
+        const observations = computeALInboundPlanningObservations(read, readmission);
+        const plan = planner(admitted, source, observations);
         const deadline = resolveALMessageExpireAtMs(admitted, plan.effective) ??
             nowMs + read.retention.durableEffectTtlMs;
         if (deadline <= this.dependencies.clock.nowMs()) {
@@ -203,7 +205,16 @@ export class ALInboundMessageAdmission {
         if (readmission && await this.isFirstDeliveryQueued(admitted)) {
             return Either.ofRight({ kind: 'waiting', pending: toPendingAdmission(admitted, deadline, source) });
         }
-        return await this.writeAttempt({ msg, source, preparation, read, plan, readmission, deadline });
+        return await this.writeAttempt({
+            msg,
+            source,
+            preparation,
+            read,
+            plan,
+            readmission,
+            deadline,
+            duplicateCause: observations.duplicateCause
+        });
     }
 
     /** What an attempt holds before its store read: the message with its deadline, decoded, and its effect facts. */
@@ -278,7 +289,7 @@ export class ALInboundMessageAdmission {
         this.recordOrderingPosition(msg, source, plan);
         return Either.ofRight({
             kind: 'completed',
-            acceptance: toAdmissionAcceptance(plan),
+            acceptance: toAdmissionAcceptance(plan, decision.duplicateCause),
             wroteWork: signed.durableEffects.length > 0
         });
     }
@@ -524,12 +535,15 @@ function toPendingAdmission(
     return { kind: 'admit-message', msg: toALInboundMessageWithDeadline(msg, deadline), source };
 }
 
-function toAdmissionAcceptance(plan: ALMessageHandlingPlan): ALInboundMessageRuntime.Acceptance {
+function toAdmissionAcceptance(
+    plan: ALMessageHandlingPlan,
+    duplicateCause: ALInboundDuplicateCause | undefined
+): ALInboundMessageRuntime.Acceptance {
     if (plan.orderingRuntime.status === 'resync-required') {
         return { kind: 'resync-required' };
     }
     if (plan.dropReasonCode === 'duplicate') {
-        return { kind: 'duplicate' };
+        return duplicateCause === 'live-id' ? { kind: 'duplicate', liveIdOnly: true } : { kind: 'duplicate' };
     }
     return plan.dropReason ? { kind: 'not-admitted', reason: plan.dropReason } : { kind: 'admitted' };
 }

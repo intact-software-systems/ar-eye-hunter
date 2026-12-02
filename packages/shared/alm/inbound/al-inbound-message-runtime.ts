@@ -85,7 +85,15 @@ export namespace ALInboundMessageRuntime {
     }
 
     export type Acceptance =
-        | { readonly kind: 'admitted' | 'duplicate' | 'resync-required' | 'disposed' | 'pending-admission'; }
+        | { readonly kind: 'admitted' | 'resync-required' | 'disposed' | 'pending-admission'; }
+        | {
+            readonly kind: 'duplicate';
+            /**
+             * Present only on a copy that is a duplicate by the live owner row of its id and sender alone, no dedup row
+             * of its own key living (S7): a receipt answer opens no record for it.
+             */
+            readonly liveIdOnly?: true;
+        }
         | { readonly kind: 'not-admitted'; readonly reason: string; }
         | { readonly kind: 'control'; readonly handled: boolean; };
 

@@ -648,8 +648,14 @@ export class WsQueueBoxServerReceiptAggregation {
         }
     }
 
+    /**
+     * A copy that is a duplicate by its live id alone, whose head is gone, opens nothing and is answered nothing: the
+     * id outlives its head, and a new head would wait for confirmations no delivery owes (ruled 2026-12-02, "Open
+     * nothing; end approved").
+     */
     private async answerCopy(
-        { message, originPeerId, neverSentRecipientPeerIds }: WsQueueBoxServerReceiptAggregation.AdmittedMessage,
+        { message, originPeerId, neverSentRecipientPeerIds, acceptance }:
+            WsQueueBoxServerReceiptAggregation.AdmittedMessage,
         audience: WsQueueBoxServerReceiptAudience,
         terms: WsQueueBoxServerReceiptTerms
     ): Promise<void> {
@@ -657,6 +663,9 @@ export class WsQueueBoxServerReceiptAggregation {
         const read = await this.#record.read(ref);
         if (read.right !== undefined) {
             await this.answerFromView(read.right);
+            return;
+        }
+        if (acceptance?.kind === 'duplicate' && acceptance.liveIdOnly === true) {
             return;
         }
         const ingress = await this.#dependencies.readIngressAdmission(ref.msgId, ref.originPeerId);

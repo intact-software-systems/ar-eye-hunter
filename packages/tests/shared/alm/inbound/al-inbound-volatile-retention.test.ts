@@ -358,7 +358,7 @@ describe('the live id of an unreceipted message on the volatile lane', () => {
         receiver.volatileStores.evictExpired();
 
         expect((await receiver.fixture.runtime.admitIncomingMessage(toUnreceiptedCopy('K2'), INBOUND_TEST_SOURCE)).right)
-            .toEqual({ kind: 'duplicate' });
+            .toEqual({ kind: 'duplicate', liveIdOnly: true });
         await runInboundWorkDueNow({ queueEngine: receiver.fixture.queueEngine, stores: receiver.volatileStores });
         expect(receiver.fixture.delivered).toEqual(['dispatched']);
     });
@@ -374,11 +374,11 @@ describe('the live id of an unreceipted message on the volatile lane', () => {
 
         vi.setSystemTime(reclaimAtMs - 1);
         receiver.volatileStores.evictExpired();
-        expect((await readInboundTestDecisionSurface(receiver.volatileStores.admissionStore, first)).messageOwner)
+        expect((await readInboundTestDecisionSurface(receiver.volatileStores.admissionStore, first)).observations.messageOwner)
             .toBeDefined();
         vi.setSystemTime(reclaimAtMs);
         receiver.volatileStores.evictExpired();
-        expect((await readInboundTestDecisionSurface(receiver.volatileStores.admissionStore, first)).messageOwner)
+        expect((await readInboundTestDecisionSurface(receiver.volatileStores.admissionStore, first)).observations.messageOwner)
             .toBeUndefined();
     });
 });

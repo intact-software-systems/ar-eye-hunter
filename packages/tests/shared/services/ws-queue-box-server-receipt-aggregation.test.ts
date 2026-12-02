@@ -647,22 +647,41 @@ describe('WS server receipt aggregation over the receipt record', () => {
 
     // Pins a copy that finds its head open and complete, the count that completed it having lost its `end`, answering
     // `admitted` and leaving the head open until a window or its deadline ends it.
-    it('ends a complete open head a re-sent copy finds, and its ended work delivers the complete receipt', async () => {
-        const fixture = createAggregation();
-        await fixture.aggregation.writeAdmittedReceipt(admittedRoomMessage({ kind: 'admitted' }));
-        for (const recipientPeerId of ['b', 'c']) {
-            expect((await fixture.record.count({ ...RECORD_REF, recipientPeerId, kind: 'confirmed' })).right?.disposition).toBe('counted');
+    // A copy that is a duplicate by its live id alone may end it too (ruled 2026-12-02, "Open nothing; end approved").
+    it.each<ALInboundMessageRuntime.Acceptance>([{ kind: 'duplicate' }, { kind: 'duplicate', liveIdOnly: true }])(
+        'ends a complete open head a re-sent copy finds, and its ended work delivers the complete receipt (%o)',
+        async (acceptance) => {
+            const fixture = createAggregation();
+            await fixture.aggregation.writeAdmittedReceipt(admittedRoomMessage({ kind: 'admitted' }));
+            for (const recipientPeerId of ['b', 'c']) {
+                expect((await fixture.record.count({ ...RECORD_REF, recipientPeerId, kind: 'confirmed' })).right?.disposition).toBe('counted');
+            }
+
+            await fixture.aggregation.writeAdmittedReceipt(admittedRoomMessage(acceptance));
+            await runWorker(fixture);
+
+            expect((await fixture.record.read(RECORD_REF)).right?.head.phase).toBe('complete');
+            expect(readReceipts(fixture)).toMatchObject([
+                { phase: 'admitted', confirmedRecipientPeerIds: [] },
+                { phase: 'admitted', confirmedRecipientPeerIds: ['b', 'c'] },
+                { phase: 'complete', confirmedRecipientPeerIds: ['b', 'c'] }
+            ]);
         }
+    );
 
-        await fixture.aggregation.writeAdmittedReceipt(admittedRoomMessage({ kind: 'duplicate' }));
-        await runWorker(fixture);
+    // The id outlives its head: the head expires at the deadline plus the grace, the owner row up to an hour later. A copy
+    // that is a duplicate by its live id alone opens nothing and is answered nothing then; a same-key duplicate opens the
+    // record its admission never opened, as before (ruled 2026-12-02, "Open nothing; end approved").
+    it.each<{ readonly name: string; readonly acceptance: ALInboundMessageRuntime.Acceptance; readonly phases: readonly string[]; }>([
+        { name: 'by its live id alone opens nothing and is answered nothing', acceptance: { kind: 'duplicate', liveIdOnly: true }, phases: [] },
+        { name: 'by its own key\'s dedup row opens the head and is answered admitted', acceptance: { kind: 'duplicate' }, phases: ['admitted'] }
+    ])('a duplicate whose head is gone $name', async ({ acceptance, phases }) => {
+        const fixture = createAggregation({ ingressAudience: ['a', 'b', 'c'], recordStores: undefined, originSocket: 'elsewhere' });
 
-        expect((await fixture.record.read(RECORD_REF)).right?.head.phase).toBe('complete');
-        expect(readReceipts(fixture)).toMatchObject([
-            { phase: 'admitted', confirmedRecipientPeerIds: [] },
-            { phase: 'admitted', confirmedRecipientPeerIds: ['b', 'c'] },
-            { phase: 'complete', confirmedRecipientPeerIds: ['b', 'c'] }
-        ]);
+        await fixture.aggregation.writeAdmittedReceipt(admittedRoomMessage(acceptance));
+
+        expect(readPhases(fixture)).toEqual(phases);
+        expect(readHeadKeys(fixture)).toHaveLength(phases.length);
     });
 
     it.each<{ readonly name: string; readonly acceptance: ALInboundMessageRuntime.Acceptance; }>([

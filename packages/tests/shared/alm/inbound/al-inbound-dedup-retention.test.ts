@@ -131,7 +131,7 @@ describe('inbound dedup retention', () => {
             const second = await runtime.runtime.admitIncomingMessage(underAnotherKey, SOURCE);
 
             await expect.poll(() => readAcks(runtime)).toEqual([ack, ack]);
-            expect(second.right).toEqual({ kind: 'duplicate' });
+            expect(second.right).toEqual({ kind: 'duplicate', liveIdOnly: true });
             expect(runtime.delivered).toEqual(['dispatched']);
         }
     );

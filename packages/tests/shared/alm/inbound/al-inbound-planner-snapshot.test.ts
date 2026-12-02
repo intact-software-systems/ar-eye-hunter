@@ -54,8 +54,8 @@ describe('computeALInboundPlanningObservations: a copy of a live message id', ()
         const read = await readInboundTestDecisionSurface(receiver.stores.admissionStore, toCopy(second));
 
         expect(read.dedupExpiresAt).toBeUndefined();
-        expect(read.messageOwner).toBeDefined();
-        expect(computeALInboundPlanningObservations(read, false).dedupSeen).toBe(true);
+        expect(read.observations.messageOwner).toBeDefined();
+        expect(computeALInboundPlanningObservations(read, false)).toMatchObject({ dedupSeen: true, duplicateCause: 'live-id' });
     });
 
     it('is a duplicate under its own key past that key\'s window while the owner row lives', async () => {
@@ -78,7 +78,7 @@ describe('computeALInboundPlanningObservations: a copy of a live message id', ()
         const expired = await readInboundTestDecisionSurface(receiver.stores.admissionStore, toCopy(SEMANTIC_K2));
 
         expect(computeALInboundPlanningObservations(live, false).dedupSeen).toBe(true);
-        expect(expired.messageOwner).toBeUndefined();
+        expect(expired.observations.messageOwner).toBeUndefined();
         expect(computeALInboundPlanningObservations(expired, false).dedupSeen).toBe(false);
     });
 
@@ -94,7 +94,7 @@ describe('computeALInboundPlanningObservations: a copy of a live message id', ()
 
         const read = await readInboundTestDecisionSurface(receiver.stores.admissionStore, toCopy(second));
 
-        expect(read.messageOwner).toMatchObject({ originAuthenticated: false });
+        expect(read.observations.messageOwner).toMatchObject({ originAuthenticated: false });
         expect(computeALInboundPlanningObservations(read, true).dedupSeen).toBe(false);
     });
 });
