@@ -4,7 +4,12 @@ import {
     createBrowserALVolatileOutboundStores,
     type BrowserALVolatileOutboundStores
 } from '@shared-web/browser/al-runtime/browser-al-runtime-stores.ts';
-import { newALMulticastMessage, newALRoute, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import {
+    newALMulticastMessage,
+    newALRoute,
+    newALUnicastMessage,
+    type ALMessage
+} from '@shared/al-contracts/al-contract.ts';
 import { InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
 import type { ALOutboundMessageRuntime } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import {
@@ -16,6 +21,7 @@ import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 
 import {
     createOutboundTestRuntimeFor,
+    createServerReceipt,
     createSharedHeadCarrierStores,
     createWsClientMintingPlanner
 } from '../../shared/alm/outbound-runtime-test-fixture.ts';
@@ -81,6 +87,49 @@ describe('the one memory backend both carriers\' volatile pairs share', () => {
         expect(readHeldMsgIds(backend, [...expiring, ...live])).toEqual(live);
     });
 });
+
+describe('the volatile pairs share a supersedence key\'s latest row, and nothing a shared ordering head keeps', () => {
+    it('admits a receipted, ordered, volatile WS send outside any room, whose receipt writes no shared-head row', async () => {
+        const volatile = createBrowserALVolatileOutboundStores(SESSION_ID, createDefaultVolatileSessionBudget(), {
+            nowMs: Date.now,
+            workNowMs: Date.now
+        });
+        const backend = readSweptBackend(volatile);
+        const ws = createOutboundTestRuntimeFor({
+            stores: createSharedHeadCarrierStores(SESSION_ID, createMemoryBackend()).ws,
+            volatileStores: volatile.wsClient,
+            decodePreparedMessage: decodeALOutboundTransportMessage,
+            planOutgoingMessage: createWsClientMintingPlanner(SESSION_ID),
+            sendPreparedMessage: async () => ({ status: 'sent', submissionAttempted: true })
+        });
+        const unicast = createOrderedUnicastOutsideRoom('direct-1', 'b');
+        const admitted = await ws.enqueueIfAbsent(unicast);
+        expect(admitted.verdict.kind, admitted.reason).toBe('admitted');
+        expect(await volatile.wsClient.admissionStore.hasSentMessageAdmission(unicast.id.msgId)).toBe(true);
+
+        expect(await ws.acceptReceipt(createServerReceipt(unicast, 'admitted', ['b']))).toEqual({ kind: 'committed' });
+
+        // The volatile lane mints no sequence, so no other pair reads a floor or a shared position it would write.
+        const keys = backend.peekKeys();
+        expect(keys.filter((key) => key.includes(':room-sent-floor:') || key.includes(':sent-position:'))).toEqual([]);
+        expect(keys.some((key) => key.includes(':ordering-message:'))).toBe(true);
+        await ws.dispose();
+    });
+});
+
+/** The session's volatile WS unicast to `toPeerId` naming no room, at a sequence it states, receipted by its addressee. */
+function createOrderedUnicastOutsideRoom(name: string, toPeerId: string): ALMessage {
+    const unicast = newALUnicastMessage({
+        createdAtEpochMs: Date.now(),
+        senderId: SESSION_ID,
+        toPeerId,
+        route: newALRoute('direct.position', toPeerId, name),
+        typeId: 'direct.position.v1',
+        resource: { name },
+        options: { ttlMs: 30_000, ack: 'receiver', qos: { durability: { algo: 'volatile' } } }
+    });
+    return { ...unicast, ordering: { orderingKey: 'direct', seq: 1 } };
+}
 
 /** Both carriers' pairs sweep through the one backend; the sweep it ran names it. */
 function readSweptBackend(volatile: BrowserALVolatileOutboundStores): InMemoryAdmissionBackend {
