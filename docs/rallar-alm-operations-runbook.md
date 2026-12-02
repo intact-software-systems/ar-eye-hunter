@@ -341,6 +341,9 @@ A sender reads `timed-out`, naming recipients that did not confirm.
   - No live publication on this API, so nothing is resent (limit 5).
   - A receipted send that names no deadline is never resent (limit 9).
   - A recipient lost with a crashed server stays expected (limit 6).
+  - A session whose presence lease lapsed stays present, and expected, until the presence sweep
+    removes it; the sweep runs every 60 s and its interval is not configurable
+    ([limits page, Delivery and repeats](rallar-alm-limits.md#delivery-and-repeats)).
 - What to do: compare `unconfirmedPeerIds` with who is connected; check instance restarts and
   `droppedCounts`. A `timed-out` receipt can name a recipient that has the message, so an
   application must not treat it as proof of non-delivery
@@ -420,6 +423,11 @@ stated once a cancelled or ended message's end is stored.
 ## Deploys
 
 Follow the [upgrade rule](rallar-alm-upgrade-rule.md#the-rule). Web and API deploy together.
+
+Keep every API host's clock in sync with the PostgreSQL host: a queue retry's due time is written
+from the API process's clock and compared with the database's, so each retry comes early or late by
+the drift between them ([limits page, Delivery and repeats](rallar-alm-limits.md#delivery-and-repeats);
+ruled to change, plan item 30).
 
 Every API process's outbox worker claims every `WS_OUTBOX` row in its database, whatever store
 namespace wrote it. Never point two deployments or two test runs at one database
