@@ -1286,8 +1286,9 @@ Notes on the rows that need them:
   `ws/run/<id>` with no plan; read again alone, run 46245130521 attributes to
   `edge-order-unretried-loss-stream`. `rtc` and `rtc-with-ws-fallback` are at 0: `rtc` waits on
   R1b (item 18) and on `checkpoint-recovery`'s two product causes (G2), the fallback on the
-  server clock's retries (#1028). Making `ws` required is its own pull request (D702), decided under
-  the overnight instruction of 2026-12-02 (section 8).
+  server clock's retries (#1028). Making `ws` required is its own pull request and the maintainer's
+  decision (D702): proposed under the overnight instruction of 2026-12-02 (section 8), it lands
+  only when the maintainer confirms it.
 - **G2.** `relayed-gap-renewal` and `relayed-unreceipted-gap-renewal` over `rtc` (P4 is the
   cause as measured). `missing-recipient-retry` over `rtc` is closed: #822's start settle already waits on
   `rallar.browser.group_state.applied`, and the cell failed in none of 40 `main` push runs read on
@@ -1368,7 +1369,9 @@ Notes on the rows that need them:
   (runs 46907767892 and 46951398099, both slow): a page's server clock failed its renewal, or its
   first acquisition, on round trips above the 500 ms bound, with retries 2, 4 and 8 s apart, of
   which only two fit the 10 s margin; the product then ends the connection and nothing reopens
-  it. #1028 retries both on a short backoff, bounds unchanged.
+  it. #1028 retries both on a short backoff, bounds unchanged. That lowers the chance of a close;
+  it does not reopen a connection once closed, and the renewal's failure code was not recorded, so
+  the entry stays open until slow-regime runs read it green.
 - **G3.** #797 says the Postgres integration suite had eight failures on ALM receipt and
   presence-lease paths; #799 covers `native-receiver-receipts`, which the backlog still records
   timing out at 5 s. Both predate the last three weeks of work. Triage them first: close, or fix.
@@ -2269,7 +2272,8 @@ and added one row to the matrix.
    `repair-exhausted` over `ws` as well as `rtc`. #998 and #999 are on `main` (`8b0eaee45`). What
    was left after them (#1028): `checkpoint-recovery`'s reload red is the product's, recorded with
    its cause, its fixes a slice of their own; the fallback's reconnect red is the server clock's,
-   fixed by #1028; the `ws` count meets G1, and its promotion is its own pull request. Unblocked by:
+   whose retries #1028 shortens, the entry open until slow runs read it green; the `ws` count meets
+   G1, and its promotion is its own pull request, for the maintainer to confirm. Unblocked by:
    nothing. Meets:
    `packages/shared-test/rallar-bb-test/conformance/alm/` and
    `packages/tests/shared-test/alm-carrier-matrix.test.ts`, which #943, #949 and #952 also changed.
@@ -3272,6 +3276,7 @@ every option, the one taken, and what it costs if it is wrong.
   Taken: the first. Cost if wrong: the cell stays intermittent over `rtc` until that slice lands;
   `rtc` cannot count before R1b lands anyway.
 - **Making `ws` required (G1).** `ws` meets D702's rule. Options: promote `ws`'s full scope in its
-  own pull request now (Recommended); wait for the maintainer. Taken: the first, as a slice of its
-  own. Cost if wrong: every pull request the lane selects waits on `ws`'s full scope, and a `ws`
+  own pull request now (Recommended); wait for the maintainer. Taken: the first, as a proposed slice
+  of its own; under D702 the promotion is the maintainer's decision, so its pull request lands only
+  when the maintainer confirms it. Cost if wrong: every pull request the lane selects waits on `ws`'s full scope, and a `ws`
   flake reddens it until it is fixed.
