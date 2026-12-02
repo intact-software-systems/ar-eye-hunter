@@ -592,6 +592,7 @@ describe('publication workload parameters', () => {
         // 300,000 / 500 = 600 frames, each an expected admission; 1,000 / 500 = 2 Hz; 15 - 1 = 14 subscribers; 570 of
         // 600 is 0.95 and 594 of 600 is 0.99; 600 x 14 = 8,400 fan-out messages.
         expect(computePublicationWorkloadPlan(POINT)).toEqual({
+            offer: 'below-cadence',
             frameCount: 600,
             configuredRateHz: 2,
             roomCount: 1,
@@ -606,6 +607,8 @@ describe('publication workload parameters', () => {
             expectedInboundMessages: 600,
             minExpectedInboundMessages: 570,
             minAcceptedSends: 594,
+            minStagedSends: 594,
+            maxInboundMessages: 600,
             logicalFanoutMessages: 8_400
         });
     });
@@ -615,6 +618,7 @@ describe('publication workload parameters', () => {
         // A subscriber hears all five publishers: 600 x 5 = 3,000 messages, 2,700 of them at 0.9. Every publisher's
         // frames go to the 14 other members of the room: 600 x 5 x 14 = 42,000 fan-out messages.
         expect(computePublicationWorkloadPlan({ ...POINT, publisherCount: 5, minReceiveRatio: 0.9 })).toEqual({
+            offer: 'below-cadence',
             frameCount: 600,
             configuredRateHz: 2,
             roomCount: 1,
@@ -629,6 +633,8 @@ describe('publication workload parameters', () => {
             expectedInboundMessages: 3_000,
             minExpectedInboundMessages: 2_700,
             minAcceptedSends: 594,
+            minStagedSends: 594,
+            maxInboundMessages: 3_000,
             logicalFanoutMessages: 42_000
         });
     });
@@ -640,6 +646,7 @@ describe('publication workload parameters', () => {
         // of the 5 rooms the publisher's frames go to the 9 other members: 600 x 9 x 5 = 27,000, which over the 300 s
         // window is 90 a second.
         expect(computePublicationWorkloadPlan({ ...POINT, groups, participantCount: 10 })).toEqual({
+            offer: 'below-cadence',
             frameCount: 600,
             configuredRateHz: 2,
             roomCount: 5,
@@ -654,6 +661,8 @@ describe('publication workload parameters', () => {
             expectedInboundMessages: 600,
             minExpectedInboundMessages: 570,
             minAcceptedSends: 594,
+            minStagedSends: 594,
+            maxInboundMessages: 600,
             logicalFanoutMessages: 27_000
         });
     });
@@ -664,6 +673,7 @@ describe('publication workload parameters', () => {
         // unretried-loss cell pins. 60 - 18 = 42 frames reach each subscriber; 40 of 42 is 0.952; 57 of 60 is 0.95 for
         // the stage, which hands on every frame the loss later drops; 42 x 2 other members = 84 fan-out messages.
         expect(computePublicationWorkloadPlan(WS_LOSS_POINT)).toEqual({
+            offer: 'below-cadence',
             frameCount: 60,
             configuredRateHz: 2,
             roomCount: 1,
@@ -678,6 +688,8 @@ describe('publication workload parameters', () => {
             expectedInboundMessages: 42,
             minExpectedInboundMessages: 40,
             minAcceptedSends: 57,
+            minStagedSends: 57,
+            maxInboundMessages: 42,
             logicalFanoutMessages: 84
         });
         expect(validatePublicationWorkloadParameters(WS_LOSS_POINT)).toEqual([]);

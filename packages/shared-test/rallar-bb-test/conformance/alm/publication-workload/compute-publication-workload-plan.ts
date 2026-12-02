@@ -1,9 +1,19 @@
 import { computePublicationWorkloadLostFrameCount } from './compute-publication-workload-lost-frame-count.ts';
+import {
+    computePublicationWorkloadOffer,
+    type PublicationWorkloadOffer
+} from './validate-publication-workload-lateness.ts';
 import type { PublicationWorkloadParameters } from './validate-publication-workload-parameters.ts';
 import { computePublicationWorkloadExcludedCount } from './validate-publication-workload-topic.ts';
 
 /** What one point of the family sends and expects, in whole messages. */
 export interface PublicationWorkloadPlan {
+    /**
+     * Below the cadence every frame finds an opportunity of its own; at or above it the stage hands on the newest value
+     * at each opportunity, so it admits fewer frames than it is offered and the plan gates nothing that depends on how
+     * many.
+     */
+    readonly offer: PublicationWorkloadOffer;
     /** The frames one publisher sends. */
     readonly frameCount: number;
     /** One publisher's rate. Derived from the integer interval, so it is not rounded. */
@@ -26,7 +36,10 @@ export interface PublicationWorkloadPlan {
     readonly nonHolderCount: number;
     /**
      * The frames one publisher's publication stage is expected to hand to a carrier. A loss acts later, on the written
-     * frame, so it takes none of them away.
+     * frame, so it takes none of them away. Below the cadence it is `frameCount`. At or above it, it is the grid's count,
+     * `ceil((frameCount - 1) x publishIntervalMs / cadenceMs) + 1`: the opportunities a stage whose boundaries sat on
+     * the cadence's grid from the first send would run for sends exactly one interval apart. A run admits fewer, by the
+     * lateness of its boundaries and by its sends' own durations, and nothing is gated on it.
      */
     readonly expectedAdmissions: number;
     /**
@@ -40,14 +53,27 @@ export interface PublicationWorkloadPlan {
      * admissions of every publisher of its room together, less the frames each one loses.
      */
     readonly expectedInboundMessages: number;
-    /** The fewest of them that reach `minReceiveRatio`, again for one subscriber. */
+    /**
+     * The fewest of them that reach `minReceiveRatio`, again for one subscriber. At or above the cadence it is 1: what
+     * a subscriber is owed is what the stages admitted, which only the run measures.
+     */
     readonly minExpectedInboundMessages: number;
+    /**
+     * The most one subscriber may receive: below the cadence `expectedInboundMessages`, at or above it every frame the
+     * room's publishers offered, `frameCount x publisherCount`.
+     */
+    readonly maxInboundMessages: number;
     /**
      * The fewest of one publisher's expected admissions that reach `minSendSuccessRatio`. A send is accepted when the
      * publisher's publication stage handed its value to a carrier, the stage's `admitted` counter; a send the harness
-     * submitted is not yet one.
+     * submitted is not yet one. At or above the cadence it is 1, since the admissions there depend on lateness.
      */
     readonly minAcceptedSends: number;
+    /**
+     * The fewest of one publisher's frames its stage must have staged to reach `minSendSuccessRatio`: the stage's
+     * `staged` counter. A frame the stage refused is not staged.
+     */
+    readonly minStagedSends: number;
     /**
      * Every publisher's expected admissions less its expected lost frames, over all rooms: on the room topic to every
      * other member of its room, publishers included; on a granted topic to the room's subscribers alone.
@@ -64,17 +90,16 @@ export function computePublicationWorkloadFrameCount(
 
 /** Defined for a point `validatePublicationWorkloadParameters` passes. */
 export function computePublicationWorkloadPlan(parameters: PublicationWorkloadParameters): PublicationWorkloadPlan {
-    const { participantCount, publisherCount } = parameters;
+    const { participantCount, publisherCount, topic } = parameters;
     const roomCount = parameters.groups.length;
     const frameCount = computePublicationWorkloadFrameCount(parameters);
-    const expectedAdmissions = frameCount;
-    const expectedLostFrames = computePublicationWorkloadLostFrameCount(parameters, frameCount);
-    const expectedInboundMessages = (expectedAdmissions - expectedLostFrames) * publisherCount;
-    const { topic } = parameters;
+    const offer = computePublicationWorkloadOffer(parameters);
+    const delivery = computeDelivery(parameters, frameCount, offer);
     const subscriberCount = participantCount - publisherCount - computePublicationWorkloadExcludedCount(topic);
     const churningSubscriberCount = parameters.churn.kind === 'cycles' ? parameters.churn.churnersPerRoom : 0;
     const recipientCount = topic.kind === 'granted' ? subscriberCount : participantCount - 1;
     return {
+        offer,
         frameCount,
         configuredRateHz: 1_000 / parameters.publishIntervalMs,
         roomCount,
@@ -84,6 +109,45 @@ export function computePublicationWorkloadPlan(parameters: PublicationWorkloadPa
         churningSubscriberCount,
         unsubscribedHolderCount: topic.kind === 'granted' ? topic.unsubscribedHolderCount : 0,
         nonHolderCount: topic.kind === 'granted' ? topic.nonHolderCount : 0,
+        ...delivery,
+        minStagedSends: computePublicationWorkloadMinimumCount(frameCount, parameters.minSendSuccessRatio),
+        logicalFanoutMessages: delivery.expectedInboundMessages * recipientCount * roomCount
+    };
+}
+
+type PublicationWorkloadDelivery = Pick<
+    PublicationWorkloadPlan,
+    | 'expectedAdmissions'
+    | 'expectedLostFrames'
+    | 'expectedInboundMessages'
+    | 'minExpectedInboundMessages'
+    | 'maxInboundMessages'
+    | 'minAcceptedSends'
+>;
+
+/** What one publisher's stage hands on and one subscriber receives, by how the point's sends meet its cadence. */
+function computeDelivery(
+    parameters: PublicationWorkloadParameters,
+    frameCount: number,
+    offer: PublicationWorkloadOffer
+): PublicationWorkloadDelivery {
+    const { publisherCount, publishIntervalMs, publication } = parameters;
+    const expectedAdmissions = offer === 'below-cadence'
+        ? frameCount
+        : Math.ceil((frameCount - 1) * publishIntervalMs / publication.cadenceMs) + 1;
+    const expectedLostFrames = computePublicationWorkloadLostFrameCount(parameters, frameCount);
+    const expectedInboundMessages = (expectedAdmissions - expectedLostFrames) * publisherCount;
+    if (offer === 'at-or-above-cadence') {
+        return {
+            expectedAdmissions,
+            expectedLostFrames,
+            expectedInboundMessages,
+            minExpectedInboundMessages: 1,
+            maxInboundMessages: frameCount * publisherCount,
+            minAcceptedSends: 1
+        };
+    }
+    return {
         expectedAdmissions,
         expectedLostFrames,
         expectedInboundMessages,
@@ -91,8 +155,8 @@ export function computePublicationWorkloadPlan(parameters: PublicationWorkloadPa
             expectedInboundMessages,
             parameters.minReceiveRatio
         ),
-        minAcceptedSends: computePublicationWorkloadMinimumCount(expectedAdmissions, parameters.minSendSuccessRatio),
-        logicalFanoutMessages: expectedInboundMessages * recipientCount * roomCount
+        maxInboundMessages: expectedInboundMessages,
+        minAcceptedSends: computePublicationWorkloadMinimumCount(expectedAdmissions, parameters.minSendSuccessRatio)
     };
 }
 

@@ -772,6 +772,7 @@ describe('toPublicationWorkloadFigures', () => {
                 // 1,000 / 500 = 2 Hz; one room of 3 agents; 3 - 1 = 2 subscribers; 57 of 60 is 0.95; 60 x 2 = 120 fan-out
                 // messages.
                 plan: {
+                    offer: 'below-cadence',
                     frameCount: 60,
                     configuredRateHz: 2,
                     roomCount: 1,
@@ -786,6 +787,8 @@ describe('toPublicationWorkloadFigures', () => {
                     expectedInboundMessages: 60,
                     minExpectedInboundMessages: 57,
                     minAcceptedSends: 57,
+                    minStagedSends: 57,
+                    maxInboundMessages: 60,
                     logicalFanoutMessages: 120
                 }
             },

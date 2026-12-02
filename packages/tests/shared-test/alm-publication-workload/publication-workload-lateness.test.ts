@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { computePublicationWorkloadPlan } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/compute-publication-workload-plan.ts';
 import {
     validatePublicationWorkloadParameters,
     type PublicationWorkloadParameters
@@ -141,5 +142,67 @@ describe('the lateness of a point and the rate it offers against its cadence', (
             'Expected no loss at or above the cadence: the seed\'s draws assume every offered frame is handed on.',
             'Expected no churn at or above the cadence: a churner\'s owed frames assume every offered frame is handed on.'
         ]);
+    });
+});
+
+describe('the plan of a point at or above the cadence', () => {
+    it('expects at a send every 50 ms the 301 opportunities of a 100 ms grid over its 600 frames, and gates a subscriber on one frame and on no more than the 600 offered', () => {
+        // 30,000 / 50 = 600 frames; the grid's boundaries over the 599 intervals of 50 ms are ceil(599 x 50 / 100) + 1 =
+        // 301; 570 of 600 is 0.95; the room's two other members are each to receive 301: 602 fan-out messages.
+        expect(computePublicationWorkloadPlan(ABOVE_CADENCE_POINT)).toEqual({
+            offer: 'at-or-above-cadence',
+            frameCount: 600,
+            configuredRateHz: 20,
+            roomCount: 1,
+            agentCount: 3,
+            subscriberCount: 2,
+            stableSubscriberCount: 2,
+            churningSubscriberCount: 0,
+            unsubscribedHolderCount: 0,
+            nonHolderCount: 0,
+            expectedAdmissions: 301,
+            expectedLostFrames: 0,
+            expectedInboundMessages: 301,
+            minExpectedInboundMessages: 1,
+            minAcceptedSends: 1,
+            minStagedSends: 570,
+            maxInboundMessages: 600,
+            logicalFanoutMessages: 602
+        });
+    });
+
+    it('expects at a send every cadence one opportunity for each of its 300 frames, and still gates on one admitted and one received', () => {
+        // ceil(299 x 100 / 100) + 1 = 300; 285 of 300 is 0.95.
+        expect(computePublicationWorkloadPlan(AT_CADENCE_POINT)).toMatchObject({
+            offer: 'at-or-above-cadence',
+            frameCount: 300,
+            expectedAdmissions: 300,
+            expectedInboundMessages: 300,
+            minExpectedInboundMessages: 1,
+            minAcceptedSends: 1,
+            minStagedSends: 285,
+            maxInboundMessages: 300
+        });
+    });
+
+    it('counts every publisher\'s frames in a subscriber\'s ceiling: two publishers of 600 frames offer it 1,200', () => {
+        expect(computePublicationWorkloadPlan({ ...ABOVE_CADENCE_POINT, publisherCount: 2 })).toMatchObject({
+            expectedInboundMessages: 602,
+            minExpectedInboundMessages: 1,
+            maxInboundMessages: 1_200
+        });
+    });
+
+    it('keeps every number of a point below the cadence whether it measures its lateness or not, its ceiling the frames it expects', () => {
+        const plan = computePublicationWorkloadPlan(POINT);
+
+        expect(computePublicationWorkloadPlan({ ...POINT, lateness: MEASURED })).toEqual(plan);
+        expect(plan).toMatchObject({
+            offer: 'below-cadence',
+            expectedAdmissions: 60,
+            minAcceptedSends: 57,
+            minStagedSends: 57,
+            maxInboundMessages: 60
+        });
     });
 });
