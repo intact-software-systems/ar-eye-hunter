@@ -58,6 +58,8 @@ interface LeaveRoomHarnessInput {
     readonly drain: 'marked' | 'unmarked' | 'marked-later' | 'refused' | 'failed';
     /** The room store already shows the session draining, as on a leave retried after its departure failed. */
     readonly markedBeforeDrain?: boolean;
+    /** The accepted layout the drain's answer names; the layout the session holds unless the room has promoted another. */
+    readonly answerAccepted?: GroupLayoutIdentity;
     readonly signal?: AbortSignal;
     /** Runs while the drain request is in flight, before it is answered. */
     readonly onDrain?: () => void;
@@ -183,6 +185,17 @@ describe('a room leave that drains a relay first', () => {
         await left;
     });
 
+    // The server judged the drain by its accepted row: a promotion the session has not yet accepted made it a leaf there.
+    it('leaves a relay at once when the unmarked answer names an accepted layout other than the one it holds', async () => {
+        const harness = createLeaveRoomHarness({ layout: RELAY_LAYOUT, drain: 'unmarked', answerAccepted: PLANNED_BEFORE_DRAIN });
+
+        const left = leaveRoom(harness.input);
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(harness.steps).toEqual(['drain', 'disconnect', 'leave']);
+        await left;
+    });
+
     it('leaves a relay at the cap when neither the answer nor the room ever shows the mark', async () => {
         const harness = createLeaveRoomHarness({ layout: RELAY_LAYOUT, drain: 'unmarked' });
 
@@ -302,8 +315,10 @@ function stubLeaveFetch(steps: LeaveStep[], input: LeaveRoomHarnessInput): void 
         if (step === 'drain' && input.drain === 'failed') {
             return Promise.resolve(new Response(JSON.stringify({ error: 'unavailable' }), { status: 503 }));
         }
-        const answer = step !== 'drain' || input.drain === 'unmarked'
+        const answer = step !== 'drain'
             ? toRoomSnapshot(HELD)
+            : input.drain === 'unmarked'
+            ? toRoomSnapshot(input.answerAccepted ?? HELD)
             : toDrainAnswer(HELD, input.drain === 'marked-later' ? LATER_PRESENCE_REVISION : DRAIN_PRESENCE_REVISION);
         return Promise.resolve(new Response(JSON.stringify(answer), { status: 200, headers: { 'content-type': 'application/json' } }));
     });

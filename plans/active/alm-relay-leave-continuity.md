@@ -393,9 +393,17 @@ reviewer. This is what it does.
   disconnect and the membership leave, and only then does `rooms.leave` resolve.
 - A refused drain leaves at once, and so does a failed one: a 5xx after the retries or a timed-out command. The drain
   only improves continuity, so a relay's leave does not fail where a leaf's would succeed.
+- An answer without the mark that names an accepted layout other than the one the relay holds leaves at once. The
+  route reads the answer after the drain's transaction commits, and a promotion writes the group's
+  `acceptedLayoutIdentity` and the accepted row in one transaction, so the answer's identity is at least as new as the
+  row the drain judged. A different identity means the server judged a newer layout, one the session has not accepted
+  yet, and the drain was a no-op. (A promotion that lands between the drain's read and the answer's could hide a mark;
+  the relay then leaves at once, as before the drain.) An answer that names the held layout means the server judged the same layout, so the
+  mark comes once the presence summary runs. In run 3 of the six-agent-churn acceptance at bf93dc6bb, churner 06
+  drained 43 ms after 05, under a layout v4 that already held it as a leaf. The server wrote nothing, and 06 waited the
+  whole 5 s cap (leave at 15,854 ms, departure at 21,108 ms).
 - The cap is 5 s from the drain's answer (`RELAY_DRAIN_PROMOTION_CAP_MS`). A mark or promotion not seen by then leaves
-  anyway, as for a drain the server did not mark. #995 measured a whole re-plan at 0.8 to 1.6 s, so 5 s is several
-  times that under load.
+  anyway. #995 measured a whole re-plan at 0.8 to 1.6 s, so 5 s is several times that under load.
 - An abort ends the drain, not the leave. The departure is still written, outside the aborted signal and with the
   operation's own retry and timeout. `rooms.leave` then rejects with the abort's reason.
 - A departure that fails after a drain rejects the leave and leaves the session draining. It stays so until the app

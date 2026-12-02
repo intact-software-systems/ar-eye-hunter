@@ -8,7 +8,10 @@ import { isGroupSessionDraining } from '@shared/api/group-client-views.ts';
 import type { GroupLayoutIdentity } from '@shared/api/group-lifecycle/group-layout-identity.ts';
 import { isLayoutRelay } from '@shared/api/overlay-topology.ts';
 import { computeReplacedLayoutForwardingMs } from '@shared/multicast/room-authority/resolve-rtc-room-routing-edges.ts';
-import { isRoomLayoutOverlay } from '@shared/repository/is-accepted-room-layout-overlay.ts';
+import {
+    isAcceptedRoomLayoutOverlay,
+    isRoomLayoutOverlay
+} from '@shared/repository/is-accepted-room-layout-overlay.ts';
 import { sleepWithAbortReason } from '@shared/resilience/timing/sleep-with-abort-reason.ts';
 
 import type { RallarRoomLayoutSlotsPort } from './formation/room-layout-slots.ts';
@@ -180,6 +183,8 @@ type RelayDrainEnd = 'ended' | 'aborted';
 interface DrainRoomRelayInput {
     readonly leave: LeaveStateGroupInput;
     readonly roomRef: GroupRef;
+    /** The room layout the session holds accepted, through which it relays. */
+    readonly held: OverlayInfo;
     readonly stateStore: LeaveRoomInput['stateStore'];
     readonly replacedLayoutOverlapMs: number;
     readonly signal: AbortSignal | undefined;
@@ -193,15 +198,14 @@ async function drainRoomRelayBeforeLeave(
 ): Promise<RelayDrainEnd> {
     const { input, context, target } = departure;
     const roomRef = target.roomRef;
-    if (
-        roomRef === undefined ||
-        !isRoomRelay({ accepted: input.roomLayoutSlots.readAccepted(roomRef), roomRef, sessionId: leave.sessionId })
-    ) {
+    const held = roomRef === undefined ? undefined : input.roomLayoutSlots.readAccepted(roomRef);
+    if (roomRef === undefined || held === undefined || !isRoomRelay({ held, roomRef, sessionId: leave.sessionId })) {
         return 'ended';
     }
     return await drainRoomRelay({
         leave,
         roomRef,
+        held,
         stateStore: input.stateStore,
         replacedLayoutOverlapMs: context.middleware.webRtcOverlayMulticastManager.replacedLayoutOverlapMs,
         signal
@@ -209,14 +213,14 @@ async function drainRoomRelayBeforeLeave(
 }
 
 interface IsRoomRelayInput {
-    readonly accepted: OverlayInfo | undefined;
+    readonly held: OverlayInfo;
     readonly roomRef: GroupRef;
     readonly sessionId: string;
 }
 
-function isRoomRelay({ accepted, roomRef, sessionId }: IsRoomRelayInput): boolean {
-    return isRoomLayoutOverlay(accepted, roomRef) && accepted.nextHopsBySessionId !== undefined &&
-        isLayoutRelay(accepted.nextHopsBySessionId, sessionId);
+function isRoomRelay({ held, roomRef, sessionId }: IsRoomRelayInput): boolean {
+    return isRoomLayoutOverlay(held, roomRef) && held.nextHopsBySessionId !== undefined &&
+        isLayoutRelay(held.nextHopsBySessionId, sessionId);
 }
 
 /**
@@ -233,11 +237,8 @@ async function drainRoomRelay(input: DrainRoomRelayInput): Promise<RelayDrainEnd
         return 'ended';
     }
     const deadlineMs = Date.now() + RELAY_DRAIN_PROMOTION_CAP_MS;
-    const markedAt = readFirstDrainPresenceRevision(input, drained) ?? await waitForRelayDrainRead({
-        input,
-        deadlineMs,
-        readResult: () => readStoredDrainPresenceRevision(input)
-    });
+    const markedAt = readFirstDrainPresenceRevision(input, drained) ??
+        await waitForLaterDrainMark({ input, drained, deadlineMs });
     const promoted = markedAt === null ? null : await waitForRelayDrainRead({
         input,
         deadlineMs,
@@ -263,6 +264,28 @@ async function drainRoomRelay(input: DrainRoomRelayInput): Promise<RelayDrainEnd
  */
 async function writeRelayDrain(input: DrainRoomRelayInput): Promise<StateGroupWorkflowValue | 'aborted'> {
     return await drainStateGroupPresence(input.leave).catch(() => input.signal?.aborted ? 'aborted' : undefined);
+}
+
+interface WaitForLaterDrainMarkInput {
+    readonly input: DrainRoomRelayInput;
+    readonly drained: GroupSnapshot;
+    readonly deadlineMs: number;
+}
+
+/**
+ * The mark a later room snapshot shows, for an answer that does not show it. An answer naming the layout the relay holds
+ * waits for it: the server judged the drain by that layout too, and the presence summary that shows the mark has not
+ * run yet. An answer naming another accepted layout answers null at once: the answer is read after the drain committed,
+ * so the server judged the drain by a newer layout, one the session has not accepted yet and relays nothing in, and no
+ * mark will come.
+ */
+async function waitForLaterDrainMark(
+    { input, drained, deadlineMs }: WaitForLaterDrainMarkInput
+): Promise<number | null> {
+    if (!isAcceptedRoomLayoutOverlay(input.held, drained.group)) {
+        return null;
+    }
+    return await waitForRelayDrainRead({ input, deadlineMs, readResult: () => readStoredDrainPresenceRevision(input) });
 }
 
 interface WaitForRelayDrainReadInput<T> {
