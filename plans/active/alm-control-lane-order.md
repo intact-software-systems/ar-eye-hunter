@@ -143,3 +143,56 @@ if it is wrong.
   - parked controls;
   - the relayed gap cells' result on slow runners.
 - **Budgets.** The cells' budgets are not changed.
+
+## 6. Built
+
+- **The turn.** `BoundedTurnQueue` (`packages/shared/resilience/bounded-turn-queue.ts`) is the generic mechanism: turns
+  offered while it is open wait, at most a bound of them, and its runner runs those waiting when it reaches them,
+  oldest first, one after another; closing starts every waiting turn at once. `ALWorkHandler.runInTurn` offers to it,
+  bounded at the owner's `pageSize` (16 for the outbound lane). A batch opens it when it starts. `shiftClaim` takes the
+  expedited claims first; with none held it runs the waiting turns, claims a row a turn parked, then shifts its next
+  claim. Disposal closes it, so the waiting turns run directly.
+- **One change from section 3.** "The batch does not end while turns are queued" was built first as written: the
+  batch ran turns until none waited. On the fence probe at 100 ms a stream of arrivals then held one batch open for
+  the whole 10.8 s window, and no `repair-hint` or `ack-timeout` claim ran, since a batch selects once. As built, a
+  batch runs the turns waiting when it reaches them; one handed during its last turns waits for the batch that follows,
+  which the handler starts for it (`runOwedBatch`). No turn waits for a batch that never comes: the handler closes the
+  queue whenever no batch follows.
+- **The lane.** `ALOutboundStoreLane.acceptControlMessage` and `acceptReceipt` hand their admission, unchanged, to
+  `runInTurn`, or run it themselves when it answers no batch. A turn's verdict still reads `admission: 'direct'`.
+- **The deadlock check.** No production path has a claim or a turn of an outbound lane wait for that lane's
+  `acceptControlMessage` or `acceptReceipt`, so nothing admits directly from inside a claim. The callers are the
+  runtime's two methods, reached from: incoming RTC frames and the RTC inbound lane's replay of a parked inbound control
+  (`web-rtc-rx-streamer-service.ts`, `onControlMessage`); incoming WS frames and the WS client's inbound replays
+  (`ws-queue-box-client-service.ts`); and the WS server's receipt aggregation, whose `acceptServerControl` serves
+  incoming controls and whose `acceptServerReceipt` serves the receipt record's ended work, a handler of its own. An
+  inbound batch that waits on an outbound turn closes no cycle: no outbound claim waits on an inbound batch. The one
+  call from inside outbound claims is `WsQueueBoxServerTrackOrder.writeOutsideAudience`, which hands the server's own
+  `not-sent` ACK to `WsQueueBoxServerReceiptAggregation.acceptControlMessage`; that ACK is always counted by the
+  receipt record (`resolveWsQueueBoxServerHeadAbsentAck` routes only a recipient's ACK to the outbound owner), and a
+  complete count only wakes the record's worker.
+- **Tests that waited inside a claim.** Five tests awaited the runtime's admission inside a claim, inside another
+  admission of the same lane, or before releasing a held claim, and would now wait forever. Their arrival is now
+  admitted as another runtime of the store admits it (another tab of the session, another server instance), through
+  `createTestALOutboundControlAdmission` or the new `createTestALOutboundReceiptAdmission`: the interleavings they pin
+  still happen that way, and past the bound.
+  - `first-hop/al-outbound-first-hop-wait.test.ts`: the two receipts that land between a resend's two commits.
+  - `attempt-deadline/al-outbound-receipt-first-attempt.test.ts`: the refusal committed inside the send's commit.
+  - `al-outbound-receipt-admission.test.ts`: the later receipt committed inside the earlier one's commit.
+  - `al-outbound-acknowledged-receipt-timeout.test.ts`: the ACK beside a leased `ack-timeout` claim.
+- **Tests that pinned the old order.** `outbound-ack-conflict-replay.test.ts` (six cases) awaited a parked verdict
+  while the batch's first claim was held; the claim is now released first, since the batch admits the control after
+  it. `al-outbound-durable-effects.test.ts` admitted a gap NACK while the batch was claiming; the batch now admits it
+  in its turn, and the case is renamed for that. The fence probe binds each turn to the arrival's label, counts the
+  turns, and asserts no arrival parks, where it asserted that direct attempts lost on a slow store.
+- **New tests.** `packages/tests/shared/resilience/bounded-turn-queue.test.ts`;
+  `packages/tests/shared/alm/work/al-work-handler-turns.test.ts` (between claims, oldest first, after the expedited
+  claims, a row a turn parked, the bound, no batch, the batch's last turns, a failing turn, disposal), with the
+  expedite harness moved to `al-work-expedite-harness.ts`; `packages/tests/shared/alm/outbound/al-outbound-control-turn.test.ts`
+  (a control arriving during a held claim is admitted after it, committed, with no `admit-control` row).
+- **The probe, before and after.** Per store operation, 50 / 100 / 200 ms: parked arrivals 4 / 4 / 4 before, 0 after;
+  lost fence checks 16 / 17 / 17 before, 0 after; replays 5 / 6 / 6 before, 0 after. The admissions now queue one
+  after another: the median gap commit latency rose from 1.4 / 2.8 / 6.1 s to 2.2 / 5.2 / 11.1 s, the longest from
+  2.8 / 7.1 / 15.2 s to 3.0 / 7.9 / 17.8 s, and the window from 5.8 / 9.7 / 18.9 s to 6.3 / 11.5 / 21.4 s. The probe's
+  store charges every operation alike and serializes nothing, so it cannot show the waits behind the batch's
+  IndexedDB transactions that the turn removes; the lane rerun of section 5 decides.
