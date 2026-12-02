@@ -1103,6 +1103,10 @@ Notes on the rows that need them:
   (Recommended)"; such a copy is answered "As a same-key duplicate (Recommended)"; and the ledger
   keys a data copy "by id and sender (Recommended)". The refusal itself is still to build.
 
+  A sender supersedes only its own streams ("Own streams only (Recommended)", 2026-11-30), and #1019
+  builds it as its design was ruled on 2026-12-02: both admission stores key the latest-wins and
+  replacement rows by the message's sender.
+
 ### 5.3 Scale, performance and overload
 
 | Id  | Item                                                                             | Source                       | Class   |
@@ -2269,7 +2273,8 @@ and added one row to the matrix.
     another dedup key, whose pin is on branch `claude/alm-caps-readmission-pin` and whose design is
     ruled; a sender supersedes only its own streams ("Own streams only (Recommended)"), pinned
     first, its store-write change put to the maintainer in the AppInbox rule's words; then
-    enforcement. Unblocked by: nothing. Meets: the WS server's socket ingress owner of #978,
+    enforcement. #1019 builds the own-streams supersedence, its design ruled on 2026-12-02.
+    Unblocked by: nothing. Meets: the WS server's socket ingress owner of #978,
     `packages/shared/services/ws-queue-box-server/ingress/ws-queue-box-server-socket-ingress.ts`, which #988 also
     changed, and the shared inbound admission's planning.
 11. **The two receipt rules of R10 (decision 10).** Design first, after the caps. Unblocked by:
@@ -3033,6 +3038,58 @@ an item's note holds the detail, the line names the item.
   key."; "Pin it, ask again": "Write the test that shows what the stores and a recipient see when
   one member names another's stream key, change nothing, and bring this question back with that
   evidence." Answer: "Own streams only (Recommended)" (S7, queue item 10).
+- **The caps (S7), own-streams-only supersedence's design, 2026-12-02.** Asked one at a time by the
+  caps session after the pin on branch `claude/alm-supersedence-own-streams` (`0e81ba9d7`); #1019
+  builds it. Question 1, the store write, in the AppInbox rule's words: "This writes outside
+  AppInbox. It departs from the rule "AppInbox is mandatory for every incoming database mutation".
+  To carry out your 2026-11-30 ruling "Own streams only", the latest-wins row the WS server's
+  inbound admission store writes for an admitted frame, `<namespace>:supersedence:latest:<key>`, is
+  written instead as `<namespace>:supersedence:latest:<senderId>:<key>`, where `<senderId>` is the
+  sender the origin check proved. The row is written in the same commit, on the same incoming path
+  (a WebSocket data frame through `WsQueueBoxServerSocketIngress` →
+  `inboundRuntime.admitIncomingMessage` → `PSqlAdmissionWorkBackend.write`), by the approved store
+  `alm-inbound-admission`. If you also answer yes to the replacement and outbound questions, the
+  replacement row becomes `<namespace>:supersedence:replacement:<senderId>:<msgId>`, and the same
+  two shapes apply in the approved store `alm-outbound-admission` for a relayed durable frame. Old
+  rows are not migrated; they expire by their 5-minute TTL. What AppInbox would cost instead: not
+  measured. Which do you choose? 1. Re-key the rows within the approved stores, on the same paths
+  and commit, and record the new key shapes in the registry entries and the inbound README's stored
+  keys (Recommended). 2. (c) Move every ALM runtime write behind AppInbox, a redesign of the
+  server's transport. 3. Do not change the stored rows: the ruling waits, and the pin's `it.fails`
+  tests stay as they are." Answer: "Re-key in approved stores (Recommended)" (option 1 above,
+  labelled "Re-key in approved stores (Recommended)": "Re-key the rows within the approved stores,
+  on the same paths and commit, and record the new key shapes in the registry entries and the
+  inbound README's stored keys.").
+  - Question 2: "Own-streams-only supersedence: where does the sender enter the latest-wins key?"
+    Options: "At the store row key (Recommended)": "At the store's row key, so the plan, the wire
+    key, the owner row and diagnostics keep the application's key:
+    `supersedence:latest:<senderId>:<key>`, inbound and outbound."; "In resolveSupersedenceKey":
+    "In `resolveSupersedenceKey`, which returns `<senderId>:<key>` to all four callers. The scoped
+    key then reaches the wire through the applied-supersedence default, the owner rows and
+    diagnostics." Answer: "At the store row key (Recommended)".
+  - Question 3: "Own-streams-only supersedence: which sender id scopes the latest-wins row?"
+    Options: "msg.id.senderId (Recommended)": "`msg.id.senderId`, the same for every copy and
+    carrier. It is proven at the WS server, at a browser over WS through the server, and over RTC
+    for proof-verified copies."; "The hop's fromPeerId": "The hop's proven peer (`fromPeerId`). It
+    is proven at every hop, but splits one stream per carrier and per relay, against the
+    cross-carrier sharing of supersedence rows." Answer: "msg.id.senderId (Recommended)".
+  - Question 4: "Own-streams-only supersedence: the replacement row
+    `supersedence:replacement:<msgId>` is keyed by message id alone, so another sender's
+    `replacesMsgId` can mark a seen message replaced. Key it by sender too?" Options: "Key it by
+    sender (Recommended)": "Key it `supersedence:replacement:<senderId>:<msgId>` as well, so a
+    sender's `replacesMsgId` reaches only its own messages."; "Leave it by msgId": "Leave it keyed
+    by message id alone. Another sender can then still mark a seen message replaced, through
+    `replacesMsgId`." Answer: "Key it by sender (Recommended)".
+  - Question 5: "Own-streams-only supersedence: the outbound latest and replacement rows are shared
+    across senders too, at the WS server's relays on the durable lane and at an RTC relay's
+    forwards. Scope them the same way?" Options: "Scope outbound too (Recommended)": "Scope the
+    outbound latest and replacement rows the same way: the WS server's relays on the durable lane
+    and an RTC relay's forwards share them across senders today."; "Inbound only": "Inbound only.
+    Relayed durable streams then stay cross-sender at the relay's outbound store." Answer: "Scope
+    outbound too (Recommended)".
+  - Decided without asking: the rows written before the deploy are not migrated and expire by their
+    5-minute TTL, by the maintainer's standing rule "no migration"; the sender-chosen stamps do not
+    change, since once streams are per sender a sender can only harm its own stream.
 - **The bundle budget, 2026-11-28.** The headless agent's budget rises from 441 to 442 KiB (#947,
   P9).
 - **The publication workload family (P1), 2026-11-27.** The campaign's fault leg 2 and its

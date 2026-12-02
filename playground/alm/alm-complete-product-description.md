@@ -967,11 +967,15 @@ semantic-key dedup keeps the window alone.
 
 **CURRENT — R1, shared arbitration proof:** Both admission stores re-read the
 dedup and supersedence observations inside the write transaction and return
-`conflict` when they changed, so two stale cross-sender reads cannot both win.
+`conflict` when they changed, so two stale reads of one shared row cannot both
+win: a semantic dedup key across senders, and a supersedence latest within one
+sender, whose row is that sender's alone (#1019). Two senders naming one
+supersedence key write two rows and both commit.
 [`al-shared-key-arbitration.test.ts`](../../packages/tests/shared/alm/al-shared-key-arbitration.test.ts)
 runs the A/B stale-read then sequential-commit schedule over memory, IndexedDB
 and pglite for both stores and names, per case, the written key whose guard
-decides it (D137); the gated real-PostgreSQL suite adds the outbound
+decides it (D137); on the outbound side the sender version decides two writers
+of one latest row. The gated real-PostgreSQL suite adds the outbound
 supersedence case over two connections. PostgreSQL fences written keys only: a
 key a writer only reads is checked by the store's re-read before the transaction
 opens, which is not atomic with the commit (D138). Every arbitrated key of the
