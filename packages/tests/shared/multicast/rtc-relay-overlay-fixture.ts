@@ -50,7 +50,6 @@ import { computeRtcRoomSnapshotAdmission, type RtcRoomSnapshotAdmission } from '
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import {
     findAcceptedOverlayById,
-    findPlannedOverlayById,
     readableLayoutTransitionsCache,
     readablePlannedOverlayCache,
     reconcileAcceptedOverlayIdentity,
@@ -59,7 +58,7 @@ import {
 } from '@shared/repository/overlays-repository.ts';
 import { toCircuitBreaker } from '@shared/resilience/circuit-breaker.ts';
 import { toRateLimiter } from '@shared/resilience/rate-limiter.ts';
-import { isHeldLayoutKeptWhileDraining } from '@shared/services/group-snapshot-rtc-sync.ts';
+import { reconcileGroupSnapshotAcceptedLayout } from '@shared/services/group-snapshot-rtc-sync.ts';
 import { toPublicationVerificationCrypto, type PublicationCrypto } from '@shared/signature/publication-crypto.ts';
 import {
     createPassThroughTransportFaultPort,
@@ -292,15 +291,12 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
         this.acceptSnapshot(snapshot);
         const { overlayIds, overlayRepositories, overlays, selfPeerId } = this.dependencies;
         for (const overlayId of overlayIds) {
-            const planned = findPlannedOverlayById(overlayId, overlayRepositories);
-            if (!isHeldLayoutKeptWhileDraining({ snapshot, localSessionId: selfPeerId, planned })) {
-                reconcileAcceptedOverlayIdentity({
-                    overlayId,
-                    roomRef: snapshot.group,
-                    acceptedIdentity: snapshot.group.acceptedLayoutIdentity ?? undefined,
-                    manager: overlayRepositories
-                });
-            }
+            reconcileGroupSnapshotAcceptedLayout({
+                snapshot,
+                localSessionId: selfPeerId,
+                overlayId,
+                repositories: overlayRepositories
+            });
             if (findAcceptedOverlayById(overlayId, overlayRepositories) === undefined) {
                 overlays.delete(overlayId);
             }
