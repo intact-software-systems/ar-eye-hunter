@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import type { Timers } from '@shared/resilience/timers.ts';
+
 import {
     RTC_TOPOLOGY_REPLAY_COMPACTION_INTERVAL_MS,
     RTC_TOPOLOGY_REPLAY_COMPACTION_PAGE_SIZE,
@@ -7,7 +9,11 @@ import {
     RTC_TOPOLOGY_REPLAY_LEASE_DURATION_MS,
     RTC_TOPOLOGY_REPLAY_RETENTION_MS
 } from '@shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-policy.ts';
-import type { RtcTopologyDeliveryStream } from '@shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-contracts.ts';
+import type {
+    RtcTopologyDeliveryStream,
+    RtcTopologyDeliveryStreamLeaseRenewalResult,
+    RtcTopologyDeliveryStreamRegistrationResult
+} from '@shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-contracts.ts';
 import {
     RtcTopologyDeliveryLeaseLostError,
     RtcTopologyDeliveryStreamService,
@@ -21,7 +27,17 @@ const DELIVERY_POLICY = {
     leaseDurationMs: RTC_TOPOLOGY_REPLAY_LEASE_DURATION_MS,
     compactionIntervalMs: RTC_TOPOLOGY_REPLAY_COMPACTION_INTERVAL_MS,
     compactionPageSize: RTC_TOPOLOGY_REPLAY_COMPACTION_PAGE_SIZE,
-    consumerRetentionMs: RTC_TOPOLOGY_REPLAY_RETENTION_MS
+    consumerRetentionMs: RTC_TOPOLOGY_REPLAY_RETENTION_MS,
+    streamRetirement: {
+        retireAfterLapseMs: 3_000,
+        holderRetentionCapMs: 7_000,
+        holdingRows: {
+            namespace: 'holding-rows',
+            keyPrefixBeforeStreamId: 'held-by=',
+            keyPrefixAfterStreamId: '/',
+            keyPrefixEndAfterStreamId: '0'
+        }
+    }
 } as const;
 
 interface DeliveryRepositoryCalls {
@@ -35,6 +51,15 @@ interface DeliveryRepositoryCalls {
 interface RecordingDeliveryRepository extends RtcTopologyDeliveryStreamMaintenancePort {
     readonly calls: DeliveryRepositoryCalls;
 }
+
+interface ManualTimers extends Timers {
+    advanceTo(nowMs: number): void;
+    pendingDueTimes(): readonly number[];
+}
+
+const HEARTBEAT = RTC_TOPOLOGY_REPLAY_HEARTBEAT_INTERVAL_MS;
+const COMPACTION = RTC_TOPOLOGY_REPLAY_COMPACTION_INTERVAL_MS;
+const LEASE = RTC_TOPOLOGY_REPLAY_LEASE_DURATION_MS;
 
 describe('RTC topology delivery stream service', () => {
     it('registers before scheduling database-time heartbeat and bounded compaction', async () => {
@@ -51,6 +76,7 @@ describe('RTC topology delivery stream service', () => {
             repository,
             policy: DELIVERY_POLICY,
             scheduler,
+            timers: createTimers(),
             onHealthFailure: () => undefined
         });
 
@@ -87,7 +113,17 @@ describe('RTC topology delivery stream service', () => {
             }
         ]);
         expect(repository.calls.retireEmptyStreams).toEqual([
-            { pageSize: RTC_TOPOLOGY_REPLAY_COMPACTION_PAGE_SIZE }
+            {
+                pageSize: RTC_TOPOLOGY_REPLAY_COMPACTION_PAGE_SIZE,
+                retireAfterLapseMs: 3_000,
+                holderRetentionCapMs: 7_000,
+                holdingRows: {
+                    namespace: 'holding-rows',
+                    keyPrefixBeforeStreamId: 'held-by=',
+                    keyPrefixAfterStreamId: '/',
+                    keyPrefixEndAfterStreamId: '0'
+                }
+            }
         ]);
     });
 
@@ -102,6 +138,7 @@ describe('RTC topology delivery stream service', () => {
             repository,
             policy: DELIVERY_POLICY,
             scheduler,
+            timers: createTimers(),
             onHealthFailure: (error) => healthFailures.push(error)
         });
 
@@ -122,6 +159,7 @@ describe('RTC topology delivery stream service', () => {
             repository,
             policy: DELIVERY_POLICY,
             scheduler,
+            timers: createTimers(),
             onHealthFailure: (error) => healthFailures.push(error)
         });
         await service.start();
@@ -146,6 +184,7 @@ describe('RTC topology delivery stream service', () => {
             repository,
             policy: DELIVERY_POLICY,
             scheduler,
+            timers: createTimers(),
             onHealthFailure: () => undefined
         });
         await service.start();
@@ -157,6 +196,153 @@ describe('RTC topology delivery stream service', () => {
 
         expect(repository.calls.renewStreamLease).toEqual([]);
         expect(repository.calls.compactExpiredEntries).toEqual([]);
+    });
+
+    describe('local lease deadline', () => {
+        it('fences at the last answered renewal send plus the lease when a later renewal never answers', async () => {
+            const timers = createTimers();
+            const scheduler = createScheduler([]);
+            const renewals = [renewedAnswer(), new Promise<RtcTopologyDeliveryStreamLeaseRenewalResult>(() => undefined)];
+            const repository = createRepository({ renewStreamLease: renewInOrder(renewals) });
+            const healthFailures: Error[] = [];
+            const service = createService({ repository, scheduler, timers, healthFailures });
+            await service.start();
+
+            timers.advanceTo(10_000);
+            await scheduler.run(HEARTBEAT);
+            timers.advanceTo(20_000);
+            void scheduler.run(HEARTBEAT);
+            timers.advanceTo(10_000 + LEASE - 1);
+
+            expect(healthFailures).toEqual([]);
+
+            timers.advanceTo(10_000 + LEASE);
+
+            expect(healthFailures).toHaveLength(1);
+            expect(healthFailures[0]).toBeInstanceOf(RtcTopologyDeliveryLeaseLostError);
+            expect(healthFailures[0]?.message).toContain('own clock');
+            expect(scheduler.cancelledIntervals()).toEqual([HEARTBEAT, COMPACTION]);
+            await scheduler.run(HEARTBEAT);
+            await scheduler.run(COMPACTION);
+            expect(repository.calls.renewStreamLease).toHaveLength(2);
+            expect(repository.calls.compactExpiredEntries).toEqual([]);
+        });
+
+        it('fences once when a renewal throws, and its deadline then reports nothing more', async () => {
+            const timers = createTimers();
+            const scheduler = createScheduler([]);
+            const failure = new Error('database connection reset');
+            const renewals = [Promise.reject<RtcTopologyDeliveryStreamLeaseRenewalResult>(failure)];
+            const repository = createRepository({ renewStreamLease: renewInOrder(renewals) });
+            const healthFailures: Error[] = [];
+            const service = createService({ repository, scheduler, timers, healthFailures });
+            await service.start();
+
+            timers.advanceTo(10_000);
+            await scheduler.run(HEARTBEAT);
+            timers.advanceTo(10 * LEASE);
+
+            expect(healthFailures).toEqual([failure]);
+            expect(scheduler.cancelledIntervals()).toEqual([HEARTBEAT, COMPACTION]);
+        });
+
+        it('moves the deadline with each answered renewal, counted from its send', async () => {
+            const timers = createTimers();
+            const scheduler = createScheduler([]);
+            const lateAnswer = Promise.withResolvers<RtcTopologyDeliveryStreamLeaseRenewalResult>();
+            const renewals = [renewedAnswer(), renewedAnswer(), renewedAnswer(), lateAnswer.promise];
+            const repository = createRepository({ renewStreamLease: renewInOrder(renewals) });
+            const healthFailures: Error[] = [];
+            const service = createService({ repository, scheduler, timers, healthFailures });
+            await service.start();
+
+            for (const sentAtMs of [10_000, 20_000, 30_000]) {
+                timers.advanceTo(sentAtMs);
+                await scheduler.run(HEARTBEAT);
+            }
+            timers.advanceTo(40_000);
+            const lateRenewal = scheduler.run(HEARTBEAT);
+            timers.advanceTo(55_000);
+            lateAnswer.resolve({ status: 'renewed', stream: registeredStream() });
+            await lateRenewal;
+
+            expect(healthFailures).toEqual([]);
+            expect(timers.pendingDueTimes()).toEqual([40_000 + LEASE]);
+
+            timers.advanceTo(40_000 + LEASE - 1);
+            expect(healthFailures).toEqual([]);
+            timers.advanceTo(40_000 + LEASE);
+            expect(healthFailures).toHaveLength(1);
+        });
+
+        it('fences once at resume after a suspension, and a later renewed answer does not revive it', async () => {
+            const timers = createTimers();
+            const scheduler = createScheduler([]);
+            const suspendedAnswer = Promise.withResolvers<RtcTopologyDeliveryStreamLeaseRenewalResult>();
+            const renewals = [renewedAnswer(), suspendedAnswer.promise];
+            const repository = createRepository({ renewStreamLease: renewInOrder(renewals) });
+            const healthFailures: Error[] = [];
+            const service = createService({ repository, scheduler, timers, healthFailures });
+            await service.start();
+            timers.advanceTo(10_000);
+            await scheduler.run(HEARTBEAT);
+            timers.advanceTo(20_000);
+            const suspendedRenewal = scheduler.run(HEARTBEAT);
+
+            timers.advanceTo(95_000);
+
+            expect(healthFailures).toHaveLength(1);
+            expect(healthFailures[0]).toBeInstanceOf(RtcTopologyDeliveryLeaseLostError);
+
+            suspendedAnswer.resolve({ status: 'renewed', stream: registeredStream() });
+            await suspendedRenewal;
+            timers.advanceTo(200_000);
+            await scheduler.run(HEARTBEAT);
+
+            expect(healthFailures).toHaveLength(1);
+            expect(timers.pendingDueTimes()).toEqual([]);
+            expect(repository.calls.renewStreamLease).toHaveLength(2);
+        });
+
+        it('starts the first deadline at the registration send', async () => {
+            const timers = createTimers();
+            const scheduler = createScheduler([]);
+            const registration = Promise.withResolvers<RtcTopologyDeliveryStreamRegistrationResult>();
+            const repository = createRepository({ registerStream: async () => await registration.promise });
+            const healthFailures: Error[] = [];
+            const service = createService({ repository, scheduler, timers, healthFailures });
+
+            const readiness = service.start();
+            timers.advanceTo(5_000);
+            registration.resolve({ status: 'registered', stream: registeredStream() });
+            await readiness;
+
+            expect(timers.pendingDueTimes()).toEqual([LEASE]);
+            timers.advanceTo(LEASE - 1);
+            expect(healthFailures).toEqual([]);
+            timers.advanceTo(LEASE);
+            expect(healthFailures).toHaveLength(1);
+            expect(healthFailures[0]).toBeInstanceOf(RtcTopologyDeliveryLeaseLostError);
+        });
+
+        it('clears the deadline on stop', async () => {
+            const timers = createTimers();
+            const healthFailures: Error[] = [];
+            const service = createService({
+                repository: createRepository(),
+                scheduler: createScheduler([]),
+                timers,
+                healthFailures
+            });
+            await service.start();
+            expect(timers.pendingDueTimes()).toEqual([LEASE]);
+
+            service.stop();
+            timers.advanceTo(10 * LEASE);
+
+            expect(timers.pendingDueTimes()).toEqual([]);
+            expect(healthFailures).toEqual([]);
+        });
     });
 });
 
@@ -205,6 +391,40 @@ function createRepository(
     };
 }
 
+function createService(
+    service: Readonly<{
+        repository: RtcTopologyDeliveryStreamMaintenancePort;
+        scheduler: RtcTopologyDeliveryStreamScheduler;
+        timers: Timers;
+        healthFailures: Error[];
+    }>
+): RtcTopologyDeliveryStreamService {
+    return new RtcTopologyDeliveryStreamService({
+        streamId: STREAM_ID,
+        repository: service.repository,
+        policy: DELIVERY_POLICY,
+        scheduler: service.scheduler,
+        timers: service.timers,
+        onHealthFailure: (error) => service.healthFailures.push(error)
+    });
+}
+
+function renewInOrder(
+    answers: Array<Promise<RtcTopologyDeliveryStreamLeaseRenewalResult>>
+): RtcTopologyDeliveryStreamMaintenancePort['renewStreamLease'] {
+    return async () => {
+        const answer = answers.shift();
+        if (!answer) {
+            throw new Error('A renewal the test did not expect was sent');
+        }
+        return await answer;
+    };
+}
+
+async function renewedAnswer(): Promise<RtcTopologyDeliveryStreamLeaseRenewalResult> {
+    return { status: 'renewed', stream: registeredStream() };
+}
+
 function registeredStream(): RtcTopologyDeliveryStream {
     return {
         streamId: STREAM_ID,
@@ -237,5 +457,36 @@ function createScheduler(events: string[]): RtcTopologyDeliveryStreamScheduler &
         },
         scheduledIntervals: () => [...tasks.keys()],
         cancelledIntervals: () => cancelled
+    };
+}
+
+/** A clock the test moves by hand: `advanceTo` runs each scheduled run whose due time it reaches, in due order. */
+function createTimers(): ManualTimers {
+    let nowMs = 0;
+    const pending = new Map<number, { readonly dueMs: number; readonly run: () => void | Promise<void>; }>();
+    let nextId = 0;
+    return {
+        nowMs: () => nowMs,
+        schedule: (run, delayMs) => {
+            const id = nextId++;
+            pending.set(id, { dueMs: nowMs + delayMs, run });
+            return () => {
+                pending.delete(id);
+            };
+        },
+        advanceTo: (targetMs) => {
+            nowMs = targetMs;
+            for (;;) {
+                const due = [...pending.entries()]
+                    .filter(([, timer]) => timer.dueMs <= targetMs)
+                    .sort(([, left], [, right]) => left.dueMs - right.dueMs)[0];
+                if (!due) {
+                    return;
+                }
+                pending.delete(due[0]);
+                void due[1].run();
+            }
+        },
+        pendingDueTimes: () => [...pending.values()].map((timer) => timer.dueMs)
     };
 }

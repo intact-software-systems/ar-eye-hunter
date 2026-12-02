@@ -19,6 +19,10 @@ import {
 } from '@shared-server/rallar-system/observability/alm-receipt-diagnostics.ts';
 import type { RallarGroupFormationMetricsRecorder } from '@shared-server/rallar-system/observability/formation-metrics.ts';
 import { ALInboundParkLosses } from '@shared/alm/inbound/lane/al-inbound-park-losses.ts';
+import {
+    createDefaultWsQueueBoxServerCapacityCounts,
+    type WsQueueBoxServerCapacityCounts
+} from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-counts.ts';
 import { WsQueueBoxServerReceiptLosses } from '@shared/services/ws-queue-box-server/ws-queue-box-server-receipt-losses.ts';
 
 import type { ApiV1BackgroundTaskLifecycle } from '../../src/composition/api-v1-background-task-lifecycle.ts';
@@ -58,6 +62,7 @@ test('requireApiV1Runtime preserves every complete API capability identity', () 
     assert.equal(complete.groupFormationMetrics, additions.groupFormationMetrics);
     assert.equal(complete.almReceiptDiagnostics, additions.almReceiptDiagnostics);
     assert.equal(complete.almReceiptLosses, additions.almReceiptLosses);
+    assert.equal(complete.almCapacityCounts, additions.almCapacityCounts);
     assert.equal(complete.almParkLosses, additions.almParkLosses);
     assert.equal(complete.readAlmDeliveredMarkers, additions.readAlmDeliveredMarkers);
     assert.equal(complete.groupCurrentSnapshotCache, additions.groupCurrentSnapshotCache);
@@ -133,6 +138,7 @@ interface RuntimeAdditions {
     readonly groupFormationMetrics: RallarGroupFormationMetricsRecorder;
     readonly almReceiptDiagnostics: RallarAlmReceiptDiagnosticsRecorder;
     readonly almReceiptLosses: WsQueueBoxServerReceiptLosses;
+    readonly almCapacityCounts: WsQueueBoxServerCapacityCounts;
     readonly almParkLosses: ALInboundParkLosses;
     readonly readAlmDeliveredMarkers: () => Promise<number>;
     readonly groupCurrentSnapshotCache: GroupStateCurrentSnapshotCache;
@@ -181,6 +187,7 @@ function createRuntimeAdditions(): RuntimeAdditions {
             capacity: RALLAR_ALM_RECEIPT_DIAGNOSTICS_CAPACITY
         }),
         almReceiptLosses: new WsQueueBoxServerReceiptLosses(),
+        almCapacityCounts: createDefaultWsQueueBoxServerCapacityCounts(),
         almParkLosses: new ALInboundParkLosses(),
         readAlmDeliveredMarkers: () => Promise.resolve(0),
         groupCurrentSnapshotCache: {} as GroupStateCurrentSnapshotCache,

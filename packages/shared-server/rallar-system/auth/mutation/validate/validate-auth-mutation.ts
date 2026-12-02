@@ -18,6 +18,7 @@ import { validateAuthAgentTicketMutation } from './validate-auth-agent-ticket-mu
 import { validateAuthSessionMutation } from './validate-auth-session-mutation.ts';
 import { validateAuthTicketMutation } from './validate-auth-ticket-mutation.ts';
 import { validateAuthUserMutation } from './validate-auth-user-mutation.ts';
+import { validateAuthUserVerifierUpgrade } from './validate-auth-user-verifier-upgrade.ts';
 
 export interface ValidateAuthMutationInput {
     readonly command: AuthMutationCommand;
@@ -60,6 +61,13 @@ export function validateAuthMutation(
     switch (commandKind) {
         case 'register-user':
             issues.push(...validateAuthUserMutation({ kind: commandKind, command, read }));
+            break;
+        case 'upgrade-user-verifier':
+            issues.push(...validateAuthUserVerifierUpgrade({
+                command,
+                read: read as Extract<AuthMutationRead, { kind: 'upgrade-user-verifier'; }>,
+                outcome: computed.outcome
+            }));
             break;
         case 'issue-session':
             issues.push(...validateAuthSessionMutation({ kind: commandKind, command, read, facts, computed }));

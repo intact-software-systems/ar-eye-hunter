@@ -26,6 +26,7 @@ import {
     createOriginSnapshot,
     createRtcOriginOverlayFixture,
     ORIGIN_ROOM,
+    toOtherScopeSession,
     type RtcOriginOverlayFixture
 } from '../../shared/multicast/rtc-origin-overlay-fixture.ts';
 import {
@@ -71,11 +72,13 @@ const PUBLISHER_AND_SUBSCRIBER: GroupPublicationTopicPermissions = { publish: tr
 
 /**
  * The addressees RTC cannot reach with a receipted granted unicast, and the cached room that says so: `c` with its grant
- * row dropped, and the sender's own session, which here holds `subscribe` so only the self check can refuse it.
+ * row dropped; the sender's own session, which here holds `subscribe` so only the self check can refuse it; and `c`
+ * holding `subscribe` with its session row in another workspace, which its room's authority refuses.
  */
 const UNREACHABLE_PEERS: readonly [string, string, (crypto: AvailablePublicationCrypto) => GroupSnapshot][] = [
     ['a session without subscribe', 'c', (crypto) => toWithoutGrantRow(createRoomSnapshot(PUBLISHER, crypto), 'c')],
-    ['its own session', SESSION_ID, (crypto) => createRoomSnapshot(PUBLISHER_AND_SUBSCRIBER, crypto)]
+    ['its own session', SESSION_ID, (crypto) => createRoomSnapshot(PUBLISHER_AND_SUBSCRIBER, crypto)],
+    ['a holder its room does not admit', 'c', (crypto) => toOtherScopeSession(createRoomSnapshot(PUBLISHER, crypto), 'c')]
 ];
 
 const mocks = getRallarFacadeMocks();
@@ -578,13 +581,35 @@ describe('a granted typed channel', () => {
         await handle.wait({ until: AL_DELIVERY_ADMITTED_STATES });
 
         setRallarFacadeRoomSnapshots([createRoomSnapshot(SUBSCRIBER, crypto)]);
-        mocks.deliverySettlements!.rtc(toReceiptExhausted(handle.msgId));
+        mocks.deliverySettlements!.rtc(toReceiptExhausted(handle.msgId, { unconfirmedPeerIds: ['b', 'c'], outsideAudiencePeerIds: [] }));
 
         expect((await handle.wait()).lifecycle).toMatchObject({
             state: 'rejected',
             evidence: { failure: { kind: 'refused', reason: 'no-publish-grant' }, carrierFallback: { reason: 'receipt-exhausted' } }
         });
         expect(admissions.map(({ carrier, verdict }) => [carrier, verdict])).toEqual([['rtc', 'admitted']]);
+    });
+
+    it('a peer-addressed receipted send under rtc-with-ws-fallback to a subscribe holder with no active subscription runs out on RTC, hands over to WS and ends on the server\'s unauthorized', async () => {
+        const crypto = await createAvailablePublicationCryptoFixture();
+        wireRtcOverlay(crypto, createRoomSnapshot(PUBLISHER, crypto));
+        const channel = createRallarTestFacade().messages.room<FeedItem>(toGrantedDefinition());
+        const handle = await channel.send({ text: 'unsubscribed' }, { strategy: 'rtc-with-ws-fallback', peerId: 'c', ack: 'receiver' });
+        await handle.wait({ until: AL_DELIVERY_ADMITTED_STATES });
+
+        mocks.deliverySettlements!.rtc(toReceiptExhausted(handle.msgId, { unconfirmedPeerIds: [], outsideAudiencePeerIds: ['c'] }));
+        await vi.waitFor(() => expect(admissions).toHaveLength(2));
+        mocks.deliverySettlements!.ws(toServerRefusal(handle.msgId, 'unauthorized'));
+
+        expect(admissions.map(({ carrier, verdict }) => [carrier, verdict])).toEqual([['rtc', 'admitted'], ['ws', 'admitted']]);
+        expect((await handle.wait()).lifecycle).toMatchObject({
+            state: 'rejected',
+            evidence: {
+                failure: { kind: 'relay-rejected' },
+                relayRejection: { relay: 'trusted-server', reason: 'unauthorized' },
+                carrierFallback: { reason: 'receipt-exhausted' }
+            }
+        });
     });
 });
 
@@ -708,7 +733,14 @@ function toServerReceipt(msgId: string, peerId: string): ALDeliverySettlement {
     };
 }
 
-function toReceiptExhausted(msgId: string): ALDeliverySettlement {
+/** The recipients an RTC receipt ran out on: still unconfirmed, or answered outside its audience. */
+interface ExhaustedReceiptRecipients {
+    readonly unconfirmedPeerIds: readonly string[];
+    readonly outsideAudiencePeerIds: readonly string[];
+}
+
+/** The RTC receipt running out of retries with no recipient confirmed. */
+function toReceiptExhausted(msgId: string, recipients: ExhaustedReceiptRecipients): ALDeliverySettlement {
     return {
         kind: 'receipt-exhausted',
         msgId,
@@ -716,8 +748,8 @@ function toReceiptExhausted(msgId: string): ALDeliverySettlement {
         atMs: Date.now(),
         mode: 'receiver',
         confirmedPeerIds: [],
-        unconfirmedPeerIds: ['b', 'c'],
-        outsideAudiencePeerIds: [],
+        unconfirmedPeerIds: recipients.unconfirmedPeerIds,
+        outsideAudiencePeerIds: recipients.outsideAudiencePeerIds,
         cause: 'budget',
         detail: 'The receipt ran out of retries after 3 of 3.',
         traceId: 'trace-browser-granted-channel'

@@ -4,8 +4,11 @@ import type { ALPublicationPolicy } from '@shared/al-contracts/publication/al-pu
 import { toALPublicationStreamKey } from '@shared/al-contracts/publication/to-al-publication-stream-key.ts';
 import { AL_LIVE_CHANNEL_TTL_MS } from '@shared/al-contracts/resolve-al-channel-send-defaults.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
+import { validateWsQueueBoxServerMessageKeys } from '@shared/services/ws-queue-box-server/capacity/validate-ws-queue-box-server-message-keys.ts';
+import { WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
+import { WIDEST_FIXED_LIST } from '../../../shared/al-contracts/publication/widest-fixed-list.ts';
 import { createDefaultApiMiddlewareTestDouble } from '../../api-middleware-test-double.ts';
 import { createBrowserMessageSenderFixture, toQueuedMessageAdmission } from '../browser-message-sender-fixture.ts';
 
@@ -108,6 +111,21 @@ describe('a live channel send', () => {
         expect(message.delivery).toMatchObject({ reliability: 'best-effort', ack: 'none' });
         expect(message.qos?.durability).toEqual({ algo: 'volatile' });
         expect(message.constraints?.expiresAtMs).toBe(message.id.ts + AL_LIVE_CHANNEL_TTL_MS);
+    });
+
+    it('admits an envelope narrowed to 256 sessions whose stream key the WS server\'s id rule passes', async () => {
+        const fixture = createLiveSendFixture();
+
+        await fixture.sender.sendRtc(
+            { ...toPoseSend('entity-1', 1), recipientPeerIds: WIDEST_FIXED_LIST },
+            toLiveChannel(LIVE_POLICY)
+        );
+        await runEnginePass(fixture.engine);
+
+        const [message] = fixture.admitted;
+        expect(message.targets).toMatchObject({ recipientPeerIds: WIDEST_FIXED_LIST });
+        expect(validateWsQueueBoxServerMessageKeys(message, WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS.sender.idCharacters))
+            .toEqual([]);
     });
 
     it('leaves a value displaced within the cadence superseded, and admits only the newest at the opportunity', async () => {

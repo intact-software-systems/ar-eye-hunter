@@ -12,10 +12,15 @@ import { decodeBase64Url, toBase64Url } from '@shared/encoding/base64url.ts';
 import { createDefaultBackgroundTimers } from '@shared/resilience/timers.ts';
 
 const PART_BYTES = 5_500; // 7,334 base64 characters leave room for the closed header below PostgreSQL's 8,000-byte cap.
-const FRAGMENT_KIND = 'server-room-fragment';
+
+/**
+ * A server room snapshot keeps the wire value it has always had. Any other inline notice travels under its own kind,
+ * which a process that does not know it ignores like any record that is not a live WS notice.
+ */
+export type PostgresNativeFramePartKind = 'server-room-fragment' | 'live-notice-fragment';
 
 interface NativeFramePart {
-    readonly kind: typeof FRAGMENT_KIND;
+    readonly kind: PostgresNativeFramePartKind;
     readonly hash: string;
     readonly index: number;
     readonly totalBytes: number;
@@ -30,14 +35,18 @@ interface PartialFrame {
     readonly cancel: () => void;
 }
 
-export function fragmentPostgresNativeFrame(text: string, expiresAtMs: number): readonly NativeFramePart[] {
+export function fragmentPostgresNativeFrame(
+    text: string,
+    expiresAtMs: number,
+    kind: PostgresNativeFramePartKind
+): readonly NativeFramePart[] {
     const bytes = new TextEncoder().encode(text);
     if (bytes.length < MAX_LIVE_WS_NOTICE_BYTES || bytes.length > MAX_FRAGMENTED_LIVE_WS_NOTICE_BYTES) {
         throw new RangeError('Invalid PostgreSQL native notice size');
     }
     const hash = computeSha256CanonicalJson(text);
     return Array.from({ length: Math.ceil(bytes.length / PART_BYTES) }, (_, index) => ({
-        kind: FRAGMENT_KIND,
+        kind,
         hash,
         index,
         totalBytes: bytes.length,
@@ -47,9 +56,10 @@ export function fragmentPostgresNativeFrame(text: string, expiresAtMs: number): 
 }
 
 /**
- * Ephemeral state owned by one LISTEN subscription. No partial frame leaves the transport. A partial frame that stalls
- * must report its gap when it stalls, not on a later read, so it keeps its own timer under a byte budget; completed
- * frames only suppress late duplicates until they expire.
+ * Ephemeral state owned by one LISTEN subscription for one part kind, so one kind's transfers never take another's
+ * bounds. No partial frame leaves the transport. A partial frame that stalls must report its gap when it stalls, not on
+ * a later read, so it keeps its own timer under a byte budget; completed frames only suppress late duplicates until
+ * they expire.
  */
 export class PostgresNativeFrameFragments {
     private readonly pending = new Map<string, PartialFrame>();
@@ -58,10 +68,17 @@ export class PostgresNativeFrameFragments {
     private readonly completed = new LatestRepository<string, true>({
         maxEntries: AL_PUBLICATION_STAGE_LIMITS.maxStagedValues
     });
+    private readonly kind: PostgresNativeFramePartKind;
     private readonly onGap: () => void;
 
-    constructor(onGap: () => void) {
+    constructor(kind: PostgresNativeFramePartKind, onGap: () => void) {
+        this.kind = kind;
         this.onGap = onGap;
+    }
+
+    /** Whether the value is a part of this stage's kind, which only this stage reads. */
+    isOwnPart(value: JsonWireValue): boolean {
+        return isNoticeWireRecord(value) && value.kind === this.kind;
     }
 
     clear(): void {
@@ -71,11 +88,9 @@ export class PostgresNativeFrameFragments {
         this.completed.clearAll();
     }
 
+    /** Reads one part of this stage's kind: the restored notice once its transfer is complete, else nothing. */
     read(value: JsonWireValue, nowMs: number): JsonWireValue | undefined {
-        if (!isNoticeWireRecord(value) || value.kind !== FRAGMENT_KIND) {
-            return value;
-        }
-        const part = decodeNativeFramePart(value, nowMs);
+        const part = decodeNativeFramePart(value, this.kind, nowMs);
         if (!part || this.completed.readAt(part.hash, nowMs) !== undefined) {
             return undefined;
         }
@@ -108,13 +123,13 @@ export class PostgresNativeFrameFragments {
             if (computeSha256CanonicalJson(text) !== part.hash) {
                 throw new TypeError('Native notice digest differs');
             }
-            const restored = decodeJsonWireValue(JSON.parse(text), 'Reassembled server room notice');
+            const restored = decodeJsonWireValue(JSON.parse(text), 'Reassembled live WS notice');
             if (
                 !isNoticeWireRecord(restored) || restored.delivery !== 'inline' ||
-                restored.expiresAtMs !== part.expiresAtMs ||
-                !isNoticeWireRecord(restored.audience) || restored.audience.mode !== 'generation-room'
+                restored.expiresAtMs !== part.expiresAtMs || !isNoticeWireRecord(restored.audience) ||
+                (restored.audience.mode === 'generation-room') !== (this.kind === 'server-room-fragment')
             ) {
-                throw new TypeError('Fragmented notice is not the authorized room publication');
+                throw new TypeError('Fragmented notice is not an inline live WS notice of its part kind');
             }
             // A late duplicate must not start a partial transfer and report a false delivery gap.
             this.completed.acceptAt({
@@ -169,7 +184,11 @@ export class PostgresNativeFrameFragments {
     }
 }
 
-function decodeNativeFramePart(value: JsonWireValue, nowMs: number): NativeFramePart | undefined {
+function decodeNativeFramePart(
+    value: JsonWireValue,
+    kind: PostgresNativeFramePartKind,
+    nowMs: number
+): NativeFramePart | undefined {
     try {
         const part = requireRecord(value, 'Native frame part');
         requireExactKeys(part, ['kind', 'hash', 'index', 'totalBytes', 'expiresAtMs', 'data'], 'Native frame part');
@@ -179,14 +198,14 @@ function decodeNativeFramePart(value: JsonWireValue, nowMs: number): NativeFrame
         requireString(part.hash, 'Native frame digest');
         requireString(part.data, 'Native frame part data');
         if (
-            part.kind !== FRAGMENT_KIND || !/^[a-f0-9]{64}$/u.test(part.hash) || part.expiresAtMs <= nowMs ||
+            part.kind !== kind || !/^[a-f0-9]{64}$/u.test(part.hash) || part.expiresAtMs <= nowMs ||
             part.totalBytes < MAX_LIVE_WS_NOTICE_BYTES || part.totalBytes > MAX_FRAGMENTED_LIVE_WS_NOTICE_BYTES ||
             part.index >= Math.ceil(part.totalBytes / PART_BYTES) || part.data.length > Math.ceil(PART_BYTES * 4 / 3)
         ) {
             return undefined;
         }
         return {
-            kind: FRAGMENT_KIND,
+            kind,
             hash: part.hash,
             index: part.index,
             totalBytes: part.totalBytes,

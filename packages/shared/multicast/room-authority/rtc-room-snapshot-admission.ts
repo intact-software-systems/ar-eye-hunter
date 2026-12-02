@@ -21,6 +21,7 @@ import {
     resolveRtcRoomPeerDenial,
     resolveRtcRoomRosterPosition,
     resolveRtcRoomSenderDenial,
+    toRtcRoomSessionObservation,
     type RtcRoomAuthorityDenial,
     type RtcRoomRosterPosition,
     type RtcRoomSessionObservation
@@ -118,12 +119,7 @@ function toRtcRoomAdmissionAuthority(
     roomRef: GroupRef,
     snapshot: GroupSnapshot
 ): RtcRoomAdmissionAuthority {
-    const observation = {
-        roomRef,
-        nowMs: input.nowMs,
-        sessions: new Map(snapshot.activeSessions.map((session) => [session.sessionId, session])),
-        members: new Map(snapshot.members.map((member) => [member.principalId, member]))
-    };
+    const observation = toRtcRoomSessionObservation(roomRef, snapshot, input.nowMs);
     const authorizedSessions = snapshot.activeSessions.filter((session) =>
         resolveRtcRoomPeerDenial(observation, session.sessionId) === undefined
     );

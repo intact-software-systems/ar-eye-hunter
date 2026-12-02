@@ -1,5 +1,5 @@
 import {
-    requireExactKeys,
+    requireExactOptionalKeys,
     requirePositiveInteger,
     requireRecord,
     requireString
@@ -21,6 +21,7 @@ import {
 export interface StoredGroupSessionIntent extends GroupRef {
     readonly principalId: string;
     readonly reviewedScheduleRevision: number;
+    readonly transferred?: true;
 }
 
 export const GROUP_SESSION_INTENTS_NAMESPACE = 'group-state:session-intents';
@@ -70,11 +71,9 @@ export function canonicalStoredGroupSessionIntent(
 
 export function decodeSessionIntent(value: JsonWireValue): StoredGroupSessionIntent {
     const intent = requireRecord(value, 'Session interest');
-    requireExactKeys(
-        intent,
-        ['applicationId', 'workspaceId', 'groupId', 'principalId', 'reviewedScheduleRevision'],
-        'Session interest'
-    );
+    requireExactOptionalKeys({ value: intent, required: ['applicationId', 'workspaceId', 'groupId', 'principalId', 'reviewedScheduleRevision'],
+        optional: ['transferred'], label: 'Session interest' });
+    if (intent.transferred !== undefined && intent.transferred !== true) throw new TypeError('Invalid transferred session interest.');
     requireString(intent.applicationId, 'Session interest application');
     requireString(intent.workspaceId, 'Session interest workspace');
     requireString(intent.groupId, 'Session interest group');
@@ -85,6 +84,7 @@ export function decodeSessionIntent(value: JsonWireValue): StoredGroupSessionInt
         workspaceId: intent.workspaceId,
         groupId: intent.groupId,
         principalId: intent.principalId,
+        ...(intent.transferred === true && { transferred: true }),
         reviewedScheduleRevision: intent.reviewedScheduleRevision as number
     };
 }

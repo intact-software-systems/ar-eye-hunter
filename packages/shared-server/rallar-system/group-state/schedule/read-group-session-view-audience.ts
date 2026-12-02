@@ -29,11 +29,12 @@ export async function readGroupSessionViewAudience(
     if (selections.length !== 1 || selections[0].selectorId !== 'session-intents') {
         throw new TypeError('Session view audience returned another intent selection');
     }
-    const intents = selections[0].entries.map((entry) =>
-        canonicalStoredGroupSessionIntent({
+    const intents = selections[0].entries.flatMap(entry => {
+        const { value } = canonicalStoredGroupSessionIntent({
             entry,
             value: decodeJsonWireValue(JSON.parse(entry.value), 'Session view intent')
-        }, ref).value.principalId
-    );
+        }, ref);
+        return value.transferred ? [] : [value.principalId];
+    });
     return { ref, principalIds: [...new Set([...intents, ...watchers])].sort() };
 }

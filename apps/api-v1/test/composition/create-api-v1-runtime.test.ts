@@ -20,6 +20,7 @@ import { toALReceiptRecordWorkKey } from '@shared/alm/receipt-record/al-receipt-
 import { ALReceiptRecord } from '@shared/alm/receipt-record/al-receipt-record.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
 import { decodeViewInvalidationMessage } from '@shared/api/views/view-invalidation.ts';
+import { ResourceInboxResilience } from '@shared/queuebox/resource-inbox/resource-inbox-resilience.ts';
 import { EntityStatus, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 import { spyOn, test } from 'bun:test';
@@ -67,6 +68,28 @@ test('runtime rejects missing room bindings and invalid lease margins before SQL
     for (const attemptDeadlineMarginMs of [0, input.resilience.inbox.reservationLeaseMs, input.resilience.inbox.reservationLeaseMs + 1]) {
         assert.throws(() => createApiV1Runtime({ ...input, appInboxOptions: { nowEpochMs: Date.now, attemptDeadlineMarginMs } }), /attempt deadline margin/);
     }
+    assert.equal(effects, 0);
+});
+
+test('runtime refuses a holder lease past the loss bound and a reservation lease the retirement floor does not clear', () => {
+    let effects = 0;
+    const unreachable = (): never => {
+        effects += 1;
+        throw new Error('Unexpected startup effect');
+    };
+    const database: PSqlSql = Object.assign(unreachable, { begin: unreachable });
+    const input = createInput(database, { beginStartupGeneration: unreachable, register: unreachable, stop: async () => {} }, new NotificationPort());
+    const longLease = { ...input, topologyDelivery: { ...TEST_TOPOLOGY_DELIVERY, leaseDurationMs: 85_000 } };
+    const longReservation = new ResourceInboxResilience({ ...input.resilience.inbox, reservationLeaseMs: 120_000 });
+
+    assert.throws(
+        () => createApiV1Runtime(longLease),
+        /^Error: A survivor finds a lost server and enqueues its sockets' closes up to 91000 ms after it is lost/
+    );
+    assert.throws(
+        () => createApiV1Runtime({ ...longLease, resilience: { ...input.resilience, inbox: longReservation } }),
+        /past the 90000 ms bound; A lapsed stream retired 120000 ms after its lapse must wait longer than the 120000 ms reservation lease$/
+    );
     assert.equal(effects, 0);
 });
 
@@ -235,6 +258,31 @@ test('real runtime counts a receipt whose head expired open in the counter its a
             absentEndedHeads: 0,
             abandonedEndedReceipts: 0
         });
+    }
+    finally {
+        await fixture.stop();
+    }
+});
+
+// A WS server that built counts of its own would count this frame where the admin read, which reads the runtime's
+// counts, never looks.
+test('real runtime counts a socket frame in the capacity counts its admin read reports', async () => {
+    const fixture = await createFixture();
+    try {
+        const alice = await connectAccount(fixture.runtime, 'alice', fixture.releases);
+        const frame = JSON.stringify({
+            id: { v: 4, msgId: 'composition-capacity', senderId: alice.session.sessionId, ts: Date.now(), traceId: 'composition-capacity' },
+            route: { topicId: 'composition.capacity', resourceId: 'resource', contextId: 'context' },
+            payload: { typeId: 'message.v1', contentType: 'application/json', resource: '{}' }
+        });
+
+        await fixture.runtime.wsQBoxServerService.socket.dispatchConnectionMessage(alice.connection, frame);
+
+        const counts = fixture.runtime.almCapacityCounts.getCounts();
+        assert.equal(counts.enforced, false);
+        assert.equal(counts.peaks.framesInFlight, 1);
+        assert.equal(counts.peaks.bytesInFlight, frame.length);
+        assert.equal(counts.held.connections, 1);
     }
     finally {
         await fixture.stop();

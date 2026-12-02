@@ -311,22 +311,26 @@ describe('a typed send addressed to one peer over RTC (Q11, C7)', () => {
         }
     );
 
-    it('refuses a peer send over RTC whose scope is not its room', async () => {
-        const fixture = createBrowserMessageSenderFixture();
-        const admitted = captureCarrierAdmissions(fixture);
+    it.each(['rtc', 'rtc-with-ws-fallback'] as const)(
+        'refuses a peer send over %s whose scope is not its room, with no leg on either carrier',
+        async (strategy) => {
+            const fixture = createBrowserMessageSenderFixture();
+            const admitted = captureCarrierAdmissions(fixture);
 
-        await expect(
-            fixture.sender.sendTyped({
-                ...INTENT,
-                roomId: 'room',
-                peerId: DIRECTOR,
-                scope: 'world',
-                strategy: 'rtc'
-            }, COMMAND_CHANNEL)
-        )
-            .rejects.toMatchObject({ issues: [{ path: '$.scope', code: 'unsupported' }] });
-        expect(admitted).toEqual([]);
-    });
+            await expect(
+                fixture.sender.sendTyped({
+                    ...INTENT,
+                    roomId: 'room',
+                    peerId: DIRECTOR,
+                    scope: 'world',
+                    ack: 'receiver',
+                    strategy
+                }, COMMAND_CHANNEL)
+            )
+                .rejects.toMatchObject({ issues: [{ path: '$.scope', code: 'unsupported' }] });
+            expect(admitted).toEqual([]);
+        }
+    );
 });
 
 describe('what the handle of a peer send over RTC reads (Q11, D56)', () => {

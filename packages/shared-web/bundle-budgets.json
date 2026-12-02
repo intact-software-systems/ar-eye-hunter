@@ -1,4 +1,5 @@
 {
+  "browser/rooms/events/guest-event-transfer.ts": 6,
   "browser/rallar.ts": 340,
   "browser/rooms/sessions/guest-session-booking.ts": 7,
   "browser/rallar-core.ts": 100,

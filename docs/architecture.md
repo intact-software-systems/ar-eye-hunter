@@ -193,8 +193,11 @@ current director authority before accepting the start into the latest simulation
 For an opted-in schedule, `GuestSessionBooking` retains a room-scoped browser proof in encrypted
 credential storage. Guest preview and reservation routes derive the principal from that proof.
 Guest and account reservations share the room CAS, cutoff and reschedule revision. A successful
-explicit claim creates the normal room-scoped guest transport in the membership transaction. The
-anonymous preview refreshes on a return to the browser and on demand.
+explicit claim creates the normal room-scoped guest transport in the membership transaction. A
+pre-admission WebSocket accepts the room-scoped browser proof and sends a private change notice.
+On connection or notice the SDK reads its authoritative preview. Transfer redemption replaces
+the principal on the existing seat and writes both guests' intents with the receipt in the same
+AppInbox transaction. A lost response can be replayed with the receiving browser's request ID.
 
 ## Scoped matchmaking
 
@@ -494,6 +497,8 @@ API-v1 reads temporary-game limits from the application's configuration and issu
 
 An event uses its lobby's scoped group identity. The room-event AppInbox handler reads the event predecessor, checks the actor, applies the shared queue and court rules, then commits the new event and affected room grants together. The durable deadline worker uses the same transition to expire unclaimed seats and close empty or expired events. Event availability reads include presence in the lobby and its courts.
 
-The browser watches a private event view over the current WebSocket session. On a notice or reconnect it reads the player's authorized snapshot. Entering a court grants a separate room credential to the same player. Removing a player fences both lobby and court access.
+An event with organizer recovery enabled checks the organizer’s sessions in its lobby and courts. A durable event deadline wakes the service when presence, grace or staff priority can change. The event records which absence a claim belongs to and how far staff eligibility has opened. The claim transaction checks the event and the observed room, admission and session revisions before transferring ownership. This prevents a delayed command for a previous absence from taking control after the organizer returns.
+
+The browser watches a private event view over the current WebSocket session. On a notice or reconnect it reads the player's authorized snapshot. For a guest handoff, the event transaction moves the party or offer, replaces the lobby grant and clears the previous device's alert consent. The SDK retains the receiving browser's request while recovering a lost response. Entering a court grants a separate room credential to the same player. Removing a player fences both lobby and court access.
 
 The browser keeps active guest transport credentials in memory. To recover a visit, the app saves its admission and pending request proof in an origin-scoped IndexedDB store. Web Crypto encrypts each record with a fresh AES-GCM IV and a non-extractable key. The storage record ID is authenticated with the ciphertext. Concurrent retries of the same request use the first stored proof. Clearing site data ends recovery on that device.

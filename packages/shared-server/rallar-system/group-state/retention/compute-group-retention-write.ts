@@ -1,3 +1,4 @@
+import { computeSessionViewNotices } from '../schedule/compute-group-session-view-publication.ts';
 import { computeGroupLobbyEffects } from '../lobby/group-lobby-storage.ts';
 import { computeGroupLobbyPublication } from '../lobby/compute-group-lobby-publication.ts';
 import { readGroupSessionSchedule } from '@shared/api/group-sessions/group-session-schedule.ts';
@@ -252,15 +253,14 @@ function computeRetentionReceiptEffect(
 }
 
 function computeRetentionViewPublication(read: GroupRetentionService.Read, group: Group): ViewInvalidationPublication {
-    if (read.authority.group?.value.status === group.status || readGroupSessionSchedule(group.metadata) === null) {
+    const schedule = readGroupSessionSchedule(group.metadata);
+    if (read.authority.group?.value.status === group.status || schedule === null) {
         return { outbox: [], provenance: [] };
     }
     if (read.sessionViewAudience === null) {
         throw new TypeError('Retired scheduled sessions require their captured audience');
     }
-    return computeViewInvalidationPublication({
-        resource: 'sessions',
-        scope: { applicationId: group.applicationId, workspaceId: group.workspaceId },
+    return computeSessionViewNotices(group, Boolean(schedule.guestBooking), {
         principalIds: [
             group.ownerPrincipalId,
             ...read.sessionViewAudience.principalIds,

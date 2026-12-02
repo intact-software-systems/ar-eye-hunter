@@ -397,6 +397,25 @@ the active session IDs, missing/extra IDs, observed/expected counts, and statuse
 such as `ready`, `partial`, `empty`, `timeout`, `over-capacity`, `aborted`, and
 `not-found`.
 
+A session's room presence follows its socket. When the server that holds a
+session's socket is lost, a surviving server finds the loss and enqueues the
+session's close within 90 s, and the close then runs at room-cleanup
+throughput: the session leaves every room's active sessions with
+`disconnectReason: 'server-lost'`, and a send admitted afterwards does not
+expect it. A session whose page reconnects through another server in time keeps
+its presence on its new socket. A server that was only slow, suspended past its
+liveness lease, is treated as lost: its sessions leave presence in the same way,
+and the server closes its own sockets with `1012`
+(`rtc-topology-delivery-lease-lost`) when it runs again; the page reconnects,
+to whichever server its configured address reaches, and restores its
+presence. With one server, its
+replacement closes the old sessions once the old lease has lapsed. A connect
+the lost server accepted but never upgraded ends within 90 s plus the time to
+run one close. Presence declared without a socket ends by the lease its client
+named, 24 h when it named none. See "WebSocket connection holders" in
+`packages/shared-server/docs/persistence-and-replay.md` for the bound's parts
+and the stated limits.
+
 `rooms.current()` returns the current room snapshot.
 
 `rooms.onChange(listener, options?)` subscribes to derived room state.
@@ -908,6 +927,11 @@ rallar.people.onChange((state) => {
 
 ### WS And RTC Messages
 
+What an application can rely on in each ALM 1.0 mode, and that delivery is
+at-least-once, is in the [ALM Developer Guide](./rallar-alm-guide.md). Every
+stated ALM limit, including the `**Limits:**` paragraphs below, is listed with
+its state in [ALM Limits](./rallar-alm-limits.md).
+
 Rallar has two generic message lanes:
 
 - `messages.ws` sends AL messages through websocket routing.
@@ -1176,9 +1200,12 @@ beside `admittedDurable: false`. A downgraded `local-inbox` send also loses the
 receiver's inbox persistence, and a fallback carrier receives the downgraded
 message. A lane send names no channel, so it always refuses. A `world` send
 and a `best-effort` send ask for no receipt unless the send states `ack`; a
-`world` send that states `receiver` or `all-logical-recipients` is refused
+`world` broadcast that states `receiver` or `all-logical-recipients` is refused
 `unsupported`, since `world` names no logical audience (see Message Audiences
-below). `recovery` names the channel's owner of
+below). A `world` send to one `peerId` has its addressee as its audience: over
+WS the server answers it with a receipt that expects that peer alone, at snapshot
+version 0. Over `rtc` and `rtc-with-ws-fallback` the page refuses such a send at
+the call (`$.scope`, `unsupported`), so it has no RTC leg to hand to WS. `recovery` names the channel's owner of
 resynchronization (see Ordering, Repair And Resynchronization below).
 
 `access` is required too: `members` lets every active member of the room publish
@@ -1199,7 +1226,9 @@ snapshot, narrowed to the listed sessions, the principal's sessions or the one
 peer, so the signed targets and a receipt's expected recipients are that
 audience; a peer send rides as a frozen multicast of one, relayed through the
 room's tree. A named session without `subscribe` is left out silently. A
-receipted peer send to such a session, or to the sending session itself, is
+receipted peer send to such a session, to a holder of `subscribe` whose session
+or member row the cached room's authority does not admit (one in another scope),
+or to the sending session itself, is
 refused `unauthorized` by the sending page under `rtc`, as WS refuses it, and
 under `rtc-with-ws-fallback` moves to WS at admission, where the server decides
 from its live audience; an `ack: 'none'` one falls back on `no-route`, and
@@ -1247,6 +1276,22 @@ refuses it answers the NACK and starts no receipt, and the handle reads
 `rejected`. The
 cached check is advisory: a cache older than a grant refuses the send until the
 grant's delta lands.
+
+**Limits:** the sending page judges a receipted peer send by the receipt it
+states and by grants, never by subscriptions, and from its cached room. Over RTC
+a peer send that states no receipt and takes `receiver` from a carrier's QoS
+provider default is not judged: one to an addressee the check would refuse is
+frozen to nobody and reads `acknowledged` with zero recipients. The facade
+installs no provider and every facade send states its `ack`, so only a carrier
+composed from the package entry can send one. Over RTC, on either strategy, a
+peer that holds `subscribe` but no active subscription is sent the frame,
+delivers nothing and answers `not-subscribed`, so the receipt records it outside
+and runs out (`receipt-exhausted`): under `rtc` the handle ends `failed` there,
+and under `rtc-with-ws-fallback` the send then moves to WS. WS refuses such a
+send `unauthorized` at once. Under `rtc` alone a cache older than the
+addressee's grant refuses a send the server would deliver, until the grant's
+delta or the next snapshot reaches the page; under `rtc-with-ws-fallback` the
+server decides.
 
 A granted channel reaches only sessions that subscribed: `subscribe(handler)`
 registers the handler and returns a `RallarTopicSubscription` token whose

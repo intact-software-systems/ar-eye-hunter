@@ -4,6 +4,7 @@ import { isALLogicalReceiptMode } from '../../../al-contracts/validate-al-ack-su
 import type { ALInboundMessageRuntime } from '../../../alm/inbound/al-inbound-message-runtime.ts';
 import type { ALReceiptRecordRef } from '../../../alm/receipt-record/al-receipt-record-keys.ts';
 import { Either } from '../../../resilience/Either.ts';
+import { toWsQueueBoxServerRoomLessAddressee } from '../receipt/to-ws-queue-box-server-receipt-audience.ts';
 
 /**
  * A client's send as the router first handed it on over the live path of a topic open to all room members, with a
@@ -86,19 +87,21 @@ export function computeWsQueueBoxServerLiveResendEntry(
 }
 
 /**
- * A room send that asks a logical receipt has one in the record, whatever its ACK timeout, so it is resent for that
- * receipt: always when nobody was written it, and after a published notice only while it keeps its own first-hop wait
- * on. A send no receipt counts, a room unicast or broadcast or one with no room, is published again only when nobody
- * was written it.
+ * A room send, and a unicast that names no room, that asks a logical receipt has one in the record, whatever its ACK
+ * timeout, so it is resent for that receipt: always when nobody was written it, and after a published notice only
+ * while it keeps its own first-hop wait on. A send no receipt counts, one that asks none or a broadcast with no room,
+ * is published again only when nobody was written it.
  */
 function resolveWsQueueBoxServerLiveResendKind(
-    { source, notice }: WsQueueBoxServerFirstLivePublicationDto,
+    { message, source, notice }: WsQueueBoxServerFirstLivePublicationDto,
     effective: ALQosEffectivePolicy
 ): WsQueueBoxServerLiveResendEntry['kind'] | undefined {
     if (source?.kind !== 'ws-client' || !isRetriedByPolicy(effective)) {
         return undefined;
     }
-    const receipted = source.groupRecipientPeerIds !== undefined && isALLogicalReceiptMode(effective.ack.algo);
+    const receipted = isALLogicalReceiptMode(effective.ack.algo) &&
+        (source.groupRecipientPeerIds !== undefined ||
+            toWsQueueBoxServerRoomLessAddressee(message, source.peerId) !== undefined);
     if (notice === 'transport-failed') {
         return receipted ? 'unconfirmed' : 'unpublished';
     }

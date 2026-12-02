@@ -224,6 +224,8 @@ describe('ALM conformance hosted lane families', () => {
             'alm-ws-reply-undelivered',
             // The combined connect's one selector is the scenario topic's, so no hosted page hears a group-state delta.
             'alm-ws-server-originated',
+            // The room-less unicast's evidence is the local full lane's, as the world send's is.
+            'alm-ws-room-less-unicast-receipt',
             // The call refusal cells' evidence is the local full lane's.
             'alm-rtc-server-command-refused-at-call',
             'alm-rtc-with-ws-fallback-server-command-refused-at-call',

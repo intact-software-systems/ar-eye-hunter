@@ -140,9 +140,9 @@ describe('Rallar server WS fanout carriers', () => {
         }
     );
 
-    it('refuses an oversized at-least-once live-only publish without upgrading it to the outbox', async () => {
+    it('publishes an at-least-once live-only publish of 8,000 bytes or more as one inline notice without upgrading it to the outbox', async () => {
         const fixture = createCarrierFixture(true);
-        const base = createRoomBroadcast('server-1', 'oversized-live', QOS_CASES[1]);
+        const base = createRoomBroadcast('server-1', 'large-live', QOS_CASES[1]);
         const message = {
             ...base,
             payload: { ...base.payload, resource: JSON.stringify('x'.repeat(9_000)) }
@@ -150,10 +150,9 @@ describe('Rallar server WS fanout carriers', () => {
 
         const result = await fixture.router.publish({ message, fanout: 'live-only' });
 
-        expect(result).toMatchObject({ fanout: 'live-only', status: 'failed', entries: [] });
-        expect(result.reason).toContain('oversized');
-        expect(fixture.notices).toEqual([]);
-        expect(readReceivedMsgIds(fixture.receiver)).toEqual([]);
+        expect(result).toMatchObject({ fanout: 'live-only', status: 'cluster-published', entries: [] });
+        expect(fixture.notices).toMatchObject([{ delivery: 'inline', message: { id: message.id } }]);
+        expect(readReceivedMsgIds(fixture.receiver)).toEqual([message.id.msgId]);
         expect(await fixture.outboundStores.admissionStore.readSentMessage(message.id.msgId))
             .toBeUndefined();
     });

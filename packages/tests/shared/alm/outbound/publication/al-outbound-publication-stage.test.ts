@@ -6,6 +6,7 @@ import {
     AL_PUBLICATION_STAGE_LIMITS,
     type ALPublicationStageLimits
 } from '@shared/al-contracts/publication/al-publication-stage-limits.ts';
+import { toALPublicationStreamKey } from '@shared/al-contracts/publication/to-al-publication-stream-key.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import type { ALOutboundRuntimeDiagnosticsEvent } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import {
@@ -90,7 +91,14 @@ function createLiveMessage(topicId: string, resourceId: string, expiresAtMs: num
 function stageValue(
     fixture: StageFixture,
     context: string,
-    options?: { topicId?: string; resourceId?: string; policy?: ALPublicationPolicy; ttlMs?: number; bytes?: number; }
+    options?: {
+        topicId?: string;
+        resourceId?: string;
+        policy?: ALPublicationPolicy;
+        ttlMs?: number;
+        bytes?: number;
+        streamKey?: string;
+    }
 ): ALOutboundPublicationStage.StageResult & { readonly msgId: string; readonly traceId: string; } {
     const msg = createLiveMessage(
         options?.topicId ?? 'arena',
@@ -99,6 +107,7 @@ function stageValue(
     );
     const result = fixture.stage.stage({
         msg,
+        streamKey: options?.streamKey ?? toALPublicationStreamKey(msg),
         carrier: 'rtc',
         policy: options?.policy ?? LATEST_POLICY,
         bytes: options?.bytes ?? VALUE_BYTES,
@@ -147,6 +156,15 @@ describe('ALOutboundPublicationStage', () => {
             staged: 0,
             streams: 0
         });
+    });
+
+    it('keeps a value on the stream its caller keyed it to, without keying it again', () => {
+        const fixture = createStageFixture();
+
+        stageValue(fixture, 'v1', { streamKey: 'stream-a' });
+        stageValue(fixture, 'v2', { streamKey: 'stream-b' });
+
+        expect(fixture.stage.readLane('arena/arena.pose.v1')).toMatchObject({ staged: 2, streams: 2 });
     });
 
     it('submits a value that lands on an idle lane without waiting for an engine pass', async () => {
