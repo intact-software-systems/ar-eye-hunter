@@ -111,17 +111,28 @@ export class RtcSignedPublicationCarrier {
     }
 
     /**
+     * The sessions a granted publication may reach, which its origin freezes it to wherever it freezes it: the live
+     * sessions of its room whose principal holds `subscribe` on its topic, none without a room snapshot. `null` for any
+     * other message, which its room's authority alone audiences.
+     */
+    readSubscribeHolders(msg: ALMessage): ReadonlySet<string> | null {
+        return this.isGrantedPublication(msg)
+            ? toGrantedSubscribeHolders(this.readRoomSnapshot(msg), msg.route.topicId, this.#dependencies.clock.nowMs())
+            : null;
+    }
+
+    /**
      * A granted leg -- a room multicast, a listed or principal room broadcast, or a room unicast -- is
      * refused for the shape its sender gave before any freezing work, then for a `group-leader` leg whose leader holds
      * no `subscribe`, then when its origin cannot sign at all, then as unauthorized for a `receiver` unicast to its
      * own sender or to any session but one its room's authority admits that holds `subscribe`, so the addressee is
-     * judged as the freeze draws its audience; else a unicast is listed as a broadcast of one and the leg is frozen to
-     * the live sessions whose principal holds `subscribe` on its topic as `toAdmittedMessage` carries it, then refused
-     * when that frozen audience passes the RTC room limit. Its admission signs that narrowed audience (`signAdmitted`).
+     * judged as the freeze draws its audience; else a unicast is listed as a broadcast of one and the leg is frozen as
+     * `toAdmittedMessage` carries it, to its `readSubscribeHolders`, then refused when that frozen audience passes the
+     * RTC room limit. Its admission signs that narrowed audience (`signAdmitted`).
      */
     admitLeg(
         msg: ALMessage,
-        toAdmittedMessage: (msg: ALMessage, subscribeHolders: ReadonlySet<string>) => ALMessage
+        toAdmittedMessage: (msg: ALMessage) => ALMessage
     ): Either<RtcSignedPublicationCarrier.LegRefusal, ALMessage> {
         const shapeRefusal = resolveRtcGrantedPublicationShapeRefusal(msg);
         if (shapeRefusal !== undefined) {
@@ -129,9 +140,7 @@ export class RtcSignedPublicationCarrier {
         }
         const snapshot = this.readRoomSnapshot(msg);
         const nowEpochMs = this.#dependencies.clock.nowMs();
-        const subscribeHolders = snapshot === null
-            ? new Set<string>()
-            : computeGrantedSubscribeHolders(snapshot, msg.route.topicId, nowEpochMs);
+        const subscribeHolders = toGrantedSubscribeHolders(snapshot, msg.route.topicId, nowEpochMs);
         const { selfSessionId } = this.#dependencies;
         const leaderRefusal = resolveRtcGrantedLeaderRefusal({ msg, snapshot, selfSessionId, subscribeHolders });
         if (leaderRefusal !== undefined) {
@@ -156,7 +165,7 @@ export class RtcSignedPublicationCarrier {
         if (addresseeRefusal !== undefined) {
             return Either.ofLeft({ reason: 'unauthorized', detail: addresseeRefusal });
         }
-        const admitted = toAdmittedMessage(toRtcGrantedListedLeg(msg), subscribeHolders);
+        const admitted = toAdmittedMessage(toRtcGrantedListedLeg(msg));
         return computeRtcFrozenAudienceRefusal(admitted, msg).fold(
             (refusal) => Either.ofLeft({ reason: 'unsupported', detail: refusal.dropReason ?? '' }),
             () => Either.ofRight(admitted)
@@ -340,6 +349,15 @@ function keepsRoomPlan(input: RoomPlanKeepingInput): boolean {
         return true;
     }
     return snapshot === undefined ? proofRequired && !input.topicGranted : input.admission.kind !== 'authorized';
+}
+
+/** A granted send's subscribe holders in its room; none without a snapshot of it. */
+function toGrantedSubscribeHolders(
+    snapshot: GroupSnapshot | null,
+    topicId: string,
+    nowEpochMs: number
+): ReadonlySet<string> {
+    return snapshot === null ? new Set<string>() : computeGrantedSubscribeHolders(snapshot, topicId, nowEpochMs);
 }
 
 /** A signing failure names its kind first. */

@@ -5,7 +5,8 @@ import {
     newALPrincipalBroadcastMessage,
     newALUnicastMessage,
     type ALAckMode,
-    type ALMessage
+    type ALMessage,
+    type ALTargets
 } from '@shared/al-contracts/al-contract.ts';
 import { resolveALFrozenMulticastAudience } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
 import {
@@ -118,6 +119,47 @@ describe('the RTC origin of a granted publication', () => {
         expect(fixture.channels.b!.sent.map((sent) => sent.targets)).toEqual([admitted.message.targets]);
         expect((await verifyProof(crypto, admitted.message)).left).toBeUndefined();
     });
+
+    // `b` alone holds subscribe, so a granted send's holders and its room differ: [b] marked, against [b, c] unmarked.
+    it.each<[string, string, ALTargets]>([
+        ['a granted publication', PUBLICATION_TOPIC_ID, toOriginGrantedTargets(['b'], 3)],
+        ['an ordinary room send', 'room.chat', toOriginFrozenTargets(['b', 'c'], 3)]
+    ])('freezes %s whose room authority lands after its leg admission at its first dispatch, as its leg would have', async (_name, topicId, targets) => {
+        const crypto = await createAvailablePublicationCryptoFixture();
+        const snapshot = toKeyedSnapshot(crypto, { b: SUBSCRIBE_ONLY });
+        const late = createLateRoomAuthorityFixture(crypto, snapshot);
+        const message = { ...createGrantedMulticast('none'), route: { ...GRANTED_ROUTE, topicId } };
+
+        const admitted = await enqueueLegAndDrain(late.fixture, message, 'hold');
+
+        expect(late.landed()).toBe(true);
+        expect(admitted.verdict.kind, admitted.reason).toBe('admitted');
+        expect(admitted.message.targets).toEqual(targets);
+        expect((await verifyProof(crypto, admitted.message)).left).toBeUndefined();
+        expect(late.fixture.channels.b!.sent.map((sent) => sent.targets)).toEqual([targets]);
+    });
+
+    it.each<[string, string, ALTargets]>([
+        ['a granted publication', PUBLICATION_TOPIC_ID, toOriginGrantedTargets(['b'], 3)],
+        ['an ordinary room send', 'room.chat', toOriginFrozenTargets(['b', 'c'], 3)]
+    ])(
+        'holds %s admitted before its overlay arrives frozen as its leg would be, and sends that signed frame once it arrives',
+        async (_name, topicId, targets) => {
+            const crypto = await createAvailablePublicationCryptoFixture();
+            const fixture = createGrantedFixture(crypto, toKeyedSnapshot(crypto, { b: SUBSCRIBE_ONLY }));
+            fixture.overlays.delete('room');
+            const message = { ...createDurableGrantedMulticast(), route: { ...GRANTED_ROUTE, topicId } };
+
+            const held = await enqueueLegAndDrain(fixture, message, 'hold');
+            fixture.overlays.accept('room', createOriginOverlay(['b', 'c']));
+            await vi.advanceTimersByTimeAsync(200);
+
+            expect(held.verdict, held.reason).toMatchObject({ kind: 'admitted', durable: true });
+            expect(held.message.targets).toEqual(targets);
+            expect((await verifyProof(crypto, held.message)).left).toBeUndefined();
+            expect(fixture.channels.b!.sent.map((sent) => [sent.targets, sent.proof])).toEqual([[targets, held.message.proof]]);
+        }
+    );
 
     // Admission and dequeue are pinned through the leg and its sent copies above; these two stages have no public probe.
     it.each(['replan', 'hand-over'] as const)(
@@ -672,6 +714,36 @@ function createGrantedFixture(crypto: PublicationCrypto, snapshot: GroupSnapshot
         grantedTopics: createRtcGrantedTopicsFixture([PUBLICATION_TOPIC_ID]),
         publicationCrypto: crypto
     });
+}
+
+interface LateRoomAuthorityFixture {
+    readonly fixture: RtcOriginOverlayFixture;
+    /** Whether the room's authority has landed. */
+    readonly landed: () => boolean;
+}
+
+/**
+ * The origin whose cached room has no member row for its own principal yet, so its room authority is pending when a
+ * leg is admitted; `snapshot` lands at the send-quota read that follows the leg's admission, before its first dispatch.
+ */
+function createLateRoomAuthorityFixture(crypto: PublicationCrypto, snapshot: GroupSnapshot): LateRoomAuthorityFixture {
+    let armed = false;
+    let landed = false;
+    const fixture = createRtcOriginOverlayFixture({
+        snapshot: { ...snapshot, members: snapshot.members.filter((member) => member.principalId !== 'a') },
+        nextHopPeerIds: ['b', 'c'],
+        grantedTopics: createRtcGrantedTopicsFixture([PUBLICATION_TOPIC_ID]),
+        publicationCrypto: crypto,
+        quotaNow: () => {
+            if (armed && !landed) {
+                landed = true;
+                fixture.groups.accept('room', snapshot);
+            }
+            return Date.now();
+        }
+    });
+    armed = true;
+    return { fixture, landed: () => landed };
 }
 
 /** The origin room's tree, where `b` and `c` are leaves: the origin sends a copy only toward a recipient it froze. */

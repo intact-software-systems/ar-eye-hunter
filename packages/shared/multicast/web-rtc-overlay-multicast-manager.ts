@@ -131,7 +131,8 @@ import {
     toRtcEmptyAudienceDispatchPlan,
     toRtcFrozenAudienceDispatchPlan,
     toRtcFrozenAudienceRepairPlan,
-    toRtcOriginFrozenMessage
+    toRtcOriginFrozenMessage,
+    type RtcFreezingOrigin
 } from './web-rtc-overlay-frozen-audience.ts';
 import {
     planRtcFailedPeerRepair,
@@ -398,10 +399,7 @@ export class WebRtcOverlayMulticastManager {
         if (this.disposed || !this.#publications.isGrantedPublication(msg)) {
             return await this.enqueueCarriedLegIfAbsent(msg, carrierGap);
         }
-        const admitted = this.#publications.admitLeg(
-            msg,
-            (leg, subscribeHolders) => this.toRtcOriginAdmittedMessage(leg, subscribeHolders).message
-        );
+        const admitted = this.#publications.admitLeg(msg, (leg) => this.toRtcOriginAdmittedMessage(leg).message);
         return await admitted.fold(
             async (left) =>
                 WebRtcOverlayMulticastManager.toProtectedEnqueueResult(msg, toRtcGrantedLegVerdict(left, carrierGap)),
@@ -428,7 +426,7 @@ export class WebRtcOverlayMulticastManager {
             isRtcOriginRouteUnavailable({
                 message: msg,
                 availability,
-                selfPeerId: this.connectionService.input.sessionId,
+                origin: this.toRtcFreezingOrigin(msg),
                 readyPeerIds: this.connectionService.readyPeerIdsForLane()
             })
         ) {
@@ -767,7 +765,7 @@ export class WebRtcOverlayMulticastManager {
         original: ALMessage,
         stage: RtcOutgoingPlanStage
     ): ALOutboundDispatchPlan<ALOutboundTransportMessage> {
-        const { availability, policy, message: msg } = this.toRtcOriginAdmittedMessage(original, null);
+        const { availability, policy, message: msg } = this.toRtcOriginAdmittedMessage(original);
         const plan = this.computeOriginRefusal({ msg, original, policy, storedSend: RTC_STORED_SEND_STAGES.has(stage) })
             .fold((refusal) => refusal, () => this.planOriginatingDispatch(msg, availability, stage));
         const selfPeerId = this.connectionService.input.sessionId;
@@ -780,18 +778,25 @@ export class WebRtcOverlayMulticastManager {
         return planned;
     }
 
-    /** The origin freezes its room send at the first plan whose room authority admits it, then normalizes it. */
-    private toRtcOriginAdmittedMessage(
-        original: ALMessage,
-        subscribeHolders: ReadonlySet<string> | null
-    ): RtcOriginAdmittedMessage {
-        const origin = { selfPeerId: this.connectionService.input.sessionId, subscribeHolders };
+    /**
+     * The origin freezes its room send at the first plan whose room authority admits it, a granted publication to its
+     * subscribe holders whether its leg or a later dispatch first holds that authority, then normalizes it.
+     */
+    private toRtcOriginAdmittedMessage(original: ALMessage): RtcOriginAdmittedMessage {
+        const origin = this.toRtcFreezingOrigin(original);
         const availability = this.readCarrierAvailability(original);
         const context = availability.kind === 'available' ? availability.context : undefined;
         const frozen = toRtcCarrierGapFrozenMessage(original, availability, origin) ??
             toRtcOriginFrozenMessage(original, context, origin);
         const policy = this.readOutgoingQosPolicy(frozen, context);
         return { availability, policy, message: toProofPreservingALOutboundMessage(frozen, policy.effective) };
+    }
+
+    private toRtcFreezingOrigin(msg: ALMessage): RtcFreezingOrigin {
+        return {
+            selfPeerId: this.connectionService.input.sessionId,
+            subscribeHolders: this.#publications.readSubscribeHolders(msg)
+        };
     }
 
     private computeOriginRefusal(
@@ -896,7 +901,7 @@ export class WebRtcOverlayMulticastManager {
             isRtcOriginRouteUnavailable({
                 message: msg,
                 availability: this.readCarrierAvailability(msg),
-                selfPeerId: this.connectionService.input.sessionId,
+                origin: this.toRtcFreezingOrigin(msg),
                 readyPeerIds: this.connectionService.readyPeerIdsForLane()
             })
         ) {
