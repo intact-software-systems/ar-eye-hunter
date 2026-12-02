@@ -149,11 +149,13 @@ if it is wrong.
 8. **A turn's wait behind the claim in flight.** Decided under the maintainer's overnight instruction of 2026-12-02, to
    be confirmed.
    - Options:
-     - "Bounded at 3 s, then direct (Recommended)": `AL_WORK_TURN_MAX_WAIT_MS`. The slowest single claim measured on a
-       slow runner, a 2.4 s repair-hint claim, finishes inside it.
+     - "Bounded at 3 s per claim, then direct (Recommended)": `AL_WORK_TURN_MAX_WAIT_MS`, counted from the start of
+       each claim (and of the selection and the release flush), never over time spent running turns. The slowest
+       single claim measured on a slow runner, a 2.4 s repair-hint claim, finishes inside it.
      - "Unbounded": a turn waits for the claim in flight however long it takes.
-   - Taken: "Bounded at 3 s, then direct (Recommended)".
-   - Cost if wrong: behind an outlier claim, a control races the batch as on #1003.
+   - Taken: "Bounded at 3 s per claim, then direct (Recommended)".
+   - Cost if wrong: behind an outlier claim, the waiting controls race the batch and each other as on #1003; with no
+     bound at all, a claim that hangs holds every waiting control with it.
 
 ## 5. Validation
 
@@ -180,9 +182,12 @@ if it is wrong.
 
 - **The turn.** `ALWorkTurnQueue` (`packages/shared/alm/work/al-work-turn-queue.ts`) is the generic mechanism: turns
   offered while it is open wait, at most a bound of them, and its runner runs those waiting when it reaches them,
-  oldest first, one after another; closing starts every waiting turn at once, and a turn that waited
-  `AL_WORK_TURN_MAX_WAIT_MS` (3 s) unstarted leaves the queue and runs at once, exactly once (decision 8; its timer is
-  the background `Timers` of `resilience/timers.ts`). `ALWorkHandler.runInTurn` offers to it,
+  oldest first, one after another; closing starts every waiting turn at once. The bound is per step of the runner
+  (decision 8): `startStep()` arms `AL_WORK_TURN_MAX_WAIT_MS` (3 s) when a claim, the selection (`open()`) or the
+  release flush starts, and `runWaiting()` disarms it when the runner comes back to the queue, so time spent running
+  turns counts toward nothing. If it fires, every turn then waiting starts at once, each once, and the queue refuses
+  turns until the next step. Its timer is the background `Timers` of `resilience/timers.ts`. A first build bounded
+  each turn's own wait; turns then timed out behind slower turns (below). `ALWorkHandler.runInTurn` offers to it,
   bounded at the owner's `pageSize` (16 for the outbound lane), and runs the task at once itself when the queue refuses
   it, so its callers hold no branch. A batch opens it when it starts. `shiftClaim` takes the expedited claims first;
   with none held it runs the waiting turns, claims a row a turn parked, then shifts its next claim. Disposal closes it,
@@ -200,8 +205,8 @@ if it is wrong.
 - **What a turn does not order.** Turns run between the claims a batch runs one at a time. A batch's dequeue group
   (`runClaimGroup`) starts its attempts together when the batch starts, and they stay in flight beside the turns, so on
   a lane that admits dequeued rows -- the WS server's -- a control still races the grouped rows' commits for the
-  message fence. Oldest first holds among the turns waiting; an arrival past the page or past the wait bound runs at
-  once, possibly ahead of older waiting turns.
+  message fence. Oldest first holds among the turns waiting; an arrival past the page or behind a claim that outlasts
+  the bound runs at once, possibly ahead of older waiting turns.
 - **Style.** The turn queue lives beside the handler, in `alm/work/`, its one user. In `packages/shared/resilience` it
   would have been a 23rd primitive against that folder's reviewed density disposition of 22, and loosening a reviewed
   limit is not decided under the overnight instruction (decision 6).
@@ -244,7 +249,8 @@ if it is wrong.
   2.8 / 7.1 / 15.2 s to 3.0 / 7.9 / 17.8 s, and the window from 5.8 / 9.7 / 18.9 s to 6.3 / 11.5 / 21.4 s. The probe's
   store charges every operation alike and serializes nothing, so it cannot show the waits behind the batch's
   IndexedDB transactions that the turn removes; the lane rerun of section 5 decides.
-- **The probe with the wait bound.** The bound counts a turn's wait behind the turns before it as well as behind the
-  claim in flight. At 100 and 200 ms per operation an admission takes over a second, so a turn queued behind several
-  others outwaits 3 s, runs at once and races them: parks 2 and 3 (4 before the turn, 0 with an unbounded wait), lost
-  fence checks 10 and 11. At 50 ms and below nothing parks. The probe now asserts no park only up to 50 ms.
+- **The probe and the bound.** Bounding each turn's own wait counted its wait behind the turns before it: at 100 and
+  200 ms per operation an admission takes over a second, so later turns outwaited 3 s, ran at once and raced: parks 2
+  and 3, lost fence checks 10 and 11. Bounded per claim, at 0 / 5 / 20 / 50 / 100 / 200 ms: parks 0 at every delay,
+  lost fence checks 0 / 0 / 2 / 0 / 0 / 0, every arrival at 50 ms and above taken in a turn, median gap commit latency
+  21 ms / 75 ms / 0.5 / 2.1 / 5.2 / 11.1 s. The probe asserts no park at every delay again.

@@ -419,8 +419,9 @@ export class ALWorkHandler<TSuccession = never> {
      * claims it took, before its next claim, oldest first among the turns waiting. One handed after the batch's last
      * turns runs in the batch a commit owes, or at once when none is owed. The task runs at once, possibly ahead of
      * older waiting turns, when no batch takes it -- none runs, a page of turns already waits, or the handler is
-     * disposed -- and when it waited `AL_WORK_TURN_MAX_WAIT_MS` unstarted. Neither a claim nor a turn may wait for a
-     * turn it hands: the batch reaches that turn only once they settled.
+     * disposed -- and when one claim, the selection or the release flush holds it past `AL_WORK_TURN_MAX_WAIT_MS`; its
+     * wait behind other turns counts toward no bound. Neither a claim nor a turn may wait for a turn it hands: the
+     * batch reaches that turn only once they settled.
      */
     async runInTurn<T>(task: () => Promise<T>): Promise<T> {
         return await (this.turns.offer(task) ?? task());
@@ -640,6 +641,7 @@ export class ALWorkHandler<TSuccession = never> {
         finally {
             // The sweep's finalizations are reserved rows already: a selection or a claim that
             // throws must not leave them waiting for their leases to expire.
+            this.turns.startStep();
             await this.flushReleases(releases, progress);
         }
         report.end(run === undefined ? 'aborted' : 'drained');
@@ -826,6 +828,7 @@ export class ALWorkHandler<TSuccession = never> {
         const { clock, runClaim } = this.dependencies;
         const runStartedAtMs = clock.nowMs();
         this.countExpeditedRun(claim);
+        this.turns.startStep();
         let result: ALWorkAttemptResult<TSuccession>;
         try {
             result = await (turn.attempt ?? runClaim(claim, turn.runStartedAtMs, turn.deferObservation));

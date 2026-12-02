@@ -170,59 +170,87 @@ describe('bounded turn queue', () => {
         expect(() => createQueue(0)).toThrow('A bounded turn queue takes at least one turn');
     });
 
-    it('runs a turn that waited its bound unstarted at once, beside whatever the runner runs, and only once', async () => {
+    it('never sends turns waiting behind slower turns direct: the bound counts no time spent running turns', async () => {
         const timers = createManualTimers(0);
         const turns = createOpenQueue(4, timers);
         const ran: string[] = [];
-        const overdue = turns.offer(async () => {
-            ran.push('overdue');
-            return 'overdue';
+        const slow = Promise.withResolvers<void>();
+        void turns.offer(async () => {
+            ran.push('slow');
+            await slow.promise;
+        });
+        void turns.offer(async () => {
+            ran.push('behind-slow');
+        });
+
+        const running = turns.runWaiting();
+        void turns.offer(async () => {
+            ran.push('offered-during-turns');
+        });
+        await timers.advance(10 * MAX_WAIT_MS);
+        expect(ran).toEqual(['slow']);
+        slow.resolve();
+        await running;
+        await turns.runWaiting();
+
+        expect(ran).toEqual(['slow', 'behind-slow', 'offered-during-turns']);
+        expect(timers.pendingCount()).toBe(0);
+    });
+
+    it('starts every turn waiting at once when one step outlasts the bound, each once, and refuses turns until the next step', async () => {
+        const timers = createManualTimers(0);
+        const turns = createOpenQueue(4, timers);
+        const ran: string[] = [];
+        const a = turns.offer(async () => {
+            ran.push('a');
+            return 'a';
+        });
+        void turns.offer(async () => {
+            ran.push('b');
         });
 
         await timers.advance(MAX_WAIT_MS - 1);
         expect(ran).toEqual([]);
         await timers.advance(1);
 
-        expect(ran).toEqual(['overdue']);
-        await expect(overdue).resolves.toBe('overdue');
-        expect(turns.hasWaiting()).toBe(false);
+        expect(ran).toEqual(['a', 'b']);
+        await expect(a).resolves.toBe('a');
+        expect(turns.offer(async () => {})).toBeUndefined();
         await expect(turns.runWaiting()).resolves.toBe(false);
         turns.close();
-        expect(ran).toEqual(['overdue']);
+        expect(ran).toEqual(['a', 'b']);
     });
 
-    it('leaves the turns behind an overdue one to their runner, oldest first', async () => {
+    it('arms the bound again for each step', async () => {
         const timers = createManualTimers(0);
         const turns = createOpenQueue(4, timers);
         const ran: string[] = [];
         void turns.offer(async () => {
-            ran.push('overdue');
-        });
-        await timers.advance(1_000);
-        void turns.offer(async () => {
             ran.push('a');
-        });
-        void turns.offer(async () => {
-            ran.push('b');
         });
 
         await timers.advance(MAX_WAIT_MS - 1_000);
-        await turns.runWaiting();
+        turns.startStep();
+        await timers.advance(MAX_WAIT_MS - 1);
+        expect(ran).toEqual([]);
+        await timers.advance(1);
 
-        expect(ran).toEqual(['overdue', 'a', 'b']);
+        expect(ran).toEqual(['a']);
+        turns.startStep();
+        expect(turns.offer(async () => {})).toBeDefined();
     });
 
-    it('cancels the wait bound of a turn its runner or a close started', async () => {
+    it('arms nothing while it is closed or running turns', async () => {
         const timers = createManualTimers(0);
-        const turns = createOpenQueue(4, timers);
-        void turns.offer(async () => {});
-        void turns.offer(async () => {});
-        expect(timers.pendingCount()).toBe(2);
+        const turns = createQueue(4, timers);
+        expect(timers.pendingCount()).toBe(0);
+        turns.open();
+        expect(timers.pendingCount()).toBe(1);
 
         await turns.runWaiting();
-        void turns.offer(async () => {});
+        expect(timers.pendingCount()).toBe(0);
+        turns.startStep();
         turns.close();
-
         expect(timers.pendingCount()).toBe(0);
     });
 });

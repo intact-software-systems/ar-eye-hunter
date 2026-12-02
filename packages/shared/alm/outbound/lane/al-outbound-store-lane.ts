@@ -311,7 +311,7 @@ export class ALOutboundStoreLane<TPrepared> {
      * A control its store cannot persist wrote nothing; its caller decides between a retry and not handled. One that
      * arrives while this lane's batch runs is admitted in that batch's turn, between two of its claims, so it never runs
      * beside a claim the batch runs one at a time; a dequeue group's attempts, started with the batch, still run beside
-     * it. One past the page of waiting turns, or past their wait bound, is admitted at once.
+     * it. One past the page of waiting turns, or held by one claim past the bound, is admitted at once.
      */
     async acceptControlMessage(
         msg: ALMessage,
