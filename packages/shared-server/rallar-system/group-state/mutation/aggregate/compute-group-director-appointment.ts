@@ -1,3 +1,4 @@
+import { readGroupSessionSchedule } from '@shared/api/group-sessions/group-session-schedule.ts';
 import { readRoomDirectorSuccession } from '@shared/api/room-directors/room-director-succession-record.ts';
 import { changeRoomDirectorSuccession } from '@shared/api/room-directors/change-room-director-succession.ts';
 import { createRallarGroupDirectorAppointment, mergeRallarGroupDirectorMetadata, readRallarGroupDirectorFromSnapshot, resolveRallarGroupDirectorAppointmentEligibility } from '@shared/api/group-director.ts';
@@ -31,6 +32,9 @@ export function computeGroupDirectorAppointment(
     }
     const snapshot = toPolicySnapshot(read, command.aggregateRef, facts.attemptAtEpochMs);
     if (command.input.succession) {
+        if (readGroupSessionSchedule(stored.value.metadata)?.seriesId) return rejected({ command, read, facts, rejectionCode: 'group-mutation-rejected',
+            message: 'Use the series occurrence host offer to hand over play.' });
+
         const result = changeRoomDirectorSuccession({
             snapshot, actor: { principalId, sessionId }, command: command.input.succession, nowEpochMs: facts.attemptAtEpochMs
         });

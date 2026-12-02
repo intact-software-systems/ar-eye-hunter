@@ -87,11 +87,56 @@ authorised socket generation. Its owner is
   `server-lost` for a survivor's close and `socket-closed` for a clean one.
 - **Loss bound:** within 90 s of a server's loss a survivor has found it lost
   and enqueued the closes of every socket it held: one lease to the lapse, the
-  1 s margin, and one poll interval. The bound covers detection and enqueue
-  only; AppInbox then runs the closes at its own pace (a local run of 1,000
-  sessions took 87 s from the lapse to the last completed close). The API
-  runtime refuses to start when its stream lease, the margin and the poll
-  interval sum past 90 s.
+  1 s margin, and one poll interval. The bound is a detection bound: it covers
+  finding the loss and enqueuing the closes, not running them. AppInbox then
+  runs the closes at room-cleanup throughput, and room cleanups in one scope run
+  one after another (a local run of 1,000 sessions in one workspace took 87 s
+  from the lapse to the last completed close). The API runtime refuses to start
+  when its stream lease, the margin and the poll interval sum past 90 s.
+- **A connect accepted but never upgraded:** a connect the lost server accepted
+  but never upgraded ends within 90 s plus the time to run one close. Its
+  command, enqueued before the loss, runs on any server's worker; while the
+  lost server's lease still reads `live` it completes and writes its record
+  under the lost holder, and a survivor's pass after the lapse closes it as any
+  other; once the lease no longer reads `live` it answers `inactive` and writes
+  none.
+- **A server that misses its lease is fenced as a whole:** a process stops as
+  one unit, not socket by socket, when its lease renewal is refused, when a
+  renewal fails, or when its own monotonic clock passes the send time of its
+  last answered renewal plus the lease, whether or not a renewal is still in
+  flight. It then stops its queue workers, closes every socket with `1012`
+  `rtc-topology-delivery-lease-lost`, stops its background tasks and its HTTP
+  server. While the process's monotonic clock keeps pace with the database's,
+  as it does through a suspension of the process, the local deadline is never
+  later than the database's expiry, so a process fences itself before a
+  survivor closes its sockets; a renewal slower than the lease fences a live
+  process.
+- **A false positive:** a server that was slow and not dead, suspended past its
+  lease, is treated as lost: a survivor closes its sockets' presence as
+  `server-lost`, dated at the lapse, and the server fences itself when it runs
+  again, before or as it reaches the database. Its clients reconnect through
+  another server, as after any close they did not ask for, and are present
+  again under their session ids on their new sockets; a send admitted in
+  between does not expect them. The fenced process's own close of each socket
+  is dropped by its lease check, and a second close of a generation already
+  closed would end nothing. `api-v1-cluster-suspended-server-fenced` reads it
+  end to end.
+- **The lone restart:** with one replica there is no survivor while the server
+  is down. Its replacement, a new process with a new holder id, closes the old
+  process's sockets at its first pass once its own lease is live and the old
+  lease has lapsed: within 90 s of the loss or one poll interval after the
+  replacement's lease is live, whichever is later, each dated at the old
+  lease's lapse. A client that reconnected to the replacement keeps its
+  presence on its new socket.
+- **Stated limits:** presence declared without a socket ends by the lease its
+  client named, 24 h when it named none; a pushed change whose queued work the
+  lost server had claimed can lag by the outbox lease, five minutes; a delayed
+  presence of a generation stamped between a survivor's close at the lapse and a
+  later-dated clean close of that generation is not refused, and presence
+  expiry removes it; when the whole host sleeps or its virtual machine is
+  paused, the process's monotonic clock can stop with it, and the process then
+  fences at its first refused renewal after it runs again, not at its local
+  deadline; the client-state row's 30-day lease stays as a backstop.
 - **Second close:** two survivors' closes of one record share their keys and
   are one entry each; a clean close and a survivor's close of one generation
   are two. Whichever runs first ends the rows and closes the guards. A close of

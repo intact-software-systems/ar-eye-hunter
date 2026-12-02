@@ -4,6 +4,7 @@ import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 import type { GroupFormationWsLiveResendCounts } from '@shared/rtc/group-formation-metrics.ts';
+import type { WsQueueBoxServerCapacityCountsDto } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-counts.ts';
 import type { WsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
 import type { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 
@@ -64,6 +65,8 @@ export interface RoomSendInstance {
     connectSession(sessionPeerId: string, socket: ConnectionContext.Socket): void;
     /** What the instance's live resend has done so far, read in memory. */
     getLiveResendCounts(): GroupFormationWsLiveResendCounts;
+    /** What the instance's capacity gates counted so far, read in memory. */
+    getCapacityCounts(): WsQueueBoxServerCapacityCountsDto;
     /** Stops the queue workers, disposes the WS service and disconnects the sessions; the pools stay open. */
     stop(): Promise<void>;
     /** Closes the instance's pools. */
@@ -163,6 +166,7 @@ function wireRoomSendInstance(
             }));
         },
         getLiveResendCounts: () => server.getLiveResendCounts(),
+        getCapacityCounts: () => server.getCapacityCounts(),
         stop: () => stopRoomSendWsServer(server, disconnects, nowEpochMs),
         close: () => lifecycle.close()
     };

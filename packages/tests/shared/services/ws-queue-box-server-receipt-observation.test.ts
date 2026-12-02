@@ -18,7 +18,7 @@ import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persis
 import { createInMemoryALAdmissionState, InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
 import { createDefaultInMemoryALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
-import { createALInboundAdmissionStore } from '@shared/alm/inbound/al-inbound-admission-store.ts';
+import { createALInboundAdmissionStore, type ALInboundAdmissionStore } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import type { ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { AL_OUTBOUND_COMMIT_ATTEMPTS } from '@shared/alm/outbound/control/al-outbound-control-admission.ts';
 import { createInMemoryALReceiptRecordStores } from '@shared/alm/receipt-record/al-receipt-record-stores.ts';
@@ -30,6 +30,7 @@ import { Either } from '@shared/resilience/Either.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/decode-ws-queue-box-server-prepared-message.ts';
+import { readWsQueueBoxServerIngressAdmission } from '@shared/services/ws-queue-box-server/receipt/read-ws-queue-box-server-ingress-admission.ts';
 import { toWsQueueBoxServerEndedReceiptControlId } from '@shared/services/ws-queue-box-server/receipt/to-ws-queue-box-server-receipt-control.ts';
 import type { WsServerInboundAuthorizer } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
 import { WsQueueBoxServerControlDelivery } from '@shared/services/ws-queue-box-server/ws-queue-box-server-control-delivery.ts';
@@ -323,14 +324,14 @@ describe('private upstream receipt observation', () => {
         const persisted = await admissionStore.readDeliverySurface({ senderId: 'origin', msgId: 'subject' }, Date.now());
         expect(persisted?.msg).toEqual(message);
         expect(persisted?.source).toMatchObject({ kind: 'ws-client', peerId: 'origin', authenticatedScope: SCOPE });
-        expect(await admissionStore.readIngressAudience('subject', 'origin')).toEqual(['recipient']);
+        expect(await readIngressRecipients(admissionStore, 'subject', 'origin')).toEqual(['recipient']);
         console.log(
             'Ordinary business admission effects:',
             JSON.stringify({
                 admission: admission.right?.kind,
                 persistedMsgId: persisted?.msg.id.msgId,
                 originPeerId: persisted?.source.kind === 'ws-client' ? persisted.source.peerId : undefined,
-                recipientPeerIds: await admissionStore.readIngressAudience('subject', 'origin'),
+                recipientPeerIds: await readIngressRecipients(admissionStore, 'subject', 'origin'),
                 ackAcceptance: accepted.right?.kind,
                 completeReceipt: events.some((event) => event.kind === 'receipt-outbox' && event.receipt.phase === 'complete')
             })
@@ -460,7 +461,7 @@ describe('private upstream receipt observation', () => {
             const admitted = await inboundStores.admissionStore.readDeliverySurface({ senderId: 'origin', msgId: 'subject' }, Date.now());
             expect(admitted?.msg).toEqual(message);
             expect(admitted?.source).toMatchObject({ kind: 'ws-client', peerId: 'origin', authenticatedScope: SCOPE });
-            expect(await inboundStores.admissionStore.readIngressAudience('subject', 'origin')).toEqual(['recipient']);
+            expect(await readIngressRecipients(inboundStores.admissionStore, 'subject', 'origin')).toEqual(['recipient']);
             // The ended work retries a retained admission until the outbox holds its row: the retry reads the row the
             // replay stored as the outbox's duplicate, under the one control id, and sends nothing more.
             await expect.poll(async () => {
@@ -875,7 +876,7 @@ async function createObservedAggregation(
         qosProvider: undefined,
         queueEngine: engine,
         recordStores,
-        readIngressAudience: async () => undefined,
+        readIngressAdmission: async () => undefined,
         enqueueOutbox: enqueue,
         liveDelivery: { sendToResolvedPeer: () => 0, sendToResolvedPeerWithEvidence: () => ({ sentCount: 0, writes: [] }) },
         acceptServerControl: async () => ({ kind: 'not-handled' }),
@@ -1008,7 +1009,7 @@ describe('owned receipt count observation', () => {
         const misaddressed = { ...payload, toPeerId: 'wrong', fromPeerId: 'other' };
         const identity: ALMessage['id'] = { v: 4, msgId: 'repeated', senderId: 'other', ts: 900, traceId: 'trace-receipt-control-1' };
         for (const stage of ['ingress-protocol', 'runtime-protocol'] as const) {
-            expect(await aggregation.readRelayedAckRejection(misaddressed, { stage, controlIdentity: identity })).toEqual({
+            expect(await aggregation.readRelayedAckRejection(misaddressed, SCOPE, { stage, controlIdentity: identity })).toEqual({
                 code: 'unauthorized',
                 message: 'AL acknowledgement is not addressed to the origin it names'
             });
@@ -1030,7 +1031,7 @@ describe('owned receipt count observation', () => {
         await aggregation.acceptControlMessage(newALAckControlMessage(identity, misaddressed));
         expect(events.at(-1)).toMatchObject({ kind: 'ack-count', controlMsgId: 'repeated', outcome: 'rejected', after: undefined });
         const outsideAndLate = { ...payload, fromPeerId: 'outside', logicalRecipientPeerId: 'outside' };
-        expect(await aggregation.readRelayedAckRejection(outsideAndLate, { stage: 'runtime-protocol', controlIdentity: identity })).toEqual({
+        expect(await aggregation.readRelayedAckRejection(outsideAndLate, SCOPE, { stage: 'runtime-protocol', controlIdentity: identity })).toEqual({
             code: 'unauthorized',
             message: 'AL acknowledgement confirms no recipient of the frozen audience; AL acknowledgement arrived after its receipt deadline'
         });
@@ -1074,12 +1075,12 @@ describe('owned receipt count observation', () => {
             );
             clockReads = 0;
             const misaddressed = { ...createReceiverAcknowledgementPayload(), toPeerId: 'wrong' };
-            expect(await aggregation.readRelayedAckRejection(misaddressed, { stage: 'ingress-protocol', controlIdentity: identity }))
+            expect(await aggregation.readRelayedAckRejection(misaddressed, SCOPE, { stage: 'ingress-protocol', controlIdentity: identity }))
                 .toEqual({
                     code: 'unauthorized',
                     message: 'AL acknowledgement is not addressed to the origin it names'
                 });
-            expect(await aggregation.readRelayedAckRejection(misaddressed, { stage: 'ingress-protocol', controlIdentity: undefined })).toEqual({
+            expect(await aggregation.readRelayedAckRejection(misaddressed, SCOPE, { stage: 'ingress-protocol', controlIdentity: undefined })).toEqual({
                 code: 'unauthorized',
                 message: 'AL acknowledgement is not addressed to the origin it names'
             });
@@ -1192,7 +1193,7 @@ describe('private evidence does not control delivery', () => {
             const endedWork = await record.read({ originPeerId: 'origin', msgId: 'subject' });
             expect(endedWork.right?.head.phase).toBe('complete');
             expect(
-                (await aggregation.readRelayedAckRejection(createReceiverAcknowledgementPayload(), {
+                (await aggregation.readRelayedAckRejection(createReceiverAcknowledgementPayload(), SCOPE, {
                     stage: 'runtime-protocol',
                     controlIdentity: undefined
                 }))?.message
@@ -1467,11 +1468,11 @@ describe('receipt observations name the trace', () => {
         });
         const outside = { ...createReceiverAcknowledgementPayload(), fromPeerId: 'outside', logicalRecipientPeerId: 'outside' };
 
-        expect((await aggregation.readRelayedAckRejection(outside, { stage: 'runtime-protocol', controlIdentity: undefined }))?.code)
+        expect((await aggregation.readRelayedAckRejection(outside, SCOPE, { stage: 'runtime-protocol', controlIdentity: undefined }))?.code)
             .toBe('unauthorized');
         expect(events).toEqual([]);
         expect(
-            (await aggregation.readRelayedAckRejection(outside, {
+            (await aggregation.readRelayedAckRejection(outside, SCOPE, {
                 stage: 'runtime-protocol',
                 controlIdentity: { v: 4, msgId: 'ack-outside', senderId: 'outside', ts: 900, traceId: CONTROL_TRACE }
             }))?.code
@@ -1518,3 +1519,14 @@ describe('closed ACK facts of a v3 acknowledgement', () => {
         expect(toWsQueueBoxServerReceiptAckFacts(ack)?.ack.proof).toBeNull();
     });
 });
+
+/** Whom the store holds the origin's send admitted to, as the WS server's receipt reads its admission. */
+async function readIngressRecipients(store: ALInboundAdmissionStore, msgId: string, originPeerId: string): Promise<readonly string[] | undefined> {
+    const admission = await readWsQueueBoxServerIngressAdmission({
+        stores: [store],
+        reference: { senderId: originPeerId, msgId },
+        nowMs: Date.now(),
+        asksReceipt: () => true
+    });
+    return admission?.recipientPeerIds;
+}

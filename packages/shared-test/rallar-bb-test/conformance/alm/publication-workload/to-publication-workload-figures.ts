@@ -1,26 +1,41 @@
 import { AL_PUBLICATION_FIGURE_AGE_BOUNDS_MS } from '@shared/alm/outbound/publication/al-outbound-publication-figures.ts';
-import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import { assertBoundedHistogram } from '@shared/measurement/assert-bounded-histogram.ts';
-import { decodeBoundedHistogramOnBounds, type BoundedHistogram } from '@shared/measurement/bounded-histogram.ts';
+import type { BoundedHistogram } from '@shared/measurement/bounded-histogram.ts';
 import { computeBoundedHistogramMerged } from '@shared/measurement/compute-bounded-histogram-merged.ts';
-import {
-    computeBoundedHistogramQuantile,
-    type BoundedHistogramQuantile
-} from '@shared/measurement/compute-bounded-histogram-quantile.ts';
 import { Either, EitherCollectors } from '@shared/resilience/Either.ts';
 
-import type { AlmReceivedSampleAge } from '../../../alm/rallar-black-box-alm-result-values.ts';
 import type { RallarBlackBoxDistributedGroupRef } from '../../../distributed-run.ts';
-import { decodeNonNegativeInteger, decodeRecord } from '../../../runtime/decode-runtime-result-values.ts';
 
+import {
+    computePublicationWorkloadExcludedFigures,
+    PUBLICATION_WORKLOAD_EXCLUDED_ROLES,
+    type PublicationWorkloadExcludedFigures,
+    type PublicationWorkloadExcludedResults,
+    type PublicationWorkloadExcludedRole
+} from './compute-publication-workload-excluded-figures.ts';
+import { computePublicationWorkloadLostSequenceNumbers } from './compute-publication-workload-lost-frame-count.ts';
 import { computePublicationWorkloadPlan, type PublicationWorkloadPlan } from './compute-publication-workload-plan.ts';
 import {
+    decodePublicationWorkloadChurner,
+    type DecodedPublicationWorkloadChurner,
+    type PublicationWorkloadChurnerFigures,
+    type PublicationWorkloadChurnerResults
+} from './decode-publication-workload-churner-figures.ts';
+import {
     decodePublicationWorkloadPublisherFigures,
+    decodePublicationWorkloadSends,
     type PublicationWorkloadPublisherFigures,
     type PublicationWorkloadPublisherResults
 } from './decode-publication-workload-publisher-figures.ts';
-import { PUBLICATION_WORKLOAD_SENT_AT_FIELD } from './to-publication-workload-payload.ts';
+import {
+    decodePublicationWorkloadSubscriber,
+    toPublicationWorkloadSampleAge,
+    type DecodedPublicationWorkloadSubscriber,
+    type PublicationWorkloadSampleAge,
+    type PublicationWorkloadSubscriberFigures,
+    type PublicationWorkloadSubscriberResults
+} from './decode-publication-workload-subscriber-figures.ts';
 import {
     validatePublicationWorkloadParameters,
     type PublicationWorkloadParameters
@@ -37,21 +52,21 @@ export interface PublicationWorkloadRun {
 }
 
 /**
- * The results of one room's agents, by role: one result per publisher and per subscriber of the room. The point's
- * `publisherCount` and its plan's `subscriberCount` state how many those are, and no two results of a run are one
- * agent's.
+ * The results of one room's agents, by role: one result per publisher, per stable subscriber, per churning subscriber
+ * and per member a granted topic excludes. The point's `publisherCount` and its plan's `stableSubscriberCount`,
+ * `churningSubscriberCount`, `unsubscribedHolderCount` and `nonHolderCount` state how many those are, and no two results
+ * of a run are one agent's.
  */
 export interface PublicationWorkloadRoomResults {
     /** The group whose agents left the results, as the caller that gathered them states it. */
     readonly group: RallarBlackBoxDistributedGroupRef;
     readonly publishers: readonly PublicationWorkloadPublisherResults[];
+    /** The subscribers that stayed through the window. */
     readonly subscribers: readonly PublicationWorkloadSubscriberResults[];
-}
-
-export interface PublicationWorkloadSubscriberResults {
-    readonly agentId: string;
-    /** The `value` of the result of the subscriber's `messages.received`, whose command named `ageFrom`. */
-    readonly received: ApiJsonValue | undefined;
+    /** The subscribers that churned; none for a point with no churn. */
+    readonly churners: readonly PublicationWorkloadChurnerResults[];
+    /** The members a granted topic excludes; none on the room topic. */
+    readonly excluded: readonly PublicationWorkloadExcludedResults[];
 }
 
 /**
@@ -73,7 +88,7 @@ export interface PublicationWorkloadMeasuredFigures {
     readonly rooms: readonly PublicationWorkloadRoomFigures[];
     /** Every publisher result of every room together. */
     readonly published: PublicationWorkloadPublishedFigures;
-    /** Every subscriber result of every room together. */
+    /** Every stable subscriber result of every room together. */
     readonly delivered: PublicationWorkloadDeliveredFigures;
 }
 
@@ -82,11 +97,15 @@ export interface PublicationWorkloadRoomFigures {
     readonly group: RallarBlackBoxDistributedGroupRef;
     /** One entry per publisher of the room, in the order of the run's results. */
     readonly publishers: readonly PublicationWorkloadPublisherFigures[];
-    /** One entry per subscriber of the room, in the order of the run's results. */
+    /** One entry per stable subscriber of the room, in the order of the run's results. */
     readonly subscribers: readonly PublicationWorkloadSubscriberFigures[];
+    /** One entry per churning subscriber of the room, in the order of the run's results. */
+    readonly churners: readonly PublicationWorkloadChurnerFigures[];
+    /** One entry per member a granted topic excludes, in the order of the run's results. */
+    readonly excluded: readonly PublicationWorkloadExcludedFigures[];
     /** The room's publisher results together. */
     readonly published: PublicationWorkloadPublishedFigures;
-    /** The room's subscriber results together. */
+    /** The room's stable subscriber results together: a churner's are not of the same window. */
     readonly delivered: PublicationWorkloadDeliveredFigures;
 }
 
@@ -103,15 +122,6 @@ export interface PublicationWorkloadPublishedFigures {
     readonly droppedSends: number | null;
 }
 
-export interface PublicationWorkloadSubscriberFigures {
-    readonly agentId: string;
-    /** Every copy the count matched. More copies than the publishers had frames stay more: nothing clips it to the plan. */
-    readonly observed: number;
-    /** The matched copies that gave no age; `observed` is these and the recorded samples together. */
-    readonly unrecordedSamples: number;
-    readonly sampleAgeMs: PublicationWorkloadSampleAge;
-}
-
 /**
  * Several subscriber results as one: their copies and their unrecorded samples added, and every recorded age in one
  * histogram. A percentile of it therefore ranks every delivered sample; it is no mean of the subscribers' percentiles.
@@ -124,41 +134,13 @@ export interface PublicationWorkloadDeliveredFigures {
     readonly sampleAgeMs: PublicationWorkloadSampleAge;
 }
 
-/**
- * Delivered sample ages in milliseconds, of one subscriber or of several together: a subscriber's clock when its event
- * log recorded a copy, less the publisher's clock when its loop resolved that send. An age therefore holds the
- * harness's admission, the publication stage's hold, the transit, the delivery to the page's subscriber and the bridge
- * into the agent's runtime, and between two machines their clock offset too. It covers only the copies that arrived, so
- * it is read beside `observed`.
- */
-export type PublicationWorkloadSampleAge = PublicationWorkloadNoSampleAge | PublicationWorkloadRecordedSampleAge;
-
-/** No matched copy gave an age. Said outright, because a zero would read as a measured age. */
-export interface PublicationWorkloadNoSampleAge {
-    readonly kind: 'no-samples';
-}
-
-/** Each percentile is the bucket range of `computeBoundedHistogramQuantile`, never one value. */
-export interface PublicationWorkloadRecordedSampleAge {
-    readonly kind: 'recorded';
-    readonly count: number;
-    readonly min: number;
-    readonly max: number;
-    readonly p50: BoundedHistogramQuantile;
-    readonly p95: BoundedHistogramQuantile;
-    readonly p99: BoundedHistogramQuantile;
-}
-
-/** A subscriber's figures beside the histogram they summarise, which a delivered figure merges. */
-interface DecodedSubscriber {
-    readonly figures: PublicationWorkloadSubscriberFigures;
-    readonly ageMs: BoundedHistogram;
-}
-
+/** The room's publisher, subscriber and churner results decoded, and its two figures over them. */
 interface DecodedRoom {
     readonly group: RallarBlackBoxDistributedGroupRef;
     readonly publishers: readonly PublicationWorkloadPublisherFigures[];
-    readonly subscribers: readonly DecodedSubscriber[];
+    readonly subscribers: readonly DecodedPublicationWorkloadSubscriber[];
+    readonly churners: readonly DecodedPublicationWorkloadChurner[];
+    readonly excluded: readonly PublicationWorkloadExcludedFigures[];
     readonly published: PublicationWorkloadPublishedFigures;
     readonly delivered: PublicationWorkloadDeliveredFigures;
 }
@@ -167,7 +149,8 @@ interface DecodedRoom {
  * The left names every field that cannot be read, each issue starting with the field's path: under `$.parameters` a
  * bound of the family the point breaks, at `$.rooms` and under `$.rooms[r]` what `validateRunRooms` and then
  * `validateRunAgents` hold the run to, and under `$.rooms[r].publishers[p].loop`, `$.rooms[r].publishers[p].stats`,
- * `$.rooms[r].publishers[p].lossRelease` and `$.rooms[r].subscribers[s].received` a field of that result value.
+ * `$.rooms[r].publishers[p].lossRelease`, `$.rooms[r].subscribers[s].received` and `.arrivals`, and for a point with
+ * churn `$.rooms[r].publishers[p].connect` and `$.rooms[r].churners[c]...` a field of that result value.
  */
 export function toPublicationWorkloadFigures(
     run: PublicationWorkloadRun
@@ -175,7 +158,9 @@ export function toPublicationWorkloadFigures(
     const parameterIssues = validatePublicationWorkloadParameters(run.parameters)
         .map((issue) => `$.parameters${issue.path.slice(1)} is not valid: ${issue.message}`);
     const plan = parameterIssues.length > 0 ? undefined : computePublicationWorkloadPlan(run.parameters);
-    const rooms = run.rooms.map((room, index) => decodeRoom(room, `$.rooms[${index}]`, run.parameters));
+    const rooms = run.rooms.map((room, index) =>
+        decodeRoom(room, `$.rooms[${index}]`, { parameters: run.parameters, plan })
+    );
     const decodedRooms = EitherCollectors.toListFoldRights(rooms);
     const delivered = computeDeliveredFigures(decodedRooms.flatMap((room) => room.subscribers));
     const issues = [
@@ -195,6 +180,8 @@ export function toPublicationWorkloadFigures(
                 group: room.group,
                 publishers: room.publishers,
                 subscribers: room.subscribers.map((subscriber) => subscriber.figures),
+                churners: room.churners.map((churner) => churner.figures),
+                excluded: room.excluded,
                 published: room.published,
                 delivered: room.delivered
             })),
@@ -206,9 +193,9 @@ export function toPublicationWorkloadFigures(
 
 /**
  * What a run of the point holds: at `$.rooms` one room per group of the point; at `$.rooms[r].group` the point's group
- * at that place, so that no room's figures stand under another room's group; and at `$.rooms[r].publishers` and
- * `$.rooms[r].subscribers` one result per agent of that role, which only a point with a plan states. A result too few
- * leaves an agent out of the record.
+ * at that place, so that no room's figures stand under another room's group; and at `$.rooms[r].publishers`,
+ * `$.rooms[r].subscribers` and `$.rooms[r].churners` one result per agent of that role, which only a point with a plan
+ * states. A result too few leaves an agent out of the record.
  */
 function validateRunRooms(run: PublicationWorkloadRun, plan: PublicationWorkloadPlan | undefined): readonly string[] {
     const { groups, publisherCount } = run.parameters;
@@ -224,7 +211,9 @@ function validateRunRooms(run: PublicationWorkloadRun, plan: PublicationWorkload
                     ? []
                     : [`${path}.group must be the point's group at that place, ${JSON.stringify(groups[index])}`]),
                 ...validateRoleResultCount(room.publishers.length, expectedPublisherCount, `${path}.publishers`),
-                ...validateRoleResultCount(room.subscribers.length, plan?.subscriberCount, `${path}.subscribers`)
+                ...validateRoleResultCount(room.subscribers.length, plan?.stableSubscriberCount, `${path}.subscribers`),
+                ...validateRoleResultCount(room.churners.length, plan?.churningSubscriberCount, `${path}.churners`),
+                ...validateExcludedResultCounts(room, plan, `${path}.excluded`)
             ];
         })
     ];
@@ -240,16 +229,36 @@ function validateRoleResultCount(
         : [`${path} must hold ${expectedCount} results, one per agent of the role; it holds ${resultCount}`];
 }
 
+/** Each kind of excluded member is checked apart, since one result list holds both. */
+function validateExcludedResultCounts(
+    room: PublicationWorkloadRoomResults,
+    plan: PublicationWorkloadPlan | undefined,
+    path: string
+): readonly string[] {
+    const expectedCounts: Readonly<Record<PublicationWorkloadExcludedRole, number | undefined>> = {
+        'unsubscribed-holder': plan?.unsubscribedHolderCount,
+        'non-holder': plan?.nonHolderCount
+    };
+    return PUBLICATION_WORKLOAD_EXCLUDED_ROLES.flatMap((role) => {
+        const resultCount = room.excluded.filter((excluded) => excluded.role === role).length;
+        const expectedCount = expectedCounts[role];
+        return expectedCount === undefined || resultCount === expectedCount
+            ? []
+            : [`${path} must hold ${expectedCount} ${role} results, one per agent of the role; it holds ${resultCount}`];
+    });
+}
+
 /**
  * A run names an agent once, whatever the room and the role: an agent runs one recipe in one room. A second result
  * under its id is the same result again, which would count its messages twice in a figure of the room or of the point,
  * or another agent's result under a wrong name. Each result after the first that names the agent is reported.
  */
 function validateRunAgents(rooms: readonly PublicationWorkloadRoomResults[]): readonly string[] {
-    const named = rooms.flatMap((room, index) => [
-        ...room.publishers.map(({ agentId }, place) => ({ agentId, path: `$.rooms[${index}].publishers[${place}]` })),
-        ...room.subscribers.map(({ agentId }, place) => ({ agentId, path: `$.rooms[${index}].subscribers[${place}]` }))
-    ]);
+    const named = rooms.flatMap((room, index) =>
+        (['publishers', 'subscribers', 'churners', 'excluded'] as const).flatMap((role) =>
+            room[role].map(({ agentId }, place) => ({ agentId, path: `$.rooms[${index}].${role}[${place}]` }))
+        )
+    );
     return named.flatMap(({ agentId, path }, index) => {
         const first = named.findIndex((earlier) => earlier.agentId === agentId);
         return first === index
@@ -258,25 +267,34 @@ function validateRunAgents(rooms: readonly PublicationWorkloadRoomResults[]): re
     });
 }
 
+/** The point beside its plan, which a point that breaks a bound of the family has none of. */
+interface DecodedPoint {
+    readonly parameters: PublicationWorkloadParameters;
+    readonly plan: PublicationWorkloadPlan | undefined;
+}
+
 function decodeRoom(
     room: PublicationWorkloadRoomResults,
     path: string,
-    parameters: PublicationWorkloadParameters
+    point: DecodedPoint
 ): Either<readonly string[], DecodedRoom> {
+    const { parameters } = point;
     const publishers = room.publishers
         .map((publisher, index) =>
             decodePublicationWorkloadPublisherFigures(publisher, `${path}.publishers[${index}]`, parameters.loss)
         );
     const subscribers = room.subscribers
-        .map((subscriber, index) => decodeSubscriber(subscriber, `${path}.subscribers[${index}].received`));
+        .map((subscriber, index) => decodePublicationWorkloadSubscriber(subscriber, `${path}.subscribers[${index}]`));
+    const churners = decodeChurners(room, path, point);
     const decodedSubscribers = EitherCollectors.toListFoldRights(subscribers);
     const delivered = computeDeliveredFigures(decodedSubscribers);
     const issues = [
         ...EitherCollectors.toListFoldLefts(publishers).flat(),
         ...EitherCollectors.toListFoldLefts(subscribers).flat(),
+        ...(churners.left ?? []),
         ...(delivered.left === undefined ? [] : [`${path}.subscribers give no delivered sample age: ${delivered.left}`])
     ];
-    if (issues.length > 0 || delivered.right === undefined) {
+    if (issues.length > 0 || churners.right === undefined || delivered.right === undefined) {
         return Either.ofLeft(issues);
     }
     const decodedPublishers = EitherCollectors.toListFoldRights(publishers);
@@ -284,54 +302,44 @@ function decodeRoom(
         group: room.group,
         publishers: decodedPublishers,
         subscribers: decodedSubscribers,
+        churners: churners.right,
+        excluded: room.excluded.map(computePublicationWorkloadExcludedFigures),
         published: computePublishedFigures(decodedPublishers),
         delivered: delivered.right
     });
 }
 
-function decodeSubscriber(
-    subscriber: PublicationWorkloadSubscriberResults,
-    path: string
-): Either<readonly string[], DecodedSubscriber> {
-    const received = decodeRecord(subscriber.received);
-    const observed = decodeNonNegativeInteger(received.observed);
-    const sampleAge = decodeSampleAge(received.sampleAge, `${path}.sampleAge`);
-    if (observed === undefined || sampleAge.right === undefined) {
-        return Either.ofLeft([
-            ...(observed === undefined ? [`${path}.observed must be a whole number of at least 0`] : []),
-            ...(sampleAge.left ?? [])
-        ]);
+/**
+ * A churner is owed the frames of every publisher of its room, so a room with churners reads every publisher's sends;
+ * a room without reads none, and neither does a point with no plan, whose frames are not counted. Over `ws` the frames
+ * the point's loss drops are owed to no one.
+ */
+function decodeChurners(
+    room: PublicationWorkloadRoomResults,
+    path: string,
+    point: DecodedPoint
+): Either<readonly string[], readonly DecodedPublicationWorkloadChurner[]> {
+    const { parameters, plan } = point;
+    if (room.churners.length === 0 || plan === undefined) {
+        return Either.ofRight([]);
     }
-    const { ageMs, unrecordedSamples } = sampleAge.right;
-    if (ageMs.count + unrecordedSamples !== observed) {
-        return Either.ofLeft([
-            `${path}.observed must be ${path}.sampleAge.ageMs.count and ${path}.sampleAge.unrecordedSamples together`
-        ]);
+    const sends = room.publishers
+        .map((publisher, index) => decodePublicationWorkloadSends(publisher, `${path}.publishers[${index}]`));
+    const sendIssues = EitherCollectors.toListFoldLefts(sends).flat();
+    if (sendIssues.length > 0) {
+        return Either.ofLeft(sendIssues);
     }
-    return Either.ofRight({
-        figures: { agentId: subscriber.agentId, observed, unrecordedSamples, sampleAgeMs: toSampleAge(ageMs) },
-        ageMs
-    });
-}
-
-/** An age read from another payload field than the family's send stamp is not the family's delivered age. */
-function decodeSampleAge(value: unknown, path: string): Either<readonly string[], AlmReceivedSampleAge> {
-    if (!isApiJsonObject(value)) {
-        return Either.ofLeft([`${path} must be an object: the count named no ageFrom`]);
-    }
-    const ageMs = decodeBoundedHistogramOnBounds(value.ageMs, `${path}.ageMs`, AL_PUBLICATION_FIGURE_AGE_BOUNDS_MS);
-    const unrecordedSamples = decodeNonNegativeInteger(value.unrecordedSamples);
-    const issues = [
-        ...(value.from === PUBLICATION_WORKLOAD_SENT_AT_FIELD
-            ? []
-            : [`${path}.from must be ${PUBLICATION_WORKLOAD_SENT_AT_FIELD}, the field of the family's send stamp`]),
-        ...(ageMs.left ?? []),
-        ...(unrecordedSamples === undefined ? [`${path}.unrecordedSamples must be a whole number of at least 0`] : [])
-    ];
-    if (issues.length > 0 || ageMs.right === undefined || unrecordedSamples === undefined) {
-        return Either.ofLeft(issues);
-    }
-    return Either.ofRight({ from: PUBLICATION_WORKLOAD_SENT_AT_FIELD, ageMs: ageMs.right, unrecordedSamples });
+    const churnerRoom = {
+        sends: EitherCollectors.toListFoldRights(sends).flat(),
+        lostSequenceNumbers: computePublicationWorkloadLostSequenceNumbers(parameters, plan.frameCount),
+        cycleCount: parameters.churn.kind === 'cycles' ? parameters.churn.cycleCount : undefined
+    };
+    const churners = room.churners
+        .map((churner, index) => decodePublicationWorkloadChurner(churner, `${path}.churners[${index}]`, churnerRoom));
+    const churnerIssues = EitherCollectors.toListFoldLefts(churners).flat();
+    return churnerIssues.length > 0
+        ? Either.ofLeft(churnerIssues)
+        : Either.ofRight(EitherCollectors.toListFoldRights(churners));
 }
 
 /**
@@ -340,7 +348,7 @@ function decodeSampleAge(value: unknown, path: string): Either<readonly string[]
  * throw.
  */
 function computeDeliveredFigures(
-    subscribers: readonly DecodedSubscriber[]
+    subscribers: readonly DecodedPublicationWorkloadSubscriber[]
 ): Either<string, PublicationWorkloadDeliveredFigures> {
     const noAgeMs = assertBoundedHistogram(AL_PUBLICATION_FIGURE_AGE_BOUNDS_MS, 'AL_PUBLICATION_FIGURE_AGE_BOUNDS_MS');
     return subscribers
@@ -356,7 +364,7 @@ function computeDeliveredFigures(
             subscriberCount: subscribers.length,
             observed: subscribers.reduce((total, { figures }) => total + figures.observed, 0),
             unrecordedSamples: subscribers.reduce((total, { figures }) => total + figures.unrecordedSamples, 0),
-            sampleAgeMs: toSampleAge(ageMs)
+            sampleAgeMs: toPublicationWorkloadSampleAge(ageMs)
         }));
 }
 
@@ -378,14 +386,4 @@ function computePublishedFigures(
             0
         )
     };
-}
-
-function toSampleAge(ageMs: BoundedHistogram): PublicationWorkloadSampleAge {
-    const p50 = computeBoundedHistogramQuantile(ageMs, 0.5);
-    const p95 = computeBoundedHistogramQuantile(ageMs, 0.95);
-    const p99 = computeBoundedHistogramQuantile(ageMs, 0.99);
-    if (ageMs.min === null || ageMs.max === null || p50 === undefined || p95 === undefined || p99 === undefined) {
-        return { kind: 'no-samples' };
-    }
-    return { kind: 'recorded', count: ageMs.count, min: ageMs.min, max: ageMs.max, p50, p95, p99 };
 }

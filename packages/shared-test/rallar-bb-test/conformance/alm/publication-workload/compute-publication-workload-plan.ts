@@ -1,5 +1,6 @@
 import { computePublicationWorkloadLostFrameCount } from './compute-publication-workload-lost-frame-count.ts';
 import type { PublicationWorkloadParameters } from './validate-publication-workload-parameters.ts';
+import { computePublicationWorkloadExcludedCount } from './validate-publication-workload-topic.ts';
 
 /** What one point of the family sends and expects, in whole messages. */
 export interface PublicationWorkloadPlan {
@@ -10,8 +11,19 @@ export interface PublicationWorkloadPlan {
     readonly roomCount: number;
     /** The agents of every room together. */
     readonly agentCount: number;
-    /** The agents of one room that only subscribe. */
+    /**
+     * The agents of one room that only subscribe, the stable and the churning together. On a granted topic they hold
+     * `subscribe` and subscribe; the members the topic excludes are not among them.
+     */
     readonly subscriberCount: number;
+    /** One room's subscribers that stay through the window. */
+    readonly stableSubscriberCount: number;
+    /** One room's subscribers that leave and rejoin in it; 0 for a point with no churn. */
+    readonly churningSubscriberCount: number;
+    /** One room's members that hold `subscribe` on a granted topic and never subscribe; 0 on the room topic. */
+    readonly unsubscribedHolderCount: number;
+    /** One room's members that hold no grant on a granted topic; 0 on the room topic. */
+    readonly nonHolderCount: number;
     /**
      * The frames one publisher's publication stage is expected to hand to a carrier. A loss acts later, on the written
      * frame, so it takes none of them away.
@@ -37,8 +49,8 @@ export interface PublicationWorkloadPlan {
      */
     readonly minAcceptedSends: number;
     /**
-     * Every publisher's expected admissions less its expected lost frames, to every other member of its room,
-     * publishers included, over all rooms.
+     * Every publisher's expected admissions less its expected lost frames, over all rooms: on the room topic to every
+     * other member of its room, publishers included; on a granted topic to the room's subscribers alone.
      */
     readonly logicalFanoutMessages: number;
 }
@@ -58,12 +70,20 @@ export function computePublicationWorkloadPlan(parameters: PublicationWorkloadPa
     const expectedAdmissions = frameCount;
     const expectedLostFrames = computePublicationWorkloadLostFrameCount(parameters, frameCount);
     const expectedInboundMessages = (expectedAdmissions - expectedLostFrames) * publisherCount;
+    const { topic } = parameters;
+    const subscriberCount = participantCount - publisherCount - computePublicationWorkloadExcludedCount(topic);
+    const churningSubscriberCount = parameters.churn.kind === 'cycles' ? parameters.churn.churnersPerRoom : 0;
+    const recipientCount = topic.kind === 'granted' ? subscriberCount : participantCount - 1;
     return {
         frameCount,
         configuredRateHz: 1_000 / parameters.publishIntervalMs,
         roomCount,
         agentCount: roomCount * participantCount,
-        subscriberCount: participantCount - publisherCount,
+        subscriberCount,
+        stableSubscriberCount: subscriberCount - churningSubscriberCount,
+        churningSubscriberCount,
+        unsubscribedHolderCount: topic.kind === 'granted' ? topic.unsubscribedHolderCount : 0,
+        nonHolderCount: topic.kind === 'granted' ? topic.nonHolderCount : 0,
         expectedAdmissions,
         expectedLostFrames,
         expectedInboundMessages,
@@ -72,15 +92,18 @@ export function computePublicationWorkloadPlan(parameters: PublicationWorkloadPa
             parameters.minReceiveRatio
         ),
         minAcceptedSends: computePublicationWorkloadMinimumCount(expectedAdmissions, parameters.minSendSuccessRatio),
-        logicalFanoutMessages: expectedInboundMessages * (participantCount - 1) * roomCount
+        logicalFanoutMessages: expectedInboundMessages * recipientCount * roomCount
     };
 }
 
 /**
- * The smallest whole count whose share of `expected` reaches the ratio. The count is tested as a share because the
- * product alone can land under the whole number it stands for: 100 x 0.57 is 56.99999999999999.
+ * The smallest whole count whose share of `expected` reaches the ratio, and none of none. The count is tested as a share
+ * because the product alone can land under the whole number it stands for: 100 x 0.57 is 56.99999999999999.
  */
 export function computePublicationWorkloadMinimumCount(expected: number, ratio: number): number {
+    if (expected === 0) {
+        return 0;
+    }
     const floor = Math.floor(expected * ratio);
     return floor / expected >= ratio ? floor : floor + 1;
 }

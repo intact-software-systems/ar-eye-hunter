@@ -2,6 +2,7 @@ import type { ALNackReason, ALReceiptPayload, ALRepairReason } from '@shared/al-
 import type { ALMessageRejection } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import type { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import type { GroupFormationWsLiveResendCounts } from '@shared/rtc/group-formation-metrics.ts';
+import type { WsQueueBoxServerCapacityCountsDto } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-counts.ts';
 
 import type { RoomSendOrdering } from './room-send-ordering.ts';
 
@@ -226,6 +227,16 @@ export interface RoomSendCellInstanceLiveResend {
 }
 
 /**
+ * What one instance's capacity gates counted, as the API's admin realtime read reports its `almCapacity.counts`. The
+ * cell hands each frame to the service below the socket bridge, so only the sender gate judges it: the connection
+ * gate's counts are zero by construction.
+ */
+export interface RoomSendCellInstanceCapacity {
+    readonly instanceIndex: number;
+    readonly almCapacity: WsQueueBoxServerCapacityCountsDto;
+}
+
+/**
  * What one run of the cell recorded. Every instant is an unrounded `performance.now()` reading of one clock. Every
  * list of what was read or done but `sends`, `resends` and `acks` is in the order observed, appended as it happened,
  * and the report takes
@@ -260,6 +271,8 @@ export interface RoomSendCellObservations {
     readonly declinedRepairs: readonly RoomSendCellDeclinedRepair[];
     /** One for each instance, in the order of the instances. */
     readonly liveResendByInstance: readonly RoomSendCellInstanceLiveResend[];
+    /** One for each instance, in the order of the instances, read once observation ended. */
+    readonly capacityByInstance: readonly RoomSendCellInstanceCapacity[];
     /** The instant the run stopped observing: nothing that happened later is in any list. */
     readonly observationEndedAtMs: number;
 }

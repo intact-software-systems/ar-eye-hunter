@@ -212,7 +212,7 @@ describe('ALM topic subscription conformance', () => {
                 { ...delivery.receiver, commands: [{ kind: 'assert', source: '{principal:sender}', operator: 'exists', expected: true }] },
                 withoutSender
             )
-        ).toThrow('alm-ws-subscription-delivery-receiver names {principal:sender}, which principalIdsByRole does not resolve.');
+        ).toThrow('alm-ws-subscription-delivery-receiver names {principal:sender}, which principalIdsByKey does not resolve.');
         expect(
             createAlmConformanceRecipes({
                 ...toConformanceInput('ws'),

@@ -75,6 +75,7 @@ const CARRIER_SCENARIO_IDS = {
         'edge-order-supersedence',
         'edge-order-live-stream',
         'ws-unicast-receipt',
+        'room-less-unicast-receipt',
         'server-command',
         'server-originated',
         'server-ordered-entry',

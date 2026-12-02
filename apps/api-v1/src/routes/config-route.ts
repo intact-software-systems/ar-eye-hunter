@@ -26,6 +26,7 @@ export interface ConfigRouteDependencies {
     readonly appAuthInbox: Pick<
         AppAuthInboxService,
         | 'registerUser'
+        | 'upgradeUserVerifier'
         | 'issueSession'
         | 'logoutSession'
         | 'replayLogoutSessionWithCredentialProof'

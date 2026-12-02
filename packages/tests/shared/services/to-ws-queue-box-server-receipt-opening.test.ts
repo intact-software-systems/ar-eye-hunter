@@ -32,7 +32,7 @@ function admission(overrides: Partial<WsQueueBoxServerReceiptOpeningInput> = {})
         message: message(ROOM_BROADCAST),
         originPeerId: 'a',
         neverSentRecipientPeerIds: ['c'],
-        roomAudience: { recipientPeerIds: ['a', 'b', 'c'], snapshotVersion: SNAPSHOT_VERSION },
+        audience: { recipientPeerIds: ['a', 'b', 'c'], snapshotVersion: SNAPSHOT_VERSION },
         terms: { ownDeadlineAtMs: OWN_DEADLINE_AT_MS, ackTimeoutMs: ACK_TIMEOUT_MS },
         nowMs: NOW_MS,
         ...overrides

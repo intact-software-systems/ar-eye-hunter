@@ -52,7 +52,7 @@ interface AlmRetainedArrivals {
     readonly newestEventId: string | undefined;
 }
 
-const ALM_INBOUND_MESSAGE_TOPICS: readonly string[] = [
+export const ALM_INBOUND_MESSAGE_TOPICS: readonly string[] = [
     'rallar.browser.ws.message',
     'rallar.browser.messages.rtc.message'
 ];

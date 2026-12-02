@@ -51,7 +51,10 @@ export interface GroupStateRouteTestRuntimeInput {
     readonly processGroupAppInbox?: GroupStateRouteDependencies[
         'processGroupAppInbox'
     ];
+    readonly guestTransferWindowMsByApplication?: GroupStateRouteDependencies['guestTransferWindowMsByApplication'];
     readonly guestBookingByApplication?: GroupStateRouteDependencies['guestBookingByApplication'];
+    readonly guestEventPolicies?: GroupStateRouteDependencies['guestEventPolicies'];
+    readonly createGuestEvent?: GroupStateRouteDependencies['createGuestEvent'];
     readonly temporaryRoomPolicies?: GroupStateRouteDependencies['temporaryRoomPolicies'];
     readonly processGuestBooking?: GroupStateRouteDependencies['processGuestBooking'];
     readonly processTemporaryRoomCreation?: GroupStateRouteDependencies['processTemporaryRoomCreation'];
@@ -123,7 +126,10 @@ export function createGroupStateRouteTestDependencies(
         processGroupAppInbox: input.processGroupAppInbox ?? defaultProcessGroupAppInbox,
         processGroupMove: input.processGroupMove ?? (() => Promise.reject(new Error('Unexpected group move mutation'))),
         listGroupMoves: input.listGroupMoves ?? (() => Promise.reject(new Error('Unexpected group move recovery'))),
+        guestTransferWindowMsByApplication: input.guestTransferWindowMsByApplication ?? {},
         guestBookingByApplication: input.guestBookingByApplication ?? {},
+        guestEventPolicies: input.guestEventPolicies ?? {},
+        createGuestEvent: input.createGuestEvent ?? { submit: async () => { throw new Error('Unexpected guest event creation'); } },
         temporaryRoomPolicies: input.temporaryRoomPolicies ?? {},
         processGuestBooking: input.processGuestBooking ?? (() => Promise.reject(new Error('Unexpected guest booking'))),
         processTemporaryRoomCreation: input.processTemporaryRoomCreation ?? (() => Promise.reject(new Error('Unexpected temporary room creation'))),

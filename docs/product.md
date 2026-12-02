@@ -195,14 +195,23 @@ Operators grant organizer rights per application through `group.eventOrganizerId
 
 An organizer can watch the whole event while playing on one court. The private roster shows event-local player names, parties in queue order, occupied courts and individual claim deadlines. After a dropped connection the organizer recovers the current roster over the same observation. Players continue to see their own event commitments.
 
-An event organizer can offer control to another authorized organizer present in the event. The recipient accepts from the lobby or a claimed court. Offers expire after the configurable `group.eventHandoverWindowMs`, ten minutes by default. The sender can cancel. Disconnecting leaves an offered handover available until expiry; without an offer, the original organizer retains control.
+An event organizer can offer control to another authorized organizer present in the event. The recipient accepts from the lobby or a claimed court. Offers expire after the configurable `group.eventHandoverWindowMs`, ten minutes by default. The sender can cancel. An outstanding offer remains available after the sender disconnects, until it expires or control changes.
+
+Events can also enable organizer recovery. The grace period starts when the organizer’s last session across the lobby and courts ends. By default, staff can claim after two minutes. A designated replacement has first priority, followed by a deputy and then other authorized event staff. Each occupied tier gets a one-minute head start and stays eligible when the next tier opens. The event can configure both durations. Returning before someone claims closes recovery. A successful claim changes who controls the event while preserving court assignments and clocks.
 
 A guest or signed-in player can opt a device into court-ready notifications for an event.
 An installed app receives a generic Web Push alert when the server offers that player a court.
 Reopening the app retrieves their current allocation. If they missed a claim deadline, their
 private event view remembers the expired offer until they requeue or receive a new offer.
-The next player's seat remains theirs. On iPhone, open the Home Screen app before joining.
+The next player's seat remains theirs.
 
+A waiting guest can move that event to another browser, including an installed Home Screen app.
+Get a transfer code on the original device, open the same event on the receiving device, and enter
+the code there. The original browser stays in control until the transfer succeeds. The guest keeps
+their queue position or the remaining time on their offer. If the offer expired during the move,
+they can requeue. Entering a live game ends the pending transfer. After a successful move, enable
+court alerts on the receiving device. Opening an old alert on the previous device explains where
+the place went.
 
 ## Sharing rooms
 
@@ -310,18 +319,31 @@ checked-in opponent may advance, including when the other entrant withdrew. Neit
 leaves the match unresolved for organizer rescheduling or cancellation. A disconnected player is not
 an explicit withdrawal. Cancellation stops unfinished play and keeps completed evidence available.
 
+## Guest-hosted events
+
+Applications opt in through `group.guestEventPoliciesByApplication`. A signed-out visitor can create a private event with multiple courts, share its participant link and play. The creating browser retains a separate host credential. The host can hand control to a present player. Recovery after the host disconnects considers presence across the event and gives the designated replacement, deputy and eligible participants successive opportunities to claim.
+
 ## Scheduled sessions
 
 AR Eye and Relic let an organizer schedule an unlisted temporary room, copy its session link,
 and change or cancel the schedule before its lobby opens. Following the link previews the session
 without leaving the current game. Signed-in accounts can reserve one player seat, withdraw that
 reservation, and find their sessions again after reload. The organizer occupies one player seat.
-Rescheduling releases reservations and asks interested accounts to review and confirm the new time.
+When a session fills, guests and signed-in players can join its waitlist. A vacancy gives the oldest eligible waiter an exclusive offer. A direct reservation cannot take that seat while the offer is open. The default acceptance window is 12 hours when the start is more than a day away and 10 minutes otherwise. Each application can set `farMs` and `nearMs` in `group.sessionOfferWindowsByApplication`. The reservation cutoff caps both windows. A date supports up to 64 seats and tracks up to 128 distinct players across reservations, offers and the waitlist.
+
+Rescheduling asks players to reconfirm. Returning booked players have first priority. Waiters who reconfirm retain their original order ahead of new arrivals. A transfer to another browser preserves the queue position or the original offer deadline. Open browsers receive WebSocket updates. An opted-in device can receive a Web Push notification, then reads the current offer when reopened.
+
+A signed-in organizer can publish a weekly series in a named time zone through an inclusive end date. One invitation lists up to 104 weekly dates, each with independent seats and hosts. If a clock change skips the scheduled local time, that occurrence moves forward by the gap. If the local time occurs twice, Rallar uses the first occurrence. The organizer previews single-date or future-date changes before confirming. Dates whose lobbies have opened are protected. Individual moves and cancellations survive a series-wide schedule move. Shortening the season shows affected dates and bookings. A present guest can accept an offer to host one date from their current seat.
 
 Applications can enable guest booking with `group.guestBookingByApplication`. The organizer then
 selects **Allow guest reservations** when scheduling. A signed-out visitor with the session link
 can reserve a lobby seat weeks ahead, withdraw it, or return in the same browser to review a changed
 time. Forwarding the link lets another visitor book an available seat with their own browser.
+To move an existing reservation, request a single-use code in the browser that reserved it.
+Entering the code in another browser moves the same seat. A receiving browser that already holds a
+place keeps it and the transfer is declined. Codes expire after five minutes by default. Apps can
+set their own duration through `group.guestTransferWindowMsByApplication`. A guest can cancel a
+pending code or replace it with a new one.
 At lobby opening the guest explicitly claims the reservation to receive room access. Booking
 provides no court assignment. Existing sessions continue to accept signed-in reservations only.
 
@@ -497,7 +519,11 @@ Shared packages are the reusable surface. Apps are consumers.
   followed the publication QoS and pub/sub addendum,
   `playground/alm/alm-publication-qos-addendum.md`. The product contract is
   `playground/alm/alm-complete-product-description.md`. What remains before
-  ALM 1.0 is in `plans/active/alm-v1-production-readiness.md`. The code maps are
+  ALM 1.0 is in `plans/active/alm-v1-production-readiness.md`. An application
+  developer starts at the [ALM Developer Guide](./rallar-alm-guide.md) and the
+  [ALM Limits](./rallar-alm-limits.md); an operator at the
+  [ALM Operations Runbook](./rallar-alm-operations-runbook.md) and the
+  [ALM Upgrade Rule](./rallar-alm-upgrade-rule.md). The code maps are
   `packages/shared/alm/inbound/README.md` and
   `packages/shared/alm/outbound/README.md`.
 

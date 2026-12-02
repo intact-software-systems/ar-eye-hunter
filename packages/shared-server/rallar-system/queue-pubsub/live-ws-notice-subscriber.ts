@@ -4,6 +4,7 @@ import type { ALInboundAdmissionStore } from '@shared/alm/inbound/al-inbound-adm
 import type { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { isSameGroupScope } from '@shared/api/api-type-utils.ts';
 import type { GroupScope } from '@shared/api/group-types.ts';
+import { Either } from '@shared/resilience/Either.ts';
 import type { WsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
 import {
     filterLiveWsRoomRecipientSessionIds,
@@ -12,7 +13,7 @@ import {
 } from './live-ws-audience.ts';
 import {
     decodeLiveWsNotice,
-    isKeyedPeerUnicast,
+    resolvePeerKeyRecovery,
     type LiveWsAudience,
     type LiveWsNotice,
     type LiveWsNoticeTransport
@@ -45,6 +46,19 @@ interface LiveWsDelivery {
     readonly audience: LiveWsAudience;
 }
 
+type LiveWsKeyNotice = Extract<LiveWsNotice, { delivery: 'inbound-key'; }>;
+type WsClientSource = Extract<ALInboundMessageRuntime.Source, { kind: 'ws-client'; }>;
+
+/** Why a key notice delivers nothing on this process, printed once for each such notice. */
+type UnresolvedLiveWsKeyReason =
+    | 'unknown store namespace'
+    | 'no stored row'
+    | 'stored row is not a ws-client message'
+    | 'stored row names another sender'
+    | 'stored row names another msgId'
+    | 'stored row expires before the notice'
+    | 'audience cannot be rebuilt from the stored row';
+
 export function installLiveWsNoticeSubscriber(input: InstallLiveWsNoticeSubscriberInput): Promise<void> {
     return input.transport.subscribe(input.channel, async (notice) => {
         try {
@@ -65,9 +79,7 @@ async function receiveLiveWsNotice(
         return;
     }
 
-    const delivery = notice.delivery === 'inline'
-        ? { message: notice.message, audience: notice.audience }
-        : await readCanonicalLiveWsDelivery(notice, input.inboundStores, input.nowMs());
+    const delivery = await readLiveWsDelivery(notice, input);
     if (!delivery || notice.expiresAtMs <= input.nowMs()) {
         return;
     }
@@ -87,37 +99,73 @@ async function receiveLiveWsNotice(
     });
 }
 
+/** A key notice that resolves to nothing is otherwise silent on this process, so each one prints its reason once. */
+async function readLiveWsDelivery(
+    notice: LiveWsNotice,
+    input: InstallLiveWsNoticeSubscriberInput
+): Promise<LiveWsDelivery | undefined> {
+    if (notice.delivery === 'inline') {
+        return { message: notice.message, audience: notice.audience };
+    }
+    const read = await readCanonicalLiveWsDelivery(notice, input.inboundStores, input.nowMs());
+    if (read.left !== undefined && notice.expiresAtMs > input.nowMs()) {
+        const { senderId, msgId } = notice.inbound.reference;
+        console.error(
+            `Live WS inbound-key notice not resolved (audienceMode ${notice.audienceMode}, senderId ${senderId}, ` +
+                `msgId ${msgId}): ${read.left}`
+        );
+    }
+    return read.right;
+}
+
 async function readCanonicalLiveWsDelivery(
-    notice: Extract<LiveWsNotice, { delivery: 'inbound-key'; }>,
+    notice: LiveWsKeyNotice,
     stores: InstallLiveWsNoticeSubscriberInput['inboundStores'],
     nowMs: number
-): Promise<LiveWsDelivery | undefined> {
+): Promise<Either<UnresolvedLiveWsKeyReason, LiveWsDelivery>> {
     const store = stores.find((candidate) => candidate.namespace === notice.inbound.namespace);
-    if (!store || notice.audienceMode === 'principal') {
-        return undefined;
+    if (!store) {
+        return Either.ofLeft('unknown store namespace');
     }
     const surface = await store.readDeliverySurface(notice.inbound.reference, nowMs);
-    if (!surface || surface.source.kind !== 'ws-client') {
-        return undefined;
+    if (!surface) {
+        return Either.ofLeft('no stored row');
+    }
+    if (surface.source.kind !== 'ws-client') {
+        return Either.ofLeft('stored row is not a ws-client message');
     }
     const message = surface.msg;
-    const canonicalExpiresAtMs = resolveALMessageExpireAtMs(message);
-    if (
-        message.id.senderId !== notice.inbound.reference.senderId ||
-        message.id.msgId !== notice.inbound.reference.msgId ||
-        surface.source.peerId !== message.id.senderId ||
-        (canonicalExpiresAtMs !== undefined && canonicalExpiresAtMs < notice.expiresAtMs)
-    ) {
-        return undefined;
+    const mismatch = resolveStoredRowMismatch(message, notice, surface.source);
+    if (mismatch !== undefined) {
+        return Either.ofLeft(mismatch);
     }
     const audience = toRecoveredAudience(message, notice, surface.source);
-    return audience && matchesLiveWsAudience(message, audience) ? { message, audience } : undefined;
+    return audience && matchesLiveWsAudience(message, audience)
+        ? Either.ofRight({ message, audience })
+        : Either.ofLeft('audience cannot be rebuilt from the stored row');
+}
+
+function resolveStoredRowMismatch(
+    message: ALMessage,
+    notice: LiveWsKeyNotice,
+    source: WsClientSource
+): UnresolvedLiveWsKeyReason | undefined {
+    if (message.id.senderId !== notice.inbound.reference.senderId || source.peerId !== message.id.senderId) {
+        return 'stored row names another sender';
+    }
+    if (message.id.msgId !== notice.inbound.reference.msgId) {
+        return 'stored row names another msgId';
+    }
+    const canonicalExpiresAtMs = resolveALMessageExpireAtMs(message);
+    return canonicalExpiresAtMs !== undefined && canonicalExpiresAtMs < notice.expiresAtMs
+        ? 'stored row expires before the notice'
+        : undefined;
 }
 
 function toRecoveredAudience(
     message: ALMessage,
-    notice: Extract<LiveWsNotice, { delivery: 'inbound-key'; }>,
-    source: Extract<ALInboundMessageRuntime.Source, { kind: 'ws-client'; }>
+    notice: LiveWsKeyNotice,
+    source: WsClientSource
 ): LiveWsAudience | undefined {
     const targets = message.targets;
     if (notice.audienceMode === 'peer') {
@@ -137,24 +185,32 @@ function toRecoveredAudience(
         : undefined;
 }
 
-/** A keyed peer unicast reaches its addressee only in the scope its sender authenticated in. */
+/**
+ * A unicast keyed in its sender's scope reaches its addressee in that scope; a room unicast reaches it in its room's
+ * scope when the stored send's admitted audience names it, which, as a room's does, leaves the origin's own session out.
+ */
 function toRecoveredPeerAudience(
     message: ALMessage,
     scope: GroupScope,
-    source: Extract<ALInboundMessageRuntime.Source, { kind: 'ws-client'; }>
+    source: WsClientSource
 ): LiveWsAudience | undefined {
     const targets = message.targets;
-    return targets?.mode === 'unicast' && isKeyedPeerUnicast(message) &&
-            isSameGroupScope(source.authenticatedScope, scope)
-        ? { mode: 'peer', recipientSessionIds: [targets.toPeerId] }
-        : undefined;
+    if (targets?.mode !== 'unicast') {
+        return undefined;
+    }
+    const recovery = resolvePeerKeyRecovery(message);
+    const isRecovered = recovery === 'sender-scope'
+        ? isSameGroupScope(source.authenticatedScope, scope)
+        : recovery === 'room-admitted' && targets.groupRef !== undefined && isSameGroupScope(targets.groupRef, scope) &&
+            targets.toPeerId !== source.peerId && source.groupRecipientPeerIds?.includes(targets.toPeerId) === true;
+    return isRecovered ? { mode: 'peer', recipientSessionIds: [targets.toPeerId] } : undefined;
 }
 
 /** The audience rebuilt from the stored admitted list leaves the origin's own session out, as the publisher's does. */
 function toRecoveredRoomAudience(
     message: ALMessage,
     scope: GroupScope,
-    source: Extract<ALInboundMessageRuntime.Source, { kind: 'ws-client'; }>
+    source: WsClientSource
 ): LiveWsAudience | undefined {
     const groupRef = resolveLiveWsRoomGroupRef(message);
     if (

@@ -9,6 +9,8 @@ export function toAuthAppInboxType(
     switch (mutation.kind) {
         case 'register-user':
             return AppInboxType.AUTH_USER_REGISTER;
+        case 'upgrade-user-verifier':
+            return AppInboxType.AUTH_USER_VERIFIER_UPGRADE;
         case 'issue-session':
             return AppInboxType.AUTH_SESSION_ISSUE;
         case 'logout-session':
@@ -26,6 +28,8 @@ export function toAuthIntentContextId(intent: AuthMutationIntent): string {
     switch (intent.kind) {
         case 'register-user':
             return toAuthUsernameContextId(intent.kind, intent.registration.normalizedUsername);
+        case 'upgrade-user-verifier':
+            return toAuthUsernameContextId(intent.kind, intent.expected.normalizedUsername);
         case 'issue-session':
             return toAuthUsernameContextId(intent.kind, intent.authority.normalizedUsername);
         case 'logout-session':
@@ -42,6 +46,8 @@ export function toAuthIntentSenderId(intent: AuthMutationIntent): string {
     switch (intent.kind) {
         case 'register-user':
             return intent.registration.normalizedUsername;
+        case 'upgrade-user-verifier':
+            return intent.expected.clientId;
         case 'issue-session':
             return intent.clientId;
         case 'logout-session':
@@ -58,6 +64,8 @@ export function toAuthCommandContextId(command: AuthMutationCommand): string {
     switch (command.kind) {
         case 'register-user':
             return toAuthUsernameContextId(command.kind, command.user.normalizedUsername);
+        case 'upgrade-user-verifier':
+            return toAuthUsernameContextId(command.kind, command.expected.normalizedUsername);
         case 'issue-session':
             return toAuthUsernameContextId(command.kind, command.authority.normalizedUsername);
         case 'logout-session':
@@ -75,7 +83,7 @@ export function toAuthCommandContextId(command: AuthMutationCommand): string {
 }
 
 export function toAuthUsernameContextId(
-    operation: 'register-user' | 'issue-session',
+    operation: 'register-user' | 'upgrade-user-verifier' | 'issue-session',
     normalizedUsername: string
 ): string {
     return toContextId([
@@ -103,6 +111,8 @@ export function toAuthCommandSenderId(command: AuthMutationCommand): string {
     switch (command.kind) {
         case 'register-user':
             return command.user.clientId;
+        case 'upgrade-user-verifier':
+            return command.expected.clientId;
         case 'issue-session':
             return command.session.clientId;
         case 'logout-session':

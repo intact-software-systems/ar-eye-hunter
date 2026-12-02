@@ -14,6 +14,7 @@ import type { QueueBoxResourceEntryRepository } from '@shared/queuebox/queue-box
 import type { ResourceInboxResilience } from '@shared/queuebox/resource-inbox/resource-inbox-resilience.ts';
 import type { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 import type { OutboxQueueReader } from '@shared/services/outbox-queue-reader.ts';
+import type { WsQueueBoxServerCapacityCounts } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-counts.ts';
 import type {
     WsCapturedRecipientEligibilityFilters,
     WsDeliveryDiagnosticsSink,
@@ -127,6 +128,8 @@ export interface CreateRallarMiddlewareOptions {
     readonly wsReceiptObserver?: WsQueueBoxServerReceiptObserver;
     /** The WS server's count of the receipts it loses; absent, the server counts them in a counter of its own. */
     readonly wsReceiptLosses?: WsQueueBoxServerReceiptLosses;
+    /** What the WS server's capacity gates count; absent, the server counts at the default figures in counts of its own. */
+    readonly wsCapacityCounts?: WsQueueBoxServerCapacityCounts;
     /** The WS server's count of the parks it loses; absent, the server counts them in a counter of its own. */
     readonly wsParkLosses?: ALInboundParkLosses;
     readonly wsDequeueTiming?: ALOutboundDequeuedAdmission.TimingSink;

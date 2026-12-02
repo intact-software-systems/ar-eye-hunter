@@ -3,18 +3,21 @@ import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.t
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { toApiMutationRequestPath } from '@shared/api/mutation/api-mutation-request.ts';
+import type { GuestTransferCommand } from '@shared/api/room-guests/guest-transfer-command.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 import { decodeRoomEventOrganizerView } from '@shared/api/room-events/room-event-organizer-view.ts';
 import { decodeRoomEventView } from '@shared/api/room-events/decode-room-event-view.ts';
-import { isTemporaryRoomAdmission } from '@shared/api/room-guests/temporary-room.ts';
+import { isRoomGuestAccess } from '@shared/api/room-guests/invitation.ts';
+import { assertValidRallarRouteId } from '@shared/api/rallar-validation.ts';
 import { decodeExactGroupRef } from '@shared/encoding/decode-exact-group-ref.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { readApiBaseUrl } from '../../api-client-config.ts';
 import { AuthenticatedResource } from '../../api/authenticated-resource.ts';
+import { ApiHttpError } from '../../api/http-error.ts';
 import { readApiView } from '../../api/read-api-view.ts';
 import { sendApiHttpRequest } from '../../api/send-api-http-request.ts';
 import { toStateGroupHttpPath } from '../../api/state-http-path.ts';
-import { subscribeViewInvalidations } from '../../api/subscribe-view-invalidations.ts';
+import { subscribeEventView } from './subscribe-event-view.ts';
 import type { SubscribeViewRecovery } from '../../api/subscribe-view-recovery.ts';
 import { browserCredentialStore } from '../../auth/browser-credential-store.ts';
 import { BrowserActivity } from '../../browser-activity.ts';
@@ -28,7 +31,7 @@ export namespace RallarRoomEvent {
         readonly connect: RallarFacade['connect'];
         readonly rooms: Pick<RallarFacade['rooms'], 'join'>;
     }
-    export type Action = RoomEvent.Command & { readonly action: Exclude<RoomEvent.Command['action'], 'claim' | 'settle'> };
+    export type Action = RoomEvent.Command & { readonly action: Exclude<RoomEvent.Command['action'], 'claim' | 'settle' | GuestTransferCommand['action']> };
 }
 
 /** A private event view stays bound to its lobby identity while the player chooses which room to enter. */
@@ -40,6 +43,7 @@ export class RallarRoomEvent extends AuthenticatedResource<RoomEvent.View | null
 
     constructor(browser: RallarRoomEvent.Browser, lobby: GroupRef, storage: EventGuestGrants.Storage = browserCredentialStore) {
         const ref = decodeExactGroupRef(lobby, 'Event lobby');
+        for (const id of Object.values(ref)) assertValidRallarRouteId(id);
         const path = toStateGroupHttpPath(ref, ref.groupId) + '/event';
         const grants = new EventGuestGrants(ref, storage);
         super({
@@ -47,18 +51,27 @@ export class RallarRoomEvent extends AuthenticatedResource<RoomEvent.View | null
             activity: new BrowserActivity(), timers: createDefaultTimers(), createId: () => crypto.randomUUID()
         }, {
             scope: ref, changeResult: 'read',
-            subscribeRefresh: changed => subscribeViewInvalidations({ browser, scope: ref, resource: 'room-event', changed: notice => {
-                if (!notice || (notice.resource === 'room-event' && notice.groupId === ref.groupId)) void changed();
-            } })
+            subscribeRefresh: changed => subscribeEventView({ browser, scope: ref, resource: 'room-event', changed })
         }, {
-            read: async input => readPrivateEventView(ref, path, { ...input, session: await grants.lobbySession(browser.session(), input.signal) }),
+            read: async input => {
+                const active = browser.session();
+                const lobbySession = await grants.lobbySession(active, input.signal);
+                if (active?.guestRoom && !isSameGroupRef(active.guestRoom, ref)) {
+                    try {
+                        return await readPrivateEventView(ref, path, { ...input, session: active });
+                    } catch (error) {
+                        // A released court grant can expire before the browser receives the lobby revision.
+                        if (!(error instanceof ApiHttpError) || ![401, 403, 404].includes(error.status)) throw error;
+                    }
+                }
+                return readPrivateEventView(ref, path, { ...input, session: lobbySession });
+            },
             change: async ({ request, requestId, signal }) => {
                 const current = browser.session();
-                const actor = request.action === 'release' && current?.guestRoom &&
-                    isSameGroupRef(current.guestRoom, { ...ref, groupId: request.groupId }) ? current : await grants.lobbySession(current, signal);
-                const result = await sendApiHttpRequest<typeof request, ApiJsonValue>({ baseUrl: readApiBaseUrl(),
-                    path: toApiMutationRequestPath(path, requestId), method: 'POST', body: request, options: { authSession: actor, signal } });
-                if (!isApiJsonObject(result) || !Number.isSafeInteger(result.revision)) throw new TypeError('Invalid event acknowledgement.');
+                const presentSession = request.action === 'accept-handover' || request.action === 'claim-organizer' ||
+                    (request.action === 'release' && current?.guestRoom && isSameGroupRef(current.guestRoom, { ...ref, groupId: request.groupId }));
+                const actor = presentSession && current ? current : await grants.lobbySession(current, signal);
+                await postEventAction({ path, requestId, body: request, authSession: actor, signal });
                 return null;
             }
         });
@@ -77,10 +90,7 @@ export class RallarRoomEvent extends AuthenticatedResource<RoomEvent.View | null
             activity: new BrowserActivity(), timers: createDefaultTimers(), createId: () => crypto.randomUUID()
         }, {
             scope: lobby, changeResult: 'read',
-            subscribeRefresh: changed => subscribeViewInvalidations({ browser, scope: lobby, resource: 'room-event-organizer',
-                changed: notice => {
-                    if (!notice || (notice.resource === 'room-event-organizer' && notice.groupId === lobby.groupId)) void changed();
-                } })
+            subscribeRefresh: changed => subscribeEventView({ browser, scope: lobby, resource: 'room-event-organizer', changed })
         }, {
             read: async ({ session, signal }) => {
                 const raw = await readApiView({ baseUrl: readApiBaseUrl(), path: this.path + '/organizer', session, signal, timeoutMs: 10_000 });
@@ -141,13 +151,9 @@ export class RallarRoomEvent extends AuthenticatedResource<RoomEvent.View | null
         signal.throwIfAborted();
         const body = { action: 'claim', groupId: offer.groupId, occurrence: offer.occurrence, partyId: offer.partyId, offerRevision: offer.offerRevision,
             ...(session.guestRoom && { courtSecret }) };
-        const result = await sendApiHttpRequest<typeof body, ApiJsonValue>({
-            baseUrl: readApiBaseUrl(), path: toApiMutationRequestPath(this.path, requestId), method: 'POST', body,
-            options: { signal, authSession: session }
-        });
-        if (!isApiJsonObject(result) || !Number.isSafeInteger(result.revision) ||
-            !isSameGroupRef(decodeExactGroupRef(result.room, 'Court admission'), room)) throw new TypeError('Invalid court admission.');
-        const access = isTemporaryRoomAdmission(result) ? result.access : undefined;
+        const result = await postEventAction({ path: this.path, requestId, body, authSession: session, signal });
+        if (!isSameGroupRef(decodeExactGroupRef(result.room, 'Court admission'), room)) throw new TypeError('Invalid court admission.');
+        const access = isRoomGuestAccess(result.access) ? result.access : undefined;
         if (session.guestRoom && access?.clientId !== session.clientId) throw new TypeError('Invalid court admission.');
         return access;
     }
@@ -158,6 +164,21 @@ export class RallarRoomEvent extends AuthenticatedResource<RoomEvent.View | null
         signal.throwIfAborted();
         await this.browser.rooms.join(room, { signal, presenceOnly: true, preserveCurrentMembership: true });
     }
+}
+
+interface EventActionRequest {
+    readonly path: string;
+    readonly requestId: string;
+    readonly body: object;
+    readonly authSession: AuthSession;
+    readonly signal: AbortSignal;
+}
+
+async function postEventAction({ path, requestId, body, authSession, signal }: EventActionRequest) {
+    const result = await sendApiHttpRequest<typeof body, ApiJsonValue>({ baseUrl: readApiBaseUrl(),
+        path: toApiMutationRequestPath(path, requestId), method: 'POST', body, options: { signal, authSession } });
+    if (!isApiJsonObject(result) || !Number.isSafeInteger(result.revision)) throw new TypeError('Invalid event acknowledgement.');
+    return result;
 }
 
 async function readPrivateEventView(lobby: GroupRef, path: string, { session, signal }: AuthenticatedResource.ReadInput): Promise<RoomEvent.View | null> {

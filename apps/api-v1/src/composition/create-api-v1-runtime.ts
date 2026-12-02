@@ -41,6 +41,7 @@ import {
     GROUP_GUEST_SEAT_DEADLINE_TOPIC,
     groupGuestSeatDeadlineRoute
 } from '@shared-server/rallar-system/group-state/schedule/group-guest-seat-deadline.ts';
+import { toSessionSeatSettlement } from '@shared-server/rallar-system/group-state/schedule/group-session-deadline.ts';
 import { GroupSessionDeadlineService } from '@shared-server/rallar-system/group-state/schedule/group-session-deadline-service.ts';
 import { GroupSessionViewWatch } from '@shared-server/rallar-system/group-state/schedule/group-session-view-watch.ts';
 import {
@@ -93,6 +94,10 @@ import { ALInboundParkLosses } from '@shared/alm/inbound/lane/al-inbound-park-lo
 import type { RallarCrdtDocumentTypePolicy } from '@shared/crdt/mod.ts';
 import { createDefaultBackgroundTimers } from '@shared/resilience/timers.ts';
 import type { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
+import {
+    createDefaultWsQueueBoxServerCapacityCounts,
+    type WsQueueBoxServerCapacityCounts
+} from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-counts.ts';
 import { WsQueueBoxServerReceiptLosses } from '@shared/services/ws-queue-box-server/ws-queue-box-server-receipt-losses.ts';
 import type { WsQueueBoxServerReceiptObserver } from '@shared/services/ws-queue-box-server/ws-queue-box-server-receipt-observation.ts';
 
@@ -218,6 +223,7 @@ interface CreateSharedMiddlewareInput {
     readonly wsReceiptObserver?: WsQueueBoxServerReceiptObserver;
     readonly almReceiptDiagnostics: RallarAlmReceiptDiagnosticsRecorder;
     readonly almReceiptLosses: WsQueueBoxServerReceiptLosses;
+    readonly almCapacityCounts: WsQueueBoxServerCapacityCounts;
     readonly almParkLosses: ALInboundParkLosses;
     readonly inboundStores: ALInboundRuntimeStores;
     readonly grantedTopics: WsGrantedTopicSet;
@@ -238,6 +244,7 @@ export function createApiV1Runtime(input: CreateApiV1RuntimeInput): ApiV1Runtime
         capacity: RALLAR_ALM_RECEIPT_DIAGNOSTICS_CAPACITY
     });
     const almReceiptLosses = new WsQueueBoxServerReceiptLosses();
+    const almCapacityCounts = createDefaultWsQueueBoxServerCapacityCounts();
     const almParkLosses = new ALInboundParkLosses();
     const appInboxCompletionNotices = createApiV1AppInboxCompletionNotices({
         mode: input.databasePubSubMode,
@@ -265,6 +272,7 @@ export function createApiV1Runtime(input: CreateApiV1RuntimeInput): ApiV1Runtime
         wsReceiptObserver: input.wsReceiptObserver,
         almReceiptDiagnostics,
         almReceiptLosses,
+        almCapacityCounts,
         almParkLosses,
         inboundStores,
         grantedTopics: input.grantedTopics,
@@ -321,6 +329,7 @@ export function createApiV1Runtime(input: CreateApiV1RuntimeInput): ApiV1Runtime
         groupFormationMetrics: mutation.groupFormationMetrics,
         almReceiptDiagnostics,
         almReceiptLosses,
+        almCapacityCounts,
         almParkLosses,
         readAlmDeliveredMarkers: () => inboundStores.admissionStore.readDeliveredMarkerCount(input.nowEpochMs()),
         groupCurrentSnapshotCache: mutation.groupCurrentSnapshotCache,
@@ -543,6 +552,7 @@ function createSharedMiddleware(
         wsOutboundSettlements: input.almReceiptDiagnostics.settlements,
         wsReceiptObserver: input.wsReceiptObserver,
         wsReceiptLosses: input.almReceiptLosses,
+        wsCapacityCounts: input.almCapacityCounts,
         wsParkLosses: input.almParkLosses,
         createGroupStateInboxService: mutation.createGroupStateInboxService,
         createTopologyInboxService: ({ inboxQueueReader, wakeQueueEngine }) =>
@@ -783,6 +793,9 @@ function startSessionDeadlines({ appInbox, runtime, mutation, input }: StartSess
         outboxQueueReader: runtime.outboxQueueReader,
         nowEpochMs: input.nowEpochMs,
         enqueue: async (command, traceId) => {
+            if (command.kind === 'seat-settlement') return await runtime.groupStateInboxService.enqueueSessionSeatSettlement({
+                command: toSessionSeatSettlement(command), atEpochMs: input.nowEpochMs(), traceId
+            });
             const admitted = await service.wake.enqueue({ command, traceId });
             if (admitted.left !== undefined) {
                 throw new Error(admitted.left.message);

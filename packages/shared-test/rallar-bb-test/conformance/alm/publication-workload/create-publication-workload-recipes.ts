@@ -21,10 +21,25 @@ import { toAlmCohortCommandPrefix } from '../cohort/to-alm-cohort-command-prefix
 import { toPauseWait } from '../to-pause-command.ts';
 import { computePublicationWorkloadPlan, type PublicationWorkloadPlan } from './compute-publication-workload-plan.ts';
 import {
+    computePublicationWorkloadChurnerMinimumCount,
+    createPublicationWorkloadChurnerCycles,
+    toPublicationWorkloadLeavingConnect
+} from './create-publication-workload-churner-commands.ts';
+import { createPublicationWorkloadExclusionGates } from './create-publication-workload-exclusion-gates.ts';
+import {
+    createPublicationWorkloadDiagnosticsOnWait,
+    createPublicationWorkloadGrantsAppliedCommands,
+    createPublicationWorkloadOwnerGrants,
+    createPublicationWorkloadSubscribeCommand,
+    resolvePublicationWorkloadRoomPrincipals,
+    type PublicationWorkloadGrant
+} from './create-publication-workload-grant-commands.ts';
+import {
     createPublicationWorkloadLossCommands,
     type PublicationWorkloadLossCommands
 } from './create-publication-workload-loss-commands.ts';
 import {
+    PUBLICATION_WORKLOAD_FRAME_TYPE_ID,
     PUBLICATION_WORKLOAD_SENT_AT_FIELD,
     toPublicationWorkloadPayload
 } from './to-publication-workload-payload.ts';
@@ -32,6 +47,7 @@ import {
     validatePublicationWorkloadParameters,
     type PublicationWorkloadParameters
 } from './validate-publication-workload-parameters.ts';
+import { PUBLICATION_WORKLOAD_GRANTED_TOPIC_ID } from './validate-publication-workload-topic.ts';
 
 export interface PublicationWorkloadRecipes {
     /** One entry per group of the point, in the point's order. */
@@ -40,7 +56,8 @@ export interface PublicationWorkloadRecipes {
 
 /**
  * A room's roles in the order a caller hands its agents out: the publisher that writes the group, the publishers that
- * join it where the point has more than one, the subscribers.
+ * join it where the point has more than one, the subscribers that stay, the subscribers that churn where the point
+ * has churn, and on a granted topic the unsubscribed holders and the non-holders where the point has them.
  */
 export interface PublicationWorkloadRoomRecipes {
     readonly group: RallarBlackBoxDistributedGroupRef;
@@ -50,21 +67,37 @@ export interface PublicationWorkloadRoomRecipes {
 /** One role's recipe and how many agents of the room run it. */
 export interface PublicationWorkloadRoleRecipe {
     readonly kind: PublicationWorkloadRoleKind;
+    readonly role: PublicationWorkloadRecipeRole;
     readonly recipe: RallarBlackBoxTestRecipe;
     readonly agentCount: number;
 }
 
-/** What a role does in the window. Its commands and its connection are named by it, whichever recipe holds them. */
-export type PublicationWorkloadRoleKind = 'publisher' | 'subscriber';
+/**
+ * What a role does in the window: publish, subscribe, or, as a member a granted topic excludes, deliver nothing. Its
+ * commands and its connection are named by it, whichever recipe holds them.
+ */
+export type PublicationWorkloadRoleKind = 'publisher' | 'subscriber' | 'excluded';
 
-/** A recipe of a room: one of the two kinds, and for a publisher whether it writes the group or joins it. */
-type PublicationWorkloadRecipeRole = 'publisher' | 'joining-publisher' | 'subscriber';
+/**
+ * A recipe of a room: one of the three kinds; for a publisher whether it writes the group or joins it, for a
+ * subscriber whether it stays or churns, and for an excluded member whether it holds `subscribe` or nothing. A recipe's
+ * id ends in it.
+ */
+export type PublicationWorkloadRecipeRole =
+    | 'publisher'
+    | 'joining-publisher'
+    | 'subscriber'
+    | 'churning-subscriber'
+    | 'unsubscribed-holder'
+    | 'non-holder';
 
 interface PublicationWorkloadRecipeRoleShape {
     readonly kind: PublicationWorkloadRoleKind;
     /** The owner writes the group and connects before any peer exists; a member joins it once a peer does. */
     readonly cohortRole: AlmCohortRole;
     readonly title: string;
+    /** What the owner grants each of its agents on a granted topic. */
+    readonly grant: PublicationWorkloadGrant;
 }
 
 /** One room of a point: the point and its plan, beside what tells the room from the point's others. */
@@ -76,29 +109,46 @@ interface PublicationWorkloadRoom {
     readonly roomNumber: number;
 }
 
-/** What a role runs after the cohort's setup, and how many agents of the room run it. */
+/** What a role runs inside and after the cohort's setup, and how many agents of the room run it. */
 interface PublicationWorkloadRoleRecipeInput {
     readonly role: PublicationWorkloadRecipeRole;
     readonly agentCount: number;
+    /** Between the cohort's gathering and its settling; none on the room topic. */
+    readonly grantedSetupCommands: readonly RallarBlackBoxTestCommand[];
     readonly windowCommands: readonly RallarBlackBoxTestCommand[];
 }
 
 const SCOPE = 'publication-workload';
 const RECIPE_ROLES: Readonly<Record<PublicationWorkloadRecipeRole, PublicationWorkloadRecipeRoleShape>> = {
-    publisher: { kind: 'publisher', cohortRole: 'owner', title: 'publisher' },
-    'joining-publisher': { kind: 'publisher', cohortRole: 'member', title: 'joining publisher' },
-    subscriber: { kind: 'subscriber', cohortRole: 'member', title: 'subscriber' }
+    publisher: { kind: 'publisher', cohortRole: 'owner', title: 'publisher', grant: 'publish' },
+    'joining-publisher': { kind: 'publisher', cohortRole: 'member', title: 'joining publisher', grant: 'publish' },
+    subscriber: { kind: 'subscriber', cohortRole: 'member', title: 'subscriber', grant: 'subscribe' },
+    'churning-subscriber': {
+        kind: 'subscriber',
+        cohortRole: 'member',
+        title: 'churning subscriber',
+        grant: 'subscribe'
+    },
+    'unsubscribed-holder': {
+        kind: 'excluded',
+        cohortRole: 'member',
+        title: 'unsubscribed holder',
+        grant: 'subscribe'
+    },
+    'non-holder': { kind: 'excluded', cohortRole: 'member', title: 'non-holder', grant: 'none' }
 };
-/** A subscriber's count reads its page's whole inbound log, so the page keeps all of it. */
-const SUBSCRIBER_EVENT_HISTORY = { mode: 'full' } as const;
-const TOPIC_ID = 'room.publication-workload';
-/** No other command of a run sends this type: a subscriber counts every message of it on its page's inbound log. */
-const FRAME_TYPE_ID = 'room.publication-workload.frame.v1';
+/**
+ * A subscriber's count reads its page's whole inbound log, and an excluded member's gates its whole history of copies
+ * and diagnostics, so those pages keep all of it.
+ */
+const RECEIVER_EVENT_HISTORY = { mode: 'full' } as const;
+/** The room's members topic, which every member of the room hears. */
+const ROOM_TOPIC_ID = 'room.publication-workload';
 /** A live send names its stream. Every publisher names this one: a stream's key holds its sender, so each has its own. */
 const STREAM_RESOURCE_ID = 'publication-workload';
 /**
  * A page's ALM diagnostics put an event per send and per arrival on the page whose load a point measures, so the
- * family's pages connect without them.
+ * family's publishers and subscribers connect without them.
  */
 const ALM_DIAGNOSTICS = false;
 /**
@@ -124,45 +174,211 @@ export function createPublicationWorkloadRecipes(
     });
 }
 
+/** The roles in the order a caller hands its agents out. */
+const ROOM_ROLE_ORDER: readonly PublicationWorkloadRecipeRole[] = [
+    'publisher',
+    'joining-publisher',
+    'subscriber',
+    'churning-subscriber',
+    'unsubscribed-holder',
+    'non-holder'
+];
+
 /**
- * Every publisher runs the same window, meets the subscribers at the complete barrier and then answers its own gates,
- * under a loss the loss's too; a subscriber waits at that barrier through a publisher's whole window and then counts.
+ * Each room's recipes with every agent its owner grants resolved to the principal it signed in as:
+ * `principalIdsByRoom[r]` holds room `r`'s, one for each of its agents in the order the family hands them out. A point
+ * on the room topic grants nothing, so its recipes come back as they are. A run of a granted point can start only once
+ * it knows every principal, so a caller that cannot name them cannot run one.
+ */
+export function resolvePublicationWorkloadPrincipals(
+    recipes: PublicationWorkloadRecipes,
+    principalIdsByRoom: readonly (readonly string[])[]
+): PublicationWorkloadRecipes {
+    assertPublicationWorkloadPrincipalCounts(recipes, principalIdsByRoom);
+    return {
+        rooms: recipes.rooms.map((room, index) => ({
+            ...room,
+            roles: room.roles.map((role) => ({
+                ...role,
+                recipe: resolvePublicationWorkloadRoomPrincipals(role.recipe, principalIdsByRoom[index])
+            }))
+        }))
+    };
+}
+
+/** A caller names each agent of each room once: a principal too few or too many would grant the wrong agent. */
+function assertPublicationWorkloadPrincipalCounts(
+    recipes: PublicationWorkloadRecipes,
+    principalIdsByRoom: readonly (readonly string[])[]
+): void {
+    // Every room holds the same point, so every room has the first room's agents.
+    const agentCount = recipes.rooms[0].roles.reduce((sum, role) => sum + role.agentCount, 0);
+    if (
+        principalIdsByRoom.length !== recipes.rooms.length ||
+        principalIdsByRoom.some((principalIds) => principalIds.length !== agentCount)
+    ) {
+        throw new Error(
+            `Expected the principal ids of each of the ${recipes.rooms.length} rooms, one for each of its ` +
+                `${agentCount} agents.`
+        );
+    }
+}
+
+/**
+ * A room's roles that have agents: one publisher writes the group, and a point has joining publishers, churners, or on
+ * a granted topic members it excludes.
  */
 function createRoomRoles(room: PublicationWorkloadRoom): readonly PublicationWorkloadRoleRecipe[] {
+    const agentCounts = toRoleAgentCounts(room);
+    const windowCommands = createRoleWindowCommands(room);
+    const grantedSetup = createGrantedSetupCommands(room, agentCounts);
+    return ROOM_ROLE_ORDER
+        .filter((role) => agentCounts[role] > 0)
+        .map((role) =>
+            createRoleRecipe(room, {
+                role,
+                agentCount: agentCounts[role],
+                grantedSetupCommands: grantedSetup[role],
+                windowCommands: windowCommands[role]
+            })
+        );
+}
+
+function toRoleAgentCounts(room: PublicationWorkloadRoom): Readonly<Record<PublicationWorkloadRecipeRole, number>> {
+    const { parameters, plan } = room;
+    return {
+        publisher: 1,
+        'joining-publisher': parameters.publisherCount - 1,
+        subscriber: plan.stableSubscriberCount,
+        'churning-subscriber': plan.churningSubscriberCount,
+        'unsubscribed-holder': plan.unsubscribedHolderCount,
+        'non-holder': plan.nonHolderCount
+    };
+}
+
+const NO_GRANTED_SETUP: Readonly<Record<PublicationWorkloadRecipeRole, readonly RallarBlackBoxTestCommand[]>> = {
+    publisher: [],
+    'joining-publisher': [],
+    subscriber: [],
+    'churning-subscriber': [],
+    'unsubscribed-holder': [],
+    'non-holder': []
+};
+
+/**
+ * On a granted topic, what each role runs between the cohort's gathering and its settling: the owner grants every
+ * agent that holds a grant, every role meets at the grants-written barrier and then waits until its page applied the
+ * grants, a subscriber subscribes until its election is active, and an excluded member proves its page records the
+ * diagnostics its gates read. The setup-complete barrier that follows then opens the window only once every
+ * subscriber's election is active. A grant replans nothing, so the settling that follows sees the layout the gathering
+ * left. On the room topic every role runs none of it.
+ */
+function createGrantedSetupCommands(
+    room: PublicationWorkloadRoom,
+    agentCounts: Readonly<Record<PublicationWorkloadRecipeRole, number>>
+): Readonly<Record<PublicationWorkloadRecipeRole, readonly RallarBlackBoxTestCommand[]>> {
+    const { parameters, group } = room;
+    if (parameters.topic.kind === 'room') {
+        return NO_GRANTED_SETUP;
+    }
+    const grants = createPublicationWorkloadOwnerGrants({
+        group,
+        commandPrefix: toPublicationWorkloadCommandPrefix('publisher'),
+        roles: ROOM_ROLE_ORDER.map((role) => ({ grant: RECIPE_ROLES[role].grant, agentCount: agentCounts[role] }))
+    });
+    const grantsWrittenTimeoutMs = computeCommandsTimeoutMs(grants, 'the grants-written barrier');
+    const toApplied = (kind: PublicationWorkloadRoleKind): readonly RallarBlackBoxTestCommand[] => [
+        createBarrier(kind, 'grants-written', grantsWrittenTimeoutMs),
+        ...createPublicationWorkloadGrantsAppliedCommands({
+            group,
+            commandPrefix: toPublicationWorkloadCommandPrefix(kind),
+            participantCount: parameters.participantCount,
+            readyTimeoutMs: parameters.readyTimeoutMs
+        })
+    ];
+    const excluded = [
+        ...toApplied('excluded'),
+        createPublicationWorkloadDiagnosticsOnWait(toPublicationWorkloadCommandPrefix('excluded'))
+    ];
+    const subscriberPrefix = toPublicationWorkloadCommandPrefix('subscriber');
+    // A churner of a granted topic churns its election: before its cycles it subscribes as a stable subscriber does.
+    const subscriber = [
+        ...toApplied('subscriber'),
+        createPublicationWorkloadSubscribeCommand(subscriberPrefix, subscriberPrefix)
+    ];
+    return {
+        publisher: [...grants, ...toApplied('publisher')],
+        'joining-publisher': toApplied('publisher'),
+        subscriber,
+        'churning-subscriber': subscriber,
+        'unsubscribed-holder': excluded,
+        'non-holder': excluded
+    };
+}
+
+/**
+ * Every publisher runs the same window, meets the subscribers at the complete barrier and then answers its own gates,
+ * under a loss the loss's too; a subscriber that stays waits at that barrier through a publisher's whole window and
+ * then counts, and one that churns runs its cycles before it waits there. The barrier's timeout holds the longer of the
+ * publisher's window and the churner's cycles.
+ */
+function createRoleWindowCommands(
+    room: PublicationWorkloadRoom
+): Readonly<Record<PublicationWorkloadRecipeRole, readonly RallarBlackBoxTestCommand[]>> {
     const { parameters, plan } = room;
     const lossCommands = createPublicationWorkloadLossCommands({
         parameters,
-        commandPrefix: toCommandPrefix('publisher'),
-        typeId: FRAME_TYPE_ID
+        commandPrefix: toPublicationWorkloadCommandPrefix('publisher'),
+        typeId: PUBLICATION_WORKLOAD_FRAME_TYPE_ID
     });
     const window = createPublisherWindowCommands(room, lossCommands);
-    const completeTimeoutMs = computeCommandsTimeoutMs(window, 'the complete barrier');
+    const churnerCycles = parameters.churn.kind === 'cycles'
+        ? createPublicationWorkloadChurnerCycles({ cohort: toCohortInput(room, 'subscriber'), churn: parameters.churn })
+        : [];
+    const completeTimeoutMs = Math.max(
+        computeCommandsTimeoutMs(window, 'the complete barrier'),
+        computeCommandsTimeoutMs(churnerCycles, 'the complete barrier')
+    );
+    const complete = createBarrier('subscriber', 'complete', completeTimeoutMs);
     const publisherCommands = [
         ...window,
         createBarrier('publisher', 'complete', completeTimeoutMs),
         createAcceptedSendsAssert(plan),
         ...lossCommands.asserts
     ];
-    const subscriberCommands = [
-        createBarrier('subscriber', 'complete', completeTimeoutMs),
-        ...createSubscriberCountCommands(parameters, plan)
-    ];
-    const joiningPublisherCount = parameters.publisherCount - 1;
+    return {
+        publisher: publisherCommands,
+        'joining-publisher': publisherCommands,
+        subscriber: [complete, ...createSubscriberCountCommands(parameters, plan, plan.minExpectedInboundMessages)],
+        'churning-subscriber': [...churnerCycles, complete, ...createChurnerCountCommands(room)],
+        'unsubscribed-holder': createExcludedWindowCommands(completeTimeoutMs),
+        'non-holder': createExcludedWindowCommands(completeTimeoutMs)
+    };
+}
+
+/**
+ * An excluded member waits at the complete barrier through the publishers' whole window and their drain, reads its
+ * stats, and then answers its gates over its page's whole history: by then every frame that was to reach it has.
+ */
+function createExcludedWindowCommands(completeTimeoutMs: number): readonly RallarBlackBoxTestCommand[] {
+    const prefix = toPublicationWorkloadCommandPrefix('excluded');
     return [
-        createRoleRecipe(room, { role: 'publisher', agentCount: 1, windowCommands: publisherCommands }),
-        ...(joiningPublisherCount > 0
-            ? [createRoleRecipe(room, {
-                role: 'joining-publisher',
-                agentCount: joiningPublisherCount,
-                windowCommands: publisherCommands
-            })]
-            : []),
-        createRoleRecipe(room, {
-            role: 'subscriber',
-            agentCount: plan.subscriberCount,
-            windowCommands: subscriberCommands
-        })
+        createBarrier('excluded', 'complete', completeTimeoutMs),
+        { kind: 'stats', commandId: `${prefix}-stats`, timeoutMs: STATS_TIMEOUT_MS },
+        ...createPublicationWorkloadExclusionGates(prefix)
     ];
+}
+
+/** A churner's count after the complete barrier; a point with no churn has no churner to run it. */
+function createChurnerCountCommands(room: PublicationWorkloadRoom): readonly RallarBlackBoxTestCommand[] {
+    const { parameters, plan } = room;
+    return parameters.churn.kind === 'cycles'
+        ? createSubscriberCountCommands(
+            parameters,
+            plan,
+            computePublicationWorkloadChurnerMinimumCount(parameters, parameters.churn)
+        )
+        : [];
 }
 
 /**
@@ -176,20 +392,24 @@ function createRoleRecipe(
     const { kind, title } = RECIPE_ROLES[input.role];
     return {
         kind,
+        role: input.role,
         agentCount: input.agentCount,
         recipe: {
             schemaVersion: 1,
             recipeId: `${SCOPE}-room-${room.roomNumber}-${input.role}`,
             name: `Publication workload room ${room.roomNumber} ${title}`,
             continueOnFailure: false,
-            ...(kind === 'subscriber' ? { eventHistory: SUBSCRIBER_EVENT_HISTORY } : {}),
-            commands: [...createSetupCommands(room, input.role), ...input.windowCommands]
+            ...(kind === 'publisher' ? {} : { eventHistory: RECEIVER_EVENT_HISTORY }),
+            commands: [...createSetupCommands(room, input), ...input.windowCommands]
         }
     };
 }
 
-/** A kind's commands and its connection carry the prefix the cohort's setup gives a role of that name. */
-function toCommandPrefix(kind: PublicationWorkloadRoleKind): string {
+/**
+ * A kind's commands and its connection carry the prefix the cohort's setup gives a role of that name, by which a caller
+ * reads that kind's results.
+ */
+export function toPublicationWorkloadCommandPrefix(kind: PublicationWorkloadRoleKind): string {
     return toAlmCohortCommandPrefix(SCOPE, kind);
 }
 
@@ -205,24 +425,49 @@ function createBarrier(
  * The cohort settles on one layout whatever the carrier, and its setup-complete barrier is the one gate before the
  * window: a publisher's first send and a subscriber's wait both follow it directly. Each role's connect opens the one
  * typed channel of the frame, under the connection its send or its count names. The cohort names only a role's own
- * commands, a member's by its kind: a joining publisher's commands and its connection are a publisher's.
+ * commands, a member's by its kind: a joining publisher's commands and its connection are a publisher's, and a
+ * churner's a subscriber's. A churner's connect also leaves the room when its page closes.
  */
 function createSetupCommands(
     room: PublicationWorkloadRoom,
-    role: PublicationWorkloadRecipeRole
+    { role, grantedSetupCommands }: PublicationWorkloadRoleRecipeInput
 ): readonly RallarBlackBoxTestCommand[] {
     const { kind, cohortRole } = RECIPE_ROLES[role];
-    const cohort: AlmCohortSetupInput = {
+    const setup = createAlmCohortSetupCommands(toCohortInput(room, kind), cohortRole);
+    const commands = [...setup.entry, ...setup.gathering, ...grantedSetupCommands, ...setup.settling];
+    return role === 'churning-subscriber' && room.parameters.churn.kind === 'cycles' &&
+            room.parameters.churn.of === 'membership'
+        ? commands.map((command) =>
+            command.kind === 'rtc.connect' ? toPublicationWorkloadLeavingConnect(command) : command
+        )
+        : commands;
+}
+
+/**
+ * The room's cohort, its member named by the kind whose commands and connection it runs. On a granted topic every
+ * connect hears the topic as granted, and an excluded member's page records ALM diagnostics, which its gates read.
+ */
+function toCohortInput(room: PublicationWorkloadRoom, memberKind: PublicationWorkloadRoleKind): AlmCohortSetupInput {
+    const topicId = toTopicId(room.parameters);
+    return {
         group: room.group,
         participantCount: room.parameters.participantCount,
         readyTimeoutMs: room.parameters.readyTimeoutMs,
-        almDiagnostics: ALM_DIAGNOSTICS,
+        almDiagnostics: memberKind === 'excluded' || ALM_DIAGNOSTICS,
         scope: SCOPE,
-        roleNames: { owner: 'publisher', member: kind },
-        channel: { typeId: FRAME_TYPE_ID, topicId: TOPIC_ID }
+        roleNames: { owner: 'publisher', member: memberKind },
+        channel: room.parameters.topic.kind === 'granted'
+            ? {
+                typeId: PUBLICATION_WORKLOAD_FRAME_TYPE_ID,
+                topicId,
+                messageSelector: { topicId, access: 'granted' }
+            }
+            : { typeId: PUBLICATION_WORKLOAD_FRAME_TYPE_ID, topicId }
     };
-    const setup = createAlmCohortSetupCommands(cohort, cohortRole);
-    return [...setup.entry, ...setup.gathering, ...setup.settling];
+}
+
+function toTopicId(parameters: PublicationWorkloadParameters): string {
+    return parameters.topic.kind === 'granted' ? PUBLICATION_WORKLOAD_GRANTED_TOPIC_ID : ROOM_TOPIC_ID;
 }
 
 /**
@@ -236,7 +481,7 @@ function createPublisherWindowCommands(
     lossCommands: PublicationWorkloadLossCommands
 ): readonly RallarBlackBoxTestCommand[] {
     const { parameters } = room;
-    const prefix = toCommandPrefix('publisher');
+    const prefix = toPublicationWorkloadCommandPrefix('publisher');
     return [
         ...lossCommands.arm,
         createPublishLoop(room),
@@ -254,7 +499,7 @@ function createPublisherWindowCommands(
  * still count what did arrive.
  */
 function createAcceptedSendsAssert(plan: PublicationWorkloadPlan): RallarBlackBoxTestCommand {
-    const prefix = toCommandPrefix('publisher');
+    const prefix = toPublicationWorkloadCommandPrefix('publisher');
     return {
         kind: 'assert',
         commandId: `${prefix}-assert-accepted-sends`,
@@ -272,7 +517,7 @@ function createAcceptedSendsAssert(plan: PublicationWorkloadPlan): RallarBlackBo
  */
 function createPublishLoop(room: PublicationWorkloadRoom): RallarBlackBoxTestLoopCommand {
     const { parameters, plan, group } = room;
-    const prefix = toCommandPrefix('publisher');
+    const prefix = toPublicationWorkloadCommandPrefix('publisher');
     return {
         kind: 'loop',
         commandId: `${prefix}-frames`,
@@ -286,8 +531,8 @@ function createPublishLoop(room: PublicationWorkloadRoom): RallarBlackBoxTestLoo
             connection: prefix,
             carrier: parameters.carrier,
             roomRef: { ...group },
-            topicId: TOPIC_ID,
-            typeId: FRAME_TYPE_ID,
+            topicId: toTopicId(parameters),
+            typeId: PUBLICATION_WORKLOAD_FRAME_TYPE_ID,
             purpose: 'live',
             publication: parameters.publication,
             resourceId: STREAM_RESOURCE_ID,
@@ -299,21 +544,23 @@ function createPublishLoop(room: PublicationWorkloadRoom): RallarBlackBoxTestLoo
 }
 
 /**
- * The count starts once the publishers have drained and settles at once when enough messages are on the log; short of
- * them it waits one more lifetime, the longest a message still on its way is worth waiting for.
+ * The count starts once the publishers have drained and settles at once when `count` messages are on the log; short of
+ * them it waits one more lifetime, the longest a message still on its way is worth waiting for. A churner's guards are
+ * a stable subscriber's: no frame reaches it twice, whenever it was present.
  */
 function createSubscriberCountCommands(
     parameters: PublicationWorkloadParameters,
-    plan: PublicationWorkloadPlan
+    plan: PublicationWorkloadPlan,
+    count: number
 ): readonly RallarBlackBoxTestCommand[] {
-    const prefix = toCommandPrefix('subscriber');
+    const prefix = toPublicationWorkloadCommandPrefix('subscriber');
     return [
         {
             kind: 'messages.received',
             commandId: `${prefix}-received`,
             connection: prefix,
-            typeId: FRAME_TYPE_ID,
-            count: plan.minExpectedInboundMessages,
+            typeId: PUBLICATION_WORKLOAD_FRAME_TYPE_ID,
+            count,
             ageFrom: PUBLICATION_WORKLOAD_SENT_AT_FIELD,
             windowMs: parameters.ttlMs,
             timeoutMs: parameters.ttlMs + RESPONSE_MARGIN_MS
@@ -330,7 +577,7 @@ function createSubscriberCountCommands(
  * sender's messages or another run's. A `ws` publisher that wrote fewer frames meets no more passing draws among them.
  */
 function createSubscriberCountGuards(expectedInboundMessages: number): readonly RallarBlackBoxTestCommand[] {
-    const prefix = toCommandPrefix('subscriber');
+    const prefix = toPublicationWorkloadCommandPrefix('subscriber');
     const received = `resultCache.${prefix}-received.value`;
     return [
         {

@@ -42,7 +42,7 @@ describe('auth registration', () => {
             normalizedUsername: 'alice',
             displayName: 'Alice Example',
             passwordAlgorithm: 'pbkdf2-sha256',
-            passwordIterations: 120_000,
+            passwordIterations: 600_000,
             roles: ['member'],
             status: 'active',
             createdAtEpochMs: 1_000,
@@ -59,8 +59,9 @@ describe('auth registered login', () => {
             { username: 'Alice', password: 'secret' },
             { clientId: 'client-1', capturedAtEpochMs: 1_000 }
         );
+        const stored = storedAuthUser(registered);
         const userRepository: AuthUserLoginRepository = {
-            findByNormalizedUsernameEntry: async () => storedAuthUser(registered)
+            findByNormalizedUsernameEntry: async () => stored
         };
 
         await expect(
@@ -76,7 +77,8 @@ describe('auth registered login', () => {
                 clientId: 'client-1',
                 normalizedUsername: 'alice',
                 userRevision: 7
-            }
+            },
+            verifiedUser: stored
         });
         await expect(
             authenticateAuthUser({ username: 'alice', password: 'wrong' }, {
