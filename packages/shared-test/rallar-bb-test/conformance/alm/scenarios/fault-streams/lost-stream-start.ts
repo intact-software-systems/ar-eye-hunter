@@ -16,8 +16,8 @@ import {
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
 import {
-    toAfterRaisedOrderedTrackRateWait,
-    toRaisedOrderedTrackRateCommands
+    toAfterOrderedTrackRateReconnectWait,
+    toOrderedTrackRateReconnectCommands
 } from '../../to-ordered-track-rate-commands.ts';
 
 /**
@@ -44,19 +44,20 @@ export const lostStreamStart: AlmConformanceScenarioDefinition = {
  * before the first, and committed a repair of send 1: the origin served the gap, so the cell fails where it cannot,
  * whatever the release delivers. Sends 2 and 3 are not awaited before the release: a copy the hop holds may already be
  * acknowledged. The three sends leave at once on one key, past the shipped ordered track rate, so the sender reconnects
- * at a figure they never reach first.
+ * at a figure they never reach first, and at the shipped one once all three are acknowledged.
  */
 function toLostStreamStartSenderCommands(sender: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
     const first = { ...sender, index: 1 };
     return [
-        ...toRaisedOrderedTrackRateCommands(sender),
+        ...toOrderedTrackRateReconnectCommands(sender, 'raised'),
         ...toHeldSendCommands(first, toOrderedSendCommands(sender, 1, { ack: 'receiver' })),
         ...toOrderedSendCommands(sender, 2, { ack: 'receiver' }),
         ...toOrderedSendCommands(sender, 3, { ack: 'receiver' }),
         toGapNackWait({ step: sender, name: 'gap-nack', orderingKey: toOrderingKey(sender), absent: false }),
         toRepairDispatchWait(first, 'repair-dispatch-1'),
         ...toHeldMessageFaultCommands(first, 'release-message-1', 0),
-        ...[1, 2, 3].flatMap((seq) => toReachedCommands({ ...sender, index: seq }))
+        ...[1, 2, 3].flatMap((seq) => toReachedCommands({ ...sender, index: seq })),
+        ...toOrderedTrackRateReconnectCommands(sender, 'shipped')
     ];
 }
 
@@ -66,7 +67,7 @@ function toLostStreamStartSenderCommands(sender: AlmConformanceStepInput): reado
  */
 function toLostStreamStartReceiverCommands(receiver: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
     return [
-        toAfterRaisedOrderedTrackRateWait(
+        toAfterOrderedTrackRateReconnectWait(
             toReceivedCommand({ ...receiver, index: 3, count: 3, absent: false, ascendingBy: 'seq' })
         ),
         toReceivedCommand({ ...receiver, index: 4, count: 4, absent: true }),

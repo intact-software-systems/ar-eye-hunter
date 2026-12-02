@@ -299,8 +299,8 @@ describe('ALM conformance hosted lane families', () => {
             }).filter((scenario) => scenario.sender.commands.some((command) => command.kind === 'close'))
                 .map((scenario) => scenario.scenarioKey)
         ));
-        // A cell that gains a sender close joins this list and the ordering below. The cells that reconnect at the raised
-        // ordered track rate are withheld from every hosted entry.
+        // A cell that gains a sender close joins this list and the ordering below. The cells that reconnect at an ordered
+        // track rate are withheld from every hosted entry.
         expect([...closingSenders]).toEqual([
             'ordering-gap-repair',
             'seeded-loss-stream',
@@ -309,9 +309,9 @@ describe('ALM conformance hosted lane families', () => {
             'seeded-jitter-stream',
             'capacity',
             'capacity-tracks',
+            'ordered-track-rate',
             'paced-capacity',
             'buffered-track-drains',
-            'lost-stream-start-bounded',
             'churn-bounded-tracks'
         ]);
 

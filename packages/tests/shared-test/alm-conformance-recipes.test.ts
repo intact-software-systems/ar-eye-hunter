@@ -825,10 +825,10 @@ describe('alm-conformance recipe family', () => {
                 if (durableOptInReceived1 || capacityReceived1 || fairnessWindow || pacedWindow) {
                     continue;
                 }
-                // A sender that reconnects at the raised ordered track rate before it sends leaves its receiver's first
-                // window one RTC readiness budget longer.
-                const afterRaisedReconnect =
-                    /-(lost-stream-start-receiver-received-3|ordering-gap-repair-receiver-received-1|seeded-[a-z-]+-stream-receiver-received-20)$/
+                // A sender that reconnects at an ordered track rate before it sends leaves its receiver's first window
+                // one RTC readiness budget longer.
+                const afterRateReconnect =
+                    /-((lost-stream-start|ordered-track-rate)-receiver-received-3|ordering-gap-repair-receiver-received-1|seeded-[a-z-]+-stream-receiver-received-20)$/
                         .test(command.commandId ?? '');
                 expect({ windowMs: command.windowMs, timeoutMs: command.timeoutMs })
                     .toEqual(
@@ -836,7 +836,7 @@ describe('alm-conformance recipe family', () => {
                             ? { windowMs: 10_000, timeoutMs: 11_000 }
                             : command.absent
                             ? { windowMs: 17_000, timeoutMs: 18_000 }
-                            : afterRaisedReconnect
+                            : afterRateReconnect
                             ? { windowMs: 57_000, timeoutMs: 58_000 }
                             : { windowMs: 27_000, timeoutMs: 28_000 }
                     );

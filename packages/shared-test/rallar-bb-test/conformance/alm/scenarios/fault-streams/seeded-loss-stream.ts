@@ -14,7 +14,7 @@ import {
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
 import { toCommandId, toScenarioTypeId } from '../../alm-conformance-step-identities.ts';
-import { toRaisedOrderedTrackRateCommands } from '../../to-ordered-track-rate-commands.ts';
+import { toOrderedTrackRateReconnectCommands } from '../../to-ordered-track-rate-commands.ts';
 import { toSettledStateCommands } from '../../to-settled-state-commands.ts';
 import { STREAM_SENDS, toOrderedStreamReceiverCommands, toSequences } from './ordered-stream.ts';
 
@@ -34,7 +34,8 @@ const LOSS = { loss: { ratio: 0.25, seed: 7 } } as const;
  * The loss is held, not counted: a count runs out after a number of frames, which a retry loop spends before the
  * window a cell means to cover. It stands while the sends are admitted and is released after the last one, so the
  * recovery that follows is not itself lossy. The release must read at least one dropped frame. The twenty sends on one
- * key pass the shipped ordered track rate, so the sender reconnects at a figure they never reach first.
+ * key pass the shipped ordered track rate, so the sender reconnects at a figure they never reach first, and at the
+ * shipped one once all twenty are acknowledged.
  */
 export const seededLossStream: AlmConformanceScenarioDefinition = {
     scenarioId: 'seeded-loss-stream',
@@ -50,7 +51,7 @@ export const seededLossStream: AlmConformanceScenarioDefinition = {
 function toSeededLossStreamSenderCommands(sender: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
     const entered = sender.input.carrier === 'rtc' ? 1 : 0;
     return [
-        ...toRaisedOrderedTrackRateCommands(sender),
+        ...toOrderedTrackRateReconnectCommands(sender, 'raised'),
         ...toSequences(1, entered).flatMap((seq) => toOrderedSendCommands(sender, seq, { ack: 'receiver' })),
         ...toSequences(1, entered).flatMap((seq) => toSettledStateCommands({ ...sender, index: seq }, 'acknowledged')),
         toSeededLossCommand(sender, 'arm'),
@@ -61,7 +62,8 @@ function toSeededLossStreamSenderCommands(sender: AlmConformanceStepInput): read
         toLossDroppedAssertion(sender),
         ...toSequences(entered + 1, STREAM_SENDS).flatMap((seq) =>
             toSettledStateCommands({ ...sender, index: seq }, 'acknowledged')
-        )
+        ),
+        ...toOrderedTrackRateReconnectCommands(sender, 'shipped')
     ];
 }
 

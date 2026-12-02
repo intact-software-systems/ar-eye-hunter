@@ -2,7 +2,7 @@ import type { RallarBlackBoxTestCommand } from '../../../../rallar-black-box-tes
 
 import { toReceivedCommand } from '../../alm-conformance-receiver-commands.ts';
 import type { AlmConformanceStepInput } from '../../alm-conformance-scenario-definition.ts';
-import { toAfterRaisedOrderedTrackRateWait } from '../../to-ordered-track-rate-commands.ts';
+import { toAfterOrderedTrackRateReconnectWait } from '../../to-ordered-track-rate-commands.ts';
 
 /** The sends of the ordered stream a fault-stream cell disturbs. */
 export const STREAM_SENDS = 20;
@@ -19,7 +19,7 @@ export function toOrderedStreamReceiverCommands(
     receiver: AlmConformanceStepInput
 ): readonly RallarBlackBoxTestCommand[] {
     return [
-        toAfterRaisedOrderedTrackRateWait(
+        toAfterOrderedTrackRateReconnectWait(
             toReceivedCommand({
                 ...receiver,
                 index: STREAM_SENDS,
