@@ -1,3 +1,4 @@
+import type { EventPushSubscription } from '@shared/api/room-events/room-event-alerts.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { isSameGroupRef, isSameGroupScope } from '@shared/api/api-type-utils.ts';
 import type {
@@ -162,6 +163,10 @@ export class RallarScheduledSessions {
         this.resource.onChange(() => this.publish());
     }
 
+    private get operationPending(): boolean {
+        return this.state.busy || this.state.retryPending;
+    }
+
     public getState(): RallarScheduledSessions.State {
         return this.state;
     }
@@ -219,7 +224,7 @@ export class RallarScheduledSessions {
 
     public async select(ref: GroupRef): Promise<void> {
         this.assertScope(ref);
-        if (this.state.busy || this.state.retryPending) {
+        if (this.operationPending) {
             return;
         }
         this.dependencies.entry.enter({
@@ -236,7 +241,7 @@ export class RallarScheduledSessions {
         const selectedRef = this.selectedRef;
         const accountKey = this.authKey();
         if (
-            this.state.busy || this.state.retryPending || selectedRef === null || accountKey === null ||
+            this.operationPending || selectedRef === null || accountKey === null ||
             !this.dependencies.activity.isActive()
         ) {
             return;
@@ -252,7 +257,7 @@ export class RallarScheduledSessions {
     }
 
     public create(input: RallarScheduledSessions.Create): Promise<void> {
-        if (this.state.busy || this.state.retryPending) {
+        if (this.operationPending) {
             return Promise.resolve();
         }
         return this.resource.act({ kind: 'create', groupId: this.dependencies.createId(), create: input });
@@ -260,14 +265,29 @@ export class RallarScheduledSessions {
 
     public act(action: GroupSessionChange['action'], startsAtEpochMs: number | null = null): Promise<void> {
         const selected = this.state.selected;
-        if (selected === null || this.state.busy || this.state.retryPending) {
+        if (selected === null || this.operationPending) {
             return Promise.resolve();
         }
+        if (action === 'accept-offer' && !selected.offer) return Promise.resolve();
         return this.resource.act({
             kind: 'change',
             roomRef: selected.roomRef,
-            change: { action, startsAtEpochMs, expectedScheduleRevision: selected.schedule.revision }
+            change: { action, startsAtEpochMs, expectedScheduleRevision: selected.schedule.revision,
+                ...(action === 'accept-offer' && selected.offer && { offerRevision: selected.offer.revision }) }
         });
+    }
+
+    public async setAlerts(subscription: EventPushSubscription | null): Promise<void> {
+        const selected = this.state.selected;
+        if (!selected || this.operationPending) throw new Error('The selected session is unavailable or busy.');
+        const selection = this.selectedRef;
+        const account = this.accountKey;
+        const expectedScheduleRevision = selected.schedule.revision;
+        await this.resource.act({ kind: 'change', roomRef: selected.roomRef, change: { action: subscription ? 'enable-seat-alerts' : 'disable-seat-alerts',
+            expectedScheduleRevision, startsAtEpochMs: null, ...(subscription && { subscription }) } });
+        if (this.state.error || this.state.retryPending || this.selectedRef !== selection || this.accountKey !== account) {
+            throw new Error(this.state.error ?? 'Seat alert consent was not confirmed.');
+        }
     }
 
     public retry(): Promise<void> {
@@ -352,15 +372,8 @@ export class RallarScheduledSessions {
                 (entry.principalId === null || entry.principalId === principalId)
             ? entry.destination.roomRef
             : null;
-        if (
-            (ref === null && this.selectedRef === null) ||
-            (ref !== null && this.selectedRef !== null && isSameGroupRef(ref, this.selectedRef))
-        ) {
-            return;
-        }
-        if (ref !== null) {
-            this.assertScope(ref);
-        }
+        if (ref !== null) this.assertScope(ref);
+        if (ref?.groupId === this.selectedRef?.groupId) return;
         this.selectedRef = ref;
         this.publish();
         void this.resource.refreshForNewInput();

@@ -4,6 +4,7 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { AL_WS_SERVER_CAPABILITIES, toALCarrierQosInputProvider } from '@shared/al-contracts/al-carrier-capabilities.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { newALAckControlMessage } from '@shared/al-contracts/al-control.ts';
+import { toALPublicationStreamKey } from '@shared/al-contracts/publication/to-al-publication-stream-key.ts';
 import { createInMemoryALAdmissionState, InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
 import { createVolatileALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
@@ -256,6 +257,30 @@ describe('the WS server counting what its capacity gates would refuse', () => {
 
         expect(fixture.counts.getCounts().held.connections).toBe(1);
         expect(fixture.counts.getCounts().wouldRefuse.frameRate).toBe(1);
+    });
+
+    it('counts no id-length refusal for a live channel\'s send to the two other sessions of a three-agent room', async () => {
+        const fixture = await createCapacityService({});
+        fixture.service.authorizeInboundMessagesWith({ sendNacks: false, authorize: async () => ({ authorized: true }) });
+        const room = toRoomMessage('live-pose');
+        const narrowed: ALMessage = {
+            ...room,
+            targets: {
+                mode: 'broadcast',
+                scope: 'room',
+                groupRef: { applicationId: 'app', workspaceId: 'workspace', groupId: 'room-1' },
+                recipientPeerIds: ['0f8fad5b-d9cb-469f-a165-70867728950e', '7c9e6679-7425-40de-944b-e07fc1f90ae7']
+            }
+        };
+        const live: ALMessage = {
+            ...narrowed,
+            qos: { supersedence: { algo: 'latest-wins', opts: { supersedenceKey: toALPublicationStreamKey(narrowed) } } }
+        };
+
+        await dispatchFrame(fixture, live);
+
+        expect(fixture.counts.getCounts().held.senders).toBe(1);
+        expect(fixture.counts.getCounts().wouldRefuse.idLength).toBe(0);
     });
 
     it('judges no control at the sender gate, so a control holds no sender state', async () => {

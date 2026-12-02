@@ -1,3 +1,4 @@
+import { readGroupSessionSchedule } from '@shared/api/group-sessions/group-session-schedule.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import { closesGuestPlayOccurrence, roomGuestAccessMode } from '@shared/api/room-guests/access.ts';
 import type { PersistedAuthSession } from '../../../auth/persistence/persisted-auth-session.ts';
@@ -52,6 +53,8 @@ export function assertGroupGuestPermission({ command, read, session, now }: Gues
             }
             break;
         case 'appointDirector':
+            if (mode === 'room' && member && !command.input.succession &&
+                readGroupSessionSchedule(read.group?.value.metadata ?? {})?.seriesHostId === member.principalId) return;
             if (mode === 'room' && member?.guestLease?.courtSessionId === session.sessionId && !command.input.succession) return;
             if (temporaryManager && (command.input.succession?.operation === 'configure' || command.input.succession?.operation === 'appoint')) return;
             if (

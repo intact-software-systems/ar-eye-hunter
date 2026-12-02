@@ -15,12 +15,10 @@ import {
     toScenarioTypeId
 } from '../../alm-conformance-step-identities.ts';
 import { toAlmCellGroupPath } from '../../cell/to-alm-cell-group-read.ts';
-import {
-    SUBSCRIPTION_COMMAND_TIMEOUT_MS,
-    SUBSCRIPTION_PHASE_MS
-} from '../../granted-topic/subscription-phase-budgets.ts';
+import { SUBSCRIPTION_COMMAND_TIMEOUT_MS } from '../../granted-topic/subscription-phase-budgets.ts';
+import { toSubscribeUntilActiveCommand } from '../../granted-topic/to-subscribe-until-active-command.ts';
 import { toTopicRequestId } from '../../granted-topic/to-topic-grant-command.ts';
-import { toPollCommand, toPollResult, toResultFact } from '../../poll/alm-conformance-poll-commands.ts';
+import { toResultFact } from '../../poll/alm-conformance-poll-commands.ts';
 
 /**
  * The granted-topic proof's carriers, which a cell narrows only for a reason of its own: over ws the server's
@@ -55,28 +53,12 @@ export const TOPIC_SUBSCRIPTION_SELECTOR = { topicId: ALM_CONFORMANCE_GRANTED_TO
 /** Elects the page's session to receive the granted topic under `subscriptionId`, retrying a refusal until active. */
 export function toSubscribeCommand(step: AlmConformanceStepInput, subscriptionId: string): RallarBlackBoxTestCommand {
     const name = `subscribe-${subscriptionId}`;
-    const subscribe = toCommandId(step, `${name}-token`);
-    return toPollCommand({
-        step,
-        name,
-        phaseMs: SUBSCRIPTION_PHASE_MS,
-        commands: [
-            {
-                kind: 'messages.subscribe',
-                commandId: subscribe,
-                connection: toConnectionName(step),
-                subscriptionId,
-                timeoutMs: SUBSCRIPTION_COMMAND_TIMEOUT_MS
-            },
-            toResultFact({
-                timeoutMs: SUBSCRIPTION_COMMAND_TIMEOUT_MS,
-                step,
-                name: `${name}-active`,
-                source: `${toPollResult({ step, name, index: 1, childId: subscribe })}.status`,
-                operator: 'equals',
-                expected: 'active'
-            })
-        ]
+    return toSubscribeUntilActiveCommand({
+        pollCommandId: toCommandId(step, name),
+        subscribeCommandId: toCommandId(step, `${name}-token`),
+        assertCommandId: toCommandId(step, `assert-${name}-active`),
+        connection: toConnectionName(step),
+        subscriptionId
     });
 }
 

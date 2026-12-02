@@ -927,8 +927,11 @@ is addressed to the origin it names. The inbound runtime then reads the record o
 refuses, as a typed value, what the record's own validator refuses: an ended receipt, a sender outside the frozen
 audience, a passed deadline, a recipient the server never sent the message. With none, it proves the ACK against the
 inbound admission store, which every instance shares: the store must hold the message the ACK names, sent by the
-origin it names, with the ACK's sender in the audience admission ran under (`readIngressAudience`, the volatile store
-first, then the durable one). A forged ACK (unknown message, sender outside the audience, another origin) is refused
+origin it names, with the ACK's sender in the audience admission ran under and authenticated in the origin's scope
+([`readWsQueueBoxServerIngressAdmission`](../../services/ws-queue-box-server/receipt/read-ws-queue-box-server-ingress-admission.ts),
+the volatile store first, then the durable one). The audience is the room's, or the addressee alone of a unicast that
+names no room, which the stored message names; such a unicast's ACK is proven this way even when its record exists,
+since the record holds no scope. A forged ACK (unknown message, sender outside the audience, another origin) is refused
 after those reads and writes nothing. A proven ACK that finds no record has overtaken the record's `open` and is
 counted ahead; the `open` that follows counts it, or the ACK's own read after its write finds the record and ends it
 when complete. The outbound admission store cannot prove such an ACK, because it records an admitted audience only for
@@ -942,7 +945,10 @@ A unicast addressed to the server, and every `hop` or `subtree` send, expects th
 one hop a WS origin has (R-S3a-4). A `receiver` unicast that names its room (`targets.groupRef`) is counted like a
 room send over one member: the router delivers it to its addressee
 ([`toWsQueueBoxServerInboundPlan`](../../services/ws-queue-box-server/ws-queue-box-server-inbound-plan.ts)), the
-`admitted` receipt names the addressee, and the addressee's own ACK completes it. Any pre-admission `unauthorized`
+`admitted` receipt names the addressee, and the addressee's own ACK completes it. A `receiver` unicast that names no
+room is counted the same way over its addressee alone, at snapshot version 0 since no room was read; an addressee
+connected nowhere, or authenticated in another application or workspace, stays unconfirmed and the receipt reads
+`timed-out`. Any pre-admission `unauthorized`
 or `membership-fenced` refusal by the trusted server is answered with a NACK, which the origin states as a
 trusted-server `relay-rejected` with that reason, so a receipted send reads `rejected` at once rather than at its
 deadline ([`resolveALOutboundRelayRejection`](./control/resolve-al-outbound-relay-rejection.ts) decides which NACK
@@ -1428,7 +1434,13 @@ sends; a control hand-off answers an inbound message its admission already bound
 `topicId/typeId`), each with the channel's `ALPublicationPolicy`, its streams (`toALPublicationStreamKey`, in
 first-staged order, each holding at most `retainNewest` values oldest first) and its next opportunity. A staged
 value ([`ALOutboundStagedPublication`](./publication/al-outbound-staged-publication.ts)) keeps the `msgId`,
-`traceId` and deadline of the message the sender built.
+`traceId` and deadline of the message the sender built. A stream key is `live-stream-` and the 64-bit FNV-1a digest
+of the stream's identity (sender, audience, room, route and type), at most 25 characters however many sessions a
+fixed list names: the browser's live envelope carries the same key as its `supersedenceKey`, which the WS server
+holds to its 128-character rule for sender-chosen keys. Inbound latest-wins keys its rows by namespace and key, with
+no sender, and the server's namespace is shared by every WS client, so two keys may collide among every live stream one
+inbound store tracks within its track TTL: about 3e-10 at 100,000 such streams. The caller computes the key once, for
+the envelope, and passes it to `stage()` as `streamKey`; the stage never computes it again.
 
 `stage()` refuses a value heavier than `drain.bytes` as `oversized` and settles nothing, so the caller settles the
 refusal. [`ALOutboundPublicationLedger`](./publication/al-outbound-publication-ledger.ts) counts the streams, staged

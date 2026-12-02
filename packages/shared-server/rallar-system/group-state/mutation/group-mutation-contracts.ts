@@ -1,3 +1,4 @@
+import type { SessionOfferWindows } from '@shared/api/group-sessions/session-offer-windows.ts';
 import type { PersistedAuthSession } from '../../auth/persistence/persisted-auth-session.ts';
 import type { GroupGuestAdmission } from './membership/group-guest-admission.ts';
 import type { RoomDirectorSuccession } from '@shared/api/room-directors/room-director-succession-record.ts';
@@ -21,6 +22,7 @@ import type {
     GroupTopicSubscription,
     GroupTopicSubscriptionOutcome
 } from '@shared/api/group-publication/group-topic-subscriptions.ts';
+import type { GuestTransferCommand } from '@shared/api/room-guests/guest-transfer-command.ts';
 import type { GroupSessionChange } from '@shared/api/group-sessions/group-session-schedule.ts';
 import type {
     AuditStamp,
@@ -42,7 +44,7 @@ import type {
 import type { RallarWsUserTopicId } from '@shared/api/rallar-validation.ts';
 import type { UpdateGroupRequest } from '@shared/api/state-types.ts';
 import type { StoredGroupSessionIntent } from '../schedule/group-session-intent-storage.ts';
-import type { StoredGroupSessionReservations } from '../schedule/group-session-reservation-storage.ts';
+import type { StoredGroupSessionReservations } from '../schedule/reservations/group-session-reservation-storage.ts';
 import type { GroupSessionViewAudience } from '../schedule/read-group-session-view-audience.ts';
 
 import type {
@@ -93,7 +95,10 @@ export type GroupMutationCommand =
         & GroupMutationCommandBase
         & Readonly<{
             operation: 'changeGroupSession';
-            input: NullableActorInput & GroupSessionChange;
+            input: NullableActorInput & (GroupSessionChange | {
+                readonly action: 'settle-waitlist'; readonly groupCreatedAtEpochMs: number; readonly dueAtEpochMs: number;
+                readonly startsAtEpochMs: null; readonly expectedScheduleRevision: number;
+            } | GuestTransferCommand & { readonly startsAtEpochMs: null; readonly expectedScheduleRevision: number });
         }>
     )
     | (
@@ -586,6 +591,7 @@ export const GROUP_MUTATION_INTERNAL_AUTHORITY_MODES = [
     'guest-booking',
     'temporary-room-creation',
     'guest-expiry',
+    'session-seat-deadline',
     'formation-automation',
     'topology-publication',
     'timeline-deadline',
@@ -611,6 +617,7 @@ export interface GroupMutationIngressFacts {
     readonly joinCodeVerifier: string | null;
     readonly internalAuthority: (typeof GROUP_MUTATION_INTERNAL_AUTHORITY_MODES)[number];
     /** Operational capacity defaults captured completely at ingress time. */
+    readonly sessionOfferWindows?: SessionOfferWindows;
     readonly lobbyDefault?: RoomLobby.Policy;
     readonly capacity: GroupPolicyCapacityConfig;
     readonly authenticatedAuthority:
@@ -709,7 +716,7 @@ export interface GroupMutationDomainWrite {
     readonly directorPresenceGroup?: Group;
     readonly directorAuthorityFences?: readonly RuntimeStateGuardedBatchEffect[];
     readonly lobbyEffects: readonly RuntimeStateGuardedBatchEffect[];
-    readonly sessionIntentEffect: RuntimeStateGuardedBatchEffect | null;
+    readonly sessionIntentEffects: readonly RuntimeStateGuardedBatchEffect[];
     readonly sessionReservationWrite: GroupSessionReservationWrite | null;
     readonly outcome: 'write';
     readonly guard: GroupGuardCandidate | PresenceGuardCandidate | SubscriptionGuardCandidate;

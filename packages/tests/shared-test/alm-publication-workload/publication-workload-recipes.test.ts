@@ -555,11 +555,11 @@ describe('the recipes of a point whose subscribers churn', () => {
         const commandIds = toNestedCommands(createChurnerRecipe(CHURN_POINT).commands).map((command) => command.commandId);
 
         for (const cycle of [1, 2]) {
-            const ids = toPublicationWorkloadChurnerCycleCommandIds('publication-workload-subscriber', cycle);
+            const ids = toPublicationWorkloadChurnerCycleCommandIds('publication-workload-subscriber', cycle, 'membership');
             expect(ids).toEqual({
                 leave: `publication-workload-subscriber-cycle-${cycle}-leave`,
                 rejoin: `publication-workload-subscriber-cycle-${cycle}-connect`,
-                layoutAccepted: `publication-workload-subscriber-cycle-${cycle}-layout-accepted`
+                ready: `publication-workload-subscriber-cycle-${cycle}-layout-accepted`
             });
             expect(commandIds).toEqual(expect.arrayContaining(Object.values(ids)));
         }

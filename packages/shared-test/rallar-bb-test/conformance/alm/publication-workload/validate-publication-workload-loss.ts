@@ -10,6 +10,7 @@ import {
     computePublicationWorkloadLostFrameCount,
     computePublicationWorkloadSeededDropCount
 } from './compute-publication-workload-lost-frame-count.ts';
+import { toPublicationWorkloadIssue } from './to-publication-workload-issue.ts';
 import type { PublicationWorkloadParameters } from './validate-publication-workload-parameters.ts';
 
 /** What a point loses: stated outright, so a point without loss names no seed. */
@@ -58,7 +59,7 @@ export function validatePublicationWorkloadLoss(
     const platformIssues = validateSeededTransportFaultAction({ loss: toTransportFaultLoss(loss) });
     if (platformIssues.length > 0) {
         return platformIssues.map((sentence) =>
-            toIssue(
+            toPublicationWorkloadIssue(
                 '$.loss',
                 'invalid-seeded-loss',
                 `Expected a loss the platform's seeded fault accepts: ${sentence}.`
@@ -67,7 +68,7 @@ export function validatePublicationWorkloadLoss(
     }
     if (loss.ratio >= 1) {
         return [
-            toIssue(
+            toPublicationWorkloadIssue(
                 '$.loss.ratio',
                 'loss-ratio-not-below-one',
                 'Expected a ratio below 1: at 1 no frame leaves a publisher.'
@@ -96,7 +97,7 @@ function validateLossDropsFrame(
     minAcceptedSends: number | undefined
 ): readonly RallarValidationIssue[] {
     return minAcceptedSends !== undefined && computePublicationWorkloadSeededDropCount(loss, minAcceptedSends) === 0
-        ? [toIssue(
+        ? [toPublicationWorkloadIssue(
             '$.loss',
             'loss-drops-no-frame',
             `Expected a loss that drops one of the first ${minAcceptedSends} frames; the seed drops none of them.`
@@ -109,7 +110,7 @@ function validateLossLeavesFrame(
     frameCount: number | undefined
 ): readonly RallarValidationIssue[] {
     return frameCount !== undefined && computePublicationWorkloadLostFrameCount(parameters, frameCount) === frameCount
-        ? [toIssue(
+        ? [toPublicationWorkloadIssue(
             '$.loss',
             'loss-leaves-no-frame',
             `Expected a loss that leaves a subscriber a frame; the seed drops all ${frameCount}.`
@@ -118,13 +119,9 @@ function validateLossLeavesFrame(
 }
 
 function toInvalidLossIssue(): RallarValidationIssue {
-    return toIssue(
+    return toPublicationWorkloadIssue(
         '$.loss',
         'invalid-loss',
         `Expected a loss of kind ${PUBLICATION_WORKLOAD_LOSS_KINDS.join(' or ')}.`
     );
-}
-
-function toIssue(path: string, code: string, message: string): RallarValidationIssue {
-    return { path, code, message };
 }

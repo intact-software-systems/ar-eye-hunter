@@ -228,16 +228,17 @@ function createStateApiConfiguration(
 }
 
 test('anonymous room operations share the ingress budget across caller-supplied client IDs', async () => {
-    for (const path of ['groups/court/guests/requests/abc', 'groups/court/guests/preview', 'temporary-rooms/requests/abc',
-        'groups/court/session/guest/preview', 'groups/court/session/guest/requests/abc']) {
+    for (const path of ['groups/court/guests/requests/abc', 'groups/court/guests/preview', 'temporary-rooms/requests/abc', 'guest-events/requests/abc',
+        'groups/court/session/guest/preview', 'groups/court/session/guest/requests/abc',
+        'groups/court/event/guest/status', 'groups/court/event/guest/requests/abc', 'series/season']) {
         const app = new Hono();
         app.use('/api/state/*', createStateApiResilienceMiddleware({
             namespace: crypto.randomUUID(),
             configuration: createStateApiConfiguration({ request: 1, eventList: 1 })
         }));
-        app.post('/api/state/*', context => context.text('admitted'));
+        app.all('/api/state/*', context => context.text('admitted'));
         const visit = (name: string) => app.request('/api/state/apps/app/workspaces/' + name + '/' + path, {
-            method: 'POST', headers: { 'x-client-id': name }
+            method: path.startsWith('series/') ? 'GET' : 'POST', headers: { 'x-client-id': name }
         });
         assert.equal((await visit('market')).status, 200);
         assert.equal((await visit('square')).status, 429, path);

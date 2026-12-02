@@ -10,6 +10,7 @@ import { computeAuthPersistence } from './compute-auth-persistence.ts';
 import { computeAuthSessionMutation } from './compute-auth-session-mutation.ts';
 import { computeAuthTicketMutation } from './compute-auth-ticket-mutation.ts';
 import { computeAuthUserRegistration } from './compute-auth-user-registration.ts';
+import { computeAuthUserVerifierUpgrade } from './compute-auth-user-verifier-upgrade.ts';
 
 export interface ComputeAuthMutationInput {
     readonly command: AuthMutationCommand;
@@ -27,6 +28,11 @@ export function computeAuthMutation(input: ComputeAuthMutationInput): AuthMutati
                 return computeAuthUserRegistration(
                     input.command as Extract<AuthMutationCommand, { kind: 'register-user'; }>,
                     input.read as Extract<AuthMutationRead, { kind: 'register-user'; }>
+                );
+            case 'upgrade-user-verifier':
+                return computeAuthUserVerifierUpgrade(
+                    input.command as Extract<AuthMutationCommand, { kind: 'upgrade-user-verifier'; }>,
+                    input.read as Extract<AuthMutationRead, { kind: 'upgrade-user-verifier'; }>
                 );
             case 'issue-session':
             case 'logout-session':

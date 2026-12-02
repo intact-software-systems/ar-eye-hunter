@@ -1,3 +1,5 @@
+import { assertValidRallarRouteId } from '../rallar-validation.ts';
+import { decodeEventPushSubscription, type EventPushSubscription } from '../room-events/room-event-alerts.ts';
 import type { ApiJsonObject } from '../api-json-value.ts';
 import { requireEpoch, requireExactOptionalKeys, requirePositiveInteger, requireRecord } from '../exact-object-decoding.ts';
 import type { GroupPolicyReasonCode } from '../group-policy-types.ts';
@@ -6,6 +8,8 @@ import type { MutationActorInput } from '../state-types.ts';
 
 /** Public room timing; account reservations belong to private server state. */
 export interface GroupSessionSchedule {
+    readonly seriesId?: string;
+    readonly seriesHostId?: string;
     readonly revision: number;
     readonly guestBooking?: true;
     readonly startsAtEpochMs: number;
@@ -30,6 +34,8 @@ export function readGroupSessionSchedule(metadata: ApiJsonObject): GroupSessionS
     assertGroupSessionSchedule(schedule);
     return {
         revision: schedule.revision,
+        ...(schedule.seriesId !== undefined && { seriesId: schedule.seriesId }),
+        ...(schedule.seriesHostId !== undefined && { seriesHostId: schedule.seriesHostId }),
         ...(schedule.guestBooking && { guestBooking: true }),
         startsAtEpochMs: schedule.startsAtEpochMs,
         cancelledAtEpochMs: schedule.cancelledAtEpochMs
@@ -38,7 +44,12 @@ export function readGroupSessionSchedule(metadata: ApiJsonObject): GroupSessionS
 
 export function assertGroupSessionSchedule(value: unknown): asserts value is GroupSessionSchedule {
     const schedule = requireRecord(value, 'Scheduled session');
-    requireExactOptionalKeys({ value: schedule, required: ['revision', 'startsAtEpochMs', 'cancelledAtEpochMs'], optional: ['guestBooking'], label: 'Scheduled session' });
+    requireExactOptionalKeys({ value: schedule, required: ['revision', 'startsAtEpochMs', 'cancelledAtEpochMs'], optional: ['guestBooking', 'seriesId', 'seriesHostId'], label: 'Scheduled session' });
+    if (schedule.seriesHostId !== undefined) {
+        if (schedule.seriesId === undefined) throw new TypeError('A date host requires a series.');
+        assertValidRallarRouteId(schedule.seriesHostId);
+    }
+    if (schedule.seriesId !== undefined) assertValidRallarRouteId(schedule.seriesId);
     if (schedule.guestBooking !== undefined && schedule.guestBooking !== true) throw new TypeError('Invalid scheduled guest booking policy.');
     requirePositiveInteger(schedule.revision, 'Scheduled session revision');
     assertScheduleTimestamp(schedule.startsAtEpochMs);
@@ -75,7 +86,9 @@ function assertScheduleTimestamp(value: unknown): asserts value is number {
 
 /** One authenticated account's intent, fenced against the schedule it reviewed. */
 export interface GroupSessionChange {
-    readonly action: 'reserve' | 'withdraw' | 'reschedule' | 'cancel';
+    readonly subscription?: EventPushSubscription;
+    readonly action: 'enable-seat-alerts' | 'disable-seat-alerts' | 'reserve' | 'withdraw' | 'wait' | 'accept-offer' | 'reconfirm' | 'reschedule' | 'cancel';
+    readonly offerRevision?: number;
     readonly expectedScheduleRevision: number;
     readonly startsAtEpochMs: number | null;
 }
@@ -85,9 +98,13 @@ export interface ChangeGroupSessionRequest extends MutationActorInput, GroupSess
 /** Callers own their enclosing request keys; every session intent field is mandatory. */
 export function assertGroupSessionChange(value: unknown): asserts value is GroupSessionChange {
     const change = requireRecord(value, 'Session change');
-    if (typeof change.action !== 'string' || !['reserve', 'withdraw', 'reschedule', 'cancel'].includes(change.action)) {
+    if (typeof change.action !== 'string' || !['enable-seat-alerts', 'disable-seat-alerts', 'reserve', 'withdraw', 'wait', 'accept-offer', 'reconfirm', 'reschedule', 'cancel'].includes(change.action)) {
         throw new TypeError('Session change action is invalid');
     }
+    if (change.action === 'enable-seat-alerts') decodeEventPushSubscription(change.subscription);
+    else if ('subscription' in change) throw new TypeError('Only notification consent can specify a device.');
+    if (change.action === 'accept-offer') requirePositiveInteger(change.offerRevision, 'Scheduled seat offer revision');
+    else if ('offerRevision' in change) throw new TypeError('Only a scheduled offer acceptance identifies an offer.');
     requirePositiveInteger(change.expectedScheduleRevision, 'Expected schedule revision');
     if (change.action === 'reschedule') {
         assertScheduleTimestamp(change.startsAtEpochMs);
@@ -105,7 +122,9 @@ export interface GroupSessionPreview {
     readonly serverNowEpochMs: number;
     readonly maxPlayers: number;
     readonly availableSeats: number;
-    readonly participation: 'none' | 'reserved' | 'admitted' | 'needs-confirmation';
+    readonly participation: 'none' | 'reserved' | 'admitted' | 'needs-confirmation' | 'transferred' | 'waiting' | 'offered' | 'offer-expired';
+    readonly offer?: { readonly revision: number; readonly expiresAtEpochMs: number };
+    readonly reconfirmByEpochMs?: number;
     readonly isOrganizer: boolean;
     readonly canReserve: boolean;
     readonly canEnter: boolean;

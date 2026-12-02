@@ -6,10 +6,21 @@
 <title>Pickup court</title><link rel="stylesheet" href="./pickup.css">
 </head><body><main>
 <h1>Pickup court</h1><p role="status">Opening event…</p>
+<fieldset id="create-event" hidden><legend>Host a pickup event</legend>
+<label>Courts <input id="court-count" type="number" required min="1" max="32" value="2"></label>
+<label>Seats per court <input id="court-capacity" type="number" required min="1" value="2"></label>
+<button id="create">Create pickup event</button></fieldset>
+<label id="share-event" hidden>Participant invitation <input id="invitation" readonly></label>
+<div id="host-courts"></div>
 <button id="join" hidden>Join event</button><button id="queue" hidden>Join queue</button>
 <button id="enter" hidden>Enter court</button><button id="leave" hidden>Leave queue</button>
 <button id="notify" hidden>Notify me when my court is ready</button>
 <button id="disable" hidden>Turn off court alerts</button>
+<div id="transfer-source" hidden><button id="issue">Get transfer code</button>
+<input id="transfer-code" readonly hidden aria-label="Your transfer code"><button id="cancel">Cancel transfer code</button></div>
+<div id="transfer-target" hidden><label>Enter transfer code<input id="entered-code" autocapitalize="characters" autocomplete="off"></label>
+<button id="redeem">Transfer my place</button></div>
+<button id="recover" hidden>Retry event recovery</button>
 <button id="retry" hidden>Retry last action</button>
 <p id="notifications"></p><p role="alert"></p>
 </main><script type="module" src="./pickup.ts"></script></body></html>

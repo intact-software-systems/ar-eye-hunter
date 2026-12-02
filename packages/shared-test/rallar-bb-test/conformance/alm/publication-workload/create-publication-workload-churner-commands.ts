@@ -6,17 +6,29 @@ import type {
 import { RESPONSE_MARGIN_MS } from '../alm-conformance-budgets.ts';
 import { createAlmCohortSetupCommands, type AlmCohortSetupInput } from '../cohort/create-alm-cohort-setup-commands.ts';
 import { toAlmCohortCommandPrefix } from '../cohort/to-alm-cohort-command-prefix.ts';
+import { SUBSCRIPTION_COMMAND_TIMEOUT_MS } from '../granted-topic/subscription-phase-budgets.ts';
 import { toPauseWait } from '../to-pause-command.ts';
 import { computePublicationWorkloadLostFrameCount } from './compute-publication-workload-lost-frame-count.ts';
 import { computePublicationWorkloadMinimumCount } from './compute-publication-workload-plan.ts';
-import type { PublicationWorkloadChurnCycles } from './validate-publication-workload-churn.ts';
+import {
+    createPublicationWorkloadSubscribeCommand,
+    PUBLICATION_WORKLOAD_SUBSCRIPTION_ID
+} from './create-publication-workload-grant-commands.ts';
+import type {
+    PublicationWorkloadChurnCycles,
+    PublicationWorkloadChurnOf
+} from './validate-publication-workload-churn.ts';
 import type { PublicationWorkloadParameters } from './validate-publication-workload-parameters.ts';
 
-/** The commands of one cycle whose results time it. */
+/**
+ * The commands of one cycle whose results time it: the leave's start and end, the return's start, and the end of the
+ * command after which the churner is back. Of membership the return is the cycle's connect and the churner is back once
+ * its accepted-layout gate passes; of subscription both are the subscribe, which ends once the election is active.
+ */
 export interface PublicationWorkloadChurnCycleCommandIds {
     readonly leave: string;
     readonly rejoin: string;
-    readonly layoutAccepted: string;
+    readonly ready: string;
 }
 
 export interface PublicationWorkloadChurnerCyclesInput {
@@ -36,7 +48,8 @@ export interface PublicationWorkloadChurnerCyclesInput {
 export function createPublicationWorkloadChurnerCycles(
     input: PublicationWorkloadChurnerCyclesInput
 ): readonly RallarBlackBoxTestCommand[] {
-    return Array.from({ length: input.churn.cycleCount }, (_, index) => createCycle(input, index + 1)).flat();
+    const toCycle = input.churn.of === 'membership' ? createCycle : createSubscriptionCycle;
+    return Array.from({ length: input.churn.cycleCount }, (_, index) => toCycle(input, index + 1)).flat();
 }
 
 /**
@@ -46,10 +59,13 @@ export function createPublicationWorkloadChurnerCycles(
  */
 export function toPublicationWorkloadChurnerCycleCommandIds(
     churnerPrefix: string,
-    cycle: number
+    cycle: number,
+    of: PublicationWorkloadChurnOf
 ): PublicationWorkloadChurnCycleCommandIds {
     const prefix = `${churnerPrefix}-cycle-${cycle}`;
-    return { leave: `${prefix}-leave`, rejoin: `${prefix}-connect`, layoutAccepted: `${prefix}-layout-accepted` };
+    return of === 'membership'
+        ? { leave: `${prefix}-leave`, rejoin: `${prefix}-connect`, ready: `${prefix}-layout-accepted` }
+        : { leave: `${prefix}-leave`, rejoin: `${prefix}-subscribe`, ready: `${prefix}-subscribe` };
 }
 
 /**
@@ -85,7 +101,7 @@ function createCycle(
     const cycleRoleName = `${cohort.roleNames.member}-cycle-${cycle}`;
     const prefix = toAlmCohortCommandPrefix(cohort.scope, cycleRoleName);
     const connection = toAlmCohortCommandPrefix(cohort.scope, cohort.roleNames.member);
-    const ids = toPublicationWorkloadChurnerCycleCommandIds(connection, cycle);
+    const ids = toPublicationWorkloadChurnerCycleCommandIds(connection, cycle, 'membership');
     const rejoin = createAlmCohortSetupCommands(
         { ...cohort, roleNames: { ...cohort.roleNames, member: cycleRoleName } },
         'member'
@@ -97,8 +113,43 @@ function createCycle(
         toPauseWait(`${prefix}-absent`, churn.absentMs),
         ...[
             ...rejoin.gathering.filter((command) => command.kind !== 'barrier'),
-            ...rejoin.settling.filter((command) => command.commandId === ids.layoutAccepted)
+            ...rejoin.settling.filter((command) => command.commandId === ids.ready)
         ].map((command) => toCycleCommand(command, { connection, rejoinCommandId: ids.rejoin }))
+    ];
+}
+
+/**
+ * A subscription cycle stays subscribed, ends its election, which the page's release ends `lapsed`, stays away and
+ * subscribes again until the election is active, on the churner's own connection, which stays in the room throughout.
+ * Its page's inbound log keeps every stretch, as a membership churner's does. No barrier stands in a cycle.
+ */
+function createSubscriptionCycle(
+    input: PublicationWorkloadChurnerCyclesInput,
+    cycle: number
+): readonly RallarBlackBoxTestCommand[] {
+    const { cohort, churn } = input;
+    const connection = toAlmCohortCommandPrefix(cohort.scope, cohort.roleNames.member);
+    const prefix = `${connection}-cycle-${cycle}`;
+    const ids = toPublicationWorkloadChurnerCycleCommandIds(connection, cycle, 'subscription');
+    return [
+        toPauseWait(`${prefix}-present`, churn.presentMs),
+        {
+            kind: 'messages.unsubscribe',
+            commandId: ids.leave,
+            connection,
+            subscriptionId: PUBLICATION_WORKLOAD_SUBSCRIPTION_ID,
+            timeoutMs: SUBSCRIPTION_COMMAND_TIMEOUT_MS
+        },
+        {
+            kind: 'assert',
+            commandId: `${prefix}-assert-lapsed`,
+            source: `resultCache.${ids.leave}.value.status`,
+            operator: 'equals',
+            expected: 'lapsed',
+            timeoutMs: SUBSCRIPTION_COMMAND_TIMEOUT_MS
+        },
+        toPauseWait(`${prefix}-absent`, churn.absentMs),
+        createPublicationWorkloadSubscribeCommand(prefix, connection)
     ];
 }
 

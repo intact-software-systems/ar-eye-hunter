@@ -120,7 +120,7 @@ export const reviewedDispositions = Object.freeze([
     }),
     // Untrusted persisted account arrays are checked for bounded length, strings and uniqueness before entering reservation computation.
     Object.freeze({
-        path: 'packages/shared-server/rallar-system/group-state/schedule/group-session-reservations.ts',
+        path: 'packages/shared-server/rallar-system/group-state/schedule/reservations/decode-group-session-reservations.ts',
         rule: 'boundary.unknown',
         symbol: 'decodeGroupSessionReservations',
         maximumMagnitude: 1

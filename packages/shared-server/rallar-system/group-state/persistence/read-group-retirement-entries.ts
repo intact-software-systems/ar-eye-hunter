@@ -10,7 +10,7 @@ import { decodeJsonWireValue } from '../../protocol/json-wire-identity.ts';
 import {
     canonicalStoredGroupSessionReservations,
     GROUP_SESSION_RESERVATIONS_NAMESPACE
-} from '../schedule/group-session-reservation-storage.ts';
+} from '../schedule/reservations/group-session-reservation-storage.ts';
 import { groupStateGroupStorageKey } from './aggregate/group-aggregate-storage-keys.ts';
 import { decodeStoredGroupLifecyclePolicy } from './decode-stored-group-lifecycle-policy.ts';
 import {

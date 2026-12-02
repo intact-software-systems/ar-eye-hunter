@@ -34,7 +34,7 @@ it('prepares a complete persisted user without writing it', async () => {
         passwordHash: expect.any(String),
         passwordSalt: expect.any(String),
         passwordAlgorithm: 'pbkdf2-sha256',
-        passwordIterations: 120_000,
+        passwordIterations: 600_000,
         roles: ['member'],
         status: 'active',
         createdAtEpochMs: 1_234,
@@ -69,7 +69,8 @@ it('authenticates a prepared runtime user without minting credentials', async ()
             clientId: 'client-1',
             normalizedUsername: 'runtime-user',
             userRevision: 0
-        }
+        },
+        verifiedUser: await userRepository.findByNormalizedUsernameEntry('runtime-user')
     });
     expect(second).toEqual(first);
     expect(first).not.toHaveProperty('sessionId');
