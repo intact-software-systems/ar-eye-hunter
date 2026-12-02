@@ -1,8 +1,8 @@
 # ALM relay leave: no live frame lost behind a relay that leaves (item 22)
 
 This is queue item 22 of `plans/active/alm-v1-production-readiness.md`, finding P1, added by #995. It is a
-design. The five questions in section 6 were ruled on 2026-11-30, each as recommended. Nothing is built yet. The maintainer ruled on 2026-11-30: "Start the design now
-(Recommended)".
+design and its build. The maintainer ruled on 2026-11-30: "Start the design now (Recommended)". The eight questions in
+section 6 were ruled on 2026-11-30 and 2026-12-02, each as recommended. The build is in this pull request (section 8).
 
 Read on `main` at `65ef0d5d2`.
 
@@ -284,7 +284,18 @@ Each is asked on its own, with the recommended option first. Each answer is reco
    until a commanded re-plan.) What should a drain do in such a room?" Options: "Drain passes the hold (Recommended)";
    "Skip the drain when held"; "Drain, wait for the app". Answer: "Drain passes the hold (Recommended)".
 
-All six are ruled. The build is O1: a relay's `rooms.leave` drains first, with a `draining` presence session state
+7. 2026-12-02, asked after the final review. Question: "Item 22 (#1011), from the final review: rooms.join(B) and
+   rooms.create await the leave of the current room. For a relay that leave now drains first, so switching rooms takes
+   about 6–9 s, and the room-change queue is held meanwhile. Ruling 2 covered rooms.leave only. What should a room
+   switch do?" Options: "Switch waits for the drain (Recommended)"; "Drain in the background"; "Switch skips the
+   drain". Answer: "Switch waits for the drain (Recommended)".
+8. 2026-12-02, asked after the final review. Question: "Item 22 (#1011), from the final review: the server accepts a
+   drain from any member, and ruling 6 lets a drain's re-plan pass a commanded ('match') room's hold. So a client that
+   drains, reconnects with a new generation and drains again can force re-plans of a held room mid-match and plan
+   itself out. What should the server do?" Options: "Only a relay may drain (Recommended)"; "State it as a limit".
+   Answer: "Only a relay may drain (Recommended)".
+
+All eight are ruled. The build is O1: a relay's `rooms.leave` drains first, with a `draining` presence session state
 written through AppInbox. Its re-plan passes a commanded room's hold. It relays for half the server's overlap after its
 own promotion of a layout without it, writes its departure, and only then resolves. A relay that unloads or crashes is a
 stated 1.0 limit.
