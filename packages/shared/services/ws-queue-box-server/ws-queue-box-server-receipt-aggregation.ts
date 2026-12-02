@@ -649,9 +649,10 @@ export class WsQueueBoxServerReceiptAggregation {
     }
 
     /**
-     * A copy that is a duplicate by its live id alone, whose head is gone, opens nothing and is answered nothing: the
-     * id outlives its head, and a new head would wait for confirmations no delivery owes (ruled 2026-12-02, "Open
-     * nothing; end approved").
+     * Only a duplicate by its own key's dedup row opens the head its admission never opened. A duplicate by its live id
+     * alone, whose head is gone, opens nothing and is answered nothing: the id outlives its head, and a new head would
+     * wait for confirmations no delivery owes (ruled 2026-12-02, "Open nothing; end approved"). A copy kept for
+     * admission may be one, so it opens only when its message has no owner row, which leaves no audience to open with.
      */
     private async answerCopy(
         { message, originPeerId, neverSentRecipientPeerIds, acceptance }:
@@ -665,7 +666,7 @@ export class WsQueueBoxServerReceiptAggregation {
             await this.answerFromView(read.right);
             return;
         }
-        if (acceptance?.kind === 'duplicate' && acceptance.cause === 'live-id') {
+        if (acceptance?.kind !== 'duplicate' || acceptance.cause !== 'dedup-row') {
             return;
         }
         const ingress = await this.#dependencies.readIngressAdmission(ref.msgId, ref.originPeerId);

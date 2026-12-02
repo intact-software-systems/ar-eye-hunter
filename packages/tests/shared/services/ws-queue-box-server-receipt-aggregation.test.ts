@@ -677,13 +677,19 @@ describe('WS server receipt aggregation over the receipt record', () => {
     // that is a duplicate by its live id alone opens nothing and is answered nothing then; a same-key duplicate opens the
     // record its admission never opened, as before (ruled 2026-12-02, "Open nothing; end approved").
     it.each<{ readonly name: string; readonly acceptance: ALInboundMessageRuntime.Acceptance; readonly phases: readonly string[]; }>([
-        { name: 'by its live id alone opens nothing and is answered nothing', acceptance: { kind: 'duplicate', cause: 'live-id' }, phases: [] },
+        { name: 'a duplicate by its live id alone opens nothing and is answered nothing', acceptance: { kind: 'duplicate', cause: 'live-id' }, phases: [] },
         {
-            name: 'by its own key\'s dedup row opens the head and is answered admitted',
+            name: 'a duplicate by its own key\'s dedup row opens the head and is answered admitted',
             acceptance: { kind: 'duplicate', cause: 'dedup-row' },
             phases: ['admitted']
+        },
+        // A retained copy of an admitted message may be a duplicate by its live id alone, whose commit lost every retry.
+        {
+            name: 'kept for admission while its message has an owner row opens nothing and is answered nothing',
+            acceptance: { kind: 'pending-admission' },
+            phases: []
         }
-    ])('a duplicate whose head is gone $name', async ({ acceptance, phases }) => {
+    ])('a copy whose head is gone $name', async ({ acceptance, phases }) => {
         const fixture = createAggregation({ ingressAudience: ['a', 'b', 'c'], recordStores: undefined, originSocket: 'elsewhere' });
 
         await fixture.aggregation.writeAdmittedReceipt(admittedRoomMessage(acceptance));
