@@ -278,10 +278,26 @@ Each is asked on its own, with the recommended option first. Each answer is reco
    the subscribers below it still lose frames until the next layout (0.8–1.6 s). What do we do with that case?"
    Options: "State it as a 1.0 limit (Recommended)"; "Queue speed-up after this item"; "Queue O3 after this item".
    Answer: "State it as a 1.0 limit (Recommended)".
+6. 2026-11-30, asked during the build after slice 2's review. Question: "Item 22 (#1011). A room whose replanning
+   policy is 'commanded' (the 'match' preset) holds all automatic re-plans, so a relay's drain would never get a layout
+   without it and would wait out its cap, then lose frames as today. (A plain leave there today cuts the subtree off
+   until a commanded re-plan.) What should a drain do in such a room?" Options: "Drain passes the hold (Recommended)";
+   "Skip the drain when held"; "Drain, wait for the app". Answer: "Drain passes the hold (Recommended)".
 
-All five are ruled. The build is O1: a relay's `rooms.leave` drains first, with a `draining` presence session state
-written through AppInbox. It relays for half the server's overlap after its own promotion of a layout without it,
-writes its departure, and only then resolves. A relay that unloads or crashes is a stated 1.0 limit.
+All six are ruled. The build is O1: a relay's `rooms.leave` drains first, with a `draining` presence session state
+written through AppInbox. Its re-plan passes a commanded room's hold. It relays for half the server's overlap after its
+own promotion of a layout without it, writes its departure, and only then resolves. A relay that unloads or crashes is a
+stated 1.0 limit.
+
+Two findings of the build change how slice 3 sees its promotion:
+
+- **The relay never receives the new layout.** A layout is delivered only to the sessions it names
+  (`compute-rtc-topology-work.ts:593`; the replay and the reconnect hydration likewise). So the draining relay never
+  receives the layout without itself. It sees the promotion only as its room snapshot's `acceptedLayoutIdentity`
+  moving past the layout it holds.
+- **The relay keeps relaying over the layout it holds.** It does not drop that layout when the snapshot names a newer
+  one. The others admit it as a neighbour of the layout they replaced, for the overlap, because its session is still
+  active. Slice 3's mesh test pins this, test first.
 
 ## 7. Where this meets other open work
 
