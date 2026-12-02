@@ -244,6 +244,8 @@ function createGroupSetupApp(mutation: ApiV1MutationRuntime, groupInbox: GroupSt
         isTemporaryGroupAvailable: (group, now) => mutation.groupsRepository.isTemporaryGroupAvailable(group, now),
         guestTransferWindowMsByApplication: {},
         guestBookingByApplication: {},
+        guestEventPolicies: {},
+        createGuestEvent: { submit: async () => { throw new Error('Unexpected guest event creation'); } },
         temporaryRoomPolicies: {},
         processGuestBooking: input => groupInbox.processGuestBookingUntilCompletion(input),
         processTemporaryRoomCreation: input => groupInbox.processTemporaryGroupCreationUntilCompletion(input),

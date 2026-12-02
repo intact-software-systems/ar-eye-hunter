@@ -17,24 +17,28 @@ export namespace GuestRoomRequests {
     }
 }
 
+export function guestRoomProofKey(room: GroupRef, baseUrl = readApiBaseUrl()): string {
+    return 'rallar.session.guest.' + JSON.stringify([baseUrl, room.applicationId, room.workspaceId, room.groupId]);
+}
+
 /** A room-scoped anonymous browser identity and its encrypted retry state. */
 export class GuestRoomRequests {
     readonly baseUrl = readApiBaseUrl();
     readonly key: string;
 
     constructor(room: GroupRef) {
-        this.key = 'rallar.session.guest.' + JSON.stringify([this.baseUrl, room.applicationId, room.workspaceId, room.groupId]);
+        this.key = guestRoomProofKey(room, this.baseUrl);
     }
 
     proof(): Promise<string> {
         return browserCredentialStore.readOrCreate(this.key, createRoomGuestSecret());
     }
 
-    async decide(slot: string, action: string, enteredCode = ''): Promise<GuestRoomRequests.Decision> {
+    async decide(slot: string, action: string, enteredCode = '', reviewed = ''): Promise<GuestRoomRequests.Decision> {
         const code = enteredCode.trim().toUpperCase();
         if (action === 'redeem-transfer' && !isGuestTransferCode(code)) throw new TypeError('Enter a 12-character transfer code.');
         const key = this.key + slot;
-        const choice = action + '.' + code + '.';
+        const choice = action + '.' + code + '.' + (reviewed && reviewed + '.');
         const candidate = choice + crypto.randomUUID() + '.' + (action === 'issue-transfer' ? createGuestTransferCode() : '');
         let attempt = await browserCredentialStore.readOrCreate(key, candidate);
         while (!attempt.startsWith(choice)) {
@@ -45,7 +49,7 @@ export class GuestRoomRequests {
         return { key, attempt, requestId, transferCode: issued || code };
     }
 
-    async request(path: string, key: string, attempt: string, requestId: string, fields: Record<string, string | number>, signal?: AbortSignal) {
+    async request(path: string, key: string, attempt: string, requestId: string, fields: object, signal?: AbortSignal) {
         try {
             return await this.post(toApiMutationRequestPath(path, requestId), fields, signal);
         } catch (error) {
@@ -54,7 +58,7 @@ export class GuestRoomRequests {
         }
     }
 
-    async post(path: string, fields: Record<string, string | number>, signal?: AbortSignal): Promise<ApiJsonValue> {
+    async post(path: string, fields: object, signal?: AbortSignal): Promise<ApiJsonValue> {
         const guestSecret = await this.proof();
         return await sendApiHttpRequest({ baseUrl: this.baseUrl, path, method: 'POST', body: { ...fields, guestSecret }, options: { signal, authSession: null } });
     }

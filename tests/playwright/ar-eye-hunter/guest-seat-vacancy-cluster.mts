@@ -19,12 +19,16 @@ await runManagedClusterProof({
         });
         const owner = await users.login({ principal: 'admin', label: 'organizer', apiBaseUrl: first.baseUrl,
             wsBaseUrl: first.baseUrl.replace(/^http/, 'ws') });
-        const groupId = crypto.randomUUID();
-        await requestJson(first.baseUrl, toApiMutationRequestPath('/api/state/apps/ar-eye-hunter/workspaces/default/groups', crypto.randomUUID()), {
-            method: 'POST', session: owner, expectedStatus: 201,
-            body: { groupId, displayName: 'One available seat', kind: 'room', joinMode: 'open', createdByPrincipalId: owner.clientId,
-                maxMembers: 2, retention: { mode: 'temporary' }, scheduledStartAtEpochMs: Date.now() + 300_000, guestBooking: true }
-        });
+        async function createSession(displayName: string) {
+            const groupId = crypto.randomUUID();
+            await requestJson(first.baseUrl, toApiMutationRequestPath('/api/state/apps/ar-eye-hunter/workspaces/default/groups', crypto.randomUUID()), {
+                method: 'POST', session: owner, expectedStatus: 201,
+                body: { groupId, displayName, kind: 'room', joinMode: 'open', createdByPrincipalId: owner.clientId,
+                    maxMembers: 2, retention: { mode: 'temporary' }, scheduledStartAtEpochMs: Date.now() + 300_000, guestBooking: true }
+            });
+            return groupId;
+        }
+        const groupId = await createSession('One available seat');
         const outDir = resolve(artifactDir, 'arena');
         const root = resolve('apps/ar-eye-hunter-v1');
         await build({ root, build: { outDir }, logLevel: 'warn' });
@@ -79,5 +83,104 @@ await runManagedClusterProof({
         await expect(reserve).toBeEnabled();
         await reserve.click();
         await expect(previewPanel).toContainText('Your lobby seat is reserved.');
+
+        const racingGroup = await createSession('Last seat race');
+        const competing = await Promise.all(pages.map(async ({ page, link }) => {
+            await page.goto(link.replace(groupId, racingGroup));
+            await openArenaOperations(page);
+            const panel = page.getByRole('region', { name: 'Guest reservation' });
+            await expect(panel.getByRole('button', { name: 'Reserve as a guest' })).toBeEnabled();
+            return { page, panel };
+        }));
+        const requestsReady = Promise.withResolvers<void>();
+        let requests = 0;
+        await Promise.all(competing.map(async ({ page, panel }) => {
+            await page.route('**/groups/' + racingGroup + '/session/guest/requests/*', async route => {
+                if (++requests === 2) requestsReady.resolve();
+                await requestsReady.promise;
+                await route.continue();
+            }, { times: 1 });
+            await panel.getByRole('button', { name: 'Reserve as a guest' }).click();
+        }));
+        await expect.poll(async () => Promise.all(competing.map(({ panel }) => panel.getByText('Your lobby seat is reserved.').isVisible()))
+            .then(states => states.filter(Boolean).length)).toBe(1);
+        const winnerIndex = await competing[0].panel.getByText('Your lobby seat is reserved.').isVisible() ? 0 : 1;
+        const winner = competing[winnerIndex];
+        const waiter = competing[1 - winnerIndex];
+        await waiter.panel.getByRole('button', { name: 'Join waitlist' }).click();
+        await expect(waiter.panel).toContainText('You are on the waitlist.');
+        // The private revision and the HTTP acknowledgement can arrive in either order.
+        await expect(() => assertIdleViewReads(waiter.page, 'guest-booking')).toPass({ timeout: 20_000 });
+        await winner.panel.getByRole('button', { name: 'Withdraw guest reservation' }).click();
+        await expect(waiter.panel.getByRole('button', { name: 'Accept seat offer' })).toBeEnabled();
+        await expect(winner.panel.getByRole('button', { name: 'Reserve as a guest' })).toBeDisabled();
+        await waiter.panel.getByRole('button', { name: 'Accept seat offer' }).click();
+        await expect(waiter.panel).toContainText('Your lobby seat is reserved.');
+        await expect(winner.panel.getByRole('button', { name: 'Reserve as a guest' })).toBeDisabled();
+
+        // The direct applicant reviewed a vacancy before the holder booked. Deliver that request at withdrawal.
+        const heldGroup = await createSession('Exclusive waitlist offer');
+        await holder.page.goto(holder.link.replace(groupId, heldGroup));
+        await openArenaOperations(holder.page);
+        const held = Promise.withResolvers<void>();
+        const send = Promise.withResolvers<void>();
+        await holder.page.route('**/groups/' + heldGroup + '/session/guest/requests/*', async route => {
+            held.resolve();
+            await send.promise;
+            await route.continue();
+        }, { times: 1 });
+        await reservation.getByRole('button', { name: 'Reserve as a guest' }).click();
+        await held.promise;
+        const signedHolder = await users.login({ principal: 'alice', label: 'seat-holder', apiBaseUrl: first.baseUrl,
+            wsBaseUrl: first.baseUrl.replace(/^http/, 'ws') });
+        async function holderDecision(action: 'reserve' | 'withdraw') {
+            const path = '/api/state/apps/ar-eye-hunter/workspaces/default/groups/' + heldGroup + '/session';
+            return requestJson(first.baseUrl, toApiMutationRequestPath(path, crypto.randomUUID()), {
+                method: 'POST', session: signedHolder, body: { action, expectedScheduleRevision: 1, startsAtEpochMs: null }
+            });
+        }
+        try {
+            await holderDecision('reserve');
+            await visitor.page.goto(visitor.link.replace(groupId, heldGroup));
+            await openArenaOperations(visitor.page);
+            await previewPanel.getByRole('button', { name: 'Join waitlist' }).click();
+            await expect(previewPanel).toContainText('You are on the waitlist.');
+            const directResult = holder.page.waitForResponse(response => new URL(response.url()).pathname.includes('/groups/' + heldGroup + '/session/guest/requests/'));
+            const released = holderDecision('withdraw');
+            send.resolve();
+            await released;
+            expect((await directResult).ok()).toBe(false);
+            const expiry = await previewPanel.getByText(/^Your seat is held until /).innerText();
+            await previewPanel.getByRole('button', { name: 'Get transfer code' }).click();
+            const code = await previewPanel.getByLabel('Your transfer code', { exact: true }).innerText();
+            await reservation.getByLabel('Enter transfer code', { exact: true }).fill(code);
+            const gate = Promise.withResolvers<void>();
+            let received = 0;
+            const path = '**/groups/' + heldGroup + '/session/guest/requests/*';
+            for (const actor of [holder.page, visitor.page]) {
+                await actor.route(path, async route => {
+                    if (++received === 2) gate.resolve();
+                    await gate.promise;
+                    await route.continue();
+                }, { times: 1 });
+            }
+            const responses = [holder.page, visitor.page].map(actor => actor.waitForResponse(response =>
+                new URL(response.url()).pathname.includes('/groups/' + heldGroup + '/session/guest/requests/')));
+            await Promise.all([
+                previewPanel.getByRole('button', { name: 'Accept seat offer' }).click(),
+                reservation.getByRole('button', { name: 'Transfer my place' }).click()
+            ]);
+            const [moved, accepted] = await Promise.all(responses);
+            expect(Number(moved.ok()) + Number(accepted.ok())).toBe(1);
+            if (moved.ok()) {
+                await expect(previewPanel).toContainText('Your place moved to another browser.');
+                await expect(reservation.getByText(/^Your seat is held until /)).toHaveText(expiry);
+                await reservation.getByRole('button', { name: 'Accept seat offer' }).click();
+            }
+            const allocated = moved.ok() ? reservation : previewPanel;
+            const other = moved.ok() ? previewPanel : reservation;
+            await expect(allocated).toContainText('Your lobby seat is reserved.');
+            await expect(other.getByRole('button', { name: 'Reserve as a guest' })).toBeDisabled();
+        } finally { send.resolve(); }
     }
 });

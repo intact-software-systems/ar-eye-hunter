@@ -1,5 +1,6 @@
+import { scheduledSeatWorkerJourney } from '../scheduled-seat-worker-journey.ts';
 import { assertIdleViewReads } from '../assert-idle-view-reads.ts';
-import { expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { openArenaOperations, signInRoomPlayer } from '../room-player-journey.ts';
 import { roomBrowserTest } from '../room-browser-fixture.ts';
 import { guestSessionBookingJourney, scheduleThroughControls, scheduledSessionPlayJourney, scheduledSessionRecoveryJourney } from '../scheduled-session-journey.ts';
@@ -103,4 +104,88 @@ roomBrowserTest('moves the only guest reservation while the original browser sta
     } finally {
         await receivingPage.close();
     }
+});
+
+function dateAfter(days: number) { return new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10); }
+
+async function publishThreeDates(page: Page) {
+    await signInRoomPlayer(page, 'alice', 'arena');
+    await openArenaOperations(page);
+    await page.getByRole('button', { name: 'Host a weekly series' }).click();
+    const publish = page.getByRole('form', { name: 'Publish weekly series' });
+    await publish.getByLabel('Series title').fill('Saturday pickup');
+    await publish.getByLabel('First date').fill(dateAfter(8));
+    await publish.getByLabel('End date').fill(dateAfter(23));
+    await publish.getByLabel('Weekly local time').fill('18:00');
+    await publish.getByLabel('Time zone').fill('UTC');
+    await publish.getByRole('button', { name: 'Publish weekly series' }).click();
+    const season = page.getByRole('region', { name: 'Weekly series', exact: true });
+    await expect(season.getByRole('link', { name: 'Book this date' })).toHaveCount(3);
+    return season;
+}
+
+roomBrowserTest('reschedules one occurrence without changing the other dates or entering a season end', async ({ page }) => {
+    roomBrowserTest.skip(process.env.RALLAR_ARENA_FULL_STACK !== '1', 'Requires the actual API and built SPA.');
+    const season = await publishThreeDates(page);
+    const options = season.getByLabel('Manage date').locator('option');
+    const previous = await options.allTextContents();
+    await season.getByLabel('Manage date').selectOption('2');
+    await expect(season.getByLabel('End date')).toHaveCount(0);
+    await season.getByLabel('Apply to').selectOption('future');
+    await expect(season.getByLabel('End date')).toHaveValue(dateAfter(23));
+    await season.getByLabel('Apply to').selectOption('date');
+    await season.getByLabel('Date', { exact: true }).fill(dateAfter(16));
+    await season.getByLabel('Local time', { exact: true }).fill('23:30');
+    await season.getByLabel('Time zone').fill('America/Puerto_Rico');
+    await season.getByRole('button', { name: 'Preview changes' }).click();
+    await expect(season.getByText(/reschedule · 0 bookings/)).toBeVisible();
+    await season.getByRole('button', { name: 'Confirm changes' }).click();
+    await expect(options).toHaveText([previous[0]!, dateAfter(16), previous[2]!]);
+    await expect(season.getByLabel('Manage date')).toHaveValue('2');
+    await expect(season.getByLabel('Date', { exact: true })).toHaveValue(dateAfter(17));
+    await expect(season.getByLabel('Local time', { exact: true })).toHaveValue('03:30');
+    await expect(season.getByRole('button', { name: 'Confirm changes' })).toHaveCount(0);
+});
+
+roomBrowserTest('publishes a weekly series, books an individual date and previews its cancellation', async ({ page, guest, browser }) => {
+    roomBrowserTest.skip(process.env.RALLAR_ARENA_FULL_STACK !== '1', 'Requires the actual API and built SPA.');
+    roomBrowserTest.setTimeout(120_000);
+    const season = await publishThreeDates(page);
+    const invitation = await season.getByLabel('Series invitation').inputValue();
+
+    await guest.goto(invitation);
+    await openArenaOperations(guest);
+    const publicSeason = guest.getByRole('region', { name: 'Weekly series', exact: true });
+    const dates = publicSeason.getByRole('link', { name: 'Book this date' });
+    await dates.nth(1).click();
+    await openArenaOperations(guest);
+    const booking = guest.getByRole('region', { name: 'Guest reservation' });
+    await booking.getByRole('button', { name: 'Reserve as a guest' }).click();
+    await expect(booking).toContainText('Your lobby seat is reserved.');
+    await season.getByLabel('Manage date').selectOption('2');
+    await season.getByRole('combobox', { name: 'Date change', exact: true }).selectOption('cancel');
+    await season.getByRole('button', { name: 'Preview changes' }).click();
+    await expect(season.getByText(/cancel · [1-9]\d* bookings/)).toBeVisible();
+    await expect(booking).toContainText('Your lobby seat is reserved.');
+    const otherPlayer = await browser.newPage();
+    try {
+        await otherPlayer.goto(invitation);
+        await openArenaOperations(otherPlayer);
+        await otherPlayer.getByRole('link', { name: 'Book this date' }).first().click();
+        await openArenaOperations(otherPlayer);
+        const unrelatedBooking = otherPlayer.getByRole('region', { name: 'Guest reservation' });
+        const reread = page.waitForResponse(response => response.url().endsWith('/dates/2/host') && response.ok());
+        await unrelatedBooking.getByRole('button', { name: 'Reserve as a guest' }).click();
+        await expect(unrelatedBooking).toContainText('Your lobby seat is reserved.');
+        await reread;
+    } finally { await otherPlayer.close(); }
+    await season.getByRole('button', { name: 'Confirm changes' }).click({ timeout: 4_000 });
+    await expect(booking).toContainText('The organizer cancelled this session.');
+    await expect(season.getByRole('link', { name: 'Book this date' })).toHaveCount(2);
+});
+
+roomBrowserTest('opens a closed scheduled seat notification in its worker and rechecks a current or expired offer', async ({ browser }) => {
+    roomBrowserTest.skip(process.env.RALLAR_ARENA_FULL_STACK !== '1', 'Requires the built Arena service worker.');
+    roomBrowserTest.setTimeout(60_000);
+    await scheduledSeatWorkerJourney(browser);
 });

@@ -4,6 +4,10 @@ Installable guest client for a Rallar room event. An organizer creates an invite
 
 Run `node examples/pickup-event/build.mjs tmp/pickup-event` and serve the output directory over HTTPS. Place a private `event.json` beside the assets containing `lobby` (applicationId, workspaceId and groupId), `invitationSecret`, and optionally `apiBaseUrl`. Everyone with this invitation can redeem a guest seat. The example stores the issued guest credential in the browser's credential store.
 
+## Let visitors host an event
+
+To offer event creation, set `event.json` to an object containing `scope` (the application's `applicationId` and `workspaceId`) and optionally `apiBaseUrl`. Enable guest event creation for this application on the API. A visitor chooses court count and seats per court. The host can join the queue, play on a court, and release an occupied court independently. The participant invitation shown after creation can be shared with another browser. The browser credential store retains the host's own seat and can recover a creation response lost in transit.
+
 ## Move a place to another browser
 
 While waiting or holding a court offer, select **Get transfer code**. Open the same event on the receiving device, enter that code and select **Transfer my place** before joining. The receiving device takes over the existing place even when the lobby is full. If the response is lost, return to the event on that device and enter the same code again. The original browser can cancel an unused code or request a replacement.

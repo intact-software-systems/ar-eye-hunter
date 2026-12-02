@@ -1,3 +1,5 @@
+import { isApiJsonObject } from '../api-json-value.ts';
+
 export interface RoomGuestInvitation {
     readonly verifier: string;
     readonly expiresAtEpochMs: number;
@@ -27,8 +29,19 @@ export function validatedRoomGuestFields(group: object): readonly string[] {
     return fields;
 }
 
-export function assertRoomGuestManager(member: object, temporaryPlayerRoom: boolean): void {
-    if ('role' in member && member.role === 'owner' && ('guestLease' in member) !== temporaryPlayerRoom) {
+export function assertRoomGuestManager(member: object, group: object): void {
+    if (!('role' in member) || member.role !== 'owner') return;
+    const binding = 'eventRoom' in group && isApiJsonObject(group.eventRoom) ? group.eventRoom : null;
+    if (binding?.guestHosted === true) {
+        const lease = 'guestLease' in member ? member.guestLease : null;
+        if (isApiJsonObject(lease) && 'courtSessionId' in lease && (!('groupId' in group) ||
+            group.groupId === binding.lobbyGroupId || binding.organizerPlaying !== true)) {
+            throw new TypeError('A guest court manager credential requires a claimed court.');
+        }
+        return;
+    }
+    if (('guestLease' in member) !== ('temporaryPlayerRoom' in group && group.temporaryPlayerRoom === true) ||
+        ('guestLease' in member && isApiJsonObject(member.guestLease) && 'courtSessionId' in member.guestLease)) {
         throw new TypeError('A temporary guest manager can only own its temporary player room.');
     }
 }
@@ -74,7 +87,7 @@ export function hasValidRoomGuestLease(member: object): boolean {
         'expiresAtEpochMs' in value && Number.isSafeInteger(value.expiresAtEpochMs) &&
         value.expiresAtEpochMs === value.admittedAtEpochMs + ROOM_GUEST_LIFETIME_MS &&
         (!('displayName' in value) || isRoomGuestDisplayName(value.displayName)) &&
-        (!('courtSessionId' in value) || (member.role === 'member' && typeof value.courtSessionId === 'string' &&
+        (!('courtSessionId' in value) || ((member.role === 'member' || member.role === 'owner') && typeof value.courtSessionId === 'string' &&
             /^guest-session-[0-9a-f]{64}$/u.test(value.courtSessionId))) &&
         Object.keys(value).every(key => ['courtSessionId', 'temporaryManager', 'admittedAtEpochMs', 'expiresAtEpochMs', 'displayName'].includes(key));
 }

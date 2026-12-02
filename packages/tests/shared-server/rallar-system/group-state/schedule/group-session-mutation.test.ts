@@ -29,6 +29,29 @@ describe('scheduled session commands through AppInbox', () => {
         expect((await harness.groupStateService.sessionDirectory.read(ref, 'alice'))?.schedule.guestBooking).toBe(true);
     });
 
+    it('uses the same seat hold for accounts, private previews and reconfirmation after a reschedule', async () => {
+        const harness = await createSession();
+        const send = (who: 'owner' | 'alice' | 'bob', action: ChangeGroupSessionRequest['action'], revision = 1, offerRevision?: number) =>
+            change(harness, who, { action, requestId: [who,action,revision,offerRevision].join('-'), expectedScheduleRevision: revision,
+                startsAtEpochMs: action === 'reschedule' ? harness.nowEpochMs + 7_200_000 : null, ...(offerRevision !== undefined && { offerRevision }) });
+        const preview = (who: string) => harness.groupStateService.sessionDirectory.read(ref, who);
+        requireGroupStateResult(await send('alice', 'reserve'));
+        requireGroupStateResult(await send('bob', 'wait'));
+        expect(await preview('bob')).toMatchObject({ participation: 'waiting', availableSeats: 0 });
+        requireGroupStateResult(await send('alice', 'withdraw'));
+        const offered = await preview('bob');
+        expect(offered).toMatchObject({ participation: 'offered', availableSeats: 0, offer: { revision: expect.any(Number) } });
+        expect(await preview('alice')).not.toHaveProperty('offer');
+        requireGroupStateResult(await send('bob', 'accept-offer', 1, offered!.offer!.revision));
+        requireGroupStateResult(await send('owner', 'reschedule'));
+        const protectedSeat = (await harness.repository.findSessionReservationsEntry(ref))?.value.waitlist?.find(row => row.principalId === 'bob');
+        if (protectedSeat?.state !== 'reconfirm-holder') throw new Error('Expected an awaiting booked player');
+        expect(await preview('bob')).toMatchObject({ participation: 'needs-confirmation', reconfirmByEpochMs: protectedSeat.expiresAtEpochMs });
+        expect(await preview('alice')).toMatchObject({ availableSeats: 0, canReserve: false });
+        requireGroupStateResult(await send('bob', 'reconfirm', 2));
+        expect(await preview('bob')).toMatchObject({ participation: 'reserved' });
+    });
+
     it('reserves once per account, replays exactly, and does not publish reservation identities', async () => {
         const harness = await createSession();
         const request: ChangeGroupSessionRequest = {
@@ -285,7 +308,7 @@ describe('scheduled session commands through AppInbox', () => {
         expect(result.result.snapshot.group.metadata.rallarSessionSchedule)
             .toEqual({ revision: 2, startsAtEpochMs: request.startsAtEpochMs, cancelledAtEpochMs: null });
         expect((await harness.repository.findSessionReservationsEntry(ref))?.value)
-            .toEqual({ ...ref, scheduleRevision: 2, principalIds: [] });
+            .toMatchObject({ ...ref, scheduleRevision: 2, principalIds: [], waitlist: [{ principalId: 'alice', state: 'reconfirm-holder' }] });
         expect((await harness.groupStateService.sessionDirectory.listForPrincipal(SCOPE, 'alice', null)).sessions)
             .toContainEqual(expect.objectContaining({ roomRef: ref, participation: 'needs-confirmation' }));
         expect(

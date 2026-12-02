@@ -25,7 +25,7 @@ import {
 } from '../../persistence/validate-persisted-group-presence.ts';
 import { validateStoredGroup } from '../../persistence/validate-persisted-group.ts';
 import { validateGroupExpiredStateAuthority } from '../../presence/group-expired-state-authority.ts';
-import { canonicalStoredGroupSessionReservations } from '../../schedule/group-session-reservation-storage.ts';
+import { canonicalStoredGroupSessionReservations } from '../../schedule/reservations/group-session-reservation-storage.ts';
 import type { GroupMutationCommand, GroupMutationRead } from '../group-mutation-contracts.ts';
 import { groupMutationIdempotencyKey } from '../group-mutation-idempotency-key.ts';
 import { readsGroupSessionReservations } from '../read/group-mutation-read-scope.ts';

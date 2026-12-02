@@ -49,10 +49,23 @@ export function withoutEventAlerts(event: RoomEvent, remove: (consent: EventAler
 }
 
 export function enableEventAlerts(event: RoomEvent, principalId: string, subscription: EventPushSubscription): RoomEvent {
-    const previous = event.alerts?.find(consent => consent.subscription.endpoint === subscription.endpoint);
+    const alerts = addDeviceConsent(event.alerts ?? [], { principalId, subscription, revision: event.revision + 1 });
+    return alerts === event.alerts ? event : { ...event, alerts };
+}
+
+export function addDeviceConsent(devices: readonly EventAlertConsent[], { principalId, subscription, revision }: EventAlertConsent): readonly EventAlertConsent[] {
+    const previous = devices.find(consent => consent.subscription.endpoint === subscription.endpoint);
     if (previous?.principalId === principalId && previous.subscription.auth === subscription.auth &&
-        previous.subscription.p256dh === subscription.p256dh) return event;
-    const alerts = event.alerts?.filter(consent => consent !== previous) ?? [];
+        previous.subscription.p256dh === subscription.p256dh) return devices;
+    const alerts = devices.filter(consent => consent !== previous);
     if (alerts.filter(consent => consent.principalId === principalId).length >= 8) throw new TypeError('Too many devices for this event.');
-    return { ...event, alerts: [...alerts, { principalId, subscription, revision: event.revision + 1 }] };
+    return [...alerts, { principalId, subscription, revision }];
+}
+
+export function assertStoredEventAlerts(event: RoomEvent): void {
+    if (event.alerts && (event.closed || !event.alerts.length ||
+        new Set(event.alerts.map(consent => consent.subscription.endpoint)).size !== event.alerts.length ||
+        event.alerts.some(consent => consent.revision > event.revision || event.removed.includes(consent.principalId)))) {
+        throw new TypeError('Inconsistent event alert consent.');
+    }
 }

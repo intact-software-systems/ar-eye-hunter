@@ -17,6 +17,12 @@ export function assertStoredHandover(event: RoomEvent): void {
         event.removed.includes(event.handover.recipientId))) throw new TypeError('Inconsistent stored handover.');
 }
 
+export function visibleEventHandover(event: RoomEvent, principalId: string, nowEpochMs?: number): RoomEvent.Handover | null {
+    const offer = event.handover;
+    if (!offer || (nowEpochMs !== undefined && offer.expiresAt <= nowEpochMs)) return null;
+    return principalId === offer.recipientId || principalId === offer.offeredBy ? offer : null;
+}
+
 export function clearEventHandover(event: RoomEvent): RoomEvent {
     if (!event.handover) return event;
     const { handover, ...rest } = event;

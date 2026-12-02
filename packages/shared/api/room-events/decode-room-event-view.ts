@@ -19,12 +19,12 @@ function decodeCourt(value: PlainJsonValue): RoomEvent.View['courts'][number] {
 
 export function decodeRoomEventView(value: unknown): RoomEvent.View {
     const { recoveryClaim, ...row } = decodeEventRecord(value, 'Private event view');
-    requireExactKeys(row, ['principalId', 'lobby', 'revision', 'closesAt', 'closed', 'courts', 'queue', 'proposals', 'offer', 'handover', 'lastExpiredOffer'], 'Private event view');
+    requireExactKeys(row, ['isOrganizer', 'principalId', 'lobby', 'revision', 'closesAt', 'closed', 'courts', 'queue', 'proposals', 'offer', 'handover', 'lastExpiredOffer'], 'Private event view');
     const lobby = decodeExactGroupRef(row.lobby, 'Event lobby');
     const principalId = assertValidRallarRouteId(row.principalId);
     requireEpoch(row.revision, 'Event revision');
     requireEpoch(row.closesAt, 'Event closing time');
-    if (!row.revision || typeof row.closed !== 'boolean' || !Array.isArray(row.proposals) || !Array.isArray(row.courts)) {
+    if (!row.revision || typeof row.isOrganizer !== 'boolean' || typeof row.closed !== 'boolean' || (row.closed && row.isOrganizer) || !Array.isArray(row.proposals) || !Array.isArray(row.courts)) {
         throw new TypeError('Invalid private event view.');
     }
     const courts = row.courts.map(decodeCourt);
@@ -47,5 +47,5 @@ export function decodeRoomEventView(value: unknown): RoomEvent.View {
         (row.closed && (offer || queue || proposals.length || courts.some(c => c.availableSeats > 0)))) {
         throw new TypeError('Inconsistent private event view.');
     }
-    return { ...(recoveryClaim !== undefined && { recoveryClaim: assertValidRallarRouteId(recoveryClaim) }), principalId, handover, lastExpiredOffer, lobby, courts, proposals, queue, offer, closed: row.closed, revision: row.revision, closesAt: row.closesAt };
+    return { ...(recoveryClaim !== undefined && { recoveryClaim: assertValidRallarRouteId(recoveryClaim) }), isOrganizer: row.isOrganizer, principalId, handover, lastExpiredOffer, lobby, courts, proposals, queue, offer, closed: row.closed, revision: row.revision, closesAt: row.closesAt };
 }
