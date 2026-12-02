@@ -32,7 +32,6 @@ import {
     type ALReplacementSupersedenceValue,
     type ALSupersedenceAcceptance
 } from '../compute-al-supersedence-observation.ts';
-import { markTerminalVolatileAdmissionRow } from '../storage/in-memory-admission-work-write-buffer.ts';
 import { ALInboundDeliveredMarkerIndex } from './admission/al-inbound-delivered-marker-index.ts';
 import {
     computeALInboundDeliveryCompletionMutations,
@@ -49,8 +48,8 @@ import {
     type ALInboundOrderingTracksReport
 } from './admission/evict-al-inbound-ordering-tracks-past-cap.ts';
 import {
-    readALInboundLiveIdMarker,
-    toALInboundLiveIdMarkerKey
+    markALInboundVolatileOwnerTerminal,
+    readALInboundLiveIdMarker
 } from './admission/evict-terminal-volatile-inbound-messages.ts';
 import type { ALOrderingObserver } from './admission/resolve-al-ordering-observer-role.ts';
 import { validateALInboundCommitBundle } from './admission/validate-al-inbound-commit-bundle.ts';
@@ -1110,12 +1109,8 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
         }>
     ): Promise<void> {
         switch (mutation.kind) {
-            case 'mark-terminal-volatile-msg-owner': {
-                const { msgId, senderId, liveIdMarkerExpireAtTimestamp } = mutation;
-                markTerminalVolatileAdmissionRow(tx, toALInboundMessageOwnerKey(this.namespace, msgId, senderId));
-                const markerKey = toALInboundLiveIdMarkerKey(this.namespace, msgId, senderId);
-                return await tx.set(markerKey, true, liveIdMarkerExpireAtTimestamp);
-            }
+            case 'mark-terminal-volatile-msg-owner':
+                return await markALInboundVolatileOwnerTerminal(tx, this.namespace, mutation);
             case 'set-msg-owner':
                 return await tx.set(
                     toALInboundMessageOwnerKey(this.namespace, mutation.value.msgId, mutation.value.senderId),

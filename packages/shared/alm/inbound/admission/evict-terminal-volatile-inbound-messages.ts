@@ -4,6 +4,7 @@ import { EntityStatus, toKeyAsString } from '../../../queuebox/ResourceEntry.ts'
 import {
     decodeALAdmissionStoredValue,
     type ALAdmissionStoredValue,
+    type ALAdmissionWriteContext,
     type InMemoryAdmissionBackend
 } from '../../al-admission-backend.ts';
 import { ALAdmissionCorruptionError, decodeALAdmissionValue } from '../../al-admission-decoder.ts';
@@ -13,7 +14,8 @@ import {
     decodeALAdmissionRecord,
     decodeALAdmissionString
 } from '../../al-admission-value-validation.ts';
-import type { ALInboundMessageOwner } from '../al-inbound-admission-store.ts';
+import { markTerminalVolatileAdmissionRow } from '../../storage/in-memory-admission-work-write-buffer.ts';
+import type { ALInboundAdmissionMutation, ALInboundMessageOwner } from '../al-inbound-admission-store.ts';
 import {
     decodeALStoredInboundMessage,
     toALInboundMessageKey,
@@ -81,6 +83,20 @@ interface HeldInboundRows {
  */
 export function toALInboundLiveIdMarkerKey(namespace: string, msgId: string, senderId: string): string {
     return `${namespace}:live-id:${encodeURIComponent(msgId)}:${encodeURIComponent(senderId)}`;
+}
+
+/**
+ * Marks the owner row the same transaction wrote terminal, for the sweep to reclaim, and writes the marker that outlives
+ * it. Only an in-memory transaction can hold either: any other throws, so no database holds the marker.
+ */
+export async function markALInboundVolatileOwnerTerminal(
+    transaction: ALAdmissionWriteContext,
+    namespace: string,
+    mutation: Extract<ALInboundAdmissionMutation, { kind: 'mark-terminal-volatile-msg-owner'; }>
+): Promise<void> {
+    const { msgId, senderId, liveIdMarkerExpireAtTimestamp } = mutation;
+    markTerminalVolatileAdmissionRow(transaction, toALInboundMessageOwnerKey(namespace, msgId, senderId));
+    await transaction.set(toALInboundLiveIdMarkerKey(namespace, msgId, senderId), true, liveIdMarkerExpireAtTimestamp);
 }
 
 export async function readALInboundLiveIdMarker(read: ALInboundMessageRowsRead): Promise<boolean> {
