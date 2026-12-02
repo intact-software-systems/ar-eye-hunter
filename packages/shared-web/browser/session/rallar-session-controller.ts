@@ -31,7 +31,6 @@ import type { AuthSession } from '@shared/api/api-config.ts';
 import { toGroupPresencePublicationKey } from '@shared/api/group-presence/to-group-presence-publication-key.ts';
 import type { GroupPresencePublicationKey } from '@shared/api/group-types.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
-import type { RtcGrantedTopicReader } from '@shared/multicast/publication/rtc-granted-topic-reader.ts';
 import type { RtcPublicationProofVerifierPort } from '@shared/multicast/publication/rtc-publication-proof-verifier-port.ts';
 import type { RtcTopicSubscriptionReader } from '@shared/multicast/publication/rtc-topic-subscription-reader.ts';
 import type { PublicationKeyStore } from '@shared/signature/publication-key-store.ts';
@@ -52,7 +51,6 @@ export interface CreateRallarSessionControllerOptions {
     /** Where the pages of a session share its key pair. */
     readonly publicationKeyStore: PublicationKeyStore;
     readonly publicationVerifier: RtcPublicationProofVerifierPort;
-    readonly grantedTopics: RtcGrantedTopicReader;
     readonly topicSubscriptions: RtcTopicSubscriptionReader;
     readonly emitState: () => void;
     readonly closeDataScopes: (session: AuthSession) => Promise<void>;
@@ -100,7 +98,6 @@ export function createRallarSessionController(
         lifecycle: options.lifecycle,
         publicationCrypto,
         publicationVerifier: options.publicationVerifier,
-        grantedTopics: options.grantedTopics,
         topicSubscriptions: options.topicSubscriptions,
         clearCurrentRoom: options.stateRuntime.clearCurrentRoom
     });

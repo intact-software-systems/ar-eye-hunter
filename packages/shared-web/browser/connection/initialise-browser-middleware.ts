@@ -72,9 +72,9 @@ import { readSession } from '@shared/api/auth.ts';
 import { validateAuthoritativeGroupSnapshotList } from '@shared/api/authoritative-state-validation.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
+import { isRallarServerWsGrantedTopic } from '@shared/api/ws-topic-policy/is-rallar-server-ws-granted-topic.ts';
 import type { RallarServerWsTopicPolicy } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import { Command, type CommandOptions } from '@shared/cache/Command.ts';
-import type { RtcGrantedTopicReader } from '@shared/multicast/publication/rtc-granted-topic-reader.ts';
 import type { RtcPublicationProofVerifierPort } from '@shared/multicast/publication/rtc-publication-proof-verifier-port.ts';
 import type { RtcTopicSubscriptionReader } from '@shared/multicast/publication/rtc-topic-subscription-reader.ts';
 import type { WebRtcOverlayMulticastManager } from '@shared/multicast/web-rtc-overlay-multicast-manager.ts';
@@ -136,8 +136,6 @@ export interface MiddlewareInitOptions {
     readonly publicationCrypto: Promise<PublicationCrypto>;
     /** Built once per page over its WebCrypto; each connect's RTC overlay verifies granted frames with it. */
     readonly publicationVerifier: RtcPublicationProofVerifierPort;
-    /** The page's granted topics, whose RTC publications the overlay signs with the page's key. */
-    readonly grantedTopics: RtcGrantedTopicReader;
     /** The tab's held subscription tokens, which a granted RTC frame's local delivery reads. */
     readonly topicSubscriptions: RtcTopicSubscriptionReader;
     readonly signal?: AbortSignal;
@@ -554,7 +552,10 @@ export function toRtcOverlayMulticastManagerInput(
         outboundDiagnostics: input.congestionEpisodes.diagnostics,
         outboundSettlements: input.congestionEpisodes.settlements.rtc,
         faultPort: input.options.diagnosticsPorts.transportFaultPort,
-        grantedTopics: input.options.grantedTopics,
+        // The advertised policy alone makes a topic granted, whether or not the frame names a room.
+        grantedTopics: {
+            isGrantedTopic: (_, topicId) => isRallarServerWsGrantedTopic(input.wsTopicPolicy.topics, topicId)
+        },
         publicationCrypto: input.publicationCrypto,
         publicationVerifier: input.publicationVerifier,
         topicSubscriptions: input.options.topicSubscriptions,

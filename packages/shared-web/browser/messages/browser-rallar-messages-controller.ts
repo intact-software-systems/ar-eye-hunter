@@ -12,7 +12,6 @@ import {
 } from '@shared-web/browser/messages/edge-order/edge-order-send-streams.ts';
 import { EDGE_ORDER_ACKNOWLEDGED_SETTLE_MS } from '@shared-web/browser/messages/edge-order/edge-order-sender.ts';
 import { EDGE_ORDER_DEFAULT_STREAM_WAITS } from '@shared-web/browser/messages/edge-order/edge-order-stream-waits.ts';
-import type { BrowserGrantedTopics } from '@shared-web/browser/messages/publication/browser-granted-topics.ts';
 import type {
     RallarMessageHandler,
     RallarRoomMessageChannelDefinition,
@@ -68,8 +67,6 @@ export namespace BrowserRallarMessagesController {
         resolveRoomSendFence(room: string | GroupRef | undefined, explicitMinSnapshotVersion?: number): RoomSendFence;
         readMessageMaxPayloadBytes(): number;
         readPublicationPermissions: BrowserRallarMessageDispatch.Input['readPublicationPermissions'];
-        /** Where `channel(...)` declares a granted topic, and the dispatch reads whether a delivery is granted. */
-        readonly grantedTopics: BrowserGrantedTopics;
         /** The session's port, read when a reply is dropped. */
         readInboundDiagnostics(): ALInboundRuntimeDiagnosticsSink;
     }
@@ -131,10 +128,7 @@ export class BrowserRallarMessagesController {
 
     private createOperations(
         inputValidator: BrowserMessageInputValidator,
-        channelOwners: Pick<
-            BrowserRallarMessagesController.Input,
-            'recoveryOwners' | 'topicSubscriptions' | 'grantedTopics'
-        >,
+        channelOwners: Pick<BrowserRallarMessagesController.Input, 'recoveryOwners' | 'topicSubscriptions'>,
         readUsage: RallarMessagesOperations['readUsage']
     ): RallarMessagesOperations {
         const rtc: RallarMessagesOperations['rtc'] = {
@@ -158,7 +152,6 @@ export class BrowserRallarMessagesController {
             ws,
             recoveryOwners: channelOwners.recoveryOwners,
             topicSubscriptions: channelOwners.topicSubscriptions,
-            grantedTopics: channelOwners.grantedTopics,
             edgeOrder: this.subscriptions
         });
         return {
@@ -187,8 +180,7 @@ function createMessageSender(
             deliveries: input.deliveries,
             sessionDeliveries: input.sessionDeliveries,
             publicationStages: input.publicationStages,
-            readPublicationPermissions: input.readPublicationPermissions,
-            grantedTopics: input.grantedTopics
+            readPublicationPermissions: input.readPublicationPermissions
         }),
         sessionDeliveries: input.sessionDeliveries,
         inputValidator,

@@ -4,18 +4,55 @@ import { BrowserDeliverySettlements } from '@shared-web/browser/connection/brows
 import { BrowserRallarDeliveryRegistry } from '@shared-web/browser/messages/browser-rallar-delivery-registry.ts';
 import { BrowserRallarMessageDispatch } from '@shared-web/browser/messages/browser-rallar-message-dispatch.ts';
 import { BrowserSessionDeliveries } from '@shared-web/browser/messages/browser-session-deliveries.ts';
-import { BrowserGrantedTopics } from '@shared-web/browser/messages/publication/browser-granted-topics.ts';
 import { BrowserPublicationStages } from '@shared-web/browser/messages/publication/browser-publication-stages.ts';
+import type { BrowserTypedChannelPolicy } from '@shared-web/browser/messages/to-browser-message-send-defaults.ts';
 import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
 import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-codec.ts';
+import type { ALDeliveryLifecycle } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
+import type { GroupPublicationTopicPermissions } from '@shared/api/group-publication/group-publication-grants.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
+import type { RallarServerWsTopicPolicy } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 
 import { createDefaultApiMiddlewareTestDouble } from '../../api-middleware-test-double.ts';
-import { toQueuedMessageAdmission } from '../browser-message-sender-fixture.ts';
+import { createBrowserMessageSenderFixture, toQueuedMessageAdmission } from '../browser-message-sender-fixture.ts';
 
 const ROOM_REF: GroupRef = { applicationId: 'app-1', workspaceId: 'workspace-1', groupId: 'room-1' };
-const CARRIERS: readonly ALDeliveryCarrier[] = ['ws', 'rtc'];
+/** The test double's WS server peer. */
+const SERVER_PEER_ID = 'server';
+const NO_PUBLISH: GroupPublicationTopicPermissions = { publish: false, subscribe: false };
+
+/** What the WS server in these tests declares: a granted topic, three members topics, and a stored type. */
+const POLICY: RallarServerWsTopicPolicy = {
+    defaultFanout: 'live-only',
+    allowImplicitUserTopics: true,
+    topics: [
+        { topicId: 'room.granted-feed', participation: 'granted', fanout: 'live-only' },
+        { topicId: 'room.outbox-feed', participation: 'members', fanout: 'outbox' },
+        { topicId: 'room.live-feed', participation: 'members', fanout: 'live-only' },
+        { topicId: 'room.silent-feed', participation: 'members', fanout: 'none' }
+    ],
+    proxyRoutes: [{ from: { typeId: 'stored.v1' }, fanout: 'outbox', suppressDefaultFanout: false }]
+};
+
+/** The first leg of each strategy the page can start a room send on; `rtc-with-ws-fallback` hands over to WS. */
+const LEGS: readonly TopicPolicyLeg[] = [
+    { name: 'ws', carrier: 'ws', canFallback: false },
+    { name: 'rtc', carrier: 'rtc', canFallback: false },
+    { name: 'rtc-with-ws-fallback', carrier: 'rtc', canFallback: true }
+];
+
+interface TopicPolicyLeg {
+    readonly name: string;
+    readonly carrier: ALDeliveryCarrier;
+    readonly canFallback: boolean;
+}
+
+interface TopicPolicyFixtureInput {
+    readonly policy: RallarServerWsTopicPolicy;
+    /** The principal's permissions in the cached room; `undefined` while no room is cached. */
+    readonly permissions: GroupPublicationTopicPermissions | undefined;
+}
 
 interface TopicPolicyDispatchFixture {
     readonly dispatch: BrowserRallarMessageDispatch;
@@ -25,57 +62,175 @@ interface TopicPolicyDispatchFixture {
     readonly admitted: ALDeliveryCarrier[];
 }
 
-/**
- * The two differences A7 names, pinned as the page behaves before it reads the server's topic policy. The WS server's
- * own answers are pinned in `rallar-server-ws-ingress-refusal.test.ts` (D482) and `ws-room-granted-delivery.test.ts`.
- */
-describe('a send the WS server refuses by its topic policy, before the page reads that policy (A7)', () => {
-    it.each(CARRIERS)(
-        'carries over %s a lane send on a topic only the server declares granted: no channel declares it and no grant row names it',
-        async (carrier) => {
-            const fixture = createTopicPolicyDispatchFixture();
-            const message = toRoomSend(fixture.context.session.sessionId, 'room.server-granted-feed');
+interface DispatchedSend {
+    readonly message: ALMessage;
+    readonly leg: TopicPolicyLeg;
+    readonly access: BrowserRallarMessageDispatch.Delivery['access'];
+}
 
-            expect(await readDispatchedState(fixture, message, carrier)).toBe('queued');
-            expect(fixture.admitted).toEqual([carrier]);
-        }
-    );
+describe('the send-time decision: the page asks the advertised topic policy before every carrier leg (A7)', () => {
+    describe.each(LEGS)('starting on $name', (leg) => {
+        it('row 1: refuses a lane send on a topic the server declares granted, as no-publish-grant from the cached room', async () => {
+            const fixture = createTopicPolicyDispatchFixture({ policy: POLICY, permissions: NO_PUBLISH });
 
-    it.each(CARRIERS)(
-        'carries over %s a live publication on a topic whose server fanout is outbox',
-        async (carrier) => {
-            const fixture = createTopicPolicyDispatchFixture();
-            const message = toLivePublication(toRoomSend(fixture.context.session.sessionId, 'room.outbox-feed'));
+            expect(await readDispatched(fixture, { message: toRoomSend(fixture, 'room.granted-feed'), leg, access: 'members' }))
+                .toMatchObject(toRefused('no-publish-grant'));
+            expect(fixture.admitted).toEqual([]);
+        });
 
-            expect(await readDispatchedState(fixture, message, carrier)).toBe('queued');
-            expect(fixture.admitted).toEqual([carrier]);
-        }
-    );
+        it('row 2: refuses a live publication on a topic whose server fanout is outbox', async () => {
+            const fixture = createTopicPolicyDispatchFixture({ policy: POLICY, permissions: undefined });
+            const message = toLivePublication(toRoomSend(fixture, 'room.outbox-feed'));
+
+            expect(await readDispatched(fixture, { message, leg, access: 'members' })).toMatchObject(toRefused('unsupported'));
+            expect(fixture.admitted).toEqual([]);
+        });
+
+        it('row 3: refuses a channel declared granted on a topic the server does not declare granted', async () => {
+            const fixture = createTopicPolicyDispatchFixture({ policy: POLICY, permissions: undefined });
+
+            for (const topicId of ['room.live-feed', 'room.implicit-feed']) {
+                expect(await readDispatched(fixture, { message: toRoomSend(fixture, topicId), leg, access: 'granted' }))
+                    .toMatchObject(toRefused('unsupported'));
+            }
+            expect(fixture.admitted).toEqual([]);
+        });
+
+        it('row 4: carries as members a topic a grant row names but the server does not declare granted', async () => {
+            // The principal's own row names the topic, for subscribe only.
+            const fixture = createTopicPolicyDispatchFixture({ policy: POLICY, permissions: { publish: false, subscribe: true } });
+
+            expect(await readDispatched(fixture, { message: toRoomSend(fixture, 'room.row-named-feed'), leg, access: 'members' }))
+                .toMatchObject({ state: 'queued' });
+            expect(fixture.admitted).toEqual([leg.carrier]);
+        });
+
+        it('row 5: refuses a WS leg on a topic the server does not carry, and an RTC leg carries it', async () => {
+            const fixture = createTopicPolicyDispatchFixture({
+                policy: { ...POLICY, allowImplicitUserTopics: false },
+                permissions: undefined
+            });
+            const dispatched = await readDispatched(fixture, {
+                message: toRoomSend(fixture, 'app.undeclared'),
+                leg,
+                access: 'members'
+            });
+
+            expect(dispatched).toMatchObject(leg.carrier === 'ws' ? toRefused('unsupported') : { state: 'queued' });
+            expect(fixture.admitted).toEqual(leg.carrier === 'ws' ? [] : ['rtc']);
+        });
+
+        it('carries a live publication on a live-only and on a none topic, and a non-live send on an outbox topic', async () => {
+            const fixture = createTopicPolicyDispatchFixture({ policy: POLICY, permissions: undefined });
+            const sends = [
+                toLivePublication(toRoomSend(fixture, 'room.live-feed')),
+                toLivePublication(toRoomSend(fixture, 'room.silent-feed')),
+                toRoomSend(fixture, 'room.outbox-feed')
+            ];
+
+            for (const message of sends) {
+                expect(await readDispatched(fixture, { message, leg, access: 'members' })).toMatchObject({ state: 'queued' });
+            }
+            expect(fixture.admitted).toEqual(sends.map(() => leg.carrier));
+        });
+
+        it('refuses a live publication on an implicit topic whose type a proxy route publishes to outbox', async () => {
+            const fixture = createTopicPolicyDispatchFixture({ policy: POLICY, permissions: undefined });
+            const message = toLivePublication(toRoomSend(fixture, 'room.implicit-feed', 'stored.v1'));
+
+            expect(await readDispatched(fixture, { message, leg, access: 'members' })).toMatchObject(toRefused('unsupported'));
+            expect(fixture.admitted).toEqual([]);
+        });
+
+        it('carries a live unicast to the server peer on an outbox topic no proxy route selects', async () => {
+            const fixture = createTopicPolicyDispatchFixture({ policy: POLICY, permissions: undefined });
+            const message = toServerUnicast(toLivePublication(toRoomSend(fixture, 'room.outbox-feed')));
+
+            expect(await readDispatched(fixture, { message, leg, access: 'members' })).toMatchObject({ state: 'queued' });
+            expect(fixture.admitted).toEqual([leg.carrier]);
+        });
+
+        it('carries a members lane send on an implicit topic', async () => {
+            const fixture = createTopicPolicyDispatchFixture({ policy: POLICY, permissions: NO_PUBLISH });
+
+            expect(await readDispatched(fixture, { message: toRoomSend(fixture, 'room.chat'), leg, access: 'members' }))
+                .toMatchObject({ state: 'queued' });
+            expect(fixture.admitted).toEqual([leg.carrier]);
+        });
+
+        it('carries a send on a granted topic the cached room grants the principal publish on, whatever the channel declared', async () => {
+            const fixture = createTopicPolicyDispatchFixture({ policy: POLICY, permissions: { publish: true, subscribe: false } });
+
+            for (const access of ['members', 'granted'] as const) {
+                expect(await readDispatched(fixture, { message: toRoomSend(fixture, 'room.granted-feed'), leg, access }))
+                    .toMatchObject({ state: 'queued' });
+            }
+            expect(fixture.admitted).toEqual([leg.carrier, leg.carrier]);
+        });
+    });
+
+    it('refuses a live channel\'s send on an outbox topic before it is staged', async () => {
+        const middleware = createDefaultApiMiddlewareTestDouble({ middleware: { wsTopicPolicy: POLICY } });
+        const fixture = createBrowserMessageSenderFixture(undefined, undefined, middleware);
+        const admitted: ALMessage[] = [];
+        middleware.middleware.rtcRxStreamer.enqueueOutboxIfAbsent = async (message: ALMessage) => {
+            admitted.push(message);
+            return await Promise.resolve(toQueuedMessageAdmission(message));
+        };
+        const live: BrowserTypedChannelPolicy = {
+            purpose: 'live',
+            access: 'members',
+            durability: undefined,
+            onStorageUnavailable: 'refuse',
+            publication: { cadenceMs: 60_000, retainNewest: 1, drain: { messages: 8, bytes: 65_536 } },
+            order: undefined
+        };
+
+        const handle = await fixture.sender.sendRtc(
+            { topicId: 'room.outbox-feed', typeId: 'feed.v1', roomId: 'room', resourceId: 'one', payload: {} },
+            live
+        );
+
+        expect((await handle.wait({ until: ['queued'] })).lifecycle)
+            .toMatchObject({ state: 'rejected', evidence: { failure: { kind: 'refused', reason: 'unsupported' } } });
+        expect(admitted).toEqual([]);
+    });
 });
 
-async function readDispatchedState(
+/**
+ * A refusal at the origin ends the send on its first leg: no admission, and no refused leg handed to the other carrier,
+ * which would stand as a refused attempt.
+ */
+function toRefused(reason: string): object {
+    return {
+        state: 'rejected',
+        evidence: { attempts: [], carrierFallback: undefined, failure: { kind: 'refused', reason } }
+    };
+}
+
+async function readDispatched(
     fixture: TopicPolicyDispatchFixture,
-    message: ALMessage,
-    carrier: ALDeliveryCarrier
-): Promise<string | undefined> {
-    const handle = fixture.deliveries.open({ message, carrier, readDeadlineEpochMs: Date.now });
+    send: DispatchedSend
+): Promise<ALDeliveryLifecycle | undefined> {
+    const { message, leg, access } = send;
+    const handle = fixture.deliveries.open({ message, carrier: leg.carrier, readDeadlineEpochMs: Date.now });
     fixture.dispatch.send({
         context: fixture.context,
         message,
-        carrier,
+        carrier: leg.carrier,
         requestedConfiguration: undefined,
         rtcCapture: { status: 'unavailable', reason: 'absent' },
-        canFallback: false,
+        canFallback: leg.canFallback,
         admittedCopy: false,
         payloadIssues: [],
-        access: 'members',
+        access,
         onStorageUnavailable: 'refuse',
         publication: undefined
     });
-    return (await handle.wait({ until: ['queued'] })).lifecycle?.state;
+    return (await handle.wait({ until: ['queued'] })).lifecycle;
 }
 
-function createTopicPolicyDispatchFixture(): TopicPolicyDispatchFixture {
+function createTopicPolicyDispatchFixture(input: TopicPolicyFixtureInput): TopicPolicyDispatchFixture {
     const admitted: ALDeliveryCarrier[] = [];
     const admit = (carrier: ALDeliveryCarrier) => ({
         enqueueOutboxIfAbsent: async (message: ALMessage) => {
@@ -84,12 +239,12 @@ function createTopicPolicyDispatchFixture(): TopicPolicyDispatchFixture {
         }
     });
     const context = createDefaultApiMiddlewareTestDouble({
-        middleware: { webSocketQueueBox: admit('ws'), rtcRxStreamer: admit('rtc') }
+        middleware: { webSocketQueueBox: admit('ws'), rtcRxStreamer: admit('rtc'), wsTopicPolicy: input.policy }
     });
     const deliveries = new BrowserRallarDeliveryRegistry({
         nowMs: Date.now,
         retainTerminalMs: 100,
-        maxEntries: 8,
+        maxEntries: 16,
         cancel: () => {}
     });
     const feed = new BrowserDeliverySettlements();
@@ -104,20 +259,18 @@ function createTopicPolicyDispatchFixture(): TopicPolicyDispatchFixture {
         deliveries,
         sessionDeliveries,
         publicationStages: new BrowserPublicationStages(),
-        // The room is cached and no grant row names the topic: the principal holds neither permission on it.
-        readPublicationPermissions: () => ({ publish: false, subscribe: false }),
-        grantedTopics: new BrowserGrantedTopics({ findGroupSnapshot: () => undefined })
+        readPublicationPermissions: () => input.permissions
     });
     return { dispatch, deliveries, context, admitted };
 }
 
-function toRoomSend(senderId: string, topicId: string): ALMessage {
+function toRoomSend(fixture: TopicPolicyDispatchFixture, topicId: string, typeId = 'feed.v1'): ALMessage {
     return newALMulticastMessage({
         createdAtEpochMs: Date.now(),
-        senderId,
+        senderId: fixture.context.session.sessionId,
         route: { topicId, contextId: ROOM_REF.groupId, resourceId: 'one' },
         groupRef: ROOM_REF,
-        typeId: 'feed.v1',
+        typeId,
         resource: {},
         options: { ack: 'none', ttlMs: 30_000 }
     });
@@ -130,4 +283,8 @@ function toLivePublication(message: ALMessage): ALMessage {
         delivery: { reliability: 'best-effort', ack: 'none' },
         qos: { durability: { algo: 'volatile' }, supersedence: { algo: 'latest-wins' } }
     };
+}
+
+function toServerUnicast(message: ALMessage): ALMessage {
+    return { ...message, targets: { mode: 'unicast', toPeerId: SERVER_PEER_ID } };
 }

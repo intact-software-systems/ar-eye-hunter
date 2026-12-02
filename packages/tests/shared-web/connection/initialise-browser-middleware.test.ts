@@ -61,7 +61,6 @@ import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts
 import '../../setup-browser-indexeddb.ts';
 import { configureTestCacheRepositories } from '../../configure-test-cache-repositories.ts';
 import { NO_DECLARATIONS } from '../../shared/api/ws-topic-policy/ws-topic-policy-messages.ts';
-import { NO_RTC_GRANTED_TOPICS } from '../../shared/multicast/rtc-granted-topic-reader-fixtures.ts';
 import { KEYLESS_PUBLICATION_VERIFIER } from '../../shared/multicast/rtc-publication-proof-verifier-fixtures.ts';
 import { NO_RTC_TOPIC_SUBSCRIPTIONS } from '../../shared/multicast/rtc-topic-subscription-reader-fixtures.ts';
 import { installNativeRtcRuntime } from '../../shared/native-rtc-connection-fixture.ts';
@@ -101,7 +100,6 @@ const OPTIONS: BrowserConnectOptions = {
     onResyncRequired: () => {},
     publicationCrypto: Promise.resolve(UNAVAILABLE_PUBLICATION_CRYPTO),
     publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
-    grantedTopics: NO_RTC_GRANTED_TOPICS,
     topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
     durableWorkOwnership: new BrowserALDurableWorkClaim({
         scope: defaultStateScope(),
@@ -578,8 +576,8 @@ describe('the transport faults a connect hands its RTC overlay', () => {
     });
 });
 
-describe('the page key and granted topics a connect hands its RTC overlay', () => {
-    it('gives the RTC overlay the page\'s awaited key and the page\'s granted topics, which its granted legs sign by', async () => {
+describe('the page key a connect hands its RTC overlay', () => {
+    it('gives the RTC overlay the page\'s awaited key, which its granted legs sign by', async () => {
         configureBrowserALRuntimeStores(SESSION.sessionId, { scope: defaultStateScope(), diagnosticsPorts: OPTIONS.diagnosticsPorts });
         const qboxEngine = new InboxOutboxEngine();
         onTestFinished(() => qboxEngine.stop());
@@ -593,7 +591,6 @@ describe('the page key and granted topics a connect hands its RTC overlay', () =
         });
 
         expect(rtc.publicationCrypto).toBe(publicationCrypto);
-        expect(rtc.grantedTopics).toBe(OPTIONS.grantedTopics);
     });
 
     it('gives the RTC overlay the page\'s one verifier, the tab\'s held tokens and the session\'s principal', () => {
@@ -932,6 +929,15 @@ describe('the topic policy a connect reads from /api/config (A7)', () => {
         const { connected } = await connectWithCarrierDoubles(OPTIONS, policy);
 
         expect(connected.middleware.wsTopicPolicy).toBe(policy);
+    });
+
+    it('gives the RTC overlay a granted reader that follows the connect\'s advertised policy alone', async () => {
+        const { grantedTopics } = (await connectWithCarrierDoubles(OPTIONS, policy)).overlayInput;
+        const roomRef = { applicationId: 'app-1', workspaceId: 'workspace-1', groupId: 'room-1' };
+
+        expect(grantedTopics.isGrantedTopic(roomRef, 'room.granted-feed')).toBe(true);
+        expect(grantedTopics.isGrantedTopic(undefined, 'room.granted-feed')).toBe(true);
+        expect(grantedTopics.isGrantedTopic(roomRef, 'room.members-feed')).toBe(false);
     });
 });
 

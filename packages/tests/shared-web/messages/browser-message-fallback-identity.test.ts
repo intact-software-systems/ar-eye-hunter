@@ -35,7 +35,6 @@ import { BrowserRallarMessageSender } from '@shared-web/browser/messages/browser
 import { BrowserSessionDeliveries } from '@shared-web/browser/messages/browser-session-deliveries.ts';
 import { BrowserTypedMessageChannels } from '@shared-web/browser/messages/browser-typed-message-channels.ts';
 import { EdgeOrderSendStreams } from '@shared-web/browser/messages/edge-order/edge-order-send-streams.ts';
-import { BrowserGrantedTopics } from '@shared-web/browser/messages/publication/browser-granted-topics.ts';
 import { BrowserPublicationStages } from '@shared-web/browser/messages/publication/browser-publication-stages.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALDurabilityAlgo } from '@shared/al-contracts/al-policy.ts';
@@ -44,7 +43,6 @@ import { resolveALDeliveryReceiptAlgo } from '@shared/alm/delivery/resolve-al-de
 import type { ALOutboundDispatchPlan, ALOutboundEnqueueResult, ALOutboundMessageRuntime } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { Either } from '@shared/resilience/Either.ts';
-import { NO_RTC_GRANTED_TOPICS } from '../../shared/multicast/rtc-granted-topic-reader-fixtures.ts';
 import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
 
 beforeEach(() => {
@@ -675,8 +673,7 @@ function createChannel(input: ChannelInput): ChannelFixture {
             deliveries,
             sessionDeliveries,
             publicationStages: new BrowserPublicationStages(),
-            readPublicationPermissions: () => undefined,
-            grantedTopics: NO_RTC_GRANTED_TOPICS
+            readPublicationPermissions: () => undefined
         }),
         inputValidator,
         connect: async () => context,
@@ -698,7 +695,6 @@ function createChannel(input: ChannelInput): ChannelFixture {
                 throw new Error('No channel in this test subscribes.');
             }
         },
-        grantedTopics: new BrowserGrantedTopics({ findGroupSnapshot: () => undefined }),
         edgeOrder: { declareEdgeOrder: () => {} }
     });
     return {
