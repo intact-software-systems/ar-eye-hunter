@@ -9,7 +9,7 @@ import { readGroupSessionSchedule, toGroupSessionTiming } from '@shared/api/grou
 import type { Group } from '@shared/api/group-types.ts';
 
 import { computeMutationCommandDigest, encodeJsonWireValue } from '../../protocol/json-wire-identity.ts';
-import { isExactlyAdmitted } from '../mutation/aggregate/group-aggregate-mutation-policy.ts';
+import { lastGroupPresenceEnd } from '../presence/last-group-presence-end.ts';
 import { computeGroupPresenceSummaryContent } from '../presence/compute-group-presence-summary.ts';
 import type { GroupPresenceSummaryStoredRead } from '../persistence/group-state-repository-reads.ts';
 
@@ -40,12 +40,12 @@ export function computeEmptyGroupLifetime(
     }, nowEpochMs).activeSessionCount > 0;
     const schedule = readGroupSessionSchedule(group.metadata);
     const timing = schedule === null ? null : toGroupSessionTiming(schedule, nowEpochMs);
-    const holdReleasedAtEpochMs = schedule === null || timing === null
-        ? null
-        : schedule.cancelledAtEpochMs ?? timing.reservationsExpireAtEpochMs;
-    const heldForSession = timing !== null && timing.phase !== 'cancelled' &&
-        nowEpochMs < timing.reservationsExpireAtEpochMs;
-    if (live || heldForSession) {
+    // The series organizer can reinstate a cancelled occurrence until its original lobby opens.
+    const holdReleasedAtEpochMs = schedule && timing
+        ? schedule.cancelledAtEpochMs === null ? timing.reservationsExpireAtEpochMs
+            : schedule.seriesId ? timing.lobbyOpensAtEpochMs : schedule.cancelledAtEpochMs
+        : null;
+    if (live || (holdReleasedAtEpochMs !== null && nowEpochMs < holdReleasedAtEpochMs)) {
         return { atEpochMs: null, fingerprint: null };
     }
     const fingerprint = computePresenceFingerprint(authority);
@@ -71,22 +71,6 @@ export function computeEmptyGroupLifetime(
     const waitingForSuccessor = timelines.some((timeline) => timeline.status === 'running' &&
         (timeline.successor || (timeline.startedBy === 'automatic' && nowEpochMs < timeline.endsAtEpochMs)));
     return withinGrace || waitingForSuccessor ? { atEpochMs: emptySinceEpochMs, fingerprint } : 'expired';
-}
-
-/** Use a recorded disconnect or its admission fence, bounded by the original lease.
- * Presence rows outlive the maximum paused window, so a purged row can no longer hold the room. */
-export function lastGroupPresenceEnd(authority: GroupPresenceSummaryStoredRead, since: number, upperBound: number): number {
-    const admissions = new Map(authority.admissions.map(({ value }) => [value.principalId, value]));
-    const members = new Map(authority.members.map(({ value }) => [value.principalId, value]));
-    return authority.presenceSessions.reduce((last, { value: session }) => {
-        const admission = admissions.get(session.principalId);
-        const member = members.get(session.principalId);
-        const membershipEnd = member?.removed?.atEpochMs ?? member?.left?.atEpochMs ?? member?.banned?.atEpochMs;
-        const revokedAt = isExactlyAdmitted(admission, session) ? null : admission?.updatedAtEpochMs;
-        const departedAt = Math.min(session.disconnectedAtEpochMs ?? upperBound, revokedAt ?? upperBound, membershipEnd ?? upperBound,
-            member?.guestLease?.expiresAtEpochMs ?? upperBound);
-        return Math.max(last, Math.min(session.expiresAtEpochMs, departedAt, upperBound));
-    }, since);
 }
 
 function computePresenceFingerprint(authority: GroupPresenceSummaryStoredRead): string {

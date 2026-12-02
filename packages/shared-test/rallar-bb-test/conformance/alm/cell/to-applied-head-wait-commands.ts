@@ -1,12 +1,13 @@
+import type { RallarBlackBoxDistributedGroupRef } from '../../../distributed-run.ts';
 import type {
     RallarBlackBoxTestHttpRequestCommand,
     RallarBlackBoxTestWaitCommand
 } from '../../../rallar-black-box-test-contracts.ts';
 
-import { CONNECT_READINESS_TIMEOUT_MS } from '../alm-conformance-budgets.ts';
+import { CONNECT_READINESS_TIMEOUT_MS, MESSAGE_CONTROL_TIMEOUT_MS, toBudgetMs } from '../alm-conformance-budgets.ts';
 import type { AlmConformanceStepInput } from '../alm-conformance-scenario-definition.ts';
 import { toCommandId } from '../alm-conformance-step-identities.ts';
-import { toAlmCellGroupRead } from './to-alm-cell-group-read.ts';
+import { toAlmGroupRead } from './to-alm-cell-group-read.ts';
 import { toWaitHistoryMetadata, type AlmWaitHistory } from './to-cell-history-marked-commands.ts';
 import { toHeldGroupAppliedMatch } from './to-held-group-applied-match.ts';
 
@@ -29,6 +30,16 @@ export interface AppliedHeadWaitInput {
     readonly historyFrom: AlmWaitHistory;
 }
 
+/** A page's read of a group's head and its wait to apply it, named and timed by the caller. */
+export interface GroupAppliedHeadInput {
+    readonly group: RallarBlackBoxDistributedGroupRef;
+    readonly readCommandId: string;
+    readonly waitCommandId: string;
+    readonly purpose: string;
+    readonly readTimeoutMs: number;
+    readonly waitTimeoutMs: number;
+}
+
 /**
  * The page reads the room's head, then waits until it applied that head or a later one: the head read after a write
  * committed is at or past it, so the page holds the write once the wait passes. The read is a request of its own.
@@ -36,27 +47,38 @@ export interface AppliedHeadWaitInput {
 export function toAppliedHeadWaitCommands(
     input: AppliedHeadWaitInput
 ): readonly [RallarBlackBoxTestHttpRequestCommand, RallarBlackBoxTestWaitCommand] {
-    const read = toAlmCellGroupRead({
-        step: input.step,
-        name: `${input.name}-read`,
+    const [read, wait] = toGroupAppliedHeadCommands({
+        group: input.step.input.group,
+        readCommandId: toCommandId(input.step, `${input.name}-read`),
+        waitCommandId: toCommandId(input.step, `${input.name}-applied`),
+        purpose: input.purpose,
+        readTimeoutMs: toBudgetMs(MESSAGE_CONTROL_TIMEOUT_MS, input.step.input.deadlineMs),
+        waitTimeoutMs: CONNECT_READINESS_TIMEOUT_MS
+    });
+    return [read, { ...wait, ...toWaitHistoryMetadata(input.historyFrom) }];
+}
+
+/** The same read and wait for a page of any group, over the page's whole history. */
+export function toGroupAppliedHeadCommands(
+    input: GroupAppliedHeadInput
+): readonly [RallarBlackBoxTestHttpRequestCommand, RallarBlackBoxTestWaitCommand] {
+    const read = toAlmGroupRead({
+        group: input.group,
+        commandId: input.readCommandId,
+        timeoutMs: input.readTimeoutMs,
         resource: 'snapshot',
         purpose: input.purpose
     });
-    return [read, toAppliedWait(input, read.commandId!)];
-}
-
-function toAppliedWait(input: AppliedHeadWaitInput, readCommandId: string): RallarBlackBoxTestWaitCommand {
-    const head = `resultCache.${readCommandId}.value.body.causalRevision`;
-    return {
+    const head = `resultCache.${input.readCommandId}.value.body.causalRevision`;
+    return [read, {
         kind: 'wait',
-        commandId: toCommandId(input.step, `${input.name}-applied`),
+        commandId: input.waitCommandId,
         match: {
-            ...toHeldGroupAppliedMatch(input.step, {}),
+            ...toHeldGroupAppliedMatch(input.group, {}),
             payloadMinimums: Object.fromEntries(
                 CAUSAL_REVISION_KEYS.map((key) => [`data.${key}`, `{${head}.${key}}`])
             )
         },
-        timeoutMs: CONNECT_READINESS_TIMEOUT_MS,
-        ...toWaitHistoryMetadata(input.historyFrom)
-    };
+        timeoutMs: input.waitTimeoutMs
+    }];
 }

@@ -14,6 +14,7 @@ import type {
     RallarServerWsRoomAuthorizationAllowed,
     RallarServerWsRoomAuthorizationInput
 } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router-contracts.ts';
+import { createTestPrincipalGroupList } from '@shared-test/shared-server/create-test-principal-group-list.ts';
 import { createTestGroupStateRepository } from '@shared-test/shared-server/create-test-state-repositories.ts';
 import {
     newALBroadcastMessage,
@@ -585,7 +586,7 @@ describe('createGroupRoomWsAuthorizer', () => {
                 observe: (snapshot) => readThroughCache.observe(snapshot)
             },
             current: durableService,
-            principalGroups: groupRepository
+            principalGroups: createTestPrincipalGroupList(groupRepository)
         });
         const authorizer = createTestGroupRoomWsAuthorizer({
             readGroupSnapshot: (ref) => currentService.readCurrentSnapshot(ref)

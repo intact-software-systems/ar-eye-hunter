@@ -1,13 +1,14 @@
+import { decodeGuestEventCreation, type GuestEventCreation } from './guest-event-creation.ts';
 import { readPrivateEvent, readOrganizerRoster } from './read-private-event.ts';
-import { observeRecovery, nextEventForPlayer } from './compute-organizer-recovery-change.ts';
-import { remainingAuthorityFences } from './remaining-authority-fences.ts';
+import { observeRecovery, nextEventForPlayer } from './organizer-recovery/compute-organizer-recovery-change.ts';
+import { remainingAuthorityFences } from '../group-state/mutation/write/remaining-authority-fences.ts';
 import { EventAlertWorker } from './event-alert-worker.ts';
 import { validateEventAlertConsent, type EventWebPush } from './event-web-push.ts';
 import { requireExactKeys, requirePositiveInteger, requireRecord } from '@shared/api/exact-object-decoding.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { GroupMutationAuthorizationError } from '../group-state/group-mutation-authority.ts';
 import { decodeRoomEvent } from '@shared/api/room-events/decode-room-event.ts';
-import { changeRoomEvent, type RoomEvent } from '@shared/api/room-events/room-event.ts';
+import { changeRoomEvent, createRoomEvent, type RoomEvent } from '@shared/api/room-events/room-event.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 import type { RallarServerAppInbox } from '../../rallar-server/rallar-server-app-inbox.ts';
 import type { RuntimeStateGuardedBatchEffect } from '../../runtime-state/guarded-batch/runtime-state-guarded-batch.ts';
@@ -23,7 +24,7 @@ import { installDurableDeadline, type DurableDeadlineDelivery } from '../app-out
 import { computeSha256CanonicalJson } from '../protocol/compute-sha256-canonical-json.ts';
 import { decodeJsonWireValue } from '../protocol/json-wire-identity.ts';
 import { writeGuardedViewPublication } from '../websocket/outbox/guarded-view-publication.ts';
-import type { EventRoomAccessEffects } from './event-room-access-effects.ts';
+import type { EventRoomAccessEffects } from './group-access/event-room-access-effects.ts';
 import { RoomEventAuthority } from './room-event-authority.ts';
 import { decodeRoomEventMutation, type RoomEventActor, type RoomEventMutation } from './room-event-command.ts';
 import { decodeRoomEventDeadline, roomEventDeadlineRoute, roomEventSignal, ROOM_EVENT_DEADLINE_TOPIC, type RoomEventDeadline } from './room-event-deadline.ts';
@@ -48,6 +49,7 @@ export namespace TemporaryEventService {
 }
 
 interface EventTransition {
+    readonly guestCreation?: GuestEventCreation;
     readonly before: RuntimeStateEntryValue<RoomEvent> | null;
     readonly after: RoomEvent;
     readonly actor: RoomEventActor | null;
@@ -63,6 +65,7 @@ interface EventTransition {
 export class TemporaryEventService {
     readonly pushPublicKey: string | null;
     private readonly alertWorker: EventAlertWorker | undefined;
+    readonly createGuest: RallarServerAppInbox.Operation<GuestEventCreation, TemporaryEventService.Result>;
     readonly mutate: RallarServerAppInbox.Operation<RoomEventMutation, TemporaryEventService.Result>;
     private readonly expire: RallarServerAppInbox.Operation<RoomEventDeadline, RoomEventDeadline>;
     private readonly dependencies: TemporaryEventService.Dependencies;
@@ -78,6 +81,19 @@ export class TemporaryEventService {
         if (dependencies.webPush) this.alertWorker = new EventAlertWorker({ ...dependencies, ...config,
             repository: this.repository, provider: dependencies.webPush });
         this.authority = new RoomEventAuthority(dependencies, config.organizerIds, config.organizerIdsByApplication);
+        this.createGuest = dependencies.appInbox.register({
+            type: 'app:rallar-events:guest-create',
+            decodeEnvelope: ({ data }) => decodeGuestEventCreation(data),
+            encodeEnvelope: command => ({ data: decodeJsonWireValue(command, 'Guest event creation') }),
+            toBinding: command => ({
+                contextId: computeSha256CanonicalJson({ lobby: command.roomRef, principalId: command.principalId }), resourceId: command.requestId
+            }),
+            toLogicalCommand: command => decodeJsonWireValue(command, 'Guest event creation'),
+            materialize: command => command,
+            encodeResult: result => ({ revision: result.revision }),
+            decodeResult: decodeEventResult,
+            handle: (creation, context) => this.createGuestEvent(creation, context)
+        });
         this.mutate = dependencies.appInbox.register({
             type: 'app:rallar-events:mutate',
             decodeEnvelope: ({ data }) => decodeRoomEventMutation(data),
@@ -129,6 +145,16 @@ export class TemporaryEventService {
     async readOrganizer(lobby: GroupRef, actor: RoomEventActor): Promise<RoomEvent.OrganizerView> {
         return await readOrganizerRoster({ lobby, actor, repository: this.repository, authority: this.authority,
             nowEpochMs: this.dependencies.nowEpochMs });
+    }
+
+    private async createGuestEvent(creation: GuestEventCreation, context: AppInboxMessageContext<TemporaryEventService.Result>) {
+        const nowEpochMs = this.dependencies.nowEpochMs();
+        const command = { action: 'create' as const, courts: creation.courts, closesAt: nowEpochMs + creation.lifetimeMs,
+            emptyReturnWindowMs: creation.emptyReturnWindowMs, organizerRecovery: {} };
+        const after = createRoomEvent({ lobby: creation.roomRef, organizerId: creation.principalId, command, nowEpochMs, guestHosted: true });
+        return await this.commit({ before: null, after, command, guestCreation: creation, nowEpochMs, requestId: creation.requestId,
+            actor: { principalId: creation.principalId, sessionId: creation.guestTransport.sessionId },
+            traceId: context.message.id.traceId, authority: { audience: [creation.principalId], fences: [] } }, context, { revision: after.revision });
     }
 
     private async execute(input: RoomEventMutation, context: AppInboxMessageContext<TemporaryEventService.Result>) {
@@ -198,7 +224,7 @@ export class TemporaryEventService {
         const { before, after, authority, nowEpochMs, traceId } = transition;
         decodeRoomEvent(after);
         const writes = await this.dependencies.roomAccess.prepare({ before: before?.value ?? null, after, lobbyRef: after.lobby,
-            command: transition.command, actor: transition.actor, guestTransport: transition.guestTransport, actorGuestLease: authority.guestLease,
+            guestCreation: transition.guestCreation, command: transition.command, actor: transition.actor, guestTransport: transition.guestTransport, actorGuestLease: authority.guestLease,
             requestId: transition.requestId, nowEpochMs, traceId });
         const publication = this.repository.prepare(before, after, remainingAuthorityFences(authority.fences, writes), {
             createdAtEpochMs: nowEpochMs, retentionMs: this.config.finishedRetentionMs, serviceId: this.config.serviceId, traceId, audience: authority.audience

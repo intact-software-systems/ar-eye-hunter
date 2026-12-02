@@ -2,7 +2,7 @@ import type { Group } from '@shared/api/group-types.ts';
 import { readRoomLobbyPolicy } from '@shared/api/room-lobbies/room-lobby-policy.ts';
 import { readGroupSessionSchedule } from '@shared/api/group-sessions/group-session-schedule.ts';
 import { countGroupPlayers, isGroupSpectator, readGroupSpectatorCapacity } from '@shared/api/group-spectating.ts';
-import { countGroupSessionOccupiedSeats } from '../../schedule/group-session-reservations.ts';
+import { countGroupSessionOccupiedSeats } from '../../schedule/reservations/count-group-session-occupied-seats.ts';
 import type { GroupMutationRead } from '../group-mutation-contracts.ts';
 import { toPolicySnapshot } from './group-aggregate-mutation-policy.ts';
 

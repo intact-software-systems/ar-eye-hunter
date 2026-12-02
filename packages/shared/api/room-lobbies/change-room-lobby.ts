@@ -1,6 +1,6 @@
 import { changeRegistration } from './room-lobby-registration.ts';
 import { changeLobbyWait } from './change-lobby-wait.ts';
-import { allocateLobbyPlaces, occupiedLobbyPlaces } from './room-lobby-allocation.ts';
+import { allocateLobbyPlaces, countOccupiedLobbyPlaces } from './room-lobby-allocation.ts';
 import { requireEpoch, requireString } from '../exact-object-decoding.ts';
 import type { RoomLobby } from './room-lobby.ts';
 
@@ -45,7 +45,7 @@ export function changeRoomLobby(lobby: RoomLobby, command: RoomLobby.Command, no
         else if ((command.kind === 'arrive' || (command.kind === 'reserve' && prior?.offerWindow)) && prior && !existing) {
             rejection = (prior.admissionWindow || prior.offerWindow) ? 'admission-expired' : 'return-expired';
         }
-        else if (!existing && (command.kind === 'arrive' || command.kind === 'reserve') && !reservedPlace && occupiedLobbyPlaces(seats, allocated.capacityClaims).size >= lobby.capacity) {
+        else if (!existing && (command.kind === 'arrive' || command.kind === 'reserve') && !reservedPlace && countOccupiedLobbyPlaces(seats, allocated.capacityClaims) >= lobby.capacity) {
             rejection = 'full';
         }
         else if (command.kind === 'arrive' && !existing?.present) {

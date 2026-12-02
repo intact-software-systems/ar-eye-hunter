@@ -6,11 +6,13 @@ import {
 } from '@shared/api/group-sessions/group-session-schedule.ts';
 import { isGroupSpectator } from '@shared/api/group-spectating.ts';
 import type { GroupRef, GroupScope } from '@shared/api/group-types.ts';
+import { allocateLobbyPlaces } from '@shared/api/room-lobbies/room-lobby-allocation.ts';
+import { privateSessionParticipation } from './private-session-participation.ts';
 
 import type { GroupStateRepository } from '../persistence/group-state-repository.ts';
 import type { GroupStateMutationExactEntries } from '../persistence/read-exact-group-state-mutation.ts';
-import { canUseGroupAdmissionCredentials } from '../policy/group-membership-admission-policy.ts';
-import { countGroupSessionOccupiedSeats } from './group-session-reservations.ts';
+import { canUseGroupAdmissionCredentials } from '../policy/can-use-group-admission-credentials.ts';
+import { countGroupSessionOccupiedSeats } from './reservations/count-group-session-occupied-seats.ts';
 
 export namespace GroupSessionDirectory {
     export interface Dependencies {
@@ -27,12 +29,17 @@ export class GroupSessionDirectory {
         this.dependencies = dependencies;
     }
 
-    public async read(ref: GroupRef, principalId: string, audience: 'account' | 'guest-booking' = 'account'): Promise<GroupSessionPreview | null> {
+    public async read(
+        ref: GroupRef,
+        principalId: string,
+        audience: 'account' | 'guest-booking' = 'account'
+    ): Promise<GroupSessionPreview | null> {
         const entries = await this.dependencies.repository.readMutationExactEntries({
             aggregateRef: ref,
             includeGroup: true,
             includeGroupSnapshot: true,
             includeSessionReservations: true,
+            includeScheduledLobby: true,
             sessionIntentPrincipalId: principalId,
             includePresenceSummary: true,
             includeLifecyclePolicy: false,
@@ -92,41 +99,55 @@ function toGroupSessionPreview(
     const timing = toGroupSessionTiming(schedule, nowEpochMs);
     const activePlayers = snapshot.members.filter((member) => member.status === 'active' && !isGroupSpectator(member))
         .map((member) => member.principalId);
+    const lobby = entries.scheduledLobby &&
+        allocateLobbyPlaces(entries.scheduledLobby, nowEpochMs, entries.scheduledLobby.revision + 1);
     const occupied = countGroupSessionOccupiedSeats({
+        maxPlayers: snapshot.group.maxMembers,
         schedule,
         reservations,
-        activePlayerPrincipalIds: activePlayers,
+        activePlayerPrincipalIds: lobby ? lobby.seats.map((row) => row.principalId) : activePlayers,
         nowEpochMs
     });
     const reserved = reservations.principalIds.includes(principalId);
     const admitted = activePlayers.includes(principalId);
     const expired = timing.phase === 'reservations-expired' || timing.phase === 'cancelled';
-    const availability = canUseGroupAdmissionCredentials({ snapshot, actor: { principalId }, nowEpochMs, guestBooking: audience === 'guest-booking' });
+    const registrationClosed = Boolean(lobby?.registration.closed && !reserved && !admitted);
+    const availability = canUseGroupAdmissionCredentials({
+        snapshot,
+        actor: { principalId },
+        nowEpochMs,
+        guestBooking: audience === 'guest-booking'
+    });
+    const { seriesHostId: _privateHost, ...publicSchedule } = schedule;
     return {
         roomRef: ref,
         displayName: snapshot.group.displayName,
-        schedule,
+        schedule: publicSchedule,
         timing,
         serverNowEpochMs: nowEpochMs,
         maxPlayers: snapshot.group.maxMembers,
         availableSeats: Math.max(0, snapshot.group.maxMembers - occupied),
-        participation: admitted ? 'admitted' : reserved && !expired
-            ? 'reserved'
-            : entries.sessionIntent?.value.transferred ? 'transferred'
-            : entries.sessionIntent !== null &&
-                    entries.sessionIntent.value.reviewedScheduleRevision < schedule.revision &&
-                    timing.phase !== 'cancelled'
-            ? 'needs-confirmation'
-            : 'none',
+        ...privateSessionParticipation({
+            principalId,
+            reservations,
+            transferred: entries.sessionIntent?.value.transferred === true,
+            admitted,
+            reserved,
+            expired,
+            nowEpochMs
+        }),
         isOrganizer: snapshot.group.ownerPrincipalId === principalId,
         admissionDenial: !availability.allowed
             ? availability.code
+            : registrationClosed
+            ? 'group-admission-closed'
             : !admitted && !(!expired && reserved) && occupied >= snapshot.group.maxMembers
             ? 'group-full'
             : null,
-        canReserve: !expired && availability.allowed &&
+        canReserve: !expired && !registrationClosed && availability.allowed &&
             (admitted || reserved || occupied < snapshot.group.maxMembers),
-        canEnter: (audience === 'account' || admitted || (reserved && !expired)) && timing.phase !== 'upcoming' && timing.phase !== 'cancelled' && availability.allowed &&
+        canEnter: !registrationClosed && (audience === 'account' || admitted || (reserved && !expired)) &&
+            timing.phase !== 'upcoming' && timing.phase !== 'cancelled' && availability.allowed &&
             (admitted || (!expired && reserved) || occupied < snapshot.group.maxMembers)
     };
 }

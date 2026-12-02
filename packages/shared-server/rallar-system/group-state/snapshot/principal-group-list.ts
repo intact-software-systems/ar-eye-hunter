@@ -7,7 +7,7 @@ import {
     type RallarTimingSink
 } from '../../observability/timing.ts';
 import type { GroupStateSnapshotRepository } from '../persistence/group-state-snapshot-repository.ts';
-import type { GroupStatePrincipalSnapshotList } from '../persistence/read-group-state-snapshots-for-principal.ts';
+import type { GroupStatePrincipalSnapshotList } from '../persistence/read-group-state-for-principal.ts';
 import type { CachedGroupStateServicePrincipalGroups } from './cached-group-state-service.ts';
 import type { GroupStateCurrentSnapshotCache } from './group-state-current-snapshot-cache.ts';
 

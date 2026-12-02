@@ -1,5 +1,8 @@
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
-import { VersionProbedReadThroughCache } from '@shared/cache/store-backed/version-probed-read-through-cache.ts';
+import {
+    computeVersionProbedValidUntil,
+    VersionProbedReadThroughCache
+} from '@shared/cache/store-backed/version-probed-read-through-cache.ts';
 
 import type { RuntimeStateReadBatchVersionReader } from '../../../runtime-state/read-batch/runtime-state-read-batch.ts';
 import { groupStateGroupStorageKey } from '../persistence/aggregate/group-aggregate-storage-keys.ts';
@@ -41,7 +44,7 @@ export class GroupStateCurrentSnapshotCache {
                 return {
                     value: read.snapshot ?? null,
                     version: read.version?.version ?? null,
-                    validUntilEpochMs: toEarliestAfter(
+                    validUntilEpochMs: computeVersionProbedValidUntil(
                         [
                             ...(read.version?.expireAtEpochMs ?? []),
                             ...(read.snapshot === undefined ? [] : toSnapshotExpiries(read.snapshot))
@@ -83,9 +86,4 @@ function toSnapshotExpiries(snapshot: GroupSnapshot): readonly number[] {
         ...(snapshot.group.expiresAtEpochMs === null ? [] : [snapshot.group.expiresAtEpochMs]),
         ...snapshot.activeSessions.map((session) => session.expiresAtEpochMs)
     ];
-}
-
-function toEarliestAfter(instants: readonly number[], nowEpochMs: number): number | null {
-    const upcoming = instants.filter((instant) => instant > nowEpochMs);
-    return upcoming.length === 0 ? null : Math.min(...upcoming);
 }

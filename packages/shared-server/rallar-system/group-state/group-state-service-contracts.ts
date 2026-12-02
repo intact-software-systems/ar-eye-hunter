@@ -265,6 +265,7 @@ export type GroupStateService =
             command: GroupMutationCommand,
             atEpochMs: number
         ): Promise<GroupMutationIngress>;
+        captureSessionSeatDeadlineMutationIngress(command: GroupMutationCommand, atEpochMs: number): Promise<GroupMutationIngress>;
         captureTimelineDeadlineMutationIngress(
             command: GroupMutationCommand,
             atEpochMs: number
