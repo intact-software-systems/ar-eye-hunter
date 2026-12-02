@@ -177,23 +177,26 @@ export class BrowserRallarDeliveryRegistry {
     }
 
     /**
-     * A msgId the registry never opened is ignored: it observes only the messages it handed a handle for. A hand-over
+     * A msgId the registry never opened is ignored: it observes only the messages it handed a handle for, and the
+     * fallback owner watches only legs whose entry is open (a terminal or evicted entry releases its watch). A hand-over
      * may take lower legs of its track with it, whose own `carrier-fallback` each lands on its own handle.
      */
     record(settlement: ALDeliverySettlement): void {
-        if (this.entries.has(settlement.msgId)) {
-            this.recordEach(this.fallback.recordSettlement(settlement));
-        }
+        this.recordEach(this.fallback.recordSettlement(settlement));
     }
 
     private recordEach(settlements: readonly ALDeliverySettlement[]): void {
         for (const settlement of settlements) {
-            const observation = this.entries.get(settlement.msgId)?.observation;
-            if (observation !== undefined) {
-                observation.carrier = settlement.carrier;
-                this.publishLifecycle(observation, computeALDeliveryLifecycle(observation.lifecycle, settlement));
-            }
+            this.recordOn(this.entries.get(settlement.msgId), settlement);
         }
+    }
+
+    private recordOn(entry: DeliveryEntry | undefined, settlement: ALDeliverySettlement): void {
+        if (entry === undefined) {
+            return;
+        }
+        entry.observation.carrier = settlement.carrier;
+        this.publishLifecycle(entry.observation, computeALDeliveryLifecycle(entry.observation.lifecycle, settlement));
     }
 
     /** A reply to a msgId the registry no longer retains is `unobserved`: it has no entry, so it has no slot. */
