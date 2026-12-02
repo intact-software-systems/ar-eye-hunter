@@ -78,14 +78,16 @@ describe('alm-conformance cell parts', () => {
                         continue;
                     }
                     expect(recipe.commands.slice(0, prologue.length + 1), `${scenario.scenarioKey} ${role}`).toEqual([...prologue, barriers[0]]);
-                    // After the start settle's three, a cell's barriers are its mid-body re-settles', which their own test pins.
+                    // After the start settle's three, a cell's barriers are its mid-body re-settles', whose participants
+                    // leave out a role that departed with the change; their own test pins them.
+                    const startPhases = new Set<string>(SETTLE_BARRIER_PHASES);
                     expect(barriers, `${scenario.scenarioKey} ${role}`).toEqual(
                         [...SETTLE_BARRIER_PHASES, ...toResettlePhases(recipe, cellPrefix, role)].map((phase) => ({
                             kind: 'barrier',
                             commandId: `${cellPrefix}-${role}-${phase}`,
                             barrierId: `${cellPrefix}-${phase}`,
                             timeoutMs: expect.any(Number),
-                            participants: settleRoles,
+                            participants: startPhases.has(phase) ? settleRoles : expect.arrayContaining([role]),
                             metadata: { cellSettle: 'lane' }
                         }))
                     );
@@ -482,8 +484,9 @@ describe('alm-conformance cell parts', () => {
 
                 // Every cell has a receiver, which creates the room and owns it.
                 expect(scenario.roles, scenario.scenarioKey).toContain('receiver');
-                expect(polls.map((command) => command.commandId), scenario.scenarioKey)
-                    .toEqual([`${cellPrefix}-receiver-formation-poll`, ...resettled, ...resettlePolls]);
+                // The cue-ordered polls and the mid-body re-settles' polls interleave in body order.
+                expect(polls.map((command) => command.commandId).toSorted(), scenario.scenarioKey)
+                    .toEqual([`${cellPrefix}-receiver-formation-poll`, ...resettled, ...resettlePolls].toSorted());
                 for (const poll of polls) {
                     expect(poll, scenario.scenarioKey).toMatchObject({
                         kind: 'loop',

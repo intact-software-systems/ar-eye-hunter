@@ -81,6 +81,13 @@ export interface AlmCellResettle {
      * waits for or that must precede it. A role not named arrives right after its previous barrier.
      */
     readonly after: Readonly<Partial<Record<AlmConformanceRole, string>>>;
+    /**
+     * Absent when every settle role takes part. Otherwise the role whose page left the room with the change, such as a
+     * sibling that closed its product socket: its page applies no state the room moves on to, so it meets at none of
+     * the re-settle's barriers and runs none of its commands, and it names no step in `after`. The room's owner, which
+     * runs the formation poll, never departs.
+     */
+    readonly departed?: AlmConformanceRole;
 }
 
 export type AlmConformanceScenarioId =

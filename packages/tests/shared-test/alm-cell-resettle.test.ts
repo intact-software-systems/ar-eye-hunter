@@ -32,8 +32,10 @@ interface ResettledCell {
     readonly carrier: AlmConformanceCarrier;
     readonly name: string;
     readonly replans: boolean;
-    /** The step each role arrives at `<name>-changed` after; a role not named arrives right after its `armed` barrier. */
+    /** The step each role arrives at `<name>-changed` after; a role not named arrives right after its previous barrier. */
     readonly joinsAfter: Partial<Record<AlmConformanceRole, string>>;
+    /** The role whose page left the room with the change, which takes no part in the re-settle. */
+    readonly departed?: AlmConformanceRole;
     /** The sending role's next send after the change, which every page must admit. */
     readonly nextSend: { readonly role: AlmConformanceRole; readonly name: string; };
 }
@@ -126,6 +128,24 @@ const RESETTLED_CELLS: readonly ResettledCell[] = [
         replans: true,
         joinsAfter: { sender: 'reconnect', receiver: 'health-during-reload' },
         nextSend: { role: 'receiver', name: 'send-5' }
+    },
+    {
+        scenarioKey: 'subscription-ordered-reconnect',
+        carrier: 'rtc',
+        name: 'left',
+        replans: true,
+        departed: 'sibling',
+        joinsAfter: { sender: 'sibling-left', 'publisher-b': 'sibling-left', receiver: 'cue-c-p2-confirmed-received' },
+        nextSend: { role: 'sender', name: 'probe-receiver-alone' }
+    },
+    {
+        scenarioKey: 'subscription-revoke-disconnected',
+        carrier: 'rtc',
+        name: 'left',
+        replans: true,
+        departed: 'sibling',
+        joinsAfter: { sender: 'sibling-session-gone', receiver: 'subscribe-receiver' },
+        nextSend: { role: 'sender', name: 'probe-receiver-alone' }
     }
 ];
 
@@ -156,6 +176,11 @@ function toSettleRoles(scenario: AlmConformanceScenario): readonly AlmConformanc
     return scenario.roles.filter((role) => role !== 'successor');
 }
 
+/** The settle roles that take part in the cell's re-settle: every one but the role that departed with the change. */
+function toResettleRoles(scenario: AlmConformanceScenario, cell: ResettledCell): readonly AlmConformanceRole[] {
+    return toSettleRoles(scenario).filter((role) => role !== cell.departed);
+}
+
 function toRecipe(scenario: AlmConformanceScenario, role: AlmConformanceRole): RallarBlackBoxTestRecipe {
     return toAlmConformanceRoleRecipe(scenario, role)!;
 }
@@ -175,7 +200,7 @@ describe('alm-conformance mid-cell re-settle', () => {
         for (const cell of RESETTLED_CELLS) {
             const scenario = toBarrieredScenario(cell);
             const cellPrefix = `alm-${cell.carrier}-${cell.scenarioKey}`;
-            const settleRoles = toSettleRoles(scenario);
+            const settleRoles = toResettleRoles(scenario, cell);
             for (const role of settleRoles) {
                 const rolePrefix = `${cellPrefix}-${role}-`;
                 const resettle = toResettleCommands(toRecipe(scenario, role), rolePrefix, cell);
@@ -216,7 +241,7 @@ describe('alm-conformance mid-cell re-settle', () => {
     it('the head wait floors both revisions at the page\'s own head read and reads its own cell\'s history', () => {
         for (const cell of RESETTLED_CELLS) {
             const scenario = toBarrieredScenario(cell);
-            for (const role of toSettleRoles(scenario)) {
+            for (const role of toResettleRoles(scenario, cell)) {
                 const rolePrefix = `alm-${cell.carrier}-${cell.scenarioKey}-${role}-`;
                 const commands = toRecipe(scenario, role).commands;
                 const applied = commands.find((command) => command.commandId === `${rolePrefix}${cell.name}-head-applied`);
@@ -240,15 +265,22 @@ describe('alm-conformance mid-cell re-settle', () => {
         }
     });
 
-    it('each role arrives at the re-settle right after its change, or right after its armed barrier when it changes nothing', () => {
+    it('each role arrives at the re-settle right after its change, or right after its previous barrier when it changes nothing', () => {
         for (const cell of RESETTLED_CELLS) {
             const scenario = toBarrieredScenario(cell);
-            for (const role of toSettleRoles(scenario)) {
+            for (const role of toResettleRoles(scenario, cell)) {
                 const rolePrefix = `alm-${cell.carrier}-${cell.scenarioKey}-${role}-`;
-                const ids = toRecipe(scenario, role).commands.map((command) => command.commandId);
-                const changedAt = ids.indexOf(`${rolePrefix}${cell.name}-changed`);
+                const commands = toRecipe(scenario, role).commands;
+                const changedAt = commands.findIndex((command) => command.commandId === `${rolePrefix}${cell.name}-changed`);
+                const joinsAfter = cell.joinsAfter[role];
 
-                expect(ids[changedAt - 1], `${cell.scenarioKey} ${role}`).toBe(`${rolePrefix}${cell.joinsAfter[role] ?? 'armed'}`);
+                expect(changedAt, `${cell.scenarioKey} ${role}`).toBeGreaterThan(0);
+                if (joinsAfter === undefined) {
+                    expect(commands[changedAt - 1]?.kind, `${cell.scenarioKey} ${role}`).toBe('barrier');
+                }
+                else {
+                    expect(commands[changedAt - 1]?.commandId, `${cell.scenarioKey} ${role}`).toBe(`${rolePrefix}${joinsAfter}`);
+                }
             }
         }
     });
@@ -276,18 +308,17 @@ describe('alm-conformance mid-cell re-settle', () => {
         for (const cell of RESETTLED_CELLS) {
             const scenario = toBarrieredScenario(cell);
             const cellPrefix = `alm-${cell.carrier}-${cell.scenarioKey}`;
-            const settleRoles = toSettleRoles(scenario);
-            const phases = ['armed', ...toResettlePhases(cell)];
+            const settleRoles = toResettleRoles(scenario, cell);
+            const phases = toResettlePhases(cell);
+            // Each role's stretch before a barrier starts at its own barrier before it, which for `<name>-changed` is the
+            // last one the role met, its `armed` or an earlier re-settle's.
             const segmentMs = (role: AlmConformanceRole, index: number) => {
-                const ids = toRecipe(scenario, role).commands.map((command) => command.commandId);
-                const from = ids.indexOf(`${cellPrefix}-${role}-${phases[index - 1]}`);
-                const to = ids.indexOf(`${cellPrefix}-${role}-${phases[index]}`);
-                return toCommandsMs(toRecipe(scenario, role).commands.slice(from + 1, to));
+                const commands = toRecipe(scenario, role).commands;
+                const to = commands.findIndex((command) => command.commandId === `${cellPrefix}-${role}-${phases[index]}`);
+                const from = commands.slice(0, to).findLastIndex((command) => command.kind === 'barrier');
+                return toCommandsMs(commands.slice(from + 1, to));
             };
             for (const [index, phase] of phases.entries()) {
-                if (index === 0) {
-                    continue;
-                }
                 const othersMs = settleRoles.map((role) =>
                     settleRoles.filter((other) => other !== role).reduce((sum, other) => sum + segmentMs(other, index), 0)
                 );
@@ -370,11 +401,14 @@ describe('alm-conformance mid-cell re-settle', () => {
         for (const cell of RESETTLED_CELLS) {
             const barriered = toBarrieredScenario(cell);
             const plain = toScenario(cell, false);
+            // A cell may re-settle more than once; the role that departed with a change runs none of that re-settle.
+            const cellResettles = RESETTLED_CELLS.filter((other) => other.scenarioKey === cell.scenarioKey && other.carrier === cell.carrier);
             for (const role of plain.roles) {
                 const ownMs = toRecipe(plain, role).metadata?.almRecipeRunExtensionMs;
-                const expectedMs = (typeof ownMs === 'number' ? ownMs : 0) + budgetMs(cell);
+                const resettlesMs = cellResettles.filter((resettle) => resettle.departed !== role).reduce((sum, resettle) => sum + budgetMs(resettle), 0);
+                const expectedMs = (typeof ownMs === 'number' ? ownMs : 0) + resettlesMs;
 
-                expect(toRecipe(barriered, role).metadata?.almRecipeRunExtensionMs, `${cell.scenarioKey} ${role}`).toBe(expectedMs);
+                expect(toRecipe(barriered, role).metadata?.almRecipeRunExtensionMs, `${cell.scenarioKey} ${role}`).toBe(expectedMs || undefined);
             }
         }
         // churn-bounded-tracks' own extension is its sender's body, which the re-settle's budget adds to.
@@ -409,5 +443,54 @@ describe('alm-conformance mid-cell re-settle', () => {
         expect(toRest([resettleOf('appoint'), resettleOf('appoint')])).toThrow('repeated ["appoint"]');
         expect(toRest([{ name: 'appoint', change: 'write', after: { receiver: 'director-appoint' } }]))
             .toThrow('The appoint re-settle follows alm-rtc-leader-confirms-receiver-director-appoint');
+    });
+
+    it('a departed role takes no part in its re-settle: no barrier names it, its recipe carries none of it, and the others still meet before the next send', () => {
+        for (const cell of RESETTLED_CELLS.filter((candidate) => candidate.departed !== undefined)) {
+            const scenario = toBarrieredScenario(cell);
+            const cellPrefix = `alm-${cell.carrier}-${cell.scenarioKey}`;
+            const departed = cell.departed!;
+            const departedIds = toNestedCommands(toRecipe(scenario, departed).commands).map((command) => command.commandId);
+            const resettleBarriers = toResettleRoles(scenario, cell).flatMap((role) =>
+                toRecipe(scenario, role).commands.filter((command) =>
+                    command.kind === 'barrier' && toResettlePhases(cell).some((phase) => command.commandId === `${cellPrefix}-${role}-${phase}`)
+                )
+            );
+
+            expect(departedIds.filter((id) => id!.startsWith(`${cellPrefix}-${departed}-${cell.name}-`)), cell.scenarioKey).toEqual([]);
+            expect(resettleBarriers.length, cell.scenarioKey).toBe(toResettleRoles(scenario, cell).length * toResettlePhases(cell).length);
+            for (const barrier of resettleBarriers) {
+                expect(barrier.kind === 'barrier' && barrier.participants, cell.scenarioKey).toEqual(toResettleRoles(scenario, cell));
+            }
+        }
+    });
+
+    it('a departed role must be a settle role of the cell other than the room\'s owner, and names no step of its own', () => {
+        const toRest = (resettle: AlmCellResettleStepInput['resettles'][number]) => {
+            const step: AlmCellResettleStepInput = {
+                input: { ...toConformanceInput('rtc'), cellSettle: CONFORMANCE_BARRIERED_SETTLE },
+                scenarioId: 'subscription-ordered-reconnect',
+                scenarioKey: 'subscription-ordered-reconnect',
+                role: 'sender',
+                roles: ['sender', 'receiver', 'publisher-b', 'sibling'],
+                messages: {},
+                connect: undefined,
+                roomTopology: 'kept',
+                resettles: [resettle]
+            };
+            return () => toAlmCellResettledRest(step, []);
+        };
+        const departing = (departed: AlmConformanceRole, after: AlmCellResettleStepInput['resettles'][number]['after'] = {}) => ({
+            name: 'left',
+            change: 'replan' as const,
+            departed,
+            after
+        });
+
+        expect(toRest(departing('sibling'))).not.toThrow();
+        for (const departed of ['recipient-b', 'successor', 'receiver'] as const) {
+            expect(toRest(departing(departed)), departed).toThrow(`departs ${departed}`);
+        }
+        expect(toRest(departing('sibling', { sibling: 'product-socket-close' }))).toThrow('departs sibling');
     });
 });

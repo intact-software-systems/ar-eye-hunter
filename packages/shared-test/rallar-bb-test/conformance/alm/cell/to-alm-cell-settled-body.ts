@@ -11,11 +11,23 @@ import { toAlmCellBarrier, type AlmCellBarrierPhase } from './to-alm-cell-barrie
 import { toAlmCellCommandPrefix } from './to-alm-cell-command-prefix.ts';
 import { toAlmCellPlacedBody } from './to-alm-cell-placed-body.ts';
 import { toAlmCellResettledRest, type AlmCellResettleStepInput } from './to-alm-cell-resettled-rest.ts';
-import { toAlmCellSettle, type AlmCellSettle, type AlmCellSettleStepInput } from './to-alm-cell-settle.ts';
+import {
+    isAlmCellSettleRole,
+    toAlmCellSettle,
+    type AlmCellSettle,
+    type AlmCellSettleStepInput
+} from './to-alm-cell-settle.ts';
 import { toCellHistoryMarkedCommands } from './to-cell-history-marked-commands.ts';
 
 /** The commands of one role that a barrier waits out. */
 type RoleCommandsSelector = (role: AlmConformanceRole) => readonly RallarBlackBoxTestCommand[];
+
+/** One barrier of the cell, the roles that meet there, and the commands of each it waits out. */
+interface SettleBarrierInput {
+    readonly phase: AlmCellBarrierPhase;
+    readonly participants: readonly AlmConformanceRole[];
+    readonly toCommands: RoleCommandsSelector;
+}
 
 /**
  * What a role runs after its prologue: its body, or in a cell created with a barriered settle a settle role's body after the
@@ -33,11 +45,12 @@ export function toAlmCellSettledBody(
 ): readonly RallarBlackBoxTestCommand[] {
     const partsOf = (role: AlmConformanceRole) => requireAlmCellParts(partsByRole, step.scenarioKey, role);
     const settle = step.input.cellSettle;
-    if (settle === undefined || !isSettleRole(step.role)) {
+    if (settle === undefined || !isAlmCellSettleRole(step.role)) {
         return toAlmCellPlacedBody(partsOf(step.role));
     }
+    const participants = step.roles.filter(isAlmCellSettleRole);
     const toBarrier = (phase: AlmCellBarrierPhase, toCommands: RoleCommandsSelector) =>
-        toSettleBarrier(step, phase, toCommands);
+        toSettleBarrier(step, { phase, participants, toCommands });
     const settleOf = (role: AlmConformanceRole) => toMarkedSettle({ ...step, role }, partsOf(role).startState, settle);
     const armingOf = (role: AlmConformanceRole) => toAlmCellArming(partsOf(role).body).arming;
     const resettledOf = (role: AlmConformanceRole) =>
@@ -51,32 +64,30 @@ export function toAlmCellSettledBody(
         ...head,
         ...armingOf(step.role),
         toBarrier('armed', (role) => [...settleOf(role).head, ...armingOf(role)]),
-        ...stages.flatMap((stage, index) => [
-            ...stage.commands,
-            toBarrier(stage.phase, (role) => resettledOf(role).stages[index]!.commands)
+        ...stages.flatMap(({ commands, phase, participants: resettlers }) => [
+            ...commands,
+            toSettleBarrier(step, {
+                phase,
+                participants: resettlers,
+                toCommands: (role) => resettledOf(role).stages.find((stage) => stage.phase === phase)!.commands
+            })
         ]),
         ...tail
     ];
 }
 
-/** The step's arrival at its cell's `phase`, which every settle role meets at, timed over `toCommands`. */
+/** The step's arrival at one of its cell's barriers, timed over the commands of the roles that meet there. */
 function toSettleBarrier(
     step: AlmCellResettleStepInput,
-    phase: AlmCellBarrierPhase,
-    toCommands: RoleCommandsSelector
+    { phase, participants, toCommands }: SettleBarrierInput
 ): RallarBlackBoxTestCommand {
-    const settleRoles = step.roles.filter(isSettleRole);
     return toAlmCellSettleCommand(toAlmCellBarrier({
         cellPrefix: toAlmCellCommandPrefix(step.input.carrier, step.scenarioKey),
         role: step.role,
         phase,
-        timeoutMs: computeBarrierTimeoutMs(settleRoles, toCommands),
-        participants: settleRoles
+        timeoutMs: computeBarrierTimeoutMs(participants, toCommands),
+        participants
     }));
-}
-
-function isSettleRole(role: AlmConformanceRole): boolean {
-    return role !== 'successor';
 }
 
 /**
