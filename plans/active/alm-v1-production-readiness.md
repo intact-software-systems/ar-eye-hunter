@@ -1104,6 +1104,14 @@ Notes on the rows that need them:
   answers such a copy as a duplicate while the owner row lives, and the ledger keys a data copy by
   its id within the sender's own ledger.
 
+  #1029 is slice 6, enforcement, stacked on #1018: both gates refuse past a limit, a refusal is
+  stored, delivered and receipted nowhere, its caller reads the rejection code `capacity`, and its
+  sender gets at most one `overloaded` NACK, written only to a socket the server holds (no
+  `WS_OUTBOX` row) and at most 10 a second a connection. The figures are api-v1 configuration
+  (`wsCapacityLimits`, `RALLAR_WS_CAPACITY_LIMITS_JSON`). Its sixteen decisions were taken under the
+  maintainer's overnight instruction of 2026-12-02 and are to be confirmed (rulings list, "The caps
+  (S7), enforcement").
+
 ### 5.3 Scale, performance and overload
 
 | Id  | Item                                                                             | Source                       | Class   |
@@ -2265,7 +2273,8 @@ and added one row to the matrix.
     another dedup key, whose pin is on branch `claude/alm-caps-readmission-pin` and whose design is
     ruled (#1018 builds the live-id refusal); a sender supersedes only its own streams ("Own streams only (Recommended)"), pinned
     first, its store-write change put to the maintainer in the AppInbox rule's words; then
-    enforcement. Unblocked by: nothing. Meets: the WS server's socket ingress owner of #978,
+    enforcement, which #1029 builds on #1018 with sixteen decisions taken overnight on 2026-12-02,
+    to be confirmed. Unblocked by: nothing. Meets: the WS server's socket ingress owner of #978,
     `packages/shared/services/ws-queue-box-server/ingress/ws-queue-box-server-socket-ingress.ts`, which #988 also
     changed, and the shared inbound admission's planning.
 11. **The two receipt rules of R10 (decision 10).** Design first, after the caps. Unblocked by:
@@ -3099,6 +3108,85 @@ an item's note holds the detail, the line names the item.
   an unreceipted message's owner row as before (within 60 s), and the limits page says the live-id
   rule ends there for an unreceipted in-memory message, after which a copy under another key is
   admitted again." Answer: "Keep a small id marker (Recommended)" (S7, queue item 10).
+- **The caps (S7), enforcement (slice 6, #1029), 2026-12-02.** Decided under the maintainer's
+  overnight instruction of 2026-12-02, to be confirmed: no question was put. Each is the question,
+  every option, the option taken and its cost if wrong (S7, queue item 10).
+  - D1. What a frame the connection gate refuses gets. Options: (a) dropped silently, always; (b)
+    the `overloaded` NACK when the frame decoded to a data message whose claimed sender is the
+    connection's peer, inside the 10-a-second budget, silent otherwise; (c) close the connection.
+    Taken: (b), since the ruling gives a refused sender one NACK and words its budget per
+    connection. Cost if wrong: up to 10 small frames a second written to a flooding connection;
+    switching to (a) deletes one call.
+  - D2. The `ALMessageRejection` code of a capacity refusal. Options: (a) `oversized`, the code the
+    router's payload cap already pairs with an `overloaded` NACK, no contract change; (b) a new
+    `overloaded`; (c) a new `capacity`, the refusal's own code, the browser's word for the same
+    thing, and already in the black-box observation allowlist. Taken: (c). Cost if wrong: one
+    union member to rename; `Record<code, number>` holders (the cell's `rejectedByCode` and its
+    tests) gain a key.
+  - D3. The NACK reason for a refusal no retry can cure (`deadline-horizon`, `id-length`, a cost
+    above a burst). Options: (a) `overloaded` for every limit, as the ruling is worded; (b) a
+    terminal reason (`unsupported`) for those, so the origin ends the send at once. Taken: (a).
+    Cost if wrong: such a receipted send is offered three more times and ends `receipt-exhausted`
+    instead of ending rejected at once; (b) is a later change of one mapping.
+  - D4. The NACK budget's shape. Options: (a) a constant in code; (b) a figure of the limits
+    contract, `connection.refusalNackRate`, default 10 a second with a burst of 10, configurable
+    and shown in the admin read. Taken: (b), under "Limits are contract, figures are
+    configuration"; the burst of 10 is not ruled. Cost if wrong: one more figure in the admin read,
+    OpenAPI and recipe.
+  - D5. What a refusal past the NACK budget gets. Options: (a) refused silently and counted
+    (`refusalNacks.withheld`); (b) NACKs queued for later. Taken: (a). Cost if wrong: a receipted
+    sender learns of the refusal at its first-hop deadline instead of at once.
+  - D6. A retry-after on the wire. Options: (a) none; (b) a new optional `retryAfterMs` on
+    `ALNackPayload`. Taken: (a); (b) changes the control codec and an older client refuses the
+    NACK. Cost if wrong: clients retry on their first-hop schedule, not the bucket's.
+  - D7. Where the figures become configuration. Options: (a) a top-level `wsCapacityLimits`,
+    sparse, merged over the shared defaults, with one JSON environment override; (b) every figure
+    written out in `defaults-config.json`; (c) one environment variable per figure. Taken: (a); (b)
+    puts the ruled figures in two places, (c) adds 18 names to the allowlist. Cost if wrong: a
+    reshuffle of one decoder and its tests.
+  - D8. A count-only switch. Options: (a) none: enforcement is the only mode, and an operator's
+    lever is the figures; (b) a `mode: 'count' | 'enforce'` key. Taken: (a); both need a restart,
+    and (b) keeps the counting branch alive at every refusal site. Cost if wrong: turning
+    enforcement off in an incident means raising the figures one by one, not flipping one key.
+  - D9. The admin read's names. Options: (a) rename `wouldRefuse` to `refused`, keep `enforced`
+    and report `true`; (b) keep the name `wouldRefuse` with a new meaning; (c) rename and drop
+    `enforced`. Taken: (a). Cost if wrong: a breaking rename of an admin field that is days old;
+    the recipe, cell and docs are its only readers in the repository.
+  - D10. Tabs from before #1008. Options: (a) enforce now and state that such a tab must reload;
+    (b) exempt `supersedenceKey` from the id rule for one release. Taken: (a); (b) is code written
+    to be deleted and leaves the one unbounded key the rule was ruled to bound. Cost if wrong: a
+    tab left open across the deploy silently loses its live-channel sends over WS until reloaded.
+  - D11. The service's public `acceptIncomingMessage`. Options: (a) the sender gate's refusal as on
+    the socket path, no connection gate; (b) leave it counting only. Taken: (a): one path, one
+    answer; its only callers are tests and the room-send cell. Cost if wrong: the cell's 1 × 10/s
+    shape shows refusals.
+  - D12. The black-box pin of a real refusal. Options: (a) a deterministic `id-length` refusal (a
+    129-character `semanticKey`) answered `overloaded`; (b) a burst of 41 sends. Taken: (a); (b)
+    depends on arrival timing. The recipe asserts the NACK on the wire only, never a count, since
+    counts are process-local and the cluster profile may read another process. Cost if wrong: the
+    rate path is pinned by unit tests alone.
+  - D13. The room-send cell. Options: (a) no stand-in change; run the three #994 shapes locally and
+    report beside #994's table; (b) change the shape or the stand-in so the 1 × 10/s run refuses
+    nothing. Taken: (a). Cost if wrong: one shape's figures get worse and say why.
+  - D14. A refusal whose connection is no longer open when its NACK is due. Options: (a) counted
+    `unaddressed`, with no budget spent and no gate state started for the closed generation; (b)
+    spend the budget, starting a state for that generation that no close would drop again, and try
+    the peer's other sockets. Taken: (a). Cost if wrong: a sender whose replacing connection is
+    open here misses the NACK of a refusal on its closing one, and its first-hop wait answers
+    instead.
+  - D15. The direct path's NACK budget, where no frame started the connection's gate state.
+    Options: (a) the first refusal NACK starts that connection's state, which `held.connections`
+    then counts until the connection closes; (b) no NACK on the direct path; (c) a budget map of
+    its own. Taken: (a): one budget per connection whichever path refused. Cost if wrong: the cell's
+    and the tests' connections appear in `held.connections`.
+  - D16. Tests whose traffic passed a figure once refused (step 0 found 20: 13 in
+    `rtc-signaling-admission`, 2 in `rtc-signaling-relay-lane`, 3 in `ws-queue-box-server-receipt-record`,
+    1 in `ws-queue-box-server-receipt-aggregation`, 1 in `ws-queue-box-server-ingress`; none in the
+    Bun suites or the memory black-box run). Options: (a) a fixture signal carries the deadline a
+    client's carrier stamps (`toALOutboundMessage`, 30 s), as every real signal does, and a case
+    that needs a deadline past 30.5 minutes or an id past 128 characters gets its fixture's own
+    figures; (b) own figures for all; (c) rewrite each expectation to the capacity refusal. Taken:
+    (a): each case keeps its subject and no default figure changes. Cost if wrong: test-only.
 - **The bundle budget, 2026-11-28.** The headless agent's budget rises from 441 to 442 KiB (#947,
   P9).
 - **The publication workload family (P1), 2026-11-27.** The campaign's fault leg 2 and its
