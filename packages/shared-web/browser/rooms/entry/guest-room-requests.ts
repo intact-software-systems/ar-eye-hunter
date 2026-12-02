@@ -21,13 +21,13 @@ export function guestRoomProofKey(room: GroupRef, baseUrl = readApiBaseUrl()): s
     return 'rallar.session.guest.' + JSON.stringify([baseUrl, room.applicationId, room.workspaceId, room.groupId]);
 }
 
-/** A room-scoped anonymous browser identity and its encrypted retry state. */
+/** Event proof travels in its room bearer. Workspace booking proof stays separate, with room-specific retries. */
 export class GuestRoomRequests {
     readonly baseUrl = readApiBaseUrl();
     readonly key: string;
     private readonly proofKey: string;
 
-    constructor(room: GroupRef, identity: 'room' | 'booking' = 'room') {
+    constructor(room: GroupRef, identity: 'room' | 'booking') {
         this.key = guestRoomProofKey(room, this.baseUrl);
         this.proofKey = identity === 'room' ? this.key :
             'rallar.booking.guest.' + JSON.stringify([this.baseUrl, room.applicationId, room.workspaceId]);

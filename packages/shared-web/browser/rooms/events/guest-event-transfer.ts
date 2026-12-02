@@ -13,7 +13,7 @@ export class GuestEventTransfer {
     private readonly path: string;
 
     constructor(lobby: GroupRef) {
-        this.guest = new GuestRoomRequests(lobby);
+        this.guest = new GuestRoomRequests(lobby, 'room');
         this.lobby = lobby;
         this.path = toStateGroupHttpPath(lobby, lobby.groupId) + '/event/guest';
     }
