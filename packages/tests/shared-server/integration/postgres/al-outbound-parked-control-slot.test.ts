@@ -20,6 +20,7 @@ import {
 } from '@shared/alm/outbound/admission/al-outbound-admission-store.ts';
 import { toALOutboundPendingControlId } from '@shared/alm/outbound/al-outbound-pending-admission.ts';
 import { computeALOutboundWorkEntry, toALOutboundWorkKey } from '@shared/alm/outbound/al-outbound-work-entry.ts';
+import { AL_OUTBOUND_COMMIT_ATTEMPTS } from '@shared/alm/outbound/control/al-outbound-control-admission.ts';
 
 import { createOutboundMessage, readOutboundTestAdmission } from '../../../shared/alm/outbound-runtime-test-fixture.ts';
 import { decodeOutboundTestPayload, type OutboundTestPayload } from '../../../shared/alm/outbound-test-payload.ts';
@@ -36,8 +37,8 @@ afterEach(() => vi.restoreAllMocks());
 
 describe('Postgres: a second, differing control for a parked control\'s slot (gap 1)', () => {
     postgresIt('refuses a differing control whose slot a parked control holds, keeping the parked one', async () => {
-        await withParkedAck(async ({ store, control, message, loseNextCommit }) => {
-            loseNextCommit();
+        await withParkedAck(async ({ store, control, message, loseNextAdmission }) => {
+            loseNextAdmission();
 
             expect(await control.admit(toDeliveredAck(message, 2), 'peer')).toMatchObject({
                 kind: 'rejected',
@@ -48,10 +49,10 @@ describe('Postgres: a second, differing control for a parked control\'s slot (ga
     }, 60_000);
 
     postgresIt('answers a repeat of the parked control pending-control and keeps the parked row', async () => {
-        await withParkedAck(async ({ store, control, message, loseNextCommit }) => {
+        await withParkedAck(async ({ store, control, message, loseNextAdmission }) => {
             const key = toALOutboundWorkKey(NAMESPACE, toALOutboundPendingControlId(toDeliveredAck(message, 1)));
             const parked = await store.backend.workQueue.getItem(key);
-            loseNextCommit();
+            loseNextAdmission();
 
             expect(await control.admit(toDeliveredAck(message, 1), 'peer')).toEqual({ kind: 'pending-control' });
             expect((await store.backend.workQueue.getItem(key))?.resource).toBe(parked?.resource);
@@ -88,8 +89,8 @@ interface ParkedAck {
     readonly store: ParkedControlSlotStore;
     readonly control: ReturnType<typeof createTestALOutboundControlAdmission<OutboundTestPayload>>;
     readonly message: ALMessage;
-    /** The next control commit loses to a concurrent writer, as a receipt of the same send committing would. */
-    loseNextCommit(): void;
+    /** Every commit of the next control admission loses to a concurrent writer, as receipts of the same send would. */
+    loseNextAdmission(): void;
 }
 
 /** A sent message `peer-1` owes an ACK for, and `peer-1`'s first ACK (observed at 1) parked by a lost commit. */
@@ -105,13 +106,17 @@ async function withParkedAck(run: (parked: ParkedAck) => Promise<void>): Promise
             carrier: 'ws',
             recipientAuthentication: { kind: 'carrier' }
         });
-        const loseNextCommit = () =>
-            vi.spyOn(store.backend, 'write').mockImplementationOnce(() => {
-                throw new ALAdmissionBackendConflictError('simulated concurrent commit');
-            });
-        loseNextCommit();
+        const loseNextAdmission = () => {
+            const write = vi.spyOn(store.backend, 'write');
+            for (let attempt = 0; attempt < AL_OUTBOUND_COMMIT_ATTEMPTS; attempt += 1) {
+                write.mockImplementationOnce(() => {
+                    throw new ALAdmissionBackendConflictError('simulated concurrent commit');
+                });
+            }
+        };
+        loseNextAdmission();
         expect(await control.admit(toDeliveredAck(message, 1), 'peer')).toEqual({ kind: 'pending-control' });
-        await run({ store, control, message, loseNextCommit });
+        await run({ store, control, message, loseNextAdmission });
     }
     finally {
         await storage.close();

@@ -26,6 +26,7 @@ import type {
 } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { decodeALOutboundTransportMessage, type ALOutboundTransportMessage } from '@shared/alm/outbound/al-outbound-transport-message.ts';
 import { toALOutboundWorkType } from '@shared/alm/outbound/al-outbound-work-entry.ts';
+import { AL_OUTBOUND_COMMIT_ATTEMPTS } from '@shared/alm/outbound/control/al-outbound-control-admission.ts';
 import type { QueueBoxResourceEntryRepository } from '@shared/queuebox/queue-box-types.ts';
 import { EntityStatus, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
@@ -44,9 +45,9 @@ afterEach(() => vi.restoreAllMocks());
 
 describe('a second, differing control for a parked control\'s slot (gap 1)', () => {
     it('refuses a differing control whose slot a parked control holds, keeping the parked one', async () => {
-        const { admissionStore, workQueue, control, loseNextCommit } = await createParkedAckFixture();
+        const { admissionStore, workQueue, control, loseNextAdmission } = await createParkedAckFixture();
         const parkedRows = await readParkedRows(admissionStore, workQueue);
-        loseNextCommit();
+        loseNextAdmission();
 
         expect(await control.admit(toAck(2), 'peer')).toEqual({
             kind: 'rejected',
@@ -58,19 +59,19 @@ describe('a second, differing control for a parked control\'s slot (gap 1)', () 
     });
 
     it('answers a repeat of the parked control pending-control and writes nothing', async () => {
-        const { admissionStore, workQueue, control, loseNextCommit } = await createParkedAckFixture();
+        const { admissionStore, workQueue, control, loseNextAdmission } = await createParkedAckFixture();
         const parkedRows = await readParkedRows(admissionStore, workQueue);
-        loseNextCommit();
+        loseNextAdmission();
 
         expect(await control.admit(toAck(1), 'peer')).toEqual({ kind: 'pending-control' });
         expect(await readParkedRows(admissionStore, workQueue)).toEqual(parkedRows);
     });
 
     it('fails closed on a parked control slot whose row does not decode', async () => {
-        const { admissionStore, workQueue, control, loseNextCommit } = await createParkedAckFixture();
+        const { admissionStore, workQueue, control, loseNextAdmission } = await createParkedAckFixture();
         const [parked] = await readParkedRows(admissionStore, workQueue);
         await workQueue.enqueue({ ...parked!, resource: '{"namespace":"parked-control-gaps"}' });
-        loseNextCommit();
+        loseNextAdmission();
 
         await expect(control.admit(toAck(2), 'peer')).rejects.toBeInstanceOf(ALAdmissionCorruptionError);
     });
@@ -123,8 +124,8 @@ interface ParkedAckFixture {
     readonly admissionStore: ALOutboundAdmissionStore<ALOutboundTransportMessage>;
     readonly workQueue: QueueBoxResourceEntryRepository;
     readonly control: ReturnType<typeof createTestALOutboundControlAdmission<ALOutboundTransportMessage>>;
-    /** The next control commit loses to a concurrent writer, as a receipt of the same send committing would. */
-    loseNextCommit(): void;
+    /** Every commit of the next control admission loses to a concurrent writer, as receipts of the same send would. */
+    loseNextAdmission(): void;
 }
 
 /** A sent unicast `receiver` owes an ACK for, and `receiver`'s first ACK (observed at 1) parked by a lost commit. */
@@ -148,13 +149,17 @@ async function createParkedAckFixture(): Promise<ParkedAckFixture> {
         carrier: 'ws',
         recipientAuthentication: { kind: 'carrier' }
     });
-    const loseNextCommit = () =>
-        vi.spyOn(backend, 'write').mockImplementationOnce(() => {
-            throw new ALAdmissionBackendConflictError('simulated concurrent commit');
-        });
-    loseNextCommit();
+    const loseNextAdmission = () => {
+        const write = vi.spyOn(backend, 'write');
+        for (let attempt = 0; attempt < AL_OUTBOUND_COMMIT_ATTEMPTS; attempt += 1) {
+            write.mockImplementationOnce(() => {
+                throw new ALAdmissionBackendConflictError('simulated concurrent commit');
+            });
+        }
+    };
+    loseNextAdmission();
     expect(await control.admit(toAck(1), 'peer')).toEqual({ kind: 'pending-control' });
-    return { admissionStore, workQueue: state.workQueue, control, loseNextCommit };
+    return { admissionStore, workQueue: state.workQueue, control, loseNextAdmission };
 }
 
 async function seedUnicastObligation(admissionStore: ALOutboundAdmissionStore<ALOutboundTransportMessage>): Promise<void> {
@@ -250,8 +255,8 @@ interface ParkedGapNackReplay {
 }
 
 /**
- * A room broadcast sent to `frozen-session`, whose gap NACK passes the room's repair authority and then loses its
- * commit; when `revokes`, the requester's authority is revoked as the commit is lost, so only the replay runs after it.
+ * A room broadcast sent to `frozen-session`, whose gap NACK passes the room's repair authority and then loses every
+ * in-call commit; when `revokes`, the requester's authority is revoked as they are lost, so only the replay runs after.
  */
 async function replayParkedGapNack(input: Readonly<{ revokes: boolean; }>): Promise<ParkedGapNackReplay> {
     const stores = createDefaultOutboundTestStores();
@@ -282,10 +287,13 @@ async function replayParkedGapNack(input: Readonly<{ revokes: boolean; }>): Prom
     expect((await runtime.enqueueIfAbsent(message)).verdict).toMatchObject({ kind: 'admitted' });
     await runOutboundWorkTask(runtime);
 
-    vi.spyOn(stores.backend, 'write').mockImplementationOnce(() => {
-        revoked = input.revokes;
-        throw new ALAdmissionBackendConflictError('simulated concurrent commit');
-    });
+    const write = vi.spyOn(stores.backend, 'write');
+    for (let attempt = 0; attempt < AL_OUTBOUND_COMMIT_ATTEMPTS; attempt += 1) {
+        write.mockImplementationOnce(() => {
+            revoked = input.revokes;
+            throw new ALAdmissionBackendConflictError('simulated concurrent commit');
+        });
+    }
     const nack = newALNackControlMessage(
         { v: 4, msgId: 'nack', senderId: 'frozen-session', ts: 1, traceId: 'trace-parked-control-gaps' },
         toTestALNackPayload({

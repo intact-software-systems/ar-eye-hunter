@@ -211,11 +211,16 @@ describe('outbound control version candidate', () => {
             injected = true;
             return await write(apply);
         });
-        // The changed version is a conflict, so the admission retains replayable work instead of committing.
-        expect(await controlAdmission.admit(control, 'peer')).toEqual({ kind: 'pending-control' });
-        expect(injected).toBe(true);
-        expect(await backend.read(`${namespace}:control:nacks:${message.id.msgId}`, (value) => value)).toBeUndefined();
+        // The changed version is a conflict that writes nothing; the next in-call attempt reads it afresh and commits.
+        const commits: unknown[] = [];
+        vi.spyOn(backend, 'write').mockImplementation(async (apply, deadline) => {
+            commits.push(await backend.read(`${namespace}:control:nacks:${message.id.msgId}`, (value) => value));
+            return await write(apply, deadline);
+        });
         expect(await controlAdmission.admit(control, 'peer')).toEqual({ kind: 'committed' });
+        expect(injected).toBe(true);
+        // Before the attempt that committed, the lost one had written no NACK history.
+        expect(commits).toEqual([undefined]);
         expect(
             await backend.read(toALOutboundOriginMessageKey({ row: 'msg-version', namespace, originPeerId: 'self', msgId: message.id.msgId }), (value) => value)
         )

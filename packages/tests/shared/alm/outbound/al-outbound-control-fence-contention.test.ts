@@ -22,7 +22,7 @@ import type {
     ALOutboundDispatchPlan,
     ALOutboundRuntimeDiagnosticsEvent
 } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
-import { ALOutboundControlAdmission } from '@shared/alm/outbound/control/al-outbound-control-admission.ts';
+import { AL_OUTBOUND_COMMIT_ATTEMPTS, ALOutboundControlAdmission } from '@shared/alm/outbound/control/al-outbound-control-admission.ts';
 import { ALWorkHandler } from '@shared/alm/work/al-work-handler.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 
@@ -331,6 +331,10 @@ interface ProbeSummary {
     readonly versionMoves: Record<string, number>;
     readonly directLost: number;
     readonly directTotal: number;
+    /** The arrivals whose every in-call attempt lost, so they parked. */
+    readonly directParked: number;
+    /** The mean claim time of one control replay, its repair authority read included. */
+    readonly replayClaimMsMean: number;
     readonly lostTo: Record<string, number>;
     readonly replayRuns: number;
     readonly replayLost: number;
@@ -374,6 +378,12 @@ function toClaimMsByKind(runs: readonly ClaimRun[]): Record<string, number> {
         totals[kind] = (totals[kind] ?? 0) + ((run.endedAtMs ?? run.startedAtMs) - run.startedAtMs);
     });
     return totals;
+}
+
+function toReplayClaimMsMean(runs: readonly ClaimRun[]): number {
+    const replays = runs.filter((run) => run.label.startsWith('replay:'));
+    const totalMs = replays.reduce((sum, run) => sum + ((run.endedAtMs ?? run.startedAtMs) - run.startedAtMs), 0);
+    return replays.length === 0 ? 0 : Math.round(totalMs / replays.length);
 }
 
 /** From a control's parked direct verdict to the start of the first claim that replays it. */
@@ -425,6 +435,8 @@ function summarize(result: ProbeResult): ProbeSummary {
         versionMoves: count(result.moves.map((move) => toKind(move.writer))),
         directTotal: direct.length,
         directLost: direct.filter((check) => !check.held).length,
+        directParked: toParkTimes(result).size,
+        replayClaimMsMean: toReplayClaimMsMean(result.claimRuns),
         lostTo: count(direct.filter((check) => !check.held).flatMap((check) => toLostTo(check, result.moves))),
         replayRuns: replays.length,
         replayLost: replays.filter((check) => !check.held).length,
@@ -455,11 +467,14 @@ describe('AL outbound control fence contention on a slow store (probe)', () => {
             for (const check of result.fenceChecks.filter((fence) => !fence.held)) {
                 expect(toLostTo(check, result.moves).length, JSON.stringify(check)).toBeGreaterThan(0);
             }
-            // On a slow store a direct admission loses the per-message fence: to the lane's claims and to other directs.
+            // On a slow store a direct attempt loses the per-message fence: to the lane's claims and to other directs.
             if (opDelayMs >= 50) {
                 expect(summary.directLost).toBeGreaterThan(0);
-                expect(summary.claimMsByKind['admit-control'] ?? 0).toBeGreaterThan(0);
             }
+            // An arrival parks only once all its in-call attempts lost, so it lost at least that many fences or work
+            // checks; each parked control is replayed (F2).
+            expect(summary.directParked * AL_OUTBOUND_COMMIT_ATTEMPTS).toBeLessThanOrEqual(summary.directTotal);
+            expect(summary.directParked === 0 || summary.replayRuns > 0).toBe(true);
             // Every gap request and the ACK settle in the end; none is lost.
             expect(Object.values(summary.gapCommitLatencyMs).every((latency) => latency >= 0)).toBe(true);
             // Expedited replays run oldest first: each control's first expedited run follows the park order (F1).
