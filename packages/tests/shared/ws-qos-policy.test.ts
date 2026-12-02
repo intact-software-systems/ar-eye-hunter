@@ -621,17 +621,9 @@ describe('WsQueueBoxClientService QoS runtime', () => {
         await expect.poll(() => deliveredTexts).toEqual([newer.payload.resource]);
     });
 
-    // A receiving browser files every sender's latest-wins value under the supersedence key alone, so peer-2 naming
-    // peer-1's key supersedes peer-1's stream in this browser's inbound store.
-    it('lets one sender supersede another sender\'s latest-wins stream at the receiver today', async () => {
-        const delivered = await receiveCrossSenderStreamValues();
-
-        expect(delivered).toEqual(['a-1', 'b-1', 'a-3']);
-    });
-
-    // Ruled 2026-11-30, "Own streams only (Recommended)": "Yes: a later slice keys the latest-wins row by the proven
-    // sender and the key, test first, with a pin of today's cross-sender supersedence first."
-    it.fails('keeps each sender\'s latest-wins stream to itself at the receiver', async () => {
+    // Ruled 2026-11-30, "Own streams only (Recommended)": a latest-wins row is keyed by the proven sender and the key,
+    // so peer-2 naming peer-1's key starts a stream of its own and never supersedes peer-1's.
+    it('keeps each sender\'s latest-wins stream to itself at the receiver', async () => {
         const delivered = await receiveCrossSenderStreamValues();
 
         expect(delivered).toEqual(['a-1', 'b-1', 'a-2', 'a-3']);
