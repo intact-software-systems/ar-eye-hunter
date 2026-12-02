@@ -610,7 +610,7 @@ export class ALOutboundAdmissionMutations {
         switch (mutation.kind) {
             case 'set-supersedence-latest':
                 return {
-                    key: toALOutboundSupersedenceLatestKey(this.namespace, mutation.supersedenceKey),
+                    key: toALOutboundSupersedenceLatestKey(this.orderingHeadNamespace, mutation.supersedenceKey),
                     value: mutation.value,
                     expireAtTimestamp: mutation.value.updatedAtMs + this.supersedenceTrackTtlMs,
                     guard: { kind: 'supersedence-latest', expected: mutation.expected }

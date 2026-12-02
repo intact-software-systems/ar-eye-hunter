@@ -99,7 +99,8 @@ export interface CreateALOutboundAdmissionStoreInput<TPrepared> {
     /**
      * Where the heads of the sender's ordering tracks live when several carrier pairs of one session share them over
      * one store, so one track takes each sequence once whichever carrier mints it, and where the track's room-wide sent
-     * position lives beside each head. Absent, the pair's own namespace: no other pair sequences its sender's tracks.
+     * position lives beside each head, as does each supersedence key's latest message, so a later send on either
+     * carrier supersedes one the other holds. Absent, the pair's own namespace: no other pair shares its sender's sends.
      */
     readonly orderingHeadNamespace?: string;
     /**
