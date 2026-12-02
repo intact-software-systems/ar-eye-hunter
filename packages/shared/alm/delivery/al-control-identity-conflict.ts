@@ -1,5 +1,6 @@
 import { AL_MESSAGE_ENVELOPE_VERSION, type ALMessage } from '../../al-contracts/al-contract.ts';
 import { decodeALControlMessage, prepareALNackControlMessage } from '../../al-contracts/al-control.ts';
+import { toALMessageWithoutTransport } from '../../al-contracts/to-al-message-without-transport.ts';
 import { jsonEquals } from '../../repository/state-utils.ts';
 import { Either } from '../../resilience/Either.ts';
 
@@ -21,16 +22,21 @@ export interface ToALIdentityConflictNackInput {
     readonly nowMs: number;
 }
 
-/** The parked row holds this very control, so the control waits on it; any other content is refused. */
+/**
+ * The parked row holds this very control, so the control waits on it; any other content is refused. A copy whose
+ * per-copy transport fields differ, as a relay or the cluster outbox carries it, is the same control.
+ */
 export function validateALParkedControlIdentity(
     candidate: ALMessage,
     parked: ALMessage
 ): Either<ALControlIdentityConflict, ALMessage> {
-    return jsonEquals(candidate, parked) ? Either.ofRight(candidate) : Either.ofLeft({
-        kind: 'rejected',
-        reason: `Another control holds the identity of control ${candidate.id.msgId} from ${candidate.id.senderId}`,
-        senderNack: 'identity-conflict'
-    });
+    return jsonEquals(toALMessageWithoutTransport(candidate), toALMessageWithoutTransport(parked))
+        ? Either.ofRight(candidate)
+        : Either.ofLeft({
+            kind: 'rejected',
+            reason: `Another control holds the identity of control ${candidate.id.msgId} from ${candidate.id.senderId}`,
+            senderNack: 'identity-conflict'
+        });
 }
 
 export function isALControlIdentityConflict(

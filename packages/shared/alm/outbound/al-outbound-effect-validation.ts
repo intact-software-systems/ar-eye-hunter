@@ -9,6 +9,7 @@ import {
     requirePersistedALNonEmptyString
 } from '../../al-contracts/al-message-persistence/persisted-al-value-validation.ts';
 import { resolveALMessageExpireAtMs } from '../../al-contracts/al-policy.ts';
+import { toALMessageWithoutTransport } from '../../al-contracts/to-al-message-without-transport.ts';
 import { jsonEquals } from '../../repository/state-utils.ts';
 import {
     decodeALAdmissionArray,
@@ -57,19 +58,7 @@ export function decodeALOutboundPreparedMessage(value: unknown, msg: ALMessage):
 }
 
 function isPreparedTransportCopy(prepared: ALMessage, source: ALMessage): boolean {
-    const sourceAuthority = {
-        ...source,
-        forwarding: undefined,
-        constraints: undefined,
-        diagnostics: undefined
-    };
-    const preparedAuthority = {
-        ...prepared,
-        forwarding: undefined,
-        constraints: undefined,
-        diagnostics: undefined
-    };
-    if (!jsonEquals(preparedAuthority, sourceAuthority)) {
+    if (!jsonEquals(toALMessageWithoutTransport(prepared), toALMessageWithoutTransport(source))) {
         return false;
     }
     if (prepared.forwarding?.fanoutLimit !== source.forwarding?.fanoutLimit) {

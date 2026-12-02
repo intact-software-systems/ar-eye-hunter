@@ -61,6 +61,15 @@ describe('a second, differing control for a parked control\'s slot (gap 1)', () 
         expect(await readParkedRows(stores)).toEqual(parkedRows);
     });
 
+    it('answers a repeat that differs only in its per-copy transport fields pending-control and writes nothing', async () => {
+        const { stores, control, backend } = await createParkedAckFixture();
+        const parkedRows = await readParkedRows(stores);
+        loseNextWrite(backend);
+
+        expect(await control.admit(toRelayedCopy(toAck(1)), RECEIVER_SOCKET)).toEqual({ kind: 'pending-control' });
+        expect(await readParkedRows(stores)).toEqual(parkedRows);
+    });
+
     it('fails closed on a parked control slot whose row does not decode', async () => {
         const { stores, control, backend } = await createParkedAckFixture();
         const [parked] = await readParkedRows(stores);
@@ -349,6 +358,16 @@ function toAck(observedAtEpochMs: number): ALMessage {
             carrier: 'ws'
         })
     );
+}
+
+/** The same control as a relay or the cluster outbox carries it: only its per-copy transport fields differ. */
+function toRelayedCopy(control: ALMessage): ALMessage {
+    return {
+        ...control,
+        forwarding: { overlayId: 'overlay-2', nextHopPeerIds: ['server'] },
+        constraints: { ...control.constraints, ttlHops: 3, expiresAtMs: Date.now() + 30_000 },
+        diagnostics: { visitedPeerIds: ['relay'] }
+    };
 }
 
 /** The lane's waiting work rows, as the queue holds them. */
