@@ -665,7 +665,7 @@ export class ALInboundStoreLane {
         if (replayed.acceptance === undefined || this.disposed) {
             return replayed.outcome;
         }
-        const handedOver = await this.dependencies.onControlMessage?.(payload.msg, replayed.acceptance) || undefined;
+        const handedOver = await this.dependencies.onControlMessage?.(payload.msg, replayed.acceptance);
         await sendALInboundIdentityConflictNack(this.dependencies, payload.msg, handedOver);
         return handedOver?.kind === 'storage-unavailable' ? { status: 'retry' } : replayed.outcome;
     }

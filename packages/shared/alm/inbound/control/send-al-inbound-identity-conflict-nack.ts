@@ -17,7 +17,8 @@ export type SendALInboundIdentityConflictNackDependencies = Pick<
 export async function sendALInboundIdentityConflictNack(
     dependencies: SendALInboundIdentityConflictNackDependencies,
     control: ALMessage,
-    answer: Parameters<typeof isALControlIdentityConflict>[0] | undefined
+    // An `onControlMessage` that answers nothing returns void.
+    answer: Parameters<typeof isALControlIdentityConflict>[0] | void
 ): Promise<void> {
     if (answer === undefined || !isALControlIdentityConflict(answer)) {
         return;
