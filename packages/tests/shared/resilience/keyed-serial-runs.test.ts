@@ -43,6 +43,14 @@ describe('keyed serial runs', () => {
         expect(ran).toEqual(['free']);
     });
 
+    it('gives each task\'s result to its own caller', async () => {
+        const runs = new KeyedSerialRuns<string>();
+
+        const results = await Promise.all([runs.run('k', async () => 'first'), runs.run('k', () => 2)]);
+
+        expect(results).toEqual(['first', 2]);
+    });
+
     it('gives a failed task\'s error to its own caller, and runs the next task of the key all the same', async () => {
         const runs = new KeyedSerialRuns<string>();
         const ran: string[] = [];
