@@ -49,6 +49,17 @@ interface ALOrderingTrackInput {
     readonly expectedSeq: number;
     /** The record's prior for this receiver; `undefined` when no authority recorded the copy. */
     readonly priorSeq: number | undefined;
+    /**
+     * Whether `priorSeq` is the carrier prior a WS-leg copy states to the WS server: the one sequence before the copy
+     * that went over WS, the others between having gone over RTC.
+     */
+    readonly carrierPrior: boolean;
+}
+
+/** The sequences a gap asks for, `from` through `through`, buffered ones aside. */
+interface ALOrderingMissingSpan {
+    readonly from: number;
+    readonly through: number;
 }
 
 const UNTRACKED: ALOrderingAcceptance = Object.freeze({
@@ -124,22 +135,38 @@ function toOrderingTrack(input: ComputeALOrderingObservationInput): ALOrderingTr
             selfPeerId: input.selfPeerId,
             observer: input.observer,
             lastContiguousSeq: snapshot?.lastContiguousSeq ?? 0
-        })
+        }),
+        carrierPrior: input.observer === 'every-track' && input.msg.ordering?.carrierPriorSeq !== undefined
     };
 }
 
 /** A tracked copy above the receiver's position: in order, an omission, or a gap ending at the record's prior. */
 function computeTrackedOrdering(track: ALOrderingTrackInput): ALOrderingAcceptance {
     const lastContiguousSeq = track.snapshot?.lastContiguousSeq ?? 0;
-    const prior = { priorSeq: track.priorSeq, lastContiguousSeq, seq: track.seq };
-    const missingThrough = isALOrderingInformativePrior(prior) ? prior.priorSeq : track.seq - 1;
-    if (missingThrough - lastContiguousSeq > AL_MESSAGE_RESOURCE_LIMITS.repairWindow) {
+    const missing = toOrderingMissingSpan(track, lastContiguousSeq);
+    if (missing.through - (missing.from - 1) > AL_MESSAGE_RESOURCE_LIMITS.repairWindow) {
         return toOrderingNoop(track, 'resync-required');
     }
-    if (missingThrough > lastContiguousSeq) {
-        return computeGapOrdering(track, missingThrough);
+    if (missing.through > lastContiguousSeq) {
+        return computeGapOrdering(track, missing);
     }
     return computeContiguousOrdering(track, track.seq > track.expectedSeq ? 'omitted' : 'in-order');
+}
+
+/**
+ * What a copy above the position says is missing: everything from the position up to the record's prior, or up to the
+ * copy where its prior says nothing. A carrier prior names the one sequence the WS server is owed, `0` or one at the
+ * position naming none: the sequences below it went over either carrier, and its own copy names the next one down.
+ */
+function toOrderingMissingSpan(track: ALOrderingTrackInput, lastContiguousSeq: number): ALOrderingMissingSpan {
+    if (track.carrierPrior && track.priorSeq !== undefined) {
+        return { from: track.priorSeq, through: track.priorSeq };
+    }
+    const prior = { priorSeq: track.priorSeq, lastContiguousSeq, seq: track.seq };
+    return {
+        from: track.expectedSeq,
+        through: isALOrderingInformativePrior(prior) ? prior.priorSeq : track.seq - 1
+    };
 }
 
 function computeContiguousOrdering(
@@ -192,7 +219,7 @@ function resolveReleasableSeq(
     return releasable;
 }
 
-function computeGapOrdering(track: ALOrderingTrackInput, missingThrough: number): ALOrderingAcceptance {
+function computeGapOrdering(track: ALOrderingTrackInput, missing: ALOrderingMissingSpan): ALOrderingAcceptance {
     if ((track.snapshot?.bufferedSeqs.length ?? 0) >= AL_MESSAGE_RESOURCE_LIMITS.bufferedMessages) {
         return toOrderingNoop(track, 'resync-required');
     }
@@ -204,7 +231,7 @@ function computeGapOrdering(track: ALOrderingTrackInput, missingThrough: number)
             seq: track.seq,
             expectedSeq: track.expectedSeq,
             lastContiguousSeq: track.snapshot?.lastContiguousSeq ?? 0,
-            missingRanges: computeALOrderingMissingRanges(track.expectedSeq, missingThrough + 1, buffered),
+            missingRanges: computeALOrderingMissingRanges(missing.from, missing.through + 1, buffered),
             releasableSeqs: [],
             ...toPriorSeq(track)
         },

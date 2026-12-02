@@ -187,6 +187,7 @@ export interface ALInboundMessageReadDto {
     readonly namespace: string;
     readonly kind: 'incoming';
     readonly orderingTrackTtlMs: number;
+    readonly orderingObserver: ALOrderingObserver;
     readonly msg: ALMessage;
     readonly fromPeerId: string;
     readonly source: ALInboundMessageRuntime.Source;

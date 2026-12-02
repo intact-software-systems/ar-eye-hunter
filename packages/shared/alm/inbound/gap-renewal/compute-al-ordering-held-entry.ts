@@ -1,11 +1,16 @@
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import type { ALOrderingObservation, ALOrderingTrackSnapshot, ALSeqRange } from '../../../al-contracts/al-runtime.ts';
-import { isALOrderingSnapshotLive, resolveALOrderingPriorSeq } from '../../../al-contracts/al-runtime.ts';
+import { isALOrderingSnapshotLive } from '../../../al-contracts/al-runtime.ts';
 import { computeALOrderingEntry } from '../../compute-al-ordering-observation.ts';
 import {
     isALOrderingTrackStartOwed,
+    toALOrderingTrackStartSeq,
     type ALOrderingTrackStartInput
 } from '../admission/is-al-ordering-track-start-owed.ts';
+import {
+    resolveALOrderingObserverPriorSeq,
+    type ALOrderingObserver
+} from '../admission/resolve-al-ordering-observer-role.ts';
 
 /** A gap timer's range, and the copy that revealed it with what that copy's plan says. */
 export interface ALOrderingHeldStartRangeInput {
@@ -18,6 +23,8 @@ export interface ComputeALOrderingHeldEntryInput {
     /** Whether the timer holds the track's start, as the admission that armed it decided. */
     readonly heldStart: boolean;
     readonly selfPeerId: string;
+    /** Which tracks the runtime observes: the WS server reads each buffered WS-leg copy's carrier prior. */
+    readonly observer: ALOrderingObserver;
     /** The track as the store holds it. */
     readonly snapshot: ALOrderingTrackSnapshot | undefined;
     /** The track's buffered copies whose slots are still live, in sequence order. */
@@ -47,12 +54,13 @@ export type ALOrderingHeldEntry =
     | Readonly<{ kind: 'passed'; trackKey: string; nextSnapshot: ALOrderingTrackSnapshot; }>;
 
 /**
- * Whether a gap timer holds a track's start: the range `1..p` the first copy of a track revealed where its record owed
- * the recipient the start. The admission that arms the timer decides it once and the timer carries it; that timer lives
+ * Whether a gap timer holds a track's start: the range from the start's first sequence (`toALOrderingTrackStartSeq`)
+ * that the first copy of a track revealed where it owed the peer the start: `1..p` at a session, the carrier prior's
+ * one WS send at the WS server. The admission that arms the timer decides it once and the timer carries it; that timer lives
  * for the track's ordering TTL, whatever its copy's lifetime, so the hold always ends, and it retains no message.
  */
 export function isALOrderingHeldStartRange(input: ALOrderingHeldStartRangeInput): boolean {
-    return input.range.from === 1 && isALOrderingTrackStartOwed(input.start);
+    return input.range.from === toALOrderingTrackStartSeq(input.start) && isALOrderingTrackStartOwed(input.start);
 }
 
 /**
@@ -83,21 +91,20 @@ export function computeALOrderingHeldEntry(input: ComputeALOrderingHeldEntryInpu
     }
     const liveSeqs = input.live.flatMap((copy) => copy.ordering?.seq ?? []);
     const passed = computePassedPriorSeqs(liveSeqs, snapshot.bufferedSeqs);
-    // An owed start held only where the copy's plan repairs gaps, is not latest-wins and its track was not evicted,
-    // and only at a session of the copy's frozen audience: never at the WS server.
+    // An owed start held only where the copy's plan repairs gaps, is not latest-wins and its track was not evicted.
     const { observation, nextSnapshot } = computeALOrderingEntry({
         msg: lowest,
         selfPeerId: input.selfPeerId,
+        observer: input.observer,
         evictedTrack: false,
         latestWins: false,
         repairsGaps: true,
         snapshot: { ...snapshot, bufferedSeqs: successors.flatMap((copy) => copy.ordering?.seq ?? []) },
         nowMs: input.nowMs,
         trackTtlMs: input.trackTtlMs,
-        bufferedPriorSeqs: { ...toBufferedPriorSeqs(input.live, input.selfPeerId), ...passed },
+        bufferedPriorSeqs: { ...toBufferedPriorSeqs(input), ...passed },
         apply: true,
-        role: 'recipient',
-        observer: 'addressed'
+        role: 'recipient'
     });
     if (nextSnapshot === undefined || observation.seq === undefined) {
         return undefined;
@@ -136,11 +143,18 @@ function computeExpiredRunEnd(
     return passedThrough;
 }
 
-/** Each live copy's own prior for this receiver, by its sequence; a copy without a record has none. */
-function toBufferedPriorSeqs(live: readonly ALMessage[], selfPeerId: string): Readonly<Record<number, number>> {
-    return Object.fromEntries(live.flatMap((copy) => {
+/** Each live copy's own prior for this receiver, by its sequence, from the held position `0`; a copy may have none. */
+function toBufferedPriorSeqs(
+    input: Pick<ComputeALOrderingHeldEntryInput, 'live' | 'selfPeerId' | 'observer'>
+): Readonly<Record<number, number>> {
+    return Object.fromEntries(input.live.flatMap((copy) => {
         const seq = copy.ordering?.seq;
-        const priorSeq = resolveALOrderingPriorSeq(copy, selfPeerId);
+        const priorSeq = resolveALOrderingObserverPriorSeq({
+            msg: copy,
+            selfPeerId: input.selfPeerId,
+            observer: input.observer,
+            lastContiguousSeq: 0
+        });
         return seq === undefined || priorSeq === undefined ? [] : [[seq, priorSeq]];
     }));
 }

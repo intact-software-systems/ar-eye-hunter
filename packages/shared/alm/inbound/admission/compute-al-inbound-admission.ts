@@ -114,6 +114,7 @@ function computeALInboundMessageRead(
     return {
         kind: 'incoming',
         orderingTrackTtlMs: read.orderingTrackTtlMs,
+        orderingObserver: read.orderingObserver,
         namespace: read.namespace,
         msg: expiresAtMs === undefined ? read.msg : toALInboundMessageWithDeadline(read.msg, expiresAtMs),
         fromPeerId: read.fromPeerId,

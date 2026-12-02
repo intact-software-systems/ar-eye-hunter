@@ -173,6 +173,7 @@ export function computeALInboundOrderingAcceptance(
             msg: read.msg,
             plan: read.prePlan,
             selfPeerId: read.selfPeerId,
+            observer: read.orderingObserver,
             evictedTrack: read.orderingTrackEvicted
         }),
         snapshot: read.orderingSnapshot,
@@ -180,7 +181,6 @@ export function computeALInboundOrderingAcceptance(
         trackTtlMs: read.orderingTrackTtlMs,
         bufferedPriorSeqs: toBufferedPriorSeqs(read),
         apply,
-        observer: read.orderingObserver,
         role: resolveALOrderingObserverRole({
             msg: read.msg,
             selfPeerId: read.selfPeerId,

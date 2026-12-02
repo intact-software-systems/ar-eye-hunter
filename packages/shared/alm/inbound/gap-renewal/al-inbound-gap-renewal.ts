@@ -263,6 +263,7 @@ export class ALInboundGapRenewal {
             trackKey: payload.trackKey,
             heldStart: payload.heldStart,
             selfPeerId: this.dependencies.effectPreparation.selfPeerId,
+            observer: this.dependencies.orderingObserver,
             snapshot: ordering?.snapshot,
             live: ordering?.buffered.map((buffered) => buffered.msg) ?? [],
             nowMs: read.nowMs,
