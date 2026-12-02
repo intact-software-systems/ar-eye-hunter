@@ -1,3 +1,4 @@
+import { issuedGroupGuestTransport } from './membership/group-guest-transport-lifecycle.ts';
 import { computeGroupGuestSeatDeadlines } from '../schedule/group-guest-seat-deadline.ts';
 import { computeGroupTimelineDeadlines } from '../schedule/group-timeline-deadline.ts';
 import { directorAuthorityFences } from './orchestration/director-authority-fences.ts';
@@ -19,8 +20,9 @@ import type {
 } from '@shared/api/group-types.ts';
 import { computeGroupPresenceSummaryEntry } from '@shared/queuebox/GroupPresenceSummaryEntryContract.ts';
 import type { ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
-import { computeGroupSessionMembershipEffects } from '../schedule/compute-group-session-membership-effects.ts';
+import { computeGroupSessionMembershipEffects } from '../schedule/reservations/compute-group-session-membership-effects.ts';
 import { computeGroupObservationPublication } from '../schedule/compute-group-observation-publication.ts';
+import { computeScheduledSeatAlertSignals } from '../schedule/seat-alerts/scheduled-seat-alert.ts';
 import { computeGroupSessionViewPublication } from '../schedule/compute-group-session-view-publication.ts';
 import { computeGroupSessionDeadlines } from '../schedule/group-session-deadline.ts';
 
@@ -67,7 +69,7 @@ export interface GroupMutationWriteInput {
     readonly eventGuestTransportSession?: GroupMutationDomainWrite['guestTransportSession'];
     readonly directorPresenceGroup?: Group;
     readonly revisedLobby?: RoomLobby;
-    readonly sessionIntentEffect?: RuntimeStateGuardedBatchEffect;
+    readonly sessionIntentEffects?: readonly RuntimeStateGuardedBatchEffect[];
     readonly sessionReservationWrite?: GroupSessionReservationWrite;
     readonly command: GroupMutationCommand;
     readonly read: GroupMutationRead;
@@ -162,7 +164,7 @@ export function computeGroupMutationWriteResult(
             publicationGrantEffects: input.publicationGrantEffects,
             directorPresenceChanged: input.directorPresenceGroup !== undefined
         });
-    const sessionEffects = computeGroupSessionMembershipEffects(command, input.read, input.members);
+    const sessionEffects = computeGroupSessionMembershipEffects(input, group);
     const sessionReservationWrite = input.sessionReservationWrite ?? sessionEffects.sessionReservationWrite;
     const lobby = computeGroupLobbyMutation(sessionReservationWrite ? {...input, sessionReservationWrite} : input, group);
     const scheduled = computeScheduledMutationWrites(input, group, sessionReservationWrite);
@@ -178,29 +180,15 @@ export function computeGroupMutationWriteResult(
         subscriptionOutcome: input.subscriptionOutcome,
         rejection: null
     });
-    const admittedGuest = facts.internalAuthority === 'guest-redemption' && command.operation === 'joinGroup'
-        ? input.members.find(member => member.principalId === command.targetPrincipalId)
-        : command.operation === 'createGroup' && command.input.temporaryCreator ? input.members[0] : undefined;
-    const guestTransport = command.operation === 'joinGroup' ? command.input.guestTransport
-        : command.operation === 'createGroup' ? command.input.temporaryCreator?.guestTransport : undefined;
+    const guestTransportSession = issuedGroupGuestTransport(input);
     const computed: GroupMutationDomainWrite = {
-        ...(input.eventGuestTransportSession && { guestTransportSession: input.eventGuestTransportSession }),
-        ...(admittedGuest?.guestLease && guestTransport && {
-            guestTransportSession: {
-                ...guestTransport,
-                guestRoom: command.aggregateRef,
-                username: admittedGuest.principalId,
-                clientId: admittedGuest.principalId,
-                issuedAtEpochMs: admittedGuest.guestLease.admittedAtEpochMs,
-                expiresAtEpochMs: admittedGuest.guestLease.expiresAtEpochMs
-            }
-        }),
+        ...(guestTransportSession && { guestTransportSession }),
         outcome: 'write',
         viewProvenance: [...scheduled.viewProvenance, ...lobby.provenance],
         ...(input.directorPresenceGroup ? { directorPresenceGroup: input.directorPresenceGroup } : {}),
         directorAuthorityFences: directorAuthorityFences(command, read, group),
         lobbyEffects: lobby.effects,
-        sessionIntentEffect: input.sessionIntentEffect ?? sessionEffects.sessionIntentEffect,
+        sessionIntentEffects: input.sessionIntentEffects ?? sessionEffects.sessionIntentEffects,
         sessionReservationWrite,
         guard: input.guard,
         members: input.members,
@@ -460,6 +448,7 @@ function computeScheduledMutationWrites(
         timelineChanged: command.operation === 'settleTimeline' || (command.operation === 'updateGroup' && command.input.roomClock !== undefined)
     });
     const deadlines = computeGroupSessionDeadlines({
+        reservations: reservations?.value, previousReservations: read.sessionReservations?.value,
         changedMembers: members,
         previousMembers: [read.actorMember, read.targetMember, read.authorityMember, read.directorMember].filter((
             member
@@ -472,7 +461,7 @@ function computeScheduledMutationWrites(
         traceId: facts.traceId
     });
     return {
-        outboxWrites: [...publication.outbox, ...observation.outbox, ...deadlines, ...timelineDeadlines, ...guestDeadlines],
+        outboxWrites: [...(reservations ? computeScheduledSeatAlertSignals(read.sessionReservations?.value, reservations.value, { ...facts, createdAtEpochMs: facts.nowEpochMs }) : []), ...publication.outbox, ...observation.outbox, ...deadlines, ...timelineDeadlines, ...guestDeadlines],
         viewProvenance: [...publication.provenance, ...observation.provenance]
     };
 }

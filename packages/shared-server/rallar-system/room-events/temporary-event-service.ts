@@ -1,15 +1,17 @@
+import { decodeGuestEventCreation, type GuestEventCreation } from './guest-event-creation.ts';
+import { readPrivateEvent, readOrganizerRoster } from './read-private-event.ts';
+import { observeRecovery, nextEventForPlayer } from './organizer-recovery/compute-organizer-recovery-change.ts';
+import { remainingAuthorityFences } from '../group-state/mutation/write/remaining-authority-fences.ts';
 import { EventAlertWorker } from './event-alert-worker.ts';
 import { validateEventAlertConsent, type EventWebPush } from './event-web-push.ts';
 import { requireExactKeys, requirePositiveInteger, requireRecord } from '@shared/api/exact-object-decoding.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
-import { projectRoomEventOrganizerView } from '@shared/api/room-events/room-event-organizer-view.ts';
 import { GroupMutationAuthorizationError } from '../group-state/group-mutation-authority.ts';
 import { decodeRoomEvent } from '@shared/api/room-events/decode-room-event.ts';
-import { changeRoomEvent, createRoomEvent, projectRoomEvent, type RoomEvent } from '@shared/api/room-events/room-event.ts';
+import { changeRoomEvent, createRoomEvent, type RoomEvent } from '@shared/api/room-events/room-event.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 import type { RallarServerAppInbox } from '../../rallar-server/rallar-server-app-inbox.ts';
 import type { RuntimeStateGuardedBatchEffect } from '../../runtime-state/guarded-batch/runtime-state-guarded-batch.ts';
-import { RuntimeStateWriteConflictError } from '../../runtime-state/optimistic-runtime-state-write.ts';
 import type { RuntimeStateEntryValue } from '../../runtime-state/runtime-state-json-store.ts';
 import type { RuntimeStateRepositoryLike } from '../../runtime-state/runtime-state-repository.ts';
 import type { AppInboxMessageContext } from '../app-inbox/app-inbox-contracts.ts';
@@ -19,11 +21,10 @@ import { groupStateUpdateGroupDescriptor } from '../group-state/persistence/aggr
 import { readRoomEventLifetime } from './read-room-event-lifetime.ts';
 import { AppOutboxType } from '../app-outbox/app-outbox-type.ts';
 import { installDurableDeadline, type DurableDeadlineDelivery } from '../app-outbox/install-durable-deadline.ts';
-import type { GroupMutationComputedWrite } from '../group-state/mutation/group-mutation-contracts.ts';
 import { computeSha256CanonicalJson } from '../protocol/compute-sha256-canonical-json.ts';
 import { decodeJsonWireValue } from '../protocol/json-wire-identity.ts';
 import { writeGuardedViewPublication } from '../websocket/outbox/guarded-view-publication.ts';
-import type { EventRoomAccessEffects } from './event-room-access-effects.ts';
+import type { EventRoomAccessEffects } from './group-access/event-room-access-effects.ts';
 import { RoomEventAuthority } from './room-event-authority.ts';
 import { decodeRoomEventMutation, type RoomEventActor, type RoomEventMutation } from './room-event-command.ts';
 import { decodeRoomEventDeadline, roomEventDeadlineRoute, roomEventSignal, ROOM_EVENT_DEADLINE_TOPIC, type RoomEventDeadline } from './room-event-deadline.ts';
@@ -48,6 +49,7 @@ export namespace TemporaryEventService {
 }
 
 interface EventTransition {
+    readonly guestCreation?: GuestEventCreation;
     readonly before: RuntimeStateEntryValue<RoomEvent> | null;
     readonly after: RoomEvent;
     readonly actor: RoomEventActor | null;
@@ -56,13 +58,14 @@ interface EventTransition {
     readonly requestId: string;
     readonly traceId: string;
     readonly nowEpochMs: number;
-    readonly courtTransport?: RoomEventMutation['courtTransport'];
+    readonly guestTransport?: RoomEventMutation['guestTransport'];
 }
 
 /** One event guard serializes party consent and court allocation. Room membership changes and wakes share its commit. */
 export class TemporaryEventService {
     readonly pushPublicKey: string | null;
     private readonly alertWorker: EventAlertWorker | undefined;
+    readonly createGuest: RallarServerAppInbox.Operation<GuestEventCreation, TemporaryEventService.Result>;
     readonly mutate: RallarServerAppInbox.Operation<RoomEventMutation, TemporaryEventService.Result>;
     private readonly expire: RallarServerAppInbox.Operation<RoomEventDeadline, RoomEventDeadline>;
     private readonly dependencies: TemporaryEventService.Dependencies;
@@ -78,6 +81,19 @@ export class TemporaryEventService {
         if (dependencies.webPush) this.alertWorker = new EventAlertWorker({ ...dependencies, ...config,
             repository: this.repository, provider: dependencies.webPush });
         this.authority = new RoomEventAuthority(dependencies, config.organizerIds, config.organizerIdsByApplication);
+        this.createGuest = dependencies.appInbox.register({
+            type: 'app:rallar-events:guest-create',
+            decodeEnvelope: ({ data }) => decodeGuestEventCreation(data),
+            encodeEnvelope: command => ({ data: decodeJsonWireValue(command, 'Guest event creation') }),
+            toBinding: command => ({
+                contextId: computeSha256CanonicalJson({ lobby: command.roomRef, principalId: command.principalId }), resourceId: command.requestId
+            }),
+            toLogicalCommand: command => decodeJsonWireValue(command, 'Guest event creation'),
+            materialize: command => command,
+            encodeResult: result => ({ revision: result.revision }),
+            decodeResult: decodeEventResult,
+            handle: (creation, context) => this.createGuestEvent(creation, context)
+        });
         this.mutate = dependencies.appInbox.register({
             type: 'app:rallar-events:mutate',
             decodeEnvelope: ({ data }) => decodeRoomEventMutation(data),
@@ -117,38 +133,51 @@ export class TemporaryEventService {
     }
 
     async read(lobby: GroupRef, actor: RoomEventActor): Promise<RoomEvent.View | null> {
-        const stored = await this.repository.read(lobby);
-        await this.authority.read({ ...actor, lobby }, stored?.value ?? null, this.dependencies.nowEpochMs());
-        return stored ? projectRoomEvent(stored.value, actor.principalId, this.dependencies.nowEpochMs()) : null;
+        return await readPrivateEvent({ lobby, actor, repository: this.repository, authority: this.authority,
+            nowEpochMs: this.dependencies.nowEpochMs, settle: this.expire });
+    }
+
+    async guestTransferred(lobby: GroupRef, principalId: string): Promise<boolean> {
+        const event = await this.repository.read(lobby);
+        return event?.value.transferred?.includes(principalId) === true;
     }
 
     async readOrganizer(lobby: GroupRef, actor: RoomEventActor): Promise<RoomEvent.OrganizerView> {
-        const stored = await this.repository.read(lobby);
-        if (!stored || stored.value.organizerId !== actor.principalId) {
-            throw new GroupMutationAuthorizationError('Only the current event organizer can read the full roster.');
-        }
-        const { members } = await this.authority.read({ ...actor, lobby }, stored.value, this.dependencies.nowEpochMs());
-        // A handover or closure may commit while the membership read is in flight.
-        const current = await this.repository.read(lobby);
-        if (!current || current.value.closed || current.value.organizerId !== actor.principalId) {
-            throw new GroupMutationAuthorizationError('Organizer access has ended.');
-        }
-        return projectRoomEventOrganizerView(current.value, members);
+        return await readOrganizerRoster({ lobby, actor, repository: this.repository, authority: this.authority,
+            nowEpochMs: this.dependencies.nowEpochMs });
+    }
+
+    private async createGuestEvent(creation: GuestEventCreation, context: AppInboxMessageContext<TemporaryEventService.Result>) {
+        const nowEpochMs = this.dependencies.nowEpochMs();
+        const command = { action: 'create' as const, courts: creation.courts, closesAt: nowEpochMs + creation.lifetimeMs,
+            emptyReturnWindowMs: creation.emptyReturnWindowMs, organizerRecovery: {} };
+        const after = createRoomEvent({ lobby: creation.roomRef, organizerId: creation.principalId, command, nowEpochMs, guestHosted: true });
+        return await this.commit({ before: null, after, command, guestCreation: creation, nowEpochMs, requestId: creation.requestId,
+            actor: { principalId: creation.principalId, sessionId: creation.guestTransport.sessionId },
+            traceId: context.message.id.traceId, authority: { audience: [creation.principalId], fences: [] } }, context, { revision: after.revision });
     }
 
     private async execute(input: RoomEventMutation, context: AppInboxMessageContext<TemporaryEventService.Result>) {
         const before = await this.repository.read(input.lobby);
         const nowEpochMs = this.dependencies.nowEpochMs();
-        const authority = await this.authority.read(input, before?.value ?? null, nowEpochMs);
+        const authority = await this.authority.readMutation(input, before?.value ?? null, nowEpochMs);
         validateEventAlertConsent(input.command, this.dependencies.webPush);
-        if (input.command.action === 'claim' && !!authority.guestLease !== !!input.courtTransport) {
+        if (input.command.action === 'claim' && !!authority.guestLease !== !!input.guestTransport) {
             throw new TypeError('A guest claiming a court must bind its own court session.');
         }
-        const after = nextEventForPlayer({ before: before?.value ?? null, input, nowEpochMs, handoverWindowMs: this.config.handoverWindowMs });
+        const observation = before && await this.authority.recovery(before.value, nowEpochMs, input);
+        if (input.command.action === 'claim-organizer' && observation?.claim !== input.command.lossId) {
+            throw new GroupMutationAuthorizationError('Organizer recovery is no longer available to this session.');
+        }
+        const current = before && observeRecovery(before.value, observation);
+        let after = nextEventForPlayer({ before: current, input, nowEpochMs, handoverWindowMs: this.config.handoverWindowMs });
+        if (before && current !== before.value && after === current) after = { ...after, revision: before.value.revision + 1 };
+        if (before && after.organizerRecovery && before.value.organizerId !== after.organizerId) after = { ...after, organizerWakeAt: nowEpochMs };
+        const verified = observation ? { ...authority, fences: [...authority.fences, ...observation.fences] } : authority;
         const result = { revision: after.revision };
         if (after === before?.value) return await this.dependencies.appInbox.commit(context, result, async () => {});
-        return await this.commit({ before, after, actor: input, command: input.command, authority, requestId: input.requestId,
-            traceId: context.message.id.traceId, nowEpochMs, courtTransport: input.courtTransport }, context, result);
+        return await this.commit({ before, after, actor: input, command: input.command, authority: verified, requestId: input.requestId,
+            traceId: context.message.id.traceId, nowEpochMs, guestTransport: input.guestTransport }, context, result);
     }
 
     private async settle(deadline: RoomEventDeadline, context: AppInboxMessageContext<RoomEventDeadline>) {
@@ -159,7 +188,7 @@ export class TemporaryEventService {
         const event = before.value;
         let command: RoomEvent.Command = { action: 'settle' };
         const fences: RuntimeStateGuardedBatchEffect[] = [];
-        if (deadline.kind !== 'allocation' && nowEpochMs < event.closesAt) {
+        if ((deadline.kind === 'idle' || deadline.kind === 'departure') && nowEpochMs < event.closesAt) {
             const lifetime = await readRoomEventLifetime(this.dependencies.groups, event);
             if (nowEpochMs < lifetime.dueAt) {
                 const signals = deadline.kind === 'idle' && lifetime.dueAt < event.closesAt ? [
@@ -177,7 +206,13 @@ export class TemporaryEventService {
             }
             command = { action: 'close' };
         }
-        const after = changeRoomEvent({ event, command, principalId: event.organizerId, nowEpochMs });
+        const observation = deadline.kind === 'organizer' ? await this.authority.recovery(event, nowEpochMs) : null;
+        const current = observeRecovery(event, observation);
+        let after = changeRoomEvent({ event: current, command, principalId: event.organizerId, nowEpochMs });
+        if (current !== event && current === after && !jsonEquals(current.organizerRecovery?.loss ?? null, event.organizerRecovery?.loss ?? null)) {
+            after = { ...current, revision: event.revision + 1 };
+        }
+        if (observation) fences.push(...observation.fences);
         if (after === before.value) return await this.dependencies.appInbox.commit(context, deadline, async () => {});
         const audience = (await this.dependencies.groups.listMembers(deadline.lobby)).filter(member => member.status === 'active')
             .map(member => member.principalId);
@@ -189,7 +224,7 @@ export class TemporaryEventService {
         const { before, after, authority, nowEpochMs, traceId } = transition;
         decodeRoomEvent(after);
         const writes = await this.dependencies.roomAccess.prepare({ before: before?.value ?? null, after, lobbyRef: after.lobby,
-            command: transition.command, actor: transition.actor, guestTransport: transition.courtTransport, actorGuestLease: authority.guestLease,
+            guestCreation: transition.guestCreation, command: transition.command, actor: transition.actor, guestTransport: transition.guestTransport, actorGuestLease: authority.guestLease,
             requestId: transition.requestId, nowEpochMs, traceId });
         const publication = this.repository.prepare(before, after, remainingAuthorityFences(authority.fences, writes), {
             createdAtEpochMs: nowEpochMs, retentionMs: this.config.finishedRetentionMs, serviceId: this.config.serviceId, traceId, audience: authority.audience
@@ -201,40 +236,9 @@ export class TemporaryEventService {
     }
 }
 
-interface NextPlayerEvent {
-    readonly before: RoomEvent | null;
-    readonly input: RoomEventMutation;
-    readonly nowEpochMs: number;
-    readonly handoverWindowMs: number;
-}
-
-function nextEventForPlayer({ before, input, nowEpochMs, handoverWindowMs }: NextPlayerEvent): RoomEvent {
-    if (input.command.action === 'create') {
-        if (before) throw new TypeError('This lobby already has an event.');
-        return createRoomEvent({ lobby: input.lobby, organizerId: input.principalId, command: input.command, nowEpochMs });
-    }
-    if (!before) throw new TypeError('This lobby has no event.');
-    return changeRoomEvent({ event: before, principalId: input.principalId, command: input.command, nowEpochMs, handoverWindowMs });
-}
-
 function decodeEventResult(value: unknown): TemporaryEventService.Result {
     const row = requireRecord(value, 'Event result');
     requireExactKeys(row, ['revision'], 'Event result');
     requirePositiveInteger(row.revision, 'Event revision');
     return { revision: Number(row.revision) };
-}
-
-/** A room write may already guard exactly the group or session that granted authority. Never advance that row twice. */
-function remainingAuthorityFences(fences: readonly RuntimeStateGuardedBatchEffect[], writes: readonly GroupMutationComputedWrite[]) {
-    const rows = writes.flatMap(write => [write.persistence.guardedBatch.guard, ...write.persistence.guardedBatch.effects]);
-    return fences.filter(fence => {
-        const overlapping = rows.find(row => row.namespace === fence.namespace && row.key === fence.key);
-        if (!overlapping) return true;
-        // A claimed player may have no presence yet. The seat release already guards that admission's absence.
-        if (fence.operation === 'insert' && overlapping.operation === 'insert') return false;
-        if (!('expectedRevision' in overlapping) || !('expectedRevision' in fence) || overlapping.expectedRevision !== fence.expectedRevision) {
-            throw new RuntimeStateWriteConflictError();
-        }
-        return false;
-    });
 }

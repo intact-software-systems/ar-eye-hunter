@@ -549,6 +549,9 @@ jobs:
       - name: Verify independent event court grants and recovery across PostgreSQL nodes
         run: npm run test:api-v1:black-box:postgres:room-events
 
+      - name: Verify a first-time guest can reserve a released seat across two API nodes
+        run: npm run test:arena:postgres:guest-vacancy
+
       - name: Run group delta cluster proof
         id: group_delta
         run: |

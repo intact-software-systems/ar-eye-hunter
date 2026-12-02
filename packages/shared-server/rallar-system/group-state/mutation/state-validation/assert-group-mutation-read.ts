@@ -1,3 +1,4 @@
+import { encodeJsonWireValue } from '../../../protocol/json-wire-identity.ts';
 import { authSessionKey } from '../../../auth/persistence/auth-storage-keys.ts';
 import { decodePersistedAuthSession } from '../../../auth/persistence/persisted-auth-session.ts';
 import { readGroupSessionSchedule } from '@shared/api/group-sessions/group-session-schedule.ts';
@@ -24,7 +25,7 @@ import {
 } from '../../persistence/validate-persisted-group-presence.ts';
 import { validateStoredGroup } from '../../persistence/validate-persisted-group.ts';
 import { validateGroupExpiredStateAuthority } from '../../presence/group-expired-state-authority.ts';
-import { canonicalStoredGroupSessionReservations } from '../../schedule/group-session-reservation-storage.ts';
+import { canonicalStoredGroupSessionReservations } from '../../schedule/reservations/group-session-reservation-storage.ts';
 import type { GroupMutationCommand, GroupMutationRead } from '../group-mutation-contracts.ts';
 import { groupMutationIdempotencyKey } from '../group-mutation-idempotency-key.ts';
 import { readsGroupSessionReservations } from '../read/group-mutation-read-scope.ts';
@@ -230,7 +231,7 @@ function assertSessionReservationRead(read: GroupMutationRead, command: GroupMut
         'Stored session reservations',
         groupStateGroupStorageKey(command.aggregateRef)
     );
-    canonicalStoredGroupSessionReservations({ entry: stored.entry, value: { ...stored.value } }, command.aggregateRef);
+    canonicalStoredGroupSessionReservations({ entry: stored.entry, value: encodeJsonWireValue(stored.value) }, command.aggregateRef);
     if (stored.value.scheduleRevision !== schedule.revision) {
         throw new TypeError('Session reservation state differs from the current schedule revision');
     }

@@ -1,8 +1,8 @@
+import { assertSessionMutationInput } from '../../schedule/reservations/guest-booking-transfer.ts';
 import { assertGuestInvitationVerifier } from '../membership/group-guest-admission.ts';
 import { requireEpoch } from '@shared/api/exact-object-decoding.ts';
 import { decodeRoomDirectorSuccessionCommand } from '@shared/api/room-directors/room-director-succession-record.ts';
 import { decodeGroupPresencePublicationKey } from '@shared/api/group-presence/decode-group-presence-publication-key.ts';
-import { assertGroupSessionChange } from '@shared/api/group-sessions/group-session-schedule.ts';
 import { formatRallarValidation } from '@shared/api/rallar-validation.ts';
 import type { JsonWireObject } from '../../../protocol/json-wire-identity.ts';
 import {
@@ -146,7 +146,7 @@ function assertAggregateOperationInput(
             requirePositiveSafeInteger(input.heartbeatTtlMs, 'Group heartbeatTtlMs');
             return;
         case 'changeGroupSession':
-            assertGroupSessionChange(input);
+            assertSessionMutationInput(input);
             return;
         case 'rotateGroupJoinCode':
             assertNullableString(input, 'joinCode');
@@ -472,7 +472,7 @@ const GROUP_MUTATION_INPUT_KEYS: Readonly<Record<GroupMutationCommand['operation
         'invitedByPrincipalId',
         'invitationExpiresAtEpochMs'
     ],
-    changeGroupSession: [...ACTOR_INPUT_KEYS, 'action', 'expectedScheduleRevision', 'startsAtEpochMs'],
+    changeGroupSession: [...ACTOR_INPUT_KEYS, 'action', 'expectedScheduleRevision', 'offerRevision', 'subscription', 'startsAtEpochMs', 'groupCreatedAtEpochMs', 'dueAtEpochMs', 'transferDigest', 'windowMs'],
     rotateGroupJoinCode: [...ACTOR_INPUT_KEYS, 'joinCode', 'expiresAtEpochMs'],
     connectPresence: [
         ...ACTOR_INPUT_KEYS,

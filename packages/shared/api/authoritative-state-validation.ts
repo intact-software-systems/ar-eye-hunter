@@ -535,7 +535,7 @@ export function validateAuthoritativeGroupSnapshot(
             fail('GroupSnapshot has duplicate members');
         }
         memberIds.add(member.principalId);
-        assertRoomGuestManager(member, group.temporaryPlayerRoom === true);
+        assertRoomGuestManager(member, group);
         if (member.status === 'active') {
             activeMemberIds.add(member.principalId);
             if (member.role !== 'spectator') {

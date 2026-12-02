@@ -70,7 +70,7 @@ describe('computePublicationWorkloadChurnerSplit', () => {
         expect({ ...split, owedAgeMs: undefined }).toEqual({
             owedFrames: 7,
             owedDelivered: 6,
-            deliveredWhileAbsent: 1,
+            copiesWhileAway: 1,
             cycles: [
                 {
                     leftAtEpochMs: 3_500,
@@ -155,7 +155,7 @@ describe('computePublicationWorkloadChurnerSplit', () => {
         expect({ ...split, owedAgeMs: undefined }).toEqual({
             owedFrames: 4,
             owedDelivered: 4,
-            deliveredWhileAbsent: 0,
+            copiesWhileAway: 0,
             cycles: [{
                 leftAtEpochMs: 4_500,
                 rejoinStartedAtEpochMs: 5_500,
@@ -194,7 +194,7 @@ describe('computePublicationWorkloadChurnerSplit', () => {
 
         // Owed: both frames 1 and 2 before 2,500, and from 3,200 the second's frame 3 and both frames 4. The first's frame
         // 3, sent at 3,000, came before the ready point and arrived then, once the rejoin had started.
-        expect(split).toMatchObject({ owedFrames: 7, owedDelivered: 6, deliveredWhileAbsent: 0 });
+        expect(split).toMatchObject({ owedFrames: 7, owedDelivered: 6, copiesWhileAway: 0 });
         // After the ready point at 3,200: the second's frame 3 and both frames 4.
         expect(split.cycles[0])
             .toMatchObject({ deliveredBeforeReady: 1, missedBeforeReady: 0, rejoinToFirstFrameMs: 100, owedAfterReady: 3 });
@@ -211,7 +211,7 @@ describe('a churner\'s copies between its leave and its ready point', () => {
             lostSequenceNumbers: []
         });
 
-        expect(split.deliveredWhileAbsent).toBe(0);
+        expect(split.copiesWhileAway).toBe(0);
         expect(split.cycles[0]).toMatchObject({ deliveredBeforeReady: 1, missedBeforeReady: 0, rejoinToFirstFrameMs: 520 });
     });
 });

@@ -93,7 +93,7 @@ function computeFreshGroupMutation(
         case 'settleTimeline':
             return computeGroupTimelineSettlement(command, read, facts);
         case 'changeGroupSession':
-            return computeGroupSessionMutation(command, read, facts);
+            return computeGroupSessionMutation({command, read, facts});
         case 'createGroup':
             return computeCreate({ command, read, facts });
         case 'updateGroup':

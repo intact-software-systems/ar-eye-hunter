@@ -77,6 +77,7 @@ export interface ApiV1StateSnapshotAuthRequest {
 }
 
 export interface ApiV1StateSnapshotRouteOperations<Runtime extends ApiV1StateSnapshotRouteRuntime> {
+    readonly createGuestEvent: GroupStateRouteDependencies['createGuestEvent'];
     readonly isTemporaryGroupAvailable: GroupStateRouteDependencies['isTemporaryGroupAvailable'];
     readonly readLobbyOccupancy: GroupStateRouteDependencies['readLobbyOccupancy'];
     readonly requireApiAuthSession: (
@@ -86,7 +87,9 @@ export interface ApiV1StateSnapshotRouteOperations<Runtime extends ApiV1StateSna
 }
 
 export interface ApiV1StateSnapshotRoutePolicy {
+    readonly guestTransferWindowMsByApplication: GroupStateRouteDependencies['guestTransferWindowMsByApplication'];
     readonly guestBookingByApplication: GroupStateRouteDependencies['guestBookingByApplication'];
+    readonly guestEventPolicies: GroupStateRouteDependencies['guestEventPolicies'];
     readonly temporaryRoomPolicies: GroupStateRouteDependencies['temporaryRoomPolicies'];
     readonly groupAdmission: ApiV1GroupAdmissionConfiguration;
     readonly strictReadAuthorization: boolean;
@@ -101,6 +104,7 @@ export function createStateSnapshotReadRouteRegistrars<Runtime extends ApiV1Stat
 ) {
     const groupAdmissionQuota = createGroupAdmissionQuota(policy.groupAdmission);
     return {
+        groupAdmissionQuota,
         client: (app: Hono) =>
             clientStateRoutes.registerClientStateRoutes(app, {
                 clientStateService: runtime.clientStateService,
@@ -135,7 +139,10 @@ export function createStateSnapshotReadRouteRegistrars<Runtime extends ApiV1Stat
                     runtime.groupStateInboxService.processGroupMoveUntilCompletion(input, authority),
                 listGroupMoves: (scope, principalId) =>
                     runtime.groupStateService.move.listForPrincipal(scope, principalId),
+                guestTransferWindowMsByApplication: policy.guestTransferWindowMsByApplication,
                 guestBookingByApplication: policy.guestBookingByApplication,
+                guestEventPolicies: policy.guestEventPolicies,
+                createGuestEvent: operations.createGuestEvent,
                 temporaryRoomPolicies: policy.temporaryRoomPolicies,
                 processGuestBooking: input => runtime.groupStateInboxService.processGuestBookingUntilCompletion(input),
                 processTemporaryRoomCreation: input => runtime.groupStateInboxService.processTemporaryGroupCreationUntilCompletion(input),

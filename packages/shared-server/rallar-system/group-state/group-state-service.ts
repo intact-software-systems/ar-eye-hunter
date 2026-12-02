@@ -1,3 +1,4 @@
+import { scheduledSeatIngress } from './schedule/scheduled-seat-ingress.ts';
 import { readGroupSessionSchedule } from '@shared/api/group-sessions/group-session-schedule.ts';
 import { AuthSessionPersistence } from '../auth/persistence/auth-session-persistence.ts';
 import { PartyRepository } from '../parties/persistence/party-repository.ts';
@@ -177,6 +178,7 @@ function createInternalMutationIngressCapture(
             decodeJsonWireValue(command, 'Internal group mutation command')
         );
         const facts: GroupMutationIngressFacts = {
+            ...scheduledSeatIngress(command, dependencies.capacity),
             nowEpochMs: atEpochMs,
             expireAtEpochMs: atEpochMs + dependencies.finishedRetentionMs,
             serviceId: dependencies.serviceId,
@@ -216,6 +218,7 @@ function createIngressCaptureOperations(
     | 'captureFormationCriterionMutationIngress'
     | 'captureFormationAutomationMutationIngress'
     | 'captureTopologyPublicationMutationIngress'
+    | 'captureSessionSeatDeadlineMutationIngress'
     | 'captureTimelineDeadlineMutationIngress'
     | 'captureGuestMembershipMutationIngress'
     | 'captureActivationStatusMutationIngress'
@@ -254,6 +257,8 @@ function createIngressCaptureOperations(
                     : 'guest-redemption',
                 atEpochMs
             ),
+        captureSessionSeatDeadlineMutationIngress: async (command, atEpochMs) =>
+            captureInternalMutationIngress(command, 'session-seat-deadline', atEpochMs),
         captureTimelineDeadlineMutationIngress: async (command, atEpochMs) =>
             captureInternalMutationIngress(command, 'timeline-deadline', atEpochMs),
         captureActivationStatusMutationIngress: async (command, atEpochMs) =>

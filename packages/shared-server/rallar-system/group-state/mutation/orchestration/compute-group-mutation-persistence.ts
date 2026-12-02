@@ -44,7 +44,7 @@ import {
     groupStateUpdateTopicSubscriptionDescriptor,
     toTopicSubscriptionDeleteBatchEffect
 } from '../../persistence/subscription/group-topic-subscription-write-descriptors.ts';
-import { GROUP_SESSION_RESERVATIONS_NAMESPACE } from '../../schedule/group-session-reservation-storage.ts';
+import { GROUP_SESSION_RESERVATIONS_NAMESPACE } from '../../schedule/reservations/group-session-reservation-storage.ts';
 import type {
     GroupMutationDomainWrite,
     GroupMutationFacts,
@@ -94,9 +94,11 @@ function computeGroupMutationGuardedBatch(
     effects.push(...computePresenceAndMembershipEffects(computed), ...groupGuestTransportEffects(computed, read));
     const guestSession = computed.guestTransportSession;
     if (guestSession) {
+        const previous = read.guestTransportRows?.find(entry => entry.value.sessionId === guestSession.sessionId);
         effects.push({
             effectId: 'room-guest-transport',
-            operation: 'insert',
+            ...(previous ? { operation: 'update-exact' as const, expectedRevision: previous.entry.revision, expectedValue: previous.entry.value }
+                : { operation: 'insert' as const }),
             namespace: AUTH_SESSIONS_BY_SESSION_NAMESPACE,
             key: authSessionKey(guestSession.sessionId),
             value: encodeRuntimeStateJsonValue(guestSession),
@@ -183,9 +185,7 @@ function computeSessionEffects(computed: GroupMutationDomainWrite): RuntimeState
             });
         }
     }
-    if (computed.sessionIntentEffect !== null) {
-        effects.push(computed.sessionIntentEffect);
-    }
+    effects.push(...computed.sessionIntentEffects);
     if (computed.sessionReservationWrite !== null) {
         effects.push({
             effectId: 'session-reservations',

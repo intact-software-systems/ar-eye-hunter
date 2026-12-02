@@ -123,6 +123,12 @@ const sameLogicalActionRequestIdentityReuse: readonly SameLogicalActionRequestId
         requestId: 'adminops-recompute-{runId}'
     },
     {
+        actionNames: ['loginDisposableUser', 'retryDisposableLogin'],
+        file: `${apiV1RecipeDirectory}/api-v1-auth-session.json`,
+        kind: 'sequential-replay',
+        requestId: 'bb-login-disposable-user-002-{runId}'
+    },
+    {
         actionNames: ['replayWatch', 'watchFullPlayerRoom'],
         file: `${apiV1RecipeDirectory}/api-v1-group-spectating.json`,
         kind: 'sequential-replay',

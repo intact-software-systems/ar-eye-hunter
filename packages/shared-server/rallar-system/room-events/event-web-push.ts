@@ -1,4 +1,5 @@
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
+import type { SeatAlertMessage } from '@shared/api/group-sessions/seat-alert-message.ts';
 import type { CourtAlertMessage } from '@shared/api/room-events/court-alert-message.ts';
 import { createECDH, ECDH } from 'node:crypto';
 import { generateRequestDetails } from 'web-push';
@@ -57,9 +58,17 @@ export class EventWebPush {
     }
 
     async send(device: EventPushSubscription, alert: RoomEventCourtAlert, deadline: number): Promise<'accepted' | 'gone'> {
-        assertSupportedPushDevice(device);
         const topic = roomEventCourtAlertRoute(alert).resourceId.slice(0, 32);
         const payload = JSON.stringify({ type: 'rallar-court-ready', lobby: alert.lobby, offerRevision: alert.offerRevision, tag: topic } satisfies CourtAlertMessage);
+        return this.sendPayload(device, payload, topic, deadline);
+    }
+
+    sendScheduledSeat(device: EventPushSubscription, alert: SeatAlertMessage, deadline: number): Promise<'accepted' | 'gone'> {
+        return this.sendPayload(device, JSON.stringify(alert), alert.tag, deadline);
+    }
+
+    private async sendPayload(device: EventPushSubscription, payload: string, topic: string, deadline: number): Promise<'accepted' | 'gone'> {
+        assertSupportedPushDevice(device);
         const details = generateRequestDetails({ endpoint: device.endpoint, keys: { p256dh: device.p256dh, auth: device.auth } }, payload, {
             vapidDetails: this.credentials, contentEncoding: 'aes128gcm', topic, urgency: 'high',
             TTL: Math.max(0, Math.ceil((deadline - this.nowEpochMs()) / 1000))

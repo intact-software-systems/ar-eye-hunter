@@ -1,40 +1,54 @@
 import type { GroupRef } from '@shared/api/group-types.ts';
-import { isRoomGuestAccess, type RoomGuestAccess } from '@shared/api/room-guests/invitation.ts';
+import type { GuestEventTransfer } from '@shared-web/browser/rooms/events/guest-event-transfer.ts';
+import { isGuestInvitationVerifier, type RoomGuestAccess } from '@shared/api/room-guests/invitation.ts';
 import { decodeExactGroupRef } from '@shared/encoding/decode-exact-group-ref.ts';
+import { decodeStateScope, type StateScope } from '@shared/api/state-types.ts';
+import { readCourtAlertLaunch } from '@shared-web/browser/rooms/events/court-alert-notification.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
-import { browserCredentialStore } from '@shared-web/browser/auth/browser-credential-store.ts';
-import { createRoomGuestSecret, redeemRoomGuestInvitation } from '@shared-web/browser/rooms/entry/redeem-guest-invitation.ts';
 
-export async function openPickupInvitation(signal: AbortSignal) {
-    const response = await fetch('./event.json', {cache:'no-store', signal});
-    if (!response.ok) throw new Error('This event invitation is unavailable.');
-    const settings = await response.json();
-    if (typeof settings.invitationSecret !== 'string') throw new TypeError('Invalid event invitation.');
-    const lobby = decodeExactGroupRef(settings.lobby, 'Invited event');
-    const apiBaseUrl = settings.apiBaseUrl ?? location.origin;
-    const key = 'pickup-event.' + JSON.stringify([apiBaseUrl, lobby.applicationId, lobby.workspaceId, lobby.groupId]);
-    rallar.configure({ apiBaseUrl });
-    rallar.setDefaults({ applicationId: lobby.applicationId, workspaceId: lobby.workspaceId });
-    return { key, lobby, invitationSecret: settings.invitationSecret };
+export interface PickupInvitation {
+    readonly lobby: GroupRef;
+    readonly invitationSecret: string | null;
 }
 
-interface PickupJoin {
-    readonly lobby: GroupRef;
-    readonly key: string;
-    readonly invitationSecret: string;
+export function pickupInvitationLink(lobby: GroupRef, invitationSecret: string): URL {
+    const link = new URL(location.pathname, location.origin);
+    link.searchParams.set('event', lobby.groupId);
+    link.hash = new URLSearchParams({ invite: invitationSecret }).toString();
+    return link;
+}
+
+export async function openPickupInvitation(signal: AbortSignal): Promise<PickupInvitation | { scope: StateScope }> {
+    const response = await fetch('./event.json', { cache: 'no-store', signal });
+    if (!response.ok) throw new Error('This event invitation is unavailable.');
+    const settings = await response.json();
+    rallar.configure({ apiBaseUrl: settings.apiBaseUrl ?? location.origin });
+    if ('scope' in settings) {
+        const scope = decodeStateScope(settings.scope);
+        rallar.setDefaults(scope);
+        const url = new URL(location.href);
+        const alert = readCourtAlertLaunch(url);
+        const groupId = url.searchParams.get('event') ??
+            (alert?.lobby.applicationId === scope.applicationId && alert.lobby.workspaceId === scope.workspaceId ? alert.lobby.groupId : null);
+        if (!groupId) return { scope };
+        const invitationSecret = new URLSearchParams(url.hash.slice(1)).get('invite');
+        if (invitationSecret !== null && !isGuestInvitationVerifier(invitationSecret)) throw new TypeError('Invalid event invitation.');
+        return { lobby: decodeExactGroupRef({ ...scope, groupId }, 'Invited event'), invitationSecret };
+    }
+    if (!isGuestInvitationVerifier(settings.invitationSecret)) throw new TypeError('Invalid event invitation.');
+    const lobby = decodeExactGroupRef(settings.lobby, 'Invited event');
+    rallar.setDefaults({ applicationId: lobby.applicationId, workspaceId: lobby.workspaceId });
+    return { lobby, invitationSecret: settings.invitationSecret };
+}
+
+interface PickupJoin extends PickupInvitation {
+    readonly transfer: GuestEventTransfer;
     readonly signal: AbortSignal;
 }
 
-export async function joinPickupLobby({ lobby, key, invitationSecret, signal }: PickupJoin): Promise<RoomGuestAccess> {
-    const saved = await browserCredentialStore.read(key + '.seat');
-    let access = saved ? JSON.parse(saved) : null;
-    if (!isRoomGuestAccess(access)) {
-        const secret = await browserCredentialStore.readOrCreate(key + '.secret', createRoomGuestSecret());
-        const requestId = await browserCredentialStore.readOrCreate(key + '.request', crypto.randomUUID());
-        access = await redeemRoomGuestInvitation(lobby, { invitationSecret, guestSecret: secret },
-            { requestId, signal });
-        await browserCredentialStore.write(key + '.seat', JSON.stringify(access));
-    }
+export async function joinPickupLobby({ lobby, transfer, invitationSecret, signal }: PickupJoin): Promise<RoomGuestAccess> {
+    const access = invitationSecret ? await transfer.join(invitationSecret, signal) : await transfer.savedAccess();
+    if (!access) throw new Error('Open the participant invitation in this browser first.');
     await rallar.auth.activateGuest({room:lobby, access, username:'Pickup player'});
     await rallar.connect({signal});
     await rallar.rooms.join(lobby, {presenceOnly:true, signal, preserveCurrentMembership:true});

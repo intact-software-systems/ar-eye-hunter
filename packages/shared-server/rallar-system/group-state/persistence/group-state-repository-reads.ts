@@ -32,7 +32,7 @@ import {
     canonicalStoredGroupSessionReservations,
     GROUP_SESSION_RESERVATIONS_NAMESPACE,
     type StoredGroupSessionReservations
-} from '../schedule/group-session-reservation-storage.ts';
+} from '../schedule/reservations/group-session-reservation-storage.ts';
 import {
     assertStoredIdempotency,
     canonicalStoredGroup,

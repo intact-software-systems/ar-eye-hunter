@@ -3,8 +3,12 @@ import { requireEpoch, requireString } from '../exact-object-decoding.ts';
 import { makeSeatWindow, reconcileReturnWindows, settleDueSeats } from './room-lobby-windows.ts';
 import type { RoomLobby } from './room-lobby.ts';
 
-export function occupiedLobbyPlaces(seats: readonly RoomLobby.Seat[], claims: RoomLobby['capacityClaims']): Set<string> {
+function occupiedLobbyPlaces(seats: readonly RoomLobby.Seat[], claims: RoomLobby['capacityClaims']): Set<string> {
     return new Set([...seats.map(seat => seat.principalId), ...(claims?.principalIds ?? [])]);
+}
+
+export function countOccupiedLobbyPlaces(seats: readonly RoomLobby.Seat[], claims: RoomLobby['capacityClaims']): number {
+    return occupiedLobbyPlaces(seats, claims).size + (claims?.heldPlaces ?? 0);
 }
 
 /** Shared by admission, directory reads and deadline delivery. Expiry and exclusive allocation
@@ -18,7 +22,7 @@ export function allocateLobbyPlaces(lobby: RoomLobby, now: number, generation: n
     const offers: RoomLobby.Seat[] = [];
     for (const waiter of lobby.waiters) {
         if (waiter.eligibleUntilEpochMs !== null && waiter.eligibleUntilEpochMs <= now) continue;
-        if (!occupied.has(waiter.principalId) && occupied.size >= lobby.capacity) {
+        if (!occupied.has(waiter.principalId) && occupied.size + (claims?.heldPlaces ?? 0) >= lobby.capacity) {
             waiters.push(waiter);
             continue;
         }
@@ -35,22 +39,22 @@ export function allocateLobbyPlaces(lobby: RoomLobby, now: number, generation: n
 }
 
 export function configureRoomLobbyCapacityClaims(
-    lobby: RoomLobby, requested: Pick<RoomLobby.CapacityClaims, 'principalIds' | 'dueAtEpochMs'> | null, now: number
+    lobby: RoomLobby, requested: Pick<RoomLobby.CapacityClaims, 'principalIds' | 'dueAtEpochMs' | 'heldPlaces'> | null, now: number
 ): RoomLobby.Change {
     requireEpoch(now, 'Lobby time');
     if (requested) requireEpoch(requested.dueAtEpochMs, 'Capacity claim expiry');
     const current = lobby.capacityClaims;
-    const active = requested && requested.dueAtEpochMs > now && requested.principalIds.length ? requested : null;
+    const active = requested && requested.dueAtEpochMs > now && (requested.principalIds.length || requested.heldPlaces) ? requested : null;
     const principals = [...new Set(active?.principalIds ?? [])].sort();
     for (const id of principals) requireString(id, 'Capacity claim account');
-    if (!active && !current || active && current && active.dueAtEpochMs === current.dueAtEpochMs &&
+    if (!active && !current || active && current && active.heldPlaces === current.heldPlaces && active.dueAtEpochMs === current.dueAtEpochMs &&
         principals.length === current.principalIds.length && principals.every((id, index) => id === current.principalIds[index])) {
         return { lobby, rejection: null };
     }
     const revision = lobby.revision + 1;
     requireEpoch(revision, 'Lobby revision');
-    const capacityClaims = active ? { principalIds: principals, dueAtEpochMs: active.dueAtEpochMs, generation: revision } : null;
+    const capacityClaims = active ? { ...(active.heldPlaces && {heldPlaces: active.heldPlaces}), principalIds: principals, dueAtEpochMs: active.dueAtEpochMs, generation: revision } : null;
     const allocated = allocateLobbyPlaces({ ...lobby, capacityClaims, revision }, now, revision);
-    if (occupiedLobbyPlaces(allocated.seats, capacityClaims).size > lobby.capacity) return { lobby, rejection: 'full' };
+    if (countOccupiedLobbyPlaces(allocated.seats, capacityClaims) > lobby.capacity) return { lobby, rejection: 'full' };
     return { lobby: reconcileReturnWindows(allocated, now), rejection: null };
 }

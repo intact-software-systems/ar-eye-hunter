@@ -1,3 +1,4 @@
+import { SessionViewObservers } from '@shared/services/ws-queue-box-server/session-view-observers.ts';
 import { test } from 'bun:test';
 import { Hono } from 'hono';
 import assert from 'node:assert/strict';
@@ -212,7 +213,8 @@ function createInput(): CreateApiV1RouteInstallersInput<ApiV1RouteInstallerRunti
             mutation: { submit: rejectUnusedOperation },
             mutationQuota: { timebasedFilterMs: 60000, maxNumberToAllow: 60 }
         },
-        roomEvents: { pushPublicKey: null, read: rejectUnusedOperation, readOrganizer: rejectUnusedOperation, mutate: { submit: rejectUnusedOperation } },
+        series: { read: rejectUnusedOperation, readHost: rejectUnusedOperation, preview: rejectUnusedOperation, mutate: { submit: rejectUnusedOperation } },
+        roomEvents: { createGuest: { submit: rejectUnusedOperation }, guestTransferred: rejectUnusedOperation, pushPublicKey: null, read: rejectUnusedOperation, readOrganizer: rejectUnusedOperation, mutate: { submit: rejectUnusedOperation } },
         tournaments: {
             catalog: { read: rejectUnusedOperation },
             reader: { read: rejectUnusedOperation },
@@ -248,7 +250,9 @@ function createInput(): CreateApiV1RouteInstallersInput<ApiV1RouteInstallerRunti
             cacheTtlMs: 300_000,
             rateLimit: { windowMs: 60_000, requests: 20 }
         },
+        guestTransferWindowMsByApplication: {},
         guestBookingByApplication: {},
+        guestEventPolicies: {},
         temporaryRoomPolicies: {},
         groupAdmission: {
             windowMs: 60_000,
@@ -285,7 +289,7 @@ function createAuthentication(): CreateApiV1RouteInstallersInput['authentication
 
 function createRuntime(): ApiV1RouteInstallerRuntime {
     return {
-        wsQBoxServerService: { socket: new JsonWebSocketServer() },
+        wsQBoxServerService: { socket: new JsonWebSocketServer(), sessionViewObservers: new SessionViewObservers() },
         rtcTopologyDelivery: { publisherStreamId: TEST_WS_CONNECTION_HOLDER_ID },
         readiness: Promise.resolve(),
         viewWatches: { mutate: { submit: rejectUnusedOperation } },
@@ -343,6 +347,7 @@ function createAuthRuntime(): Pick<ApiV1RouteInstallerRuntime, 'authSessionRepos
         authSessionRepository: {},
         appAuthInboxService: {
             registerUser: rejectUnusedOperation,
+            upgradeUserVerifier: rejectUnusedOperation,
             issueSession: rejectUnusedOperation,
             logoutSession: rejectUnusedOperation,
             replayLogoutSessionWithCredentialProof: rejectUnusedOperation,

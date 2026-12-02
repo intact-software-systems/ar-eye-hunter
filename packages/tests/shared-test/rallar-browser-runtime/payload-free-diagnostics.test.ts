@@ -4,6 +4,7 @@ import { decodeNonBlankText, decodeRecord } from '@shared-test/rallar-bb-test/ru
 import type { RallarMessage, RallarMessagePayload } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import { newALUnicastMessage } from '@shared/al-contracts/al-contract.ts';
 import { AL_PUBLICATION_STAGE_LIMITS } from '@shared/al-contracts/publication/al-publication-stage-limits.ts';
+import { toALPublicationStreamKey } from '@shared/al-contracts/publication/to-al-publication-stream-key.ts';
 import { ALOutboundPublicationStage } from '@shared/alm/outbound/publication/al-outbound-publication-stage.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
@@ -97,7 +98,14 @@ it('keeps every application payload out of the publication staging and opportuni
             typeId: 'room.pose.v1',
             resource: secretPayload
         });
-        stage.stage({ msg: { ...msg, constraints: { expiresAtMs: Date.now() + 60_000 } }, carrier: 'rtc', policy, bytes: 96, context: resourceId });
+        stage.stage({
+            msg: { ...msg, constraints: { expiresAtMs: Date.now() + 60_000 } },
+            streamKey: toALPublicationStreamKey(msg),
+            carrier: 'rtc',
+            policy,
+            bytes: 96,
+            context: resourceId
+        });
     }
     await engine.executeOnce();
     await engine.stop();

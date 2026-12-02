@@ -24,8 +24,11 @@ export type AlmCohortRole = 'owner' | 'member';
 export interface AlmCohortChannel {
     readonly typeId: string;
     readonly topicId: string;
-    /** Absent, the connect opens the one typed channel of `typeId`; present, it hears the topic for `messageTypeIds`. */
-    readonly messageSelector?: Readonly<{ topicId: string; }>;
+    /**
+     * Absent, the connect opens the one typed channel of `typeId`; present, it hears the topic for `messageTypeIds`, and
+     * as granted with `access: 'granted'`, where only an election hears an RTC copy.
+     */
+    readonly messageSelector?: Readonly<{ topicId: string; access?: 'granted'; }>;
     /** The types a `messageSelector` hears over RTC; a connect with no selector names none. */
     readonly messageTypeIds?: readonly string[];
 }

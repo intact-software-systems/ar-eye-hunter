@@ -260,6 +260,21 @@ function toStableAuthIntent(intent: AuthMutationIntent): JsonWireValue {
                     status: intent.registration.status
                 }
             };
+        case 'upgrade-user-verifier':
+            return {
+                kind: intent.kind,
+                requestId: intent.requestId,
+                expected: {
+                    clientId: intent.expected.clientId,
+                    normalizedUsername: intent.expected.normalizedUsername,
+                    userRevision: intent.expected.userRevision,
+                    passwordHash: intent.expected.passwordHash
+                },
+                verifier: {
+                    passwordAlgorithm: intent.verifier.passwordAlgorithm,
+                    passwordIterations: intent.verifier.passwordIterations
+                }
+            };
         case 'issue-session':
             return {
                 kind: intent.kind,

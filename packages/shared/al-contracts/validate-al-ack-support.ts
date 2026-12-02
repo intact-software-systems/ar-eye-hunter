@@ -24,15 +24,14 @@ export interface ALAckSupportInput {
 /**
  * One issue naming an unsupported algorithm/carrier/target pair (D42). `receiver` needs a logical audience, which
  * only a unicast addressee or a room has: a multicast, a room broadcast with or without its fixed list, or a
- * principal broadcast that names its room; a world or all broadcast has none. A WS unicast has its
- * addressee as its audience only when it names its room: the room's router delivers it and the server aggregates
- * the addressee's ACK (D53). One that names no room has no aggregate on the server and is refused. `leader` needs
- * a room audience its leader may be inside, so a unicast has none either (D166).
+ * principal broadcast that names its room; a world or all broadcast has none. A unicast's addressee is its audience
+ * on every carrier, whether it names its room or not: on WS the router delivers it and the server aggregates the
+ * addressee's ACK (D53, R21). `leader` needs a room audience its leader may be inside, so a unicast has none (D166).
  */
 export function validateALAckSupport(input: ALAckSupportInput): readonly ALQosIssue[] {
     const { algo, carrier, targets, capabilities } = input;
     const supported = capabilities.supportedAck.includes(algo) &&
-        (algo !== 'receiver' || hasLogicalReceiverAudience(targets, carrier)) &&
+        (algo !== 'receiver' || hasLogicalReceiverAudience(targets)) &&
         (algo !== 'leader' || hasRoomAudience(targets));
     return supported
         ? []
@@ -57,14 +56,8 @@ export function toALNormalizableAckAlgos(
     return isALLogicalReceiptMode(algo) ? [...supported, algo] : supported;
 }
 
-function hasLogicalReceiverAudience(
-    targets: ALTargets | undefined,
-    carrier: ALDeliveryCarrier
-): boolean {
-    if (targets?.mode === 'unicast') {
-        return carrier !== 'ws' || targets.groupRef !== undefined;
-    }
-    return hasRoomAudience(targets);
+function hasLogicalReceiverAudience(targets: ALTargets | undefined): boolean {
+    return targets?.mode === 'unicast' || hasRoomAudience(targets);
 }
 
 function hasRoomAudience(targets: ALTargets | undefined): boolean {

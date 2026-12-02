@@ -17,6 +17,7 @@ export interface MutationRouteInventoryRow {
 }
 
 export const MUTATION_ROUTE_OWNER_PATHS = {
+    seriesInbox: 'packages/shared-server/rallar-system/group-state/schedule/series/group-session-series-service.ts',
     eventInbox: 'packages/shared-server/rallar-system/room-events/temporary-event-service.ts',
     groupMove: 'packages/shared-server/rallar-system/group-state/move/group-move-inbox.ts',
     clientInbox: 'packages/shared-server/rallar-system/client-state/inbox/app-client-inbox-service.ts',
@@ -37,6 +38,8 @@ export const MUTATION_ROUTE_OWNER_PATHS = {
 } as const;
 
 export const MUTATION_ROUTE_OWNER_DISPATCH_PATHS = {
+    'GroupSessionSeriesService.execute': 'execute',
+    'TemporaryEventService.createGuestEvent': 'createGuestEvent',
     'TemporaryEventService.execute': 'execute',
     'TemporaryEventService.settle': 'settle',
     handleGroupMove: 'handleGroupMove',
@@ -232,6 +235,19 @@ export const MUTATION_ROUTE_INVENTORY_ROWS: readonly MutationRouteInventoryRow[]
         registrationMarker: '\'/api/auth/login/requests/:requestId\'',
         enqueueSource: 'authUsers',
         enqueueMarker: 'issueSession',
+        ownerSource: 'authHandler',
+        owner: 'AuthInboxHandler.processAuthMutation',
+        typeOwnerSource: 'authInbox',
+        dispatchSource: 'authInbox'
+    },
+    {
+        transport: 'HTTP',
+        entrypoint: 'POST /api/auth/login/requests/:requestId',
+        type: 'AUTH_USER_VERIFIER_UPGRADE',
+        source: 'authUsers',
+        registrationMarker: '\'/api/auth/login/requests/:requestId\'',
+        enqueueSource: 'authLogin',
+        enqueueMarker: 'upgradeUserVerifier',
         ownerSource: 'authHandler',
         owner: 'AuthInboxHandler.processAuthMutation',
         typeOwnerSource: 'authInbox',
@@ -525,28 +541,83 @@ export const MUTATION_ROUTE_INVENTORY_ROWS: readonly MutationRouteInventoryRow[]
         constructionRootMarker: 'registerGroupStateRoutes'
     },
     {
-        transport: 'HTTP', entrypoint: `POST ${GROUP_ITEM_ROUTE}/session/guest${MUTATION_REQUEST_ROUTE}`,
-        type: 'GROUP_GUEST_ADMIT', source: 'guestBooking', registrationMarker: 'registerGuestBookingRoutes',
-        enqueueSource: 'guestBooking', enqueueMarker: 'processGuestBooking', ownerSource: 'groupHandler',
-        owner: 'GroupStateInboxHandler.processGroupStateMutation', typeOwnerSource: 'groupContracts', dispatchSource: 'groupInbox',
-        familyRegistrationMarker: 'registerGuestBookingRoutes', rootSource: 'groupRoot', constructionRootMarker: 'registerGroupStateRoutes'
+        transport: 'HTTP',
+        entrypoint: `POST ${GROUP_ITEM_ROUTE}/session/guest${MUTATION_REQUEST_ROUTE}`,
+        type: 'GROUP_GUEST_ADMIT',
+        source: 'guestBooking',
+        registrationMarker: 'registerGuestBookingRoutes',
+        enqueueSource: 'guestBooking',
+        enqueueMarker: 'processGuestBooking',
+        ownerSource: 'groupHandler',
+        owner: 'GroupStateInboxHandler.processGroupStateMutation',
+        typeOwnerSource: 'groupContracts',
+        dispatchSource: 'groupInbox',
+        familyRegistrationMarker: 'registerGuestBookingRoutes',
+        rootSource: 'groupRoot',
+        constructionRootMarker: 'registerGroupStateRoutes'
     },
     {
-        transport: 'HTTP', entrypoint: 'POST /api/state/apps/:applicationId/workspaces/:workspaceId/temporary-rooms/requests/:requestId',
-        type: 'GROUP_GUEST_ADMIT', source: 'temporaryCreation', registrationMarker: 'registerTemporaryRoomRoutes',
-        enqueueSource: 'temporaryCreation', enqueueMarker: 'processTemporaryRoomCreation', ownerSource: 'groupHandler',
-        owner: 'GroupStateInboxHandler.processGroupStateMutation', typeOwnerSource: 'groupContracts', dispatchSource: 'groupInbox',
-        familyRegistrationMarker: 'registerTemporaryRoomRoutes', rootSource: 'groupRoot', constructionRootMarker: 'registerGroupStateRoutes'
+        transport: 'HTTP',
+        entrypoint: 'POST /api/state/apps/:applicationId/workspaces/:workspaceId/temporary-rooms/requests/:requestId',
+        type: 'GROUP_GUEST_ADMIT',
+        source: 'temporaryCreation',
+        registrationMarker: 'registerTemporaryRoomRoutes',
+        enqueueSource: 'temporaryCreation',
+        enqueueMarker: 'processTemporaryRoomCreation',
+        ownerSource: 'groupHandler',
+        owner: 'GroupStateInboxHandler.processGroupStateMutation',
+        typeOwnerSource: 'groupContracts',
+        dispatchSource: 'groupInbox',
+        familyRegistrationMarker: 'registerTemporaryRoomRoutes',
+        rootSource: 'groupRoot',
+        constructionRootMarker: 'registerGroupStateRoutes'
     },
     {
-        transport: 'HTTP', entrypoint: `POST ${GROUP_ITEM_ROUTE}/event${MUTATION_REQUEST_ROUTE}`,
-        type: 'app:rallar-events:mutate', source: 'eventRoutes', registrationMarker: 'registerRoomEventRoutes',
-        enqueueSource: 'eventRoutes', enqueueMarker: 'mutate.submit', ownerSource: 'eventInbox', owner: 'TemporaryEventService.execute'
+        transport: 'HTTP',
+        entrypoint: 'POST /api/state/apps/:applicationId/workspaces/:workspaceId/series/:seriesId/requests/:requestId',
+        type: 'app:rallar-sessions:series',
+        source: 'seriesRoute',
+        registrationMarker: 'registerGroupSeriesRoutes',
+        enqueueSource: 'seriesRoute',
+        enqueueMarker: 'mutate.submit',
+        ownerSource: 'seriesInbox',
+        owner: 'GroupSessionSeriesService.execute'
     },
     {
-        transport: 'MAINTENANCE', entrypoint: 'event deadline wake', type: 'app:rallar-events:deadline',
-        source: 'eventInbox', registrationMarker: 'installDurableDeadline', enqueueSource: 'eventInbox', enqueueMarker: 'expire.enqueue',
-        ownerSource: 'eventInbox', owner: 'TemporaryEventService.settle'
+        transport: 'HTTP',
+        entrypoint: 'POST /api/state/apps/:applicationId/workspaces/:workspaceId/guest-events/requests/:requestId',
+        type: 'app:rallar-events:guest-create',
+        source: 'temporaryCreation',
+        registrationMarker: 'registerTemporaryRoomRoutes',
+        enqueueSource: 'temporaryCreation',
+        enqueueMarker: 'createGuestEvent.submit',
+        ownerSource: 'eventInbox',
+        owner: 'TemporaryEventService.createGuestEvent',
+        familyRegistrationMarker: 'registerTemporaryRoomRoutes',
+        rootSource: 'groupRoot',
+        constructionRootMarker: 'registerGroupStateRoutes'
+    },
+    {
+        transport: 'HTTP',
+        entrypoint: `POST ${GROUP_ITEM_ROUTE}/event${MUTATION_REQUEST_ROUTE}`,
+        type: 'app:rallar-events:mutate',
+        source: 'eventRoutes',
+        registrationMarker: 'registerRoomEventRoutes',
+        enqueueSource: 'eventRoutes',
+        enqueueMarker: 'mutate.submit',
+        ownerSource: 'eventInbox',
+        owner: 'TemporaryEventService.execute'
+    },
+    {
+        transport: 'MAINTENANCE',
+        entrypoint: 'event deadline wake',
+        type: 'app:rallar-events:deadline',
+        source: 'eventInbox',
+        registrationMarker: 'installDurableDeadline',
+        enqueueSource: 'eventInbox',
+        enqueueMarker: 'expire.enqueue',
+        ownerSource: 'eventInbox',
+        owner: 'TemporaryEventService.settle'
     },
     {
         transport: 'HTTP',
@@ -914,6 +985,19 @@ export const MUTATION_ROUTE_INVENTORY_ROWS: readonly MutationRouteInventoryRow[]
         enqueueMarker: 'input.enqueue',
         ownerSource: 'groupRetention',
         owner: 'processGroupRetention'
+    },
+    {
+        transport: 'MAINTENANCE',
+        entrypoint: 'automatic scheduled seat deadline',
+        type: 'GROUP_SESSION_SEATS_SETTLE',
+        source: 'apiRuntime',
+        registrationMarker: 'enqueue',
+        enqueueSource: 'groupInbox',
+        enqueueMarker: 'AppInboxType.GROUP_SESSION_SEATS_SETTLE',
+        ownerSource: 'groupHandler',
+        owner: 'GroupStateInboxHandler.processGroupStateMutation',
+        typeOwnerSource: 'groupContracts',
+        dispatchSource: 'groupInbox'
     },
     {
         transport: 'MAINTENANCE',

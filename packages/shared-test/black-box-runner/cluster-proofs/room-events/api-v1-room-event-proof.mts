@@ -1,3 +1,7 @@
+import { proveWeeklySessionSeries } from './prove-weekly-session-series.mts';
+import { proveGuestEventCreation } from './prove-temporary-room-creation.mts';
+import { proveEventOrganizerRecovery } from './prove-event-organizer-recovery.mts';
+import { proveEventGuestTransfers } from './prove-event-guest-transfers.mts';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { toApiMutationRequestPath } from '@shared/api/mutation/api-mutation-request.ts';
@@ -7,16 +11,20 @@ import { runManagedClusterProof, type ManagedClusterProof } from '../run-managed
 
 import { proveScheduledGuestReservations } from './prove-scheduled-guest-reservations.mts';
 
-async function runEventNight({ plans, controls }: ManagedClusterProof.ScenarioInput): Promise<void> {
+async function runEventNight({ plans, controls, databaseUrl }: ManagedClusterProof.ScenarioInput): Promise<void> {
     const [worker, first, second] = plans;
     assert.ok(worker && first && second);
+    await proveGuestEventCreation(first.baseUrl, second.baseUrl);
     const users = new ApiV1RtcTopologyProofApi({ admin: { username: 'admin', password: 'admin' },
         alice: { username: 'alice', password: 'secret' }, bob: { username: 'bob', password: 'secret' } });
     const organizer = await users.login({ principal: 'admin', label: 'organizer', apiBaseUrl: first.baseUrl,
         wsBaseUrl: first.baseUrl.replace(/^http/, 'ws') });
     const player = await users.login({ principal: 'alice', label: 'registered player', apiBaseUrl: second.baseUrl,
         wsBaseUrl: second.baseUrl.replace(/^http/, 'ws') });
+    await proveEventGuestTransfers(organizer, second.baseUrl);
+    await proveEventGuestTransfers(organizer, second.baseUrl, databaseUrl);
     await proveScheduledGuestReservations(organizer, player);
+    await proveWeeklySessionSeries(organizer, player);
     const groups = '/api/state/apps/event-qualification/workspaces/' + crypto.randomUUID() + '/groups';
     const lobby = groups + '/pickup';
     await requestJson(first.baseUrl, toApiMutationRequestPath(groups, crypto.randomUUID()), { method: 'POST', session: organizer,
@@ -24,6 +32,7 @@ async function runEventNight({ plans, controls }: ManagedClusterProof.ScenarioIn
             createdByPrincipalId: organizer.clientId, maxMembers: 10 } });
     const successor = await users.login({ principal: 'bob', label: 'recipient', apiBaseUrl: second.baseUrl,
         wsBaseUrl: second.baseUrl.replace(/^http/, 'ws') });
+    await proveEventOrganizerRecovery(organizer, successor);
     await requestJson(first.baseUrl, toApiMutationRequestPath(lobby + '/invites/' + successor.clientId, crypto.randomUUID()), {
         method: 'POST', session: organizer, body: {}
     });

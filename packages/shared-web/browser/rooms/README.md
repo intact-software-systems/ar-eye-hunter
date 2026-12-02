@@ -151,7 +151,9 @@ For a scheduled room in an enabled application, pass `guestBooking: true` to
 and that browser’s participation. Pass the displayed revision to `change('reserve', revision)`
 or `change('withdraw', revision)`. At arrival, `claim(revision)` returns the scoped guest
 admission used by `auth.activateGuest`. The SDK stores the browser proof separately from the link
-and can retry interrupted writes. A second browser needs its own available seat.
+and retries interrupted writes against the same decision. Opening the ordinary link on another browser starts a separate visit.
+
+To move the existing seat, call `issueTransfer(revision)` on the holding browser. Display the returned code there. Call `redeemTransfer(code, revision)` on the receiving browser, or `cancelTransfer(revision)` on the holding browser to invalidate the outstanding code. Issuing another code replaces the previous one. After redemption, the original preview reports `transferred`. Mount `booking.watch(invalidate)` and refresh the preview on each hint, including connection readiness. Call the returned function when the view unmounts. The watch authenticates with the browser's private proof and never admits a player to the room.
 
 ### Court-ready notifications
 
