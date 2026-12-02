@@ -71,12 +71,15 @@ export function decodeALOutboundOrderingMessageKey(
 
 function decodeJsonString(text: string): string | undefined {
     try {
-        const value: unknown = JSON.parse(text);
-        return typeof value === 'string' ? value : undefined;
+        return decodeString(JSON.parse(text));
     }
     catch {
         return undefined;
     }
+}
+
+function decodeString(value: unknown): string | undefined {
+    return typeof value === 'string' ? value : undefined;
 }
 
 function toOrderingMessagePosition(tupleText: string): ALOutboundOrderingPosition | undefined {
