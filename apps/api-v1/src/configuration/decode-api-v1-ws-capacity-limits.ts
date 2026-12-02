@@ -1,4 +1,4 @@
-import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
+import { isApiJsonObject, type ApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
 import type { RallarValidationIssue } from '@shared/api/rallar-validation.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import {
@@ -34,7 +34,7 @@ const RATE_KEYS: ReadonlySet<string> = new Set(['perSecond', 'burst']);
  * the figure's, as the validator names it.
  */
 export function decodeApiV1WsCapacityLimits(value: unknown): Either<Issues, WsQueueBoxServerCapacityLimits> {
-    if (!isJsonObject(value)) {
+    if (!isApiJsonObject(value)) {
         return Either.ofLeft([issue('$', 'invalid-record', 'WS capacity limits must be an object.')]);
     }
     const shapeIssues: Issues = [
@@ -54,44 +54,44 @@ export function decodeApiV1WsCapacityLimits(value: unknown): Either<Issues, WsQu
 /** Each figure the value names, over the ruled default of each it leaves out. */
 function toMergedLimits(value: ApiJsonObject): WsQueueBoxServerCapacityLimits {
     const { connection, sender } = WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS;
-    const configuredConnection = isJsonObject(value.connection) ? value.connection : {};
-    const configuredSender = isJsonObject(value.sender) ? value.sender : {};
+    const configuredConnection = isApiJsonObject(value.connection) ? value.connection : {};
+    const configuredSender = isApiJsonObject(value.sender) ? value.sender : {};
     return {
         connection: {
-            frameRate: readRate(configuredConnection.frameRate, connection.frameRate),
-            frameBytes: readRate(configuredConnection.frameBytes, connection.frameBytes),
-            framesInFlight: readNumber(configuredConnection.framesInFlight, connection.framesInFlight),
-            bytesInFlight: readNumber(configuredConnection.bytesInFlight, connection.bytesInFlight),
-            refusalNackRate: readRate(configuredConnection.refusalNackRate, connection.refusalNackRate)
+            frameRate: toRate(configuredConnection.frameRate, connection.frameRate),
+            frameBytes: toRate(configuredConnection.frameBytes, connection.frameBytes),
+            framesInFlight: toNumber(configuredConnection.framesInFlight, connection.framesInFlight),
+            bytesInFlight: toNumber(configuredConnection.bytesInFlight, connection.bytesInFlight),
+            refusalNackRate: toRate(configuredConnection.refusalNackRate, connection.refusalNackRate)
         },
         sender: {
-            idCharacters: readNumber(configuredSender.idCharacters, sender.idCharacters),
-            dataHorizonMs: readNumber(configuredSender.dataHorizonMs, sender.dataHorizonMs),
-            signalHorizonMs: readNumber(configuredSender.signalHorizonMs, sender.signalHorizonMs),
-            sendRate: readRate(configuredSender.sendRate, sender.sendRate),
-            sendBytes: readRate(configuredSender.sendBytes, sender.sendBytes),
-            liveMessages: readNumber(configuredSender.liveMessages, sender.liveMessages),
-            liveBytes: readNumber(configuredSender.liveBytes, sender.liveBytes),
-            tracks: readNumber(configuredSender.tracks, sender.tracks)
+            idCharacters: toNumber(configuredSender.idCharacters, sender.idCharacters),
+            dataHorizonMs: toNumber(configuredSender.dataHorizonMs, sender.dataHorizonMs),
+            signalHorizonMs: toNumber(configuredSender.signalHorizonMs, sender.signalHorizonMs),
+            sendRate: toRate(configuredSender.sendRate, sender.sendRate),
+            sendBytes: toRate(configuredSender.sendBytes, sender.sendBytes),
+            liveMessages: toNumber(configuredSender.liveMessages, sender.liveMessages),
+            liveBytes: toNumber(configuredSender.liveBytes, sender.liveBytes),
+            tracks: toNumber(configuredSender.tracks, sender.tracks)
         }
     };
 }
 
-function readRate(value: unknown, fallback: WsQueueBoxServerCapacityRate): WsQueueBoxServerCapacityRate {
-    return isJsonObject(value) && typeof value.perSecond === 'number' && typeof value.burst === 'number'
+function toRate(value: ApiJsonValue | undefined, fallback: WsQueueBoxServerCapacityRate): WsQueueBoxServerCapacityRate {
+    return isApiJsonObject(value) && typeof value.perSecond === 'number' && typeof value.burst === 'number'
         ? { perSecond: value.perSecond, burst: value.burst }
         : fallback;
 }
 
-function readNumber(value: unknown, fallback: number): number {
+function toNumber(value: ApiJsonValue | undefined, fallback: number): number {
     return typeof value === 'number' ? value : fallback;
 }
 
-function validateSection(value: unknown, section: keyof WsQueueBoxServerCapacityLimits): Issues {
+function validateSection(value: ApiJsonValue | undefined, section: keyof WsQueueBoxServerCapacityLimits): Issues {
     if (value === undefined) {
         return [];
     }
-    if (!isJsonObject(value)) {
+    if (!isApiJsonObject(value)) {
         return [issue(section, 'invalid-record', `${section} must be an object.`)];
     }
     const { rates, numbers } = SECTION_SHAPES[section];
@@ -107,8 +107,8 @@ function validateSection(value: unknown, section: keyof WsQueueBoxServerCapacity
     ];
 }
 
-function validateRate(value: unknown, path: string): Issues {
-    if (!isJsonObject(value)) {
+function validateRate(value: ApiJsonValue, path: string): Issues {
+    if (!isApiJsonObject(value)) {
         return [issue(path, 'invalid-rate', `${path} must be an object of perSecond and burst.`)];
     }
     const missing = [...RATE_KEYS].filter((key) => !(key in value));
@@ -127,8 +127,4 @@ function toUnknownKeyIssues(value: ApiJsonObject, keys: ReadonlySet<string>, pre
 
 function issue(path: string, code: string, message: string): RallarValidationIssue {
     return { path, code, message };
-}
-
-function isJsonObject(value: unknown): value is ApiJsonObject {
-    return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

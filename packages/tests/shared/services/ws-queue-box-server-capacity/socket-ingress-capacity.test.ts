@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
-import { newALAckControlMessage } from '@shared/al-contracts/al-control.ts';
+import { newALAckControlMessage, type ALNackPayload } from '@shared/al-contracts/al-control.ts';
 import { toALPublicationStreamKey } from '@shared/al-contracts/publication/to-al-publication-stream-key.ts';
 import {
     WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS,
@@ -421,7 +421,7 @@ describe('the WS server enforcing its capacity gates', () => {
     });
 });
 
-function toCapacityNack(fixture: CapacityServiceFixture, msgId: string): unknown {
+function toCapacityNack(fixture: CapacityServiceFixture, msgId: string): ALNackPayload {
     return {
         fromPeerId: 'server',
         toPeerId: PEER_ID,

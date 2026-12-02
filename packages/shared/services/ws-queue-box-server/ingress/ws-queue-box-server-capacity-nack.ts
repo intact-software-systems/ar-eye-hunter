@@ -9,9 +9,9 @@ import type {
     WsQueueBoxServerRefusalNackOutcome
 } from '../capacity/ws-queue-box-server-capacity-counts.ts';
 import type { WsQueueBoxServerConnectionCapacity } from '../capacity/ws-queue-box-server-connection-capacity.ts';
-import { toWsQueueBoxServerSenderNack } from '../to-ws-queue-box-server-sender-nack.ts';
 import type { WsQueueBoxServerLiveDelivery } from '../ws-queue-box-server-live-delivery.ts';
 import type { WsQueueBoxServerTargetResolution } from '../ws-queue-box-server-target-resolution.ts';
+import { toWsQueueBoxServerSenderNack } from './to-ws-queue-box-server-sender-nack.ts';
 
 export namespace WsQueueBoxServerCapacityNack {
     export interface Dependencies {

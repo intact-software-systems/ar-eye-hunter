@@ -36,9 +36,9 @@ describe('the NACK the WS server answers a capacity refusal with', () => {
 
     it('writes no row anywhere for a sender with no open socket here, even with a cluster publisher installed', async () => {
         const fixture = await createCapacityService({ limits: TWO_FRAME_LIMITS });
-        const published: unknown[] = [];
-        fixture.service.onOutboxClusterPublishDo(async (publication) => {
-            published.push(publication);
+        let publications = 0;
+        fixture.service.onOutboxClusterPublishDo(async () => {
+            publications += 1;
         });
         await dispatchFrame(fixture, toMessage('first'));
         await dispatchFrame(fixture, toMessage('second'));
@@ -52,7 +52,7 @@ describe('the NACK the WS server answers a capacity refusal with', () => {
         expect(readNacks(fixture.socket)).toEqual([]);
         expect(await fixture.outbound.workQueue.getAllKeys()).toEqual([]);
         expect(fixture.outbound.data.size).toBe(0);
-        expect(published).toEqual([]);
+        expect(publications).toBe(0);
     });
 });
 

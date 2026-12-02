@@ -1,7 +1,7 @@
-import { AL_MESSAGE_ENVELOPE_VERSION, type ALMessage } from '../../al-contracts/al-contract.ts';
-import { prepareALNackControlMessage, type ALNackPayload } from '../../al-contracts/al-control.ts';
-import type { ALMessageRejection } from '../../al-contracts/al-message-persistence-validation.ts';
-import type { Either } from '../../resilience/Either.ts';
+import { AL_MESSAGE_ENVELOPE_VERSION, type ALMessage } from '../../../al-contracts/al-contract.ts';
+import { prepareALNackControlMessage, type ALNackPayload } from '../../../al-contracts/al-control.ts';
+import type { ALMessageRejection } from '../../../al-contracts/al-message-persistence-validation.ts';
+import type { Either } from '../../../resilience/Either.ts';
 
 /** A NACK the server answers a sender's message with, from the server itself and to that sender only. */
 export interface WsQueueBoxServerSenderNackInput {

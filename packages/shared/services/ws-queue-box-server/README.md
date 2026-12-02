@@ -297,7 +297,7 @@ trace (pinned in
 
 **The NACK.** [`WsQueueBoxServerCapacityNack`](./ingress/ws-queue-box-server-capacity-nack.ts)
 owns it. Its envelope comes from
-[`toWsQueueBoxServerSenderNack`](./to-ws-queue-box-server-sender-nack.ts), which
+[`toWsQueueBoxServerSenderNack`](./ingress/to-ws-queue-box-server-sender-nack.ts), which
 the inbound authority's advisory NACK uses too: an `al.control.nack` naming the
 refused message's `msgId`, with `proof: null`, the server as `fromPeerId` and
 `logicalRecipientPeerId`, and the sender as `toPeerId` and `originPeerId`. The

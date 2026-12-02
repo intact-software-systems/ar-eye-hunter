@@ -1,6 +1,7 @@
 import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 
+import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
 
 import defaultsSource from '../../resources/configuration/defaults-config.json' with { type: 'json' };
@@ -96,11 +97,11 @@ function decodeWithCapacityLimits(value: ApiV1ConfigurationSourceValue): ApiV1Co
     return decodeApiV1Configuration({ ...validDecodeApiV1ConfigurationInput(), defaultsSource: configuredDefaults });
 }
 
-function toIssues(value: unknown): readonly (readonly [string, string])[] {
+function toIssues(value: ApiJsonValue): readonly (readonly [string, string])[] {
     return (decodeApiV1WsCapacityLimits(value).left ?? []).map((issue) => [issue.path, issue.code] as const);
 }
 
-function captureConfigurationError(decode: () => unknown): ApiV1ConfigurationError {
+function captureConfigurationError(decode: () => ApiV1Configuration): ApiV1ConfigurationError {
     try {
         decode();
     }
