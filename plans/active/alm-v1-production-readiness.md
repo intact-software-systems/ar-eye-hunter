@@ -2338,9 +2338,12 @@ and added one row to the matrix.
     option. By the ruling of the evening of 2026-11-29, "Fold into the R1b slice (Recommended)", the
     slice also designs why control replays lose their version fence and queue behind claims, the
     leading candidate for `relayed-unreceipted-gap-renewal`'s failure on a slow store (G2), and
-    brings it with its questions. No change is made to that cell's budgets. Unblocked by: its
-    design. Meets: the `admit-control` row's paths, inbound and outbound; the rest is the design's
-    to name.
+    brings it with its questions. No change is made to that cell's budgets. Done (#1003): a
+    differing control is refused with an `identity-conflict` NACK, sent live only; each replay
+    checks permission again; expedited replays run oldest first (F1); and a peer control gets up to
+    three in-call commit attempts (F2). On three full-scope lane runs F2 cut the parked controls
+    and the claims run twice, but both relayed gap cells still failed on the slow runners, so their
+    cause stays open in the flake ledger.
 19. **A review of the row lock on claimed queue rows (A10, question 5).** Done (#981). As the
     maintainer asked: "review that it is actually the right choice and not just an agent that did
     something without checking around". The review found the lock correct and kept it, recorded it
