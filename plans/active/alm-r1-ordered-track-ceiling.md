@@ -471,3 +471,20 @@ burst is seq 299 and 300 after seq 1 is acknowledged. How should it run?"
   updated)."
 
 Answer: "Pause before the pair (Recommended)".
+
+### Ruling 8, 2026-12-02: the shared limits decoder's home
+
+Question: "R1 build: the three limits decoders (volatile bound, publication stage, ordered track rate) now share one
+decoder, decodePositiveIntegerLimits, in a new file packages/shared/api/decode-positive-integer-limits.ts. That new file
+takes packages/shared/api past its reviewed directory-density cap, so the implementer raised the cap from 27 to 28 in
+scripts/repo-style-check/reviewed-dispositions.mjs, with its pin test. Putting the function inside
+exact-object-decoding.ts instead would give that file 13 runtime exports, which the style check flags for a split
+review. Which do you approve?"
+
+- "Confirm the cap at 28 (Recommended)": "Keep the decoder in its own file beside exact-object-decoding.ts and approve
+  the reviewed density of packages/shared/api at 28, with its reason recorded in the disposition entry."
+- "Into exact-object-decoding.ts": "Move the decoder into exact-object-decoding.ts, restore the cap to 27, and register
+  that file's 13 runtime exports as a reviewed export-count disposition instead."
+- "Another home": "Put the shared decoder in another feature folder (say which); the cap stays 27."
+
+Answer: "Confirm the cap at 28 (Recommended)".
