@@ -10,10 +10,7 @@ import {
     InMemoryAdmissionBackend,
     type ALAdmissionMemoryState
 } from '@shared/alm/al-admission-backend.ts';
-import {
-    createVolatileALInboundRuntimeStores,
-    type ALVolatileInboundRuntimeStores
-} from '@shared/alm/al-runtime-stores.ts';
+import { createVolatileALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import {
     normalizeALRuntimeStoreRetention
 } from '@shared/alm/ALStoreRetention.ts';
@@ -25,6 +22,7 @@ import {
     type CreateALInboundAdmissionStoreInput
 } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import { toALInboundMessageKey } from '@shared/alm/inbound/al-inbound-canonical-message.ts';
+import type { ALVolatileInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { toALInboundMessageOwnerKey } from '@shared/alm/inbound/al-inbound-source-validation.ts';
 import { toALInboundControlAcksKey, toALInboundControlNacksKey } from '@shared/alm/inbound/control/al-inbound-control-rows.ts';
 import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
@@ -268,7 +266,7 @@ describe('the owner row a volatile inbound message keeps (D74)', () => {
         const pairs = await createReadyObservedPairs();
         const backend = new InMemoryAdmissionBackend(pairs.volatile, Date.now);
         const startedAtMs = Date.now();
-        const counts: number[] = [];
+        const counts: (readonly number[])[] = [];
         for (let minute = 0; minute < 180; minute += 1) {
             vi.setSystemTime(startedAtMs + minute * 60_000);
             const message = createPermanentMessage(`state-${minute}`);

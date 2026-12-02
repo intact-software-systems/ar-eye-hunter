@@ -23,6 +23,7 @@ import type {
     ALInboundCommitBundle,
     ALInboundPlanner
 } from '@shared/alm/inbound/al-inbound-admission-store.ts';
+import { toALInboundMessageKey, toALInboundMessageReference } from '@shared/alm/inbound/al-inbound-canonical-message.ts';
 import type { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import type { ALInboundBufferedCopyCarrier } from '@shared/alm/inbound/al-inbound-ordering-validation.ts';
 import {
@@ -39,6 +40,7 @@ import {
 } from '@shared/alm/inbound/control/compute-al-inbound-nack-admission.ts';
 import { readALInboundEffectFacts } from '@shared/alm/inbound/prepare-al-inbound-commit-bundle.ts';
 import { toRtcPublicationHandlingPlan, toRtcRoomSnapshotHandlingPlan } from '@shared/multicast/room-authority/rtc-room-snapshot-admission.ts';
+import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import {
     describe,
@@ -54,6 +56,7 @@ import {
 } from '../../../al-control-test-payloads.ts';
 import { createAvailablePublicationCryptoFixture } from '../../signature/publication-crypto-fixtures.ts';
 import {
+    createInboundTestBackendStores,
     createInboundTestMessage,
     createInboundTestOrderedDelivery,
     INBOUND_TEST_EFFECT_PREPARATION,
@@ -253,6 +256,22 @@ async function computeRetriedArrival(
     const firstBundle = await computeArrival(admissionStore, first, { peer, carrier: carriers[0] });
     expect(await admissionStore.commitBundle(firstBundle)).toBe('committed');
     return await computeArrival(admissionStore, retried, { peer, carrier: carriers[1] });
+}
+
+/** Commits the relay's first copy over RTC, releases its stored envelope as the lane's sweep does, then plans `copy`. */
+async function computeCopyWithoutEnvelope(first: ALMessage, copy: ALMessage): Promise<ALInboundCommitBundle> {
+    const { backend, stores } = createInboundTestBackendStores({
+        namespace: 'inbound-duplicate-changes',
+        storage: 'memory',
+        observer: createPassThroughIndexedDbOperationObserver()
+    });
+    const { admissionStore } = stores;
+    expect(await admissionStore.commitBundle(await computeArrival(admissionStore, first, { peer: RELAY_PEER, carrier: 'rtc' })))
+        .toBe('committed');
+    const envelopeKey = toALInboundMessageKey(admissionStore.namespace, toALInboundMessageReference(first));
+    expect(await backend.read(envelopeKey, (value) => value)).toBeDefined();
+    await backend.write((transaction) => transaction.remove(envelopeKey));
+    return await computeArrival(admissionStore, copy, { peer: RELAY_PEER, carrier: 'rtc' });
 }
 
 /** The release of the buffered copy of `msg`, computed as the ordered delivery does once its predecessor was admitted. */
@@ -727,6 +746,16 @@ describe('a relay answering the retried copy its parent resends', () => {
 
 // 6c: a message that asked for no receipt keeps no relay row, so nothing tells a repair from another copy; the peer the
 // message first arrived from is the one whose copy is passed down again.
+describe('a relay answering the retried copy its parent resends once the stored envelope is gone', () => {
+    it('forwards nothing to the children it still waits on', async () => {
+        const msg = createRelayedMessage('envelope-gone');
+
+        const bundle = await computeCopyWithoutEnvelope(msg, toRetriedHopCopy(msg));
+
+        expect(bundle.durableEffects.map((effect) => effect.payload.kind)).toEqual([]);
+    });
+});
+
 describe('a relay answering a copy of a message that asked for no receipt', () => {
     const UNRECEIPTED = createRelayedMessage('unreceipted');
     const UNRECEIPTED_MSG: ALMessage = { ...UNRECEIPTED, delivery: { reliability: 'at-least-once', ack: 'none' } };
@@ -758,6 +787,11 @@ describe('a relay answering a copy of a message that asked for no receipt', () =
         expect(toRetriedForwards(bundle)).toEqual([{ fromPeerId: INBOUND_TEST_SENDER_PEER_ID, retryPeerIds: DOWNSTREAM_PEER_IDS }]);
         expect(toRepeatedAcks(bundle)).toEqual([]);
         expect(bundle.mutations).toEqual([]);
+    });
+
+    // The lane's sweep releases an envelope whose work ended while its owner row lives, so a forward would read nothing.
+    it('passes down nothing once the stored envelope is gone', async () => {
+        expect(toRetriedForwards(await computeCopyWithoutEnvelope(UNRECEIPTED_MSG, PARENT_COPY))).toEqual([]);
     });
 
     it('passes down nothing on a lane that forwards no retried copy', async () => {

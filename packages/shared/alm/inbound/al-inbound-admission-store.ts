@@ -181,6 +181,11 @@ export interface ALInboundAdmissionObservations {
     readonly acks: readonly ALAckPayload[];
     readonly nacks: readonly ALNackPayload[];
     readonly controlOwners: ALInboundControlOwnerIndex | undefined;
+    /**
+     * Read only for an arriving copy: whether the canonical envelope of its id and sender is held, which a retried
+     * forward of a duplicate reads; the lane's sweep releases it while the owner row lives.
+     */
+    readonly storedMessage: Readonly<{ retained: boolean; }> | undefined;
 }
 
 export interface ALInboundMessageReadDto {
@@ -541,6 +546,7 @@ namespace ProviderBackedALInboundAdmissionStore {
         readonly ordering?: Readonly<{ trackKey: string; }>;
         readonly buffered?: Readonly<{ trackKey: string; seq: number; }>;
         readonly deliveryProgress?: Readonly<{ trackKey: string; }>;
+        readonly storedMessage?: Readonly<{ retained: boolean; }>;
     }
 
     export interface OrderingRead {
@@ -628,10 +634,12 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
                 senderId: msg.id.senderId
             });
             const controlOwners = await readStoredControlOwnerIndex(session, this.namespace, msg.id.msgId);
+            const storedMessage = await this.readStoredMessageRetention(session, messageOwner);
             return toALInboundAdmissionRead({
                 namespace: this.namespace,
                 request: input,
                 messageOwner,
+                storedMessage,
                 dedupExpiresAt,
                 claim,
                 ordering,
@@ -992,10 +1000,11 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
     ): Promise<ALInboundAdmissionObservations> {
         const { msgId, senderId, dedup, ordering, buffered } = rows;
         const reference = { database, namespace: this.namespace, msgId, senderId };
+        const messageOwner = await readALInboundMessageOwner(reference);
         return {
             msgId,
             senderId,
-            messageOwner: await readALInboundMessageOwner(reference),
+            messageOwner,
             ...await readStoredAcknowledgements(reference),
             controlOwners: await readStoredControlOwnerIndex(database, this.namespace, msgId),
             supersedence: await this.readSupersedenceState(database, rows.supersedence?.key, msgId),
@@ -1009,8 +1018,22 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
                 trackKey: ordering.trackKey
             },
             buffered: buffered && await this.readBufferedMessage(database, buffered.trackKey, buffered.seq),
-            deliveryProgress: await this.readDeliveryProgress(database, rows.deliveryProgress?.trackKey)
+            deliveryProgress: await this.readDeliveryProgress(database, rows.deliveryProgress?.trackKey),
+            storedMessage: rows.storedMessage && await this.readStoredMessageRetention(database, messageOwner)
         };
+    }
+
+    /** An envelope is written only beside its owner row, so a copy with no owner row reads none. */
+    private async readStoredMessageRetention(
+        database: Pick<ALAdmissionBackend, 'read'>,
+        owner: ALInboundMessageOwner | undefined
+    ): Promise<Readonly<{ retained: boolean; }>> {
+        if (owner === undefined) {
+            return { retained: false };
+        }
+        const reference = { msgId: owner.msgId, senderId: owner.senderId };
+        const stored = await readALInboundStoredMessage({ database, namespace: this.namespace, reference });
+        return { retained: stored !== undefined };
     }
 
     private async readSupersedenceState(
@@ -1233,6 +1256,7 @@ interface ToALInboundAdmissionReadInput {
     readonly namespace: string;
     readonly request: ReadALInboundMessageInput;
     readonly messageOwner: ALInboundMessageOwner | undefined;
+    readonly storedMessage: Readonly<{ retained: boolean; }>;
     readonly dedupExpiresAt: number | undefined;
     readonly claim: ALInboundAdmissionObservations['claim'];
     readonly ordering: ProviderBackedALInboundAdmissionStore.OrderingRead;
@@ -1280,7 +1304,8 @@ function toALInboundAdmissionRead(observed: ToALInboundAdmissionReadInput): ALIn
             pendingAck,
             acks,
             nacks,
-            controlOwners
+            controlOwners,
+            storedMessage: observed.storedMessage
         },
         pendingAck,
         acks,
@@ -1341,7 +1366,8 @@ function toALInboundBufferedReleaseReadDto(
             pendingAck,
             acks,
             nacks,
-            controlOwners
+            controlOwners,
+            storedMessage: undefined
         },
         snapshot,
         supersedence,

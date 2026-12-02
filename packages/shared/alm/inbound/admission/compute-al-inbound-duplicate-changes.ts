@@ -110,7 +110,9 @@ function computeUnreceiptedParentCopyChanges(
     const parent = read.observations.messageOwner?.source;
     const fromParent = parent !== undefined && parent.kind !== 'trusted-server' && parent.peerId === read.fromPeerId;
     const nextHopPeerIds = read.retriedCopyNextHopPeerIds.filter((peerId) => peerId !== read.fromPeerId);
-    return fromParent && read.msg.forwarding?.nextHopPeerIds?.includes(selfPeerId) === true && nextHopPeerIds.length > 0
+    return fromParent && read.msg.forwarding?.nextHopPeerIds?.includes(selfPeerId) === true &&
+            nextHopPeerIds.length > 0 &&
+            isStoredMessageRetained(read)
         ? { mutations: [], effects: [toRetriedForward(read, nextHopPeerIds)] }
         : NO_DUPLICATE_CHANGES;
 }
@@ -221,8 +223,13 @@ function toParentAnswer(
         ...(isAcceptingRecipient(read, pendingAck, selfPeerId)
             ? [toRepeatedAck(read, { toPeerId: pendingAck.toPeerId, status: 'accepted' })]
             : []),
-        ...(owedPeerIds.length === 0 ? [] : [toRetriedForward(read, owedPeerIds)])
+        ...(owedPeerIds.length === 0 || !isStoredMessageRetained(read) ? [] : [toRetriedForward(read, owedPeerIds)])
     ];
+}
+
+/** A retried forward reads the stored envelope, which the lane's sweep may have released while the owner row lives. */
+function isStoredMessageRetained(read: ALInboundMessageReadDto): boolean {
+    return read.observations.storedMessage?.retained === true;
 }
 
 /**

@@ -160,7 +160,8 @@ describe('the work that keeps the message it names retained', () => {
             pendingAck: undefined,
             acks: [],
             nacks: [],
-            controlOwners: undefined
+            controlOwners: undefined,
+            storedMessage: undefined
         },
         mutations: [{
             kind: 'set-msg-owner',
