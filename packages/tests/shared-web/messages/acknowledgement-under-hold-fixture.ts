@@ -5,6 +5,7 @@ import { toBrowserSessionALInboundRuntimeStoreId } from '@shared-web/browser/al-
 import {
     configureBrowserALRuntimeStores,
     createBrowserALVolatileInboundRuntimeStores,
+    createBrowserALVolatileOutboundStores,
     resolveBrowserRtcOverlayALOutboundRuntimeStores,
     resolveBrowserSessionALInboundRuntimeStores,
     resolveBrowserWsClientALOutboundRuntimeStores
@@ -332,7 +333,8 @@ function openRtcSenderOwners(runtime: HoldSenderRuntime, service: WebRtcConnecti
         replacedLayoutOverlapMs: 15_000,
         durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
         qosProvider: {},
-        volatileBudget: createDefaultVolatileSessionBudget(),
+        volatileStores:
+            createBrowserALVolatileOutboundStores('self', createDefaultVolatileSessionBudget(), { nowMs: Date.now, workNowMs: Date.now }).rtcOverlay,
         checkpointStores: resolveBrowserALCheckpointStores('self', ALWAYS_OWNED_AL_DURABLE_WORK).rtcOverlay,
         outboundSettlements: (event) => runtime.registry.record(event),
         webRtcConnectionService: service,
@@ -451,7 +453,8 @@ async function connectWsQueueBox(runtime: HoldSenderRuntime, sessionId: string) 
             createDefaultVolatileSessionBudget(),
             { storage: createPassThroughALStorageEventSink(), nowMs: Date.now, workNowMs: Date.now }
         ),
-        volatileBudget: createDefaultVolatileSessionBudget(),
+        outboundVolatileStores:
+            createBrowserALVolatileOutboundStores(sessionId, createDefaultVolatileSessionBudget(), { nowMs: Date.now, workNowMs: Date.now }).wsClient,
         checkpointStores: resolveBrowserALCheckpointStores(sessionId, ALWAYS_OWNED_AL_DURABLE_WORK).wsClient,
         connectTimeoutMs: 0
     });

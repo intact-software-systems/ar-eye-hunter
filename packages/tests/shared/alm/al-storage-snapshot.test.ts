@@ -24,6 +24,7 @@ import {
     createDefaultIndexedDbALInboundRuntimeStores,
     createDefaultIndexedDbALOutboundRuntimeStores,
     createVolatileALInboundRuntimeStores,
+    createVolatileALOutboundMemory,
     createVolatileALOutboundRuntimeStores
 } from '@shared/alm/al-runtime-stores.ts';
 import {
@@ -172,7 +173,7 @@ describe('ALM browser storage snapshot', () => {
         await sendOutboundWorkload(
             createVolatileALOutboundRuntimeStores<OutboundTestPayload>(
                 { decodePrepared: decodeOutboundTestPayload },
-                undefined
+                createVolatileALOutboundMemory({}, undefined)
             )
         );
         await admitInboundWorkload(createVolatileALInboundRuntimeStores({ namespace: `${INBOUND_NAMESPACE}-volatile` }, undefined));

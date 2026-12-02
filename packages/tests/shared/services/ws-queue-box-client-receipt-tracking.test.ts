@@ -7,7 +7,7 @@ import {
     AL_RECEIPT_DEADLINE_GRACE_MS,
     newALAckControlMessage
 } from '@shared/al-contracts/al-control.ts';
-import { createVolatileALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
+import { createVolatileALOutboundMemory, createVolatileALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import type { ALOutboundRuntimeDiagnosticsEvent } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { decodeALOutboundTransportMessage } from '@shared/alm/outbound/al-outbound-transport-message.ts';
 
@@ -828,7 +828,7 @@ async function sendVolatileRoomMessage(): Promise<VolatileRoomSend> {
         serverPeerId: 'server',
         outboundVolatileStores: createVolatileALOutboundRuntimeStores(
             { decodePrepared: decodeALOutboundTransportMessage },
-            undefined
+            createVolatileALOutboundMemory({}, undefined)
         )
     });
     const message: ALMessage = { ...roomMessage(), qos: { durability: { algo: 'volatile' } } };

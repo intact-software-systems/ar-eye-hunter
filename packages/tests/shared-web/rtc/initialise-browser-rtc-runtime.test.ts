@@ -13,6 +13,7 @@ import { toBrowserSessionALInboundRuntimeStoreId } from '@shared-web/browser/al-
 import {
     configureBrowserALRuntimeStores,
     createBrowserALVolatileInboundRuntimeStores,
+    createBrowserALVolatileOutboundStores,
     resolveBrowserSessionALInboundRuntimeStores
 } from '@shared-web/browser/al-runtime/browser-al-runtime-stores.ts';
 import { defaultStateScope } from '@shared-web/browser/api/state-http-path.ts';
@@ -253,7 +254,8 @@ describe('browser RTC runtime composition', () => {
             replacedLayoutOverlapMs: 15_000,
             durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
             qosProvider: {},
-            volatileBudget: createDefaultVolatileSessionBudget(),
+            volatileStores:
+                createBrowserALVolatileOutboundStores('self', createDefaultVolatileSessionBudget(), { nowMs: Date.now, workNowMs: Date.now }).rtcOverlay,
             checkpointStores: resolveBrowserALCheckpointStores('self', ALWAYS_OWNED_AL_DURABLE_WORK).rtcOverlay,
             outboundSettlements: (event) => registry.record(event),
             webRtcConnectionService: fixture.service,
@@ -364,7 +366,8 @@ describe('browser RTC runtime composition', () => {
             replacedLayoutOverlapMs: 15_000,
             durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
             qosProvider: {},
-            volatileBudget: createDefaultVolatileSessionBudget(),
+            volatileStores:
+                createBrowserALVolatileOutboundStores('self', createDefaultVolatileSessionBudget(), { nowMs: Date.now, workNowMs: Date.now }).rtcOverlay,
             checkpointStores: resolveBrowserALCheckpointStores('self', ALWAYS_OWNED_AL_DURABLE_WORK).rtcOverlay,
             outboundSettlements: () => {},
             webRtcConnectionService: fixture.service,
@@ -434,7 +437,10 @@ describe('browser RTC runtime composition', () => {
             replacedLayoutOverlapMs: 15_000,
             durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
             qosProvider: {},
-            volatileBudget: createDefaultVolatileSessionBudget(),
+            volatileStores: createBrowserALVolatileOutboundStores('self', createDefaultVolatileSessionBudget(), {
+                nowMs: () => serverNow,
+                workNowMs: () => serverNow
+            }).rtcOverlay,
             checkpointStores: resolveBrowserALCheckpointStores('self', ALWAYS_OWNED_AL_DURABLE_WORK).rtcOverlay,
             outboundSettlements: () => {},
             webRtcConnectionService: fixture.service,
@@ -556,7 +562,7 @@ describe('browser RTC runtime composition', () => {
             replacedLayoutOverlapMs: 15_000,
             durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
             qosProvider: {},
-            volatileBudget: budget,
+            volatileStores: createBrowserALVolatileOutboundStores('self', budget, { nowMs: Date.now, workNowMs: Date.now }).rtcOverlay,
             checkpointStores: resolveBrowserALCheckpointStores('self', ALWAYS_OWNED_AL_DURABLE_WORK).rtcOverlay,
             outboundSettlements: () => {},
             webRtcConnectionService: fixture.service,
@@ -604,7 +610,7 @@ describe('browser RTC runtime composition', () => {
             replacedLayoutOverlapMs: 15_000,
             durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
             qosProvider: {},
-            volatileBudget: budget,
+            volatileStores: createBrowserALVolatileOutboundStores('self', budget, { nowMs: Date.now, workNowMs: Date.now }).rtcOverlay,
             checkpointStores,
             outboundSettlements: () => {},
             webRtcConnectionService: fixture.service,

@@ -304,13 +304,34 @@ export function createDefaultInMemoryALOutboundRuntimeStores<TPrepared>(
     });
 }
 
-/** The memory pair a browser carrier routes volatile admissions to; it persists nothing. */
+/**
+ * The memory a session's volatile outbound pairs are built over (ruling 10), one per session. One backend, so a
+ * supersedence key's latest row under the pairs' shared `orderingHeadNamespace` is one row for every carrier, as the
+ * durable pairs' one database makes it; every other row stays in its pair's own namespace. One sweep, the backend's,
+ * which any pair's lane may run: a row's expiry is its own, and `read` and `list` already drop an expired row whichever
+ * pair meets it. One budget, the session's. Nothing disposes it: a lane's disposal leaves the backend to the other
+ * pairs, and it is garbage with the last of them.
+ */
+export interface ALVolatileOutboundMemory {
+    readonly backend: InMemoryAdmissionBackend;
+    readonly budget: ALVolatileSessionBudget | undefined;
+}
+
+export function createVolatileALOutboundMemory(
+    clocks: Pick<CreateDefaultALRuntimeStoresInput, 'nowMs' | 'workNowMs'>,
+    budget: ALVolatileSessionBudget | undefined
+): ALVolatileOutboundMemory {
+    const { nowMs, workNowMs } = toDefaultInMemoryInput(clocks);
+    return { backend: createInMemoryALAdmissionBackend(nowMs, workNowMs), budget };
+}
+
+/** A memory pair a carrier routes volatile admissions to, over its session's memory; it persists nothing. */
 export function createVolatileALOutboundRuntimeStores<TPrepared>(
     options: CreateDefaultALOutboundRuntimeStoresInput<TPrepared>,
-    budget: ALVolatileSessionBudget | undefined
+    memory: ALVolatileOutboundMemory
 ): ALVolatileOutboundRuntimeStores<TPrepared> {
     const input = { ...toDefaultInMemoryInput(options), decodePrepared: options.decodePrepared };
-    const backend = createInMemoryALAdmissionBackend(input.nowMs, input.workNowMs);
+    const { backend } = memory;
     return {
         admissionStore: createVolatileALOutboundAdmissionStore(
             toInMemoryALOutboundAdmissionStoreInput(input, backend),
@@ -318,7 +339,7 @@ export function createVolatileALOutboundRuntimeStores<TPrepared>(
         ),
         workQueue: backend.workQueue,
         evictExpired: () => backend.evictExpired(),
-        budget
+        budget: memory.budget
     };
 }
 

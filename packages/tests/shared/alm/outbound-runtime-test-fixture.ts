@@ -21,6 +21,7 @@ import type { ALAdmissionWorkBackend } from '@shared/alm/al-admission-work-backe
 import {
     createDefaultIndexedDbALOutboundRuntimeStores,
     createDefaultInMemoryALOutboundRuntimeStores,
+    createVolatileALOutboundMemory,
     createVolatileALOutboundRuntimeStores
 } from '@shared/alm/al-runtime-stores.ts';
 import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
@@ -388,7 +389,10 @@ export interface OutboundTestStores extends ALOutboundRuntimeStores<OutboundTest
 
 /** The memory pair a runtime routes its volatile admissions to. */
 export function createVolatileOutboundTestStores(nowMs = Date.now): ALVolatileOutboundRuntimeStores<OutboundTestPayload> {
-    return createVolatileALOutboundRuntimeStores({ nowMs, workNowMs: nowMs, decodePrepared: decodeOutboundTestPayload }, undefined);
+    return createVolatileALOutboundRuntimeStores(
+        { nowMs, workNowMs: nowMs, decodePrepared: decodeOutboundTestPayload },
+        createVolatileALOutboundMemory({ nowMs, workNowMs: nowMs }, undefined)
+    );
 }
 
 export function createDefaultOutboundTestStores(outbox?: InMemoryQueueBox): OutboundTestStores {

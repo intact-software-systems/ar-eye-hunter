@@ -4,6 +4,7 @@ import {
     createDefaultIndexedDbALInboundRuntimeStores,
     createDefaultIndexedDbALOutboundRuntimeStores,
     createVolatileALInboundRuntimeStores,
+    createVolatileALOutboundMemory,
     createVolatileALOutboundRuntimeStores
 } from '@shared/alm/al-runtime-stores.ts';
 import {
@@ -209,16 +210,36 @@ export function createBrowserALOutboundRuntimeStores(
     });
 }
 
-/** Always memory, whatever the browser supports: the pair a carrier routes volatile admissions to. */
-export function createBrowserALVolatileOutboundRuntimeStores(
-    name: string,
+/** One connect's volatile outbound pairs, one per carrier, over the session's one memory backend. */
+export interface BrowserALVolatileOutboundStores {
+    readonly wsClient: ALVolatileOutboundRuntimeStores<ALOutboundTransportMessage>;
+    readonly rtcOverlay: ALVolatileOutboundRuntimeStores<ALOutboundTransportMessage>;
+}
+
+/**
+ * Always memory, whatever the browser supports: the pairs the carriers route volatile admissions to. Built once per
+ * connect, at its composition root, over one memory backend (ruling 10): a supersedence key's latest row lives under the
+ * session's ordering-head namespace and is one row for both carriers, as it is in the durable pairs' database, so a
+ * send handed over to WS reads superseded there when a later one on its key stayed on RTC.
+ */
+export function createBrowserALVolatileOutboundStores(
+    sessionId: string,
     budget: ALVolatileSessionBudget,
     clocks: BrowserVolatileStoreClocks
-): ALVolatileOutboundRuntimeStores<ALOutboundTransportMessage> {
-    return createVolatileALOutboundRuntimeStores(
-        { namespace: `browser:${name}:volatile`, decodePrepared: decodeALOutboundTransportMessage, ...clocks },
-        budget
-    );
+): BrowserALVolatileOutboundStores {
+    const memory = createVolatileALOutboundMemory(clocks, budget);
+    const orderingHeadNamespace = toBrowserSessionALOrderingHeadNamespace(sessionId);
+    const createCarrierStores = (storeId: string) =>
+        createVolatileALOutboundRuntimeStores({
+            ...clocks,
+            namespace: `${toBrowserALStoreNamespace(storeId)}:volatile`,
+            orderingHeadNamespace,
+            decodePrepared: decodeALOutboundTransportMessage
+        }, memory);
+    return {
+        wsClient: createCarrierStores(toBrowserWsClientALRuntimeStoreId(sessionId)),
+        rtcOverlay: createCarrierStores(toBrowserRtcOverlayALRuntimeStoreId(sessionId))
+    };
 }
 
 export interface BrowserVolatileStoreClocks {

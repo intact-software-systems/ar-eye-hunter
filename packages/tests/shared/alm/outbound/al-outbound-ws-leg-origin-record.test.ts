@@ -11,7 +11,7 @@ import { newALNackControlMessage } from '@shared/al-contracts/al-control.ts';
 import type { ALDurabilityAlgo } from '@shared/al-contracts/al-policy.ts';
 import { resolveALOrderingPriorSeq } from '@shared/al-contracts/al-runtime.ts';
 import { InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
-import { createVolatileALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
+import { createVolatileALOutboundMemory, createVolatileALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import { computeALOrderingObservation, type ALOrderingAcceptance } from '@shared/alm/compute-al-ordering-observation.ts';
 import type { ALOutboundMessageRuntime } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import {
@@ -330,7 +330,10 @@ function createFallbackSession(): FallbackSession {
     const handedOver = new Set<string>();
     const ws = createOutboundTestRuntimeFor({
         stores: stores.ws,
-        volatileStores: createVolatileALOutboundRuntimeStores({ decodePrepared: decodeALOutboundTransportMessage }, undefined),
+        volatileStores: createVolatileALOutboundRuntimeStores(
+            { decodePrepared: decodeALOutboundTransportMessage },
+            createVolatileALOutboundMemory({}, undefined)
+        ),
         decodePreparedMessage: decodeALOutboundTransportMessage,
         planOutgoingMessage: createWsClientMintingPlanner(SESSION_ID, handedOver),
         sendPreparedMessage: async () => ({ status: 'sent', submissionAttempted: true })

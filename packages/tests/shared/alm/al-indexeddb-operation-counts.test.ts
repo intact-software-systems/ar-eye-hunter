@@ -9,6 +9,7 @@ import { decodeALAdmissionString } from '@shared/alm/al-admission-value-validati
 import {
     createCheckpointALOutboundRuntimeStores,
     createVolatileALInboundRuntimeStores,
+    createVolatileALOutboundMemory,
     createVolatileALOutboundRuntimeStores
 } from '@shared/alm/al-runtime-stores.ts';
 import type { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
@@ -276,7 +277,7 @@ describe('outbound volatile send IndexedDB volume', () => {
             stores: createIndexedDbOutboundTestStores({ observer, namespace: 'outbound-volatile-send' }),
             volatileStores: createVolatileALOutboundRuntimeStores({
                 decodePrepared: decodeOutboundTestPayload
-            }, budget),
+            }, createVolatileALOutboundMemory({}, budget)),
             planOutgoingMessage: (msg) => ({
                 msg,
                 dropReasonCode: undefined,
@@ -378,7 +379,7 @@ describe('an idle durable outbound owner beside a volatile send', () => {
         const sent: string[] = [];
         const runtime = createDefaultOutboundTestRuntime({
             stores: createIndexedDbOutboundTestStores({ observer, namespace: 'outbound-cold-durable-owner' }),
-            volatileStores: createVolatileALOutboundRuntimeStores({ decodePrepared: decodeOutboundTestPayload }, undefined),
+            volatileStores: createVolatileALOutboundRuntimeStores({ decodePrepared: decodeOutboundTestPayload }, createVolatileALOutboundMemory({}, undefined)),
             planOutgoingMessage: (msg) => ({
                 msg,
                 dropReasonCode: undefined,
@@ -418,7 +419,7 @@ describe('an idle durable outbound owner beside a volatile send', () => {
         const sent: string[] = [];
         const runtime = createDefaultOutboundTestRuntime({
             stores: createIndexedDbOutboundTestStores({ observer, namespace: 'outbound-idle-durable-owner' }),
-            volatileStores: createVolatileALOutboundRuntimeStores({ decodePrepared: decodeOutboundTestPayload }, undefined),
+            volatileStores: createVolatileALOutboundRuntimeStores({ decodePrepared: decodeOutboundTestPayload }, createVolatileALOutboundMemory({}, undefined)),
             planOutgoingMessage: (msg) => ({
                 msg,
                 dropReasonCode: undefined,

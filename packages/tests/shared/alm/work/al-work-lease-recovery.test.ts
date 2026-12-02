@@ -7,7 +7,7 @@ import {
     vi
 } from 'vitest';
 
-import { createVolatileALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
+import { createVolatileALOutboundMemory, createVolatileALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import type { ALOutboundMessageRuntime } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { AL_OUTBOUND_WORK_LEASE_MS } from '@shared/alm/outbound/al-outbound-work-entry.ts';
 import { createDefaultALOutboundDequeueResilience } from '@shared/alm/outbound/create-default-al-outbound-message-runtime.ts';
@@ -200,7 +200,7 @@ function createLeaseRecoveryRun(options: { withVolatileLane?: boolean; } = {}): 
         outbox: queue,
         stores: createDefaultOutboundTestStores(queue),
         volatileStores: options.withVolatileLane === true
-            ? createVolatileALOutboundRuntimeStores({ decodePrepared: decodeOutboundTestPayload }, undefined)
+            ? createVolatileALOutboundRuntimeStores({ decodePrepared: decodeOutboundTestPayload }, createVolatileALOutboundMemory({}, undefined))
             : undefined,
         dequeue: { types: new Set([DEQUEUE_TYPE]), resilience: createDefaultALOutboundDequeueResilience() },
         diagnostics: (event) => {

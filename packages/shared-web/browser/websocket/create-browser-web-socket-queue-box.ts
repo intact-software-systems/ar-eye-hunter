@@ -1,8 +1,4 @@
-import { toBrowserWsClientALRuntimeStoreId } from '@shared-web/browser/al-runtime/browser-al-runtime-identity.ts';
-import {
-    createBrowserALVolatileOutboundRuntimeStores,
-    resolveBrowserWsClientALOutboundRuntimeStores
-} from '@shared-web/browser/al-runtime/browser-al-runtime-stores.ts';
+import { resolveBrowserWsClientALOutboundRuntimeStores } from '@shared-web/browser/al-runtime/browser-al-runtime-stores.ts';
 import { reportBrowserConnectionCleanupFailure } from '@shared-web/browser/connection/close-browser-transport-resources.ts';
 import { readALTargetGroupRef } from '@shared/al-contracts/al-contract.ts';
 import type { ALQosInputProvider } from '@shared/al-contracts/al-policy.ts';
@@ -15,10 +11,10 @@ import type { ALInboundResyncRequired } from '@shared/alm/inbound/al-inbound-res
 import type { ALInboundRuntimeDiagnosticsSink } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
 import type {
     ALCheckpointOutboundRuntimeStores,
-    ALOutboundRuntimeDiagnosticsSink
+    ALOutboundRuntimeDiagnosticsSink,
+    ALVolatileOutboundRuntimeStores
 } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import type { ALOutboundTransportMessage } from '@shared/alm/outbound/al-outbound-transport-message.ts';
-import type { ALVolatileSessionBudget } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
 import type { ALDurableWorkOwnership } from '@shared/alm/work/al-durable-work-ownership.ts';
 import type { ClientInfo } from '@shared/api/api-config.ts';
 import { readSession } from '@shared/api/auth.ts';
@@ -53,7 +49,8 @@ export namespace CreateBrowserWebSocketQueueBox {
         readonly inboundStores: ALInboundRuntimeStores;
         /** The session's inbound memory pair, the same one the RTC receiver holds. */
         readonly inboundVolatileStores: ALVolatileInboundRuntimeStores;
-        readonly volatileBudget: ALVolatileSessionBudget;
+        /** The connect's volatile pair of the WS client, over the session's one memory backend. */
+        readonly outboundVolatileStores: ALVolatileOutboundRuntimeStores<ALOutboundTransportMessage>;
         /** The connect's checkpoint pair of the WS client, which its `local-checkpoint` admissions go to. */
         readonly checkpointStores: ALCheckpointOutboundRuntimeStores<ALOutboundTransportMessage>;
         /** The connect's claim on its session's durable work, which only the durable lanes take. */
@@ -124,11 +121,7 @@ function createBrowserWebSocketQueueBoxService(
         inboundStores: input.inboundStores,
         inboundVolatileStores: input.inboundVolatileStores,
         outboundStores,
-        outboundVolatileStores: createBrowserALVolatileOutboundRuntimeStores(
-            toBrowserWsClientALRuntimeStoreId(clientData.sessionId),
-            input.volatileBudget,
-            { nowMs: input.nowEpochMs, workNowMs: input.workNowEpochMs }
-        ),
+        outboundVolatileStores: input.outboundVolatileStores,
         outboundCheckpointStores: input.checkpointStores,
         outboundDiagnostics: input.outboundDiagnostics,
         outboundSettlements: input.outboundSettlements,
