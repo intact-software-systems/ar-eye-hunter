@@ -12,11 +12,10 @@ describe('ALVolatileSessionReleaseQueue', () => {
             queue.moveLater('raised', 1_000 + raise * 10);
         }
 
-        expect(queue.size).toBe(2);
         expect(queue.popDue(1_999)).toEqual({ msgId: 'other', deadlineAtMs: 1_500 });
         expect(queue.popDue(1_999)).toBeUndefined();
         expect(queue.popDue(2_000)).toEqual({ msgId: 'raised', deadlineAtMs: 2_000 });
-        expect(queue.size).toBe(0);
+        expect(queue.popDue(Number.MAX_SAFE_INTEGER)).toBeUndefined();
     });
 
     it('keeps releases in deadline order after a move among many', () => {

@@ -11,10 +11,6 @@ export class ALVolatileSessionReleaseQueue {
     private readonly heap: ALVolatileSessionRelease[] = [];
     private readonly positionsByMsgId = new Map<string, number>();
 
-    get size(): number {
-        return this.heap.length;
-    }
-
     push(release: ALVolatileSessionRelease): void {
         this.heap.push(release);
         this.positionsByMsgId.set(release.msgId, this.heap.length - 1);

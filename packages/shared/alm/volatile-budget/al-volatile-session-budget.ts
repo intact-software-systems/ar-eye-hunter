@@ -231,14 +231,13 @@ export class ALVolatileSessionBudget {
     }
 
     private releaseDue(nowMs: number): void {
+        // The queue holds one release per held id, so every due release names a held entry.
         for (let due = this.releases.popDue(nowMs); due !== undefined; due = this.releases.popDue(nowMs)) {
-            const entry = this.entriesByMsgId.get(due.msgId);
-            if (entry !== undefined) {
-                this.entriesByMsgId.delete(due.msgId);
-                this.bytes -= entry.bytes;
-                this.releaseOwn(entry);
-                this.releaseTrack(entry.trackKey);
-            }
+            const entry = this.entriesByMsgId.get(due.msgId)!;
+            this.entriesByMsgId.delete(due.msgId);
+            this.bytes -= entry.bytes;
+            this.releaseOwn(entry);
+            this.releaseTrack(entry.trackKey);
         }
     }
 

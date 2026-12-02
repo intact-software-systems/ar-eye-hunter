@@ -199,6 +199,19 @@ describe('the per-session volatile budget (D74)', () => {
         expect(budget.readReport(NOW_MS + 5_000).usage).toMatchObject({ admissions: 0, bytes: 0 });
     });
 
+    // One release per held id: a hundred raises leave one entry, released once, at the latest deadline only.
+    it('releases an id raised a hundred times once, at its latest deadline', () => {
+        const budget = createBudget({});
+        budget.tryCharge(toAdmission('raised', { bytes: 10, deadlineAtMs: NOW_MS + 1_000 }));
+        for (let raise = 1; raise <= 100; raise += 1) {
+            budget.tryCharge(toAdmission('raised', { bytes: 10, deadlineAtMs: NOW_MS + 1_000 + raise * 10 }));
+        }
+        budget.tryCharge(toAdmission('other', { bytes: 5, deadlineAtMs: NOW_MS + 1_500 }));
+
+        expect(budget.readReport(NOW_MS + 1_999).usage).toMatchObject({ admissions: 1, bytes: 10 });
+        expect(budget.readReport(NOW_MS + 2_000).usage).toMatchObject({ admissions: 0, bytes: 0 });
+    });
+
     it('refuses a raise past the age or byte bound and keeps the held charge, and admits a new id as tryAdmit does', () => {
         const budget = createBudget({ maxBytes: 300, maxAgeMs: 10_000 });
         budget.tryCharge(toAdmission('held', { bytes: 100, deadlineAtMs: NOW_MS + 1_000 }));
