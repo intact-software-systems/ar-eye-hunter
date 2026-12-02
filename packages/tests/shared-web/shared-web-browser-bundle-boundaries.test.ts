@@ -103,6 +103,24 @@ const budgetedEntries: readonly BundleBoundary[] = [
         brotliBudgetKiB: budgetFor('browser/rooms/events/guest-event-transfer.ts')
     },
     {
+        label: 'browser/rooms/sessions/rallar-session-series.ts',
+        entry: 'packages/shared-web/browser/rooms/sessions/rallar-session-series.ts',
+        output: 'rallar-session-series.min.js',
+        brotliBudgetKiB: budgetFor('browser/rooms/sessions/rallar-session-series.ts')
+    },
+    {
+        label: 'browser/rooms/sessions/seat-alert-notification.ts',
+        entry: 'packages/shared-web/browser/rooms/sessions/seat-alert-notification.ts',
+        output: 'seat-alert-notification.min.js',
+        brotliBudgetKiB: budgetFor('browser/rooms/sessions/seat-alert-notification.ts')
+    },
+    {
+        label: 'browser/rooms/sessions/guest-session-booking.ts',
+        entry: 'packages/shared-web/browser/rooms/sessions/guest-session-booking.ts',
+        output: 'guest-session-booking.min.js',
+        brotliBudgetKiB: budgetFor('browser/rooms/sessions/guest-session-booking.ts')
+    },
+    {
         label: 'browser/rooms/events/court-ready-notifications.ts',
         entry: 'packages/shared-web/browser/rooms/events/court-ready-notifications.ts',
         output: 'court-ready-notifications.min.js',

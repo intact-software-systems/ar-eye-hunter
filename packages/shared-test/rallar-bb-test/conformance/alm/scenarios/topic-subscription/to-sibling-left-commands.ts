@@ -81,7 +81,7 @@ function toSiblingLeftWait(step: AlmConformanceStepInput): RallarBlackBoxTestWai
         kind: 'wait',
         commandId: toCommandId(step, 'sibling-left'),
         match: {
-            ...toHeldGroupAppliedMatch(step, { 'data.activeSessionCount': step.roles.length - 1 }),
+            ...toHeldGroupAppliedMatch(step.input.group, { 'data.activeSessionCount': step.roles.length - 1 }),
             sinceCommandIdPrefix: toAlmCellBarrierCommandId({
                 cellPrefix: toAlmCellCommandPrefix(step.input.carrier, step.scenarioKey),
                 role: step.role,

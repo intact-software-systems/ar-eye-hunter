@@ -53,6 +53,14 @@ export class ViewPushBrowser implements SubscribeViewRecovery.Browser {
         });
     }
 
+    close(code: number): void {
+        this.lifecycle.publishLatest({
+            kind: 'close', code, intentional: false, atEpochMs: 3,
+            status: { connectState: 'idle', readyState: 'closed', isOpen: false, reconnecting: false,
+                reconnectEnabled: false, reconnectAttempts: 0, maxReconnectAttempts: 10, reconnectExhausted: false }
+        });
+    }
+
     reopen(kind: RallarWsLifecycleEvent['kind'] = 'open'): void {
         this.lifecycle.publishLatest({
             kind,

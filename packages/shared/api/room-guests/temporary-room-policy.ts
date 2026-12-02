@@ -11,6 +11,10 @@ export interface TemporaryRoomPolicy {
     readonly creationWindowMs: number;
 }
 
+export interface GuestEventPolicy extends TemporaryRoomPolicy {
+    readonly maximumCourts: number;
+}
+
 const DEFAULT_TEMPORARY_ROOM_POLICY: TemporaryRoomPolicy = {
     defaultCapacity: 4,
     maximumCapacity: 4,
@@ -33,6 +37,12 @@ export function decodeTemporaryRoomPolicy(value: unknown): TemporaryRoomPolicy {
         throw new TypeError('Temporary room recovery must fit within the room lifetime and its creator lease.');
     }
     return policy;
+}
+
+export function decodeGuestEventPolicy(value: unknown): GuestEventPolicy {
+    const { maximumCourts = 4, ...room } = requireRecord(value, 'Guest event policy');
+    requirePositiveInteger(maximumCourts, 'Maximum event courts');
+    return { ...decodeTemporaryRoomPolicy({ defaultCapacity: 16, maximumCapacity: 32, ...room }), maximumCourts: Number(maximumCourts) };
 }
 
 export function resolveTemporaryRoomCapacity(

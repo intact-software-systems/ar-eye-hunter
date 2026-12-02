@@ -1,4 +1,4 @@
-import { toGuestBookingCommand, type GuestBookingCommand } from '../schedule/guest-booking-command.ts';
+import { toGuestBookingCommand, type GuestBookingCommand } from '../schedule/reservations/guest-booking-command.ts';
 import { toGroupGuestSeatExpiryCommand, type GroupGuestSeatDeadline } from '../schedule/group-guest-seat-deadline.ts';
 import { newALTraceId } from '@shared/al-contracts/trace/al-trace-id.ts';
 import type { QuickJoinGroupResult } from '@shared/api/mutation/group-quick-join.ts';
@@ -213,6 +213,11 @@ export class GroupStateInboxService {
             ...toGroupSystemCommandEnqueue(AppInboxType.GROUP_TOPOLOGY_PUBLICATION, ingress),
             traceId
         });
+    }
+
+    async enqueueSessionSeatSettlement({ command, atEpochMs, traceId }: GroupSystemCommandSubmission): Promise<void> {
+        const ingress = await this.groupStateService.captureSessionSeatDeadlineMutationIngress(command, atEpochMs);
+        await this.queueEntryWriter.enqueue({ ...toGroupSystemCommandEnqueue(AppInboxType.GROUP_SESSION_SEATS_SETTLE, ingress), traceId });
     }
 
     async enqueueTimelineSettlement({ command, atEpochMs, traceId }: GroupSystemCommandSubmission): Promise<void> {

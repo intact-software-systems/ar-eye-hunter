@@ -1466,6 +1466,50 @@ paths:
         '403': { $ref: '#/components/responses/ApiMutationFailure' }
         '409': { $ref: '#/components/responses/ApiMutationFailure' }
         '429': { $ref: '#/components/responses/RateLimitedApiMutationFailure' }
+  /api/state/apps/{applicationId}/workspaces/{workspaceId}/guest-events/requests/{requestId}:
+    post:
+      tags: [Group State]
+      summary: Create a private multi-room event with a temporary host
+      description: Retain the guest secret, invitation secret and request ID to recover a lost response.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/ApiMutationRequestId'
+        - $ref: '#/components/parameters/XRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [guestSecret, invitationVerifier, courtCapacities]
+              properties:
+                guestSecret: { type: string, pattern: '^[0-9a-f]{64}$', writeOnly: true }
+                invitationVerifier: { type: string, pattern: '^[0-9a-f]{64}$' }
+                displayName: { type: string, minLength: 1, maxLength: 64 }
+                capacity: { type: integer, minimum: 1 }
+                courtCapacities: { type: array, minItems: 1, items: { type: integer, minimum: 1 } }
+                lifetimeMs: { type: integer, minimum: 1000 }
+      responses:
+        '200':
+          description: The room and the seated creator's room-scoped credential
+          headers:
+            x-request-id: { $ref: '#/components/headers/XRequestId' }
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [room, access]
+                properties:
+                  room: { $ref: '#/components/schemas/GroupRef' }
+                  access: { $ref: '#/components/schemas/RoomGuestAccess' }
+        '400': { $ref: '#/components/responses/ApiMutationFailure' }
+        '403': { $ref: '#/components/responses/ApiMutationFailure' }
+        '409': { $ref: '#/components/responses/ApiMutationFailure' }
+        '429': { $ref: '#/components/responses/RateLimitedApiMutationFailure' }
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/guests/preview:
     post:
       tags: [Group State]
@@ -1605,6 +1649,171 @@ paths:
           $ref: '#/components/responses/ApiMutationFailure'
         '409':
           $ref: '#/components/responses/ApiMutationFailure'
+  /api/state/apps/{applicationId}/workspaces/{workspaceId}/series/{seriesId}:
+    get:
+      tags:
+        - Group State
+      summary: List bookable dates in a weekly series
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/XRequestId'
+        - name: seriesId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: List bookable dates in a weekly series.
+          headers:
+            x-request-id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SeriesView'
+        '400':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '401':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '403':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '404':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '409':
+          $ref: '#/components/responses/ApiMutationFailure'
+  /api/state/apps/{applicationId}/workspaces/{workspaceId}/series/{seriesId}/requests/{requestId}:
+    post:
+      tags:
+        - Group State
+      summary: Publish or edit a series or hand over one date
+      security:
+        - bearerAuth: []
+          clientIdHeader: []
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/XRequestId'
+        - name: seriesId
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/ApiMutationRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SeriesCommand'
+      responses:
+        '200':
+          description: Publish or edit a series or hand over one date.
+          headers:
+            x-request-id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SeriesRevision'
+        '400':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '401':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '403':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '404':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '409':
+          $ref: '#/components/responses/ApiMutationFailure'
+  /api/state/apps/{applicationId}/workspaces/{workspaceId}/series/{seriesId}/preview:
+    post:
+      tags:
+        - Group State
+      summary: Preview which dates and bookings an edit will affect
+      security:
+        - bearerAuth: []
+          clientIdHeader: []
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/XRequestId'
+        - name: seriesId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SeriesEdit'
+      responses:
+        '200':
+          description: Preview which dates and bookings an edit will affect.
+          headers:
+            x-request-id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SeriesPreview'
+        '400':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '401':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '403':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '404':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '409':
+          $ref: '#/components/responses/ApiMutationFailure'
+  /api/state/apps/{applicationId}/workspaces/{workspaceId}/series/{seriesId}/dates/{ordinal}/host:
+    get:
+      tags:
+        - Group State
+      summary: Read the host and private handover for one date
+      security:
+        - bearerAuth: []
+          clientIdHeader: []
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/XRequestId'
+        - name: seriesId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: ordinal
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: Read the host and private handover for one date.
+          headers:
+            x-request-id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SeriesHostView'
+        '400':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '401':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '403':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '404':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '409':
+          $ref: '#/components/responses/ApiMutationFailure'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/group-sessions:
     get:
       tags: [Group State]
@@ -1722,8 +1931,10 @@ paths:
               required: [guestSecret, action, expectedScheduleRevision]
               properties:
                 guestSecret: { type: string, pattern: '^[0-9a-f]{64}$', writeOnly: true }
-                action: { type: string, enum: [reserve, withdraw, claim, issue-transfer, cancel-transfer, redeem-transfer] }
+                action: { type: string, enum: [reserve, withdraw, wait, accept-offer, reconfirm, enable-seat-alerts, disable-seat-alerts, claim, issue-transfer, cancel-transfer, redeem-transfer] }
                 transferCode: { type: string, pattern: '^[0-9A-HJKMNP-TV-Z]{12}$', writeOnly: true }
+                subscription: { $ref: '#/components/schemas/ScheduledPushSubscription' }
+                offerRevision: { type: integer, minimum: 1, description: Required only for accept-offer. }
                 expectedScheduleRevision: { type: integer, minimum: 1 }
       responses:
         '200':
@@ -9903,6 +10114,8 @@ components:
       required: [revision, startsAtEpochMs, cancelledAtEpochMs]
       properties:
         guestBooking: { const: true, description: The organizer enabled browser-bound guest reservations. }
+        seriesId: { type: string }
+        seriesHostId: { type: string }
         revision:
           type: integer
           minimum: 1
@@ -9921,7 +10134,9 @@ components:
       properties:
         action:
           type: string
-          enum: [reserve, withdraw, reschedule, cancel]
+          enum: [reserve, withdraw, wait, accept-offer, reconfirm, enable-seat-alerts, disable-seat-alerts, reschedule, cancel]
+        subscription: { $ref: '#/components/schemas/ScheduledPushSubscription' }
+        offerRevision: { type: integer, minimum: 1, description: Required only for accept-offer. }
         expectedScheduleRevision:
           type: integer
           minimum: 1
@@ -9948,6 +10163,265 @@ components:
         reservationsExpireAtEpochMs:
           type: integer
           format: int64
+    WeeklySeriesSchedule:
+      type: object
+      additionalProperties: false
+      required:
+        - firstDate
+        - endDate
+        - localTime
+        - timeZone
+      properties:
+        firstDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        localTime:
+          type: string
+          pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]$
+        timeZone:
+          type: string
+    SeriesEdit:
+      type: object
+      additionalProperties: false
+      required:
+        - scope
+        - ordinal
+        - schedule
+      properties:
+        scope:
+          enum:
+            - date
+            - future
+        ordinal:
+          type: integer
+          minimum: 1
+        schedule:
+          oneOf:
+            - $ref: '#/components/schemas/WeeklySeriesSchedule'
+            - type: 'null'
+    SeriesCommand:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required:
+            - action
+            - schedule
+            - capacity
+            - displayName
+          properties:
+            action:
+              const: publish
+            schedule:
+              $ref: '#/components/schemas/WeeklySeriesSchedule'
+            capacity:
+              type: integer
+              minimum: 2
+              maximum: 64
+            displayName:
+              type: string
+        - type: object
+          additionalProperties: false
+          required:
+            - action
+            - edit
+            - previewId
+          properties:
+            action:
+              const: edit
+            edit:
+              $ref: '#/components/schemas/SeriesEdit'
+            previewId:
+              type: string
+        - type: object
+          additionalProperties: false
+          required:
+            - action
+            - ordinal
+            - recipientId
+          properties:
+            action:
+              const: offer-host
+            ordinal:
+              type: integer
+              minimum: 1
+            recipientId:
+              type: string
+        - type: object
+          additionalProperties: false
+          required:
+            - action
+            - ordinal
+            - offerId
+          properties:
+            action:
+              const: accept-host
+            ordinal:
+              type: integer
+              minimum: 1
+            offerId:
+              type: string
+    SeriesOccurrence:
+      type: object
+      additionalProperties: false
+      required:
+        - ordinal
+        - roomRef
+        - localDate
+        - startsAtEpochMs
+        - cancelled
+        - exception
+      properties:
+        ordinal:
+          type: integer
+          minimum: 1
+        roomRef:
+          $ref: '#/components/schemas/GroupRef'
+        localDate:
+          type: string
+          format: date
+        startsAtEpochMs:
+          type: integer
+          minimum: 0
+          format: int64
+        cancelled:
+          type: boolean
+        exception:
+          type: boolean
+    SeriesView:
+      type: object
+      additionalProperties: false
+      required:
+        - seriesId
+        - revision
+        - displayName
+        - capacity
+        - schedule
+        - occurrences
+      properties:
+        seriesId:
+          type: string
+        revision:
+          type: integer
+          minimum: 1
+        displayName:
+          type: string
+        capacity:
+          type: integer
+          minimum: 1
+        schedule:
+          $ref: '#/components/schemas/WeeklySeriesSchedule'
+        occurrences:
+          type: array
+          items:
+            $ref: '#/components/schemas/SeriesOccurrence'
+    SeriesPreview:
+      type: object
+      additionalProperties: false
+      required:
+        - previewId
+        - changes
+      properties:
+        previewId:
+          type: string
+        changes:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              - ordinal
+              - roomRef
+              - outcome
+              - bookings
+              - before
+              - after
+            properties:
+              ordinal:
+                type: integer
+                minimum: 1
+              roomRef:
+                $ref: '#/components/schemas/GroupRef'
+              outcome:
+                enum:
+                  - create
+                  - reschedule
+                  - cancel
+                  - protected
+                  - exception
+                  - unchanged
+              bookings:
+                type: integer
+                minimum: 0
+                format: int64
+              before:
+                oneOf:
+                  - type: integer
+                    minimum: 0
+                    format: int64
+                  - type: 'null'
+              after:
+                oneOf:
+                  - type: integer
+                    minimum: 0
+                    format: int64
+                  - type: 'null'
+    SeriesHostView:
+      type: object
+      additionalProperties: false
+      required:
+        - hostId
+        - canManageSeries
+        - offer
+      properties:
+        hostId:
+          type: string
+        canManageSeries:
+          type: boolean
+        offer:
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required:
+                - recipientId
+                - offerId
+                - expiresAtEpochMs
+              properties:
+                recipientId:
+                  type: string
+                offerId:
+                  type: string
+                expiresAtEpochMs:
+                  type: integer
+                  minimum: 0
+                  format: int64
+            - type: 'null'
+    SeriesRevision:
+      type: object
+      additionalProperties: false
+      required:
+        - revision
+      properties:
+        revision:
+          type: integer
+          minimum: 1
+    ScheduledPushSubscription:
+      type: object
+      additionalProperties: false
+      required:
+        - endpoint
+        - auth
+        - p256dh
+      properties:
+        endpoint:
+          type: string
+          format: uri
+        auth:
+          type: string
+        p256dh:
+          type: string
     GroupSessionPreview:
       type: object
       additionalProperties: false
@@ -9986,7 +10460,14 @@ components:
           maximum: 64
         participation:
           type: string
-          enum: [none, reserved, admitted, needs-confirmation]
+          enum: [none, reserved, admitted, waiting, offered, offer-expired, needs-confirmation, transferred]
+        offer:
+          type: object
+          required: [revision, expiresAtEpochMs]
+          properties:
+            revision: { type: integer, minimum: 1 }
+            expiresAtEpochMs: { type: integer, format: int64 }
+        reconfirmByEpochMs: { type: integer, format: int64 }
         isOrganizer:
           type: boolean
         canReserve:

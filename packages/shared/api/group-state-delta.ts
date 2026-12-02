@@ -156,7 +156,7 @@ export function validateGroupStateDeltaEnvelope(
         fail('GroupStateDeltaEnvelope resulting revision does not follow its predecessor');
     }
     const group = validateDeltaGroup(envelope.group, ref, resulting);
-    validateDeltaMembers(envelope, ref, group.temporaryPlayerRoom);
+    validateDeltaMembers(envelope, ref, group.record);
     validateDeltaPublicationGrants(envelope, ref);
     const activeSessionIds = validateDeltaSessionIdentitySets(envelope, ref);
     nonNegativeInteger(envelope.memberCount, 'GroupStateDeltaEnvelope.memberCount');
@@ -178,7 +178,7 @@ function validateDeltaGroup(
     value: WireValue,
     ref: Readonly<{ applicationId: string; workspaceId: string; groupId: string; }>,
     resulting: GroupStateCausalRevision
-): Readonly<{ activeMemberCount: number; status: string; temporaryPlayerRoom: boolean; }> {
+): Readonly<{ activeMemberCount: number; status: string; record: WireObject; }> {
     const label = 'GroupStateDeltaEnvelope.group';
     const group = decodeRecord(value, label);
     exact(group, [...GROUP_KEYS, ...validatedRoomGuestFields(group), ...validatedRoomEventFields(group)], label);
@@ -270,7 +270,7 @@ function validateDeltaGroup(
             `${label}.activationStatus`
         );
     }
-    return { activeMemberCount: group.activeMemberCount, status: group.status, temporaryPlayerRoom: group.temporaryPlayerRoom === true };
+    return { activeMemberCount: group.activeMemberCount, status: group.status, record: group };
 }
 
 function validateDeltaGroupLayoutIdentity(identity: WireObject, label: string): void {
@@ -305,13 +305,13 @@ function validateGroupLifecycle(group: WireObject, label: string): void {
 function validateDeltaMembers(
     envelope: WireObject,
     ref: Readonly<{ applicationId: string; workspaceId: string; groupId: string; }>,
-    temporaryPlayerRoom: boolean
+    group: WireObject
 ): void {
     const members = decodeArray(envelope.members, 'GroupStateDeltaEnvelope.members');
     const memberPrincipalIds = new Set<string>();
     for (const item of members) {
         const principalId = validateDeltaMember(item, ref);
-        assertRoomGuestManager(decodeRecord(item, 'GroupStateDeltaEnvelope.member'), temporaryPlayerRoom);
+        assertRoomGuestManager(decodeRecord(item, 'GroupStateDeltaEnvelope.member'), group);
         if (memberPrincipalIds.has(principalId)) {
             fail('GroupStateDeltaEnvelope has duplicate members');
         }

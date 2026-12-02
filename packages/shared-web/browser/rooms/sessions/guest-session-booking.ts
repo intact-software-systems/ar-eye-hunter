@@ -1,7 +1,10 @@
+import type { GroupSessionChange } from '@shared/api/group-sessions/group-session-schedule.ts';
+import type { GuestTransferCommand } from '@shared/api/room-guests/guest-transfer-command.ts';
 import { GuestRoomRequests } from '../entry/guest-room-requests.ts';
 import { watchGuestBooking } from './watch-guest-booking.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
-import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
+import type { EventPushSubscription } from '@shared/api/room-events/room-event-alerts.ts';
+import { isApiJsonObject } from '@shared/api/api-json-value.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { decodeGroupSessionPreview } from '@shared/api/group-sessions/decode-group-session-preview.ts';
 import { isRoomGuestAccess, type RoomGuestAccess } from '@shared/api/room-guests/invitation.ts';
@@ -37,8 +40,16 @@ export class GuestSessionBooking {
         }
     }
 
-    async change(action: 'reserve' | 'withdraw', revision: number, signal?: AbortSignal): Promise<void> {
+    async change(action: 'reserve' | 'withdraw' | 'wait' | 'reconfirm', revision: number, signal?: AbortSignal): Promise<void> {
         await this.decide(action, revision, signal);
+    }
+
+    async acceptOffer(revision: number, offerRevision: number, signal?: AbortSignal): Promise<void> {
+        await this.decide('accept-offer', revision, signal, { offerRevision });
+    }
+
+    async setAlerts(revision: number, subscription: EventPushSubscription | null, signal?: AbortSignal): Promise<void> {
+        await this.decide(subscription ? 'enable-seat-alerts' : 'disable-seat-alerts', revision, signal, subscription ? { subscription } : {});
     }
 
     issueTransfer(revision: number, signal?: AbortSignal): Promise<string> {
@@ -50,15 +61,17 @@ export class GuestSessionBooking {
     }
 
     async redeemTransfer(code: string, revision: number, signal?: AbortSignal): Promise<void> {
-        await this.decide('redeem-transfer', revision, signal, code);
+        await this.decide('redeem-transfer', revision, signal, {}, code);
     }
 
     /** The encrypted pending decision survives a lost response. A different choice supersedes the previous retry. */
-    private async decide(action: 'reserve' | 'withdraw' | 'issue-transfer' | 'cancel-transfer' | 'redeem-transfer',
-        revision: number, signal?: AbortSignal, code = ''): Promise<string> {
-        const { key, attempt, requestId, transferCode } = await this.guest.decide('.decision.' + revision, action, code);
-        const fields = { action, expectedScheduleRevision: revision, ...(transferCode ? { transferCode } : {}) };
-        assertGuestBookingAccepted(await this.guest.request(this.path, key, attempt, requestId, fields, signal));
+    private async decide(action: GroupSessionChange['action'] | GuestTransferCommand['action'], revision: number, signal?: AbortSignal,
+        decision: Pick<GroupSessionChange, 'offerRevision' | 'subscription'> = {}, code = ''): Promise<string> {
+        const reviewed = decision.offerRevision !== undefined || decision.subscription ? JSON.stringify(decision) : '';
+        const { key, attempt, requestId, transferCode } = await this.guest.decide('.decision.' + revision, action, code, reviewed);
+        const fields = { action, expectedScheduleRevision: revision, ...decision, ...(transferCode && { transferCode }) };
+        const result = await this.guest.request(this.path, key, attempt, requestId, fields, signal);
+        if (!isApiJsonObject(result) || result.accepted !== true) throw new TypeError('Invalid guest reservation acknowledgement.');
         await browserCredentialStore.removeIfEqual(key, attempt);
         return transferCode;
     }
@@ -69,11 +82,5 @@ export class GuestSessionBooking {
         const result = await this.guest.request(this.path, key, requestId, requestId, { action: 'claim', expectedScheduleRevision: revision }, signal);
         if (!isRoomGuestAccess(result)) throw new TypeError('Invalid guest lobby admission.');
         return result;
-    }
-}
-
-function assertGuestBookingAccepted(result: ApiJsonValue): void {
-    if (typeof result !== 'object' || result === null || !('accepted' in result) || result.accepted !== true) {
-        throw new TypeError('Invalid guest reservation acknowledgement.');
     }
 }

@@ -181,6 +181,18 @@ reserved room metadata; private interest survives rescheduling so accounts can d
 state, computes the complete write, validates it, then commits the group CAS, reservation/interest
 changes, receipt, event and outbox atomically. Conflicts return to QueueBox for a fresh attempt.
 The same admission policy protects normal joins, membership changes and all-or-none room moves.
+The private reservation row also holds the ordered waitlist, outstanding offers and reconfirmation
+deadlines. Admission uses the authoritative attempt time. A durable outbox wake re-enters AppInbox
+to settle a deadline when everyone is away. An offered seat consumes capacity until accepted or
+released. The device transfer changes the principal on the existing place and invalidates the
+source browser's claim. WebSocket observers recover from the private session preview. Push
+delivery rechecks the offer revision, device consent and deadline before contacting the provider.
+
+A weekly series owns its calendar, edit exceptions and date-host offers. Each occurrence has a
+stable room identity and uses the scheduled-session reservation and admission rules. Series edits
+preview the booking revisions and confirm through AppInbox. A single transaction commits the
+series revision and affected room mutations. A date-host appointment grants authority over the
+occurrence; the signed-in organizer owns the series.
 Private RSVP events redact actor and request identity; durable receipt replay checks that exact
 anonymous event contract without weakening identity checks for other mutations.
 

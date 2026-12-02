@@ -1,6 +1,7 @@
+import { decodeSessionOfferWindows } from '@shared/api/group-sessions/session-offer-windows.ts';
 import { decodeGuestTransferWindow } from '@shared/api/room-guests/guest-transfer-command.ts';
 import { assertValidRallarRouteId } from '@shared/api/rallar-validation.ts';
-import { decodeTemporaryRoomPolicy } from '@shared/api/room-guests/temporary-room-policy.ts';
+import { decodeGuestEventPolicy, decodeTemporaryRoomPolicy } from '@shared/api/room-guests/temporary-room-policy.ts';
 import { decodeRoomLobbyPolicy } from '@shared/api/room-lobbies/room-lobby-policy.ts';
 import { decodeRoomOwnedAppDataBindings, type RoomOwnedAppData } from '@shared-server/app-data/room-owned-app-data.ts';
 import type { ApiV1GroupConfiguration } from './api-v1-configuration.ts';
@@ -38,10 +39,15 @@ export function decodeApiV1Group(
             }
             return value.map(id => assertValidRallarRouteId(id));
         }),
+        sessionOfferWindowsByApplication: decodeApplicationPolicies(decoder, 'group.sessionOfferWindowsByApplication', decodeSessionOfferWindows),
         guestTransferWindowMsByApplication: decodeApplicationPolicies(decoder, 'group.guestTransferWindowMsByApplication', decodeGuestTransferWindow),
         guestBookingByApplication: decodeApplicationPolicies(decoder, 'group.guestBookingByApplication', value => {
             if (typeof value !== 'boolean') throw new TypeError('Guest booking app policy must be a boolean.');
             return value;
+        }),
+        guestEventPoliciesByApplication: decodeApplicationPolicies(decoder, 'group.guestEventPoliciesByApplication', value => {
+            const policy = decodeGuestEventPolicy(value);
+            return { ...policy, creationLimit: computeApiReplicaLimitShare(policy.creationLimit, decoder.replicaCount()) };
         }),
         temporaryRoomPoliciesByApplication: decodeApplicationPolicies(decoder, 'group.temporaryRoomPoliciesByApplication', value => {
             const policy = decodeTemporaryRoomPolicy(value);

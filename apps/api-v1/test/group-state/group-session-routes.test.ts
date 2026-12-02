@@ -155,3 +155,40 @@ test('transfer requests redact codes before queuing and limit guesses across new
     assert.ok(!JSON.stringify(queued).includes(transferCode));
     assert.equal(queued[0].windowMs, 2500);
 });
+
+test('guest acceptance carries the exact offered revision and rejects missing or extraneous revisions', async () => {
+    const app = createTracedApiTestApp();
+    const queued: object[] = [];
+    registerGroupStateRoutes(app, {
+        ...createGroupStateRouteTestDependencies(), guestBookingByApplication: { 'app-1': true },
+        processGuestBooking: async booking => {
+            queued.push(booking);
+            return Either.ofRight(toGroupStateWritten(createGroupStateRouteSnapshot('room-1')));
+        }
+    });
+    const submit = (action: string, offerRevision?: number) => app.request(PATH + '/guest/requests/' + REQUEST_ID, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ guestSecret: 'd'.repeat(64), action, expectedScheduleRevision: 2, offerRevision })
+    });
+    assert.equal((await submit('accept-offer')).status, 400);
+    assert.equal((await submit('wait', 3)).status, 400);
+    assert.equal((await submit('accept-offer', 3)).status, 200);
+    assert.equal((await submit('wait')).status, 200);
+    assert.equal((await submit('reconfirm')).status, 200);
+    assert.equal(Reflect.get(queued[0], 'offerRevision'), 3);
+});
+
+test('the guest can disable scheduled seat alerts and malformed subscriptions never reach the inbox', async () => {
+    const app = createTracedApiTestApp();
+    const actions: string[] = [];
+    registerGroupStateRoutes(app, { ...createGroupStateRouteTestDependencies(), guestBookingByApplication: { 'app-1': true },
+        processGuestBooking: async booking => {
+            actions.push(booking.action);
+            return Either.ofRight(toGroupStateWritten(createGroupStateRouteSnapshot('room-1')));
+        } });
+    const submit = (fields: object) => app.request(PATH + '/guest/requests/' + REQUEST_ID, { method: 'POST',
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...fields, guestSecret: 'd'.repeat(64), expectedScheduleRevision: 3 }) });
+    assert.equal((await submit({ action: 'enable-seat-alerts', subscription: {} })).status, 400);
+    assert.equal((await submit({ action: 'disable-seat-alerts' })).status, 200);
+    assert.deepEqual(actions, ['disable-seat-alerts']);
+});

@@ -81,13 +81,23 @@ export interface PollChildInput {
 
 /**
  * Each attempt runs every child in order and stops at its first failure; the first complete attempt ends the poll. A
- * failed attempt waits the poll's interval (`computePollIntervalMs`) before the next, and the loop starts no attempt once `phaseMs` passed (its
- * `durationMs`). Its deadline is the phase plus one attempt's budget, the timeouts of the children that wait (an assert
- * reads results already cached), so the last attempt started inside the phase runs its whole budget. The count caps
- * attempts at those a phase starts when each fails at once, which the phase reaches first.
+ * failed attempt waits the poll's interval (`computePollIntervalMs`) before the next, and the loop starts no attempt
+ * once `phaseMs` passed (its `durationMs`). Its deadline is the phase plus one attempt's budget, the timeouts of the
+ * children that wait (an assert reads results already cached), so the last attempt started inside the phase runs its
+ * whole budget. The count caps attempts at those a phase starts when each fails at once, which the phase reaches first.
  */
 export function toPollCommand({ step, name, phaseMs, commands }: PollCommandInput): RallarBlackBoxTestCommand {
-    const commandId = toCommandId(step, name);
+    return toPollLoopCommand({ commandId: toCommandId(step, name), phaseMs, commands });
+}
+
+/** A poll of any recipe, named by the caller: the loop `toPollCommand` builds for a cell. */
+export interface PollLoopInput {
+    readonly commandId: string;
+    readonly phaseMs: number;
+    readonly commands: readonly RallarBlackBoxTestCommand[];
+}
+
+export function toPollLoopCommand({ commandId, phaseMs, commands }: PollLoopInput): RallarBlackBoxTestCommand {
     const intervalMs = computePollIntervalMs(phaseMs, commands.length);
     return {
         kind: 'loop',
@@ -154,7 +164,12 @@ export function toReadPollCommand(
 }
 
 export function toPollChildId({ step, name, index, childId }: PollChildInput): string {
-    return `${toCommandId(step, name)}:i{loop.iteration}:c${index}:${childId}`;
+    return toPollLoopChildId(toCommandId(step, name), index, childId);
+}
+
+/** Child `index` (from 1) of the current attempt of the poll `pollCommandId`, whose template command is `childId`. */
+export function toPollLoopChildId(pollCommandId: string, index: number, childId: string): string {
+    return `${pollCommandId}:i{loop.iteration}:c${index}:${childId}`;
 }
 
 export function toPollResult(child: PollChildInput): string {

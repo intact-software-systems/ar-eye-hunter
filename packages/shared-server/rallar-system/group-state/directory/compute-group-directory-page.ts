@@ -1,4 +1,4 @@
-import { allocateLobbyPlaces, occupiedLobbyPlaces } from '@shared/api/room-lobbies/room-lobby-allocation.ts';
+import { allocateLobbyPlaces, countOccupiedLobbyPlaces } from '@shared/api/room-lobbies/room-lobby-allocation.ts';
 import type { RoomLobby } from '@shared/api/room-lobbies/room-lobby.ts';
 import type { RttMeasurementInfo } from '@shared/api/api-config.ts';
 import type { GroupDirectoryEntry, GroupDirectoryPage } from '@shared/api/group-directory/group-directory-types.ts';
@@ -89,7 +89,7 @@ export function projectGroupLobbyOccupancy(
     const online = new Set(snapshot.activeSessions.filter(session =>
         session.status === 'active' && session.expiresAtEpochMs > nowEpochMs).map(session => session.principalId));
     return {
-        playerCount: occupiedLobbyPlaces(seats, capacityClaims).size,
+        playerCount: countOccupiedLobbyPlaces(seats, capacityClaims),
         onlinePlayerCount: seats.filter(seat => seat.present && online.has(seat.principalId)).length
     };
 }
