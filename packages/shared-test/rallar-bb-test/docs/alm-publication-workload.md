@@ -810,9 +810,13 @@ the one that was due (`scheduleLane`, `packages/shared/alm/outbound/publication/
 so a boundary's lateness carries into every later one; an opportunity never runs early; and a lane
 whose opportunity found no value goes idle and opens again at once when a value is staged. So the
 first opportunity is due at the first staged time, and opportunity `k` is due at
-`max(atMs[k-1] + cadenceMs, oldest staged time in [atMs[k-1], atMs[k]])`, or at
+`max(atMs[k-1] + cadenceMs, oldest staged time after atMs[k-1] and at or before atMs[k])`, or at
 `atMs[k-1] + cadenceMs` where opportunity `k - 1` deferred a value or no staged row lies there. Its
-lateness is `atMs[k]` less that.
+lateness is `atMs[k]` less that. A value staged in the very millisecond `k - 1` ran is taken as
+staged before it: an idle lane opens in the millisecond its value is staged, so on a page that sends
+below the cadence every opportunity shares its millisecond with the value it selected, and a closed
+interval would date `k` from that already selected value. A value staged after `k - 1` within that
+millisecond lies before the boundary anyway, so the boundary holds either way.
 
 | Field                                         | Meaning                                                                                                                                                                                             |
 | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

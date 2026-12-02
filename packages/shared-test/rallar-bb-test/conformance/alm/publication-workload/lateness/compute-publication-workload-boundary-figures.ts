@@ -64,8 +64,10 @@ export interface PublicationWorkloadRecordedEnvelopeBytes {
 /**
  * The left says the lane holds no opportunity, or an opportunity and no staged value. The first opportunity is due at
  * the first staged time. Opportunity `k` is due one cadence after opportunity `k - 1`, or later at the oldest value
- * staged between the two where `k - 1` deferred nothing: a lane that `k - 1` emptied opens at once when a value is
- * staged after its next boundary.
+ * staged after `k - 1` and by `k` where `k - 1` deferred nothing: a lane that `k - 1` emptied opens at once when a value
+ * is staged after its next boundary. A value staged in the millisecond `k - 1` ran is taken as staged before it: an
+ * idle lane opens in the millisecond its value is staged, and `k - 1` selected that value; one staged after `k - 1`
+ * in that millisecond lies before the boundary and leaves `k` due there.
  */
 export function computePublicationWorkloadBoundaryFigures(
     events: PublicationWorkloadLaneEvents,
@@ -119,7 +121,7 @@ function computeDueAtMs({ opportunities, stagedAtMs, cadenceMs, index }: DueOppo
     const boundaryAtMs = previous.atMs + cadenceMs;
     const oldestStagedAtMs = previous.deferred > 0
         ? undefined
-        : stagedAtMs.find((atMs) => atMs >= previous.atMs && atMs <= opportunities[index].atMs);
+        : stagedAtMs.find((atMs) => atMs > previous.atMs && atMs <= opportunities[index].atMs);
     return oldestStagedAtMs === undefined ? boundaryAtMs : Math.max(boundaryAtMs, oldestStagedAtMs);
 }
 

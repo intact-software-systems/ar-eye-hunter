@@ -82,6 +82,13 @@ describe('the boundaries of a publisher\'s lane', () => {
         });
     });
 
+    it('times an idle lane that opened in the millisecond its value was staged, after an opportunity that ran in its own value\'s millisecond, against its own value', () => {
+        // The value staged at 0 opened the lane at 0 and was selected there; the lane went idle at its boundary, 100, and
+        // the value staged at 500 opened it at once. The value of 0 is no value staged after the opportunity at 0.
+        expect(computeFigures([0, 500, 1_000], [toOpportunity(0), toOpportunity(500), toOpportunity(1_000)]).right)
+            .toMatchObject({ boundaryLatenessMs: [0, 0, 0], accumulatedLatenessMs: 0 });
+    });
+
     it('dues each boundary of a lane staged every 50 ms one cadence after the one before, so each boundary\'s lateness carries into the next', () => {
         // Values every 50 ms from 0. The first opportunity is due at 0 and runs at 2; the next is due at 102 and runs at
         // 105, the next at 205 and runs at 209, the last at 309 and runs at 312: 2 + 3 + 4 + 3 = 12 ms behind its grid.
@@ -125,9 +132,10 @@ describe('the boundaries of a publisher\'s lane', () => {
         expect(computeFigures([5, 40], [toOpportunity(9)]).right?.boundaryLatenessMs).toEqual([4]);
     });
 
-    it('takes a value staged in the same millisecond as the opportunity before as staged between the two: the boundary still holds the next', () => {
+    it('takes a value staged in the millisecond the opportunity before ran as staged before it: the boundary still holds the next', () => {
         // A value staged at 100, the millisecond the opportunity at 100 ran, after it: the next opportunity is due at
-        // its boundary, 200, and not 100 earlier. One staged at 300 opened the lane in its own millisecond.
+        // its boundary, 200, as it would be for any value staged before that boundary. One staged at 300 opened the lane
+        // in its own millisecond.
         expect(
             computeFigures([0, 60, 100, 300], [
                 toOpportunity(0),
