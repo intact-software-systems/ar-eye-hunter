@@ -8,6 +8,7 @@ import type { RallarBlackBoxTestRecipe } from '@shared-test/rallar-bb-test/ralla
 
 function createGrantingRecipe(principalIds: readonly string[]): RallarBlackBoxTestRecipe {
     return {
+        schemaVersion: 1,
         recipeId: 'granting-owner',
         commands: principalIds.map((principalId, index) => ({
             kind: 'http.request',
