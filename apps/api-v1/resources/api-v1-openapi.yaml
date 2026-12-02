@@ -1931,22 +1931,7 @@ paths:
               required: [guestSecret, action, expectedScheduleRevision]
               properties:
                 guestSecret: { type: string, pattern: '^[0-9a-f]{64}$', writeOnly: true }
-                action: {
-                  type: string,
-                  enum: [
-                    reserve,
-                    withdraw,
-                    wait,
-                    accept-offer,
-                    reconfirm,
-                    enable-seat-alerts,
-                    disable-seat-alerts,
-                    claim,
-                    issue-transfer,
-                    cancel-transfer,
-                    redeem-transfer,
-                  ],
-                }
+                action: { type: string, enum: [reserve, withdraw, wait, accept-offer, reconfirm, enable-seat-alerts, disable-seat-alerts, claim, issue-transfer, cancel-transfer, redeem-transfer] }
                 transferCode: { type: string, pattern: '^[0-9A-HJKMNP-TV-Z]{12}$', writeOnly: true }
                 subscription: { $ref: '#/components/schemas/ScheduledPushSubscription' }
                 offerRevision: { type: integer, minimum: 1, description: Required only for accept-offer. }
