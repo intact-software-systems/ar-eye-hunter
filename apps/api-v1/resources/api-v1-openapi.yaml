@@ -1931,7 +1931,22 @@ paths:
               required: [guestSecret, action, expectedScheduleRevision]
               properties:
                 guestSecret: { type: string, pattern: '^[0-9a-f]{64}$', writeOnly: true }
-                action: { type: string, enum: [reserve, withdraw, wait, accept-offer, reconfirm, enable-seat-alerts, disable-seat-alerts, claim, issue-transfer, cancel-transfer, redeem-transfer] }
+                action: {
+                  type: string,
+                  enum: [
+                    reserve,
+                    withdraw,
+                    wait,
+                    accept-offer,
+                    reconfirm,
+                    enable-seat-alerts,
+                    disable-seat-alerts,
+                    claim,
+                    issue-transfer,
+                    cancel-transfer,
+                    redeem-transfer,
+                  ],
+                }
                 transferCode: { type: string, pattern: '^[0-9A-HJKMNP-TV-Z]{12}$', writeOnly: true }
                 subscription: { $ref: '#/components/schemas/ScheduledPushSubscription' }
                 offerRevision: { type: integer, minimum: 1, description: Required only for accept-offer. }
@@ -8135,7 +8150,7 @@ components:
 
     ApiConfig:
       type: object
-      required: [apiBaseUrl, wsBaseUrl, endpoints, serverPeerId, rtcReplacedLayoutOverlapMs]
+      required: [apiBaseUrl, wsBaseUrl, endpoints, serverPeerId, rtcReplacedLayoutOverlapMs, wsTopicPolicy]
       properties:
         apiBaseUrl:
           type: string
@@ -8169,7 +8184,88 @@ components:
             layout's connection closes, whichever comes first; 0 disables it. A browser reads it once per connect and
             refuses a body without it.
           example: 15000
+        wsTopicPolicy:
+          $ref: '#/components/schemas/WsTopicPolicy'
       additionalProperties: true
+
+    WsTopicPolicy:
+      type: object
+      description: >-
+        The WebSocket server's topic policy as declared when this response was answered: its defaults, each declared
+        topic's participation and fanout, and each proxy route's selector and fanout, with no callback, producer list,
+        payload limit or scope. A client reads it at every connect and asks the server's own topic-policy rules of it
+        before it sends, so it can refuse at the origin a send the server would refuse. The server stays the authority:
+        its refusal after the send still answers a client that holds an older policy, as across a deploy. A browser
+        refuses a body without it.
+      required: [defaultFanout, allowImplicitUserTopics, topics, proxyRoutes]
+      properties:
+        defaultFanout:
+          $ref: '#/components/schemas/WsTopicFanout'
+        allowImplicitUserTopics:
+          type: boolean
+          description: Whether the server carries an undeclared `app.*` or `room.*` topic as a `members` topic.
+        topics:
+          type: array
+          items:
+            $ref: '#/components/schemas/WsTopicPolicyTopic'
+        proxyRoutes:
+          type: array
+          items:
+            $ref: '#/components/schemas/WsTopicPolicyProxyRoute'
+      additionalProperties: false
+
+    WsTopicFanout:
+      type: string
+      enum: [live-only, outbox, none]
+      description: What the server does with an admitted message's copy - deliver it live, store it in the outbox, or neither.
+
+    WsTopicPolicyTopic:
+      type: object
+      description: >-
+        A declared topic. A declaration without `typeId` meets every type id on its topic; the first declaration a
+        message's topic id and type id meet decides it. `fanout` is resolved, never left to the default.
+      required: [topicId, participation, fanout]
+      properties:
+        topicId:
+          type: string
+          minLength: 1
+        typeId:
+          type: string
+          minLength: 1
+        participation:
+          type: string
+          enum: [members, granted, server]
+        fanout:
+          $ref: '#/components/schemas/WsTopicFanout'
+      additionalProperties: false
+
+    WsTopicPolicyProxyRoute:
+      type: object
+      description: >-
+        A proxy route the server publishes a matching message on: on its own `fanout`, else the fanout of the topic the
+        message meets, and also on the topic's fanout unless `suppressDefaultFanout` is true.
+      required: [from, suppressDefaultFanout]
+      properties:
+        from:
+          $ref: '#/components/schemas/WsTopicSelector'
+        fanout:
+          $ref: '#/components/schemas/WsTopicFanout'
+        suppressDefaultFanout:
+          type: boolean
+      additionalProperties: false
+
+    WsTopicSelector:
+      type: object
+      description: A topic id, a type id, or both; an absent field matches every value.
+      minProperties: 1
+      properties:
+        topicId:
+          type: string
+          minLength: 1
+        typeId:
+          type: string
+          minLength: 1
+      additionalProperties: false
 
     ApiEndpoints:
       type: object
