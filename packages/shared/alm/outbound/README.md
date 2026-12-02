@@ -1123,9 +1123,9 @@ track it holds remembers the newest `2 × burst` msgIds it charged, and the trac
 refilled. A second first admission of one `msgId` in that window spends nothing, as the WS leg after an RTC leg refused
 at admission does. A hand-over (stage `hand-over`), a replan, a dequeue, a commit retried on a moved head, a repair
 retransmission and an explicit `dispatchPlan` (relay forwards; the WS server, whose runtime holds no ledger) spend
-nothing. Two residuals are stated. A re-enqueue of an admitted `msgId` that follows more than `2 × burst` later charges
-on a track that never goes idle is charged again, and past the rate reads `capacity` rather than `duplicate`; the
-refusal is retryable. An ordered world broadcast that the volatile bound refuses after its track charge keeps the
+nothing. Two residuals are stated. On a track that never goes idle, a re-enqueue of an admitted `msgId` after more
+than `2 × burst` later charges is charged again; past the rate it reads `capacity`, not `duplicate`. The refusal is
+retryable. An ordered world broadcast that the volatile bound refuses after its track charge keeps the
 spent token: one token, refilled in 500 ms at the shipped figures, and a retry of the same `msgId` is free while its
 track is held.
 

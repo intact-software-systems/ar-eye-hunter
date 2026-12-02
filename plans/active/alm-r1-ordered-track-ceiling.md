@@ -127,8 +127,8 @@ With no latency added, one track kept up at 2, 3 and 5 a second and not at 10 (7
 five-publisher shape kept up at +5 ms, ordered and unordered.
 
 **Against the record.** The ceiling on record is about 3 a second at +5 ms, in #885's harness on a quiet host. On
-`main` as merged, in the cell and on this loaded host, 3 a second held in one run of three, and 2 a second in three of
-four. The one track at 10 a second with no latency added wrote 70 of 2,800. On `main` before #885 that shape wrote
+`main` as merged, in the cell and on this loaded host, 3 a second held in one run of three, and 2 a second in two of
+three. The one track at 10 a second with no latency added wrote 70 of 2,800. On `main` before #885 that shape wrote
 2,800 of 2,800 in one run, and on #885's tree at `29e4c50c` it kept up in one run of three. That fits the candidate
 cause #885's comment named, more statements per message, but one run on a loaded host does not establish it. No
 reading of `main` as merged on a quiet host exists. The artifacts of all 19 runs are kept in the session group's

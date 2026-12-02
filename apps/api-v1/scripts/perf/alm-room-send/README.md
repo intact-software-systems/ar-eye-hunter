@@ -766,9 +766,7 @@ One publisher, one track, at +5 ms:
 | 10/s | 0 of 1  | 56 of 2,800                                     |
 
 The miss at 2 a second was the session's first run, at a load of 29. With no latency added, one
-track kept up at 2, 3 and 5 a second, and wrote 70 of 2,800 copies at 10 a second. The R1 design and
-its rulings count 2 a second as 3 of 4: that count includes the run at 2 a second with no latency
-added. Five
+track kept up at 2, 3 and 5 a second, and wrote 70 of 2,800 copies at 10 a second. Five
 publishers at 2 a second at +5 ms kept up, ordered and unordered. No run wrote a copy ahead of a
 lower sequence of its track, wrote a copy twice, or handed a send to its subscriber more than
 once. The browser refuses a hop-ordered track past 2 sends a second, with a burst of 2, from these

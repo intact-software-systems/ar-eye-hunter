@@ -271,8 +271,8 @@ Receivers of one ordered track stop getting its messages, or get them seconds la
     hop-ordered send's missed copy is not repaired (limit 3).
   - A track faster than the ruled ceiling, about 2 messages a second at +5 ms on `main`. A
     browser refuses its own send past 2 a second, burst 2, on one track (`capacity`,
-    `ordered-track-rate`), so such a track comes from a client that skips that check. The WS
-    server's caps do not rate one track yet.
+    `ordered-track-rate`), so such a track comes from a client without that check (a modified
+    client, or a tab on an older bundle). The WS server's caps do not rate one track yet.
 - What to do: check database latency and `lostParks`; move a fast ordered stream to edge order.
 
 ### A parked control

@@ -1852,12 +1852,13 @@ and none is met in full.
    them on a granted publication, a preview capability (T4; checked after #973, and no pull
    request up to #989 changed the matrix file, checked in `git log`).
 2. _No silent loss or duplication._ Open. Of the Blockers in 5.1 and 5.7, R2, R15 and R20 are
-   closed (#885; #955 and #963; #965), R3 by #1004 and R22 by #984; R1, R21, T1 and T4 are open. R17 is closed as a
+   closed (#885; #955 and #963; #965), R3 by #1004 and R22 by #984; R1 (open until #1002 merges), R21, T1 and T4 are open. R17 is closed as a
    stated limit. T2 and T3, both Should, are closed (#939, #930). R21 and R22, found since #948, are
    silent losses on a cluster and for a large room unicast; each was ruled on 2026-11-29 a Blocker,
    to be fixed in its own slice. R21's recipe (#985) and delivery (#990) are on `main` and the
    receipt of one (#997) is open; R22's fix is #984. R1 is not read closed: decision 18 makes its
-   close a stated ceiling and a typed refusal of a faster ordered track, not yet built (section 7).
+   close a stated ceiling and a typed refusal of a faster ordered track, built in #1002; R1 closes
+   when it merges (section 7).
 3. _The gate holds._ Open. The `rtc` three-agent leg's recipe is fixed by #966 and passed 7 of 10
    pinned runs. The lane wait for the knock-on is on `main` (#980). With it in place,
    `relayed-unreceipted-gap-renewal` has failed on 1 of 3 runs on record, at its gap-request wait,
