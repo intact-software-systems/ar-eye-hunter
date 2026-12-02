@@ -38,11 +38,11 @@ export function toALFrozenMulticastMessage(message: ALMessage, audience: ALFroze
 }
 
 /**
- * The candidate as the original would compare to it. Freezing an unfrozen multicast's audience is the one
- * change a planned or stored copy may add to its original, so that change alone is removed; a copy that drops
- * or changes a frozen audience still differs. A room broadcast, or a principal broadcast naming its principal, is
- * frozen as the multicast of its room, floors and narrowed audience less its exclusions: a frozen copy of that room
- * within the list, and outside the exclusions, compares as its original.
+ * The candidate as the original would compare to it. Freezing an unfrozen multicast's audience, with the granted mark
+ * a granted publication's freeze adds, is the one change a planned or stored copy may add to its original, so that
+ * change alone is removed; a copy that drops or changes a frozen audience still differs. A room broadcast, or a
+ * principal broadcast naming its principal, is frozen as the multicast of its room, floors and narrowed audience less
+ * its exclusions: a frozen copy of that room within the list, and outside the exclusions, compares as its original.
  */
 export function toALFreezeComparableMessage(original: ALMessage, candidate: ALMessage): ALMessage {
     const frozen = resolveALFrozenMulticastAudience(candidate.targets);
@@ -59,7 +59,12 @@ export function toALFreezeComparableMessage(original: ALMessage, candidate: ALMe
     ) {
         return candidate;
     }
-    const { recipientPeerIds: _recipientPeerIds, snapshotVersion: _snapshotVersion, ...targets } = candidate.targets;
+    const {
+        recipientPeerIds: _recipientPeerIds,
+        snapshotVersion: _snapshotVersion,
+        granted: _granted,
+        ...targets
+    } = candidate.targets;
     return { ...candidate, targets };
 }
 

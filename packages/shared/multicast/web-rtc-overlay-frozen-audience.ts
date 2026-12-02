@@ -132,6 +132,11 @@ export function isRtcUnfrozenRoomMessage(message: ALMessage): boolean {
     }
 }
 
+/**
+ * The origin's room send frozen as the multicast of its audience. A granted publication -- the one send frozen to its
+ * subscribe holders -- is marked granted there, before its admission signs it, so the proof carries the origin's word
+ * that its topic is granted to a receiver whose snapshot does not grant it yet (Q5); no other send is marked.
+ */
 export function toRtcFrozenRoomMessage(
     message: ALMessage,
     admission: Extract<RtcRoomSnapshotAdmission, { readonly kind: 'authorized'; }>,
@@ -143,6 +148,13 @@ export function toRtcFrozenRoomMessage(
         narrowing: toRtcAudienceNarrowing(message),
         leader: toALLeaderNarrowing(message, admission.leaderSessionId)
     });
+    const multicast = toRtcFrozenMulticastMessage(message, frozen);
+    return origin.subscribeHolders === null || multicast.targets?.mode !== 'multicast'
+        ? multicast
+        : { ...multicast, targets: { ...multicast.targets, granted: true } };
+}
+
+function toRtcFrozenMulticastMessage(message: ALMessage, frozen: ALFrozenMulticastAudience): ALMessage {
     const targets = message.targets;
     if (targets?.mode !== 'broadcast' || targets.groupRef === undefined) {
         return toALFrozenMulticastMessage(message, frozen);

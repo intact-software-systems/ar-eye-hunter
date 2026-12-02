@@ -260,8 +260,8 @@ export class RtcSignedPublicationCarrier {
     /**
      * A frame its room refused keeps the room's refusal. A frame that must carry a proof, and a proof on a frame that
      * needs none, is judged by the publication admission on a plan its room authorized, or with no readable snapshot (a
-     * granted frame then fails closed, an ordinary room send keeps its room's not-yet-in-sync hold, and a proof that is
-     * not needed is refused). Any other frame keeps its room plan.
+     * frame on a topic this page grants then fails closed; an ordinary room send, and one its origin marked granted,
+     * keeps its room's not-yet-in-sync hold; a proof that is not needed is refused). Any other frame keeps its room plan.
      */
     planIncomingPublication(input: RtcSignedPublicationCarrier.IncomingPlanInput): ALMessageHandlingPlan {
         const { msg, snapshot, admission } = input;
@@ -331,7 +331,8 @@ interface RoomPlanKeepingInput {
 
 /**
  * The room's plan stands for a frame that neither needs nor carries a proof, for one its readable room refused, and
- * for an ordinary room send with no readable snapshot, which the room holds not yet in sync until it can judge the key.
+ * for a room send on a topic this page does not grant with no readable snapshot, which the room holds not yet in sync
+ * until it can judge the key and, for a frame its origin marked granted, the grant.
  */
 function keepsRoomPlan(input: RoomPlanKeepingInput): boolean {
     const { snapshot, proofRequired } = input;

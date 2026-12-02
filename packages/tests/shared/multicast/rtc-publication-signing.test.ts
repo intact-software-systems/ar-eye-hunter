@@ -44,6 +44,7 @@ import {
     ORIGIN_ROOM,
     toOriginDirectedSnapshot,
     toOriginFrozenTargets,
+    toOriginGrantedTargets,
     toOtherScopeMember,
     toOtherScopeSession,
     type RtcOriginOverlayFixture
@@ -92,7 +93,7 @@ describe('the RTC origin of a granted publication', () => {
 
         expect(admitted.verdict.kind, admitted.reason).toBe('admitted');
         expect(admitted.message.proof).toEqual({ alg: 'ES256', keyId: crypto.keyPair.keyId, signature: expect.any(String) });
-        expect(admitted.message.targets).toEqual(toOriginFrozenTargets(['b', 'c'], 3));
+        expect(admitted.message.targets).toEqual(toOriginGrantedTargets(['b', 'c'], 3));
         const copies = [...fixture.channels.b!.sent, ...fixture.channels.c!.sent];
         expect(copies).toHaveLength(2);
         for (const carried of [stored, ...copies]) {
@@ -100,6 +101,22 @@ describe('the RTC origin of a granted publication', () => {
             expect(toALPublicationProofSigningInput(carried)).toBe(toALPublicationProofSigningInput(admitted.message));
             expect((await verifyProof(crypto, carried)).left).toBeUndefined();
         }
+    });
+
+    it.each<[string, string, Record<string, true>]>([
+        ['a granted publication', PUBLICATION_TOPIC_ID, { granted: true }],
+        ['an ordinary room send', 'room.chat', {}]
+    ])('marks %s granted when it freezes it, before it signs, and every copy carries the mark (Q5)', async (_name, topicId, mark) => {
+        const crypto = await createAvailablePublicationCryptoFixture();
+        const fixture = createGrantedFixture(crypto, toKeyedSnapshot(crypto));
+        const message = { ...createGrantedMulticast('none'), route: { ...GRANTED_ROUTE, topicId } };
+
+        const admitted = await enqueueLegAndDrain(fixture, message, 'hold');
+
+        expect(admitted.verdict.kind, admitted.reason).toBe('admitted');
+        expect(admitted.message.targets).toEqual({ ...toOriginFrozenTargets(['b', 'c'], 3), ...mark });
+        expect(fixture.channels.b!.sent.map((sent) => sent.targets)).toEqual([admitted.message.targets]);
+        expect((await verifyProof(crypto, admitted.message)).left).toBeUndefined();
     });
 
     // Admission and dequeue are pinned through the leg and its sent copies above; these two stages have no public probe.
@@ -170,9 +187,9 @@ describe('the RTC origin of a granted publication', () => {
         const admitted = await enqueueLegAndDrain(fixture, createGrantedMulticast('none'), 'hold');
 
         expect(admitted.verdict.kind, admitted.reason).toBe('admitted');
-        expect(admitted.message.targets).toEqual(toOriginFrozenTargets(['b'], 3));
+        expect(admitted.message.targets).toEqual(toOriginGrantedTargets(['b'], 3));
         expect((await verifyProof(crypto, admitted.message)).left).toBeUndefined();
-        expect(fixture.channels.b!.sent.map((sent) => sent.targets)).toEqual([toOriginFrozenTargets(['b'], 3)]);
+        expect(fixture.channels.b!.sent.map((sent) => sent.targets)).toEqual([toOriginGrantedTargets(['b'], 3)]);
     });
 
     it('signs and carries a granted publication that asks a receipt, its receipt expecting the narrowed audience', async () => {
@@ -183,7 +200,7 @@ describe('the RTC origin of a granted publication', () => {
         const admitted = await enqueueLegAndDrain(fixture, message, 'hand-over');
 
         expect(admitted.verdict.kind, admitted.reason).toBe('admitted');
-        expect(admitted.message.targets).toEqual(toOriginFrozenTargets(['b'], 3));
+        expect(admitted.message.targets).toEqual(toOriginGrantedTargets(['b'], 3));
         expect(fixture.channels.b!.sent.map((sent) => sent.proof)).toEqual([admitted.message.proof]);
         expect((await verifyProof(crypto, fixture.channels.b!.sent[0]!)).left).toBeUndefined();
         expect(await fixture.resources.admissionStore.readPendingAck({ originPeerId: 'a', msgId: message.id.msgId }))
@@ -201,7 +218,7 @@ describe('the RTC origin of a granted publication', () => {
         const admitted = await enqueueLegAndDrain(fixture, message, 'hand-over');
 
         expect(admitted.verdict.kind, admitted.reason).toBe('admitted');
-        expect(admitted.message.targets).toEqual(toOriginFrozenTargets(['b'], 3));
+        expect(admitted.message.targets).toEqual(toOriginGrantedTargets(['b'], 3));
         expect((await verifyProof(crypto, admitted.message)).left).toBeUndefined();
         expect(await fixture.resources.admissionStore.readPendingAck({ originPeerId: 'a', msgId: message.id.msgId }))
             .toMatchObject({ mode: 'receiver', expectedPeerIds: ['b'] });
@@ -216,9 +233,9 @@ describe('the RTC origin of a granted publication', () => {
         const admitted = await enqueueLegAndDrain(fixture, message, 'hand-over');
 
         expect(admitted.verdict.kind, admitted.reason).toBe('admitted');
-        expect(admitted.message.targets).toEqual(toOriginFrozenTargets(['b'], 3));
+        expect(admitted.message.targets).toEqual(toOriginGrantedTargets(['b'], 3));
         expect((await verifyProof(crypto, admitted.message)).left).toBeUndefined();
-        expect(fixture.channels.b!.sent[0]?.targets).toEqual(toOriginFrozenTargets(['b'], 3));
+        expect(fixture.channels.b!.sent[0]?.targets).toEqual(toOriginGrantedTargets(['b'], 3));
         expect(await fixture.resources.admissionStore.readPendingAck({ originPeerId: 'a', msgId: message.id.msgId }))
             .toMatchObject({ mode: 'receiver', expectedPeerIds: ['b'] });
     });
@@ -300,7 +317,7 @@ describe('the RTC origin of a granted publication', () => {
 
             expect(message.delivery).toBeUndefined();
             expect(admitted.verdict.kind, admitted.reason).toBe('admitted');
-            expect(admitted.message.targets).toEqual(toOriginFrozenTargets([], 3));
+            expect(admitted.message.targets).toEqual(toOriginGrantedTargets([], 3));
             expect([...fixture.channels.b!.sent, ...fixture.channels.c!.sent]).toEqual([]);
             expect(fixture.settlements.filter((settlement) => settlement.kind === 'acknowledgement')).toEqual([
                 expect.objectContaining({ msgId: message.id.msgId, mode: 'receiver', expectedRecipientPeerIds: [], complete: true })
@@ -332,7 +349,7 @@ describe('the RTC origin of a granted publication', () => {
         const admitted = await enqueueLegAndDrain(fixture, message, 'hand-over');
 
         expect(admitted.verdict.kind, admitted.reason).toBe('admitted');
-        expect(admitted.message.targets).toEqual(toOriginFrozenTargets(['b', 'c'], 3));
+        expect(admitted.message.targets).toEqual(toOriginGrantedTargets(['b', 'c'], 3));
         expect((await verifyProof(crypto, admitted.message)).left).toBeUndefined();
     });
 
@@ -375,7 +392,7 @@ describe('the RTC origin of a granted publication', () => {
 
         expect(result.verdict, result.reason).toMatchObject(verdict);
         if (verdict.kind === 'admitted') {
-            expect(result.message.targets).toEqual(toOriginFrozenTargets(['c'], 3));
+            expect(result.message.targets).toEqual(toOriginGrantedTargets(['c'], 3));
             expect((await verifyProof(crypto, result.message)).left).toBeUndefined();
         }
         else {
@@ -531,9 +548,9 @@ describe('the ordering record of a granted publication its RTC origin signs', ()
 
         const second = await enqueueLegAndDrain(fixture, toFeedFrame(createGrantedMulticast('none'), 2), 'hold');
 
-        expect(first.message.targets).toEqual(toOriginFrozenTargets(['b'], 3));
+        expect(first.message.targets).toEqual(toOriginGrantedTargets(['b'], 3));
         expect(second.verdict.kind, second.reason).toBe('admitted');
-        expect(second.message.targets).toEqual(toOriginFrozenTargets(['b', 'c'], 4));
+        expect(second.message.targets).toEqual(toOriginGrantedTargets(['b', 'c'], 4));
         expect(second.message.ordering?.priorSeqByRecipient).toEqual({ c: 0 });
         expect((await verifyProof(crypto, second.message)).left).toBeUndefined();
         expect(fixture.channels.c!.sent.at(-1)?.ordering).toEqual(second.message.ordering);
@@ -579,7 +596,7 @@ describe('the ordering record of a granted publication its RTC origin signs', ()
         await vi.advanceTimersByTimeAsync(200);
 
         expect(held.verdict, held.reason).toMatchObject({ kind: 'admitted', durable: true });
-        expect(stored.targets).toEqual(toOriginFrozenTargets(['b'], 3));
+        expect(stored.targets).toEqual(toOriginGrantedTargets(['b'], 3));
         expect((await verifyProof(crypto, stored)).left).toBeUndefined();
         expect(replanned.dropReasonCode, replanned.dropReason).toBeUndefined();
         expect(replanned.msg).toEqual(stored);

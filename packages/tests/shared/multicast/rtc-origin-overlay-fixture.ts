@@ -275,6 +275,11 @@ export function toOriginFrozenTargets(recipientPeerIds: readonly string[], snaps
     return { mode: 'multicast', groupRef: ORIGIN_ROOM, recipientPeerIds, snapshotVersion };
 }
 
+/** The targets an origin freezes a granted publication to: its frozen audience and the granted mark (Q5). */
+export function toOriginGrantedTargets(recipientPeerIds: readonly string[], snapshotVersion: number): ALTargets {
+    return { mode: 'multicast', groupRef: ORIGIN_ROOM, recipientPeerIds, snapshotVersion, granted: true };
+}
+
 export function readSentTargets(captured: CapturedChannel): readonly (ALTargets | undefined)[] {
     return captured.sent.map((message) => message.targets);
 }

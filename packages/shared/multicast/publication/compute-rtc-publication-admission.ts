@@ -8,8 +8,9 @@ import { resolveRoomObservationDenial } from '../room-authority/rtc-room-snapsho
 export interface RtcPublicationAdmissionInput {
     readonly message: ALMessage;
     /**
-     * Whether the receiving page classifies the frame's topic as granted: a granted frame is delivered only under the
-     * topic's grants, and only by a page whose snapshot is not behind the frame's, which might not yet hold the grant.
+     * Whether the receiving page classifies the frame's topic as granted. A frame is judged granted when it is, or when
+     * its origin marked it granted: delivered only under the topic's grants, and only by a page whose snapshot is not
+     * behind the frame's, which might not yet hold the grant.
      */
     readonly topicGranted: boolean;
     /** Whether the frame must carry its origin's proof (`isRtcPublisherProofRequired`); no other may carry one. */
@@ -52,8 +53,10 @@ export interface RtcPublicationAdmitted {
 
 /**
  * A frame that must carry its origin's proof, as a relay or receiver judges it against its own readable snapshot: it
- * forwards only an admitted frame. A granted publication is held while the receiver's snapshot is behind the one its
- * origin froze it at (S3-R4), then delivered only to a principal that may subscribe and holds an active token. An
+ * forwards only an admitted frame. A granted publication -- on a topic the receiver grants, or one its origin marked
+ * granted under its proof (Q5) -- is held while the receiver's snapshot is behind the one its origin froze it at
+ * (S3-R4), then delivered only to a principal that may subscribe and holds an active token, from a sender that may
+ * publish: a marked frame whose topic a snapshot as new as its freeze does not grant is refused `no-publish-grant`. An
  * ordinary room send, which needs no grant, is judged by its sender's key in the receiver's snapshot alone, however far
  * behind the freeze that snapshot is, and keeps the delivery its room plan gives it. A proof on a frame that needs none
  * is refused first, since no rule of a proof may read it; a frame naming no room is unbound next, since no snapshot of
@@ -84,13 +87,14 @@ export function computeRtcPublicationAdmission(
     if (resolvePublicationKey(snapshot, message.id.senderId, input.nowEpochMs)?.keyId !== proof.keyId) {
         return toRefusal('unknown-key');
     }
-    if (input.topicGranted && snapshot.group.snapshotVersion < targets.snapshotVersion) {
+    const granted = input.topicGranted || targets.granted === true;
+    if (granted && snapshot.group.snapshotVersion < targets.snapshotVersion) {
         return toRefusal('authority-ahead');
     }
     if (!input.signatureValid) {
         return toRefusal('invalid-signature');
     }
-    return input.topicGranted ? toPublicationDelivery(input, snapshot) : Either.ofRight({ delivery: 'deliver' });
+    return granted ? toPublicationDelivery(input, snapshot) : Either.ofRight({ delivery: 'deliver' });
 }
 
 /** After the proof and its key: the sender must hold publish, and the receiver delivers only what it may subscribe. */

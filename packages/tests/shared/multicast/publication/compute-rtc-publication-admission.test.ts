@@ -8,6 +8,7 @@ import {
     type RtcPublicationAdmitted,
     type RtcPublicationRefusalCode
 } from '@shared/multicast/publication/compute-rtc-publication-admission.ts';
+import { Either } from '@shared/resilience/Either.ts';
 
 import { ORIGIN_ROOM } from '../rtc-origin-overlay-fixture.ts';
 import {
@@ -39,6 +40,22 @@ const NEEDS_NO_PROOF = { topicGranted: false, proofRequired: false } as const;
 
 /** An ordinary room send, on a topic the page does not grant: it needs a proof and no grant, whatever its receipt. */
 const ORDINARY_ROOM_SEND = { topicGranted: false, proofRequired: true } as const;
+
+/** A frame its origin froze as a granted publication: its signed mark says the topic is granted. */
+const MARKED = createSignedLookingMulticast({ granted: true });
+
+const UNMARKED = { message: createSignedLookingMulticast() } as const;
+
+/** A receiver that declared no granted channel and whose snapshot lists no grant row for the topic. */
+const UNGRANTED = { topicGranted: false } as const;
+
+const UNGRANTED_ROOM = createPublicationRoomSnapshot({ ...ROOM, grants: {} });
+
+const BEHIND = createPublicationRoomSnapshot({ ...ROOM, snapshotVersion: 2 });
+
+const BEHIND_UNGRANTED = createPublicationRoomSnapshot({ ...ROOM, snapshotVersion: 2, grants: {} });
+
+const REVOKED = createPublicationRoomSnapshot({ ...ROOM, grants: { b: PUBLISH_AND_SUBSCRIBE } });
 
 describe('computeRtcPublicationAdmission', () => {
     it.each<[string, Partial<RtcPublicationAdmissionInput>, RtcPublicationRefusalCode]>([
@@ -209,6 +226,51 @@ describe('computeRtcPublicationAdmission', () => {
         expect(admission.left).toEqual({ code: 'unknown-key' });
     });
 
+    it.each<[string, Partial<RtcPublicationAdmissionInput>, Either<{ code: RtcPublicationRefusalCode; }, RtcPublicationAdmitted>]>([
+        ['marked, on a topic the receiver grants, behind the freeze', { snapshot: BEHIND }, Either.ofLeft({ code: 'authority-ahead' })],
+        ['marked, on a topic the receiver grants, as new as the freeze', {}, Either.ofRight({ delivery: 'deliver' })],
+        [
+            'marked, on a topic the receiver does not grant, behind the freeze',
+            { ...UNGRANTED, snapshot: BEHIND_UNGRANTED },
+            Either.ofLeft({
+                code: 'authority-ahead'
+            })
+        ],
+        [
+            'marked, on a topic the receiver does not grant, as new as the freeze',
+            { ...UNGRANTED, snapshot: UNGRANTED_ROOM },
+            Either.ofLeft({
+                code: 'no-publish-grant'
+            })
+        ],
+        ['unmarked, on a topic the receiver grants, behind the freeze', { ...UNMARKED, snapshot: BEHIND }, Either.ofLeft({ code: 'authority-ahead' })],
+        [
+            'unmarked, on a topic the receiver grants, whose snapshot revoked its publisher',
+            { ...UNMARKED, snapshot: REVOKED },
+            Either.ofLeft({
+                code: 'no-publish-grant'
+            })
+        ],
+        [
+            'unmarked, on a topic the receiver does not grant, behind the freeze',
+            { ...UNMARKED, ...UNGRANTED, snapshot: BEHIND_UNGRANTED },
+            Either.ofRight({
+                delivery: 'deliver'
+            })
+        ],
+        [
+            'unmarked, on a topic the receiver does not grant, as new as the freeze',
+            { ...UNMARKED, ...UNGRANTED, snapshot: UNGRANTED_ROOM },
+            Either.ofRight({
+                delivery: 'deliver'
+            })
+        ]
+    ])('judges a frame %s: granted by its mark or the receiver\'s grant, else by its key alone (Q5)', (_name, override, expected) => {
+        const admission = computeRtcPublicationAdmission({ ...toAdmissionInput(), message: MARKED, ...override });
+
+        expect([admission.left, admission.right]).toEqual([expected.left, expected.right]);
+    });
+
     it('carries no payload resource in any refusal it returns', () => {
         const message = createSignedLookingMulticast({ text: 'secret-resource-text' });
         const refusals = [
@@ -229,6 +291,7 @@ interface SignedLookingMulticastInput {
     readonly text?: string;
     readonly proof?: undefined;
     readonly targets?: ALMessage['targets'];
+    readonly granted?: true;
 }
 
 /** A frozen room multicast carrying a proof: the admission reads only its keyId, the verifier judges its bytes. */
@@ -239,7 +302,8 @@ function createSignedLookingMulticast(input: SignedLookingMulticastInput = {}): 
         resourceId: 'feed-1',
         recipientPeerIds: ['a', 'b', 'r'],
         snapshotVersion: input.snapshotVersion ?? 3,
-        text: input.text
+        text: input.text,
+        granted: input.granted
     });
     const proof = { alg: 'ES256' as const, keyId: input.keyId ?? `key-${senderId}`, signature: 'signature' };
     return {
