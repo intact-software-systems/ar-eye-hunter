@@ -48,13 +48,9 @@ import {
     type ReceiptClusterState
 } from './ws-queue-box-server-receipt-fixture.ts';
 
-// The S7 caps finding of the PR #964 review: a second copy of a live message id is admitted again when it names
-// another dedup key, because the store's duplicate check reads only the row of the key the copy names. The
-// maintainer ruled on 2026-11-29 "No: pin it, then refuse (Recommended)": first pin the re-admission and what a
-// recipient receives, then the WS server answers such a copy as a duplicate of the live id whatever key it names.
-// The `pins` tests record today's behaviour and stay green. The `ruled` tests state the ruling; they are `it.fails`
-// because they fail today, and the change that implements the refusal turns them into plain `it` and removes the pins.
-// The `control` tests send the second copy under the first copy's own key: they pass the ruled assertions today.
+// The S7 caps finding of the PR #964 review: a second copy of a live message id was admitted again when it named
+// another dedup key. Ruled 2026-11-29: such a copy is answered as a duplicate of the live id whatever key it names,
+// exactly as a copy under the first copy's own key is. The `control` tests send that same-key copy.
 
 const T0 = Date.UTC(2026, 10, 29, 12);
 const MESSAGE_ID = 'message-1';
@@ -95,9 +91,6 @@ interface ReadmissionCase {
     readonly name: string;
     readonly first: Dedup;
     readonly second: Dedup;
-    /** The dedup rows by the key each mode files under: the semantic key itself, `msgId`, or `senderId:msgId`. */
-    readonly dedupRowsAfterFirst: readonly string[];
-    readonly dedupRowsAfterSecond: readonly string[];
 }
 
 const SEMANTIC_K1: Dedup = { algo: 'semantic-key', opts: { windowMs: 60_000, semanticKey: 'K1' } };
@@ -109,23 +102,17 @@ const CASES: readonly ReadmissionCase[] = [
     {
         name: 'a semantic-key copy under K1, then one under K2',
         first: SEMANTIC_K1,
-        second: SEMANTIC_K2,
-        dedupRowsAfterFirst: ['K1'],
-        dedupRowsAfterSecond: ['K1', 'K2']
+        second: SEMANTIC_K2
     },
     {
         name: 'a msg-id copy, then a msg-id+sender copy',
         first: MSG_ID,
-        second: MSG_ID_AND_SENDER,
-        dedupRowsAfterFirst: ['message-1'],
-        dedupRowsAfterSecond: ['message-1', 'session-1:message-1']
+        second: MSG_ID_AND_SENDER
     },
     {
         name: 'a msg-id+sender copy, then a msg-id copy',
         first: MSG_ID_AND_SENDER,
-        second: MSG_ID,
-        dedupRowsAfterFirst: ['session-1:message-1'],
-        dedupRowsAfterSecond: ['message-1', 'session-1:message-1']
+        second: MSG_ID
     }
 ];
 
@@ -146,8 +133,6 @@ interface ReadmissionObservation {
     readonly answers: readonly (string | undefined)[];
     readonly envelopeAfterFirst: StoredEnvelope;
     readonly envelopeAfterSecond: StoredEnvelope;
-    readonly dedupRowsAfterFirst: readonly string[];
-    readonly dedupRowsAfterSecond: readonly string[];
     /** The payloads of every frame for `message-1` the connected recipient socket was sent. */
     readonly recipientPayloads: readonly string[];
     /** The payloads the server's own inbox observer was handed. */
@@ -179,7 +164,6 @@ interface ReceiptedObservation {
     readonly envelopeAfterSecond: StoredEnvelope;
     /** Every receipt frame the origin's socket was sent for the message, in order, without deduplication. */
     readonly originReceipts: readonly OriginReceipt[];
-    readonly headAfterFirst: ALReceiptRecordHead | undefined;
     readonly headAfterSecond: ALReceiptRecordHead | undefined;
     /** The head rows the receipt record holds after the second copy, of any message. */
     readonly headRowCount: number;
@@ -221,28 +205,10 @@ interface ReceiptedRoom {
 
 describe('WS server: a second copy of a live message id under another dedup key', () => {
     describe.each(CASES)('$name', (testCase) => {
-        it.each(TIMINGS)('pins: the second copy is admitted and replaces the envelope (first delivery %s)', async (timing) => {
-            const observed = await sendTwoCopies(testCase, timing);
-
-            expect(observed.answers).toEqual(['admitted', 'admitted']);
-            expect(observed.envelopeAfterFirst).toEqual({ payload: FIRST_PAYLOAD, retainUntilMs: FIRST_DEADLINE_MS });
-            expect(observed.envelopeAfterSecond).toEqual({ payload: SECOND_PAYLOAD, retainUntilMs: SECOND_DEADLINE_MS });
-            expect(observed.dedupRowsAfterFirst).toEqual(testCase.dedupRowsAfterFirst);
-            expect(observed.dedupRowsAfterSecond).toEqual(testCase.dedupRowsAfterSecond);
-            // The delivery work is keyed by the message identity, so the recipient is sent the message once; it reads
-            // the envelope row when it runs, so a delivery still owed sends the second copy's payload instead.
-            const received = timing === 'delivered' ? FIRST_PAYLOAD : SECOND_PAYLOAD;
-            expect(observed.recipientPayloads).toEqual([received]);
-            expect(observed.inboxPayloads).toEqual([received]);
-        });
-
-        // Ruled 2026-11-29: red until the WS server answers such a copy as a duplicate of the live id.
-        it.fails.each(TIMINGS)('ruled: the second copy is a duplicate of the live id (first delivery %s)', async (timing) => {
+        it.each(TIMINGS)('ruled: the second copy is a duplicate of the live id (first delivery %s)', async (timing) => {
             expectDuplicateOfLiveId(await sendTwoCopies(testCase, timing));
         });
 
-        // Green: a second copy under the first copy's own key already gets the ruled answer, so the ruled test asks
-        // nothing the duplicate path does not already do.
         it.each(TIMINGS)('control: a second copy under the same key is a duplicate today (first delivery %s)', async (timing) => {
             expectDuplicateOfLiveId(await sendTwoCopies({ ...testCase, second: testCase.first }, timing));
         });
@@ -254,21 +220,7 @@ describe('WS server: a second copy of a live message id under another dedup key'
 // one head per message, written only if absent. Its delivery goes through the server's outbox, as production's does.
 describe.each(RECEIPTED_ACKS)('WS server: a second copy of a live receipted (%s) room send under another dedup key', (ack) => {
     describe.each(CASES)('$name', (testCase) => {
-        it.each(TIMINGS)('pins: the second copy is admitted, unanswered, and the head stays the first (first delivery %s)', async (timing) => {
-            const observed = await sendTwoReceiptedCopies(ack, testCase, timing);
-
-            expect(observed.answers).toEqual(['admitted', 'admitted']);
-            // The second copy's opening finds the first head and loses, so no receipt answers it.
-            expect(observed.originReceipts.map(toAnsweredReceipt)).toEqual([OPEN_RECEIPT]);
-            expect(observed.headAfterFirst).toEqual(FIRST_HEAD);
-            expect(observed.headAfterSecond).toEqual(FIRST_HEAD);
-            expect(observed.headRowCount).toBe(1);
-            expect(observed.envelopeAfterSecond).toEqual({ payload: SECOND_PAYLOAD, retainUntilMs: SECOND_DEADLINE_MS });
-            expect(observed.recipientPayloads).toEqual([timing === 'delivered' ? FIRST_PAYLOAD : SECOND_PAYLOAD]);
-        });
-
-        // Ruled 2026-11-29: red until the WS server answers such a copy as a duplicate of the live id.
-        it.fails.each(TIMINGS)(
+        it.each(TIMINGS)(
             'ruled: the second copy is a duplicate, answered as a re-sent copy from the unchanged record (first delivery %s)',
             async (timing) => {
                 expectReceiptedDuplicateOfLiveId(await sendTwoReceiptedCopies(ack, testCase, timing));
@@ -312,14 +264,12 @@ async function sendTwoCopies(testCase: ReadmissionCase, timing: Timing): Promise
         ? expect.poll(() => readRecipientPayloads(recipient)).toEqual([FIRST_PAYLOAD])
         : expect.poll(() => readWorkStatuses(fixture.admission.workQueue)).toEqual(['RETRY', 'RETRY']));
     const envelopeAfterFirst = await readIngressEnvelope(fixture);
-    const dedupRowsAfterFirst = readDedupRows(fixture);
 
     const second = await fixture.service.acceptIncomingMessage(
         toCopy(testCase.second, SECOND_PAYLOAD, SECOND_DEADLINE_MS),
         'session-1'
     );
     const envelopeAfterSecond = await readIngressEnvelope(fixture);
-    const dedupRowsAfterSecond = readDedupRows(fixture);
     if (timing === 'owed') {
         await releaseOwedDelivery({ fixture, recipient, authority, clock });
     }
@@ -329,8 +279,6 @@ async function sendTwoCopies(testCase: ReadmissionCase, timing: Timing): Promise
         answers: [first.right?.kind ?? first.left?.code, second.right?.kind ?? second.left?.code],
         envelopeAfterFirst,
         envelopeAfterSecond,
-        dedupRowsAfterFirst,
-        dedupRowsAfterSecond,
         recipientPayloads: readRecipientPayloads(recipient),
         inboxPayloads: fixture.delivered.map((message) => message.payload.resource)
     };
@@ -387,7 +335,6 @@ async function sendTwoReceiptedCopies(
     await (timing === 'delivered'
         ? expect.poll(() => tickRecipientPayloads(room)).toEqual([FIRST_PAYLOAD])
         : expect.poll(() => readWorkStatuses(room.state.inbound.workQueue)).toContain('RETRY'));
-    const headAfterFirst = (await room.record.read(RECEIPT_REF)).right?.head;
 
     room.roomView.admitNextIngress();
     const second = await room.instance.service.acceptIncomingMessage(
@@ -402,7 +349,6 @@ async function sendTwoReceiptedCopies(
         answers: [first.right?.kind ?? first.left?.code, second.right?.kind ?? second.left?.code],
         envelopeAfterSecond: await readReceiptedEnvelope(room),
         originReceipts: readOriginReceiptFrames(room.origin),
-        headAfterFirst,
         headAfterSecond: (await room.record.read(RECEIPT_REF)).right?.head,
         headRowCount: readHeadRowCount(room),
         recipientPayloads: readRecipientPayloads(room.recipient)
@@ -538,14 +484,6 @@ async function readStoredEnvelope(
 ): Promise<StoredEnvelope> {
     const stored = await readALInboundStoredMessage({ database, namespace, reference: { senderId, msgId: MESSAGE_ID } });
     return { payload: stored?.msg.payload.resource, retainUntilMs: stored?.retainUntilMs };
-}
-
-function readDedupRows(fixture: ServerIngressFixture): readonly string[] {
-    const prefix = `${fixture.admissionStore.namespace}:dedup:`;
-    return [...fixture.admission.data.keys()]
-        .filter((key) => key.startsWith(prefix))
-        .map((key) => key.slice(prefix.length))
-        .sort();
 }
 
 function readWorkStatuses(workQueue: InMemoryQueueBox): readonly string[] {
