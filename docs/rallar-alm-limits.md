@@ -36,7 +36,7 @@ The states:
 | Closed by #N                     | A merged pull request removed it. It is listed under [Closed](#closed) and kept out of the sections.                                        |
 | Preview                          | A capability that ships labelled preview (see [Preview capabilities](#preview-capabilities)).                                               |
 
-Every entry states `main` as of #990. Pull requests that are open are listed in
+Every entry states `main` as of #1010. Pull requests that are open are listed in
 [Changed by open pull requests](#changed-by-open-pull-requests).
 
 ## Ordering
@@ -107,7 +107,7 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - A renewal slower than the 30 s lease fences a live process; when the whole host sleeps or its virtual machine is paused, the process fences at its first refused renewal instead of at its own deadline.
   - Applies to: `ws`; a cluster on PostgreSQL, and a single server's restart.
   - Removed by: Nothing planned.
-  - Source: [Persistence and replay, "WebSocket connection holders"](../packages/shared-server/docs/persistence-and-replay.md#websocket-connection-holders); cluster recipes `api-v1-cluster-subscriber-instance-loss`, `api-v1-cluster-lost-server-presence-bound` and `api-v1-cluster-suspended-server-fenced` in [`packages/shared-test/black-box-runner/tests/api-v1/`](../packages/shared-test/black-box-runner/tests/api-v1/); #987, #1004. [R3]
+  - Source: [Persistence and replay, "WebSocket connection holders"](../packages/shared-server/docs/persistence-and-replay.md#websocket-connection-holders); cluster recipes `api-v1-cluster-subscriber-instance-loss`, `api-v1-cluster-lost-server-presence-bound` and `api-v1-cluster-suspended-server-fenced` in [`packages/shared-test/black-box-runner/tests/api-v1/`](../packages/shared-test/black-box-runner/tests/api-v1/); #987, #1004; #1010 (1,000 closes of one lost server finish in about 30 s locally and 50.5 s on CI from the lapse to the last close; `lost-ws-connection-holder-closes.test.ts` asserts under 60 s). [R3]
 - **Stated limit for 1.0.** The resend schedule lives in the publishing process's memory. If that process stops or crashes, nothing is sent again; the receipt reads `timed-out` at its deadline, naming who did not confirm. A recipient lost with a crashed server stays expected and is sent each receipted message of its room again up to the retry count, until its presence ends.
   - Applies to: `ws`; a cluster.
   - Removed by: Nothing planned.
@@ -136,22 +136,22 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: `ws`; server publications and sends that name no room.
   - Removed by: Nothing planned.
   - Source: [WS server README, limit 11](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path). Granted topics: see [Preview capabilities](#preview-capabilities).
-- **Stated limit for 1.0.** A unicast that names no room reaches its addressee on whichever process the addressee is connected to, on a `live-only` topic, since #990. On an `outbox` topic it is enqueued, on a `none` topic it is written to nobody, and one addressed to its own sender is handed to nobody. The topic's server handlers and proxy rules are now handed it, as they are a room unicast. It has no receipt yet: see [Receipts](#receipts).
+- **Stated limit for 1.0.** A unicast that names no room reaches its addressee on whichever process the addressee is connected to, on a `live-only` topic, since #990. On an `outbox` topic it is enqueued, on a `none` topic it is written to nobody, and one addressed to its own sender is handed to nobody. The topic's server handlers and proxy rules are now handed it, as they are a room unicast. One that asks a `receiver` receipt has a receipt of one since #997: see [Receipts](#receipts).
   - Applies to: `ws`; unicasts that name no room.
   - Removed by: Nothing planned for delivery.
-  - Source: [WS server README, limit 11](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path); #990; cluster recipe `api-v1-cluster-room-less-unicast` (#985, turned by #990). Ruled 2026-11-29: "Router's live notice (Recommended)" and "Yes, as a room unicast (Recommended)". [R21]
-- **Blocker for 1.0; fix in #984.** A room unicast of 8,000 bytes or more reaches no addressee on an API with a live publication: its notice cannot be encoded for a peer audience, and the failure returns before the local write. Its sender still reads `admitted`. A server or handler publication of that size to a peer or a principal with no stored row reaches nobody either. Keep room unicasts under 8,000 bytes until the fix lands.
-  - Applies to: `ws`; API-v1 in `postgres` pub/sub mode; room unicasts and server unicast publications.
-  - Removed by: #984 (open): the room unicast travels as the key of its stored row; a publication with no stored row crosses as fragments up to 256 KiB.
-  - Source: `encodeLiveWsNotice` in [`live-ws-notice.ts`](../packages/shared-server/rallar-system/queue-pubsub/live-ws-notice.ts) (`MAX_LIVE_WS_NOTICE_BYTES`, `oversize`); `publishRallarServerLiveWsNotice` in [`publish-rallar-server-live-ws-notice.ts`](../packages/shared-server/rallar-system/websocket/router/publish-rallar-server-live-ws-notice.ts). Ruled 2026-11-29: "Fix it in its own slice (Recommended)" and "Yes: both are Blockers (Recommended)". [R22]
-- **Open: changed by #984.** A resend of a message of 8,000 bytes or more travels as a key and is written to every session it was admitted to on the other processes, including those that confirmed or have left the room since, if still connected. Pages drop the repeat.
-  - Applies to: `ws`; receipted room sends of 8,000 bytes or more.
-  - Removed by: #984 restates the limit for its key notice.
-  - Source: [WS server README, limit 12](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path).
-- **Open: changed by #984.** A first publication whose NOTIFY throws is published again, up to three attempts with one error line each. One that fails for a deterministic reason (a notice that cannot be encoded) is never published again and prints one error line. A NOTIFY that threw after the database delivered it gives a second copy, which a page drops.
+  - Source: [WS server README, limit 11](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path); #990; #997; cluster recipe `api-v1-cluster-room-less-unicast` (#985, turned by #990). Ruled 2026-11-29: "Router's live notice (Recommended)" and "Yes, as a room unicast (Recommended)". [R21]
+- **Stated limit for 1.0.** What the server application publishes itself and what a handler replies has no stored send, so no key can name it. A unicast is written to its addressee's socket on the publishing process when that socket is open there, and is published to every process unless that socket is the session's current connection (one database query a reply). A notice of 8,000 bytes or more crosses as fragments, one NOTIFY per 5,500 bytes to every process (13 for a reply of 64 KiB of text); a lost fragment loses the message on that process, with no repair and no error line, and a process stages at most 64 transfers and 4 MiB, past which a new transfer is dropped. A message over the AL limits, or a notice over 256 KiB, is told `failed` before any write.
+  - Applies to: `ws`; API-v1 in `postgres` pub/sub mode; server publications and handler replies.
+  - Removed by: Nothing planned.
+  - Source: [WS server README, limit 17](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path); #984. [R16, R22]
+- **Stated limit for 1.0.** A resend of a room broadcast or multicast of 8,000 bytes or more travels as a key and is written to every session it was admitted to on the other processes, including those that confirmed or have left the room since, if still connected. Pages drop the repeat. A client's unicast of that size travels as a key too and reaches its addressee alone; a key a receiving process cannot resolve is dropped there with one error line.
+  - Applies to: `ws`; API-v1 in `postgres` pub/sub mode; sends of 8,000 bytes or more.
+  - Removed by: Nothing planned.
+  - Source: [WS server README, limit 12](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path); #984.
+- **Stated limit for 1.0.** A first publication whose NOTIFY throws is published again, up to three attempts with one error line each. One that fails for a deterministic reason (a key notice that is itself 8,000 bytes or more, or a notice with no stored send over 256 KiB) is never published again and prints one error line. A NOTIFY that threw after the database delivered it gives a second copy, which a page drops.
   - Applies to: `ws`; at-least-once sends on API-v1 in `postgres` pub/sub mode.
-  - Removed by: #984 restates the limit, since its notices for large unicasts no longer fail to encode.
-  - Source: [WS server README, limit 13](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path); #974.
+  - Removed by: Nothing planned.
+  - Source: [WS server README, limit 13](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path); #974; #984.
 - **Stated limit for 1.0.** One busy sender can want more resends than a process allows (50 a second, shared by every sender on the process). Repairs then come late for every sender there, and a first resend can come later than 3 s. A sender at 20 receipted sends a second also fills its own 128 scheduled entries, and its next sends are not resent at all. Watch `wsLiveResend.heldPasses` and `notScheduled.ownerFull`.
   - Applies to: `ws`; receipted room sends with a recipient that does not confirm.
   - Removed by: A per-sender share of the allowance, kept for later with the server-side limits decision.
@@ -164,17 +164,21 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: Every carrier; hop-ordered tracks.
   - Removed by: Rewriting the owner row's `deliveredLocally` in the same direct transaction that completes the message without a delivery.
   - Source: [API reference, the **Limits:** paragraph](rallar-api-reference.md#ordering-repair-and-resynchronization); #965. Ruled 2026-11-29: "Fix it on the second path". [R20]
-- **Change ruled; not started.** A second copy of a live message id is admitted again when it names another `semanticKey`, or `msg-id+sender` dedup after `msg-id`; it replaces the stored envelope and moves its expiry. Whether recipients are handed it twice is not checked. Do not reuse a message id under another dedup key. (Read from the review of #964; not verified in code for this page.)
+- **Open: changed by #1018.** A second copy of a live message id is admitted again when it names another `semanticKey`, or `msg-id+sender` dedup after `msg-id`; it replaces the stored envelope and moves its expiry. Whether recipients are handed it twice is not checked. Do not reuse a message id under another dedup key. #1018's failing pins show it today.
   - Applies to: `ws`; the WS server's inbound store.
-  - Removed by: A red test that pins it, then the server answers such a copy as a duplicate of the live id.
-  - Source: #964's review. Ruled 2026-11-29: "No: pin it, then refuse (Recommended)". [S7]
+  - Removed by: #1018 (draft): the server answers such a copy as a duplicate of the live id, whatever dedup key it names.
+  - Source: #964's review; #1018. Ruled 2026-11-29: "No: pin it, then refuse (Recommended)". [S7]
+- **Open: changed by #1019.** A latest-wins row is keyed by its `supersedenceKey` alone, in a namespace every WS client shares, and a replacement row by message id alone. A room member that names another member's key, or its message id in `replacesMsgId`, supersedes that member's values at the WS server and in a receiving store.
+  - Applies to: Every carrier; latest-wins and replacement supersedence.
+  - Removed by: #1019 (open): both rows keyed by the proven sender, in the inbound and the outbound admission stores.
+  - Source: the comment on inbound latest-wins in [`to-al-publication-stream-key.ts`](../packages/shared/al-contracts/publication/to-al-publication-stream-key.ts); #1008's and #1019's descriptions. Ruled 2026-11-30: "Own streams only (Recommended)". [S7]
 
 ## Receipts
 
-- **Stated limit for 1.0.** On a cluster a sender can read a terminal receipt more than once (118 to 161 of 200 sends in five-publisher runs). The client keeps the first terminal settlement: a repeated `complete`, or a `timed-out` after it, settles nothing. Read the handle, not the receipt frames.
+- **Stated limit for 1.0.** On a cluster a sender can read a terminal receipt more than once (118 to 161 of 200 sends in five-publisher runs). The client keeps the first terminal settlement: a repeated `complete`, or a `timed-out` after it, settles nothing. Read the handle, not the receipt frames. An `admitted` receipt can repeat too, on one server or a cluster: the server answers each re-sent copy `admitted` again, and the client writes nothing for a repeated receipt.
   - Applies to: `ws`; a cluster; receipted sends.
   - Removed by: Nothing planned.
-  - Source: [WS server README, limit 16](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path); `ws-queue-box-server-cluster-publication.ts`; test "keeps the first terminal settlement when a complete receipt is read twice and a timed-out receipt follows" in `packages/tests/shared/services/ws-queue-box-client-receipt-tracking.test.ts`; #979. Ruled a stated limit on 2026-11-27. [R17]
+  - Source: [WS server README, limit 16](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path); `ws-queue-box-server-cluster-publication.ts`; test "keeps the first terminal settlement when a complete receipt is read twice and a timed-out receipt follows" in `packages/tests/shared/services/ws-queue-box-client-receipt-tracking.test.ts`; #979. The repeated `admitted`: the re-sent copy's `['admitted', 'admitted']` in `packages/tests/shared/services/ws-queue-box-server-ingress.test.ts`, and "writes nothing for a repeated receipt or one about a message this origin never sent" in `ws-queue-box-client-receipt-tracking.test.ts`. Ruled a stated limit on 2026-11-27. [R17]
 - **Stated limit for 1.0.** A receipted WS send waits for its server's first answer about 8 s at the defaults (a 2 s timeout and 3 retries), then ends `receipt-exhausted` ("The first hop did not answer after N of M retries."), even when the server admitted it and its `admitted` receipt is late. Under heavy database load treat `receipt-exhausted` as "may have been delivered".
   - Applies to: `ws` and the WS leg of `rtc-with-ws-fallback`; receipted sends.
   - Removed by: Nothing planned; asked again only if one fast ordered track or `main` as merged shows it.
@@ -187,10 +191,10 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: Every carrier; receipted sends.
   - Removed by: An attempt identity keyed by the receiver alone, and a terminal NACK that ends only its sender's part of a receipt. Design first.
   - Source: [API reference](rallar-api-reference.md#ordering-repair-and-resynchronization); `computeALOutboundControlAdmission` in [`compute-al-outbound-control-admission.ts`](../packages/shared/alm/outbound/compute-al-outbound-control-admission.ts). Ruled 2026-11-27: change both receipt rules, design first. [R10, decision 10]
-- **Blocker for 1.0; fix in #997.** A unicast that names no room and asks a `receiver` receipt is delivered, but its origin reads neither a receipt nor an ACK. `hop` and `subtree` read the server's own `delivered` ACK. Do not wait on a receipt for such a unicast.
+- **Stated limit for 1.0.** A unicast that names no room and asks a `receiver` receipt has a receipt of one: `admitted` names the addressee alone, its ACK counts on whichever process it reaches, and the receipt ends `complete` or `timed-out`. The addressee is not proven to exist or to be connected: one that nobody is, or that is authenticated in another application or workspace, stays expected and the receipt ends `timed-out`. Send it with `rallar.messages.ws.send({ peerId, ack: 'receiver' })`; under `rtc` and `rtc-with-ws-fallback` the page refuses a peer send that names no room at the call (`$.scope`, `unsupported`). One addressed to its own sender or to the server opens no receipt, and `hop` and `subtree` read the server's own `delivered` ACK.
   - Applies to: `ws`; unicasts that name no room.
-  - Removed by: #997 (open): a receipt of one, `admitted` naming the addressee, then `complete` or `timed-out`.
-  - Source: [WS server README, limit 11](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path); #990. Ruled 2026-11-29: "A receipt of one (Recommended)", and its write "Approve, same review (Recommended)". [R21]
+  - Removed by: Nothing planned.
+  - Source: [WS server README, limit 11](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path); #990; #997; cluster recipe `api-v1-cluster-room-less-unicast`; lane cell `room-less-unicast-receipt`. Ruled 2026-11-29: "A receipt of one (Recommended)", and its write "Approve, same review (Recommended)". [R21]
 - **Stated limit for 1.0.** A send expected by more than 256 recipients is admitted and gets no receipt. A receipt the control cannot carry opens nothing.
   - Applies to: `ws`; receipted sends.
   - Removed by: Nothing planned.
@@ -344,10 +348,10 @@ window below has been run against a previous build.
   - Applies to: `ws`; a cluster during a rolling deploy.
   - Removed by: Nothing planned; the deploy rule avoids the window.
   - Source: `QueueBoxPubSubMessage.droppedSessionIds` in [`queue-box-pub-sub-contracts.ts`](../packages/shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-contracts.ts); roadmap row D722; `scripts/hosted-rallar/controller/README.md`.
-- **Open: added by #984.** With #984, a process still on `main` ignores `live-notice-fragment` parts, so large server replies to sessions on that process are lost until it is replaced. Snapshots are unaffected.
+- **Stated limit for 1.0.** In a mixed-version API cluster, a process on a build from before #984 ignores `live-notice-fragment` parts, so a large server reply to a session on that process is lost until it is replaced. Snapshots are unaffected. Stop every API replica and start them on one checkout.
   - Applies to: `ws`; a cluster during a rolling deploy.
-  - Removed by: Deploying every API replica on one checkout.
-  - Source: #984's description, "Rolling deploy".
+  - Removed by: Nothing planned; the deploy rule avoids the window.
+  - Source: #984's description, "Rolling deploy"; [WS server README, limit 17](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path).
 - **Blocker for 1.0; fix not started.** A browser's ALM database whose schema does not match (`AL_ADMISSION_SCHEMA_ID`, today `rallar-alm-2026-10-roster-fence`) is refused with `ALStorageSchemaMismatchError` and kept with its rows. Nothing reclaims it, so every schema bump strands that store until the browser evicts it.
   - Applies to: Browser sessions with durable ALM storage.
   - Removed by: Reclaiming an unreadable store ([upgrade rule](rallar-alm-upgrade-rule.md#reclaiming-an-unreadable-browser-store)).
@@ -424,11 +428,19 @@ an application is in the [developer guide](rallar-alm-guide.md#preview-capabilit
 Limits a merged pull request removed since this page was first written. Each stays here so a reader
 who looks for it finds where it went.
 
+- **Closed by #984.** A room unicast of 8,000 bytes or more reached no addressee on an API with a
+  live publication, while its sender read `admitted`. It now travels as the key of its stored row,
+  and the receiving process writes it to its addressee alone. A server or handler publication of
+  that size crosses as fragments; the entry under [Delivery and repeats](#delivery-and-repeats)
+  states what is left. [R22]
 - **Closed by #992.** A granted `receiver` unicast over RTC to a holder of `subscribe` whose room
   authority does not admit it (its session or member row is in another scope) was frozen to nobody
   and read `acknowledged` with zero recipients. The sending page now refuses it from its cached
   room: under `rtc` it ends `rejected` `unauthorized`, and under `rtc-with-ws-fallback` it moves to
   WS. [T2]
+- **Closed by #997.** A unicast that names no room and asked a `receiver` receipt was delivered,
+  but its origin read neither a receipt nor an ACK. It now has a receipt of one; the entry under
+  [Receipts](#receipts) states what is left. [R21]
 - **Closed by #1000.** On a cluster, an RTC signal relayed to a socket this API process held could
   be lost after the session reconnected to another process, because the relay read the socket's
   currentness from a cache. The relay now reads it uncached, so the signal reaches the process
@@ -441,11 +453,6 @@ who looks for it finds where it went.
 Each line names the open pull request and the entries on this page it changes. None of them is on
 `main`.
 
-- #984: a room unicast of 8,000 bytes or more ([Delivery and repeats](#delivery-and-repeats), fix of
-  a Blocker); WS server README limits 11, 12 and 13 restated and a limit 17 added; a new rolling
-  deploy window ([Upgrade skew](#upgrade-skew)).
-- #997: the receipt of one for a unicast that names no room ([Receipts](#receipts), fix of a
-  Blocker).
 - #1002: the ceiling of one hop-ordered track and its typed refusal ([Ordering](#ordering)); a
   design, nothing built.
 - #1003: the parked control's two gaps ([Receipts](#receipts)); a design and pins, nothing built.
@@ -453,14 +460,12 @@ Each line names the open pull request and the entries on this page it changes. N
   desktop measurement, nothing built.
 - #1006: one lifecycle across the hand-over of `rtc-with-ws-fallback` ([Carriers](#carriers),
   three Blockers); a design, nothing built.
-- #1008: the caps contract states the frame and payload sizes ([Capacity](#capacity)), and the
-  browser sends the publication stream key as a fixed-length digest, so the 128-character id rule
-  holds for every sender-chosen key.
-- #1010: how fast a lost server's closes run ([Delivery and repeats](#delivery-and-repeats), the
-  presence entry): 1,000 sockets of one lost holder take about 94 s today, over the 90 s bound.
 - #1011: a relay that leaves ([Carriers](#carriers)); the reproduction and a fix design.
+- #1018: a second copy of a live message id ([Delivery and repeats](#delivery-and-repeats)); a
+  draft, the pins in and the refusal not yet built.
+- #1019: latest-wins and replacement supersedence keyed by the proven sender
+  ([Delivery and repeats](#delivery-and-repeats)).
 
 Open and changing no entry here: #998 (lane recipes wait on `rallar.browser.group_state.applied`),
-#999 (a new `message-end-stored` outbound diagnostic), #1007 (a re-sent control keeps its expiry,
-so the WS server does not end its work on a corrupt record) and #1009 (a granted-topic point of the
-publication workload family).
+#999 (a new `message-end-stored` outbound diagnostic) and #1022 (a draft: an outbound fact the
+expiry sweep deleted on the database's clock reads as expired, not corrupt).

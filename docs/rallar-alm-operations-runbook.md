@@ -420,3 +420,7 @@ stated once a cancelled or ended message's end is stored.
 ## Deploys
 
 Follow the [upgrade rule](rallar-alm-upgrade-rule.md#the-rule). Web and API deploy together.
+
+Every API process's outbox worker claims every `WS_OUTBOX` row in its database, whatever store
+namespace wrote it. Never point two deployments or two test runs at one database
+([room-send cell, "Running it"](../apps/api-v1/scripts/perf/alm-room-send/README.md#running-it)).

@@ -1102,8 +1102,10 @@ effect IDs, restart replay, and global revision fencing are implemented.
 [Admission persistence](../../packages/shared/alm/indexed-db-admission-backend.ts)
 and [snapshot reads](../../packages/shared/alm/read-indexed-db-admission-snapshot.ts)
 use readonly transactions, lower-bound prefix cursors that stop when leaving
-the prefix, and an expiry index. Snapshot assembly still uses separate reads,
-so it is not one atomic snapshot.
+the prefix, and an expiry index. The reads of one decision share one readonly
+transaction ([`indexed-db-admission-read-session.ts`](../../packages/shared/alm/indexed-db-admission-read-session.ts));
+a read issued after it ended continues on a fresh one, and the commit's per-row
+fences guard a decision that read across both.
 
 Since the first release one fixed-schema database holds the admission store
 and the `alm-work` store; the per-session queue databases and their owner are
@@ -1526,7 +1528,7 @@ The public ALM surface provides:
 **PARTIAL:** Basic builders, policy/runtime types, services, and canonical
 browser/server factories are exported. The canonical factories now construct
 admission stores only, and unused legacy hydration is gone from those factory
-paths; legacy exports/classes remain. The current outbound owner map is
+paths. The current outbound owner map is
 documented in
 [`alm/outbound/README.md`](../../packages/shared/alm/outbound/README.md).
 
@@ -1651,8 +1653,9 @@ by release.
    (`decodeALMessageValue`), the control decoder (`decodeALControlMessage`) and the
    persisted-envelope decoders on every stored row. Not evidenced: the origin of an RTC room
    send that asks no logical receipt. It is unsigned, so a room member can deliver content
-   under another session's id (D759, limit 1). Whether every ordinary RTC room send is signed
-   is open: decision 3 of `plans/active/alm-v1-production-readiness.md`.
+   under another session's id (D759, limit 1). Decision 3 of
+   `plans/active/alm-v1-production-readiness.md` ruled on 2026-11-27 that every ordinary RTC
+   room send is signed for 1.0; #1005 (open) builds it.
 3. At-least-once cannot be selected without an effective receipt strategy, and
    data-channel drops cannot be reported as successful sends. Partial progress
    and non-delivery uncertainty remain visible, including after cancellation.
@@ -1660,8 +1663,9 @@ by release.
    **Partial.** Evidenced: the handle lifecycle (S1, #570), receipted audiences (S2c, #591 and
    #595), the purpose's receipt and the fallback inside the deadline (S3a to S3c-ii, #597 to
    #606). Not evidenced: an explicit at-least-once send with `ack: 'none'` is accepted and
-   retried without a receipt ("At-least-once", above); and a granted unicast whose grant holder
-   the room authority does not admit reads `acknowledged` with zero recipients (D789).
+   retried without a receipt ("At-least-once", above). A granted unicast whose grant holder the
+   room authority does not admit is refused at the sending page since #992 (D789); one that
+   takes `receiver` from a provider default is not judged, a stated limit.
 4. Volatile ALM send/receive/retry performs zero AL-owned IndexedDB work on the
    common path, including reliable volatile policy when selected, and a
    `local-checkpoint` send performs none on its send path.
@@ -1676,18 +1680,17 @@ by release.
    transaction/row/byte budgets do not grow with unrelated messages or old
    sessions, and each durability tier meets its recorded storage budget.
 
-   **Partial.** Evidenced: one work owner per side on the QueueBox port
+   **Met**, by the ruling of 2026-11-28. Evidenced: one work owner per side on the QueueBox port
    (`packages/shared/alm/work/al-work-queue-port.ts`; F2, #559) and one durable owner per
    session (`packages/shared/alm/work/al-durable-work-ownership.ts`; I2a-ii, #630); index-range
    reads bounded by `maxToRead` (`packages/shared/queuebox/indexed-db-queue-box-store.ts`); an
    ended session's rows purged
    (`packages/tests/shared-web/al-runtime/browser-al-runtime-stores.test.ts`); and each tier's
    storage cost pinned as an exact count
-   (`packages/tests/shared/alm/al-indexeddb-operation-counts.test.ts`). Not evidenced: that
-   each durability tier meets its recorded storage budget. The durable send's `al-admission`
-   pin is 11 since #869, one above the 10 that D87 recorded and said may only fall, and no
-   decision row records the rise. A decision row that accepts 11 as the budget, or the extra
-   read removed, makes this criterion met. Stated beside it: no store orders RESERVED rows by
+   (`packages/tests/shared/alm/al-indexeddb-operation-counts.test.ts`). The durable send's
+   `al-admission` pin is 11 since #869, one above the 10 that D87 recorded; the maintainer
+   accepted 11 as the budget on 2026-11-28 ("Accept 11 with a decision row", recorded as A2 of
+   `plans/active/alm-v1-production-readiness.md`). Stated beside it: no store orders RESERVED rows by
    lease end, so past one page a lapsed lease is advertised late (`plans/backlog.md`); and "do
    not grow with unrelated messages" rests on the bounded reads, with no pin of its own.
 6. Room multicast requires matching server-provided room authority, preserves
