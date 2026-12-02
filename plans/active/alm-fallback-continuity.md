@@ -446,6 +446,19 @@ Each question is recorded with the words it was asked in, the options offered, a
    - Answer: "Stated limit for 1.0 (Recommended)".
    - Limit 1 stands. Slice 5 writes it beside the addendum's line that positions cover the dequeuing instance only.
 
+8. 2026-12-02, a question from slice 1. Asked: "Fallback continuity slice 1 (#1006). The WS server now holds a first
+   WS-leg copy behind the WS send it names (`carrierPriorSeq`), and ends in D713's bounded hold (7 s) when that send never
+   comes. If the earlier send arrives after the hold has ended, the server drops it as `stale` without answering. The
+   sender's handle then retries until `receipt-exhausted`. Over RTC the same case gets a `before-entry` NACK, and the
+   origin records the recipient outside the audience. How should slice 1 treat it?"
+   - Options:
+     - "Fold into slice 2 (Recommended)"
+     - "Stale NACK in slice 1"
+     - "Stated limit"
+   - Answer: "Fold into slice 2 (Recommended)".
+   - Slice 2 makes the server answer a WS-leg copy below its position by naming its recipients outside the audience, so
+     the handle completes as it does over RTC. Slice 1 leaves it as an open item.
+
 ### The design after `main` moved (2026-12-02, `7ed657d10`)
 
 Four merged pull requests meet the hand-over area. None changes the design.
@@ -464,6 +477,29 @@ Four merged pull requests meet the hand-over area. None changes the design.
 One refinement from reading the code for slice 1: the WS leg carries `originPriorSeqByRecipient`, an unfiltered map, not
 D525's filtered record (P3 says why). #1011 (relay leave), still open, changes the leave, layout and topology code and
 `docs/rallar-api-reference.md`. Slices 1 to 4 keep clear of its files. Slice 5 meets the API reference after it.
+
+### Slice 1 as built (2026-12-02)
+
+What the build found that the design did not say:
+
+- **The WS server's first meeting with a track.** It entered a fresh track at the arriving copy whatever
+  `carrierPriorSeq` said, because the track-start rule (D710, D713) read only the session record and the frozen audience,
+  and the server is in neither. A real client produces that arrival order, since WS readiness is decided per message
+  (socket closed, room presence, backpressure). The server now owes the start when `0 < carrierPriorSeq < seq`, asks for
+  `carrierPriorSeq` alone, and ends in D713's bounded hold when it never comes. The lane cell `hand-over-ws-leg-reorder`
+  found it.
+- **The origin's record speaks only for RTC-carried sequences.** A recipient's last sequence that went over WS (handed
+  over, named by a receipt, or on the floor) is the server's to state. Stating it from the origin brought W1 and W2 back
+  as stalls through the server's maximum. The origin now states the highest RTC-carried sequence before it, or nothing.
+- **The WS leg needs the RTC pair's position rows.** A fresh WS-leg send reads them through a store input,
+  `recordingCarrierNamespace`. A handed-over sequenced room send runs on the durable lane, as its first admission does.
+- **One latest-value row per supersedence key for both pairs.** Pinned first: after a hand-over, the WS leg still read
+  the handed-over message as current when a later one on the same key stayed on RTC.
+- **B5 cannot be staged on the lane under the strategy.** Any RTC hold hands the frame over (D56), so no RTC frame
+  arrives late. `packages/tests/shared/services/ws-queue-box-server-recipient-copy.test.ts` proves it.
+
+Open item, folded into slice 2 by ruling 8: a WS-leg copy that reaches the server after its bounded hold has ended is
+dropped `stale` without an answer, and the sender's handle runs to `receipt-exhausted`.
 
 ## 8. Slices, in order, and the files each meets
 
