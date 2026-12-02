@@ -52,6 +52,7 @@ import type { ALOrderingObserver } from './admission/resolve-al-ordering-observe
 import { validateALInboundCommitBundle } from './admission/validate-al-inbound-commit-bundle.ts';
 import {
     readALInboundStoredMessage,
+    readALInboundStoredMessageRetention,
     toALInboundMessageKey,
     type ALInboundMessageReference,
     type ALStoredInboundMessage
@@ -92,6 +93,7 @@ import {
     type NacksControlValue,
     type PendingControlValue
 } from './control/al-inbound-control-rows.ts';
+import { toALInboundAdmissionRead, toALInboundBufferedReleaseReadDto } from './to-al-inbound-admission-read.ts';
 
 export interface ALInboundMessageOwner {
     readonly msgId: string;
@@ -532,7 +534,7 @@ export function createVolatileALInboundAdmissionStore(
     });
 }
 
-namespace ProviderBackedALInboundAdmissionStore {
+export namespace ProviderBackedALInboundAdmissionStore {
     /**
      * The rows observations read: a message's, and each keyed row present here. A set of observations names its own,
      * so the commit guard reads them again from what it observed.
@@ -634,7 +636,11 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
                 senderId: msg.id.senderId
             });
             const controlOwners = await readStoredControlOwnerIndex(session, this.namespace, msg.id.msgId);
-            const storedMessage = await this.readStoredMessageRetention(session, messageOwner);
+            const storedMessage = await readALInboundStoredMessageRetention({
+                database: session,
+                namespace: this.namespace,
+                reference: messageOwner
+            });
             return toALInboundAdmissionRead({
                 namespace: this.namespace,
                 request: input,
@@ -1019,21 +1025,13 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
             },
             buffered: buffered && await this.readBufferedMessage(database, buffered.trackKey, buffered.seq),
             deliveryProgress: await this.readDeliveryProgress(database, rows.deliveryProgress?.trackKey),
-            storedMessage: rows.storedMessage && await this.readStoredMessageRetention(database, messageOwner)
+            storedMessage: rows.storedMessage &&
+                await readALInboundStoredMessageRetention({
+                    database,
+                    namespace: this.namespace,
+                    reference: messageOwner
+                })
         };
-    }
-
-    /** An envelope is written only beside its owner row, so a copy with no owner row reads none. */
-    private async readStoredMessageRetention(
-        database: Pick<ALAdmissionBackend, 'read'>,
-        owner: ALInboundMessageOwner | undefined
-    ): Promise<Readonly<{ retained: boolean; }>> {
-        if (owner === undefined) {
-            return { retained: false };
-        }
-        const reference = { msgId: owner.msgId, senderId: owner.senderId };
-        const stored = await readALInboundStoredMessage({ database, namespace: this.namespace, reference });
-        return { retained: stored !== undefined };
     }
 
     private async readSupersedenceState(
@@ -1250,130 +1248,4 @@ function toALInboundClaimKey(input: ReadALInboundMessageInput): string | undefin
         msg.route.contextId,
         msg.route.resourceId
     ].map(encodeURIComponent).join('/');
-}
-
-interface ToALInboundAdmissionReadInput {
-    readonly namespace: string;
-    readonly request: ReadALInboundMessageInput;
-    readonly messageOwner: ALInboundMessageOwner | undefined;
-    readonly storedMessage: Readonly<{ retained: boolean; }>;
-    readonly dedupExpiresAt: number | undefined;
-    readonly claim: ALInboundAdmissionObservations['claim'];
-    readonly ordering: ProviderBackedALInboundAdmissionStore.OrderingRead;
-    readonly supersedence: ALInboundSupersedenceReadState;
-    readonly deliveryProgress: ALInboundAdmissionObservations['deliveryProgress'];
-    readonly pendingAck: ALPendingAckSnapshot | undefined;
-    readonly acks: readonly ALAckPayload[];
-    readonly nacks: readonly ALNackPayload[];
-    readonly controlOwners: ALInboundControlOwnerIndex | undefined;
-    readonly orderingTrackTtlMs: number;
-    readonly supersedenceTrackTtlMs: number;
-    readonly retention: NormalizedALRuntimeStoreRetentionConfig;
-    readonly durability: ALStoreDurability;
-}
-
-function toALInboundAdmissionRead(observed: ToALInboundAdmissionReadInput): ALInboundAdmissionRead {
-    const { msg, source, nowMs, prePlan, selfPeerId, orderingObserver } = observed.request;
-    const { ordering, supersedence, dedupExpiresAt, claim, pendingAck, acks, nacks, controlOwners } = observed;
-    return {
-        namespace: observed.namespace,
-        msg,
-        selfPeerId,
-        orderingObserver,
-        fromPeerId: source.kind === 'trusted-server' ? msg.id.senderId : source.peerId,
-        source,
-        prePlan,
-        nowMs,
-        observations: {
-            msgId: msg.id.msgId,
-            senderId: msg.id.senderId,
-            messageOwner: observed.messageOwner,
-            dedup: { key: prePlan.dedupKey, expiresAtTimestamp: dedupExpiresAt },
-            claim,
-            ordering: ordering.trackKey === undefined
-                ? undefined
-                : {
-                    trackKey: ordering.trackKey,
-                    snapshot: ordering.snapshot,
-                    buffered: ordering.buffered,
-                    evicted: ordering.evicted
-                },
-            buffered: undefined,
-            deliveryProgress: observed.deliveryProgress,
-            supersedence,
-            pendingAck,
-            acks,
-            nacks,
-            controlOwners,
-            storedMessage: observed.storedMessage
-        },
-        pendingAck,
-        acks,
-        nacks,
-        controlOwners,
-        supersedence,
-        dedupExpiresAt,
-        claimHolderPeerId: claim?.holderPeerId,
-        orderingTrackKey: ordering.trackKey,
-        orderingSnapshot: ordering.snapshot,
-        orderingTrackEvicted: ordering.evicted,
-        orderingTrackTtlMs: observed.orderingTrackTtlMs,
-        supersedenceTrackTtlMs: observed.supersedenceTrackTtlMs,
-        retention: observed.retention,
-        durability: observed.durability,
-        bufferedSnapshots: ordering.buffered
-    };
-}
-
-interface ToALInboundBufferedReleaseReadDtoInput {
-    readonly namespace: string;
-    readonly nowMs: number;
-    readonly snapshot: ALInboundResolvedDeliverySnapshot;
-    readonly messageOwner: ALInboundMessageOwner;
-    readonly deliveryProgress: ALInboundAdmissionObservations['deliveryProgress'];
-    readonly supersedence: ALInboundSupersedenceReadState;
-    readonly pendingAck: ALPendingAckSnapshot | undefined;
-    readonly acks: readonly ALAckPayload[];
-    readonly nacks: readonly ALNackPayload[];
-    readonly controlOwners: ALInboundControlOwnerIndex | undefined;
-    readonly orderingTrackTtlMs: number;
-    readonly supersedenceTrackTtlMs: number;
-    readonly retention: NormalizedALRuntimeStoreRetentionConfig;
-    readonly durability: ALStoreDurability;
-}
-
-function toALInboundBufferedReleaseReadDto(
-    observed: ToALInboundBufferedReleaseReadDtoInput
-): ALInboundBufferedReleaseReadDto {
-    const { snapshot, messageOwner, supersedence, pendingAck, acks, nacks, controlOwners } = observed;
-    return {
-        kind: 'buffered-release',
-        orderingTrackTtlMs: observed.orderingTrackTtlMs,
-        namespace: observed.namespace,
-        nowMs: observed.nowMs,
-        source: messageOwner.source,
-        observations: {
-            msgId: snapshot.msg.id.msgId,
-            senderId: snapshot.msg.id.senderId,
-            messageOwner,
-            dedup: undefined,
-            claim: undefined,
-            ordering: undefined,
-            buffered: snapshot,
-            deliveryProgress: observed.deliveryProgress,
-            supersedence,
-            pendingAck,
-            acks,
-            nacks,
-            controlOwners,
-            storedMessage: undefined
-        },
-        snapshot,
-        supersedence,
-        supersedenceTrackTtlMs: observed.supersedenceTrackTtlMs,
-        pendingAck,
-        controlOwners,
-        retention: observed.retention,
-        durability: observed.durability
-    };
 }

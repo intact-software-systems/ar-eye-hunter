@@ -58,6 +58,21 @@ export async function readALInboundStoredMessage(
     );
 }
 
+/**
+ * Whether the envelope of a message is held. An envelope is written only beside its owner row, so a copy whose id and
+ * sender have no owner row (`reference` absent) reads none.
+ */
+export async function readALInboundStoredMessageRetention(
+    input: Omit<ReadALInboundStoredMessageInput, 'reference'> & {
+        readonly reference: ALInboundMessageReference | undefined;
+    }
+): Promise<Readonly<{ retained: boolean; }>> {
+    const { reference } = input;
+    return {
+        retained: reference !== undefined && await readALInboundStoredMessage({ ...input, reference }) !== undefined
+    };
+}
+
 export function decodeALStoredInboundMessage(
     value: unknown,
     slot: ALStoredInboundMessageSlot
