@@ -13,7 +13,7 @@ import {
     type ALStoreDurability,
     type ALSupersedenceAlgo
 } from '../../al-contracts/al-policy.ts';
-import type { ALSeqRange } from '../../al-contracts/al-runtime.ts';
+import { toALSequenceMintTrackKey, type ALSeqRange } from '../../al-contracts/al-runtime.ts';
 import type { ALPublicationStageLimit } from '../../al-contracts/publication/al-publication-stage-limits.ts';
 import type { ALReceiptProofKeys, ALReceiptProofRefusal } from '../../al-contracts/receipt-proof/al-receipt-proof.ts';
 import { toALMessageTrace, type ALMessageTrace } from '../../al-contracts/trace/to-al-message-trace.ts';
@@ -983,6 +983,18 @@ export class ALOutboundMessageRuntime<TPrepared> {
             return { kind: 'not-handled' };
         }
         return await (await this.readLaneForControl(control)).acceptReceipt(control);
+    }
+
+    /**
+     * The sequences of the track this owner's unsequenced send would mint on whose ordering report is pending, ascending;
+     * none for a send that mints no sequence. Read for the RTC pair's wait (ruling 3), never written.
+     */
+    async readPendingOrderingReportSeqs(msg: ALMessage): Promise<readonly number[]> {
+        const trackKey = toALSequenceMintTrackKey(msg);
+        if (this.disposed || trackKey === undefined) {
+            return [];
+        }
+        return await this.dependencies.admissionStore.readPendingReportSeqs(trackKey);
     }
 
     /**

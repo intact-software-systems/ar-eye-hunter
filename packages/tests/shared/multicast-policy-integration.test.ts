@@ -1,4 +1,5 @@
 import { Temporal } from '@js-temporal/polyfill';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import {
     beforeEach,
     describe,
@@ -76,6 +77,7 @@ describe('multicast QoS integration', () => {
             const holdClaims = vi.spyOn(resources.workQueue, 'reserveEntries').mockResolvedValue(new Map());
             const dependencies: shared.WebRtcOverlayMulticastManager.Dependencies = {
                 quotaNow: Date.now,
+                timers: createDefaultTimers(),
                 creationNow: Temporal.Now.instant,
                 connectionService,
                 groupCache: groups,
@@ -164,6 +166,7 @@ describe('multicast QoS integration', () => {
         const drainOnce = captureOutboundWorkRunnable(engine);
         const manager = new shared.WebRtcOverlayMulticastManager({
             quotaNow: Date.now,
+            timers: createDefaultTimers(),
             creationNow: Temporal.Now.instant,
             connectionService,
             groupCache: groups,
@@ -345,6 +348,7 @@ describe('multicast QoS integration', () => {
         const manager = createOutboundRuntimeWithWorkTask(() =>
             new shared.WebRtcOverlayMulticastManager({
                 quotaNow: Date.now,
+                timers: createDefaultTimers(),
                 creationNow: Temporal.Now.instant,
                 connectionService: connectionService,
                 groupCache: createReadableCache({
@@ -421,6 +425,7 @@ describe('multicast QoS integration', () => {
         const manager = createOutboundRuntimeWithWorkTask(() =>
             new shared.WebRtcOverlayMulticastManager({
                 quotaNow: Date.now,
+                timers: createDefaultTimers(),
                 creationNow: Temporal.Now.instant,
                 connectionService: connectionService,
                 groupCache: createReadableCache({
@@ -494,6 +499,7 @@ describe('multicast QoS integration', () => {
         const manager = createOutboundRuntimeWithWorkTask(() =>
             new shared.WebRtcOverlayMulticastManager({
                 quotaNow: Date.now,
+                timers: createDefaultTimers(),
                 creationNow: Temporal.Now.instant,
                 connectionService: connectionService,
                 groupCache: createReadableCache({
@@ -564,6 +570,7 @@ describe('multicast QoS integration', () => {
         const manager = createOutboundRuntimeWithWorkTask(() =>
             new shared.WebRtcOverlayMulticastManager({
                 quotaNow: Date.now,
+                timers: createDefaultTimers(),
                 creationNow: Temporal.Now.instant,
                 connectionService: connectionService,
                 groupCache: createReadableCache({
@@ -670,6 +677,7 @@ describe('multicast QoS integration', () => {
         const manager = createOutboundRuntimeWithWorkTask(() =>
             new shared.WebRtcOverlayMulticastManager({
                 quotaNow: Date.now,
+                timers: createDefaultTimers(),
                 creationNow: Temporal.Now.instant,
                 connectionService: connectionService,
                 groupCache: groups,
@@ -767,6 +775,7 @@ describe('multicast QoS integration', () => {
         const manager = createOutboundRuntimeWithWorkTask(() =>
             new shared.WebRtcOverlayMulticastManager({
                 quotaNow: Date.now,
+                timers: createDefaultTimers(),
                 creationNow: Temporal.Now.instant,
                 connectionService: connectionService,
                 groupCache: createReadableCache({}),
@@ -834,6 +843,7 @@ describe('multicast QoS integration', () => {
         const manager = createOutboundRuntimeWithWorkTask(() =>
             new shared.WebRtcOverlayMulticastManager({
                 quotaNow: Date.now,
+                timers: createDefaultTimers(),
                 creationNow: Temporal.Now.instant,
                 connectionService: connectionService,
                 groupCache: createReadableCache({}),
@@ -898,6 +908,7 @@ describe('multicast QoS integration', () => {
         const manager = createOutboundRuntimeWithWorkTask(() =>
             new shared.WebRtcOverlayMulticastManager({
                 quotaNow: Date.now,
+                timers: createDefaultTimers(),
                 creationNow: Temporal.Now.instant,
                 connectionService: connectionService,
                 groupCache: createReadableCache({}),

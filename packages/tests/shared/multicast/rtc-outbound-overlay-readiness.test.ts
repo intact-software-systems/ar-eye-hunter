@@ -1,4 +1,5 @@
 import { Temporal } from '@js-temporal/polyfill';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import {
     beforeEach,
     describe,
@@ -921,6 +922,7 @@ async function createFixture(qosProvider?: ALQosInputProvider): Promise<OverlayF
 function createManager(fixture: Omit<OverlayFixture, 'manager'>): WebRtcOverlayMulticastManager {
     const manager = new WebRtcOverlayMulticastManager({
         quotaNow: Date.now,
+        timers: createDefaultTimers(),
         creationNow: Temporal.Now.instant,
         connectionService: fixture.connection,
         groupCache: fixture.groups,

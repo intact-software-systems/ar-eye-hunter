@@ -796,11 +796,7 @@ async function commitRecipientOutside(
     recipientPeerId: string
 ): Promise<'committed' | 'conflict' | 'expired'> {
     const receipt = toFenceReceipt(message);
-    const { clientRecord, messageVersion, pending, stored } = await store.readReceiptAdmission({
-        ...receipt,
-        phase: 'complete',
-        expectedRecipientPeerIds: []
-    });
+    const { clientRecord, messageVersion, pending, stored } = await store.readReceiptAdmission(receipt);
     if (pending === undefined || stored === undefined) {
         throw new Error('the seeded message has no receipt row');
     }

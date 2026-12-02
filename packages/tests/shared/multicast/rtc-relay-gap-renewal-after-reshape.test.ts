@@ -10,6 +10,7 @@ import {
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import {
     decodeALControlMessage,
+    isALServerControlMessage,
     type ALPeerControlMessage,
     type ALPendingAckSnapshot
 } from '@shared/al-contracts/al-control.ts';
@@ -1005,7 +1006,7 @@ function acceptRoomWithoutRelay(gap: GapChain): void {
 function toPeerControls(controls: readonly ALMessage[]): readonly ALPeerControlMessage[] {
     return controls.flatMap((control) => {
         const parsed = decodeALControlMessage(control).right;
-        return parsed === undefined || parsed.type === 'receipt' ? [] : [parsed];
+        return parsed === undefined || isALServerControlMessage(parsed) ? [] : [parsed];
     });
 }
 

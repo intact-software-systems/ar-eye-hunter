@@ -42,6 +42,7 @@ import * as groupStateSnapshotsRepository from '@shared/repository/group-state-s
 import * as overlaysRepository from '@shared/repository/overlays-repository.ts';
 import { toCircuitBreaker } from '@shared/resilience/circuit-breaker.ts';
 import { toRateLimiter } from '@shared/resilience/rate-limiter.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import type { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import type { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 import {
@@ -102,6 +103,7 @@ export function initialiseRtcOverlayMulticastManager(
     const stores = resolveBrowserRtcOverlayALOutboundRuntimeStores(webRtcConnectionService.input.sessionId);
     const webRtcOverlayMulticastManager = new WebRtcOverlayMulticastManager({
         quotaNow: Date.now,
+        timers: createDefaultTimers(),
         creationNow: input.creationNow ?? Temporal.Now.instant,
         connectionService: webRtcConnectionService,
         groupCache: groupStateSnapshotsRepository.readableGroupStateSnapshotCache(),

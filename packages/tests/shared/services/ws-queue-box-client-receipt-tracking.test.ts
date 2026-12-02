@@ -455,9 +455,7 @@ describe('WS client receipt admission edges', () => {
         await fixture.service.acceptIncomingMessage(receiptMessage('admitted', []));
         const before = await fixture.outboundStores.admissionStore.readReceiptAdmission({
             originPeerId: 'self',
-            msgId: 'room-message-1',
-            phase: 'complete',
-            expectedRecipientPeerIds: []
+            msgId: 'room-message-1'
         });
         expect(before.clientRecord?.version).toBeGreaterThan(0);
         vi.setSystemTime(1_000_100);
@@ -549,7 +547,7 @@ describe('WS client receipt admission edges', () => {
         // A send on a track, so its sender holds a version the receipt's read reports.
         await fixture.service.enqueueOutboxIfAbsent(toSequencedRoomMessage());
         const store = fixture.outboundStores.admissionStore;
-        const before = await store.readReceiptAdmission({ originPeerId: 'self', msgId: 'room-message-1', phase: 'complete', expectedRecipientPeerIds: [] });
+        const before = await store.readReceiptAdmission({ originPeerId: 'self', msgId: 'room-message-1' });
         const commitBundle = store.commitBundle.bind(store);
         const commit = vi.spyOn(store, 'commitBundle').mockImplementationOnce(async (bundle) => {
             const concurrent = roomMessage();
@@ -561,7 +559,7 @@ describe('WS client receipt admission edges', () => {
             return await commitBundle(bundle);
         });
         await fixture.service.acceptIncomingMessage(receiptMessage('admitted', []));
-        const after = await store.readReceiptAdmission({ originPeerId: 'self', msgId: 'room-message-1', phase: 'complete', expectedRecipientPeerIds: [] });
+        const after = await store.readReceiptAdmission({ originPeerId: 'self', msgId: 'room-message-1' });
         // A send on another track moves the sender version between the receipt's read and its write. The receipt reads no
         // row the sender's other messages share, so it fences its own message alone and commits at its first attempt; a
         // receipt that fenced the sender version would conflict here.

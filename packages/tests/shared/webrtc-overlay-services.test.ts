@@ -1,4 +1,5 @@
 import { Temporal } from '@js-temporal/polyfill';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import {
     beforeEach,
     describe,
@@ -78,6 +79,7 @@ describe('WebRtc overlay services', () => {
         const manager = createOutboundRuntimeWithWorkTask(() =>
             new WebRtcOverlayMulticastManager({
                 quotaNow: Date.now,
+                timers: createDefaultTimers(),
                 creationNow: Temporal.Now.instant,
                 connectionService,
                 groupCache: new LatestRepository(),
@@ -158,6 +160,7 @@ describe('WebRtc overlay services', () => {
         });
         const manager = new WebRtcOverlayMulticastManager({
             quotaNow: Date.now,
+            timers: createDefaultTimers(),
             creationNow: Temporal.Now.instant,
             connectionService: connection,
             groupCache: groups,
@@ -276,6 +279,7 @@ describe('WebRtc overlay services', () => {
         const manager = createOutboundRuntimeWithWorkTask(() =>
             new WebRtcOverlayMulticastManager({
                 quotaNow: Date.now,
+                timers: createDefaultTimers(),
                 creationNow: Temporal.Now.instant,
                 connectionService: connectionService,
                 groupCache: createReadableCache({}),
@@ -343,6 +347,7 @@ describe('WebRtc overlay services', () => {
         const manager = createOutboundRuntimeWithWorkTask(() =>
             new WebRtcOverlayMulticastManager({
                 quotaNow: Date.now,
+                timers: createDefaultTimers(),
                 creationNow: Temporal.Now.instant,
                 connectionService: connectionService,
                 groupCache: createReadableCache({}),
@@ -403,6 +408,7 @@ describe('WebRtc overlay services', () => {
         const manager = createOutboundRuntimeWithWorkTask(() =>
             new WebRtcOverlayMulticastManager({
                 quotaNow: Date.now,
+                timers: createDefaultTimers(),
                 creationNow: Temporal.Now.instant,
                 connectionService: connectionService,
                 groupCache: createReadableCache({}),
@@ -460,6 +466,7 @@ describe('WebRtc overlay services', () => {
         const manager = createOutboundRuntimeWithWorkTask(() =>
             new WebRtcOverlayMulticastManager({
                 quotaNow: Date.now,
+                timers: createDefaultTimers(),
                 creationNow: Temporal.Now.instant,
                 connectionService: connectionService,
                 groupCache: createReadableCache({}),
@@ -520,6 +527,7 @@ describe('WebRtc overlay services', () => {
         const manager = createOutboundRuntimeWithWorkTask(() =>
             new WebRtcOverlayMulticastManager({
                 quotaNow: Date.now,
+                timers: createDefaultTimers(),
                 creationNow: Temporal.Now.instant,
                 connectionService: connectionService,
                 groupCache: createReadableCache({ 'group-1': context.room }),
@@ -601,6 +609,7 @@ describe('WebRtc overlay services', () => {
         const manager = createOutboundRuntimeWithWorkTask(() =>
             new WebRtcOverlayMulticastManager({
                 quotaNow: Date.now,
+                timers: createDefaultTimers(),
                 creationNow: Temporal.Now.instant,
                 connectionService: connectionService,
                 groupCache: createReadableCache({
@@ -687,6 +696,7 @@ describe('WebRtc overlay services', () => {
         const manager = createOutboundRuntimeWithWorkTask(() =>
             new WebRtcOverlayMulticastManager({
                 quotaNow: Date.now,
+                timers: createDefaultTimers(),
                 creationNow: Temporal.Now.instant,
                 connectionService: connectionService,
                 groupCache: createReadableCache({
@@ -757,6 +767,7 @@ describe('WebRtc overlay services', () => {
         const manager = createOutboundRuntimeWithWorkTask(() =>
             new WebRtcOverlayMulticastManager({
                 quotaNow: Date.now,
+                timers: createDefaultTimers(),
                 creationNow: Temporal.Now.instant,
                 connectionService: connectionService,
                 groupCache: createReadableCache({}),
@@ -820,6 +831,7 @@ describe('WebRtc overlay services', () => {
         const manager = createOutboundRuntimeWithWorkTask(() =>
             new WebRtcOverlayMulticastManager({
                 quotaNow: Date.now,
+                timers: createDefaultTimers(),
                 creationNow: Temporal.Now.instant,
                 connectionService: connectionService,
                 groupCache: createReadableCache({}),
@@ -884,6 +896,7 @@ describe('WebRtc overlay services', () => {
         circuitBreaker.failureCount(2);
         const manager = new WebRtcOverlayMulticastManager({
             quotaNow: Date.now,
+            timers: createDefaultTimers(),
             creationNow: Temporal.Now.instant,
             connectionService: connectionService,
             groupCache: createReadableCache({}),
@@ -931,6 +944,7 @@ describe('WebRtc overlay services', () => {
         const engine = new InboxOutboxEngine();
         const manager = new WebRtcOverlayMulticastManager({
             quotaNow: Date.now,
+            timers: createDefaultTimers(),
             creationNow: Temporal.Now.instant,
             connectionService,
             groupCache: new LatestRepository(),
@@ -978,6 +992,7 @@ describe('WebRtc overlay services', () => {
         const connectionService = createConnectionService(['peer-1']);
         const manager = new WebRtcOverlayMulticastManager({
             quotaNow: Date.now,
+            timers: createDefaultTimers(),
             creationNow: Temporal.Now.instant,
             connectionService: connectionService,
             groupCache: createReadableCache({}),
@@ -1043,6 +1058,7 @@ describe('WebRtc overlay services', () => {
         const connectionService = createConnectionService(['peer-1']);
         const manager = new WebRtcOverlayMulticastManager({
             quotaNow: Date.now,
+            timers: createDefaultTimers(),
             creationNow: Temporal.Now.instant,
             connectionService: connectionService,
             groupCache: createReadableCache({}),
@@ -1113,6 +1129,7 @@ describe('WebRtc overlay services', () => {
         const manager = createOutboundRuntimeWithWorkTask(() =>
             new WebRtcOverlayMulticastManager({
                 quotaNow: Date.now,
+                timers: createDefaultTimers(),
                 creationNow: Temporal.Now.instant,
                 connectionService: connectionService,
                 groupCache: createReadableCache({ 'group-1': context.room }),
@@ -1178,6 +1195,7 @@ describe('WebRtc overlay services', () => {
         });
         const manager = new WebRtcOverlayMulticastManager({
             quotaNow: Date.now,
+            timers: createDefaultTimers(),
             creationNow: Temporal.Now.instant,
             connectionService: connectionService,
             groupCache: createReadableCache({}),
@@ -1457,6 +1475,7 @@ describe('RTC overlay owned outbound completion', () => {
         });
         const manager = new WebRtcOverlayMulticastManager({
             quotaNow: Date.now,
+            timers: createDefaultTimers(),
             creationNow: Temporal.Now.instant,
             connectionService: connection,
             groupCache: new LatestRepository(),

@@ -1,4 +1,5 @@
 import { Temporal } from '@js-temporal/polyfill';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import {
     afterEach,
     describe,
@@ -643,6 +644,7 @@ class RtcReceiveFixture {
         this.observeRoomAuthority();
         this.multicast = new shared.WebRtcOverlayMulticastManager({
             quotaNow: Date.now,
+            timers: createDefaultTimers(),
             creationNow: Temporal.Now.instant,
             connectionService: this.connection.service,
             groupCache: this.groups,

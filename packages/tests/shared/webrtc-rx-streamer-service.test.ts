@@ -1,4 +1,5 @@
 import { Temporal } from '@js-temporal/polyfill';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import {
     beforeEach,
     describe,
@@ -117,6 +118,7 @@ interface MediaFixtureInput {
 function createMediaFixture(input: MediaFixtureInput = {}): MediaFixture {
     const multicast = new WebRtcOverlayMulticastManager({
         quotaNow: Date.now,
+        timers: createDefaultTimers(),
         creationNow: Temporal.Now.instant,
         connectionService: {
             input: { sessionId: 'self' },

@@ -103,6 +103,7 @@ import {
 } from './decode-al-outbound-track-position-row.ts';
 import {
     decodeALOutboundRoomSentFloorRow,
+    toALOutboundLivePendingReportSeqs,
     type ALOutboundRoomSentFloorRow
 } from './sequencing/al-outbound-room-sent-floor.ts';
 import { computeALOutboundSequenceMint } from './sequencing/compute-al-outbound-sequence-mint.ts';
@@ -929,6 +930,15 @@ export class ALOutboundAdmissionReads<TPrepared> {
             recipientPeerIds.map((recipientPeerId, index) => [recipientPeerId, positions[index]?.seq ?? 0])
         );
         return { positions: { trackKey, seq: report.seq, priorSeqByRecipient }, roomFloor };
+    }
+
+    /** The track's sequences whose ordering report is pending and whose message has not expired, ascending. */
+    async readPendingReportSeqs(session: ALAdmissionReadSession, trackKey: string): Promise<readonly number[]> {
+        if (!this.sharesOrderingHead) {
+            return [];
+        }
+        const floor = await this.readRoomSentFloor(session, trackKey);
+        return toALOutboundLivePendingReportSeqs(floor, this.nowMs()).map((pending) => pending.seq);
     }
 
     private async readRoomSentFloor(

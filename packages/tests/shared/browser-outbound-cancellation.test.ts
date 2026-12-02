@@ -1,4 +1,5 @@
 import { Temporal } from '@js-temporal/polyfill';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import {
     afterEach,
     describe,
@@ -82,6 +83,7 @@ describe('browser carrier cancellation ports', () => {
 function createRtcOwner(settlements: ALDeliverySettlement[]) {
     const multicast = new WebRtcOverlayMulticastManager({
         quotaNow: Date.now,
+        timers: createDefaultTimers(),
         creationNow: Temporal.Now.instant,
         connectionService: { input: { sessionId: 'self' }, readyPeerIdsForLane: () => [], readPeer: () => undefined },
         groupCache: new LatestRepository(),

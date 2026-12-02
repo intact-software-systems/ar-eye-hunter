@@ -1,10 +1,12 @@
 import { Temporal } from '@js-temporal/polyfill';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { onTestFinished } from 'vitest';
 
 import { AL_RTC_OVERLAY_CAPABILITIES, toALCarrierQosInputProvider } from '@shared/al-contracts/al-carrier-capabilities.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import {
     decodeALControlMessage,
+    isALServerControlMessage,
     type ALPeerControlMessage,
     type ALPendingAckSnapshot
 } from '@shared/al-contracts/al-control.ts';
@@ -240,7 +242,7 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
     async readSentControls(peerId: string): Promise<readonly ALPeerControlMessage[]> {
         return (await this.readSent(peerId)).flatMap((message) => {
             const control = decodeALControlMessage(message).right;
-            return control === undefined || control.type === 'receipt' ? [] : [control];
+            return control === undefined || isALServerControlMessage(control) ? [] : [control];
         });
     }
 
@@ -434,6 +436,7 @@ function createDefaultRelayOverlayResources(
     const outboundDiagnostics: ALOutboundRuntimeDiagnosticsEvent[] = [];
     const multicast = new shared.WebRtcOverlayMulticastManager({
         quotaNow: Date.now,
+        timers: createDefaultTimers(),
         creationNow: Temporal.Now.instant,
         connectionService: connection.service,
         groupCache: groups,

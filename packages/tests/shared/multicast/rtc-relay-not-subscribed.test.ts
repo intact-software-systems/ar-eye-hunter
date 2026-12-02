@@ -3,7 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RallarTopicSubscription } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import { BrowserTopicSubscriptions } from '@shared-web/browser/messages/topic-subscription/browser-topic-subscriptions.ts';
 import { newALMulticastMessage, newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
-import { decodeALControlMessage, newALNackControlMessage, type ALPeerControlMessage } from '@shared/al-contracts/al-control.ts';
+import {
+    decodeALControlMessage,
+    isALServerControlMessage,
+    newALNackControlMessage,
+    type ALPeerControlMessage
+} from '@shared/al-contracts/al-control.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import type { ALOutboundSettlementFact } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import type { RtcCarrierGapAdmission } from '@shared/multicast/compute-rtc-outbound-carrier-availability.ts';
@@ -223,7 +228,7 @@ describe('a receipted granted publication at a frozen recipient that is not subs
         const gappedControls = (await leaf.readSentControls('a')).filter((control) => toControlledMsgId(control) === gapped.id.msgId);
         await origin.accept((await leaf.readSent('a')).filter((sent) => {
             const control = decodeALControlMessage(sent).right;
-            return control !== undefined && control.type !== 'receipt' && toControlledMsgId(control) === gapped.id.msgId;
+            return control !== undefined && !isALServerControlMessage(control) && toControlledMsgId(control) === gapped.id.msgId;
         }));
 
         expect(leaf.delivered).toEqual([]);
@@ -690,7 +695,7 @@ function toControlledMsgId(control: ALPeerControlMessage): string {
 /** The message a sent control answers; undefined for a data copy. */
 function toControlledMsgIdOf(message: ALMessage): string | undefined {
     const control = decodeALControlMessage(message).right;
-    return control === undefined || control.type === 'receipt' ? undefined : toControlledMsgId(control);
+    return control === undefined || isALServerControlMessage(control) ? undefined : toControlledMsgId(control);
 }
 
 /** A NACK or repair that asks the origin for history, as opposed to one placing the recipient outside. */

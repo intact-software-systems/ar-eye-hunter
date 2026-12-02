@@ -31,6 +31,13 @@ export interface ALOutboundRoomSentFloorChange {
  */
 export const AL_OUTBOUND_MAX_PENDING_REPORT_SEQS = 64;
 
+/**
+ * How long the RTC pair's own sequenced room send waits for the floor's pending reports before its admission stamps
+ * the floor (ruling 3). A report lands about when the WS copy reaches its recipients, so the wait costs little; past
+ * it, a recipient the pending send left out holds for at most D713's bound.
+ */
+export const AL_ORDERING_REPORT_WAIT_MS = 1_000;
+
 export function decodeALOutboundRoomSentFloorRow(value: unknown): ALOutboundRoomSentFloorRow {
     const record = decodeALAdmissionRecord(value, ['pendingReportSeqs']);
     const pendingReportSeqs = decodeALAdmissionArray(record.pendingReportSeqs, decodeALOutboundPendingReportSeq);

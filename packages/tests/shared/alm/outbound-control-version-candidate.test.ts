@@ -10,6 +10,7 @@ import {
 import { createTestALOutboundControlAdmission } from '@shared-test/shared/create-test-al-outbound-work-port.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import {
+    isALServerControlMessage,
     newALAckControlMessage,
     newALNackControlMessage,
     parseALControlMessage,
@@ -312,7 +313,7 @@ function freezeValues<T>(value: T): T {
 
 function parsePeerControl(control: ALMessage): ALPeerControlMessage {
     const parsed = parseALControlMessage(control);
-    if (parsed === undefined || parsed.type === 'receipt') {
+    if (parsed === undefined || isALServerControlMessage(parsed)) {
         throw new Error('Expected a peer control message');
     }
     return parsed;

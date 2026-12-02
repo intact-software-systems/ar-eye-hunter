@@ -1,4 +1,5 @@
 import { Temporal } from '@js-temporal/polyfill';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import {
     afterEach,
     beforeEach,
@@ -1120,6 +1121,7 @@ class NativeAuthorityEndpoint {
         this.overlays.set(toScopedOverlayId(room), createOverlay(input.peerId));
         this.multicast = new WebRtcOverlayMulticastManager({
             quotaNow: Date.now,
+            timers: createDefaultTimers(),
             creationNow: Temporal.Now.instant,
             connectionService: this.connection.service,
             groupCache: input.groups,

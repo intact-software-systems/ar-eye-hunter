@@ -561,6 +561,9 @@ export interface ALOutboundAdmissionStore<TPrepared> extends ALReadyable {
         receipt: ALOutboundReceiptAdmissionReadInput
     ) => Promise<ALOutboundReceiptAdmissionSurface>;
 
+    /** The track's sequences whose ordering report is pending and live, ascending; none at a pair with its own head. */
+    readonly readPendingReportSeqs: (trackKey: string) => Promise<readonly number[]>;
+
     /** The reported message, its origin's version fence and the shared-head rows the report moves, in one session. */
     readonly readOrderingReportAdmission: (
         report: ALOrderingReportPayload
@@ -861,6 +864,10 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
                 messageVersion
             };
         });
+    }
+
+    async readPendingReportSeqs(trackKey: string): Promise<readonly number[]> {
+        return await this.backend.readWithin((session) => this.reads.readPendingReportSeqs(session, trackKey));
     }
 
     async readOrderingReportAdmission(

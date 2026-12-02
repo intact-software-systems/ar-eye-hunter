@@ -1,4 +1,5 @@
 import { Temporal } from '@js-temporal/polyfill';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import {
     beforeEach,
     describe,
@@ -580,6 +581,7 @@ function createManager(
     const manager = createOutboundRuntimeWithWorkTask(() =>
         new WebRtcOverlayMulticastManager({
             quotaNow: Date.now,
+            timers: createDefaultTimers(),
             creationNow: Temporal.Now.instant,
             connectionService: {
                 input: { sessionId: 'self' },

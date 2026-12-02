@@ -20,6 +20,7 @@ import { computeALOrderingObservation } from '@shared/alm/compute-al-ordering-ob
 import { IndexedDbAdmissionBackend } from '@shared/alm/indexed-db-admission-backend.ts';
 import { AL_ADMISSION_SCHEMA_ID } from '@shared/alm/open-indexed-db-admission-database.ts';
 import type { ALOutboundCommitBundle } from '@shared/alm/outbound/admission/al-outbound-admission-store.ts';
+import { AL_ORDERING_REPORT_WAIT_MS } from '@shared/alm/outbound/admission/sequencing/al-outbound-room-sent-floor.ts';
 import type {
     ALOutboundMessageRuntime,
     ALOutboundRuntimeStores
@@ -199,6 +200,33 @@ describe('one ordering head per session track, whichever carrier mints on it', (
         expect(observeAtRecipient(third, 'd', 1).status).toBe('omitted');
     });
 
+    it('holds an RTC send behind a pending report until it lands, then stamps the exact record (P2)', async () => {
+        const { ws, origin } = createFallbackSession();
+        await sendOnRtc(origin, 'rtc-1', 1);
+        const pending = await enqueueMinted(ws, createRoomBroadcast('unreceipted-2', 'none'));
+
+        const third = sendOnRtc(origin, 'rtc-3', 2, 3_000);
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        expect(origin.channels.b!.sent, 'the RTC send waits for the pending report').toHaveLength(1);
+        await ws.acceptOrderingReport(createServerOrderingReport(pending, ['b', 'c']));
+
+        expect((await third).ordering?.priorSeqByRecipient).toEqual({ d: 1 });
+    });
+
+    it('stamps the floor once the wait for a report that never lands reaches its bound (P2, limit 2)', async () => {
+        const { ws, origin } = createFallbackSession();
+        await sendOnRtc(origin, 'rtc-1', 1);
+        await enqueueMinted(ws, createRoomBroadcast('unreceipted-2', 'none'));
+        const startedAtMs = Date.now();
+
+        const third = await sendOnRtc(origin, 'rtc-3', 2, 3_000);
+
+        expect(Date.now() - startedAtMs).toBeGreaterThanOrEqual(AL_ORDERING_REPORT_WAIT_MS - 50);
+        // 2 may still be in flight to d: the record reads everybody at 2, and d asks for it rather than reading an omission.
+        expect(third.ordering?.priorSeqByRecipient).toEqual({});
+        expect(observeAtRecipient(third, 'd', 1).status).toBe('gap');
+    });
+
     it('takes the report of a send a terminal receipt already ended (W3)', async () => {
         const { ws, origin } = createFallbackSession();
         await sendOnRtc(origin, 'rtc-1', 1);
@@ -256,9 +284,14 @@ function createFallbackSession() {
 }
 
 /** The RTC origin's room multicast, as the `count`th copy its next hop b captured. */
-async function sendOnRtc(origin: RtcOriginOverlayFixture, name: string, count: number): Promise<ALMessage> {
+async function sendOnRtc(
+    origin: RtcOriginOverlayFixture,
+    name: string,
+    count: number,
+    timeoutMs = 1_000
+): Promise<ALMessage> {
     await origin.manager.enqueueLegIfAbsent(createRoomMulticast(name), 'hand-over');
-    await vi.waitFor(() => expect(origin.channels.b!.sent).toHaveLength(count));
+    await vi.waitFor(() => expect(origin.channels.b!.sent).toHaveLength(count), { timeout: timeoutMs });
     return origin.channels.b!.sent[count - 1]!;
 }
 
