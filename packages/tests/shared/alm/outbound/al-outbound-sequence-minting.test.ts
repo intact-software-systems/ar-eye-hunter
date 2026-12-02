@@ -220,13 +220,23 @@ describe('the browser minting plan', () => {
     it.each([
         { name: 'a key alone', ordering: { orderingKey: 'chat' } },
         { name: 'a key beside an application sequence', ordering: { orderingKey: 'chat', seq: 7 } }
-    ])('owns the track of an own room send naming $name on the durable lane at its admission', ({ ordering }) => {
+    ])('owns and charges the track of an own room send naming $name on the durable lane at its admission', ({ ordering }) => {
         const plan = { ...base, msg: createRoomSend('keyed', ordering) };
 
         expect(toALOutboundMintingPlan(plan, 'admission', BROWSER_SESSION_ID)).toEqual({
             ...plan,
+            chargesOrderedTrackRate: true,
             mintsSequence: true,
             lane: 'durable'
+        });
+    });
+
+    it('charges an own ordered world broadcast to its track at its admission without minting', () => {
+        const plan = { ...base, msg: createWorldBroadcast('world-keyed') };
+
+        expect(toALOutboundMintingPlan(plan, 'admission', BROWSER_SESSION_ID)).toEqual({
+            ...plan,
+            chargesOrderedTrackRate: true
         });
     });
 
@@ -236,21 +246,9 @@ describe('the browser minting plan', () => {
         expect(toALOutboundMintingPlan(plan, stage, BROWSER_SESSION_ID)).toBe(plan);
     });
 
-    it('leaves an unkeyed send, a world broadcast, a relayed frame and a dropping plan as they are', () => {
-        const world = newALBroadcastMessage(
-            {
-                createdAtEpochMs: Date.now(),
-                senderId: BROWSER_SESSION_ID,
-                route: newALRoute('app.chat', 'world', 'world-keyed'),
-                scope: 'world',
-                typeId: 'app.chat.v1',
-                resource: {},
-                options: { ordering: { orderingKey: 'chat' } }
-            }
-        );
+    it('leaves an unkeyed send, a relayed frame and a dropping plan as they are', () => {
         const plans = [
             base,
-            { ...base, msg: world },
             { ...base, msg: { ...createRoomSend('relayed', { orderingKey: 'chat' }), id: { ...base.msg.id, senderId: 'b' } } },
             { ...base, msg: createRoomSend('dropped', { orderingKey: 'chat' }), dropReasonCode: 'no-route' as const }
         ];
@@ -386,6 +384,20 @@ describe('the room-wide sent position a mint moves', () => {
         expect(minted.orderingHead).toEqual({ trackKey: 'chat', seq: 5, observedSeq: 4, roomSentFloor: moved });
     });
 });
+
+function createWorldBroadcast(name: string): ALMessage {
+    return newALBroadcastMessage(
+        {
+            createdAtEpochMs: Date.now(),
+            senderId: BROWSER_SESSION_ID,
+            route: newALRoute('app.chat', 'world', name),
+            scope: 'world',
+            typeId: 'app.chat.v1',
+            resource: {},
+            options: { ordering: { orderingKey: 'chat', seq: 1 } }
+        }
+    );
+}
 
 function createRoomSend(name: string, ordering: Readonly<{ orderingKey?: string; seq?: number; }>): ALMessage {
     return newALMulticastMessage(

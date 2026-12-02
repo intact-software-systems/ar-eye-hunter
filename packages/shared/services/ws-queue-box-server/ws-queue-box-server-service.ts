@@ -1,5 +1,5 @@
-import { SessionViewObservers } from './session-view-observers.ts';
 import { Temporal } from '@js-temporal/polyfill';
+import { SessionViewObservers } from './session-view-observers.ts';
 
 import { AL_WS_SERVER_CAPABILITIES, toALCarrierQosInputProvider } from '../../al-contracts/al-carrier-capabilities.ts';
 import {
@@ -517,6 +517,8 @@ export class WsQueueBoxServerService {
         return new ALOutboundMessageRuntime<WsQueueBoxServerPreparedMessage>({
             decodePreparedMessage: decodeWsQueueBoxServerPreparedMessage,
             ...dependencies.outboundRuntime,
+            // The server charges no ordered track: a browser refuses its own fast track before it sends (R1).
+            orderedTrackRate: undefined,
             carrier: 'ws',
             recipientAuthentication: { kind: 'carrier' },
             dequeue: {

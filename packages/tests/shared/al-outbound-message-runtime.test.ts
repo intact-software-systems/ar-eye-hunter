@@ -69,6 +69,7 @@ describe('ALOutboundMessageRuntime', () => {
             storageRecovery: undefined,
             volatileStores: undefined,
             checkpointStores: undefined,
+            orderedTrackRate: undefined,
             dequeue: { types: new Set<string>(), resilience: createDefaultALOutboundDequeueResilience() },
             effectWorkerId: 'injected-outbound-worker',
             clock: { nowMs: () => nowMs },

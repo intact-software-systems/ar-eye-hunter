@@ -7,6 +7,7 @@ import type {
     ALStoreDurability
 } from '../../al-contracts/al-policy.ts';
 import type { ALPublicationStageLimit } from '../../al-contracts/publication/al-publication-stage-limits.ts';
+import type { ALOrderedTrackRateLimit } from '../outbound/admission/sequencing/al-ordered-track-rate.ts';
 import type { ALStorageUnavailable } from '../storage/al-storage-unavailable.ts';
 import type { ALVolatileSessionLimit } from '../volatile-budget/al-volatile-session-budget.ts';
 import type { ALDeliveryFailure, ALDeliveryReceiptExhaustion } from './al-delivery-failure.ts';
@@ -105,13 +106,13 @@ export type ALDeliveryAdmissionVerdict =
     | Readonly<{ kind: 'pending'; }>
     | Readonly<{ kind: 'deferred'; reason: 'not-yet-in-sync'; detail: string; }>
     /**
-     * `limit` names the session volatile bound (D179) or the publication stage limit (D477) a `capacity` refusal
-     * passed; absent on every other refusal.
+     * `limit` names the session volatile bound (D179), the publication stage limit (D477) or the ordered track's rate
+     * (R1) a `capacity` refusal passed; absent on every other refusal.
      */
     | Readonly<{
         kind: 'refused';
         reason: ALDeliveryRefusalReason;
-        limit?: ALVolatileSessionLimit | ALPublicationStageLimit;
+        limit?: ALVolatileSessionLimit | ALPublicationStageLimit | ALOrderedTrackRateLimit;
         detail: string;
     }>
     | Readonly<{
