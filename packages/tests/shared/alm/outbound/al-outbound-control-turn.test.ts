@@ -6,7 +6,7 @@ import type {
     ALOutboundPreparedSendResult,
     ALOutboundRuntimeDiagnosticsEvent
 } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
-import { toALOutboundWorkType } from '@shared/alm/outbound/al-outbound-work-entry.ts';
+import { AL_OUTBOUND_WORK_PAGE_SIZE, toALOutboundWorkType } from '@shared/alm/outbound/al-outbound-work-entry.ts';
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 
 import {
@@ -75,4 +75,43 @@ it('admits a control that arrives while the lane\'s batch runs between two of it
         cursor: null
     });
     expect(parked.entries.filter((entry) => entry.resource.includes('admit-control'))).toEqual([]);
+});
+
+it('admits a control past a page of waiting turns at once, beside the claim in flight', async () => {
+    const stores = createDefaultOutboundTestStores();
+    const steps: string[] = [];
+    const sent = Promise.withResolvers<ALOutboundPreparedSendResult>();
+    let sending = false;
+    const runtime = createDefaultOutboundTestRuntime({
+        stores,
+        planOutgoingMessage: planTrackedSend,
+        diagnostics: (event) => {
+            if (event.kind === 'control-admission') {
+                steps.push(`admitted:${event.msgId}`);
+            }
+        },
+        sendPreparedMessage: async () => {
+            sending = true;
+            const result = await sent.promise;
+            steps.push('send-claim-ended');
+            return result;
+        }
+    });
+    const message = createOutboundMessage('held');
+    await runtime.enqueueIfAbsent(message);
+    await waitUntil(() => sending);
+    const page = Array.from(
+        { length: AL_OUTBOUND_WORK_PAGE_SIZE },
+        (_, index) => runtime.acceptControlMessage(toOutboundTestAck(message, `peer-${index + 2}`), 'peer')
+    );
+    await sleep(20);
+
+    const pastThePage = await runtime.acceptControlMessage(toOutboundTestAck(message, 'peer-1'), 'peer');
+
+    expect(pastThePage).toEqual({ kind: 'committed' });
+    expect(steps).toEqual(['admitted:control-peer-1']);
+    sent.resolve({ status: 'sent', submissionAttempted: true });
+    await Promise.all(page);
+    expect(steps.slice(0, 2)).toEqual(['admitted:control-peer-1', 'send-claim-ended']);
+    expect(steps).toHaveLength(AL_OUTBOUND_WORK_PAGE_SIZE + 2);
 });

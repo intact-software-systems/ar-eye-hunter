@@ -609,10 +609,10 @@ function toTerminalKinds(fixture: FirstHopFixture): readonly string[] {
     );
 }
 
-/** Lands `receipt` right after the commit that holds a resend's next wait, before the resend's dispatch commits. */
 /**
- * The receipt lands between the resend's two commits as another runtime of the session admits it: this runtime's own
- * arrivals wait for its batch's turn, after the resend's claim.
+ * Lands `receipt` right after the commit that holds a resend's next wait, before the resend's dispatch commits, as
+ * another runtime of the session admits it: this runtime's own arrivals wait for its batch's turn, after the resend's
+ * claim.
  */
 function admitBetweenResendCommits(fixture: FirstHopFixture, receipt: ALMessage): void {
     const otherRuntime = createTestALOutboundReceiptAdmission({

@@ -272,6 +272,7 @@ it.each(
             : runtime.acceptReceipt(toCompleteServerReceipt(message, nowMs));
         gates.get('first')!();
         expect(await parked).toEqual({ kind: 'pending-control' });
+        expect(handle.lifecycle().state).toBe('transport-accepted');
         await waitUntil(() => gates.has('second'));
 
         expect(handle.lifecycle()).toMatchObject({ state, evidence: { confirmedRecipientPeerIds: confirmed } });

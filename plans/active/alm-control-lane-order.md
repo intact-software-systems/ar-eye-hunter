@@ -136,6 +136,24 @@ if it is wrong.
        which waits for the maintainer.
    - Taken: "Beside the handler, in `alm/work/` (Recommended)".
    - Cost if wrong: one file moves to `resilience/` with the disposition raised, once the maintainer approves.
+7. **A batch's end with turns waiting.** Decided under the maintainer's overnight instruction of 2026-12-02, to be
+   confirmed.
+   - Options:
+     - "Run them directly unless a commit is owed (Recommended)": a batch a commit owes runs them after its selection;
+       with none owed they run at once.
+     - "Start a follow-up batch for them": a selection, a finalize sweep and a probe for each tail arrival, and on the
+       WS server, where `settleServerRow` lands `acceptServerReceipt` right after a commit starts a batch, a chain of
+       such batches.
+   - Taken: "Run them directly unless a commit is owed (Recommended)".
+   - Cost if wrong: a turn left at a batch's end races the next batch like a direct arrival.
+8. **A turn's wait behind the claim in flight.** Decided under the maintainer's overnight instruction of 2026-12-02, to
+   be confirmed.
+   - Options:
+     - "Bounded at 3 s, then direct (Recommended)": `AL_WORK_TURN_MAX_WAIT_MS`. The slowest single claim measured on a
+       slow runner, a 2.4 s repair-hint claim, finishes inside it.
+     - "Unbounded": a turn waits for the claim in flight however long it takes.
+   - Taken: "Bounded at 3 s, then direct (Recommended)".
+   - Cost if wrong: behind an outlier claim, a control races the batch as on #1003.
 
 ## 5. Validation
 
@@ -162,7 +180,9 @@ if it is wrong.
 
 - **The turn.** `ALWorkTurnQueue` (`packages/shared/alm/work/al-work-turn-queue.ts`) is the generic mechanism: turns
   offered while it is open wait, at most a bound of them, and its runner runs those waiting when it reaches them,
-  oldest first, one after another; closing starts every waiting turn at once. `ALWorkHandler.runInTurn` offers to it,
+  oldest first, one after another; closing starts every waiting turn at once, and a turn that waited
+  `AL_WORK_TURN_MAX_WAIT_MS` (3 s) unstarted leaves the queue and runs at once, exactly once (decision 8; its timer is
+  the background `Timers` of `resilience/timers.ts`). `ALWorkHandler.runInTurn` offers to it,
   bounded at the owner's `pageSize` (16 for the outbound lane), and runs the task at once itself when the queue refuses
   it, so its callers hold no branch. A batch opens it when it starts. `shiftClaim` takes the expedited claims first;
   with none held it runs the waiting turns, claims a row a turn parked, then shifts its next claim. Disposal closes it,
@@ -171,11 +191,17 @@ if it is wrong.
 - **One change from section 3.** "The batch does not end while turns are queued" was built first as written: the
   batch ran turns until none waited. On the fence probe at 100 ms a stream of arrivals then held one batch open for
   the whole 10.8 s window, and no `repair-hint` or `ack-timeout` claim ran, since a batch selects once. As built, a
-  batch runs the turns waiting when it reaches them; one handed during its last turns waits for the batch that follows,
-  which the handler starts for it (`runOwedBatch`). No turn waits for a batch that never comes: the handler closes the
-  queue whenever no batch follows.
+  batch runs the turns waiting when it reaches them. One handed during its last turns runs in the batch a commit owes,
+  after that batch's selection, or at once when no commit is owed: the handler closes the queue whenever no batch
+  follows (decision 7). A first build started a batch for such turns; on the WS server a tail arrival would then cost a
+  batch of its own, and could chain.
 - **The lane.** `ALOutboundStoreLane.acceptControlMessage` and `acceptReceipt` hand their admission, unchanged, to
   `runInTurn`. A turn's verdict still reads `admission: 'direct'`.
+- **What a turn does not order.** Turns run between the claims a batch runs one at a time. A batch's dequeue group
+  (`runClaimGroup`) starts its attempts together when the batch starts, and they stay in flight beside the turns, so on
+  a lane that admits dequeued rows -- the WS server's -- a control still races the grouped rows' commits for the
+  message fence. Oldest first holds among the turns waiting; an arrival past the page or past the wait bound runs at
+  once, possibly ahead of older waiting turns.
 - **Style.** The turn queue lives beside the handler, in `alm/work/`, its one user. In `packages/shared/resilience` it
   would have been a 23rd primitive against that folder's reviewed density disposition of 22, and loosening a reviewed
   limit is not decided under the overnight instruction (decision 6).
@@ -207,10 +233,11 @@ if it is wrong.
   turns, and asserts no arrival parks, where it asserted that direct attempts lost on a slow store.
 - **New tests.** `packages/tests/shared/alm/work/al-work-turn-queue.test.ts`;
   `packages/tests/shared/alm/work/al-work-handler-turns.test.ts` (between claims, oldest first, after the expedited
-  claims, a row a turn parked, the bound, no batch, the batch's last turns, a failing batch, a failing turn, disposal),
-  with the
-  expedite harness moved to `al-work-expedite-harness.ts`; `packages/tests/shared/alm/outbound/al-outbound-control-turn.test.ts`
-  (a control arriving during a held claim is admitted after it, committed, with no `admit-control` row).
+  claims, a row a turn parked, the bound, no batch, the batch's last turns with and without a commit owed, the wait
+  bound, a failing batch, a failing turn, disposal), with the expedite harness moved to `al-work-expedite-harness.ts`;
+  `packages/tests/shared/alm/outbound/al-outbound-control-turn.test.ts` (a control arriving during a held claim is
+  admitted after it, committed, with no `admit-control` row; one past a full page of turns is admitted at once beside
+  the held claim, the same-runtime interleaving the rewritten tests used to drive through the lane).
 - **The probe, before and after.** Per store operation, 50 / 100 / 200 ms: parked arrivals 4 / 4 / 4 before, 0 after;
   lost fence checks 16 / 17 / 17 before, 0 after; replays 5 / 6 / 6 before, 0 after. The admissions now queue one
   after another: the median gap commit latency rose from 1.4 / 2.8 / 6.1 s to 2.2 / 5.2 / 11.1 s, the longest from
