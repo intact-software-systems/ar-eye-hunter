@@ -37,6 +37,7 @@ import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 
 import { AL_GAP_NACK_RELAY_HOP_LIMIT } from '@shared/al-contracts/al-message-resource-limits.ts';
+import { toALInboundMessageKey } from '@shared/alm/inbound/al-inbound-canonical-message.ts';
 import { createPSqlAdmissionTestStorage, type PSqlAdmissionTestStorage } from '../shared-server/al-runtime/postgres/create-p-sql-admission-test-storage.ts';
 import { loseInboundWritesFromNowOn } from '../shared/alm/inbound-runtime-test-fixture.ts';
 
@@ -58,7 +59,7 @@ describe('PSql admission optimistic retry', () => {
             maxDeliveredMarkers: undefined
         });
         const message = createInboundMessage('inbound-conflict');
-        conflictNextInboundCommit({ storage, namespace, msg: message, nowMs: Date.now });
+        conflictNextInboundCommit({ storage, namespace, msg: message, nowMs: Date.now, row: 'owner' });
 
         await expect(store.commitBundle({
             admissionExpiresAtMs: null,
@@ -137,7 +138,7 @@ describe('PSql admission optimistic retry', () => {
             return observed;
         });
         const msg = createInboundMessage('inbound-runtime-retry');
-        conflictNextInboundCommit({ storage, namespace: store.namespace, msg, nowMs: Date.now });
+        conflictNextInboundCommit({ storage, namespace: store.namespace, msg, nowMs: Date.now, row: 'envelope' });
         // The first write meets that CAS loss in the store's own transaction; every later attempt's write is lost too,
         // so the admission is retained however often its owner looks again.
         vi.spyOn(store, 'commitBundle').mockImplementationOnce(store.commitBundle.bind(store));
@@ -172,7 +173,7 @@ describe('PSql admission optimistic retry', () => {
         await restarted.ready();
         await expect.poll(() => deliveredMessageIds).toEqual([msg.id.msgId]);
         expect((await readIncoming(restartedStore, msg, Date.now())).dedupExpiresAt).toBeGreaterThan(Date.now());
-        expect((await restarted.admitIncomingMessage(msg, source)).right).toEqual({ kind: 'duplicate' });
+        expect((await restarted.admitIncomingMessage(msg, source)).right).toEqual({ kind: 'duplicate', cause: 'dedup-row' });
         expect(deliveredMessageIds).toEqual([msg.id.msgId]);
     });
 
@@ -471,24 +472,32 @@ interface ConflictingInboundCommitInput {
     readonly namespace: string;
     readonly msg: ALMessage;
     readonly nowMs: () => number;
+    /**
+     * The competitor's row the commit also writes: the message's owner row, after which every copy is a duplicate, or
+     * its canonical envelope, which leaves the message unadmitted for a later attempt.
+     */
+    readonly row: 'owner' | 'envelope';
 }
 
-function conflictNextInboundCommit({ storage, namespace, msg, nowMs }: ConflictingInboundCommitInput): void {
+function conflictNextInboundCommit({ storage, namespace, msg, nowMs, row }: ConflictingInboundCommitInput): void {
     const begin = storage.sql.begin;
+    const { msgId, senderId } = msg.id;
+    const competing = row === 'owner'
+        ? {
+            key: `${namespace}:msg-owner:${encodeURIComponent(msgId)}:${encodeURIComponent(senderId)}`,
+            value: { msgId, senderId, source: { kind: 'ws-client', peerId: senderId, authenticatedScope: AUTHENTICATED_SCOPE }, supersedenceKey: null }
+        }
+        : {
+            key: toALInboundMessageKey(namespace, { senderId, msgId }),
+            value: { msgId, senderId, msg, retainUntilMs: nowMs() + 60_000 }
+        };
     vi.spyOn(storage.sql, 'begin').mockImplementationOnce(async (write) => {
-        await storage.repository.upsert(
-            {
-                namespace,
-                key: `${namespace}:msg-owner:${encodeURIComponent(msg.id.msgId)}:${encodeURIComponent(msg.id.senderId)}`,
-                value: JSON.stringify({
-                    msgId: msg.id.msgId,
-                    senderId: msg.id.senderId,
-                    source: { kind: 'ws-client', peerId: msg.id.senderId, authenticatedScope: AUTHENTICATED_SCOPE },
-                    supersedenceKey: null
-                }),
-                expireAtTimestamp: nowMs() + 60_000
-            }
-        );
+        await storage.repository.upsert({
+            namespace,
+            key: competing.key,
+            value: JSON.stringify(competing.value),
+            expireAtTimestamp: nowMs() + 60_000
+        });
         return await begin(write);
     });
 }
