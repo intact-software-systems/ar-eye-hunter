@@ -451,11 +451,11 @@ Each line names the open pull request and the entries on this page it changes. N
 - #1003: the parked control's two gaps ([Receipts](#receipts)); a design and pins, nothing built.
 - #1005: signing every ordinary RTC room send ([Carriers](#carriers), fix of the S1, S2 Blocker):
   every RTC room send carries its origin's proof and a granted one a signed mark; an RTC copy that
-  is neither a room send nor a peer send must come from its sender's channel; the relay entry under
+  is not a room send, a peer send included, must come from its sender's channel; the relay entry under
   [Carriers](#carriers) loses its "no publisher proof" clause; the mixed-build entry under
   [Upgrade skew](#upgrade-skew) widens to unreceipted room sends, its IndexedDB sentence turns
-  round (a newer tab cannot decode an owner row an older one marked origin-authenticated, until the
-  message's retention ends), and a page outside a secure context can neither send nor receive an RTC
+  round (an older build marked most owner rows origin-authenticated, every WS-delivered copy's
+  among them, and a newer tab cannot decode such a row until the message's retention ends), and a page outside a secure context can neither send nor receive an RTC
   room send.
 - #1006: one lifecycle across the hand-over of `rtc-with-ws-fallback` ([Carriers](#carriers),
   three Blockers); a design, nothing built.

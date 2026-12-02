@@ -1258,9 +1258,8 @@ is older than the frame still delivers it. A page that cannot sign yet (no
 WebCrypto, or its key not yet in its snapshot) has the send refused
 `unsupported` over RTC, so `rtc-with-ws-fallback` sends it over WS and `rtc`
 alone ends `rejected`; a page without WebCrypto verifies nothing either, so no
-RTC room send reaches it. Over RTC a copy that is neither a room send nor a peer
-send must come from its sender's own channel; any other is dropped
-`unauthorized`. Every other granted RTC send (an exclusions-only, `world` or
+RTC room send reaches it. Over RTC a copy that is not a room send, a peer send included, must come from
+its sender's own channel; any other is dropped `unauthorized`. Every other granted RTC send (an exclusions-only, `world` or
 exclusive send, a `group-leader` send whose director holds no `subscribe` on the
 topic, one whose frozen audience passes the RTC room limit of 256 sessions, or
 one from a page whose key is absent or not yet in its snapshot) is refused
