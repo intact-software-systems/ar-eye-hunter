@@ -1105,7 +1105,49 @@ WS leg and its RTC leg never take one sequence twice. The two pairs fence on dif
 head write is a compare-and-set: the commit re-reads the head inside its transaction and conflicts when it no longer
 holds the value the admission read, and the conflict retries the admission from a fresh read. A copy handed over to WS
 after its RTC admission (D56) carries the sequence that admission fixed and enters through
-`enqueueHandedOverIfAbsent`, which plans it at stage `hand-over`: it is never guarded.
+`enqueueHandedOverIfAbsent`, which plans it at stage `hand-over`: it is never guarded, and a sequenced room send runs on
+the durable lane whatever its durability, as its first admission did, beside the WS pair's own sequences of the track
+that its first admission states to the server (below). Each supersedence key's latest row lives beside the heads in the
+same namespace, so a send one durable pair hands over and a later one the other pair admits on the same key supersede
+each other on either leg; a replacement row stays the pair's own. The volatile pairs keep theirs in their own memory
+backends (one per carrier), so an unsequenced volatile latest-value send handed over to WS still reads current there
+when a later send on its key stayed on RTC; sharing it needs one memory backend for both carriers' volatile pairs.
+
+**The origin's word to the WS server (P3).** The WS server orders a browser origin's track from the copies it
+relays, and the sequences that went over RTC are not its to see. So the browser WS pair's first admission of the
+session's own sequenced room send, fresh or handed over and whatever the send's strategy (`ws` alone included),
+states two fields on the copy that the server reads and never forwards, and that no proof signs
+([`toALOutboundOriginOrdering`](./admission/sequencing/to-al-outbound-origin-ordering.ts), read by
+`readOriginOrdering` in [`al-outbound-admission-reads.ts`](./admission/al-outbound-admission-reads.ts)):
+
+- `ordering.originPriorSeqByRecipient`: each recipient's last RTC-carried sequence below the copy's, unfiltered (a
+  recipient it leaves out is one the origin says nothing of). A recipient last sent a WS sequence is stated at what
+  that sequence's copy stated for it, since the server's own position speaks for WS sequences. A fresh send reads the
+  RTC pair's positions through the store input `recordingCarrierNamespace` (the RTC pair's namespace, given to the WS
+  pair alone); a handed-over envelope carries them in the record its RTC admission stamped.
+- `ordering.carrierPriorSeq`: the highest lower WS sequence of the track the server may still be waiting for -- its
+  sent row held and not ended, and, for a send that tracks a receipt, no receipt row the server's own receipt opened --
+  `0` for none, so a server that lost the track (a restart, another instance) enters at once. An `ack: 'none'` send has
+  no confirmation the pair can read, so it is named while it is servable.
+
+The decoder requires both fields or neither, each below the copy's `seq`. The read costs one WS first admission three
+list reads (the RTC pair's positions, for a fresh send only, and both pairs' index rows of the track), one sent-row
+read per WS sequence the record names, and the carrier-prior walk: one sent row per lower WS sequence from the highest
+down, plus its receipt row when it tracks one, stopping at the first the server may still wait for. The server owes
+such a copy's track the start at `carrierPriorSeq` and asks for that one send per gap round
+([the inbound README](../inbound/README.md)).
+
+**A track reaches WS in ascending order (ruling 9).** The WS server reads a sequence that overtook a lower one as the
+lower one's omission and drops the lower one as stale when it arrives. So when any sequence of a track goes to WS, by
+a hand-over or an admission-time fallback, the browser's
+[`BrowserMessageFallbackController`](../../../shared-web/browser/messages/browser-message-fallback-controller.ts) hands
+over every lower leg of the track it still watches -- admitted on RTC and not ended, so able to hand over later --
+first, ascending, each re-admitted on WS before the next. Each keeps its msgId, deadline, frozen audience and handle,
+and its handle records its own `carrier-fallback` with reason `track-order`. A fallback send's first RTC leg, with its
+admission-time fallback, and every hand-over run one at a time per track (`KeyedSerialRuns`), so a fresh WS mint
+never overtakes a lower RTC admission or hand-over. A recipient that already took a lower sequence over RTC drops its
+WS copy as a duplicate by msgId. A leg the page no longer watches (a resumed durable send, D64, or a plain `rtc`
+send) is not handed over, and its RTC frame stays the recipient's gap to fill.
 
 **Sent positions (S4-R1, S4-R2).** The authority that finalizes a copy's audience records, per track and recipient,
 the last sequence it sent that recipient. A plan names those recipients in `recordsSentPositions` (the RTC origin at
@@ -1164,8 +1206,12 @@ stamps its own copy (D498); under `rtc` alone the send settles `rejected`. A gra
 `enqueueIfAbsent` refuses one without a proof `refused/unsupported` before admission. A planner's message is checked
 against its source with only a minted sequence removed (`validateALOutboundPlannedMessage`), so a planner that adds a
 record or a proof is refused; a retained request, an admitted copy and a canonical row's replacement are compared to
-the request without what its admission added (`toALOutboundRequestComparableMessage`: a minted sequence, and the record
-and the proof the request did not carry).
+the request without what its admission added (`toALOutboundRequestComparableMessage`: a minted sequence, and the record,
+the origin's word to the WS server and the proof the request did not carry). A canonical row is replaced in three
+cases (`isALOutboundCanonicalReplacement`): a replay activating a pending row that differs from it by its admission's
+additions alone; a plan that froze the audience of a room send the row holds without one; and a WS leg that states the
+origin's word on a row whose sequence another carrier already fixed (a handed-over envelope), differing from it by that
+word alone.
 
 On WS the server records at the first dequeue of a tracked row -- a relayed browser-origin row, its own publication,
 or a row a producer wrote straight to the outbox, each under its own sender version -- for the audience the dequeue
@@ -1842,7 +1888,7 @@ room fanout in a carrier gap reads `no-route` there (D96). After
 admission `AL_FALLBACK_NOT_READY_ATTEMPTS` (3) consecutive `not-ready` RTC attempts across the
 message's send-prepared rows (reset by a `sent` attempt or an acknowledgement),
 `not-yet-in-sync-exhausted` and `receipt-exhausted` hand an admitted `rtc-with-ws-fallback` message
-to WS inside its unchanged deadline. The browser's
+to WS inside its unchanged deadline, together with the lower legs of its ordering track (`track-order`, above). The browser's
 [`BrowserMessageFallbackController`](../../../shared-web/browser/messages/browser-message-fallback-controller.ts)
 takes that decision from the delivery registry's `record`; this owner only hands over.
 `resolveALDeliveryFallbackTrigger` is stateless per settlement: the controller hands over once per
