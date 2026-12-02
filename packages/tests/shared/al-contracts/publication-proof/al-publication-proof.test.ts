@@ -191,7 +191,17 @@ const EXCLUDED_FIELD_CHANGES: readonly ALPublicationProofFieldChange[] = [
     { field: 'constraints.ttlHops', signed: MULTICAST, change: (message) => ({ ...message, constraints: { ...message.constraints, ttlHops: 2 } }) },
     { field: 'diagnostics', signed: MULTICAST, change: (message) => ({ ...message, diagnostics: { visitedPeerIds: ['session-a', 'session-b'] } }) },
     { field: 'id.traceId', signed: MULTICAST, change: (message) => ({ ...message, id: { ...message.id, traceId: 'trace-other' } }) },
-    { field: 'audit', signed: MULTICAST, change: (message) => ({ ...message, audit: undefined }) }
+    { field: 'audit', signed: MULTICAST, change: (message) => ({ ...message, audit: undefined }) },
+    {
+        field: 'ordering.originPriorSeqByRecipient',
+        signed: RECORDED,
+        change: (message) => ({ ...message, ordering: { ...message.ordering, originPriorSeqByRecipient: { 'session-c': 4 } } })
+    },
+    {
+        field: 'ordering.carrierPriorSeq',
+        signed: RECORDED,
+        change: (message) => ({ ...message, ordering: { ...message.ordering, carrierPriorSeq: 3 } })
+    }
 ];
 
 async function createKeyPair(): Promise<SigningKeyPair> {
@@ -316,6 +326,9 @@ describe('ALM publication proof signing input', () => {
         });
         expect(classes.id.traceId).toBe('excluded');
         expect(classes.ordering.priorSeqByRecipient).toBe('signed-when-present');
+        // The origin's word to the WS server on a WS leg: an RTC copy's signing input never covers it.
+        expect(classes.ordering.originPriorSeqByRecipient).toBe('excluded');
+        expect(classes.ordering.carrierPriorSeq).toBe('excluded');
         expect(classes.constraints.ttlHops).toBe('excluded');
     });
 });

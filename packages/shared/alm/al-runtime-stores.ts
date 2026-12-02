@@ -68,6 +68,8 @@ export interface CreateInMemoryALRuntimeStoresInput {
     readonly canonicalScope?: string;
     /** The ordering-head namespace the session's carrier pairs share over one store; absent, the pair's own. */
     readonly orderingHeadNamespace?: string;
+    /** The store namespace of the session's carrier pair that records sent positions, read by its WS leg; absent: none. */
+    readonly recordingCarrierNamespace?: string;
     /** Absent, each inbound resolve builds its own backend; present, every resolve shares it. */
     readonly inboundBackend?: ALAdmissionWorkBackend;
     readonly outboundBackend?: ALAdmissionWorkBackend;
@@ -115,6 +117,8 @@ export interface CreateDefaultALRuntimeStoresInput {
     readonly canonicalScope?: string;
     /** The ordering-head namespace the session's carrier pairs share over one store; absent, the pair's own. */
     readonly orderingHeadNamespace?: string;
+    /** The store namespace of the session's carrier pair that records sent positions, read by its WS leg; absent: none. */
+    readonly recordingCarrierNamespace?: string;
     /** Absent, each inbound resolve builds its own backend; present, every resolve shares it. */
     readonly inboundBackend?: ALAdmissionWorkBackend;
     readonly outboundBackend?: ALAdmissionWorkBackend;
@@ -271,6 +275,7 @@ function toIndexedDbALOutboundRuntimeStores<TPrepared>(
             namespace: toALOutboundAdmissionNamespace(input.namespace),
             canonicalScope: input.canonicalScope ?? input.namespace,
             orderingHeadNamespace: input.orderingHeadNamespace,
+            recordingCarrierNamespace: toALOutboundRecordingCarrierNamespace(input),
             backend,
             supersedenceTrackTtlMs: input.supersedenceTrackTtlMs,
             retention: normalizeALRuntimeStoreRetention(input.retention),
@@ -403,6 +408,13 @@ function createInMemoryALAdmissionBackend(nowMs: () => number, workNowMs: () => 
     );
 }
 
+/** The admission namespace the recording carrier pair keeps its rows in, as that pair's own store input derives it. */
+function toALOutboundRecordingCarrierNamespace(input: CreateInMemoryALRuntimeStoresInput): string | undefined {
+    return input.recordingCarrierNamespace === undefined
+        ? undefined
+        : toALOutboundAdmissionNamespace(input.recordingCarrierNamespace);
+}
+
 function toInMemoryALOutboundAdmissionStoreInput<TPrepared>(
     input: CreateInMemoryALOutboundRuntimeStoresInput<TPrepared>,
     backend: ALAdmissionWorkBackend
@@ -412,6 +424,7 @@ function toInMemoryALOutboundAdmissionStoreInput<TPrepared>(
         namespace: toALOutboundAdmissionNamespace(input.namespace),
         canonicalScope: input.canonicalScope ?? input.namespace,
         orderingHeadNamespace: input.orderingHeadNamespace,
+        recordingCarrierNamespace: toALOutboundRecordingCarrierNamespace(input),
         backend,
         supersedenceTrackTtlMs: input.supersedenceTrackTtlMs,
         retention: normalizeALRuntimeStoreRetention(input.retention),
@@ -462,6 +475,7 @@ function toDefaultInMemoryInput(
         namespace: options.namespace ?? DEFAULT_NAMESPACE,
         canonicalScope: options.canonicalScope,
         orderingHeadNamespace: options.orderingHeadNamespace,
+        recordingCarrierNamespace: options.recordingCarrierNamespace,
         inboundBackend: options.inboundBackend,
         outboundBackend: options.outboundBackend,
         // A receiver remembers a track at least as long as its sender keeps the head, or a silence past it reads as

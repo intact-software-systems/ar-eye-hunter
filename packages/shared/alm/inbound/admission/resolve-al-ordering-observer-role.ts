@@ -1,6 +1,6 @@
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import { isALFrozenMulticastRecipient } from '../../../al-contracts/al-frozen-multicast-audience.ts';
-import type { ALOrderingObserverRole } from '../../../al-contracts/al-runtime.ts';
+import { resolveALOrderingPriorSeq, type ALOrderingObserverRole } from '../../../al-contracts/al-runtime.ts';
 
 /**
  * Which tracks an inbound runtime observes, fixed where it is composed: `addressed` for a session, which observes only
@@ -26,4 +26,25 @@ export function resolveALOrderingObserverRole(input: ResolveALOrderingObserverRo
         return 'recipient';
     }
     return isALFrozenMulticastRecipient(input.msg.targets, input.selfPeerId) ? 'witness' : 'none';
+}
+
+/** A copy at one observer, and the position that observer holds on the copy's track (`0` for none). */
+export interface ResolveALOrderingObserverPriorSeqInput {
+    readonly msg: ALMessage;
+    readonly selfPeerId: string;
+    readonly observer: ALOrderingObserver;
+    readonly lastContiguousSeq: number;
+}
+
+/**
+ * The prior a copy names for its observer. A session reads the copy's record (`resolveALOrderingPriorSeq`). The WS
+ * server orders only the sequences a browser origin sent it, the others having gone over RTC, so it reads the carrier
+ * prior that origin's WS-leg copy states, no lower than its own position: a WS send the origin no longer lists is one
+ * the server already holds. A copy that states no carrier prior is read by its record there too.
+ */
+export function resolveALOrderingObserverPriorSeq(input: ResolveALOrderingObserverPriorSeqInput): number | undefined {
+    const carrierPriorSeq = input.msg.ordering?.carrierPriorSeq;
+    return input.observer === 'every-track' && carrierPriorSeq !== undefined
+        ? Math.max(carrierPriorSeq, input.lastContiguousSeq)
+        : resolveALOrderingPriorSeq(input.msg, input.selfPeerId);
 }

@@ -85,11 +85,13 @@ import {
 import type { ALOutboundCapturedPolicyTimingInvocation } from './al-outbound-captured-policy-timing.ts';
 import {
     decodeALOutboundOrderingMessageKey,
+    decodeALOutboundSentPositionRecipient,
     toALOutboundOrderingHeadKey,
     toALOutboundOrderingMessageKey,
     toALOutboundOrderingTrackPrefix,
     toALOutboundRoomSentFloorKey,
-    toALOutboundSentPositionKey
+    toALOutboundSentPositionKey,
+    toALOutboundSentPositionTrackPrefix
 } from './al-outbound-ordering-track-keys.ts';
 import { resolveALOutboundScopeAuthority } from './al-outbound-scope-authority.ts';
 import { computeALOrderingPriorSeqRecord } from './compute-al-ordering-prior-seq-record.ts';
@@ -103,6 +105,8 @@ import {
     type ALOutboundRoomSentFloorRow
 } from './sequencing/al-outbound-room-sent-floor.ts';
 import { computeALOutboundSequenceMint } from './sequencing/compute-al-outbound-sequence-mint.ts';
+import { isALOutboundSequencedRoomSend } from './sequencing/to-al-outbound-minting-plan.ts';
+import { toALOutboundOriginOrdering } from './to-al-outbound-origin-ordering.ts';
 import { toALOutboundSentPositionPriors } from './to-al-outbound-sent-position-priors.ts';
 
 export type ALOutboundControlHistoryKind = 'acks' | 'nacks' | 'repairs';
@@ -129,6 +133,8 @@ export interface CreateALOutboundAdmissionReadsInput {
      * record is one any recipient may hold, so this pair's records never state a recipient behind it.
      */
     readonly sharesOrderingHead: boolean;
+    /** The session's recording carrier pair beside this WS leg, whose positions it states as the origin's record. */
+    readonly recordingCarrierNamespace: string | undefined;
     readonly canonicalScope: string;
     readonly backend: ALAdmissionWorkBackend;
     readonly supersedenceTrackTtlMs: number;
@@ -191,6 +197,7 @@ export class ALOutboundAdmissionReads<TPrepared> {
     private readonly namespace: string;
     private readonly orderingHeadNamespace: string;
     private readonly sharesOrderingHead: boolean;
+    private readonly recordingCarrierNamespace: string | undefined;
     private readonly canonicalScope: string;
     private readonly backend: ALAdmissionWorkBackend;
     private readonly supersedenceTrackTtlMs: number;
@@ -200,6 +207,7 @@ export class ALOutboundAdmissionReads<TPrepared> {
         this.namespace = input.namespace;
         this.orderingHeadNamespace = input.orderingHeadNamespace;
         this.sharesOrderingHead = input.sharesOrderingHead;
+        this.recordingCarrierNamespace = input.recordingCarrierNamespace;
         this.canonicalScope = input.canonicalScope;
         this.backend = input.backend;
         this.supersedenceTrackTtlMs = input.supersedenceTrackTtlMs;
@@ -241,7 +249,9 @@ export class ALOutboundAdmissionReads<TPrepared> {
             stored === undefined
         );
         const recording = toALOutboundSentPositionRecording(input, stored);
-        const { plan, sentPositions } = await this.readSentPositionRecord(session, minted.plan, recording);
+        const recorded = await this.readSentPositionRecord(session, minted.plan, recording);
+        const plan = await this.readOriginOrdering(session, recorded.plan, recording);
+        const { sentPositions } = recorded;
         const fences = await this.readAdmissionFences({ session, outgoing: input, plan, nowMs });
         // Only a plan that waits on its first hop reads the wait, so no other send pays the round trip.
         const firstHopWait = plan.firstHopTracking === undefined
@@ -608,6 +618,10 @@ export class ALOutboundAdmissionReads<TPrepared> {
         );
     }
 
+    /**
+     * A key's latest message lives beside the sender's track heads, so a send one carrier pair hands over and a later
+     * one another pair admits on the same key supersede each other on either leg; a replacement row stays the pair's.
+     */
     async readSupersedenceState(
         session: ALAdmissionReadSession,
         input: ALOutboundSupersedenceReadInput
@@ -619,7 +633,7 @@ export class ALOutboundAdmissionReads<TPrepared> {
         const [latest, replacement, replacesReplacement] = await Promise.all([
             this.readValue(
                 session,
-                toALOutboundSupersedenceLatestKey(this.namespace, key),
+                toALOutboundSupersedenceLatestKey(this.orderingHeadNamespace, key),
                 (value) => decodeALAdmissionSupersedenceValue(value, 'latest')
             ),
             this.readReplacementSupersedence(session, msgId),
@@ -704,6 +718,57 @@ export class ALOutboundAdmissionReads<TPrepared> {
         }
         const ordering = { ...plan.msg.ordering, priorSeqByRecipient: computeALOrderingPriorSeqRecord(sentPositions) };
         return { plan: { ...plan, msg: { ...plan.msg, ordering } }, sentPositions };
+    }
+
+    /**
+     * A WS leg beside the recording carrier states the origin's word to the server at its first admission of the
+     * session's keyed room send (`toALOutboundOriginOrdering`): a fresh send reads that carrier's positions on the track,
+     * a handed-over envelope carries them in its record, and both read this pair's own sequences of the track. The
+     * carrier's positions are fenced by its head: a sequence it mints after this read conflicts this pair's mint.
+     */
+    private async readOriginOrdering(
+        session: ALAdmissionReadSession,
+        plan: ALOutboundDispatchPlan<TPrepared>,
+        recording: ALOutboundSentPositionRecording
+    ): Promise<ALOutboundDispatchPlan<TPrepared>> {
+        const namespace = this.recordingCarrierNamespace;
+        const trackKey = toALOrderingTrackKey(plan.msg);
+        const seq = plan.msg.ordering?.seq;
+        if (
+            namespace === undefined || !recording.stampsCopy || plan.dropReasonCode !== undefined ||
+            !isALOutboundSequencedRoomSend(plan.msg) || trackKey === undefined || seq === undefined
+        ) {
+            return plan;
+        }
+        const [recordedPositions, carrierSequences] = await Promise.all([
+            plan.msg.ordering?.priorSeqByRecipient === undefined
+                ? this.listTrackPositions(session, namespace, trackKey)
+                : {},
+            this.listOrderingMessages(session, trackKey)
+        ]);
+        const carrierSeqs = carrierSequences.map((indexed) => indexed.seq);
+        const ordering = toALOutboundOriginOrdering({ msg: plan.msg, seq, recordedPositions, carrierSeqs });
+        return { ...plan, msg: { ...plan.msg, ordering } };
+    }
+
+    /** Every recipient's sent-position row of one track in one namespace; a key that names no recipient is corrupt. */
+    private async listTrackPositions(
+        session: ALAdmissionReadSession,
+        namespace: string,
+        trackKey: string
+    ): Promise<Readonly<Record<string, number>>> {
+        this.readOperationCount += 1;
+        const rows = await session.list(
+            toALOutboundSentPositionTrackPrefix(namespace, trackKey),
+            decodeALOutboundTrackPositionRow
+        );
+        return Object.fromEntries(rows.map(({ key, value }) => {
+            const recipientPeerId = decodeALOutboundSentPositionRecipient(namespace, trackKey, key);
+            if (recipientPeerId === undefined) {
+                throw new ALAdmissionCorruptionError(key, new TypeError('Sent-position key names no recipient'));
+            }
+            return [recipientPeerId, value.seq];
+        }));
     }
 
     /**

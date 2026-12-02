@@ -230,10 +230,16 @@ describe('the browser minting plan', () => {
         });
     });
 
-    it.each(['replan', 'dequeue', 'hand-over'] as const)('leaves a plan at stage %s as it is', (stage) => {
+    it.each(['replan', 'dequeue'] as const)('leaves a plan at stage %s as it is', (stage) => {
         const plan = { ...base, msg: createRoomSend('keyed', { orderingKey: 'chat' }) };
 
         expect(toALOutboundMintingPlan(plan, stage, BROWSER_SESSION_ID)).toBe(plan);
+    });
+
+    it('admits a hand-over on the durable lane beside the carrier\'s own sequences, minting nothing', () => {
+        const plan = { ...base, msg: createRoomSend('keyed', { orderingKey: 'chat', seq: 4 }) };
+
+        expect(toALOutboundMintingPlan(plan, 'hand-over', BROWSER_SESSION_ID)).toEqual({ ...plan, lane: 'durable' });
     });
 
     it('leaves an unkeyed send, a world broadcast, a relayed frame and a dropping plan as they are', () => {

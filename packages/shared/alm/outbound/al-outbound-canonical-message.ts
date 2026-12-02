@@ -186,8 +186,9 @@ export function decodeALOutboundCanonicalMessage(
 /**
  * Whether a candidate may replace the canonical row it differs from: a replay whose admission added to its request,
  * activating a pending row that still holds the message as its sender asked for it and differing from it by what that
- * admission added alone (a minted sequence, a recorded record, a proof); or a plan that froze the audience of a room
- * send the row holds without one.
+ * admission added alone (a minted sequence, a recorded record, a proof); a plan that froze the audience of a room
+ * send the row holds without one; or a WS leg that states the origin's word on the envelope another carrier admitted
+ * and handed over, differing from it by that word alone.
  */
 export function isALOutboundCanonicalReplacement(
     activatesPendingRow: boolean,
@@ -200,12 +201,14 @@ export function isALOutboundCanonicalReplacement(
     const candidate = decodePersistedALMessageRow(entry);
     const freezes = resolveALFrozenMulticastAudience(candidate.targets) !== undefined;
     const admits = activatesPendingRow && expected.status === EntityStatus.COMPLETED;
-    if (!freezes && !admits) {
+    const states = candidate.ordering?.carrierPriorSeq !== undefined;
+    if (!freezes && !admits && !states) {
         return false;
     }
     const requested = decodeALOutboundRetainedMessage(expected);
     return (freezes && isALFreezeOfMessage(requested, candidate)) ||
-        (admits && jsonEquals(requested, toALOutboundRequestComparableMessage(requested, candidate)));
+        ((admits || (states && requested.ordering?.carrierPriorSeq === undefined)) &&
+            jsonEquals(requested, toALOutboundRequestComparableMessage(requested, candidate)));
 }
 
 /**
