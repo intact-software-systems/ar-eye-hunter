@@ -79,7 +79,12 @@ describe('WS server ordering report', () => {
             admittedConnectionGenerationIds: undefined,
             recipientScope: undefined
         });
-        const enqueue = vi.spyOn(fixture.stores.workQueue, 'enqueue');
+        const enqueued: string[] = [];
+        const enqueue = fixture.stores.workQueue.enqueue.bind(fixture.stores.workQueue);
+        vi.spyOn(fixture.stores.workQueue, 'enqueue').mockImplementation(async (entry) => {
+            enqueued.push(String(entry.key));
+            return await enqueue(entry);
+        });
 
         await fixture.engine.executeOnce();
         await expect.poll(async () => (await fixture.stores.workQueue.getItem(admitted.entries[0]!.key))?.status)
@@ -92,7 +97,7 @@ describe('WS server ordering report', () => {
             audiencePeerIds: ['peer', 'gone'],
             droppedPeerIds: ['gone']
         })]);
-        expect(enqueue, 'the report is live: it writes no outbox row').not.toHaveBeenCalled();
+        expect(enqueued, 'the report is live: it writes no outbox row').toEqual([]);
     });
 
     it('sends no report for a dequeued row that asked for none', async () => {

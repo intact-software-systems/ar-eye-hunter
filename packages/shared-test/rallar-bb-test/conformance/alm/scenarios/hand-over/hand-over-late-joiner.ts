@@ -14,6 +14,12 @@ import {
 } from '../../alm-conformance-scenario-definition.ts';
 import { toPauseCommand } from '../../to-pause-command.ts';
 import {
+    DIRECTOR_APPOINT_RESETTLE,
+    toDirectorAppointCommand,
+    toDirectorResignCommand,
+    toLeaderActivityWait
+} from '../leader-ack/leader-ack-commands.ts';
+import {
     HAND_OVER_LEFT_OUT_ROLE,
     HAND_OVER_SEND_OPTIONS,
     HAND_OVER_SERVER_DELIVERY_MS,
@@ -33,7 +39,8 @@ const FIRST_FOR_JOINER = 3;
  * `recipient-b` at none: it delivers 3 at once and asks for nothing.
  *
  * Before the report, the two sends raised the room floor to 2, so `recipient-b` read prior 2, opened the track at 0
- * and asked for 1 and 2, which nobody could serve: it held 3 for D713's 7 to 10.5 s.
+ * and asked for 1 and 2, which nobody could serve: it held 3 for D713's 7 to 10.5 s. `receiver` takes the director's
+ * chair, so the lane names `recipient-b` as the session beside it.
  */
 export const handOverLateJoiner: AlmConformanceScenarioDefinition = {
     scenarioId: 'hand-over-late-joiner',
@@ -42,11 +49,16 @@ export const handOverLateJoiner: AlmConformanceScenarioDefinition = {
     carriers: ALM_CONFORMANCE_FALLBACK_CARRIERS,
     roles: ['sender', 'receiver', HAND_OVER_LEFT_OUT_ROLE],
     laneFamily: 'three-agent',
+    resettles: [DIRECTOR_APPOINT_RESETTLE],
     toSenderCommands: toLateJoinerSenderCommands,
     toRecipientCommands: (recipient) =>
         recipient.role === HAND_OVER_LEFT_OUT_ROLE
             ? toLeftOutRecipientCommands(recipient, [FIRST_FOR_JOINER])
-            : toInOrderOnceRecipientCommands(recipient, FIRST_FOR_JOINER)
+            : [
+                toDirectorAppointCommand(recipient),
+                ...toInOrderOnceRecipientCommands(recipient, FIRST_FOR_JOINER),
+                toDirectorResignCommand(recipient)
+            ]
 };
 
 function toLateJoinerSenderCommands(sender: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
@@ -60,6 +72,7 @@ function toLateJoinerSenderCommands(sender: AlmConformanceStepInput): readonly R
         );
     const handedOver = toRtcHeldSends(sender, WS_LEG_SENDS, toSend);
     return [
+        toLeaderActivityWait(sender, true),
         ...handedOver.held,
         ...WS_LEG_SENDS.flatMap((seq) => toSentCommands({ ...sender, index: seq })),
         toPauseCommand(sender, 'server-delivery', HAND_OVER_SERVER_DELIVERY_MS),

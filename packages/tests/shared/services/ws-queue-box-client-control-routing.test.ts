@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { newALBroadcastMessage, newALRoute, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALOutboundMessageRuntime } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
@@ -13,16 +13,20 @@ describe('the WS client\'s routing of its server\'s controls', () => {
             { label: 'an ordering report', control: () => createServerOrderingReport(createOrderedSend(), ['b']), owner: 'acceptOrderingReport' }
         ] as const
     )('hands $label to its own admission', async ({ control, owner }) => {
+        const admitted: string[] = [];
+        const toAdmission = (name: string) => async () => {
+            admitted.push(name);
+            return { kind: 'committed' as const };
+        };
         const runtime = {
-            acceptReceipt: vi.fn(async () => ({ kind: 'committed' as const })),
-            acceptOrderingReport: vi.fn(async () => ({ kind: 'committed' as const })),
-            acceptControlMessage: vi.fn(async () => ({ kind: 'committed' as const }))
+            acceptReceipt: toAdmission('acceptReceipt'),
+            acceptOrderingReport: toAdmission('acceptOrderingReport'),
+            acceptControlMessage: toAdmission('acceptControlMessage')
         };
 
         await acceptWsQueueBoxClientControlMessage(runtime as unknown as ALOutboundMessageRuntime<never>, control());
 
-        expect(runtime[owner]).toHaveBeenCalledTimes(1);
-        expect(runtime.acceptControlMessage).not.toHaveBeenCalled();
+        expect(admitted).toEqual([owner]);
     });
 });
 

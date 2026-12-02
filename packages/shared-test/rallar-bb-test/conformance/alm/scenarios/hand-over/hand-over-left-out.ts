@@ -14,6 +14,12 @@ import {
 } from '../../alm-conformance-scenario-definition.ts';
 import { toPauseCommand } from '../../to-pause-command.ts';
 import {
+    DIRECTOR_APPOINT_RESETTLE,
+    toDirectorAppointCommand,
+    toDirectorResignCommand,
+    toLeaderActivityWait
+} from '../leader-ack/leader-ack-commands.ts';
+import {
     HAND_OVER_LEFT_OUT_ROLE,
     HAND_OVER_SEND_OPTIONS,
     HAND_OVER_SERVER_DELIVERY_MS,
@@ -38,7 +44,9 @@ const RECEIPTED_LEFT_OUT = 4;
  * Before the report, send 2 raised the room floor that no receipt answers, so send 3's record told `recipient-b` it was
  * sent 2, and its gap NACK for 2 reached an RTC origin that cannot serve a WS sequence: the track stalled until resync.
  * The pause after each WS-leg send lets its copy reach `receiver` before the next RTC send, so `receiver`'s track asks
- * nothing either and the sender's absence of a gap NACK speaks for `recipient-b`.
+ * nothing either and the sender's absence of a gap NACK speaks for `recipient-b`. The lane names `recipient-b` as the
+ * session beside the room's leader, so `receiver` takes the director's chair for the cell, as `paced-isolation-lists`
+ * does.
  */
 export const handOverLeftOut: AlmConformanceScenarioDefinition = {
     scenarioId: 'hand-over-left-out',
@@ -47,11 +55,16 @@ export const handOverLeftOut: AlmConformanceScenarioDefinition = {
     carriers: ALM_CONFORMANCE_FALLBACK_CARRIERS,
     roles: ['sender', 'receiver', HAND_OVER_LEFT_OUT_ROLE],
     laneFamily: 'three-agent',
+    resettles: [DIRECTOR_APPOINT_RESETTLE],
     toSenderCommands: toLeftOutSenderCommands,
     toRecipientCommands: (recipient) =>
         recipient.role === HAND_OVER_LEFT_OUT_ROLE
             ? toLeftOutRecipientCommands(recipient, [1, 3, 5])
-            : toInOrderOnceRecipientCommands(recipient, TRACK_LENGTH)
+            : [
+                toDirectorAppointCommand(recipient),
+                ...toInOrderOnceRecipientCommands(recipient, TRACK_LENGTH),
+                toDirectorResignCommand(recipient)
+            ]
 };
 
 function toLeftOutSenderCommands(sender: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
@@ -60,6 +73,7 @@ function toLeftOutSenderCommands(sender: AlmConformanceStepInput): readonly Rall
     const receipted = toRtcHeldSends(sender, [RECEIPTED_LEFT_OUT], toSend);
     const step = (index: number) => ({ ...sender, index });
     return [
+        toLeaderActivityWait(sender, true),
         ...toSend(1),
         ...toReachedCommands(step(1)),
         ...unreceipted.held,
