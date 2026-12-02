@@ -1,15 +1,16 @@
-import { decodeWebPushCredentials } from '@shared-server/rallar-system/room-events/event-web-push.ts';
-import { decodeApiV1Group } from './decode-api-v1-group.ts';
 import { DEFAULT_SERVER_SHUTDOWN_DEADLINE_MS } from '@shared-server/process/default-server-shutdown-deadline-ms.ts';
 import {
     MAX_APP_INBOX_FINISHED_RETENTION_MS,
     MIN_APP_INBOX_FINISHED_RETENTION_MS
 } from '@shared-server/rallar-system/app-inbox/app-inbox-options.ts';
+import { decodeWebPushCredentials } from '@shared-server/rallar-system/room-events/event-web-push.ts';
 import { MAX_RTT_REPLAN_MINIMUM_LAYOUT_AGE_MS } from '@shared-server/rallar-system/topology/planning/resolve-rtt-replan-promotion.ts';
 import { MAX_RTC_REPLACED_LAYOUT_OVERLAP_MS } from '@shared/api/api-config.ts';
 import { API_MUTATION_COMPLETION_WAIT_MAX_ELAPSED_MS } from '@shared/api/mutation/api-mutation-completion-wait-max-elapsed-ms.ts';
 import { decodeRallarCrdtDocumentTypePolicies } from '@shared/crdt/mod.ts';
 import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
+import { WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
+import { decodeApiV1Group } from './decode-api-v1-group.ts';
 import { decodeApiV1Matchmaking } from './decode-api-v1-matchmaking.ts';
 import { decodeApiV1Tournaments } from './decode-api-v1-tournaments.ts';
 
@@ -48,6 +49,7 @@ import {
     type ApiV1ConfigurationSecrets
 } from './decode-api-v1-configuration-values.ts';
 import { decodeApiV1GrantedWsTopics } from './decode-api-v1-granted-ws-topics.ts';
+import { decodeApiV1WsCapacityLimits } from './decode-api-v1-ws-capacity-limits.ts';
 import { validateApiV1ConfigurationInvariants } from './validate-api-v1-configuration-invariants.ts';
 
 const ALL_INTERFACES_HOSTNAME = '0.0.0.0';
@@ -74,8 +76,12 @@ export function decodeApiV1Configuration(
     });
     let webPush = null;
     if (secrets.webPushVapid !== undefined) {
-        try { webPush = decodeWebPushCredentials(secrets.webPushVapid); }
-        catch { decoder.secretIssue('webPushVapid', 'invalid-secret', 'Invalid Web Push VAPID configuration.'); }
+        try {
+            webPush = decodeWebPushCredentials(secrets.webPushVapid);
+        }
+        catch {
+            decoder.secretIssue('webPushVapid', 'invalid-secret', 'Invalid Web Push VAPID configuration.');
+        }
     }
     const configuration: ApiV1Configuration = {
         webPush,
@@ -96,6 +102,7 @@ export function decodeApiV1Configuration(
         ice: decodeIce(decoder, secrets),
         crdt: decodeCrdt(decoder),
         grantedWsTopics: decodeGrantedWsTopics(decoder),
+        wsCapacityLimits: decodeWsCapacityLimits(decoder),
         blackBox: decodeBlackBox(decoder, structuredValues, secrets),
         observability: decodeObservability(decoder)
     };
@@ -164,7 +171,9 @@ function decodePublicApi(
     decoder: ApiV1ConfigurationValueDecoder
 ): ApiV1PublicApiConfiguration {
     return {
-        ...(decoder.hasValue('publicApi.clockPeerId') ? { clockPeerId: decoder.nonEmptyString('publicApi.clockPeerId') } : {}),
+        ...(decoder.hasValue('publicApi.clockPeerId')
+            ? { clockPeerId: decoder.nonEmptyString('publicApi.clockPeerId') }
+            : {}),
         apiBaseUrl: decodeApiV1ConfigurationUrl(decoder, 'publicApi.apiBaseUrl', [
             'http:',
             'https:'
@@ -660,6 +669,21 @@ function decodeGrantedWsTopics(
             `Granted WS topics are invalid: ${decoded.left.map((issue) => `${issue.path} ${issue.code}`).join(', ')}.`
         );
         return [];
+    }
+    return decoded.right!;
+}
+
+function decodeWsCapacityLimits(
+    decoder: ApiV1ConfigurationValueDecoder
+): ApiV1Configuration['wsCapacityLimits'] {
+    const decoded = decodeApiV1WsCapacityLimits(decoder.sourceValue('wsCapacityLimits'));
+    if (decoded.left) {
+        decoder.sourceIssue(
+            'wsCapacityLimits',
+            'invalid-ws-capacity-limits',
+            `WS capacity limits are invalid: ${decoded.left.map((issue) => `${issue.path} ${issue.code}`).join(', ')}.`
+        );
+        return WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS;
     }
     return decoded.right!;
 }

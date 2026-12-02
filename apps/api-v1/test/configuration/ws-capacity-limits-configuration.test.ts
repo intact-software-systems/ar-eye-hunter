@@ -11,7 +11,7 @@ import type { ApiV1ConfigurationSourceValue } from '../../src/configuration/deco
 import { decodeApiV1Configuration } from '../../src/configuration/decode-api-v1-configuration.ts';
 import { decodeApiV1WsCapacityLimits } from '../../src/configuration/decode-api-v1-ws-capacity-limits.ts';
 import { readApiV1ConfigurationEnvironment } from '../../src/configuration/read-api-v1-configuration-environment.ts';
-import { validDecodeApiV1ConfigurationInput } from './api-v1-configuration-test-fixture.ts';
+import { validConfigurationDefaultsSource, validDecodeApiV1ConfigurationInput } from './api-v1-configuration-test-fixture.ts';
 
 test('the shipped defaults name no figure, so a server judges by the ruled defaults', () => {
     assert.deepEqual(defaultsSource.wsCapacityLimits, {});
@@ -91,9 +91,9 @@ test('the decoder names each issue at its figure, with the limits\' own code for
 });
 
 function decodeWithCapacityLimits(value: ApiV1ConfigurationSourceValue): ApiV1Configuration {
-    const input = validDecodeApiV1ConfigurationInput();
-    input.defaultsSource.wsCapacityLimits = value;
-    return decodeApiV1Configuration(input);
+    const configuredDefaults = validConfigurationDefaultsSource();
+    configuredDefaults.wsCapacityLimits = value;
+    return decodeApiV1Configuration({ ...validDecodeApiV1ConfigurationInput(), defaultsSource: configuredDefaults });
 }
 
 function toIssues(value: unknown): readonly (readonly [string, string])[] {

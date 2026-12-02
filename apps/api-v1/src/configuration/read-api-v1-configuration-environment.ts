@@ -484,6 +484,11 @@ const ENVIRONMENT_SETTINGS: readonly EnvironmentSetting[] = [
         apply: (source, value) => source.grantedWsTopics = value
     },
     {
+        name: 'RALLAR_WS_CAPACITY_LIMITS_JSON',
+        decode: decodeJson,
+        apply: (source, value) => source.wsCapacityLimits = value
+    },
+    {
         name: 'RALLAR_BLACK_BOX_OPERATOR_CLIENT_IDS',
         decode: decodeCsv,
         apply: (source, value) => source.blackBox.operatorToken.allowedClientIds = value

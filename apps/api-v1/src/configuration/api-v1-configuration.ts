@@ -1,13 +1,14 @@
-import type { EventWebPush } from '@shared-server/rallar-system/room-events/event-web-push.ts';
-import type { TemporaryRoomPolicy } from '@shared/api/room-guests/temporary-room-policy.ts';
-import type { RoomLobby } from '@shared/api/room-lobbies/room-lobby.ts';
 import type { RoomOwnedAppData } from '@shared-server/app-data/room-owned-app-data.ts';
 import type { LoginClientData } from '@shared-server/rallar-system/auth/login/authenticate-auth-user.ts';
 import type { FriendsConfig } from '@shared-server/rallar-system/friends/friends-mutation-contracts.ts';
+import type { EventWebPush } from '@shared-server/rallar-system/room-events/event-web-push.ts';
 import type { TournamentGameProfile } from '@shared-server/rallar-system/tournaments/tournament-game-profile.ts';
 import type { RallarServerWsFanout } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router-contracts.ts';
 import type { MatchmakingPolicy } from '@shared/api/matchmaking/matchmaking-policy.ts';
+import type { TemporaryRoomPolicy } from '@shared/api/room-guests/temporary-room-policy.ts';
+import type { RoomLobby } from '@shared/api/room-lobbies/room-lobby.ts';
 import type { RallarCrdtDocumentTypePolicy } from '@shared/crdt/mod.ts';
+import type { WsQueueBoxServerCapacityLimits } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
 
 export interface ApiV1ConfigurationProfile {
     readonly name: 'dev' | 'prod' | 'prod-hardened' | 'prod-in-memory';
@@ -351,6 +352,8 @@ export interface ApiV1Configuration {
     readonly ice: ApiV1IceConfiguration;
     readonly crdt: ApiV1CrdtConfiguration;
     readonly grantedWsTopics: readonly ApiV1GrantedWsTopicConfiguration[];
+    /** The WS server's capacity figures, the ruled defaults under what the configuration names; restart-only. */
+    readonly wsCapacityLimits: WsQueueBoxServerCapacityLimits;
     readonly blackBox: ApiV1BlackBoxConfiguration;
     readonly observability: ApiV1ObservabilityConfiguration;
 }

@@ -264,6 +264,7 @@ function createConfiguredApiV1Runtime(
         rttRefinementGateConfig: configuration.topology.rttRefinement,
         crdtPolicies: configuration.crdt.documentTypePolicies,
         grantedTopics,
+        wsCapacityLimits: configuration.wsCapacityLimits,
         resilience: createApiV1MiddlewareResilience(
             configuration.topology.queueResilience,
             configuration.appInbox.retry
