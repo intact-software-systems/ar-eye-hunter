@@ -11,6 +11,7 @@ import type { ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import type { RuntimeStateEntryValue } from '../../../runtime-state/runtime-state-json-store.ts';
 import type { RuntimeStateEntry } from '../../../runtime-state/runtime-state-repository.ts';
 import type { AppOutboxInsert } from '../../app-outbox/app-outbox-insert.ts';
+import type { AuthPasswordVerifier } from '../credentials/auth-password-verifier.ts';
 import type { PreparedAuthUserRegistration } from '../login/prepare-auth-user-registration.ts';
 import type { IssuedAuthSession } from '../persistence/auth-session-types.ts';
 import type { PersistedAuthSession } from '../persistence/persisted-auth-session.ts';
@@ -40,6 +41,14 @@ export type AuthSessionAuthority =
         clientId: string;
         normalizedUsername: string;
     }>;
+
+/** The stored verifier a login's password just verified against, which an upgrade may replace. */
+export interface AuthUserVerifierUpgradeExpected {
+    readonly clientId: string;
+    readonly normalizedUsername: string;
+    readonly userRevision: number;
+    readonly passwordHash: string;
+}
 
 export type RegisterAuthUserIntent =
     & IntentBase
@@ -89,8 +98,17 @@ export type ConsumeAuthAgentTicketIntent =
         ticketDigest: string;
     }>;
 
+export type UpgradeAuthUserVerifierIntent =
+    & IntentBase
+    & Readonly<{
+        kind: 'upgrade-user-verifier';
+        expected: AuthUserVerifierUpgradeExpected;
+        verifier: AuthPasswordVerifier;
+    }>;
+
 export type AuthMutationIntent =
     | RegisterAuthUserIntent
+    | UpgradeAuthUserVerifierIntent
     | IssueAuthSessionIntent
     | LogoutAuthSessionIntent
     | IssueAuthWsTicketIntent
@@ -151,16 +169,34 @@ export type ConsumeAuthAgentTicketCommand =
         ticketDigest: string;
     }>;
 
+export type UpgradeAuthUserVerifierCommand =
+    & CommandBase
+    & Readonly<{
+        kind: 'upgrade-user-verifier';
+        expected: AuthUserVerifierUpgradeExpected;
+        verifier: AuthPasswordVerifier;
+    }>;
+
 export type AuthMutationCommand =
     | RegisterAuthUserCommand
+    | UpgradeAuthUserVerifierCommand
     | IssueAuthSessionCommand
     | LogoutAuthSessionCommand
     | IssueAuthWsTicketCommand
     | IssueAuthAgentTicketsCommand
     | ConsumeAuthAgentTicketCommand;
 
+/** `passwordHash` is the verifier this request proposed; a caller checks the stored row carries it. */
+export interface AuthUserVerifierUpgradeResponse {
+    readonly outcome: AuthUserVerifierUpgradeOutcome;
+    readonly passwordHash: string;
+}
+
+export type AuthUserVerifierUpgradeOutcome = 'upgraded' | 'superseded';
+
 export type AuthMutationPublicResult =
     | RegisterResponse
+    | AuthUserVerifierUpgradeResponse
     | LoginResponse
     | LogoutResponse
     | WebSocketTicketResponse
@@ -177,6 +213,10 @@ export type AuthMutationResult =
     & (
         | RegisterResponse
         | LogoutResponse
+        | Readonly<{
+            kind: 'user-verifier-upgrade';
+            outcome: AuthUserVerifierUpgradeOutcome;
+        }>
         | Readonly<{
             kind: 'session-issued';
             clientId: string;
@@ -224,6 +264,11 @@ export interface AuthSessionEntries {
 export type AuthMutationRead =
     | Readonly<{
         kind: 'register-user';
+        byUsername: RuntimeStateEntryValue<PersistedAuthUser> | null;
+        byClientId: RuntimeStateEntryValue<PersistedAuthUser> | null;
+    }>
+    | Readonly<{
+        kind: 'upgrade-user-verifier';
         byUsername: RuntimeStateEntryValue<PersistedAuthUser> | null;
         byClientId: RuntimeStateEntryValue<PersistedAuthUser> | null;
     }>

@@ -2,6 +2,7 @@ import type { LoginRequest } from '@shared/api/api-config.ts';
 
 import type { RuntimeStateEntryValue } from '../../../runtime-state/runtime-state-json-store.ts';
 import type { AuthPasswordDerivationAdmission } from '../credentials/auth-password-derivation-admission.ts';
+import { verifyAuthUserPassword } from '../credentials/auth-password-verifier.ts';
 import { normalizeAuthUsername } from '../credentials/normalize-auth-username.ts';
 import type { AuthSessionAuthority } from '../mutation/auth-mutation-contracts.ts';
 import type { PersistedAuthUser } from '../persistence/persisted-auth-user.ts';
@@ -10,6 +11,8 @@ export interface AuthenticatedUserIdentity {
     readonly clientId: string;
     readonly username: string;
     readonly authority: AuthSessionAuthority;
+    /** The stored row a registered user's password verified against; a static client has none. */
+    readonly verifiedUser: RuntimeStateEntryValue<PersistedAuthUser> | undefined;
 }
 
 export interface LoginClientData {
@@ -31,9 +34,6 @@ export interface LoginAuthUserOptions {
     readonly passwordDerivationAdmission: AuthPasswordDerivationAdmission;
 }
 
-const PASSWORD_ALGORITHM = 'pbkdf2-sha256' as const;
-const PASSWORD_HASH_BITS = 256;
-
 export async function authenticateAuthUser(
     loginRequest: LoginRequest,
     options: LoginAuthUserOptions
@@ -49,18 +49,26 @@ export async function authenticateAuthUser(
         ) {
             return undefined;
         }
-        return {
-            clientId: registeredUser.value.clientId,
-            username: registeredUser.value.username,
-            authority: {
-                kind: 'registered-user',
-                clientId: registeredUser.value.clientId,
-                normalizedUsername: registeredUser.value.normalizedUsername,
-                userRevision: registeredUser.entry.revision
-            }
-        };
+        return toRegisteredUserIdentity(registeredUser);
     }
     return authenticateStaticClient(loginRequest, options.staticClients ?? []);
+}
+
+/** The caller has verified the password against this exact row; the session authority pins its revision. */
+export function toRegisteredUserIdentity(
+    verifiedUser: RuntimeStateEntryValue<PersistedAuthUser>
+): AuthenticatedUserIdentity {
+    return {
+        clientId: verifiedUser.value.clientId,
+        username: verifiedUser.value.username,
+        authority: {
+            kind: 'registered-user',
+            clientId: verifiedUser.value.clientId,
+            normalizedUsername: verifiedUser.value.normalizedUsername,
+            userRevision: verifiedUser.entry.revision
+        },
+        verifiedUser
+    };
 }
 
 function authenticateStaticClient(
@@ -80,68 +88,10 @@ function authenticateStaticClient(
                     kind: 'static-client',
                     clientId: client.clientId,
                     normalizedUsername
-                }
+                },
+                verifiedUser: undefined
             };
         }
     }
     return undefined;
-}
-
-export async function verifyAuthUserPassword(
-    password: string,
-    user: Pick<PersistedAuthUser, 'passwordAlgorithm' | 'passwordHash' | 'passwordIterations' | 'passwordSalt'>
-): Promise<boolean> {
-    if (user.passwordAlgorithm !== PASSWORD_ALGORITHM) {
-        return false;
-    }
-    const salt = fromBase64(user.passwordSalt);
-    const expectedHash = fromBase64(user.passwordHash);
-    const actualHash = await derivePasswordHash(password, salt, user.passwordIterations);
-    return constantTimeEqual(actualHash, expectedHash);
-}
-
-async function derivePasswordHash(
-    password: string,
-    salt: Uint8Array,
-    iterations: number
-): Promise<Uint8Array> {
-    const keyMaterial = await crypto.subtle.importKey(
-        'raw',
-        new TextEncoder().encode(password),
-        'PBKDF2',
-        false,
-        ['deriveBits']
-    );
-    const bits = await crypto.subtle.deriveBits(
-        {
-            name: 'PBKDF2',
-            hash: 'SHA-256',
-            salt: toArrayBuffer(salt),
-            iterations
-        },
-        keyMaterial,
-        PASSWORD_HASH_BITS
-    );
-    return new Uint8Array(bits);
-}
-
-function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
-    const copy = new Uint8Array(bytes.length);
-    copy.set(bytes);
-    return copy.buffer;
-}
-
-function constantTimeEqual(left: Uint8Array, right: Uint8Array): boolean {
-    if (left.length !== right.length) {
-        return false;
-    }
-    let diff = 0;
-    for (let index = 0; index < left.length; index += 1) {
-        diff |= left[index] ^ right[index];
-    }
-    return diff === 0;
-}
-
-function fromBase64(value: string): Uint8Array {
-    return Uint8Array.from(atob(value), (char) => char.charCodeAt(0));
 }

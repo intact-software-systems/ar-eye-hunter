@@ -168,6 +168,10 @@ describe('ALM room-send cell on PostgreSQL', () => {
             expect(report.silentRecipients).toMatchObject({ kind: 'silent', copiesExpected: SENDS });
             expect(run.liveResendByInstance.map(({ instanceIndex }) => instanceIndex)).toEqual([0, 1, 2]);
             expect(run.liveResendByInstance.every(({ republishedSamples }) => republishedSamples.length > 0)).toBe(true);
+            expect(run.capacityByInstance.map(({ instanceIndex }) => instanceIndex)).toEqual([0, 1, 2]);
+            expect(run.capacityByInstance.every(({ almCapacity }) => almCapacity.held.connections === 0)).toBe(true);
+            expect(run.capacityByInstance.reduce((total, { almCapacity }) => total + almCapacity.peaks.liveMessages, 0))
+                .toBeGreaterThan(0);
             expect(report.liveResend.reduce((total, instance) => total + instance.wsLiveResend.republished, 0))
                 .toBeGreaterThan(0);
         },

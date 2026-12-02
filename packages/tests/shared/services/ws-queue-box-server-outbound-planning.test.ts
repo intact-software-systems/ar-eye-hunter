@@ -101,11 +101,7 @@ describe('WS server outbound planning', () => {
                 recipientScope: { applicationId: 'app', workspaceId: 'workspace' }
             }))
                 .verdict
-        ).toMatchObject({
-            kind: 'refused',
-            reason: 'unsupported',
-            detail: 'ack receiver is unsupported for ws unicast targets'
-        });
+        ).toMatchObject({ kind: 'admitted' });
 
         expect(await store.readReceiptState({ originPeerId: 'server', msgId: message.id.msgId }))
             .toMatchObject({ mode: 'receiver', expectedPeerIds: ['peer'], ackedPeerIds: [] });

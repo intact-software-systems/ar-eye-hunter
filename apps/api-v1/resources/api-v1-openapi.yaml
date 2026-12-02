@@ -1307,6 +1307,89 @@ paths:
               schema: { $ref: '#/components/schemas/RoomEventOrganizerView' }
         '401': { $ref: '#/components/responses/ApiMutationFailure' }
         '403': { $ref: '#/components/responses/ApiMutationFailure' }
+  /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/event/guest/status:
+    post:
+      tags: [Group State]
+      summary: Recover whether this guest's event participation moved to another browser
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/GroupId'
+        - $ref: '#/components/parameters/XRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [guestSecret]
+              properties:
+                guestSecret: { type: string, pattern: '^[0-9a-f]{64}$', writeOnly: true }
+      responses:
+        '200':
+          description: Current private result for this browser in this lobby.
+          headers:
+            x-request-id: { $ref: '#/components/headers/XRequestId' }
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [transferred]
+                properties:
+                  transferred: { type: boolean }
+        '400': { $ref: '#/components/responses/ApiMutationFailure' }
+        '403': { $ref: '#/components/responses/ApiMutationFailure' }
+        '429': { $ref: '#/components/responses/ApiMutationFailure' }
+  /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/event/guest/requests/{requestId}:
+    post:
+      tags: [Group State]
+      summary: Issue, cancel or redeem a one-time transfer of a guest's event participation
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/GroupId'
+        - $ref: '#/components/parameters/XRequestId'
+        - $ref: '#/components/parameters/ApiMutationRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [guestSecret, action]
+              properties:
+                guestSecret: { type: string, pattern: '^[0-9a-f]{64}$', writeOnly: true }
+                action: { type: string, enum: [issue-transfer, cancel-transfer, redeem-transfer] }
+                transferCode: { type: string, pattern: '^[0-9A-HJKMNP-TV-Z]{12}$', writeOnly: true }
+              oneOf:
+                - properties: { action: { enum: [issue-transfer, redeem-transfer] } }
+                  required: [transferCode]
+                - properties: { action: { const: cancel-transfer } }
+                  not: { required: [transferCode] }
+      responses:
+        '200':
+          description: Current private result for this browser in this lobby.
+          headers:
+            x-request-id: { $ref: '#/components/headers/XRequestId' }
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [revision]
+                properties:
+                  revision: { type: integer, minimum: 1 }
+                  access: { $ref: '#/components/schemas/RoomGuestAccess' }
+        '400': { $ref: '#/components/responses/ApiMutationFailure' }
+        '403': { $ref: '#/components/responses/ApiMutationFailure' }
+        '429': { $ref: '#/components/responses/ApiMutationFailure' }
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/event/requests/{requestId}:
     post:
       tags: [Group State]
@@ -1621,7 +1704,7 @@ paths:
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/session/guest/requests/{requestId}:
     post:
       tags: [Group State]
-      summary: Reserve, withdraw or claim a scheduled lobby seat as a guest
+      summary: Reserve, withdraw, claim or transfer a scheduled guest seat
       security: []
       parameters:
         - $ref: '#/components/parameters/ApplicationId'
@@ -1639,7 +1722,8 @@ paths:
               required: [guestSecret, action, expectedScheduleRevision]
               properties:
                 guestSecret: { type: string, pattern: '^[0-9a-f]{64}$', writeOnly: true }
-                action: { type: string, enum: [reserve, withdraw, claim] }
+                action: { type: string, enum: [reserve, withdraw, claim, issue-transfer, cancel-transfer, redeem-transfer] }
+                transferCode: { type: string, pattern: '^[0-9A-HJKMNP-TV-Z]{12}$', writeOnly: true }
                 expectedScheduleRevision: { type: integer, minimum: 1 }
       responses:
         '200':
@@ -6285,7 +6369,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/AdminOperationBaseResponse'
         - type: object
-          required: [websocket, rtcTopology, groupFormation, almReceipts, almInbound, caches, alm]
+          required: [websocket, rtcTopology, groupFormation, almReceipts, almInbound, almCapacity, caches, alm]
           properties:
             websocket:
               type: object
@@ -6316,6 +6400,14 @@ components:
                   $ref: '#/components/schemas/AdminOperationsAlmReceiptDiagnostics'
                 losses:
                   $ref: '#/components/schemas/AdminOperationsAlmReceiptLosses'
+            almCapacity:
+              type: object
+              required: [counts, processLocal]
+              properties:
+                processLocal:
+                  type: boolean
+                counts:
+                  $ref: '#/components/schemas/AdminOperationsAlmCapacityCounts'
             almInbound:
               type: object
               required: [losses, processLocal]
@@ -6677,6 +6769,275 @@ components:
             failed on the row's last attempt (of 20), a lease that ran out on that attempt, or a claim that ended
             non-retryable. An ended row that expires before a claim delivers it, unclaimed or between two attempts, is
             seen by no process and is not counted.
+
+    AdminOperationsAlmCapacityCounts:
+      type: object
+      description: >-
+        What the WS server's capacity gates would have refused, and the most they saw held, in this process's memory
+        since it started. The gates count and refuse nothing: every frame and message gets the answer it got before
+        them. A decision that would refuse spends no token, holds nothing in flight and charges no ledger, exactly as an
+        enforcing gate's would, so each count is what enforcement would refuse if the client offered nothing again.
+      required: [enforced, limits, wouldRefuse, peaks, longestKeys, held]
+      properties:
+        enforced:
+          type: boolean
+          description: Whether a limit refuses what it judges; `false` while the gates only count.
+        limits:
+          $ref: '#/components/schemas/AdminOperationsAlmCapacityLimits'
+        wouldRefuse:
+          $ref: '#/components/schemas/AdminOperationsAlmCapacityRefusals'
+        peaks:
+          $ref: '#/components/schemas/AdminOperationsAlmCapacityPeaks'
+        longestKeys:
+          $ref: '#/components/schemas/AdminOperationsAlmCapacityLongestKeys'
+        held:
+          type: object
+          description: The gate states held now, in this process's memory.
+          required: [connections, senders]
+          properties:
+            connections:
+              type: integer
+              minimum: 0
+              description: Connections with a connection gate state; a connection's state leaves when it closes.
+            senders:
+              type: integer
+              minimum: 0
+              description: >-
+                Sender sessions (proven peer ids) with a sender gate state. A sender's state outlives its connections;
+                one that holds nothing (no live message, no ordering track the stores keep, both buckets full) is
+                evicted, at most once a minute, on a later sender gate call.
+
+    AdminOperationsAlmCapacityLimits:
+      type: object
+      description: The figures the gates judge by. The limits are contract; the figures are configuration.
+      required: [connection, sender]
+      properties:
+        connection:
+          type: object
+          description: >-
+            What one socket may send, judged on each frame's raw size once the socket has parsed and decoded it, before
+            any authority reads it.
+          required: [frameRate, frameBytes, framesInFlight, bytesInFlight]
+          properties:
+            frameRate:
+              $ref: '#/components/schemas/AdminOperationsAlmCapacityRate'
+            frameBytes:
+              $ref: '#/components/schemas/AdminOperationsAlmCapacityRate'
+            framesInFlight:
+              type: integer
+              minimum: 1
+              description: Frames of one connection whose admission has not resolved.
+            bytesInFlight:
+              type: integer
+              minimum: 1
+              description: The bytes of those frames, a text frame measured in UTF-16 code units.
+        sender:
+          type: object
+          description: >-
+            What one sender session may make the server hold, judged on a decoded message before its admission writes
+            it: an authorized one, and a retained one whose application authorization is still pending.
+          required: [idCharacters, dataHorizonMs, signalHorizonMs, sendRate, sendBytes, liveMessages, liveBytes, tracks]
+          properties:
+            idCharacters:
+              type: integer
+              minimum: 1
+              description: The longest each of the five sender-chosen keys may be, in characters.
+            dataHorizonMs:
+              type: integer
+              minimum: 1
+              description: How far ahead of now a data message's deadline may lie.
+            signalHorizonMs:
+              type: integer
+              minimum: 1
+              description: How far ahead of now an exempt signal's deadline may lie.
+            sendRate:
+              $ref: '#/components/schemas/AdminOperationsAlmCapacityRate'
+            sendBytes:
+              $ref: '#/components/schemas/AdminOperationsAlmCapacityRate'
+            liveMessages:
+              type: integer
+              minimum: 1
+              description: Data messages one sender holds until their deadlines.
+            liveBytes:
+              type: integer
+              minimum: 1
+              description: The envelope bytes of those messages.
+            tracks:
+              type: integer
+              minimum: 1
+              description: Ordering tracks one sender holds while the server's stores keep them.
+
+    AdminOperationsAlmCapacityRate:
+      type: object
+      description: A token bucket's figures; it holds `burst` and refills `perSecond`.
+      required: [perSecond, burst]
+      properties:
+        perSecond:
+          type: integer
+          minimum: 1
+          description: Tokens the bucket refills each second.
+        burst:
+          type: integer
+          minimum: 1
+          description: Tokens the bucket holds when full.
+
+    AdminOperationsAlmCapacityRefusals:
+      type: object
+      description: >-
+        The decisions that would have refused, one per decision, under the first limit it fails. The connection gate
+        judges each frame by its raw size. The sender gate judges each decoded message before its admission writes it,
+        authorized or retained while its application authorization is still pending, and judges no control and no
+        message whose frame the connection gate would refuse, as enforcement would have answered that frame already.
+      required:
+        - frameRate
+        - frameBytes
+        - framesInFlight
+        - bytesInFlight
+        - sendRate
+        - sendBytes
+        - liveMessages
+        - liveBytes
+        - tracks
+        - deadlineHorizon
+        - idLength
+      properties:
+        frameRate:
+          type: integer
+          minimum: 0
+          description: Frames past the connection's frame bucket.
+        frameBytes:
+          type: integer
+          minimum: 0
+          description: Frames past the connection's byte bucket.
+        framesInFlight:
+          type: integer
+          minimum: 0
+          description: Frames past the frames one connection may have in flight.
+        bytesInFlight:
+          type: integer
+          minimum: 0
+          description: Frames past the bytes one connection may have in flight.
+        sendRate:
+          type: integer
+          minimum: 0
+          description: Data messages past the sender's send bucket.
+        sendBytes:
+          type: integer
+          minimum: 0
+          description: Data messages past the sender's byte bucket.
+        liveMessages:
+          type: integer
+          minimum: 0
+          description: Data messages past the live messages one sender may hold.
+        liveBytes:
+          type: integer
+          minimum: 0
+          description: Data messages past the live bytes one sender may hold.
+        tracks:
+          type: integer
+          minimum: 0
+          description: Data messages that would open an ordering track past the sender's limit.
+        deadlineHorizon:
+          type: integer
+          minimum: 0
+          description: Messages whose deadline lies past the data or the signal horizon.
+        idLength:
+          type: integer
+          minimum: 0
+          description: Messages with a sender-chosen key longer than the id limit.
+
+    AdminOperationsAlmCapacityPeaks:
+      type: object
+      description: >-
+        The highest each gate held for one connection or one sender, over all of them, read after each admitted spend.
+        A decision that would refuse holds nothing, so it raises no peak.
+      required: [framesInFlight, bytesInFlight, liveMessages, liveBytes, tracks, deepestDraws, farthestDeadlineAheadMs]
+      properties:
+        framesInFlight:
+          type: integer
+          minimum: 0
+          description: Frames of one connection in flight together.
+        bytesInFlight:
+          type: integer
+          minimum: 0
+          description: The bytes of those frames.
+        liveMessages:
+          type: integer
+          minimum: 0
+          description: Live data messages one sender held.
+        liveBytes:
+          type: integer
+          minimum: 0
+          description: Their envelope bytes.
+        tracks:
+          type: integer
+          minimum: 0
+          description: Ordering tracks one sender held.
+        deepestDraws:
+          type: object
+          description: The most tokens each bucket had spent below its burst; fractional while a bucket refills.
+          required: [frameRate, frameBytes, sendRate, sendBytes]
+          properties:
+            frameRate:
+              type: number
+              minimum: 0
+              description: Frames of one connection's frame bucket.
+            frameBytes:
+              type: number
+              minimum: 0
+              description: Bytes of one connection's byte bucket.
+            sendRate:
+              type: number
+              minimum: 0
+              description: Messages of one sender's send bucket.
+            sendBytes:
+              type: number
+              minimum: 0
+              description: Envelope bytes of one sender's byte bucket.
+        farthestDeadlineAheadMs:
+          type: object
+          description: >-
+            The farthest deadline ahead of the admission's clock the sender gate admitted, which the horizons judge; a
+            message that names none is given its store's retention. A deadline past the horizon is counted in
+            `wouldRefuse.deadlineHorizon` instead.
+          required: [data, signal]
+          properties:
+            data:
+              type: integer
+              minimum: 0
+              description: For a data message.
+            signal:
+              type: integer
+              minimum: 0
+              description: For an exempt signal (a relay-only signal, best-effort and acknowledged by no one).
+
+    AdminOperationsAlmCapacityLongestKeys:
+      type: object
+      description: >-
+        The longest of each sender-chosen key, in characters, on a message that is no control and reached the sender
+        gate, whether or not it would be refused.
+      required: [messageId, orderingKey, semanticKey, supersedenceKey, replacesMessageId]
+      properties:
+        messageId:
+          type: integer
+          minimum: 0
+          description: The message id.
+        orderingKey:
+          type: integer
+          minimum: 0
+          description: The ordering key.
+        semanticKey:
+          type: integer
+          minimum: 0
+          description: The semantic dedup key a sender names.
+        supersedenceKey:
+          type: integer
+          minimum: 0
+          description: The supersedence key.
+        replacesMessageId:
+          type: integer
+          minimum: 0
+          description: The id a supersedence replaces.
 
     AdminOperationsAlmInboundLosses:
       type: object

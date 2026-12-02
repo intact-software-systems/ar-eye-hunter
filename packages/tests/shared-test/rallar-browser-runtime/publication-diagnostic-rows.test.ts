@@ -17,6 +17,7 @@ import { toDistributedRunRuntimeDiagnosticRows } from '@shared-test/rallar-bb-te
 import { createDefaultRallarBlackBoxTestRuntime } from '@shared-test/rallar-bb-test/runtime/create-rallar-black-box-test-runtime.ts';
 import { newALUnicastMessage } from '@shared/al-contracts/al-contract.ts';
 import { AL_PUBLICATION_STAGE_LIMITS } from '@shared/al-contracts/publication/al-publication-stage-limits.ts';
+import { toALPublicationStreamKey } from '@shared/al-contracts/publication/to-al-publication-stream-key.ts';
 import { ALOutboundPublicationStage } from '@shared/alm/outbound/publication/al-outbound-publication-stage.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 
@@ -79,7 +80,7 @@ function stagePose(recorded: RecordedStage, resourceId: string, ttlMs = 5_000): 
         }
     });
     const msg = { ...message, constraints: { expiresAtMs: recorded.clock.atMs + ttlMs } };
-    recorded.stage.stage({ msg, carrier: 'rtc', policy: POLICY, bytes: 96, context: resourceId });
+    recorded.stage.stage({ msg, streamKey: toALPublicationStreamKey(msg), carrier: 'rtc', policy: POLICY, bytes: 96, context: resourceId });
     return { msgId: msg.id.msgId, traceId: msg.id.traceId };
 }
 
@@ -170,6 +171,7 @@ it('satisfies the authored newest-N wait using actual session-wide publication d
         );
         recorded.stage.stage({
             msg: { ...msg, constraints: { expiresAtMs: START_MS + 6_000 } },
+            streamKey: toALPublicationStreamKey(msg),
             carrier: 'rtc',
             policy: { cadenceMs: 2_000, retainNewest: 3, drain: { messages: 2, bytes: 65_536 } },
             bytes: 96,

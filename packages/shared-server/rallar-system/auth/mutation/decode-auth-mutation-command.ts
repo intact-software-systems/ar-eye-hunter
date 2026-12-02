@@ -11,6 +11,10 @@ import {
 import { decodePersistedAuthUser } from '../persistence/persisted-auth-user.ts';
 import { requireIssueSessionLifecycle } from '../sessions/require-issue-session-lifecycle.ts';
 import type { AuthMutationCommand } from './auth-mutation-contracts.ts';
+import {
+    decodeAuthPasswordVerifier,
+    decodeAuthUserVerifierUpgradeExpected
+} from './decode-auth-user-verifier-upgrade.ts';
 
 export function decodeAuthMutationCommand(input: unknown): AuthMutationCommand {
     const command = requireRecord(
@@ -31,6 +35,9 @@ function validateAuthMutationCommand(command: JsonWireObject): void {
     switch (command.kind) {
         case 'register-user':
             validateRegisterAuthUserCommand(command);
+            return;
+        case 'upgrade-user-verifier':
+            validateUpgradeAuthUserVerifierCommand(command);
             return;
         case 'issue-session':
             validateIssueAuthSessionCommand(command);
@@ -55,6 +62,12 @@ function validateAuthMutationCommand(command: JsonWireObject): void {
 function validateRegisterAuthUserCommand(command: JsonWireObject): void {
     requireExactKeys(command, ['version', 'kind', 'requestId', 'capturedAtEpochMs', 'user']);
     decodePersistedAuthUser(command.user);
+}
+
+function validateUpgradeAuthUserVerifierCommand(command: JsonWireObject): void {
+    requireExactKeys(command, ['version', 'kind', 'requestId', 'capturedAtEpochMs', 'expected', 'verifier']);
+    decodeAuthUserVerifierUpgradeExpected(command.expected);
+    decodeAuthPasswordVerifier(command.verifier);
 }
 
 function validateIssueAuthSessionCommand(command: JsonWireObject): void {

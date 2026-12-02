@@ -129,6 +129,7 @@ export function assertAuthRuntimeStateAuthority(
             return;
         }
         case 'register-user':
+        case 'upgrade-user-verifier':
         case 'logout-session':
         case 'consume-agent-ticket':
             return;

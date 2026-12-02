@@ -3,15 +3,18 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { AL_CONTROL_NACK_TYPE_ID } from '@shared/al-contracts/al-control-type-ids.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
 
 import type { SimulatedWebSocket } from '../../../../shared/native-websocket-fixture.ts';
 import {
     advanceLiveRoomClock,
+    confirmLiveRoomSends,
     connectLiveRoomSession,
     createLiveRoomClusterFixture,
     offerLiveRoomSends,
+    readLiveRoomReceiptLines,
     readMessageCopies,
     type LiveRoomClusterFixture,
     type LiveRoomInstance
@@ -64,6 +67,31 @@ describe('a unicast that names no room, as the topic governs it', () => {
         await offerAndSettle(fixture, createSend(fixture, { msgId: 'm-1', toPeerId: 'r2', ack: 'none', topicId: 'app.outboxed' }));
 
         expect([readMessageCopies(r2), readMessageCopies(origin), fixture.bus.notices.length]).toEqual([['m-1'], [], 0]);
+    });
+
+    it.each([
+        { case: 'acknowledges it', confirms: true, receipts: ['admitted:', 'complete:r2'] },
+        { case: 'never acknowledges it', confirms: false, receipts: ['admitted:', 'timed-out:'] }
+    ])('asking `receiver` on an `outbox` topic is enqueued, and its receipt ends when the addressee $case', async ({ confirms, receipts }) => {
+        // Pins the ruling "Lift it for a WS unicast": the server's outbound planner refused such a unicast, so it was
+        // dropped while its origin read `admitted` and then `timed-out`.
+        const fixture = await createFixture(true);
+        const { a, b } = fixture.instances;
+        const origin = await connectLiveRoomSession(a, LIVE_ROOM_ORIGIN, undefined);
+        const r2 = await connectLiveRoomSession(b, 'r2', undefined);
+        defineTopic([a, b], 'app.outboxed', 'outbox');
+
+        await offerLiveRoomSends(fixture, [createSend(fixture, { msgId: 'm-1', toPeerId: 'r2', ack: 'receiver', topicId: 'app.outboxed' })]);
+        if (confirms) {
+            await confirmLiveRoomSends(fixture, [{ instance: b, recipient: 'r2', msgId: 'm-1' }]);
+        }
+        await advanceLiveRoomClock(fixture, ROOM_LESS_UNICAST_LIFETIME_MS);
+
+        expect([readMessageCopies(r2)[0], readLiveRoomReceiptLines(origin, 'm-1'), fixture.bus.notices.length]).toEqual(['m-1', receipts, 0]);
+        expect(readFrameTypeIds(origin)).not.toContain(AL_CONTROL_NACK_TYPE_ID);
+        if (confirms) {
+            expect(readMessageCopies(r2)).toEqual(['m-1']);
+        }
     });
 
     it('on a `none` topic is handed to the topic\'s handler and written to nobody', async () => {

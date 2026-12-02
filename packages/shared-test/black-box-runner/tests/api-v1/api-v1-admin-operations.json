@@ -302,6 +302,71 @@
               "abandonedEndedReceipts": "integer"
             }
           },
+          "almCapacity": {
+            "processLocal": true,
+            "counts": {
+              "enforced": false,
+              "limits": {
+                "connection": {
+                  "frameRate": { "perSecond": 200, "burst": 400 },
+                  "frameBytes": { "perSecond": 1048576, "burst": 2097152 },
+                  "framesInFlight": 400,
+                  "bytesInFlight": 4194304
+                },
+                "sender": {
+                  "idCharacters": 128,
+                  "dataHorizonMs": 1830000,
+                  "signalHorizonMs": 60000,
+                  "sendRate": { "perSecond": 20, "burst": 40 },
+                  "sendBytes": { "perSecond": 262144, "burst": 524288 },
+                  "liveMessages": 1000,
+                  "liveBytes": 4194304,
+                  "tracks": 256
+                }
+              },
+              "wouldRefuse": {
+                "frameRate": "integer",
+                "frameBytes": "integer",
+                "framesInFlight": "integer",
+                "bytesInFlight": "integer",
+                "sendRate": "integer",
+                "sendBytes": "integer",
+                "liveMessages": "integer",
+                "liveBytes": "integer",
+                "tracks": "integer",
+                "deadlineHorizon": "integer",
+                "idLength": "integer"
+              },
+              "peaks": {
+                "framesInFlight": "integer",
+                "bytesInFlight": "integer",
+                "liveMessages": "integer",
+                "liveBytes": "integer",
+                "tracks": "integer",
+                "deepestDraws": {
+                  "frameRate": "any",
+                  "frameBytes": "any",
+                  "sendRate": "any",
+                  "sendBytes": "any"
+                },
+                "farthestDeadlineAheadMs": {
+                  "data": "integer",
+                  "signal": "integer"
+                }
+              },
+              "longestKeys": {
+                "messageId": "integer",
+                "orderingKey": "integer",
+                "semanticKey": "integer",
+                "supersedenceKey": "integer",
+                "replacesMessageId": "integer"
+              },
+              "held": {
+                "connections": "integer",
+                "senders": "integer"
+              }
+            }
+          },
           "almInbound": {
             "processLocal": true,
             "losses": {

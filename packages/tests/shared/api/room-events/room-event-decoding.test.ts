@@ -1,3 +1,4 @@
+import { validatedRoomEventFields } from '@shared/api/room-events/room-event-binding.ts';
 import { expect, it } from 'vitest';
 import { decodeRoomEvent, decodeRoomEventCommand } from '@shared/api/room-events/decode-room-event.ts';
 import { createRoomEvent } from '@shared/api/room-events/room-event.ts';
@@ -13,4 +14,13 @@ it('rejects inconsistent persisted room assignments and unrecognized command aut
     expect(decodeRoomEventCommand({ action: 'release', groupId: 'a', occurrence: 1 })).toEqual({
         action: 'release', groupId: 'a', occurrence: 1, requeue: true
     });
+});
+
+it('requires an explicit room binding before enabling organizer recovery', () => {
+    const fields = { lobbyGroupId: 'lobby', organizerPlaying: false, emptyReturnWindowMs: 500 };
+    const group = { kind: 'room', expiresAtEpochMs: 1000 };
+    expect(validatedRoomEventFields({ ...group, eventRoom: { ...fields, recoverOrganizer: true } })).toEqual(['eventRoom']);
+    expect(() => validatedRoomEventFields({ ...group, eventRoom: Object.create({ ...fields, recoverOrganizer: true }) })).toThrow();
+    expect(() => validatedRoomEventFields({ ...group, eventRoom: { ...fields, recoverOrganizer: false } })).toThrow();
+    expect(() => validatedRoomEventFields({ ...group, eventRoom: { ...fields, extra: true } })).toThrow();
 });

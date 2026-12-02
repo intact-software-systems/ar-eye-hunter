@@ -79,3 +79,22 @@ it('delivers encrypted Web Push to the allowed provider, collapses retries and h
     await expect(provider.send({ ...device, endpoint: 'https://localhost/internal' }, alert, 3010)).rejects.toThrow();
     expect(requests).toHaveLength(3);
 });
+
+it('drops a queued court alert after transfer, including when the receiving device later opts in', async () => {
+    const { deliverCourtAlert } = await import('@shared-server/rallar-system/room-events/deliver-court-alert.ts');
+    const transferDigest = 'a'.repeat(64);
+    const issued = changeRoomEvent({event: offered, principalId:'guest', nowEpochMs:21,
+        command:{action:'issue-transfer', transferDigest, windowMs:100} });
+    const moved = changeRoomEvent({event: issued, principalId:'next', nowEpochMs:22, command:{action:'redeem-transfer', transferDigest} });
+    expect(moved.alerts).toBeUndefined();
+    const optedIn = changeRoomEvent({event:moved, principalId:'next', nowEpochMs:23, command:{action:'enable-court-alerts',
+        subscription:consent.alerts![0]!.subscription} });
+    const deliveries: string[] = [];
+    for (const event of [moved, optedIn]) {
+        await deliverCourtAlert({lobby, principalId:'guest', consentRevision:2, offerRevision:3, dueAtEpochMs:20}, {
+            nowEpochMs:() => 24, readEvent:async () => event, canReceive:async () => true,
+            send:async (_, alert) => { deliveries.push(alert.principalId); return 'accepted'; }, retireDevice:async () => {}
+        });
+    }
+    expect(deliveries).toEqual([]);
+});

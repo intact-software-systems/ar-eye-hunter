@@ -208,6 +208,7 @@
     "test:api-v1:black-box:postgres:ordering": "npm --workspace @ar-eye-hunter/shared-test run bb:api-v1:postgres:ordering --",
     "test:api-v1:black-box:postgres:room-deadlines": "npm --workspace @ar-eye-hunter/shared-test run bb:api-v1:postgres:room-deadlines --",
     "test:api-v1:black-box:postgres:seat-deadline": "npm --workspace @ar-eye-hunter/shared-test run bb:api-v1:postgres:seat-deadline --",
+    "test:arena:postgres:guest-vacancy": "API_BASE_URL=/ bun run tests/playwright/ar-eye-hunter/guest-seat-vacancy-cluster.mts --backend=postgres --port=19480 --secondary-port=19481 --tertiary-port=19482 --artifact-dir=tmp/api-v1-black-box/guest-vacancy",
     "test:api-v1:black-box:postgres:room-events": "npm --workspace @ar-eye-hunter/shared-test run bb:api-v1:postgres:room-events --",
     "test:api-v1:black-box:postgres:room-lobbies": "npm --workspace @ar-eye-hunter/shared-test run bb:api-v1:postgres:room-lobbies --",
     "test:api-v1:black-box:postgres:group-delta": "npm --workspace @ar-eye-hunter/shared-test run bb:api-v1:postgres:group-delta --",

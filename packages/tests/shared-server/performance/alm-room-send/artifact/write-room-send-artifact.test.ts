@@ -57,6 +57,7 @@ const ARTIFACT = toRoomSendArtifact({
             unclassifiedControls: [],
             sendEnds: [],
             declinedRepairs: [],
+            capacityByInstance: [],
             liveResendByInstance: [],
             observationEndedAtMs: 0
         },

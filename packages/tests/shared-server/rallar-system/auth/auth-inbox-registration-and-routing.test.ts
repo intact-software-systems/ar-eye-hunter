@@ -16,6 +16,7 @@ import { createAuthInboxTestRuntime, type AuthInboxTestRuntime } from './auth-ap
 
 const AUTH_INBOX_TYPES = [
     'AUTH_USER_REGISTER',
+    'AUTH_USER_VERIFIER_UPGRADE',
     'AUTH_SESSION_ISSUE',
     'AUTH_SESSION_LOGOUT',
     'AUTH_WS_TICKET_ISSUE',

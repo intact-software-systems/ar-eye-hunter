@@ -19,7 +19,7 @@ import {
     settleLiveRoomCluster,
     type LiveRoomInstance
 } from './live-room-cluster-fixture.ts';
-import { createLiveRoomSend, LIVE_ROOM_ORIGIN, LIVE_ROOM_SESSION_IDS, LiveRoom } from './live-room.ts';
+import { createLiveRoomSend, LIVE_ROOM_ORIGIN, LIVE_ROOM_REF, LIVE_ROOM_SESSION_IDS, LiveRoom } from './live-room.ts';
 
 const LIFETIME_MS = 30_000;
 /** The default ACK timeout, which is the interval between resends. */
@@ -57,6 +57,32 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('the publishing
         await confirm(a, 'r1', msgId);
         await confirm(b, 'r2', msgId);
         await expect.poll(() => readLiveRoomReceiptLines(origin, msgId), POLL).toEqual(['admitted:', 'complete:r1,r2']);
+    }, CASE_TIMEOUT_MS);
+
+    it('delivers a room unicast of 8,000 bytes or more as the key of its stored row, sends its lost copy again, and the receipt completes', async () => {
+        // Pins the key's read across clients: instance b reads from PostgreSQL the row instance a's admission wrote,
+        // at the first notice and again at the resend.
+        const run = await createReceiptCluster();
+        const msgId = `m-1-${run.runId}`;
+        const cluster = await startPostgresLiveRoomCluster(run, undefined);
+        const { a, b } = cluster;
+        a.engine.start();
+        b.engine.start();
+        const origin = await connectLiveRoomSession(a, LIVE_ROOM_ORIGIN, undefined);
+        const r2 = await connectLiveRoomSession(b, 'r2', { msgId, copies: 1 });
+        const send = createReceiptedSend(msgId, Date.now());
+        const unicast: ALMessage = {
+            ...send,
+            targets: { mode: 'unicast', toPeerId: 'r2', groupRef: LIVE_ROOM_REF },
+            payload: { ...send.payload, resource: JSON.stringify({ text: 'x'.repeat(9_000) }) }
+        };
+
+        expect((await a.service.acceptIncomingMessage(unicast, LIVE_ROOM_ORIGIN)).right).toEqual({ kind: 'admitted' });
+        await expect.poll(() => readMessageCopies(r2), { ...POLL, interval: 20 }).toEqual([msgId]);
+        expect(cluster.bus.bus.notices.map((notice) => notice.delivery)).toEqual(['inbound-key', 'inbound-key']);
+
+        await confirm(b, 'r2', msgId);
+        await expect.poll(() => readLiveRoomReceiptLines(origin, msgId), POLL).toEqual(['admitted:', 'complete:r2']);
     }, CASE_TIMEOUT_MS);
 
     it('costs one statement on the record\'s client at the tick of a send both recipients confirmed, and publishes no notice', async () => {

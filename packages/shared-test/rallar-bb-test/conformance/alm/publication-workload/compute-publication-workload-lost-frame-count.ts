@@ -15,10 +15,18 @@ export function computePublicationWorkloadLostFrameCount(
     parameters: Pick<PublicationWorkloadParameters, 'carrier' | 'loss'>,
     frameCount: number
 ): number {
+    return computePublicationWorkloadLostSequenceNumbers(parameters, frameCount).length;
+}
+
+/** The sequence numbers of those frames, in order: a frame's number is its place among the publisher's sends. */
+export function computePublicationWorkloadLostSequenceNumbers(
+    parameters: Pick<PublicationWorkloadParameters, 'carrier' | 'loss'>,
+    frameCount: number
+): readonly number[] {
     const { carrier, loss } = parameters;
     return carrier === 'ws' && loss.kind === 'seeded'
-        ? computePublicationWorkloadSeededDropCount(loss, frameCount)
-        : 0;
+        ? computePublicationWorkloadSeededDropSequenceNumbers(loss, frameCount)
+        : [];
 }
 
 /**
@@ -26,9 +34,19 @@ export function computePublicationWorkloadLostFrameCount(
  * draws once for each frame its socket writes, in order, so these are the frames it drops.
  */
 export function computePublicationWorkloadSeededDropCount(loss: TransportFaultLoss, drawCount: number): number {
+    return computePublicationWorkloadSeededDropSequenceNumbers(loss, drawCount).length;
+}
+
+/** The places, counted from 1, of those draws among the first `drawCount`. */
+function computePublicationWorkloadSeededDropSequenceNumbers(
+    loss: TransportFaultLoss,
+    drawCount: number
+): readonly number[] {
     const action = { loss };
     const draws = new SeededTransportFaultDraws();
     draws.rearm(DRAWS_FAULT_ID, action);
-    return Array.from({ length: drawCount }, () => draws.decideFrame(DRAWS_FAULT_ID, action))
-        .filter((effect) => effect.kind === 'drop').length;
+    return Array.from({ length: drawCount }, (_, index) => ({
+        seq: index + 1,
+        effect: draws.decideFrame(DRAWS_FAULT_ID, action)
+    })).flatMap(({ seq, effect }) => effect.kind === 'drop' ? [seq] : []);
 }

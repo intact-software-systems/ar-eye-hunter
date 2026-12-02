@@ -57,8 +57,7 @@ it:
    #987, has a surviving server find a lost server and enqueue its sockets' closes within 90 s. A
    send the server kept and then lost in a restart is not recovered (D694), a stated limit by ruling
    (decision 6). The live-path repair found two messages the server admits and nobody receives on a
-   cluster, R21 and R22; both are 1.0 Blockers by ruling, each to be fixed in its own slice. R21's cluster recipe is on `main` (#985), and R22's fix is open as
-   the draft #984.
+   cluster, R21 and R22; both are 1.0 Blockers by ruling, each to be fixed in its own slice. R21's recipe (#985) and delivery (#990) are on `main` and its receipt of one is #997; R22 is fixed (#984).
 3. **No gate blocks an ALM regression outside the smoke scope.** The full scope is an observation
    that nothing waits for (D702). It was green on all five legs at `main` `6ccebbb` (checked, run
    45815136110), and four cells are known intermittents. The `rtc` three-agent leg was red on 19
@@ -67,10 +66,11 @@ it:
    cell, for the knock-on #966 left, is on `main` (#980). On its first CI run the next cell failed
    at a later step instead; the leading candidate, not established, is that cell failing on its
    own on a slow store, and its fix is folded into the parked control's fix slice by ruling (G2).
-4. **Nothing is measured at scale.** The publication workload family has four local points: over
+4. **Nothing is measured at scale.** The publication workload family has six local points: over
    `rtc`, one room of three agents with one publisher (#923) and two rooms of three agents with
-   two publishers each (#933); and that first point under seeded loss, over `ws` and over `rtc`
-   (#953). The first hosted
+   two publishers each (#933); that first point under seeded loss, over `ws` and over `rtc`
+   (#953); and membership churn in rooms of three and of six agents over `rtc` (#995). The first
+   hosted
    campaign has not run, and no latency or memory level is set (D643). The last hosted 50-agent
    delivery runs failed, on a cause that is fixed in code and has no hosted read.
 5. **Security has open work, and its rulings are made.** Any room member can still deliver an
@@ -104,7 +104,7 @@ The plan in section 7 covers each. Landing #885 is done, and so are the three ve
 T3 and S3, the torn read (R15, #955 and #963) and a defect found on 2026-11-28 that dropped a
 relayed ordered copy with a false `acknowledged` (R20, #965). Section 7 holds the two slices the
 maintainer chose on 2026-11-27, the server's live path (R16; R15 is closed and R17 is a stated
-limit) and a crashed server's sessions leaving presence (R3, #987), both in progress; then what
+limit), in progress, and a crashed server's sessions leaving presence (R3), closed by #1004; then what
 remains of ordered sends under load, which decision 18 reduced to a stated ceiling and a typed
 refusal; then the queue as it stands. Section 8's eighteen decisions are all ruled. Two answers are
 still to come: the receipt record's `end` (decision 2), after its measurement, and the campaign's
@@ -479,18 +479,12 @@ None of these is on `main`. The pull request is as its body states it on the eve
 of 2026-11-29 (checked after #989). #977, #978 and #980, in flight at the afternoon reading, are
 merged (above), and so are #988 and #987, open at the evening reading (above).
 
-- **#984, R22's fix (draft).** A room unicast of 8,000 bytes or more reaches its addressee as the
-  key of its stored row. Done, as its body states: the pins, red first and green on `main`'s code;
-  the fix in `live-ws-notice.ts` and `live-ws-notice-subscriber.ts`, where a unicast that names its
-  room and carries its inbound reference takes the `inbound-key` notice with `audienceMode: 'peer'`,
-  with no wire change, and the receiving process recovers the addressee from the stored row only
-  when the row's admitted audience names it and the room's scope is the notice's; a PostgreSQL case;
-  and a pin, red on purpose, of the arm with no stored row (a durable CRDT catch-up response of
-  9,000 characters reaches nobody). Still to come in it: the review's findings, fragments for a
-  publication with no stored row, and, after #977 merged, the cluster recipe, the WS server README's
-  limits 11, 12 and 13 restated and the gates. Its body says it adds no write outside AppInbox: the
-  fix adds a read of the inbound row admission already wrote. Its design rulings are in section 8
-  (R22).
+- **#984, R22's fix.** Complete; ready after one more gate run. A room unicast of 8,000 bytes or
+  more reaches its addressee as the key of its stored row; a publication with no stored row of
+  8,000 bytes up to 256 KiB crosses as fragments; a server or handler unicast whose addressee holds
+  its current connection on the publishing process is written there and publishes no notice. It
+  merges R21's #990, and one peer-key classifier, `resolvePeerKeyRecovery`, now carries both rules;
+  the merge was reviewed independently by ruling (section 8).
 - **The receipt record's `end`, measured (A10).** As described at the afternoon reading, not read
   again: the one-command-per-message AppInbox `end`, measured once on a quiet machine, before the
   maintainer chooses between a written exception and AppInbox.
@@ -581,30 +575,30 @@ Each item has an id for later reference, its source, and a class:
 
 ### 5.1 Reliability
 
-| Id  | Item                                                                              | Source                                | Class   |
-| --- | --------------------------------------------------------------------------------- | ------------------------------------- | ------- |
-| R1  | Ordered sends under load: one fast track does not keep up; no refusal states it   | D784 to D786, #885, #927, decision 18 | Blocker |
-| R2  | A WS receipt was lost with the server that admitted it                            | #885, D700                            | Closed  |
-| R3  | A crashed server's sessions stay in room presence                                 | D669, #951, #958, #975, #987          | Blocker |
-| R4  | A send the server kept and lost in a restart reads `expired`                      | D694, decision 6                      | Should  |
-| R5  | Three stall windows under `rtc-with-ws-fallback`                                  | D525                                  | see T1  |
-| R6  | A relay does not re-send to a child that answered `not-yet-in-sync`               | D646                                  | Should  |
-| R7  | A latest-wins ordered track stalls on a sequence superseded before it was sent    | D712, D716                            | Should  |
-| R8  | A message can be handed to the application twice                                  | D783, #927, decision 7                | Should  |
-| R9  | One frame can follow a message's end; a cancel can die with its page              | D686, D754                            | Should  |
-| R10 | Receipt semantics with open decisions                                             | D685, D590, D692, decision 10         | Should  |
-| R11 | A lost only or last frame of an `ack: 'none'` stream is not recovered             | D683                                  | Decide  |
-| R12 | Handle deadline and store deadline can differ                                     | D693                                  | Should  |
-| R13 | Two publications of one server track can commit out of order                      | D155                                  | Should  |
-| R14 | Room authority work that fails silently                                           | backlog                               | Should  |
-| R15 | An admission on an ordered track threw on a read torn by an expiry                | #927, #885, #955, #963                | Closed  |
-| R16 | A copy missed on the live fan-out is not sent again by its publisher's resend     | #927, #956, #968, #974, #977          | Should  |
-| R17 | A receipt can reach its origin more than once                                     | #927, #885, #979                      | Closed  |
-| R18 | Retained admissions stop being replayed short of their allowed attempts           | #927                                  | see R1  |
-| R19 | The first-hop wait gives up on a send the server has admitted                     | #927, #885, decision 17               | Should  |
-| R20 | A relayed ordered copy was dropped at its release with a false `acknowledged`     | 2026-11-28, #965                      | Closed  |
-| R21 | A unicast outside a room does not reach an addressee on another server            | #974, 2026-11-29, #985                | Blocker |
-| R22 | A room unicast of 8,000 bytes or more reaches nobody; its sender reads `admitted` | #968, #974, 2026-11-29                | Blocker |
+| Id  | Item                                                                             | Source                                | Class   |
+| --- | -------------------------------------------------------------------------------- | ------------------------------------- | ------- |
+| R1  | Ordered sends under load: one fast track does not keep up; no refusal states it  | D784 to D786, #885, #927, decision 18 | Blocker |
+| R2  | A WS receipt was lost with the server that admitted it                           | #885, D700                            | Closed  |
+| R3  | A crashed server's sessions stay in room presence                                | D669, #951, #958, #975, #987, #1004   | Closed  |
+| R4  | A send the server kept and lost in a restart reads `expired`                     | D694, decision 6                      | Should  |
+| R5  | Three stall windows under `rtc-with-ws-fallback`                                 | D525                                  | see T1  |
+| R6  | A relay does not re-send to a child that answered `not-yet-in-sync`              | D646                                  | Should  |
+| R7  | A latest-wins ordered track stalls on a sequence superseded before it was sent   | D712, D716                            | Should  |
+| R8  | A message can be handed to the application twice                                 | D783, #927, decision 7                | Should  |
+| R9  | One frame can follow a message's end; a cancel can die with its page             | D686, D754                            | Should  |
+| R10 | Receipt semantics with open decisions                                            | D685, D590, D692, decision 10         | Should  |
+| R11 | A lost only or last frame of an `ack: 'none'` stream is not recovered            | D683                                  | Decide  |
+| R12 | Handle deadline and store deadline can differ                                    | D693                                  | Should  |
+| R13 | Two publications of one server track can commit out of order                     | D155                                  | Should  |
+| R14 | Room authority work that fails silently                                          | backlog                               | Should  |
+| R15 | An admission on an ordered track threw on a read torn by an expiry               | #927, #885, #955, #963                | Closed  |
+| R16 | A copy missed on the live fan-out is not sent again by its publisher's resend    | #927, #956, #968, #974, #977          | Should  |
+| R17 | A receipt can reach its origin more than once                                    | #927, #885, #979                      | Closed  |
+| R18 | Retained admissions stop being replayed short of their allowed attempts          | #927                                  | see R1  |
+| R19 | The first-hop wait gives up on a send the server has admitted                    | #927, #885, decision 17               | Should  |
+| R20 | A relayed ordered copy was dropped at its release with a false `acknowledged`    | 2026-11-28, #965                      | Closed  |
+| R21 | A unicast outside a room does not reach an addressee on another server           | #974, 2026-11-29, #985, #990, #997    | Blocker |
+| R22 | A room unicast of 8,000 bytes or more reached nobody; its sender read `admitted` | #968, #974, 2026-11-29, #984          | Closed  |
 
 R1 was "ordered receipted room sends do not keep up at +5 ms of database latency" until #885. Its
 row is restated on what the runs on #885's tree show: five slow tracks keep up there, one fast
@@ -620,8 +614,8 @@ evidence level its source gives it, in brackets, and each class is a proposal. R
 
 R4, R8, R10 and R19 were Decide items; the maintainer ruled each on 2026-11-27 (decisions 6, 7, 10
 and 17), so each is now a Should: a fix or a stated limit, as its note says. R20 to R22 are
-findings since #948. R20 was found in the `rtc` leg on 2026-11-28 and fixed by #965. R21 and R22
-are open. Each was put to the maintainer on 2026-11-29 and ruled "Fix it in its own slice
+findings since #948. R20 was found in the `rtc` leg on 2026-11-28 and fixed by #965. R21 is open
+and R22 is fixed by #984. Each was put to the maintainer on 2026-11-29 and ruled "Fix it in its own slice
 (Recommended)", design first. Asked the same afternoon whether 1.0 waits for the two fixes, the
 maintainer answered "Yes: both are Blockers (Recommended)": 1.0 is not called until both fixes
 are on `main`. So each is a Blocker, fixed in a slice of its own (section 7).
@@ -753,7 +747,19 @@ Notes on the rows that need them:
   has found it and enqueued those closes, which AppInbox then runs (a local run of 1,000 sessions
   took 87 s from the lapse to the last completed close).
   `api-v1-cluster-lost-server-presence-bound` reads the bound, and a client reconnected through a
-  survivor keeps its presence. Section 7 says what is next.
+  survivor keeps its presence. Slice 4 (#1004) closes R3. `api-v1-cluster-suspended-server-fenced`
+  suspends a server past its lease: a survivor drops its session from the roster within 90 s,
+  the resumed server fences itself as a whole (its socket closes `1012`
+  `rtc-topology-delivery-lease-lost`), and the session, reconnected through a survivor, is
+  present again with one `server-lost` disconnect. The recipe passed on `main` as it was: the
+  resumed process's overdue renewal is refused and the existing shutdown fences it. By the
+  maintainer's ruling of 2026-11-29 (section 8), a process also fences itself on its own clock
+  at its last answered renewal's send time plus the lease, so a renewal that gets no answer (one
+  in flight at a suspension, or a database partition) no longer leaves it serving. A PostgreSQL
+  test pins the lone restart with no product change: a replacement closes the old process's
+  sockets once, dated at the old lapse, whether it starts before or after that lapse. The
+  contract's words are in `packages/shared-server/docs/persistence-and-replay.md` and the API
+  reference's Rooms section, with Q-A's clause and the detection-bound wording.
 - **R4.** Ruled on 2026-11-27 (decision 6): a stated limit for 1.0 unless the restart recipes show
   it. Owed: the sentence in the limits page.
 - **R5.** A recipient the WS leg left out reads a gap the RTC origin cannot serve, and its track
@@ -966,21 +972,15 @@ Notes on the rows that need them:
   such a unicast to the router as it hands a room unicast, and it travels as the router's `peer`
   live notice, as a key at 8,000 bytes or more. The recipe states delivery with the addressee's
   server suspended while another server claims the send, which main fails every time, and with no
-  server suspended. The receipt of one is the open part: until the second pull request a receipted one is
-  delivered and its origin reads no receipt.
-
-  That recipe step is on `main` (#985): `api-v1-cluster-room-less-unicast`, in the cluster profile.
-  It is written to pass on today's behaviour, so that it can sit on `main`, and the fix turns it; it
-  fails when Bob is written one of Alice's unicasts, which is what the fix does. What it pins, from
-  its commit message and body, with Alice's socket on the primary and Bob's and Carol's on the
-  secondary: with the secondary suspended, Alice's best-effort and receipted unicasts are forwarded
-  to nobody, she reads no receipt and no refusal, and Bob is written neither once his server
-  resumes; with the primary and the tertiary suspended, Carol's receipted unicast reaches Bob, who
-  acknowledges, and Carol reads no receipt; last, Alice and Carol each send a unicast naming a room
-  that does not exist and each reads the NACK that refuses it, so the absences it reads cannot pass
-  on a dead socket. It is the first recipe to suspend servers. Its body adds that two sockets on one
-  server are not safe either, since another server may claim the forward (not seen in four sends),
-  and that a frame with no `route.contextId` is dropped with no answer and no log line.
+  server suspended. The receipt of one is fixed by the second pull request: a unicast that names no
+  room and asks a logical receipt opens a receipt that expects its addressee alone, at snapshot
+  version 0; the addressee's ACK counts on any server, proven against the stored admission in the
+  origin's authenticated scope, and the receipt ends `complete` or `timed-out`. A receipted one is
+  sent again to an unconfirmed addressee, as a receipted room send is. The recipe reads both
+  receipts. The client's rule now lets a browser ask for it, and on an `outbox` topic such a
+  unicast is enqueued and its terminal receipt settles the server's own pending row, as ruled
+  ("R21's receipt: the ACK support rule and the outbox settlement"). R21 closes when #997 is on `main`;
+  #990 is.
 - **R22.** [Read.] A room unicast of 8,000 bytes or more, on an API with a live publication,
   reaches no addressee: its notice cannot be encoded for a peer audience, and the failure returns
   before the local write (`packages/shared-server/rallar-system/queue-pubsub/live-ws-notice.ts`).
@@ -997,16 +997,22 @@ Notes on the rows that need them:
   with its questions now; the build lands after part B-2 (#977), which changes the same live path.
   On `main` the notice encoder answers `oversize` for a `peer` audience that is not RTC signalling,
   where a `broad` audience travels as an inbound key and a `generation-room` audience as fragments
-  (checked after #979).
-
-  The fix is open as the draft #984 (section 4, "In flight"). Its design rulings, as its body quotes
-  them (section 8): the principal arm folded into the arm with no stored row, after a question whose
-  premise was wrong, since a client's room-less principal broadcast is refused at admission with a
-  NACK; fragments with no write for the arm with no stored row; and code now, the rest after #977.
-  The room unicast fix is in: such a unicast travels as the key of its stored row and the receiving
-  process recovers the addressee from that row. Still to come in it: the review's findings, the
-  fragments, and, after #977, the cluster recipe, the README's limits and the gates. Its body says
-  nothing in it merges before #977, which has since merged.
+  (checked after #979). Closed by #984, pinned first and then fixed, with five rulings on its
+  design (section 8). A room unicast of 8,000 bytes or more that carries its inbound reference
+  takes the key notice RTC signalling already used, at its first publication and at each resend,
+  and a receiving process writes it to its addressee alone, when the stored send's admitted
+  audience names that session and the room's scope is the notice's; a key a process cannot resolve
+  prints one error line with the reason. No database write was added: the receiving process reads
+  the row admission already wrote. The same branch of the encoder had two more arms. A principal
+  audience with no room is not a client's to send (refused at admission), so no principal key was
+  built. A publication with no stored send, the server application's own and a handler's reply,
+  was told `failed` at 8,000 bytes, and the durable CRDT catch-up response of that size reached
+  nobody, pinned red in #984; it now crosses as fragments up to 256 KiB, under a part kind and a
+  staging of its own, lost silently when a fragment is lost, and a server or handler unicast whose
+  addressee holds its current connection on the publishing process is written there and publishes
+  nothing. The WS server README's
+  limits 11 to 13 are restated and limit 17 added; the cluster recipe is
+  `api-v1-websocket-large-room-unicast-cluster`.
 
 ### 5.2 Security and trust
 
@@ -1071,27 +1077,36 @@ Notes on the rows that need them:
   - "Refuse ids over 128 characters (Recommended)", and "Same rule: refuse over 128 characters
     (Recommended)" twice more, for the five sender-chosen keys in all.
 
-  #964 is slice 1: the contract with those figures and the pure decisions, which nothing calls
-  yet. Slice 2 is on `main` (#978): the WS server's socket ingress moves to an owner of its own,
-  `ingress/ws-queue-box-server-socket-ingress.ts`, which slice 3's capacity gates will call once,
-  with no behaviour change and no test added. The counting-only slice, whose peaks come back to the
-  maintainer before anything is enforced, is still to come.
+  #964 is slice 1: the contract with those figures and the pure decisions. #978 is slice 2: the WS
+  server's socket ingress moves to an owner of its own,
+  `ingress/ws-queue-box-server-socket-ingress.ts`, with no behaviour change. #994 is slice 3, the
+  counting-only slice: the connection gate judges each socket frame and the sender gate each data
+  message the ingress admits or parks, in enforcement's order and with an enforcing gate's state,
+  and each counts what it would refuse; nothing is refused. The admin realtime read reports the
+  counts, peaks and longest keys as `almCapacity`. Its local peaks came back to the maintainer on
+  2026-11-29; the one figure a product send passes is the 128-character rule on `supersedenceKey`:
+  every live-channel send carries `toALPublicationStreamKey`, 237 characters in a three-agent room
+  and longer with a multicast's audience. No limit is enforced yet.
 
   Found by the slice's review: a second copy of a live message id is admitted again when it names
   another `semanticKey`, or `msg-id+sender` dedup after `msg-id`, which replaces the envelope row
-  and moves its expiry; #964's ledger charges every such copy, so the bound holds. Whether
-  recipients are handed the copy twice is not checked. Asked on 2026-11-29 whether that
-  re-admission is wanted, the maintainer answered "No: pin it, then refuse (Recommended)". It is a
-  slice of the caps work (queue item 10): first a red test that pins the re-admission and what a
-  recipient receives, then the WS server answers such a copy as a duplicate of the live id whatever
-  key it names. Design first; any change to what the inbound store writes is put to the maintainer
-  in the AppInbox rule's words, with an AppInbox option.
+  and moves its expiry; #964's ledger charges every such copy, so the bound holds. Asked on
+  2026-11-29 whether that re-admission is wanted, the maintainer answered "No: pin it, then refuse
+  (Recommended)". The pin is on branch `claude/alm-caps-readmission-pin` (`a3caca6cb`): a
+  recipient is handed the message once, but when the first delivery is still owed it carries the
+  second copy's payload; a receipted second copy gets no receipt at all. The refusal's design was
+  ruled the same day, each as recommended: the check sits in the inbound admission's planning for
+  every carrier ("Shared planning, all (Recommended)"), reading the owner row; the store-write
+  change and the receipt row a refused receipted copy writes were both put in the AppInbox rule's
+  words and answered "Approve it (Recommended)"; an id is live "While owner row lives
+  (Recommended)"; such a copy is answered "As a same-key duplicate (Recommended)"; and the ledger
+  keys a data copy "by id and sender (Recommended)". The refusal itself is still to build.
 
 ### 5.3 Scale, performance and overload
 
 | Id  | Item                                                                             | Source                       | Class   |
 | --- | -------------------------------------------------------------------------------- | ---------------------------- | ------- |
-| P1  | Publication workload family: four local points; no owner probes, no campaign     | #923, #933, #953, D642, D643 | Blocker |
+| P1  | Publication workload family: six local points; no owner probes, no campaign      | #923, #933, #953, D642, D643 | Blocker |
 | P2  | Make-before-break routing has no hosted read                                     | D645                         | Blocker |
 | P3  | The baseline's hosted half; the local median is not a regression figure          | D652, D664, D695             | Should  |
 | P4  | The durable store runs 10 to 20 times slower on some CI runners                  | D761                         | Should  |
@@ -1131,10 +1146,18 @@ Notes on the rows that need them:
   (`packages/shared-test/rallar-bb-test/docs/alm-publication-workload.md`). The third, #953, made
   seeded loss a required parameter, `{ kind: 'none' }` or a seeded ratio and seed, with a lost-frame
   count, its validation and two local loss points, the first point under a quarter's loss over
-  `ws` and over `rtc` (the same document). Not built: a rate above
-  the publication cadence, churn, a hosted manifest, and the clock offset between
-  machines, which every hosted age holds. Only the four local points have a test that runs them,
-  and no CI lane runs those tests.
+  `ws` and over `rtc` (the same document). The fourth, #995, made membership churn a required
+  parameter, `{ kind: 'none' }` or cycles in which subscribers leave with `rooms.leave` and rejoin
+  with a connect, with two local points over `rtc`, three agents with one churner and six with
+  two, each 90 frames in 45 s. It holds the stable subscribers to the family's band over every
+  frame, and each churner to the band over the frames sent while it was in the room and ready
+  (before its first leave, and from each rejoin's accepted layout to its next leave), split from
+  the recorder's events in test code. It found
+  that a relay's leave loses live frames below it until the next layout is accepted, about 0.8 to
+  1.6 s: in 8 of 10 runs of the six-agent point a stable subscriber sat behind a churner, and each of those lost 1 to 4 frames; one run of 60 frames failed the band, and the final three runs of 90 frames lost 2 at most (the same document). Not
+  built: a rate above the publication cadence, subscription churn, a hosted manifest, and the
+  clock offset between machines, which every hosted age holds. Only the six local points have a
+  test that runs them, and no CI lane runs those tests.
 
   The campaign's targets, as ruled on 2026-11-27 while the seeded-loss slice was planned, each the
   recommended option. Fault leg 2 keeps its mechanism and is reworded: over `rtc` and
@@ -1322,7 +1345,7 @@ Notes on the rows that need them:
 | -- | ------------------------------------------------------------------- | ---------------------------- | ------- |
 | C1 | No version or upgrade policy beyond a coordinated deploy            | D8, D722 to D759, decision 5 | Blocker |
 | C2 | A mismatched browser store is refused and kept; nothing reclaims it | D663, F9, PC10               | Blocker |
-| C3 | No ALM operations runbook                                           | none exists                  | Blocker |
+| C3 | No ALM operations runbook                                           | #1001                        | Closed  |
 | C4 | Observability gaps an operator would hit                            | backlog                      | Should  |
 | C5 | Queue retries compare an application clock with the database's      | backlog                      | Should  |
 | C6 | A memory-only server loses the receipt record at a restart          | #885                         | Should  |
@@ -1338,12 +1361,16 @@ Notes on the rows that need them:
   ruled on 2026-11-27: no wire freeze, and a written upgrade rule, rehearsed once (web and API
   deploy together, an open tab is told to reload, the limits page lists what a skew costs, and an
   unreadable browser store is reclaimed, which is C2). Exit criterion 7 needs it, so the row is a
-  Blocker now. Nothing of it is written or built.
+  Blocker now. The rule is written since #1001, in `docs/rallar-alm-upgrade-rule.md`, with what a
+  skew costs in `docs/rallar-alm-limits.md`; the signal to an open tab, the reclaim (C2) and the
+  rehearsal (G5) are not built, so the row stays a Blocker.
 - **C2.** The only two "Partial" rows of the matrix. Every schema-id bump strands a store until
   the browser evicts it.
-- **C3.** Nothing tells an operator how to read receipt-record growth, a stuck track, a parked
-  control, or which diagnostics to turn on. `scripts/hosted-rallar/controller/README.md` carries
-  the deploy rule only.
+- **C3.** Closed by #1001: `docs/rallar-alm-operations-runbook.md` says what an operator reads
+  (the admin realtime read's `almReceipts.losses`, `almInbound.losses.lostParks` and
+  `wsLiveResend`, and the caps' counts once #994 lands), receipt-record growth, a stuck track, a
+  parked control and which diagnostics to turn on, and what to do for each. Before it, nothing
+  did; `scripts/hosted-rallar/controller/README.md` carried the deploy rule only.
 - **C4.** A relayed forward that later ends refused is not reported; `admission-outcome` carries
   no `fromPeerId`; a retained control's replay records no verdict; a lapsed held row states no
   `expired`; the WS server's socket-decision timing omits the `not-admitted` reason.
@@ -1356,7 +1383,7 @@ Notes on the rows that need them:
 | A2  | Each criterion of the product description carries a mark: one met, nine partial | product description, #950          | Closed  |
 | A3  | Rulings recorded as provisional or made for the maintainer                      | D513 to D641, D717, D770           | Decide  |
 | A4  | No consumer for anything delivered after Release 8                              | roadmap                            | Blocker |
-| A5  | No developer documentation outside `playground/`                                | none exists                        | Blocker |
+| A5  | No developer documentation outside `playground/`                                | #1001                              | Closed  |
 | A6  | Stale statements in current documents                                           | below, #950                        | Closed  |
 | A7  | A client cannot learn a topic's fanout or participation before it sends         | D482, D517                         | Blocker |
 | A8  | Public surface leftovers                                                        | backlog                            | Should  |
@@ -1395,6 +1422,11 @@ Notes on the rows that need them:
   No product topic is `granted` at all (D483). The consumers of those are an example, the Recipe
   Console and the lane. The roadmap's own rule, that each release changes a game, stopped at
   Release 9.
+- **A5.** Closed by #1001, documents only: `docs/rallar-alm-guide.md` (what an application can rely
+  on in each 1.0 mode, the at-least-once contract with idempotent handlers, the preview
+  capabilities) and `docs/rallar-alm-limits.md` (every stated limit with its source, its state and
+  what removes it), linked from `docs/README.md`, `docs/product.md`, the API reference and the WS
+  server README. The limits page changes as the open pull requests it names land.
 - **A6.** Closed by #950, documents only. It read the roadmap's header, release map and matrix again
   through Release 16 and added the S9-ii row and one matrix row per addendum slice; restated row
   D740 from #888, because the table formatter had cut it at a `||` before its first commit and no
@@ -1676,7 +1708,16 @@ These should be closed:
   default is not judged; a grant holder with no live subscription row is admitted on RTC, where
   WS would refuse it; and under `rtc` alone a stale cached room refuses a send that WS would
   deliver. The maintainer ruled on the four on 2026-11-27: fix the first in a pull request of its
-  own, test first, and state the other three as limits. None of that is done.
+  own, test first, and state the other three as limits. #992 does both. The first was a holder
+  whose session or member row is in another scope: `computeGrantedSubscribeHolders` let it pass,
+  and the freeze, which draws its audience by the room authority's `resolveRtcRoomPeerDenial`,
+  left it out. A left, absent or expired member was already refused. The addressee is now judged
+  by that predicate too, and ends as #939's shapes do on both strategies. The other three are
+  stated in the API reference's granted-channel **Limits** paragraph and as proofs on the matrix
+  row, each pinned: the provider default and the unsubscribed holder by a new test each, the
+  stale cache by #939's tests. On RTC the unsubscribed holder is not `acknowledged`: it answers
+  `not-subscribed`, the receipt records it outside and runs out (`receipt-exhausted`), and under
+  `rtc-with-ws-fallback` the send then moves to WS, which refuses it.
 - **T3.** Closed by #930 (D787). `awaitReply` on a request whose topic WS cannot carry resolves
   `unanswerable` at once, with the `$.topicId` issue the responder's `reply()` would be refused
   with, and arms no timer. Before, it read `timeout` after the full wait. `awaitReply` still
@@ -1772,7 +1813,9 @@ ruled as written on 2026-11-27 (decision 4).
    no hosted evidence ship labelled preview: granted topics and subscriptions, signed receipts
    through relays, ordered subscription entry, `hop` and `subtree` receipts. The carrier matrix
    (#922) states each carrier-asymmetric capability's outcome on each carrier with its proof, and
-   no cell of a 1.0 mode holds an `unproven` proof (T4).
+   no cell of a 1.0 mode holds an `unproven` proof (T4). Ruled on 2026-11-29 for the documents
+   (#1001): edge order and the exclusive claim are 1.0 modes, and the `world` broadcast ships as
+   preview.
 2. **No silent loss or duplication is known** in the 1.0 modes. Every Blocker in 5.1 and 5.7 is
    closed, and every Decide and Should is either closed or printed in a limits page an
    application developer reads. R1 is closed by its typed refusal on `main` and its ceiling in the
@@ -1804,24 +1847,25 @@ and none is met in full.
    them on a granted publication, a preview capability (T4; checked after #973, and no pull
    request up to #989 changed the matrix file, checked in `git log`).
 2. _No silent loss or duplication._ Open. Of the Blockers in 5.1 and 5.7, R2, R15 and R20 are
-   closed (#885; #955 and #963; #965); R1, R3, R21, R22, T1 and T4 are open. R17 is closed as a
+   closed (#885; #955 and #963; #965), R3 by #1004 and R22 by #984; R1, R21, T1 and T4 are open. R17 is closed as a
    stated limit. T2 and T3, both Should, are closed (#939, #930). R21 and R22, found since #948, are
    silent losses on a cluster and for a large room unicast; each was ruled on 2026-11-29 a Blocker,
-   to be fixed in its own slice. R21's cluster recipe is on `main` (#985) and its build is
-   unblocked; R22's fix is open as the draft #984. R1 is not read closed: decision 18 makes its
+   to be fixed in its own slice. R21's recipe (#985) and delivery (#990) are on `main` and the
+   receipt of one (#997) is open; R22's fix is #984. R1 is not read closed: decision 18 makes its
    close a stated ceiling and a typed refusal of a faster ordered track, not yet built (section 7).
 3. _The gate holds._ Open. The `rtc` three-agent leg's recipe is fixed by #966 and passed 7 of 10
    pinned runs. The lane wait for the knock-on is on `main` (#980). With it in place,
    `relayed-unreceipted-gap-renewal` has failed on 1 of 3 runs on record, at its gap-request wait,
    not at `send-1`; its leading candidate is a slow store, and its fix is folded into R1b's slice by
    ruling. The slow-claim measurement is open (G2).
-4. _A crash is survivable._ Half met. Receipts: the recipe that kills the admitting server reads
-   `complete` (#885, R2). Presence: open (R3). Slices 1 and 2 of four are on `main` (#951,
-   #958), and slice 3's pull request A (#975), with no behaviour change; its pull request B
-   (#987) has a survivor close a lost server's sockets, and
-   `api-v1-cluster-subscriber-instance-loss` reads `complete` for a broadcast sent after that
-   close; one sent at the crash still ends `timed-out` (D779). Slice 4 is not started.
-5. _The first rung is passed._ Open. The workload family has four local points (#923, #933, #953)
+4. _A crash is survivable._ Met with #1004. Receipts: the recipe that kills the admitting server reads
+   `complete` (#885, R2). Presence: met by slice 4 (#1004, R3), the last of four after #951,
+   #958, #975 and #987. A survivor closes a lost server's sockets within the 90 s detection
+   bound, and `api-v1-cluster-subscriber-instance-loss` reads `complete` for a broadcast sent
+   after that close; one sent at the crash still ends `timed-out` (D779).
+   `api-v1-cluster-suspended-server-fenced` reads a server suspended past its lease fenced and
+   its client present again elsewhere; a PostgreSQL test pins the lone restart.
+5. _The first rung is passed._ Open. The workload family has six local points (#923, #933, #953, #995)
    and nothing hosted. The campaign's fault leg 2 and its recovery rule for `live` are reworded by
    ruling (P1). No go-ahead now (decision 13).
 6. _The trust contract is written._ Open. S3 is closed: the server half by #937, the refusal at the
@@ -1829,7 +1873,9 @@ and none is met in full.
    ruled and its contract is on `main` with nothing calling it (#964), and slice 2, the socket
    ingress moved to its own owner, is on `main` (#978). S1 and S2 are ruled
    (decision 3: sign every ordinary RTC room send for 1.0), and not built.
-7. _There is an upgrade rule._ Open. Ruled (decision 5); nothing written or built.
+7. _There is an upgrade rule._ Open. Ruled (decision 5); written since #1001
+   (`docs/rallar-alm-upgrade-rule.md`). The signal to an open tab, the reclaim (C2) and the
+   rehearsal are not built.
 8. _It is adopted._ Open. Of A3's list, D784 and D783 are now the maintainer's own rulings. The
    completion criteria are marked (#950): one met, nine partial; criterion 5 is ruled met
    since, and its mark is not changed yet (A2). A10: two written exceptions are in the registry,
@@ -1842,21 +1888,23 @@ and none is met in full.
    "My answers here stand (Recommended)" settled it, and both now record the answers (A10). So
    the clause on AppInbox waits on the receipt record's `end`, which is ruled after its measurement,
    and on the ledger in the registry (section 7). The direct-write guard is a
-   governance-gate phase (#959).
+   governance-gate phase (#959). The developer guide, the limits page and the operations runbook
+   exist outside `playground/` since #1001 (A5, C3); no game runs a mode delivered after Release 8
+   yet (A4).
 
 ## 7. The plan
 
 Six milestones. A and D can start now; B and C run beside each other; E needs B and C; F needs
 all.
 
-| Milestone            | Outcome                                                                       | Closes                          | State after #989                                                                 |
-| -------------------- | ----------------------------------------------------------------------------- | ------------------------------- | -------------------------------------------------------------------------------- |
-| A. In flight         | #885 on `main`, as #923 and #927 are; documents state the truth               | R2, A6                          | Done: #885 is on `main`, R2 is closed and A6 is closed (#950).                   |
-| B. Reliability       | No Blocker left in 5.1; each Decide ruled; one lifecycle across the hand-over | R1, R3 to R22, T1 to T3, T5, T6 | R15, R17, R20, T2, T3 closed. R16, R3, R21, R22 in progress. Rest open.          |
-| C. A lane that gates | Full scope required on three carriers; no `unproven` proof in a 1.0 mode      | G1 to G3, G6, G9, T4            | Open. 7 of 16 `unproven` proofs left. Recipe (#966), lane wait (#980) on `main`. |
-| D. Trust             | Authorization debts closed; signing ruled; server limits enforced             | S1 to S8                        | S3 closed (#937, #943). Signing ruled. Caps: contract (#964), slice 2 (#978).    |
-| E. Measured envelope | Workload family past its first point, probes, first rung, levels set          | P1 to P12, G4                   | The family has four local points, two under seeded loss (#953). Nothing hosted.  |
-| F. Product           | Upgrade rule, runbook, guide, a consumer per mode, adoption                   | C1 to C6, A1 to A8, A10, G5     | Open. A2, A6 closed (#950). A10: two exceptions; the second path written (#986). |
+| Milestone            | Outcome                                                                       | Closes                          | State after #989                                                                         |
+| -------------------- | ----------------------------------------------------------------------------- | ------------------------------- | ---------------------------------------------------------------------------------------- |
+| A. In flight         | #885 on `main`, as #923 and #927 are; documents state the truth               | R2, A6                          | Done: #885 is on `main`, R2 is closed and A6 is closed (#950).                           |
+| B. Reliability       | No Blocker left in 5.1; each Decide ruled; one lifecycle across the hand-over | R1, R3 to R22, T1 to T3, T5, T6 | R3, R15, R17, R20, R22, T2, T3 closed. R16, R21 (#997 open) in progress. Rest open.      |
+| C. A lane that gates | Full scope required on three carriers; no `unproven` proof in a 1.0 mode      | G1 to G3, G6, G9, T4            | Open. 7 of 16 `unproven` proofs left. Recipe (#966), lane wait (#980) on `main`.         |
+| D. Trust             | Authorization debts closed; signing ruled; server limits enforced             | S1 to S8                        | S3 closed (#937, #943). Signing ruled. Caps: contract (#964), slice 2 (#978).            |
+| E. Measured envelope | Workload family past its first point, probes, first rung, levels set          | P1 to P12, G4                   | The family has six local points, two under seeded loss, two under churn. Nothing hosted. |
+| F. Product           | Upgrade rule, runbook, guide, a consumer per mode, adoption                   | C1 to C6, A1 to A8, A10, G5     | Open. A2, A6 closed (#950). A10: two exceptions; the second path written (#986).         |
 
 ### The next two slices
 
@@ -1866,7 +1914,7 @@ a design that reads the code again on `main`, because the code readings in secti
 on these items predate #885's merge. Both are in progress after #989: of the first, R15 is closed,
 R17 is a stated limit printed in the WS server README, and R16's part B is on `main` (#974, #977);
 of the second, three of its four slices are on `main` (#951, #958, and slice 3 as #975 and #987),
-and slice 4 is not started. They stay the next two slices until each
+and slice 4, #1004, closes R3. They stay the next two slices until each
 meets its acceptance.
 
 **Slice 1: the torn read and the server's live path (R15 to R17).** Test first. As it stood when
@@ -1960,8 +2008,9 @@ Where it stands after #989:
   writes outside AppInbox. Q-A, a connect the dying server accepted but never upgraded: "Keep 90 s,
   add a clause (Recommended)"; the constants stay, and slice 4's contract gains a clause that such a
   connect ends within 90 s plus one close. #987's body states its acceptance as met in local runs: three instances on PostgreSQL, one disposed without closing, each of its generations ended once as `server-lost`, dated at the lapse; a session that reconnected elsewhere stays present; at 200 sessions the last close lands 5.2 to 5.5 s after the lapse; recipe 7.1's second step and the new 7.3 green, the cluster profile 20 of 20 on three runs. Its further rulings are in section 8 (R3). Its body names as follow-up the close throughput at scale: one lost server's 1,000 sockets in one workspace took 87 s from lapse to last close locally, since room cleanups in one scope run one after another.
-- Slice 4: not started. #987's body names its content: 7.4, the lone restart, and the contract
-  words, among them Q-A's clause and the detection-bound wording.
+- Slice 4, #1004: the suspended server's fence on its own clock (the ruling of 2026-11-29 in
+  section 8), the recipe `api-v1-cluster-suspended-server-fenced`, the lone restart pinned on
+  PostgreSQL with no product change, and the contract's words. It closes R3.
 
 Acceptance: `api-v1-cluster-subscriber-instance-loss` reads `complete` after the bound and no
 longer expects the lost session; a recipe that kills a process reads every session it held
@@ -2128,7 +2177,8 @@ ordered track, is added by decision 18, and the re-admission of a live message i
 both were ruled the same afternoon. By the evening of 2026-11-29 items 13, 19 and 20 are done
 (#986, #981, #983), and the ruling "Fold into the R1b slice (Recommended)" adds to item 18 the
 design of why control replays lose their version fence. #988, merged since, measured
-`browser/rallar.ts` at 339.06 KiB and raised its budget to 340 (P9).
+`browser/rallar.ts` at 339.06 KiB and raised its budget to 340 (P9). Item 22, a relay that leaves, is added by the membership-churn
+rulings that evening (P1).
 
 The refusal at the call of a room send routed in another room (S3), in flight at the last
 reading, is on `main` (#943). It changed `packages/shared-web/browser/messages/` (the sender,
@@ -2165,13 +2215,14 @@ and added one row to the matrix.
    `validateBrowserPeerServer` and which #943 changed (T5); the matrix's `left-sender-send` row and
    its test (T6).
 4. **The rest of the publication workload family (P1).** In the order ruled on 2026-11-27:
-   seeded loss, on `main` (#953), then membership churn, then subscription churn. After them: a
+   seeded loss, on `main` (#953), then membership churn (#995), then subscription churn. After them: a
    rate above the publication cadence, reported with its measured lateness before anything is
    gated, as ruled for P12; the clock offset between machines; the games' frame sizes
    measured;
    a hosted manifest whose roles resolve their principals at run time, which also unblocks G4.
    Beside it, run the two approved guidance runs of manifests 07 and 09 (P2). Unblocked by:
-   nothing for membership churn; subscription churn needs a granted-topic point first (#933). Meets:
+   subscription churn needs a granted-topic point first, which the family does not have (#933).
+   Meets:
    `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/`,
    `tests/playwright/rallar-black-box/full-stack-publication-workload.spec.ts` and
    `packages/shared-test/rallar-bb-test/docs/alm-publication-workload.md`. #933 changed no
@@ -2187,31 +2238,34 @@ and added one row to the matrix.
    which decision 13 asks again with the run list and cost once the workload family runs hosted
    and the hosted fault step exists, and the hosted manifest of item 4. Its files are not read for
    this reading.
-8. **The upgrade rule, the reclaim and the rehearsal (C1, C2, G5).** Decision 5 is ruled: no wire
+8. **The upgrade rule, the reclaim and the rehearsal (C1, C2, G5).** The rule is written (#1001,
+   `docs/rallar-alm-upgrade-rule.md`); what is left is built here. Decision 5 is ruled: no wire
    freeze, a written rule, rehearsed once. Unblocked by: nothing. Its files are not read for this
    reading.
-9. **A consumer per 1.0 mode (A4)** and the developer guide, limits page and runbook (A5, C3).
+9. **A consumer per 1.0 mode (A4)** and the developer guide, limits page and runbook (A5, C3). The
+   three documents are written (#1001): `docs/rallar-alm-guide.md`, `docs/rallar-alm-limits.md`
+   and `docs/rallar-alm-operations-runbook.md`; the consumers are left.
    Decision 4 named the 1.0 modes. The limits page collects the limits the rulings state (R1's
    ceiling of item 21, R4, R17, R19, P10, P11, T2's three, the caps' and the live-path repair's;
    the live-path repair's and R17's are printed in the WS server README, by #968, #974 and #979),
    and the guide the at-least-once contract (R8). Meets: the two games' apps, and new documents outside `playground/`.
-10. **The WS server's caps and per-sender rate limit (S7).** Slice 1 is on `main` (#964), and so is
-    slice 2 (#978): the WS server's socket ingress moves to an owner of its own, with no behaviour
-    change, which slice 3's capacity gates will call once.
-    Then the counting-only slice, which counts what the limits would refuse and refuses nothing,
-    and whose peaks and longest keys come back to the maintainer before enforcement. A slice of this work by
-    the ruling of 2026-11-29, "No: pin it, then refuse (Recommended)": a live message id admitted
-    again under another dedup key. First a red test that pins the re-admission and what a recipient
-    receives; then the WS server answers such a copy as a duplicate of the live id whatever key it
-    names. Design first; any change to what the inbound store writes is put to the maintainer in
-    the AppInbox rule's words, with an AppInbox option (S7). Unblocked by: nothing. Meets: what
-    #964 added to the WS server, which nothing calls yet, and the socket ingress owner of #978,
-    `packages/shared/services/ws-queue-box-server/ingress/ws-queue-box-server-socket-ingress.ts`,
-    which #988 also changed.
+10. **The WS server's caps and per-sender rate limit (S7).** Slices 1 to 3 are on `main` (#964,
+    #978, #994); slice 3 counts what each limit would refuse and refuses nothing, and its local
+    peaks and longest keys came back to the maintainer on 2026-11-29. Slice 4 is #1008: the live
+    stream key travels as a digest of at most 25 characters ("Hash it in the browser
+    (Recommended)"), and the caps contract states the four frame sizes `main` enforces ("Stands;
+    trace the sizes (Recommended)"). Next: the refusal of a live message id admitted again under
+    another dedup key, whose pin is on branch `claude/alm-caps-readmission-pin` and whose design is
+    ruled; a sender supersedes only its own streams ("Own streams only (Recommended)"), pinned
+    first, its store-write change put to the maintainer in the AppInbox rule's words; then
+    enforcement. Unblocked by: nothing. Meets: the WS server's socket ingress owner of #978,
+    `packages/shared/services/ws-queue-box-server/ingress/ws-queue-box-server-socket-ingress.ts`, which #988 also
+    changed, and the shared inbound admission's planning.
 11. **The two receipt rules of R10 (decision 10).** Design first, after the caps. Unblocked by:
     nothing.
 12. **The small ruled fixes.** The fix for a grant holder the room authority does not admit
-    reading `acknowledged` with zero recipients, test first, in a pull request of its own (T2);
+    reading `acknowledged` with zero recipients, test first, in a pull request of its own, and
+    T2's other three stated as limits: #992 (T2);
     with the two of item 1 and T5 of item 3, the four small fixes the rulings of 2026-11-27 order,
     which start as the open branches merge (ruled 2026-11-28). Unblocked by: nothing.
 13. **The second write path's written requirements (A10).** Done (#986). Question 1 is ruled: the
@@ -2256,20 +2310,17 @@ and added one row to the matrix.
     the receipt. Unblocked by: #977. Meets: the cluster recipes of the three-server
     profile first; then what R21's note names, the inbound plan's forward to the addressee's
     socket, the router's live publication and api-v1's target resolver; the rest is the design's
-    to name. Delivery is fixed by the first pull request; the receipt of one, the second, is the
-    open part.
-16. **A room unicast of 8,000 bytes or more (R22), a Blocker.** Ruled "Fix it in its own slice
+    to name. Delivery is fixed by the first pull request (#990); the receipt of one by the second.
+    The second pull request is #997. #990 is on `main`; R21 closes when #997 is.
+16. **A room unicast of 8,000 bytes or more (R22), a Blocker. Done: #984.** Ruled "Fix it in its own slice
     (Recommended)"; then "Yes: both are Blockers (Recommended)"; and, asked again by mistake,
     "Design the fix now (Recommended)", which starts the design now and not after part B. First a
     red test, then a design that carries a large peer notice as a key, as a broad audience already
     travels, put to the maintainer with its questions; any write outside AppInbox is asked
     separately with an AppInbox option. The build lands after part B-2 (#977), which changes the
-    same live path. In flight as the draft #984: the pins, the room unicast fix and a PostgreSQL
-    case are in; the review's findings, the fragments for a publication with no stored row, the
-    cluster recipe, the README's limits and the gates are still to come (R22). Unblocked by:
-    nothing, since #977 merged. Meets:
-    `packages/shared-server/rallar-system/queue-pubsub/live-ws-notice.ts` and
-    `live-ws-notice-subscriber.ts`, as #984 changes them; the rest is the design's to name.
+    same live path. Built in #984: the pins, the room unicast fix, the fragments for a publication
+    with no stored row, local first for a server reply, the cluster recipe, the README's limits and
+    the gates (R22).
 17. **The `deliveredLocally` correction (R20's four cases).** Ruled "Fix it on the second path":
     the owner row's `deliveredLocally` is rewritten in the same direct transaction that completes
     the message without a delivery, written as part of the second write path (item 13). It widens
@@ -2305,6 +2356,16 @@ and added one row to the matrix.
     stops being a Blocker when the refusal is on `main`. The ceiling on record is about 3 messages
     a second at +5 ms, in #885's harness (R1). Unblocked by: nothing. Its files are not read for
     this reading; where the refusal is decided and what it returns is the slice's to name.
+22. **A relay that leaves (P1), design first.** Ruled on 2026-11-29: "Record it, queue a fix
+    design (Recommended)", then "Keep the gate; red is the witness (Recommended)". Over `rtc`, a
+    room member that relays live frames and leaves closes its lanes at once, and the members below
+    it get no live frame until the next layout is accepted, about 0.8 to 1.6 s in the local
+    `six-agent-churn` runs; make-before-break covers a planned re-plan, not a leave, and a live
+    frame is not sent again. The point's gate is kept and fails when the gap costs a stable
+    subscriber more than 4 of its 90 frames. The fix's acceptance is that point passing with no
+    frame lost behind a churner. Unblocked by: nothing. Meets: the RTC routing in
+    `packages/shared/multicast/room-authority/` and the browser overlay, and the bundle budgets
+    (P9); the design names the rest.
 
 ### Notes for the maintainer, not queued
 
@@ -2641,8 +2702,8 @@ an item's note holds the detail, the line names the item.
     widening. Since #986 the outbound admission store is `approved` on the transport admission path
     and the receipt record stays `under-review`; whether that changes how this approval reads is not
     stated in the sources read.
-- **R22's design, 2026-11-29.** As the body of the draft #984 quotes the answers; it quotes no
-  question text and no other option.
+- **R22's design, 2026-11-29.** As the body of #984 quotes the answers; the bullets headed "The
+  large room unicast's fix (R22)" below hold each question and option word for word.
   1. The principal arm: first "Cover it here (Recommended)", then corrected; the body says the
      question's premise was wrong and the session's: a client's room-less principal broadcast is
      refused at admission with a NACK, so it is never lost and has no stored row. Asked again: "Fold
@@ -2678,6 +2739,70 @@ an item's note holds the detail, the line names the item.
   AppInbox command. No write outside AppInbox. Cost not measured: a transaction and a queue wait
   per unicast, and a second enqueue path beside the one room sends on outbox topics keep using."
   Answer: "Approve: the topic's fan-out governs (Recommended)". The store stays `under-review`.
+- **R21's receipt: the ACK support rule and the outbox settlement, 2026-11-29.** Found by the final
+  review of #997 and asked before it was marked ready, each with its options and the answer word for
+  word.
+  - "R21 receipt (PR 997), from its final review: one rule (`validateALAckSupport`) refuses `ack:
+    receiver` on a WS unicast that names no room. The WS client applies it, so a browser cannot ask
+    for the receipt of one; only a raw frame gets it. The server's outbound planner applies it too,
+    so on an `outbox` topic such a unicast is dropped while its origin reads `admitted`, then
+    `timed-out`. What should happen?" Options: "Lift it for a WS unicast (Recommended)": "A WS
+    unicast that names no room has its addressee as its receipt audience, as one that names its
+    room has. `rallar.messages.ws.send({ peerId, ack: 'receiver' })` in world scope then works (an
+    RTC leg of it is still handed to WS, as today). On an outbox topic the unicast is enqueued and
+    delivered, and its terminal receipt settles the server's own pending row, as for a room unicast
+    there. That settlement writes outside AppInbox, so I ask it next in the rule's words before any
+    code."; "Keep the client refusal": "Browsers keep refusing such a send before it leaves the
+    page; the server's receipt of one answers only other clients and raw frames. On an outbox topic,
+    a receipted room-less unicast is refused at admission with a NACK instead of being dropped. No
+    new write. The README and the limits page state that the browser cannot ask for it.";
+    "Withdraw the receipt of one": "A room-less unicast that asks a receiver receipt is refused at
+    admission with a NACK everywhere, as the client already refuses it. PR 997 is reduced to that
+    refusal; delivery from PR 990 stands. No database write." Answer: "Lift it for a WS unicast
+    (Recommended)".
+  - "This writes outside AppInbox. It departs from the rule "AppInbox is mandatory for every
+    incoming database mutation". With the rule lifted, a receipted room-less unicast on an `outbox`
+    topic is enqueued as a room unicast there is, and its terminal receipt then settles the server's
+    own pending receipt row: one runtime_state_store row of `alm-outbound-admission` (under review)
+    is replaced with the expected, confirmed and outside sets and a retention expiry. If that write
+    loses three commit conflicts, the receipt is retained as one parked control, an AL_OUTBOUND
+    resource_inbox work row, and replayed until it commits or expires. Path: the receipt record's
+    worker ends the head -> the aggregation's writeEndedReceipt -> acceptServerReceipt ->
+    outboundRuntime.acceptReceipt, in PSqlAdmissionWorkBackend.write's own transaction; AppInbox is
+    not involved. Today these rows are written only for room sends on an outbox topic. No topic in
+    the repository takes this path for a normal client. What AppInbox would cost instead: not
+    measured. Do you approve this write?" Options: "Approve, same review (Recommended)": "The
+    settlement and its parked control are written outside AppInbox on the existing paths, as for a
+    room send on an outbox topic, and stay under the review with the store. One receipt
+    implementation. The pull request and the registry's path text state the widening."; "Through
+    AppInbox": "The settlement of a room-less unicast's pending row runs as an AppInbox command. No
+    write outside AppInbox. Cost not measured: a transaction and a queue wait per ended receipt, and
+    a second settlement path beside the one room sends keep using."; "Refuse on an outbox topic":
+    "Lift the rule for live-only topics only: a receipted room-less unicast on an outbox topic is
+    refused at admission with a NACK. No new write; the receipt of one works wherever api-v1 and the
+    games send today." Answer: "Approve, same review (Recommended)". The store stays
+    `under-review`.
+- **#997's two unrun checks, 2026-11-30.** Asked by the maintainer's other session and relayed to
+  the R21 session: "R21's last piece, #997 (the receipt of one), is ready with its release gate
+  green at `31625c5`. Its session says two things were not run: an end-to-end test where a send
+  that goes RTC first falls back to WS (the RTC refusal is tested, the hand-over is not), and the
+  ALM conformance lane over `rtc`. Should they run before you merge #997?" Options: "Run both first
+  (Recommended)": "The R21 session runs the lane's full scope over `rtc` and
+  `rtc-with-ws-fallback` against `main`, and adds the fallback hand-over test if the lane has no
+  cell for it. It runs once the machine's load is low, since earlier runs failed only under load.";
+  "Lane only"; "Merge on the gate". Answer: "Run both first (Recommended)". The relay gave the
+  other two options' labels only. The test is kept to what #997 changes; the fallback continuity
+  design (T1, #1006) owns hand-over behaviour beyond it.
+  What the work found: a browser never hands such a send from RTC to WS. On `rtc` and
+  `rtc-with-ws-fallback` the page refuses a peer send that names no room at the call (`$.scope`,
+  `unsupported`), before any leg exists, so there is no hand-over to test, and the option text of
+  the ACK support question, "(an RTC leg of it is still handed to WS, as today)", was wrong about
+  the browser. #997 pins that refusal on both strategies, states it in limit 11 and the API
+  reference, and adds the lane cell `room-less-unicast-receipt` over `ws`, full scope: it fails with
+  the rule as it was on `main` and passes with #997.
+- **Final reviews while Fable is limited, 2026-11-30.** Relayed from the same round: the maintainer
+  accepted the Opus final reviews done while Fable is limited ("Accept the Opus reviews
+  (Recommended)"); from 2026-12-02 final reviews go back to Fable.
 - **Presence slice 3 (R3), 2026-11-29.** Q-A: "Keep 90 s, add a clause (Recommended)". Q-B: "Yes,
   close it anyway (Recommended)". Section 7 has both. A server-lost close after a clean close of the
   same connection, which failed as an idempotency conflict: "Already closed = no-op (Recommended)";
@@ -2686,6 +2811,22 @@ an item's note holds the detail, the line names the item.
   server's close records why it ended, when every room row a socket close ended read `closed`:
   "Carry the reason (Recommended)"; the room cleanup records the close's reason, so a lost
   server's rows read `server-lost` and a clean close's `socket-closed` (#987). In pull request B, as the body of #987 quotes the answers, with no question text or other option: Q-B "Yes, close it anyway"; Q-A "Keep 90 s, add a clause" (slice 4); the 90 s figure, "Detection bound": kept as lease + lapse margin + poll at most 90 s, worded as found and enqueued, with slice 4's contract saying the closes then run at cleanup throughput; a second close of one generation, "First instant stands", which leaves a gap its body states as a limit; and the room close reason, "Carry the reason".
+- **Presence slice 4 (R3), 2026-11-29.** The question, word for word: "R3 slice 4, the fence. A
+  process fences itself today only when the database answers that its lease is lost. The suspension
+  recipe passes on main: on resume the overdue renewal is refused, and 55 ms later the process has
+  stopped its workers, closed its sockets with 1012 and exited. It never fences when a renewal gets
+  no answer: one in flight when the process was suspended (up to one 10 s heartbeat of serving), or
+  a database partition, where the renewal can hang with no statement timeout while survivors have
+  already closed its sessions. Should the process also fence itself on a local deadline: its last
+  answered renewal's send time plus the 30 s lease, by its own monotonic clock?" Options: "Fence on
+  the local deadline too (Recommended)": "A timer per process fences it, with the same shutdown and
+  1012 close, when its own clock passes its last answered renewal's send time plus the lease,
+  answered or not. That is never later than the database's expiry, so it fences before a survivor
+  closes its sockets. No new constant, no database write. A renewal slower than 30 s fences a live
+  process."; "Keep the database's answer only": "No code change. The contract states the limit: a
+  process whose renewal gets no answer keeps serving its open sockets after survivors have closed
+  their presence, for up to one heartbeat (10 s) after a suspension, or for as long as a partition
+  makes the renewal hang." Answer: "Fence on the local deadline too (Recommended)" (#1004).
 - **The torn read's remaining case (R15), 2026-11-28.** How to take it on, with three options
   (design now; a stated limit; hold #955): "Design the fix now (Recommended)", with #955 merging
   first as the narrowed fix. How to close it, and whether R15 closes with the fix: "let's do
@@ -2747,15 +2888,201 @@ an item's note holds the detail, the line names the item.
   again": "Write the test that shows what a recipient and the stores see of the second copy, change
   nothing, and bring this question back with that evidence." Answer: "No: pin it, then refuse
   (Recommended)" (S7, queue item 10).
+- **The large room unicast's fix (R22), its design, 2026-11-29.** Asked one at a time on draft
+  #984, after its pins. The design as put: a room unicast that carries its inbound reference takes
+  the key notice a peer already has for RTC signalling, and the receiving process delivers it when
+  the stored row's admitted audience names the addressee and the room's scope is the notice's; two
+  files in `queue-pubsub`, and no database write, only the read of the stored row a room
+  broadcast's key makes today. Question 1, "a broadcast to a principal's sessions that names no
+  room, of 8,000 bytes or more, is lost the same way as the large room unicast (sender reads
+  admitted, nobody is written). Should this fix cover it too?", with the options "Cover it here
+  (Recommended)", "State it as a limit" and "Its own finding": "Cover it here (Recommended)". That
+  option read: "Same pull request, own commit, pinned red first. Its key notice carries the
+  publisher's frozen session list beside the key (a small addition to the notice shape; the inline
+  notice already carries that list). The receiving process reads the stored message by key and
+  sends to the listed sessions it holds. No database write." Question 2, "a server publication or
+  a handler's reply (proxy.*) of 8,000 bytes or more on the live-only fan-out has no stored row, so
+  it cannot travel as a key; its caller is told `failed` (run). The CRDT catch-up response, up to
+  64 KiB, is sent this way and does not read the result (read, not run). How should this arm be
+  taken on?", with the options "Pin it here, then design (Recommended)", "State it as a limit" and
+  "Its own finding": "Pin it here, then design (Recommended)". That option read: "In this pull
+  request: a red test for whether a CRDT catch-up response of 8,000 bytes or more reaches its
+  requester on a server with a live publication. If it does not, its design is put to you with
+  options (fragments, as server room snapshots travel, or the outbox fan-out, which is a write and
+  would be asked in the AppInbox rule's words). The room unicast and principal fix does not wait
+  for it." Question 3, the build's order, since the fix changes only `queue-pubsub` and tests that
+  #977, #978 and #983 do not touch, while its README limits and its cluster recipe collide with
+  #977, with the options "Code now, rest after #977 (Recommended)" and "Wait for #977 as ruled":
+  "Code now, rest after #977 (Recommended)". That option read: "Build the fix test first in draft
+  #984 now: the two queue-pubsub files, the turned pins, a PostgreSQL case. After #977 merges, add
+  the cluster recipe, the README limits 12 and 13 and the plan entries, run the cluster and
+  medium-scale gates, and only then mark it ready. Nothing merges before #977." (R22, queue item
+  16).
+- **The large room unicast's fix (R22), question 1 corrected, 2026-11-29.** The premise of question
+  1 was wrong, and it was the session's, not the maintainer's: a client's broadcast to a
+  principal's sessions that names no room is not lost, it is refused at admission with a NACK
+  (`packages/shared/services/ws-queue-box-server/scope/to-ws-queue-box-server-scope-authorization.ts`,
+  "addresses a principal without the room it is addressed in"), so no stored message exists for a
+  principal key to read; only the server's own principal publication reaches that arm of the
+  encoder. Asked again with that evidence, "What replaces 'Cover it here'?", with the options
+  "Fold into the no-stored-row arm (Recommended)", "Build the key anyway" and "Admit room-less
+  principal sends": "Fold into the no-stored-row arm (Recommended)". That option read: "No
+  principal key notice is built: nothing a client sends can use it, and the server's own principal
+  publication has no stored message to read. It joins the arm you already ruled 'Pin it here, then
+  design', and the README restatement corrects limit 11, which today reads as if a client could
+  send to a principal's sessions with no room." (R22, queue item 16).
+- **The large room unicast's fix (R22), the arm with no stored row, 2026-11-29.** After its pin: on
+  a server with a live publication a durable CRDT catch-up response of 9,000 characters reaches
+  nobody, not even its requester on the handling process, while a small one arrives; the server's
+  own `publish` of that size is told `failed`. Asked "How should a large server or handler
+  publication cross processes?", with the options "Fragments, no write (Recommended)", "Outbox for
+  the CRDT reply" and "State it as a limit": "Fragments, no write (Recommended)". That option read:
+  "A live-only publication with no stored row, from 8,000 bytes to 256 KiB, is split by the
+  PostgreSQL notice transport and reassembled on each process, as a server room snapshot already
+  travels. No database write. A lost fragment loses the message, as a lost NOTIFY does. Cost: one
+  NOTIFY per 5,500 bytes to every process, 12 for a 64 KiB response. Meets queue-pubsub and
+  api-v1's notice transport; built in #984 test first." (R22, queue item 16).
+- **The large room unicast's fix (R22), what a server reply costs, 2026-11-29.** Found by the
+  second review of #984: a large server reply (the CRDT catch-up response) is fanned out to every
+  process as up to 24 NOTIFYs although its requester usually sits on the process that wrote it, and
+  one session may send 20 requests a second, so it can drive about 480 NOTIFYs a second across the
+  cluster. Asked "How should that cost be handled?", with the options "Local first for a server
+  reply (Recommended)", "State the cost as a limit" and "Cap fragmented publications": "Local
+  first for a server reply (Recommended)". That option read: "A server or handler unicast with no
+  stored row is written to its addressee's socket on the publishing process when it is open and
+  authorized there, and then no notice is published at all, small or large. Only an addressee on
+  another process costs the notice or its fragments. A change in the router's live publication
+  (allowed now that #977 has merged), test first, in #984." (R22, queue item 16).
+- **The large room unicast's fix (R22), local first and a stale socket, 2026-11-29.** Found by the
+  final review of #984: the local write accepts any open, authorized socket, so when a session has
+  reconnected to another process and its old socket is not yet reaped, the reply is written to the
+  dead socket and nothing is published; `main` publishes first and delivers it. RTC signalling
+  already guards this with a currentness read of the client snapshot. Asked "What should local
+  first do?", with the options "Guard it as RTC does (Recommended)", "Drop local first" and "State
+  it as a limit": "Guard it as RTC does (Recommended)". That option read: "After the local write,
+  read whether the socket written is the session's current connection (the client snapshot read
+  RTC signalling's relay already makes, a read, no write). Publish the notice when it is not
+  current or when the local write failed. Cost: one snapshot read for each reply written locally.
+  Test first, in #984." (R22, queue item 16).
+- **The large room unicast's fix (R22), which snapshot the guard reads, 2026-11-29.** Found by the
+  review of the guard: the ruling named the client snapshot read RTC's relay makes, a cache with a
+  60 s TTL, and the build reads the database instead, because a stale cache entry would answer
+  "current" for the old socket and lose the reply again; the cost is one PostgreSQL query per
+  server reply written locally. Asked "Which read should the guard use?", with the options
+  "Database read, as built (Recommended)" and "Cached read, as the relay": "Database read, as built
+  (Recommended)". That option read: "Keep `readCurrentSnapshot`: fresh, so a reconnect committed
+  elsewhere is seen. One query per reply written here, awaited before `publish` returns. A test
+  pins which read api-v1 composes, and the README names the cost. The relay's own cached read gets
+  its own follow-up." (R22, queue item 16).
+- **The large room unicast's fix (R22), a review of its merge with R21, 2026-11-30.** Asked by the
+  maintainer's planning session: "R22 (#984) is ready and its release gate passed on `3cc9154fa`.
+  That head merges R21's #990, which changed the same two notice functions; the R22 session
+  resolved the conflict itself, keeping both rules side by side, and no independent review has
+  read that merge. Should it be reviewed before you merge #984?" Options: "Review it first
+  (Recommended)": "The R22 session runs one independent review of the merge resolution in the two
+  notice functions (Opus, since Fable is limited until 2026-12-02) and fixes what it finds. A code
+  change sends #984 back to draft for one more gate run."; "Merge on the gate". Answer: "Review it
+  first (Recommended)". In the same round the maintainer accepted the Opus final reviews done while
+  Fable is limited, "Accept the Opus reviews (Recommended)"; from 2026-12-02 final reviews go back
+  to Fable (R22, queue item 16).
+- **The caps (S7), the live-id refusal's design, 2026-11-29.** Asked one at a time by the session of
+  #994, after the pin on branch `claude/alm-caps-readmission-pin`; the questions and every option
+  are recorded word for word in that pull request's description. Where the check sits: "Shared
+  planning, all (Recommended)". The inbound store's changed rows, in the AppInbox rule's words:
+  "Approve it (Recommended)". How long an id is live: "While owner row lives (Recommended)". The
+  ledger: "Key by id and sender (Recommended)". What such a copy is answered: "As a same-key
+  duplicate (Recommended)". The `WS_OUTBOX` receipt row that answer writes for a receipted copy, in
+  the AppInbox rule's words: "Approve it (Recommended)" (S7).
+- **The caps (S7), the `supersedenceKey` length, 2026-11-30.** Asked: "Caps (S7), from #994's
+  measurements. Your ruling 'Refuse ids over 128 characters (Recommended)' covers `supersedenceKey`.
+  But the browser builds that key itself (`toALPublicationStreamKey`): 237 characters in a
+  three-agent room, growing with a multicast's audience. Once enforced, the rule would refuse every
+  live-channel send over WS; on the WS loss point, all 42 frames. Nothing is enforced yet (#994 only
+  counts). What should the enforcement slice do?" Options: "Hash it in the browser (Recommended)":
+  "The browser sends a fixed-length digest of the stream key, so the 128-character rule stands for
+  every sender-chosen key. A browser change: it costs bundle bytes against a 340 KiB budget at
+  339.06, and the server compares digests."; "Exempt the built key"; "Raise its bound". Answer:
+  "Hash it in the browser (Recommended)". It comes before the enforcement slice, with its bundle
+  cost measured against `main` (S7).
+- **The caps (S7), the frame-size drop, 2026-11-30.** Asked: "In the caps design you ruled 'Keep
+  dropping it silently, as today (Recommended)' for a frame over 256 KiB. The 1.0 documents session
+  (#1001) found that `main` drops frames over 128 KiB, not 256 KiB; its limits page states 128 KiB
+  and notes the difference. The router's default message payload limit is also 64 KiB
+  (`RALLAR_DEFAULT_MAX_MESSAGE_PAYLOAD_BYTES`), which I have not traced against that frame limit.
+  Does the ruling stand with the size `main` actually enforces?" Options: "Stands; trace the sizes
+  (Recommended)": "The ruling meant 'keep today's behaviour', so it holds at whatever size main
+  enforces. The caps session traces which limit drops what (the 128 KiB frame, the 64 KiB payload),
+  and the limits page and the caps contract state each one exactly."; "Refuse with a NACK"; "Set it
+  to 256 KiB". Answer: "Stands; trace the sizes (Recommended)" (S7).
+- **Final reviews while Fable is limited, 2026-11-30.** "Accept the Opus reviews (Recommended)";
+  from 2026-12-02 final reviews go back to Fable. #994 merges on its Opus review and gate.
+- **Cross-sender supersedence (S7), 2026-11-30.** Found by the review of #1008, older than it. Asked:
+  "Found by the review of caps slice 4 (#1008), and older than it: the inbound latest-wins row is
+  keyed by the `supersedenceKey` alone (`${namespace}:supersedence:latest:${key}`), with no sender,
+  and on the WS server that namespace is shared by every WS client. So any room member can name
+  another member's live stream key and keep superseding that member's values at the server (and in
+  a receiving browser's store). The caps ledger is keyed by id and sender, but supersedence is not.
+  Should a sender be able to supersede only its own streams?" Options: "Own streams only
+  (Recommended)": "Yes: a later slice keys the latest-wins row by the proven sender and the key,
+  test first, with a pin of today's cross-sender supersedence first. It changes what the inbound
+  store writes, so that change is put to you in the AppInbox rule's words, with an AppInbox option,
+  before code."; "State it as a limit": "No change: the limits page says a supersedence key is
+  shared by every sender in a store, so a member can supersede another's stream by naming its
+  key."; "Pin it, ask again": "Write the test that shows what the stores and a recipient see when
+  one member names another's stream key, change nothing, and bring this question back with that
+  evidence." Answer: "Own streams only (Recommended)" (S7, queue item 10).
 - **The bundle budget, 2026-11-28.** The headless agent's budget rises from 441 to 442 KiB (#947,
   P9).
 - **The publication workload family (P1), 2026-11-27.** The campaign's fault leg 2 and its
   recovery rule for `live` (P1). P12: the drift is the contract for now (P12).
+- **Membership churn (P1), 2026-11-29.** Eight questions, each answered with its recommended
+  option (queue item 4).
+  - How a churning member leaves and comes back. Options: "close, then connect (Recommended)";
+    "HTTP left/active, then connect"; "Both, as a parameter". Answer: "close, then connect
+    (Recommended)".
+  - Who churns, and at what rate. Options: "Subscribers, by cycles (Recommended)"; "Subscribers,
+    staggered"; "Publishers too". Answer: "Subscribers, by cycles (Recommended)".
+  - What is gated and what only reported. Options: "Gate owed frames and others (Recommended)";
+    "Gate the stable members only"; "Report everything". Answer: "Gate owed frames and others
+    (Recommended)".
+  - Receipts. Options: "Live only (Recommended)"; "Add a receipted send". Answer: "Live only
+    (Recommended)".
+  - The local points, and churn with seeded loss. Options: "Three and six agents (Recommended)";
+    "Add a loss-and-churn point"; "Six agents only". Answer: "Three and six agents (Recommended)".
+  - A stable subscriber lost 2 of 60 live frames when its relay left (one run). Options: "Record
+    it, queue a fix design (Recommended)"; "State it as a 1.0 limit"; "Gate it exactly, red until
+    fixed". Answer: "Record it, queue a fix design (Recommended)" (queue item 22).
+  - The same gap failed a run of the band. Options: "Keep the gate; red is the witness
+    (Recommended)"; "Fix the relay gap here"; "Split the gate by path". Answer: "Keep the gate; red
+    is the witness (Recommended)".
+  - A slow rejoin left a cycle no frame after its ready point. Options: "45 s window for churn
+    points (Recommended)"; "Shorter present stretch"; "Keep the timing". Answer: "45 s window for
+    churn points (Recommended)".
 - **#939's four leftovers (T2), 2026-11-27.** Fix the first, test first, in its own pull request;
-  state the other three as limits.
+  state the other three as limits. Done in #992.
 - **Documents, 2026-11-27.** Criterion 4 of the product description is met with two notes and
   criterion 2 is partial. Criterion 5 was ruled partial until the pin's rise was ruled, which it
   was on 2026-11-28 (A2). Asked after #943 merged, criterion 6 stays partial.
+- **The ALM 1.0 documents (A5, C1, C3), 2026-11-29.** Asked one at a time, each with its options.
+  The files: four flat files in `docs/`, a folder `docs/alm/`, or three with the upgrade rule in
+  the runbook; ruled "Four flat files (Recommended)". How much of each limit the limits page
+  holds: one line with a link to its source, or the full text copied; ruled "One line, link source
+  (Recommended)". Which limits it lists: the ruled ones and the bounds the API reference states for
+  1.0 modes, the ruled ones only, or also the product description's `PARTIAL` markers; ruled
+  "Ruled + API bounds (Recommended)". How it shows the Blockers and what open pull requests change:
+  listed with a state that names the pull request, or left off; ruled "Listed, state names PR
+  (Recommended)". #1001 writes them. Two scope questions the drafting found, asked the same way:
+  whether edge order is a 1.0 mode, since decision 4's list names only hop order and decision 18
+  sends a fast ordered stream to edge order (options: a 1.0 mode, preview, or left unstated); ruled
+  "1.0 mode (Recommended)". Whether the `world` broadcast and the exclusive claim are 1.0 modes,
+  which decision 4 names in neither list and no game sends (options: preview, both; 1.0 modes,
+  both; left unstated); ruled "Preview, both (Recommended)". The question said no game sends either;
+  the verification pass found that wrong for the claim, since AR Eye Hunter's pickup intent becomes
+  `ownership: 'exclusive'` in the director relay (`browser-director-relay-transport.ts`), and for
+  edge order's question, since the director relay declares `order: 'edge'` on its output channel
+  (`browser-director-output-channels.ts`). The claim was asked again with the correction: "a 1.0
+  mode" with its consumer and evidence, or "preview, as ruled"; ruled "1.0 mode (Recommended)".
+  The `world` broadcast stays preview; no game sends it.
 - **AppInbox (A10), 2026-11-28.** The two exceptions, their scopes, and the rulings on the parked
   control, the record's `open` and `end` and the review's question 3 (A10). The scope of the rule:
   "No: the rule is about the server's database (Recommended)". The guard's texts, each shown in
