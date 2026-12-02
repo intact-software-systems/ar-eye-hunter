@@ -336,6 +336,14 @@ All five were ruled on 2026-11-29, each on its recommended option.
   3. the facade, `readUsage()` and the snapshots;
   4. the lane cell and the matrix row;
   5. the documents and the limits page.
+- **Built** in this pull request, in that order. The ledger and the charge at a carrier's first admission:
+  `012cde7d9`, `f3edfa26d`. One ledger per connect, shared by both carriers, and `readUsage().orderedTrackRate`:
+  `818dc1afb`. The lane-only connect field `almOrderedTrackRate`: `9ef126998`. The `ordered-track-rate` cell and the
+  matrix row `ordered-track-past-its-rate`: `9e8c0f5f0`. The bursting cells' raised figure and `ordering-resync`'s
+  pause (rulings 6 and 7): `1ff47729c`, `81a154348`, `5e2f5bd6d`. The shared limits decoder (ruling 8): `ee4735a06`,
+  `ef2c53507`, `3296c9f38`. The documents: the commit that adds this note. The limits page already existed when they
+  were written (`docs/rallar-alm-limits.md`, from #1001, after ruling 5), so R1's entry replaced the one in its
+  "Ordering" section rather than starting `docs/alm-limits.md`.
 
 ## Rulings
 

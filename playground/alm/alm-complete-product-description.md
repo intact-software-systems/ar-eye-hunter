@@ -1418,7 +1418,9 @@ its deadline and 30 s after its arrival, and it never opens a counted track; a
 message whose sender named no deadline is not counted. A send that would pass a
 limit is refused `capacity` with the `limit` it would pass (`admissions`,
 `bytes`, `age` or `tracks`), and a received message is counted, never refused
-(D74, D78). A best-effort RTC room send that the RTC carrier's congestion drop
+(D74, D78). Apart from the bound, a hop-ordered send past its track's rate, 2 a
+second with a burst of 2, is refused `capacity` with the limit
+`ordered-track-rate`, on every carrier and whatever its lane (R1). A best-effort RTC room send that the RTC carrier's congestion drop
 sheds while the session would refuse its next own send at the count or byte limit is refused
 `capacity` with no `limit`. The bound is shared with the platform's own state sync received on
 the volatile pair: a lane agent that leaves and rejoins a room holds about

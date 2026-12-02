@@ -41,10 +41,14 @@ Every entry states `main` as of #990. Pull requests that are open are listed in
 
 ## Ordering
 
-- **Blocker for 1.0; fix not started.** One hop-ordered track (a send that states `orderingKey` or `seq`) holds about 3 messages a second at +5 ms of database latency; at 5 a second only its first messages complete and the track ends `resync-required`. Nothing refuses a faster track today. Send a fast ordered stream on a room channel declared `order: 'edge'`, which kept up at 5 and 10 a second from one sender at +0 and +5 ms.
-  - Applies to: `ws` and the WS leg of `rtc-with-ws-fallback`; ordered room sends through the WS server.
-  - Removed by: A typed refusal of a faster hop-ordered track, designed in #1002 (open), and this sentence as the stated ceiling.
-  - Source: [Receipt record README, "One ordered track"](../packages/shared/alm/receipt-record/README.md#stated-limits); #885; edge order #946 and `packages/tests/shared-server/integration/postgres/edge-order-measurement/`. Ruled 2026-11-29: "No: limit plus refusal (Recommended)", that is, state the ceiling and refuse a faster ordered track with a typed value; a fast ordered stream uses edge order. [R1, decision 18]
+- **Stated limit for 1.0.** A browser session refuses a hop-ordered send past its track's rate: 2 sends a second, with a burst of 2. A track is one sender session's sends on one `orderingKey` in one room, or in none for a world broadcast; an RTC room send that states `seq` alone is on the room's key. A send past the rate ends `rejected` with `evidence.failure` `{ kind: 'refused', reason: 'capacity', limit: 'ordered-track-rate' }`, before any carrier attempt and with no fallback, on every carrier. It took no sequence: send it again once the track has refilled, and a send that stated `seq` keeps that `seq`. `rallar.messages.readUsage().orderedTrackRate` states the figures. For a faster ordered stream, use edge order (`order: 'edge'`), which kept up at 5 and 10 a second from one sender at +0 and +5 ms.
+  - Applies to: Browser sessions on every carrier (`ws`, `rtc`, `rtc-with-ws-fallback`, `ws-then-rtc`); sends that name an ordering key. Unordered and edge-ordered sends are never charged.
+  - Removed by: Nothing planned.
+  - Source: [API reference, "Rate of one track"](rallar-api-reference.md#ordering-repair-and-resynchronization); [outbound README, "The ordered track rate (R1)"](../packages/shared/alm/outbound/README.md); `AL_ORDERED_TRACK_RATE_LIMITS` in [`al-ordered-track-rate.ts`](../packages/shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts). The ceiling it rests on is about 2 a second at +5 ms of database latency on `main`, measured in the [room-send cell](../apps/api-v1/scripts/perf/alm-room-send/README.md#one-track-on-main-as-merged) at `ba2b97dad` on 2026-11-29, one run at a time on a loaded host (1-minute load 13 to 58 on 12 cores): one track kept up at 1 a second in 1 run of 1, at 2 in 2 of 3, at 3 in 1 of 3, at 4 in 0 of 3, at 5 in 0 of 2 and at 10 in 0 of 1; with no latency added it kept up at 2, 3 and 5 a second and not at 10. #885's harness held about 3 a second on a quiet host. Edge order: #946. Ruled 2026-11-29: "No: limit plus refusal (Recommended)", then "Browser, every carrier (Recommended)", "Capacity + limit, usage (Recommended)" and "2 a second, burst 2 (Recommended)". [R1, decision 18]
+- **Change ruled; not started.** A client that skips the browser's check, a modified client, can send one hop-ordered track faster than the rate. Over WS the server then bounds it only by the caps' per-sender rate (20 a second, burst 40), which counts and refuses nothing yet; such a track slows the server's ordered path for other senders. Over RTC nothing on the server sees it.
+  - Applies to: Modified clients; `ws`, and the WS leg of `rtc-with-ws-fallback`.
+  - Removed by: A per-track send rate in the WS server's caps (queue item 10), counted first and then refused with the caps' `overloaded` NACK. Over RTC it stays a stated limit.
+  - Source: the caps' sender rate in [WS server README, "Capacity gates: counting only"](../packages/shared/services/ws-queue-box-server/README.md#capacity-gates-counting-only). Ruled 2026-11-29: "A caps limit, in caps work (Recommended)". [R1, S7]
 - **Stated limit for 1.0.** A recipient's gap NACK for a hop-ordered send on the live path is refused. A receipted hop-ordered send's missed copy is repaired by the server's resend, in publication order; an unreceipted one is not repaired.
   - Applies to: `ws`; a room send on a `live-only` topic.
   - Removed by: Nothing planned.
@@ -446,8 +450,6 @@ Each line names the open pull request and the entries on this page it changes. N
   deploy window ([Upgrade skew](#upgrade-skew)).
 - #997: the receipt of one for a unicast that names no room ([Receipts](#receipts), fix of a
   Blocker).
-- #1002: the ceiling of one hop-ordered track and its typed refusal ([Ordering](#ordering)); a
-  design, nothing built.
 - #1003: the parked control's two gaps ([Receipts](#receipts)); a design and pins, nothing built.
 - #1005: signing every ordinary RTC room send ([Carriers](#carriers), a Blocker); a design and a
   desktop measurement, nothing built.

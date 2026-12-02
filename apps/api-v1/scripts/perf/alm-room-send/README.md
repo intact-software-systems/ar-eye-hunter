@@ -641,7 +641,8 @@ outside a transaction holds no connection while it waits.
 ## Reference figures
 
 Every figure this README states from a run is from one of two reference sets of 16 runs each, on
-one machine, one run at a time, or from the one run on the build with the receipt record below.
+one machine, one run at a time, from the one run on the build with the receipt record below, or
+from the one-track runs on `main` as merged at the end of this section.
 Both sets were measured on the build before the durable receipt record, which counted a receipt in
 the memory of the instance that admitted its send, relayed an ACK to it from the others, and stored
 `admitted` as an outbox row. No figure of either set is of a build with the record, where the
@@ -741,6 +742,38 @@ the instances count in, a receipt commit fenced on its own message's version, `a
 the admitting socket, an ordered completion guarded on its position and its slot, a lost inbound
 write tried again at once, and the batch that completes an ordered delivery handing on its track's
 next one.
+
+### One track on `main` as merged
+
+Nineteen runs of `--ordering=ordering-key` at `ba2b97dad`, a clean tree, on 2026-11-29 from 21:34
+to 22:05 UTC, measured for the ceiling of one hop-ordered track (R1). Each run had a fresh database
+from one migrated template, on the pinned perf-bench PostgreSQL 16.14 container (port 5433), with
+20 s of sends, `client-stand-in` and the API's default pool of 5. The machine was a 12-core Apple
+M2 Max with 96 GiB, macOS 27.2.0 and Bun 1.4.5. It was not quiet: the 1-minute load was 13 to 58
+at the runs' starts and ends, from other sessions' test processes and the Docker VM. Each figure is
+one run on a loaded host. A run kept up when every expected copy was written, every receipt
+completed and the stand-in ended every send on its terminal receipt.
+
+One publisher, one track, at +5 ms:
+
+| Rate | Kept up | Copies written in the runs that did not keep up |
+| ---- | ------- | ----------------------------------------------- |
+| 1/s  | 1 of 1  | none                                            |
+| 2/s  | 2 of 3  | 560 of 560, with 10 `first-hop-exhausted`       |
+| 3/s  | 1 of 3  | 672 and 322 of 840                              |
+| 4/s  | 0 of 3  | 238, 154 and 126 of 1,120                       |
+| 5/s  | 0 of 2  | 140 and 84 of 1,400                             |
+| 10/s | 0 of 1  | 56 of 2,800                                     |
+
+The miss at 2 a second was the session's first run, at a load of 29. With no latency added, one
+track kept up at 2, 3 and 5 a second, and wrote 70 of 2,800 copies at 10 a second. The R1 design and
+its rulings count 2 a second as 3 of 4: that count includes the run at 2 a second with no latency
+added. Five
+publishers at 2 a second at +5 ms kept up, ordered and unordered. No run wrote a copy ahead of a
+lower sequence of its track, wrote a copy twice, or handed a send to its subscriber more than
+once. The browser refuses a hop-ordered track past 2 sends a second, with a burst of 2, from these
+runs ([ALM Limits, Ordering](../../../../../docs/rallar-alm-limits.md#ordering)). The cell offers its
+frames to the server directly and never passes that refusal, so it still runs every shape above.
 
 ## Navigation
 

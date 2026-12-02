@@ -269,11 +269,11 @@ Receivers of one ordered track stop getting its messages, or get them seconds la
     repair that may not come.
   - A recipient's gap NACK for a hop-ordered send on the live path is refused; an unreceipted
     hop-ordered send's missed copy is not repaired (limit 3).
-  - A track faster than the ruled ceiling. Ruled 2026-11-29: one hop-ordered track faster than
-    about 3 messages a second, sent from a browser, is not a 1.0 mode, and a fast ordered stream
-    uses edge order. The figure was measured on builds before `main` as merged.
+  - A track faster than the ruled ceiling, about 2 messages a second at +5 ms on `main`. A
+    browser refuses its own send past 2 a second, burst 2, on one track (`capacity`,
+    `ordered-track-rate`), so such a track comes from a client that skips that check. The WS
+    server's caps do not rate one track yet.
 - What to do: check database latency and `lostParks`; move a fast ordered stream to edge order.
-  Open: #1002 designs the typed refusal of a hop-ordered track faster than the ceiling.
 
 ### A parked control
 
