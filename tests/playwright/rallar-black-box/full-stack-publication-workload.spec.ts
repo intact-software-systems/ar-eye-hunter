@@ -73,6 +73,32 @@ interface AgentRecipeRun {
 
 const SECOND_ROOM_GROUP = { ...HETZNER_DISTRIBUTED_MANIFEST_GROUP, groupId: 'hetzner-headless-room-2' };
 
+/** One room of one publisher and two subscribers on rtc: 60 live frames 500 ms apart. */
+const ONE_ROOM_PARAMETERS: PublicationWorkloadParameters = {
+    groups: [HETZNER_DISTRIBUTED_MANIFEST_GROUP],
+    participantCount: 3,
+    publisherCount: 1,
+    carrier: 'rtc',
+    publishIntervalMs: 500,
+    windowMs: 30_000,
+    publication: { cadenceMs: 100, retainNewest: 1, drain: { messages: 8, bytes: 65_536 } },
+    payloadBytes: 256,
+    ttlMs: 5_000,
+    minReceiveRatio: 0.95,
+    minSendSuccessRatio: 0.95,
+    readyTimeoutMs: 45_000,
+    loss: { kind: 'none' },
+    churn: { kind: 'none' },
+    topic: { kind: 'room' },
+    lateness: { kind: 'not-measured' }
+};
+
+/** The one-room point with its publisher's lateness measured. */
+const ONE_ROOM_LATENESS_PARAMETERS: PublicationWorkloadParameters = {
+    ...ONE_ROOM_PARAMETERS,
+    lateness: { kind: 'measured' }
+};
+
 /**
  * One room of five on the granted topic on rtc: one publisher, two subscribed members, one member that holds subscribe
  * and never subscribes, and one that holds no grant; 60 live frames 500 ms apart.
@@ -102,30 +128,15 @@ const GRANTED_ONE_ROOM_PARAMETERS: PublicationWorkloadParameters = {
  * delivery level is the first hosted campaign's for several publishers
  * (`playground/alm/alm-first-hosted-campaign-targets.md`, section 2.3). The two loss points take the conformance lane's
  * seeded loss, a quarter from seed 7, whose first lost frames the lane already pins. The granted point is the one-room
- * point on the family's granted topic, in a room of five that holds one member of each kind the topic excludes.
+ * point on the family's granted topic, in a room of five that holds one member of each kind the topic excludes. The
+ * three lateness points are the one-room point with its lateness measured: at 500 ms, the cost of the diagnostics beside
+ * `one-room`; at the 100 ms cadence; and at 50 ms, above it.
  */
 const LOCAL_POINTS: readonly LocalPoint[] = [
     {
         name: 'one-room',
         description: 'One room of one publisher and two subscribers: 60 live frames 500 ms apart on rtc.',
-        parameters: {
-            groups: [HETZNER_DISTRIBUTED_MANIFEST_GROUP],
-            participantCount: 3,
-            publisherCount: 1,
-            carrier: 'rtc',
-            publishIntervalMs: 500,
-            windowMs: 30_000,
-            publication: { cadenceMs: 100, retainNewest: 1, drain: { messages: 8, bytes: 65_536 } },
-            payloadBytes: 256,
-            ttlMs: 5_000,
-            minReceiveRatio: 0.95,
-            minSendSuccessRatio: 0.95,
-            readyTimeoutMs: 45_000,
-            loss: { kind: 'none' },
-            churn: { kind: 'none' },
-            topic: { kind: 'room' },
-            lateness: { kind: 'not-measured' }
-        }
+        parameters: ONE_ROOM_PARAMETERS
     },
     {
         name: 'two-rooms',
@@ -298,6 +309,21 @@ const LOCAL_POINTS: readonly LocalPoint[] = [
                 absentMs: 3_000
             }
         }
+    },
+    {
+        name: 'one-room-lateness',
+        description: 'The one-room point with its publisher\'s lateness measured: 60 live frames 500 ms apart on rtc.',
+        parameters: ONE_ROOM_LATENESS_PARAMETERS
+    },
+    {
+        name: 'one-room-at-cadence',
+        description: 'The one-room point at its 100 ms cadence, its lateness measured: 300 live frames on rtc.',
+        parameters: { ...ONE_ROOM_LATENESS_PARAMETERS, publishIntervalMs: 100 }
+    },
+    {
+        name: 'one-room-above-cadence',
+        description: 'The one-room point above its 100 ms cadence, its lateness measured: 600 live frames 50 ms apart.',
+        parameters: { ...ONE_ROOM_LATENESS_PARAMETERS, publishIntervalMs: 50 }
     }
 ];
 
@@ -418,6 +444,7 @@ for (const point of LOCAL_POINTS) {
             expectLossFigures(figures.right!);
             expectChurnFigures(figures.right!);
             expectExclusionFigures(figures.right!);
+            expectLatenessFigures(figures.right!);
             expectAgentPages(recipes, agentRuns);
         }
         finally {
@@ -462,7 +489,7 @@ function expectPointFigures(figures: PublicationWorkloadFigures): void {
                 plan.minExpectedInboundMessages
             );
             expect(observed, `${agentId} received no more messages than ${roomName} has frames`).toBeLessThanOrEqual(
-                plan.expectedInboundMessages
+                plan.maxInboundMessages
             );
             expect(unrecordedSamples, `Every message ${agentId} received gave an age`).toBe(0);
             // A stamp that is no send time reads as an age far above any window.
@@ -563,6 +590,51 @@ function expectExclusionFigures(figures: PublicationWorkloadFigures): void {
             expect(deliveredFrames, `The page of ${agentId}, a ${role}, dispatched no frame to its application`).toBe(
                 0
             );
+        }
+    }
+}
+
+/**
+ * A point that measures its lateness has each publisher's boundaries: its page logged an opportunity for every frame its
+ * stage admitted, and no opportunity ran less than one cadence after the one before. At or above the cadence the stage
+ * staged enough of its frames and settled every one it staged, and each subscriber observed enough of the frames its
+ * room's stages admitted and no more: two measured counts, since what the stages admit there depends on lateness. No
+ * lateness, no opportunity count against the grid, no percentile and no rate is asserted.
+ */
+function expectLatenessFigures(figures: PublicationWorkloadFigures): void {
+    const { configured: { parameters, plan }, measured } = figures;
+    if (parameters.lateness.kind !== 'measured') {
+        return;
+    }
+    for (const room of measured.rooms) {
+        for (const { agentId, boundaries, publicationStage: { counters } } of room.publishers) {
+            expect(boundaries, `The record reads the boundaries of ${agentId}`).not.toBeNull();
+            expect(boundaries?.selectedFrames, `The page of ${agentId} logged an opportunity for every admitted frame`)
+                .toBe(counters.admitted);
+            expect(boundaries?.shortIntervals, `No opportunity of ${agentId} ran under one cadence after the last`)
+                .toBe(0);
+            if (plan.offer === 'at-or-above-cadence') {
+                expect(counters.staged, `The stage of ${agentId} staged enough of its frames`)
+                    .toBeGreaterThanOrEqual(plan.minStagedSends);
+                expect(
+                    counters.staged,
+                    `The stage of ${agentId} settled every value it staged: admitted, superseded, expired or cancelled`
+                ).toBe(counters.admitted + counters.superseded + counters.expired + counters.cancelled);
+            }
+        }
+        if (plan.offer === 'at-or-above-cadence') {
+            const { admittedFrames } = room.published;
+            for (const { agentId, observed } of room.subscribers) {
+                expect(
+                    observed,
+                    `${agentId} observed enough of the ${admittedFrames} frames its room's stages admitted`
+                )
+                    .toBeGreaterThanOrEqual(
+                        computePublicationWorkloadMinimumCount(admittedFrames, parameters.minReceiveRatio)
+                    );
+                expect(observed, `${agentId} observed no more than its room's stages admitted`)
+                    .toBeLessThanOrEqual(admittedFrames);
+            }
         }
     }
 }
