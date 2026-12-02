@@ -340,7 +340,8 @@ revocation or inventing a snapshot. Other failures still reject. A successful de
 not reported as failed merely because the previous room preserved its ban. Explicit departure also
 prevents stale cached presence from reselecting that room; a new successful entry selects it anew.
 
-A session that relays for others in its accepted RTC layout (two or more neighbours) drains before it leaves: it
+A session that relays for others in its accepted RTC layout (two of its neighbours are not neighbours of each other, so
+frames between them pass it; a full mesh member relays nothing) drains before it leaves: it
 writes the drain, waits until its room snapshot shows it draining and then names an accepted layout planned after the
 drain (from a presence revision at or past the first one that showed the mark), keeps relaying for the forwarding half
 of the replaced-layout overlap, and only then writes its departure, so `rooms.leave` resolves about half the overlap
@@ -665,8 +666,9 @@ A room session that relays for others asks to drain before it leaves.
 session's `drainingAtEpochMs` to the server's time once; a repeat keeps that
 instant and writes nothing, as does a drain naming another generation or a
 session that is no longer active. Only a relay may drain: the server marks the
-session only when the room's accepted layout gives it two or more neighbours, the
-same rule the browser applies. Any other drain, a leaf's or one in a room with no
+session only when the room's accepted layout forwards through it, two of its
+neighbours not being neighbours of each other, the same rule the browser applies.
+Any other drain, a leaf's, a full mesh member's or one in a room with no
 accepted layout, is a no-op that writes no mark and no event and queues no
 re-plan, so it never passes a `commanded` room's hold. The session stays `active`: it is a live member
 that relays and delivers. `GroupSnapshot.activeSessions[].drainingAtEpochMs` and

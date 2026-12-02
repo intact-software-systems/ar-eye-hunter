@@ -279,7 +279,12 @@ describe('presence drain', () => {
     it.each(
         [
             ['a leaf, with one neighbour', { 'alice-session': ['bob-session'], 'bob-session': ['alice-session'] }],
-            ['a session the layout does not name', { 'bob-session': ['carol-session'], 'carol-session': ['bob-session'] }]
+            ['a session the layout does not name', { 'bob-session': ['carol-session'], 'carol-session': ['bob-session'] }],
+            ['a member of a full mesh, whose neighbours are neighbours of each other', {
+                'alice-session': ['bob-session', 'carol-session'],
+                'bob-session': ['alice-session', 'carol-session'],
+                'carol-session': ['alice-session', 'bob-session']
+            }]
         ] as const
     )('answers a drain of %s in the accepted layout as a no-op', (name, nextHopsBySessionId) => {
         const read = withAcceptedLayout(createHeartbeatRead(), nextHopsBySessionId);

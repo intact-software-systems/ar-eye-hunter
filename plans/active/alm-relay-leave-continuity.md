@@ -346,16 +346,18 @@ reviewer. This is what it does.
 - `GROUP_PRESENCE_DRAIN` is an AppInbox presence command. Its route,
   `POST .../sessions/{sessionId}/drain/requests/{requestId}`, sits beside the disconnect route.
 - Only a relay may drain (ruling 8). The command's read phase loads the room's accepted layout. It marks the caller's
-  own active session only when that layout gives the session two or more neighbours.
-- Any other drain writes nothing: a leaf's, one the layout does not name, and one in a room with no active accepted
-  layout. It writes no mark, no event and no re-plan, so it never passes a commanded room's hold.
+  own active session only when that layout forwards through it: two of its neighbours are not neighbours of
+  each other. A tree's inner session relays; a full mesh member does not, though it has two or more neighbours.
+- Any other drain writes nothing: a leaf's, a full mesh member's, one the layout does not name, and one in a room
+  with no active accepted layout. It writes no mark, no event and no re-plan, so it never passes a commanded room's hold.
 - A repeat keeps the first instant. A stale generation, a disconnected session and a group no longer active write
   nothing.
 - The browser and the server share one rule, `isLayoutRelay` in `packages/shared/api/overlay-topology.ts`.
 - A drain writes one `session-draining` event and presence-summary work. The summary counts the mark as topology input,
   so the drain reaches the snapshot and the delta.
 - The command is in the route census, the state-write evidence and the OpenAPI contract test. The black-box recipe
-  `api-v1-group-presence-relay-drain` drains a relay in an accepted mesh. `api-v1-group-presence` pins a leaf's no-op.
+  `api-v1-group-presence-relay-drain` drains a full mesh member, a no-op, then the three sessions of an accepted tree, of
+  which only the middle one, the relay, is marked. `api-v1-group-presence` pins a leaf's no-op.
 
 ### The planner
 
@@ -376,7 +378,8 @@ reviewer. This is what it does.
 
 ### The browser's leave
 
-- `rooms.leave` reads the session's accepted room layout. A session with fewer than two neighbours leaves as before.
+- `rooms.leave` reads the session's accepted room layout. A session the layout forwards nothing through leaves as
+  before.
 - A relay writes the drain. It then waits for a room snapshot that shows it draining, and for its room snapshot to
   name an accepted layout planned after the drain: one whose `presenceRevision` is at or past that of the first
   snapshot that showed the mark.

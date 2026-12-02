@@ -193,7 +193,10 @@ async function drainRoomRelayBeforeLeave(
 ): Promise<RelayDrainEnd> {
     const { input, context, target } = departure;
     const roomRef = target.roomRef;
-    if (roomRef === undefined || !isRoomRelay(input.roomLayoutSlots.readAccepted(roomRef), roomRef)) {
+    if (
+        roomRef === undefined ||
+        !isRoomRelay({ accepted: input.roomLayoutSlots.readAccepted(roomRef), roomRef, sessionId: leave.sessionId })
+    ) {
         return 'ended';
     }
     return await drainRoomRelay({
@@ -205,8 +208,15 @@ async function drainRoomRelayBeforeLeave(
     });
 }
 
-function isRoomRelay(accepted: OverlayInfo | undefined, roomRef: GroupRef): boolean {
-    return isRoomLayoutOverlay(accepted, roomRef) && isLayoutRelay(accepted.nextHopSessionIds);
+interface IsRoomRelayInput {
+    readonly accepted: OverlayInfo | undefined;
+    readonly roomRef: GroupRef;
+    readonly sessionId: string;
+}
+
+function isRoomRelay({ accepted, roomRef, sessionId }: IsRoomRelayInput): boolean {
+    return isRoomLayoutOverlay(accepted, roomRef) && accepted.nextHopsBySessionId !== undefined &&
+        isLayoutRelay(accepted.nextHopsBySessionId, sessionId);
 }
 
 /**

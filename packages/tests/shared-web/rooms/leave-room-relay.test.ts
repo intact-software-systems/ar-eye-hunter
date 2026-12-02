@@ -21,6 +21,15 @@ const DRAIN_PRESENCE_REVISION = 4;
 const PLANNED_BEFORE_DRAIN: GroupLayoutIdentity = { groupRevision: 1, presenceRevision: 3, version: 2, state: 'active' };
 const WITHOUT_SELF: GroupLayoutIdentity = { groupRevision: 1, presenceRevision: DRAIN_PRESENCE_REVISION, version: 3, state: 'active' };
 const OVERLAP_MS = 4_000;
+/** The session relays between two neighbours that are not neighbours of each other. */
+const RELAY_LAYOUT = { 'session-1': ['peer-a', 'peer-c'], 'peer-a': ['session-1'], 'peer-c': ['session-1'] };
+const LEAF_LAYOUT = { 'session-1': ['peer-a'], 'peer-a': ['session-1', 'peer-c'], 'peer-c': ['peer-a'] };
+/** Every member is every other's neighbour, so nobody forwards through the session. */
+const MESH_LAYOUT = {
+    'session-1': ['peer-a', 'peer-c'],
+    'peer-a': ['session-1', 'peer-c'],
+    'peer-c': ['session-1', 'peer-a']
+};
 const FORWARDING_MS = computeReplacedLayoutForwardingMs(OVERLAP_MS);
 
 type LeaveStep = 'drain' | 'disconnect' | 'leave';
@@ -37,8 +46,8 @@ interface LeaveRoomHarness {
 }
 
 interface LeaveRoomHarnessInput {
-    /** The neighbours the session's accepted layout gives it. */
-    readonly neighbourPeerIds: readonly string[];
+    /** The session's accepted layout: every session's neighbours. */
+    readonly layout: Readonly<Record<string, readonly string[]>>;
     /**
      * What the drain answers: the session marked draining; the session unmarked, as the server answers before its
      * presence summary has run, or for a drain it did not mark; or a refusal.
@@ -63,7 +72,7 @@ describe('a room leave that drains a relay first', () => {
     });
 
     it('drains a relay, waits for the room to promote a layout past it and for the forwarding half, then leaves', async () => {
-        const harness = createLeaveRoomHarness({ neighbourPeerIds: ['peer-a', 'peer-c'], drain: 'marked' });
+        const harness = createLeaveRoomHarness({ layout: RELAY_LAYOUT, drain: 'marked' });
 
         const left = leaveRoom(harness.input);
         await vi.advanceTimersByTimeAsync(0);
@@ -79,7 +88,7 @@ describe('a room leave that drains a relay first', () => {
     });
 
     it('keeps waiting through a layout planned before the drain and ends on the first one planned after it', async () => {
-        const harness = createLeaveRoomHarness({ neighbourPeerIds: ['peer-a', 'peer-c'], drain: 'marked' });
+        const harness = createLeaveRoomHarness({ layout: RELAY_LAYOUT, drain: 'marked' });
 
         const left = leaveRoom(harness.input);
         await vi.advanceTimersByTimeAsync(0);
@@ -94,7 +103,16 @@ describe('a room leave that drains a relay first', () => {
     });
 
     it('leaves a session with one neighbour at once, without a drain', async () => {
-        const harness = createLeaveRoomHarness({ neighbourPeerIds: ['peer-a'], drain: 'marked' });
+        const harness = createLeaveRoomHarness({ layout: LEAF_LAYOUT, drain: 'marked' });
+
+        await leaveRoom(harness.input);
+
+        expect(harness.steps).toEqual(['disconnect', 'leave']);
+    });
+
+    // Ruling 8 of 2026-12-02: a mesh member has two neighbours, but the layout forwards nothing through it.
+    it('leaves a full mesh member at once, without a drain', async () => {
+        const harness = createLeaveRoomHarness({ layout: MESH_LAYOUT, drain: 'marked' });
 
         await leaveRoom(harness.input);
 
@@ -102,7 +120,7 @@ describe('a room leave that drains a relay first', () => {
     });
 
     it('leaves a relay anyway once the promotion has not come within the cap', async () => {
-        const harness = createLeaveRoomHarness({ neighbourPeerIds: ['peer-a', 'peer-c'], drain: 'marked' });
+        const harness = createLeaveRoomHarness({ layout: RELAY_LAYOUT, drain: 'marked' });
 
         const left = leaveRoom(harness.input);
         await vi.advanceTimersByTimeAsync(RELAY_DRAIN_PROMOTION_CAP_MS - 1);
@@ -114,7 +132,7 @@ describe('a room leave that drains a relay first', () => {
     });
 
     it('leaves a relay at once when the drain is refused', async () => {
-        const harness = createLeaveRoomHarness({ neighbourPeerIds: ['peer-a', 'peer-c'], drain: 'refused' });
+        const harness = createLeaveRoomHarness({ layout: RELAY_LAYOUT, drain: 'refused' });
 
         await leaveRoom(harness.input);
 
@@ -123,7 +141,7 @@ describe('a room leave that drains a relay first', () => {
 
     // The drain's answer is the room's current snapshot, which shows the mark only once the presence summary has run.
     it('takes the drain\'s presence revision from the room snapshot when the answer precedes the presence summary', async () => {
-        const harness = createLeaveRoomHarness({ neighbourPeerIds: ['peer-a', 'peer-c'], drain: 'unmarked' });
+        const harness = createLeaveRoomHarness({ layout: RELAY_LAYOUT, drain: 'unmarked' });
 
         const left = leaveRoom(harness.input);
         await vi.advanceTimersByTimeAsync(0);
@@ -139,7 +157,7 @@ describe('a room leave that drains a relay first', () => {
     });
 
     it('leaves a relay at the cap when neither the answer nor the room ever shows the mark', async () => {
-        const harness = createLeaveRoomHarness({ neighbourPeerIds: ['peer-a', 'peer-c'], drain: 'unmarked' });
+        const harness = createLeaveRoomHarness({ layout: RELAY_LAYOUT, drain: 'unmarked' });
 
         const left = leaveRoom(harness.input);
         await vi.advanceTimersByTimeAsync(RELAY_DRAIN_PROMOTION_CAP_MS - 1);
@@ -159,7 +177,7 @@ describe('a room leave that drains a relay first', () => {
     )('departs at once and rejects with the abort\'s reason when aborted during %s', async (name, reach) => {
         const abort = new AbortController();
         const reason = new Error(`aborted during ${name}`);
-        const harness = createLeaveRoomHarness({ neighbourPeerIds: ['peer-a', 'peer-c'], drain: 'marked', signal: abort.signal });
+        const harness = createLeaveRoomHarness({ layout: RELAY_LAYOUT, drain: 'marked', signal: abort.signal });
 
         const aborted = expect(leaveRoom(harness.input)).rejects.toBe(reason);
         await vi.advanceTimersByTimeAsync(0);
@@ -175,7 +193,7 @@ describe('a room leave that drains a relay first', () => {
         const abort = new AbortController();
         const reason = new Error('aborted while draining');
         const harness = createLeaveRoomHarness({
-            neighbourPeerIds: ['peer-a', 'peer-c'],
+            layout: RELAY_LAYOUT,
             drain: 'marked',
             signal: abort.signal,
             onDrain: () => abort.abort(reason)
@@ -204,7 +222,7 @@ function createLeaveRoomHarness(input: LeaveRoomHarnessInput): LeaveRoomHarness 
     const context = createDefaultApiMiddlewareTestDouble({
         middleware: { webRtcOverlayMulticastManager: { replacedLayoutOverlapMs: OVERLAP_MS } }
     });
-    const held = toAcceptedOverlay(input.neighbourPeerIds);
+    const held = toAcceptedOverlay(input.layout);
     return {
         steps,
         get clearedCurrent() {
@@ -270,7 +288,7 @@ function toRoomSnapshot(accepted: GroupLayoutIdentity): GroupSnapshot {
     return { ...snapshot, group: { ...snapshot.group, acceptedLayoutIdentity: accepted } };
 }
 
-function toAcceptedOverlay(nextHopSessionIds: readonly string[]): OverlayInfo {
+function toAcceptedOverlay(nextHopsBySessionId: Readonly<Record<string, readonly string[]>>): OverlayInfo {
     return {
         overlayId: toScopedOverlayId(ROOM_REF),
         groupRef: ROOM_REF,
@@ -279,12 +297,12 @@ function toAcceptedOverlay(nextHopSessionIds: readonly string[]): OverlayInfo {
         topology: 'tree',
         name: 'room',
         sourceGroupStateCausalRevision: { groupRevision: HELD.groupRevision, presenceRevision: HELD.presenceRevision },
-        nextHopSessionIds,
+        nextHopSessionIds: nextHopsBySessionId['session-1'] ?? [],
         degreeLimit: 3,
         overlayVersion: HELD.version,
         createdByClientId: 'server',
         createdAtEpochMs: 1,
         updatedAtEpochMs: 1,
-        nextHopsBySessionId: undefined
+        nextHopsBySessionId
     };
 }

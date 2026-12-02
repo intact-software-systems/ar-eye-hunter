@@ -1,5 +1,5 @@
 {
-  "description": "API-v1 presence drain of a relay (ruling 8 of 2026-12-02: only a relay may drain). Three members connect, the topology is pinned to a mesh so each session has two neighbours, and the manager plans, connects and activates it until the mesh is the accepted layout. Alice's drain then marks her session draining at the instant of its one session-draining event, whose re-plan is commanded; the snapshot shows the mark once the presence summary has run (the drain's own answer can precede it) and keeps her active, and a repeated drain writes no event and keeps the first instant. The leaf's no-op is api-v1-group-presence.",
+  "description": "API-v1 presence drain of a relay (ruling 8 of 2026-12-02: only a relay may drain, and a relay is a session the layout forwards frames through). Three members connect, the topology is pinned to a mesh, and the manager plans, connects and activates it until the mesh is the accepted layout. Alice has two neighbours there, but they are neighbours of each other, so her drain is a no-op: no session-draining event, no mark. The topology is then pinned to a tree, whose three sessions form a chain, and once the tree is accepted all three drain: only its middle session, the relay, is marked, with one session-draining event whose re-plan is commanded; the snapshot shows the mark once the presence summary has run (the drain's own answer can precede it) and keeps the relay active. Repeated drains write no event and keep the first instant. The lone member's no-op is api-v1-group-presence.",
   "variables": {
     "rallarApiBaseUrl": {
       "env": "RALLAR_API_BASE_URL",
@@ -558,7 +558,7 @@
       }
     },
     {
-      "name": "aliceRelaysToTwoNeighbours",
+      "name": "aliceHasTwoNeighboursInTheMesh",
       "type": "assert",
       "actual": {
         "aliceNeighbourA": "{aliceNeighbourA}",
@@ -574,12 +574,12 @@
       }
     },
     {
-      "name": "drainAliceGroupPresence",
+      "name": "drainAliceInTheMesh",
       "type": "http",
       "connection": "api",
       "request": {
         "method": "POST",
-        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/sessions/{aliceSessionId}/drain/requests/relaydrain-drain-{runId}",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/sessions/{aliceSessionId}/drain/requests/relaydrain-drain-mesh-{runId}",
         "headers": {
           "Authorization": "{aliceAuthHeader}",
           "x-client-id": "{aliceClientId}"
@@ -599,7 +599,184 @@
       }
     },
     {
-      "name": "theDrainWroteOneSessionDrainingEvent",
+      "name": "theMeshDrainWroteNoEvent",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/events/page?eventType=session-draining&limit=500",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "events": [],
+          "hasMore": false
+        }
+      }
+    },
+    {
+      "name": "aliceIsNotDrainingInTheMesh",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "activeSessions": [
+            {
+              "sessionId": "{aliceSessionId}",
+              "status": "active",
+              "drainingAtEpochMs": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "pinTheTopologyToATree",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "PUT",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/topology/config/requests/relaydrain-pin-tree-{runId}",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "body": {
+          "config": {
+            "topologyKind": "tree"
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "config": {
+            "config": {
+              "topologyKind": "tree"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "theTreeLayoutIsAccepted",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/topology",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "poll": {
+          "maxAttempts": 20,
+          "maxDurationMs": 15000,
+          "backoffMs": 100,
+          "backoffMultiplier": 2
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "acceptedSnapshot": {
+            "state": "active",
+            "topology": "tree"
+          }
+        }
+      }
+    },
+    {
+      "name": "drainAliceInTheTree",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/sessions/{aliceSessionId}/drain/requests/relaydrain-drain-alice-{runId}",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "body": {
+          "generationId": "relaydrain-generation-{runId}",
+          "principalId": "{aliceClientId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "group": {
+            "groupId": "{groupId}"
+          }
+        }
+      }
+    },
+    {
+      "name": "drainBobInTheTree",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/sessions/{bobSessionId}/drain/requests/relaydrain-drain-bob-{runId}",
+        "headers": {
+          "Authorization": "{bobAuthHeader}",
+          "x-client-id": "{bobClientId}"
+        },
+        "body": {
+          "generationId": "relaydrain-generation-{runId}",
+          "principalId": "{bobClientId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "group": {
+            "groupId": "{groupId}"
+          }
+        }
+      }
+    },
+    {
+      "name": "drainCarolInTheTree",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/sessions/{carolSessionId}/drain/requests/relaydrain-drain-carol-{runId}",
+        "headers": {
+          "Authorization": "{carolAuthHeader}",
+          "x-client-id": "{carolClientId}"
+        },
+        "body": {
+          "generationId": "relaydrain-generation-{runId}",
+          "principalId": "{carolClientId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "group": {
+            "groupId": "{groupId}"
+          }
+        }
+      }
+    },
+    {
+      "name": "theTreeDrainsWroteOneSessionDrainingEvent",
       "type": "http",
       "connection": "api",
       "request": {
@@ -610,7 +787,9 @@
           "x-client-id": "{aliceClientId}"
         },
         "outputs": {
-          "aliceDrainEventAtEpochMs": "body.events.0.occurredAtEpochMs"
+          "relayEventId": "body.events.0.eventId",
+          "relaySessionId": "body.events.0.actor.sessionId",
+          "relayDrainEventAtEpochMs": "body.events.0.occurredAtEpochMs"
         }
       },
       "expect": {
@@ -620,7 +799,6 @@
           "events": [
             {
               "eventType": "session-draining",
-              "requestId": "relaydrain-drain-{runId}",
               "payload": {
                 "topologyReplanOrigin": "commanded"
               }
@@ -631,7 +809,7 @@
       }
     },
     {
-      "name": "aliceIsDrainingSinceTheDrainEvent",
+      "name": "theRelayIsDrainingSinceItsDrainEvent",
       "type": "http.poll-until",
       "connection": "api",
       "request": {
@@ -653,9 +831,9 @@
         "body": {
           "activeSessions": [
             {
-              "sessionId": "{aliceSessionId}",
+              "sessionId": "{relaySessionId}",
               "status": "active",
-              "drainingAtEpochMs": "{aliceDrainEventAtEpochMs}"
+              "drainingAtEpochMs": "{relayDrainEventAtEpochMs}"
             }
           ]
         }
@@ -667,7 +845,7 @@
       "connection": "api",
       "request": {
         "method": "POST",
-        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/sessions/{aliceSessionId}/drain/requests/relaydrain-drain-again-{runId}",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/sessions/{aliceSessionId}/drain/requests/relaydrain-drain-alice-again-{runId}",
         "headers": {
           "Authorization": "{aliceAuthHeader}",
           "x-client-id": "{aliceClientId}"
@@ -687,7 +865,57 @@
       }
     },
     {
-      "name": "theRepeatedDrainWroteNoEvent",
+      "name": "drainBobAgain",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/sessions/{bobSessionId}/drain/requests/relaydrain-drain-bob-again-{runId}",
+        "headers": {
+          "Authorization": "{bobAuthHeader}",
+          "x-client-id": "{bobClientId}"
+        },
+        "body": {
+          "generationId": "relaydrain-generation-{runId}",
+          "principalId": "{bobClientId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "group": {
+            "groupId": "{groupId}"
+          }
+        }
+      }
+    },
+    {
+      "name": "drainCarolAgain",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/sessions/{carolSessionId}/drain/requests/relaydrain-drain-carol-again-{runId}",
+        "headers": {
+          "Authorization": "{carolAuthHeader}",
+          "x-client-id": "{carolClientId}"
+        },
+        "body": {
+          "generationId": "relaydrain-generation-{runId}",
+          "principalId": "{carolClientId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "group": {
+            "groupId": "{groupId}"
+          }
+        }
+      }
+    },
+    {
+      "name": "theRepeatedDrainsWroteNoEvent",
       "type": "http",
       "connection": "api",
       "request": {
@@ -704,8 +932,8 @@
         "body": {
           "events": [
             {
-              "eventType": "session-draining",
-              "requestId": "relaydrain-drain-{runId}"
+              "eventId": "{relayEventId}",
+              "eventType": "session-draining"
             }
           ],
           "hasMore": false
@@ -729,9 +957,9 @@
         "body": {
           "activeSessions": [
             {
-              "sessionId": "{aliceSessionId}",
+              "sessionId": "{relaySessionId}",
               "status": "active",
-              "drainingAtEpochMs": "{aliceDrainEventAtEpochMs}"
+              "drainingAtEpochMs": "{relayDrainEventAtEpochMs}"
             }
           ]
         }

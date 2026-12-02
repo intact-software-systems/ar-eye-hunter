@@ -1056,7 +1056,7 @@
           }
         ]
       },
-      "description": "No-browser API-v1 presence drain of a relay in an accepted mesh layout."
+      "description": "No-browser API-v1 presence drain: a mesh member's drain is a no-op, and only the relay of an accepted tree is marked."
     },
     {
       "id": "api-v1-client-state",
