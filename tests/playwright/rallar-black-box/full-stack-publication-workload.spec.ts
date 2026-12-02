@@ -135,9 +135,10 @@ const GRANTED_ONE_ROOM_PARAMETERS: PublicationWorkloadParameters = {
  * games' own builders give: an AR Eye pose as its director republishes it, a Relic motion frame, and the AR Eye arena
  * snapshot of eight players at its once a second. The pose and the motion point take the game's rate as the cadence, 50
  * and 33 ms, and offer above it, 40 and 25 ms apart: a loop sleeps one interval after each send returns, so an offer at
- * the cadence's own interval would leave the lane idle between sends and no boundary would pace a frame. The sizes are
- * the games'; the carriage is the family's own live publication, which is not how a game sends a pose or a motion
- * frame.
+ * the cadence's own interval would leave the lane idle between sends and no boundary would pace a frame. The motion
+ * point runs on `rtc-with-ws-fallback`: the RTC carrier hands on 20 of a session's own sends a second, and over `rtc`
+ * alone it refused the rest of the 28 a second this cadence admits, in three runs of three. The sizes are the games';
+ * the carriage is the family's own live publication, which is not how a game sends a pose or a motion frame.
  */
 const LOCAL_POINTS: readonly LocalPoint[] = [
     {
@@ -346,9 +347,10 @@ const LOCAL_POINTS: readonly LocalPoint[] = [
     {
         name: 'one-room-motion-frames',
         description:
-            'Relic motion frames, 464 bytes, at the game\'s 33 ms cadence: 1,200 live frames 25 ms apart on rtc.',
+            'Relic motion frames, 464 bytes, at the game\'s 33 ms cadence: 1,200 live frames 25 ms apart, rtc then ws.',
         parameters: {
             ...ONE_ROOM_LATENESS_PARAMETERS,
+            carrier: 'rtc-with-ws-fallback',
             publishIntervalMs: 25,
             publication: { cadenceMs: 33, retainNewest: 1, drain: { messages: 8, bytes: 65_536 } },
             payloadBytes: PUBLICATION_WORKLOAD_GAME_FRAME_BYTES.relicHunters.motion.payloadBytes
