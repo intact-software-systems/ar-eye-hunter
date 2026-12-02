@@ -6,6 +6,8 @@ import {
     decodeALAdmissionRecord,
     decodeALAdmissionString
 } from '../al-admission-value-validation.ts';
+import type { ALInboundMessageOwner } from './al-inbound-admission-store.ts';
+import type { ALInboundMessageRowsRead } from './al-inbound-source-validation.ts';
 
 export interface ALInboundMessageReference {
     readonly senderId: string;
@@ -59,17 +61,18 @@ export async function readALInboundStoredMessage(
 }
 
 /**
- * Whether the envelope of a message is held. An envelope is written only beside its owner row, so a copy whose id and
- * sender have no owner row (`reference` absent) reads none.
+ * Whether the envelope of the message `rows` names is held. An envelope is written only beside its owner row, so a copy
+ * whose id and sender have no owner row reads none.
  */
 export async function readALInboundStoredMessageRetention(
-    input: Omit<ReadALInboundStoredMessageInput, 'reference'> & {
-        readonly reference: ALInboundMessageReference | undefined;
-    }
+    rows: ALInboundMessageRowsRead,
+    owner: ALInboundMessageOwner | undefined
 ): Promise<Readonly<{ retained: boolean; }>> {
-    const { reference } = input;
+    const { database, namespace, msgId, senderId } = rows;
+    const reference = { msgId, senderId };
     return {
-        retained: reference !== undefined && await readALInboundStoredMessage({ ...input, reference }) !== undefined
+        retained: owner !== undefined &&
+            await readALInboundStoredMessage({ database, namespace, reference }) !== undefined
     };
 }
 
