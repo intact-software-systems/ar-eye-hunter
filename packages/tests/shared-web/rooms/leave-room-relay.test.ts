@@ -50,9 +50,9 @@ interface LeaveRoomHarnessInput {
     readonly layout: Readonly<Record<string, readonly string[]>>;
     /**
      * What the drain answers: the session marked draining; the session unmarked, as the server answers before its
-     * presence summary has run, or for a drain it did not mark; or a refusal.
+     * presence summary has run, or for a drain it did not mark; a refusal; or a server failure.
      */
-    readonly drain: 'marked' | 'unmarked' | 'refused';
+    readonly drain: 'marked' | 'unmarked' | 'refused' | 'failed';
     readonly signal?: AbortSignal;
     /** Runs while the drain request is in flight, before it is answered. */
     readonly onDrain?: () => void;
@@ -133,6 +133,15 @@ describe('a room leave that drains a relay first', () => {
 
     it('leaves a relay at once when the drain is refused', async () => {
         const harness = createLeaveRoomHarness({ layout: RELAY_LAYOUT, drain: 'refused' });
+
+        await leaveRoom(harness.input);
+
+        expect(harness.steps).toEqual(['drain', 'disconnect', 'leave']);
+    });
+
+    // The drain only improves continuity: a leaf's leave would not have failed, so neither does a relay's.
+    it('leaves a relay at once when the drain fails', async () => {
+        const harness = createLeaveRoomHarness({ layout: RELAY_LAYOUT, drain: 'failed' });
 
         await leaveRoom(harness.input);
 
@@ -271,6 +280,9 @@ function stubLeaveFetch(steps: LeaveStep[], input: LeaveRoomHarnessInput): void 
         }
         if (step === 'drain' && input.drain === 'refused') {
             return Promise.resolve(new Response(JSON.stringify({ error: 'refused' }), { status: 409 }));
+        }
+        if (step === 'drain' && input.drain === 'failed') {
+            return Promise.resolve(new Response(JSON.stringify({ error: 'unavailable' }), { status: 503 }));
         }
         const answer = step === 'drain' && input.drain === 'marked' ? toDrainAnswer(HELD) : toRoomSnapshot(HELD);
         return Promise.resolve(new Response(JSON.stringify(answer), { status: 200, headers: { 'content-type': 'application/json' } }));

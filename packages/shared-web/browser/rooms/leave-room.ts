@@ -221,8 +221,8 @@ function isRoomRelay({ accepted, roomRef, sessionId }: IsRoomRelayInput): boolea
 
 /**
  * Drains a relay before it leaves (O1): the room re-plans without it while it still relays, and once its snapshot names
- * an accepted layout planned after the drain it keeps relaying for the forwarding half of the overlap. A refused drain
- * ends at once; a drain whose mark or promotion does not show within the cap ends then.
+ * an accepted layout planned after the drain it keeps relaying for the forwarding half of the overlap. A refused or failed
+ * drain ends at once; a drain whose mark or promotion does not show within the cap ends then.
  */
 async function drainRoomRelay(input: DrainRoomRelayInput): Promise<RelayDrainEnd> {
     const drained = await writeRelayDrain(input);
@@ -257,17 +257,13 @@ async function drainRoomRelay(input: DrainRoomRelayInput): Promise<RelayDrainEnd
     );
 }
 
-/** The drain's answer; a failure the operation's abort caused ends the drain as aborted. */
+/**
+ * The drain's answer. A failure the operation's abort caused ends the drain as aborted; any other failure, a server
+ * error after the retries or a timed-out command, answers `undefined` as a refusal does. The drain only improves the
+ * continuity of a leave, so the relay then leaves at once, as a leaf would.
+ */
 async function writeRelayDrain(input: DrainRoomRelayInput): Promise<StateGroupWorkflowValue | 'aborted'> {
-    try {
-        return await drainStateGroupPresence(input.leave);
-    }
-    catch (error) {
-        if (input.signal?.aborted) {
-            return 'aborted';
-        }
-        throw error;
-    }
+    return await drainStateGroupPresence(input.leave).catch(() => input.signal?.aborted ? 'aborted' : undefined);
 }
 
 interface WaitForRelayDrainReadInput<T> {

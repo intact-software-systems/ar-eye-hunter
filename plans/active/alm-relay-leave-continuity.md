@@ -388,7 +388,8 @@ reviewer. This is what it does.
   snapshot may be the first to show the mark.
 - It then relays for `computeReplacedLayoutForwardingMs` of the served overlap, half of it. Then it writes the
   disconnect and the membership leave, and only then does `rooms.leave` resolve.
-- A refused drain leaves at once.
+- A refused drain leaves at once, and so does a failed one: a 5xx after the retries or a timed-out command. The drain
+  only improves continuity, so a relay's leave does not fail where a leaf's would succeed.
 - The cap is 5 s from the drain's answer (`RELAY_DRAIN_PROMOTION_CAP_MS`). A mark or promotion not seen by then leaves
   anyway, as for a drain the server did not mark. #995 measured a whole re-plan at 0.8 to 1.6 s, so 5 s is several
   times that under load.
