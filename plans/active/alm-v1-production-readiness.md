@@ -630,7 +630,8 @@ Notes on the rows that need them:
   with a burst of 2, per track, on every carrier, with `rejected`
   `{ kind: 'refused', reason: 'capacity', limit: 'ordered-track-rate' }`, and
   `docs/rallar-alm-limits.md` ("Ordering") states the ceiling measured on `main` as merged, about
-  2 a second at +5 ms (19 runs at `ba2b97dad`, 2026-11-29, on a loaded host). R1 closes when #1002
+  2 a second at +5 ms (19 runs at `ba2b97dad`, 2026-11-29, on a loaded host; each run is in the
+  room-send cell's README, "One track on `main` as merged"). R1 closes when #1002
   merges (queue item 21). The figures below are what decision 18 was made on; #1002's rulings are
   in section 8.
 
@@ -2615,7 +2616,12 @@ an item's note holds the detail, the line names the item.
   sentence"; "Keep it as written". Answer: "Refusal plus ceiling (Recommended)". Section 6 carries
   the amended sentence.
 - **R1's design, rulings 1 to 5, 2026-11-29.** Asked one at a time on #1002, each with its options
-  and the answer word for word. Each was answered with its recommended option.
+  and the answer word for word. Each was answered with its recommended option. A correction,
+  2026-12-02: rulings 1 and 3 were asked with "2/s in 3 of 4" runs at +5 ms, and are quoted below
+  as asked. At +5 ms, 2 a second kept up in 2 of 3 runs (runs 1, 12 and 16 of the room-send cell's
+  R1 table; run 1 missed); run 11, counted as the fourth, was at +0 ms. Ruling 3's reason holds on
+  the corrected count: 2 a second is the highest rate that kept up in most runs at +5 ms (2 of 3,
+  against 1 of 3 at 3 a second).
   - Ruling 1, where the refusal is decided. Question: "R1 (decision 18), question 1 of 5: a
     hop-ordered track (one that names an orderingKey, or over RTC a seq) faster than the ceiling is
     to be refused with a typed value. On main as merged, one track at +5 ms kept up at 2/s in 3 of 4

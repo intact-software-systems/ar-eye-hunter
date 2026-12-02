@@ -773,6 +773,35 @@ once. The browser refuses a hop-ordered track past 2 sends a second, with a burs
 runs ([ALM Limits, Ordering](../../../../../docs/rallar-alm-limits.md#ordering)). The cell offers its
 frames to the server directly and never passes that refusal, so it still runs every shape above.
 
+Every run, in the order run. Shape is publishers × rate; Added is `--delay-ms` ([what is delayed](#what-the-added-latency-covers)); Load is the 1-minute load average at the run's start and end:
+
+| #  | Start (UTC) | Shape              | Added | Load at start → end | Copies written | First write, p50 / p95 | Receipts complete | Kept up                      |
+| -- | ----------- | ------------------ | ----- | ------------------- | -------------- | ---------------------- | ----------------- | ---------------------------- |
+| 1  | 21:34       | 1 × 2/s            | +5 ms | 29.3 → 24.4         | 560 / 560      | 21.08 s / 22.15 s      | 40 / 40           | no: 10 `first-hop-exhausted` |
+| 2  | 21:36       | 1 × 3/s            | +5 ms | 23.3 → 18.1         | 840 / 840      | 1.00 s / 2.10 s        | 60 / 60           | yes                          |
+| 3  | 21:37       | 1 × 3/s            | +0    | 18.1 → 13.1         | 840 / 840      | 20 ms / 37 ms          | 60 / 60           | yes                          |
+| 4  | 21:39       | 1 × 4/s            | +5 ms | 13.1 → 26.9         | 238 / 1,120    | not reached            | 17 / 80           | no                           |
+| 5  | 21:40       | 1 × 5/s            | +5 ms | 26.9 → 21.9         | 140 / 1,400    | not reached            | 10 / 100          | no                           |
+| 6  | 21:42       | 1 × 5/s            | +0    | 21.9 → 21.1         | 1,400 / 1,400  | 24 ms / 168 ms         | 100 / 100         | yes                          |
+| 7  | 21:44       | 1 × 10/s           | +5 ms | 20.4 → 24.1         | 56 / 2,800     | not reached            | 4 / 200           | no                           |
+| 8  | 21:45       | 1 × 10/s           | +0    | 24.1 → 25.1         | 70 / 2,800     | not reached            | 5 / 200           | no                           |
+| 9  | 21:47       | 5 × 2/s            | +5 ms | 24.3 → 26.8         | 2,800 / 2,800  | 0.60 s / 2.02 s        | 200 / 200         | yes                          |
+| 10 | 21:48       | 1 × 1/s            | +5 ms | 26.8 → 32.6         | 280 / 280      | 0.42 s / 0.50 s        | 20 / 20           | yes                          |
+| 11 | 21:50       | 1 × 2/s            | +0    | 32.6 → 40.5         | 560 / 560      | 0.19 s / 0.39 s        | 40 / 40           | yes                          |
+| 12 | 21:52       | 1 × 2/s            | +5 ms | 40.5 → 29.6         | 560 / 560      | 0.73 s / 1.05 s        | 40 / 40           | yes                          |
+| 13 | 21:53       | 5 × 2/s, unordered | +5 ms | 29.9 → 23.6         | 2,800 / 2,800  | 0.34 s / 0.49 s        | 200 / 200         | yes                          |
+| 14 | 21:55       | 1 × 3/s            | +5 ms | 23.3 → 43.7         | 672 / 840      | 24.13 s / not reached  | 47 / 60           | no                           |
+| 15 | 21:57       | 1 × 4/s            | +5 ms | 43.7 → 54.7         | 154 / 1,120    | not reached            | 11 / 80           | no                           |
+| 16 | 21:58       | 1 × 2/s            | +5 ms | 54.7 → 46.4         | 560 / 560      | 0.38 s / 0.60 s        | 40 / 40           | yes                          |
+| 17 | 22:00       | 1 × 3/s            | +5 ms | 46.1 → 58.4         | 322 / 840      | not reached            | 23 / 60           | no                           |
+| 18 | 22:01       | 1 × 4/s            | +5 ms | 58.4 → 53.2         | 126 / 1,120    | not reached            | 8 / 80            | no                           |
+| 19 | 22:03       | 1 × 5/s            | +5 ms | 53.2 → 52.5         | 84 / 1,400     | not reached            | 6 / 100           | no                           |
+
+Where a track fell behind, most of its sends were answered `pending-admission` (24 of 40 in run 1,
+188 of 200 in run 7). The server sent one gap NACK and one repair request per send that drew one,
+and the sends that were not written ended `expired` or `first-hop-exhausted`. The runs' artifacts
+are kept outside the repository.
+
 ## Navigation
 
 | Path                                | Owns                                                                                                                                                                              |
