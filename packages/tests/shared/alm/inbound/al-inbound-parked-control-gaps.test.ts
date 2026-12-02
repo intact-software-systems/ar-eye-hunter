@@ -11,6 +11,7 @@ import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.t
 import { createALInboundAdmissionStore, type ALInboundAdmissionStore } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import type { ALInboundMessageRuntime, ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { decodeALInboundWorkEntry, toALInboundWorkType } from '@shared/alm/inbound/al-inbound-work-entry.ts';
+import type { StateScope } from '@shared/api/state-types.ts';
 import { EntityStatus, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import {
     afterEach,
@@ -118,21 +119,27 @@ describe('the identity-conflict NACK a refused control\'s sender is answered wit
 });
 
 describe('a parked relayed ACK replayed after the WS server stops admitting it (gap 2)', () => {
-    // Pins gap 2: the runtime reads `readRelayedAckRejection` (the server's current receipt audience) before it admits a
-    // socket's ACK, but the parked control keeps only `msg` and `carrier`, and its replay re-runs the store admission
-    // alone. The fix flips this to `it`.
-    it.fails('does not commit the replay of an ACK the relay now refuses', async () => {
-        const { acks } = await replayRelayedAckAfterRevocation();
+    it('does not commit the replay of an ACK the relay now refuses, hands nothing over and completes its row', async () => {
+        const replay = await replayParkedRelayedAck({ revokes: true });
 
-        expect(acks).toEqual([]);
+        expect(replay.acks).toEqual([]);
+        // The replay asked the relay again, in the scope the acknowledged message was admitted in.
+        expect(replay.rejectionReads).toEqual([['admitted', SCOPE], ['refused', SCOPE]]);
+        expect(replay.replayOutcomes).toEqual([
+            ['pending', 'pending-admission'],
+            ['unauthorized', 'unauthorized']
+        ]);
+        expect(replay.handedOver).toEqual([]);
+        expect(await readParkedControls(replay.stores)).toEqual([]);
     });
 
-    it('today commits that replay under the authorization its first admission read', async () => {
-        const { acks, rejectionReads } = await replayRelayedAckAfterRevocation();
+    it('commits the replay of an ACK the relay still admits', async () => {
+        const replay = await replayParkedRelayedAck({ revokes: false });
 
-        expect(acks).toEqual(['receiver']);
-        // Only the first admission asked the relay; the replay never did.
-        expect(rejectionReads).toEqual(['admitted']);
+        expect(replay.acks).toEqual(['receiver']);
+        expect(replay.rejectionReads).toEqual([['admitted', SCOPE], ['admitted', SCOPE]]);
+        expect(replay.handedOver).toEqual(['ack']);
+        expect(await readParkedControls(replay.stores)).toEqual([]);
     });
 });
 
@@ -162,35 +169,40 @@ function loseNextWrite(backend: InMemoryAdmissionBackend): void {
     });
 }
 
-interface RevokedReplay {
+interface ParkedAckReplay {
+    readonly stores: ALInboundRuntimeStores;
     /** Who the relay row's committed ACK history names. */
     readonly acks: readonly string[];
-    /** What each `readRelayedAckRejection` call answered, in call order. */
-    readonly rejectionReads: readonly ('admitted' | 'refused')[];
+    /** What each `readRelayedAckRejection` call answered, and the sender scope it was asked in, in call order. */
+    readonly rejectionReads: readonly (readonly ['admitted' | 'refused', StateScope])[];
+    /** The `admission-outcome` events stated for the ACK: its first admission, then a refused replay's. */
+    readonly replayOutcomes: readonly (readonly [string, string])[];
+    /** The controls handed over to the outbound owner. */
+    readonly handedOver: readonly string[];
 }
 
 /**
  * The WS server's runtime admits `receiver`'s ACK to `sender` after `readRelayedAckRejection` admits it; its commit is
- * lost and the relay stops admitting `receiver` as it is lost, so only the replay runs after the revocation.
+ * lost and, when `revokes`, the relay stops admitting `receiver` as it is lost, so only the replay runs after that.
  */
-async function replayRelayedAckAfterRevocation(): Promise<RevokedReplay> {
+async function replayParkedRelayedAck(input: Readonly<{ revokes: boolean; }>): Promise<ParkedAckReplay> {
     const { backend, stores } = await createRelayStores();
-    const rejectionReads: ('admitted' | 'refused')[] = [];
+    const rejectionReads: (readonly ['admitted' | 'refused', StateScope])[] = [];
+    const handedOver: string[] = [];
     let revoked = false;
     const refusal: ALMessageRejection = { code: 'unauthorized', message: 'receiver is no longer in the receipt audience' };
-    const fixture = createInboundTestRuntime({
-        stores,
-        carrier: 'ws',
-        effectWorkerId: 'server-worker',
-        selfPeerId: 'server',
-        readRelayedAckRejection: async () => {
-            rejectionReads.push(revoked ? 'refused' : 'admitted');
+    const fixture = createRelayRuntime(stores, {
+        readRelayedAckRejection: async (_ack, _identity, senderScope) => {
+            rejectionReads.push([revoked ? 'refused' : 'admitted', senderScope]);
             return revoked ? refusal : undefined;
+        },
+        onControlMessage: async (msg) => {
+            handedOver.push(msg.id.msgId);
         }
     });
     await fixture.runtime.ready();
     vi.spyOn(stores.admissionStore, 'commitBundle').mockImplementationOnce(async () => {
-        revoked = true;
+        revoked = input.revokes;
         return 'conflict';
     });
 
@@ -203,7 +215,15 @@ async function replayRelayedAckAfterRevocation(): Promise<RevokedReplay> {
         msgId: message.id.msgId,
         senderId: message.id.senderId
     });
-    return { acks: stored.acks.map((ack) => ack.fromPeerId), rejectionReads };
+    return {
+        stores,
+        acks: stored.acks.map((ack) => ack.fromPeerId),
+        rejectionReads,
+        replayOutcomes: fixture.diagnostics.flatMap((event) =>
+            event.kind === 'admission-outcome' && event.msgId === 'ack' ? [[event.outcome, event.reason] as const] : []
+        ),
+        handedOver
+    };
 }
 
 /** The NACK `receiver` is owed for its ACK `ack`: from the server, speaking for the server, about the ACK's own id. */

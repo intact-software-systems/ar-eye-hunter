@@ -16,7 +16,7 @@ import { ALAdmissionBackendConflictError } from '../../ALAdmissionBackendConflic
 import { toExpireAtTimestampFromNow, type NormalizedALRuntimeStoreRetentionConfig } from '../../ALStoreRetention.ts';
 import { validateALParkedControlIdentity } from '../../delivery/al-control-identity-conflict.ts';
 import { computeALVolatileControlRowExpiryMs } from '../../delivery/compute-al-volatile-control-row-expiry-ms.ts';
-import type { ALWorkOutcome, ALWorkQueuePort } from '../../work/al-work-queue-port.ts';
+import type { ALWorkQueuePort } from '../../work/al-work-queue-port.ts';
 import type {
     ALOutboundAdmissionEffectStore,
     ALOutboundEffectCandidate
@@ -74,18 +74,9 @@ import { writeALOutboundTimeoutCompletions } from './write-al-outbound-timeout-c
 export interface ALOutboundPendingControl {
     readonly kind: 'admit-control';
     readonly msg: ALMessage;
-    /** Kept with the retained control, so its replay trusts exactly what its first admission trusted. */
+    /** Who spoke the retained control, not what they may do: each replay reads the sender's authority again. */
     readonly source: ALOutboundControlSource;
     readonly expiresAtMs: number;
-}
-
-/**
- * A replay that commits owes its caller the same post-commit follow-up the inline admission ran, and its verdict the
- * statement the inline admission made; `null` when the deadline passed before any admission ran.
- */
-export interface ALOutboundControlReplayResult {
-    readonly outcome: ALWorkOutcome;
-    readonly admitted: ALOutboundControlAdmissionResult | null;
 }
 
 export interface CreateALOutboundControlAdmissionInput<TPrepared> {
@@ -216,15 +207,6 @@ export class ALOutboundControlAdmission<TPrepared> {
             }
             throw error;
         }
-    }
-
-    /** A retained control admission is replayed until it commits or its deadline passes. */
-    async replay(payload: ALOutboundPendingControl): Promise<ALOutboundControlReplayResult> {
-        if (payload.expiresAtMs <= this.clock.nowMs()) {
-            return { outcome: { status: 'completed' }, admitted: null };
-        }
-        const admitted = await this.admit(payload.msg, payload.source);
-        return { outcome: { status: admitted.kind === 'pending-control' ? 'retry' : 'completed' }, admitted };
     }
 
     async scheduleNotYetInSyncRetry(

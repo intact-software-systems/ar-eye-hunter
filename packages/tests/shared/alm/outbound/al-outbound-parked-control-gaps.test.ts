@@ -100,20 +100,22 @@ describe('the sender of a refused control', () => {
 });
 
 describe('a parked repair-authority control replayed after its authority is revoked (gap 2)', () => {
-    // Pins gap 2: `acceptControlMessage` reads the room's repair authority (`planRepairMessage`) before admitting, but
-    // `replayControlAdmission` admits the parked control without reading it again. The fix flips this to `it`.
-    it.fails('does not commit the replay of a gap NACK whose requester lost its repair authority', async () => {
-        const { outcomes } = await replayGapNackAfterRevocation();
+    it('does not commit the replay of a gap NACK whose requester lost its repair authority, and completes its row', async () => {
+        const { outcomes, repairPlans, replayRuns, waitingRows } = await replayParkedGapNack({ revokes: true });
 
-        expect(outcomes).toEqual(['pending-control', expect.not.stringMatching(/^committed$/)]);
+        expect(outcomes).toEqual(['pending-control', 'not-handled']);
+        // The replay asked the room again, and stated how it ran.
+        expect(repairPlans).toEqual(['authorized', 'revoked']);
+        expect(replayRuns).toEqual([{ admission: 'direct' }, { admission: 'replay', run: 1 }]);
+        expect(waitingRows).toEqual([]);
     });
 
-    it('today commits that replay under the authority its first admission read', async () => {
-        const { outcomes, repairPlans } = await replayGapNackAfterRevocation();
+    it('commits the replay of a gap NACK whose requester still holds its repair authority', async () => {
+        const { outcomes, repairPlans, waitingRows } = await replayParkedGapNack({ revokes: false });
 
         expect(outcomes).toEqual(['pending-control', 'committed']);
-        // Only the first admission asked the room; the replay never did.
-        expect(repairPlans).toEqual(['authorized']);
+        expect(repairPlans).toEqual(['authorized', 'authorized']);
+        expect(waitingRows).toEqual([]);
     });
 });
 
@@ -236,18 +238,22 @@ async function readParkedControls(
     return payloads.flatMap((payload) => payload.kind === 'admit-control' ? [payload.msg] : []);
 }
 
-interface RevokedReplay {
+interface ParkedGapNackReplay {
     /** The `control-admission` outcomes stated for the gap NACK: its parked admission, then its replay. */
     readonly outcomes: readonly string[];
     /** What each `planRepairMessage` call answered, in call order. */
     readonly repairPlans: readonly ('authorized' | 'revoked')[];
+    /** How each of those admissions ran. */
+    readonly replayRuns: readonly Readonly<{ admission: string; run?: number; }>[];
+    /** The owner's work rows still new or retrying once the batch ran. */
+    readonly waitingRows: readonly string[];
 }
 
 /**
  * A room broadcast sent to `frozen-session`, whose gap NACK passes the room's repair authority and then loses its
- * commit; the requester's authority is revoked as the commit is lost, so only the replay runs after the revocation.
+ * commit; when `revokes`, the requester's authority is revoked as the commit is lost, so only the replay runs after it.
  */
-async function replayGapNackAfterRevocation(): Promise<RevokedReplay> {
+async function replayParkedGapNack(input: Readonly<{ revokes: boolean; }>): Promise<ParkedGapNackReplay> {
     const stores = createDefaultOutboundTestStores();
     const diagnostics: ALOutboundRuntimeDiagnosticsEvent[] = [];
     const repairPlans: ('authorized' | 'revoked')[] = [];
@@ -277,7 +283,7 @@ async function replayGapNackAfterRevocation(): Promise<RevokedReplay> {
     await runOutboundWorkTask(runtime);
 
     vi.spyOn(stores.backend, 'write').mockImplementationOnce(() => {
-        revoked = true;
+        revoked = input.revokes;
         throw new ALAdmissionBackendConflictError('simulated concurrent commit');
     });
     const nack = newALNackControlMessage(
@@ -293,8 +299,23 @@ async function replayGapNackAfterRevocation(): Promise<RevokedReplay> {
     expect(await runtime.acceptControlMessage(nack, 'peer')).toEqual({ kind: 'pending-control' });
     await runOutboundWorkTask(runtime);
 
-    const outcomes = diagnostics.flatMap((event) => event.kind === 'control-admission' && event.msgId === nack.id.msgId ? [event.outcome] : []);
-    return { outcomes, repairPlans };
+    const admissions = diagnostics.flatMap((event) => event.kind === 'control-admission' && event.msgId === nack.id.msgId ? [event] : []);
+    return {
+        outcomes: admissions.map((event) => event.outcome),
+        repairPlans,
+        replayRuns: admissions.map((event) => event.admission === 'direct' ? { admission: 'direct' } : { admission: event.admission, run: event.run }),
+        waitingRows: await readWaitingAdmitControlRows(stores)
+    };
+}
+
+async function readWaitingAdmitControlRows(stores: ReturnType<typeof createDefaultOutboundTestStores>): Promise<readonly string[]> {
+    const rows = await Promise.all((await stores.workQueue.getAllKeys()).map(async (key) => await stores.workQueue.getItem(key)));
+    return rows.flatMap((row) =>
+        row !== undefined && row !== null && row.resource.includes('"admit-control"') &&
+            (row.status === EntityStatus.NEW || row.status === EntityStatus.RETRY)
+            ? [JSON.stringify(row.key)]
+            : []
+    );
 }
 
 function toRoomPlan(msg: ALMessage): ALOutboundDispatchPlan<OutboundTestPayload> {

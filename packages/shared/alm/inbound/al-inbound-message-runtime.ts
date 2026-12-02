@@ -284,16 +284,23 @@ export class ALInboundMessageRuntime {
     private disposed = false;
 
     private readonly dependencies: ALInboundMessageRuntime.Dependencies;
+    private readonly receiver: ALInboundReceiver;
 
     constructor(dependencies: ALInboundMessageRuntime.Dependencies) {
         this.dependencies = dependencies;
+        this.receiver = toALInboundReceiver(
+            dependencies.effectPreparation.selfPeerId,
+            dependencies.readRelayedAckRejection,
+            dependencies.readRelayedRepairRequestRejection
+        );
         this.durable = new ALInboundStoreLane({
             lane: 'durable',
             stores: dependencies,
             workerId: dependencies.effectWorkerId,
             evictExpired: undefined,
             durableWorkOwnership: dependencies.durableWorkOwnership,
-            runtime: dependencies
+            runtime: dependencies,
+            receiver: this.receiver
         });
         this.volatile = dependencies.volatileStores === undefined ? undefined : new ALInboundStoreLane({
             lane: 'volatile',
@@ -301,7 +308,8 @@ export class ALInboundMessageRuntime {
             workerId: `${dependencies.effectWorkerId}/volatile`,
             evictExpired: dependencies.volatileStores.evictExpired,
             durableWorkOwnership: undefined,
-            runtime: dependencies
+            runtime: dependencies,
+            receiver: this.receiver
         });
         if (dependencies.ownsQueueEngine) {
             void this.ready().catch((error) => console.error('Inbound QueueBox startup failed', error));
@@ -404,15 +412,7 @@ export class ALInboundMessageRuntime {
         source: ALInboundMessageRuntime.Source,
         planIncomingMessage: ALInboundPlanner
     ): Promise<Either<ALMessageRejection, ALInboundMessageRuntime.Admission>> {
-        const authorization = await readALInboundMessageAuthorization(
-            msg,
-            source,
-            toALInboundReceiver(
-                this.dependencies.effectPreparation.selfPeerId,
-                this.dependencies.readRelayedAckRejection,
-                this.dependencies.readRelayedRepairRequestRejection
-            )
-        );
+        const authorization = await readALInboundMessageAuthorization(msg, source, this.receiver);
         if (authorization.left) {
             return Either.ofLeft(authorization.left);
         }

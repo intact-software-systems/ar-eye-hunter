@@ -539,10 +539,11 @@ describe('outbound control admission identity', () => {
         const retained = await readRetainedWork(admissionStore, workQueue);
         expect(retained.map((payload) => payload.kind)).toEqual(['admit-control']);
 
-        // The replay finds the new owner and terminalizes the work instead of retrying forever.
-        expect(await control.replay(toPendingControl(retained[0]!))).toEqual({
-            outcome: { status: 'completed' },
-            admitted: { kind: 'rejected', reason: 'AL control has no retained outbound message obligation' }
+        // The replay's admission finds the new owner and refuses the control, so its work completes.
+        const pending = toPendingControl(retained[0]!);
+        expect(await control.admit(pending.msg, pending.source)).toEqual({
+            kind: 'rejected',
+            reason: 'AL control has no retained outbound message obligation'
         });
         expect(state.data.has('outbound-control:control:acks:message')).toBe(false);
     });

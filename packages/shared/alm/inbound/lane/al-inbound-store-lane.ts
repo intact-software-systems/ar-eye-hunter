@@ -61,8 +61,10 @@ import {
     type ALInboundControlAdmissionResult,
     type ALInboundPendingControl
 } from '../control/al-inbound-control-admission.ts';
+import { readALInboundControlReplayRejection } from '../control/read-al-inbound-control-replay-rejection.ts';
 import { ALInboundGapRenewal } from '../gap-renewal/al-inbound-gap-renewal.ts';
 import { computeALGapRenewalStretch } from '../gap-renewal/compute-al-inbound-gap-renewal.ts';
+import type { ALInboundReceiver } from '../read-al-inbound-message-authorization.ts';
 import {
     AL_INBOUND_WORK_PAGE_SIZE,
     createALInboundWorkSelector,
@@ -109,6 +111,8 @@ export namespace ALInboundStoreLane {
         /** The session ownership the durable lane's work runs under; undefined for the volatile lane, which owns its memory pair. */
         readonly durableWorkOwnership: ALDurableWorkOwnership | undefined;
         readonly runtime: ALInboundMessageRuntime.Dependencies;
+        /** Who the runtime receives for: a parked control's replay asks its audience checks again. */
+        readonly receiver: ALInboundReceiver;
     }
 }
 
@@ -638,6 +642,22 @@ export class ALInboundStoreLane {
         evidence: ALInboundAcknowledgementEvidence | undefined
     ): Promise<ALWorkOutcome> {
         evidence?.beginAttempt(this.input.lane);
+        const rejection = payload.expiresAtMs <= this.readNowMs()
+            ? undefined
+            : await readALInboundControlReplayRejection({
+                pending: payload,
+                receiver: this.input.receiver,
+                admissionStore: this.input.stores.admissionStore
+            });
+        if (rejection !== undefined) {
+            recordALInboundAdmissionOutcome(this.dependencies.diagnostics, {
+                workerId: this.input.runtime.effectWorkerId,
+                msg: payload.msg,
+                carrier: payload.carrier,
+                admitted: Either.ofLeft(rejection)
+            });
+            return { status: 'completed' };
+        }
         const replayed = await this.controlAdmission.replay(payload, evidence);
         if (replayed.wroteWork) {
             this.commitWork();

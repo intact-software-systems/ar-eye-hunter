@@ -4,6 +4,7 @@ import {
     toALControlRecipientPeerId,
     type ALAckPayload,
     type ALNackPayload,
+    type ALPeerControlMessage,
     type ALRepairPayload
 } from '../../al-contracts/al-control.ts';
 import { resolveALFrozenMulticastAudience } from '../../al-contracts/al-frozen-multicast-audience.ts';
@@ -121,7 +122,30 @@ async function readALInboundControlRejection(
     if (source.kind !== 'ws-client' || control.type === 'receipt') {
         return NOT_THIS_RECEIVER;
     }
-    return control.type === 'ack'
-        ? await receiver.readRelayedAckRejection(control.payload, msg.id, source.authenticatedScope)
-        : await receiver.readRelayedRepairRequestRejection(control.payload, msg.id.senderId);
+    return await readALInboundRelayedControlRejection(
+        msg,
+        control,
+        () => Promise.resolve(source.authenticatedScope),
+        receiver
+    );
+}
+
+/**
+ * The receiver's checks that read its current audience, for a WS session's control addressed past this receiver: its
+ * receiver ACK for the origin it names, judged in the scope `readSenderScope` answers, or its NACK or repair for that
+ * origin's row. Only an ACK reads the scope; one that answers none leaves the ACK to its admission, which finds no row.
+ */
+export async function readALInboundRelayedControlRejection(
+    msg: ALMessage,
+    control: ALPeerControlMessage,
+    readSenderScope: () => Promise<StateScope | undefined>,
+    receiver: ALInboundReceiver
+): Promise<ALMessageRejection | undefined> {
+    if (control.type !== 'ack') {
+        return await receiver.readRelayedRepairRequestRejection(control.payload, msg.id.senderId);
+    }
+    const senderScope = await readSenderScope();
+    return senderScope === undefined
+        ? undefined
+        : await receiver.readRelayedAckRejection(control.payload, msg.id, senderScope);
 }
