@@ -1,5 +1,6 @@
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import { toALOrderingTrackKey } from '../../../al-contracts/al-runtime.ts';
+import { toALOriginUnstatedMessage } from '../../../al-contracts/to-al-origin-unstated-message.ts';
 import {
     computeALOrderingPriorSeqRecord
 } from '../../../alm/outbound/admission/compute-al-ordering-prior-seq-record.ts';
@@ -30,7 +31,7 @@ export function toWsQueueBoxServerRecipientCopy(
     input: ToWsQueueBoxServerRecipientCopyInput
 ): Either<WsQueueBoxServerCopySkip, ALMessage> {
     const { recipientPeerId, sentPositions } = input;
-    const { proof: _proof, ...message } = toWsQueueBoxServerForwardedMessage(input.message);
+    const { proof: _proof, ...message } = toALOriginUnstatedMessage(input.message);
     const trackKey = toALOrderingTrackKey(message);
     const seq = message.ordering?.seq;
     if (sentPositions === null || trackKey === undefined || seq === undefined) {
@@ -48,15 +49,6 @@ export function toWsQueueBoxServerRecipientCopy(
         priorSeqByRecipient: priorSeqs.length === 0 ? {} : { [recipientPeerId]: Math.max(...priorSeqs) }
     });
     return Either.ofRight({ ...message, ordering: { ...message.ordering, priorSeqByRecipient } });
-}
-
-/** The frame without what its origin states to the server alone. */
-function toWsQueueBoxServerForwardedMessage(message: ALMessage): ALMessage {
-    if (message.ordering?.originPriorSeqByRecipient === undefined && message.ordering?.carrierPriorSeq === undefined) {
-        return message;
-    }
-    const { originPriorSeqByRecipient: _record, carrierPriorSeq: _carrierPriorSeq, ...ordering } = message.ordering;
-    return { ...message, ordering };
 }
 
 /** A copy the server recorded nothing for speaks for no entry, so it drops any record the frame came with. */
