@@ -3426,3 +3426,405 @@ an item's note holds the detail, the line names the item.
   "My answers here stand (Recommended)". That option read: "Your answers from this session are the
   rulings. I'll record them in the review document and in the transport admission path's doctrine
   section, quoting your words, in a small docs PR." Both now record them (A10).
+
+### Rulings of 2026-12-02 on the leftovers this plan did not track
+
+Asked by the triage session of 2026-12-02 (#1023), one at a time, each with its recommended option
+first. Two reading agents had listed, from the backlog, the roadmap, the product description, the
+campaign targets, the limits page, the QoS addendum and the QoS product plan at `main` `d573ea3fc`,
+what this plan did not track; seven more agents then checked each entry against the code and the
+documents on that commit, by reading unless a line below says otherwise. Each line gives the
+question as it was asked, every option by its label, the answer word for word, and the chosen
+option's own text. A sentence of a question that the session wrote from inference and did not check
+is marked where it occurs. Section 7 queues the work these rulings create (items 23 to 35), and "The
+triage of 2026-12-02" in section 5 says where each leftover went.
+
+- **Held-send charging, 2026-12-02.** Asked: "Held-send charging: five backlog lines with one cause
+  (backlog 1211-1237). A receipted send's retry timer decides "held" per attempt, not per recipient.
+  Read in code on main: a recipient whose connection is not ready is charged a retry at each 2 s
+  deadline, so the receipt ends `receipt-exhausted` after about 9 s; a later release can hand the
+  carrier more than one copy, which the page drops as a duplicate; a held send commits one timer row
+  per timeout (up to 15 at a 30 s deadline). No message is lost, and none reaches an application
+  twice beyond the at-least-once contract. The fix is a hold per recipient (a send row per recipient
+  per attempt): a large slice of its own, inside the approved outbound store. What should happen to
+  it?" Options: "Stated limit (Recommended)"; "Fix before 1.0". Answer: "Stated limit
+  (Recommended)". That option read: "Print one entry in the limits page ("charged a retry at each 2
+  s deadline, ends receipt-exhausted after about 9 s; a release can send more than one copy, which
+  the page drops") and remove the five backlog lines. No work before 1.0; the cost of the fix is out
+  of proportion to an effect the at-least-once contract already covers." The WS server half of the 9
+  s figure is the outbound README's statement, not traced in code.
+- **Queue claims and lease recovery, 2026-12-02.** Asked: "Queue claims and lease recovery: four
+  backlog lines with one owner, the work queue's claim code (backlog 1288-1330). Read on main: (1)
+  no store orders RESERVED rows by lease end, so with more than a page of them a lapsed lease is
+  noticed up to 10 s late, and on IndexedDB the timeout sweep reads only 64 reserved rows per type,
+  so a lease lapsed behind 64 live ones waits until rows ahead of it settle; (2) a claim reads past
+  expired and spent rows with no bound; (3) the dequeue circuit still claims rows it has gated; (4)
+  the timeout sweep is starved under a backlog. All are latency, not loss. A full fix needs an index
+  on lease end: on IndexedDB that is a schema change, which strands stores until the reclaim of an
+  unreadable store (C2, queue item 8) exists. What should happen?" Options: "Queue the fix
+  (Recommended)"; "Sweep fix + stated limit"; "Stated limit only". Answer: "Queue the fix
+  (Recommended)". That option read: "One new queue item, "queue claim and lease recovery": the
+  IndexedDB sweep past 64 rows, the bounded claim read, the circuit and the starved sweep now; the
+  lease-end index after C2's reclaim. No database write on an incoming path changes. The four
+  backlog lines stay as its detail until it lands." (queue item 23).
+- **The sender's version fence, 2026-12-02.** Asked: "The sender's version fence (backlog 1394-1405,
+  two lines, one lever). Read on main: several outbound commits take the sender's version fence
+  although they touch one message's rows only: a message end (`fencesSender: true`), each ACK
+  window, the first-hop wait's commits, a repair hint's follow-up and the not-yet-in-sync retry
+  schedule. So a server publication's receipt windows compete for the server's one version row; D780
+  already removed this for dispatch, and R1's note places the receipt backlog in this fence. A stray
+  `nack-retry` after an end is the same lever and harmless. The fix applies D780's read-derived rule
+  to those commits (medium). It changes which fence rows commits on incoming control paths write in
+  the approved outbound store, so before any code it needs the AppInbox question in the rule's
+  words; that question is not decided here. It also waits for #1003, which rewrites the same file.
+  What should happen?" Options: "Queue it after #1003 (Recommended)"; "Close into R1's ceiling".
+  Answer: "Queue it after #1003 (Recommended)". That option read: "A new queue item: fence a commit
+  on its sender only when its decision read a row the sender's messages share. Unblocked by #1003
+  merging; its design puts the AppInbox question to you first. The two backlog lines stay as its
+  detail." (queue item 24). Read for the message end and the retry schedule; the ACK window, the
+  first-hop wait and the repair hint's commits are the backlog's statement.
+- **Granted topics and subscriptions, the preview's leftovers, 2026-12-02.** Asked: "Granted topics
+  and subscriptions ship as preview (decision 4), promoted when each has a consumer, hosted evidence
+  and its open items closed. Nine leftovers on them still hold, none tracked by the plan. Five are
+  small fixes, each read in code: a re-granted election resumes only at the next renewal, up to 20 s
+  (one assert in `browser-topic-subscriptions.ts`); the planner and the generic resolver trust the
+  default resolver alone to narrow a granted audience (two guards); held sends of sessions `a` and
+  `a:b` would wait on each other (one key encoding); the archived-room test would pass on a stuck
+  row (one line). Two are not small: a re-subscribe on one connection counts as one subscription, a
+  deliberate choice (D503); and a session that witnesses ordered copies while deliveries are pending
+  resynchronizes at its next delivered copy (medium fix). Two are new capability: a declared grant
+  for joiners (D494) and a grants-only version floor (D484). None needs a write outside AppInbox.
+  How do you want them placed?" Options: "Harden now, state two (Recommended)"; "All wait for
+  promotion"; "Harden now, fix the witness too". Answer: "Harden now, state two (Recommended)". That
+  option read: "One new queue item, "granted-topic hardening": the five small fixes in one pull
+  request, unblocked now. The D503 re-subscribe and the witness resync are printed as preview limits
+  and their backlog lines removed. The joiner grant and the version floor go to section 5.8, after
+  1.0." (queue item 25). Whether a session id can hold a colon is not established.
+- **R11, a lost only or last frame of an `ack: 'none'` stream, 2026-12-02.** Asked: "R11, a Decide
+  item with no ruling yet: a lost only or last frame of an `ack: 'none'` stream is not recovered. On
+  an ordered track a lost frame is repaired only when a later frame reveals the gap; with no receipt
+  and no later frame, nothing reveals it and nothing reports it. The backlog calls it "a stated
+  limit of the design", pinned by `lost-repair-frame-stream.test.ts`, with one open decision:
+  whether an `ack: 'none'` stream should state its end. That would be a new wire statement. One more
+  unreceipted loss joins this ruling: over RTC, a frame can be lost when a relay's layout changes
+  twice inside one overlap window and the copy on the new path is also lost (derived from code, no
+  test pins it). Neither is printed in the limits page today. How do you rule R11?" Options: "Stated
+  limit (Recommended)"; "Build a stream end". Answer: "Stated limit (Recommended)". That option
+  read: "Print it: "A send with ack 'none' has no receipt; a lost only or last frame of an ordered
+  stream is never recovered and nothing reports it. Ask `receiver` when the end of a stream must
+  arrive." The double-fault case is printed beside it. Both backlog lines are removed and R11
+  closes. A stream-end statement goes to section 5.8, after 1.0."
+- **R14, an exhausted presence-summary row, 2026-12-02.** Asked: "R14 (Should, no queue item): a
+  presence-summary work row that fails 20 attempts goes `FAILED`, and its delta is never sent. Read
+  on main: the outbox reader (`packages/shared/services/outbox-queue-reader.ts`) sets no exhaustion
+  hook, though the inbox dequeuer documents one, so nothing counts or reports the row. Members then
+  keep a stale presence summary until the next change in that room writes a new delta. Two fixes are
+  possible, both small. Counting and logging writes no row. A finalizer that enqueues the delta
+  again is a write by a worker, not on an incoming path; its pull request would say so. Which fix is
+  queued?" Options: "Count and report (Recommended)"; "Count, report and send again"; "Stated limit
+  only". Answer: "Count and report (Recommended)". That option read: "Queue a small item: the outbox
+  reader counts and logs each exhausted outbox row by type, the admin read reports it, and the
+  runbook gains a line. The lost delta stays lost until the room's next change; the limits page says
+  so in one sentence." The sentence "Members then keep a stale presence summary until the next
+  change in that room writes a new delta" was the session's inference when it asked; what the limits
+  page prints follows what the code was then read to do (queue item 28).
+- **C5, the retry's clock, 2026-12-02.** Asked: "C5 (Should, no queue item): queue retries compare
+  an application clock with the database's. Read on main: a released row's `next_ts` is written from
+  the API process's clock (`p-sql-queue-box.ts:392`) and the next claim compares it with
+  PostgreSQL's `now()`; the backlog calls it "latency, not correctness": each retry comes early or
+  late by the drift between the two clocks. A second effect of the same drift is in flight as draft
+  #1022: an outbound fact the expiry sweep deleted on the database's clock read as a corrupt record,
+  and #1022 makes it read as expired (its PostgreSQL test failed 3 of 4 cases without the fix, by
+  its own report; nobody outside it has checked the diff). #1022 does not touch the retry's
+  `next_ts`, and it leaves one read it names, `readCapturedPolicy`'s missing-row arm. The retry fix
+  is small (compute `next_ts` in SQL from `now()` plus the backoff) but sits in the queue every path
+  shares, AppInbox included, so it runs the PostgreSQL integration and medium-scale gates. It writes
+  the same row with another value. What should happen to the retry half?" Options: "Queue the fix
+  (Recommended)"; "Operator limit". Answer: "Queue the fix (Recommended)". That option read: "A new
+  small queue item after #1022: `next_ts` from the database's clock, red-first with a skewed
+  injected clock, plus the read #1022 leaves. C5 records #1022 as in flight for the expiry half."
+  (queue item 30).
+- **A8, the session store in `auth.ts`, 2026-12-02.** Asked: "A8 (Should), the session store in
+  `packages/shared/api/auth.ts`. Read on main: the file keeps one module-wide session (`let
+  configuredStorageKind`, `let activeStorageKind`, `let memorySession`, lines 7-9); 26 non-test
+  files and 26 test files import it. D642 ruled its replacement as a slice of its own: an injected
+  session-store port with a Web Storage implementation in shared-web, both games at once, no
+  compatibility global. Nothing is built, and the plan's A8 names the file without the ruled shape.
+  It is browser state only, no database write, and about 52 files. It is the auth session, not an
+  ALM surface: no ALM mode depends on it. Does ALM 1.0 wait for it?" Options: "Not an ALM 1.0 item
+  (Recommended)"; "Queue it before 1.0". Answer: "Not an ALM 1.0 item (Recommended)". That option
+  read: "Take it out of A8. The backlog line stays, restated with D642's ruled shape, as work of its
+  own outside the ALM plan. A8 keeps its three ALM leftovers: the unused `createDefault*` roots and
+  `validateALMessageInput` are queued as one small deletion, and `readLane` closes because D611
+  keeps it."
+- **P9, the bundle budget's rise to 340 KiB, 2026-12-02.** Asked: "P9 (Should), one bundle budget
+  rise that no ruling covers. #988 measured `browser/rallar.ts` at 339.06 KiB, because its lost-park
+  count ships in the browser's inbound runtime, and raised that budget from 339 to 340 KiB; its body
+  says budgets are adjustable by your ruling and quotes no ruling on this rise. It merged that way.
+  Every earlier rise is ruled (#929's on 2026-11-27, #947's on 2026-11-28). Since then #1008
+  measured 339.08 of 340 KiB, and the open #999 measures 347,280 of 348,160 bytes. Do you accept the
+  rise to 340 KiB?" Options: "Accept 340 KiB (Recommended)"; "Ask for a cut". Answer: "Accept 340
+  KiB (Recommended)". That option read: "The rise is ruled after the fact; P9 records it and closes
+  as an item. Later rises are still put to you one by one."
+- **G8, a gap NACK that names no range, 2026-12-02.** Asked: "G8 (Should, no queue item): tests pin
+  a shape no producer emits. Read on main: the control decoder still accepts a gap NACK that names
+  no missing range (`packages/tests/shared/al-control.test.ts:230`, "accepts a gap NACK that names
+  no missing range"), and the backlog lists 13 tests built on that shape; no producer sends one. It
+  stays legal by a call the building session made on its own (roadmap row D692: "a range-less gap
+  NACK stays legal"), which you have not confirmed. The backlog's own next step: restate each test
+  to its production shape, then refuse a rangeless gap NACK. No deployed sender emits one, so the
+  refusal costs no peer; under decision 5 web and API deploy together. The work is medium, mostly
+  tests, and overlaps #1003's control admission paths. What do you rule?" Options: "Restate, then
+  refuse (Recommended)"; "Restate the tests only"; "Leave as is". Answer: "Restate, then refuse
+  (Recommended)". That option read: "A new queue item after #1003: the 13 tests restated to
+  production shapes, then the decoder refuses a gap NACK with no range. It changes D692's call on
+  this one point." (queue item 31).
+- **G3, the four open issues, 2026-12-02.** Asked: "G3 (Should, no queue item): four issues open on
+  or near ALM paths. Checked today: #797 ("Postgres integration suite has 8 pre-existing failures on
+  main", 2026-11-08) and #799 ("native-receiver-receipts pglite test is flaky under Bun",
+  2026-11-08) are both still open, while the Release Gate run 46908859175 on main `240d64865` reads
+  "Postgres integration: success" and "Bun tests: success", and since #818 the CI bun lane runs
+  `native-receiver-receipts.test.ts` alone with a 240 s timeout. #745 ("Investigate intermittent
+  WebSocket dequeue completion timing", 2026-10-29) and #896 ("Investigate two-agent RTC recovery
+  and bounded-track cue timeouts", 2026-11-23) are open and not triaged. Closing an issue is an
+  action on GitHub, outside this documents-only pull request. What should happen?" Options: "I close
+  two, queue two (Recommended)"; "Queue all four"; "You close them yourself". Answer: "I close two,
+  queue two (Recommended)". That option read: "This session comments on #797 and #799 with the run
+  and #818 as evidence and closes both. #745 and #896 join queue item 1: each is read against the
+  lane's flake ledger and either gets a ledger entry or is closed as not reproduced. G3 closes when
+  all four are settled." The session closed #797 and #799 the same day, each with a comment that
+  names the run, after checking that the gate's job runs `npm run test:postgres:integration`, the
+  command #797 used, and that the five files #797 names still exist.
+- **The WS server's wire order, 2026-12-02.** Asked: "The WS server's wire order (a sub-line of the
+  backlog's "one ordered track" entry). As recorded in the receipt record README, not traced in code
+  for this triage: when two messages of one track are handed off close together on one process, the
+  WS server writes each room fan-out separately and keeps no order between them; a raw socket read
+  14 frames out of order in one loaded run, and a Rallar receiver's ordered delivery restored the
+  order every time. Nothing was lost or duplicated. An unordered send promises no order, and an
+  ordered one is put back in order by the receiver. Keeping wire order would need a send chain per
+  recipient in the fan-out: medium work, and it costs latency. What should happen?" Options: "Stated
+  limit (Recommended)"; "Probe it first". Answer: "Stated limit (Recommended)". That option read:
+  "Print: "The WS server does not keep the order of a room's messages on the wire. A Rallar
+  receiver's hop ordering restores the order of an ordered track; an unordered send promises no
+  order." Remove the backlog sub-line."
+- **One publication lane across rooms, 2026-12-02.** Asked: "One publication lane across rooms (QoS
+  addendum; backlog line on "multi-group producers"). Read on main: the publication stage keys a
+  lane by topic and message type only (`toALPublicationLaneKey` returns `topicId/typeId`), so a page
+  that publishes the same live channel in two rooms has one lane, one cadence and one stage budget
+  for both; the streams inside the lane are per room. The addendum says a wider rule "waits for a
+  measured envelope", and the only multi-room publisher planned is RallarActor, which is after 1.0.
+  A lane key per room would be a behaviour change of medium size, with no measurement behind it.
+  What should happen?" Options: "Stated limit (Recommended)"; "Lane key per room now". Answer:
+  "Stated limit (Recommended)". That option read: "Print: "A page's live publications of one topic
+  and message type share one lane, one cadence and one stage budget across every room it publishes
+  them in." Remove the backlog clause. A per-room lane is decided with RallarActor, after 1.0."
+- **The presence expiry sweep, 2026-12-02.** Asked: "The presence expiry sweep (QoS addendum;
+  backlog "window of the durable judgement"). Read on main: a lapsed presence lease is removed by a
+  sweep that runs every 60 s (`DEFAULT_PRESENCE_EXPIRY_RECONCILIATION_INTERVAL_MSECS = 60_000`,
+  passed as a constant in `create-api-v1-runtime.ts:384`), so a session can stay present up to 60 s
+  past its lease; there is no configuration key. This is the presence declared without a socket; a
+  session lost with its server is covered by the 90 s bound of R3. A configuration key is small and
+  adds no write. What should happen?" Options: "Stated limit (Recommended)"; "Make it configurable".
+  Answer: "Stated limit (Recommended)". That option read: "Print for operators: "A lapsed presence
+  lease is removed by a sweep that runs every 60 s, so a session can stay present up to 60 s past
+  its lease. The interval is not configurable." Remove the backlog line. No key is added that nobody
+  has asked for." The sentence "This is the presence declared without a socket; a session lost with
+  its server is covered by the 90 s bound of R3" was the session's reading of R3's note, not checked
+  in code. The backlog line said more than the sweep: a session whose socket closed before its
+  AppInbox close committed is expected one retry longer too, and the limits page prints both.
+- **R9, one frame after a message's end, 2026-12-02.** Asked: "R9 (Should), its first half: one
+  frame can follow a message's end. Read on main: the send guards are read before the carrier runs
+  and are not fenced (`readSendGuards` in `al-outbound-admission-store.ts`), so an end or a cancel
+  that lands between the guard read and the carrier write does not stop that one frame (D686); the
+  backlog says "fence the guard read on it; no step ruled". A fence on the message's version narrows
+  the window but cannot close it, because the carrier write is not in the guard's transaction. R9's
+  second half, a cancel that dies with its page, is already carried by decision 9 and the open #999.
+  What should happen to the frame half?" Options: "Stated limit (Recommended)"; "Fence the guard
+  read". Answer: "Stated limit (Recommended)". That option read: "Print: "A cancel or an end races a
+  copy already on its way to the carrier: at most one frame of the message can still leave after
+  `cancel()` resolves, and a receiver may deliver it. Ignore a late copy by its message id." Remove
+  the backlog line. The race is inherent."
+- **G6, what a sender wrote, 2026-12-02.** Asked: "G6 (Should, no queue item): the lane cannot say
+  what a sender wrote. The backlog's words: "The lane needs a frame-written signal to say more."
+  Today a lane cell cannot tell a repair commit from an ACK-timeout retry that wrote a frame, so
+  several cells assert less than they could. The fix is a product diagnostic, `frame-written`,
+  stated by the carrier's sink, and then the cells that read it. It ships in the browser facade,
+  which the open #999 measures at 347,280 of 348,160 bytes (340 KiB), so it very likely needs a
+  budget rise, put to you when measured. It writes nothing to a database. Its files are the ones
+  #998 and #999 change, so it lands after them. What should happen?" Options: "Build it, with item 1
+  (Recommended)"; "State it as a lane limit". Answer: "Build it, with item 1 (Recommended)". That
+  option read: "G6 joins queue item 1 (the lane's intermittents and the count), after #998 and #999:
+  the `frame-written` diagnostic, then the cells that need it. The two harness lines (fixed users,
+  about 160 refused room creates a run) join it too."
+
+### The decision rows made while building, confirmed or changed on 2026-12-02 (A3)
+
+The same session swept every row of the roadmap's decision table for a call its own wording says was
+made without the maintainer, and checked each against A3's list, against later rows and against this
+section. Ten groups were on neither A3's list nor any later ruling. Each was put to the maintainer
+with the row's own words, and the question, the options and the answer follow. A confirmed row
+leaves A3's list; the roadmap's rows are not rewritten, by the maintainer's note that the plans in
+`playground/alm/**` are temporary.
+
+- **D645 and D646, make-before-break routing.** Asked: "Decision rows, 1 of 10: make-before-break
+  routing (D645, D646), calls the building session made on 2026-11-14 that A3 does not list. The
+  rows' own words. D645: "The half split of the window and the 16-entry history guard were ruled by
+  the controller while building and are open to the maintainer." D646: "The ranking under the
+  connection cap for the early dial and the not-yet-in-sync answer to a planned-layout neighbour
+  were ruled by the controller while building and are open to the maintainer." What main does today
+  (read): forwarding over the replaced layout for the first half of the 15 s window, admission for
+  all of it; at most 16 replaced layouts kept; at a full cap accepted peers win, early dials take
+  free slots, replaced edges close last; a frame from a neighbour that promoted the planned layout
+  first is answered `not-yet-in-sync`. Two leftovers sit on these calls: an incoming connection from
+  a newly accepted neighbour is refused while the cap is full of replaced edges, though an outgoing
+  one closes them (`compute-connection-cap-spend.ts:49-54`); and a planned layout the accepted one
+  has passed still counts for up to 60 s. Both fixes are small and browser-only. Do you confirm the
+  calls?" Options: "Confirm, fix the two (Recommended)"; "Confirm as built, state both"; "Change a
+  call". Answer: "Confirm, fix the two (Recommended)". That option read: "D645's split and guard and
+  D646's ranking and answer are your rulings as built. One new queue item, "RTC routing: the cap and
+  a stale planned layout": an incoming accepted offer closes replaced edges oldest first, as an
+  outgoing one does, and one predicate drops a planned layout the accepted one has passed." (queue
+  item 32). D645's window split was on A3's list already.
+- **D647, lane determinism.** Asked: "Decision rows, 2 of 10: lane determinism (D647). The row's own
+  words: "Lane determinism: every lane cell starts from a declared, settled room." ... "Ruled by the
+  controller (2026-11-14); cost if wrong: one slice of lane code and its documents." What it
+  decided: a cell settles through three barriers on existing reads (`connected`,
+  `formation-settled`, `armed`) before its body runs, set by the recipe option `cellSettle: { kind:
+  'barriered', rtcReplacedLayoutOverlapMs }`; and the lane variables `_ORDER`, `_SEED`, `_ROOMS` and
+  `_ONLY`, where `_ONLY` supersedes the earlier row D638. You set only the acceptance, on
+  2026-11-14. It is built (`alm-conformance-scenario-definition.ts:35`) and the lane runs on it
+  daily; the open #998 adds a re-settle after a mid-cell change on top of it. Test tooling only. Do
+  you confirm it?" Options: "Confirm (Recommended)"; "Change it". Answer: "Confirm (Recommended)".
+- **D650, D651, D652 and D695, measurement and the local baseline.** Asked: "Decision rows, 3 of 10:
+  measurement and the local baseline (D650, D651, D652, D695). The rows' own words. D650: "The
+  measurement home, under D642. `packages/shared/measurement` owns `computeNearestRank`,
+  `BoundedHistogram` ... and `computeSameRegimeComparison`" ... "Each caller keeps its own answer
+  for no samples: the primitive returns `undefined` and does not choose a zero." ... "Ruled by the
+  controller (2026-11-16), under D642". D651: "The stage reports per session and payload-free
+  `selectionAgeMs`, `selectionToAdmissionMs`, `drainMessagesPercent` and `drainBytesPercent` as
+  `BoundedHistogram`s on the fixed bounds" ... "Ruled by the controller (2026-11-16), under D642,
+  amended by D656". D652: "The lane reads invariants, not deltas" ... "Ruled by the controller
+  (2026-11-16), under D642, amended by D656". D695: "Chosen while building and not asked: the order
+  refusals come before `different-regime`, and runs of one instant are refused." Your own rulings
+  D656, D672 and D695 already settled the band (10 % or 5 ms) and the run order. Still unconfirmed:
+  the one home for nearest-rank and the histogram, the four stage figures, lane cells asserting
+  relations and not latency, and the refusal order. All built; no gate reads the figures. Do you
+  confirm them?" Options: "Confirm (Recommended)"; "Change one". Answer: "Confirm (Recommended)".
+- **D653, D654, D658 and D659, the plan record and the leave repair.** Asked: "Decision rows, 4 of
+  10: the topology plan record and the leave repair (D653, D654, D658, D659). The rows' own words.
+  D653: "The plan record, under D642. Every published RTC topology plan carries one
+  `RtcTopologyPlanRecord`" ... "Ruled by the controller (2026-11-16), under D642, amended by D655".
+  D654: "One definition of attach, repair and reshape, under D653. `resolveTopologyPlanChange` ...
+  is the only place a plan is named" ... "Ruled by the controller (2026-11-16), under D653, amended
+  by D655 and D657". D658: "The leave repair as built, under D657. The four connect helpers of
+  `tree-dynamics-connect.ts` share one step, the existing `withInsertedEdge`" ... "Ruled by the
+  controller (2026-11-16), under D657". D659: "The ruling named the largest measured RTT; the spread
+  is the room graph's own unmeasured-pair weight, chosen while building so the complete graph reuses
+  the file that builds it, and it is open to the maintainer." Your rulings D655 and D657 answered
+  every question D653 and D654 left open. Still unconfirmed: how D658 factors the leave-repair
+  helpers, and D659's spread: an unmeasured pair weighs the worst measured RTT plus a hashed spread,
+  where your words tied all unmeasured pairs at the largest RTT. The spread changes only
+  tie-breaking between unmeasured pairs. All built and read in code. Do you confirm them?" Options:
+  "Confirm (Recommended)"; "Confirm all but the spread"; "Change another". Answer: "Confirm
+  (Recommended)".
+- **D668 and D666, the fault-proof harness.** Asked: "Decision rows, 5 of 10: the fault-proof
+  harness (D668, and two leftovers of D666). The rows' own words. D668: "Controller's choices: the
+  counts live with the page's connection and add up across every arming of one `faultId`, so a
+  reload starts them again; the order is strict, so a repeated value fails." D666: "Controller
+  choices: the target names follow the `RALLAR_API_BASE_URL` suffixes; a restart log is
+  `<log>.restart-<n>`; the lifecycle owner became a class with a state read so that a refusal is
+  decided before a control is called." Your ruling D672 confirmed D666's targets and restore and
+  D667; it did not name D668's two choices, D666's log name or its class. All four are test harness
+  only: no product path reads them, and the backlog already states that a reload restarts the
+  counts. Do you confirm them?" Options: "Confirm (Recommended)"; "Change one". Answer: "Confirm
+  (Recommended)".
+- **D692, recovery under loss.** Asked: "Decision rows, 6 of 10: recovery under loss (D692, with the
+  calls it names in D676, D678, D679, D681, D682, D685 and D689). The row's own words: "The
+  controller's rulings made while building D677 to D690, not the maintainer's, each with its cost if
+  wrong." ... "Each is on the maintainer's list." Its readings, in the row's order: `disposed` stays
+  silent to a duplicate; a gap NACK that names no range stays legal; the repair budget is keyed by
+  the receiver that misses the sequence ("open: whether a relay may spend it"); the repair-attempt
+  row moved to a new key with no old-shape reader; two pins of D573 and the D640 characterization
+  restated; the ended marker is a field on the stored row, written on every terminal settlement; no
+  marker without a stored row; "Superseded `ack-timeout` rows a moved deadline leaves are not
+  completed by the end; cost, one no-op work item per moved deadline"; held means every copy (D689);
+  "`firstAttempt` is optional ... one place an older row is read, not refused (for the maintainer)";
+  the inbound double dispatch is no stop; later requests for an ended message are refused without a
+  wire answer. Already settled: its first reading was overturned by D694; the rangeless gap NACK is
+  refused by your ruling today (G8); the budget and the relay go to decision 10's design;
+  held-per-copy is today's stated limit. Do you confirm the rest?" Options: "Confirm, fix two
+  (Recommended)"; "Confirm as built"; "Change another". Answer: "Confirm, fix two (Recommended)".
+  That option read: "The remaining readings are your rulings as built. Two small fixes join the
+  small-fixes queue item, after #1019: the end completes a superseded `ack-timeout` row, and a timed
+  receipt row without `firstAttempt` is refused, not read as an older build's row (the no-legacy
+  rule)." (queue item 26).
+- **D696, D698, D699 and D701, the held-send path.** Asked: "Decision rows, 7 of 10: the held-send
+  path (D696, D698, D699, D701). The rows' own words. D696: "The controller's calls, each the
+  maintainer's to overrule: the snapshot version travels on the authority's answer
+  (`PendingAuthority` `authorized.snapshotVersion`, absent when no room audience was read ...); the
+  replay's authority applies ingress's addressee check, beyond the design's letter ...; the composed
+  fixture runs 12 engine passes per step at one clock reading ...; a kept send that names no
+  deadline keeps the kept row's deadline ...; the hand-over is called in `replayAuthorized` ...; the
+  translation lives in `ws-queue-box-server-receipt-aggregation.ts` ...; the publisher recipe uses a
+  10 s deadline and a witness broadcast ...; `fenced-catch-up` over `ws` gains `acknowledged` ...;
+  the PostgreSQL case waits the existing 5 s ...; two api-v1 statements are restated (D698)." D698:
+  "The controller ruled them restated to the design's table (cost if wrong: none, since a wrong
+  statement fails)". D699: "The controller ruled that no case is added and the finding recorded".
+  D701 (1): "the narrowed audience is `['origin']`, not empty ... (the controller's call; cost if
+  wrong: none)". You approved the design these serve on 2026-11-20, and your ruling D701 already
+  confirmed four of them: the addressee check ("It stands"), the hand-over's call site, the 5 s
+  budget and the publisher recipe's wait. Still unconfirmed: the snapshot version field, the 12-pass
+  fixture, the no-deadline kept send, where the translation lives, the `fenced-catch-up` model,
+  D698, D699 and D701 (1). Do you confirm them?" Options: "Confirm (Recommended)"; "Change one".
+  Answer: "Confirm (Recommended)".
+- **D704, D705, D707, D708, D722, D727, D728, D729 and D734, the relay statement rules' part C.**
+  Asked: "Decision rows, 8 of 10: the relay statement rules, part C (D704, D705, D707, D708, D722,
+  D727, D728, D729, D734). The rows' own words. D703 says of them: "Cost if wrong: none is a
+  controller's call; each is the maintainer's to restate." D704: "`isALOwnWord`, which the
+  controller placed in `al-contracts/receipt-proof/al-receipt-proof.ts` rather than the plan's
+  `al-control.ts`". D705: "The controller's call: the forward set is the transition's, not stored
+  state". D707: "The controller's calls: five unnamed pins restated". D708: the copy pin "restated
+  to `duplicate`" and "`never-sent` added to the black-box safe view's list of guard names". D727:
+  "The controller ruled 11 further pins restated". D728: "(controller's option B: no key was frozen
+  for such a send, none stored)", so a relayed unreceipted gap NACK is verified against the key the
+  room registers for that recipient now. D729: "`readUpstreamPeerId` is a required runtime
+  dependency (controller, by the required-by-default rule ...)". D734: "Controller's calls:
+  `nack.v5` (`v4` refused `unsupported`), room-size grant, lazy read." D722: "(the controller's
+  call; cost if wrong: none, the receiver re-checks)". Two are behavioural: D728's current key, and
+  D734's cutover to `al.control.nack.v5` that refuses `v4`; the limits page already prints what that
+  cutover costs an open tab across a deploy. D729's other call was replaced by your ruling 18. The
+  rest are file placement and test restatements. Do you confirm them?" Options: "Confirm
+  (Recommended)"; "Change one". Answer: "Confirm (Recommended)".
+- **D601 to D606 and the controller parts of D582, D586, D595 and D597, Slice 8's receipt
+  statements.** Asked: "Decision rows, 9 of 10: Slice 8's receipt statements (D601 to D606, and the
+  controller parts of D582, D586, D595 and D597), made on 2026-11-11. A3's table names the range
+  D513 to D641, which holds them, but A3's text names Slices 3 to 7 and D607 to D641 only, so they
+  were never put to you. The rows' own words. D601: "C1, the statement rule. Two child controls (ACK
+  or NACK) about one recipient are one statement when they name it and either carry the same proof
+  identity ... or are both that recipient's own word on its own channel" ... "Ruled by the
+  controller (2026-11-11, in planning)". D602: "The bounded re-forward. ... Ruled by the controller
+  during execution". D603: "The outside-list capacity check spares a listed recipient. ... Ruled by
+  the controller during execution (2026-11-11, against the plan's 'the check stays')". D604: "The
+  three observation cells as built." D605: "The receipt-role identity join reads the ending
+  receipt." D606: "One statement is a proof and what it signs. ... Ruled by the controller in the
+  fix wave". D582: "(a controller ruling, overruling the plan's `missing-proof` for an honest
+  non-recipient hop-end)". Since then your rulings replaced D601's permissive fallback ("Forward
+  every control") and closed D606's pairwise encode, and you approved the relay-rules design built
+  on D601 and D606. D602 is S4, where relay-side verification was declined. D603 to D605 are
+  untouched. Signed receipts through relays ship as preview. Do you confirm them?" Options: "Confirm
+  (Recommended)"; "Change one". Answer: "Confirm (Recommended)". That option read: "D601 to D606 and
+  the controller parts of D582, D586, D595 and D597 are your rulings as built and as your later
+  rulings amended them. A3's text is corrected to name Slice 8."
+- **D403, `setPublisher`.** Asked: "Decision rows, 10 of 10: `setPublisher` (D403, Release 7). The
+  row's own words: "V1c formation tail 6: controller rulings from the final review; the connect
+  asserts its read twice, `setPublisher` stays." The setter is still on main: `setPublisher` in
+  `ws-queue-box-server-cluster-publication.ts:69`, called from `ws-queue-box-server-service.ts:814`.
+  The code standard bans setter injection ("Visible construction ... construct dependencies before
+  consumers"), and you had the connection service's setters replaced by construction in D649 ("In
+  this PR"). Row D410 lists "D403's `setPublisher`" as deferred; nothing confirms it. It is the one
+  call found that contradicts a standing rule. Replacing it is small, in server composition only,
+  with no database write; the open #1002 and #1003 both change the service file, so it would land
+  after them. What do you rule?" Options: "Replace by construction (Recommended)"; "Keep it,
+  registered". Answer: "Replace by construction (Recommended)". That option read: "D403's call is
+  changed: the publisher is constructed before the cluster publication, as D649 did for the
+  connection service. It joins the small-fixes queue item, after #1002 and #1003." (queue item 26).
