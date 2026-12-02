@@ -347,7 +347,9 @@ reviewer. This is what it does.
   `POST .../sessions/{sessionId}/drain/requests/{requestId}`, sits beside the disconnect route.
 - Only a relay may drain (ruling 8). The command's read phase loads the room's accepted layout. It marks the caller's
   own active session only when that layout forwards through it: two of its neighbours are not neighbours of
-  each other. A tree's inner session relays; a full mesh member does not, though it has two or more neighbours.
+  each other. A tree's inner session relays; a full mesh member does not, though it has two or more neighbours. The
+  rule was "two or more neighbours" until fix round 2: in cycle 2 of every six-agent-churn run at bf93dc6bb the held
+  layout was a full mesh, and both churners drained though nobody was fed through them.
 - Any other drain writes nothing: a leaf's, a full mesh member's, one the layout does not name, and one in a room
   with no active accepted layout. It writes no mark, no event and no re-plan, so it never passes a commanded room's hold.
 - A repeat keeps the first instant. A stale generation, a disconnected session and a group no longer active write
@@ -373,6 +375,8 @@ reviewer. This is what it does.
   it.
 - The relay keeps routing over the room layout it holds while its own presence drains (`isRoutedRoomLayoutOverlay`).
   Its snapshot sync keeps that layout when the snapshot names a newer one (`isHeldLayoutKeptWhileDraining`).
+- `reconcileGroupSnapshotAcceptedLayout` takes the overlay id and the repositories as inputs. The page passes its own,
+  and the relay mesh fixture passes each simulated session's, so both run the same reconcile.
 - The others admit the relay as a neighbour of the layout they replaced, for the overlap, because its session is still
   active.
 
@@ -420,4 +424,4 @@ reviewer. This is what it does.
   before. The limits page states it, with the failed departure.
 - Acceptance: three local `six-agent-churn` runs over `rtc`, with the load and the churn timing recorded in the
   publication workload document.
-- The bundle stays inside its budget: `browser/rallar.ts` is 339.8 of 340 KiB (brotli) after the final fix round.
+- The bundle stays inside its budget: `browser/rallar.ts` is 339.95 of 340 KiB (brotli) after fix round 2.
