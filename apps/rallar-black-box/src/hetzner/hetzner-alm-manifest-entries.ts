@@ -47,6 +47,7 @@ import { seededJitterStream } from '@shared-test/rallar-bb-test/conformance/alm/
 import { seededLossStream } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/fault-streams/seeded-loss-stream.ts';
 import { seededLossUnreceiptedStream } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/fault-streams/seeded-loss-unreceipted-stream.ts';
 import { handOverMidStream } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/hand-over/hand-over-mid-stream.ts';
+import { handOverTrackOrder } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/hand-over/hand-over-track-order.ts';
 import { handOverWsLegReorder } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/hand-over/hand-over-ws-leg-reorder.ts';
 import { leaderConfirms } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/leader-ack/leader-confirms.ts';
 import { leaderOutsideList } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/leader-ack/leader-outside-list.ts';
@@ -137,6 +138,7 @@ const HETZNER_WITHHELD_ALM_SCENARIOS: readonly HetznerWithheldAlmScenario[] = [
     { scenarioKey: 'seeded-jitter-stream', carriers: seededJitterStream.carriers },
     // The hand-over cells' lane evidence is local, as the fault streams' is: no hosted manifest changes for them.
     { scenarioKey: 'hand-over-ws-leg-reorder', carriers: handOverWsLegReorder.carriers },
+    { scenarioKey: 'hand-over-track-order', carriers: handOverTrackOrder.carriers },
     { scenarioKey: 'hand-over-mid-stream', carriers: handOverMidStream.carriers },
     // The edge order cells' lane evidence is local too: a combined recipe shares one connect, which declares no order.
     { scenarioKey: 'edge-order-stream', carriers: edgeOrderStream.carriers },

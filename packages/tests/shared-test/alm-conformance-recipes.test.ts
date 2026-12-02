@@ -407,6 +407,7 @@ const SCENARIO_KEYS_BY_CARRIER = {
         'receipt-exhausted-fallback',
         'no-fallback-after-deadline',
         'hand-over-ws-leg-reorder',
+        'hand-over-track-order',
         'ws-unicast-receipt',
         'unicast-fallback',
         'server-command-refused-at-call',
@@ -941,6 +942,7 @@ describe('alm-conformance recipe family', () => {
             'receipt-exhausted-fallback',
             'no-fallback-after-deadline',
             'hand-over-ws-leg-reorder',
+            'hand-over-track-order',
             'ws-unicast-receipt',
             'unicast-fallback',
             'server-command-refused-at-call',
@@ -1883,6 +1885,10 @@ describe('alm-conformance recipe family', () => {
             // The WS-leg reorder holds send 2 on both legs, then send 3 on its RTC leg alone.
             ...['hold-rtc', 'hold-ws', 'hold-3-rtc'].map((hold) =>
                 `rtc-with-ws-fallback hand-over-ws-leg-reorder sender alm-rtc-with-ws-fallback-hand-over-ws-leg-reorder-sender-${hold}`
+            ),
+            // The track-order cell holds send 2 on RTC, then RTC at its watermark for send 3, in a room of two pages.
+            ...['hold-2-3-rtc', 'hold-backpressure'].map((hold) =>
+                `rtc-with-ws-fallback hand-over-track-order sender alm-rtc-with-ws-fallback-hand-over-track-order-sender-${hold}`
             ),
             // The mid-stream hand-over holds sends 4 to 6 on their RTC leg alone, once send 3 was acknowledged.
             'rtc-with-ws-fallback hand-over-mid-stream sender alm-rtc-with-ws-fallback-hand-over-mid-stream-sender-hold-4-5-6-rtc'

@@ -214,6 +214,7 @@ const CARRIER_SCENARIO_IDS = {
         'receipt-exhausted-fallback',
         'no-fallback-after-deadline',
         'hand-over-ws-leg-reorder',
+        'hand-over-track-order',
         'ws-unicast-receipt',
         'unicast-fallback',
         'server-command-refused-at-call',
