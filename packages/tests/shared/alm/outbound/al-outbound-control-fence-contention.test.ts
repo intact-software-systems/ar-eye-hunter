@@ -22,8 +22,10 @@ import type {
     ALOutboundDispatchPlan,
     ALOutboundRuntimeDiagnosticsEvent
 } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
+import type { ALControlAdmissionCandidate } from '@shared/alm/outbound/compute-al-outbound-control-admission.ts';
 import { AL_OUTBOUND_COMMIT_ATTEMPTS, ALOutboundControlAdmission } from '@shared/alm/outbound/control/al-outbound-control-admission.ts';
 import { ALWorkHandler } from '@shared/alm/work/al-work-handler.ts';
+import type { ALWorkClaim } from '@shared/alm/work/al-work-queue-port.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 
 import { createOutboundMessage, createOutboundTestRuntimeFor } from '../outbound-runtime-test-fixture.ts';
@@ -81,6 +83,16 @@ type ControlAdmissionEvent = Extract<ALOutboundRuntimeDiagnosticsEvent, { kind: 
 type DrainEvent = Extract<ALOutboundRuntimeDiagnosticsEvent, { kind: 'effect-drain'; }>;
 
 const writers = new AsyncLocalStorage<WriterLabel>();
+
+/** What a fence row holds: the message's or the sender's version. */
+type FenceValue = Readonly<{ version: number; }>;
+
+function decodeFenceValue(value: unknown): FenceValue {
+    if (typeof value !== 'object' || value === null || !('version' in value) || typeof value.version !== 'number') {
+        throw new TypeError('A fence row holds no version');
+    }
+    return { version: value.version };
+}
 const HELD_MSG_RESOURCE = 'held';
 const REQUESTERS = ['peer-1', 'peer-2'] as const;
 /** The renewal schedule's offsets (request 1 at the gap, then 1 s, 2 s, 4 s after the one before), halved. */
@@ -93,7 +105,7 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 /** The map behind a store that pays `opDelayMs` for every read and list, and twice that per write, inside its lock. */
 class SlowAdmissionBackend extends InMemoryAdmissionBackend {
     private readonly opDelayMs: number;
-    private readonly onFence: (key: string, value: unknown, writer: WriterLabel | undefined) => void;
+    private readonly onFence: (key: string, value: FenceValue, writer: WriterLabel | undefined) => void;
 
     constructor(
         state: ReturnType<typeof createInMemoryALAdmissionState>,
@@ -120,22 +132,15 @@ class SlowAdmissionBackend extends InMemoryAdmissionBackend {
         executionExpiresAtMs: number | null = null
     ): Promise<T> {
         await sleep(this.opDelayMs);
-        const fences: [string, unknown][] = [];
+        const fences: [string, FenceValue][] = [];
         const writer = writers.getStore();
         const result = await super.write(async (tx) => {
-            const recorded = new Proxy(tx, {
-                get(target, property) {
-                    if (property === 'setFence') {
-                        return async (key: string, value: unknown, expireAt?: number) => {
-                            fences.push([key, value]);
-                            return await target.setFence(key, value, expireAt);
-                        };
-                    }
-                    const member = Reflect.get(target, property) as unknown;
-                    return typeof member === 'function' ? (member as (...args: unknown[]) => unknown).bind(target) : member;
-                }
+            const setFence = tx.setFence.bind(tx);
+            vi.spyOn(tx, 'setFence').mockImplementation(async (key, value, expireAt) => {
+                fences.push([key, decodeFenceValue(value)]);
+                return await setFence(key, value, expireAt);
             });
-            const written = await fn(recorded);
+            const written = await fn(tx);
             await sleep(this.opDelayMs);
             return written;
         }, executionExpiresAtMs);
@@ -157,7 +162,7 @@ async function runProbe(opDelayMs: number): Promise<ProbeResult> {
             opDelayMs,
             onFence: (key, value, writer) => {
                 if (key.includes('msg-version') && key.includes(encodeURIComponent(message.id.msgId))) {
-                    moves.push({ version: (value as { version: number; }).version, atMs: elapsed(), writer });
+                    moves.push({ version: value.version, atMs: elapsed(), writer });
                 }
             }
         }
@@ -231,17 +236,26 @@ async function runProbe(opDelayMs: number): Promise<ProbeResult> {
     return { opDelayMs, claimRuns, windowMs, fenceChecks, moves, admissions, arrivals, drains };
 }
 
+/** The handler's private run of one claim, reached through its prototype as a probe of its internals must. */
+interface ALWorkHandlerRunOne {
+    runOne(claim: ALWorkClaim, ...rest: readonly never[]): Promise<object>;
+}
+
+/** The control admission's private fence check, reached through its prototype as a probe of its internals must. */
+interface ALOutboundControlFenceCheck {
+    hasCurrentControlFence(tx: ALAdmissionWorkWriteContext, computed: ALControlAdmissionCandidate): Promise<boolean>;
+}
+
 /** Labels every write a batch claim makes with the claim's work kind, read from its effect id. */
 function instrumentClaimWriters(claimRuns: ClaimRun[], elapsed: () => number): void {
-    const prototype = ALWorkHandler.prototype as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>;
-    const runOne = prototype['runOne']!;
-    vi.spyOn(prototype, 'runOne').mockImplementation(function (this: unknown, ...args: unknown[]) {
-        const claim = args[0] as { entry: { resource: string; }; };
+    const prototype = ALWorkHandler.prototype as never as ALWorkHandlerRunOne;
+    const runOne = prototype.runOne;
+    vi.spyOn(prototype, 'runOne').mockImplementation(function (this: ALWorkHandlerRunOne, claim, ...rest) {
         const { payload } = JSON.parse(claim.entry.resource) as { payload: { kind: string; msg?: ALMessage; }; };
         const label = payload.kind === 'admit-control' ? `replay:${payload.msg!.id.msgId}` : payload.kind;
         const run: ClaimRun = { label, startedAtMs: elapsed(), endedAtMs: undefined };
         claimRuns.push(run);
-        return writers.run({ origin: 'batch', label }, () => runOne.apply(this, args)).finally(() => {
+        return writers.run({ origin: 'batch', label }, () => runOne.call(this, claim, ...rest)).finally(() => {
             run.endedAtMs = elapsed();
         });
     });
@@ -249,20 +263,21 @@ function instrumentClaimWriters(claimRuns: ClaimRun[], elapsed: () => number): v
 
 /** Records each control's fence check: the version its decision read against the version its write found. */
 function instrumentFenceChecks(checks: FenceCheck[], backend: SlowAdmissionBackend): void {
-    const prototype = ALOutboundControlAdmission.prototype as unknown as Record<string, (...args: unknown[]) => Promise<boolean>>;
-    const hasCurrentControlFence = prototype['hasCurrentControlFence']!;
-    vi.spyOn(prototype, 'hasCurrentControlFence').mockImplementation(async function (this: unknown, ...args: unknown[]) {
-        const computed = args[1] as {
-            read: { parsed: { msgId?: string; }; };
-            messageFence: { originPeerId: string; msgId: string; expectedVersion: number | undefined; };
-        };
-        const held = await hasCurrentControlFence.apply(this, args);
-        const versionKey = backend.peekKeys().find((key) => key.includes('msg-version') && key.includes(encodeURIComponent(computed.messageFence.msgId)));
+    const prototype = ALOutboundControlAdmission.prototype as never as ALOutboundControlFenceCheck;
+    const hasCurrentControlFence = prototype.hasCurrentControlFence;
+    vi.spyOn(prototype, 'hasCurrentControlFence').mockImplementation(async function (
+        this: ALOutboundControlFenceCheck,
+        tx,
+        computed
+    ) {
+        const fence = computed.messageFence!;
+        const held = await hasCurrentControlFence.call(this, tx, computed);
+        const versionKey = backend.peekKeys().find((key) => key.includes('msg-version') && key.includes(encodeURIComponent(fence.msgId)));
         const current = versionKey === undefined ? undefined : backend.peek(versionKey);
         checks.push({
             writer: writers.getStore(),
-            control: writers.getStore()?.label ?? 'unknown',
-            expectedVersion: computed.messageFence.expectedVersion,
+            control: writers.getStore()?.label ?? 'unlabelled',
+            expectedVersion: fence.expectedVersion,
             currentVersion: (current?.value as { version: number; } | undefined)?.version,
             held
         });

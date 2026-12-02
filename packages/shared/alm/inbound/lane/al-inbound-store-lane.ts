@@ -642,13 +642,12 @@ export class ALInboundStoreLane {
         evidence: ALInboundAcknowledgementEvidence | undefined
     ): Promise<ALWorkOutcome> {
         evidence?.beginAttempt(this.input.lane);
-        const rejection = payload.expiresAtMs <= this.readNowMs()
-            ? undefined
-            : await readALInboundControlReplayRejection({
-                pending: payload,
-                receiver: this.input.receiver,
-                admissionStore: this.input.stores.admissionStore
-            });
+        const rejection = await readALInboundControlReplayRejection({
+            pending: payload,
+            receiver: this.input.receiver,
+            admissionStore: this.input.stores.admissionStore,
+            nowMs: this.readNowMs()
+        });
         if (rejection !== undefined) {
             recordALInboundAdmissionOutcome(this.dependencies.diagnostics, {
                 workerId: this.input.runtime.effectWorkerId,

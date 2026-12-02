@@ -15,6 +15,7 @@ import { ALAdmissionCorruptionError } from '@shared/alm/al-admission-decoder.ts'
 import { ALAdmissionBackendConflictError } from '@shared/alm/ALAdmissionBackendConflictError.ts';
 import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
 import { toALIdentityConflictNack } from '@shared/alm/delivery/al-control-identity-conflict.ts';
+import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import {
     createALOutboundAdmissionStore,
     type ALOutboundAdmissionStore,
@@ -80,7 +81,7 @@ describe('a second, differing control for a parked control\'s slot (gap 1)', () 
 describe('the sender of a refused control', () => {
     it('refuses the identity-conflict NACK about it as about no message it owns, settling and writing nothing', async () => {
         const stores = createDefaultOutboundTestStores();
-        const settlements: unknown[] = [];
+        const settlements: ALDeliverySettlement[] = [];
         const runtime = createDefaultOutboundTestRuntime({
             stores,
             queueEngine: new InboxOutboxEngine(),

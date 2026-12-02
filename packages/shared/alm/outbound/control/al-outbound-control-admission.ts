@@ -14,7 +14,6 @@ import type {
 } from '../../al-admission-work-backend.ts';
 import { ALAdmissionBackendConflictError } from '../../ALAdmissionBackendConflictError.ts';
 import { toExpireAtTimestampFromNow, type NormalizedALRuntimeStoreRetentionConfig } from '../../ALStoreRetention.ts';
-import { validateALParkedControlIdentity } from '../../delivery/al-control-identity-conflict.ts';
 import { computeALVolatileControlRowExpiryMs } from '../../delivery/compute-al-volatile-control-row-expiry-ms.ts';
 import type { ALWorkQueuePort } from '../../work/al-work-queue-port.ts';
 import type {
@@ -63,6 +62,7 @@ import {
     readsALOutboundCanonicalRepairFacts,
     toALOutboundCanonicalRepairFacts
 } from './is-al-outbound-expected-repair-peer.ts';
+import { readALOutboundParkedControlAnswer } from './read-al-outbound-parked-control-answer.ts';
 import {
     readALOutboundRecipientProof,
     toALOutboundRefusedControlAdmission,
@@ -487,23 +487,20 @@ export class ALOutboundControlAdmission<TPrepared> {
         source: ALOutboundControlSource,
         nowMs: number
     ): Promise<ALOutboundControlAdmissionResult> {
-        const expiresAtMs = toExpireAtTimestampFromNow(this.retention.durableEffectTtlMs, nowMs);
+        const pending: ALOutboundPendingControl = {
+            kind: 'admit-control',
+            msg,
+            source,
+            expiresAtMs: toExpireAtTimestampFromNow(this.retention.durableEffectTtlMs, nowMs)
+        };
         const retained = await this.port.retainIfAbsent(computeALOutboundWorkEntry({
             namespace: this.namespace,
             effectId: toALOutboundPendingControlId(msg),
-            payload: { kind: 'admit-control', msg, source, expiresAtMs },
+            payload: pending,
             observedAtMs: nowMs,
             retryAtMs: nowMs,
-            expireAtTimestamp: expiresAtMs
+            expireAtTimestamp: pending.expiresAtMs
         }));
-        const parked = await this.effectStore.readWorkSnapshot(retained, undefined);
-        if (parked.payload.kind !== 'admit-control') {
-            throw new ALAdmissionCorruptionError(
-                JSON.stringify(retained.key),
-                new TypeError('A parked control slot holds other work')
-            );
-        }
-        const validated = validateALParkedControlIdentity(msg, parked.payload.msg);
-        return validated.left ?? { kind: 'pending-control' };
+        return await readALOutboundParkedControlAnswer(this.effectStore, retained, pending);
     }
 }

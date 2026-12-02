@@ -670,8 +670,9 @@ describe('outbound control admission identity', () => {
         const { backend, admissionStore, control } = createFixture();
         await seedDirectObligation(admissionStore);
         loseCommits(backend, AL_OUTBOUND_COMMIT_ATTEMPTS - 1);
+        // The private proof read, reached through the prototype as a test of a call's internals must.
         const proofs = vi.spyOn(
-            ALOutboundControlAdmission.prototype as unknown as Record<'readRecipientProof', () => Promise<unknown>>,
+            ALOutboundControlAdmission.prototype as never as Record<'readRecipientProof', () => Promise<object>>,
             'readRecipientProof'
         );
 
