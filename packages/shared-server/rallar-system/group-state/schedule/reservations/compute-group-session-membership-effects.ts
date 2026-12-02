@@ -72,6 +72,7 @@ export function computeGroupSessionMembershipEffects(
             reservations: replaceSessionWaitlist(next, eligible),
             schedule,
             maxPlayers: group.maxMembers,
+            lobbyPolicy: lobby?.policy,
             allocationRevision: group.snapshotVersion,
             cutoffEpochMs: lobby?.registration.atEpochMs ?? undefined,
             activePlayerPrincipalIds: activePlayers,

@@ -25,13 +25,16 @@ export function guestRoomProofKey(room: GroupRef, baseUrl = readApiBaseUrl()): s
 export class GuestRoomRequests {
     readonly baseUrl = readApiBaseUrl();
     readonly key: string;
+    private readonly proofKey: string;
 
-    constructor(room: GroupRef) {
+    constructor(room: GroupRef, identity: 'room' | 'booking' = 'room') {
         this.key = guestRoomProofKey(room, this.baseUrl);
+        this.proofKey = identity === 'room' ? this.key :
+            'rallar.booking.guest.' + JSON.stringify([this.baseUrl, room.applicationId, room.workspaceId]);
     }
 
     proof(): Promise<string> {
-        return browserCredentialStore.readOrCreate(this.key, createRoomGuestSecret());
+        return browserCredentialStore.readOrCreate(this.proofKey, createRoomGuestSecret());
     }
 
     async decide(slot: string, action: string, enteredCode = '', reviewed = ''): Promise<GuestRoomRequests.Decision> {

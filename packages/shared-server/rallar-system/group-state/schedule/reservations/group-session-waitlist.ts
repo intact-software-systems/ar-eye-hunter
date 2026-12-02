@@ -1,3 +1,5 @@
+import type { RoomLobby } from '@shared/api/room-lobbies/room-lobby.ts';
+import { allocateLiveStandby } from './live-standby-allocation.ts';
 import { requirePositiveInteger } from '@shared/api/exact-object-decoding.ts';
 import { toGroupSessionTiming, type GroupSessionSchedule } from '@shared/api/group-sessions/group-session-schedule.ts';
 import {
@@ -10,10 +12,12 @@ import type { GroupSessionReservations } from './group-session-reservations.ts';
 export type SessionWaiter =
     & { readonly eligibleUntilEpochMs?: number; }
     & (
-        | { readonly principalId: string; readonly state: 'waiting' | 'expired'; }
+        | { readonly principalId: string; readonly state: 'waiting' | 'expired' | 'standby-invited'; }
+        | { readonly principalId: string; readonly state: 'standby-waiting'; readonly scheduled: boolean; }
+        | { readonly principalId: string; readonly state: 'standby-accepted'; readonly expiresAtEpochMs: number; }
         | {
             readonly principalId: string;
-            readonly state: 'offered';
+            readonly state: 'offered' | 'standby-offered';
             readonly revision: number;
             readonly expiresAtEpochMs: number;
         }
@@ -29,7 +33,9 @@ export function transferableSessionPrincipals(reservations: GroupSessionReservat
         ...reservations.principalIds,
         ...(reservations.waitlist ?? []).filter((row) =>
             (row.eligibleUntilEpochMs ?? Infinity) > now &&
-            (row.state === 'waiting' || (row.state === 'offered' && row.expiresAtEpochMs > now))
+            (row.state === 'waiting' || row.state === 'standby-waiting' || row.state === 'standby-invited' ||
+                ((row.state === 'offered' || row.state === 'standby-offered' || row.state === 'standby-accepted') &&
+                    row.expiresAtEpochMs > now))
         ).map((row) => row.principalId)
     ];
 }
@@ -60,12 +66,16 @@ export interface SessionAllocation {
     readonly nowEpochMs: number;
     readonly cutoffEpochMs?: number;
     readonly allocationRevision?: number;
+    readonly lobbyPolicy?: RoomLobby.Policy;
     readonly offerWindows?: SessionOfferWindows;
 }
 
 /** Claim, withdrawal, membership departure and the durable wake all use this allocator. */
 export function allocateScheduledSeats(input: SessionAllocation): GroupSessionReservations {
     const { reservations, nowEpochMs, schedule } = input;
+    if (schedule.liveStandby && nowEpochMs >= toGroupSessionTiming(schedule, nowEpochMs).lobbyOpensAtEpochMs) {
+        return allocateLiveStandby(input);
+    }
     if (!reservations.waitlist?.length) {
         return reservations;
     }

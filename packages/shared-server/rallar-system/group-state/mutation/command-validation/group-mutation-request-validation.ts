@@ -190,6 +190,7 @@ const GROUP_MUTATION_REQUEST_KEYS: Readonly<Record<GroupMutationCommand['operati
         'retention',
         'scheduledStartAtEpochMs',
         'guestBooking',
+        'liveStandby',
         'maxMembers',
         'maxSpectators',
         'maxSessionsPerMember',
@@ -262,7 +263,7 @@ const GROUP_MUTATION_REQUEST_KEYS: Readonly<Record<GroupMutationCommand['operati
         'invitedByPrincipalId',
         'invitationExpiresAtEpochMs'
     ],
-    changeGroupSession: [...MUTATION_REQUEST_KEYS, 'action', 'expectedScheduleRevision', 'offerRevision', 'subscription', 'startsAtEpochMs'],
+    changeGroupSession: [...MUTATION_REQUEST_KEYS, 'action', 'expectedScheduleRevision', 'offerRevision', 'previousSeatRoom', 'previousStandbyRoom', 'subscription', 'startsAtEpochMs'],
     rotateGroupJoinCode: [...MUTATION_REQUEST_KEYS, 'joinCode', 'expiresAtEpochMs'],
     connectPresence: [
         ...MUTATION_REQUEST_KEYS,

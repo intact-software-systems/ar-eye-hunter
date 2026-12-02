@@ -1,3 +1,5 @@
+import type { SessionAttendance } from './session-attendance.ts';
+import { decodeExactGroupRef } from '../../encoding/decode-exact-group-ref.ts';
 import { assertValidRallarRouteId } from '../rallar-validation.ts';
 import { decodeEventPushSubscription, type EventPushSubscription } from '../room-events/room-event-alerts.ts';
 import type { ApiJsonObject } from '../api-json-value.ts';
@@ -12,6 +14,8 @@ export interface GroupSessionSchedule {
     readonly seriesHostId?: string;
     readonly revision: number;
     readonly guestBooking?: true;
+    readonly liveStandby?: true;
+    readonly startedAtEpochMs?: number;
     readonly startsAtEpochMs: number;
     readonly cancelledAtEpochMs: number | null;
 }
@@ -36,6 +40,8 @@ export function readGroupSessionSchedule(metadata: ApiJsonObject): GroupSessionS
         revision: schedule.revision,
         ...(schedule.seriesId !== undefined && { seriesId: schedule.seriesId }),
         ...(schedule.seriesHostId !== undefined && { seriesHostId: schedule.seriesHostId }),
+        ...(schedule.startedAtEpochMs !== undefined && { startedAtEpochMs: schedule.startedAtEpochMs }),
+        ...(schedule.liveStandby && { liveStandby: true }),
         ...(schedule.guestBooking && { guestBooking: true }),
         startsAtEpochMs: schedule.startsAtEpochMs,
         cancelledAtEpochMs: schedule.cancelledAtEpochMs
@@ -44,15 +50,22 @@ export function readGroupSessionSchedule(metadata: ApiJsonObject): GroupSessionS
 
 export function assertGroupSessionSchedule(value: unknown): asserts value is GroupSessionSchedule {
     const schedule = requireRecord(value, 'Scheduled session');
-    requireExactOptionalKeys({ value: schedule, required: ['revision', 'startsAtEpochMs', 'cancelledAtEpochMs'], optional: ['guestBooking', 'seriesId', 'seriesHostId'], label: 'Scheduled session' });
+    requireExactOptionalKeys({ value: schedule, required: ['revision', 'startsAtEpochMs', 'cancelledAtEpochMs'], optional: ['startedAtEpochMs', 'liveStandby', 'guestBooking', 'seriesId', 'seriesHostId'], label: 'Scheduled session' });
     if (schedule.seriesHostId !== undefined) {
         if (schedule.seriesId === undefined) throw new TypeError('A date host requires a series.');
         assertValidRallarRouteId(schedule.seriesHostId);
     }
     if (schedule.seriesId !== undefined) assertValidRallarRouteId(schedule.seriesId);
+    if (schedule.liveStandby !== undefined && schedule.liveStandby !== true) throw new TypeError('Invalid live standby setting.');
     if (schedule.guestBooking !== undefined && schedule.guestBooking !== true) throw new TypeError('Invalid scheduled guest booking policy.');
     requirePositiveInteger(schedule.revision, 'Scheduled session revision');
     assertScheduleTimestamp(schedule.startsAtEpochMs);
+    if (schedule.startedAtEpochMs !== undefined) {
+        requireEpoch(schedule.startedAtEpochMs, 'Actual scheduled session start');
+        if (!schedule.liveStandby || schedule.cancelledAtEpochMs !== null || schedule.startedAtEpochMs < schedule.startsAtEpochMs) {
+            throw new TypeError('Invalid start for a standby session.');
+        }
+    }
     if (schedule.cancelledAtEpochMs !== null) {
         assertScheduleTimestamp(schedule.cancelledAtEpochMs);
     }
@@ -87,8 +100,10 @@ function assertScheduleTimestamp(value: unknown): asserts value is number {
 /** One authenticated account's intent, fenced against the schedule it reviewed. */
 export interface GroupSessionChange {
     readonly subscription?: EventPushSubscription;
-    readonly action: 'enable-seat-alerts' | 'disable-seat-alerts' | 'reserve' | 'withdraw' | 'wait' | 'accept-offer' | 'reconfirm' | 'reschedule' | 'cancel';
+    readonly action: 'enable-seat-alerts' | 'disable-seat-alerts' | 'reserve' | 'withdraw' | 'wait' | 'accept-offer' | 'reconfirm' | 'reschedule' | 'cancel' | 'confirm-standby' | 'accept-standby' | 'start-session';
     readonly offerRevision?: number;
+    readonly previousSeatRoom?: GroupRef;
+    readonly previousStandbyRoom?: GroupRef;
     readonly expectedScheduleRevision: number;
     readonly startsAtEpochMs: number | null;
 }
@@ -98,13 +113,21 @@ export interface ChangeGroupSessionRequest extends MutationActorInput, GroupSess
 /** Callers own their enclosing request keys; every session intent field is mandatory. */
 export function assertGroupSessionChange(value: unknown): asserts value is GroupSessionChange {
     const change = requireRecord(value, 'Session change');
-    if (typeof change.action !== 'string' || !['enable-seat-alerts', 'disable-seat-alerts', 'reserve', 'withdraw', 'wait', 'accept-offer', 'reconfirm', 'reschedule', 'cancel'].includes(change.action)) {
+    if (typeof change.action !== 'string' || !['enable-seat-alerts', 'disable-seat-alerts', 'reserve', 'withdraw', 'wait', 'accept-offer', 'reconfirm', 'reschedule', 'cancel', 'confirm-standby', 'accept-standby', 'start-session'].includes(change.action)) {
         throw new TypeError('Session change action is invalid');
     }
     if (change.action === 'enable-seat-alerts') decodeEventPushSubscription(change.subscription);
     else if ('subscription' in change) throw new TypeError('Only notification consent can specify a device.');
-    if (change.action === 'accept-offer') requirePositiveInteger(change.offerRevision, 'Scheduled seat offer revision');
+    if (change.action === 'accept-offer' || change.action === 'accept-standby') requirePositiveInteger(change.offerRevision, 'Scheduled seat offer revision');
     else if ('offerRevision' in change) throw new TypeError('Only a scheduled offer acceptance identifies an offer.');
+    if ('previousSeatRoom' in change) {
+        if (change.action !== 'accept-standby') throw new TypeError('Only standby acceptance can release a prior seat.');
+        decodeExactGroupRef(change.previousSeatRoom, 'Reviewed prior seat');
+    }
+    if ('previousStandbyRoom' in change) {
+        if (change.action !== 'confirm-standby') throw new TypeError('Only standby confirmation can replace a prior queue.');
+        decodeExactGroupRef(change.previousStandbyRoom, 'Reviewed prior standby queue');
+    }
     requirePositiveInteger(change.expectedScheduleRevision, 'Expected schedule revision');
     if (change.action === 'reschedule') {
         assertScheduleTimestamp(change.startsAtEpochMs);
@@ -115,6 +138,7 @@ export function assertGroupSessionChange(value: unknown): asserts value is Group
 }
 
 export interface GroupSessionPreview {
+    readonly attendance?: SessionAttendance;
     readonly roomRef: GroupRef;
     readonly displayName: string;
     readonly schedule: GroupSessionSchedule;
@@ -122,7 +146,11 @@ export interface GroupSessionPreview {
     readonly serverNowEpochMs: number;
     readonly maxPlayers: number;
     readonly availableSeats: number;
-    readonly participation: 'none' | 'reserved' | 'admitted' | 'needs-confirmation' | 'transferred' | 'waiting' | 'offered' | 'offer-expired';
+    readonly participation: 'none' | 'reserved' | 'admitted' | 'needs-confirmation' | 'transferred' | 'waiting' | 'offered' | 'offer-expired' | 'standby-waiting' | 'standby-offered' | 'standby-accepted';
+    readonly standbyOpen?: boolean;
+    readonly entryByEpochMs?: number;
+    readonly previousSeatRoom?: GroupRef;
+    readonly previousStandbyRoom?: GroupRef;
     readonly offer?: { readonly revision: number; readonly expiresAtEpochMs: number };
     readonly reconfirmByEpochMs?: number;
     readonly isOrganizer: boolean;
@@ -156,6 +184,9 @@ export function groupSessionStartRefusal(metadata: ApiJsonObject, nowEpochMs: nu
             code: 'session-not-started',
             message: 'Wait until the scheduled start time before starting gameplay.'
         };
+    }
+    if (schedule.liveStandby && schedule.startedAtEpochMs === undefined) {
+        return { code: 'session-not-started', message: 'The host must start the session before gameplay.' };
     }
     return null;
 }

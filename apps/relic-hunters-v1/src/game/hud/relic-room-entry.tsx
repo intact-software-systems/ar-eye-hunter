@@ -1,5 +1,5 @@
 import { SessionSeriesPanel } from '@shared-react/session-series-panel.tsx';
-import { GuestSessionBookingPanel } from '@shared-react/guest-session-booking-panel.tsx';
+import { ActiveGuestAttendance, GuestSessionBookingPanel } from '@shared-react/guest-session-booking-panel.tsx';
 import {
     useEffect,
     useState,
@@ -51,6 +51,7 @@ export function RelicRoomEntry({ game }: RelicRoomEntryProps) {
     return (
         <section className="panel stack" aria-label="Shared room entry">
             <h3>Enter a shared expedition</h3>
+            <ActiveGuestAttendance session={game.session} rooms={game.rooms} entry={owner} />
             <SessionSeriesPanel key={game.session?.sessionId} scope={RELIC_ROOM_SCOPE} session={game.session} />
             {!game.session && entry.destination?.intent === 'preview-session' && (
                 <GuestSessionBookingPanel key={JSON.stringify(entry.destination.roomRef)} room={entry.destination.roomRef} entry={owner} />

@@ -1,3 +1,4 @@
+import { proveScheduledStandby } from './scheduled-standby-cluster-journey.mts';
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { chromium, expect } from '@playwright/test';
@@ -182,5 +183,10 @@ await runManagedClusterProof({
             await expect(allocated).toContainText('Your lobby seat is reserved.');
             await expect(other.getByRole('button', { name: 'Reserve as a guest' })).toBeDisabled();
         } finally { send.resolve(); }
+        await proveScheduledStandby({
+            first: { api: first.baseUrl, origin: new URL(holder.link).origin + '/', browser: holder.page.context().browser()! },
+            second: { api: second.baseUrl, origin: new URL(visitor.link).origin + '/', browser: visitor.page.context().browser()! },
+            owner, users
+        });
     }
 });

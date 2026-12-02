@@ -1,3 +1,5 @@
+import { readGroupSessionSchedule } from '@shared/api/group-sessions/group-session-schedule.ts';
+import { startScheduledGameplay } from '@shared-web/browser/rooms/sessions/start-scheduled-gameplay.ts';
 import {
     decodeRelicSnapshotPayload,
     hasUnfinishedRelicParticipation,
@@ -1175,6 +1177,13 @@ export class RelicHuntersRuntime {
             return;
         }
         try {
+            if (input.kind === 'start-expedition') {
+                const room = this.deps.roomState().currentRoom;
+                if (room && readGroupSessionSchedule(room.group.metadata)?.liveStandby) {
+                    await startScheduledGameplay({ room: room.group, session: attempt.session, isCurrent: () => this.current(attempt, true) });
+                    if (!this.current(attempt, true)) return;
+                }
+            }
             const outcome = await deliverRelicCommand({
                 dependencies: this.deps,
                 participation: this.admission,

@@ -1,3 +1,4 @@
+import type { StandbyLobbySeatsRead } from '../schedule/release-prior-lobby-seat.ts';
 import type { SessionOfferWindows } from '@shared/api/group-sessions/session-offer-windows.ts';
 import type { PersistedAuthSession } from '../../auth/persistence/persisted-auth-session.ts';
 import type { GroupGuestAdmission } from './membership/group-guest-admission.ts';
@@ -96,7 +97,7 @@ export type GroupMutationCommand =
         & Readonly<{
             operation: 'changeGroupSession';
             input: NullableActorInput & (GroupSessionChange | {
-                readonly action: 'settle-waitlist'; readonly groupCreatedAtEpochMs: number; readonly dueAtEpochMs: number;
+                readonly action: 'settle-waitlist'; readonly lobbyActivationId?: string; readonly groupCreatedAtEpochMs: number; readonly dueAtEpochMs: number;
                 readonly startsAtEpochMs: null; readonly expectedScheduleRevision: number;
             } | GuestTransferCommand & { readonly startsAtEpochMs: null; readonly expectedScheduleRevision: number });
         }>
@@ -506,6 +507,8 @@ export interface GroupMutationIdempotencyRecord {
 }
 
 export interface GroupMutationRead {
+    readonly standbyLobbySeats?: StandbyLobbySeatsRead;
+    readonly standbySwitch?: import('../schedule/read-standby-switch.ts').StandbySwitchRead;
     readonly guestTransportRows?: readonly RuntimeStateEntryValue<PersistedAuthSession>[];
     readonly sessionViewAudience: GroupSessionViewAudience | null;
     readonly sessionIntent: RuntimeStateEntryValue<StoredGroupSessionIntent> | null;
@@ -761,7 +764,7 @@ export interface GroupMutationPersistence {
 
 export type GroupMutationComputedWrite =
     & GroupMutationDomainWrite
-    & Readonly<{ persistence: GroupMutationPersistence; }>;
+    & Readonly<{ persistence: GroupMutationPersistence; standbyRelease?: GroupMutationComputedWrite; }>;
 
 export type GroupMutationComputed =
     | Readonly<{

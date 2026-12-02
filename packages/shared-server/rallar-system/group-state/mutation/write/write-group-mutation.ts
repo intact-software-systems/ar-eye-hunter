@@ -13,7 +13,7 @@ import type {
 
 export async function writeGroupMutation(
     transaction: PSqlSql,
-    computed: Pick<GroupMutationComputedWrite, 'persistence' | 'outboxWrites' | 'receipt'>
+    computed: Pick<GroupMutationComputedWrite, 'persistence' | 'outboxWrites' | 'receipt' | 'standbyRelease'>
 ): Promise<GroupMutationReceipt> {
     await executeGuardedGroupMutationBatch(transaction, computed.persistence.guardedBatch);
     if (computed.persistence.lifecyclePolicyWrite) {
@@ -25,6 +25,7 @@ export async function writeGroupMutation(
     for (const outboxWrite of computed.outboxWrites) {
         await writeAppOutboxInsert(transaction, outboxWrite);
     }
+    if (computed.standbyRelease) await writeGroupMutation(transaction, computed.standbyRelease);
     return computed.receipt;
 }
 

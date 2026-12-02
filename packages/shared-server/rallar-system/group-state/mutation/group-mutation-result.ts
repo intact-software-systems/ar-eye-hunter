@@ -1,3 +1,6 @@
+import { computeStandbyLobbySeatEffects } from '../schedule/release-prior-lobby-seat.ts';
+import { computeStandbySlotEffects } from '../schedule/standby-commitments.ts';
+import { computeStandbySourceRelease } from '../schedule/read-standby-switch.ts';
 import { issuedGroupGuestTransport } from './membership/group-guest-transport-lifecycle.ts';
 import { computeGroupGuestSeatDeadlines } from '../schedule/group-guest-seat-deadline.ts';
 import { computeGroupTimelineDeadlines } from '../schedule/group-timeline-deadline.ts';
@@ -167,9 +170,17 @@ export function computeGroupMutationWriteResult(
     const sessionEffects = computeGroupSessionMembershipEffects(input, group);
     const sessionReservationWrite = input.sessionReservationWrite ?? sessionEffects.sessionReservationWrite;
     const lobby = computeGroupLobbyMutation(sessionReservationWrite ? {...input, sessionReservationWrite} : input, group);
+    const switchRead = read.standbySwitch;
+    const reviewed = command.operation === 'changeGroupSession' && (command.input.action === 'confirm-standby' || command.input.action === 'accept-standby')
+        ? { previousSeatRoom: command.input.previousSeatRoom, previousStandbyRoom: command.input.previousStandbyRoom } : {};
+    const standbyEffects = switchRead && sessionReservationWrite
+        ? computeStandbySlotEffects(command.aggregateRef, read.sessionReservations?.value.waitlist ?? [], sessionReservationWrite.value.waitlist ?? [],
+            switchRead.slots, command.input.actorPrincipalId, { ...reviewed, ...switchRead.expiredPrior }, switchRead.releasingPrincipalId) : [];
+    const standbyRelease = switchRead && standbyEffects.length ? computeStandbySourceRelease(switchRead, facts) : undefined;
+    const standbyLobby = computeStandbyLobbySeatEffects(input, sessionReservationWrite, lobby.effects);
     const scheduled = computeScheduledMutationWrites(input, group, sessionReservationWrite);
     const outboxEntries = computeMutationFollowupEntries(input, causalRevision, event);
-    const outboxWrites = [...outboxEntries.map(computeAppOutboxInsert), ...scheduled.outboxWrites, ...lobby.outbox];
+    const outboxWrites = [...outboxEntries.map(computeAppOutboxInsert), ...scheduled.outboxWrites, ...lobby.outbox, ...standbyLobby.outbox];
     const receipt = toGroupMutationReceipt(command, facts, {
         outcome: 'applied',
         causalRevision,
@@ -184,11 +195,11 @@ export function computeGroupMutationWriteResult(
     const computed: GroupMutationDomainWrite = {
         ...(guestTransportSession && { guestTransportSession }),
         outcome: 'write',
-        viewProvenance: [...scheduled.viewProvenance, ...lobby.provenance],
+        viewProvenance: [...scheduled.viewProvenance, ...lobby.provenance, ...standbyLobby.provenance],
         ...(input.directorPresenceGroup ? { directorPresenceGroup: input.directorPresenceGroup } : {}),
         directorAuthorityFences: directorAuthorityFences(command, read, group),
-        lobbyEffects: lobby.effects,
-        sessionIntentEffects: input.sessionIntentEffects ?? sessionEffects.sessionIntentEffects,
+        lobbyEffects: [...lobby.effects, ...standbyLobby.effects],
+        sessionIntentEffects: [...(input.sessionIntentEffects ?? sessionEffects.sessionIntentEffects), ...standbyEffects],
         sessionReservationWrite,
         guard: input.guard,
         members: input.members,
@@ -206,7 +217,7 @@ export function computeGroupMutationWriteResult(
         publicationGrantEffects: input.publicationGrantEffects,
         subscriptionEffects: input.subscriptionEffects
     };
-    return { ...computed, persistence: computeGroupMutationPersistence(computed, facts, read) };
+    return { ...computed, ...(standbyRelease && { standbyRelease }), persistence: computeGroupMutationPersistence(computed, facts, read) };
 }
 
 function toGroupMutationIdempotency(

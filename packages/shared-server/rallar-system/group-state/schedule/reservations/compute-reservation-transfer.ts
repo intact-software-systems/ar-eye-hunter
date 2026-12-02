@@ -33,7 +33,7 @@ export function computeReservationTransfer(
         rejected({ command, read, facts, rejectionCode: 'group-mutation-rejected', message });
     if (
         facts.internalAuthority !== 'guest-booking' || timing.phase === 'cancelled' ||
-        timing.phase === 'reservations-expired'
+        (timing.phase === 'reservations-expired' && !schedule.liveStandby)
     ) {
         return refuse('Guest transfer unavailable.');
     }
@@ -45,6 +45,7 @@ export function computeReservationTransfer(
     const places = allocateScheduledSeats({
         reservations: stored,
         schedule,
+        lobbyPolicy: lobby?.policy,
         nowEpochMs: now,
         activePlayerPrincipalIds: occupiedSessionPlayers(read, now),
         allocationRevision: mutation.stored.value.snapshotVersion + 1,

@@ -1,3 +1,4 @@
+import { decodeExactGroupRef } from '@shared/encoding/decode-exact-group-ref.ts';
 import { decodeEventPushSubscription } from '@shared/api/room-events/room-event-alerts.ts';
 import { readGuestTransferCommand } from './read-guest-transfer-command.ts';
 import type { GuestBookingCommand } from '@shared-server/rallar-system/group-state/schedule/reservations/guest-booking-command.ts';
@@ -5,7 +6,7 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
 import { authorizationDenied } from '@shared-server/http/request-auth-service.ts';
 import { hashAuthSecret } from '@shared-server/rallar-system/auth/credentials/hash-auth-secret.ts';
-import { toRoomGuestCredential } from '@shared-server/rallar-system/auth/credentials/room-guest-credential.ts';
+import { toBookingGuestCredential } from '@shared-server/rallar-system/auth/credentials/room-guest-credential.ts';
 import { requireExactKeys, requireOneOf, requirePositiveInteger, requireRecord, requireString } from '@shared/api/exact-object-decoding.ts';
 import type { Hono } from 'hono';
 import { toApiMutationRouteFailure } from '../../routes/api-mutation-route-failure.ts';
@@ -31,7 +32,7 @@ export function registerGuestBookingRoutes(app: Hono, dependencies: GroupStateRo
             const body = requireRecord(await context.req.json(), 'Guest booking preview');
             requireExactKeys(body, ['guestSecret'], 'Guest booking preview');
             requireString(body.guestSecret, 'Guest secret');
-            const guest = await toRoomGuestCredential(room, body.guestSecret);
+            const guest = await toBookingGuestCredential(room, body.guestSecret);
             const preview = await dependencies.sessionDirectory.read(room, guest.clientId, 'guest-booking');
             if (!preview?.schedule.guestBooking) return context.json({ error: 'Guest booking unavailable.' }, 404);
             return context.json(preview);
@@ -53,7 +54,7 @@ export function registerGuestBookingRoutes(app: Hono, dependencies: GroupStateRo
 }
 
 interface GuestBookingMutation {
-    readonly credential: Awaited<ReturnType<typeof toRoomGuestCredential>>;
+    readonly credential: Awaited<ReturnType<typeof toBookingGuestCredential>>;
     readonly command: GuestBookingCommand;
 }
 
@@ -62,16 +63,21 @@ async function readGuestBookingMutation(
     roomRef: GroupRef, body: ApiJsonObject & { requestId: string },
     dependencies: Pick<GroupStateRouteDependencies, 'guestTransferWindowMsByApplication' | 'groupAdmissionQuota'>
 ): Promise<GuestBookingMutation> {
-    const action = requireOneOf(body.action, ['enable-seat-alerts', 'disable-seat-alerts', 'reserve', 'withdraw', 'wait', 'reconfirm', 'accept-offer', 'claim', 'issue-transfer', 'redeem-transfer', 'cancel-transfer'] as const, 'Guest booking action');
+    const action = requireOneOf(body.action, ['enable-seat-alerts', 'disable-seat-alerts', 'reserve', 'withdraw', 'wait', 'reconfirm', 'confirm-standby', 'accept-standby', 'accept-offer', 'claim', 'issue-transfer', 'redeem-transfer', 'cancel-transfer'] as const, 'Guest booking action');
+    const acceptsOffer = action === 'accept-offer' || action === 'accept-standby';
     const usesCode = action === 'issue-transfer' || action === 'redeem-transfer';
-    requireExactKeys(body, ['requestId', 'action', 'expectedScheduleRevision', 'guestSecret', ...(action === 'enable-seat-alerts' ? ['subscription'] : []), ...(usesCode ? ['transferCode'] : []), ...(action === 'accept-offer' ? ['offerRevision'] : [])], 'Guest booking request');
+    const previous = action === 'confirm-standby' && body.previousStandbyRoom !== undefined
+        ? { previousStandbyRoom: decodeExactGroupRef(body.previousStandbyRoom, 'Reviewed standby queue') }
+        : action === 'accept-standby' && body.previousSeatRoom !== undefined
+        ? { previousSeatRoom: decodeExactGroupRef(body.previousSeatRoom, 'Reviewed seat') } : {};
+    requireExactKeys(body, [...Object.keys(previous), 'requestId', 'action', 'expectedScheduleRevision', 'guestSecret', ...(action === 'enable-seat-alerts' ? ['subscription'] : []), ...(usesCode ? ['transferCode'] : []), ...(acceptsOffer ? ['offerRevision'] : [])], 'Guest booking request');
     requireString(body.guestSecret, 'Guest secret');
     requirePositiveInteger(body.expectedScheduleRevision, 'Expected schedule revision');
-    const credential = await toRoomGuestCredential(roomRef, body.guestSecret);
+    const credential = await toBookingGuestCredential(roomRef, body.guestSecret);
     dependencies.groupAdmissionQuota.require({ family: 'join-admission', groupRef: roomRef, principalId: credential.clientId });
-    const booking = { roomRef, principalId: credential.clientId, requestId: body.requestId, expectedScheduleRevision: Number(body.expectedScheduleRevision) };
+    const booking = { ...previous, roomRef, principalId: credential.clientId, requestId: body.requestId, expectedScheduleRevision: Number(body.expectedScheduleRevision) };
     if (action === 'enable-seat-alerts') return { credential, command: { ...booking, action, subscription: decodeEventPushSubscription(body.subscription) } };
-    if (action === 'accept-offer') {
+    if (acceptsOffer) {
         requirePositiveInteger(body.offerRevision, 'Expected seat offer revision');
         return { credential, command: { ...booking, action, offerRevision: Number(body.offerRevision) } };
     }

@@ -3,6 +3,7 @@ import { readGroupSessionSchedule, toGroupSessionTiming } from '@shared/api/grou
 import { countGroupPlayers, isGroupSpectator, readGroupSpectatorCapacity } from '@shared/api/group-spectating.ts';
 import type { GroupMember, GroupSnapshot } from '@shared/api/group-types.ts';
 import { readRoomLobbyPolicy } from '@shared/api/room-lobbies/room-lobby-policy.ts';
+import { liveStandbyAdmission } from '../schedule/reservations/live-standby-allocation.ts';
 import { countGroupSessionOccupiedSeats } from '../schedule/reservations/count-group-session-occupied-seats.ts';
 import type { GroupSessionReservations } from '../schedule/reservations/group-session-reservations.ts';
 import type { GroupPolicyCapacityConfig } from './group-membership-admission-policy.ts';
@@ -31,6 +32,13 @@ export function denyGroupParticipationCapacity(
     }
     if (!spectator && readRoomLobbyPolicy(snapshot.group.metadata)) {
         return undefined; // The private lobby seats are checked in the admitting transaction.
+    }
+    const schedule = readGroupSessionSchedule(snapshot.group.metadata);
+    if (!spectator && schedule?.liveStandby && admission.nowEpochMs !== undefined && snapshot.group.maxMembers !== null && admission.sessionReservations) {
+        const standby = liveStandbyAdmission({schedule,reservations:admission.sessionReservations,
+            maxPlayers:snapshot.group.maxMembers,activePlayerPrincipalIds:snapshot.members.filter(row=>row.status==='active' && !isGroupSpectator(row)).map(row=>row.principalId),
+            nowEpochMs:admission.nowEpochMs,lobbyPolicy:readRoomLobbyPolicy(snapshot.group.metadata) ?? undefined},admission.targetPrincipalId);
+        if (standby) return standby.canEnter ? undefined : denyGroupPolicy('group-full','This standby seat is unavailable.');
     }
     const cap = spectator
         ? readGroupSpectatorCapacity(snapshot.group.metadata)

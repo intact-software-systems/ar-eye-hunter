@@ -97,6 +97,10 @@ export function computeUpdate(
             message: 'Releasing a seat requires its account.'
         });
     }
+    if (lobbyChange?.operation === 'wait' && readGroupSessionSchedule(stored.value.metadata)?.liveStandby) {
+        return rejected({command,read,facts,rejectionCode:'group-mutation-rejected',
+            message:'Use scheduled standby to wait for this room.'});
+    }
     if (lobbyChange?.operation === 'wait' && !read.lobbyState?.lobby) {
         return rejected({
             command,

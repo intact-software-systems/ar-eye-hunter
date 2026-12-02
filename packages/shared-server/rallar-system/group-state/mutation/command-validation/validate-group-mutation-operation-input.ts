@@ -67,6 +67,7 @@ const INPUT_FIELDS: Partial<Record<GroupMutationCommand['operation'], readonly G
         { key: 'directoryListing', kind: 'enum', allowed: ['listed', 'unlisted'] },
         { key: 'scheduledStartAtEpochMs', kind: 'positive-integer' },
         { key: 'guestBooking', kind: 'boolean' },
+        { key: 'liveStandby', kind: 'boolean' },
         { key: 'maxMembers', kind: 'positive-integer' },
         { key: 'maxSpectators', kind: 'nonnegative-integer' },
         { key: 'maxSessionsPerMember', kind: 'positive-integer' },
@@ -222,6 +223,7 @@ export function validateCreationPublicationGrants(value: JsonWireValue | undefin
 
 function validateScheduledCreationInput(input: JsonWireObject): readonly TypeError[] {
     if (input.scheduledStartAtEpochMs === undefined) {
+        if (input.liveStandby !== undefined) return [new TypeError('Live standby requires a scheduled room.')];
         return input.guestBooking === undefined ? [] : [new TypeError('Guest booking requires a scheduled room.')];
     }
     return input.kind === 'room' && typeof input.maxMembers === 'number' &&

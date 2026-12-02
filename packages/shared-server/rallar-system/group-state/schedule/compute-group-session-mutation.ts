@@ -5,13 +5,14 @@ import type {
     GroupMutationFacts,
     GroupMutationRead
 } from '../mutation/group-mutation-contracts.ts';
-import { rejected, rejectedByGroupPolicy, requireGroup } from '../mutation/group-mutation-result.ts';
+import { noOp, rejected, rejectedByGroupPolicy, requireGroup } from '../mutation/group-mutation-result.ts';
 import { canMutateActiveGroup } from '../policy/group-lifecycle-policy.ts';
 import { computeSessionWrite, type GroupSessionMutation } from './group-session-write.ts';
 import { computeAccountReservationChange } from './reservations/compute-account-reservation-change.ts';
 import { computeReservationTransfer } from './reservations/compute-reservation-transfer.ts';
-import { rescheduleReservations } from './reservations/group-session-waitlist.ts';
+import { replaceSessionWaitlist, rescheduleReservations, transferableSessionPrincipals } from './reservations/group-session-waitlist.ts';
 import { settleScheduledSeats } from './reservations/settle-scheduled-seats.ts';
+import { withPendingTransfers } from './reservations/group-session-reservation-storage.ts';
 import { changeScheduledAlertConsent } from './seat-alerts/change-scheduled-alert-consent.ts';
 
 /** Schedule edits and account intent share the same group CAS as admission and retirement. */
@@ -61,6 +62,19 @@ export function computeGroupSessionMutation(
         reservations: read.sessionReservations,
         activeMembers: read.activeMembers
     };
+    if (command.input.action === 'start-session') {
+        if (!schedule.liveStandby || mutation.principalId !== (schedule.seriesHostId ?? stored.value.ownerPrincipalId) ||
+            read.actorMember?.status !== 'active' || schedule.cancelledAtEpochMs !== null || facts.attemptAtEpochMs < schedule.startsAtEpochMs) {
+            return refuse('Only the current host can start an open standby session at its scheduled time.');
+        }
+        if (schedule.startedAtEpochMs !== undefined) return noOp(command,read,facts);
+        const current = mutation.reservations.value;
+        const waitlist = (current.waitlist ?? []).filter(row => row.state === 'standby-accepted' && row.expiresAtEpochMs > facts.attemptAtEpochMs);
+        const closed = replaceSessionWaitlist(current,waitlist);
+        return computeSessionWrite(mutation,{schedule:{...schedule,startedAtEpochMs:facts.attemptAtEpochMs},editsSchedule:true,intentEffects:[],reservations:withPendingTransfers(
+            {...command.aggregateRef,...closed},(current.pendingTransfers ?? []).filter(row => transferableSessionPrincipals(closed,facts.attemptAtEpochMs).includes(row.principalId))
+        )});
+    }
     if (command.input.action === 'enable-seat-alerts' || command.input.action === 'disable-seat-alerts') {
         return changeScheduledAlertConsent(mutation, command.input);
     }

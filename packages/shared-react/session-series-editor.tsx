@@ -1,5 +1,6 @@
 import { SeriesDateControls } from './series-date-controls.tsx';
 import type { SeriesCommand, SeriesView } from '@shared/api/group-sessions/group-session-series.ts';
+import { StandbyInvitation } from './standby-invitation.tsx';
 import { CalendarFields, weeklyFields } from './series-calendar-fields.tsx';
 import { toError } from '@shared/resilience/to-error.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
@@ -71,10 +72,12 @@ export function SessionSeriesEditor({ scope, session }: SessionSeriesPanelProps)
         <form aria-label="Publish weekly series" onSubmit={event => {
             event.preventDefault();
             const form = new FormData(event.currentTarget);
-            void run(() => change({ action: 'publish', displayName: String(form.get('title')), capacity: Number(form.get('capacity')), schedule: weeklyFields(form) }));
+            void run(() => change({ action: 'publish', displayName: String(form.get('title')), capacity: Number(form.get('capacity')),
+                ...(form.has('liveStandby') && { liveStandby: true }), schedule: weeklyFields(form) }));
         }}>
             <label>Series title<input required name="title" maxLength={128} /></label>
             <label>Seats per date<input required name="capacity" type="number" min={2} max={64} defaultValue={4} /></label>
+            <label><input type="checkbox" name="liveStandby" />Allow live standby for dates in this series</label>
             <CalendarFields />
             <button disabled={busy}>Publish weekly series</button>
         </form>{error && <p role="alert">{error}</p>}</>;
@@ -84,6 +87,7 @@ export function SessionSeriesEditor({ scope, session }: SessionSeriesPanelProps)
     const selected = view.occurrences.find(date => date.ordinal === ordinal);
     return <section aria-label="Weekly series">
         <h4>{view.displayName}</h4>
+        <StandbyInvitation enabled={Boolean(view.liveStandby)} />
         <label>Series invitation<input readOnly value={invitation.href} /></label>
         <ul>{view.occurrences.map(date => {
             const time = new Date(date.startsAtEpochMs).toLocaleString(undefined, { timeZone: view.schedule.timeZone, dateStyle: 'medium', timeStyle: 'short' });

@@ -6,7 +6,7 @@ import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi } from 'vitest';
 
 it('renders explicit reservation and lobby controls from the current account preview', async () => {
-    const schedule = { revision: 1, startsAtEpochMs: 3_600_000, cancelledAtEpochMs: null };
+    const schedule = { liveStandby: true as const, revision: 1, startsAtEpochMs: 3_600_000, cancelledAtEpochMs: null };
     const state = {
         sessions: [],
         hasMore: false,
@@ -55,6 +55,7 @@ it('renders explicit reservation and lobby controls from the current account pre
         expect(owner.act).toHaveBeenCalledWith('reserve');
         expect(owner.enterLobby).not.toHaveBeenCalled();
         expect(container.querySelector<HTMLInputElement>('input[aria-label="Session share link"]')?.value).toContain('#rallar-session?');
+        expect(container.textContent).toContain('Live standby is available when the lobby opens.');
         expect(container.textContent).toContain('Lobby opens');
         expect(container.textContent).toContain('Time zone');
     }
@@ -91,5 +92,88 @@ it.each([
         expect(button?.disabled).toBe(false);
         await act(async () => button?.click());
         expect(owner.act).toHaveBeenCalledWith(action);
+    } finally { await act(async () => root.unmount()); }
+});
+
+it('shows the affected prior seat before accepting a live offer and leaves entry as a separate action', async () => {
+    const { ScheduledBookingActions } = await import('@shared-react/scheduled-booking-actions.tsx');
+    const roomRef = { applicationId: 'game', workspaceId: 'default', groupId: 'friday' };
+    const schedule = { revision: 1, startsAtEpochMs: 3_600_000, cancelledAtEpochMs: null };
+    const session = { roomRef, displayName: 'Friday', schedule, timing: toGroupSessionTiming(schedule, 3_500_000),
+        serverNowEpochMs: 3_500_000, maxPlayers: 2, availableSeats: 0, previousSeatRoom: { ...roomRef, groupId: 'Thursday' },
+        standbyOpen: true, participation: 'standby-offered' as const, offer: { revision: 3, expiresAtEpochMs: 3_550_000 },
+        isOrganizer: false, canReserve: false, canEnter: false, admissionDenial: null };
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    const decide = vi.fn();
+    try {
+        await act(async () => root.render(createElement(ScheduledBookingActions, { session, decide, busy: false, setAlerts: vi.fn() })));
+        expect(container.textContent).toContain('Accepting releases your seat in Thursday.');
+        const accept = [...container.querySelectorAll('button')].find(button => button.textContent === 'Accept seat');
+        expect(accept?.disabled).toBe(false);
+        await act(async () => accept?.click());
+        expect(decide).toHaveBeenCalledWith('accept-standby');
+    } finally { await act(async () => root.unmount()); }
+});
+
+it('shows the current host attendance, the next expiry and a start control, then removes them on handover', async () => {
+    const schedule = { liveStandby: true as const, revision: 1, startsAtEpochMs: 3_600_000, cancelledAtEpochMs: null };
+    const nextExpiry = 3_660_000;
+    const selected = {
+        roomRef: { applicationId: 'club', workspaceId: 'public', groupId: 'saturday' },
+        displayName: 'Saturday', schedule, timing: toGroupSessionTiming(schedule, schedule.startsAtEpochMs),
+        serverNowEpochMs: schedule.startsAtEpochMs, maxPlayers: 5, availableSeats: 0, participation: 'admitted' as const,
+        isOrganizer: false, standbyOpen: true, canReserve: false, canEnter: true, admissionDenial: null
+    };
+    const state = {
+        sessions: [], hasMore: false, busy: false, retryPending: false, error: null,
+        selected: { ...selected, attendance: { checkedIn: 2, awaitingEntry: 1, offered: 2, waiting: 4, nextDeadlineEpochMs: nextExpiry } }
+    };
+    const notify: { listener?: Parameters<ScheduledSessionsPanelProps['owner']['onChange']>[0] } = {};
+    const owner: ScheduledSessionsPanelProps['owner'] = {
+        getState: () => state, onChange: listener => { notify.listener = listener; return () => {}; }, start: vi.fn(),
+        stop: vi.fn(), refresh: vi.fn(), loadMore: vi.fn(), select: vi.fn(), create: vi.fn(), act: vi.fn(),
+        setAlerts: vi.fn(), retry: vi.fn(), enterLobby: vi.fn()
+    };
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    try {
+        await act(async () => root.render(createElement(ScheduledSessionsPanel, { owner, connected: true, defaultName: 'Session', maxPlayers: 5 })));
+        const attendance = container.querySelector('[aria-label="Live attendance"]');
+        expect(attendance?.textContent).toContain('Checked in2');
+        expect(attendance?.textContent).toContain('Awaiting entry1');
+        expect(attendance?.textContent).toContain('Outstanding offers2');
+        expect(attendance?.textContent).toContain('Waiting4');
+        expect(attendance?.querySelector('time')?.dateTime).toBe(new Date(nextExpiry).toISOString());
+        const start = attendance?.querySelector('button');
+        expect(start?.disabled).toBe(false);
+        await act(async () => start?.click());
+        expect(owner.act).toHaveBeenCalledWith('start-session');
+        await act(async () => notify.listener?.({ ...state, selected }));
+        expect(container.querySelector('[aria-label="Live attendance"]')).toBeNull();
+    } finally { await act(async () => root.unmount()); }
+});
+
+it('prompts a waiter from the sessions list without changing their selected room', async () => {
+    const room = { applicationId: 'club', workspaceId: 'public', groupId: 'court' };
+    const schedule = { revision: 1, startsAtEpochMs: 3_600_000, cancelledAtEpochMs: null };
+    const session = { roomRef: room, displayName: 'Court A', schedule, timing: toGroupSessionTiming(schedule, 3_500_000),
+        serverNowEpochMs: 3_500_000, maxPlayers: 2, availableSeats: 0, standbyOpen: true, participation: 'waiting' as const,
+        canReserve: false, canEnter: false, isOrganizer: false, admissionDenial: null };
+    const owner: ScheduledSessionsPanelProps['owner'] = {
+        getState: () => ({ sessions: [session], selected: null, hasMore: false, busy: false, retryPending: false, error: null }),
+        onChange: () => () => {}, start: vi.fn(), stop: vi.fn(), refresh: vi.fn(), loadMore: vi.fn(), select: vi.fn(),
+        create: vi.fn(), act: vi.fn(), setAlerts: vi.fn(), retry: vi.fn(), enterLobby: vi.fn()
+    };
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    try {
+        await act(async () => root.render(createElement(ScheduledSessionsPanel, { owner, connected: true, defaultName: 'Session', maxPlayers: 4 })));
+        const button = [...container.querySelectorAll('button')].find(item => item.textContent === 'Confirm standby for Court A');
+        expect(button?.disabled).toBe(false);
+        await act(async () => button?.click());
+        expect(owner.act).toHaveBeenCalledWith('confirm-standby', null, session);
+        expect(owner.select).not.toHaveBeenCalled();
+        expect(owner.enterLobby).not.toHaveBeenCalled();
     } finally { await act(async () => root.unmount()); }
 });

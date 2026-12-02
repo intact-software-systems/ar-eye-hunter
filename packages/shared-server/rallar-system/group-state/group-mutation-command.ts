@@ -55,7 +55,9 @@ export function toAggregateMutationCommand(
                     ...toGroupMutationActorInput(descriptor.request),
                     action: descriptor.request.action,
                     ...(descriptor.request.action === 'enable-seat-alerts' && { subscription: descriptor.request.subscription }),
-                    ...(descriptor.request.action === 'accept-offer' && { offerRevision: descriptor.request.offerRevision }),
+                    ...((descriptor.request.action === 'accept-offer' || descriptor.request.action === 'accept-standby') && { offerRevision: descriptor.request.offerRevision }),
+                    ...(descriptor.request.previousSeatRoom && { previousSeatRoom: descriptor.request.previousSeatRoom }),
+                    ...(descriptor.request.previousStandbyRoom && { previousStandbyRoom: descriptor.request.previousStandbyRoom }),
                     expectedScheduleRevision: descriptor.request.expectedScheduleRevision,
                     startsAtEpochMs: descriptor.request.startsAtEpochMs
                 }
@@ -156,6 +158,7 @@ function toCreateGroupMetadata(request: CreateGroupRequest): Group['metadata'] {
             [GROUP_SESSION_SCHEDULE_METADATA_KEY]: {
                 revision: 1,
                 startsAtEpochMs: request.scheduledStartAtEpochMs,
+                ...(request.liveStandby && { liveStandby: true }),
                 ...(request.guestBooking && { guestBooking: true }),
                 cancelledAtEpochMs: null
             }

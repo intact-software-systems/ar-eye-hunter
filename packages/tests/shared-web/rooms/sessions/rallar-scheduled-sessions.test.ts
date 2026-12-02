@@ -369,3 +369,17 @@ describe('scheduled-session browser ownership', () => {
         expect(test.owner.getState().error).toContain('Only the organizer can cancel');
     });
 });
+
+it('accepts the reviewed standby offer without entering and identifies the seat it will replace', async () => {
+    const test = new ScheduleBrowserFixture();
+    const previousSeatRoom = { ...scope, groupId: 'other-court' };
+    test.api.read.mockResolvedValue({ ...preview, standbyOpen: true, participation: 'standby-offered',
+        offer: { revision: 7, expiresAtEpochMs: 9_000 }, previousSeatRoom });
+    await test.owner.start();
+    await test.owner.select(ref);
+    await test.owner.act('accept-standby');
+    expect(test.api.change.mock.lastCall?.[0].request).toMatchObject({
+        action: 'accept-standby', expectedScheduleRevision: 1, offerRevision: 7, previousSeatRoom
+    });
+    expect(test.enterScheduledLobby).not.toHaveBeenCalled();
+});

@@ -43,6 +43,7 @@ export namespace RallarScheduledSessions {
         readonly startsAtEpochMs: number;
         readonly maxPlayers: number;
         readonly guestBooking?: boolean;
+        readonly liveStandby?: boolean;
     }
     export interface CreateRequest extends Create {
         readonly groupId: string;
@@ -268,12 +269,15 @@ export class RallarScheduledSessions {
         if (selected === null || this.operationPending) {
             return Promise.resolve();
         }
-        if (action === 'accept-offer' && !selected.offer) return Promise.resolve();
+        const accepting = action === 'accept-offer' || action === 'accept-standby';
+        if (accepting && !selected.offer) return Promise.resolve();
         return this.resource.act({
             kind: 'change',
             roomRef: selected.roomRef,
             change: { action, startsAtEpochMs, expectedScheduleRevision: selected.schedule.revision,
-                ...(action === 'accept-offer' && selected.offer && { offerRevision: selected.offer.revision }) }
+                ...(accepting && selected.offer && { offerRevision: selected.offer.revision }),
+                ...(action === 'accept-standby' && selected.previousSeatRoom && { previousSeatRoom: selected.previousSeatRoom }),
+                ...(action === 'confirm-standby' && selected.previousStandbyRoom && { previousStandbyRoom: selected.previousStandbyRoom }) }
         });
     }
 

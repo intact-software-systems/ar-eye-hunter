@@ -1,4 +1,4 @@
-import { requireEpoch, requireExactKeys, requireOneOf, requirePositiveInteger, requireRecord, requireString } from '../exact-object-decoding.ts';
+import { requireEpoch, requireExactKeys, requireExactOptionalKeys, requireOneOf, requirePositiveInteger, requireRecord, requireString } from '../exact-object-decoding.ts';
 import { assertValidRallarRouteId } from '../rallar-validation.ts';
 import type { GroupRef } from '../group-types.ts';
 import type { WeeklySeriesSchedule } from './weekly-series-schedule.ts';
@@ -10,7 +10,7 @@ export interface SeriesEdit {
 }
 
 export type SeriesCommand =
-    | { readonly action: 'publish'; readonly schedule: WeeklySeriesSchedule; readonly displayName: string; readonly capacity: number }
+    | { readonly action: 'publish'; readonly liveStandby?: true; readonly schedule: WeeklySeriesSchedule; readonly displayName: string; readonly capacity: number }
     | { readonly action: 'edit'; readonly edit: SeriesEdit; readonly previewId: string }
     | { readonly action: 'offer-host'; readonly ordinal: number; readonly recipientId: string }
     | { readonly action: 'accept-host'; readonly ordinal: number; readonly offerId: string };
@@ -25,6 +25,7 @@ export interface SeriesOccurrence {
 }
 
 export interface SeriesView {
+    readonly liveStandby?: true;
     readonly seriesId: string;
     readonly revision: number;
     readonly displayName: string;
@@ -51,6 +52,12 @@ export interface SeriesHostView {
     readonly offer: { readonly recipientId: string; readonly offerId: string; readonly expiresAtEpochMs: number } | null;
 }
 
+export function decodeLiveStandby(value: unknown): { readonly liveStandby?: true } {
+    if (value === undefined) return {};
+    if (value !== true) throw new TypeError('Invalid live standby setting.');
+    return { liveStandby: true };
+}
+
 export function decodeWeeklySchedule(value: unknown): WeeklySeriesSchedule {
     const row = requireRecord(value, 'Weekly schedule');
     requireExactKeys(row, ['firstDate', 'endDate', 'localTime', 'timeZone'], 'Weekly schedule');
@@ -74,11 +81,11 @@ export function decodeSeriesCommand(value: unknown): SeriesCommand {
     const row = requireRecord(value, 'Series command');
     const action = requireOneOf(row.action, ['publish', 'edit', 'offer-host', 'accept-host'] as const, 'Series action');
     if (action === 'publish') {
-        requireExactKeys(row, ['action', 'schedule', 'capacity', 'displayName'], 'Series publication');
+        requireExactOptionalKeys({ value: row, required: ['action', 'schedule', 'capacity', 'displayName'], optional: ['liveStandby'], label: 'Series publication' });
         requireEpoch(row.capacity, 'Series date capacity');
         requireString(row.displayName, 'Series name');
         if (row.capacity < 2 || row.capacity > 64 || row.displayName.length > 128) throw new TypeError('Invalid series capacity or name.');
-        return { action, capacity: row.capacity, displayName: row.displayName, schedule: decodeWeeklySchedule(row.schedule) };
+        return { action, ...decodeLiveStandby(row.liveStandby), capacity: row.capacity, displayName: row.displayName, schedule: decodeWeeklySchedule(row.schedule) };
     }
     if (action === 'edit') {
         requireExactKeys(row, ['action', 'edit', 'previewId'], 'Confirm series edit');

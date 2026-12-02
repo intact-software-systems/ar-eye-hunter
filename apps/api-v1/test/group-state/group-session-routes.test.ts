@@ -176,6 +176,11 @@ test('guest acceptance carries the exact offered revision and rejects missing or
     assert.equal((await submit('wait')).status, 200);
     assert.equal((await submit('reconfirm')).status, 200);
     assert.equal(Reflect.get(queued[0], 'offerRevision'), 3);
+    assert.equal((await submit('confirm-standby')).status, 200);
+    assert.equal((await submit('confirm-standby', 4)).status, 400);
+    assert.equal((await submit('accept-standby')).status, 400);
+    assert.equal((await submit('accept-standby', 4)).status, 200);
+    assert.equal(Reflect.get(queued.at(-1)!, 'offerRevision'), 4);
 });
 
 test('the guest can disable scheduled seat alerts and malformed subscriptions never reach the inbox', async () => {
