@@ -6,6 +6,7 @@ import {
     computeALOrderingObservation,
     type ALOrderingAcceptance
 } from '@shared/alm/compute-al-ordering-observation.ts';
+import { computeALOrderingDeliveryPredecessorSeq } from '@shared/alm/inbound/admission/al-inbound-delivery-progress.ts';
 import type { ALOrderingObserver } from '@shared/alm/inbound/admission/resolve-al-ordering-observer-role.ts';
 
 const ROOM = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' };
@@ -70,7 +71,9 @@ describe('the WS server\'s gate on a browser origin\'s track, whose sequences th
     it('reads a carrier prior below its own position as its position: the origin forgot sends the server holds', () => {
         const acceptance = observeAt('every-track', positionAt(3), wsLegCopy(6, 1));
 
-        expect(acceptance.observation).toMatchObject({ status: 'omitted', lastContiguousSeq: 6 });
+        expect(acceptance.observation).toMatchObject({ status: 'omitted', lastContiguousSeq: 6, priorSeq: 3 });
+        // The copy's delivery waits on the server's own position, whose delivery may still be running, not on 1.
+        expect(computeALOrderingDeliveryPredecessorSeq(acceptance.observation)).toBe(3);
     });
 
     it('enters a track at a first copy that follows no WS send', () => {
