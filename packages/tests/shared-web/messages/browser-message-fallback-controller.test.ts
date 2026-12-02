@@ -15,6 +15,7 @@ import {
 } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { resolveALDeliveryReceiptAlgo } from '@shared/alm/delivery/resolve-al-delivery-receipt-algo.ts';
 import type { ALOutboundEnqueueResult } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import {
     describe,
     expect,
@@ -55,6 +56,7 @@ function createFallbackFixture(
 ): FallbackFixture {
     const { context, admissions, handedOver } = createFallbackCarrierDoubles(wsVerdict, handOverError);
     const deliveries = new BrowserRallarDeliveryRegistry({
+        timers: createDefaultTimers(),
         nowMs: Date.now,
         retainTerminalMs: 60_000,
         maxEntries: 512,

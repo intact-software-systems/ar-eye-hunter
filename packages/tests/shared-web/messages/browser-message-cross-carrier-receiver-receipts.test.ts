@@ -44,6 +44,7 @@ import { RtcPublicationProofVerifier } from '@shared/multicast/publication/rtc-p
 import { RtcReceiptProofSigner } from '@shared/multicast/receipt-proof/rtc-receipt-proof-signer.ts';
 import { computeRtcRoomSnapshotAdmission, toRtcRoomSnapshotHandlingPlan } from '@shared/multicast/room-authority/rtc-room-snapshot-admission.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
@@ -436,6 +437,7 @@ async function createReceiptLoop(expectation: ReceiptLoopExpectation): Promise<R
     const snapshot = expectation.mode === 'leader' ? toOriginDirectedSnapshot(room, 'c', Date.now()) : room;
     const server = await createReceiptLoopServer(snapshot);
     const registry = new BrowserRallarDeliveryRegistry({
+        timers: createDefaultTimers(),
         nowMs: Date.now,
         ...BROWSER_DELIVERY_RETENTION,
         cancel: () => {}

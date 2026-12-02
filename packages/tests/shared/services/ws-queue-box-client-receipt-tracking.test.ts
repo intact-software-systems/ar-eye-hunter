@@ -10,6 +10,7 @@ import {
 import { createVolatileALOutboundMemory, createVolatileALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import type { ALOutboundRuntimeDiagnosticsEvent } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { decodeALOutboundTransportMessage } from '@shared/alm/outbound/al-outbound-transport-message.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
 import { TestWebSocket } from '../websocket/test-web-socket.ts';
 import {
@@ -383,6 +384,7 @@ describe('WS client receipt admission edges', () => {
             vi.useFakeTimers({ toFake: ['Date'] });
             vi.setSystemTime(1_000_000);
             const registry = new BrowserRallarDeliveryRegistry({
+                timers: createDefaultTimers(),
                 nowMs: () => Date.now(),
                 retainTerminalMs: 60_000,
                 maxEntries: 512,

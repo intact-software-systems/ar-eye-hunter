@@ -29,7 +29,7 @@ import {
 } from '@shared/alm/delivery/compute-al-delivery-lifecycle.ts';
 import { resolveALDeliveryReceiptAlgo } from '@shared/alm/delivery/resolve-al-delivery-receipt-algo.ts';
 import type { RallarValidationIssue } from '@shared/api/rallar-validation.ts';
-import { createDefaultTimers } from '@shared/resilience/timers.ts';
+import type { Timers } from '@shared/resilience/timers.ts';
 import type { RtcSignalingDiagnostics } from '@shared/webrtc/rtc-signaling-diagnostics.ts';
 import {
     BrowserMessageFallbackController,
@@ -90,6 +90,8 @@ export namespace BrowserRallarDeliveryRegistry {
 
     export interface Input {
         readonly nowMs: () => number;
+        /** What a track task's hold bound runs on (ruling 9): past it, the track's next task starts. */
+        readonly timers: Timers;
         /** Terminal entries are kept this long so a late `wait()` still reads its evidence. */
         readonly retainTerminalMs: number;
         readonly maxEntries: number;
@@ -115,7 +117,7 @@ export class BrowserRallarDeliveryRegistry {
 
     constructor(input: BrowserRallarDeliveryRegistry.Input) {
         this.input = input;
-        this.fallback = new BrowserMessageFallbackController(createDefaultTimers());
+        this.fallback = new BrowserMessageFallbackController(input.timers);
     }
 
     /** Returns the existing handle for the same msgId, because a fallback re-sends the same envelope. */

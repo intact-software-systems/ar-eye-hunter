@@ -20,6 +20,7 @@ import {
 } from '@shared/al-contracts/al-contract.ts';
 import { resolveALDeliveryReceiptAlgo } from '@shared/alm/delivery/resolve-al-delivery-receipt-algo.ts';
 import type { ALOutboundEnqueueResult } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { vi, type Mock } from 'vitest';
 import { NO_RTC_GRANTED_TOPICS } from '../../shared/multicast/rtc-granted-topic-reader-fixtures.ts';
 import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
@@ -44,6 +45,7 @@ export function createBrowserMessageSenderFixture(
     let activeMiddleware = middleware;
     const publicationStages = new BrowserPublicationStages();
     const registry = givenRegistry ?? new BrowserRallarDeliveryRegistry({
+        timers: createDefaultTimers(),
         nowMs: Date.now,
         ...BROWSER_DELIVERY_RETENTION,
         cancel: createBrowserDeliveryCancel({ publicationStages, readMiddleware: () => activeMiddleware })

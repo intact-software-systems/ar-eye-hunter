@@ -65,6 +65,7 @@ import {
     createScriptedStorageFaultPort,
     type ScriptedStorageFaultPort
 } from '@shared/persistence/storage-fault-port.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import {
     createScriptedTransportFaultPort,
     type ScriptedTransportFaultPort
@@ -651,6 +652,7 @@ export function toRoomRosterSession(
 /** The session registry's own bounds, driven by the faked clock. */
 function createFacadeDeliveryRegistry(): BrowserRallarDeliveryRegistry {
     return new BrowserRallarDeliveryRegistry({
+        timers: createDefaultTimers(),
         nowMs: () => Date.now(),
         ...BROWSER_DELIVERY_RETENTION,
         cancel: (msgId) => {

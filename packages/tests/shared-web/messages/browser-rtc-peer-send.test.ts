@@ -35,6 +35,7 @@ import { AL_FALLBACK_NOT_READY_ATTEMPTS } from '@shared/alm/delivery/resolve-al-
 import { resolveALDeliveryReceiptAlgo } from '@shared/alm/delivery/resolve-al-delivery-receipt-algo.ts';
 import type { ALOutboundEnqueueResult } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { isRallarValidationError } from '@shared/api/rallar-validation.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
 import { BrowserGrantedTopics } from '@shared-web/browser/messages/publication/browser-granted-topics.ts';
 import { NO_RTC_GRANTED_TOPICS } from '../../shared/multicast/rtc-granted-topic-reader-fixtures.ts';
@@ -497,6 +498,7 @@ interface PeerFallbackFixture {
 function createPeerFallbackFixture(rtcVerdict: ALDeliveryAdmissionVerdict): PeerFallbackFixture {
     const { context, admissions, handedOver } = createCarrierDoubles(rtcVerdict);
     const deliveries = new BrowserRallarDeliveryRegistry({
+        timers: createDefaultTimers(),
         nowMs: Date.now,
         retainTerminalMs: 60_000,
         maxEntries: 512,

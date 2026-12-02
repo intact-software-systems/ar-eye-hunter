@@ -24,6 +24,7 @@ import type {
     ALOutboundRuntimeDiagnosticsEvent
 } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import {
     AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES,
     createDefaultWsQueueBoxClientService,
@@ -113,6 +114,7 @@ async function openCongestionFixture(): Promise<CongestionFixture> {
     const faults = createScriptedTransportFaultPort();
     const diagnostics: ALOutboundRuntimeDiagnosticsEvent[] = [];
     const deliveries = new BrowserRallarDeliveryRegistry({
+        timers: createDefaultTimers(),
         nowMs: Date.now,
         ...BROWSER_DELIVERY_RETENTION,
         cancel: () => {}
