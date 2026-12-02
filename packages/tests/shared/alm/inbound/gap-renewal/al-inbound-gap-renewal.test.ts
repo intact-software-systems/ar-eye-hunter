@@ -535,6 +535,21 @@ describe('the WS server, whose first copy of a browser origin\'s track follows a
         expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([3]);
         expect(readNackReasons(fixture, '2')).toEqual(['before-entry']);
     });
+
+    it('arms an ordinary gap timer, holding no start, for a copy that follows a WS send above its delivered position', async () => {
+        const fixture = createRenewalFixture('memory', { orderingObserver: 'every-track' });
+        await fixture.runtime.admitIncomingMessage(wsLegMessage(1, 0), INBOUND_TEST_SOURCE);
+
+        await fixture.runtime.admitIncomingMessage(wsLegMessage(3, 2), INBOUND_TEST_SOURCE);
+        await advanceTo(fixture, 0);
+
+        expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([1]);
+        expect(gapControls(fixture).map((control) => control.missingRanges)).toEqual([
+            [{ from: 2, to: 2 }],
+            [{ from: 2, to: 2 }]
+        ]);
+        expect(await readRenewalHeldStarts(fixture)).toEqual([false]);
+    });
 });
 
 describe('a receiver holding a recorded track at its start (the bounded hold)', () => {
@@ -1202,6 +1217,11 @@ async function readRenewalDueTimes(fixture: InboundTestRuntime): Promise<readonl
     return (await readInboundTestWorkRows(fixture.stores))
         .filter((effect) => effect.payload.kind === 'renew-gap')
         .map((effect) => resolveALWorkEntryDueAtMs(effect.entry));
+}
+
+async function readRenewalHeldStarts(fixture: InboundTestRuntime): Promise<readonly boolean[]> {
+    return (await readInboundTestWorkRows(fixture.stores))
+        .flatMap((effect) => effect.payload.kind === 'renew-gap' ? [effect.payload.heldStart] : []);
 }
 
 async function readRenewalExpiries(fixture: InboundTestRuntime): Promise<readonly number[]> {
