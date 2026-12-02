@@ -107,8 +107,11 @@ import {
 import { computeALOutboundSequenceMint } from './sequencing/compute-al-outbound-sequence-mint.ts';
 import { isALOutboundSequencedRoomSend } from './sequencing/to-al-outbound-minting-plan.ts';
 import {
+    isALOutboundCarrierSendAwaited,
     resolveALOutboundSentPriorSeqs,
-    toALOutboundOriginOrdering
+    toALOutboundCarrierSendState,
+    toALOutboundOriginOrdering,
+    type ALOutboundCarrierSendState
 } from './sequencing/to-al-outbound-origin-ordering.ts';
 import { toALOutboundSentPositionPriors } from './to-al-outbound-sent-position-priors.ts';
 
@@ -736,9 +739,11 @@ export class ALOutboundAdmissionReads<TPrepared> {
      * A WS leg beside the recording carrier states the origin's word to the server at its first admission of the
      * session's keyed room send (`toALOutboundOriginOrdering`): a fresh send reads that carrier's positions on the
      * track, a handed-over envelope carries them in its record, and both read which carrier each sequence of the track
-     * went over, and what this pair's copy of a sequence a recipient was last sent stated for it. The carrier's
-     * positions are fenced by its head, a sequence it mints after this read conflicting this pair's mint; this pair's
-     * own sequences by the sender version, which every admission of a track moves.
+     * went over, what this pair's copy of a sequence a recipient was last sent stated for it, and which of this pair's
+     * lower sequences the server may still be waiting for. The carrier's positions are fenced by its head, a sequence
+     * it mints after this read conflicting this pair's mint; this pair's own sequences by the sender version, which
+     * every admission of a track moves, and so does a receipt's. A lower send's end is not fenced: a send never
+     * becomes servable again nor unconfirmed, so a stale read only names a send the server no longer needs.
      */
     private async readOriginOrdering(
         session: ALAdmissionReadSession,
@@ -762,19 +767,44 @@ export class ALOutboundAdmissionReads<TPrepared> {
             this.listTrackSequences(session, namespace, trackKey)
         ]);
         const sentPriorSeqs = resolveALOutboundSentPriorSeqs(plan.msg, recordedPositions);
+        const [carrierOriginRecords, carrierSends] = await Promise.all([
+            this.readCarrierOriginRecords(session, carrierSequences, Object.values(sentPriorSeqs)),
+            this.readCarrierSendsToAwaited(session, carrierSequences.filter((indexed) => indexed.seq < seq))
+        ]);
         const ordering = toALOutboundOriginOrdering({
             msg: plan.msg,
             seq,
             sentPriorSeqs,
             recordingSeqs: recordingSequences.map((indexed) => indexed.seq),
             carrierSeqs: carrierSequences.map((indexed) => indexed.seq),
-            carrierOriginRecords: await this.readCarrierOriginRecords(
-                session,
-                carrierSequences,
-                Object.values(sentPriorSeqs)
-            )
+            carrierOriginRecords,
+            carrierSends
         });
         return { ...plan, msg: { ...plan.msg, ordering } };
+    }
+
+    /**
+     * The state of this pair's listed sequences, read from the highest down to the first the server may still be
+     * waiting for; the sequences below it are not read. A send's receipt row is read only when its sent row is servable
+     * and tracks a receipt, so an unreceipted send costs its sent row alone.
+     */
+    private async readCarrierSendsToAwaited(
+        session: ALAdmissionReadSession,
+        carrierSequences: readonly ALOrderingIndexedSequence[]
+    ): Promise<readonly ALOutboundCarrierSendState[]> {
+        const states: ALOutboundCarrierSendState[] = [];
+        for (const { seq, msgId } of carrierSequences.toReversed()) {
+            const stored = await this.readStoredMessage(session, msgId);
+            const receipt = stored === undefined || stored.ended || stored.policy.ackTracking === null
+                ? undefined
+                : await this.readReceiptState(session, { originPeerId: stored.reference.senderId, msgId });
+            const state = toALOutboundCarrierSendState(seq, stored, receipt);
+            states.push(state);
+            if (isALOutboundCarrierSendAwaited(state)) {
+                break;
+            }
+        }
+        return states;
     }
 
     /** The origin record this pair's copy of each named sequence stated; a copy no longer held states none. */

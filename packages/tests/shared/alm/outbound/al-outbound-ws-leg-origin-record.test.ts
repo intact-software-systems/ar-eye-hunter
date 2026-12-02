@@ -7,10 +7,12 @@ import {
     type ALAckMode,
     type ALMessage
 } from '@shared/al-contracts/al-contract.ts';
+import { newALNackControlMessage } from '@shared/al-contracts/al-control.ts';
 import type { ALDurabilityAlgo } from '@shared/al-contracts/al-policy.ts';
 import { resolveALOrderingPriorSeq } from '@shared/al-contracts/al-runtime.ts';
 import { InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
 import { createVolatileALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
+import { computeALOrderingObservation, type ALOrderingAcceptance } from '@shared/alm/compute-al-ordering-observation.ts';
 import type { ALOutboundMessageRuntime } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import {
     decodeALOutboundTransportMessage,
@@ -20,6 +22,7 @@ import { createInMemoryALAdmissionState } from '@shared/mod.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { toWsQueueBoxServerRecipientCopy } from '@shared/services/ws-queue-box-server/scope/to-ws-queue-box-server-recipient-copy.ts';
 
+import { toTestALNackPayload } from '../../../al-control-test-payloads.ts';
 import '../../../setup-browser-indexeddb.ts';
 import {
     createOriginSnapshot,
@@ -97,7 +100,8 @@ describe('the WS leg of a session whose carriers share a track: the origin\'s re
 
         const copy = await handOver(session, 'rtc-2');
 
-        expect(copy.ordering).toMatchObject({ seq: 2, carrierPriorSeq: 1 });
+        // The server's receipt confirmed it holds 1, so the copy names no WS send before it.
+        expect(copy.ordering).toMatchObject({ seq: 2, carrierPriorSeq: 0 });
         expect(copy.ordering?.originPriorSeqByRecipient).toEqual({});
         expect(toServerCopyPriorSeq(copy, 'd', { b: 1, c: 1, d: 0 })).toBe(0);
     });
@@ -184,6 +188,97 @@ describe('the WS leg of a session whose carriers share a track: the origin\'s re
         expect(rtc.ordering?.carrierPriorSeq).toBeUndefined();
     });
 });
+
+describe('the WS leg\'s carrier prior: only a lower WS send the server may still be waiting for', () => {
+    it('names no lower WS send whose receipt the server opened: the server holds it', async () => {
+        const { ws } = createFallbackSession();
+        const first = await sendOnWs(ws, createRoomBroadcast('fallback-1', 'all-logical-recipients'));
+        await ws.acceptReceipt(createServerReceipt(first, 'admitted', ['b', 'c']));
+
+        const second = await sendOnWs(ws, createRoomBroadcast('fallback-2'));
+
+        expect(second.ordering).toMatchObject({ seq: 2, carrierPriorSeq: 0 });
+    });
+
+    it('names a lower WS send the server has not answered for yet', async () => {
+        const { ws } = createFallbackSession();
+        await sendOnWs(ws, createRoomBroadcast('fallback-1', 'all-logical-recipients'));
+
+        const second = await sendOnWs(ws, createRoomBroadcast('fallback-2'));
+
+        expect(second.ordering).toMatchObject({ seq: 2, carrierPriorSeq: 1 });
+    });
+
+    it('names the highest lower WS send the server has not answered for, below one it has', async () => {
+        const { ws } = createFallbackSession();
+        await sendOnWs(ws, createRoomBroadcast('fallback-1'));
+        const second = await sendOnWs(ws, createRoomBroadcast('fallback-2', 'all-logical-recipients'));
+        await ws.acceptReceipt(createServerReceipt(second, 'admitted', ['b', 'c']));
+
+        const third = await sendOnWs(ws, createRoomBroadcast('fallback-3'));
+
+        expect(third.ordering).toMatchObject({ seq: 3, carrierPriorSeq: 1 });
+    });
+
+    it('names no lower WS send that ended unanswered: the WS pair can no longer write it again', async () => {
+        const { ws } = createFallbackSession();
+        const first = await sendOnWs(ws, createRoomBroadcast('fallback-1'));
+        expect(await ws.acceptControlMessage(toServerRefusal(first), 'trusted-server')).toEqual({ kind: 'committed' });
+
+        const second = await sendOnWs(ws, createRoomBroadcast('fallback-2'));
+
+        expect(second.ordering).toMatchObject({ seq: 2, carrierPriorSeq: 0 });
+    });
+
+    it('lets a WS server that lost the track enter it at a copy whose lower WS sends it confirmed', async () => {
+        const { ws } = createFallbackSession();
+        const first = await sendOnWs(ws, createRoomBroadcast('fallback-1', 'all-logical-recipients'));
+        await ws.acceptReceipt(createServerReceipt(first, 'admitted', ['b', 'c']));
+
+        const second = await sendOnWs(ws, createRoomBroadcast('fallback-2'));
+
+        expect(observeAtServerWithoutTrack(second).observation).toMatchObject({ status: 'entered', lastContiguousSeq: 2 });
+    });
+
+    it('holds, at a WS server that lost the track, a copy behind a lower WS send it never answered for', async () => {
+        const { ws } = createFallbackSession();
+        await sendOnWs(ws, createRoomBroadcast('fallback-1'));
+
+        const second = await sendOnWs(ws, createRoomBroadcast('fallback-2'));
+
+        expect(observeAtServerWithoutTrack(second).observation).toMatchObject({
+            status: 'gap',
+            lastContiguousSeq: 0,
+            missingRanges: [{ from: 1, to: 1 }]
+        });
+    });
+});
+
+/** The WS server's gate on the origin's track, as an instance that holds no position on it (a restart, another one). */
+function observeAtServerWithoutTrack(copy: ALMessage): ALOrderingAcceptance {
+    return computeALOrderingObservation({
+        msg: copy,
+        snapshot: undefined,
+        nowMs: Date.now(),
+        trackTtlMs: 60_000,
+        apply: true,
+        role: 'recipient',
+        observer: 'every-track',
+        selfPeerId: 'server',
+        bufferedPriorSeqs: {},
+        evictedTrack: false,
+        latestWins: false,
+        repairsGaps: true
+    });
+}
+
+/** The WS server's terminal refusal of a WS send: it holds nothing of it. */
+function toServerRefusal(refused: ALMessage): ALMessage {
+    return newALNackControlMessage(
+        { v: 4, msgId: `refusal-${refused.id.msgId}`, ts: 1, senderId: 'server', traceId: 'trace-ws-leg-origin-record' },
+        toTestALNackPayload({ msgId: refused.id.msgId, fromPeerId: 'server', toPeerId: SESSION_ID, reason: 'unauthorized' })
+    );
+}
 
 /** The RTC origin's room multicast as its RTC admission fixed it, re-admitted on WS as the fallback watch hands it over. */
 async function handOver(session: FallbackSession, name: string): Promise<ALMessage> {

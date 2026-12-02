@@ -114,8 +114,10 @@ export interface ALOrdering {
      */
     readonly originPriorSeqByRecipient?: Readonly<Record<string, number>>;
     /**
-     * The highest sequence of the track the origin admitted over WS before this one, `0` for none: the WS server orders
-     * only that carrier's sequences. Present only on a browser origin's WS-leg envelope; the server never forwards it.
+     * The highest sequence of the track below this one that the origin admitted over WS and the server may still be
+     * waiting for, `0` for none: the WS server orders only that carrier's sequences. A WS sequence the server's receipt
+     * answered for, or one the origin can no longer write again, is not named, so a server that lost the track never
+     * asks for it. Present only on a browser origin's WS-leg envelope; the server never forwards it.
      */
     readonly carrierPriorSeq?: number;
 }

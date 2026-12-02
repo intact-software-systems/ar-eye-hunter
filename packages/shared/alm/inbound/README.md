@@ -989,13 +989,16 @@ copy's frozen audience, so a copy whose audience does not name the recipient ent
 ordering hop of every track, is never in an RTC copy's frozen audience, so the RTC admission's message a client hands
 over to it after admission enters there, unless the client states a carrier prior on it. A browser origin's WS-leg copy
 that states `carrierPriorSeq` above `0` owes the WS server the start instead: the server opens the track at `0`,
-buffers the copy and asks for that one WS send alone, since the sequences between went over RTC
+buffers the copy and asks for that one WS send alone, since the sequences between went over RTC, or over WS where the
+server's receipt already answered for them or the origin can no longer write them again
 ([`toALOrderingTrackStartSeq`](./admission/is-al-ordering-track-start-owed.ts) starts the held start range there),
 under the same plan and eviction rules and the same bounded hold; the WS send it waits for follows its own carrier
-prior, so `0` there delivers it at once. A copy of a client's own WS send carries no frozen audience (the server keeps
-the audience it freezes at ingress beside the message, not in it), and neither does a unicast copy, so a WS client
-enters at such a copy; but an RTC leg handed over to WS after its freeze keeps its frozen multicast verbatim, so a WS
-client that audience names takes the rule on the server's copy, with the server's own record for it. Any
+prior, so `0` there delivers it at once. A copy that follows no WS send the server may still be waiting for states `0`,
+so a server that lost the track (a restart, another instance) enters at it. A copy of a client's own WS send carries no
+frozen audience (the server keeps the audience it freezes at ingress beside the message, not in it), and neither does a
+unicast copy, so a WS client enters at such a copy; but an RTC leg handed over to WS after its freeze keeps its
+frozen multicast verbatim, so a WS client that audience names takes the rule on the server's copy, with the server's
+own record for it. Any
 other recipient with no snapshot enters a recorded track at its copy (`entered`); one whose position `L` the copy's
 prior meets, with the sequence past `L + 1`, delivers it `omitted`; a
 prior ahead of `L` is a gap that ends at the prior; a prior behind `L`, `0` on a held track, or a copy without a

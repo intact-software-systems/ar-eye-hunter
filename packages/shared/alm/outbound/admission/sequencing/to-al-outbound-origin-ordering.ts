@@ -2,6 +2,17 @@ import type { ALMessage, ALOrdering } from '../../../../al-contracts/al-contract
 import { resolveALFrozenMulticastAudience } from '../../../../al-contracts/al-frozen-multicast-audience.ts';
 import { AL_MESSAGE_RESOURCE_LIMITS } from '../../../../al-contracts/al-message-resource-limits.ts';
 import { resolveALOrderingPriorSeq } from '../../../../al-contracts/al-runtime.ts';
+import type { ALOutboundPendingAckSnapshot } from '../../../al-runtime-state-stores.ts';
+import type { ALStoredOutboundMessage } from '../al-outbound-admission-validation.ts';
+
+/** What this pair's rows say of one sequence it admitted below the copy's. */
+export interface ALOutboundCarrierSendState {
+    readonly seq: number;
+    /** Its sent row is held and has not ended: the pair can still write it again. */
+    readonly servable: boolean;
+    /** The server's receipt opened its receipt row: the server admitted it. */
+    readonly confirmed: boolean;
+}
 
 export interface ToALOutboundOriginOrderingInput {
     /** The WS leg's copy at its first admission, its sequence fixed. */
@@ -15,6 +26,29 @@ export interface ToALOutboundOriginOrderingInput {
     readonly carrierSeqs: readonly number[];
     /** The origin record the copy of each carrier sequence a recipient was last sent stated, by that sequence. */
     readonly carrierOriginRecords: Readonly<Record<number, Readonly<Record<string, number>>>>;
+    /** This pair's sequences below the copy's, read from the highest down to the first the server may still await. */
+    readonly carrierSends: readonly ALOutboundCarrierSendState[];
+}
+
+/** A send's state from its sent row and, for a send that tracks one, its receipt row. */
+export function toALOutboundCarrierSendState(
+    seq: number,
+    stored: Pick<ALStoredOutboundMessage, 'ended'> | undefined,
+    receipt: Pick<ALOutboundPendingAckSnapshot, 'firstAttempt'> | undefined
+): ALOutboundCarrierSendState {
+    return {
+        seq,
+        servable: stored !== undefined && !stored.ended,
+        confirmed: receipt !== undefined && receipt.firstAttempt === undefined
+    };
+}
+
+/**
+ * Whether the server may still be waiting for a send: it has not answered for it, and the pair can still write it
+ * again. A send it confirmed it holds; one the pair can no longer write, it could never get.
+ */
+export function isALOutboundCarrierSendAwaited(state: ALOutboundCarrierSendState): boolean {
+    return state.servable && !state.confirmed;
 }
 
 /**
@@ -35,7 +69,8 @@ export function resolveALOutboundSentPriorSeqs(
  * stated at it, so a frame still in flight is a gap it waits for; one last sent a WS sequence is stated at what that
  * sequence's copy stated for it, the last RTC sequence before it; one the carriers hold no row of is not stated. Past
  * the collection limit the latest priors stay: a recipient left out is one the origin says nothing about. The carrier
- * prior is the highest sequence this pair admitted below the copy's.
+ * prior is the highest sequence this pair admitted below the copy's that the server may still be waiting for, `0` for
+ * none, so a server that lost the track never asks for a send it holds or could never get.
  */
 export function toALOutboundOriginOrdering(input: ToALOutboundOriginOrderingInput): ALOrdering {
     const { msg, seq } = input;
@@ -48,7 +83,10 @@ export function toALOutboundOriginOrdering(input: ToALOutboundOriginOrderingInpu
             .toSorted(([, left], [, right]) => right - left)
             .slice(0, AL_MESSAGE_RESOURCE_LIMITS.collectionEntries)
     );
-    const carrierPriorSeq = Math.max(0, ...input.carrierSeqs.filter((carrierSeq) => carrierSeq < seq));
+    const carrierPriorSeq = Math.max(
+        0,
+        ...input.carrierSends.filter(isALOutboundCarrierSendAwaited).map((carrierSend) => carrierSend.seq)
+    );
     return { ...msg.ordering, originPriorSeqByRecipient, carrierPriorSeq };
 }
 
