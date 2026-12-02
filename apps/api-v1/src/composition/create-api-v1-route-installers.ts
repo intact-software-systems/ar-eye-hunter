@@ -1,3 +1,5 @@
+import { registerGroupSeriesRoutes, type SeriesRouteDependencies } from '../group-state/register-group-series-routes.ts';
+import type { GroupStateRouteDependencies } from '../group-state/group-state-route-contracts.ts';
 import { registerEventGuestTransferRoutes } from '../room-events/register-event-guest-transfer-routes.ts';
 import { registerGuestBookingWatch } from '../group-state/guests/register-guest-booking-watch.ts';
 import { availableGuestSnapshot } from '@shared-server/http/available-guest-snapshot.ts';
@@ -127,7 +129,8 @@ export interface CreateApiV1RouteInstallersInput<
     readonly crdtMutations: CrdtAdminMutations;
     readonly friends: Omit<FriendsRouteDependencies, 'requireSession'>;
     readonly matchmaking: Omit<MatchmakingRouteDependencies, 'requireSession'>;
-    readonly roomEvents: RoomEventRouteDependencies['events'] & Pick<import('@shared-server/rallar-system/room-events/temporary-event-service.ts').TemporaryEventService, 'guestTransferred'>;
+    readonly series: SeriesRouteDependencies['series'];
+    readonly roomEvents: RoomEventRouteDependencies['events'] & Pick<import('@shared-server/rallar-system/room-events/temporary-event-service.ts').TemporaryEventService, 'guestTransferred'> & { readonly createGuest: GroupStateRouteDependencies['createGuestEvent'] };
     readonly tournaments: Omit<TournamentRouteDependencies, 'requireSession'>;
     readonly parties: Omit<PartyRouteDependencies, 'requireSession'>;
     readonly authUserRepository: AuthUserRepository;
@@ -137,6 +140,7 @@ export interface CreateApiV1RouteInstallersInput<
     readonly ice: ApiV1IceConfiguration;
     readonly guestTransferWindowMsByApplication: ApiV1GroupConfiguration['guestTransferWindowMsByApplication'];
     readonly guestBookingByApplication: ApiV1GroupConfiguration['guestBookingByApplication'];
+    readonly guestEventPolicies: ApiV1GroupConfiguration['guestEventPoliciesByApplication'];
     readonly temporaryRoomPolicies: ApiV1GroupConfiguration['temporaryRoomPoliciesByApplication'];
     readonly groupAdmission: ApiV1GroupAdmissionConfiguration;
     readonly groupDefaultMaxMembers: number | null;
@@ -214,6 +218,8 @@ export function constructApiV1RouteInstallers<
         registerMatchmakingRoutes(app, { ...input.matchmaking, requireSession: construction.requireSession });
         registerEventGuestTransferRoutes(app, { events: input.roomEvents, readRoom: construction.readGuestRoom, nowEpochMs: input.nowEpochMs,
             groupAdmissionQuota: construction.snapshots.groupAdmissionQuota, guestTransferWindowMsByApplication: input.guestTransferWindowMsByApplication });
+        registerGroupSeriesRoutes(app, { series: input.series, guestBookingByApplication: input.guestBookingByApplication,
+            requireSession: construction.requireSession, nowEpochMs: input.nowEpochMs, readRoom: construction.readGuestRoom });
         registerRoomEventRoutes(app, {
             events: input.roomEvents,
             requireSession: construction.requireSession,
@@ -241,6 +247,7 @@ function createApiV1RouteConstruction<
     const requireSession = (request: ApiV1RouteAuthRequest) =>
         operations.requireApiAuthSession(request, runtime.authSessionRepository);
     const snapshots = createStateSnapshotReadRouteRegistrars(runtime, {
+        createGuestEvent: input.roomEvents.createGuest,
         isTemporaryGroupAvailable: (group, now) =>
             input.topology.groupStateRepository.isTemporaryGroupAvailable(group, now),
         readLobbyOccupancy: (rooms, now) => input.topology.groupStateRepository.readLobbyOccupancy(rooms, now),
@@ -248,6 +255,7 @@ function createApiV1RouteConstruction<
     }, {
         guestTransferWindowMsByApplication: input.guestTransferWindowMsByApplication,
         guestBookingByApplication: input.guestBookingByApplication,
+        guestEventPolicies: input.guestEventPolicies,
         temporaryRoomPolicies: input.temporaryRoomPolicies,
         groupAdmission: input.groupAdmission,
         strictReadAuthorization: input.strictReadAuthorization,

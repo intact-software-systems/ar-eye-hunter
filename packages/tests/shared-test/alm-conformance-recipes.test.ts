@@ -822,7 +822,10 @@ describe('alm-conformance recipe family', () => {
                 // alm-conformance-edge-order.
                 const pacedWindow = /-(paced-[a-z-]+|edge-order-live-stream)-receiver-received-\d+$/
                     .test(command.commandId ?? '');
-                if (durableOptInReceived1 || capacityReceived1 || fairnessWindow || pacedWindow) {
+                // edge-order-reload's arrivals wait out its held send, which outlives the reload's re-settle; pinned in
+                // alm-cell-resettle.
+                const reloadResettleWindow = /-edge-order-reload-receiver-received-7$/.test(command.commandId ?? '');
+                if (durableOptInReceived1 || capacityReceived1 || fairnessWindow || pacedWindow || reloadResettleWindow) {
                     continue;
                 }
                 expect({ windowMs: command.windowMs, timeoutMs: command.timeoutMs })

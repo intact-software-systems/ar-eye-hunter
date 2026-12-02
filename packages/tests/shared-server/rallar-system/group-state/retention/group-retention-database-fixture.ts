@@ -8,7 +8,8 @@ import { mutationDescriptor } from '@shared-server/rallar-system/group-state/gro
 import type {
     GroupMutationDescriptor,
     GroupMutationIngress,
-    GroupStateService
+    GroupStateService,
+    GroupStateServiceDependencies
 } from '@shared-server/rallar-system/group-state/group-state-service-contracts.ts';
 import { createGroupStateService } from '@shared-server/rallar-system/group-state/group-state-service.ts';
 import type { GroupMutationComputed, GroupMutationComputedWrite } from '@shared-server/rallar-system/group-state/mutation/group-mutation-contracts.ts';
@@ -34,7 +35,7 @@ export interface RetentionDatabaseFixture {
     nowEpochMs: number;
 }
 
-export async function createRetentionDatabaseFixture(): Promise<RetentionDatabaseFixture> {
+export async function createRetentionDatabaseFixture(options?: Pick<GroupStateServiceDependencies, 'capacity'>): Promise<RetentionDatabaseFixture> {
     const storage = await createResourceInboxTestStorage('group_retention', 4);
     const runtime = new PSqlRuntimeStateRepository(storage.sql);
     const events = new PSqlGroupStateEventRepository(storage.sql);
@@ -42,6 +43,7 @@ export async function createRetentionDatabaseFixture(): Promise<RetentionDatabas
     const clock = { nowEpochMs: Date.now() };
     const config = { finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS, serviceId: 'retention-test', now: () => clock.nowEpochMs };
     const mutations = createGroupStateService({
+        ...options,
         runtimeRepository: runtime,
         groupStateEventStore: events,
         readPlannedLayoutRow: async () => null,

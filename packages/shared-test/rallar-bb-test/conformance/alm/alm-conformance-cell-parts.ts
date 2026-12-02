@@ -151,12 +151,32 @@ function toFreshDiagnosticHistoryCommands(step: AlmConformanceStepInput): readon
 }
 
 function toAppliedDiagnosticsWait(input: AlmConformanceCellPartsInput): RallarBlackBoxTestCommand {
+    return toAlmDiagnosticsAppliedWait({
+        commandId: toCommandId(input, 'applied-diagnostics'),
+        connection: toConnectionName(input),
+        almDiagnostics: input.almDiagnostics
+    });
+}
+
+/** A connection's ALM diagnostics setting as its connect applied it, which a recipe names by its own ids. */
+export interface AlmDiagnosticsAppliedInput {
+    readonly commandId: string;
+    readonly connection: string;
+    readonly almDiagnostics: boolean;
+}
+
+/**
+ * The connection's `rallar-connect` phase applied `almDiagnostics` as stated: the page's history already holds the
+ * phase, so the wait reads it at once. A recipe that reads the page's ALM diagnostics, or their absence, proves first
+ * that they are on, or off.
+ */
+export function toAlmDiagnosticsAppliedWait(input: AlmDiagnosticsAppliedInput): RallarBlackBoxTestCommand {
     return {
         kind: 'wait',
-        commandId: toCommandId(input, 'applied-diagnostics'),
+        commandId: input.commandId,
         match: {
             kind: 'diagnostic',
-            connection: toConnectionName(input),
+            connection: input.connection,
             topic: 'rallar.browser.connect.phase_completed',
             payloadFields: { 'data.phase': 'rallar-connect', 'data.almDiagnostics': input.almDiagnostics }
         },

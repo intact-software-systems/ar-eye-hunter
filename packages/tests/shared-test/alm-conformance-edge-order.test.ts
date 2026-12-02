@@ -288,7 +288,7 @@ describe('the edge order reload cells', () => {
 
 describe('edge-order-reload', () => {
     it.each(ALM_CONFORMANCE_CARRIERS)(
-        'over %s the old document holds send 2 under a deadline-long lifetime until it ends, and the new one sends 4 to 8',
+        'over %s the old document holds send 2 for the deadline and the reload\'s re-settle until it ends, and the new one sends 4 to 8',
         (carrier) => {
             const sender = requireCell('edge-order-reload', carrier).sender;
             const holdCarrier = carrier === 'ws' ? 'ws' : 'rtc';
@@ -298,8 +298,10 @@ describe('edge-order-reload', () => {
             const reload = toPlace(sender, 'reload');
 
             expect(sends.map((send) => (send.payload as { seq: number; }).seq)).toEqual(toNumbers(1, STREAM_SENDS));
-            expect(send2?.ttlMs).toBe(18_000);
-            expect(send3?.ttlMs).toBeGreaterThan(18_000);
+            // The 18 000 ms deadline and the 105 000 ms the reload's re-settle may hold the sender, which arrives last
+            // (pinned in alm-cell-resettle).
+            expect(send2?.ttlMs).toBe(123_000);
+            expect(send3?.ttlMs).toBeGreaterThan(123_000);
             expect(findCommand(sender, `hold-message-2-${holdCarrier}`)).toMatchObject({ remaining: 'until-cleared' });
             expect(sender.commands.some((command) => command.commandId?.startsWith(`${sender.recipeId}-release-message-2`))).toBe(false);
             expect(toPlace(sender, 'hold-message-2-' + holdCarrier)).toBeLessThan(toPlace(sender, 'send-3'));

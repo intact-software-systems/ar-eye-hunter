@@ -1493,9 +1493,12 @@ absence window plus 60 s (above one 10 s lease, the 16.6 s recovery bound and a 
 it admitted, enqueued, retained and unsubmitted. Over `rtc-with-ws-fallback` it then polls its receipt until a WS
 attempt follows the hand-over to WS, so the WS row is committed before the page ends. Its last commands send a
 second durable message under the same hold, with the marker `durable-takeover-cancelled`, prove it retained and cancel
-it, asserting `cancelled`. The lane then closes that page, a few hundred milliseconds after the cancel and before the
-cancelled message's 2 s receipt timer (`first-hop-timeout` over WS, `ack-timeout` over RTC) is due, so the timer row
-outlives the page unless the cancel stored the message's end. Under the hold the row stays reserved until its lease ends, so a successor's prologue first waits out one
+it, asserting `cancelled`, then wait at most 750 ms for the page's `message-end-stored` outbound diagnostic of that
+message with `endedReason: 'cancelled'` (`cancel-stored-2`, matched by its msgId and reading the cell's history, since
+the end can be stored before the wait starts). A cancel whose end is not stored in time fails there, named, rather
+than at the receiver's absence wait. The lane then closes that page, a few hundred milliseconds after the wait and
+before the cancelled message's 2 s receipt timer (`first-hop-timeout` over WS, `ack-timeout` over RTC) is due, so the
+timer row outlives the page and the successor finds the message's end stored. Under the hold the row stays reserved until its lease ends, so a successor's prologue first waits out one
 lease and a margin (an absent wait on a topic nothing emits) before it connects: its takeover's first batch then
 claims the row rather than finding it leased. The successor connects with the restored session, waits for the one
 `recovery` of the store that held the original (`browser-rtc-overlay` over `rtc`, `browser-ws-client` otherwise)

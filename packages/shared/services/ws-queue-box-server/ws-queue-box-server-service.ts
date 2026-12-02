@@ -423,7 +423,6 @@ export class WsQueueBoxServerService {
             readOwnPendingAck: (msgId) => this.readOwnPendingAck(msgId)
         });
         const controlDelivery = new WsQueueBoxServerControlDelivery({
-            clock: this.clock,
             liveDelivery: this.liveDelivery,
             clusterPublication: this.clusterPublication,
             outbound: this.outboundRuntime

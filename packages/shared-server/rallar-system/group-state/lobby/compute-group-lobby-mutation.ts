@@ -127,7 +127,8 @@ function computeGroupLobbyRoster(input: GroupMutationWriteInput, group: Group, s
     const reservations = input.sessionReservationWrite?.value ?? read.sessionReservations?.value;
     if (schedule && reservations) {
         const { reservationsExpireAtEpochMs } = toGroupSessionTiming(schedule, now);
-        const claims = { principalIds: reservations.principalIds, dueAtEpochMs: reservationsExpireAtEpochMs };
+        const heldPlaces = reservations.waitlist?.filter(row => row.state === 'offered' || row.state === 'reconfirm-holder').length ?? 0;
+        const claims = { principalIds: reservations.principalIds, dueAtEpochMs: reservationsExpireAtEpochMs, ...(heldPlaces && {heldPlaces}) };
         const updated = configureRoomLobbyCapacityClaims(lobby, claims, now);
         if (updated.rejection) {
             throw new GroupPolicyDeniedError(

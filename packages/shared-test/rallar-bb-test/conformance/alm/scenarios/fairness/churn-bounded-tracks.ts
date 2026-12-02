@@ -28,6 +28,7 @@ import {
 } from '../../alm-conformance-scenario-definition.ts';
 import { toStatsCommand } from '../../alm-conformance-session-commands.ts';
 import { toCommandId, toSendHandleId } from '../../alm-conformance-step-identities.ts';
+import { toLimitsReconnectResettle } from '../../to-limits-reconnect-commands.ts';
 import { toBoundReconnectCommands } from '../volatile-bound/volatile-bound-commands.ts';
 import { toSendLoopCommand } from './to-send-loop-command.ts';
 
@@ -65,7 +66,8 @@ const RECEIVER_ORDERED_CARRIERS: readonly AlmConformanceCarrier[] = ['rtc'];
  * The loop's pace is the runner's, so the cell bounds both roles by progress rather than by a budget per send: each
  * send's own timeout bounds its loop iteration, and the receiver's count fails once no track arrives for as long as
  * the sender may take to reach its first. The receiver counts the arrivals themselves, so it needs no cue from a
- * sender that leaves once its last track is acknowledged.
+ * sender that leaves once its last track is acknowledged. In the lane every page applies the room's head after the
+ * sender's raised reconnect before its first track.
  */
 export const churnBoundedTracks: AlmConformanceScenarioDefinition = {
     scenarioId: 'churn-bounded-tracks',
@@ -75,6 +77,7 @@ export const churnBoundedTracks: AlmConformanceScenarioDefinition = {
     roles: ['sender', 'receiver'],
     laneFamily: 'two-agent',
     toRecipeRunExtensionMs: computeChurnSenderBodyMs,
+    resettles: [toLimitsReconnectResettle('sender', 'raised')],
     toSenderCommands: (sender) => [
         ...toChurnSends(sender),
         { kind: 'close', commandId: toCommandId(sender, 'close-departs') }

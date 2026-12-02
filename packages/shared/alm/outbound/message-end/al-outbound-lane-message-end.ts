@@ -10,6 +10,11 @@ import { AL_WORK_UNDESCRIBED_COMMIT, type ALWorkCommittedRows } from '../../work
 import { resolveALWorkEntryReadyAt } from '../../work/read-al-work-ready-at.ts';
 import type { ALOutboundAdmissionStore, ALOutboundDurableEffect } from '../admission/al-outbound-admission-store.ts';
 import { toALOutboundMessageReference } from '../al-outbound-canonical-message.ts';
+import {
+    writeALOutboundRuntimeDiagnostic,
+    type ALOutboundRuntimeDiagnosticsSink,
+    type ALOutboundStoredEndLanding
+} from '../al-outbound-message-runtime.ts';
 import { toALOutboundPendingAdmissionId } from '../al-outbound-pending-admission.ts';
 import {
     AL_OUTBOUND_WORK_LEASE_MS,
@@ -30,6 +35,8 @@ export namespace ALOutboundLaneMessageEnd {
         readonly nowMs: () => number;
         /** Announces the work rows an end wrote, as the lane announces a commit's. */
         readonly announce: (rows: ALWorkCommittedRows) => void;
+        /** Where an end is stated once it is stored; undefined for a memory pair, whose end does not outlive the page. */
+        readonly diagnostics: ALOutboundRuntimeDiagnosticsSink | undefined;
     }
 
     /** An admission this page retained as `admit-message` work, which a cancel of its message completes. */
@@ -98,7 +105,10 @@ export class ALOutboundLaneMessageEnd<TPrepared> {
             await this.input.admissionStore.hasSentMessageAdmission(msgId);
     }
 
-    /** Ends the message, and announces the work rows the end wrote: a retained end, or a completed admission. */
+    /**
+     * Ends the message, states the end once it is stored (`message-end-stored`), and announces the work rows the end
+     * wrote: a retained end, or a completed admission.
+     */
     async end(msgId: string, endedReason: ALOutboundEndedReason): Promise<void> {
         const written = await this.writes.admit(msgId, async () => {
             const retained = this.retainedAdmissions.readAt(msgId, this.input.nowMs());
@@ -108,11 +118,16 @@ export class ALOutboundLaneMessageEnd<TPrepared> {
             }
             const outcome = await writeALOutboundMessageEnd(this.input.admissionStore, msgId, endedReason);
             const owed = toOwedEnd(outcome, admissionEnd, retained);
-            if (owed !== undefined) {
-                return await this.retainEnd(
-                    { kind: 'end-message', msgId, endedReason, admissionEffectId: owed.admissionEffectId },
-                    owed.expiresAtMs
-                );
+            const retainedRows = owed === undefined ? undefined : await this.retainEnd(
+                { kind: 'end-message', msgId, endedReason, admissionEffectId: owed.admissionEffectId },
+                owed.expiresAtMs
+            );
+            if (retainedRows !== undefined) {
+                this.writeStoredEnd(msgId, endedReason, 'retained');
+                return retainedRows;
+            }
+            if (isCommittedEnd(outcome, admissionEnd)) {
+                this.writeStoredEnd(msgId, endedReason, 'committed');
             }
             return admissionEnd.kind === 'completed' ? AL_WORK_UNDESCRIBED_COMMIT : undefined;
         });
@@ -123,7 +138,8 @@ export class ALOutboundLaneMessageEnd<TPrepared> {
 
     /**
      * The `end-message` effect, in whichever tab owns the work: the admission it names first, then the stored row. An
-     * admission a claim or its retry schedule still holds waits until it can be claimed; a conflict is redelivered.
+     * admission a claim or its retry schedule still holds waits until it can be claimed; a conflict is redelivered and
+     * states nothing until a run commits.
      */
     async runEnd(end: ALOutboundLaneMessageEnd.EndMessage): Promise<ALWorkAttemptResult> {
         return await this.writes.admit(end.msgId, async (): Promise<ALWorkAttemptResult> => {
@@ -134,6 +150,9 @@ export class ALOutboundLaneMessageEnd<TPrepared> {
             const outcome = await writeALOutboundMessageEnd(this.input.admissionStore, end.msgId, end.endedReason);
             if (outcome.kind === 'conflict') {
                 throw new RetryableConflictError('Outbound message end commit conflict');
+            }
+            if (isCommittedEnd(outcome, admissionEnd)) {
+                this.writeStoredEnd(end.msgId, end.endedReason, 'committed');
             }
             return { status: 'completed' };
         });
@@ -148,6 +167,19 @@ export class ALOutboundLaneMessageEnd<TPrepared> {
             toALOutboundWorkKey(this.input.admissionStore.namespace, toALOutboundEndMessageEffectId(msgId))
         );
         return end !== undefined && end.status !== EntityStatus.NON_RETRYABLE ? { status: 'completed' } : await admit();
+    }
+
+    private writeStoredEnd(
+        msgId: string,
+        endedReason: ALOutboundEndedReason,
+        landing: ALOutboundStoredEndLanding
+    ): void {
+        writeALOutboundRuntimeDiagnostic(this.input.diagnostics, {
+            kind: 'message-end-stored',
+            msgId,
+            endedReason,
+            landing
+        });
     }
 
     /**
@@ -185,14 +217,18 @@ export class ALOutboundLaneMessageEnd<TPrepared> {
         }
     }
 
-    /** Unfenced and written once: a second retain of the same end finds the first row and writes nothing. */
+    /**
+     * Unfenced and written once: a second retain of the same end finds the first row and writes nothing. Answers the
+     * rows to announce while the row the store holds is pending; an earlier row a run already settled is not written
+     * again, so no end of the message is due and it answers undefined.
+     */
     private async retainEnd(
         end: ALOutboundLaneMessageEnd.EndMessage,
         expiresAtMs: number
-    ): Promise<ALWorkCommittedRows> {
+    ): Promise<ALWorkCommittedRows | undefined> {
         const { workPort, admissionStore } = this.input;
         const effectId = toALOutboundEndMessageEffectId(end.msgId);
-        await workPort.retainIfAbsent(computeALOutboundWorkEntry({
+        const held = await workPort.retainIfAbsent(computeALOutboundWorkEntry({
             namespace: admissionStore.namespace,
             effectId,
             payload: end,
@@ -200,10 +236,12 @@ export class ALOutboundLaneMessageEnd<TPrepared> {
             retryAtMs: ALOutboundLaneMessageEnd.END_MESSAGE_DUE_AT_MS,
             expireAtTimestamp: expiresAtMs
         }));
-        return {
-            dueByMs: ALOutboundLaneMessageEnd.END_MESSAGE_DUE_AT_MS,
-            writtenKeys: [toKeyAsString(toALOutboundWorkKey(admissionStore.namespace, effectId))]
-        };
+        return isPendingALOutboundWork(held)
+            ? {
+                dueByMs: ALOutboundLaneMessageEnd.END_MESSAGE_DUE_AT_MS,
+                writtenKeys: [toKeyAsString(toALOutboundWorkKey(admissionStore.namespace, effectId))]
+            }
+            : undefined;
     }
 }
 
@@ -227,4 +265,16 @@ function toOwedEnd(
         return { expiresAtMs: retained.expiresAtMs, admissionEffectId: retained.effectId };
     }
     return outcome.kind === 'conflict' ? { expiresAtMs: outcome.expiresAtMs, admissionEffectId: null } : undefined;
+}
+
+/**
+ * An end whose commit ended the stored row, completed the retained admission, or, for a hand-over of a row an earlier
+ * end already marked, deleted that row's receipt (writeALOutboundMessageEnd answers `ended` for it) is stored; no other
+ * end is.
+ */
+function isCommittedEnd(
+    outcome: ALOutboundMessageEndOutcome,
+    admissionEnd: ALOutboundLaneMessageEnd.AdmissionEnd
+): boolean {
+    return outcome.kind === 'ended' || admissionEnd.kind === 'completed';
 }

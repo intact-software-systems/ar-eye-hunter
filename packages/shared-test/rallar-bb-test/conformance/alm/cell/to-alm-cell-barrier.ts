@@ -5,9 +5,14 @@ import type { AlmConformanceRole } from '../alm-conformance-roles.ts';
 /**
  * Where a cell's roles meet. The hosted combined recipe opens each block at `start` and sends at `armed`; the local
  * lane meets at `connected` once every page connected, at `formation-settled` once the receiver found the room settled,
- * and at `armed` once every page applied the room's head and every role ran its arming run.
+ * and at `armed` once every page applied the room's head and every role ran its arming run. A body that changes the
+ * room before another page must admit a frame re-settles it at that point (`AlmCellResettle`): its roles meet at
+ * `<name>-changed`, after a re-plan at `<name>-settled`, and at `<name>-applied`.
  */
-export type AlmCellBarrierPhase = 'start' | 'connected' | 'formation-settled' | 'armed';
+export type AlmCellBarrierPhase = 'start' | 'connected' | 'formation-settled' | 'armed' | AlmCellResettlePhase;
+
+/** A barrier of a cell's mid-body re-settle, named by the re-settle. */
+export type AlmCellResettlePhase = `${string}-${'changed' | 'settled' | 'applied'}`;
 
 export interface AlmCellBarrierInput {
     /** The cell's `alm-<carrier>-<scenarioKey>`, which starts every command id of the cell. */

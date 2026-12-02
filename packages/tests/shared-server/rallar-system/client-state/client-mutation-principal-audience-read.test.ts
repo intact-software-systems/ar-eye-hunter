@@ -1,18 +1,30 @@
 import { toClientMutationIssuedSessionAuthority } from '@shared-server/rallar-system/client-state/mutation/client-mutation-authority.ts';
 import { toClientMutationCommand } from '@shared-server/rallar-system/client-state/mutation/client-mutation-command.ts';
-import type { ClientMutationCommand } from '@shared-server/rallar-system/client-state/mutation/client-mutation-contracts.ts';
+import type {
+    ClientMutationCommand,
+    ClientMutationRead
+} from '@shared-server/rallar-system/client-state/mutation/client-mutation-contracts.ts';
 import { toDisconnectClientSessionMutationInput } from '@shared-server/rallar-system/client-state/mutation/command-input/to-disconnect-client-session-mutation-input.ts';
 import { toHeartbeatClientSessionMutationInput } from '@shared-server/rallar-system/client-state/mutation/command-input/to-heartbeat-client-session-mutation-input.ts';
 import { computeClientMutation } from '@shared-server/rallar-system/client-state/mutation/compute/compute-client-mutation.ts';
 import { readClientMutation } from '@shared-server/rallar-system/client-state/mutation/read-client-mutation.ts';
 import { assertClientMutationRead } from '@shared-server/rallar-system/client-state/mutation/result-validation/assert-client-mutation-read.ts';
 import { assertClientMutationInvariants } from '@shared-server/rallar-system/client-state/mutation/result-validation/assert-client-mutation.ts';
-import { clientStatePrincipalStorageKey } from '@shared-server/rallar-system/client-state/persistence/client-state-principal-storage-key.ts';
 import type { ClientStateRepository } from '@shared-server/rallar-system/client-state/persistence/client-state-repository.ts';
+import {
+    CLIENT_STATE_PRINCIPALS_NAMESPACE,
+    CLIENT_STATE_SESSIONS_NAMESPACE
+} from '@shared-server/rallar-system/client-state/persistence/client-state-runtime-namespaces.ts';
+import { clientStateSessionStorageKey } from '@shared-server/rallar-system/client-state/persistence/client-state-session-storage-key.ts';
 import { ClientMutationRejectedError } from '@shared-server/rallar-system/client-state/validation/client-mutation-rejection.ts';
 import { FriendsRepository } from '@shared-server/rallar-system/friends/friends-repository.ts';
 import { groupStateScopeStorageKey } from '@shared-server/rallar-system/group-state/persistence/aggregate/group-aggregate-storage-keys.ts';
 import type { GroupStateRepository } from '@shared-server/rallar-system/group-state/persistence/group-state-repository.ts';
+import {
+    PRESENCE_SUMMARIES_NAMESPACE,
+    PUBLICATION_GRANTS_NAMESPACE,
+    SESSIONS_NAMESPACE
+} from '@shared-server/rallar-system/group-state/persistence/group-state-runtime-namespaces.ts';
 import { groupStateMemberStorageKey } from '@shared-server/rallar-system/group-state/persistence/membership/group-membership-storage-key.ts';
 import { PartyRepository } from '@shared-server/rallar-system/parties/persistence/party-repository.ts';
 import {
@@ -55,19 +67,18 @@ const AUDIENCE_EPOCH_MS = 2_000_000_000_000;
 const HEARTBEAT_EPOCH_MS = 2;
 
 class RecordingReadRepository extends FakeRuntimeStateRepository {
-    readonly batchSelectors: RuntimeStateReadBatchSelector[] = [];
+    readonly batches: (readonly RuntimeStateReadBatchSelector[])[] = [];
 
     override async readRuntimeStateBatch(
         selectors: readonly RuntimeStateReadBatchSelector[]
     ): Promise<readonly RuntimeStateReadBatchSelection[]> {
-        this.batchSelectors.push(...selectors);
+        this.batches.push(selectors);
         return await super.readRuntimeStateBatch(selectors);
     }
 }
 
 class CoMemberRowCountingRepository extends FakeRuntimeStateRepository {
     readonly coMemberRowsPerBatch: number[] = [];
-    afterCoMemberSessionRead?: () => Promise<void>;
 
     override async readRuntimeStateBatch(
         selectors: readonly RuntimeStateReadBatchSelector[]
@@ -79,19 +90,11 @@ class CoMemberRowCountingRepository extends FakeRuntimeStateRepository {
         if (coMemberRows > 0) {
             this.coMemberRowsPerBatch.push(coMemberRows);
         }
-        const afterCoMemberSessionRead = this.afterCoMemberSessionRead;
-        if (
-            afterCoMemberSessionRead &&
-            selectors.some((selector) => selector.namespace === 'client-state:sessions' && isCoMemberClientSelector(selector))
-        ) {
-            this.afterCoMemberSessionRead = undefined;
-            await afterCoMemberSessionRead();
-        }
         return selections;
     }
 }
 
-class AudienceReadRepository extends FakeRuntimeStateRepository {
+class AudienceReadRepository extends RecordingReadRepository {
     afterActorMemberRead?: () => Promise<void>;
 
     override async readRuntimeStateBatch(
@@ -156,20 +159,12 @@ describe('client mutation principal audience read', () => {
             await seedClient({ repository: clients, principalId });
         }
 
-        const read = await readClientMutation({
-            repository: clients,
-            groupRepository: groups,
-            parties: new PartyRepository(runtime, () => AUDIENCE_EPOCH_MS),
-            friends: new FriendsRepository(runtime),
-            viewWatches: new ViewWatchRepository(runtime),
-            command: principalCommand('audience-read'),
-            audienceObservedAtEpochMs: AUDIENCE_EPOCH_MS
-        });
+        const read = await readAudienceFor(runtime, clients, principalCommand('audience-read'));
         if (!read.snapshot) {
             throw new Error('Expected Alice principal snapshot');
         }
 
-        expect(read.audienceGroupSnapshots.map((snapshot) => snapshot.group.groupId)).toEqual([
+        expect(read.audienceGroupMemberships.map((membership) => membership.group.groupId)).toEqual([
             'room-one',
             'room-two'
         ]);
@@ -181,15 +176,15 @@ describe('client mutation principal audience read', () => {
         expect(computePrincipalStateSyncAudience({
             principalRef: read.snapshot.principal,
             ownSessions: toPrincipalAudienceSessions(read.snapshot.principal, read.snapshot.activeSessions),
-            groupSnapshots: read.audienceGroupSnapshots,
+            groupMemberships: read.audienceGroupMemberships,
             coMemberSessions: read.audienceCoMemberSessions,
             nowEpochMs: AUDIENCE_EPOCH_MS
         })).toEqual(['alice-session', 'bob-session', 'dave-session']);
     });
 
-    it('reads co-member principals and live sessions without the instances they accumulated', async () => {
+    it('reads co-members\' live sessions without the instances they accumulated', async () => {
         const runtime = new CoMemberRowCountingRepository();
-        const { groups, clients } = await seedHeartbeatAudience(runtime, ['bob', 'carol', 'dave']);
+        const { clients } = await seedHeartbeatAudience(runtime, ['bob', 'carol', 'dave']);
         for (const principalId of ['bob', 'carol', 'dave']) {
             for (let index = 0; index < 20; index += 1) {
                 await clients.insertInstance(instance(principalId, `${principalId}-stale-instance-${index}`));
@@ -197,15 +192,7 @@ describe('client mutation principal audience read', () => {
         }
         runtime.coMemberRowsPerBatch.length = 0;
 
-        const read = await readClientMutation({
-            repository: clients,
-            groupRepository: groups,
-            parties: new PartyRepository(runtime, () => AUDIENCE_EPOCH_MS),
-            friends: new FriendsRepository(runtime),
-            viewWatches: new ViewWatchRepository(runtime),
-            command: principalCommand('stale-instance-audience'),
-            audienceObservedAtEpochMs: AUDIENCE_EPOCH_MS
-        });
+        const read = await readAudienceFor(runtime, clients, principalCommand('stale-instance-audience'));
         if (!read.snapshot) {
             throw new Error('Expected Alice principal snapshot');
         }
@@ -213,17 +200,17 @@ describe('client mutation principal audience read', () => {
         expect(computePrincipalStateSyncAudience({
             principalRef: read.snapshot.principal,
             ownSessions: toPrincipalAudienceSessions(read.snapshot.principal, read.snapshot.activeSessions),
-            groupSnapshots: read.audienceGroupSnapshots,
+            groupMemberships: read.audienceGroupMemberships,
             coMemberSessions: read.audienceCoMemberSessions,
             nowEpochMs: AUDIENCE_EPOCH_MS
         })).toEqual(['alice-session', 'bob-session', 'carol-session', 'dave-session']);
-        // Three co-member principals and their three active sessions, from one statement and with no reread guard.
-        expect(runtime.coMemberRowsPerBatch).toEqual([6]);
+        // The three co-members' three active sessions, from one statement and with no reread guard.
+        expect(runtime.coMemberRowsPerBatch).toEqual([3]);
     });
 
     it('reads only a co-member\'s connected sessions, never the disconnected ones it retains', async () => {
         const runtime = new CoMemberRowCountingRepository();
-        const { groups, clients } = await seedHeartbeatAudience(runtime, ['bob']);
+        const { clients } = await seedHeartbeatAudience(runtime, ['bob']);
         for (let index = 0; index < 40; index += 1) {
             await clients.insertSession({
                 ...session({ principalId: 'bob', sessionId: `bob-closed-session-${index}`, expiresAtEpochMs: 4_000_000_000_000 }),
@@ -234,53 +221,31 @@ describe('client mutation principal audience read', () => {
         }
         runtime.coMemberRowsPerBatch.length = 0;
 
-        const read = await readClientMutation({
-            repository: clients,
-            groupRepository: groups,
-            parties: new PartyRepository(runtime, () => AUDIENCE_EPOCH_MS),
-            friends: new FriendsRepository(runtime),
-            viewWatches: new ViewWatchRepository(runtime),
-            command: principalCommand('retained-disconnected-sessions'),
-            audienceObservedAtEpochMs: AUDIENCE_EPOCH_MS
-        });
+        const read = await readAudienceFor(runtime, clients, principalCommand('retained-disconnected-sessions'));
 
         expect(read.audienceCoMemberSessions.map((sessions) => sessions.activeSessions.map(({ sessionId }) => sessionId)))
             .toEqual([['bob-session']]);
-        // Bob's principal and his one connected session, from one statement.
-        expect(runtime.coMemberRowsPerBatch).toEqual([2]);
+        // Bob's one connected session, from one statement.
+        expect(runtime.coMemberRowsPerBatch).toEqual([1]);
     });
 
-    it('takes a co-member principal and its sessions from one statement and leaves a later write to its own fan-out', async () => {
-        const runtime = new CoMemberRowCountingRepository();
-        const { groups, clients } = await seedHeartbeatAudience(runtime, ['bob']);
-        runtime.afterCoMemberSessionRead = async () => {
-            const bobRef = { ...TEST_SCOPE, principalId: 'bob' };
-            const bob = await clients.findPrincipalEntry(bobRef);
-            if (!bob) {
-                throw new Error('Expected Bob principal before the concurrent connect');
-            }
-            await clients.insertSession(
-                session({ principalId: 'bob', sessionId: 'bob-late-session', expiresAtEpochMs: 4_000_000_000_000 })
-            );
-            await clients.updatePrincipal(
-                { ...bob.value, presenceVersion: bob.value.presenceVersion + 1 },
-                bob.entry.revision
-            );
-        };
+    it('takes co-members\' connected sessions from one statement, one selector per co-member', async () => {
+        const runtime = new RecordingReadRepository();
+        const { clients } = await seedHeartbeatAudience(runtime, ['bob', 'carol', 'dave']);
+        runtime.batches.length = 0;
 
-        const read = await readClientMutation({
-            repository: clients,
-            groupRepository: groups,
-            parties: new PartyRepository(runtime, () => AUDIENCE_EPOCH_MS),
-            friends: new FriendsRepository(runtime),
-            viewWatches: new ViewWatchRepository(runtime),
-            command: principalCommand('moved-co-member'),
-            audienceObservedAtEpochMs: AUDIENCE_EPOCH_MS
-        });
+        await readAudienceFor(runtime, clients, principalCommand('co-member-sessions'));
 
-        expect(read.audienceCoMemberSessions.map((sessions) => sessions.activeSessions.map(({ sessionId }) => sessionId)))
-            .toEqual([['bob-session']]);
-        expect(runtime.coMemberRowsPerBatch).toEqual([2]);
+        const coMemberBatches = runtime.batches.filter((batch) => batch.some(isCoMemberClientSelector));
+        expect(coMemberBatches).toEqual([
+            ['bob', 'carol', 'dave'].map((principalId) =>
+                expect.objectContaining({
+                    kind: 'prefix-containing',
+                    namespace: CLIENT_STATE_SESSIONS_NAMESPACE,
+                    keyPrefix: expect.stringContaining(`principal=${principalId}`)
+                })
+            )
+        ]);
     });
 
     it('reconsiders a group whose roster changes after the actor-member batch', async () => {
@@ -318,25 +283,17 @@ describe('client mutation principal audience read', () => {
             });
         };
 
-        const read = await readClientMutation({
-            repository: clients,
-            groupRepository: groups,
-            parties: new PartyRepository(runtime, () => AUDIENCE_EPOCH_MS),
-            friends: new FriendsRepository(runtime),
-            viewWatches: new ViewWatchRepository(runtime),
-            command: principalCommand('concurrent-membership'),
-            audienceObservedAtEpochMs: AUDIENCE_EPOCH_MS
-        });
+        const read = await readAudienceFor(runtime, clients, principalCommand('concurrent-membership'));
         if (!read.snapshot) {
             throw new Error('Expected Alice principal snapshot');
         }
-        expect(read.audienceGroupSnapshots.map((snapshot) => snapshot.group.groupId)).toEqual([
+        expect(read.audienceGroupMemberships.map((membership) => membership.group.groupId)).toEqual([
             'joined-room'
         ]);
         expect(computePrincipalStateSyncAudience({
             principalRef: read.snapshot.principal,
             ownSessions: toPrincipalAudienceSessions(read.snapshot.principal, read.snapshot.activeSessions),
-            groupSnapshots: read.audienceGroupSnapshots,
+            groupMemberships: read.audienceGroupMemberships,
             coMemberSessions: read.audienceCoMemberSessions,
             nowEpochMs: AUDIENCE_EPOCH_MS
         })).toEqual(['alice-session', 'bob-session', 'mallory-session']);
@@ -380,15 +337,7 @@ describe('client mutation principal audience read', () => {
             disconnectReason: 'replaced'
         });
 
-        const read = await readClientMutation({
-            repository: clients,
-            groupRepository: groups,
-            parties: new PartyRepository(runtime, () => AUDIENCE_EPOCH_MS),
-            friends: new FriendsRepository(runtime),
-            viewWatches: new ViewWatchRepository(runtime),
-            command: principalCommand('audience-sessions'),
-            audienceObservedAtEpochMs: AUDIENCE_EPOCH_MS
-        });
+        const read = await readAudienceFor(runtime, clients, principalCommand('audience-sessions'));
         if (!read.snapshot) {
             throw new Error('Expected Alice principal snapshot');
         }
@@ -396,93 +345,66 @@ describe('client mutation principal audience read', () => {
         expect(computePrincipalStateSyncAudience({
             principalRef: read.snapshot.principal,
             ownSessions: toPrincipalAudienceSessions(read.snapshot.principal, read.snapshot.activeSessions),
-            groupSnapshots: read.audienceGroupSnapshots,
+            groupMemberships: read.audienceGroupMemberships,
             coMemberSessions: read.audienceCoMemberSessions,
             nowEpochMs: AUDIENCE_EPOCH_MS
         })).toEqual(['alice-session', 'bob-session']);
+        expect(runtime.batches.flat().filter(isPresenceOrGrantSelector)).toEqual([]);
+        expect(runtime.batches.flat().filter(isCoMemberPrincipalSelector)).toEqual([]);
     });
 
     it('issues no audience reads for a heartbeat whose generation the session no longer carries', async () => {
         const runtime = new RecordingReadRepository();
-        const { groups, clients } = await seedHeartbeatAudience(runtime);
-        runtime.batchSelectors.length = 0;
+        const { clients } = await seedHeartbeatAudience(runtime);
+        runtime.batches.length = 0;
 
-        const read = await readClientMutation({
-            repository: clients,
-            groupRepository: groups,
-            parties: new PartyRepository(runtime, () => AUDIENCE_EPOCH_MS),
-            friends: new FriendsRepository(runtime),
-            viewWatches: new ViewWatchRepository(runtime),
-            command: heartbeatCommandFor('superseded-generation'),
-            audienceObservedAtEpochMs: AUDIENCE_EPOCH_MS
-        });
+        const read = await readAudienceFor(runtime, clients, heartbeatCommandFor('superseded-generation'));
 
         expect(read.session?.value.generationId).toBe('alice-session-generation');
-        expect(audienceSelectors(runtime.batchSelectors)).toEqual([]);
-        expect(read.audienceGroupSnapshots).toEqual([]);
+        expect(audienceSelectors(runtime.batches.flat())).toEqual([]);
+        expect(read.audienceGroupMemberships).toEqual([]);
         expect(read.audienceCoMemberSessions).toEqual([]);
     });
 
     it('renews a heartbeat to the principal\'s own sessions without reading three co-members', async () => {
         const runtime = new RecordingReadRepository();
-        const { groups, clients } = await seedHeartbeatAudience(runtime, ['bob', 'carol', 'dave']);
-        runtime.batchSelectors.length = 0;
+        const { clients } = await seedHeartbeatAudience(runtime, ['bob', 'carol', 'dave']);
+        runtime.batches.length = 0;
         const command = heartbeatCommandFor('alice-session-generation');
 
-        const read = await readClientMutation({
-            repository: clients,
-            groupRepository: groups,
-            parties: new PartyRepository(runtime, () => AUDIENCE_EPOCH_MS),
-            friends: new FriendsRepository(runtime),
-            viewWatches: new ViewWatchRepository(runtime),
-            command,
-            audienceObservedAtEpochMs: AUDIENCE_EPOCH_MS
-        });
+        const read = await readAudienceFor(runtime, clients, command);
         const computed = computeClientMutation({ command, read });
 
-        expect(audienceSelectors(runtime.batchSelectors)).toEqual([]);
-        expect(read.audienceGroupSnapshots).toEqual([]);
+        expect(audienceSelectors(runtime.batches.flat())).toEqual([]);
+        expect(read.audienceGroupMemberships).toEqual([]);
         expect(read.audienceCoMemberSessions).toEqual([]);
         expect(computed).toMatchObject({ outcome: 'write', principalAudienceSessionIds: ['alice-session'] });
         expect(() => assertClientMutationInvariants({ command, read, computed })).not.toThrow();
     });
 
-    it('fans a session disconnect to every co-member session', async () => {
+    it('fans a session disconnect to every co-member session from group, member and connected-session rows', async () => {
         const runtime = new RecordingReadRepository();
-        const { groups, clients } = await seedHeartbeatAudience(runtime, ['bob', 'carol', 'dave']);
+        const { clients } = await seedHeartbeatAudience(runtime, ['bob', 'carol', 'dave']);
+        runtime.batches.length = 0;
         const command = disconnectCommandFor('alice-session-generation');
 
-        const read = await readClientMutation({
-            repository: clients,
-            groupRepository: groups,
-            parties: new PartyRepository(runtime, () => AUDIENCE_EPOCH_MS),
-            friends: new FriendsRepository(runtime),
-            viewWatches: new ViewWatchRepository(runtime),
-            command,
-            audienceObservedAtEpochMs: AUDIENCE_EPOCH_MS
-        });
+        const read = await readAudienceFor(runtime, clients, command);
         const computed = computeClientMutation({ command, read });
 
         expect(computed).toMatchObject({
             outcome: 'write',
             principalAudienceSessionIds: ['bob-session', 'carol-session', 'dave-session']
         });
+        expect(runtime.batches.flat().filter(isPresenceOrGrantSelector)).toEqual([]);
+        expect(runtime.batches.flat().filter(isCoMemberPrincipalSelector)).toEqual([]);
         expect(() => assertClientMutationInvariants({ command, read, computed })).not.toThrow();
     });
 
     it('rejects a heartbeat write addressed to a co-member session', async () => {
         const runtime = new RecordingReadRepository();
-        const { groups, clients } = await seedHeartbeatAudience(runtime, ['bob']);
+        const { clients } = await seedHeartbeatAudience(runtime, ['bob']);
         const command = heartbeatCommandFor('alice-session-generation');
-        const read = await readClientMutation({
-            repository: clients,
-            groupRepository: groups,
-            parties: new PartyRepository(runtime, () => AUDIENCE_EPOCH_MS),
-            friends: new FriendsRepository(runtime),
-            viewWatches: new ViewWatchRepository(runtime),
-            command,
-            audienceObservedAtEpochMs: AUDIENCE_EPOCH_MS
-        });
+        const read = await readAudienceFor(runtime, clients, command);
         const computed = computeClientMutation({ command, read });
         if (computed.outcome !== 'write') {
             throw new Error('Expected a renewing heartbeat write');
@@ -502,16 +424,8 @@ describe('client mutation principal audience read', () => {
         ['a renewing heartbeat', 'alice-session-generation']
     ])('rejects %s read that carries the co-member audience', async (_label, generationId) => {
         const runtime = new RecordingReadRepository();
-        const { groups, clients } = await seedHeartbeatAudience(runtime);
-        const coMemberRead = await readClientMutation({
-            repository: clients,
-            groupRepository: groups,
-            parties: new PartyRepository(runtime, () => AUDIENCE_EPOCH_MS),
-            friends: new FriendsRepository(runtime),
-            viewWatches: new ViewWatchRepository(runtime),
-            command: principalCommand('audience-carrying-read'),
-            audienceObservedAtEpochMs: AUDIENCE_EPOCH_MS
-        });
+        const { clients } = await seedHeartbeatAudience(runtime);
+        const coMemberRead = await readAudienceFor(runtime, clients, principalCommand('audience-carrying-read'));
         expect(coMemberRead.audienceCoMemberSessions).toHaveLength(1);
         const command = heartbeatCommandFor(generationId);
         const session = await clients.readSessionEntry({
@@ -536,16 +450,8 @@ describe('client mutation principal audience read', () => {
         ['a session of another principal', { ...TEST_SCOPE, principalId: 'bob' }, 'carol', 'carries another principal\'s session']
     ])('rejects an audience read carrying %s', async (_label, principalRef, sessionPrincipalId, message) => {
         const runtime = new RecordingReadRepository();
-        const { groups, clients } = await seedHeartbeatAudience(runtime);
-        const read = await readClientMutation({
-            repository: clients,
-            groupRepository: groups,
-            parties: new PartyRepository(runtime, () => AUDIENCE_EPOCH_MS),
-            friends: new FriendsRepository(runtime),
-            viewWatches: new ViewWatchRepository(runtime),
-            command: principalCommand('forged-audience'),
-            audienceObservedAtEpochMs: AUDIENCE_EPOCH_MS
-        });
+        const { clients } = await seedHeartbeatAudience(runtime);
+        const read = await readAudienceFor(runtime, clients, principalCommand('forged-audience'));
         const forged = {
             principalRef,
             activeSessions: [
@@ -556,26 +462,18 @@ describe('client mutation principal audience read', () => {
         expect(() => assertClientMutationRead(principalCommand('forged-audience'), { ...read, audienceCoMemberSessions: [forged] })).toThrow(message);
     });
 
-    it('rejects an audience read carrying a group snapshot outside the principal scope', async () => {
+    it('rejects an audience read carrying a group membership outside the principal scope', async () => {
         const runtime = new RecordingReadRepository();
-        const { groups, clients } = await seedHeartbeatAudience(runtime);
+        const { clients } = await seedHeartbeatAudience(runtime);
         const command = principalCommand('forged-group-audience');
-        const read = await readClientMutation({
-            repository: clients,
-            groupRepository: groups,
-            parties: new PartyRepository(runtime, () => AUDIENCE_EPOCH_MS),
-            friends: new FriendsRepository(runtime),
-            viewWatches: new ViewWatchRepository(runtime),
-            command,
-            audienceObservedAtEpochMs: AUDIENCE_EPOCH_MS
-        });
-        const [snapshot] = read.audienceGroupSnapshots;
-        if (!snapshot) {
-            throw new Error('Expected an audience group snapshot');
+        const read = await readAudienceFor(runtime, clients, command);
+        const [membership] = read.audienceGroupMemberships;
+        if (!membership) {
+            throw new Error('Expected an audience group membership');
         }
-        const forged = { ...snapshot, group: { ...snapshot.group, workspaceId: 'workspace-2' } };
+        const forged = { ...membership, group: { ...membership.group, workspaceId: 'workspace-2' } };
 
-        const assertForged = () => assertClientMutationRead(command, { ...read, audienceGroupSnapshots: [forged] });
+        const assertForged = () => assertClientMutationRead(command, { ...read, audienceGroupMemberships: [forged] });
 
         expect(assertForged).toThrow(ClientMutationRejectedError);
         expect(assertForged).toThrow('outside the requested scope');
@@ -583,17 +481,9 @@ describe('client mutation principal audience read', () => {
 
     it('rejects a heartbeat write computed outside the principal audience read scope', async () => {
         const runtime = new RecordingReadRepository();
-        const { groups, clients } = await seedHeartbeatAudience(runtime);
+        const { clients } = await seedHeartbeatAudience(runtime);
         const command = heartbeatCommandFor('alice-session-generation');
-        const read = await readClientMutation({
-            repository: clients,
-            groupRepository: groups,
-            parties: new PartyRepository(runtime, () => AUDIENCE_EPOCH_MS),
-            friends: new FriendsRepository(runtime),
-            viewWatches: new ViewWatchRepository(runtime),
-            command,
-            audienceObservedAtEpochMs: AUDIENCE_EPOCH_MS
-        });
+        const read = await readAudienceFor(runtime, clients, command);
         const computed = computeClientMutation({ command, read });
         expect(computed.outcome).toBe('write');
         const session = read.session;
@@ -607,7 +497,7 @@ describe('client mutation principal audience read', () => {
                 read: {
                     ...read,
                     session: { ...session, value: { ...session.value, generationId: 'superseded-generation' } },
-                    audienceGroupSnapshots: [],
+                    audienceGroupMemberships: [],
                     partyMemberView: null,
                     friendsPresence: null,
                     viewWatchCleanup: null,
@@ -651,21 +541,13 @@ describe('client mutation principal audience read', () => {
             }
         );
 
-        await expect(readClientMutation({
-            repository: clients,
-            groupRepository: groups,
-            parties: new PartyRepository(runtime, () => AUDIENCE_EPOCH_MS),
-            friends: new FriendsRepository(runtime),
-            viewWatches: new ViewWatchRepository(runtime),
-            command: principalCommand('corrupt-membership'),
-            audienceObservedAtEpochMs: AUDIENCE_EPOCH_MS
-        })).rejects.toMatchObject({
+        await expect(readAudienceFor(runtime, clients, principalCommand('corrupt-membership'))).rejects.toMatchObject({
             code: 'group-state-repository-invariant-corruption',
             storageKey: actorKey
         });
     });
 
-    it('rejects a selected co-group principal stored in the wrong canonical slot', async () => {
+    it('rejects a selected co-member session stored in the wrong canonical slot', async () => {
         const runtime = new AudienceReadRepository();
         const groups = createTestGroupStateRepository(runtime);
         const clients = createTestClientStateRepository(runtime);
@@ -678,38 +560,25 @@ describe('client mutation principal audience read', () => {
         });
         await seedClient({ repository: clients, principalId: 'alice' });
         await seedClient({ repository: clients, principalId: 'bob' });
-        const bobRef = { ...TEST_SCOPE, principalId: 'bob' };
-        const bob = await clients.findPrincipal(bobRef);
-        if (!bob) {
-            throw new Error('Expected Bob principal before corruption');
-        }
-        const principalKey = clientStatePrincipalStorageKey(bobRef);
+        const bobSession = session({ principalId: 'bob', sessionId: 'bob-session', expiresAtEpochMs: 4_000_000_000_000 });
+        const sessionKey = clientStateSessionStorageKey(bobSession);
         await runtime.upsert(
             {
-                namespace: 'client-state:principals',
-                key: principalKey,
-                value: JSON.stringify({ ...bob, principalId: 'erin' }),
+                namespace: CLIENT_STATE_SESSIONS_NAMESPACE,
+                key: sessionKey,
+                value: JSON.stringify({ ...bobSession, principalId: 'erin' }),
                 expireAtTimestamp: Number.MAX_SAFE_INTEGER
             }
         );
 
-        await expect(readClientMutation({
-            repository: clients,
-            groupRepository: groups,
-            parties: new PartyRepository(runtime, () => AUDIENCE_EPOCH_MS),
-            friends: new FriendsRepository(runtime),
-            viewWatches: new ViewWatchRepository(runtime),
-            command: principalCommand('corrupt-co-group-client'),
-            audienceObservedAtEpochMs: AUDIENCE_EPOCH_MS
-        })).rejects.toMatchObject({
+        await expect(readAudienceFor(runtime, clients, principalCommand('corrupt-co-group-client'))).rejects.toMatchObject({
             code: 'client-state-repository-invariant-corruption',
-            storageKey: principalKey
+            storageKey: sessionKey
         });
     });
 });
 
 interface HeartbeatAudienceRepositories {
-    readonly groups: GroupStateRepository;
     readonly clients: ClientStateRepository;
 }
 
@@ -729,7 +598,23 @@ async function seedHeartbeatAudience(
     for (const principalId of ['alice', ...coMemberPrincipalIds]) {
         await seedClient({ repository: clients, principalId });
     }
-    return { groups, clients };
+    return { clients };
+}
+
+async function readAudienceFor(
+    runtime: FakeRuntimeStateRepository,
+    clients: ClientStateRepository,
+    command: ClientMutationCommand
+): Promise<ClientMutationRead> {
+    return await readClientMutation({
+        repository: clients,
+        runtimeRepository: runtime,
+        parties: new PartyRepository(runtime, () => AUDIENCE_EPOCH_MS),
+        friends: new FriendsRepository(runtime),
+        viewWatches: new ViewWatchRepository(runtime),
+        command,
+        audienceObservedAtEpochMs: AUDIENCE_EPOCH_MS
+    });
 }
 
 function disconnectCommandFor(generationId: string): ClientMutationCommand {
@@ -824,6 +709,14 @@ function audienceSelectors(
     selectors: readonly RuntimeStateReadBatchSelector[]
 ): readonly RuntimeStateReadBatchSelector[] {
     return selectors.filter((selector) => selector.namespace.startsWith('group-state:') || isCoMemberClientSelector(selector));
+}
+
+function isPresenceOrGrantSelector(selector: RuntimeStateReadBatchSelector): boolean {
+    return [SESSIONS_NAMESPACE, PRESENCE_SUMMARIES_NAMESPACE, PUBLICATION_GRANTS_NAMESPACE].includes(selector.namespace);
+}
+
+function isCoMemberPrincipalSelector(selector: RuntimeStateReadBatchSelector): boolean {
+    return selector.namespace === CLIENT_STATE_PRINCIPALS_NAMESPACE && isCoMemberClientSelector(selector);
 }
 
 function isCoMemberClientSelector(selector: RuntimeStateReadBatchSelector): boolean {
