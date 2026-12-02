@@ -1142,7 +1142,12 @@ states two fields on the copy that the server reads and never forwards, and that
 The decoder requires both fields or neither, each below the copy's `seq`. The read costs one WS first admission three
 list reads (the RTC pair's positions, for a fresh send only, and both pairs' index rows of the track), one sent-row
 read per WS sequence the record names, and the carrier-prior walk: one sent row per lower WS sequence from the highest
-down, plus its receipt row when it tracks one, stopping at the first the server may still wait for. The server owes
+down, plus its receipt row when it tracks one, stopping at the first the server may still wait for and after 32 sends
+at most (`AL_OUTBOUND_CARRIER_PRIOR_WALK_LIMIT`, one repair page). A server's `admitted` receipt does not say its
+position passed the send, since a copy it holds behind a gap is admitted too, so a confirmed send does not end the walk.
+A walk that reads 32 sends without an awaited one names the highest servable send it read: a server that kept the
+track holds or passed it and waits behind it as it would behind the one below, and one that lost the track asks for
+it, which the pair can still write. The server owes
 such a copy's track the start at `carrierPriorSeq` and asks for that one send per gap round
 ([the inbound README](../inbound/README.md)).
 

@@ -5,6 +5,12 @@ import { resolveALOrderingPriorSeq } from '../../../../al-contracts/al-runtime.t
 import type { ALOutboundPendingAckSnapshot } from '../../../al-runtime-state-stores.ts';
 import type { ALStoredOutboundMessage } from '../al-outbound-admission-validation.ts';
 
+/**
+ * The most lower WS sends the carrier-prior walk reads, one repair page. A server's `admitted` receipt does not say its
+ * position passed the send: a copy it holds behind a gap is admitted too, so a confirmed send does not end the walk.
+ */
+export const AL_OUTBOUND_CARRIER_PRIOR_WALK_LIMIT = AL_MESSAGE_RESOURCE_LIMITS.repairPageMessages;
+
 /** What this pair's rows say of one sequence it admitted below the copy's. */
 export interface ALOutboundCarrierSendState {
     readonly seq: number;
@@ -26,8 +32,18 @@ export interface ToALOutboundOriginOrderingInput {
     readonly carrierSeqs: readonly number[];
     /** The origin record the copy of each carrier sequence a recipient was last sent stated, by that sequence. */
     readonly carrierOriginRecords: Readonly<Record<number, Readonly<Record<string, number>>>>;
-    /** This pair's sequences below the copy's, read from the highest down to the first the server may still await. */
-    readonly carrierSends: readonly ALOutboundCarrierSendState[];
+    /** This pair's sequences below the copy's, read from the highest down. */
+    readonly carrierPriorWalk: ALOutboundCarrierPriorWalk;
+}
+
+/**
+ * This pair's lower sends as the walk read them, from the highest down to the first the server may still await, and at
+ * most `AL_OUTBOUND_CARRIER_PRIOR_WALK_LIMIT` of them.
+ */
+export interface ALOutboundCarrierPriorWalk {
+    readonly sends: readonly ALOutboundCarrierSendState[];
+    /** The walk stopped at its limit with lower sends unread, none it read awaited. */
+    readonly capped: boolean;
 }
 
 /** A send's state from its sent row and, for a send that tracks one, its receipt row. */
@@ -70,7 +86,8 @@ export function resolveALOutboundSentPriorSeqs(
  * sequence's copy stated for it, the last RTC sequence before it; one the carriers hold no row of is not stated. Past
  * the collection limit the latest priors stay: a recipient left out is one the origin says nothing about. The carrier
  * prior is the highest sequence this pair admitted below the copy's that the server may still be waiting for, `0` for
- * none, so a server that lost the track never asks for a send it holds or could never get.
+ * none, so a server that lost the track never asks for a send it holds or could never get
+ * (`resolveALOutboundCarrierPriorSeq`).
  */
 export function toALOutboundOriginOrdering(input: ToALOutboundOriginOrderingInput): ALOrdering {
     const { msg, seq } = input;
@@ -83,11 +100,25 @@ export function toALOutboundOriginOrdering(input: ToALOutboundOriginOrderingInpu
             .toSorted(([, left], [, right]) => right - left)
             .slice(0, AL_MESSAGE_RESOURCE_LIMITS.collectionEntries)
     );
-    const carrierPriorSeq = Math.max(
-        0,
-        ...input.carrierSends.filter(isALOutboundCarrierSendAwaited).map((carrierSend) => carrierSend.seq)
-    );
-    return { ...msg.ordering, originPriorSeqByRecipient, carrierPriorSeq };
+    return {
+        ...msg.ordering,
+        originPriorSeqByRecipient,
+        carrierPriorSeq: resolveALOutboundCarrierPriorSeq(input.carrierPriorWalk)
+    };
+}
+
+/**
+ * The highest lower send the server may still be waiting for, `0` for none. A walk that stopped at its limit names the
+ * highest servable send it read instead, since one it never read may still be awaited: a server that kept the track
+ * holds or passed that send and waits behind it as it would behind the one below, and one that lost the track asks for
+ * it, which the pair can still write.
+ */
+export function resolveALOutboundCarrierPriorSeq(walk: ALOutboundCarrierPriorWalk): number {
+    const awaited = walk.sends.find(isALOutboundCarrierSendAwaited);
+    if (awaited !== undefined) {
+        return awaited.seq;
+    }
+    return walk.capped ? walk.sends.find((send) => send.servable)?.seq ?? 0 : 0;
 }
 
 /** The last RTC sequence a recipient last sent `sentPriorSeq` was sent, or undefined where no row says one. */

@@ -107,10 +107,12 @@ import {
 import { computeALOutboundSequenceMint } from './sequencing/compute-al-outbound-sequence-mint.ts';
 import { isALOutboundSequencedRoomSend } from './sequencing/to-al-outbound-minting-plan.ts';
 import {
+    AL_OUTBOUND_CARRIER_PRIOR_WALK_LIMIT,
     isALOutboundCarrierSendAwaited,
     resolveALOutboundSentPriorSeqs,
     toALOutboundCarrierSendState,
     toALOutboundOriginOrdering,
+    type ALOutboundCarrierPriorWalk,
     type ALOutboundCarrierSendState
 } from './sequencing/to-al-outbound-origin-ordering.ts';
 import { toALOutboundSentPositionPriors } from './to-al-outbound-sent-position-priors.ts';
@@ -775,9 +777,9 @@ export class ALOutboundAdmissionReads<TPrepared> {
             this.listTrackSequences(session, namespace, trackKey)
         ]);
         const sentPriorSeqs = resolveALOutboundSentPriorSeqs(plan.msg, recordedPositions);
-        const [carrierOriginRecords, carrierSends] = await Promise.all([
+        const [carrierOriginRecords, carrierPriorWalk] = await Promise.all([
             this.readCarrierOriginRecords(session, carrierSequences, Object.values(sentPriorSeqs)),
-            this.readCarrierSendsToAwaited(session, carrierSequences.filter((indexed) => indexed.seq < seq))
+            this.readCarrierPriorWalk(session, carrierSequences.filter((indexed) => indexed.seq < seq))
         ]);
         const ordering = toALOutboundOriginOrdering({
             msg: plan.msg,
@@ -786,22 +788,24 @@ export class ALOutboundAdmissionReads<TPrepared> {
             recordingSeqs: recordingSequences.map((indexed) => indexed.seq),
             carrierSeqs: carrierSequences.map((indexed) => indexed.seq),
             carrierOriginRecords,
-            carrierSends
+            carrierPriorWalk
         });
         return { ...plan, msg: { ...plan.msg, ordering } };
     }
 
     /**
      * The state of this pair's listed sequences, read from the highest down to the first the server may still be
-     * waiting for; the sequences below it are not read. A send's receipt row is read only when its sent row is servable
-     * and tracks a receipt, so an unreceipted send costs its sent row alone.
+     * waiting for and at most `AL_OUTBOUND_CARRIER_PRIOR_WALK_LIMIT` of them; the sequences below are not read. A
+     * send's receipt row is read only when its sent row is servable and tracks a receipt, so an unreceipted send costs
+     * its sent row alone.
      */
-    private async readCarrierSendsToAwaited(
+    private async readCarrierPriorWalk(
         session: ALAdmissionReadSession,
         carrierSequences: readonly ALOrderingIndexedSequence[]
-    ): Promise<readonly ALOutboundCarrierSendState[]> {
+    ): Promise<ALOutboundCarrierPriorWalk> {
         const states: ALOutboundCarrierSendState[] = [];
-        for (const { seq, msgId } of carrierSequences.toReversed()) {
+        const walked = carrierSequences.toReversed().slice(0, AL_OUTBOUND_CARRIER_PRIOR_WALK_LIMIT);
+        for (const { seq, msgId } of walked) {
             const stored = await this.readStoredMessage(session, msgId);
             const receipt = stored === undefined || stored.ended || stored.policy.ackTracking === null
                 ? undefined
@@ -812,7 +816,11 @@ export class ALOutboundAdmissionReads<TPrepared> {
                 break;
             }
         }
-        return states;
+        return {
+            sends: states,
+            capped: carrierSequences.length > AL_OUTBOUND_CARRIER_PRIOR_WALK_LIMIT &&
+                !states.some(isALOutboundCarrierSendAwaited)
+        };
     }
 
     /** The origin record this pair's copy of each named sequence stated; a copy no longer held states none. */
