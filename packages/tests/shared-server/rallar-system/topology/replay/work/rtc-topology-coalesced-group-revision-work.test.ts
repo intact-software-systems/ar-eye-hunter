@@ -1168,7 +1168,7 @@ describe('the replan at the expected member count (D288)', () => {
             groupSnapshot: createGroupSnapshot(4, 3),
             requestedAtEpochMs: BASE_EPOCH_MS,
             expireAtEpochMs: EXPIRE_AT_EPOCH_MS,
-            timing: { ...timing, expectedMembersArrived: true, sessionDrainStarted: false },
+            timing: { ...timing, expectedMembersArrived: true },
             senderId: 'server-1',
             origin: 'automatic',
             previousEntry: null

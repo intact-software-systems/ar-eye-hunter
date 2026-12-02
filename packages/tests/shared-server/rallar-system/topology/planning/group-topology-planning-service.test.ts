@@ -22,6 +22,7 @@ import { requirePlannedTopology } from '@shared-test/shared-server/require-plann
 import { createTestGroup } from '../../../../create-test-group.ts';
 
 import { createTopologyTestGroupRef, createTopologyTestGroupSnapshot } from '../config/mutation/group-topology-config-mutation-test-fixtures.ts';
+import { toDrainingGroupSnapshot } from '../rtc-topology-test-fixtures.ts';
 
 // The reshape gate is decided by the topology work, not by these planning paths.
 const UNGATED_RESHAPE: TopologyReshapePermission = { reshape: 'allowed', wantedReasons: [] };
@@ -511,7 +512,7 @@ describe('a draining session in the topology plan', () => {
     }
 
     it('plans a room of a, b, c and d with no place for the draining b', () => {
-        const planned = planActive(toDrainingGroup(groupWithSessionsIn('active', ROOM_OF_FOUR), 'session-b'));
+        const planned = planActive(toDrainingGroupSnapshot(groupWithSessionsIn('active', ROOM_OF_FOUR), 'session-b', 1_500));
 
         expect(planned.activeSessionIds).toEqual(['session-a', 'session-c', 'session-d']);
         expect(Object.keys(planned.nextHopsBySessionId).sort()).toEqual(['session-a', 'session-c', 'session-d']);
@@ -520,7 +521,7 @@ describe('a draining session in the topology plan', () => {
     });
 
     it('plans a room whose only session that is not draining is one session', () => {
-        const planned = planActive(toDrainingGroup(groupWithSessionsIn('active'), 'session-b'));
+        const planned = planActive(toDrainingGroupSnapshot(groupWithSessionsIn('active'), 'session-b', 1_500));
 
         expect(planned.activeSessionIds).toEqual(['session-a']);
         expect(planned.nextHopsBySessionId).toEqual({ 'session-a': [] });
@@ -528,7 +529,7 @@ describe('a draining session in the topology plan', () => {
     });
 
     it('leaves the draining session out of a local reconfigure', async () => {
-        const group = toDrainingGroup(groupWithSessionsIn('active', ROOM_OF_FOUR), 'session-b');
+        const group = toDrainingGroupSnapshot(groupWithSessionsIn('active', ROOM_OF_FOUR), 'session-b', 1_500);
 
         const response = await createPlanningService({ group }).reconfigureGroupTopology({
             groupRef: group.group,
@@ -541,7 +542,7 @@ describe('a draining session in the topology plan', () => {
     });
 
     it('keeps the draining session in the cleanup audience of a removal', () => {
-        const group = toDrainingGroup(groupWithSessionsIn('dormant', ROOM_OF_FOUR), 'session-b');
+        const group = toDrainingGroupSnapshot(groupWithSessionsIn('dormant', ROOM_OF_FOUR), 'session-b', 1_500);
 
         const removed = planActive(group);
 
@@ -590,16 +591,6 @@ function groupWithSessionsIn(
         group: { ...base.group, lifecycleState, formationEpoch: 1 },
         activeSessions: sessions,
         onlineMemberCount: sessions.length
-    };
-}
-
-function toDrainingGroup(
-    group: ReturnType<typeof createTopologyTestGroupSnapshot>,
-    drainingSessionId: string
-): ReturnType<typeof createTopologyTestGroupSnapshot> {
-    return {
-        ...group,
-        activeSessions: group.activeSessions.map((session) => session.sessionId === drainingSessionId ? { ...session, drainingAtEpochMs: 1_500 } : session)
     };
 }
 

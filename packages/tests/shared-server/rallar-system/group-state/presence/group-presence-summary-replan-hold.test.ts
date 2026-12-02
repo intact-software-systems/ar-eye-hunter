@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { GroupStateTestService } from '../group-state-test-runtime.ts';
 
+import { AppOutboxType } from '@shared-server/rallar-system/app-outbox/app-outbox-type.ts';
 import { groupStateGroupStorageKey } from '@shared-server/rallar-system/group-state/persistence/aggregate/group-aggregate-storage-keys.ts';
 import type {
     GroupPresenceSummaryComputedWork
@@ -10,10 +11,14 @@ import {
     RTC_TOPOLOGY_SNAPSHOTS_NAMESPACE,
     RtcTopologySnapshotRepository
 } from '@shared-server/rallar-system/topology/persistence/rtc-topology-snapshot-repository.ts';
+import { resolveTopologyPlanAction } from '@shared-server/rallar-system/topology/planning/resolve-topology-plan-action.ts';
 import {
-    computeCoalescedRtcTopologyGroupRevisionWork
+    computeCoalescedRtcTopologyGroupRevisionWork,
+    toTopologyWorkOrigin
 } from '@shared-server/rallar-system/topology/replay/work/rtc-topology-coalesced-group-revision-work.ts';
+import { readRtcTopologyWorkEnvelope } from '@shared-server/rallar-system/topology/replay/work/rtc-topology-work-codec.ts';
 import { createTestGroupStateRepository } from '@shared-test/shared-server/create-test-state-repositories.ts';
+import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 import type { GroupLayoutIdentity } from '@shared/api/group-lifecycle/group-layout-identity.ts';
 import { resolveGroupLifecyclePolicyPreset } from '@shared/api/group-lifecycle/group-lifecycle-policy-presets.ts';
@@ -28,7 +33,13 @@ import { OutboxQueueReader } from '@shared/services/outbox-queue-reader.ts';
 
 import { GroupBarrierRepository } from '../group-barrier-repository.ts';
 import { groupRef, SCOPE } from '../mutation/group-mutation-test-runtime.ts';
-import { createService, decodeGroupStateDeltaRow, readSummaryWork, toSummaryExpansion } from './group-presence-test-runtime.ts';
+import {
+    convergeSummaryForTest,
+    createService,
+    decodeGroupStateDeltaRow,
+    readSummaryWork,
+    toSummaryExpansion
+} from './group-presence-test-runtime.ts';
 
 const BASE_EPOCH_MS = Date.now();
 const PLANNED_IDENTITY: GroupLayoutIdentity = { groupRevision: 1, presenceRevision: 1, version: 1, state: 'active' };
@@ -43,9 +54,20 @@ interface HoldScenario {
     readonly plannedLayout: 'active' | 'absent' | 'corrupt';
     /** A capacity the seeded roster fills, with the owner's session connected too; absent leaves the group unbounded. */
     readonly fullAtMaxMembers?: number;
-    /** Bob's session asks to drain after it connects, and the summary runs for that drain. */
-    readonly drained?: boolean;
+    /**
+     * What Bob's session does after it connects, and so which event the summary runs for: it drains; it drains and
+     * then disconnects; or it drains, that drain's summary is stored, and then Alice connects. Absent, the summary runs
+     * for Bob's connect.
+     */
+    readonly afterConnect?: 'drain' | 'drain-then-disconnect' | 'drain-summarized-then-join';
 }
+
+const SUMMARIZED_EVENT_TYPE = {
+    none: 'session-connected',
+    drain: 'session-draining',
+    'drain-then-disconnect': 'session-disconnected',
+    'drain-summarized-then-join': 'session-connected'
+} as const;
 
 interface ServerReplanWindow {
     readonly recomputeDebounceMs: number;
@@ -193,7 +215,7 @@ describe('group presence summary replan hold', () => {
             policy: resolveGroupLifecyclePolicyPreset('optimistic'),
             lifecycleState: 'active',
             plannedLayout: 'absent',
-            drained: true
+            afterConnect: 'drain'
         });
 
         const computed = await readComputedSummary(seeded, SERVER_WINDOW);
@@ -208,6 +230,72 @@ describe('group presence summary replan hold', () => {
             { sessionId: 'drain-started-bob-session', drainingAtEpochMs: seeded.command.event.occurredAtEpochMs }
         ]);
         expect(computed.topologyReplan.work.entryWrite.entry.status).toBe(EntityStatus.NEW);
+    });
+
+    it('keeps the debounce for a later change while the session was already draining in the stored summary', async () => {
+        const seeded = await seedScenario({
+            groupId: 'drain-already-summarized',
+            policy: resolveGroupLifecyclePolicyPreset('optimistic'),
+            lifecycleState: 'active',
+            plannedLayout: 'absent',
+            afterConnect: 'drain-summarized-then-join'
+        });
+
+        const computed = await readComputedSummary(seeded, SERVER_WINDOW);
+
+        if (computed.topologyReplan.decision !== 'enqueue') {
+            throw new Error('Expected the join to enqueue its replan');
+        }
+        expect(seeded.command.event.eventType).toBe('session-connected');
+        expect(computed.snapshot.activeSessions.map(({ sessionId, drainingAtEpochMs }) => ({
+            sessionId,
+            draining: drainingAtEpochMs !== null
+        }))).toEqual(expect.arrayContaining([
+            { sessionId: 'drain-already-summarized-bob-session', draining: true },
+            { sessionId: 'drain-already-summarized-alice-session', draining: false }
+        ]));
+        expect(computed.topologyReplan.work.entryWrite.entry.status).toBe(EntityStatus.RETRY);
+    });
+
+    // Ruling 6: a drain's re-plan is commanded work, so a room that holds automatic re-plans still moves its relay out.
+    it('passes a commanded group\'s hold with a drain, as commanded work the planner plans', async () => {
+        const seeded = await seedScenario({
+            groupId: 'drain-passes-hold',
+            policy: MATCH,
+            lifecycleState: 'active',
+            plannedLayout: 'active',
+            afterConnect: 'drain'
+        });
+
+        const computed = await readComputedSummary(seeded);
+
+        if (computed.topologyReplan.decision !== 'enqueue') {
+            throw new Error('Expected the drain to pass the commanded group\'s hold');
+        }
+        const work = readRtcTopologyWorkEnvelope(
+            decodePersistedALMessage(computed.topologyReplan.work.entryWrite.entry.resource),
+            AppOutboxType.RTC_TOPOLOGY_RECOMPUTE
+        ).data;
+        expect(toTopologyWorkOrigin(work)).toBe('commanded');
+        expect(resolveTopologyPlanAction({
+            lifecycleState: 'active',
+            replanning: 'commanded',
+            workOrigin: toTopologyWorkOrigin(work),
+            previous: plannedSnapshot(seeded.ref)
+        })).toBe('plan');
+    });
+
+    it('still holds the departure that follows a drain in a commanded group', async () => {
+        const seeded = await seedScenario({
+            groupId: 'departure-after-drain-held',
+            policy: MATCH,
+            lifecycleState: 'active',
+            plannedLayout: 'active',
+            afterConnect: 'drain-then-disconnect'
+        });
+
+        expect(seeded.command.event.eventType).toBe('session-disconnected');
+        expect((await readComputedSummary(seeded)).topologyReplan).toEqual({ decision: 'held-by-policy' });
     });
 });
 
@@ -240,7 +328,17 @@ async function seedScenario(input: HoldScenario): Promise<SeededScenario> {
         maxMembers: input.fullAtMaxMembers ?? stored.value.maxMembers
     });
     await seedPlannedLayout(runtime, ref, input.plannedLayout);
-    const summarizedEventType = input.drained === true ? 'session-draining' : 'session-connected';
+    if (input.afterConnect === 'drain-summarized-then-join') {
+        await convergeSummaryForTest({
+            work: createSummaryWork(runtime, new InMemoryQueueBox()),
+            runtime,
+            ref,
+            commandId: `${input.groupId}-drain-summary`,
+            nowEpochMs: BASE_EPOCH_MS + 1_000
+        });
+        await connectAlice(service, input.groupId);
+    }
+    const summarizedEventType = SUMMARIZED_EVENT_TYPE[input.afterConnect ?? 'none'];
     const event = (await repository.listEvents(ref)).findLast(
         (candidate: GroupEvent) => candidate.eventType === summarizedEventType
     );
@@ -287,19 +385,27 @@ async function readComputedSummary(
     seeded: SeededScenario,
     window: ServerReplanWindow = { recomputeDebounceMs: 0, recomputeMaxWaitMs: 0 }
 ): Promise<GroupPresenceSummaryComputedWork> {
-    const work = new GroupPresenceSummaryWork({
-        outboxQueueReader: new OutboxQueueReader(seeded.queueBox),
-        ...window,
-        runtimeRepository: seeded.runtime,
-        now: () => BASE_EPOCH_MS + 1_000,
-        serviceId: 'summary-worker',
-        senderPeerId: 'ws-server'
-    });
+    const work = createSummaryWork(seeded.runtime, seeded.queueBox, window);
     const read = await readSummaryWork(work, seeded.command, BASE_EPOCH_MS + 1_000);
     const expansion = toSummaryExpansion(seeded.command, read);
     const computed = work.compute(expansion);
     expect(work.validate(expansion, computed)).toEqual([]);
     return computed;
+}
+
+function createSummaryWork(
+    runtime: GroupBarrierRepository,
+    queueBox: InMemoryQueueBox,
+    window: ServerReplanWindow = { recomputeDebounceMs: 0, recomputeMaxWaitMs: 0 }
+): GroupPresenceSummaryWork {
+    return new GroupPresenceSummaryWork({
+        outboxQueueReader: new OutboxQueueReader(queueBox),
+        ...window,
+        runtimeRepository: runtime,
+        now: () => BASE_EPOCH_MS + 1_000,
+        serviceId: 'summary-worker',
+        senderPeerId: 'ws-server'
+    });
 }
 
 function plannedSnapshot(ref: GroupRef): RallarOverlayTopologySnapshot {
@@ -338,7 +444,7 @@ async function seedScenarioPresence(service: GroupStateTestService, input: HoldS
         expiresAtEpochMs: BASE_EPOCH_MS + 60_000,
         requestId: `connect-${input.groupId}-bob`
     });
-    if (input.drained === true) {
+    if (input.afterConnect !== undefined) {
         await service.drainPresenceSession(SCOPE, input.groupId, `${input.groupId}-bob-session`, {
             principalId: 'bob',
             generationId: `${input.groupId}-bob-generation`,
@@ -346,15 +452,29 @@ async function seedScenarioPresence(service: GroupStateTestService, input: HoldS
             requestId: `drain-${input.groupId}-bob`
         });
     }
-    if (input.fullAtMaxMembers !== undefined) {
-        await service.connectPresenceSession(SCOPE, input.groupId, `${input.groupId}-alice-session`, {
-            principalId: 'alice',
-            generationId: `${input.groupId}-alice-generation`,
-            publicationKey: null,
-            connectionGenerationId: `${input.groupId}-alice-ws-generation`,
-            actorPrincipalId: 'alice',
-            expiresAtEpochMs: BASE_EPOCH_MS + 60_000,
-            requestId: `connect-${input.groupId}-alice`
+    if (input.afterConnect === 'drain-then-disconnect') {
+        await service.disconnectPresenceSession(SCOPE, input.groupId, `${input.groupId}-bob-session`, {
+            principalId: 'bob',
+            generationId: `${input.groupId}-bob-generation`,
+            connectionGenerationId: `${input.groupId}-bob-ws-generation`,
+            disconnectedAtEpochMs: BASE_EPOCH_MS,
+            actorPrincipalId: 'bob',
+            requestId: `disconnect-${input.groupId}-bob`
         });
     }
+    if (input.fullAtMaxMembers !== undefined) {
+        await connectAlice(service, input.groupId);
+    }
+}
+
+async function connectAlice(service: GroupStateTestService, groupId: string): Promise<void> {
+    await service.connectPresenceSession(SCOPE, groupId, `${groupId}-alice-session`, {
+        principalId: 'alice',
+        generationId: `${groupId}-alice-generation`,
+        publicationKey: null,
+        connectionGenerationId: `${groupId}-alice-ws-generation`,
+        actorPrincipalId: 'alice',
+        expiresAtEpochMs: BASE_EPOCH_MS + 60_000,
+        requestId: `connect-${groupId}-alice`
+    });
 }

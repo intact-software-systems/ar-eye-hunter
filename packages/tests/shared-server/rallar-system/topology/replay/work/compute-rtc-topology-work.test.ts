@@ -70,6 +70,7 @@ import {
     createRtcTopologyGroupSnapshot,
     createRtcTopologyMemberIds,
     createRtcTopologyRttMeasurement,
+    toDrainingGroupSnapshot,
     toRtcTopologyGroupWithDirector
 } from '../../rtc-topology-test-fixtures.ts';
 
@@ -1267,13 +1268,11 @@ function createPlanningAuthority(group: GroupSnapshot, nowEpochMs: number): Grou
 
 /** The presence revision a drain writes: the session stays, marked draining. */
 function toDrainingRevision(group: GroupSnapshot, drainingSessionId: string): GroupSnapshot {
+    const draining = toDrainingGroupSnapshot(group, drainingSessionId, ACCEPTED_AT_EPOCH_MS);
     return {
-        ...group,
+        ...draining,
         causalRevision: { ...group.causalRevision, presenceRevision: group.causalRevision.presenceRevision + 1 },
-        group: { ...group.group, presenceVersion: group.group.presenceVersion + 1 },
-        activeSessions: group.activeSessions.map((session) =>
-            session.sessionId === drainingSessionId ? { ...session, drainingAtEpochMs: ACCEPTED_AT_EPOCH_MS } : session
-        )
+        group: { ...group.group, presenceVersion: group.group.presenceVersion + 1 }
     };
 }
 

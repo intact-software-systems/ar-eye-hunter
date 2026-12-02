@@ -649,9 +649,12 @@ that relays and delivers. `GroupSnapshot.activeSessions[].drainingAtEpochMs` and
 the group-state delta carry the mark, which is `null` until the drain and is
 cleared only by a connect of a new presence generation; a re-PUT of the same
 generation, as a socket change sends, keeps it. The drain writes one `session-draining`
-group event and advances `presenceRevision`. The next RTC layout leaves a
-draining session out, and its re-plan is due at once rather than after the
-debounce window.
+group event, whose payload is `{ topologyReplanOrigin: 'commanded' }`, and
+advances `presenceRevision`. The next RTC layout leaves a draining session out,
+and its re-plan is due at once rather than after the debounce window. It is
+commanded work, so it also passes the hold of a room whose replanning policy is
+`commanded` (the `match` preset); the departure that follows is held there as
+any automatic re-plan is.
 
 Join-code rotation is currently exposed through lower-level API integration and
 workflow helpers. The plaintext code is returned only by the rotation response;

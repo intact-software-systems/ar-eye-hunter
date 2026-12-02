@@ -1,5 +1,5 @@
 {
-  "description": "API-v1 group presence lifecycle with the publication key on the presence row. The connect names RFC 7517 Appendix A.1's public P-256 key under its RFC 7638 thumbprint cn-I_WNMClehiVp51i_0VpOENW1upEerA8sEam5hn-s; a heartbeat with the same key is a lease renewal, a heartbeat with the generated test key rZ7cyMEmbfKmfbgktAq0VhUU27CfL9ABhsUWyr3t91o replaces it, a heartbeat with null clears it, a connect whose JWK carries the private member d is refused, and the disconnect takes the session and its key out of activeSessions. Before the disconnect, a drain marks the session draining at the instant of its one session-draining event, the snapshot shows that instant while the session stays active, and a repeated drain writes no event and keeps the first instant.",
+  "description": "API-v1 group presence lifecycle with the publication key on the presence row. The connect names RFC 7517 Appendix A.1's public P-256 key under its RFC 7638 thumbprint cn-I_WNMClehiVp51i_0VpOENW1upEerA8sEam5hn-s; a heartbeat with the same key is a lease renewal, a heartbeat with the generated test key rZ7cyMEmbfKmfbgktAq0VhUU27CfL9ABhsUWyr3t91o replaces it, a heartbeat with null clears it, a connect whose JWK carries the private member d is refused, and the disconnect takes the session and its key out of activeSessions. Before the disconnect, a drain marks the session draining at the instant of its one session-draining event, whose payload names its re-plan commanded, the snapshot shows that instant while the session stays active, and a repeated drain writes no event and keeps the first instant.",
   "variables": {
     "rallarApiBaseUrl": {
       "env": "RALLAR_API_BASE_URL",
@@ -643,7 +643,10 @@
           "events": [
             {
               "eventType": "session-draining",
-              "requestId": "drain-{runId}"
+              "requestId": "drain-{runId}",
+              "payload": {
+                "topologyReplanOrigin": "commanded"
+              }
             }
           ],
           "hasMore": false

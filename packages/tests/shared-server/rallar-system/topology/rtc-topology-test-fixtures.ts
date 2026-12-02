@@ -144,6 +144,18 @@ export function toRtcTopologyGroupWithDirector(
     };
 }
 
+/** The room as it reads once one session has asked to drain: the session stays an active member, marked draining. */
+export function toDrainingGroupSnapshot(
+    group: GroupSnapshot,
+    drainingSessionId: string,
+    drainingAtEpochMs: number
+): GroupSnapshot {
+    return {
+        ...group,
+        activeSessions: group.activeSessions.map((session) => session.sessionId === drainingSessionId ? { ...session, drainingAtEpochMs } : session)
+    };
+}
+
 export function computeRtcTopologyHopEccentricity(
     nextHopsBySessionId: Readonly<Record<string, readonly string[]>>,
     sessionId: string
