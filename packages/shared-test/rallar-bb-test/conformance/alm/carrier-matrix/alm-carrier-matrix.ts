@@ -20,8 +20,9 @@ import type { AlmConformanceCarrier } from '../alm-conformance-carriers.ts';
  * owes: a unicast's addressee, a peer its receipt expects, a session a server admitted the send to, or a hop its
  * carrier sends every frame through. It states an admitted NACK as a rejection by that relay, except that a
  * `membership-fenced` NACK, and the trusted server's `unauthorized` or `no-leader`, is a rejection only while the send
- * has no receipt row: with one, an admitted `membership-fenced` or `unauthorized` NACK ends the send's receipt
- * `receipt-exhausted`, cause `hop-refused`. The `receiver` refuses the proof `of` a frame or of a receipt at its own
+ * has no receipt row: with one, an admitted `membership-fenced` or `unauthorized` NACK ends its sender's part of the
+ * send's receipt, and the receipt ends `receipt-exhausted`, cause `hop-refused`, once it owes nobody but peers that
+ * refused. The `receiver` refuses the proof `of` a frame or of a receipt at its own
  * inbound admission with `code`, delivers and counts nothing, and answers nothing; a frame the page's room admission
  * refuses keeps the room's refusal instead.
  *
@@ -172,6 +173,14 @@ const LEFT_SENDER_FENCED_BY_A_RECEIVER = {
             testName: 'ends a receipt a hop refused for good',
             because:
                 'Once a receipt row exists, the origin reads the same NACK as the end of the send\'s receipt, `receipt-exhausted` with cause `hop-refused`, and not as a rejection.'
+        },
+        {
+            kind: 'unit-test',
+            testFile: 'packages/tests/shared/multicast/rtc-terminal-nack-receipt-end.test.ts',
+            testName:
+                'counts the other recipient\'s ACK after one recipient fences the sender, and ends the receipt hop-refused at the next ACK timeout',
+            because:
+                'With several recipients the fence ends only its sender\'s part: the others\' confirmations are counted, and the receipt ends `receipt-exhausted` with cause `hop-refused` once it owes nobody but recipients that refused.'
         },
         {
             kind: 'unit-test',
@@ -727,7 +736,17 @@ export const ALM_CARRIER_MATRIX = {
             rtc: {
                 kind: 'stated',
                 outcome: { kind: 'undelivered', failure: { kind: 'skipped', reason: 'repair-exhausted' } },
-                proofs: [{ kind: 'lane-cell', scenarioKey: 'repair-exhausted' }]
+                proofs: [
+                    { kind: 'lane-cell', scenarioKey: 'repair-exhausted' },
+                    {
+                        kind: 'unit-test',
+                        testFile: 'packages/tests/shared/multicast/rtc-two-route-repair-charge.test.ts',
+                        testName:
+                            'settles the member\'s fifth request skipped as exhausted after four requests on both routes spent the budget of four',
+                        because:
+                            'A receiver reported both directly and through a relay is charged once per request, so its fifth request is the first past the default budget.'
+                    }
+                ]
             },
             'rtc-with-ws-fallback': {
                 kind: 'stated',
