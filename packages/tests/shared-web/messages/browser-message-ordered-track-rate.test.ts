@@ -45,7 +45,9 @@ interface CarrierAdmission {
     readonly verdict: ALDeliveryAdmissionVerdict;
 }
 
-type OrderedStrategy = 'ws' | 'rtc' | 'rtc-with-ws-fallback';
+type OrderedStrategy = 'ws' | 'rtc' | 'ws-then-rtc' | 'rtc-with-ws-fallback';
+
+const ORDERED_STRATEGIES: readonly OrderedStrategy[] = ['ws', 'rtc', 'ws-then-rtc', 'rtc-with-ws-fallback'];
 
 /** A facade whose middleware holds the session's two real carriers over one ordered-track ledger. */
 interface OrderedTrackFixture {
@@ -55,6 +57,8 @@ interface OrderedTrackFixture {
     readonly admissions: readonly CarrierAdmission[];
     /** A send on the room's chat channel; absent options, it names the `chat` ordering key. */
     send(strategy: OrderedStrategy, text: string, options?: RallarTypedMessageSendOptions<ChatLine>): Promise<RallarMessageHandle>;
+    /** An ordered world broadcast over WS on the app's chat channel, on the `chat` key at a stated sequence. */
+    sendWorld(text: string, seq: number): Promise<RallarMessageHandle>;
 }
 
 /** The session is `a` of the room of `a`, `b` and `c`. */
@@ -67,6 +71,9 @@ const CHAT_DEFINITION: RallarRoomMessageChannelDefinition = {
     purpose: 'notification',
     access: 'members'
 };
+
+/** A world send takes a topic outside `room.`. */
+const WORLD_CHAT_DEFINITION: RallarRoomMessageChannelDefinition = { ...CHAT_DEFINITION, topicId: 'app.chat', typeId: 'app.chat.v1' };
 
 const ORDERED_TRACK_RATE_FAILURE = { kind: 'refused', reason: 'capacity', limit: 'ordered-track-rate' } as const;
 
@@ -129,12 +136,14 @@ async function openOrderedTrackFixture(): Promise<OrderedTrackFixture> {
     });
     const facade = createRallarTestFacade();
     const channel = facade.messages.room<ChatLine>(CHAT_DEFINITION);
+    const worldChannel = facade.messages.room<ChatLine>(WORLD_CHAT_DEFINITION);
     return {
         facade,
         rtc,
         socket,
         admissions,
-        send: async (strategy, text, options = { orderingKey: 'chat' }) => await channel.send({ text }, { ...options, strategy })
+        send: async (strategy, text, options = { orderingKey: 'chat' }) => await channel.send({ text }, { ...options, strategy }),
+        sendWorld: async (text, seq) => await worldChannel.send({ text }, { strategy: 'ws', scope: 'world', orderingKey: 'chat', seq })
     };
 }
 
@@ -160,7 +169,7 @@ describe('a hop-ordered room send past its track\'s rate, through the facade ove
         vi.useRealTimers();
     });
 
-    it.each(['ws', 'rtc', 'rtc-with-ws-fallback'] as const)(
+    it.each(ORDERED_STRATEGIES)(
         'ends the third send of one burst rejected for the ordered track rate on %s, with no carrier attempt',
         async (strategy) => {
             const carriers = await openOrderedTrackFixture();
@@ -179,7 +188,7 @@ describe('a hop-ordered room send past its track\'s rate, through the facade ove
             });
             expect(lifecycle.evidence.reason).toContain('2 sends a second on this track, burst 2; next in 500 ms');
             expect(lifecycle.evidence.attempts).toEqual([]);
-            const firstCarrier = strategy === 'ws' ? 'ws' : 'rtc';
+            const firstCarrier = strategy === 'ws' || strategy === 'ws-then-rtc' ? 'ws' : 'rtc';
             expect(carriers.admissions.map(({ carrier, verdict }) => [carrier, verdict.kind])).toEqual([
                 [firstCarrier, 'admitted'],
                 [firstCarrier, 'admitted'],
@@ -189,7 +198,7 @@ describe('a hop-ordered room send past its track\'s rate, through the facade ove
         }
     );
 
-    it.each(['ws', 'rtc', 'rtc-with-ws-fallback'] as const)(
+    it.each(ORDERED_STRATEGIES)(
         'admits the next send on %s once the track has refilled, at the sequence the refused one would have taken',
         async (strategy) => {
             const carriers = await openOrderedTrackFixture();
@@ -211,7 +220,7 @@ describe('a hop-ordered room send past its track\'s rate, through the facade ove
         }
     );
 
-    it.each(['ws', 'rtc', 'rtc-with-ws-fallback'] as const)(
+    it.each(ORDERED_STRATEGIES)(
         'charges sends offered on one key in one tick in the order they were called on %s, minting their sequences in that order',
         async (strategy) => {
             const carriers = await openOrderedTrackFixture();
@@ -247,6 +256,27 @@ describe('a hop-ordered room send past its track\'s rate, through the facade ove
             [roomTrack, 'admitted'],
             [roomTrack, 'admitted'],
             [roomTrack, 'refused']
+        ]);
+    });
+
+    it('charges an ordered world broadcast over WS at the sequence it states, on its key\'s track with no room', async () => {
+        const carriers = await openOrderedTrackFixture();
+        for (const [text, seq] of [['one', 7], ['two', 8]] as const) {
+            expect((await (await carriers.sendWorld(text, seq)).wait({ until: AL_DELIVERY_ADMITTED_STATES })).lifecycle.state).toBe('queued');
+        }
+
+        const refused = await carriers.sendWorld('three', 9);
+        const roomSend = await carriers.send('ws', 'room');
+
+        expect((await refused.wait()).lifecycle).toMatchObject({ state: 'rejected', evidence: { failure: ORDERED_TRACK_RATE_FAILURE } });
+        expect((await roomSend.wait({ until: AL_DELIVERY_ADMITTED_STATES })).lifecycle.state).toBe('queued');
+        expect(
+            carriers.admissions.map(({ message, verdict }) => [message.targets, message.ordering?.seq, verdict.kind])
+        ).toEqual([
+            [{ mode: 'broadcast', scope: 'world' }, 7, 'admitted'],
+            [{ mode: 'broadcast', scope: 'world' }, 8, 'admitted'],
+            [{ mode: 'broadcast', scope: 'world' }, 9, 'refused'],
+            [expect.objectContaining({ groupRef: ORIGIN_ROOM }), 1, 'admitted']
         ]);
     });
 
