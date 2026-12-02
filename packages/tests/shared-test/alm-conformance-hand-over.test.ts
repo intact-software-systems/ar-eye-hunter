@@ -26,7 +26,7 @@ import type {
 import { toConformanceInput } from './alm-conformance-test-input.ts';
 
 const FALLBACK = 'rtc-with-ws-fallback';
-const HAND_OVER_KEYS = ['hand-over-mid-stream', 'hand-over-ws-leg-reorder'] as const;
+const HAND_OVER_KEYS = ['hand-over-mid-stream', 'hand-over-ws-leg-reorder', 'hand-over-track-order'] as const;
 const STALE_REASON = 'Ordering runtime rejected message as stale';
 
 function toStep(scenarioKey: string): AlmConformanceStepInput {
@@ -173,6 +173,10 @@ describe('the hand-over cells (slice 1)', () => {
         expect(reorder.laneFamily).toBe('two-agent');
         expect(reorder.roles).toEqual(['sender', 'receiver']);
         expect(reorder.tags).toEqual(['full']);
+        const trackOrder = requireCell('hand-over-track-order');
+        expect(trackOrder.laneFamily).toBe('two-agent');
+        expect(trackOrder.roles).toEqual(['sender', 'receiver']);
+        expect(trackOrder.tags).toEqual(['full']);
         expect(ALM_CONFORMANCE_LANE_FAMILIES).toContain(midStream.laneFamily);
     });
 });
@@ -285,6 +289,58 @@ describe('hand-over-ws-leg-reorder', () => {
             expect(toAssertedValue(cell.sender, `observe-acknowledged-${seq}`, 'state'), String(seq)).toBe('acknowledged');
         }
         expect(toAssertedValue(cell.sender, 'observe-acknowledged-3', 'carrierFallback.to')).toBe('ws');
+    });
+
+    it('has the receiver read 1, 2, 3 in order exactly once, with no omission, stale copy or refused entry', () => {
+        expectInOrderOnce(cell.receiver, 3);
+    });
+});
+
+describe('hand-over-track-order', () => {
+    const cell = requireCell('hand-over-track-order');
+
+    it('sends 1 and 2 at least once and 3 best-effort, ordered, receipted and durable on one track', () => {
+        const sends = toSends(cell.sender);
+        expect(sends.map(({ seq, reliability }) => [seq, reliability])).toEqual([
+            [1, 'at-least-once'],
+            [2, 'at-least-once'],
+            [3, 'best-effort']
+        ]);
+        for (const send of sends) {
+            expect(send).toMatchObject({ ack: 'receiver', durability: 'local-outbox', orderingKey: sends[0]?.orderingKey });
+        }
+    });
+
+    it('hands send 1 over first, then holds send 2 on RTC and holds RTC at its watermark for send 3 under the same hold', () => {
+        const [reached1, hold, send2, held2, backpressure, send3, release] = toPlaces(cell.sender, [
+            'assert-reached-1',
+            'hold-2-3-rtc',
+            'send-2',
+            'hold-message-2-rtc',
+            'hold-backpressure',
+            'send-3',
+            'release-2-3-rtc'
+        ]);
+        expect(reached1).toBeLessThan(hold ?? -1);
+        expect([hold, send2, held2, backpressure, send3, release]).toEqual(
+            [hold, send2, held2, backpressure, send3, release].toSorted((left, right) => (left ?? 0) - (right ?? 0))
+        );
+        // Nothing waits between send 2 and send 3: send 2 must still be live on RTC when send 3 reaches WS.
+        expect((send3 ?? 0) - (send2 ?? 0)).toBe(3);
+        expect(findCommand(cell.sender, 'hold-backpressure')).toMatchObject({ carrier: 'rtc', action: 'backpressure' });
+        expect(findCommand(cell.sender, 'release-backpressure')).toMatchObject({ carrier: 'rtc', remaining: 0 });
+    });
+
+    it('reads every handle acknowledged; send 1 handed over on not-ready, send 2 from RTC to WS, send 3 refused congested at RTC admission', () => {
+        for (const seq of [1, 2, 3]) {
+            expect(toAssertedValue(cell.sender, `observe-acknowledged-${seq}`, 'state'), String(seq)).toBe('acknowledged');
+        }
+        expect(toAssertedValue(cell.sender, 'observe-acknowledged-1', 'carrierFallback.reason')).toBe('not-ready');
+        expect(toAssertedValue(cell.sender, 'observe-acknowledged-2', 'carrierFallback.from')).toBe('rtc');
+        expect(toAssertedValue(cell.sender, 'observe-acknowledged-2', 'carrierFallback.to')).toBe('ws');
+        expect(toAssertedValue(cell.sender, 'observe-acknowledged-2', 'carrierFallback.reason')).toBeUndefined();
+        expect(toAssertedValue(cell.sender, 'observe-acknowledged-3', 'attemptRefusalReasons.0')).toBe('congested');
+        expect(toAssertedValue(cell.sender, 'observe-acknowledged-3', 'attemptCarriers.1')).toBe('ws');
     });
 
     it('has the receiver read 1, 2, 3 in order exactly once, with no omission, stale copy or refused entry', () => {

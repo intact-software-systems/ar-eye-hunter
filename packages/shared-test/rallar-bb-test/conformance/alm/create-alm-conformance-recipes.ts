@@ -97,6 +97,7 @@ import { grantedRtcRelayOnly } from './scenarios/granted-rtc/granted-rtc-relay-o
 import { grantedRtcRevokedPublisher } from './scenarios/granted-rtc/granted-rtc-revoked-publisher.ts';
 import { grantedRtcUnicastDelivered } from './scenarios/granted-rtc/granted-rtc-unicast-delivered.ts';
 import { handOverMidStream } from './scenarios/hand-over/hand-over-mid-stream.ts';
+import { handOverTrackOrder } from './scenarios/hand-over/hand-over-track-order.ts';
 import { handOverWsLegReorder } from './scenarios/hand-over/hand-over-ws-leg-reorder.ts';
 import { leaderConfirms } from './scenarios/leader-ack/leader-confirms.ts';
 import { leaderOutsideList } from './scenarios/leader-ack/leader-outside-list.ts';
@@ -271,6 +272,7 @@ const ALM_CONFORMANCE_SCENARIOS: readonly AlmConformanceScenarioDefinition[] = [
     receiptExhaustedFallback,
     noFallbackAfterDeadline,
     handOverWsLegReorder,
+    handOverTrackOrder,
     wsUnicastReceipt,
     roomLessUnicastReceipt,
     unicastFallback,

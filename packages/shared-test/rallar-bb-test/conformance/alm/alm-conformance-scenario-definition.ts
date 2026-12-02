@@ -101,6 +101,7 @@ export type AlmConformanceScenarioId =
     | 'granted-rtc-revoked-publisher'
     | 'granted-rtc-unicast-delivered'
     | 'hand-over-mid-stream'
+    | 'hand-over-track-order'
     | 'hand-over-ws-leg-reorder'
     | 'leader-confirms'
     | 'leader-outside-list'

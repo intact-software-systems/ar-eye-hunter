@@ -23,19 +23,52 @@ export const HAND_OVER_SEND_OPTIONS: AlmConformanceOrderedSendOptions = {
 /** The detail a recipient's admission states for a copy below its position on the track (`al-policy.ts`). */
 const STALE_DROP_REASON = 'Ordering runtime rejected message as stale';
 
-const HANDED_OVER_FACTS = [['from', 'rtc'], ['to', 'ws'], ['reason', 'not-ready']] as const;
+type HandOverFact = readonly [field: string, expected: string];
+
+const HANDED_OVER_LEG_FACTS: readonly HandOverFact[] = [['carrierFallback.from', 'rtc'], ['carrierFallback.to', 'ws']];
+const HANDED_OVER_FACTS: readonly HandOverFact[] = [...HANDED_OVER_LEG_FACTS, ['carrierFallback.reason', 'not-ready']];
+
+/**
+ * An admission-time hand-over is the refused RTC leg's evidence row, not a `carrierFallback`: the RTC row reads `refused`
+ * `congested` before the WS row.
+ */
+const CONGESTED_AT_ADMISSION_FACTS: readonly HandOverFact[] = [
+    ['attemptCarriers.0', 'rtc'],
+    ['attemptOutcomes.0', 'refused'],
+    ['attemptRefusalReasons.0', 'congested'],
+    ['attemptCarriers.1', 'ws']
+];
 
 /**
  * The send of `step.index` was handed from its RTC leg to WS on `not-ready` attempts (D56), read on the acknowledged
  * observation `toReachedCommands` made of it.
  */
 export function toHandedOverToWsAssertions(step: AlmConformanceMessageStepInput): readonly RallarBlackBoxTestCommand[] {
-    return HANDED_OVER_FACTS.map(([field, expected]) =>
+    return toAcknowledgedFactAssertions(step, HANDED_OVER_FACTS);
+}
+
+/** The send of `step.index` was handed from its RTC leg to WS after admission, for whichever reason. */
+export function toHandedOverLegAssertions(step: AlmConformanceMessageStepInput): readonly RallarBlackBoxTestCommand[] {
+    return toAcknowledgedFactAssertions(step, HANDED_OVER_LEG_FACTS);
+}
+
+/** The send of `step.index` was refused `congested` at RTC admission and went to WS at once (D185). */
+export function toCongestedAtAdmissionAssertions(
+    step: AlmConformanceMessageStepInput
+): readonly RallarBlackBoxTestCommand[] {
+    return toAcknowledgedFactAssertions(step, CONGESTED_AT_ADMISSION_FACTS);
+}
+
+function toAcknowledgedFactAssertions(
+    step: AlmConformanceMessageStepInput,
+    facts: readonly HandOverFact[]
+): readonly RallarBlackBoxTestCommand[] {
+    return facts.map(([field, expected]) =>
         toResultAssertion({
             step,
-            name: `assert-fallback-${field}-${step.index}`,
+            name: `assert-${field.replaceAll('.', '-')}-${step.index}`,
             resultName: `observe-acknowledged-${step.index}`,
-            field: `carrierFallback.${field}`,
+            field,
             operator: 'equals',
             expected
         })
