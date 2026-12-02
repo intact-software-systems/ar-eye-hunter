@@ -892,9 +892,11 @@ The server's other controls (its ACKs, NACKs and repair requests) come from its 
 instance may claim. The claiming instance sends one to a socket it holds; when it holds none for the
 target and a cluster publisher is registered,
 [`WsQueueBoxServerControlDelivery`](../../services/ws-queue-box-server/ws-queue-box-server-control-delivery.ts)
-admits the control here as one durable `WS_OUTBOX` row that expires 30 s after the hand-off. Unlike a
-receipt, its first dequeue publishes it once and completes, so a target connected to no instance
-costs one publication and no retry (D107).
+admits the control here as one durable `WS_OUTBOX` row. A control without its own expiry gets one 30 s
+after it was built (its `audit.createdTs`, else its `id.ts`), so a re-send meets its own row as a
+duplicate; a control first handed off later than that is expired on admission and not sent. Unlike a
+receipt, its first dequeue publishes it once and completes, so a target connected to no instance costs
+one publication and no retry (D107).
 
 A room topic's declared fanout picks the carrier, whatever the message's QoS (D71, D99). On an `outbox` topic the
 server's own outbound owner sends the message and keeps the `receiver` row described below. On a `live-only` topic
