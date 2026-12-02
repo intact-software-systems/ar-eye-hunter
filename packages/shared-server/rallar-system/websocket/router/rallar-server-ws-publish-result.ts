@@ -1,12 +1,9 @@
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALDeliveryAdmissionVerdict } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import type { ALOutboundEnqueueResult } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
+import type { RallarServerWsFanout } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import type { WsServerLiveSendResult } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
-import type {
-    RallarServerWsFanout,
-    RallarServerWsPublishResult,
-    RallarServerWsPublishStatus
-} from './rallar-server-ws-router-contracts.ts';
+import type { RallarServerWsPublishResult, RallarServerWsPublishStatus } from './rallar-server-ws-router-contracts.ts';
 
 export function toRallarServerWsLivePublishResult(
     message: ALMessage,

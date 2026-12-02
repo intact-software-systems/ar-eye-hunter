@@ -1,6 +1,6 @@
-import type { RallarServerWsFanout } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router-contracts.ts';
 import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
 import { validateRallarWsUserTopicId, type RallarValidationIssue } from '@shared/api/rallar-validation.ts';
+import type { RallarServerWsFanout } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
 import type { ApiV1GrantedWsTopicConfiguration } from './api-v1-configuration.ts';

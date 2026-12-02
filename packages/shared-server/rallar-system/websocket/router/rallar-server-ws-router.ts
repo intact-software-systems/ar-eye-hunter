@@ -8,15 +8,18 @@ import { newALNackControlMessage } from '@shared/al-contracts/al-control.ts';
 import { resolveALAdmittedRoomAudience } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
 import type { ALMessageRejection } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { isALUnicastAddressedTo } from '@shared/al-contracts/is-al-unicast-addressed-to.ts';
-import { isALVolatileBestEffortPublication } from '@shared/al-contracts/publication/is-al-volatile-best-effort-publication.ts';
 import type { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
-import {
-    isReservedRallarWsTopicId,
-    RALLAR_DEFAULT_MAX_MESSAGE_PAYLOAD_BYTES,
-    RALLAR_USER_WS_TOPIC_PREFIXES
-} from '@shared/api/rallar-validation.ts';
+import { isReservedRallarWsTopicId, RALLAR_DEFAULT_MAX_MESSAGE_PAYLOAD_BYTES } from '@shared/api/rallar-validation.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
+import { isRallarServerWsCarriedTopic } from '@shared/api/ws-topic-policy/is-rallar-server-ws-carried-topic.ts';
+import { isRallarServerWsRefusedLivePublication } from '@shared/api/ws-topic-policy/is-rallar-server-ws-refused-live-publication.ts';
+import type {
+    RallarServerWsFanout,
+    RallarServerWsSelector,
+    RallarServerWsTopicDeclarations
+} from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
+import { resolveRallarServerWsTopicFanout } from '@shared/api/ws-topic-policy/resolve-rallar-server-ws-topic-fanout.ts';
 import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { toError } from '@shared/resilience/to-error.ts';
@@ -43,7 +46,6 @@ import {
 import { toRallarServerWsClientDeliveryPeerIds } from './rallar-server-ws-publication-audience.ts';
 import type {
     RallarServerWsBroadcastOptions,
-    RallarServerWsFanout,
     RallarServerWsHandler,
     RallarServerWsMessage,
     RallarServerWsMessageContext,
@@ -53,11 +55,10 @@ import type {
     RallarServerWsPublishResult,
     RallarServerWsRoomAudience,
     RallarServerWsRouterOptions,
-    RallarServerWsSelector,
     RallarServerWsTopicDefinition
 } from './rallar-server-ws-router-contracts.ts';
 import { readRallarServerWsStatus, type RallarServerWsStatus } from './rallar-server-ws-status.ts';
-import { RallarServerWsTopicRegistry, resolveRallarServerWsTopicFanout } from './rallar-server-ws-topic-registry.ts';
+import { RallarServerWsTopicRegistry } from './rallar-server-ws-topic-registry.ts';
 import {
     republishRallarServerWsLiveCopy,
     type RallarServerWsLiveCopy,
@@ -442,7 +443,7 @@ export class RallarServerWsRouter {
                 logMessage: `Rejected oversized Rallar server WS payload: ${message.route.topicId}`
             };
         }
-        return this.resolveFanoutRejection(message, definition);
+        return this.resolveFanoutRejection(message);
     }
 
     /** A reserved topic, an unknown one, and a granted topic's publication that names no room are refused by topic. */
@@ -457,7 +458,7 @@ export class RallarServerWsRouter {
                 logMessage: `Rejected reserved Rallar WS topic: ${message.route.topicId}`
             };
         }
-        if (!definition && !this.isImplicitUserTopic(message.route.topicId)) {
+        if (!isRallarServerWsCarriedTopic(this.getTopicDeclarations(), message)) {
             return {
                 code: 'unsupported',
                 reason: 'no-route',
@@ -475,23 +476,12 @@ export class RallarServerWsRouter {
     }
 
     /**
-     * A live publication never enters an outbox (D482): the browser cannot know the topic's fanout, the server refuses.
+     * A live publication never enters an outbox (D482): the server refuses it by the shared topic-policy rule.
      * Like the reserved, unknown and oversized refusals it runs in `decodeIngress`, before authorization, so an
      * unauthorised sender's live publication on an outbox topic is told `unsupported`.
      */
-    private resolveFanoutRejection(
-        message: ALMessage,
-        definition: RallarServerWsTopicDefinition<JsonWireValue> | undefined
-    ): RallarServerWsRouter.Rejection | undefined {
-        if (!isALVolatileBestEffortPublication(message)) {
-            return undefined;
-        }
-        const fanouts = this.registry.resolveFanouts({
-            message,
-            topicFanout: resolveRallarServerWsTopicFanout(definition, this.defaultFanout),
-            publishesTopicFanout: this.publishesTopicFanout(message)
-        });
-        return fanouts.includes('outbox')
+    private resolveFanoutRejection(message: ALMessage): RallarServerWsRouter.Rejection | undefined {
+        return isRallarServerWsRefusedLivePublication(this.getTopicDeclarations(), message, this.serverPeerId)
             ? {
                 code: 'unsupported',
                 reason: 'unsupported',
@@ -609,10 +599,11 @@ export class RallarServerWsRouter {
         };
     }
 
-    /** A granted topic id is always a defined topic: a type its definitions do not name is unknown, never implicit. */
-    private isImplicitUserTopic(topicId: string): boolean {
-        return this.allowImplicitUserTopics && !this.registry.isGrantedTopic(topicId) &&
-            RALLAR_USER_WS_TOPIC_PREFIXES.some((prefix) => topicId.startsWith(prefix));
+    private getTopicDeclarations(): RallarServerWsTopicDeclarations {
+        return this.registry.getDeclarations({
+            defaultFanout: this.defaultFanout,
+            allowImplicitUserTopics: this.allowImplicitUserTopics
+        });
     }
 
     private isPayloadSizeAllowed(message: ALMessage, maxPayloadBytes: number): boolean {

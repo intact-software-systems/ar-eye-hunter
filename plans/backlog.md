@@ -155,8 +155,8 @@ and it has no status list.
   become a synchronous decision at the send, and it replaces the RTC inference
   that a topic is granted when a channel declares it or the cached snapshot
   grants it (D517).
-- The WS ingress's static read of proxy rules (S1-ii, D482): `resolveFanouts`
-  reads their declared targets, so it under-refuses when a suppressing rule's
+- The WS ingress's static read of proxy rules (S1-ii, D482):
+  `computeRallarServerWsFanouts` reads their declared targets, so it under-refuses when a suppressing rule's
   `authorize` or `targets` would skip at runtime and over-refuses when a rule
   publishing to `outbox` would itself have skipped; neither is reachable today.
 - The browser wrapper `BrowserPublicationStages.readLane` has no product
