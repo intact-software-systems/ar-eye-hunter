@@ -141,9 +141,9 @@ At or above the cadence the plan's `offer` is `at-or-above-cadence` and it expec
 depends on lateness. `expectedAdmissions` is the grid's count,
 `ceil((frameCount - 1) x publishIntervalMs / cadenceMs) + 1`: the opportunities a stage whose
 boundaries sat on the cadence's grid from the first send would run for sends exactly one interval
-apart, 301 for 600 frames 50 ms apart at a 100 ms cadence and 300 for 300 frames at it. A run
-admits fewer, by the lateness of its boundaries and by its sends' own durations, and nothing is
-gated on it. `minAcceptedSends` and `minExpectedInboundMessages` are 1, `expectedInboundMessages`
+apart, 301 for 600 frames 50 ms apart at a 100 ms cadence and 300 for 300 frames at it. A run's
+count is neither bounded by it nor under it: the lateness of its boundaries lowers what it admits,
+and its sends' own durations, which lengthen the loop, raise it. Nothing is gated on it. `minAcceptedSends` and `minExpectedInboundMessages` are 1, `expectedInboundMessages`
 is `expectedAdmissions x publisherCount`, and `maxInboundMessages`, a subscriber's ceiling, is
 every frame the room's publishers offered, `frameCount x publisherCount`. `minStagedSends` is the
 smallest count of `frameCount` that reaches `minSendSuccessRatio`, 570 of 600 at 0.95. Below the
@@ -369,13 +369,16 @@ RALLAR_BLACK_BOX_PUBLICATION_WORKLOAD_POINT=granted-subscription-churn-ws npm ru
 RALLAR_BLACK_BOX_PUBLICATION_WORKLOAD_POINT=one-room-lateness npm run test:rallar:full-stack:memory:publication-workload
 RALLAR_BLACK_BOX_PUBLICATION_WORKLOAD_POINT=one-room-at-cadence npm run test:rallar:full-stack:memory:publication-workload
 RALLAR_BLACK_BOX_PUBLICATION_WORKLOAD_POINT=one-room-above-cadence npm run test:rallar:full-stack:memory:publication-workload
+RALLAR_BLACK_BOX_PUBLICATION_WORKLOAD_POINT=one-room-pose-frames npm run test:rallar:full-stack:memory:publication-workload
+RALLAR_BLACK_BOX_PUBLICATION_WORKLOAD_POINT=one-room-motion-frames npm run test:rallar:full-stack:memory:publication-workload
+RALLAR_BLACK_BOX_PUBLICATION_WORKLOAD_POINT=one-room-snapshot-frames npm run test:rallar:full-stack:memory:publication-workload
 ```
 
-`tests/playwright/rallar-black-box/full-stack-publication-workload.spec.ts` holds twelve points, one
-test each, and a thirteenth test that fails the run when `RALLAR_BLACK_BOX_PUBLICATION_WORKLOAD_POINT`
+`tests/playwright/rallar-black-box/full-stack-publication-workload.spec.ts` holds fifteen points, one
+test each, and a sixteenth test that fails the run when `RALLAR_BLACK_BOX_PUBLICATION_WORKLOAD_POINT`
 names none of them. A run of the script runs the point the variable names, `one-room` where it is
 unset, and skips the other points' tests. A point is a distributed run on headless agents against
-the in-memory API. Every point but two sends 500 ms apart, 256-byte payloads with a 5 s lifetime. The two
+the in-memory API. Every point's frames have a 5 s lifetime, and but for two lateness points and the three game-frame points every point sends 256-byte payloads 500 ms apart. The two
 loss points are `one-room` under the conformance lane's seeded loss, a quarter from seed 7, whose
 first lost frames the lane already pins. The two churn points are a room of three and a room of six,
 with one, then two, subscribers churning twice, over a 45 s window: two cycles of 6 s and 3 s and
@@ -388,22 +391,36 @@ are that room over a 45 s window, one of its two subscribers churning its electi
 subscribed and 3 s not, over `rtc` and over `ws`. The three lateness points are `one-room` with
 its publisher's lateness measured: `one-room-lateness` at its 500 ms, beside `one-room` the cost of
 the diagnostics on the publisher's page; `one-room-at-cadence` at the 100 ms cadence, 300 frames;
-and `one-room-above-cadence` at 50 ms, 600 frames in 30 s.
+and `one-room-above-cadence` at 50 ms, 600 frames in 30 s. `one-room-at-cadence` does not hold its
+lane busy: a loop sleeps one interval after each send returns, so its sends are a cadence and a
+send's own duration apart, the lane goes idle between them, and every frame opens an opportunity
+of its own. The three game-frame points are `one-room` with its lateness measured and payloads of
+the sizes the games' own builders give ("The games' frame sizes" below): `one-room-pose-frames`, an
+AR Eye pose as its director republishes it, 1,867 bytes, with the game's 20 Hz as the cadence,
+50 ms, offered 40 ms apart; `one-room-motion-frames`, a Relic motion frame, 464 bytes, with the
+game's 33 ms as the cadence, offered 25 ms apart, on `rtc-with-ws-fallback`; and
+`one-room-snapshot-frames`, the AR Eye arena snapshot of eight players, 21,084 bytes, once a second
+at the 100 ms cadence. The pose and the motion point offer above their cadence so that a boundary
+paces every frame. The sizes are the games'; the carriage is the family's live publication, which
+is not how a game sends a pose or a motion frame.
 
-| Point                           | Carrier | Loss             | Rooms | Agents a room                                                                                  | Publishers a room | Window | Frames a publisher | `minSendSuccessRatio` | `minReceiveRatio` |
-| ------------------------------- | ------- | ---------------- | ----- | ---------------------------------------------------------------------------------------------- | ----------------- | ------ | ------------------ | --------------------- | ----------------- |
-| `one-room`                      | `rtc`   | none             | 1     | 3                                                                                              | 1                 | 30 s   | 60                 | 0.95                  | 0.95              |
-| `two-rooms`                     | `rtc`   | none             | 2     | 3                                                                                              | 2                 | 15 s   | 30                 | 0.95                  | 0.9               |
-| `one-room-ws-loss`              | `ws`    | 0.25 from seed 7 | 1     | 3                                                                                              | 1                 | 30 s   | 60                 | 1                     | 1                 |
-| `one-room-rtc-loss`             | `rtc`   | 0.25 from seed 7 | 1     | 3                                                                                              | 1                 | 30 s   | 60                 | 0.95                  | 0.95              |
-| `one-room-churn`                | `rtc`   | none             | 1     | 3, 1 churning 2 x (6 s + 3 s)                                                                  | 1                 | 45 s   | 90                 | 0.95                  | 0.95              |
-| `six-agent-churn`               | `rtc`   | none             | 1     | 6, 2 churning 2 x (6 s + 3 s)                                                                  | 1                 | 45 s   | 90                 | 0.95                  | 0.95              |
-| `granted-one-room`              | `rtc`   | none             | 1     | 5, granted: 2 subscribed, 1 unsubscribed holder, 1 non-holder                                  | 1                 | 30 s   | 60                 | 0.95                  | 0.95              |
-| `granted-subscription-churn`    | `rtc`   | none             | 1     | 5, granted as `granted-one-room`, 1 of the 2 subscribers churning its election 2 x (6 s + 3 s) | 1                 | 45 s   | 90                 | 0.95                  | 0.95              |
-| `granted-subscription-churn-ws` | `ws`    | none             | 1     | as `granted-subscription-churn`                                                                | 1                 | 45 s   | 90                 | 0.95                  | 0.95              |
-| `one-room-lateness`             | `rtc`   | none             | 1     | 3, lateness measured                                                                           | 1                 | 30 s   | 60                 | 0.95                  | 0.95              |
-| `one-room-at-cadence`           | `rtc`   | none             | 1     | 3, lateness measured, 100 ms apart                                                             | 1                 | 30 s   | 300                | 0.95                  | 0.95              |
-| `one-room-above-cadence`        | `rtc`   | none             | 1     | 3, lateness measured, 50 ms apart                                                              | 1                 | 30 s   | 600                | 0.95                  | 0.95              |
+| Point                           | Carrier                | Loss             | Rooms | Agents a room                                                                                  | Publishers a room | Window | Frames a publisher | `minSendSuccessRatio` | `minReceiveRatio` |
+| ------------------------------- | ---------------------- | ---------------- | ----- | ---------------------------------------------------------------------------------------------- | ----------------- | ------ | ------------------ | --------------------- | ----------------- |
+| `one-room`                      | `rtc`                  | none             | 1     | 3                                                                                              | 1                 | 30 s   | 60                 | 0.95                  | 0.95              |
+| `two-rooms`                     | `rtc`                  | none             | 2     | 3                                                                                              | 2                 | 15 s   | 30                 | 0.95                  | 0.9               |
+| `one-room-ws-loss`              | `ws`                   | 0.25 from seed 7 | 1     | 3                                                                                              | 1                 | 30 s   | 60                 | 1                     | 1                 |
+| `one-room-rtc-loss`             | `rtc`                  | 0.25 from seed 7 | 1     | 3                                                                                              | 1                 | 30 s   | 60                 | 0.95                  | 0.95              |
+| `one-room-churn`                | `rtc`                  | none             | 1     | 3, 1 churning 2 x (6 s + 3 s)                                                                  | 1                 | 45 s   | 90                 | 0.95                  | 0.95              |
+| `six-agent-churn`               | `rtc`                  | none             | 1     | 6, 2 churning 2 x (6 s + 3 s)                                                                  | 1                 | 45 s   | 90                 | 0.95                  | 0.95              |
+| `granted-one-room`              | `rtc`                  | none             | 1     | 5, granted: 2 subscribed, 1 unsubscribed holder, 1 non-holder                                  | 1                 | 30 s   | 60                 | 0.95                  | 0.95              |
+| `granted-subscription-churn`    | `rtc`                  | none             | 1     | 5, granted as `granted-one-room`, 1 of the 2 subscribers churning its election 2 x (6 s + 3 s) | 1                 | 45 s   | 90                 | 0.95                  | 0.95              |
+| `granted-subscription-churn-ws` | `ws`                   | none             | 1     | as `granted-subscription-churn`                                                                | 1                 | 45 s   | 90                 | 0.95                  | 0.95              |
+| `one-room-lateness`             | `rtc`                  | none             | 1     | 3, lateness measured                                                                           | 1                 | 30 s   | 60                 | 0.95                  | 0.95              |
+| `one-room-at-cadence`           | `rtc`                  | none             | 1     | 3, lateness measured, 100 ms apart                                                             | 1                 | 30 s   | 300                | 0.95                  | 0.95              |
+| `one-room-above-cadence`        | `rtc`                  | none             | 1     | 3, lateness measured, 50 ms apart                                                              | 1                 | 30 s   | 600                | 0.95                  | 0.95              |
+| `one-room-pose-frames`          | `rtc`                  | none             | 1     | 3, lateness measured, 1,867-byte payloads 40 ms apart at a 50 ms cadence                       | 1                 | 30 s   | 750                | 0.95                  | 0.95              |
+| `one-room-motion-frames`        | `rtc-with-ws-fallback` | none             | 1     | 3, lateness measured, 464-byte payloads 25 ms apart at a 33 ms cadence                         | 1                 | 30 s   | 1,200              | 0.95                  | 0.95              |
+| `one-room-snapshot-frames`      | `rtc`                  | none             | 1     | 3, lateness measured, 21,084-byte payloads 1 s apart                                           | 1                 | 30 s   | 30                 | 0.95                  | 0.95              |
 
 Over `ws` the seed decides which frames are lost, so `one-room-ws-loss` asks for exactly what it
 expects: the stage hands on all 60 frames, and each subscriber counts exactly the 42 the loss lets
@@ -513,6 +530,90 @@ The first `ws` run, from `bc7bfc970`, failed: the family's topic was then declar
 topic is now `live-only`. Six `rtc` runs from `bc7bfc970`, three of each granted point, had passed
 with the same counts as above.
 
+### The lateness and game-frame runs
+
+Twenty-one runs that count, one at a time on one 4-CPU machine that other sessions were using, each
+started at a one-minute load average under 25 (5.6 to 24.6), on the isolated ports 18480, 5577 and
+5580: three of each of the six points, and three more of the motion point on its first carrier.
+`one-room-above-cadence`, `one-room-at-cadence` and `one-room-lateness` ran from `4e54aa7aa` and
+`4e3523d4c`, the pose, the snapshot and the first three motion runs from `5bbe16200`, and the
+motion point's three runs on `rtc-with-ws-fallback` from `2563e89c9`, the first of them with that
+commit's one-line change not yet committed. Every run passed but the three motion runs on `rtc`,
+below. A test took 50 to 58 s. Each figure is a range over a point's three runs.
+
+| Point                      | Offered a second | Staged | Admitted   | Superseded | Opportunities, and on a grid | Lateness a boundary, mean and largest | Lateness added up | Each subscriber observed |
+| -------------------------- | ---------------- | ------ | ---------- | ---------- | ---------------------------- | ------------------------------------- | ----------------- | ------------------------ |
+| `one-room-lateness`        | 1.98 to 1.99     | 60     | 60         | 0          | 60, 60                       | 0.08 to 0.12 ms, 1 ms                 | 5 to 7 ms         | 60                       |
+| `one-room-at-cadence`      | 9.76 to 9.77     | 300    | 300        | 0          | 300, 300                     | 0.22 to 0.29 ms, 3 ms                 | 65 to 88 ms       | 300                      |
+| `one-room-above-cadence`   | 19.12 to 19.14   | 600    | 309        | 291        | 309, 314 to 315              | 1.87 to 1.95 ms, 4 ms                 | 578 to 604 ms     | 309                      |
+| `one-room-pose-frames`     | 23.24 to 23.25   | 750    | 621        | 129        | 621, 646                     | 2.01 to 2.04 ms, 4 to 13 ms           | 1,249 to 1,267 ms | 621                      |
+| `one-room-motion-frames`   | 36.19 to 36.62   | 1,200  | 943 to 949 | 251 to 257 | 943 to 949, 994 to 1,006     | 1.57 to 2.07 ms, 4 to 13 ms           | 1,491 to 1,951 ms | 943 to 948               |
+| `one-room-snapshot-frames` | 1.00             | 30     | 30         | 0          | 30, 30                       | 0 to 0.10 ms, 1 ms                    | 0 to 3 ms         | 30                       |
+
+What the figures show about the drift:
+
+- **A boundary of a busy lane ran about 2 ms late, whatever the cadence and the payload.** Over the
+  twelve runs whose lane stayed busy (above the cadence, the pose and all six motion runs) 8,489
+  boundaries ran: 520 on time, 2,282 one millisecond late, 2,883 two, 2,592 three, 204 four, and
+  eight between 5 and 13 ms. Where the lane idles between sends (`one-room-lateness`,
+  `one-room-at-cadence`, the snapshot) an opportunity ran 0 to 3 ms after its value was staged,
+  0.3 ms at the mean at most.
+- **It adds up, because a boundary follows the opportunity before it.** The boundaries of
+  `one-room-above-cadence` ended 0.58 to 0.60 s behind where a grid would have put them after
+  31.4 s, the pose point's 1.25 to 1.27 s after 32.2 s, the motion point's 1.5 to 2.0 s after 33 s.
+- **What it costs is the lateness as a share of the cadence.** Against a grid over the same staged
+  times the stage ran 5 or 6 opportunities fewer of 314 to 315 at a 100 ms cadence (1.6 to 1.9 %),
+  25 fewer of 646 at 50 ms (3.9 %) and 45 to 60 fewer of 994 to 1,015 at 33 ms (4.5 to 5.9 %, the
+  six motion runs): about 2 ms in 102, in 52 and in 35. A level of 0.95 of a grid's admissions, which
+  the family's second slice would have gated on, holds at 100 ms, holds by one point at 50 ms and
+  fails at 33 ms on this machine.
+- **The plan's grid reading was under what every run admitted**, 301 against 309, 601 against 621
+  and 910 against 943 to 955: the loops took 31.3 to 33.4 s for their 30 s of sends, a send's own
+  duration being 2.3 to 3 ms a frame, so they offered 19.1, 23.2 and 36 a second where 20, 25 and 40
+  were configured.
+- **The stage held its cadence and its counts in every run.** No opportunity ran less than a
+  cadence after the one before, the stage's own `missedOpportunities` stayed 0, every staged value
+  ended admitted or superseded (none expired), and the page's opportunity rows handed on exactly
+  the frames the stage counted `admitted`.
+- **Above the cadence a delivered age holds the stage's hold.** The point's median age was in the
+  20 to 50 ms bucket for `one-room-above-cadence` and the pose point and in the 10 to 20 ms bucket
+  for the motion point, where the points below the cadence had it at 3 to 5 ms (5 to 10 ms for the
+  21 KiB snapshot); the largest age of a run was 62 to 95 ms, 48 to 53 ms and 38 to 56 ms.
+- **The diagnostics on the publisher's page cost nothing these runs can see.** `one-room-lateness`
+  had its median age at 3 to 5 ms and its largest at 12 to 13 ms; one earlier run of `one-room`
+  on the same branch had 3 to 5 ms and 14 ms.
+- **The stage charged a payload and about 1,005 bytes**: 1,260 to 1,262 bytes for 256, 1,466 to
+  1,470 for 464, 2,870 to 2,873 for 1,867 and 22,088 to 22,090 for 21,084 (`envelopeBytes`). A game's
+  own envelope for the same payload is larger, 3,058 and 24,425 bytes for the pose and the
+  snapshot: its payload is JSON inside a JSON string, so each quote is escaped, and the family's
+  filler holds none.
+
+These are observations of those runs on one machine under that load; no test pins them. The
+figures records and logs are kept outside the repository, with the session's notes.
+
+### A rate above 20 a second on `rtc`
+
+The motion point first ran on `rtc`, three runs from `5bbe16200`, and failed its delivery gate in
+each. The stage admitted 955, 953 and 952 frames, about 28.5 a second, and both subscribers
+observed 689, 687 and 683. The publisher's page stated the difference itself: 266, 266 and 269
+`rtc-handoff-refusal` diagnostics of reason `rate-limited`. The RTC carrier hands on 20 of a
+session's own sends a second (`toRateLimiter`, `packages/shared/resilience/rate-limiter.ts`, given to
+the carrier in `packages/shared-web/browser/rtc/initialise-browser-rtc-runtime.ts`; stated in
+`docs/rallar-api-reference.md`), and a live frame it refuses on `rtc` alone ends there. The stage
+had counted each of them `admitted`: its counter is what it handed to the carrier, not what the
+carrier took.
+
+On `rtc-with-ws-fallback` a refused hand-off goes to WS at admission. In the point's three runs
+there the carrier refused 264, 263 and 274 frames, each subscriber's page logged 264, 263 and 273
+WS copies, and the subscribers observed 947 of 947, 943 of 943 and 948 of 949. The pose point
+admits 19.3 a second, under the limit, and its pages stated no refusal in any run; without its
+drift its 20 Hz cadence would sit at the limit exactly.
+
+So on `rtc` alone the carrier's limit, not the stage, bounds a session's live feed at 20 a second,
+and `validateALPublicationPolicy` admits a cadence under 50 ms that `rtc` alone cannot carry. The
+gate is kept as it is, the point runs on the fallback carrier, and the record counts no refused
+hand-off: only a page that records diagnostics states them. No product code is changed for it.
+
 ### A relay that leaves
 
 In a room of six the accepted layout is a tree, and a stable subscriber can be fed only through a
@@ -581,11 +682,12 @@ the test as `publication-workload-figures.json`, beside the operator's native ev
 
 No CI lane runs the tests. The app browser lane's `npm run test:rallar` lists the file, as it lists
 every full-stack spec, and skips every test because it does not set the opt-in environment. Only
-these twelve points have a test that runs them. A `ws` point without loss, an `rtc-with-ws-fallback`
+these fifteen points have a test that runs them. A `ws` point without loss, an `rtc-with-ws-fallback`
 point with or without loss, points of two publishers on every carrier with or without loss, five
 rooms of ten, churn in a room of three with one churner, in a room of six with two, and under a
-seeded loss on `ws` and on `rtc`, and a point above the cadence are checked against the recipe
-schema, the control validation and the distributed preflight only.
+seeded loss on `ws` and on `rtc`, and points at and above the cadence with two publishers, on
+`ws` and on a granted topic are checked against the recipe schema, the control validation and the
+distributed preflight only.
 
 ## The figures record
 
@@ -858,12 +960,26 @@ Read the boundaries with these limits:
 - **The offered rate is below the configured one.** The loop sleeps one interval after each send
   returns, so it offers `achievedIterationRateHz`, not `configuredRateHz`. At 50 ms a send of a few
   milliseconds is a tenth of the interval. A loop still running at twice its window ends there.
+- **A point at the cadence's own interval does not offer at the cadence.** Its sends are a cadence
+  and a send's duration apart, so the boundary after each opportunity finds the lane empty, the
+  lane goes idle, and the next value opens it at once: every frame is admitted and its lateness is
+  an idle lane's. The plan still names such a point `at-or-above-cadence` and gates it as one. A
+  point holds its lane busy only where its interval is under the cadence by more than a send
+  takes.
 - **`expectedAdmissions` at or above the cadence is a grid reading**, for sends exactly one interval
   apart; a run's sends are not, and its boundaries drift.
 - **A delivered age at or above the cadence holds the stage's hold**, up to one cadence, and the
   boundary's lateness beside the transit: a value staged just after a boundary waits for the next.
-- **One page, one clock.** Every time of the figure is the publisher page's clock, so no offset
-  enters it.
+- **One page, one clock, and it is the page's reading of the server's time.** Every time of the
+  figure is the stage's own clock on the publisher's page (`serverTime.readWorkEpochMs`,
+  `packages/shared-web/browser/messages/publication/browser-publication-stages.ts`), so no offset
+  between machines enters it. A step of that clock at a calibration, between a staging and its
+  opportunity, would enter that opportunity's lateness.
+- **Two values staged in one millisecond can hide a late boundary.** A value staged in the
+  millisecond the opportunity before ran, but after it, is taken as staged before it. If no other
+  value is staged before the boundary, the record dates the next opportunity from the first value
+  after the boundary and reads its lateness too low. It needs two stagings in one millisecond and
+  none in the cadence after, which no point of the family produces.
 
 ## Reading a figure under loss
 
@@ -925,11 +1041,93 @@ And with these limits:
 - **The loss stands for the whole window.** It is armed before the first send and released after the
   drain, when no frame of the window is still resubmitted, so the release's counts are final.
 
+## The games' frame sizes
+
+`publication-workload-game-frame-bytes.ts` holds the bytes of the frames AR Eye Hunter and Relic
+Hunters send on their live paths, each built once from the game's own builders at a realistic
+mid-match state. `packages/tests/ar-eye-hunter-v1/arena-live-frame-bytes.test.ts` and
+`packages/tests/relic-hunters/relic-live-frame-bytes.test.ts` build every frame and pin its bytes
+exactly, so a change to a game's frame fails there. The games send on two wire formats. A frame on
+a data-channel lane (`rallar.realtime.room(...).send`) is its JSON and nothing else, one copy to
+each ready peer, and no ALM limit counts it. A frame on an ALM path is an envelope whose
+`payload.resource` is the frame's JSON as a string: the payload is what the 64 KiB limit counts,
+the envelope what the 128 KiB limit counts. The ALM envelopes are built by the product's own sender
+(`BrowserRallarMessageSender`, the director's relay transport, the app's `sendRelicWsCommand`) with
+carriers that record what they are handed.
+
+| Game   | Kind                                 | Lane or type id                            | Wire format                                 | Rate                                                                         | Payload bytes: small, realistic, largest measured                                    | Envelope bytes: the same three |
+| ------ | ------------------------------------ | ------------------------------------------ | ------------------------------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------ |
+| AR Eye | `player-pose` to every peer          | lane `motion`                              | lane                                        | 20 Hz a moving player                                                        | 1,274, 1,524, about 1,600                                                            |                                |
+| AR Eye | `player-pose-intent` to the director | lane `motion`                              | lane                                        | 20 Hz a player while a director is fresh                                     | 1,278, 1,528, about 1,600                                                            |                                |
+| AR Eye | `director-player-state`              | `room.ar-eye-hunter.director.event.v1`     | ALM over `rtc`, `ws` fallback, edge-ordered | one per accepted pose intent: 20 Hz for each other player, from the director | 1,617, 1,867, about 1,950                                                            | 2,800, 3,058, about 3,150      |
+| AR Eye | shot intent                          | `room.ar-eye-hunter.director.intent.v1`    | ALM over `rtc`                              | per shot                                                                     | 1,103                                                                                | 2,211                          |
+| AR Eye | `player-hit-intent`                  | `...director.intent.v1`                    | ALM over `rtc`                              | per predicted hit                                                            | 1,025                                                                                | 2,127                          |
+| AR Eye | `pickup-intent`                      | `...director.intent.v1`                    | ALM over `ws`                               | per pickup                                                                   | 776                                                                                  | 1,742                          |
+| AR Eye | accepted shot event                  | `...director.event.v1`                     | ALM over `rtc`                              | per shot                                                                     | 1,211                                                                                | 2,320                          |
+| AR Eye | `director-player-hit-accepted`       | `...director.event.v1`                     | ALM over `rtc`                              | per accepted hit                                                             | 2,112                                                                                | 3,327                          |
+| AR Eye | `director-pickup-accepted`           | `...director.event.v1`                     | ALM over `rtc`                              | per accepted pickup                                                          | 1,673                                                                                | 2,836                          |
+| AR Eye | peer shot, no fresh director         | lane `combat`                              | lane                                        | per shot                                                                     | 648                                                                                  |                                |
+| AR Eye | heartbeat                            | `room.ar-eye-hunter.director.heartbeat.v1` | ALM over `ws`                               | every 5 s                                                                    | 292                                                                                  | 1,177                          |
+| AR Eye | snapshot                             | lane `arena-snapshot`                      | lane                                        | after each accepted hit or pickup                                            | 6,710 (2 players, empty), 20,855 (8 players, 3 minutes in), 25,553 (16 players)      |                                |
+| AR Eye | snapshot                             | `room.ar-eye-hunter.director.snapshot.v1`  | ALM over `rtc`, `ws` fallback               | at most once a second                                                        | 6,939, 21,084, 25,782                                                                | 8,752, 24,425, 29,635          |
+| Relic  | `relic-motion`                       | lane `realtime`                            | lane                                        | every 33 ms moving, 150 ms idle                                              | 328, 464, about 490                                                                  |                                |
+| Relic  | snapshot repair                      | `relic-hunters.authority.snapshot.v1`      | ALM over `rtc`                              | every 2 s a player                                                           | 3,892 (1 hunter, round 1), 14,819 (4 hunters, round 4), 19,780 (4 hunters, finished) | 5,490, 17,727, 23,238          |
+| Relic  | command to the server                | `relic.command.v1`                         | ALM over `ws`, unicast                      | per command                                                                  | 117, 170                                                                             | 999, 1,062                     |
+| Relic  | server snapshot                      | `relic.snapshot.v1`                        | ALM over `ws`, server to room               | per accepted command                                                         | 3,695, 14,622, 19,583                                                                | not measured                   |
+| Relic  | server hunter event                  | `relic.hunter.v1`                          | ALM over `ws`, server to principal          | per recorded action                                                          | 234                                                                                  | not measured                   |
+| Relic  | server round transition              | `relic.event.v1`                           | ALM over `ws`, server to room               | twice a round                                                                | 198                                                                                  | not measured                   |
+
+The realistic figure of each kind is the constant the module exports. The tests pin the ladders
+too: the arena snapshot at 2, 4, 8 and 16 players, empty and three minutes into a match with 24
+events and 8 pickups (lane 6,710 to 12,627 and 17,321 to 25,553 bytes), and the Relic snapshot at
+1, 2 and 4 hunters after 0, 3 and 10 planning rounds (repair envelope 5,490 to 23,238 bytes).
+Relic admits four hunters at most.
+
+Read from them:
+
+- **The largest live frame of either game is under a quarter of the envelope limit.** The AR Eye
+  snapshot of 16 players is 25,782 bytes of payload, 39 % of 64 KiB, in an envelope of 29,635 bytes,
+  23 % of 128 KiB; the Relic snapshot repair at the end of a four-hunter expedition is 19,780 and
+  23,238 bytes, 30 % and 18 %. The one topic cap either game meets is the server's 16 KiB on
+  `relic.command.v1`, of which a command uses about 1 %.
+- **A small ALM frame is mostly envelope.** The heartbeat is 292 bytes in 1,177, a pose event 1,867
+  in 3,058: the payload is JSON inside a JSON string, so every quote in it is escaped.
+- **One AR Eye player sends about 30 KB a second to each peer and again to the director**: 1,524
+  bytes at 20 Hz on the `motion` lane, twice. 569 bytes of every pose are the avatar profile.
+- **The director republishes every accepted pose as an ALM event**, 20 a second for each other
+  player at 3,058 bytes: 61 KB a second of origin envelopes a player, 428 KB a second for a room of
+  eight and 917 KB a second for a room of sixteen, before the RTC copies. That is 140 to 300 of a
+  session's own sends a second, where the RTC carrier hands on 20 ("A rate above 20 a second on
+  `rtc`" above). The director sends them on `rtc-with-ws-fallback`, so by that limit's rule the
+  rest would go to WS; what they meet in a match was not read or run.
+- **One Relic player sends about 14 KB a second moving** (464 bytes every 33 ms) and its whole
+  public snapshot every 2 s, 8.9 KB a second at round 4 and 11.6 KB a second at the end.
+
+With these limits:
+
+- **Built, not captured.** Every frame is built from the game's builders and the product's sender
+  in a test; none is read from a running match. Ids are UUIDs, timestamps 13 digits, usernames 3 to
+  13 characters, coordinates the full-precision doubles the games send unrounded.
+- **An ALM envelope is the origin's, before RTC freezes it.** Each RTC copy adds its frozen
+  audience and visited set, about 78 bytes a room member: a pose event's copy is 3,779 bytes in a
+  room of eight and 4,403 in a room of sixteen. A relay's copy grows the visited set further.
+- **The edge-order position is 1 or 2 in the fixtures**, where a match's runs to thousands: a
+  director event of a real match is a few bytes larger.
+- **The snapshot maxima are lower bounds.** The simulated match reached 2 eye attacks and 14
+  targets, of 12 and 21 allowed; a Relic map from the AI blueprint can hold more rooms and longer
+  names than the procedural one measured.
+- **Not measured:** the envelopes of Relic's server-built publications (their builder is private),
+  the `fx` and `ai-events` lanes, AI director proposals, match start, end and rematch messages, and
+  the data channel's and the WS server's own framing.
+
 ## Not built
 
 - At or above the cadence: a point under loss, with churn, or retaining more than one value
-  (each refused); several publishers, or `ws` or `rtc-with-ws-fallback`, in a browser run (built
-  and admitted, run nowhere); and a hosted point that measures its lateness.
+  (each refused); several publishers, `ws` or a granted topic in a browser run (built and admitted,
+  run nowhere); and a hosted point that measures its lateness.
+- A count of the hand-offs a carrier refused, in the record: only a page that records diagnostics
+  states them, as `rtc-handoff-refusal`.
+- The games' frames read from a running match: the sizes are built from the games' own builders.
 - Membership churn on a granted topic: refused (`granted-topic-with-membership-churn`). A rejoining
   churner would need an election of its own, which no cycle takes.
 - Subscription churn over `rtc-with-ws-fallback` in the browser: built and admitted, run nowhere.
@@ -949,4 +1147,6 @@ And with these limits:
 - Seeded delay.
 - Hosted manifests, and the clock offset a hosted age needs.
 - One histogram across runs: a record covers one run.
-- The bound on a frame's size in the stage: `payloadBytes` is not the envelope.
+- The bound on a frame's size in the stage: `payloadBytes` is not the envelope. A point that
+  measures its lateness reports the envelope bytes the stage charged; nothing bounds a point by
+  them.
