@@ -1,7 +1,7 @@
 import {
     decodePositiveIntegerLimits,
     type PositiveIntegerLimitsDecoding
-} from '../../../../api/exact-object-decoding.ts';
+} from '../../../../api/decode-positive-integer-limits.ts';
 import type { RallarValidationIssue } from '../../../../api/rallar-validation.ts';
 import type { Either } from '../../../../resilience/Either.ts';
 import type { ALOrderedTrackRateLimits } from './al-ordered-track-rate.ts';

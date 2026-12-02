@@ -322,7 +322,7 @@ function chargeProbes(ledger: ALOrderedTrackRate, msg: ALMessage, nowMs: number)
 function createRoomSend(
     name: string,
     ordering: Readonly<{ orderingKey?: string; seq?: number; }>,
-    resource: Readonly<Record<string, unknown>> = { name }
+    resource: object = { name }
 ): ALMessage {
     return newALMulticastMessage({
         createdAtEpochMs: Date.now(),
