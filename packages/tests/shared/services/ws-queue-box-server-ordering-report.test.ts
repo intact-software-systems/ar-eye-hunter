@@ -7,7 +7,11 @@ import {
 } from 'vitest';
 
 import { newALBroadcastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
-import { parseALControlMessage, type ALOrderingReportPayload } from '@shared/al-contracts/al-control.ts';
+import {
+    parseALControlMessage,
+    type ALOrderingReportPayload,
+    type ALReceiptPayload
+} from '@shared/al-contracts/al-control.ts';
 import { createDefaultInMemoryALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
@@ -16,6 +20,7 @@ import {
     toWsQueueBoxServerOrderingReport,
     toWsQueueBoxServerOrderingReportControlId
 } from '@shared/services/ws-queue-box-server/ordering-report/to-ws-queue-box-server-ordering-report.ts';
+import { toWsQueueBoxServerStaleCopyAnswer } from '@shared/services/ws-queue-box-server/ordering-report/to-ws-queue-box-server-stale-copy-answer.ts';
 import type { WsCapturedRecipientEligibilityFilter } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
 import { createDefaultWsQueueBoxServerService, type WsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
@@ -105,6 +110,75 @@ describe('WS server ordering report', () => {
         expect(fixture.origin.sent.map(decodeSent).map((sent) => sent.payload.typeId)).not.toContain('al.control.ordering-report.v1');
     });
 });
+
+describe('the WS server\'s answer to a WS-leg copy below its position (ruling 8)', () => {
+    const roomAudience = { recipientPeerIds: ['origin', 'peer', 'other'], snapshotVersion: 4 };
+
+    it('answers a receipted copy with its terminal receipt, everybody outside, and a report naming everybody dropped', () => {
+        const message = { ...createOrderedRoomSend({ reportAudience: true }), delivery: { reliability: 'at-least-once', ack: 'receiver' } } as const;
+
+        const answer = toWsQueueBoxServerStaleCopyAnswer({
+            message,
+            originPeerId: 'origin',
+            roomAudience,
+            snapshot: { lastContiguousSeq: 3, bufferedSeqs: [], updatedAtMs: NOW_MS },
+            serverPeerId: 'server',
+            qosProvider: undefined,
+            nowMs: NOW_MS
+        });
+
+        expect(answer.map((control) => control.targets)).toEqual([
+            { mode: 'unicast', toPeerId: 'origin' },
+            { mode: 'unicast', toPeerId: 'origin' }
+        ]);
+        expect(readReceipt(answer[0]!)).toMatchObject({
+            msgId: 'ordered-3',
+            phase: 'complete',
+            expectedRecipientPeerIds: ['peer', 'other'],
+            confirmedRecipientPeerIds: [],
+            outsideAudienceRecipientPeerIds: ['peer', 'other']
+        });
+        expect(readReport(answer[1]!)).toMatchObject({ seq: 3, audiencePeerIds: ['peer', 'other'], droppedPeerIds: ['peer', 'other'] });
+    });
+
+    it('answers an unreceipted copy with the report alone', () => {
+        const answer = toWsQueueBoxServerStaleCopyAnswer({
+            message: createOrderedRoomSend({ reportAudience: true }),
+            originPeerId: 'origin',
+            roomAudience,
+            snapshot: { lastContiguousSeq: 5, bufferedSeqs: [], updatedAtMs: NOW_MS },
+            serverPeerId: 'server',
+            qosProvider: undefined,
+            nowMs: NOW_MS
+        });
+
+        expect(answer.map((control) => control.payload.typeId)).toEqual(['al.control.ordering-report.v1']);
+    });
+
+    it.each([
+        { label: 'a copy the position has not passed', reportAudience: true as const, lastContiguousSeq: 2 },
+        { label: 'a track the server holds no position on', reportAudience: true as const, lastContiguousSeq: undefined },
+        { label: 'a copy that asked for no report', reportAudience: undefined, lastContiguousSeq: 5 }
+    ])('answers nothing for $label', ({ reportAudience, lastContiguousSeq }) => {
+        expect(toWsQueueBoxServerStaleCopyAnswer({
+            message: createOrderedRoomSend({ ...(reportAudience === undefined ? {} : { reportAudience }) }),
+            originPeerId: 'origin',
+            roomAudience,
+            snapshot: lastContiguousSeq === undefined ? undefined : { lastContiguousSeq, bufferedSeqs: [], updatedAtMs: NOW_MS },
+            serverPeerId: 'server',
+            qosProvider: undefined,
+            nowMs: NOW_MS
+        })).toEqual([]);
+    });
+});
+
+function readReceipt(control: ALMessage): ALReceiptPayload {
+    const parsed = parseALControlMessage(control);
+    if (parsed?.type !== 'receipt') {
+        throw new Error(`Not a receipt: ${control.payload.typeId}`);
+    }
+    return parsed.payload;
+}
 
 interface OrderedRoomSendInput {
     readonly reportAudience?: true;

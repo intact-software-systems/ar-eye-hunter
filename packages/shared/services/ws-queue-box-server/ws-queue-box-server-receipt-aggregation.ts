@@ -7,6 +7,7 @@ import {
 } from '../../al-contracts/al-control.ts';
 import type { ALMessageRejection } from '../../al-contracts/al-message-persistence-validation.ts';
 import type { ALQosEffectivePolicy, ALQosInputProvider } from '../../al-contracts/al-policy.ts';
+import type { ALOrderingTrackSnapshot } from '../../al-contracts/al-runtime.ts';
 import type { ALOutboundPendingAckSnapshot } from '../../alm/al-runtime-state-stores.ts';
 import type { ALInboundMessageRuntime } from '../../alm/inbound/al-inbound-message-runtime.ts';
 import type {
@@ -36,6 +37,7 @@ import { isSameGroupScope } from '../../api/api-type-utils.ts';
 import type { StateScope } from '../../api/state-types.ts';
 import type { Either } from '../../resilience/Either.ts';
 import type { InboxOutboxEngine } from '../inbox-outbox-engine.ts';
+import { toWsQueueBoxServerStaleCopyAnswer } from './ordering-report/to-ws-queue-box-server-stale-copy-answer.ts';
 import type { WsQueueBoxServerIngressAdmission } from './receipt/read-ws-queue-box-server-ingress-admission.ts';
 import {
     resolveWsQueueBoxServerHeadAbsentAck,
@@ -233,6 +235,14 @@ export namespace WsQueueBoxServerReceiptAggregation {
         /** Expected recipients this server never sent the message (D708): `[]` at ingress. */
         readonly neverSentRecipientPeerIds: readonly string[];
     }
+
+    export interface StaleCopy {
+        readonly message: ALMessage;
+        readonly originPeerId: string;
+        readonly roomAudience: WsServerRoomAudience | undefined;
+        /** The server's live position on the copy's track; undefined when it holds none. */
+        readonly snapshot: ALOrderingTrackSnapshot | undefined;
+    }
 }
 
 /**
@@ -294,6 +304,19 @@ export class WsQueueBoxServerReceiptAggregation {
         }
         this.recordAckRejection(observation, refusal, nowMs);
         return { code: 'unauthorized', message: refusal.issues.map((issue) => issue.message).join('; ') };
+    }
+
+    /**
+     * Answers live, and writes nothing, a WS-leg copy the server refused after its position on the copy's track passed
+     * its sequence (ruling 8): the origin learns that nobody was sent it, so its handle ends and its floor stops
+     * waiting. The copy is the origin's, so the origin's socket is here.
+     */
+    answerStaleCopy(input: WsQueueBoxServerReceiptAggregation.StaleCopy): void {
+        const { serverPeerId, qosProvider, liveDelivery } = this.#dependencies;
+        const answer = toWsQueueBoxServerStaleCopyAnswer({ ...input, serverPeerId, qosProvider, nowMs: this.nowMs() });
+        for (const control of answer) {
+            liveDelivery.sendToResolvedPeer({ peerId: input.originPeerId, message: control });
+        }
     }
 
     /**

@@ -224,6 +224,14 @@ export class WsQueueBoxServerSocketIngress {
             acceptance: admitted.right,
             neverSentRecipientPeerIds: []
         });
+        if (admitted.right?.kind === 'not-admitted' && message.ordering?.reportAudience === true) {
+            this.#receipts.answerStaleCopy({
+                message,
+                originPeerId: fromPeerId,
+                roomAudience: authorization.roomAudience,
+                snapshot: await this.#inboundRuntime.readOrderingSnapshot(message)
+            });
+        }
         return admitted;
     }
 

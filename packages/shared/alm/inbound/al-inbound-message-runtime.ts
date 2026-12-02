@@ -4,6 +4,7 @@ import type { ALDeliveryCarrier } from '../../al-contracts/al-control-value-code
 import { type ALControlAcceptance, type ALNackPayload } from '../../al-contracts/al-control.ts';
 import { decodeALMessageValue, type ALMessageRejection } from '../../al-contracts/al-message-persistence-validation.ts';
 import { type ALMessageHandlingPlan } from '../../al-contracts/al-policy.ts';
+import { toALOrderingTrackKey, type ALOrderingTrackSnapshot } from '../../al-contracts/al-runtime.ts';
 import type { StateScope } from '../../api/state-types.ts';
 import type { QueueBoxResourceEntryRepository } from '../../queuebox/queue-box-types.ts';
 import type { ResourceEntry } from '../../queuebox/ResourceEntry.ts';
@@ -352,6 +353,15 @@ export class ALInboundMessageRuntime {
         this.recordVolatileBudget(lane, msg, retained);
         this.recordAdmissionOutcome(msg, source, Either.ofRight(retained));
         return retained;
+    }
+
+    /** The live position on `msg`'s ordering track of the lane that admits it; undefined for a message on no track. */
+    async readOrderingSnapshot(msg: ALMessage): Promise<ALOrderingTrackSnapshot | undefined> {
+        const trackKey = toALOrderingTrackKey(msg);
+        if (this.disposed || trackKey === undefined) {
+            return undefined;
+        }
+        return await this.resolveDataLane(msg).readOrderingSnapshot(trackKey, this.dependencies.clock.nowMs());
     }
 
     async writeRetainedDeliveriesDueNow(msgs: readonly ALMessage[]): Promise<readonly ALMessage[]> {
