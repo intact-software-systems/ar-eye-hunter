@@ -456,7 +456,7 @@ Four merged pull requests meet the hand-over area. None changes the design.
   `ALInboundAdmissionStore.readIngressAudience`, which nothing in this design reads. Slice 2's report reads the
   dequeue's own audience instead.
 - **#984 (R22, a large room unicast as a key).** It changes the WS live notice encoder and subscriber, not the copy's
-  ordering fields. A handed-over large unicast is recovered from its stored row with the record its copy was built with.
+  ordering fields. Slice 1 checks that a recovered copy keeps the ordering fields it carries.
 - **#992 (T2).** It changes RTC room admission and the matrix row
   `granted-receiver-unicast-to-non-subscriber`, none of the rows slice 5 closes.
 - **#1008 (the stream key digest).** It changes the publication stage's key, not the ordering track.
