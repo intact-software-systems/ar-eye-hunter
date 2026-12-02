@@ -534,6 +534,32 @@ describe('a track\'s sequences reach the WS pair in ascending order (ruling 9)',
         expect(first.lifecycle().evidence.carrierFallback).toBeUndefined();
     });
 
+    it('takes a leg already handing over even with no clock reading, and fails its WS admission', async () => {
+        const session = createTrackSession();
+        const first = session.send('rtc-1');
+        await waitForLeg(first);
+        const release = session.holdRtcAdmissions();
+        // Its own admission reads no clock either, so it fails; it only holds the track meanwhile.
+        session.send('rtc-2');
+        const third = session.send('ws-3', { leg: 'ws', withDeadline: false });
+        await settleTurns();
+        session.settle(toNotYetInSyncExhausted(first));
+
+        session.setClockReading(false);
+        release();
+        await waitForLeg(third);
+        await settleTurns();
+
+        // Its RTC owner gave it up, so the WS first admission takes it rather than let it go, and the WS admission,
+        // which cannot judge its deadline, fails: it never reaches WS behind the sequence above it.
+        expect(toAdmittedSeqs(session)).toEqual(['send:3']);
+        expect(session.rtcHandedOver).toEqual([first.msgId]);
+        expect(first.lifecycle()).toMatchObject({
+            state: 'failed',
+            evidence: { carrierFallback: { reason: 'not-yet-in-sync-exhausted' } }
+        });
+    });
+
     it('keeps a hand-over that held its track past the bound off WS once a later send minted there, and fails its leg', async () => {
         const session = createTrackSession();
         const first = session.send('rtc-1');
