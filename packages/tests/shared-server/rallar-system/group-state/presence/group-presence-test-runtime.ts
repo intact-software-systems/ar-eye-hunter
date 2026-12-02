@@ -168,9 +168,12 @@ export function decodeGroupStateDeltaRow(entry: ResourceEntry | undefined): Grou
     if (entry === undefined) {
         throw new Error('Expected emitted group state event row');
     }
-    const envelope: unknown = JSON.parse(decodePersistedALMessage(entry.resource).payload.resource);
-    validateGroupStateDeltaEnvelope(envelope);
-    return envelope;
+    return decodeGroupStateDeltaEnvelope(JSON.parse(decodePersistedALMessage(entry.resource).payload.resource));
+}
+
+function decodeGroupStateDeltaEnvelope(value: unknown): GroupStateDeltaEnvelope {
+    validateGroupStateDeltaEnvelope(value);
+    return value;
 }
 
 export function summaryReservationRead(commandId: string): GroupPresenceSummaryReservationRead {
