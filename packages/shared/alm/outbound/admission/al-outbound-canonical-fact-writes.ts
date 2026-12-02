@@ -20,6 +20,8 @@ export interface ALOutboundCanonicalFactWrite {
     /** Set when `expected` is the row as this caller's claim returned it, so the write fences that claim. */
     readonly claimed: ResourceEntry | undefined;
     readonly replaceExisting: boolean;
+    /** The store's own expiry already removed a fact of the write's message at its deadline: the write is expired. */
+    readonly expiredInStore: boolean;
 }
 
 export interface ALOutboundCanonicalWriteReadInput {
@@ -52,10 +54,10 @@ export async function readALOutboundCanonicalWrites(
     const replacing = isALOutboundCanonicalReplacement(activatePendingCanonical, expected, entry);
     const identityMissing = expected?.key.topicId === 'AL_OUTBOUND_MESSAGE' && !expectedIdentity;
     // R = D: an awaited getter may already have evicted the other fact at expiry, on this clock or on the store's.
-    if (
-        reference.expiresAtMs > input.nowMs() &&
-        !(identityMissing && await readALOutboundReferenceExpiredInStore(input.workQueue, reference))
-    ) {
+    const live = reference.expiresAtMs > input.nowMs();
+    const expiredInStore = live && identityMissing &&
+        await readALOutboundReferenceExpiredInStore(input.workQueue, reference);
+    if (live && !expiredInStore) {
         if (expectedIdentity) {
             decodeALOutboundCanonicalMessage(reference, entry, expectedIdentity);
             if (decodeALOutboundIdentityFact(JSON.parse(expectedIdentity.resource)).creationExpiry !== creationExpiry) {
@@ -84,8 +86,9 @@ export async function readALOutboundCanonicalWrites(
         claimed,
         replaceExisting: replacing ||
             (activatePendingCanonical && expected?.status === EntityStatus.COMPLETED &&
-                entry.status === EntityStatus.NEW)
-    }, { entry: identity, expected: expectedIdentity, claimed: undefined, replaceExisting: false }];
+                entry.status === EntityStatus.NEW),
+        expiredInStore
+    }, { entry: identity, expected: expectedIdentity, claimed: undefined, replaceExisting: false, expiredInStore }];
 }
 
 /** Every canonical fact write with the slot its row holds now, as one admission write re-read them. */
@@ -114,7 +117,7 @@ export function writeALOutboundCanonicalFacts(
     nowMs: () => number
 ): 'written' | 'expired' {
     const { writes, slots } = observed;
-    if (writes.some((write) => write.entry.audit.expiryTs.epochMilliseconds <= nowMs())) {
+    if (writes.some((write) => write.expiredInStore || write.entry.audit.expiryTs.epochMilliseconds <= nowMs())) {
         return 'expired';
     }
     if (writes.some((write, index) => hasMovedALOutboundCanonicalSlot(slots[index], write.expected))) {

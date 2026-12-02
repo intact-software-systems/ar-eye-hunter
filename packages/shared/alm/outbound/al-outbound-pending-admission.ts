@@ -160,7 +160,7 @@ export async function retainALOutboundPendingAdmission<TPrepared>(
     if (expected && !isPendingALOutboundWork(expected)) {
         return 'conflict';
     }
-    const writes = [...facts, { entry, expected, claimed: undefined, replaceExisting: false }];
+    const writes = [...facts, { entry, expected, claimed: undefined, replaceExisting: false, expiredInStore: false }];
     try {
         const result = await backend.write(
             async (tx) => writeALOutboundCanonicalFacts(tx, await readALOutboundCanonicalFactSlots(tx, writes), nowMs),

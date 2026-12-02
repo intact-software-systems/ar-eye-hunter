@@ -495,20 +495,32 @@ fact on its own clock, and the identity fact expires at that deadline exactly. O
 deletes on the database's clock, so with that clock ahead of the instance's the sweep can delete a fact the
 instance still reads as live. So a read that finds a canonical row or identity fact missing for a reference live by
 the instance's clock asks the queue whether the clock its own expiry removes rows on has reached the deadline
-(`readExpiryReached`, [`readALOutboundReferenceExpiredInStore`](./al-outbound-canonical-storage.ts)): reached, the
-fact left with its expiry and the read answers as for an expired reference; not reached, the fact is lost and the
-read throws `ALAdmissionCorruptionError` as before. The four reads that decide this are the captured-policy read and
-the sent-message read ([`ALOutboundAdmissionReads`](./admission/al-outbound-admission-reads.ts)), the canonical
-read of an outgoing send (`readALOutboundCanonicalMessage`), and the canonical writes a commit or a retained pending
-admission plans (`readALOutboundCanonicalWrites`). Only that torn path reads the queue's clock: on PostgreSQL one
-autocommit `select` of the database's clock against the deadline, the sweep's own predicate, and no transaction;
-memory and IndexedDB answer from the clock their queue evicts on. A read whose facts are all present costs nothing
-more. The sweep and every write are unchanged.
+(`readExpiryReached`, [`readALOutboundReferenceExpiredInStore`](./al-outbound-canonical-storage.ts)). Not reached,
+the fact is lost and the read throws `ALAdmissionCorruptionError` as before. Reached, the fact left with its expiry,
+and each of the four reads answers as follows:
+
+- The captured-policy read ([`ALOutboundAdmissionReads`](./admission/al-outbound-admission-reads.ts)) answers the
+  stored policy without the identity check. The dispatch then judges the deadline on the instance's clock: it sends
+  the copy its row holds until that clock reaches the deadline, and expires the row from then on.
+- The sent-message read answers no sent message.
+- The canonical read of an outgoing send (`readALOutboundCanonicalMessage`) answers no canonical message and sets
+  `expiredInStore`, which the send's read carries; its dispatch answers `expired`, so a sender's replay inside the
+  window admits nothing over the stored row.
+- The canonical writes a commit or a retained pending admission plans (`readALOutboundCanonicalWrites`) skip their
+  identity checks and carry `expiredInStore`; `writeALOutboundCanonicalFacts` then answers `expired` and writes
+  nothing, as it does for a fact past the instance's clock.
+
+Only that torn path reads the queue's clock: on PostgreSQL one autocommit `select` of the sweep's own predicate on
+the deadline, bound as the UTC text an insert casts to `timestamp(6)`, so the session's time zone takes no part, and
+no transaction; memory and IndexedDB answer from the clock their queue evicts on. A read whose facts are all present
+costs nothing more. The sweep and every write are unchanged.
 [`al-outbound-swept-canonical-facts.test.ts`](../../../tests/shared-server/integration/postgres/al-outbound-swept-canonical-facts.test.ts)
-runs the sweep with the instance's clock 10 s behind the database's and pins the four answers, a lost identity fact
-before the deadline still thrown, and the one added statement; its memory twin under
-[`admission/`](../../../tests/shared/alm/outbound/admission/al-outbound-swept-canonical-facts.test.ts) pins the
-same answers with the queue's clock ahead of the instance's.
+runs the sweep with the instance's clock 10 s behind the database's and pins the four answers, the replay's and the
+commit's `expired`, a lost identity fact before the deadline still thrown, and the one added statement; its memory
+twin under [`admission/`](../../../tests/shared/alm/outbound/admission/al-outbound-swept-canonical-facts.test.ts)
+pins the same answers with the queue's clock ahead of the instance's, and
+[`resource-inbox-expiry-reached.test.ts`](../../../tests/shared-server/integration/postgres/resource-inbox-expiry-reached.test.ts)
+pins the predicate under sessions at UTC, +14 and -12 hours.
 
 A claim reads the canonical pair its work row references unless the durable lane's own commit handed
 it over. [`ALOutboundCanonicalHandoff`](./lane/al-outbound-canonical-handoff.ts) holds the committed

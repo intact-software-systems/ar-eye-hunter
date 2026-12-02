@@ -8,7 +8,7 @@ import {
     toALOutboundOrderingTrackMutations,
     type ALOutboundAdmissionMutation
 } from './admission/al-outbound-admission-mutations.ts';
-import { hasALOutboundSenderSharedRead } from './admission/al-outbound-admission-reads.ts';
+import { hasALOutboundSenderSharedRead, isALOutboundReadExpired } from './admission/al-outbound-admission-reads.ts';
 import {
     toALOutboundMessageFence,
     type ALOutboundCommitBundle,
@@ -320,11 +320,7 @@ function toEarlyDispatchResult<TPrepared>(
     input: ComputeALOutboundDispatchInput<TPrepared>
 ): ALOutboundComputedDto<TPrepared> | undefined {
     const { read } = input;
-    const expiresAtMs = Math.min(
-        resolveALMessageExpireAtMs(read.msg) ?? Infinity,
-        read.storedMessage?.reference.expiresAtMs ?? Infinity
-    );
-    if (expiresAtMs <= input.dispatchAtMs) {
+    if (isALOutboundReadExpired(read, input.dispatchAtMs)) {
         const detail = 'Message expired or is too stale';
         return toALOutboundComputedResult({ kind: 'expired', detail }, detail);
     }

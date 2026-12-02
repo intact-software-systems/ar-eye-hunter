@@ -269,6 +269,8 @@ export interface ALOutboundMessageReadDto<TPrepared> {
     readonly canonicalScope: string;
     readonly canonicalEntry: ResourceEntry | undefined;
     readonly creationExpiry: string;
+    /** The store's own expiry already removed the message's canonical facts at its deadline: the send is expired. */
+    readonly expiredInStore: boolean;
     readonly originalMsg: ALMessage;
     readonly msg: ALMessage;
     readonly nowMs: number;

@@ -1,5 +1,12 @@
 import { Temporal } from '@js-temporal/polyfill';
-import { describe, expect, it } from 'vitest';
+import {
+    afterEach,
+    beforeEach,
+    describe,
+    expect,
+    it,
+    vi
+} from 'vitest';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { createInMemoryALAdmissionState, InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
@@ -10,7 +17,11 @@ import {
     type ALOutboundAdmissionStore,
     type ALOutboundPlanner
 } from '@shared/alm/outbound/admission/al-outbound-admission-store.ts';
-import { readALOutboundCanonicalWrites } from '@shared/alm/outbound/admission/al-outbound-canonical-fact-writes.ts';
+import {
+    readALOutboundCanonicalFactSlots,
+    readALOutboundCanonicalWrites,
+    writeALOutboundCanonicalFacts
+} from '@shared/alm/outbound/admission/al-outbound-canonical-fact-writes.ts';
 import {
     captureALOutboundCreationExpiry,
     toALOutboundCanonicalKey,
@@ -25,10 +36,12 @@ import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 import { createOutboundMessage } from '../../outbound-runtime-test-fixture.ts';
 import { decodeOutboundTestPayload, type OutboundTestPayload } from '../../outbound-test-payload.ts';
 
-/** The store's clock, which its own expiry reads, stands this far ahead of the instance's. */
-const STORE_CLOCK_AHEAD_MS = 10_000;
-/** The message's life on the instance's clock, so its facts expired 8 s ago on the store's. */
-const SHORT_LIVED_MS = 2_000;
+/** The instance's clock, frozen so no case depends on how fast it runs. */
+const INSTANCE_NOW_MS = 1_000_000;
+/** The message's life on the instance's clock. */
+const MESSAGE_TTL_MS = 60_000;
+/** The store's clock, which its own expiry reads, stands this far ahead of the instance's: past the message's deadline. */
+const STORE_CLOCK_AHEAD_MS = 120_000;
 
 const DURABLE_PLANNER: ALOutboundPlanner<OutboundTestPayload> = (msg) => ({
     msg,
@@ -40,6 +53,7 @@ const DURABLE_PLANNER: ALOutboundPlanner<OutboundTestPayload> = (msg) => ({
 /** An admitted WS outbox message over an in-memory store whose work queue reads its own clock. */
 interface AdmittedFixture {
     readonly store: ALOutboundAdmissionStore<OutboundTestPayload>;
+    readonly backend: InMemoryAdmissionBackend;
     readonly workQueue: InMemoryQueueBox;
     readonly message: ALMessage;
     readonly canonical: ResourceEntry;
@@ -50,6 +64,15 @@ interface AdmittedFixture {
 // store's expiry may already have removed by its own clock. Memory and IndexedDB evict lazily on the queue's clock,
 // which the runtime may run apart from the instance's; PostgreSQL's sweep reads the database's.
 describe('outbound reads of a reference whose facts the store expired on its own clock', () => {
+    beforeEach(() => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(INSTANCE_NOW_MS);
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
     it('answers the captured policy of a row whose identity fact the store expired', async () => {
         const fixture = await admitWithStoreClockAhead();
 
@@ -72,12 +95,20 @@ describe('outbound reads of a reference whose facts the store expired on its own
         expect(read.sentSnapshot).toBeUndefined();
     });
 
-    it('plans the canonical writes of a claimed row whose identity fact the store expired', async () => {
+    it('answers a replayed admission of a reference whose facts the store expired as expired', async () => {
         const fixture = await admitWithStoreClockAhead();
 
+        expect(computeReplayedDispatch(fixture, await readRepeatedAdmission(fixture)).verdict.kind).toBe('expired');
+    });
+
+    it('answers the canonical fact write of a claimed row whose identity fact the store expired as expired', async () => {
+        const fixture = await admitWithStoreClockAhead();
         const writes = await readClaimedCanonicalWrites(fixture);
 
         expect(writes.map((write) => write.entry.key.topicId)).toEqual(['AL_OUTBOUND_MESSAGE', 'AL_OUTBOUND_IDENTITY']);
+        expect(
+            await fixture.backend.write(async (tx) => writeALOutboundCanonicalFacts(tx, await readALOutboundCanonicalFactSlots(tx, writes), Date.now))
+        ).toBe('expired');
     });
 
     it('still reads a lost identity fact as corrupt while the store\'s clock has not reached the reference\'s expiry', async () => {
@@ -125,30 +156,35 @@ async function admit(): Promise<AdmittedFixture> {
         retention: normalizeALRuntimeStoreRetention(),
         backend
     });
-    const message = createOutboundMessage('short-lived', { ttlMs: SHORT_LIVED_MS });
-    const read = await store.readOutgoingMessage({
-        msg: message,
-        planner: DURABLE_PLANNER,
-        observedCanonicalEntry: undefined,
-        intent: 'enqueue',
-        stampsAppliedSupersedence: true
-    });
-    const computed = computeALOutboundDispatch({
+    const message = createOutboundMessage('admitted', { ttlMs: MESSAGE_TTL_MS });
+    const read = await readRepeatedAdmission({ store, message });
+    const computed = computeReplayedDispatch({ store }, read);
+    expect(await store.commitBundle(computed.bundle!)).toBe('committed');
+    return { store, backend, workQueue, message: read.msg, canonical: computed.bundle!.canonicalEntry!, clock };
+}
+
+function computeReplayedDispatch(
+    fixture: Pick<AdmittedFixture, 'store'>,
+    read: Awaited<ReturnType<typeof readRepeatedAdmission>>
+) {
+    return computeALOutboundDispatch({
         read,
         outboxEntry: {
-            ...QueueBoxUtilities.toResourceEntryFromMsg(read.msg, EnqueuedType.WS_OUTBOX, Temporal.Now.instant()),
-            key: toALOutboundCanonicalKey(namespace, read.msg)
+            ...QueueBoxUtilities.toResourceEntryFromMsg(
+                read.msg,
+                EnqueuedType.WS_OUTBOX,
+                Temporal.Instant.fromEpochMilliseconds(Date.now())
+            ),
+            key: toALOutboundCanonicalKey(fixture.store.canonicalScope, read.msg)
         },
         dispatchAtMs: Date.now(),
         intent: 'enqueue',
         phase: 'immediate',
         options: {}
     });
-    expect(await store.commitBundle(computed.bundle!)).toBe('committed');
-    return { store, workQueue, message: read.msg, canonical: computed.bundle!.canonicalEntry!, clock };
 }
 
-async function readRepeatedAdmission(fixture: AdmittedFixture) {
+async function readRepeatedAdmission(fixture: Pick<AdmittedFixture, 'store' | 'message'>) {
     return await fixture.store.readOutgoingMessage({
         msg: fixture.message,
         planner: DURABLE_PLANNER,

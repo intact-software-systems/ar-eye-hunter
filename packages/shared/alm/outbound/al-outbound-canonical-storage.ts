@@ -36,6 +36,11 @@ export interface ALOutboundCanonicalObservation {
     readonly entry: ResourceEntry | undefined;
     readonly message: ALMessage | undefined;
     readonly creationExpiry?: string;
+    /**
+     * The store's own expiry removed a fact of the message at its deadline while this instance's clock still reads it
+     * live: the message is past its deadline, whatever this clock says.
+     */
+    readonly expiredInStore: boolean;
 }
 
 export async function readALOutboundCanonicalMessage(
@@ -52,19 +57,22 @@ export async function readALOutboundCanonicalMessage(
     const identity = await input.queue.getItem(toALOutboundIdentityKey(key));
     const unadmittedProducer = input.observedEntry !== undefined && input.stored === undefined &&
         input.observedEntry.key.topicId !== 'AL_OUTBOUND_MESSAGE' && identity === undefined;
-    const factMissing = !entry || (!identity && !unadmittedProducer);
     // R = D: a getter may already have evicted a fact at expiry, on this clock or on the store's.
+    if (reference !== undefined && reference.expiresAtMs <= input.nowMs()) {
+        return { entry, message: undefined, expiredInStore: false };
+    }
+    const factMissing = !entry || (!identity && !unadmittedProducer);
     if (
-        reference !== undefined && (reference.expiresAtMs <= input.nowMs() ||
-            (factMissing && await readALOutboundReferenceExpiredInStore(input.workQueue, reference)))
+        reference !== undefined && factMissing &&
+        await readALOutboundReferenceExpiredInStore(input.workQueue, reference)
     ) {
-        return { entry, message: undefined };
+        return { entry, message: undefined, expiredInStore: true };
     }
     if ((identity || input.stored) && !entry) {
         throw new ALAdmissionCorruptionError(JSON.stringify(key), new TypeError('Live canonical payload is missing'));
     }
     if (!reference || !entry) {
-        return { entry, message: undefined };
+        return { entry, message: undefined, expiredInStore: false };
     }
     const message = decodeALOutboundCanonicalMessage(
         reference,
@@ -86,14 +94,14 @@ export async function readALOutboundCanonicalMessage(
     if (validated.left) {
         throw new ALAdmissionCorruptionError(JSON.stringify(key), validated.left);
     }
-    return { entry, message, creationExpiry };
+    return { entry, message, creationExpiry, expiredInStore: false };
 }
 
 /**
  * R = D for a reference that reads live on this instance's clock while a canonical or identity fact it needs is
  * missing. The store removes an expired fact on its own clock, which may run ahead of this one, and the identity
  * fact expires at the reference's own expiry, so the fact may have left with that expiry: the store's clock having
- * reached it says so, and the caller answers as for an expired reference. Otherwise the fact is lost, which the caller
+ * reached it says so, and the caller answers as past the deadline. Otherwise the fact is lost, which the caller
  * throws as corruption. Only that torn path reads the store's clock; a read whose facts are all present pays nothing.
  */
 export async function readALOutboundReferenceExpiredInStore(

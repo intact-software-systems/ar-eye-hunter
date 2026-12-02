@@ -19,7 +19,11 @@ import {
     type ALOutboundAdmissionStore,
     type ALOutboundPlanner
 } from '@shared/alm/outbound/admission/al-outbound-admission-store.ts';
-import { readALOutboundCanonicalWrites } from '@shared/alm/outbound/admission/al-outbound-canonical-fact-writes.ts';
+import {
+    readALOutboundCanonicalFactSlots,
+    readALOutboundCanonicalWrites,
+    writeALOutboundCanonicalFacts
+} from '@shared/alm/outbound/admission/al-outbound-canonical-fact-writes.ts';
 import {
     captureALOutboundCreationExpiry,
     toALOutboundCanonicalKey,
@@ -52,8 +56,8 @@ const RUN_ID = `al-outbound-swept-canonical-facts-${crypto.randomUUID()}`;
 const INSTANCE_CLOCK_BEHIND_MS = 10_000;
 /** The short-lived message's life on the instance's clock, so its facts expired 8 s ago on the database's. */
 const SHORT_LIVED_MS = 2_000;
-/** Still live on the database's clock 20 s after the sweep. */
-const LONG_LIVED_MS = 30_000;
+/** Still live on the database's clock however slowly the case runs, so no sweep deletes its rows. */
+const LONG_LIVED_MS = 10 * 60_000;
 const AUTOCOMMIT_READ: RecordedPostgresStatementShape = { verb: 'select', transaction: null };
 
 const DURABLE_PLANNER: ALOutboundPlanner<OutboundTestPayload> = (msg) => ({
@@ -71,6 +75,8 @@ interface AdmittedOutbound {
     readonly message: ALMessage;
     /** The canonical WS outbox row as admitted, the row a dequeue or a claim hands its reader. */
     readonly canonical: ResourceEntry;
+    /** The canonical row as read back from the database before any sweep, as a claim returns it. */
+    readonly claimed: ResourceEntry;
 }
 
 // The expiry sweep deletes every resource_inbox row expired by the database's clock in one statement, and a message's
@@ -120,23 +126,12 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL out
         const message = createOutboundMessage(namespace, { ttlMs });
         namespaces.push({ namespace, canonicalKey: toALOutboundCanonicalKey(namespace, message) });
         const read = await readRepeatedAdmission({ store, message });
-        const computed = computeALOutboundDispatch({
-            read,
-            outboxEntry: {
-                ...QueueBoxUtilities.toResourceEntryFromMsg(
-                    read.msg,
-                    EnqueuedType.WS_OUTBOX,
-                    Temporal.Instant.fromEpochMilliseconds(Date.now())
-                ),
-                key: toALOutboundCanonicalKey(namespace, read.msg)
-            },
-            dispatchAtMs: Date.now(),
-            intent: 'enqueue',
-            phase: 'immediate',
-            options: {}
-        });
+        const computed = computeReplayedDispatch({ store }, read);
         expect(await store.commitBundle(computed.bundle!)).toBe('committed');
-        return { store, backend, log, message: read.msg, canonical: computed.bundle!.canonicalEntry! };
+        const canonical = computed.bundle!.canonicalEntry!;
+        const claimed = await backend.readWork(canonical.key);
+        expect(claimed).toBeDefined();
+        return { store, backend, log, message: read.msg, canonical, claimed: claimed! };
     }
 
     /** The sweep's own statement, run after the admission and before every read. */
@@ -159,6 +154,26 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL out
             .toEqual(['AL_OUTBOUND_MESSAGE', 'AL_OUTBOUND_IDENTITY']);
     });
 
+    it('answers a replayed admission of a message whose canonical facts the sweep deleted as expired', async () => {
+        freezeInstanceClockBehindDatabase();
+        const swept = await admit('replayed', SHORT_LIVED_MS);
+        await sweep(swept);
+
+        expect(computeReplayedDispatch(swept, await readRepeatedAdmission(swept)).verdict.kind).toBe('expired');
+    });
+
+    it('answers the canonical fact write of a claimed row whose identity fact the sweep deleted as expired, and writes none', async () => {
+        freezeInstanceClockBehindDatabase();
+        const swept = await admit('claimed-write', SHORT_LIVED_MS);
+        await sweep(swept);
+        const writes = await readClaimedCanonicalWrites(swept);
+
+        expect(
+            await swept.backend.write(async (tx) => writeALOutboundCanonicalFacts(tx, await readALOutboundCanonicalFactSlots(tx, writes), Date.now))
+        ).toBe('expired');
+        expect(await readStoredRowCount(sql!, toALOutboundIdentityKey(swept.canonical.key))).toBe(0);
+    });
+
     it('still reads an identity fact lost while the database\'s clock is before the message\'s deadline as corrupt', async () => {
         freezeInstanceClockBehindDatabase();
         const lost = await admit('lost', LONG_LIVED_MS);
@@ -175,9 +190,10 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL out
     it('spends one autocommit read of the database\'s clock, and no transaction, on a torn captured-policy read and none on its twin', async () => {
         freezeInstanceClockBehindDatabase();
         const torn = await admit('policy-cost-torn', SHORT_LIVED_MS);
+        // Live on the database's clock too, so neither this sweep nor any other deletes its rows.
+        const twin = await admit('policy-cost-twin', LONG_LIVED_MS);
         await sweep(torn);
-        // Admitted after the sweep, which deletes every row expired by the database's clock, so its rows stay.
-        const twin = await admit('policy-cost-twin', SHORT_LIVED_MS);
+        expect(await readStoredRowCount(sql!, toALOutboundIdentityKey(twin.canonical.key))).toBe(1);
 
         const tornStatements = await readRecorded(torn, () => torn.store.readCapturedPolicy(torn.message, torn.canonical));
         const twinStatements = await readRecorded(twin, () => twin.store.readCapturedPolicy(twin.message, twin.canonical));
@@ -191,9 +207,10 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL out
     it('spends one autocommit read of the database\'s clock, and no transaction, on a torn sent-message read and none on its twin', async () => {
         freezeInstanceClockBehindDatabase();
         const torn = await admit('sent-cost-torn', SHORT_LIVED_MS);
+        // Live on the database's clock too, so neither this sweep nor any other deletes its rows.
+        const twin = await admit('sent-cost-twin', LONG_LIVED_MS);
         await sweep(torn);
-        // Admitted after the sweep, which deletes every row expired by the database's clock, so its rows stay.
-        const twin = await admit('sent-cost-twin', SHORT_LIVED_MS);
+        expect(await readStoredRowCount(sql!, toALOutboundIdentityKey(twin.canonical.key))).toBe(1);
 
         const tornStatements = await readRecorded(torn, () => torn.store.readSentMessage(torn.message.id.msgId));
         const twinStatements = await readRecorded(twin, () => twin.store.readSentMessage(twin.message.id.msgId));
@@ -209,6 +226,27 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL out
 function freezeInstanceClockBehindDatabase(): void {
     const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() - INSTANCE_CLOCK_BEHIND_MS);
     onTestFinished(() => now.mockRestore());
+}
+
+function computeReplayedDispatch(
+    admitted: Pick<AdmittedOutbound, 'store'>,
+    read: Awaited<ReturnType<typeof readRepeatedAdmission>>
+) {
+    return computeALOutboundDispatch({
+        read,
+        outboxEntry: {
+            ...QueueBoxUtilities.toResourceEntryFromMsg(
+                read.msg,
+                EnqueuedType.WS_OUTBOX,
+                Temporal.Instant.fromEpochMilliseconds(Date.now())
+            ),
+            key: toALOutboundCanonicalKey(admitted.store.canonicalScope, read.msg)
+        },
+        dispatchAtMs: Date.now(),
+        intent: 'enqueue',
+        phase: 'immediate',
+        options: {}
+    });
 }
 
 async function readRepeatedAdmission(admitted: Pick<AdmittedOutbound, 'store' | 'message'>) {
@@ -228,7 +266,7 @@ async function readClaimedCanonicalWrites(admitted: AdmittedOutbound) {
         workQueue: admitted.backend.workQueue,
         scope: admitted.store.canonicalScope,
         entry: admitted.canonical,
-        claimed: admitted.canonical,
+        claimed: admitted.claimed,
         creationExpiry: captureALOutboundCreationExpiry(admitted.message),
         activatePendingCanonical: false,
         nowMs: Date.now

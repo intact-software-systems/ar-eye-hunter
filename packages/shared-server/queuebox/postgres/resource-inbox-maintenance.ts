@@ -4,6 +4,7 @@ import type { Timers } from '@shared/resilience/timers.ts';
 import { startDrainableRepeating } from '@shared/resilience/timing/start-drainable-repeating.ts';
 
 import type { PSqlSql } from '../../postgres/p-sql-sql.ts';
+import { toPgTimestamp } from './resource-inbox-row-codec.ts';
 
 export const RESOURCE_INBOX_EXPIRY_EVICTION_INTERVAL_MS = 15_000;
 
@@ -37,10 +38,13 @@ export class PSqlResourceInboxMaintenance {
         return rows.length;
     }
 
-    /** `deleteExpired`'s predicate on a row whose `expire_ts` is `expiryTs`, bound as that column's values are. */
+    /**
+     * `deleteExpired`'s predicate on a row whose `expire_ts` is `expiryTs`: the instant as the UTC text an insert casts
+     * to `timestamp(6)`, against the same wall clock, so the session's time zone takes no part.
+     */
     async readExpiryReached(expiryTs: Temporal.Instant): Promise<boolean> {
         const [row] = await this.sql<{ reached: boolean; }[]>`
-            select ${new Date(expiryTs.epochMilliseconds)} <= (now() at time zone 'UTC') as reached
+            select ${toPgTimestamp(expiryTs)}::timestamp(6) <= (now() at time zone 'UTC') as reached
         `;
         return row?.reached === true;
     }
