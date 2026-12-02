@@ -164,10 +164,10 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: Every carrier; hop-ordered tracks.
   - Removed by: Rewriting the owner row's `deliveredLocally` in the same direct transaction that completes the message without a delivery.
   - Source: [API reference, the **Limits:** paragraph](rallar-api-reference.md#ordering-repair-and-resynchronization); #965. Ruled 2026-11-29: "Fix it on the second path". [R20]
-- **Change ruled; not started.** A second copy of a live message id is admitted again when it names another `semanticKey`, or `msg-id+sender` dedup after `msg-id`; it replaces the stored envelope and moves its expiry. Whether recipients are handed it twice is not checked. Do not reuse a message id under another dedup key. (Read from the review of #964; not verified in code for this page.)
-  - Applies to: `ws`; the WS server's inbound store.
-  - Removed by: A red test that pins it, then the server answers such a copy as a duplicate of the live id.
-  - Source: #964's review. Ruled 2026-11-29: "No: pin it, then refuse (Recommended)". [S7]
+- **Open: changed by #1018.** A second copy of a live message id is admitted again when it names another `semanticKey`, or `msg-id+sender` dedup after `msg-id` (or the reverse); it replaces the stored envelope and moves its expiry. A recipient is handed the message once, but the second copy's payload when the first delivery was still owed. Do not reuse a message id under another dedup key. #1018 answers such a copy, on every carrier, as a duplicate of the live id while its message-owner row lives.
+  - Applies to: Every carrier; the inbound store.
+  - Removed by: #1018.
+  - Source: [inbound README, dedup retention](../packages/shared/alm/inbound/README.md#dedup-retention); #964's review. Ruled 2026-11-29: "No: pin it, then refuse (Recommended)", "Shared planning, all (Recommended)", "While owner row lives (Recommended)". [S7]
 
 ## Receipts
 
@@ -459,6 +459,8 @@ Each line names the open pull request and the entries on this page it changes. N
 - #1010: how fast a lost server's closes run ([Delivery and repeats](#delivery-and-repeats), the
   presence entry): 1,000 sockets of one lost holder take about 94 s today, over the 90 s bound.
 - #1011: a relay that leaves ([Carriers](#carriers)); the reproduction and a fix design.
+- #1018: a second copy of a live message id under another dedup key
+  ([Delivery and repeats](#delivery-and-repeats)): answered as a duplicate of the live id on every carrier.
 
 Open and changing no entry here: #998 (lane recipes wait on `rallar.browser.group_state.applied`),
 #999 (a new `message-end-stored` outbound diagnostic), #1007 (a re-sent control keeps its expiry,

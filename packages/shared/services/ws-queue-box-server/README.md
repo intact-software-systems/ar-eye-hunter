@@ -292,10 +292,17 @@ its frame's hold in flight at once, since enforcement would answer it there.
   (`isInstanceLocalRtcSignal`, injected by the middleware as `isExemptSignal`;
   none when the service is built without one), and holds a track as long as
   either lane's store keeps it (the stores' `orderingTrackTtlMs`, an hour by
-  default). A sender that holds nothing (an empty ledger, no track the stores
-  still keep, both buckets full) is evicted, at most once a minute, on a later
-  call of the gate. A control is not judged at all: the ingress passes it before
-  it resolves any policy.
+  default). The ledger counts each message id once, until the deadline of the
+  copy it charged: the inbound admission answers any copy of a live id and
+  sender as a duplicate whatever dedup key, deadline or size it names, and
+  stores nothing for it (see the inbound README's
+  [dedup retention](../../alm/inbound/README.md#dedup-retention)), so such a copy
+  spends only the send buckets. A copy that a check past the gate refuses (one
+  that claims another sender id) is charged and stores nothing, and the sender's
+  own copy of that id after it is not charged again. A sender that holds nothing
+  (an empty ledger, no track the stores still keep, both buckets full) is
+  evicted, at most once a minute, on a later call of the gate. A control is not
+  judged at all: the ingress passes it before it resolves any policy.
 
 The three wiring conditions `resolveWsQueueBoxServerMessageDeadline` states hold:
 the gates read the inbound runtime's own clock (`inboundRuntime.clock`, which the

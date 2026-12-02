@@ -216,6 +216,13 @@ that names no deadline keeps the window. `semantic-key` dedup keeps the window w
 to the deadline it would drop new messages that share the key. Memory, IndexedDB and the WS server's PostgreSQL
 store write the row through the one mutation.
 
+A copy is also `duplicate` while the message-owner row of its id and sender lives, whatever dedup key it names: another
+`semanticKey`, `msg-id+sender` after `msg-id` or the reverse, or its own key past that key's window
+([`computeALInboundPlanningObservations`](./al-inbound-planner-snapshot.ts), ruled 2026-11-29, S7). The owner row
+lives `msgOwnerTtlMs` on the durable lane and the receipt grace past the deadline on the volatile lane; the planning
+reads it in the same read session as the dedup row, on every carrier. Such a copy writes the duplicate path's rows and
+gets its answers, as a same-key duplicate does; the origin-authenticated readmission above is unchanged.
+
 What is partitioned per carrier is which QueueBox work rows a runtime may
 claim. [`toALInboundWorkType`](./al-inbound-work-entry.ts) types a work row
 `AL_INBOUND:<carrier>:<fnv1a64(namespace)>`, so each inbound runtime — RTC or
