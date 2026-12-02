@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
     toALInboundSupersedenceLatestKey,
     toALInboundSupersedenceReplacementKey
-} from '@shared/alm/inbound/al-inbound-supersedence-keys.ts';
+} from '@shared/alm/inbound/admission/al-inbound-delivery-mutations.ts';
 
 // Ruled 2026-12-02, "At the store row key (Recommended)" and "Key it by sender (Recommended)": the inbound latest-wins
 // and replacement rows are keyed by the message's sender beside the application's key, which the plan keeps as named.

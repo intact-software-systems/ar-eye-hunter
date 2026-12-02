@@ -1343,7 +1343,7 @@ maintenance turn can remove the full envelope earlier once no live direct work, 
 slot or owed child-forwarding receipt requires it. Owner and receipt facts remain held.
 
 A latest-wins message keys its supersedence rows by its sender
-([`al-inbound-supersedence-keys.ts`](./al-inbound-supersedence-keys.ts)): the stream's latest row is
+([`al-inbound-delivery-mutations.ts`](./admission/al-inbound-delivery-mutations.ts)): the stream's latest row is
 `<namespace>:supersedence:latest:<senderId>:<supersedenceKey>` and a replaced message's row is
 `<namespace>:supersedence:replacement:<senderId>:<msgId>`, with `msg.id.senderId` the sender, so another sender naming
 the same key, or a `replacesMsgId` naming another sender's message, writes rows of its own sender alone. The plan, the

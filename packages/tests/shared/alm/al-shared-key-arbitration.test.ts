@@ -21,6 +21,7 @@ import { toALOrderingTrackKey, toALSequenceMintTrackKey } from '@shared/al-contr
 import { createInMemoryALAdmissionState, InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
 import type { ALAdmissionWorkBackend } from '@shared/alm/al-admission-work-backend.ts';
 import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
+import { toALInboundSupersedenceLatestKey } from '@shared/alm/inbound/admission/al-inbound-delivery-mutations.ts';
 import { computeALInboundAdmission } from '@shared/alm/inbound/admission/compute-al-inbound-admission.ts';
 import {
     createALInboundAdmissionStore,
@@ -29,7 +30,6 @@ import {
 } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import { computeALInboundPlanningObservations } from '@shared/alm/inbound/al-inbound-planner-snapshot.ts';
 import { toALInboundMessageOwnerKey } from '@shared/alm/inbound/al-inbound-source-validation.ts';
-import { toALInboundSupersedenceLatestKey } from '@shared/alm/inbound/al-inbound-supersedence-keys.ts';
 import { readALInboundEffectFacts } from '@shared/alm/inbound/prepare-al-inbound-commit-bundle.ts';
 import { IndexedDbAdmissionBackend } from '@shared/alm/indexed-db-admission-backend.ts';
 import type { IndexedDbAdmissionStoredRow } from '@shared/alm/indexed-db-admission-row.ts';

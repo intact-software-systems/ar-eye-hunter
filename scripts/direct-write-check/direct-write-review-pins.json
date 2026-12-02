@@ -490,11 +490,11 @@
       "class": "transport-direct",
       "stores": ["alm-inbound-admission"]
     },
-    "rowFamilies packages/shared/alm/inbound/al-inbound-supersedence-keys.ts#toALInboundSupersedenceLatestKey": {
+    "rowFamilies packages/shared/alm/inbound/admission/al-inbound-delivery-mutations.ts#toALInboundSupersedenceLatestKey": {
       "class": "transport-direct",
       "stores": ["alm-inbound-admission"]
     },
-    "rowFamilies packages/shared/alm/inbound/al-inbound-supersedence-keys.ts#toALInboundSupersedenceReplacementKey": {
+    "rowFamilies packages/shared/alm/inbound/admission/al-inbound-delivery-mutations.ts#toALInboundSupersedenceReplacementKey": {
       "class": "transport-direct",
       "stores": ["alm-inbound-admission"]
     },

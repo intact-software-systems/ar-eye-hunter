@@ -35,6 +35,10 @@ import {
 import { markTerminalVolatileAdmissionRow } from '../storage/in-memory-admission-work-write-buffer.ts';
 import { ALInboundDeliveredMarkerIndex } from './admission/al-inbound-delivered-marker-index.ts';
 import {
+    toALInboundSupersedenceLatestKey,
+    toALInboundSupersedenceReplacementKey
+} from './admission/al-inbound-delivery-mutations.ts';
+import {
     computeALInboundDeliveryCompletionMutations,
     toALInboundDeliveredMarkers,
     type ALInboundDeliveryCompletion
@@ -80,10 +84,6 @@ import {
     toALInboundMessageOwnerKey,
     toALStoredInboundMessageOwnerRow
 } from './al-inbound-source-validation.ts';
-import {
-    toALInboundSupersedenceLatestKey,
-    toALInboundSupersedenceReplacementKey
-} from './al-inbound-supersedence-keys.ts';
 import type { ALInboundDurableEffectWrite } from './al-inbound-work-entry.ts';
 import type { ALInboundPendingControl } from './control/al-inbound-control-admission.ts';
 import {
