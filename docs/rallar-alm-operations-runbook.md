@@ -417,8 +417,11 @@ In the browser, an application passes diagnostics ports with
 they are not diagnostics. `rallar.messages.readUsage()` reads the session's volatile bound and
 ordering counters at any time while connected.
 
-Open: #999 adds a `message-end-stored` outbound diagnostic, shared by the browser and the server,
-stated once a cancelled or ended message's end is stored.
+`message-end-stored` (outbound) is stated once a cancelled or handed-over message's end is stored in
+the durable lane: `committed` by its own commit, or `retained` as a pending `end-message` row that
+any later batch runs first (#999, D790). An end that found nothing to end states nothing, and so
+does a memory lane's. A runtime composed without stores has a memory-backed durable lane, which
+states it for an end that does not outlive the runtime.
 
 ## Deploys
 

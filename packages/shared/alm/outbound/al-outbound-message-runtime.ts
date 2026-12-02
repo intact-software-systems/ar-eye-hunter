@@ -59,7 +59,11 @@ import {
 } from './lane/al-outbound-canonical-handoff.ts';
 import type { ALOutboundDequeuedAdmission } from './lane/al-outbound-dequeued-admission.ts';
 import type { ALOutboundReceiptWorkEvidence } from './lane/al-outbound-receipt-observation.ts';
-import { ALOutboundSendControls, type ALOutboundCancelOutcome } from './lane/al-outbound-send-controls.ts';
+import {
+    ALOutboundSendControls,
+    type ALOutboundCancelOutcome,
+    type ALOutboundEndedReason
+} from './lane/al-outbound-send-controls.ts';
 import { ALOutboundStoreLane } from './lane/al-outbound-store-lane.ts';
 import type { ALOrderingBatchSequences } from './lane/compute-al-outbound-group-sent-positions.ts';
 import type { ALOutboundClaimRun } from './lane/settle-al-outbound-claim.ts';
@@ -521,7 +525,26 @@ export type ALOutboundRuntimeDiagnosticsEvent =
         }>
         & ALMessageTrace
     )
+    | Readonly<{
+        /**
+         * A cancel's or hand-over's end of one message is stored in the durable lane, the lane the runtime composes as
+         * durable (IndexedDB in the browser; a runtime composed without stores gets a memory-backed one, which states
+         * it too); a memory pair's end does not outlive the page and states nothing. `committed`: its own commit
+         * landed, the stored row marked ended, the retained admission completed, or a hand-over's delete of an
+         * already-ended row's receipt. `retained`: the `end-message` row it retained is pending, due before every
+         * other row, so any batch ends the message before it claims a copy. An end that found nothing to end, or only
+         * an earlier settled `end-message` row, states nothing: every carrier's owner ends a cancelled message, held or
+         * not.
+         */
+        kind: 'message-end-stored';
+        msgId: string;
+        endedReason: ALOutboundEndedReason;
+        landing: ALOutboundStoredEndLanding;
+    }>
     | ALOutboundCongestionDiagnostic;
+
+/** How a stored message end landed: its own commit, or its retained `end-message` row. */
+export type ALOutboundStoredEndLanding = 'committed' | 'retained';
 
 export type ALOutboundRuntimeDiagnosticsSink = (
     event: ALOutboundRuntimeDiagnosticsEvent
@@ -751,7 +774,8 @@ export class ALOutboundMessageRuntime<TPrepared> {
             }),
             runtime: dependencies,
             sendControls: this.sendControls,
-            settlements: (fact) => this.emitSettlement(fact, 'durable')
+            settlements: (fact) => this.emitSettlement(fact, 'durable'),
+            storedEndDiagnostics: dependencies.diagnostics
         });
         this.volatile = dependencies.volatileStores === undefined ? undefined : new ALOutboundStoreLane({
             lane: 'volatile',
@@ -764,7 +788,8 @@ export class ALOutboundMessageRuntime<TPrepared> {
             canonicalHandoff: undefined,
             runtime: dependencies,
             sendControls: this.sendControls,
-            settlements: (fact) => this.emitSettlement(fact, 'volatile')
+            settlements: (fact) => this.emitSettlement(fact, 'volatile'),
+            storedEndDiagnostics: undefined
         });
         this.checkpoint = dependencies.checkpointStores === undefined
             ? undefined
@@ -1043,7 +1068,8 @@ export class ALOutboundMessageRuntime<TPrepared> {
             canonicalHandoff: undefined,
             runtime: dependencies,
             sendControls: this.sendControls,
-            settlements: (fact) => this.emitSettlement(fact, 'checkpoint')
+            settlements: (fact) => this.emitSettlement(fact, 'checkpoint'),
+            storedEndDiagnostics: undefined
         });
     }
 

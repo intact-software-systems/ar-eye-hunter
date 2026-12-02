@@ -36,7 +36,7 @@ The states:
 | Closed by #N                     | A merged pull request removed it. It is listed under [Closed](#closed) and kept out of the sections.                                              |
 | Preview                          | A capability that ships labelled preview (see [Preview capabilities](#preview-capabilities)).                                                     |
 
-Every entry states `main` as of #1010. Pull requests that are open are listed in
+Every entry states `main` as of #998. Pull requests that are open are listed in
 [Changed by open pull requests](#changed-by-open-pull-requests).
 
 ## Ordering
@@ -111,10 +111,10 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`; unreceipted room sends through a relay.
   - Removed by: Nothing planned.
   - Source: derived from the code, and no test pins the loss: a relay prunes the children it owns as the [inbound README, "Which children a relay owns"](../packages/shared/alm/inbound/README.md) states, so a peer that lags across a second promotion forwards over a layout outside that set. Ruled 2026-12-02 with R11: "Stated limit (Recommended)". [R11]
-- **Stated limit for 1.0.** A cancel or an end races a copy already on its way to the carrier: at most one frame of the message can still leave after `cancel()` resolves, and a receiver may deliver it. Ignore a late copy by its message id.
+- **Stated limit for 1.0.** A cancel or an end races a copy already on its way to the carrier: at most one frame of the message can still leave after `cancel()` resolves, and a receiver may deliver it. Ignore a late copy by its message id. `cancel()` also resolves before its end is stored, so a page that closes right after it can lose the cancel and a receiver may get the message; a sender that must know the end reached storage waits for the outbound diagnostic `message-end-stored`, stated once the end is committed or its `end-message` row is retained in the durable lane (IndexedDB in the browser).
   - Applies to: Every carrier; a send its sender cancels or ends.
   - Removed by: Nothing planned. Fencing the guard read on the message's version would narrow the window but cannot close it, since the carrier's write is not in the guard's transaction.
-  - Source: `readSendGuards` in [`al-outbound-admission-store.ts`](../packages/shared/alm/outbound/admission/al-outbound-admission-store.ts), read before the carrier runs and not fenced; [outbound README, "Receipt ends and the hand-over"](../packages/shared/alm/outbound/README.md#receipt-ends-and-the-hand-over); roadmap row D686. Ruled 2026-12-02: "Stated limit (Recommended)". [R9]
+  - Source: `readSendGuards` in [`al-outbound-admission-store.ts`](../packages/shared/alm/outbound/admission/al-outbound-admission-store.ts), read before the carrier runs and not fenced; [outbound README, "Receipt ends and the hand-over"](../packages/shared/alm/outbound/README.md#receipt-ends-and-the-hand-over); roadmap row D686; for the cancel, limit 1 of D754 and `message-end-stored` in the [runtime diagnostic contract](../packages/shared-test/rallar-bb-test/docs/runtime-diagnostic-contract.md) and [outbound README, "A cancel and a hand-over end the message"](../packages/shared/alm/outbound/README.md#a-cancel-and-a-hand-over-end-the-message) (#999, D790, decision 9). Ruled 2026-12-02: "Stated limit (Recommended)". [R9]
 - **Stated limit for 1.0.** A session's room presence follows its socket. When the API process holding the socket is lost, a surviving process finds the loss and enqueues the socket's closes as `server-lost` within 90 s: a detection bound, covering finding and enqueuing, not running. The closes then run at room-cleanup throughput, one after another within a scope. A receipted broadcast sent at the crash still expects the lost session and ends `timed-out`; one sent after the close reads `complete`. A process that misses its liveness lease, a slow one included, is fenced as a whole: its sessions leave presence and, when it runs again, it closes its own sockets with `1012`, so its clients reconnect and are present again. With one server, the replacement closes the old sessions once the old lease has lapsed. The stated limits:
   - A connect the lost process accepted but never upgraded ends within 90 s plus the time to run one close.
   - Presence declared without a socket ends by the lease its client named, 24 h when it named none.
@@ -536,6 +536,7 @@ Each line names the open pull request and the entries on this page it changes. N
 - #1019: latest-wins and replacement supersedence keyed by the proven sender
   ([Delivery and repeats](#delivery-and-repeats)).
 
-Open and changing no entry here: #998 (lane recipes wait on `rallar.browser.group_state.applied`),
-#999 (a new `message-end-stored` outbound diagnostic) and #1022 (a draft: an outbound fact the
-expiry sweep deleted on the database's clock reads as expired, not corrupt).
+Merged and changing no entry here: #999, the `message-end-stored` outbound diagnostic (D790),
+which the `durable-takeover` owner waits on after its cancel, and #998 (lane recipes wait on
+`rallar.browser.group_state.applied`). Open and changing no entry here: #1022 (a draft: an
+outbound fact the expiry sweep deleted on the database's clock reads as expired, not corrupt).
