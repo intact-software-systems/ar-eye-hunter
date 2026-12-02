@@ -188,7 +188,8 @@ if it is wrong.
 - **Tests that pinned the old order.** `outbound-ack-conflict-replay.test.ts` (six cases) awaited a parked verdict
   while the batch's first claim was held; the claim is now released first, since the batch admits the control after
   it. `al-outbound-durable-effects.test.ts` admitted a gap NACK while the batch was claiming; the batch now admits it
-  in its turn, and the case is renamed for that. The fence probe binds each turn to the arrival's label, counts the
+  in its turn, and the case is renamed for that. `al-outbound-message-runtime.test.ts` awaited an ACK while the send's
+  claim was held; it now completes the send, then awaits the ACK. The fence probe binds each turn to the arrival's label, counts the
   turns, and asserts no arrival parks, where it asserted that direct attempts lost on a slow store.
 - **New tests.** `packages/tests/shared/resilience/bounded-turn-queue.test.ts`;
   `packages/tests/shared/alm/work/al-work-handler-turns.test.ts` (between claims, oldest first, after the expedited
