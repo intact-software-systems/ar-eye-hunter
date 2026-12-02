@@ -116,7 +116,7 @@ function toBrowserRuntimeStoreScopes(
                 id: toBrowserWsClientALRuntimeStoreId(sessionId),
                 checkpointId: toBrowserWsClientALCheckpointRuntimeStoreId(sessionId),
                 orderingHeadNamespace: toBrowserSessionALOrderingHeadNamespace(sessionId),
-                recordingCarrierNamespace: toBrowserALOutboundStoreNamespace(
+                recordingCarrierNamespace: toBrowserALStoreNamespace(
                     toBrowserRtcOverlayALRuntimeStoreId(sessionId)
                 )
             },
@@ -189,11 +189,11 @@ export function createBrowserALInboundRuntimeStores(
     name: string,
     options: BrowserALRuntimeOptions
 ): ALInboundRuntimeStores {
-    return createDefaultIndexedDbALInboundRuntimeStores({ ...options, namespace: `browser:${name}` });
+    return createDefaultIndexedDbALInboundRuntimeStores({ ...options, namespace: toBrowserALStoreNamespace(name) });
 }
 
-/** The store namespace of a browser outbound pair named `name`. */
-function toBrowserALOutboundStoreNamespace(name: string): string {
+/** The store namespace of a browser inbound or outbound pair named `name`. */
+function toBrowserALStoreNamespace(name: string): string {
     return `browser:${name}`;
 }
 
@@ -204,7 +204,7 @@ export function createBrowserALOutboundRuntimeStores(
 ): ALOutboundRuntimeStores<ALOutboundTransportMessage> {
     return createDefaultIndexedDbALOutboundRuntimeStores({
         ...options,
-        namespace: toBrowserALOutboundStoreNamespace(name),
+        namespace: toBrowserALStoreNamespace(name),
         decodePrepared: decodeALOutboundTransportMessage
     });
 }
