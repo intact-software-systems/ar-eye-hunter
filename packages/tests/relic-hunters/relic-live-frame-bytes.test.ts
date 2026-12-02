@@ -45,7 +45,7 @@ const CREATED_AT = NOW - 600_000;
 const FIGURES = PUBLICATION_WORKLOAD_GAME_FRAME_BYTES.relicHunters;
 
 /** A data-channel lane frame: `QRtcDataChannel.sendJson` writes `JSON.stringify(data)` and nothing around it. */
-function toLaneFrameBytes(frame: unknown): number {
+function toLaneFrameBytes<T>(frame: T): number {
     return computeUtf8ByteLength(JSON.stringify(frame));
 }
 

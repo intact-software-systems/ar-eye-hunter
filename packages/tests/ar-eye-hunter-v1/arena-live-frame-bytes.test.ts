@@ -130,7 +130,7 @@ function toGameEnvelope<T>(kind: RallarGameEnvelopeKind, payload: T, senderId = 
 }
 
 /** A data-channel lane frame: `QRtcDataChannel.sendJson` writes `JSON.stringify(data)` and nothing around it. */
-function toLaneFrameBytes(frame: unknown): number {
+function toLaneFrameBytes<T>(frame: T): number {
     return computeUtf8ByteLength(JSON.stringify(frame));
 }
 
@@ -203,7 +203,7 @@ const MOVING = toPlayerPose(0, toMovingPose(0));
 class DirectorRelayFixture {
     public readonly capture: RoomEnvelopeCapture;
     private readonly transport: BrowserDirectorRelayTransport;
-    private readonly outputs: RallarTypedMessageChannel<RallarDirectorRelayEnvelope<RallarGameEnvelope<unknown>>>;
+    private readonly outputs: RallarTypedMessageChannel<RallarDirectorRelayEnvelope<RallarGameEnvelope<GameRealtimeMessage>>>;
 
     public constructor(sessionId: string, memberCount: number) {
         this.capture = new RoomEnvelopeCapture({
