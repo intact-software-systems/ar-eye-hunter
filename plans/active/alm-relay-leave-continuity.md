@@ -386,6 +386,9 @@ reviewer. This is what it does.
 - The drain's answer is the room's current snapshot, which shows the mark only once the presence summary has run. The
   local black-box run of `api-v1-group-presence-relay-drain` saw an answer without it, so the room store's later
   snapshot may be the first to show the mark.
+- The room store's snapshot is read first when it already shows the mark. On a leave retried after its departure
+  failed, the drain's answer is the room's current snapshot, not the first to show the mark, and a layout may never
+  reach its later presence revision.
 - It then relays for `computeReplacedLayoutForwardingMs` of the served overlap, half of it. Then it writes the
   disconnect and the membership leave, and only then does `rooms.leave` resolve.
 - A refused drain leaves at once, and so does a failed one: a 5xx after the retries or a timed-out command. The drain

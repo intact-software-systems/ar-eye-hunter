@@ -17,6 +17,8 @@ const ROOM_REF = { applicationId: 'app-1', workspaceId: 'workspace-1', groupId: 
 const HELD: GroupLayoutIdentity = { groupRevision: 1, presenceRevision: 3, version: 1, state: 'active' };
 /** The presence revision of the snapshot the drain answers, the first that shows the session draining. */
 const DRAIN_PRESENCE_REVISION = 4;
+/** A presence revision past the first that showed the mark, as the room's current snapshot is on a retried leave. */
+const LATER_PRESENCE_REVISION = 6;
 /** A re-plan made from the presence before the drain, so it still names the relay. */
 const PLANNED_BEFORE_DRAIN: GroupLayoutIdentity = { groupRevision: 1, presenceRevision: 3, version: 2, state: 'active' };
 const WITHOUT_SELF: GroupLayoutIdentity = { groupRevision: 1, presenceRevision: DRAIN_PRESENCE_REVISION, version: 3, state: 'active' };
@@ -50,9 +52,12 @@ interface LeaveRoomHarnessInput {
     readonly layout: Readonly<Record<string, readonly string[]>>;
     /**
      * What the drain answers: the session marked draining; the session unmarked, as the server answers before its
-     * presence summary has run, or for a drain it did not mark; a refusal; or a server failure.
+     * presence summary has run, or for a drain it did not mark; the session marked, at a presence revision past the first
+     * that showed it; a refusal; or a server failure.
      */
-    readonly drain: 'marked' | 'unmarked' | 'refused' | 'failed';
+    readonly drain: 'marked' | 'unmarked' | 'marked-later' | 'refused' | 'failed';
+    /** The room store already shows the session draining, as on a leave retried after its departure failed. */
+    readonly markedBeforeDrain?: boolean;
     readonly signal?: AbortSignal;
     /** Runs while the drain request is in flight, before it is answered. */
     readonly onDrain?: () => void;
@@ -165,6 +170,19 @@ describe('a room leave that drains a relay first', () => {
         expect(harness.steps).toEqual(['drain', 'disconnect', 'leave']);
     });
 
+    // A leave retried after its departure failed: the drain's answer is the room's current snapshot, not the first mark.
+    it('takes the mark from the room snapshot that already showed it, not from a later drain answer', async () => {
+        const harness = createLeaveRoomHarness({ layout: RELAY_LAYOUT, drain: 'marked-later', markedBeforeDrain: true });
+
+        const left = leaveRoom(harness.input);
+        await vi.advanceTimersByTimeAsync(0);
+        await harness.promote(WITHOUT_SELF);
+        await vi.advanceTimersByTimeAsync(FORWARDING_MS);
+
+        expect(harness.steps).toEqual(['drain', 'disconnect', 'leave']);
+        await left;
+    });
+
     it('leaves a relay at the cap when neither the answer nor the room ever shows the mark', async () => {
         const harness = createLeaveRoomHarness({ layout: RELAY_LAYOUT, drain: 'unmarked' });
 
@@ -218,8 +236,8 @@ function createLeaveRoomHarness(input: LeaveRoomHarnessInput): LeaveRoomHarness 
     const steps: LeaveStep[] = [];
     const listeners = new Set<StateCacheChangeListener>();
     let accepted = HELD;
-    let draining = false;
-    let snapshot = toRoomSnapshot(HELD);
+    let draining = input.markedBeforeDrain ?? false;
+    let snapshot = draining ? toDrainAnswer(HELD) : toRoomSnapshot(HELD);
     let clearedCurrent = false;
     const publish = async (): Promise<void> => {
         snapshot = draining ? toDrainAnswer(accepted) : toRoomSnapshot(accepted);
@@ -284,15 +302,17 @@ function stubLeaveFetch(steps: LeaveStep[], input: LeaveRoomHarnessInput): void 
         if (step === 'drain' && input.drain === 'failed') {
             return Promise.resolve(new Response(JSON.stringify({ error: 'unavailable' }), { status: 503 }));
         }
-        const answer = step === 'drain' && input.drain === 'marked' ? toDrainAnswer(HELD) : toRoomSnapshot(HELD);
+        const answer = step !== 'drain' || input.drain === 'unmarked'
+            ? toRoomSnapshot(HELD)
+            : toDrainAnswer(HELD, input.drain === 'marked-later' ? LATER_PRESENCE_REVISION : DRAIN_PRESENCE_REVISION);
         return Promise.resolve(new Response(JSON.stringify(answer), { status: 200, headers: { 'content-type': 'application/json' } }));
     });
 }
 
-/** The room once its presence summary shows the session draining, at the drain's presence revision. */
-function toDrainAnswer(accepted: GroupLayoutIdentity): GroupSnapshot {
+/** The room once its presence summary shows the session draining, by default at the drain's presence revision. */
+function toDrainAnswer(accepted: GroupLayoutIdentity, presenceRevision = DRAIN_PRESENCE_REVISION): GroupSnapshot {
     const snapshot = toDrainingGroupSnapshot(toRoomSnapshot(accepted), 'session-1', 1);
-    return { ...snapshot, causalRevision: { ...snapshot.causalRevision, presenceRevision: DRAIN_PRESENCE_REVISION } };
+    return { ...snapshot, causalRevision: { ...snapshot.causalRevision, presenceRevision } };
 }
 
 function toRoomSnapshot(accepted: GroupLayoutIdentity): GroupSnapshot {

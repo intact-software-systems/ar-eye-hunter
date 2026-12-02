@@ -233,11 +233,10 @@ async function drainRoomRelay(input: DrainRoomRelayInput): Promise<RelayDrainEnd
         return 'ended';
     }
     const deadlineMs = Date.now() + RELAY_DRAIN_PROMOTION_CAP_MS;
-    const markedAt = await waitForRelayDrainRead({
+    const markedAt = readFirstDrainPresenceRevision(input, drained) ?? await waitForRelayDrainRead({
         input,
         deadlineMs,
-        readResult: () =>
-            toDrainPresenceRevision(drained, input.leave.sessionId) ?? readStoredDrainPresenceRevision(input)
+        readResult: () => readStoredDrainPresenceRevision(input)
     });
     const promoted = markedAt === null ? null : await waitForRelayDrainRead({
         input,
@@ -288,10 +287,16 @@ async function waitForRelayDrainRead<T>(
 }
 
 /**
- * The presence revision of a room snapshot that shows the session draining. The drain's answer is the room's current
- * snapshot, which shows the mark only once the presence summary has run, so the room store's later snapshot may be the
- * first to show it.
+ * The presence revision of the first snapshot to show the session draining: the room store's when it already shows the
+ * mark, as on a leave retried after its departure failed, where the drain's answer is the room's current snapshot and
+ * not the first to show it; else the drain's answer. The answer shows the mark only once the presence summary has run,
+ * so when neither shows it the room store's later snapshot is the first to.
  */
+function readFirstDrainPresenceRevision(input: DrainRoomRelayInput, drained: GroupSnapshot): number | null {
+    return readStoredDrainPresenceRevision(input) ?? toDrainPresenceRevision(drained, input.leave.sessionId);
+}
+
+/** The presence revision of a room snapshot that shows the session draining. */
 function toDrainPresenceRevision(snapshot: GroupSnapshot | undefined, sessionId: string): number | null {
     return snapshot !== undefined && isGroupSessionDraining(snapshot, sessionId)
         ? snapshot.causalRevision.presenceRevision
