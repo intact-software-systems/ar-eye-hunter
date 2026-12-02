@@ -8,6 +8,7 @@ import {
 import type { ALMessageRejection } from '../../al-contracts/al-message-persistence-validation.ts';
 import type { ALQosEffectivePolicy, ALQosInputProvider } from '../../al-contracts/al-policy.ts';
 import type { ALOutboundPendingAckSnapshot } from '../../alm/al-runtime-state-stores.ts';
+import { isALControlIdentityConflict } from '../../alm/delivery/al-control-identity-conflict.ts';
 import type { ALInboundMessageRuntime } from '../../alm/inbound/al-inbound-message-runtime.ts';
 import type {
     ALOutboundDispatchPlan,
@@ -345,7 +346,7 @@ export class WsQueueBoxServerReceiptAggregation {
         }
         const admitted = await this.#dependencies.acceptServerControl(message);
         if (
-            control?.type === 'nack' && admitted.kind !== 'rejected' &&
+            control?.type === 'nack' && !isALControlIdentityConflict(admitted) &&
             isWsQueueBoxServerOwnOutsideAudienceNack(control.payload, serverPeerId)
         ) {
             await this.writeOutsideAudienceNack(control.payload);
