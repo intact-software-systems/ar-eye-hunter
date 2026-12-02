@@ -217,22 +217,23 @@ describe('the WS server sender gate: rates and the ledger', () => {
         expect(state.ledger.readReport(T0 + THIRTY_MINUTES_MS).usage.admissions).toBe(0);
     });
 
-    // The gate runs before the origin check, which refuses a copy that claims another sender id and writes nothing for
-    // it; the sender's own copy of that id is then stored at its own size, until its own deadline, under the charge the
-    // refused copy made.
-    it('charges the sender\'s own copy of an id nothing after a copy that claimed another sender id', () => {
-        const copy = (senderId: string, text: string, deadlineAtMs: number): ALMessage => ({
-            ...toSend({ msgId: 'm-1', senderId, text, deadlineAtMs }),
+    // The gate charges as it decides, before any check past it: a charged copy that a later check refuses keeps its
+    // charge until its deadline, and a later copy of that id within that charge is not charged again.
+    it('keeps a charge until its deadline, charging a later copy of that id within it nothing and one after it as new', () => {
+        const copy = (text: string, deadlineAtMs: number): ALMessage => ({
+            ...toSend({ msgId: 'm-1', text, deadlineAtMs }),
             qos: { dedup: { algo: 'msg-id', opts: { windowMs: 60_000 } } }
         });
         const state = createState();
-        const claimed = copy('claimed-peer-15', 'hello', T0 + 1_000);
+        const charged = copy('hello', T0 + 1_000);
+        const later = copy('x'.repeat(50 * KIB), T0 + THIRTY_MINUTES_MS);
 
-        expect(admit({ message: claimed, state }).left).toBeUndefined();
-        expect(admit({ message: copy(CONNECTION_PEER_ID, 'x'.repeat(50 * KIB), T0 + THIRTY_MINUTES_MS), state, nowEpochMs: T0 + 100 }).left)
-            .toBeUndefined();
+        expect(admit({ message: charged, state }).left).toBeUndefined();
+        expect(admit({ message: later, state, nowEpochMs: T0 + 100 }).left).toBeUndefined();
+        expect(state.ledger.readReport(T0 + 100).usage).toMatchObject({ admissions: 1, bytes: toUtf8Bytes(charged) });
 
-        expect(state.ledger.readReport(T0 + 100).usage).toMatchObject({ admissions: 1, bytes: toUtf8Bytes(claimed) });
+        expect(admit({ message: later, state, nowEpochMs: T0 + 1_000 }).left).toBeUndefined();
+        expect(state.ledger.readReport(T0 + 1_000).usage).toMatchObject({ admissions: 1, bytes: toUtf8Bytes(later) });
     });
 
     it('charges two ids under one named semantic key as two live messages', () => {

@@ -54,9 +54,9 @@ export function createWsQueueBoxServerSenderCapacityState(
  *
  * The ledger keys a copy by its message id alone, since it is the proven sender's own: the admission answers any
  * copy of a live id and sender as a duplicate whatever dedup key, deadline or size it names, and stores nothing for
- * it, so a copy of a charged id spends the buckets and not the ledger. A copy that a check past the gate refuses is
- * charged and stores nothing; the sender's own copy of that id after it, which the admission stores, is not charged
- * again until the first charge's deadline.
+ * it, so a copy of a charged id spends the buckets and not the ledger. A copy that claims another sender id never
+ * reaches the gate: the authority's origin check refuses it first. A copy the gate charged and a check past it then
+ * refused keeps its charge until its deadline, and a later copy of that id within that charge is not charged again.
  */
 export function admitWsQueueBoxServerSend(
     input: WsQueueBoxServerSendAdmitInput

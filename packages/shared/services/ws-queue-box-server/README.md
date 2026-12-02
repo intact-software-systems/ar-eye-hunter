@@ -297,9 +297,11 @@ its frame's hold in flight at once, since enforcement would answer it there.
   sender as a duplicate whatever dedup key, deadline or size it names, and
   stores nothing for it (see the inbound README's
   [dedup retention](../../alm/inbound/README.md#dedup-retention)), so such a copy
-  spends only the send buckets. A copy that a check past the gate refuses (one
-  that claims another sender id) is charged and stores nothing, and the sender's
-  own copy of that id after it is not charged again. A sender that holds nothing
+  spends only the send buckets. A copy that claims another sender id never
+  reaches the gate: the inbound authority's origin check refuses it first. A
+  copy the gate charged and a check past the gate then refused keeps its charge
+  until its deadline, and a later copy of that id within that charge is not
+  charged again. A sender that holds nothing
   (an empty ledger, no track the stores still keep, both buckets full) is
   evicted, at most once a minute, on a later call of the gate. A control is not
   judged at all: the ingress passes it before it resolves any policy.
