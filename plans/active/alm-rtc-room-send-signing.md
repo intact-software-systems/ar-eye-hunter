@@ -365,3 +365,29 @@ sign and 135 µs a verify. What should the phone timing gate?"
 Answer: "Build now, phone before ready (Recommended)".
 
 All four questions are ruled. The build starts when #992 has merged, with Q3's census first.
+
+## 13. Q3's census, 2026-12-02
+
+Read on `main` at `7ed657d`. `isALInboundOriginAuthenticatedReadmission` admits a copy as new only when the arriving
+copy is origin-authenticated, the stored owner row is not, the copy asks a `receiver` or `leader` receipt, and it is
+not a unicast. Every path that writes an owner row that is not authenticated, and what meets it:
+
+- **A browser's RTC inbound** (`web-rtc-rx-streamer-service.ts:159`, the only composition with a
+  `verifyPublicationProof`). Today an unsigned `ack: none`, `hop` or `subtree` room copy, or a forger's unsigned copy
+  under a receipted send's id, is admitted unauthenticated, and a later WS copy (`trusted-server`) of a receipted send
+  readmits. After the change every RTC room copy must verify before it is admitted (`planIncomingPublication`), so no
+  room copy is admitted unauthenticated. An RTC room unicast is still admitted unauthenticated, bound to its channel
+  peer; the rule excludes a unicast, and only its own origin can send a room copy under its id.
+- **The WS server's inbound** (`ws-queue-box-server-service.ts:672`). Its sources are WS clients, which
+  `isALInboundOriginAuthenticated` never counts, and it has no verifier, so no arriving copy is authenticated there and
+  the readmission never fires. Its stored row never carries the mark: `toALStoredInboundMessageOwnerRow` writes it only
+  when true.
+- **A browser's WS inbound** (`ws-queue-box-client-service.ts:531`) admits `trusted-server` copies, always
+  authenticated.
+
+So after the change no production path reaches the readmission, and Q3's answer applies: the rule, the mark, the
+decoder's optional field and their tests are deleted. Since the server's `alm-inbound-admission` store has never written
+the mark, its rows do not change, and no write outside AppInbox is added, moved or widened. A browser's IndexedDB rows
+written by an older build may carry the mark; once the mark leaves the decoder such a row reads as an unknown field
+until the message's retention expires, the mixed-build cost decision 5's upgrade rule names, as D759 limit 4 named the
+reverse.
