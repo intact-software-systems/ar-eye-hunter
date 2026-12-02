@@ -32,7 +32,78 @@ async function settleWithManualTimers<T>(timers: ManualTimers, pending: Promise<
     return pending;
 }
 
+/** Lets in-process fetches and their follow-up work run, a bounded number of turns, until `condition` holds. */
+async function waitUntil(condition: () => boolean): Promise<void> {
+    for (let turn = 0; turn < 100 && !condition(); turn += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    expect(condition()).toBe(true);
+}
+
 describe('browser server clock connection lifetime', () => {
+    it.each(
+        [
+            ['zero acquisition attempts', { ...productionRetryPolicy, acquisitionAttempts: 0 }],
+            ['fractional acquisition attempts', { ...productionRetryPolicy, acquisitionAttempts: 1.5 }],
+            ['NaN acquisition attempts', { ...productionRetryPolicy, acquisitionAttempts: Number.NaN }],
+            ['a zero backoff base', { ...productionRetryPolicy, retryBackoff: { baseMs: 0, maxMs: 2_000 } }],
+            ['an infinite backoff cap', {
+                ...productionRetryPolicy,
+                retryBackoff: { baseMs: 500, maxMs: Number.POSITIVE_INFINITY }
+            }]
+        ] as const
+    )('refuses construction with %s', (_label, policy) => {
+        const clock = new BrowserServerClock(clockConfig, {
+            nowMonotonicMs: () => 0,
+            fetch: async () => Response.json({ serverPeerId: 'server', serverNowEpochMs: 10_000 })
+        });
+        expect(() =>
+            new BrowserServerClockSession({
+                clock,
+                timers: createManualTimers(0),
+                page: { document: undefined, window: undefined },
+                renewClock: () => clock.refresh(),
+                refreshIntervalMs: 20_000,
+                ...policy
+            })
+        ).toThrow();
+    });
+
+    it('waits 500, 1000 and 2000 ms between failed acquisition attempts', async () => {
+        const timers = createManualTimers(0);
+        let now = 0;
+        let requests = 0;
+        const clock = new BrowserServerClock(clockConfig, {
+            nowMonotonicMs: () => now,
+            fetch: async () => {
+                if (++requests <= 3) {
+                    now += clockConfig.policy.maxRoundTripMs + 1;
+                }
+                return Response.json({ serverPeerId: 'server', serverNowEpochMs: 10_000 + now });
+            }
+        });
+        const session = new BrowserServerClockSession({
+            clock,
+            timers,
+            page: { document: undefined, window: undefined },
+            renewClock: () => clock.refresh(),
+            refreshIntervalMs: 20_000,
+            ...productionRetryPolicy
+        });
+        const starting = session.start();
+        for (const [failedRequests, retryAtMs] of [[1, 500], [2, 1_500], [3, 3_500]] as const) {
+            await waitUntil(() => requests === failedRequests && timers.pendingCount() === 1);
+            await timers.advanceTo(retryAtMs - 1);
+            await waitUntil(() => true);
+            expect(requests).toBe(failedRequests);
+            await timers.advanceTo(retryAtMs);
+            await waitUntil(() => requests === failedRequests + 1);
+        }
+        expect((await starting).right).toBeDefined();
+        expect(session.signal.aborted).toBe(false);
+        await session.close();
+    });
+
     it.each(
         [
             ['slow', 3],
@@ -100,8 +171,7 @@ describe('browser server clock connection lifetime', () => {
             ...retryPolicy
         });
         const starting = session.start();
-        await new Promise((resolve) => setTimeout(resolve, 1));
-        expect(timers.pendingCount()).toBe(1);
+        await waitUntil(() => requests === 1 && timers.pendingCount() === 1);
         document.visibilityState = 'hidden';
         document.dispatchEvent(new Event('visibilitychange'));
         expect((await starting).left?.code).toBe('closed');

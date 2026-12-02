@@ -35,6 +35,7 @@ export class BrowserServerClockSession {
     readonly #input: BrowserServerClockSession.Input;
     readonly #lifetime = new AbortController();
     readonly #startup = new SingleFlight<number, Either<BrowserServerClock.Failure, RemoteClockWindow>>();
+    readonly #acquisitionBackoff: FailureBackoff;
     #stopRefresh: (() => void) | undefined;
     #lastWorkEpochMs: number | undefined;
 
@@ -42,6 +43,11 @@ export class BrowserServerClockSession {
         if (!Number.isFinite(input.refreshIntervalMs) || input.refreshIntervalMs <= 0) {
             throw new RangeError('Server clock refresh interval must be positive and finite.');
         }
+        if (!Number.isInteger(input.acquisitionAttempts) || input.acquisitionAttempts < 1) {
+            throw new RangeError('Server clock acquisition needs a whole number of attempts, at least one.');
+        }
+        // Also validates the retry backoff the renewal loop uses.
+        this.#acquisitionBackoff = new FailureBackoff(input.retryBackoff);
         this.#input = input;
     }
 
@@ -118,11 +124,10 @@ export class BrowserServerClockSession {
 
     async #acquire(): Promise<Either<BrowserServerClock.Failure, RemoteClockWindow>> {
         const { clock, timers } = this.#input;
-        const backoff = new FailureBackoff(this.#input.retryBackoff);
         let acquired = await clock.refresh();
         for (let attempt = 1; attempt < this.#input.acquisitionAttempts && isRetryable(acquired); attempt += 1) {
             const nowMs = timers.nowMs();
-            await this.#wait(backoff.recordFailure(nowMs) - nowMs);
+            await this.#wait(this.#acquisitionBackoff.recordFailure(nowMs) - nowMs);
             if (this.signal.aborted) {
                 return acquired;
             }
@@ -133,6 +138,9 @@ export class BrowserServerClockSession {
 
     /** Ends early when the lifetime ends. */
     #wait(delayMs: number): Promise<void> {
+        if (this.signal.aborted) {
+            return Promise.resolve();
+        }
         return new Promise((resolve) => {
             const stop = (): void => {
                 cancel();
