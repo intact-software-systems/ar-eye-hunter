@@ -109,6 +109,7 @@ import { isALOutboundSequencedRoomSend } from './sequencing/to-al-outbound-minti
 import {
     AL_OUTBOUND_CARRIER_PRIOR_WALK_LIMIT,
     isALOutboundCarrierSendAwaited,
+    resolveALOutboundCarrierPriorSeq,
     resolveALOutboundSentPriorSeqs,
     toALOutboundCarrierSendState,
     toALOutboundOriginOrdering,
@@ -821,6 +822,24 @@ export class ALOutboundAdmissionReads<TPrepared> {
             capped: carrierSequences.length > AL_OUTBOUND_CARRIER_PRIOR_WALK_LIMIT &&
                 !states.some(isALOutboundCarrierSendAwaited)
         };
+    }
+
+    /**
+     * The carrier prior a WS-leg copy states when it is sent, again or for the first time: the highest of this pair's
+     * sends at or below the one its admission named that the server may still be waiting for. The sends between that
+     * one and the copy were not awaited at the admission, and a send never becomes awaited again, so the walk starts
+     * there; a copy that named none names none, and a copy no WS leg stamped states nothing. Read only: the stored
+     * copy keeps the value of its admission.
+     */
+    async readCarrierPriorSeqAtSend(session: ALAdmissionReadSession, message: ALMessage): Promise<number | undefined> {
+        const stated = message.ordering?.carrierPriorSeq;
+        const trackKey = toALOrderingTrackKey(message);
+        if (this.recordingCarrierNamespace === undefined || !stated || trackKey === undefined) {
+            return stated;
+        }
+        const sequences = await this.listOrderingMessages(session, trackKey);
+        const walk = await this.readCarrierPriorWalk(session, sequences.filter((indexed) => indexed.seq <= stated));
+        return resolveALOutboundCarrierPriorSeq(walk);
     }
 
     /** The origin record this pair's copy of each named sequence stated; a copy no longer held states none. */

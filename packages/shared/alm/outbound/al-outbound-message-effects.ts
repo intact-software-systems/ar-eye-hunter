@@ -167,14 +167,16 @@ export class ALOutboundMessageEffects<TPrepared> {
         if (lifecycle.signal.aborted) {
             return this.writeCancelledBeforeTransport(send, msgId);
         }
-        return await this.writeTransportAttempt(send);
+        const canonicalMessage = toALCarrierPriorStatedMessage(lifecycle.canonicalMessage, guards.carrierPriorSeq);
+        return await this.writeTransportAttempt(send, { ...lifecycle, canonicalMessage });
     }
 
+    /** The carrier sends the copy the lifecycle names: the canonical message with its carrier prior as of this send. */
     private async writeTransportAttempt(
-        send: ALOutboundMessageEffects.PreparedSend<TPrepared>
+        send: ALOutboundMessageEffects.PreparedSend<TPrepared>,
+        lifecycle: ALOutboundMessageRuntime.SendLifecycle
     ): Promise<ALWorkAttemptResult> {
         const runtime = this.dependencies.runtime;
-        const { lifecycle } = send;
         const retry = retryAfterAttempt(DEFAULT_RESOURCE_INBOX_RETRY_POLICY, send.attempts, runtime.random());
         const sendResult = await runtime.sendPreparedMessage(send.payload.prepared, send.payload.phase, lifecycle);
         const timing = {
@@ -373,4 +375,11 @@ function toALOutboundRetainedDispatchPlan<TPrepared>(
         & {
             [Field in Exclude<keyof ALOutboundCapturedPolicy, 'persist'>]: ALOutboundDispatchPlan<TPrepared>[Field];
         };
+}
+
+/** The message stating `carrierPriorSeq` as its carrier prior; one that states none is left as it is. */
+function toALCarrierPriorStatedMessage(message: ALMessage, carrierPriorSeq: number | undefined): ALMessage {
+    return message.ordering === undefined || carrierPriorSeq === message.ordering.carrierPriorSeq
+        ? message
+        : { ...message, ordering: { ...message.ordering, carrierPriorSeq } };
 }

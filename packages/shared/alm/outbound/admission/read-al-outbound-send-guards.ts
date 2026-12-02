@@ -3,11 +3,18 @@ import type { ALAdmissionReadSession } from '../../al-admission-work-backend.ts'
 import type { ALOutboundPendingAckSnapshot } from '../../al-runtime-state-stores.ts';
 import type { ALOutboundAdmissionReads } from './al-outbound-admission-reads.ts';
 
-/** What a prepared send rechecks before its carrier runs: an ended or superseded message reads no receipt. */
+/**
+ * What a prepared send rechecks before its carrier runs: an ended or superseded message reads no receipt. A current
+ * one also reads the carrier prior its WS-leg copy states at this send (`readCarrierPriorSeqAtSend`).
+ */
 export type ALOutboundSendGuards =
     | Readonly<{ kind: 'ended'; }>
     | Readonly<{ kind: 'superseded'; }>
-    | Readonly<{ kind: 'current'; receiptState: ALOutboundPendingAckSnapshot | undefined; }>;
+    | Readonly<{
+        kind: 'current';
+        receiptState: ALOutboundPendingAckSnapshot | undefined;
+        carrierPriorSeq: number | undefined;
+    }>;
 
 export async function readALOutboundSendGuards<TPrepared>(
     reads: ALOutboundAdmissionReads<TPrepared>,
@@ -22,5 +29,9 @@ export async function readALOutboundSendGuards<TPrepared>(
         return { kind: 'superseded' };
     }
     const receipt = { originPeerId: message.id.senderId, msgId: message.id.msgId };
-    return { kind: 'current', receiptState: await reads.readReceiptState(session, receipt) };
+    const [receiptState, carrierPriorSeq] = await Promise.all([
+        reads.readReceiptState(session, receipt),
+        reads.readCarrierPriorSeqAtSend(session, message)
+    ]);
+    return { kind: 'current', receiptState, carrierPriorSeq };
 }

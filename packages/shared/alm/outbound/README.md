@@ -1137,7 +1137,13 @@ states two fields on the copy that the server reads and never forwards, and that
 - `ordering.carrierPriorSeq`: the highest lower WS sequence of the track the server may still be waiting for -- its
   sent row held and not ended, and, for a send that tracks a receipt, no receipt row the server's own receipt opened --
   `0` for none, so a server that lost the track (a restart, another instance) enters at once. An `ack: 'none'` send has
-  no confirmation the pair can read, so it is named while it is servable.
+  no confirmation the pair can read, so it is named while it is servable. The pair states it again at each send of the
+  copy (`readCarrierPriorSeqAtSend`, read by the send guards, `read-al-outbound-send-guards.ts`), walking down from the
+  send the admission named, since the sends above it were not awaited then and never are again; the stored copy keeps
+  its admission's value, so a re-send writes nothing. The record is not stated again: it names, per recipient, RTC
+  sequences below the copy that were fixed when the copy was minted, and the RTC pair's positions read later may have
+  moved past the copy. A server keeps one copy of a message it parks, and a re-sent copy that differs from it by these
+  two fields alone is the same message (`al-inbound-message-admission.ts`).
 
 The decoder requires both fields or neither, each below the copy's `seq`. The read costs one WS first admission three
 list reads (the RTC pair's positions, for a fresh send only, and both pairs' index rows of the track), one sent-row
