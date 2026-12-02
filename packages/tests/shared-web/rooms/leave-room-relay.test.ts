@@ -32,13 +32,18 @@ interface LeaveRoomHarness {
     readonly clearedCurrent: boolean;
     /** The room snapshot the store holds now names `identity` accepted, and its change listeners hear it. */
     promote(identity: GroupLayoutIdentity): Promise<void>;
+    /** The room snapshot the store holds now shows the session draining, at the drain's presence revision. */
+    markDraining(): Promise<void>;
 }
 
 interface LeaveRoomHarnessInput {
     /** The neighbours the session's accepted layout gives it. */
     readonly neighbourPeerIds: readonly string[];
-    /** What the drain answers: the session marked draining, a no-op that leaves it unmarked, or a refusal. */
-    readonly drain: 'marked' | 'no-op' | 'refused';
+    /**
+     * What the drain answers: the session marked draining; the session unmarked, as the server answers before its
+     * presence summary has run, or for a drain it did not mark; or a refusal.
+     */
+    readonly drain: 'marked' | 'unmarked' | 'refused';
     readonly signal?: AbortSignal;
     /** Runs while the drain request is in flight, before it is answered. */
     readonly onDrain?: () => void;
@@ -108,11 +113,40 @@ describe('a room leave that drains a relay first', () => {
         expect(harness.steps).toEqual(['drain', 'disconnect', 'leave']);
     });
 
-    it.each(['no-op', 'refused'] as const)('leaves a relay at once when the drain is answered as a %s', async (drain) => {
-        const harness = createLeaveRoomHarness({ neighbourPeerIds: ['peer-a', 'peer-c'], drain });
+    it('leaves a relay at once when the drain is refused', async () => {
+        const harness = createLeaveRoomHarness({ neighbourPeerIds: ['peer-a', 'peer-c'], drain: 'refused' });
 
         await leaveRoom(harness.input);
 
+        expect(harness.steps).toEqual(['drain', 'disconnect', 'leave']);
+    });
+
+    // The drain's answer is the room's current snapshot, which shows the mark only once the presence summary has run.
+    it('takes the drain\'s presence revision from the room snapshot when the answer precedes the presence summary', async () => {
+        const harness = createLeaveRoomHarness({ neighbourPeerIds: ['peer-a', 'peer-c'], drain: 'unmarked' });
+
+        const left = leaveRoom(harness.input);
+        await vi.advanceTimersByTimeAsync(0);
+        await harness.markDraining();
+        await harness.promote(PLANNED_BEFORE_DRAIN);
+        await vi.advanceTimersByTimeAsync(FORWARDING_MS);
+        expect(harness.steps).toEqual(['drain']);
+
+        await harness.promote(WITHOUT_SELF);
+        await vi.advanceTimersByTimeAsync(FORWARDING_MS);
+        await left;
+        expect(harness.steps).toEqual(['drain', 'disconnect', 'leave']);
+    });
+
+    it('leaves a relay at the cap when neither the answer nor the room ever shows the mark', async () => {
+        const harness = createLeaveRoomHarness({ neighbourPeerIds: ['peer-a', 'peer-c'], drain: 'unmarked' });
+
+        const left = leaveRoom(harness.input);
+        await vi.advanceTimersByTimeAsync(RELAY_DRAIN_PROMOTION_CAP_MS - 1);
+        expect(harness.steps).toEqual(['drain']);
+
+        await vi.advanceTimersByTimeAsync(1);
+        await left;
         expect(harness.steps).toEqual(['drain', 'disconnect', 'leave']);
     });
 
@@ -156,13 +190,21 @@ describe('a room leave that drains a relay first', () => {
 function createLeaveRoomHarness(input: LeaveRoomHarnessInput): LeaveRoomHarness {
     const steps: LeaveStep[] = [];
     const listeners = new Set<StateCacheChangeListener>();
+    let accepted = HELD;
+    let draining = false;
     let snapshot = toRoomSnapshot(HELD);
     let clearedCurrent = false;
+    const publish = async (): Promise<void> => {
+        snapshot = draining ? toDrainAnswer(accepted) : toRoomSnapshot(accepted);
+        for (const listener of listeners) {
+            await listener({ clients: [], groups: [snapshot] });
+        }
+    };
     stubLeaveFetch(steps, input);
     const context = createDefaultApiMiddlewareTestDouble({
         middleware: { webRtcOverlayMulticastManager: { replacedLayoutOverlapMs: OVERLAP_MS } }
     });
-    const accepted = toAcceptedOverlay(input.neighbourPeerIds);
+    const held = toAcceptedOverlay(input.neighbourPeerIds);
     return {
         steps,
         get clearedCurrent() {
@@ -181,7 +223,7 @@ function createLeaveRoomHarness(input: LeaveRoomHarnessInput): LeaveRoomHarness 
                     return () => listeners.delete(listener);
                 }
             },
-            roomLayoutSlots: { readAccepted: () => accepted },
+            roomLayoutSlots: { readAccepted: () => held },
             connect: async () => context,
             requireSession: createDefaultTestSession,
             resolveOperationOptions: (options) => options,
@@ -191,10 +233,12 @@ function createLeaveRoomHarness(input: LeaveRoomHarnessInput): LeaveRoomHarness 
             acceptSnapshots: async () => undefined
         },
         promote: async (identity) => {
-            snapshot = toRoomSnapshot(identity);
-            for (const listener of listeners) {
-                await listener({ clients: [], groups: [snapshot] });
-            }
+            accepted = identity;
+            await publish();
+        },
+        markDraining: async () => {
+            draining = true;
+            await publish();
         }
     };
 }
@@ -210,14 +254,14 @@ function stubLeaveFetch(steps: LeaveStep[], input: LeaveRoomHarnessInput): void 
         if (step === 'drain' && input.drain === 'refused') {
             return Promise.resolve(new Response(JSON.stringify({ error: 'refused' }), { status: 409 }));
         }
-        const answer = step === 'drain' && input.drain === 'marked' ? toDrainAnswer() : toRoomSnapshot(HELD);
+        const answer = step === 'drain' && input.drain === 'marked' ? toDrainAnswer(HELD) : toRoomSnapshot(HELD);
         return Promise.resolve(new Response(JSON.stringify(answer), { status: 200, headers: { 'content-type': 'application/json' } }));
     });
 }
 
-/** The room as the drain answers it: the session marked draining, at the drain's presence revision. */
-function toDrainAnswer(): GroupSnapshot {
-    const snapshot = toDrainingGroupSnapshot(toRoomSnapshot(HELD), 'session-1', 1);
+/** The room once its presence summary shows the session draining, at the drain's presence revision. */
+function toDrainAnswer(accepted: GroupLayoutIdentity): GroupSnapshot {
+    const snapshot = toDrainingGroupSnapshot(toRoomSnapshot(accepted), 'session-1', 1);
     return { ...snapshot, causalRevision: { ...snapshot.causalRevision, presenceRevision: DRAIN_PRESENCE_REVISION } };
 }
 

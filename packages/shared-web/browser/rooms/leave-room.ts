@@ -166,15 +166,15 @@ function resolveLeaveTarget(input: LeaveRoomInput, leaveOptions: RallarLeaveRoom
 }
 
 /**
- * How long a draining relay waits for its room to promote a layout planned after its drain before it leaves anyway. The
- * drain's re-plan is due at once, floored at the planned layout's 1,000 ms age, then planned, promoted through AppInbox
- * and delivered in the room snapshot: #995 measured a leave's whole re-plan at 0.8 to 1.6 s with a 500 ms debounce in
- * it. Five seconds gives the planner and the promotion several times that under load and bounds the leave when the
- * promotion never comes.
+ * How long a draining relay waits, from its drain's answer, for its room to show the drain and then to promote a layout
+ * planned after it before it leaves anyway. The drain's re-plan is due at once, floored at the planned layout's 1,000 ms
+ * age, then planned, promoted through AppInbox and delivered in the room snapshot: #995 measured a leave's whole re-plan
+ * at 0.8 to 1.6 s with a 500 ms debounce in it. Five seconds gives the planner and the promotion several times that
+ * under load and bounds the leave when the promotion never comes, as for a drain the server did not mark.
  */
 export const RELAY_DRAIN_PROMOTION_CAP_MS = 5_000;
 
-/** How a relay's drain ended: by its own course (drained, answered without a mark, refused, or capped), or by an abort. */
+/** How a relay's drain ended: by its own course (drained, refused, or capped), or by an abort. */
 type RelayDrainEnd = 'ended' | 'aborted';
 
 interface DrainRoomRelayInput {
@@ -211,8 +211,8 @@ function isRoomRelay(accepted: OverlayInfo | undefined, roomRef: GroupRef): bool
 
 /**
  * Drains a relay before it leaves (O1): the room re-plans without it while it still relays, and once its snapshot names
- * an accepted layout planned after the drain it keeps relaying for the forwarding half of the overlap. A drain answered
- * without marking the session, or refused, and a promotion that does not come within the cap end the drain at once.
+ * an accepted layout planned after the drain it keeps relaying for the forwarding half of the overlap. A refused drain
+ * ends at once; a drain whose mark or promotion does not show within the cap ends then.
  */
 async function drainRoomRelay(input: DrainRoomRelayInput): Promise<RelayDrainEnd> {
     const drained = await drainStateGroupPresence(input.leave).catch((error: unknown) =>
@@ -221,22 +221,25 @@ async function drainRoomRelay(input: DrainRoomRelayInput): Promise<RelayDrainEnd
     if (input.signal?.aborted) {
         return 'aborted';
     }
-    if (drained === undefined || !isGroupSessionDraining(drained, input.leave.sessionId)) {
+    if (drained === undefined) {
         return 'ended';
     }
-    const promoted = await waitForSettledRead({
-        readResult: () => input.stateStore.findGroupSnapshot(input.roomRef)?.group.acceptedLayoutIdentity ?? null,
-        isSettled: (accepted) => isLayoutPlannedAfterDrain(accepted, drained),
-        subscribe: (listener) => input.stateStore.onCacheChange(listener),
-        signal: input.signal,
-        timeoutMs: RELAY_DRAIN_PROMOTION_CAP_MS,
-        toTimedOut: () => null,
-        toAborted: () => null
+    const deadlineMs = Date.now() + RELAY_DRAIN_PROMOTION_CAP_MS;
+    const markedAt = await waitForRelayDrainRead({
+        input,
+        deadlineMs,
+        readResult: () =>
+            toDrainPresenceRevision(drained, input.leave.sessionId) ?? readStoredDrainPresenceRevision(input)
+    });
+    const promoted = markedAt === null ? null : await waitForRelayDrainRead({
+        input,
+        deadlineMs,
+        readResult: () => readLayoutPlannedAfterDrain(input, markedAt)
     });
     if (input.signal?.aborted) {
         return 'aborted';
     }
-    if (!isLayoutPlannedAfterDrain(promoted, drained)) {
+    if (promoted === null) {
         return 'ended';
     }
     const forwardingMs = computeReplacedLayoutForwardingMs(input.replacedLayoutOverlapMs);
@@ -246,11 +249,48 @@ async function drainRoomRelay(input: DrainRoomRelayInput): Promise<RelayDrainEnd
     );
 }
 
+interface WaitForRelayDrainReadInput<T> {
+    readonly input: DrainRoomRelayInput;
+    readonly deadlineMs: number;
+    readonly readResult: () => T | null;
+}
+
+/** Waits on the room store for a read that is not null, until the drain's deadline or an abort. */
+async function waitForRelayDrainRead<T>(
+    { input, deadlineMs, readResult }: WaitForRelayDrainReadInput<T>
+): Promise<T | null> {
+    return await waitForSettledRead({
+        readResult,
+        isSettled: (result) => result !== null,
+        subscribe: (listener) => input.stateStore.onCacheChange(listener),
+        signal: input.signal,
+        timeoutMs: deadlineMs - Date.now(),
+        toTimedOut: () => null,
+        toAborted: () => null
+    });
+}
+
 /**
- * Whether the room's accepted layout was planned after the drain: from a presence revision at or past the one the drain
- * answered, the first to show the session draining, which the planner leaves out. The session's own held layout needs no
- * comparison: a layout planned after the drain does not name the session, so it is never delivered to it or held by it.
+ * The presence revision of a room snapshot that shows the session draining. The drain's answer is the room's current
+ * snapshot, which shows the mark only once the presence summary has run, so the room store's later snapshot may be the
+ * first to show it.
  */
-function isLayoutPlannedAfterDrain(accepted: GroupLayoutIdentity | null, drained: GroupSnapshot): boolean {
-    return accepted !== null && accepted.presenceRevision >= drained.causalRevision.presenceRevision;
+function toDrainPresenceRevision(snapshot: GroupSnapshot | undefined, sessionId: string): number | null {
+    return snapshot !== undefined && isGroupSessionDraining(snapshot, sessionId)
+        ? snapshot.causalRevision.presenceRevision
+        : null;
+}
+
+function readStoredDrainPresenceRevision(input: DrainRoomRelayInput): number | null {
+    return toDrainPresenceRevision(input.stateStore.findGroupSnapshot(input.roomRef), input.leave.sessionId);
+}
+
+/**
+ * The room's accepted layout when it was planned after the drain: from a presence revision at or past the first one seen
+ * to show the session draining, which the planner leaves out. The session's own held layout needs no comparison: a
+ * layout planned after the drain does not name the session, so it is never delivered to it or held by it.
+ */
+function readLayoutPlannedAfterDrain(input: DrainRoomRelayInput, markedAt: number): GroupLayoutIdentity | null {
+    const accepted = input.stateStore.findGroupSnapshot(input.roomRef)?.group.acceptedLayoutIdentity ?? null;
+    return accepted !== null && accepted.presenceRevision >= markedAt ? accepted : null;
 }
