@@ -56,13 +56,13 @@ describe('ReadAdminRealtime', () => {
                 lostParks: parkLosses.getLostParks(),
                 droppedIdentityConflictNacks: parkLosses.getDroppedIdentityConflictNacks()
             }),
-            readCacheSizes: () => ({ groupAudienceSnapshots: 7 }),
+            readCacheSizes: () => ({ groupAudienceSnapshots: 7, groupAudienceMemberships: 9 }),
             readAlmDeliveredMarkers: () => Promise.resolve(259)
         });
 
         const realtime = await readRealtime.execute({ adminSession: createAdminSession() });
 
-        expect(realtime.caches).toEqual({ groupAudienceSnapshots: 7, processLocal: true });
+        expect(realtime.caches).toEqual({ groupAudienceSnapshots: 7, groupAudienceMemberships: 9, processLocal: true });
         expect(realtime.almReceipts).toEqual({
             diagnostics: { capacity: 256, messages: [] },
             losses: {

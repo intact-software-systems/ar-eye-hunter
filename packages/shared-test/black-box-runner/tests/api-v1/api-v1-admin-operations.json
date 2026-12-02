@@ -376,7 +376,8 @@
           },
           "caches": {
             "processLocal": true,
-            "groupAudienceSnapshots": "integer"
+            "groupAudienceSnapshots": "integer",
+            "groupAudienceMemberships": "integer"
           },
           "alm": {
             "processLocal": false,

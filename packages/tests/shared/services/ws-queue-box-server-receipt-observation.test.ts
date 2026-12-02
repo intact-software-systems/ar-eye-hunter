@@ -922,7 +922,6 @@ function createObservedAuthority(
 ): WsQueueBoxServerInboundAuthority {
     const clock = { nowMs: () => 1000 };
     const controlDelivery = new WsQueueBoxServerControlDelivery({
-        clock,
         liveDelivery: {
             sendToResolvedPeer: () => {
                 throw new Error('no control send expected');

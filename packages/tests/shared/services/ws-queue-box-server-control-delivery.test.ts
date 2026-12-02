@@ -130,9 +130,10 @@ describe('WS server control sends across instances', () => {
 describe('the cluster hand-off row of a server control', () => {
     afterEach(() => vi.restoreAllMocks());
 
-    it('lives until the control\'s own expiry when it has one, else for 30 s', async () => {
+    it('lives until the control\'s own expiry when it has one, else for 30 s from the control\'s creation', async () => {
         const handOff = createHandOffFixture();
         const lasting = { ...serverAck('ack-lasting'), constraints: { expiresAtMs: HAND_OFF_NOW_MS + 5_000 } };
+        handOff.advanceClock(3_000);
 
         await handOff.delivery.sendControlMessage(serverAck('ack-default'));
         await handOff.delivery.sendControlMessage(lasting);
@@ -141,15 +142,27 @@ describe('the cluster hand-off row of a server control', () => {
         expect(await handOff.readRowExpiry('ack-lasting')).toBe(HAND_OFF_NOW_MS + 5_000);
     });
 
-    it('writes one row for a control handed off twice, deduplicated by its msgId', async () => {
+    it('writes no row for a control without its own expiry first handed off more than 30 s after its creation', async () => {
+        const handOff = createHandOffFixture();
+        vi.spyOn(console, 'log').mockImplementation(() => undefined);
+        handOff.advanceClock(31_000);
+
+        await handOff.delivery.sendControlMessage(serverAck('ack-late'));
+
+        expect(await handOff.readRowKeys()).toEqual([]);
+        expect(await handOff.readRowExpiry('ack-late')).toBeUndefined();
+    });
+
+    it('hands a control off again later as the same row, as a retried send re-sends it', async () => {
         const handOff = createHandOffFixture();
         vi.spyOn(console, 'log').mockImplementation(() => undefined);
 
-        await handOff.delivery.sendControlMessage(serverAck('ack-twice'));
+        await handOff.delivery.sendControlMessage(serverAck('ack-again'));
         const rowsAfterFirst = await handOff.readRowKeys();
-        await handOff.delivery.sendControlMessage(serverAck('ack-twice'));
+        handOff.advanceClock(5_000);
+        await expect(handOff.delivery.sendControlMessage(serverAck('ack-again'))).resolves.toBeUndefined();
 
-        expect(await handOff.readRowExpiry('ack-twice')).toBe(HAND_OFF_NOW_MS + 30_000);
+        expect(await handOff.readRowExpiry('ack-again')).toBe(HAND_OFF_NOW_MS + 30_000);
         expect(rowsAfterFirst.length).toBeGreaterThan(0);
         expect(await handOff.readRowKeys()).toEqual(rowsAfterFirst);
     });
@@ -183,27 +196,29 @@ interface HandOffFixture {
     readonly inboundLosses: ALInboundParkLosses;
     /** The peer and NACK reason of each control sent live, in send order. */
     readonly liveSends: readonly (readonly [string, string | undefined])[];
+    advanceClock(ms: number): void;
     readRowExpiry(msgId: string): Promise<number | undefined>;
     readRowKeys(): Promise<readonly string[]>;
 }
 
 /** A control delivery whose outbound owner is real, on an instance holding `liveSockets` of the target's sockets. */
 function createHandOffFixture(options: Readonly<{ liveSockets: number; }> = { liveSockets: 0 }): HandOffFixture {
+    let currentMs = HAND_OFF_NOW_MS;
+    const nowMs = () => currentMs;
     const stores = createDefaultInMemoryALOutboundRuntimeStores({
-        nowMs: () => HAND_OFF_NOW_MS,
+        nowMs,
         decodePrepared: decodeWsQueueBoxServerPreparedMessage
     });
     const runtime = createOutboundTestRuntimeFor<WsQueueBoxServerPreparedMessage>({
         decodePreparedMessage: decodeWsQueueBoxServerPreparedMessage,
         stores,
-        nowMs: () => HAND_OFF_NOW_MS,
+        nowMs,
         planOutgoingMessage: (msg) => ({ msg, dropReasonCode: undefined, lane: 'durable', preparedMessages: [] }),
         sendPreparedMessage: async () => ({ status: 'sent', submissionAttempted: true })
     });
     const inboundLosses = new ALInboundParkLosses();
     const liveSends: (readonly [string, string | undefined])[] = [];
     const delivery = new WsQueueBoxServerControlDelivery({
-        clock: { nowMs: () => HAND_OFF_NOW_MS },
         liveDelivery: {
             sendToResolvedPeer: ({ peerId, message }) => {
                 if (options.liveSockets > 0) {
@@ -220,6 +235,9 @@ function createHandOffFixture(options: Readonly<{ liveSockets: number; }> = { li
         delivery,
         inboundLosses,
         liveSends,
+        advanceClock: (ms) => {
+            currentMs += ms;
+        },
         readRowExpiry: async (msgId) => (await stores.admissionStore.readSentMessage(msgId))?.msg.constraints?.expiresAtMs,
         readRowKeys: async () => (await stores.workQueue.getAllKeys()).map((key) => JSON.stringify(key))
     };

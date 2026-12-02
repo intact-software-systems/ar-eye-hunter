@@ -43,9 +43,11 @@ import { readPostgresHeldGenerations } from './test-support/read-postgres-held-g
 const postgresIt = process.env.RALLAR_POSTGRES_INTEGRATION === '1' ? it : it.skip;
 
 /** The sockets the lost instance B holds; the first of them reconnects through C before B is lost. */
-const LOST_HOLDER_SESSIONS = 200;
+const LOST_HOLDER_SESSIONS = 1_000;
 /** The sockets each survivor holds itself, which neither survivor may close. */
 const SURVIVOR_HOLDER_SESSIONS = 2;
+/** The ruled CI two thirds of the 90 s bound: every close B's lapse enqueues completes within it. */
+const CI_DRAIN_BOUND_MS = WS_CONNECTION_HOLDER_LOSS_BOUND_MS * 2 / 3;
 const RETIRE_AFTER_LAPSE_MS = 3_000;
 /** A reconnect opens a new socket after the browser's first socket opened. */
 const RECONNECT_AFTER_SOCKET_MS = 100;
@@ -73,7 +75,7 @@ describe('A lost server\'s sockets on PostgreSQL with three instances', () => {
                         a.runtime.dequeueUntilSettled(closedAll),
                         c.runtime.dequeueUntilSettled(closedAll)
                     ]);
-                    expect(lastClosedAtEpochMs - lapsedAtEpochMs).toBeLessThan(WS_CONNECTION_HOLDER_LOSS_BOUND_MS);
+                    expect(lastClosedAtEpochMs - lapsedAtEpochMs).toBeLessThan(CI_DRAIN_BOUND_MS);
 
                     const late = await expectLateRecordHoldsLostStream(cluster, polls, { lapsedAtEpochMs, closedBefore: lost.length });
                     const closes = lost.length + 1;
@@ -96,7 +98,7 @@ describe('A lost server\'s sockets on PostgreSQL with three instances', () => {
                 }
             });
         },
-        180_000
+        600_000
     );
 });
 

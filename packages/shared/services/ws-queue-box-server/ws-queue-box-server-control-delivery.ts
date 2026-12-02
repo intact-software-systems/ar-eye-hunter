@@ -5,16 +5,13 @@ import type {
     ALOutboundDispatchPlan,
     ALOutboundMessageRuntime
 } from '../../alm/outbound/al-outbound-message-runtime.ts';
+import { computeALOutboundDefaultExpiresAtMs } from '../../alm/outbound/to-al-outbound-message.ts';
 import type { WsQueueBoxServerClusterPublication } from './ws-queue-box-server-cluster-publication.ts';
 import type { WsQueueBoxServerLiveDelivery } from './ws-queue-box-server-live-delivery.ts';
 import type { WsQueueBoxServerPreparedMessage } from './ws-queue-box-server-outbound-planning.ts';
 
-/** Bounds an outbox row whose cluster publication keeps failing; a delivered row completes on its first dequeue. */
-const WS_QUEUE_BOX_SERVER_HANDED_OFF_CONTROL_LIFETIME_MS = 30_000;
-
 export namespace WsQueueBoxServerControlDelivery {
     export interface Dependencies {
-        readonly clock: ALOutboundMessageRuntime.Clock;
         readonly liveDelivery: Pick<WsQueueBoxServerLiveDelivery, 'sendToResolvedPeer'>;
         readonly clusterPublication: Pick<WsQueueBoxServerClusterPublication, 'hasPublisher'>;
         readonly outbound: Pick<ALOutboundMessageRuntime<WsQueueBoxServerPreparedMessage>, 'enqueueIfAbsent'>;
@@ -63,7 +60,7 @@ export class WsQueueBoxServerControlDelivery {
     }
 
     private async writeClusterOutboxRow(message: ALMessage, toPeerId: string): Promise<void> {
-        const handedOff = toWsQueueBoxServerHandedOffControl(message, this.#dependencies.clock.nowMs());
+        const handedOff = toWsQueueBoxServerHandedOffControl(message);
         const result = await this.#dependencies.outbound.enqueueIfAbsent(
             handedOff,
             toWsQueueBoxServerHandedOffControlPlan(handedOff)
@@ -75,12 +72,16 @@ export class WsQueueBoxServerControlDelivery {
     }
 }
 
-function toWsQueueBoxServerHandedOffControl(message: ALMessage, nowMs: number): ALMessage {
+/**
+ * The expiry bounds a row whose cluster publication keeps failing; a delivered row completes on its first dequeue.
+ * It counts from the control's creation, so a re-send carries the same expiry and meets its own row as a duplicate.
+ */
+function toWsQueueBoxServerHandedOffControl(message: ALMessage): ALMessage {
     return {
         ...message,
         constraints: {
             ...message.constraints,
-            expiresAtMs: message.constraints?.expiresAtMs ?? nowMs + WS_QUEUE_BOX_SERVER_HANDED_OFF_CONTROL_LIFETIME_MS
+            expiresAtMs: message.constraints?.expiresAtMs ?? computeALOutboundDefaultExpiresAtMs(message)
         }
     };
 }
