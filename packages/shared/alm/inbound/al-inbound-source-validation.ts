@@ -159,19 +159,6 @@ export function toALInboundMessageOwnerKey(namespace: string, msgId: string, sen
     return `${namespace}:msg-owner:${encodeURIComponent(msgId)}:${encodeURIComponent(senderId)}`;
 }
 
-/**
- * The in-memory lane's marker that an unreceipted message's id and sender are live after its sweep reclaimed their owner
- * row: a key and a flag, nothing to decode (ruled 2026-12-02, "Keep a small id marker").
- */
-export function toALInboundLiveIdMarkerKey(namespace: string, msgId: string, senderId: string): string {
-    return `${namespace}:live-id:${encodeURIComponent(msgId)}:${encodeURIComponent(senderId)}`;
-}
-
-export async function readALInboundLiveIdMarker(read: ALInboundMessageRowsRead): Promise<boolean> {
-    const key = toALInboundLiveIdMarkerKey(read.namespace, read.msgId, read.senderId);
-    return await read.database.read(key, () => true) === true;
-}
-
 /** One message's rows under the original sender they are tracked for, read from one session. */
 export interface ALInboundMessageRowsRead {
     readonly database: Pick<ALAdmissionBackend, 'read'>;

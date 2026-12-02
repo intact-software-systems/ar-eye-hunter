@@ -30,7 +30,8 @@ import {
     AL_INBOUND_MESSAGE_OWNER_FIELDS,
     AL_INBOUND_MESSAGE_OWNER_OPTIONAL_FIELDS,
     decodeALInboundMessageOwner,
-    toALInboundMessageOwnerKey
+    toALInboundMessageOwnerKey,
+    type ALInboundMessageRowsRead
 } from '../al-inbound-source-validation.ts';
 import {
     decodeALInboundWorkEntry,
@@ -72,6 +73,19 @@ interface HeldInboundRows {
     readonly provenance: readonly HeldProvenance[];
     readonly buffered: readonly HeldBuffered[];
     readonly pending: readonly HeldPending[];
+}
+
+/**
+ * The in-memory lane's marker that an unreceipted message's id and sender are live after its sweep reclaimed their owner
+ * row: a key and a flag, nothing to decode (ruled 2026-12-02, "Keep a small id marker").
+ */
+export function toALInboundLiveIdMarkerKey(namespace: string, msgId: string, senderId: string): string {
+    return `${namespace}:live-id:${encodeURIComponent(msgId)}:${encodeURIComponent(senderId)}`;
+}
+
+export async function readALInboundLiveIdMarker(read: ALInboundMessageRowsRead): Promise<boolean> {
+    const key = toALInboundLiveIdMarkerKey(read.namespace, read.msgId, read.senderId);
+    return await read.database.read(key, () => true) === true;
 }
 
 /** Release terminal envelopes and non-receipted provenance; dedup keeps its independent replay horizon. */

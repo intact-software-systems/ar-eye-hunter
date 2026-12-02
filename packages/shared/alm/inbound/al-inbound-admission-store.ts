@@ -48,6 +48,10 @@ import {
     evictALInboundOrderingTracksPastCap,
     type ALInboundOrderingTracksReport
 } from './admission/evict-al-inbound-ordering-tracks-past-cap.ts';
+import {
+    readALInboundLiveIdMarker,
+    toALInboundLiveIdMarkerKey
+} from './admission/evict-terminal-volatile-inbound-messages.ts';
 import type { ALOrderingObserver } from './admission/resolve-al-ordering-observer-role.ts';
 import { validateALInboundCommitBundle } from './admission/validate-al-inbound-commit-bundle.ts';
 import {
@@ -78,9 +82,7 @@ import {
 import type { ALInboundPendingAdmission } from './al-inbound-pending-admission.ts';
 import type { ALInboundPlannerSnapshot } from './al-inbound-planner-snapshot.ts';
 import {
-    readALInboundLiveIdMarker,
     readALInboundMessageOwner,
-    toALInboundLiveIdMarkerKey,
     toALInboundMessageOwnerKey,
     toALStoredInboundMessageOwnerRow
 } from './al-inbound-source-validation.ts';
@@ -617,12 +619,7 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
     async readIncomingMessage(input: ReadALInboundMessageInput): Promise<ALInboundAdmissionRead> {
         const { msg, prePlan } = input;
         return await this.backend.readWithin(async (session): Promise<ALInboundAdmissionRead> => {
-            const rows = {
-                database: session,
-                namespace: this.namespace,
-                msgId: msg.id.msgId,
-                senderId: msg.id.senderId
-            };
+            const rows = { database: session, namespace: this.namespace, ...msg.id };
             const messageOwner = await readALInboundMessageOwner(rows);
             const dedupExpiresAt = await session.read(this.toDedupKey(prePlan.dedupKey), decodeALAdmissionNumber);
             const claim = await this.readClaim(session, toALInboundClaimKey(input));
