@@ -801,8 +801,13 @@ Notes on the rows that need them:
   `ended` guard completes leaves no outcome on its handle. The gap renewal schedule (7 and 10.5 s)
   runs past the first-hop budget (about 8 s). Ruled on 2026-11-27 (decision 10): change both
   receipt rules, an attempt identity keyed by the receiver alone, and a terminal NACK that ends only
-  its sender's part of a receipt, design first. The design is not started; on 2026-11-28 the
-  maintainer put the caps design first of the three (S7).
+  its sender's part of a receipt, design first. Built in #1027, which changes the second and third
+  of these seven and leaves the other five: a repair request is charged once, whichever hop reported
+  it, so a relay that forwards a receiver's request spends nothing of its own; and a terminal NACK
+  ends only its sender's part of a receipt, read from the stored NACK history. Its design choices
+  were taken under the overnight instruction of 2026-12-02 and are to be confirmed, and two
+  stored-row changes are put to the maintainer and not built (section 8, "R10, 2026-12-02"). On
+  2026-11-28 the maintainer put the caps design first of the three (S7).
 - **R12.** The registry takes its deadline only from `constraints.expiresAtMs`, the store from the
   earlier of that and `qos.expiry`. The backlog names the fix: read `resolveALMessageExpireAtMs`.
 - **R13.** The product description still lists it as a follow-up. Slice 5 built a track-order
@@ -2306,8 +2311,8 @@ and added one row to the matrix.
     enforcement. Unblocked by: nothing. Meets: the WS server's socket ingress owner of #978,
     `packages/shared/services/ws-queue-box-server/ingress/ws-queue-box-server-socket-ingress.ts`, which #988 also
     changed, and the shared inbound admission's planning.
-11. **The two receipt rules of R10 (decision 10).** Design first, after the caps. Unblocked by:
-    nothing.
+11. **The two receipt rules of R10 (decision 10).** Built in #1027. Two stored-row questions wait
+    for the maintainer (section 8, "R10, 2026-12-02"). Unblocked by: nothing.
 12. **The small ruled fixes.** The fix for a grant holder the room authority does not admit
     reading `acknowledged` with zero recipients, test first, in a pull request of its own, and
     T2's other three stated as limits: #992 (T2);
@@ -2528,7 +2533,8 @@ reference set is not rerun on #885's later heads or on `main` as merged (R1).
    the lane waits on it.
 10. **The receipt semantics of R10.** Ruled on 2026-11-27: change both receipt rules, an attempt
     identity keyed by the receiver alone and a terminal NACK that ends only its sender's part of a
-    receipt. Design first.
+    receipt. Design first. Built in #1027; what was chosen and what waits is under "R10,
+    2026-12-02" below.
 11. **Server-side limits (S7, P5).** Ruled on 2026-11-27: caps on the WS server's inbound stores
     and a per-sender rate limit before 1.0, design first; server-side WS backpressure is decided
     after the first hosted rung. The design's own questions are ruled (S7), and its first two slices
@@ -3225,3 +3231,102 @@ an item's note holds the detail, the line names the item.
   "My answers here stand (Recommended)". That option read: "Your answers from this session are the
   rulings. I'll record them in the review document and in the transport admission path's doctrine
   section, quoting your words, in a small docs PR." Both now record them (A10).
+
+### R10, 2026-12-02: decisions taken overnight, and two questions not asked yet
+
+The maintainer was away. Each decision below was decided under the maintainer's overnight
+instruction of 2026-12-02 ("When there are questions, choose the recommended approach for me and
+continue. When there are approvals of design, accept them for me and continue"), to be confirmed.
+Each gives every option, the one taken and what it costs if wrong. Built in #1027.
+
+1. **How one charge per request is found across routes.** Keying the attempt identity by the
+   receiver does not by itself stop the double charge: the charge is found by the attempt's send
+   rows, a send row is named by its prepared copy, and the RTC repair planner addresses the copy to
+   the hop that asked. Options: (a) from the receiver's count and the request's number, no stored
+   change: the count is the highest request number charged; (b) the charged request numbers
+   recorded in the repair-attempt row, exact, a reshaped stored row and so a maintainer question;
+   (c) the identity change alone, which leaves the double charge. Taken: (a), with the identity
+   change. Cost if wrong: a request lost on the way counts as spent, so a count can read above the
+   budget ("after 2 of 1"); a receiver whose copy changes between reports (a re-plan, or a reload
+   that restarts its numbering) can draw frames the budget does not count, at most `maxRepairs` per
+   distinct copy.
+2. **Whether the second route's report draws a frame.** Options: (a) yes, uncharged; (b) no, only
+   the first route is served. Taken: (a). Cost if wrong: one more frame per request for a receiver
+   on two routes, as before.
+3. **Whether the hint's id drops the hop too.** Options: (a) no: each route's hint carries its
+   route in its payload, and one id with two payloads is refused as conflicting content; (b) yes,
+   with the route moved out of the payload. Taken: (a). Cost if wrong: two hint rows per request on
+   two routes, as before.
+4. **What a receipt ends as when one recipient refuses and the others confirm.** Options: (a)
+   `receipt-exhausted`, `hop-refused`, the handle `failed`; (b) `acknowledged`, the refuser set
+   aside as an outside-audience recipient is. Taken: (a). Cost if wrong: a sender that wanted "all
+   who could take it took it" reads `failed` and must read the confirmed list.
+5. **What is built before the receipt row is ruled (question A below).** Options: (a) the rule from
+   the stored NACK history; (b) nothing of rule 2; (c) the NACK ends nothing and its sender is
+   retried to the budget's end. Taken: (a). Cost if wrong: the code of (a) is replaced when the row
+   is ruled.
+6. **When a receipt that owes only refused peers ends.** Options: (a) at the refusal's commit when
+   it is the last answer, else at the next ACK timeout; (b) the NACK history read at every ACK's
+   admission, one more row read per ACK on every carrier. Taken: (a). Cost if wrong: up to one ACK
+   timeout between the last confirmation and `failed`.
+7. **Whether a peer's `resync-required` is narrowed too.** Options: (a) no, the relay rejection
+   stays whole (D640); (b) yes. Taken: (a). Cost if wrong: one receiver past its repair window
+   still ends everyone's receipt, as `relay-rejected`.
+8. **A terminal NACK from a peer the receipt does not count.** Options: (a) it ends nothing while
+   the receipt owes anyone; (b) it ends the whole receipt, as before. Taken: (a). Cost if wrong: a
+   next hop that is no recipient refuses for good and the recipients behind it are retried to the
+   budget's end.
+9. **The public contract.** Options: (a) no public type changes now; (b) refused lists now, read
+   from the history. Taken: (a). Cost if wrong: an application cannot list refused recipients until
+   question A is ruled.
+10. **The proofs per carrier.** Options: (a) unit and carrier-level tests cited by the carrier
+    matrix; (b) new browser lane scenarios. Taken: (a). Cost if wrong: no browser-level cell shows a
+    refusal among several recipients or a two-route receiver's budget.
+11. **Whether the built part changes a stored row.** The author's reading, for the maintainer to
+    confirm: nothing is added, moved or widened. Rule 1 writes the repair-attempt row and the
+    repair's send rows by the same paths, key builders and fields; two values differ: the attempt
+    part of a relayed repair's send id names the receiver where it named the hop and the receiver,
+    and a receiver's count is the highest request number charged. Rule 2 as built writes less: a
+    terminal NACK that ends only its sender's part writes its history entry and nothing else. The
+    registry is not changed and `npm run check:direct-writes` reports no difference. Options: (a)
+    build it; (b) park the identity change as a new key. Taken: (a); the identity change is a
+    commit of its own (2803d54e7) so that it can be taken out alone. Cost if wrong: that commit is
+    reverted; the charge by request number stands without it.
+
+Not decided, and not built. Each is a stored-row change on an incoming path, for the maintainer.
+
+- **Question A, a refused class in the outbound receipt row.** This writes outside AppInbox. It
+  departs from the rule "AppInbox is mandatory for every incoming database mutation". Rows: the
+  `pending-ack` row of the outbound admission store (`alm-outbound-admission`, approved), widened
+  by one field that lists the refused peers with their reasons. Path: an incoming NACK control
+  addressed to the WS server, `acceptServerControl` ->
+  `outboundRuntime.acceptControlMessage(message, 'peer')` -> `ALOutboundControlAdmission.admit`, in
+  the store's own transaction. What AppInbox would cost instead: not measured. The question, word
+  for word: "Rule 2 of decision 10 is built from the stored NACK history, with four stated limits.
+  Keeping the refusal in the receipt row removes three of them: the receipt ends at the last
+  confirmation's commit, a refusal cannot fall out of a bounded history, and the public receipt can
+  list every refused recipient. It widens the `pending-ack` row of the WS server's outbound store
+  by one field, written on an incoming NACK outside AppInbox. Which do you choose?" Options: "Widen
+  the row (Recommended)": the field, the public refused lists on the acknowledgement fact and the
+  receipt evidence, and `hop-refused` naming every refusal, with the registry entry's row list
+  restated; "Keep the history reading": nothing stored changes and the four limits stand for 1.0;
+  "Move the receipt row's writes behind AppInbox": a redesign of the server's control path, cost
+  not measured. Answer: not asked yet.
+- **Question B, a refusal counted in the receipt record.** This writes outside AppInbox. It departs
+  from the rule "AppInbox is mandatory for every incoming database mutation". Rows: the
+  confirmation row of the receipt record (`alm-receipt-record`, under review; its one exception
+  `alm-receipt-record/confirmation-row` covers a session's ACK, an outside-audience NACK of a
+  server publication and the server's `not-sent`), with a third kind `refused`, and the ended head
+  with a refused list. Path: a session's terminal NACK -> `onControlMessage` ->
+  `receipts.acceptControlMessage` -> `ALReceiptRecord.count`, a new incoming path and a new caller,
+  which the exception's end triggers name as a widening. The receipt control `ALReceiptPayload`
+  would carry the refused list on the wire. What AppInbox would cost instead: not measured. The
+  question, word for word: "On `ws` an origin learns that a session refused its receipted send only
+  as `timed-out` at the message deadline. Counting the refusal in the receipt record would end the
+  origin's receipt when its last session answers and name the refuser. It adds a third kind of
+  confirmation row and a new incoming path into the receipt record, which is under review, and a
+  field on the receipt control. Which do you choose?" Options: "Leave it a stated limit for 1.0
+  (Recommended)": the origin reads `timed-out` at the deadline; "Count the refusal in the record":
+  the row kind, the path, the wire field and the registry exception's scope, each restated; "Decide
+  it with the receipt record's review": question 2 of
+  `plans/active/app-inbox-direct-writes-review.md`. Answer: not asked yet.
