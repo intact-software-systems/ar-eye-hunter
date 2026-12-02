@@ -307,16 +307,17 @@ describe('captured outbound audience read', () => {
         expect(recipient.sent).toEqual([]);
     });
 
-    it('reads an identity fact evicted at its expiry as an expired row, and a live row without one as corrupt', async () => {
+    it('reads a live row without its identity fact as corrupt', async () => {
         const fixture = await createFixture(['session-a']);
-        const identityKey = toALOutboundIdentityKey(fixture.entry.key);
-        await fixture.state.workQueue.removeItem(identityKey);
+        await fixture.state.workQueue.removeItem(toALOutboundIdentityKey(fixture.entry.key));
+
         await expect(fixture.store.readCapturedPolicy(fixture.message, fixture.entry))
             .rejects.toBeInstanceOf(ALAdmissionCorruptionError);
+    });
 
-        await fixture.state.workQueue.enqueue(
-            toALOutboundIdentityEntry(fixture.stored.reference, fixture.entry, fixture.stored.creationExpiry)
-        );
+    it('reads an identity fact evicted at its expiry as an expired row that answers the stored policy', async () => {
+        const fixture = await createFixture(['session-a']);
+        const identityKey = toALOutboundIdentityKey(fixture.entry.key);
         const readWork = fixture.backend.readWork.bind(fixture.backend);
         vi.spyOn(fixture.backend, 'readWork').mockImplementation(async (key) => {
             fixture.clock.epochMs = fixture.stored.reference.expiresAtMs;

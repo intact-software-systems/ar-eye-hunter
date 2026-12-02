@@ -188,7 +188,8 @@ export class ALOutboundAdmissionEffectStore<TPrepared> {
     /**
      * A canonical row the lane's own commit handed over answers only while it is live. Past its deadline
      * the stored pair may already be evicted and this read throws; the lane's deadline catch
-     * (`readExpirableOutboundWork`) settles that as expiry, exactly as without a hand-off.
+     * (`readExpirableOutboundWork`) settles that as expiry, since a work row expires no later than the
+     * message it references, exactly as without a hand-off.
      */
     private async readWorkCanonicalMessage(
         entry: ResourceEntry,

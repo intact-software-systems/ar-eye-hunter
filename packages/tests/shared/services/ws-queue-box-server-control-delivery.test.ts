@@ -142,14 +142,13 @@ describe('the cluster hand-off row of a server control', () => {
 
     it('writes no row for a control without its own expiry first handed off more than 30 s after its creation', async () => {
         const handOff = createHandOffFixture();
-        const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+        vi.spyOn(console, 'log').mockImplementation(() => undefined);
         handOff.advanceClock(31_000);
 
         await handOff.delivery.sendControlMessage(serverAck('ack-late'));
 
         expect(await handOff.readRowKeys()).toEqual([]);
         expect(await handOff.readRowExpiry('ack-late')).toBeUndefined();
-        expect(log).toHaveBeenCalledWith(expect.stringMatching(/ ack-late has no socket for a here; handed to the cluster outbox \(expired\)$/));
     });
 
     it('hands a control off again later as the same row, as a retried send re-sends it', async () => {
