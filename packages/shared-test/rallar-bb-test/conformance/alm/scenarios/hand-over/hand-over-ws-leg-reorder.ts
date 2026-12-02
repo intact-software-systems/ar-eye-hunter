@@ -34,6 +34,11 @@ const SERVER_DELIVERY_MS = 1_000;
  * reads 1, 2, 3 in order, each once, with no omission, stale copy or refused entry, and every handle reads
  * `acknowledged`.
  *
+ * A real client produces this arrival order: WS readiness is decided per message, and a closed socket, a room-presence
+ * ineligibility and backpressure each answer that message `not-ready` with a retry of its own, so a later WS-leg send
+ * can reach the server before an earlier one the origin admitted first. The hold of send 2's WS copy stands in for any
+ * of them.
+ *
  * B5 itself, an RTC frame delayed in flight behind a WS copy of a later send, cannot be staged over the fallback
  * strategy: the data channel passes a `delay` decision through, and any hold of an RTC frame hands its message to WS
  * after three `not-ready` attempts (D56). The unit test
