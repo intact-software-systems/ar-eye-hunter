@@ -35,7 +35,8 @@ const POINT: PublicationWorkloadParameters = {
     readyTimeoutMs: 45_000,
     loss: { kind: 'none' },
     churn: { kind: 'none' },
-    topic: { kind: 'room' }
+    topic: { kind: 'room' },
+    lateness: { kind: 'not-measured' }
 };
 
 const UNKNOWN_CARRIER: string = 'sctp';
@@ -454,8 +455,11 @@ describe('publication workload parameters', () => {
     });
 
     it('returns no issue at the last valid value of each bound', () => {
+        // One send every 100 ms at a cadence of 100 ms offers at the cadence, which a point may only with its
+        // lateness measured.
         const atBounds: PublicationWorkloadParameters = {
             ...POINT,
+            lateness: { kind: 'measured' },
             participantCount: 2,
             publishIntervalMs: 100,
             windowMs: 200_000,

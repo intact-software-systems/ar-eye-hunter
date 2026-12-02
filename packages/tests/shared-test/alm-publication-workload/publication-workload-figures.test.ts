@@ -41,7 +41,8 @@ const POINT: PublicationWorkloadParameters = {
     readyTimeoutMs: 45_000,
     loss: { kind: 'none' },
     churn: { kind: 'none' },
-    topic: { kind: 'room' }
+    topic: { kind: 'room' },
+    lateness: { kind: 'not-measured' }
 };
 
 /**

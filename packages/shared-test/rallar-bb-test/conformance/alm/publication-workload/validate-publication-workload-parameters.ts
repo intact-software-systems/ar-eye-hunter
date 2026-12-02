@@ -24,6 +24,12 @@ import {
     validatePublicationWorkloadChurn,
     type PublicationWorkloadChurn
 } from './validate-publication-workload-churn.ts';
+import {
+    computePublicationWorkloadOffer,
+    validatePublicationWorkloadLateness,
+    type PublicationWorkloadLateness,
+    type PublicationWorkloadOffer
+} from './validate-publication-workload-lateness.ts';
 import { validatePublicationWorkloadLoss, type PublicationWorkloadLoss } from './validate-publication-workload-loss.ts';
 import {
     resolvePublicationWorkloadExcludedCount,
@@ -62,6 +68,7 @@ export interface PublicationWorkloadParameters {
     readonly loss: PublicationWorkloadLoss;
     readonly churn: PublicationWorkloadChurn;
     readonly topic: PublicationWorkloadTopic;
+    readonly lateness: PublicationWorkloadLateness;
 }
 
 const PUBLICATION_WORKLOAD_LIMITS = {
@@ -81,8 +88,8 @@ const PUBLICATION_WORKLOAD_LIMITS = {
 const SMALLEST_FRAME_COUNT = 1;
 
 /**
- * A field contributes the first bound it breaks; each group, `publication`, `loss`, `churn` and `topic` contribute every
- * issue of their own validators. A bound stated against another field is checked only when that other field holds its own bound.
+ * A field contributes the first bound it breaks; each group, `publication`, `loss`, `churn`, `topic` and `lateness`
+ * contribute every issue of their own validators. A bound stated against another field is checked only when that other field holds its own bound.
  */
 export function validatePublicationWorkloadParameters(
     parameters: PublicationWorkloadParameters
@@ -102,7 +109,7 @@ export function validatePublicationWorkloadParameters(
         participantIssue,
         publisherIssue,
         validateCarrier(parameters.carrier),
-        validatePublishIntervalMs(parameters, publicationIssues),
+        validatePositiveMilliseconds(parameters, 'publishIntervalMs', 'invalid-publish-interval-ms'),
         windowIssue,
         ...publicationIssues,
         validatePayloadBytes(parameters, wholeFrameCount, publicationIssues),
@@ -124,6 +131,12 @@ export function validatePublicationWorkloadParameters(
         ...validatePublicationWorkloadTopic(parameters.topic, {
             nonPublisherCount,
             churnOf: parameters.churn.kind === 'cycles' ? parameters.churn.of : undefined
+        }),
+        ...validatePublicationWorkloadLateness(parameters, {
+            offer: resolveOffer(parameters, publicationIssues),
+            retainNewest: hasNoIssueAt(publicationIssues, '$.publication.retainNewest')
+                ? parameters.publication.retainNewest
+                : undefined
         })
     ].filter((issue) => issue !== undefined);
 }
@@ -245,21 +258,14 @@ function validateCarrier(carrier: AlmConformanceCarrier): RallarValidationIssue 
         );
 }
 
-function validatePublishIntervalMs(
+/** The point's offer, where its interval and its cadence hold their own bounds. */
+function resolveOffer(
     parameters: PublicationWorkloadParameters,
     publicationIssues: readonly RallarValidationIssue[]
-): RallarValidationIssue | undefined {
-    const { publishIntervalMs, publication } = parameters;
-    const ownIssue = validatePositiveMilliseconds(parameters, 'publishIntervalMs', 'invalid-publish-interval-ms');
-    if (ownIssue !== undefined) {
-        return ownIssue;
-    }
-    return hasNoIssueAt(publicationIssues, '$.publication.cadenceMs') && publishIntervalMs < publication.cadenceMs
-        ? toPublicationWorkloadIssue(
-            '$.publishIntervalMs',
-            'publish-interval-below-cadence',
-            `Expected at least the publication cadence of ${publication.cadenceMs} ms.`
-        )
+): PublicationWorkloadOffer | undefined {
+    return decodePositiveInteger(parameters.publishIntervalMs) !== undefined &&
+            hasNoIssueAt(publicationIssues, '$.publication.cadenceMs')
+        ? computePublicationWorkloadOffer(parameters)
         : undefined;
 }
 

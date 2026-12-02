@@ -92,7 +92,8 @@ const GRANTED_ONE_ROOM_PARAMETERS: PublicationWorkloadParameters = {
     readyTimeoutMs: 45_000,
     loss: { kind: 'none' },
     churn: { kind: 'none' },
-    topic: { kind: 'granted', unsubscribedHolderCount: 1, nonHolderCount: 1 }
+    topic: { kind: 'granted', unsubscribedHolderCount: 1, nonHolderCount: 1 },
+    lateness: { kind: 'not-measured' }
 };
 
 /**
@@ -122,7 +123,8 @@ const LOCAL_POINTS: readonly LocalPoint[] = [
             readyTimeoutMs: 45_000,
             loss: { kind: 'none' },
             churn: { kind: 'none' },
-            topic: { kind: 'room' }
+            topic: { kind: 'room' },
+            lateness: { kind: 'not-measured' }
         }
     },
     {
@@ -144,7 +146,8 @@ const LOCAL_POINTS: readonly LocalPoint[] = [
             readyTimeoutMs: 45_000,
             loss: { kind: 'none' },
             churn: { kind: 'none' },
-            topic: { kind: 'room' }
+            topic: { kind: 'room' },
+            lateness: { kind: 'not-measured' }
         }
     },
     {
@@ -167,7 +170,8 @@ const LOCAL_POINTS: readonly LocalPoint[] = [
             readyTimeoutMs: 45_000,
             loss: { kind: 'seeded', ratio: 0.25, seed: 7 },
             churn: { kind: 'none' },
-            topic: { kind: 'room' }
+            topic: { kind: 'room' },
+            lateness: { kind: 'not-measured' }
         }
     },
     {
@@ -191,7 +195,8 @@ const LOCAL_POINTS: readonly LocalPoint[] = [
             readyTimeoutMs: 45_000,
             loss: { kind: 'seeded', ratio: 0.25, seed: 7 },
             churn: { kind: 'none' },
-            topic: { kind: 'room' }
+            topic: { kind: 'room' },
+            lateness: { kind: 'not-measured' }
         }
     },
     {
@@ -219,7 +224,8 @@ const LOCAL_POINTS: readonly LocalPoint[] = [
                 presentMs: 6_000,
                 absentMs: 3_000
             },
-            topic: { kind: 'room' }
+            topic: { kind: 'room' },
+            lateness: { kind: 'not-measured' }
         }
     },
     {
@@ -247,7 +253,8 @@ const LOCAL_POINTS: readonly LocalPoint[] = [
                 presentMs: 6_000,
                 absentMs: 3_000
             },
-            topic: { kind: 'room' }
+            topic: { kind: 'room' },
+            lateness: { kind: 'not-measured' }
         }
     },
     {
