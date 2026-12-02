@@ -6,7 +6,6 @@ import { NonRetryableException } from '../../../queuebox/resource-inbox/create-d
 import { EntityStatus, type ResourceEntry } from '../../../queuebox/ResourceEntry.ts';
 import { Either } from '../../../resilience/Either.ts';
 import { AL_VOLATILE_STORE_EVICTION_INTERVAL_MS } from '../../ALStoreRetention.ts';
-import { isALControlIdentityConflict } from '../../delivery/al-control-identity-conflict.ts';
 import { ALStorageReadiness } from '../../storage/al-storage-readiness.ts';
 import type { ALStorageRecoveryReporter } from '../../storage/al-storage-recovery-reporter.ts';
 import {
@@ -666,10 +665,8 @@ export class ALInboundStoreLane {
         if (replayed.acceptance === undefined || this.disposed) {
             return replayed.outcome;
         }
-        const handedOver = await this.dependencies.onControlMessage?.(payload.msg, replayed.acceptance);
-        if (handedOver !== undefined && isALControlIdentityConflict(handedOver)) {
-            await sendALInboundIdentityConflictNack(this.dependencies, payload.msg);
-        }
+        const handedOver = await this.dependencies.onControlMessage?.(payload.msg, replayed.acceptance) || undefined;
+        await sendALInboundIdentityConflictNack(this.dependencies, payload.msg, handedOver);
         return handedOver?.kind === 'storage-unavailable' ? { status: 'retry' } : replayed.outcome;
     }
 

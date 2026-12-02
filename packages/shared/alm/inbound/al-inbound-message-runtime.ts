@@ -509,12 +509,11 @@ export class ALInboundMessageRuntime {
         const handedOver = this.disposed || isALControlIdentityConflict(admitted)
             ? undefined
             : await this.dependencies.onControlMessage?.(msg, acceptance) || undefined;
-        if (
-            isALControlIdentityConflict(admitted) ||
-            (handedOver !== undefined && isALControlIdentityConflict(handedOver))
-        ) {
-            await sendALInboundIdentityConflictNack(this.dependencies, msg);
-        }
+        await sendALInboundIdentityConflictNack(
+            this.dependencies,
+            msg,
+            isALControlIdentityConflict(admitted) ? admitted : handedOver
+        );
         return handedOver?.kind === 'storage-unavailable' ? handedOver : undefined;
     }
 

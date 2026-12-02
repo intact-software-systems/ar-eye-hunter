@@ -1,9 +1,9 @@
 import { AL_MESSAGE_ENVELOPE_VERSION, type ALMessage } from '../../al-contracts/al-contract.ts';
 import { decodeALControlMessage, prepareALNackControlMessage } from '../../al-contracts/al-control.ts';
 import type { ALMessageRejection } from '../../al-contracts/al-message-persistence-validation.ts';
-import { toALMessageWithoutTransport } from '../../al-contracts/to-al-message-without-transport.ts';
 import { jsonEquals } from '../../repository/state-utils.ts';
 import { Either } from '../../resilience/Either.ts';
+import { toALMessageWithoutTransport } from './to-al-message-without-transport.ts';
 
 /**
  * A control refused because a parked control of other content holds its identity. Its sender is answered with an

@@ -1,4 +1,4 @@
-import type { ALMessage } from './al-contract.ts';
+import type { ALMessage } from '../../al-contracts/al-contract.ts';
 
 /**
  * The message without the fields a carrier or relay rewrites per copy: its forwarding hints, its constraints (a hop

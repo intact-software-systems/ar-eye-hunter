@@ -9,7 +9,6 @@ import {
     requirePersistedALNonEmptyString
 } from '../../al-contracts/al-message-persistence/persisted-al-value-validation.ts';
 import { resolveALMessageExpireAtMs } from '../../al-contracts/al-policy.ts';
-import { toALMessageWithoutTransport } from '../../al-contracts/to-al-message-without-transport.ts';
 import { jsonEquals } from '../../repository/state-utils.ts';
 import {
     decodeALAdmissionArray,
@@ -17,6 +16,7 @@ import {
     decodeALAdmissionRecord,
     decodeALAdmissionSeqRanges
 } from '../al-admission-value-validation.ts';
+import { toALMessageWithoutTransport } from '../delivery/to-al-message-without-transport.ts';
 import type {
     ALOutboundDurableEffect,
     ALOutboundPreparedMessageDecoder,
