@@ -1,8 +1,7 @@
+import type { OverlayInfo } from '@shared/api/api-config.ts';
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 import { isGroupActive, isGroupSessionDraining, isSessionInGroup } from '@shared/api/group-client-views.ts';
-import type { GroupLayoutIdentity } from '@shared/api/group-lifecycle/group-layout-identity.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
-import type { RepositoryManager } from '@shared/cache/RepositoryManager.ts';
 import { createAndSetBootstrapOverlays, type BootstrapOverlayPolicy } from '@shared/repository/overlay-bootstrap.ts';
 import * as overlaysRepository from '@shared/repository/overlays-repository.ts';
 import { isOverlayIdentity } from '@shared/repository/to-overlay-layout-identity.ts';
@@ -64,55 +63,45 @@ export async function acceptGroupSnapshotUpdate(
         return;
     }
 
-    reconcileGroupSnapshotAcceptedLayout({
-        snapshot,
-        localSessionId: bootstrapOverlayPolicy.localSessionId,
-        overlayId: toScopedOverlayId(snapshot.group),
-        manager: undefined
-    });
+    reconcileGroupSnapshotAcceptedLayout(snapshot, bootstrapOverlayPolicy.localSessionId);
     createAndSetBootstrapOverlays([snapshot], bootstrapOverlayPolicy);
     await webRtcGroupManager.acceptGroupUpdate(snapshot);
     await waitForGroupOverlayRolesIdle();
 }
 
-export interface ReconcileGroupSnapshotAcceptedLayoutInput {
-    readonly snapshot: GroupSnapshot;
-    readonly localSessionId: string;
-    readonly overlayId: string;
-    /** The repositories the layouts are held in; undefined, the page's own. */
-    readonly manager: RepositoryManager | undefined;
-}
-
-/**
- * Reconciles the layout this session holds accepted with the one its room snapshot names. A session that is draining
- * in that snapshot keeps the layout it holds until it leaves, unless it holds the named layout planned: the layout
- * planned without it reaches only the sessions it names, so dropping the held one would leave the relay holding none
- * and stop it relaying mid-drain.
- */
-export function reconcileGroupSnapshotAcceptedLayout(input: ReconcileGroupSnapshotAcceptedLayoutInput): void {
-    const { snapshot, overlayId, manager } = input;
-    const acceptedIdentity = snapshot.group.acceptedLayoutIdentity ?? undefined;
-    if (
-        isGroupSessionDraining(snapshot, input.localSessionId) &&
-        !isPlannedOverlayIdentity(overlayId, acceptedIdentity, manager)
-    ) {
+/** Reconciles the layout this session holds accepted with the one its room snapshot names. */
+function reconcileGroupSnapshotAcceptedLayout(snapshot: GroupSnapshot, localSessionId: string): void {
+    const overlayId = toScopedOverlayId(snapshot.group);
+    const planned = overlaysRepository.findPlannedOverlayById(overlayId);
+    if (isHeldLayoutKeptWhileDraining({ snapshot, localSessionId, planned })) {
         return;
     }
     overlaysRepository.reconcileAcceptedOverlayIdentity({
         overlayId,
         roomRef: snapshot.group,
-        acceptedIdentity,
-        manager
+        acceptedIdentity: snapshot.group.acceptedLayoutIdentity ?? undefined
     });
 }
 
-function isPlannedOverlayIdentity(
-    overlayId: string,
-    identity: GroupLayoutIdentity | undefined,
-    manager: RepositoryManager | undefined
+export interface IsHeldLayoutKeptWhileDrainingInput {
+    readonly snapshot: GroupSnapshot;
+    readonly localSessionId: string;
+    /** The layout the session holds planned for the room. */
+    readonly planned: OverlayInfo | undefined;
+}
+
+/**
+ * Whether a session keeps the room layout it holds accepted rather than reconcile it to the one its snapshot names. A
+ * session draining in that snapshot keeps it until it leaves, unless it holds the named layout planned: the layout
+ * planned without it reaches only the sessions it names, so dropping the held one would leave the relay holding none
+ * and stop it relaying mid-drain.
+ */
+export function isHeldLayoutKeptWhileDraining(
+    { snapshot, localSessionId, planned }: IsHeldLayoutKeptWhileDrainingInput
 ): boolean {
-    const planned = overlaysRepository.findPlannedOverlayById(overlayId, manager);
-    return planned !== undefined && identity !== undefined && isOverlayIdentity(planned, identity);
+    const acceptedIdentity = snapshot.group.acceptedLayoutIdentity;
+    return isGroupSessionDraining(snapshot, localSessionId) &&
+        !(planned !== undefined && acceptedIdentity !== null && isOverlayIdentity(planned, acceptedIdentity));
 }
 
 export async function acceptGroupSnapshotRemoval(

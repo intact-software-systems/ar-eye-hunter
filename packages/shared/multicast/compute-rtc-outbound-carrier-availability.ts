@@ -64,7 +64,7 @@ export function computeRtcOutboundCarrierAvailability(
         ingressHopVerdict: 'judged',
         nowMs: observation.nowMs
     });
-    const context = toAcceptedOverlayContext(observation, input.selfPeerId);
+    const context = toRoutedOverlayContext(observation, input.selfPeerId);
     if (admission.kind === 'unauthorized' || admission.kind === 'not-room') {
         return admission.kind === 'unauthorized'
             ? admission
@@ -78,7 +78,7 @@ export function computeRtcOutboundCarrierAvailability(
 }
 
 /** The room and the layout `selfPeerId` routes over (`isRoutedRoomLayoutOverlay`); undefined while it holds none. */
-export function toAcceptedOverlayContext(
+export function toRoutedOverlayContext(
     observation: RtcOutboundObservation,
     selfPeerId: string
 ): OverlayMulticasterContext | undefined {

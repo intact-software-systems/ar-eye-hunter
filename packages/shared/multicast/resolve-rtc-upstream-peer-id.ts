@@ -12,7 +12,7 @@ import { readGroupMemberSessionIds } from '../api/group-client-views.ts';
 import type { GroupSnapshot } from '../api/group-types.ts';
 import type { ReadableKeyedValues } from '../cache/RepositoryInterfaces.ts';
 import { isRoutedRoomLayoutOverlay } from '../repository/is-accepted-room-layout-overlay.ts';
-import { toAcceptedOverlayContext } from './compute-rtc-outbound-carrier-availability.ts';
+import { toRoutedOverlayContext } from './compute-rtc-outbound-carrier-availability.ts';
 import { readRtcGroupSnapshotByRef, type RtcOutboundObservation } from './read-rtc-outbound-observation.ts';
 import { resolveRtcRoomRoutingEdges } from './room-authority/resolve-rtc-room-routing-edges.ts';
 
@@ -47,7 +47,7 @@ export function toRtcAcceptedOverlayAdjacency(
 ): ALOverlayAdjacency | undefined {
     return toALOverlayAdjacency(
         selfPeerId,
-        toAcceptedOverlayContext(observation, selfPeerId)?.overlay.nextHopsBySessionId
+        toRoutedOverlayContext(observation, selfPeerId)?.overlay.nextHopsBySessionId
     );
 }
 
@@ -86,7 +86,7 @@ export function isRtcLayoutChildPeer(
  * over that one: the old relay a reshape's overlap still routes through.
  */
 export function isRtcRoutedPeerReady(observation: RtcOutboundObservation, selfPeerId: string, peerId: string): boolean {
-    const context = toAcceptedOverlayContext(observation, selfPeerId);
+    const context = toRoutedOverlayContext(observation, selfPeerId);
     if (context === undefined || !observation.connectedPeerIds.includes(peerId)) {
         return false;
     }

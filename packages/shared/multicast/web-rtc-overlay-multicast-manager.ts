@@ -82,7 +82,7 @@ import {
     computeRtcOutboundCarrierAvailability,
     isRtcCarrierGapHandedOver,
     isRtcCarrierGapHeld,
-    toAcceptedOverlayContext,
+    toRoutedOverlayContext,
     toRtcCarrierGapFrozenMessage,
     toRtcHeldMessageAuthority,
     type RtcCarrierGapAdmission,
@@ -719,7 +719,7 @@ export class WebRtcOverlayMulticastManager {
     }
 
     private readRoutedOverlayContext(msg: ALMessage): OverlayMulticasterContext | undefined {
-        return toAcceptedOverlayContext(this.readOutboundObservation(msg), this.connectionService.input.sessionId);
+        return toRoutedOverlayContext(this.readOutboundObservation(msg), this.connectionService.input.sessionId);
     }
 
     private readCarrierAvailability(msg: ALMessage): RtcOutboundCarrierAvailability {
