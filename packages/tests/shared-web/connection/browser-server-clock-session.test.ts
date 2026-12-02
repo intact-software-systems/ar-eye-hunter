@@ -16,6 +16,7 @@ const clockConfig = {
     requestTimeoutMs: 50,
     policy: { maxRoundTripMs: 50, maxAgeMs: 200, maxRelativeDriftPpm: 0, maxMonotonicErrorMs: 0 }
 };
+const retryEachInterval = { baseMs: 50, maxMs: 50 };
 
 describe('browser server clock connection lifetime', () => {
     it.each(
@@ -47,7 +48,8 @@ describe('browser server clock connection lifetime', () => {
             timers: createManualTimers(0),
             page: { document: undefined, window: undefined },
             renewClock: () => clock.refresh(),
-            refreshIntervalMs: 50
+            refreshIntervalMs: 50,
+            renewalRetryBackoff: retryEachInterval
         });
         const result = await session.start();
         expect(requests).toBe(2);
@@ -71,7 +73,8 @@ describe('browser server clock connection lifetime', () => {
             timers,
             page: { document: undefined, window: undefined },
             renewClock: () => clock.refresh(),
-            refreshIntervalMs: 50
+            refreshIntervalMs: 50,
+            renewalRetryBackoff: retryEachInterval
         });
         expect(() => session.readWorkEpochMs()).toThrow('No server clock observation.');
         await session.start();
@@ -103,6 +106,7 @@ describe('browser server clock connection lifetime', () => {
             timers,
             page: { document: undefined, window: undefined },
             refreshIntervalMs: 20_000,
+            renewalRetryBackoff: { baseMs: 500, maxMs: 2_000 },
             renewClock: () =>
                 clock.refresh((signal, nowMonotonicMs) =>
                     readSocketClockSample({
@@ -137,7 +141,8 @@ describe('browser server clock connection lifetime', () => {
             timers,
             page: { document: undefined, window: undefined },
             renewClock: () => clock.refresh(),
-            refreshIntervalMs: 50
+            refreshIntervalMs: 50,
+            renewalRetryBackoff: retryEachInterval
         });
         expect((await session.start()).right).toEqual({ earliestEpochMs: 9_999, latestEpochMs: 10_001 });
         await timers.advance(1_000);
@@ -163,7 +168,8 @@ describe('browser server clock connection lifetime', () => {
             timers,
             page: { document: undefined, window: undefined },
             renewClock: () => clock.refresh(),
-            refreshIntervalMs: 50
+            refreshIntervalMs: 50,
+            renewalRetryBackoff: retryEachInterval
         });
         await session.start();
         available = false;
@@ -178,6 +184,50 @@ describe('browser server clock connection lifetime', () => {
         await session.close();
     });
 
+    it.each([[3, false], [Number.POSITIVE_INFINITY, true]] as const)(
+        'renews a production-scale clock within its validity after %d slow samples, else ends the lifetime',
+        async (slowSamples, expired) => {
+            const timers = createManualTimers(0);
+            let requests = 0;
+            let spentInRequestsMs = 0;
+            const nowMonotonicMs = (): number => timers.nowMs() + spentInRequestsMs;
+            const clock = new BrowserServerClock({
+                ...clockConfig,
+                requestTimeoutMs: 2_000,
+                policy: { maxRoundTripMs: 500, maxAgeMs: 30_000, maxRelativeDriftPpm: 1_000, maxMonotonicErrorMs: 2 }
+            }, {
+                nowMonotonicMs,
+                fetch: async () => {
+                    const renewal = requests++;
+                    if (renewal >= 1 && renewal <= slowSamples) {
+                        // Beyond the 500 ms precision bound, so the sample is an invalid observation.
+                        spentInRequestsMs += 600;
+                    }
+                    return Response.json({ serverPeerId: 'server', serverNowEpochMs: 10_000 + nowMonotonicMs() });
+                }
+            });
+            const session = new BrowserServerClockSession({
+                clock,
+                timers,
+                page: { document: undefined, window: undefined },
+                renewClock: () => clock.refresh(),
+                refreshIntervalMs: 20_000,
+                renewalRetryBackoff: { baseMs: 500, maxMs: 2_000 }
+            });
+            await session.start();
+            await timers.advanceTo(35_000);
+            expect(session.signal.aborted).toBe(expired);
+            if (!expired) {
+                expect(requests).toBe(5);
+                expect(session.readWindow().right).toBeDefined();
+            }
+            else {
+                expect(timers.pendingCount()).toBe(0);
+            }
+            await session.close();
+        }
+    );
+
     it.each(['visibilitychange', 'freeze', 'pagehide'])('ends the clock lifetime on %s', async (event) => {
         const timers = createManualTimers(0);
         const document = Object.assign(new EventTarget(), { visibilityState: 'visible' as DocumentVisibilityState });
@@ -186,7 +236,14 @@ describe('browser server clock connection lifetime', () => {
             nowMonotonicMs: timers.nowMs,
             fetch: async () => Response.json({ serverPeerId: 'server', serverNowEpochMs: 10_000 })
         });
-        const session = new BrowserServerClockSession({ clock, timers, page: { document, window }, renewClock: () => clock.refresh(), refreshIntervalMs: 50 });
+        const session = new BrowserServerClockSession({
+            clock,
+            timers,
+            page: { document, window },
+            renewClock: () => clock.refresh(),
+            refreshIntervalMs: 50,
+            renewalRetryBackoff: retryEachInterval
+        });
         await session.start();
         document.dispatchEvent(new Event('visibilitychange'));
         expect(session.signal.aborted).toBe(false);
@@ -214,7 +271,8 @@ describe('browser server clock connection lifetime', () => {
             timers,
             page: { document, window: undefined },
             renewClock: () => clock.refresh(),
-            refreshIntervalMs: 50
+            refreshIntervalMs: 50,
+            renewalRetryBackoff: retryEachInterval
         });
         const starting = session.start();
         document.visibilityState = 'hidden';
@@ -242,7 +300,8 @@ describe('browser server clock connection lifetime', () => {
             timers,
             page: { document, window: undefined },
             renewClock: () => clock.refresh(),
-            refreshIntervalMs: 50
+            refreshIntervalMs: 50,
+            renewalRetryBackoff: retryEachInterval
         });
         expect((await session.start()).left?.code).toBe('closed');
         expect(requests).toBe(0);
@@ -265,7 +324,8 @@ describe('browser server clock connection lifetime', () => {
             timers,
             page: { document: undefined, window: undefined },
             renewClock: () => clock.refresh(),
-            refreshIntervalMs: 50
+            refreshIntervalMs: 50,
+            renewalRetryBackoff: retryEachInterval
         });
         await Promise.all([session.start(), session.start()]);
         await session.start();
@@ -289,7 +349,8 @@ describe('browser server clock connection lifetime', () => {
             timers,
             page: { document: undefined, window: undefined },
             renewClock: () => clock.refresh(),
-            refreshIntervalMs: 50
+            refreshIntervalMs: 50,
+            renewalRetryBackoff: retryEachInterval
         });
         await session.start();
         monotonicMs = 201;
@@ -310,7 +371,8 @@ describe('browser server clock connection lifetime', () => {
             timers,
             page: { document: undefined, window: undefined },
             renewClock: () => clock.refresh(),
-            refreshIntervalMs: 50
+            refreshIntervalMs: 50,
+            renewalRetryBackoff: retryEachInterval
         });
         await session.start();
         const restarted = Promise.withResolvers<string | undefined>();

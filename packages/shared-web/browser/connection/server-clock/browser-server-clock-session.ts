@@ -1,5 +1,6 @@
 import type { BrowserPageLifecycleFlush } from '@shared-web/browser/al-runtime/browser-page-lifecycle-flush.ts';
 import { Either } from '@shared/resilience/Either.ts';
+import type { FailureBackoff } from '@shared/resilience/failure-backoff.ts';
 import type { RemoteClockWindow } from '@shared/resilience/remote-clock.ts';
 import { SingleFlight } from '@shared/resilience/single-flight.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
@@ -22,6 +23,8 @@ export namespace BrowserServerClockSession {
         readonly timers: Timers;
         readonly page: BrowserPageLifecycleFlush.Page;
         readonly refreshIntervalMs: number;
+        /** The waits between failed renewals; they must fit the validity left after the refresh interval. */
+        readonly renewalRetryBackoff: FailureBackoff.Config;
         readonly renewClock: () => ReturnType<BrowserServerClock['refresh']>;
     }
 }
@@ -111,10 +114,7 @@ export class BrowserServerClockSession {
             timers: this.#input.timers,
             intervalMs: this.#input.refreshIntervalMs,
             firstRun: 'after-interval',
-            retryBackoff: {
-                baseMs: Math.min(2_000, this.#input.refreshIntervalMs),
-                maxMs: this.#input.refreshIntervalMs
-            },
+            retryBackoff: this.#input.renewalRetryBackoff,
             run: () => this.#refresh()
         });
         return acquired;
