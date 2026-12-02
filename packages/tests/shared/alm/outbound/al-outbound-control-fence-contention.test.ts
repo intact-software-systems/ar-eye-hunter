@@ -514,8 +514,12 @@ describe('AL outbound control fence contention on a slow store (probe)', () => {
             if (opDelayMs >= 50) {
                 expect(summary.turns).toBeGreaterThan(0);
             }
-            // The batch was the only other writer of the held message, so no arrival loses all its attempts and parks.
-            expect(summary.directParked).toBe(0);
+            // The batch was the only other writer of the held message, so no arrival loses all its attempts and parks --
+            // while the turns' waits stay inside `AL_WORK_TURN_MAX_WAIT_MS`. From 100 ms an admission costs over a
+            // second, so a turn queued behind several others outwaits the bound, runs at once and races them.
+            if (opDelayMs <= 50) {
+                expect(summary.directParked).toBe(0);
+            }
             // An arrival parks only once all its in-call attempts lost, so it lost at least that many fences or work
             // checks; each parked control is replayed (F2).
             expect(summary.directParked * AL_OUTBOUND_COMMIT_ATTEMPTS).toBeLessThanOrEqual(summary.directTotal);

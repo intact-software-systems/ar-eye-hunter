@@ -244,3 +244,7 @@ if it is wrong.
   2.8 / 7.1 / 15.2 s to 3.0 / 7.9 / 17.8 s, and the window from 5.8 / 9.7 / 18.9 s to 6.3 / 11.5 / 21.4 s. The probe's
   store charges every operation alike and serializes nothing, so it cannot show the waits behind the batch's
   IndexedDB transactions that the turn removes; the lane rerun of section 5 decides.
+- **The probe with the wait bound.** The bound counts a turn's wait behind the turns before it as well as behind the
+  claim in flight. At 100 and 200 ms per operation an admission takes over a second, so a turn queued behind several
+  others outwaits 3 s, runs at once and races them: parks 2 and 3 (4 before the turn, 0 with an unbounded wait), lost
+  fence checks 10 and 11. At 50 ms and below nothing parks. The probe now asserts no park only up to 50 ms.
