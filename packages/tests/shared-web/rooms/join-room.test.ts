@@ -4,14 +4,19 @@ import {
     describe,
     expect,
     it,
+    onTestFinished,
     vi
 } from 'vitest';
 
 import { configureApiClient } from '@shared-web/browser/api-client-config.ts';
+import { RELAY_DRAIN_PROMOTION_CAP_MS } from '@shared-web/browser/rooms/leave-room.ts';
 import type { RallarAuthState } from '@shared-web/browser/session/rallar-auth-facade.ts';
+import type { OverlayInfo } from '@shared/api/api-config.ts';
+import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 import { requireEpoch, requireRecord, requireString } from '@shared/api/exact-object-decoding.ts';
-import type { GroupSnapshot } from '@shared/api/group-types.ts';
+import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 
+import { toDrainingGroupSnapshot } from '../../shared-server/rallar-system/topology/rtc-topology-test-fixtures.ts';
 import { installFakeBroadcastChannelPerTest } from '../data/rallar-data-test-runtime.ts';
 import {
     createRoomSnapshot,
@@ -401,6 +406,39 @@ describe('room entry through the browser facade and HTTP workflow', () => {
         expect(requests.map((request) => request.method)).toEqual(['POST', 'PUT', 'POST', 'PUT']);
     });
 
+    // Ruling 7 of 2026-12-02: a switch waits for the drain of the room it leaves.
+    it('resolves a relay\'s switch only once it has drained and left the previous room', async () => {
+        vi.useFakeTimers();
+        const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+        const previous = createRoomSnapshot('previous', ['session-1', 'peer-a', 'peer-c']);
+        let connected = createRoomSnapshot('selected', ['session-1']);
+        seedRoomSnapshots([previous]);
+        await holdRelayLayout(previous.group);
+        const facade = createRallarFacade();
+        respond((request) => {
+            if (request.url.includes('/previous/')) {
+                return createJsonResponse(
+                    request.url.includes('/drain/') ? toDrainingGroupSnapshot(previous, 'session-1', 1) : createRoomSnapshot('previous', [])
+                );
+            }
+            connected = applyPresenceRequest(connected, request);
+            return createJsonResponse(connected);
+        });
+        let switched = false;
+        const switching = facade.rooms.join('selected', { scope }).then((snapshot) => {
+            switched = true;
+            return snapshot;
+        });
+
+        await vi.advanceTimersByTimeAsync(RELAY_DRAIN_PROMOTION_CAP_MS - 1);
+        expect(switched).toBe(false);
+        expect(requests.map(toSwitchStep)).toEqual(['selected', 'selected', 'drain']);
+
+        await vi.advanceTimersByTimeAsync(1);
+        expect(await switching).toEqual(connected);
+        expect(requests.map(toSwitchStep)).toEqual(['selected', 'selected', 'drain', 'disconnect', 'leave']);
+    });
+
     it('switches presence while preserving the previous owner membership when requested', async () => {
         const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
         const previous = createRoomSnapshot('previous', ['session-1']);
@@ -619,6 +657,42 @@ function respond(handler: (request: HttpRequest) => Response | Promise<Response>
         };
         requests.push(request);
         return handler(request);
+    });
+}
+
+/** The destination's requests, or the previous room's drain, disconnect and membership leave. */
+function toSwitchStep(request: HttpRequest): 'selected' | 'drain' | 'disconnect' | 'leave' {
+    if (!request.url.includes('/previous/')) {
+        return 'selected';
+    }
+    return request.url.includes('/drain/') ? 'drain' : request.url.includes('/disconnect/') ? 'disconnect' : 'leave';
+}
+
+/** The session holds the room's accepted layout as a relay, with two neighbours, until the test ends. */
+async function holdRelayLayout(roomRef: GroupRef): Promise<void> {
+    // The rooms runtime mocks the overlay repository, so the spy is read once that mock is registered.
+    const { findAcceptedOverlayById } = await import('@shared/repository/overlays-repository.ts');
+    const readAccepted = vi.mocked(findAcceptedOverlayById);
+    const passThrough = readAccepted.getMockImplementation();
+    const relayLayout: OverlayInfo = {
+        overlayId: toScopedOverlayId(roomRef),
+        groupRef: roomRef,
+        provenance: 'server',
+        state: 'active',
+        topology: 'tree',
+        name: 'room',
+        sourceGroupStateCausalRevision: { groupRevision: 1, presenceRevision: 3 },
+        nextHopSessionIds: ['peer-a', 'peer-c'],
+        degreeLimit: 3,
+        overlayVersion: 1,
+        createdByClientId: 'server',
+        createdAtEpochMs: 1,
+        updatedAtEpochMs: 1,
+        nextHopsBySessionId: { 'session-1': ['peer-a', 'peer-c'], 'peer-a': ['session-1'], 'peer-c': ['session-1'] }
+    };
+    readAccepted.mockImplementation((overlayId, manager) => overlayId === relayLayout.overlayId ? relayLayout : passThrough?.(overlayId, manager));
+    onTestFinished(() => {
+        readAccepted.mockImplementation(passThrough ?? (() => undefined));
     });
 }
 

@@ -5,7 +5,8 @@ import type { RallarStateSnapshotAcceptanceInput } from '@shared-web/browser/sta
 import type { AuthSession, OverlayInfo } from '@shared/api/api-config.ts';
 import { toGroupRefFromScope, toStateScope } from '@shared/api/api-type-utils.ts';
 import { isGroupSessionDraining } from '@shared/api/group-client-views.ts';
-import { resolveGroupLayoutRole, type GroupLayoutIdentity } from '@shared/api/group-lifecycle/group-layout-identity.ts';
+import type { GroupLayoutIdentity } from '@shared/api/group-lifecycle/group-layout-identity.ts';
+import { isLayoutRelay } from '@shared/api/overlay-topology.ts';
 import { computeReplacedLayoutForwardingMs } from '@shared/multicast/room-authority/resolve-rtc-room-routing-edges.ts';
 import { isRoomLayoutOverlay } from '@shared/repository/is-accepted-room-layout-overlay.ts';
 import { sleepWithAbortReason } from '@shared/resilience/timing/sleep-with-abort-reason.ts';
@@ -19,7 +20,7 @@ import {
     type LeaveStateGroupInput,
     type StateGroupWorkflowValue
 } from './room-group-state-workflows.ts';
-import { captureRoomSession, type RoomSessionFence } from './room-session-fence.ts';
+import { captureRoomSession, toRoomSessionFence, type RoomSessionFence } from './room-session-fence.ts';
 import type { RallarRoomStateStorePort } from './room-state-store.ts';
 
 export interface LeaveRoomInput {
@@ -45,6 +46,10 @@ export async function leaveRoom(input: LeaveRoomInput): Promise<GroupSnapshot | 
     return await input.runAuthAwareOperation(() => leaveAuthenticatedRoom(input));
 }
 
+/**
+ * A relay drains before it departs (O1). An abort ends the drain, not the leave: the departure is still written, outside
+ * the aborted signal and with the operation's own retry and timeout, and the leave then rejects with the abort's reason.
+ */
 async function leaveAuthenticatedRoom(input: LeaveRoomInput): Promise<GroupSnapshot | undefined> {
     const leaveOptions = typeof input.input === 'string' ? { roomId: input.input } : (input.input ?? {});
     const operationOptions = input.resolveOperationOptions(leaveOptions);
@@ -52,51 +57,98 @@ async function leaveAuthenticatedRoom(input: LeaveRoomInput): Promise<GroupSnaps
     sessionFence.assertCurrent();
     const context = await input.connect(operationOptions);
     sessionFence.assertCurrent();
-    const session = sessionFence.session;
-    const { roomRef, roomId, scope } = resolveLeaveTarget(input, leaveOptions);
-    if (!roomId) {
+    const target = resolveLeaveTarget(input, leaveOptions);
+    if (!target.roomId) {
         return undefined;
     }
-    const leave: LeaveStateGroupInput = {
-        groupId: roomId,
-        principalId: session.clientId,
-        sessionId: session.sessionId,
-        generationId:
-            input.stateStore.findGroupSnapshot(roomRef ?? roomId)?.activeSessions.find((presence) =>
-                presence.sessionId === session.sessionId
-            )?.generationId ?? context.middleware.heartbeat.generationId,
-        scope,
-        authSession: session,
-        assertCurrent: sessionFence.assertCurrent,
-        policies: toRallarWorkflowPolicies<StateGroupWorkflowValue>(operationOptions)
-    };
-    if (roomRef !== undefined && isRoomRelay(input.roomLayoutSlots.readAccepted(roomRef), roomRef)) {
-        await drainRoomRelay({
-            leave,
-            roomRef,
-            stateStore: input.stateStore,
-            replacedLayoutOverlapMs: context.middleware.webRtcOverlayMulticastManager.replacedLayoutOverlapMs,
-            signal: operationOptions.signal
-        });
+    const departure: RoomDeparture = { input, context, target: { ...target, roomId: target.roomId }, leaveOptions };
+    const leave = toLeaveStateGroupInput({ departure, fence: sessionFence, operationOptions });
+    const drain = await drainRoomRelayBeforeLeave(departure, leave, operationOptions.signal);
+    if (drain === 'aborted') {
+        await departAfterAbortedDrain(departure, sessionFence, operationOptions);
+        throw operationOptions.signal?.reason;
     }
-    const snapshot = await leaveStateGroup(leave);
-    sessionFence.assertCurrent();
-    input.stateStore.clearCurrentRoomIfMatches(roomRef ?? roomId, leaveOptions.clearCurrent ?? true);
-    await input.acceptSnapshots({
-        context,
-        clients: [],
-        groups: snapshot ? [snapshot] : [],
-        scope,
-        assertCurrent: sessionFence.assertCurrent
+    return await departRoom(departure, leave, sessionFence);
+}
+
+/** The departure an aborted drain still owes: outside the aborted signal, still fenced to the leaving session. */
+async function departAfterAbortedDrain(
+    departure: RoomDeparture,
+    sessionFence: RoomSessionFence,
+    operationOptions: RallarOperationOptions
+): Promise<void> {
+    const fence = toRoomSessionFence({
+        session: sessionFence.session,
+        requireSession: departure.input.requireSession,
+        signal: undefined
     });
-    sessionFence.assertCurrent();
-    return snapshot;
+    const leave = toLeaveStateGroupInput({
+        departure,
+        fence,
+        operationOptions: { ...operationOptions, signal: undefined }
+    });
+    await departRoom(departure, leave, fence);
 }
 
 interface LeaveTarget {
     readonly roomRef: GroupRef | undefined;
     readonly roomId: string | undefined;
     readonly scope: StateScope | undefined;
+}
+
+/** What a leave departs from: the room it resolved and the connection it runs on. */
+interface RoomDeparture {
+    readonly input: LeaveRoomInput;
+    readonly context: ApiMiddleware;
+    readonly target: LeaveTarget & Readonly<{ roomId: string; }>;
+    readonly leaveOptions: RallarLeaveRoomOptions;
+}
+
+interface ToLeaveStateGroupInputInput {
+    readonly departure: RoomDeparture;
+    readonly fence: RoomSessionFence;
+    readonly operationOptions: RallarOperationOptions;
+}
+
+function toLeaveStateGroupInput(
+    { departure, fence, operationOptions }: ToLeaveStateGroupInputInput
+): LeaveStateGroupInput {
+    const { input, context, target } = departure;
+    const session = fence.session;
+    return {
+        groupId: target.roomId,
+        principalId: session.clientId,
+        sessionId: session.sessionId,
+        generationId:
+            input.stateStore.findGroupSnapshot(target.roomRef ?? target.roomId)?.activeSessions.find((presence) =>
+                presence.sessionId === session.sessionId
+            )?.generationId ?? context.middleware.heartbeat.generationId,
+        scope: target.scope,
+        authSession: session,
+        assertCurrent: fence.assertCurrent,
+        policies: toRallarWorkflowPolicies<StateGroupWorkflowValue>(operationOptions)
+    };
+}
+
+/** Writes the disconnect and the membership leave, then forgets the room locally. */
+async function departRoom(
+    departure: RoomDeparture,
+    leave: LeaveStateGroupInput,
+    fence: RoomSessionFence
+): Promise<GroupSnapshot | undefined> {
+    const { input, context, target, leaveOptions } = departure;
+    const snapshot = await leaveStateGroup(leave);
+    fence.assertCurrent();
+    input.stateStore.clearCurrentRoomIfMatches(target.roomRef ?? target.roomId, leaveOptions.clearCurrent ?? true);
+    await input.acceptSnapshots({
+        context,
+        clients: [],
+        groups: snapshot ? [snapshot] : [],
+        scope: target.scope,
+        assertCurrent: fence.assertCurrent
+    });
+    fence.assertCurrent();
+    return snapshot;
 }
 
 function resolveLeaveTarget(input: LeaveRoomInput, leaveOptions: RallarLeaveRoomOptions): LeaveTarget {
@@ -114,13 +166,16 @@ function resolveLeaveTarget(input: LeaveRoomInput, leaveOptions: RallarLeaveRoom
 }
 
 /**
- * How long a draining relay waits for its room to promote a layout past the one it holds before it leaves anyway. The
+ * How long a draining relay waits for its room to promote a layout planned after its drain before it leaves anyway. The
  * drain's re-plan is due at once, floored at the planned layout's 1,000 ms age, then planned, promoted through AppInbox
  * and delivered in the room snapshot: #995 measured a leave's whole re-plan at 0.8 to 1.6 s with a 500 ms debounce in
  * it. Five seconds gives the planner and the promotion several times that under load and bounds the leave when the
  * promotion never comes.
  */
 export const RELAY_DRAIN_PROMOTION_CAP_MS = 5_000;
+
+/** How a relay's drain ended: by its own course (drained, answered without a mark, refused, or capped), or by an abort. */
+type RelayDrainEnd = 'ended' | 'aborted';
 
 interface DrainRoomRelayInput {
     readonly leave: LeaveStateGroupInput;
@@ -130,41 +185,72 @@ interface DrainRoomRelayInput {
     readonly signal: AbortSignal | undefined;
 }
 
-/** A session relays when its accepted room layout gives it two or more neighbours; only a relay drains before it leaves. */
+/** Only a relay drains (ruling 8 of 2026-12-02): the shared relay rule over the room layout the session holds. */
+async function drainRoomRelayBeforeLeave(
+    departure: RoomDeparture,
+    leave: LeaveStateGroupInput,
+    signal: AbortSignal | undefined
+): Promise<RelayDrainEnd> {
+    const { input, context, target } = departure;
+    const roomRef = target.roomRef;
+    if (roomRef === undefined || !isRoomRelay(input.roomLayoutSlots.readAccepted(roomRef), roomRef)) {
+        return 'ended';
+    }
+    return await drainRoomRelay({
+        leave,
+        roomRef,
+        stateStore: input.stateStore,
+        replacedLayoutOverlapMs: context.middleware.webRtcOverlayMulticastManager.replacedLayoutOverlapMs,
+        signal
+    });
+}
+
 function isRoomRelay(accepted: OverlayInfo | undefined, roomRef: GroupRef): boolean {
-    return isRoomLayoutOverlay(accepted, roomRef) && accepted.nextHopSessionIds.length >= 2;
+    return isRoomLayoutOverlay(accepted, roomRef) && isLayoutRelay(accepted.nextHopSessionIds);
 }
 
 /**
  * Drains a relay before it leaves (O1): the room re-plans without it while it still relays, and once its snapshot names
- * a later accepted layout it keeps relaying for the forwarding half of the overlap. A drain answered without marking the
- * session, or refused, a promotion that does not come within the cap, and an abort each end the drain at once.
+ * an accepted layout planned after the drain it keeps relaying for the forwarding half of the overlap. A drain answered
+ * without marking the session, or refused, and a promotion that does not come within the cap end the drain at once.
  */
-async function drainRoomRelay(input: DrainRoomRelayInput): Promise<void> {
-    const drained = await drainStateGroupPresence(input.leave);
-    if (drained === undefined || !isGroupSessionDraining(drained, input.leave.sessionId)) {
-        return;
+async function drainRoomRelay(input: DrainRoomRelayInput): Promise<RelayDrainEnd> {
+    const drained = await drainStateGroupPresence(input.leave).catch((error: unknown) =>
+        input.signal?.aborted ? undefined : Promise.reject(error)
+    );
+    if (input.signal?.aborted) {
+        return 'aborted';
     }
-    const readAccepted = (): GroupLayoutIdentity | null =>
-        input.stateStore.findGroupSnapshot(input.roomRef)?.group.acceptedLayoutIdentity ?? null;
-    const held = readAccepted() ?? drained.group.acceptedLayoutIdentity;
+    if (drained === undefined || !isGroupSessionDraining(drained, input.leave.sessionId)) {
+        return 'ended';
+    }
     const promoted = await waitForSettledRead({
-        readResult: readAccepted,
-        isSettled: (accepted) => isLaterLayoutIdentity(accepted, held),
+        readResult: () => input.stateStore.findGroupSnapshot(input.roomRef)?.group.acceptedLayoutIdentity ?? null,
+        isSettled: (accepted) => isLayoutPlannedAfterDrain(accepted, drained),
         subscribe: (listener) => input.stateStore.onCacheChange(listener),
         signal: input.signal,
         timeoutMs: RELAY_DRAIN_PROMOTION_CAP_MS,
         toTimedOut: () => null,
         toAborted: () => null
     });
-    if (!isLaterLayoutIdentity(promoted, held)) {
-        return;
+    if (input.signal?.aborted) {
+        return 'aborted';
+    }
+    if (!isLayoutPlannedAfterDrain(promoted, drained)) {
+        return 'ended';
     }
     const forwardingMs = computeReplacedLayoutForwardingMs(input.replacedLayoutOverlapMs);
-    await sleepWithAbortReason(forwardingMs, input.signal, () => 'aborted').catch(() => undefined);
+    return await sleepWithAbortReason(forwardingMs, input.signal, () => 'aborted').then(
+        (): RelayDrainEnd => 'ended',
+        (): RelayDrainEnd => 'aborted'
+    );
 }
 
-function isLaterLayoutIdentity(candidate: GroupLayoutIdentity | null, held: GroupLayoutIdentity | null): boolean {
-    return candidate !== null &&
-        (held === null || resolveGroupLayoutRole({ publication: candidate, accepted: held }) === 'planned');
+/**
+ * Whether the room's accepted layout was planned after the drain: from a presence revision at or past the one the drain
+ * answered, the first to show the session draining, which the planner leaves out. The session's own held layout needs no
+ * comparison: a layout planned after the drain does not name the session, so it is never delivered to it or held by it.
+ */
+function isLayoutPlannedAfterDrain(accepted: GroupLayoutIdentity | null, drained: GroupSnapshot): boolean {
+    return accepted !== null && accepted.presenceRevision >= drained.causalRevision.presenceRevision;
 }

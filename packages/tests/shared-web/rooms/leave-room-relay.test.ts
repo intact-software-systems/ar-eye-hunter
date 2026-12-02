@@ -7,7 +7,6 @@ import type { OverlayInfo } from '@shared/api/api-config.ts';
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 import type { GroupLayoutIdentity } from '@shared/api/group-lifecycle/group-layout-identity.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
-import { CommandCancelledError } from '@shared/cache/Command.ts';
 import { computeReplacedLayoutForwardingMs } from '@shared/multicast/room-authority/resolve-rtc-room-routing-edges.ts';
 
 import { toDrainingGroupSnapshot } from '../../shared-server/rallar-system/topology/rtc-topology-test-fixtures.ts';
@@ -16,7 +15,11 @@ import { createGroupSnapshotFixture } from '../authoritative-group-fixtures.ts';
 
 const ROOM_REF = { applicationId: 'app-1', workspaceId: 'workspace-1', groupId: 'room-1' };
 const HELD: GroupLayoutIdentity = { groupRevision: 1, presenceRevision: 3, version: 1, state: 'active' };
-const WITHOUT_SELF: GroupLayoutIdentity = { groupRevision: 1, presenceRevision: 4, version: 2, state: 'active' };
+/** The presence revision of the snapshot the drain answers, the first that shows the session draining. */
+const DRAIN_PRESENCE_REVISION = 4;
+/** A re-plan made from the presence before the drain, so it still names the relay. */
+const PLANNED_BEFORE_DRAIN: GroupLayoutIdentity = { groupRevision: 1, presenceRevision: 3, version: 2, state: 'active' };
+const WITHOUT_SELF: GroupLayoutIdentity = { groupRevision: 1, presenceRevision: DRAIN_PRESENCE_REVISION, version: 3, state: 'active' };
 const OVERLAP_MS = 4_000;
 const FORWARDING_MS = computeReplacedLayoutForwardingMs(OVERLAP_MS);
 
@@ -25,6 +28,8 @@ type LeaveStep = 'drain' | 'disconnect' | 'leave';
 interface LeaveRoomHarness {
     readonly steps: LeaveStep[];
     readonly input: LeaveRoomInput;
+    /** Whether the leave cleared the store's current room. */
+    readonly clearedCurrent: boolean;
     /** The room snapshot the store holds now names `identity` accepted, and its change listeners hear it. */
     promote(identity: GroupLayoutIdentity): Promise<void>;
 }
@@ -35,6 +40,8 @@ interface LeaveRoomHarnessInput {
     /** What the drain answers: the session marked draining, a no-op that leaves it unmarked, or a refusal. */
     readonly drain: 'marked' | 'no-op' | 'refused';
     readonly signal?: AbortSignal;
+    /** Runs while the drain request is in flight, before it is answered. */
+    readonly onDrain?: () => void;
 }
 
 describe('a room leave that drains a relay first', () => {
@@ -62,6 +69,21 @@ describe('a room leave that drains a relay first', () => {
         expect(harness.steps).toEqual(['drain']);
 
         await vi.advanceTimersByTimeAsync(1);
+        await left;
+        expect(harness.steps).toEqual(['drain', 'disconnect', 'leave']);
+    });
+
+    it('keeps waiting through a layout planned before the drain and ends on the first one planned after it', async () => {
+        const harness = createLeaveRoomHarness({ neighbourPeerIds: ['peer-a', 'peer-c'], drain: 'marked' });
+
+        const left = leaveRoom(harness.input);
+        await vi.advanceTimersByTimeAsync(0);
+        await harness.promote(PLANNED_BEFORE_DRAIN);
+        await vi.advanceTimersByTimeAsync(FORWARDING_MS);
+        expect(harness.steps).toEqual(['drain']);
+
+        await harness.promote(WITHOUT_SELF);
+        await vi.advanceTimersByTimeAsync(FORWARDING_MS);
         await left;
         expect(harness.steps).toEqual(['drain', 'disconnect', 'leave']);
     });
@@ -94,17 +116,40 @@ describe('a room leave that drains a relay first', () => {
         expect(harness.steps).toEqual(['drain', 'disconnect', 'leave']);
     });
 
-    // The departure runs under the same operation, so the abort answers it as it answers an aborted leave of a leaf.
-    it('ends a relay\'s wait at once when the operation is aborted', async () => {
+    // An abort ends the drain, not the leave: the departure is still written, then the leave answers with the abort.
+    it.each(
+        [
+            ['the wait for the promotion', async () => undefined],
+            ['the forwarding half', async (harness: LeaveRoomHarness) => await harness.promote(WITHOUT_SELF)]
+        ] as const
+    )('departs at once and rejects with the abort\'s reason when aborted during %s', async (name, reach) => {
         const abort = new AbortController();
+        const reason = new Error(`aborted during ${name}`);
         const harness = createLeaveRoomHarness({ neighbourPeerIds: ['peer-a', 'peer-c'], drain: 'marked', signal: abort.signal });
 
-        const cancelled = expect(leaveRoom(harness.input)).rejects.toBeInstanceOf(CommandCancelledError);
+        const aborted = expect(leaveRoom(harness.input)).rejects.toBe(reason);
         await vi.advanceTimersByTimeAsync(0);
-        abort.abort();
+        await reach(harness);
+        abort.abort(reason);
 
-        await cancelled;
-        expect(harness.steps).toEqual(['drain']);
+        await aborted;
+        expect(harness.steps).toEqual(['drain', 'disconnect', 'leave']);
+        expect(harness.clearedCurrent).toBe(true);
+    });
+
+    it('departs and rejects with the abort\'s reason when aborted while the drain is in flight', async () => {
+        const abort = new AbortController();
+        const reason = new Error('aborted while draining');
+        const harness = createLeaveRoomHarness({
+            neighbourPeerIds: ['peer-a', 'peer-c'],
+            drain: 'marked',
+            signal: abort.signal,
+            onDrain: () => abort.abort(reason)
+        });
+
+        await expect(leaveRoom(harness.input)).rejects.toBe(reason);
+
+        expect(harness.steps).toEqual(['drain', 'disconnect', 'leave']);
     });
 });
 
@@ -112,19 +157,25 @@ function createLeaveRoomHarness(input: LeaveRoomHarnessInput): LeaveRoomHarness 
     const steps: LeaveStep[] = [];
     const listeners = new Set<StateCacheChangeListener>();
     let snapshot = toRoomSnapshot(HELD);
-    stubLeaveFetch(steps, input.drain);
+    let clearedCurrent = false;
+    stubLeaveFetch(steps, input);
     const context = createDefaultApiMiddlewareTestDouble({
         middleware: { webRtcOverlayMulticastManager: { replacedLayoutOverlapMs: OVERLAP_MS } }
     });
     const accepted = toAcceptedOverlay(input.neighbourPeerIds);
     return {
         steps,
+        get clearedCurrent() {
+            return clearedCurrent;
+        },
         input: {
             input: { roomRef: ROOM_REF, ...(input.signal === undefined ? {} : { signal: input.signal }) },
             stateStore: {
                 findGroupSnapshot: () => snapshot,
                 resolveCurrentRoomRef: () => ROOM_REF,
-                clearCurrentRoomIfMatches: () => undefined,
+                clearCurrentRoomIfMatches: () => {
+                    clearedCurrent = true;
+                },
                 onCacheChange: (listener) => {
                     listeners.add(listener);
                     return () => listeners.delete(listener);
@@ -148,19 +199,26 @@ function createLeaveRoomHarness(input: LeaveRoomHarnessInput): LeaveRoomHarness 
     };
 }
 
-function stubLeaveFetch(steps: LeaveStep[], drain: LeaveRoomHarnessInput['drain']): void {
+function stubLeaveFetch(steps: LeaveStep[], input: LeaveRoomHarnessInput): void {
     vi.stubGlobal('fetch', (request: RequestInfo | URL) => {
         const url = String(request);
         const step: LeaveStep = url.includes('/drain/') ? 'drain' : url.includes('/disconnect/') ? 'disconnect' : 'leave';
         steps.push(step);
-        if (step === 'drain' && drain === 'refused') {
+        if (step === 'drain') {
+            input.onDrain?.();
+        }
+        if (step === 'drain' && input.drain === 'refused') {
             return Promise.resolve(new Response(JSON.stringify({ error: 'refused' }), { status: 409 }));
         }
-        const answer = step === 'drain' && drain === 'marked'
-            ? toDrainingGroupSnapshot(toRoomSnapshot(HELD), 'session-1', 1)
-            : toRoomSnapshot(HELD);
+        const answer = step === 'drain' && input.drain === 'marked' ? toDrainAnswer() : toRoomSnapshot(HELD);
         return Promise.resolve(new Response(JSON.stringify(answer), { status: 200, headers: { 'content-type': 'application/json' } }));
     });
+}
+
+/** The room as the drain answers it: the session marked draining, at the drain's presence revision. */
+function toDrainAnswer(): GroupSnapshot {
+    const snapshot = toDrainingGroupSnapshot(toRoomSnapshot(HELD), 'session-1', 1);
+    return { ...snapshot, causalRevision: { ...snapshot.causalRevision, presenceRevision: DRAIN_PRESENCE_REVISION } };
 }
 
 function toRoomSnapshot(accepted: GroupLayoutIdentity): GroupSnapshot {
