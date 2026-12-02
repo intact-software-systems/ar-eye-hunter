@@ -303,7 +303,7 @@ export function toTypeDropFaultCommands(
     }));
 }
 
-export function toFaultCarriers(
+function toFaultCarriers(
     carrier: AlmConformanceCarrier
 ): readonly AlmConformanceFaultCarrier[] {
     return carrier === 'rtc-with-ws-fallback' ? ['rtc', 'ws'] : [carrier];

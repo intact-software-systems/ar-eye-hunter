@@ -17,6 +17,7 @@ import {
     type AlmConformanceScenario
 } from '@shared-test/rallar-bb-test/conformance/alm/create-alm-conformance-recipes.ts';
 import type {
+    RallarBlackBoxTestAssertCommand,
     RallarBlackBoxTestCommand,
     RallarBlackBoxTestMessagesSendCommand,
     RallarBlackBoxTestRecipe,
@@ -88,7 +89,11 @@ function toPlaces(recipe: RallarBlackBoxTestRecipe, names: readonly string[]): r
 }
 
 /** The value an assertion of the recipe expects of `field` on `resultName`'s result, or undefined. */
-function toAssertedValue(recipe: RallarBlackBoxTestRecipe, resultName: string, field: string): unknown {
+function toAssertedValue(
+    recipe: RallarBlackBoxTestRecipe,
+    resultName: string,
+    field: string
+): RallarBlackBoxTestAssertCommand['expected'] | undefined {
     const source = `resultCache.${recipe.recipeId}-${resultName}.value.${field}`;
     const assertion = recipe.commands.find((command) => command.kind === 'assert' && command.source === source);
     return assertion?.kind === 'assert' ? assertion.expected : undefined;
