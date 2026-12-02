@@ -21,6 +21,18 @@ describe('the ordered track rate', () => {
         expect(Object.isFrozen(AL_ORDERED_TRACK_RATE_LIMITS)).toBe(true);
     });
 
+    it.each([
+        { sendsPerSecond: 0, burst: 2 },
+        { sendsPerSecond: -1, burst: 2 },
+        { sendsPerSecond: 1.5, burst: 2 },
+        { sendsPerSecond: Number.NaN, burst: 2 },
+        { sendsPerSecond: 2, burst: 0 },
+        { sendsPerSecond: 2, burst: 2.5 },
+        { sendsPerSecond: 2, burst: Number.POSITIVE_INFINITY }
+    ])('fails at construction on figures that are not positive integers: %o', (limits) => {
+        expect(() => new ALOrderedTrackRate(limits)).toThrow(TypeError);
+    });
+
     it('admits a burst of two and refuses the third with the figures and the wait until the next token', () => {
         const ledger = createLedger();
 

@@ -67,6 +67,7 @@ export class ALOrderedTrackRate {
     private readonly tracks = new LatestRepository<string, ALOrderedTrackRateTrack>({ evictsPerWindow: 0 });
 
     constructor(limits: ALOrderedTrackRateLimits) {
+        assertALOrderedTrackRateLimits(limits);
         this.limits = limits;
     }
 
@@ -99,4 +100,20 @@ export class ALOrderedTrackRate {
         const refillWindowMs = this.limits.burst * 1_000 / this.limits.sendsPerSecond;
         return { bucket: RateLimiter.initWithTs(refillWindowMs, this.limits.burst, nowMs), chargedMsgIds: [] };
     }
+}
+
+/**
+ * A seam passes the default or figures `decodeALOrderedTrackRateLimits` accepted, so one that is not a positive integer
+ * is a wiring error, and it fails here rather than at a track's first charge.
+ */
+function assertALOrderedTrackRateLimits(limits: ALOrderedTrackRateLimits): void {
+    if (!isPositiveSafeInteger(limits.sendsPerSecond) || !isPositiveSafeInteger(limits.burst)) {
+        throw new TypeError(
+            `The ordered track rate requires positive integer figures, not ${limits.sendsPerSecond} a second with a burst of ${limits.burst}`
+        );
+    }
+}
+
+function isPositiveSafeInteger(value: number): boolean {
+    return Number.isSafeInteger(value) && value >= 1;
 }
