@@ -16,7 +16,6 @@ import {
     AL_ACK_STATUSES,
     decodeALAckPayload,
     decodeALNackPayload,
-    decodeALOrderingReportPayload,
     decodeALReceiptPayload,
     decodeALRepairPayload,
     type ALDeliveryCarrier
@@ -28,7 +27,9 @@ import {
 import {
     AL_MESSAGE_RESOURCE_LIMITS
 } from './al-message-resource-limits.ts';
+import { decodeALOrderingReportPayload } from './al-ordering-report-payload-codec.ts';
 import type { ALSeqRange } from './al-runtime.ts';
+import { isALServerControlMessage } from './al-server-control-message.ts';
 import { isALOwnWord } from './receipt-proof/al-receipt-proof.ts';
 
 /**
@@ -287,10 +288,6 @@ export function decodeALPeerControlMessage(msg: ALMessage): Either<ALMessageReje
     return isALServerControlMessage(control)
         ? Either.ofLeft({ code: 'unsupported', message: `AL ${control.type} control is not a peer control` })
         : Either.ofRight(control);
-}
-
-export function isALServerControlMessage(control: ALParsedControlMessage): control is ALServerControlMessage {
-    return control.type === 'receipt' || control.type === 'ordering-report';
 }
 
 export function newALAckControlMessage(id: ALMessage['id'], payload: ALAckPayload): ALMessage {

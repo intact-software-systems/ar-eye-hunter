@@ -12,14 +12,14 @@ import {
     AL_OUTBOUND_COMMIT_ATTEMPTS,
     type ALOutboundControlAdmission,
     type ALOutboundPendingControl
-} from './al-outbound-control-admission.ts';
+} from '../control/al-outbound-control-admission.ts';
+import type { ALOutboundControlAdmissionResult } from '../control/read-al-outbound-recipient-proof.ts';
+import { writeALOutboundControlAdmissionDiagnostic } from '../control/write-al-outbound-control-admission-diagnostic.ts';
 import {
     toALOutboundOrderingReportMutations,
     validateALOutboundOrderingReportAdmission,
     type ALOutboundOrderingReportAdmissionRead
 } from './compute-al-outbound-ordering-report-admission.ts';
-import type { ALOutboundControlAdmissionResult } from './read-al-outbound-recipient-proof.ts';
-import { writeALOutboundControlAdmissionDiagnostic } from './write-al-outbound-control-admission-diagnostic.ts';
 
 export interface ALOutboundOrderingReportAdmissionDependencies<TPrepared> {
     readonly admissionStore: ALOutboundAdmissionStore<TPrepared>;

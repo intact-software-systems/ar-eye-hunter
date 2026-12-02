@@ -6,12 +6,12 @@ import { AL_RTC_OVERLAY_CAPABILITIES, toALCarrierQosInputProvider } from '@share
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import {
     decodeALControlMessage,
-    isALServerControlMessage,
     type ALPeerControlMessage,
     type ALPendingAckSnapshot
 } from '@shared/al-contracts/al-control.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import type { ALQosInputProvider } from '@shared/al-contracts/al-policy.ts';
+import { isALServerControlMessage } from '@shared/al-contracts/al-server-control-message.ts';
 import {
     createInMemoryALAdmissionState,
     InMemoryAdmissionBackend,

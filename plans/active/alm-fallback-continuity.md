@@ -630,13 +630,15 @@ dropped `stale` without an answer, and the sender's handle runs to `receipt-exha
   so no migration. `unreceiptedSeq`, the `admitted`-driven position write (`readReceiptTrackPositions`,
   `toALOutboundReceiptTrackMutations`) and the receipt's sender fence are deleted; the W2 pin in
   `al-outbound-shared-ordering-head.test.ts` turned.
-- **The origin (`ALOutboundOrderingReportAdmission`).** Routed beside receipts in `acceptWsQueueBoxClientControlMessage`.
+- **The origin (`ALOutboundOrderingReportAdmission`, `alm/outbound/ordering-report/`).** The WS client hands it to
+  control admission as the trusted server's word, and the lane admits it beside receipts.
   It reads the stored row of the report's message and refuses a sequence that row does not hold; it moves every
   audience member the report does not name dropped to the sequence in the shared namespace, forward only, and removes
   the sequence from the floor, in one commit fenced on the sender; a conflict retries, then waits as pending-control
   work. It takes a report for a message a terminal receipt already ended (W3).
-- **The wait (P2, ruling 3).** `WebRtcOverlayMulticastManager.waitForPendingOrderingReports` reads the floor every
-  25 ms for an own unsequenced room send, up to `AL_ORDERING_REPORT_WAIT_MS` (1 s). The manager takes `timers`.
+- **The wait (P2, ruling 3).** `RtcOrderingReportWait`, which `WebRtcOverlayMulticastManager` runs before an RTC
+  admission, reads the floor every 25 ms for an own unsequenced room send, up to `AL_ORDERING_REPORT_WAIT_MS` (1 s).
+  The manager takes `timers`.
 - **Ruling 8.** On `not-admitted` for a copy that asked for a report, the server reads its track snapshot
   (`ALInboundMessageRuntime.readOrderingSnapshot`); at or past the copy's sequence it answers live with
   `toWsQueueBoxServerStaleCopyAnswer`: a terminal `complete` receipt naming the ingress audience outside, for a

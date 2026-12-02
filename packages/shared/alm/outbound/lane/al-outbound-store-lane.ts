@@ -67,11 +67,11 @@ import {
     AL_OUTBOUND_COMMIT_ATTEMPTS,
     type ALOutboundControlAdmission
 } from '../control/al-outbound-control-admission.ts';
-import { ALOutboundOrderingReportAdmission } from '../control/al-outbound-ordering-report-admission.ts';
 import { ALOutboundReceiptAdmission } from '../control/al-outbound-receipt-admission.ts';
 import type { ALOutboundControlAdmissionResult } from '../control/read-al-outbound-recipient-proof.ts';
 import { ALOutboundFirstHopWait } from '../first-hop/al-outbound-first-hop-wait.ts';
 import { ALOutboundLaneMessageEnd } from '../message-end/al-outbound-lane-message-end.ts';
+import { ALOutboundOrderingReportAdmission } from '../ordering-report/al-outbound-ordering-report-admission.ts';
 import type { ALOutboundCanonicalHandoff } from './al-outbound-canonical-handoff.ts';
 import { ALOutboundDequeuedAdmission } from './al-outbound-dequeued-admission.ts';
 import type { ALOutboundReceiptWorkEvidence } from './al-outbound-receipt-observation.ts';
@@ -313,11 +313,19 @@ export class ALOutboundStoreLane<TPrepared> {
         }
     }
 
-    /** A control its store cannot persist wrote nothing; its caller decides between a retry and not handled. */
+    /**
+     * A control its store cannot persist wrote nothing; its caller decides between a retry and not handled. The trusted
+     * server's ordering report moves the shared head beside the receipts, not through peer control admission.
+     */
     async acceptControlMessage(
         msg: ALMessage,
         source: ALOutboundControlSource
     ): Promise<ALOutboundControlAdmissionResult> {
+        if (msg.payload.typeId === AL_CONTROL_ORDERING_REPORT_TYPE_ID) {
+            return source === 'trusted-server'
+                ? await this.acceptServerControl(msg, this.orderingReportAdmission)
+                : { kind: 'rejected', reason: 'AL ordering report comes only from the trusted server' };
+        }
         const admitted = await this.readiness.runStoreOperation(
             () => this.repairAdmission.acceptControlMessage(msg, source),
             (unavailable): ALOutboundControlAdmissionResult => ({ kind: 'storage-unavailable', ...unavailable })
@@ -334,10 +342,6 @@ export class ALOutboundStoreLane<TPrepared> {
 
     async acceptReceipt(control: ALMessage): Promise<ALOutboundControlAdmissionResult> {
         return await this.acceptServerControl(control, this.receiptAdmission);
-    }
-
-    async acceptOrderingReport(control: ALMessage): Promise<ALOutboundControlAdmissionResult> {
-        return await this.acceptServerControl(control, this.orderingReportAdmission);
     }
 
     private async acceptServerControl(

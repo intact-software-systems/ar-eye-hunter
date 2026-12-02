@@ -1210,7 +1210,7 @@ still covers). The WS leg asks for that report wherever it states the origin's w
 `ws`, `ws-then-rtc` and the strategy's legs alike. The WS server sends it once per row at the row's dequeue, live and
 unwritten: the audience its route captured, the origin left out, and the sessions the dequeue's re-check dropped
 (`al.control.ordering-report.v1`). The origin admits it beside receipts
-([`al-outbound-ordering-report-admission.ts`](./control/al-outbound-ordering-report-admission.ts)): each audience member
+([`al-outbound-ordering-report-admission.ts`](./ordering-report/al-outbound-ordering-report-admission.ts)): each audience member
 the report does not name dropped moves to the sequence in the shared namespace, forward only, and the floor stops
 waiting on it; a mint and a report write the floor under one compare-and-set on the value they read, the report's
 commit is fenced on the sender, and a conflict retries from a fresh read, then waits as pending-control work. A report
@@ -1224,7 +1224,7 @@ writes no shared-head row.
 **The RTC send behind a pending report (P2, ruling 3).** The RTC origin's own sequenced room send whose track has a
 live pending report waits for it before its admission, reading the floor every 25 ms up to
 `AL_ORDERING_REPORT_WAIT_MS` (1 s), so it stamps the exact record; past the bound it stamps the floor
-(`WebRtcOverlayMulticastManager.waitForPendingOrderingReports`). The report lands about when the WS copy reaches its
+([`RtcOrderingReportWait`](../../multicast/rtc-ordering-report-wait.ts)). The report lands about when the WS copy reaches its
 recipients, which cannot deliver the RTC send before it anyway. A report that never lands (the origin's socket closed
 before it, limit 3 of the plan) keeps its sequence on the floor until its message expires, so each RTC send on the
 track meanwhile waits the full bound, and a recipient that sequence left out holds for at most D713's bound. A dequeue

@@ -10,10 +10,10 @@ import {
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import {
     decodeALControlMessage,
-    isALServerControlMessage,
     type ALPeerControlMessage,
     type ALPendingAckSnapshot
 } from '@shared/al-contracts/al-control.ts';
+import { isALServerControlMessage } from '@shared/al-contracts/al-server-control-message.ts';
 import type { ALOutboundControlAdmissionResult } from '@shared/alm/outbound/control/read-al-outbound-recipient-proof.ts';
 
 import { drainUntil } from '../advance-until.ts';

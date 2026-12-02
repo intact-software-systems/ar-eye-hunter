@@ -5,10 +5,10 @@ import { BrowserTopicSubscriptions } from '@shared-web/browser/messages/topic-su
 import { newALMulticastMessage, newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import {
     decodeALControlMessage,
-    isALServerControlMessage,
     newALNackControlMessage,
     type ALPeerControlMessage
 } from '@shared/al-contracts/al-control.ts';
+import { isALServerControlMessage } from '@shared/al-contracts/al-server-control-message.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import type { ALOutboundSettlementFact } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import type { RtcCarrierGapAdmission } from '@shared/multicast/compute-rtc-outbound-carrier-availability.ts';

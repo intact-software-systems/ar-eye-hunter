@@ -43,7 +43,6 @@ import { readALOutboundCanonicalMessage } from '../al-outbound-canonical-storage
 import type { ALOutboundDispatchPlan } from '../al-outbound-message-runtime.ts';
 import { toALOutboundWorkKey } from '../al-outbound-work-entry.ts';
 import type { ALControlAdmissionRead } from '../compute-al-outbound-control-admission.ts';
-import { toALOrderingReportReachedPeerIds } from '../control/compute-al-outbound-ordering-report-admission.ts';
 import type { ALOutboundFirstHopWaitSnapshot } from '../first-hop/compute-al-outbound-first-hop-wait.ts';
 import { decodeALOutboundFirstHopWait } from '../first-hop/decode-al-outbound-first-hop-wait.ts';
 import {
@@ -51,6 +50,7 @@ import {
     type ALOrderingIndexedSequence,
     type ALOrderingStoredPredecessors
 } from '../lane/compute-al-outbound-group-sent-positions.ts';
+import { toALOrderingReportReachedPeerIds } from '../ordering-report/compute-al-outbound-ordering-report-admission.ts';
 import { toALOutboundAttemptSendEffectIds } from '../to-al-outbound-effect-id.ts';
 import { isALOutboundReceiptComplete } from '../transition-al-outbound-pending-ack.ts';
 import {

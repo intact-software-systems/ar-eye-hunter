@@ -66,7 +66,7 @@ describe('the WS leg\'s ordering report admission on a head both carriers share'
         const trackKey = toALOrderingTrackKey(sends[2]!)!;
         expect(await readPendingSeqs(fixture, trackKey)).toEqual([1, 2, 3]);
 
-        expect(await fixture.ws.acceptOrderingReport(createServerOrderingReport(sends[2]!, ['a', 'b', 'c'], ['c'])))
+        expect(await fixture.ws.acceptControlMessage(createServerOrderingReport(sends[2]!, ['a', 'b', 'c'], ['c']), 'trusted-server'))
             .toEqual({ kind: 'committed' });
 
         expect(fixture.commits.at(-1)).toEqual({
@@ -83,10 +83,10 @@ describe('the WS leg\'s ordering report admission on a head both carriers share'
         const fixture = createReceiptAdmissionFixture();
         const sends = await sendRoomBroadcasts(fixture, ['first', 'second'], 'none');
         const trackKey = toALOrderingTrackKey(sends[0]!)!;
-        await fixture.ws.acceptOrderingReport(createServerOrderingReport(sends[1]!, ['a']));
+        await fixture.ws.acceptControlMessage(createServerOrderingReport(sends[1]!, ['a']), 'trusted-server');
         expect(await readPendingSeqs(fixture, trackKey)).toEqual([1]);
 
-        await fixture.ws.acceptOrderingReport(createServerOrderingReport(sends[0]!, ['a', 'b']));
+        await fixture.ws.acceptControlMessage(createServerOrderingReport(sends[0]!, ['a', 'b']), 'trusted-server');
 
         expect(await readSharedPositions(fixture, trackKey, ['a', 'b'])).toEqual({ a: 2, b: 1 });
         expect(await readPendingSeqs(fixture, trackKey)).toEqual([]);
@@ -98,7 +98,7 @@ describe('the WS leg\'s ordering report admission on a head both carriers share'
         const trackKey = toALOrderingTrackKey(sends[0]!)!;
         fixture.beforeNextCommit.push(() => commitRtcPairMint(fixture.stores, createRoomBroadcast('rtc-3', 'chat')));
 
-        expect(await fixture.ws.acceptOrderingReport(createServerOrderingReport(sends[1]!, ['a'])))
+        expect(await fixture.ws.acceptControlMessage(createServerOrderingReport(sends[1]!, ['a']), 'trusted-server'))
             .toEqual({ kind: 'committed' });
 
         expect(fixture.commits.slice(-2).map((commit) => commit.status)).toEqual(['conflict', 'committed']);
@@ -110,11 +110,11 @@ describe('the WS leg\'s ordering report admission on a head both carriers share'
         const sends = await sendRoomBroadcasts(fixture, ['first', 'second']);
         const trackKey = toALOrderingTrackKey(sends[0]!)!;
         fixture.beforeNextCommit.push(async () => {
-            expect(await fixture.ws.acceptOrderingReport(createServerOrderingReport(sends[1]!, ['a'])))
+            expect(await fixture.ws.acceptControlMessage(createServerOrderingReport(sends[1]!, ['a']), 'trusted-server'))
                 .toEqual({ kind: 'committed' });
         });
 
-        expect(await fixture.ws.acceptOrderingReport(createServerOrderingReport(sends[0]!, ['a'])))
+        expect(await fixture.ws.acceptControlMessage(createServerOrderingReport(sends[0]!, ['a']), 'trusted-server'))
             .toEqual({ kind: 'committed' });
 
         // The earlier report read `a` at 0 and would write 1; the sender fence makes it read `a` at 2 again.
@@ -142,10 +142,13 @@ describe('the WS leg\'s ordering report admission on a head both carriers share'
         const committed = fixture.commits.length;
 
         expect(
-            await fixture.ws.acceptOrderingReport(createServerOrderingReport({
-                ...unsequenced,
-                ordering: { orderingKey: 'chat', seq: 1 }
-            }, ['a', 'b']))
+            await fixture.ws.acceptControlMessage(
+                createServerOrderingReport({
+                    ...unsequenced,
+                    ordering: { orderingKey: 'chat', seq: 1 }
+                }, ['a', 'b']),
+                'trusted-server'
+            )
         ).toMatchObject({ kind: 'rejected' });
 
         expect(fixture.commits).toHaveLength(committed);

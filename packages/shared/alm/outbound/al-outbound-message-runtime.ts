@@ -13,7 +13,7 @@ import {
     type ALStoreDurability,
     type ALSupersedenceAlgo
 } from '../../al-contracts/al-policy.ts';
-import { toALSequenceMintTrackKey, type ALSeqRange } from '../../al-contracts/al-runtime.ts';
+import type { ALSeqRange } from '../../al-contracts/al-runtime.ts';
 import type { ALPublicationStageLimit } from '../../al-contracts/publication/al-publication-stage-limits.ts';
 import type { ALReceiptProofKeys, ALReceiptProofRefusal } from '../../al-contracts/receipt-proof/al-receipt-proof.ts';
 import { toALMessageTrace, type ALMessageTrace } from '../../al-contracts/trace/to-al-message-trace.ts';
@@ -958,7 +958,10 @@ export class ALOutboundMessageRuntime<TPrepared> {
         );
     }
 
-    /** The source decides trust: only the trusted server of a WS client speaks for a relay it does not name. */
+    /**
+     * The source decides trust: only the trusted server of a WS client speaks for a relay it does not name, and only it
+     * sends an ordering report.
+     */
     async acceptControlMessage(
         msg: ALMessage,
         source: ALOutboundControlSource
@@ -983,33 +986,6 @@ export class ALOutboundMessageRuntime<TPrepared> {
             return { kind: 'not-handled' };
         }
         return await (await this.readLaneForControl(control)).acceptReceipt(control);
-    }
-
-    /**
-     * The sequences of the track this owner's unsequenced send would mint on whose ordering report is pending, ascending;
-     * none for a send that mints no sequence. Read for the RTC pair's wait (ruling 3), never written.
-     */
-    async readPendingOrderingReportSeqs(msg: ALMessage): Promise<readonly number[]> {
-        const trackKey = toALSequenceMintTrackKey(msg);
-        if (this.disposed || trackKey === undefined) {
-            return [];
-        }
-        return await this.dependencies.admissionStore.readPendingReportSeqs(trackKey);
-    }
-
-    /**
-     * The WS server's ordering report about a sequence this owner's WS leg sent; it moves the shared head the session's
-     * carrier pairs read, never work unless its commit keeps losing.
-     */
-    async acceptOrderingReport(control: ALMessage): Promise<ALOutboundControlAdmissionResult> {
-        if (this.disposed) {
-            return { kind: 'not-handled' };
-        }
-        await this.ready();
-        if (this.disposed) {
-            return { kind: 'not-handled' };
-        }
-        return await (await this.readLaneForControl(control)).acceptOrderingReport(control);
     }
 
     /**

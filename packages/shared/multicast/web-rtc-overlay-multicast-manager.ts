@@ -23,12 +23,8 @@ import { isALDeliveryAdmissionFallbackVerdict } from '../alm/delivery/resolve-al
 import type { ALInboundPlanningObservations } from '../alm/inbound/al-inbound-admission-store.ts';
 import type { ALInboundMessageRuntime } from '../alm/inbound/al-inbound-message-runtime.ts';
 import { computeALOutboundAckRefusal } from '../alm/outbound/admission/compute-al-outbound-ack-refusal.ts';
-import { AL_ORDERING_REPORT_WAIT_MS } from '../alm/outbound/admission/sequencing/al-outbound-room-sent-floor.ts';
 import { computeALOutboundOrderingRefusal } from '../alm/outbound/admission/sequencing/compute-al-outbound-ordering-refusal.ts';
-import {
-    isALOutboundSequencedRoomSend,
-    toALOutboundMintingPlan
-} from '../alm/outbound/admission/sequencing/to-al-outbound-minting-plan.ts';
+import { toALOutboundMintingPlan } from '../alm/outbound/admission/sequencing/to-al-outbound-minting-plan.ts';
 import {
     AL_SUBMISSION_NOT_READY_RETRY_MS,
     ALOutboundDispatchPlan,
@@ -71,8 +67,6 @@ import type { OverlayLayoutTransition } from '../repository/overlay-layout-trans
 import { CircuitBreaker } from '../resilience/circuit-breaker.ts';
 import { Either } from '../resilience/Either.ts';
 import type { RateLimiter } from '../resilience/rate-limiter.ts';
-import type { Timers } from '../resilience/timers.ts';
-import { readUntil } from '../resilience/timing/read-until.ts';
 import { QueueBoxUtilities } from '../services/queue-box-utilities.ts';
 import type { WebRtcConnectionService } from '../services/web-rtc-connection-service.ts';
 import type { PublicationCrypto } from '../signature/publication-crypto.ts';
@@ -124,6 +118,7 @@ import {
     type RtcRoomSnapshotAdmission
 } from './room-authority/rtc-room-snapshot-admission.ts';
 import { toALLayoutPlanningContext } from './room-authority/to-al-layout-planning-context.ts';
+import { RtcOrderingReportWait } from './rtc-ordering-report-wait.ts';
 import { RtcOutboundSubmission } from './rtc-outbound-submission.ts';
 import { toALOutboundDropReasonCodeFromHandlingPlan } from './to-al-outbound-drop-reason-code-from-handling-plan.ts';
 import { toRtcAckTrackingPlan } from './to-rtc-ack-tracking-plan.ts';
@@ -151,9 +146,6 @@ type RtcOutgoingPlanStage = 'admission' | 'dequeue' | 'replan' | 'hand-over';
 
 /** The plans that re-send a stored own message: each re-reads the origin's publish grant on a granted topic (S3-R8). */
 const RTC_STORED_SEND_STAGES: ReadonlySet<RtcOutgoingPlanStage> = new Set(['replan', 'dequeue']);
-
-/** How often a send waiting for pending ordering reports reads the floor again. */
-const RTC_ORDERING_REPORT_POLL_MS = 25;
 
 /** An origin plan's message as carried and as its sender gave it, its policy, and whether it re-sends a stored copy. */
 interface RtcOriginRefusalInput {
@@ -196,12 +188,10 @@ export namespace WebRtcOverlayMulticastManager {
         readPeer(peerId: PeerId): Peer | undefined;
     }
 
-    export interface Dependencies {
+    export interface Dependencies extends RtcOrderingReportWait.Input {
         readonly creationNow: QueueBoxUtilities.CreationClock;
         /** Epoch-ms domain of the supplied limiter; seed custom limiters with RateLimiter.initWithTs. */
         readonly quotaNow: () => number;
-        /** Bounds an own sequenced room send's wait for the WS leg's pending ordering reports. */
-        readonly timers: Timers;
         readonly connectionService: Connection;
         readonly groupCache: ReadableKeyedValues<string, GroupSnapshot>;
         readonly overlayCache: ReadableKeyedValues<string, OverlayInfo>;
@@ -252,7 +242,7 @@ export class WebRtcOverlayMulticastManager {
     private readonly circuitBreaker: CircuitBreaker;
     private readonly rateLimiter: RateLimiter;
     private readonly quotaNow: () => number;
-    private readonly timers: Timers;
+    private readonly orderingReports: RtcOrderingReportWait;
     private readonly faultPort: TransportFaultPort;
     /** An ES private field: the advanced middleware hands app code this manager, never its signing carrier. */
     readonly #publications: RtcSignedPublicationCarrier;
@@ -274,7 +264,7 @@ export class WebRtcOverlayMulticastManager {
         this.circuitBreaker = dependencies.circuitBreaker;
         this.rateLimiter = dependencies.rateLimiter;
         this.quotaNow = dependencies.quotaNow;
-        this.timers = dependencies.timers;
+        this.orderingReports = new RtcOrderingReportWait(dependencies);
         this.qosProvider = dependencies.qosProvider;
         this.faultPort = dependencies.faultPort;
         this.#publications = new RtcSignedPublicationCarrier({
@@ -478,39 +468,8 @@ export class WebRtcOverlayMulticastManager {
         if (!this.rateLimiter.allowAt(this.quotaNow())) {
             return this.refuseHandoff(msgs, 'rate-limited');
         }
-        await this.waitForPendingOrderingReports(msgs);
+        await this.orderingReports.waitFor(msgs);
         return await this.enqueueThroughCircuitBreaker(msgs);
-    }
-
-    /**
-     * An own sequenced room send whose track has a WS-leg sequence with its ordering report pending waits for that
-     * report, bounded by `AL_ORDERING_REPORT_WAIT_MS` (ruling 3), so its admission stamps the exact record rather than
-     * the floor. A recipient cannot deliver this send before the pending one anyway, which reaches it over WS at about
-     * the time its report reaches this origin. A read that fails ends the wait: the admission then stamps the floor.
-     */
-    private async waitForPendingOrderingReports(msgs: readonly ALMessage[]): Promise<void> {
-        const selfPeerId = this.connectionService.input.sessionId;
-        const minting = msgs.filter((msg) =>
-            msg.id.senderId === selfPeerId && msg.ordering?.seq === undefined && isALOutboundSequencedRoomSend(msg)
-        );
-        if (minting.length === 0) {
-            return;
-        }
-        const deadlineAtMs = this.timers.nowMs() + AL_ORDERING_REPORT_WAIT_MS;
-        await Promise.all(minting.map(async (msg) => {
-            try {
-                await readUntil({
-                    timers: this.timers,
-                    intervalMs: RTC_ORDERING_REPORT_POLL_MS,
-                    deadlineAtMs,
-                    read: async () => await this.outboundRuntime.readPendingOrderingReportSeqs(msg),
-                    accept: (pending) => pending.length === 0
-                });
-            }
-            catch (error) {
-                console.warn(`RTC send ${msg.id.msgId} stopped waiting for ordering reports: ${String(error)}`);
-            }
-        }));
     }
 
     private toUnsignedPublicationRefusal(msg: ALMessage): ALOutboundEnqueueResult | undefined {

@@ -5,7 +5,8 @@ import { toRtcHeldSends } from '../../alm-conformance-fault-commands.ts';
 import {
     toOrderedSendCommands,
     toReachedCommands,
-    toSentCommands
+    toSentCommands,
+    type AlmConformanceOrderedSendOptions
 } from '../../alm-conformance-ordering-commands.ts';
 import {
     FULL_TAGS,
@@ -93,12 +94,12 @@ function toLeftOutSenderCommands(sender: AlmConformanceStepInput): readonly Rall
     ];
 }
 
-function toLeftOutSendOptions(seq: number) {
+function toLeftOutSendOptions(seq: number): AlmConformanceOrderedSendOptions {
     switch (seq) {
         case UNRECEIPTED_LEFT_OUT:
-            return { ...HAND_OVER_SEND_OPTIONS, ack: 'none', exceptPeers: [HAND_OVER_LEFT_OUT_ROLE] } as const;
+            return { ...HAND_OVER_SEND_OPTIONS, ack: 'none', exceptPeers: [HAND_OVER_LEFT_OUT_ROLE] };
         case RECEIPTED_LEFT_OUT:
-            return { ...HAND_OVER_SEND_OPTIONS, exceptPeers: [HAND_OVER_LEFT_OUT_ROLE] } as const;
+            return { ...HAND_OVER_SEND_OPTIONS, exceptPeers: [HAND_OVER_LEFT_OUT_ROLE] };
         default:
             return HAND_OVER_SEND_OPTIONS;
     }

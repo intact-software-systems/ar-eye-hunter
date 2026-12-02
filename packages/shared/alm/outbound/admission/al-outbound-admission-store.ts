@@ -53,7 +53,6 @@ import {
     ALOutboundControlAdmission,
     type CreateALOutboundControlAdmissionInput
 } from '../control/al-outbound-control-admission.ts';
-import type { ALOutboundOrderingReportAdmissionSurface } from '../control/compute-al-outbound-ordering-report-admission.ts';
 import type { ALOutboundReceiptAdmissionSurface } from '../control/compute-al-outbound-receipt-admission.ts';
 import { writeALOutboundTimeoutCompletions } from '../control/write-al-outbound-timeout-completions.ts';
 import type { ALOutboundFirstHopWaitSnapshot } from '../first-hop/compute-al-outbound-first-hop-wait.ts';
@@ -64,6 +63,7 @@ import type {
 } from '../lane/compute-al-outbound-group-sent-positions.ts';
 import { readALOutboundMessageEnd } from '../message-end/read-al-outbound-message-end.ts';
 import type { ALOutboundMessageEndRead } from '../message-end/to-al-outbound-message-end-bundle.ts';
+import type { ALOutboundOrderingReportAdmissionSurface } from '../ordering-report/compute-al-outbound-ordering-report-admission.ts';
 import {
     ALOutboundAdmissionEffectStore,
     type ALOutboundEffectCandidate,
