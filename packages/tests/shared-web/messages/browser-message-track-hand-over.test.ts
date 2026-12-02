@@ -8,6 +8,7 @@ import { BrowserRallarMessageDispatch } from '@shared-web/browser/messages/brows
 import { BrowserSessionDeliveries } from '@shared-web/browser/messages/browser-session-deliveries.ts';
 import { BrowserPublicationStages } from '@shared-web/browser/messages/publication/browser-publication-stages.ts';
 import type { RallarMessageHandle } from '@shared-web/browser/messages/rallar-message-contracts.ts';
+import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
 import { newALMulticastMessage, newALRoute, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
 import { computeALOrderingObservation, type ALOrderingAcceptance } from '@shared/alm/compute-al-ordering-observation.ts';
@@ -17,6 +18,7 @@ import type { ALOutboundEnqueueResult } from '@shared/alm/outbound/al-outbound-m
 import { decodeALOutboundTransportMessage } from '@shared/alm/outbound/al-outbound-transport-message.ts';
 import { createInMemoryALAdmissionState } from '@shared/mod.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
+import { Either } from '@shared/resilience/Either.ts';
 import { toWsQueueBoxServerRecipientCopy } from '@shared/services/ws-queue-box-server/scope/to-ws-queue-box-server-recipient-copy.ts';
 
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
@@ -33,14 +35,31 @@ import {
     ORIGIN_ROOM
 } from '../../shared/multicast/rtc-origin-overlay-fixture.ts';
 import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
+import { createDefaultBrowserServerClockFixture } from '../connection/browser-server-clock-fixture.ts';
 
 /** The browser session both carriers send for. */
 const SESSION_ID = 'a';
+
+/** A fallback send that RTC refuses at admission, so WS takes it at once. */
+const REFUSED_ON_RTC = { leg: 'refused-on-rtc' } as const;
 
 /** One message's leg as the WS pair admitted it, and whether it came as a hand-over. */
 interface WsAdmission {
     readonly entry: 'send' | 'hand-over';
     readonly message: ALMessage;
+}
+
+/**
+ * How a track send's first leg goes: `rtc` and `refused-on-rtc` are `rtc-with-ws-fallback` sends, admitted on RTC or
+ * refused there with `no-route` (which mints nothing) and so taken by WS at admission; `ws` is a plain WS send and
+ * `ws-then-rtc` the strategy that starts on WS.
+ */
+type TrackSendLeg = 'rtc' | 'refused-on-rtc' | 'ws' | 'ws-then-rtc';
+
+interface TrackSendOptions {
+    readonly leg?: TrackSendLeg;
+    /** False: the send states no deadline, so nothing in its WS admission reads the server clock. */
+    readonly withDeadline?: boolean;
 }
 
 interface TrackSession {
@@ -50,10 +69,14 @@ interface TrackSession {
     readonly rtcHandedOver: string[];
     /** The RTC frames recipient b's next hop captured. */
     readonly rtcFrames: () => readonly ALMessage[];
-    /** Sends one `rtc-with-ws-fallback` room send on the `chat` track; `refusedOnRtc` takes RTC's `no-route`. */
-    send(name: string, refusedOnRtc?: boolean): RallarMessageHandle;
+    /** Sends one room send on the `chat` track, with a 30 s deadline unless the options name another. */
+    send(name: string, options?: TrackSendOptions): RallarMessageHandle;
     /** States one settlement of the RTC leg, as the RTC owner would. */
     settle(settlement: ALDeliverySettlement): void;
+    /** Holds every RTC admission given from now until the returned release runs. */
+    holdRtcAdmissions(): () => void;
+    /** Whether the connection's server clock has a reading: without one, no deadline can be judged. */
+    setClockReading(available: boolean): void;
 }
 
 /**
@@ -78,6 +101,18 @@ function createTrackSession(): TrackSession {
     const wsAdmissions: WsAdmission[] = [];
     const rtcHandedOver: string[] = [];
     const refused = new Set<string>();
+    let rtcAdmissionHold: Promise<void> | undefined;
+    let clockReading = true;
+    const clock = createDefaultBrowserServerClockFixture();
+    const serverTime: ApiMiddleware['serverTime'] = {
+        signal: clock.signal,
+        readWindow: () =>
+            clockReading
+                ? clock.readWindow()
+                : Either.ofLeft({ code: 'closed', cause: new Error('The test clock has no reading.') }),
+        readWorkEpochMs: () => clock.readWorkEpochMs(),
+        close: async (reason) => await clock.close(reason)
+    };
     const admitOnWs = async (message: ALMessage, entry: WsAdmission['entry']): Promise<ALOutboundEnqueueResult> => {
         const result = await ws.enqueueIfAbsent(message);
         wsAdmissions.push({ entry, message: result.message });
@@ -85,17 +120,20 @@ function createTrackSession(): TrackSession {
     };
     const context = createDefaultApiMiddlewareTestDouble({
         session: { sessionId: SESSION_ID, clientId: SESSION_ID },
+        serverTime,
         middleware: {
             rtcRxStreamer: {
-                enqueueOutboxIfAbsent: async (message, carrierGap) =>
-                    refused.has(message.id.msgId)
+                enqueueOutboxIfAbsent: async (message, carrierGap) => {
+                    await rtcAdmissionHold;
+                    return refused.has(message.id.msgId)
                         ? {
                             verdict: { kind: 'unroutable', reason: 'no-route', detail: 'No RTC route.' },
                             message,
                             entries: [],
                             trackedReceiptAlgo: 'none'
                         }
-                        : await origin.manager.enqueueLegIfAbsent(message, carrierGap),
+                        : await origin.manager.enqueueLegIfAbsent(message, carrierGap);
+                },
                 handOverOutbox: async (msgId) => {
                     rtcHandedOver.push(msgId);
                     await origin.manager.handOver(msgId);
@@ -135,19 +173,20 @@ function createTrackSession(): TrackSession {
         wsAdmissions,
         rtcHandedOver,
         rtcFrames: () => origin.channels.b!.sent,
-        send: (name, refusedOnRtc = false) => {
-            const message = createRoomMulticast(name);
-            if (refusedOnRtc) {
+        send: (name, { leg = 'rtc', withDeadline = true } = {}) => {
+            const message = createRoomMulticast(name, withDeadline ? 30_000 : undefined);
+            if (leg === 'refused-on-rtc') {
                 refused.add(message.id.msgId);
             }
-            const handle = deliveries.open({ message, carrier: 'rtc', readDeadlineEpochMs: Date.now });
+            const carrier = leg === 'ws' || leg === 'ws-then-rtc' ? 'ws' : 'rtc';
+            const handle = deliveries.open({ message, carrier, readDeadlineEpochMs: Date.now });
             dispatch.send({
                 requestedConfiguration: undefined,
                 rtcCapture: { status: 'unavailable', reason: 'absent' },
                 context,
-                carrier: 'rtc',
+                carrier,
                 message,
-                canFallback: true,
+                canFallback: leg !== 'ws',
                 admittedCopy: false,
                 payloadIssues: [],
                 access: 'members',
@@ -156,12 +195,23 @@ function createTrackSession(): TrackSession {
             });
             return handle;
         },
-        settle: (settlement) => epoch.settlements[settlement.carrier](settlement)
+        settle: (settlement) => epoch.settlements[settlement.carrier](settlement),
+        holdRtcAdmissions: () => {
+            const hold = Promise.withResolvers<void>();
+            rtcAdmissionHold = hold.promise;
+            return () => {
+                rtcAdmissionHold = undefined;
+                hold.resolve();
+            };
+        },
+        setClockReading: (available) => {
+            clockReading = available;
+        }
     };
 }
 
 /** The RTC room multicast of the session on the `chat` track, asking its outbound for the sequence. */
-function createRoomMulticast(name: string): ALMessage {
+function createRoomMulticast(name: string, ttlMs: number | undefined): ALMessage {
     return newALMulticastMessage(
         {
             createdAtEpochMs: Date.now(),
@@ -170,7 +220,7 @@ function createRoomMulticast(name: string): ALMessage {
             groupRef: ORIGIN_ROOM,
             typeId: 'chat.message.v1',
             resource: { name },
-            options: { ttlMs: 30_000, orderingKey: 'chat' }
+            options: { ttlMs, orderingKey: 'chat' }
         }
     );
 }
@@ -236,11 +286,11 @@ function toServerOutcome(session: TrackSession): Readonly<{ statuses: readonly s
 describe('a track\'s sequences reach the WS pair in ascending order (ruling 9)', () => {
     it('hands over a lower sequence still live on RTC before an admission-time fallback mints the next one', async () => {
         const session = createTrackSession();
-        await waitForLeg(session.send('fallback-1', true));
+        await waitForLeg(session.send('fallback-1', REFUSED_ON_RTC));
         const second = session.send('rtc-2');
         await waitForLeg(second);
 
-        const third = session.send('fallback-3', true);
+        const third = session.send('fallback-3', REFUSED_ON_RTC);
         await waitForLeg(third);
 
         expect(toAdmittedSeqs(session)).toEqual(['send:1', 'hand-over:2', 'send:3']);
@@ -257,7 +307,7 @@ describe('a track\'s sequences reach the WS pair in ascending order (ruling 9)',
 
     it('hands over a lower sequence still live on RTC before a higher one that hands over first', async () => {
         const session = createTrackSession();
-        await waitForLeg(session.send('fallback-1', true));
+        await waitForLeg(session.send('fallback-1', REFUSED_ON_RTC));
         const second = session.send('rtc-2');
         await waitForLeg(second);
         const third = session.send('rtc-3');
@@ -266,7 +316,7 @@ describe('a track\'s sequences reach the WS pair in ascending order (ruling 9)',
         session.settle(toNotYetInSyncExhausted(third));
         await vi.waitFor(() => expect(session.wsAdmissions).toHaveLength(3));
         session.settle(toNotYetInSyncExhausted(second));
-        await new Promise((resolve) => setTimeout(resolve, 0));
+        await settleTurns();
 
         expect(toAdmittedSeqs(session)).toEqual(['send:1', 'hand-over:2', 'hand-over:3']);
         expect(session.rtcHandedOver).toEqual([second.msgId, third.msgId]);
@@ -287,7 +337,7 @@ describe('a track\'s sequences reach the WS pair in ascending order (ruling 9)',
         session.settle(toNotYetInSyncExhausted(handles[0]!));
         session.settle(toNotYetInSyncExhausted(handles[1]!));
         await vi.waitFor(() => expect(session.wsAdmissions).toHaveLength(3));
-        await new Promise((resolve) => setTimeout(resolve, 0));
+        await settleTurns();
 
         expect(toAdmittedSeqs(session)).toEqual(['hand-over:1', 'hand-over:2', 'hand-over:3']);
     });
@@ -298,7 +348,7 @@ describe('a track\'s sequences reach the WS pair in ascending order (ruling 9)',
         await waitForLeg(first);
 
         session.settle(toNotYetInSyncExhausted(first));
-        const second = session.send('fallback-2', true);
+        const second = session.send('fallback-2', REFUSED_ON_RTC);
         await waitForLeg(second);
         await vi.waitFor(() => expect(session.wsAdmissions).toHaveLength(2));
 
@@ -312,7 +362,7 @@ describe('a track\'s sequences reach the WS pair in ascending order (ruling 9)',
 
         session.settle(toNotYetInSyncExhausted(first));
         const second = session.send('rtc-2');
-        const third = session.send('fallback-3', true);
+        const third = session.send('fallback-3', REFUSED_ON_RTC);
         await Promise.all([second, third].map(waitForLeg));
         await vi.waitFor(() => expect(session.wsAdmissions).toHaveLength(3));
 
@@ -325,7 +375,7 @@ describe('a track\'s sequences reach the WS pair in ascending order (ruling 9)',
         const first = session.send('rtc-1');
         await waitForLeg(first);
         await vi.waitFor(() => expect(session.rtcFrames()).toHaveLength(1));
-        await waitForLeg(session.send('fallback-2', true));
+        await waitForLeg(session.send('fallback-2', REFUSED_ON_RTC));
         const [handedOver] = session.wsAdmissions;
         expect(handedOver?.message.id.msgId).toBe(first.msgId);
 
@@ -356,4 +406,110 @@ describe('a track\'s sequences reach the WS pair in ascending order (ruling 9)',
 
         expect(answers[1]).toBe('duplicate');
     });
+
+    it('hands over a lower leg that settles as a higher fresh fallback is given, before that fallback', async () => {
+        const session = createTrackSession();
+        const first = session.send('rtc-1');
+        await waitForLeg(first);
+
+        const second = session.send('fallback-2', REFUSED_ON_RTC);
+        session.settle(toNotYetInSyncExhausted(first));
+        await waitForLeg(second);
+        await vi.waitFor(() => expect(session.wsAdmissions).toHaveLength(2));
+        await settleTurns();
+
+        expect(toAdmittedSeqs(session)).toEqual(['hand-over:1', 'send:2']);
+        expect(session.rtcHandedOver).toEqual([first.msgId]);
+        expect(first.lifecycle().evidence.carrierFallback).toMatchObject({ reason: 'not-yet-in-sync-exhausted' });
+        expect(toServerOutcome(session).statuses).toEqual(['entered:1', 'in-order:2']);
+    });
+
+    it('hands over a lower leg that settles while several higher fresh fallbacks wait in the track, before all of them', async () => {
+        const session = createTrackSession();
+        const first = session.send('rtc-1');
+        await waitForLeg(first);
+
+        const fallbacks = ['fallback-2', 'fallback-3', 'fallback-4'].map((name) => session.send(name, REFUSED_ON_RTC));
+        session.settle(toNotYetInSyncExhausted(first));
+        await Promise.all(fallbacks.map(waitForLeg));
+        await vi.waitFor(() => expect(session.wsAdmissions).toHaveLength(4));
+        await settleTurns();
+
+        expect(toAdmittedSeqs(session)).toEqual(['hand-over:1', 'send:2', 'send:3', 'send:4']);
+        expect(session.rtcHandedOver).toEqual([first.msgId]);
+    });
+
+    it('hands over a lower leg that settles inside a higher fresh fallback\'s RTC admission, before that fallback', async () => {
+        const session = createTrackSession();
+        const first = session.send('rtc-1');
+        await waitForLeg(first);
+
+        const release = session.holdRtcAdmissions();
+        const second = session.send('fallback-2', REFUSED_ON_RTC);
+        await settleTurns();
+        session.settle(toNotYetInSyncExhausted(first));
+        release();
+        await waitForLeg(second);
+        await vi.waitFor(() => expect(session.wsAdmissions).toHaveLength(2));
+        await settleTurns();
+
+        expect(toAdmittedSeqs(session)).toEqual(['hand-over:1', 'send:2']);
+    });
+
+    it.each(['ws', 'ws-then-rtc'] as const)(
+        'hands over a lower sequence still live on RTC before a %s send mints the next one on WS',
+        async (leg) => {
+            const session = createTrackSession();
+            const first = session.send('rtc-1');
+            await waitForLeg(first);
+
+            const second = session.send('ws-2', { leg });
+            await waitForLeg(second);
+            await vi.waitFor(() => expect(session.wsAdmissions).toHaveLength(2));
+
+            expect(toAdmittedSeqs(session)).toEqual(['hand-over:1', 'send:2']);
+            expect(session.rtcHandedOver).toEqual([first.msgId]);
+            expect(first.lifecycle().evidence.carrierFallback).toMatchObject({ reason: 'track-order' });
+            expect(toServerOutcome(session).statuses).toEqual(['entered:1', 'in-order:2']);
+        }
+    );
+
+    it('lets a plain WS send wait for a lower RTC admission of its track, then hands that leg over first', async () => {
+        const session = createTrackSession();
+        const release = session.holdRtcAdmissions();
+        const first = session.send('rtc-1');
+        const second = session.send('ws-2', { leg: 'ws' });
+        await settleTurns();
+        expect(session.wsAdmissions).toEqual([]);
+
+        release();
+        await Promise.all([first, second].map(waitForLeg));
+        await vi.waitFor(() => expect(session.wsAdmissions).toHaveLength(2));
+
+        expect(toAdmittedSeqs(session)).toEqual(['hand-over:1', 'send:2']);
+    });
+
+    it('lets go of a lower leg it cannot judge when a WS send mints the next sequence with no clock reading', async () => {
+        const session = createTrackSession();
+        const first = session.send('rtc-1');
+        await waitForLeg(first);
+
+        session.setClockReading(false);
+        const second = session.send('ws-2', { leg: 'ws', withDeadline: false });
+        await waitForLeg(second);
+        await vi.waitFor(() => expect(session.wsAdmissions).toHaveLength(1));
+        session.setClockReading(true);
+        session.settle(toNotYetInSyncExhausted(first));
+        await settleTurns();
+
+        // Released, the lower leg stays RTC's to its own end: it never reaches WS behind the sequence above it.
+        expect(toAdmittedSeqs(session)).toEqual(['send:2']);
+        expect(session.rtcHandedOver).toEqual([]);
+        expect(first.lifecycle().evidence.carrierFallback).toBeUndefined();
+    });
 });
+
+/** Lets every queued task of the session run to its next wait. */
+async function settleTurns(): Promise<void> {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+}

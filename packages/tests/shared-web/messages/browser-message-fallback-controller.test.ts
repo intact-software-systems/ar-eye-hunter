@@ -1,4 +1,5 @@
 import { BrowserDeliverySettlements } from '@shared-web/browser/connection/browser-delivery-settlements.ts';
+import { BrowserMessageFallbackController } from '@shared-web/browser/messages/browser-message-fallback-controller.ts';
 import { BrowserRallarDeliveryRegistry } from '@shared-web/browser/messages/browser-rallar-delivery-registry.ts';
 import { BrowserRallarMessageDispatch } from '@shared-web/browser/messages/browser-rallar-message-dispatch.ts';
 import { BrowserSessionDeliveries } from '@shared-web/browser/messages/browser-session-deliveries.ts';
@@ -22,6 +23,7 @@ import {
     vi
 } from 'vitest';
 import { NO_RTC_GRANTED_TOPICS } from '../../shared/multicast/rtc-granted-topic-reader-fixtures.ts';
+import { createManualTimers } from '../../shared/resilience/manual-timers.ts';
 import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
 
 const ROOM = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room-1' };
@@ -405,5 +407,23 @@ describe('post-admission fallback within the deadline (D56)', () => {
         expect(handle.lifecycle().state).toBe('cancelled');
         expect(fixture.handedOver).toEqual([]);
         expect(fixture.admissions.map((admission) => admission.carrier)).toEqual(['rtc']);
+    });
+
+    it('lets a track\'s next task start once a hand-over or admission held the track for 10.5 s without settling', async () => {
+        const timers = createManualTimers(0);
+        const controller = new BrowserMessageFallbackController(timers);
+        const ran: string[] = [];
+        void controller.runInTrackOrder('track', () => new Promise<void>(() => {}));
+        const next = controller.runInTrackOrder('track', async () => {
+            ran.push('next');
+        });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+
+        await timers.advance(10_499);
+        expect(ran).toEqual([]);
+        await timers.advance(1);
+        await next;
+
+        expect(ran).toEqual(['next']);
     });
 });
