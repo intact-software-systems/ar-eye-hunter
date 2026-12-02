@@ -572,6 +572,34 @@ describe('QueueBoxPubSubBridge', () => {
         expect(addressed).toEqual([['subscriber'], ['subscriber']]);
     });
 
+    it('has the remote instance send the ordering report from the notice\'s judgement, the origin\'s socket being anywhere', async () => {
+        const bridge = createBridge();
+        const entry = createCanonicalRoomOutboxEntry(Date.now());
+        const outbox = new InMemoryQueueBox();
+        await persistCanonicalEntry(outbox, entry);
+        const orderingReports: OrderingReportSend[] = [];
+        await installQueueBoxPubSubBridge({
+            wsQBoxServerService: createTestQueueBoxPubSubWsService({
+                outbox,
+                readAudience: async () => ['subscriber', 'revoked'],
+                orderingReports
+            }),
+            bridge,
+            channel: 'queuebox-events',
+            publisherId: 'local'
+        });
+
+        await bridge.subscriber!(
+            toPubSubMessage({ channel: 'queuebox-events', publisherId: 'remote', entry, droppedSessionIds: ['revoked'] })
+        );
+
+        expect(orderingReports).toEqual([{
+            msgId: decodePersistedALMessage(entry.resource).id.msgId,
+            audiencePeerIds: ['subscriber', 'revoked'],
+            judgedDrops: ['revoked']
+        }]);
+    });
+
     it('sends nothing and requeues a remote frozen-audience row whose re-check cannot read (D498)', async () => {
         const bridge = createBridge();
         const entry = { ...createCanonicalRoomOutboxEntry(Date.now()), status: EntityStatus.RESERVED };
@@ -1873,6 +1901,14 @@ interface CreateTestQueueBoxPubSubWsServiceInput {
     /** Whether the row reaches only its frozen audience (a granted topic); none does by default. */
     readonly requiresFrozenAudience?: (message: ALMessage) => boolean;
     readonly outsideWrites?: { msgId: string; sessionIds: readonly string[]; judgement: WsOutsideAudienceJudgement; }[];
+    readonly orderingReports?: OrderingReportSend[];
+}
+
+/** One ordering report the bridge asked its service to send, as the row and judgement it named. */
+interface OrderingReportSend {
+    readonly msgId: string;
+    readonly audiencePeerIds: readonly string[] | undefined;
+    readonly judgedDrops: readonly string[] | undefined;
 }
 
 function createTestQueueBoxPubSubWsService(
@@ -1890,6 +1926,9 @@ function createTestQueueBoxPubSubWsService(
         writeOutsideAudience: (message, sessionIds, judgement) => {
             input.outsideWrites?.push({ msgId: message.id.msgId, sessionIds, judgement });
             return Promise.resolve();
+        },
+        sendOrderingReport(message, policy, judgedDrops) {
+            input.orderingReports?.push({ msgId: message.id.msgId, audiencePeerIds: policy?.admittedAudience, judgedDrops });
         },
         sendToTargetsWithResult(send) {
             input.sends?.push(send);

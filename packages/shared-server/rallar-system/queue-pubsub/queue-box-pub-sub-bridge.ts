@@ -75,6 +75,12 @@ export interface QueueBoxPubSubWsService {
         sessionIds: readonly string[],
         judgement: WsOutsideAudienceJudgement
     ): Promise<void>;
+    /** Sends a row's ordering report live to its origin, when that origin's socket is on this instance. */
+    sendOrderingReport(
+        message: ALMessage,
+        policy: ALOutboundCapturedPolicy | undefined,
+        judgedDrops: readonly string[] | undefined
+    ): void;
 }
 
 export interface InstallQueueBoxPubSubBridgeOptions {
@@ -464,6 +470,8 @@ async function sendRemoteQueueBoxOutboxEntry(
             sentPositions: await options.wsQBoxServerService.readSentPositions(remoteMessage),
             judgedDrops: message.droppedSessionIds
         };
+        // The dequeuing instance rarely holds the origin's socket, so every instance offers the row's report.
+        options.wsQBoxServerService.sendOrderingReport(remoteMessage, policy, message.droppedSessionIds);
         result = await sendToCapturedLocalTargets(local, options);
         awaited = deferAwaitedCapturedRecipients(local, result, options);
     }

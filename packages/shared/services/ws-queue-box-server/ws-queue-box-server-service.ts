@@ -1,5 +1,5 @@
-import { SessionViewObservers } from './session-view-observers.ts';
 import { Temporal } from '@js-temporal/polyfill';
+import { SessionViewObservers } from './session-view-observers.ts';
 
 import { AL_WS_SERVER_CAPABILITIES, toALCarrierQosInputProvider } from '../../al-contracts/al-carrier-capabilities.ts';
 import {
@@ -89,6 +89,7 @@ import { decodeWsQueueBoxServerPreparedMessage } from './decode-ws-queue-box-ser
 import { WsQueueBoxServerSocketIngress } from './ingress/ws-queue-box-server-socket-ingress.ts';
 import type { WsQueueBoxServerFirstLivePublicationDto } from './live-resend/compute-ws-queue-box-server-live-resend-entry.ts';
 import { WsQueueBoxServerLiveResend } from './live-resend/ws-queue-box-server-live-resend.ts';
+import { toWsQueueBoxServerOrderingReport } from './ordering-report/to-ws-queue-box-server-ordering-report.ts';
 import { readWsQueueBoxServerIngressAdmission } from './receipt/read-ws-queue-box-server-ingress-admission.ts';
 import { resolveWsQueueBoxServerReceiptTerms } from './receipt/resolve-ws-queue-box-server-receipt-terms.ts';
 import type { WsQueueBoxServerOwnPendingReceipt } from './receipt/to-ws-queue-box-server-own-receipt-opening.ts';
@@ -578,11 +579,34 @@ export class WsQueueBoxServerService {
         }
         finally {
             this.sessionViewObservers.acceptCommitted(message);
+            const judgedDrops = toWsQueueBoxServerJudgedDrops(admission.committedPolicy, admission.dequeueAuthority);
+            this.sendOrderingReport(message, admission.committedPolicy, judgedDrops);
             await this.clusterPublication.writeDequeuedRow(message, entry, {
                 committedPolicy: admission.committedPolicy,
-                judgedDrops: toWsQueueBoxServerJudgedDrops(admission.committedPolicy, admission.dequeueAuthority)
+                judgedDrops
             });
             await this.deferUnpublishedRowToAwaitedRecipients(message, entry, admission.committedPolicy);
+        }
+    }
+
+    /**
+     * The ordering report a dequeued WS-leg row asked for, sent live to its origin's socket here and never written
+     * (ruling 2): a cluster instance that holds the origin's socket sends it from the row's notice instead.
+     */
+    sendOrderingReport(
+        message: ALMessage,
+        policy: ALOutboundCapturedPolicy | undefined,
+        judgedDrops: readonly string[] | undefined
+    ): void {
+        const report = toWsQueueBoxServerOrderingReport({
+            message,
+            audiencePeerIds: policy?.admittedAudience,
+            droppedPeerIds: judgedDrops ?? [],
+            serverPeerId: this.name,
+            nowMs: this.clock.nowMs()
+        });
+        if (report !== undefined) {
+            this.liveDelivery.sendToResolvedPeer({ peerId: message.id.senderId, message: report });
         }
     }
 
