@@ -1286,7 +1286,7 @@ Notes on the rows that need them:
   `ws/run/<id>` with no plan; read again alone, run 46245130521 attributes to
   `edge-order-unretried-loss-stream`. `rtc` and `rtc-with-ws-fallback` are at 0: `rtc` waits on
   R1b (item 18) and on `checkpoint-recovery`'s two product causes (G2), the fallback on the
-  server clock's retries (#QI1). Making `ws` required is its own pull request (D702), decided under
+  server clock's retries (#1028). Making `ws` required is its own pull request (D702), decided under
   the overnight instruction of 2026-12-02 (section 8).
 - **G2.** `relayed-gap-renewal` and `relayed-unreceipted-gap-renewal` over `rtc` (P4 is the
   cause as measured). `missing-recipient-retry` over `rtc` is closed: #822's start settle already waits on
@@ -1357,7 +1357,7 @@ Notes on the rows that need them:
   departure that a re-settle now covers; its two runs at its final head hold none. Decision 9 is ruled: the product diagnostic for a stored cancel is added, and
   the lane waits on it. Decision 9 is built (`message-end-stored`, R9).
 
-  Two more reds were read on 2026-12-02 (#QI1), each the product's. `checkpoint-recovery` over
+  Two more reds were read on 2026-12-02 (#1028), each the product's. `checkpoint-recovery` over
   `rtc` (run 46902319120): the receiver replaced its peer connection for the reloaded sender while
   that connection's offer was in flight and refused the sender's answer, so the link formed only
   after the sender's ICE restarted, 17.6 s later; meanwhile the first ack-timeout after the reload
@@ -1368,7 +1368,7 @@ Notes on the rows that need them:
   (runs 46907767892 and 46951398099, both slow): a page's server clock failed its renewal, or its
   first acquisition, on round trips above the 500 ms bound, with retries 2, 4 and 8 s apart, of
   which only two fit the 10 s margin; the product then ends the connection and nothing reopens
-  it. #QI1 retries both on a short backoff, bounds unchanged.
+  it. #1028 retries both on a short backoff, bounds unchanged.
 - **G3.** #797 says the Postgres integration suite had eight failures on ALM receipt and
   presence-lease paths; #799 covers `native-receiver-receipts`, which the backlog still records
   timing out at 5 s. Both predate the last three weeks of work. Triage them first: close, or fix.
@@ -2267,9 +2267,9 @@ and added one row to the matrix.
    server test (#949). The call-time refusal witness is built (#952); it closed no `unproven` proof.
    #998 also takes the cheap step #934 named: the control-server reload model replays
    `repair-exhausted` over `ws` as well as `rtc`. #998 and #999 are on `main` (`8b0eaee45`). What
-   was left after them (#QI1): `checkpoint-recovery`'s reload red is the product's, recorded with
+   was left after them (#1028): `checkpoint-recovery`'s reload red is the product's, recorded with
    its cause, its fixes a slice of their own; the fallback's reconnect red is the server clock's,
-   fixed by #QI1; the `ws` count meets G1, and its promotion is its own pull request. Unblocked by:
+   fixed by #1028; the `ws` count meets G1, and its promotion is its own pull request. Unblocked by:
    nothing. Meets:
    `packages/shared-test/rallar-bb-test/conformance/alm/` and
    `packages/tests/shared-test/alm-carrier-matrix.test.ts`, which #943, #949 and #952 also changed.
@@ -3259,14 +3259,14 @@ The maintainer's words, relayed by the controller session: "When there are quest
 recommended approach for me and continue." Each line is the question as it would have been put,
 every option, the one taken, and what it costs if it is wrong.
 
-- **The fallback carrier's clock close (G2, #QI1).** How is the red of
+- **The fallback carrier's clock close (G2, #1028).** How is the red of
   `subscription-ordered-reconnect` over `rtc-with-ws-fallback` closed? Options: retry the server
   clock's first acquisition and its renewal on a short backoff in the product, bounds unchanged
   (Recommended); give the lane's agent the application's clock-loss reconnect; record the cause
   only; widen the 500 ms round-trip bound. Taken: the first. Cost if wrong: a page on a slow device
   sends a few more clock requests before it ends its connection, and if the round trip was not the
   failure the cell stays intermittent and the ledger says so.
-- **`checkpoint-recovery`'s reload red (G2, #QI1).** Fix the two product causes here, or record
+- **`checkpoint-recovery`'s reload red (G2, #1028).** Fix the two product causes here, or record
   them? Options: record the cause in the ledger and design both fixes in a slice of their own
   (Recommended); fix the receipt budget's held check here and record the RTC part; fix both here.
   Taken: the first. Cost if wrong: the cell stays intermittent over `rtc` until that slice lands;
