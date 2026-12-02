@@ -319,6 +319,40 @@ describe('a WS-leg copy states its carrier prior again at each send, from reads 
     });
 });
 
+describe('the origin\'s word to the WS server never leaves over RTC', () => {
+    it('sends the RTC copy of a canonical row that states the word without it', async () => {
+        // The durable pairs share their canonical rows: a WS leg's hand-over writes the word on one the RTC pair, its
+        // own hand-over failed and its owner alive, may still send from.
+        const stores = createSharedHeadCarrierStores(
+            SESSION_ID,
+            new InMemoryAdmissionBackend(
+                createInMemoryALAdmissionState(new InMemoryQueueBox(new Map())),
+                Date.now
+            )
+        );
+        const stated: ALMessage = {
+            ...createRoomBroadcast('stated-3'),
+            ordering: { orderingKey: 'chat', seq: 3, originPriorSeqByRecipient: { b: 2 }, carrierPriorSeq: 1 }
+        };
+        const sent: ALMessage[] = [];
+        const rtc = createOutboundTestRuntimeFor({
+            stores: stores.rtc,
+            carrier: 'rtc',
+            decodePreparedMessage: decodeALOutboundTransportMessage,
+            planOutgoingMessage: createWsClientMintingPlanner(SESSION_ID, new Set([stated.id.msgId])),
+            sendPreparedMessage: async (_prepared, _phase, lifecycle) => {
+                sent.push(lifecycle.canonicalMessage);
+                return { status: 'sent', submissionAttempted: true };
+            }
+        });
+
+        await sendOnWs(rtc, stated);
+        await vi.waitFor(() => expect(sent).toHaveLength(1));
+
+        expect(sent[0]!.ordering).toEqual({ orderingKey: 'chat', seq: 3 });
+    });
+});
+
 interface ResentSecondInput {
     readonly firstAck: ALAckMode;
     /** Whether the server's `admitted` receipt for the first send lands between the second's two attempts. */
