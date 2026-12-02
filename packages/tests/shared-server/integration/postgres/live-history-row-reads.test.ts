@@ -79,7 +79,7 @@ describe('Postgres reads of live history rows', () => {
             const audience = await clients.readAudienceSessionsForPrincipals([bob]);
 
             expect(audience.map((entry) => entry.activeSessions.map(({ sessionId }) => sessionId))).toEqual([['bob-open']]);
-            expect(driverRowCounts).toEqual([2]);
+            expect(driverRowCounts).toEqual([1]);
         });
     });
 

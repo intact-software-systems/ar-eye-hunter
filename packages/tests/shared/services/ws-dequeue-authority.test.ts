@@ -13,6 +13,11 @@ import {
     type ALMessage
 } from '@shared/al-contracts/al-contract.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
+import {
+    createInMemoryALAdmissionState,
+    InMemoryAdmissionBackend,
+    type ALAdmissionStoredValue
+} from '@shared/alm/al-admission-backend.ts';
 import { ALAdmissionCorruptionError } from '@shared/alm/al-admission-decoder.ts';
 import { createDefaultInMemoryALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import type { ALOutboundCapturedPolicy } from '@shared/alm/outbound/admission/al-outbound-admission-validation.ts';
@@ -27,7 +32,8 @@ import type { ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-m
 import { AL_OUTBOUND_WORK_PAGE_SIZE } from '@shared/alm/outbound/al-outbound-work-entry.ts';
 import { computeALOutboundDispatch } from '@shared/alm/outbound/compute-al-outbound-dispatch.ts';
 import { EnqueuedType } from '@shared/api/api-config.ts';
-import { EntityStatus, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
+import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
+import { EntityStatus, type Key, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/decode-ws-queue-box-server-prepared-message.ts';
@@ -126,6 +132,44 @@ describe('WS first dequeue authority', () => {
             expect(fixture.native.sent).toEqual([]);
         }
     );
+
+    it('expires, not corrupts, an admitted row whose identity fact expires before its captured-policy read', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        onTestFinished(() => {
+            vi.useRealTimers();
+            vi.restoreAllMocks();
+        });
+        const backend = new InMemoryAdmissionBackend(
+            createInMemoryALAdmissionState(new InMemoryQueueBox(undefined, () => Temporal.Instant.fromEpochMilliseconds(Date.now()))),
+            Date.now
+        );
+        const fixture = createFixture(
+            undefined,
+            createDefaultInMemoryALOutboundRuntimeStores({ decodePrepared: decodeWsQueueBoxServerPreparedMessage, outboundBackend: backend })
+        );
+        const admitted = await fixture.service.enqueueOutboxIfAbsent(createMessage('unicast'), {
+            admittedAudience: ['peer'],
+            admittedConnectionGenerationIds: undefined,
+            recipientScope: SCOPE
+        });
+        const canonical = admitted.entries[0]!;
+        const admissionRows = peekAdmissionRows(backend);
+        const store = fixture.stores.admissionStore;
+        const readCapturedPolicy = store.readCapturedPolicy.bind(store);
+        vi.spyOn(store, 'readCapturedPolicy').mockImplementation(async (message, entry) => {
+            vi.setSystemTime(canonical.audit.expiryTs.epochMilliseconds);
+            return await readCapturedPolicy(message, entry);
+        });
+        const errors = recordConsoleErrors();
+        const releases = recordReleases(fixture.stores);
+
+        await fixture.engine.executeOnce();
+
+        await expect.poll(() => releases).toEqual([[canonical.key, EntityStatus.COMPLETED]]);
+        expect(errors).toEqual([]);
+        expect(peekAdmissionRows(backend)).toEqual(admissionRows);
+        expect(fixture.native.sent).toEqual([]);
+    });
 
     it('reads the authority and supersedence of a full dequeued group in two rounds', async () => {
         const rounds = createReadRounds();
@@ -510,6 +554,31 @@ async function writeCompetingAdmission(
     if (!computed.bundle || await stores.admissionStore.commitBundle(computed.bundle) !== 'committed') {
         throw new Error('Competing admission did not commit');
     }
+}
+
+/** Every admission row the backend holds, expired or not, by key. */
+function peekAdmissionRows(backend: InMemoryAdmissionBackend): ReadonlyMap<string, ALAdmissionStoredValue | undefined> {
+    return new Map(backend.peekKeys().map((key) => [key, backend.peek(key)]));
+}
+
+/** The message of every `console.error` report, in order. */
+function recordConsoleErrors(): readonly string[] {
+    const messages: string[] = [];
+    vi.spyOn(console, 'error').mockImplementation((message: string) => {
+        messages.push(message);
+    });
+    return messages;
+}
+
+/** The key and status of every row release the work queue is asked for, in order, whether it lands or not. */
+function recordReleases(stores: ALOutboundRuntimeStores<WsQueueBoxServerPreparedMessage>): readonly (readonly [Key, EntityStatus])[] {
+    const releases: (readonly [Key, EntityStatus])[] = [];
+    const releaseEntries = stores.workQueue.releaseEntries.bind(stores.workQueue);
+    vi.spyOn(stores.workQueue, 'releaseEntries').mockImplementation(async (batch) => {
+        releases.push(...batch.map(({ entry, disposition }) => [entry.key, disposition.status] as const));
+        return await releaseEntries(batch);
+    });
+    return releases;
 }
 
 /** The message id of every stored captured-policy read, as the store answers it. */

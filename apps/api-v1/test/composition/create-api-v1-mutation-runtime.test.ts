@@ -1,4 +1,4 @@
-import { test } from 'bun:test';
+import { spyOn, test } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import {
@@ -8,6 +8,7 @@ import {
 import type { PSqlParameter, PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
 import { AppInboxReservationClient } from '@shared-server/rallar-system/app-inbox/client/app-inbox-reservation-client.ts';
 import { AppInboxResultWaiter } from '@shared-server/rallar-system/app-inbox/client/app-inbox-result-waiter.ts';
+import type { GroupRef } from '@shared/api/group-types.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 import { OutboxQueueReader } from '@shared/services/outbox-queue-reader.ts';
@@ -15,6 +16,11 @@ import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue
 import { createDefaultWsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
 
 import { TEST_APP_INBOX_FINISHED_RETENTION_MS } from '../../../../packages/tests/shared-server/rallar-system/app-inbox/test-support/test-app-inbox-finished-retention.ts';
+import {
+    connectCommand,
+    disconnectCommand,
+    TEST_SCOPE
+} from '../../../../packages/tests/shared-server/rallar-system/client-state/client-mutation-compute-test-fixtures.ts';
 import { TEST_DISCONNECTED_SESSION_RETENTION_MS } from '../../../../packages/tests/shared-server/rallar-system/client-state/test-disconnected-session-retention.ts';
 import {
     createApiV1MutationRuntime,
@@ -22,6 +28,15 @@ import {
 } from '../../src/composition/create-api-v1-mutation-runtime.ts';
 import { createApiV1TestQueueResilience } from '../api-v1-test-queue-resilience.ts';
 import { API_V1_TEST_WS_OUTBOUND_ADMISSION_NAMESPACE } from '../api-v1-test-ws-outbound-admission-namespace.ts';
+import { createApiV1TestPGliteDatabaseLifecycle } from '../db/api-v1-test-pglite-database.ts';
+import {
+    activeMemberFixture,
+    groupFixture,
+    presenceSessionFixture
+} from '../db/pglite-state-mutation-test-runtime.ts';
+
+const AUDIENCE_REF: GroupRef = { ...TEST_SCOPE, groupId: 'audience-room' };
+const SESSION_EXPIRES_AT_EPOCH_MS = Date.parse('2999-01-01T00:00:00.000Z');
 
 test('mutation runtime keeps one database identity and performs no construction query', () => {
     const databaseProbe = createDatabaseProbe();
@@ -46,6 +61,48 @@ test('mutation runtime gives every AppInbox service it composes the one entries 
         }
     }
     assert.equal(mutation.queueBox.resourceInbox.entries, mutation.resourceInboxRepository.entries);
+});
+
+test('the client inbox service reads audience groups through the runtime\'s membership cache: a disconnect after a warm read probes only', async () => {
+    const lifecycle = await createApiV1TestPGliteDatabaseLifecycle();
+    try {
+        const mutation = createProbedMutationRuntime(lifecycle.database);
+        await mutation.groupsRepository.putGroup({
+            ...groupFixture(AUDIENCE_REF, 'Audience room'),
+            activeMemberCount: 2
+        });
+        await mutation.groupsRepository.putMember(activeMemberFixture(AUDIENCE_REF, 'alice', 'owner'));
+        await mutation.groupsRepository.putMember(activeMemberFixture(AUDIENCE_REF, 'bob', 'member'));
+        const { clientStateService } = mutation.createAppClientInboxService(createInboxServiceFactoryInput(mutation));
+        const versionedReads = spyOn(mutation.runtimeStateRepository, 'readRuntimeStateBatchWithVersion');
+        const versionProbes = spyOn(mutation.runtimeStateRepository, 'readRuntimeStateBatchVersions');
+
+        await clientStateService.read(connectCommand());
+
+        assert.equal(mutation.groupMembershipCache.size(), 1);
+        assert.deepEqual({ reads: versionedReads.mock.calls.length, probes: versionProbes.mock.calls.length }, {
+            reads: 1,
+            probes: 0
+        });
+        await mutation.groupsRepository.putPresenceSession(
+            presenceSessionFixture(AUDIENCE_REF, SESSION_EXPIRES_AT_EPOCH_MS)
+        );
+        versionedReads.mockClear();
+        versionProbes.mockClear();
+
+        const disconnect = await clientStateService.read(disconnectCommand());
+
+        assert.deepEqual(disconnect.audienceGroupMemberships.map((membership) => membership.group.groupId), [
+            AUDIENCE_REF.groupId
+        ]);
+        assert.deepEqual({ reads: versionedReads.mock.calls.length, probes: versionProbes.mock.calls.length }, {
+            reads: 0,
+            probes: 1
+        });
+    }
+    finally {
+        await lifecycle.close();
+    }
 });
 
 function createProbedMutationRuntime(database: PSqlSql): ApiV1MutationRuntime {
@@ -80,6 +137,18 @@ function createProbedMutationRuntime(database: PSqlSql): ApiV1MutationRuntime {
 
 /** Every AppInbox service the mutation runtime composes, built as the middleware builds them. */
 function createComposedInboxServices(mutation: ApiV1MutationRuntime): Readonly<Record<string, object>> {
+    const factoryInput = createInboxServiceFactoryInput(mutation);
+    return {
+        groupState: mutation.createGroupStateInboxService(factoryInput),
+        appClient: mutation.createAppClientInboxService(factoryInput),
+        appAuth: mutation.createAppAuthInboxService(factoryInput),
+        appAdmin: mutation.createAppAdminInboxService(factoryInput),
+        appCrdt: mutation.createAppCrdtInboxService(factoryInput)
+    };
+}
+
+/** The input the middleware gives each AppInbox service factory, over the mutation runtime's queue. */
+function createInboxServiceFactoryInput(mutation: ApiV1MutationRuntime) {
     const engine = new InboxOutboxEngine();
     const inboxQueueReader = new InboxQueueReader(mutation.queueBox, {
         ...mutation.appInboxDequeueOptions,
@@ -99,20 +168,13 @@ function createComposedInboxServices(mutation: ApiV1MutationRuntime): Readonly<R
         name: 'composition-test',
         readAuthenticatedConnectionScope: () => undefined
     });
-    const factoryInput = {
+    return {
         inboxQueueReader,
         outboxQueueReader,
         wsQBoxServerService,
         appInboxResilience: mutation.resilience.inbox,
         appOutboxResilience: mutation.resilience.appOutbox,
         wakeQueueEngine: () => {}
-    };
-    return {
-        groupState: mutation.createGroupStateInboxService(factoryInput),
-        appClient: mutation.createAppClientInboxService(factoryInput),
-        appAuth: mutation.createAppAuthInboxService(factoryInput),
-        appAdmin: mutation.createAppAdminInboxService(factoryInput),
-        appCrdt: mutation.createAppCrdtInboxService(factoryInput)
     };
 }
 

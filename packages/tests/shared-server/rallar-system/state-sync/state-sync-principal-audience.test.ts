@@ -4,8 +4,10 @@ import {
     it
 } from 'vitest';
 
+import type { GroupStateMembership } from '@shared-server/rallar-system/group-state/persistence/membership/group-state-membership.ts';
 import { computeClientStateSyncEntries } from '@shared-server/rallar-system/state-sync/state-sync-entry-computation.ts';
 import {
+    computeAudiencePrincipalIds,
     computePrincipalStateSyncAudience,
     toPrincipalAudienceSessions
 } from '@shared-server/rallar-system/state-sync/state-sync-principal-audience.ts';
@@ -22,53 +24,28 @@ import { createOpenTestWebSocket } from '../websocket/test-support/open-test-web
 const NOW_EPOCH_MS = 1_800_000_000_000;
 
 describe('principal state-sync audience', () => {
-    it('freezes own and authorized co-group sessions from scoped snapshots', () => {
-        const own = createClientSnapshot('alice', ['alice-session']);
-        const bob = createClientSnapshot('bob', ['bob-session']);
-        const carol = createClientSnapshot('carol', ['carol-session']);
-        const dave = createClientSnapshot('dave', ['expired-session']);
-        const expiredDave = {
-            ...dave,
-            activeSessions: dave.activeSessions.map((session) => ({
-                ...session,
-                expiresAtEpochMs: NOW_EPOCH_MS
-            }))
-        };
-        const otherScope = {
-            ...createClientSnapshot('mallory', ['mallory-session']),
-            principal: { ...createClientPrincipal('mallory'), workspaceId: 'other' }
-        };
-        const baseGroup = createGroupSnapshot(['alice', 'bob', 'carol', 'dave'], {
-            alice: 'alice-session',
-            bob: 'bob-session',
-            carol: 'carol-session',
-            dave: 'expired-session'
-        });
-        const carolMember = baseGroup.members.find((member) => member.principalId === 'carol');
-        if (!carolMember || carolMember.status !== 'active') {
-            throw new Error('Expected an active Carol fixture member');
-        }
-        const inactiveCarol = { ...carolMember, status: 'left' as const, left: createAuditStamp() };
-        const group: GroupSnapshot = {
-            ...baseGroup,
-            members: baseGroup.members.map((member) => member.principalId === 'carol' ? inactiveCarol : member)
-        };
-        const wrongScopeGroup = {
-            ...createGroupSnapshot(['alice', 'mallory'], {
-                alice: 'alice-session',
-                mallory: 'mallory-session'
-            }),
-            group: { ...group.group, workspaceId: 'other', groupId: 'other-room' }
-        };
+    it('freezes own and authorized co-group sessions from scoped membership projections', () => {
+        const { own, coMembers, memberships } = createMixedAudienceFixture();
         const audience = computePrincipalStateSyncAudience({
             principalRef: own.principal,
             ownSessions: toPrincipalAudienceSessions(own.principal, own.activeSessions),
-            coMemberSessions: [bob, carol, expiredDave, otherScope].map((snapshot) => toPrincipalAudienceSessions(snapshot.principal, snapshot.activeSessions)),
-            groupSnapshots: [group, wrongScopeGroup],
+            coMemberSessions: coMembers.map((snapshot) => toPrincipalAudienceSessions(snapshot.principal, snapshot.activeSessions)),
+            groupMemberships: memberships,
             nowEpochMs: NOW_EPOCH_MS
         });
 
         expect(audience).toEqual(['alice-session', 'bob-session']);
+    });
+
+    it('computes the audience principal ids from in-scope groups where the principal and member are active', () => {
+        const { own, memberships } = createMixedAudienceFixture();
+        const principalIds = computeAudiencePrincipalIds({
+            principalRef: own.principal,
+            memberships,
+            nowEpochMs: NOW_EPOCH_MS
+        });
+
+        expect([...principalIds].sort()).toEqual(['alice', 'bob', 'dave']);
     });
 
     it('stamps principal-audience rows with the principal scope', () => {
@@ -217,6 +194,52 @@ describe('principal state-sync audience', () => {
         expect(resolveStateSyncRecipients(createOpenConnections([]), unrelated)).toBeUndefined();
     });
 });
+
+interface MixedAudienceFixture {
+    readonly own: ClientSnapshot;
+    readonly coMembers: readonly ClientSnapshot[];
+    readonly memberships: readonly GroupStateMembership[];
+}
+
+function createMixedAudienceFixture(): MixedAudienceFixture {
+    const dave = createClientSnapshot('dave', ['expired-session']);
+    const expiredDave = {
+        ...dave,
+        activeSessions: dave.activeSessions.map((session) => ({ ...session, expiresAtEpochMs: NOW_EPOCH_MS }))
+    };
+    const otherScope = {
+        ...createClientSnapshot('mallory', ['mallory-session']),
+        principal: { ...createClientPrincipal('mallory'), workspaceId: 'other' }
+    };
+    const group = createGroupSnapshot(['alice', 'bob', 'carol', 'dave'], {
+        alice: 'alice-session',
+        bob: 'bob-session',
+        carol: 'carol-session',
+        dave: 'expired-session'
+    });
+    const wrongScopeGroup = createGroupSnapshot(['alice', 'mallory'], {
+        alice: 'alice-session',
+        mallory: 'mallory-session'
+    });
+    return {
+        own: createClientSnapshot('alice', ['alice-session']),
+        coMembers: [createClientSnapshot('bob', ['bob-session']), createClientSnapshot('carol', ['carol-session']), expiredDave, otherScope],
+        memberships: [
+            {
+                group: group.group,
+                members: group.members.map((member) =>
+                    member.principalId === 'carol' && member.status === 'active'
+                        ? { ...member, status: 'left' as const, left: createAuditStamp() }
+                        : member
+                )
+            },
+            {
+                group: { ...wrongScopeGroup.group, workspaceId: 'other', groupId: 'other-room' },
+                members: wrongScopeGroup.members
+            }
+        ]
+    };
+}
 
 function toPrincipalStampedMessage(principalId: string, sessionIds: readonly string[]): ALMessage {
     const [stateSyncEntry] = computeClientStateSyncEntries(
