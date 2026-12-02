@@ -413,3 +413,31 @@ by sending unsigned. Two tests pin the old hold and are red. How should it close
   write the limit on the limits page."
 
 Answer: "Signed granted marker (Recommended)".
+
+### Q6, 2026-12-02 (found by the build: section 13's census was wrong)
+
+The census reasoned only about room copies. The readmission checks the arriving copy's shape, not the first copy's,
+and an RTC copy that is not a room send (a `world` or `all` broadcast, or one with no targets) needs no proof and may
+name any sender: `read-al-inbound-message-authorization.ts` binds the sender to the channel peer only for a unicast. A
+probe on the real RTC receive pipeline: member `b` hands `c` an unsigned non-room copy under `a`'s id, then `a`'s signed
+`receiver` multicast arrives; with the readmission `c` admits both, without it the second reads `duplicate` and `c`
+delivers only the forgery. So S1 was still open for non-room shapes, and the readmission was still reachable.
+
+Question: "S1/S2 build (PR #1005): Q3's census was wrong. A member can still send an RTC copy under another member's id
+in a shape that is not a room send: a `world`/`all` broadcast, or a message with no targets. A receiver admits and
+delivers it unauthenticated, so S1 stays open there. It also keeps the readmission reachable: a probe shows that, without
+the readmission, the forger's copy replaces the origin's receipted send. No honest origin sends such a copy through
+anyone else: the origin refuses `world`/`all` over RTC, and an untargeted send goes only to its named next hop and is
+never forwarded. How should it close?"
+
+- "Origin must be channel peer (Recommended)": "An RTC copy that is neither a room send nor a unicast must name its
+  channel peer as sender, the rule a unicast already meets (`read-al-inbound-message-authorization.ts`); any other copy
+  is refused `unauthorized`. One condition, no signing. Then the census is redone: if nothing reaches the readmission,
+  it and the mark are deleted as Q3 ruled."
+- "Refuse non-room RTC copies": "A receiver refuses every RTC copy that is neither a room send nor a unicast, whoever
+  sends it. This also refuses the untargeted next-hop sends that exist today (RTT traffic, middleware), so those would
+  need moving first."
+- "Keep the readmission, state it": "Leave non-room RTC copies as they are and keep the readmission and the mark. A
+  member can still hand an application a non-room message under another session's id; that goes on the limits page."
+
+Answer: "Origin must be channel peer (Recommended)".
