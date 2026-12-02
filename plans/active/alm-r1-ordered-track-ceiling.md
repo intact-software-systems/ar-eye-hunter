@@ -433,3 +433,25 @@ limits. Where does R1's ceiling go in this slice?"
   Queue item 9 creates the limits page and moves the sentence there. R1 closes on that sentence."
 
 Answer: "Start docs/alm-limits.md (Recommended)".
+
+### Ruling 6, 2026-12-02: the lane cells that burst on one ordering key
+
+Question: "R1 build: since the refusal is on (2 sends/s, burst 2 per hop-ordered track, every browser session), 12 ALM
+lane cells that burst on one ordering key would now be refused: buffered-track-drains (66 at once),
+churn-bounded-tracks, lost-stream-start and -bounded, seeded-jitter-stream, granted-rtc-ordered-relay, ordering-resync,
+ordering-gap-repair (hosted), relayed-gap-renewal, the two ordered topic-subscription cells, and capacity-tracks. Their
+subject is ordering mechanics under bursts (gap repair, resync, drain, entry). How should those cells run?"
+
+- "Raise the figure per cell (Recommended)": "Add a harness connect option almOrderedTrackRate, exactly as
+  almVolatileLimits is, and have each bursting cell reconnect with a raised figure, so it keeps testing ordering
+  mechanics under bursts. The figure is configuration (design section 6). The new ordered-track-rate cell runs at the
+  shipped default and proves the refusal. Cost: the lane exercises hop order at rates an app can no longer send (a
+  modified client still can, over WS)."
+- "Pace each cell": "Rewrite each bursting cell to send at most 2 a second with a burst of 2, so the lane runs only
+  shapes an app can send. Cost: cells whose subject is a burst (buffered-track-drains, seeded-jitter-stream, the gap
+  cells) lose what they test or get much slower; some may need redesign."
+- "Raise for the lane as a whole": "The runner connects every lane session with a raised figure, and only the
+  ordered-track-rate cell reconnects at the shipped default. No per-cell edits, but no lane cell runs at the shipped
+  figure except the new one."
+
+Answer: "Raise the figure per cell (Recommended)".
