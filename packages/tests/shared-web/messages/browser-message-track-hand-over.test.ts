@@ -19,7 +19,6 @@ import { decodeALOutboundTransportMessage } from '@shared/alm/outbound/al-outbou
 import { createInMemoryALAdmissionState } from '@shared/mod.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { Either } from '@shared/resilience/Either.ts';
-import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { toWsQueueBoxServerRecipientCopy } from '@shared/services/ws-queue-box-server/scope/to-ws-queue-box-server-recipient-copy.ts';
 
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
@@ -35,6 +34,7 @@ import {
     createRtcOriginOverlayFixture,
     ORIGIN_ROOM
 } from '../../shared/multicast/rtc-origin-overlay-fixture.ts';
+import { createManualTimers, type ManualTimers } from '../../shared/resilience/manual-timers.ts';
 import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
 import { createDefaultBrowserServerClockFixture } from '../connection/browser-server-clock-fixture.ts';
 
@@ -76,6 +76,10 @@ interface TrackSession {
     settle(settlement: ALDeliverySettlement): void;
     /** Holds every RTC admission given from now until the returned release runs. */
     holdRtcAdmissions(): () => void;
+    /** Holds every RTC owner's hand-over given from now until the returned release runs. */
+    holdRtcHandOvers(): () => void;
+    /** The timers a track task's hold bound runs on: it passes only when the test moves them. */
+    readonly trackTimers: ManualTimers;
     /** Whether the connection's server clock has a reading: without one, no deadline can be judged. */
     setClockReading(available: boolean): void;
 }
@@ -102,8 +106,9 @@ function createTrackSession(): TrackSession {
     const wsAdmissions: WsAdmission[] = [];
     const rtcHandedOver: string[] = [];
     const refused = new Set<string>();
-    /** The holds an RTC admission waits for before it runs; a release empties them. */
-    const rtcAdmissionHolds: Promise<void>[] = [];
+    const rtcAdmissionHolds = createCallHolds();
+    const rtcHandOverHolds = createCallHolds();
+    const trackTimers = createManualTimers(0);
     let clockReading = true;
     const clock = createDefaultBrowserServerClockFixture();
     const serverTime: ApiMiddleware['serverTime'] = {
@@ -124,7 +129,7 @@ function createTrackSession(): TrackSession {
         middleware: {
             rtcRxStreamer: {
                 enqueueOutboxIfAbsent: async (message, carrierGap) => {
-                    await Promise.all(rtcAdmissionHolds);
+                    await rtcAdmissionHolds.wait();
                     return refused.has(message.id.msgId)
                         ? {
                             verdict: { kind: 'unroutable', reason: 'no-route', detail: 'No RTC route.' },
@@ -136,6 +141,7 @@ function createTrackSession(): TrackSession {
                 },
                 handOverOutbox: async (msgId) => {
                     rtcHandedOver.push(msgId);
+                    await rtcHandOverHolds.wait();
                     await origin.manager.handOver(msgId);
                 }
             },
@@ -149,8 +155,8 @@ function createTrackSession(): TrackSession {
         }
     });
     const deliveries = new BrowserRallarDeliveryRegistry({
-        timers: createDefaultTimers(),
         nowMs: Date.now,
+        timers: trackTimers,
         retainTerminalMs: 60_000,
         maxEntries: 512,
         cancel: () => {}
@@ -197,16 +203,35 @@ function createTrackSession(): TrackSession {
             return handle;
         },
         settle: (settlement) => epoch.settlements[settlement.carrier](settlement),
-        holdRtcAdmissions: () => {
-            const hold = Promise.withResolvers<void>();
-            rtcAdmissionHolds.push(hold.promise);
-            return () => {
-                rtcAdmissionHolds.splice(0);
-                hold.resolve();
-            };
-        },
+        holdRtcAdmissions: rtcAdmissionHolds.hold,
+        holdRtcHandOvers: rtcHandOverHolds.hold,
+        trackTimers,
         setClockReading: (available) => {
             clockReading = available;
+        }
+    };
+}
+
+/** Calls that wait on `wait()` while any hold given since the last release stands. */
+interface CallHolds {
+    wait(): Promise<void>;
+    /** Holds the calls from now until the returned release runs, which ends every hold given before it. */
+    hold(): () => void;
+}
+
+function createCallHolds(): CallHolds {
+    const holds: Promise<void>[] = [];
+    return {
+        wait: async () => {
+            await Promise.all(holds);
+        },
+        hold: () => {
+            const hold = Promise.withResolvers<void>();
+            holds.push(hold.promise);
+            return () => {
+                holds.splice(0);
+                hold.resolve();
+            };
         }
     };
 }
@@ -507,6 +532,44 @@ describe('a track\'s sequences reach the WS pair in ascending order (ruling 9)',
         expect(toAdmittedSeqs(session)).toEqual(['send:2']);
         expect(session.rtcHandedOver).toEqual([]);
         expect(first.lifecycle().evidence.carrierFallback).toBeUndefined();
+    });
+
+    it('keeps a hand-over that held its track past the bound off WS once a later send minted there, and fails its leg', async () => {
+        const session = createTrackSession();
+        const first = session.send('rtc-1');
+        await waitForLeg(first);
+        const release = session.holdRtcHandOvers();
+        session.settle(toNotYetInSyncExhausted(first));
+        await vi.waitFor(() => expect(session.rtcHandedOver).toEqual([first.msgId]));
+        const second = session.send('ws-2', { leg: 'ws' });
+        await settleTurns();
+        expect(session.wsAdmissions).toEqual([]);
+
+        await session.trackTimers.advance(10_500);
+        await waitForLeg(second);
+        release();
+        await vi.waitFor(() => expect(first.lifecycle().state).not.toBe('submitted'));
+        await settleTurns();
+
+        expect(toAdmittedSeqs(session)).toEqual(['send:2']);
+        expect(first.lifecycle()).toMatchObject({ state: 'failed', evidence: { carrierFallback: { to: 'ws' } } });
+    });
+
+    it('keeps a fallback send whose RTC admission held its track past the bound off WS, and fails it', async () => {
+        const session = createTrackSession();
+        const release = session.holdRtcAdmissions();
+        const first = session.send('fallback-1', REFUSED_ON_RTC);
+        await settleTurns();
+        const second = session.send('ws-2', { leg: 'ws' });
+
+        await session.trackTimers.advance(10_500);
+        await waitForLeg(second);
+        release();
+        await waitForLeg(first);
+        await settleTurns();
+
+        expect(toAdmittedSeqs(session)).toEqual(['send:1']);
+        expect(first.lifecycle().state).toBe('failed');
     });
 });
 

@@ -117,6 +117,29 @@ describe('keyed serial runs', () => {
         expect(await held).toBe('late');
     });
 
+    it('tells a task it no longer holds its key once its hold bound passed and the key\'s next task started', async () => {
+        const timers = createManualTimers(0);
+        const runs = new KeyedSerialRuns<string>({ timers, maxHoldMs: 1_000 });
+        const stuck = Promise.withResolvers<void>();
+        const holds: string[] = [];
+        const held = runs.run('k', async (turn) => {
+            holds.push(`stuck at its start: ${turn.holdsKey()}`);
+            await stuck.promise;
+            holds.push(`stuck once it settles: ${turn.holdsKey()}`);
+        });
+        const next = runs.run('k', (turn) => {
+            holds.push(`next: ${turn.holdsKey()}`);
+        });
+
+        await settleTurns();
+        await timers.advance(1_000);
+        await next;
+        stuck.resolve();
+        await held;
+
+        expect(holds).toEqual(['stuck at its start: true', 'next: true', 'stuck once it settles: false']);
+    });
+
     it('counts the hold bound from the task\'s start, and drops its timer when the task settles first', async () => {
         const timers = createManualTimers(0);
         const runs = new KeyedSerialRuns<string>({ timers, maxHoldMs: 1_000 });
