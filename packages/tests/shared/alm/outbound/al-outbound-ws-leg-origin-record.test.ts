@@ -137,6 +137,26 @@ describe('the WS leg of a session whose carriers share a track: the origin\'s re
         });
     });
 
+    it('counts a hand-over that commits between a fresh WS-leg send\'s read and its commit in that send\'s carrier prior', async () => {
+        const session = createFallbackSession();
+        await sendOnRtc(session.origin, 'rtc-1', 1);
+        const { message: rtc } = await session.origin.manager.enqueueLegIfAbsent(createRoomMulticast('rtc-2'), 'hand-over');
+        session.handedOver.add(rtc.id.msgId);
+        const freshCommit = holdNextWrite(session.backend);
+
+        const fresh = sendOnWs(session.ws, createRoomBroadcast('fallback-3'));
+        await freshCommit.held;
+        await sendOnWs(session.ws, rtc);
+        freshCommit.release();
+
+        // The hand-over moved the sender version the fresh send read, so its commit conflicts and it reads again.
+        expect((await fresh).ordering).toMatchObject({
+            seq: 3,
+            originPriorSeqByRecipient: { b: 1, c: 1, d: 1 },
+            carrierPriorSeq: 2
+        });
+    });
+
     it('states nothing on the RTC leg\'s own envelope', async () => {
         const { origin } = createFallbackSession();
 
@@ -164,7 +184,21 @@ function toServerCopyPriorSeq(
     return copy.right === undefined ? undefined : resolveALOrderingPriorSeq(copy.right, recipientPeerId);
 }
 
+/** Holds the backend's next write until released: the commit of the admission whose read just ended. */
+function holdNextWrite(backend: InMemoryAdmissionBackend): { readonly held: Promise<void>; readonly release: () => void; } {
+    const write = backend.write.bind(backend);
+    const { promise: held, resolve: markHeld } = Promise.withResolvers<void>();
+    const { promise: released, resolve: release } = Promise.withResolvers<void>();
+    vi.spyOn(backend, 'write').mockImplementationOnce(async (fn, executionExpiresAtMs) => {
+        markHeld();
+        await released;
+        return await write(fn, executionExpiresAtMs);
+    });
+    return { held, release };
+}
+
 interface FallbackSession {
+    readonly backend: InMemoryAdmissionBackend;
     readonly ws: ALOutboundMessageRuntime<ALOutboundTransportMessage>;
     readonly origin: RtcOriginOverlayFixture;
     /** The msgIds the WS leg plans at stage `hand-over`, as `enqueueHandedOverIfAbsent` marks them. */
@@ -187,7 +221,7 @@ function createFallbackSession(): FallbackSession {
         planOutgoingMessage: createWsClientMintingPlanner(SESSION_ID, handedOver),
         sendPreparedMessage: async () => ({ status: 'sent', submissionAttempted: true })
     });
-    return { ws, origin, handedOver };
+    return { backend, ws, origin, handedOver };
 }
 
 /** The RTC origin's room multicast, as the `count`th copy its next hop b captured. */
