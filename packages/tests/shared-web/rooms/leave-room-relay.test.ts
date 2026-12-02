@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { configureApiClient } from '@shared-web/browser/api-client-config.ts';
-import { RELAY_DRAIN_PROMOTION_CAP_MS } from '@shared-web/browser/rooms/drain-room-relay.ts';
-import { leaveRoom, type LeaveRoomInput } from '@shared-web/browser/rooms/leave-room.ts';
+import { leaveRoom, RELAY_DRAIN_PROMOTION_CAP_MS, type LeaveRoomInput } from '@shared-web/browser/rooms/leave-room.ts';
 import type { StateCacheChangeListener } from '@shared-web/browser/state-cache/browser-state-cache-lifecycle.ts';
 import type { OverlayInfo } from '@shared/api/api-config.ts';
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
@@ -100,12 +99,11 @@ describe('a room leave that drains a relay first', () => {
         const abort = new AbortController();
         const harness = createLeaveRoomHarness({ neighbourPeerIds: ['peer-a', 'peer-c'], drain: 'marked', signal: abort.signal });
 
-        const left = leaveRoom(harness.input);
-        const settled = left.catch((error: unknown) => error);
+        const cancelled = expect(leaveRoom(harness.input)).rejects.toBeInstanceOf(CommandCancelledError);
         await vi.advanceTimersByTimeAsync(0);
         abort.abort();
 
-        expect(await settled).toBeInstanceOf(CommandCancelledError);
+        await cancelled;
         expect(harness.steps).toEqual(['drain']);
     });
 });
