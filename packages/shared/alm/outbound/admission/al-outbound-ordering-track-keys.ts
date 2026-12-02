@@ -25,7 +25,7 @@ export function decodeALOutboundSentPositionRecipient(
     key: string
 ): string | undefined {
     const prefix = toALOutboundSentPositionTrackPrefix(namespace, trackKey);
-    const recipientPeerId = key.startsWith(prefix) ? toJsonString(key.slice(prefix.length, -1)) : undefined;
+    const recipientPeerId = key.startsWith(prefix) ? decodeJsonString(key.slice(prefix.length, -1)) : undefined;
     return recipientPeerId !== undefined && toALOutboundSentPositionKey(namespace, trackKey, recipientPeerId) === key
         ? recipientPeerId
         : undefined;
@@ -69,7 +69,7 @@ export function decodeALOutboundOrderingMessageKey(
         : undefined;
 }
 
-function toJsonString(text: string): string | undefined {
+function decodeJsonString(text: string): string | undefined {
     try {
         const value: unknown = JSON.parse(text);
         return typeof value === 'string' ? value : undefined;
