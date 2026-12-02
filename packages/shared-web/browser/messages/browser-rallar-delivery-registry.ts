@@ -172,9 +172,7 @@ export class BrowserRallarDeliveryRegistry {
      */
     async handOverTrack(trackKey: string, context: ApiMiddleware): Promise<void> {
         const taken = this.fallback.takeTrack(trackKey, context);
-        for (const settlement of taken.settlements) {
-            this.recordObserved(settlement);
-        }
+        this.recordEach(taken.settlements);
         await this.fallback.writeHandOvers(taken.candidates);
     }
 
@@ -183,21 +181,19 @@ export class BrowserRallarDeliveryRegistry {
      * may take lower legs of its track with it, whose own `carrier-fallback` each lands on its own handle.
      */
     record(settlement: ALDeliverySettlement): void {
-        if (!this.entries.has(settlement.msgId)) {
-            return;
-        }
-        for (const recorded of this.fallback.recordSettlement(settlement)) {
-            this.recordObserved(recorded);
+        if (this.entries.has(settlement.msgId)) {
+            this.recordEach(this.fallback.recordSettlement(settlement));
         }
     }
 
-    private recordObserved(settlement: ALDeliverySettlement): void {
-        const observation = this.entries.get(settlement.msgId)?.observation;
-        if (observation === undefined) {
-            return;
+    private recordEach(settlements: readonly ALDeliverySettlement[]): void {
+        for (const settlement of settlements) {
+            const observation = this.entries.get(settlement.msgId)?.observation;
+            if (observation !== undefined) {
+                observation.carrier = settlement.carrier;
+                this.publishLifecycle(observation, computeALDeliveryLifecycle(observation.lifecycle, settlement));
+            }
         }
-        observation.carrier = settlement.carrier;
-        this.publishLifecycle(observation, computeALDeliveryLifecycle(observation.lifecycle, settlement));
     }
 
     /** A reply to a msgId the registry no longer retains is `unobserved`: it has no entry, so it has no slot. */

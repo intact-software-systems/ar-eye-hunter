@@ -28,6 +28,18 @@ interface BrowserMessageFallbackWatch {
     notReadyRun: number;
 }
 
+/** Why a watched leg was handed to WS, as its `carrier-fallback` states it. */
+interface BrowserMessageFallbackCause {
+    readonly reason: ALDeliveryFallbackReason;
+    readonly detail: string;
+}
+
+/** A lower leg handed over because a later sequence of its track went to WS (ruling 9). */
+const TRACK_ORDER_FALLBACK: BrowserMessageFallbackCause = {
+    reason: 'track-order',
+    detail: 'A later sequence of its ordering track went to WS; this one was handed over before it.'
+};
+
 /** Watched legs a hand-over takes, ascending by sequence, and the `carrier-fallback` the registry records for each. */
 interface BrowserMessageFallbackTake {
     readonly candidates: readonly BrowserMessageFallbackCandidate[];
@@ -114,7 +126,7 @@ export class BrowserMessageFallbackController {
             : this.takeLowerLegs(trackKey, candidate.message.ordering?.seq ?? 0, atMs);
         const handOvers = [...lower.candidates, candidate];
         void this.writeInTrackOrder(trackKey, async () => await this.writeHandOvers(handOvers));
-        const fallback = toCarrierFallback(candidate, atMs, trigger.reason, trigger.detail);
+        const fallback = toCarrierFallback(candidate, atMs, trigger);
         return settlement.kind === 'receipt-exhausted'
             ? [...lower.settlements, fallback]
             : [...lower.settlements, settlement, fallback];
@@ -140,14 +152,7 @@ export class BrowserMessageFallbackController {
         }
         return {
             candidates,
-            settlements: candidates.map((candidate) =>
-                toCarrierFallback(
-                    candidate,
-                    atMs,
-                    'track-order',
-                    'A later sequence of its ordering track went to WS; this one was handed over before it.'
-                )
-            )
+            settlements: candidates.map((candidate) => toCarrierFallback(candidate, atMs, TRACK_ORDER_FALLBACK))
         };
     }
 }
@@ -159,8 +164,7 @@ function readFallbackAtMs(context: ApiMiddleware): number | undefined {
 function toCarrierFallback(
     candidate: BrowserMessageFallbackCandidate,
     atMs: number,
-    reason: ALDeliveryFallbackReason,
-    detail: string
+    cause: BrowserMessageFallbackCause
 ): ALDeliverySettlement {
     return {
         kind: 'carrier-fallback',
@@ -169,8 +173,8 @@ function toCarrierFallback(
         carrier: 'rtc',
         atMs,
         to: 'ws',
-        reason,
-        detail
+        reason: cause.reason,
+        detail: cause.detail
     };
 }
 
