@@ -1,4 +1,4 @@
-export namespace BoundedTurnQueue {
+export namespace ALWorkTurnQueue {
     export interface Config {
         /** At most this many turns wait; one offered past it is refused. */
         readonly maxWaiting: number;
@@ -11,13 +11,13 @@ export namespace BoundedTurnQueue {
  * caller runs the task itself. Closing starts every waiting turn at once, so none waits for a runner that will not
  * come back to the queue, and none is dropped.
  */
-export class BoundedTurnQueue {
+export class ALWorkTurnQueue {
     private readonly maxWaiting: number;
     /** Each waiting turn's run, which settles its caller's answer and never rejects. */
     private readonly waiting: Array<() => Promise<void>> = [];
     private accepting = false;
 
-    constructor(config: BoundedTurnQueue.Config) {
+    constructor(config: ALWorkTurnQueue.Config) {
         if (!Number.isSafeInteger(config.maxWaiting) || config.maxWaiting < 1) {
             throw new RangeError('A bounded turn queue takes at least one turn');
         }

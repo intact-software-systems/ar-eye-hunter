@@ -4,17 +4,17 @@ import {
     it
 } from 'vitest';
 
-import { BoundedTurnQueue } from '@shared/resilience/bounded-turn-queue.ts';
+import { ALWorkTurnQueue } from '@shared/alm/work/al-work-turn-queue.ts';
 
-function createOpenQueue(maxWaiting: number): BoundedTurnQueue {
-    const turns = new BoundedTurnQueue({ maxWaiting });
+function createOpenQueue(maxWaiting: number): ALWorkTurnQueue {
+    const turns = new ALWorkTurnQueue({ maxWaiting });
     turns.open();
     return turns;
 }
 
 describe('bounded turn queue', () => {
     it('refuses a turn while it is closed, so its caller runs the task itself', () => {
-        const turns = new BoundedTurnQueue({ maxWaiting: 4 });
+        const turns = new ALWorkTurnQueue({ maxWaiting: 4 });
         let ran = false;
 
         expect(turns.offer(async () => {
@@ -159,6 +159,6 @@ describe('bounded turn queue', () => {
     });
 
     it('refuses a bound below one', () => {
-        expect(() => new BoundedTurnQueue({ maxWaiting: 0 })).toThrow('A bounded turn queue takes at least one turn');
+        expect(() => new ALWorkTurnQueue({ maxWaiting: 0 })).toThrow('A bounded turn queue takes at least one turn');
     });
 });

@@ -146,7 +146,7 @@ if it is wrong.
 
 ## 6. Built
 
-- **The turn.** `BoundedTurnQueue` (`packages/shared/resilience/bounded-turn-queue.ts`) is the generic mechanism: turns
+- **The turn.** `ALWorkTurnQueue` (`packages/shared/alm/work/al-work-turn-queue.ts`) is the generic mechanism: turns
   offered while it is open wait, at most a bound of them, and its runner runs those waiting when it reaches them,
   oldest first, one after another; closing starts every waiting turn at once. `ALWorkHandler.runInTurn` offers to it,
   bounded at the owner's `pageSize` (16 for the outbound lane), and runs the task at once itself when the queue refuses
@@ -191,7 +191,7 @@ if it is wrong.
   in its turn, and the case is renamed for that. `al-outbound-message-runtime.test.ts` awaited an ACK while the send's
   claim was held; it now completes the send, then awaits the ACK. The fence probe binds each turn to the arrival's label, counts the
   turns, and asserts no arrival parks, where it asserted that direct attempts lost on a slow store.
-- **New tests.** `packages/tests/shared/resilience/bounded-turn-queue.test.ts`;
+- **New tests.** `packages/tests/shared/alm/work/al-work-turn-queue.test.ts`;
   `packages/tests/shared/alm/work/al-work-handler-turns.test.ts` (between claims, oldest first, after the expedited
   claims, a row a turn parked, the bound, no batch, the batch's last turns, a failing batch, a failing turn, disposal),
   with the
