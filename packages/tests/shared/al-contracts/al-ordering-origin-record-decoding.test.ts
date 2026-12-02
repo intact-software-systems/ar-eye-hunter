@@ -52,7 +52,7 @@ describe('the origin\'s record and carrier prior on a browser origin\'s WS-leg s
         { label: 'an array', value: [3] },
         { label: 'null', value: null }
     ])('refuses an origin record with $label as malformed', ({ value }) => {
-        expect(decodeALMessageValue(withOrdering({ originPriorSeqByRecipient: value })).left)
+        expect(decodeALMessageValue(withOrdering({ originPriorSeqByRecipient: value, carrierPriorSeq: 0 })).left)
             .toMatchObject({ code: 'malformed' });
     });
 
@@ -64,16 +64,22 @@ describe('the origin\'s record and carrier prior on a browser origin\'s WS-leg s
         { label: 'a string', value: '2' },
         { label: 'null', value: null }
     ])('refuses a carrier prior of $label as malformed', ({ value }) => {
-        expect(decodeALMessageValue(withOrdering({ carrierPriorSeq: value })).left).toMatchObject({ code: 'malformed' });
+        expect(decodeALMessageValue(withOrdering({ originPriorSeqByRecipient: {}, carrierPriorSeq: value })).left)
+            .toMatchObject({ code: 'malformed' });
     });
 
-    it('refuses either field on a copy that names no sequence', () => {
+    it('refuses the origin\'s word on a copy that names no sequence', () => {
         const { seq: _seq, ...unsequenced } = WS_LEG.ordering!;
+        const ordering = { ...unsequenced, originPriorSeqByRecipient: {}, carrierPriorSeq: 0 };
 
-        expect(decodeALMessageValue({ ...WS_LEG, ordering: { ...unsequenced, carrierPriorSeq: 0 } }).left)
-            .toMatchObject({ code: 'malformed' });
-        expect(decodeALMessageValue({ ...WS_LEG, ordering: { ...unsequenced, originPriorSeqByRecipient: {} } }).left)
-            .toMatchObject({ code: 'malformed' });
+        expect(decodeALMessageValue({ ...WS_LEG, ordering }).left).toMatchObject({ code: 'malformed' });
+    });
+
+    it.each([
+        { label: 'a record without a carrier prior', changes: { originPriorSeqByRecipient: { 'session-b': 4 } } },
+        { label: 'a carrier prior without a record', changes: { carrierPriorSeq: 2 } }
+    ])('refuses $label as malformed: the origin states both or neither', ({ changes }) => {
+        expect(decodeALMessageValue(withOrdering(changes)).left).toMatchObject({ code: 'malformed' });
     });
 
     it('refuses an origin record past the collection limit before any field decodes', () => {
@@ -81,7 +87,7 @@ describe('the origin\'s record and carrier prior on a browser origin\'s WS-leg s
             Array.from({ length: AL_MESSAGE_RESOURCE_LIMITS.collectionEntries + 1 }, (_, index) => [`session-${index}`, 0])
         );
 
-        expect(decodeALMessageValue(withOrdering({ originPriorSeqByRecipient: record })).left)
+        expect(decodeALMessageValue(withOrdering({ originPriorSeqByRecipient: record, carrierPriorSeq: 0 })).left)
             .toMatchObject({ code: 'oversized' });
     });
 });

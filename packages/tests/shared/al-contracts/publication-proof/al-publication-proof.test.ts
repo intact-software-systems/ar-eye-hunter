@@ -193,14 +193,12 @@ const EXCLUDED_FIELD_CHANGES: readonly ALPublicationProofFieldChange[] = [
     { field: 'id.traceId', signed: MULTICAST, change: (message) => ({ ...message, id: { ...message.id, traceId: 'trace-other' } }) },
     { field: 'audit', signed: MULTICAST, change: (message) => ({ ...message, audit: undefined }) },
     {
-        field: 'ordering.originPriorSeqByRecipient',
+        field: 'ordering.originPriorSeqByRecipient and ordering.carrierPriorSeq',
         signed: RECORDED,
-        change: (message) => ({ ...message, ordering: { ...message.ordering, originPriorSeqByRecipient: { 'session-c': 4 } } })
-    },
-    {
-        field: 'ordering.carrierPriorSeq',
-        signed: RECORDED,
-        change: (message) => ({ ...message, ordering: { ...message.ordering, carrierPriorSeq: 3 } })
+        change: (message) => ({
+            ...message,
+            ordering: { ...message.ordering, originPriorSeqByRecipient: { 'session-c': 4 }, carrierPriorSeq: 3 }
+        })
     }
 ];
 

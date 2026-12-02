@@ -82,8 +82,8 @@ describe('the WS server\'s gate on a browser origin\'s track, whose sequences th
         expect(acceptance.observation).toMatchObject({ status: 'entered', lastContiguousSeq: 3 });
     });
 
-    it('holds the gap from its position on a copy that carries no carrier prior, as today', () => {
-        const { carrierPriorSeq: _carrierPriorSeq, ...ordering } = wsLegCopy(4, 1).ordering!;
+    it('holds the gap from its position on a copy that carries no origin word, as today', () => {
+        const { originPriorSeqByRecipient: _record, carrierPriorSeq: _carrierPriorSeq, ...ordering } = wsLegCopy(4, 1).ordering!;
 
         const acceptance = observeAt('every-track', positionAt(1), { ...wsLegCopy(4, 1), ordering });
 
@@ -139,6 +139,6 @@ function wsLegCopy(seq: number, carrierPriorSeq: number): ALMessage {
     );
     return {
         ...message,
-        ordering: { orderingKey: 'chat', epoch: 0, seq, priorSeqByRecipient: {}, carrierPriorSeq }
+        ordering: { orderingKey: 'chat', epoch: 0, seq, priorSeqByRecipient: {}, originPriorSeqByRecipient: {}, carrierPriorSeq }
     };
 }

@@ -1051,10 +1051,10 @@ async function admitPastPassedCopiesBehindHeldThird(): Promise<PassedCopiesBehin
 }
 
 /** The same copy as its authority recorded it: this receiver, its frozen audience, was sent every sequence below. */
-/** The sender's WS-leg copy of `seq` as the WS server receives it, naming the last sequence it sent over WS. */
+/** The sender's WS-leg copy of `seq` as the WS server receives it, naming the last sequence it sent over WS and no RTC one. */
 function wsLegMessage(seq: number, carrierPriorSeq: number): ALMessage {
     const message = recordedMessage(seq);
-    return { ...message, ordering: { ...message.ordering!, carrierPriorSeq } };
+    return { ...message, ordering: { ...message.ordering!, originPriorSeqByRecipient: {}, carrierPriorSeq } };
 }
 
 function recordedMessage(seq: number, input: OrderedMessageInput = {}): ALMessage {

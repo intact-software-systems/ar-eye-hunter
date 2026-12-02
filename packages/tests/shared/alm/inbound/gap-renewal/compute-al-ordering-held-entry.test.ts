@@ -219,10 +219,10 @@ function recordedMessage(
     };
 }
 
-/** Origin `sender`'s WS-leg copy of `seq`, naming the last sequence it sent the track over WS. */
+/** Origin `sender`'s WS-leg copy of `seq`, naming the last sequence it sent the track over WS and no RTC one. */
 function wsLegMessage(seq: number, carrierPriorSeq: number): ALMessage {
     const message = recordedMessage(seq, {}, ['other']);
-    return { ...message, ordering: { ...message.ordering, carrierPriorSeq } };
+    return { ...message, ordering: { ...message.ordering, originPriorSeqByRecipient: {}, carrierPriorSeq } };
 }
 
 function orderedMessage(seq: number): ALMessage {

@@ -223,21 +223,23 @@ function assertPriorSeqRecord(value: PersistedALValue): void {
     }
 }
 
-/** The origin's record and carrier prior each name sequences below the copy's own, so neither stands without it. */
+/**
+ * The origin's word to the WS server: its record and carrier prior, stated together, each naming sequences below the
+ * copy's own, so neither stands without it.
+ */
 function assertOriginOrderingFields(section: PersistedALRecord): void {
     const { seq, originPriorSeqByRecipient, carrierPriorSeq } = section;
     if (originPriorSeqByRecipient === undefined && carrierPriorSeq === undefined) {
         return;
     }
+    if (originPriorSeqByRecipient === undefined || carrierPriorSeq === undefined) {
+        throw new TypeError('Persisted AL origin ordering states its record and carrier prior together');
+    }
     requirePersistedALSafeInteger(seq, 0, 'ordering sequence');
-    if (originPriorSeqByRecipient !== undefined) {
-        assertPriorSeqRecord(originPriorSeqByRecipient);
-        requirePriorSeqsBelow(Object.values(requirePersistedALRecord(originPriorSeqByRecipient, 'origin record')), seq);
-    }
-    if (carrierPriorSeq !== undefined) {
-        requirePersistedALSafeInteger(carrierPriorSeq, 0, 'carrier prior sequence');
-        requirePriorSeqsBelow([carrierPriorSeq], seq);
-    }
+    assertPriorSeqRecord(originPriorSeqByRecipient);
+    requirePriorSeqsBelow(Object.values(requirePersistedALRecord(originPriorSeqByRecipient, 'origin record')), seq);
+    requirePersistedALSafeInteger(carrierPriorSeq, 0, 'carrier prior sequence');
+    requirePriorSeqsBelow([carrierPriorSeq], seq);
 }
 
 /** Called on values already checked as safe integers. */
