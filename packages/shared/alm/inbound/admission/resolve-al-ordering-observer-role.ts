@@ -1,6 +1,7 @@
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import { isALFrozenMulticastRecipient } from '../../../al-contracts/al-frozen-multicast-audience.ts';
 import { resolveALOrderingPriorSeq, type ALOrderingObserverRole } from '../../../al-contracts/al-runtime.ts';
+import { isALOrderingInformativePrior } from './is-al-ordering-track-start-owed.ts';
 
 /**
  * Which tracks an inbound runtime observes, fixed where it is composed: `addressed` for a session, which observes only
@@ -47,4 +48,39 @@ export function resolveALOrderingObserverPriorSeq(input: ResolveALOrderingObserv
     return input.observer === 'every-track' && carrierPriorSeq !== undefined
         ? Math.max(carrierPriorSeq, input.lastContiguousSeq)
         : resolveALOrderingPriorSeq(input.msg, input.selfPeerId);
+}
+
+/** A copy above an observer's position, the prior it names there, and the sequence that position expects next. */
+export interface ComputeALOrderingMissingSpanInput {
+    readonly msg: ALMessage;
+    readonly observer: ALOrderingObserver;
+    readonly seq: number;
+    /** The prior `resolveALOrderingObserverPriorSeq` read; `undefined` when no authority recorded the copy. */
+    readonly priorSeq: number | undefined;
+    readonly lastContiguousSeq: number;
+    readonly expectedSeq: number;
+}
+
+/** The sequences a gap asks for, `from` through `through`, buffered ones aside. */
+export interface ALOrderingMissingSpan {
+    readonly from: number;
+    readonly through: number;
+}
+
+/**
+ * What a copy above the position says is missing: everything from the position up to the record's prior, or up to the
+ * copy where its prior says nothing. At the WS server a WS-leg copy's carrier prior names the one sequence it is owed,
+ * `0` or one at the position naming none: the sequences below it went over either carrier, and its own copy names the
+ * next one down.
+ */
+export function computeALOrderingMissingSpan(input: ComputeALOrderingMissingSpanInput): ALOrderingMissingSpan {
+    const carrierPrior = input.observer === 'every-track' && input.msg.ordering?.carrierPriorSeq !== undefined;
+    if (carrierPrior && input.priorSeq !== undefined) {
+        return { from: input.priorSeq, through: input.priorSeq };
+    }
+    const prior = { priorSeq: input.priorSeq, lastContiguousSeq: input.lastContiguousSeq, seq: input.seq };
+    return {
+        from: input.expectedSeq,
+        through: isALOrderingInformativePrior(prior) ? prior.priorSeq : input.seq - 1
+    };
 }
