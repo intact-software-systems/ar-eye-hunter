@@ -9,23 +9,24 @@ import {
 } from './ws-queue-box-server-capacity-limits.ts';
 
 /**
- * What the capacity gates would have refused, and the most they saw held, in this process since it started. The gates
- * count and refuse nothing: each count is what enforcement would refuse if the client offered nothing again, since a
- * refused frame or message spends and holds nothing.
+ * What the capacity gates refused, what became of the NACKs that answered them, and the most the gates saw held, in
+ * this process since it started. A refused frame or message spends and holds nothing, so a client that offers it again
+ * is judged afresh and counted again.
  */
 export interface WsQueueBoxServerCapacityCountsDto {
-    /** `false`: every limit only counts. */
+    /** `true`: every limit refuses what it judges. During a rolling deploy it tells which process refuses. */
     readonly enforced: boolean;
     /** The figures the gates judge by. */
     readonly limits: WsQueueBoxServerCapacityLimits;
-    readonly wouldRefuse: WsQueueBoxServerCapacityRefusalCounts;
+    readonly refused: WsQueueBoxServerCapacityRefusalCounts;
+    readonly refusalNacks: WsQueueBoxServerRefusalNackCounts;
     readonly peaks: WsQueueBoxServerCapacityPeaks;
     readonly longestKeys: WsQueueBoxServerCapacityLongestKeys;
     /** The gate states held now: one per open connection, one per sender seen and not yet evicted as idle. */
     readonly held: Readonly<{ connections: number; senders: number; }>;
 }
 
-/** The decisions that would have refused, one per decision, under the first limit it fails. */
+/** The refusals answered, one per refused frame or message, under the first limit it fails. */
 export interface WsQueueBoxServerCapacityRefusalCounts {
     readonly frameRate: number;
     readonly frameBytes: number;
@@ -39,6 +40,18 @@ export interface WsQueueBoxServerCapacityRefusalCounts {
     readonly deadlineHorizon: number;
     readonly idLength: number;
 }
+
+/** What became of the one NACK each refusal is answered with. */
+export interface WsQueueBoxServerRefusalNackCounts {
+    /** Written to a socket of the refused sender. */
+    readonly sent: number;
+    /** Held back by the connection's refusal NACK budget. */
+    readonly withheld: number;
+    /** Not sendable: a control, an undecodable frame, a foreign claimed sender, or no open socket here. */
+    readonly unaddressed: number;
+}
+
+export type WsQueueBoxServerRefusalNackOutcome = keyof WsQueueBoxServerRefusalNackCounts;
 
 /** The highest each gate held for one connection or one sender, read after each admitted spend. */
 export interface WsQueueBoxServerCapacityPeaks {
@@ -107,14 +120,14 @@ const LONGEST_KEY_BY_FIELD: Readonly<
 };
 
 /**
- * What the WS server's capacity gates counted in this process's memory since it started: the decisions that would
- * have refused, the peaks they held, the longest sender-chosen keys and the states they hold now. It carries the
- * figures the gates judge by, so its read is self-explanatory, and refuses to construct over figures that fail
- * validation, so no server starts on them. Nothing is enforced and nothing is written anywhere.
+ * What the WS server's capacity gates counted in this process's memory since it started: the refusals they answered,
+ * what became of each refusal's NACK, the peaks they held, the longest sender-chosen keys and the states they hold now.
+ * It carries the figures the gates judge by, so its read is self-explanatory, and refuses to construct over figures
+ * that fail validation, so no server starts on them. Nothing is written anywhere.
  */
 export class WsQueueBoxServerCapacityCounts {
     readonly limits: WsQueueBoxServerCapacityLimits;
-    readonly #wouldRefuse: Record<keyof WsQueueBoxServerCapacityRefusalCounts, number> = {
+    readonly #refused: Record<keyof WsQueueBoxServerCapacityRefusalCounts, number> = {
         frameRate: 0,
         frameBytes: 0,
         framesInFlight: 0,
@@ -126,6 +139,11 @@ export class WsQueueBoxServerCapacityCounts {
         tracks: 0,
         deadlineHorizon: 0,
         idLength: 0
+    };
+    readonly #refusalNacks: Record<WsQueueBoxServerRefusalNackOutcome, number> = {
+        sent: 0,
+        withheld: 0,
+        unaddressed: 0
     };
     readonly #peaks = {
         framesInFlight: 0,
@@ -158,9 +176,13 @@ export class WsQueueBoxServerCapacityCounts {
         this.limits = limits;
     }
 
-    /** A decision that would have refused, under the one limit it names. */
+    /** A refusal, under the one limit it names. */
     recordRefusal(refusal: WsQueueBoxServerCapacityRefusal): void {
-        this.#wouldRefuse[REFUSAL_COUNT_BY_LIMIT[refusal.limit]] += 1;
+        this.#refused[REFUSAL_COUNT_BY_LIMIT[refusal.limit]] += 1;
+    }
+
+    recordRefusalNack(outcome: WsQueueBoxServerRefusalNackOutcome): void {
+        this.#refusalNacks[outcome] += 1;
     }
 
     recordFrameAdmission(peak: WsQueueBoxServerFrameCapacityPeak): void {
@@ -205,9 +227,10 @@ export class WsQueueBoxServerCapacityCounts {
     getCounts(): WsQueueBoxServerCapacityCountsDto {
         const peaks = this.#peaks;
         return {
-            enforced: false,
+            enforced: true,
             limits: this.limits,
-            wouldRefuse: { ...this.#wouldRefuse },
+            refused: { ...this.#refused },
+            refusalNacks: { ...this.#refusalNacks },
             peaks: {
                 framesInFlight: peaks.framesInFlight,
                 bytesInFlight: peaks.bytesInFlight,

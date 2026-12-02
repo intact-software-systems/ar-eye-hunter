@@ -19,18 +19,21 @@ export interface WsQueueBoxServerFrameHold {
     readonly settle: () => void;
 }
 
-/** One connection's gate state: its two buckets, and the frames and bytes whose handling has not settled. */
+/**
+ * One connection's gate state: its two frame buckets, the frames and bytes whose handling has not settled, and the
+ * budget of the refusal NACKs the server writes to it.
+ */
 interface WsQueueBoxServerConnectionFrameState {
     readonly frameRate: RateLimiter;
     readonly frameBytes: RateLimiter;
+    readonly refusalNacks: RateLimiter;
     framesInFlight: number;
     bytesInFlight: number;
 }
 
 /**
- * The connection gate, counting only: one state per connection, in this server's memory, kept as an enforcing gate
- * would keep it. A frame the decision would refuse spends and holds nothing and is counted under its limit; every
- * frame then proceeds as before. A connection's state leaves when it closes.
+ * The connection gate: one state per connection, in this server's memory. A frame it refuses spends and holds nothing
+ * and is counted under its limit; its caller answers it. A connection's state leaves when it closes.
  */
 export class WsQueueBoxServerConnectionCapacity {
     readonly #limits: WsQueueBoxServerConnectionCapacityLimits;
@@ -45,7 +48,7 @@ export class WsQueueBoxServerConnectionCapacity {
     /**
      * Judges a frame by its raw size as the socket delivered it. An admitted frame spends a frame token and its bytes
      * and is held in flight until its settlement runs, which its caller runs once its handling has resolved, or once
-     * the sender gate would refuse its message.
+     * the sender gate refuses its message.
      */
     admitFrame(connectionKey: string, frame: WsQueueBoxServerFrame, nowEpochMs: number): WsQueueBoxServerFrameHold {
         const state = this.#statesByConnectionKey.get(connectionKey) ?? this.createState(connectionKey, nowEpochMs);
@@ -63,6 +66,15 @@ export class WsQueueBoxServerConnectionCapacity {
             (admission) => this.holdFrame(state, admission.frameBytes, nowEpochMs)
         );
         return { decision, settle };
+    }
+
+    /**
+     * Spends one of the connection's refusal NACK tokens, when it holds one. It judges no frame: an outgoing NACK is
+     * not a frame the connection sent. A connection that has sent no frame yet starts its state here.
+     */
+    admitRefusalNack(connectionKey: string, nowEpochMs: number): boolean {
+        const state = this.#statesByConnectionKey.get(connectionKey) ?? this.createState(connectionKey, nowEpochMs);
+        return state.refusalNacks.allowAt(nowEpochMs);
     }
 
     /** A frame that settles after its connection closed releases the dropped state, never a later connection's. */
@@ -107,6 +119,7 @@ export class WsQueueBoxServerConnectionCapacity {
         const state = {
             frameRate: createWsQueueBoxServerRateLimiter(this.#limits.frameRate, nowEpochMs),
             frameBytes: createWsQueueBoxServerRateLimiter(this.#limits.frameBytes, nowEpochMs),
+            refusalNacks: createWsQueueBoxServerRateLimiter(this.#limits.refusalNackRate, nowEpochMs),
             framesInFlight: 0,
             bytesInFlight: 0
         };

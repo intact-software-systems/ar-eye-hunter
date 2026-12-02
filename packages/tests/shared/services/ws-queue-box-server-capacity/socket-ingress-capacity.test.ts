@@ -29,41 +29,41 @@ import { toTestALAckPayload } from '../../../al-control-test-payloads.ts';
 
 const KIB = 1024;
 const OVER_ID_LIMIT = 'k'.repeat(129);
-/** About 70 KiB of payload: two of them pass a 128 KiB byte figure, one does not. */
-const LARGE_RESOURCE = JSON.stringify({ text: 'x'.repeat(70 * KIB) });
+/** About 50 KiB of payload, within the 64 KiB a payload may hold: three of them pass a 128 KiB byte figure, two do not. */
+const LARGE_RESOURCE = JSON.stringify({ text: 'x'.repeat(50 * KIB) });
 
 interface SenderLimitCase {
     readonly limit: string;
     readonly sender: Partial<WsQueueBoxServerCapacityLimits['sender']>;
-    /** The message the gate admits first, if the limit needs one held; then the refused one. */
-    readonly toMessages: (fixture: CapacityServiceFixture) => readonly [ALMessage | undefined, ALMessage];
+    /** The messages the gate admits first, which the limit needs held; then the refused one. */
+    readonly toMessages: (fixture: CapacityServiceFixture) => readonly [readonly ALMessage[], ALMessage];
 }
 
 const SENDER_LIMIT_CASES: readonly SenderLimitCase[] = [
     {
         limit: 'send-bytes',
         sender: { sendBytes: { perSecond: 128 * KIB, burst: 128 * KIB } },
-        toMessages: () => [toLargeMessage('first'), toLargeMessage('refused')]
+        toMessages: () => [[toLargeMessage('first'), toLargeMessage('second')], toLargeMessage('refused')]
     },
     {
         limit: 'live-messages',
         sender: { liveMessages: 1 },
-        toMessages: () => [toMessage('first'), toMessage('refused')]
+        toMessages: () => [[toMessage('first')], toMessage('refused')]
     },
     {
         limit: 'live-bytes',
         sender: { liveBytes: 128 * KIB },
-        toMessages: () => [toLargeMessage('first'), toLargeMessage('refused')]
+        toMessages: () => [[toLargeMessage('first'), toLargeMessage('second')], toLargeMessage('refused')]
     },
     {
         limit: 'tracks',
         sender: { tracks: 1 },
-        toMessages: () => [toOrderedMessage('first', 'track-a'), toOrderedMessage('refused', 'track-b')]
+        toMessages: () => [[toOrderedMessage('first', 'track-a')], toOrderedMessage('refused', 'track-b')]
     },
     {
         limit: 'deadline-horizon',
         sender: {},
-        toMessages: (fixture) => [undefined, {
+        toMessages: (fixture) => [[], {
             ...toMessage('refused'),
             constraints: { expiresAtMs: fixture.clock.epochMs + 31 * 60_000 }
         }]
@@ -71,27 +71,27 @@ const SENDER_LIMIT_CASES: readonly SenderLimitCase[] = [
     {
         limit: 'id-length, message id',
         sender: {},
-        toMessages: () => [undefined, toMessage(OVER_ID_LIMIT)]
+        toMessages: () => [[], toMessage(OVER_ID_LIMIT)]
     },
     {
         limit: 'id-length, ordering key',
         sender: {},
-        toMessages: () => [undefined, toOrderedMessage('refused', OVER_ID_LIMIT)]
+        toMessages: () => [[], toOrderedMessage('refused', OVER_ID_LIMIT)]
     },
     {
         limit: 'id-length, semantic key',
         sender: {},
-        toMessages: () => [undefined, toSemanticKeyMessage('refused', OVER_ID_LIMIT)]
+        toMessages: () => [[], toSemanticKeyMessage('refused', OVER_ID_LIMIT)]
     },
     {
         limit: 'id-length, supersedence key',
         sender: {},
-        toMessages: () => [undefined, toSupersedingMessage('refused', { supersedenceKey: OVER_ID_LIMIT })]
+        toMessages: () => [[], toSupersedingMessage('refused', { supersedenceKey: OVER_ID_LIMIT })]
     },
     {
         limit: 'id-length, replaced message id',
         sender: {},
-        toMessages: () => [undefined, toSupersedingMessage('refused', { supersedenceKey: 'stream', replacesMsgId: OVER_ID_LIMIT })]
+        toMessages: () => [[], toSupersedingMessage('refused', { supersedenceKey: 'stream', replacesMsgId: OVER_ID_LIMIT })]
     }
 ];
 
@@ -138,8 +138,8 @@ describe('the WS server enforcing its capacity gates', () => {
         const fixture = await createCapacityService({ limits });
         const [admitted, refused] = toMessages(fixture);
 
-        if (admitted !== undefined) {
-            expect((await fixture.service.acceptIncomingMessage(admitted, PEER_ID)).right?.kind).toBe('admitted');
+        for (const message of admitted) {
+            expect((await fixture.service.acceptIncomingMessage(message, PEER_ID)).right?.kind).toBe('admitted');
         }
         const result = await fixture.service.acceptIncomingMessage(refused, PEER_ID);
 

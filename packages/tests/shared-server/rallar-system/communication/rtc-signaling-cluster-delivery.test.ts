@@ -158,10 +158,12 @@ describe('the RTC signaling relay', () => {
         const fixture = await createServerIngressFixture(
             undefined,
             'sender',
-            (connection) => ({
-                scope: connection.id === 'receiver' ? { applicationId: 'other', workspaceId: 'workspace' } : scope,
-                expiresAtEpochMs: Date.now() + 60_000
-            })
+            {
+                readAuthenticatedConnectionScope: (connection) => ({
+                    scope: connection.id === 'receiver' ? { applicationId: 'other', workspaceId: 'workspace' } : scope,
+                    expiresAtEpochMs: Date.now() + 60_000
+                })
+            }
         );
         const receiver = await connectReceiver(fixture);
         const bus = createLiveWsNoticeBus();

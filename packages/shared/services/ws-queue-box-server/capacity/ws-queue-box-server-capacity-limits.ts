@@ -10,7 +10,7 @@ export interface WsQueueBoxServerCapacityRate {
 /**
  * What one socket may send, judged on each frame's raw size once the socket has parsed it and the callback has decoded
  * it (README, "The sizes a frame meets"). Two silent limits come first: Bun closes the connection past 16 MiB, and the
- * socket server drops a frame over `AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes`. The gate counts every other frame,
+ * socket server drops a frame over `AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes`. The gate judges every other frame,
  * including one the decoder refused, whose refusal the ingress acts on only after the gate.
  */
 export interface WsQueueBoxServerConnectionCapacityLimits {
@@ -18,6 +18,8 @@ export interface WsQueueBoxServerConnectionCapacityLimits {
     readonly frameBytes: WsQueueBoxServerCapacityRate;
     readonly framesInFlight: number;
     readonly bytesInFlight: number;
+    /** How many refusal NACKs the server writes to one connection; a refusal past it is answered with none. */
+    readonly refusalNackRate: WsQueueBoxServerCapacityRate;
 }
 
 /** What one sender session may make the server hold, judged on a decoded message. Bytes are envelope UTF-8 bytes. */
@@ -32,7 +34,10 @@ export interface WsQueueBoxServerSenderCapacityLimits {
     readonly tracks: number;
 }
 
-/** The limits are contract; their figures are configuration, and these defaults are the ruled ones. */
+/**
+ * The limits are contract; their figures are configuration, and these defaults are the ruled ones, except the refusal NACK
+ * budget's burst of 10, which no ruling names.
+ */
 export interface WsQueueBoxServerCapacityLimits {
     readonly connection: WsQueueBoxServerConnectionCapacityLimits;
     readonly sender: WsQueueBoxServerSenderCapacityLimits;
@@ -46,7 +51,8 @@ export const WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS: WsQueueBoxServerCapaci
         frameRate: Object.freeze({ perSecond: 200, burst: 400 }),
         frameBytes: Object.freeze({ perSecond: MIB, burst: 2 * MIB }),
         framesInFlight: 400,
-        bytesInFlight: 4 * MIB
+        bytesInFlight: 4 * MIB,
+        refusalNackRate: Object.freeze({ perSecond: 10, burst: 10 })
     }),
     sender: Object.freeze({
         idCharacters: 128,
@@ -145,6 +151,7 @@ export function validateWsQueueBoxServerCapacityLimits(
         ...validateByteRate('connection.frameBytes', connection.frameBytes),
         ...validateFramesInFlight(connection),
         ...validateByteFigure('connection.bytesInFlight', connection.bytesInFlight),
+        ...validateRate('connection.refusalNackRate', connection.refusalNackRate),
         ...validateCount('sender.idCharacters', sender.idCharacters),
         ...validateCount('sender.dataHorizonMs', sender.dataHorizonMs),
         ...validateCount('sender.signalHorizonMs', sender.signalHorizonMs),

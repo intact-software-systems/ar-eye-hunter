@@ -1,14 +1,6 @@
-import {
-    AL_MESSAGE_ENVELOPE_VERSION,
-    isRoomScopedALMessage,
-    type ALMessage
-} from '../../al-contracts/al-contract.ts';
+import { isRoomScopedALMessage, type ALMessage } from '../../al-contracts/al-contract.ts';
 import { isALControlTypeId } from '../../al-contracts/al-control-type-ids.ts';
-import {
-    prepareALNackControlMessage,
-    type ALAckPayload,
-    type ALNackPayload
-} from '../../al-contracts/al-control.ts';
+import type { ALAckPayload, ALNackPayload } from '../../al-contracts/al-control.ts';
 import type { ALMessageRejection } from '../../al-contracts/al-message-persistence-validation.ts';
 import type { ALInboundMessageRuntime } from '../../alm/inbound/al-inbound-message-runtime.ts';
 import {
@@ -26,6 +18,7 @@ import {
     type WsQueueBoxServerScopeRefusal
 } from './scope/to-ws-queue-box-server-scope-authorization.ts';
 import { toWsQueueBoxServerAddresseeAuthorization } from './to-ws-queue-box-server-addressee-authorization.ts';
+import { toWsQueueBoxServerSenderNack } from './to-ws-queue-box-server-sender-nack.ts';
 import type {
     WsServerInboundAuthorization,
     WsServerInboundAuthorizer,
@@ -100,6 +93,8 @@ export namespace WsQueueBoxServerInboundAuthority {
     export interface RetainDecision {
         readonly kind: 'retain';
         readonly message: ALMessage;
+        /** The connection the message came in: a capacity refusal's NACK budget is its. */
+        readonly connection: ConnectionContext;
         readonly authorization: Extract<WsServerInboundAuthorization, { authorized: false; }>;
         readonly source: Extract<ALInboundMessageRuntime.Source, { kind: 'ws-client'; }>;
         readonly socketFacts: WsQueueBoxServerReceiptSocketFacts | undefined;
@@ -236,6 +231,7 @@ export class WsQueueBoxServerInboundAuthority {
         return {
             kind: 'retain',
             message,
+            connection,
             authorization,
             source: { kind: 'ws-client', peerId: fromPeerId, authenticatedScope: { applicationId, workspaceId } },
             socketFacts
@@ -471,30 +467,14 @@ export class WsQueueBoxServerInboundAuthority {
         if (!authorization.sendNack) {
             return;
         }
-        const observedAtEpochMs = this.#clock.nowMs();
-        const payload: ALNackPayload = {
-            fromPeerId: this.#serverPeerId,
-            toPeerId: message.id.senderId,
-            logicalRecipientPeerId: this.#serverPeerId,
-            originPeerId: message.id.senderId,
-            msgId: message.id.msgId,
+        const prepared = toWsQueueBoxServerSenderNack({
+            serverPeerId: this.#serverPeerId,
+            message,
             reason: authorization.reason,
-            observedAtEpochMs,
-            ...(authorization.serverSnapshotVersion === undefined
-                ? {}
-                : { serverSnapshotVersion: authorization.serverSnapshotVersion }),
-            proof: null
-        };
-        const prepared = prepareALNackControlMessage(
-            {
-                v: AL_MESSAGE_ENVELOPE_VERSION,
-                msgId: this.#newControlId(),
-                senderId: this.#serverPeerId,
-                ts: observedAtEpochMs,
-                traceId: message.id.traceId
-            },
-            payload
-        );
+            serverSnapshotVersion: authorization.serverSnapshotVersion,
+            observedAtEpochMs: this.#clock.nowMs(),
+            controlMsgId: this.#newControlId()
+        });
         if (prepared.right) {
             await this.#controlDelivery.sendControlMessage(prepared.right);
         }
