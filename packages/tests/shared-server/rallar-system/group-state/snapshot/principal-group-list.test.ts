@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { GroupStatePrincipalSnapshotList } from '@shared-server/rallar-system/group-state/persistence/read-group-state-snapshots-for-principal.ts';
+import type { GroupStatePrincipalSnapshotList } from '@shared-server/rallar-system/group-state/persistence/read-group-state-for-principal.ts';
 import { createPrincipalGroupList } from '@shared-server/rallar-system/group-state/snapshot/principal-group-list.ts';
 import type { RallarTimingEvent } from '@shared-server/rallar-system/observability/timing.ts';
 import type { GroupScope, GroupSnapshot } from '@shared/api/group-types.ts';

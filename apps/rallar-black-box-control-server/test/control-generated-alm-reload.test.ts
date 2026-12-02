@@ -200,6 +200,24 @@ test('the rtc-with-ws-fallback owner fails while its held RTC leg never hands ov
     expect(owner.ok).toEqual(false);
 });
 
+test('the ws owner fails at its stored-end wait while its cancel stores no end', async () => {
+    const scenario = createAlmConformanceRecipes(toCatalogInput('ws')).find((candidate) => candidate.scenarioId === 'durable-takeover');
+    assert(scenario);
+    const ports = new AlmReloadPorts(true, createFixtureParticipants(false));
+    ports.storesCancelledEnds = false;
+
+    const owner = await ports.sender.execute(toRecipeRun(scenario.sender));
+
+    expect(owner.ok).toEqual(false);
+    const results = isJsonRecordValue(owner.value) && Array.isArray(owner.value.results) ? owner.value.results : [];
+    expect(
+        results.filter((result) => isJsonRecordValue(result) && result.ok === false).map((result) =>
+            isJsonRecordValue(result) ? [result.commandId, result.status] : []
+        )
+    )
+        .toEqual([['alm-ws-durable-takeover-sender-cancel-stored-2', 'failed']]);
+});
+
 function toCatalogInput(carrier: AlmConformanceCarrier): CreateAlmConformanceRecipesInput {
     return {
         group: { applicationId: 'app', workspaceId: 'ws', groupId: 'room-alm' },

@@ -788,9 +788,12 @@ Notes on the rows that need them:
   developer guide (A5).
 - **R9.** The cancel: a hosted `durable-takeover` run failed `absent-cancelled` because the owner's
   page died about 65 ms after `cancel()` returned, before the cancel reached storage (limit 1 of
-  D754). The lane's owner pauses 750 ms after its cancel (#912, D763). The pause widens a margin;
-  it does not prove the cancel was stored. A diagnostic stated when the end's commit or its
-  `end-message` row lands is a product change (decision 9).
+  D754). Decision 9 is built: the outbound diagnostic `message-end-stored` is stated once an end
+  is committed or its `end-message` row is retained, and the lane's owner waits up to 750 ms for
+  it after its cancel in place of #912's fixed pause, so a cancel that is not stored in time fails
+  the owner's `cancel-stored-2` wait, not the receiver's `absent-cancelled`. The browser facade
+  measures 347,280 bytes brotli (quality 11) here against 347,253 on main 7ed657d10, under the
+  348,160-byte budget (340 KiB since #988).
 - **R10.** One requester's `repair-exhausted` ends the message for every receiver. A relay can
   spend a recipient's repair budget. One counted recipient's signed terminal NACK ends everyone's
   receipt. An at-least-once `ack: 'receiver'` send can read delivered when no handler saw it. A
@@ -1342,7 +1345,7 @@ Notes on the rows that need them:
   cells of the same shape, one of them after a page's departure. Its runs at its first head hold no
   refusal outside the two cells that provoke one; one at its reviewed head held one, after the
   departure that a re-settle now covers; its two runs at its final head hold none. Decision 9 is ruled: the product diagnostic for a stored cancel is added, and
-  the lane waits on it.
+  the lane waits on it. Decision 9 is built (`message-end-stored`, R9).
 - **G3.** #797 says the Postgres integration suite had eight failures on ALM receipt and
   presence-lease paths; #799 covers `native-receiver-receipts`, which the backlog still records
   timing out at 5 s. Both predate the last three weeks of work. Triage them first: close, or fix.
@@ -2047,7 +2050,7 @@ Where it stands after #989:
   verified when the socket connected; only that AppInbox command's validation changes, and nothing
   writes outside AppInbox. Q-A, a connect the dying server accepted but never upgraded: "Keep 90 s,
   add a clause (Recommended)"; the constants stay, and slice 4's contract gains a clause that such a
-  connect ends within 90 s plus one close. #987's body states its acceptance as met in local runs: three instances on PostgreSQL, one disposed without closing, each of its generations ended once as `server-lost`, dated at the lapse; a session that reconnected elsewhere stays present; at 200 sessions the last close lands 5.2 to 5.5 s after the lapse; recipe 7.1's second step and the new 7.3 green, the cluster profile 20 of 20 on three runs. Its further rulings are in section 8 (R3). Its body names as follow-up the close throughput at scale: one lost server's 1,000 sockets in one workspace took 87 s from lapse to last close locally, since room cleanups in one scope run one after another.
+  connect ends within 90 s plus one close. #987's body states its acceptance as met in local runs: three instances on PostgreSQL, one disposed without closing, each of its generations ended once as `server-lost`, dated at the lapse; a session that reconnected elsewhere stays present; at 200 sessions the last close lands 5.2 to 5.5 s after the lapse; recipe 7.1's second step and the new 7.3 green, the cluster profile 20 of 20 on three runs. Its further rulings are in section 8 (R3). Its body names as follow-up the close throughput at scale: one lost server's 1,000 sockets in one workspace took 87 s from lapse to last close locally. Measured on #1010, the cost was each close's principal audience read (full room snapshots, O(N²) per drain), not the cleanup exclusion key; #1010 narrows the read (maintainer rulings R1-R5) and the three-instance proof drains 1,000 in 26-37 s locally and 50.5 s on CI, asserting < 60 s.
 - Slice 4, #1004: the suspended server's fence on its own clock (the ruling of 2026-11-29 in
   section 8), the recipe `api-v1-cluster-suspended-server-fenced`, the lone restart pinned on
   PostgreSQL with no product change, and the contract's words. It closes R3.

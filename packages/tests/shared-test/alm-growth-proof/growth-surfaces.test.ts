@@ -284,8 +284,8 @@ describe('Growth surface classification', () => {
         expect(computeRow(257).outcome).toBe('fail');
     });
 
-    describe('group current-snapshot cache', () => {
-        const audience = GROWTH_SURFACES.filter((surface) => surface.id === 20 || surface.id === 21);
+    describe('group current-snapshot and membership caches', () => {
+        const audience = GROWTH_SURFACES.filter((surface) => [20, 21, 92].includes(surface.id));
         const windowStartedAtEpochMs = 1_800_000_000_000;
         const toWorkload = (groupCurrentSnapshotCacheMaxEntries: number) => ({
             runner: 'passed' as const,
@@ -305,7 +305,12 @@ describe('Growth surface classification', () => {
                 atEpochMs: windowStartedAtEpochMs + sample * 30_000,
                 agentId: null,
                 serviceId: 'server-1',
-                value: { caches: { groupAudienceSnapshots: sample === 40 ? lastKept : sample } } satisfies ApiJsonValue
+                value: {
+                    caches: {
+                        groupAudienceSnapshots: sample === 40 ? lastKept : sample,
+                        groupAudienceMemberships: sample === 40 ? lastKept : sample
+                    }
+                } satisfies ApiJsonValue
             }));
         const computeRows = (workload: ReturnType<typeof toWorkload>, adminRealtime: ReturnType<typeof toSamples>) =>
             computeGrowthVerdict({
@@ -315,12 +320,17 @@ describe('Growth surface classification', () => {
                 samples: { ...NO_SAMPLES, 'admin-realtime': adminRealtime }
             }).rows;
 
-        it('bounds both rows by the cache cap the run started its API processes with', () => {
+        it('bounds each cache\'s rows by the one cache cap the run started its API processes with', () => {
             const kept = computeRows(toWorkload(512), toSamples(71));
             const overCap = computeRows(toWorkload(32), toSamples(71));
 
-            expect(kept.map((row) => [row.outcome, row.bound])).toEqual([['pass', '≤ 512'], ['pass', '≤ 512']]);
-            expect(overCap.map((row) => [row.outcome, row.bound])).toEqual([['fail', '≤ 32'], ['fail', '≤ 32']]);
+            expect(kept.map((row) => [row.surfaceId, row.reader, row.outcome, row.bound])).toEqual([
+                [20, 'admin-realtime caches.groupAudienceSnapshots server-1', 'pass', '≤ 512'],
+                [21, 'admin-realtime caches.groupAudienceSnapshots server-1', 'pass', '≤ 512'],
+                [21, 'admin-realtime caches.groupAudienceMemberships server-1', 'pass', '≤ 512'],
+                [92, 'admin-realtime caches.groupAudienceMemberships server-1', 'pass', '≤ 512']
+            ]);
+            expect(overCap.map((row) => [row.outcome, row.bound])).toEqual(Array(4).fill(['fail', '≤ 32']));
         });
     });
 
