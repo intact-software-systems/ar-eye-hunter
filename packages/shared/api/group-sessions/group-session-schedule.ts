@@ -36,16 +36,7 @@ export function readGroupSessionSchedule(metadata: ApiJsonObject): GroupSessionS
     }
     const schedule = metadata[GROUP_SESSION_SCHEDULE_METADATA_KEY];
     assertGroupSessionSchedule(schedule);
-    return {
-        revision: schedule.revision,
-        ...(schedule.seriesId !== undefined && { seriesId: schedule.seriesId }),
-        ...(schedule.seriesHostId !== undefined && { seriesHostId: schedule.seriesHostId }),
-        ...(schedule.startedAtEpochMs !== undefined && { startedAtEpochMs: schedule.startedAtEpochMs }),
-        ...(schedule.liveStandby && { liveStandby: true }),
-        ...(schedule.guestBooking && { guestBooking: true }),
-        startsAtEpochMs: schedule.startsAtEpochMs,
-        cancelledAtEpochMs: schedule.cancelledAtEpochMs
-    };
+    return Object.assign({}, schedule);
 }
 
 export function decodeLiveStandby(value: unknown): { readonly liveStandby?: true } {

@@ -27,15 +27,17 @@ export type SessionWaiter =
         }
     );
 
+function hasCurrentSessionPlace(row: SessionWaiter, now: number): boolean {
+    return row.state !== 'expired' && (row.eligibleUntilEpochMs ?? Infinity) > now &&
+        (!('expiresAtEpochMs' in row) || row.expiresAtEpochMs > now);
+}
+
 export function transferableSessionPrincipals(reservations: GroupSessionReservations, now: number): string[] {
     return [
         ...reservations.principalIds,
-        ...(reservations.waitlist ?? []).filter((row) =>
-            (row.eligibleUntilEpochMs ?? Infinity) > now &&
-            (row.state === 'waiting' || row.state === 'standby-waiting' || row.state === 'standby-invited' ||
-                ((row.state === 'offered' || row.state === 'standby-offered' || row.state === 'standby-accepted') &&
-                    row.expiresAtEpochMs > now))
-        ).map((row) => row.principalId)
+        ...(reservations.waitlist ?? []).filter(row =>
+            hasCurrentSessionPlace(row, now) && row.state !== 'reconfirm-holder' && row.state !== 'reconfirm-waiter'
+        ).map(row => row.principalId)
     ];
 }
 
@@ -138,10 +140,7 @@ export function rescheduleReservations(
         RescheduleReservationsInput
 ): GroupSessionReservations {
     const expiresAtEpochMs = Math.min(cutoffEpochMs ?? Infinity, sessionOfferDeadline(schedule, now, windows));
-    const prior = (previous.waitlist ?? []).filter((row) =>
-        row.state !== 'expired' && (row.eligibleUntilEpochMs ?? Infinity) > now &&
-        (!('expiresAtEpochMs' in row) || row.expiresAtEpochMs > now)
-    );
+    const prior = (previous.waitlist ?? []).filter(row => hasCurrentSessionPlace(row, now));
     const holders = [
         ...previous.principalIds,
         ...prior.filter((row) => row.state === 'reconfirm-holder').map((row) => row.principalId)

@@ -1,3 +1,4 @@
+import { privateSessionParticipation } from '@shared-server/rallar-system/group-state/schedule/private-session-participation.ts';
 import {
     computeGroupSessionReservation,
     type GroupSessionReservationInput,
@@ -46,7 +47,7 @@ describe('live standby admission', () => {
 
     it('only accepts an offer that the server already published to this waiter', () => {
         const full = change(queued, 'confirm-standby', 'first');
-        const delayedSettlement = {...full, principalIds:['holder1']};
+        const delayedSettlement = { ...full, principalIds: ['holder1'] };
         expect(() => change(delayedSettlement, 'accept-standby', 'first', open, 7)).toThrow('offer-unavailable');
     });
 
@@ -76,4 +77,19 @@ describe('live standby admission', () => {
         const late = change(afterWindow, 'confirm-standby', 'first', open + 10_001);
         expect(late.waitlist?.find((row) => row.principalId === 'first')?.state).toBe('standby-waiting');
     });
+});
+
+it.each(['standby-invited', 'standby-waiting'] as const)('hides an ineligible %s place before its worker runs', (state) => {
+    const row = { principalId: 'player', state, scheduled: true, eligibleUntilEpochMs: open };
+    const input = {
+        principalId: 'player',
+        reservations: { scheduleRevision: 1, principalIds: [], waitlist: [row] },
+        admitted: false,
+        reserved: false,
+        transferred: false,
+        expired: false
+    };
+    expect(privateSessionParticipation({ ...input, nowEpochMs: open - 1 }).participation)
+        .toBe(state === 'standby-invited' ? 'waiting' : 'standby-waiting');
+    expect(privateSessionParticipation({ ...input, nowEpochMs: open }).participation).toBe('none');
 });

@@ -122,6 +122,34 @@ class ScheduleBrowserFixture {
 }
 
 describe('scheduled-session browser ownership', () => {
+    it('confirms a reviewed standby invitation after a refresh while requiring fresh review of a different queue release', async () => {
+        const test = new ScheduleBrowserFixture();
+        const invitation = { ...preview, standbyOpen: true, participation: 'waiting' as const };
+        test.api.list.mockResolvedValue({ sessions: [invitation], nextKey: null });
+        await test.owner.start();
+        const reviewed = test.owner.getState().sessions[0]!;
+        test.api.list.mockResolvedValue({ sessions: [{ ...invitation, serverNowEpochMs: 1_010 }], nextKey: null });
+        await test.owner.refresh();
+        await test.owner.act('confirm-standby', null, reviewed);
+        expect(test.api.change).toHaveBeenCalledOnce();
+        test.api.list.mockResolvedValue({ sessions: [{ ...invitation, previousStandbyRoom: { ...ref, groupId: 'other' } }], nextKey: null });
+        await test.owner.refresh();
+        await test.owner.act('confirm-standby', null, reviewed);
+        expect(test.api.change).toHaveBeenCalledTimes(1);
+    });
+    it('discards a standby decision rendered before the account session ended', async () => {
+        const test = new ScheduleBrowserFixture();
+        const invitation = { ...preview, standbyOpen: true, participation: 'waiting' as const };
+        test.api.list.mockResolvedValue({ sessions: [invitation], nextKey: null });
+        await test.owner.start();
+        const previous = test.owner.getState().sessions[0]!;
+        test.owner.stop();
+        test.changeAuth({ ...alice, clientId: 'bob', sessionId: 'bob-session' });
+        test.api.list.mockResolvedValue({ sessions: [{ ...invitation }], nextKey: null });
+        await test.owner.start();
+        await test.owner.act('confirm-standby', null, previous);
+        expect(test.api.change).not.toHaveBeenCalled();
+    });
     it('does not poll and refreshes from a scoped notification or foreground restoration', async () => {
         vi.useFakeTimers();
         const test = new ScheduleBrowserFixture();

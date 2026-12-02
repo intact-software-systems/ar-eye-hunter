@@ -47,12 +47,16 @@ export interface StandbySwitchRead {
     } | null;
 }
 
+interface StandbySwitchInput {
+    readonly repository: GroupStateRepository;
+    readonly runtime: RuntimeStateRepositoryLike;
+    readonly command: GroupMutationCommand;
+    readonly read: GroupMutationRead;
+    readonly now: number;
+}
+
 export async function readStandbySwitch(
-    repository: GroupStateRepository,
-    runtime: RuntimeStateRepositoryLike,
-    command: GroupMutationCommand,
-    read: GroupMutationRead,
-    now: number
+    { repository, runtime, command, read, now }: StandbySwitchInput
 ): Promise<StandbySwitchRead | undefined> {
     if (
         !read.sessionReservations || !read.group || !readGroupSessionSchedule(read.group.value.metadata)?.liveStandby ||
@@ -73,17 +77,27 @@ export async function readStandbySwitch(
     }
     const { input } = command;
     let place: 'queue' | 'seat' | null;
-    if (input.action === 'confirm-standby') place = 'queue';
-    else if (input.action === 'accept-standby') place = 'seat';
+    if (input.action === 'confirm-standby') {
+        place = 'queue';
+    }
+    else if (input.action === 'accept-standby') {
+        place = 'seat';
+    }
     else if (input.action === 'redeem-transfer') {
         const reservations = read.sessionReservations.value;
-        const sender = reservations.pendingTransfers?.find(row => row.digest === input.transferDigest)?.principalId;
-        place = standbyPlace(reservations.waitlist?.find(row => row.principalId === sender));
-    } else return selection;
-    if (!place) return selection;
+        const sender = reservations.pendingTransfers?.find((row) => row.digest === input.transferDigest)?.principalId;
+        place = standbyPlace(reservations.waitlist?.find((row) => row.principalId === sender));
+    }
+    else {
+        return selection;
+    }
+    if (!place) {
+        return selection;
+    }
     const prior = slots.find((row) => row.principalId === actor)?.stored?.value[place];
-    const reviewed = input.action === 'redeem-transfer' ? undefined :
-        (place === 'seat' ? input.previousSeatRoom : input.previousStandbyRoom);
+    const reviewed = input.action === 'redeem-transfer'
+        ? undefined
+        : (place === 'seat' ? input.previousSeatRoom : input.previousStandbyRoom);
     if (!prior || isSameGroupRef(prior, command.aggregateRef)) {
         return selection;
     }

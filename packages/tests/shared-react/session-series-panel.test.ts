@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { SessionSeriesPanel } from '@shared-react/session-series-panel.tsx';
+import '@shared-react/session-series-editor.tsx';
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -20,8 +21,7 @@ it('opens the public season invitation without signing in and offers a distinct 
     const root = createRoot(container);
     try {
         await act(async () => root.render(createElement(SessionSeriesPanel, { scope, session: undefined })));
-        await act(async () => { await vi.dynamicImportSettled(); });
-        expect(container.textContent).toContain('Club Saturdays');
+        await expect.poll(() => container.textContent).toContain('Club Saturdays');
         const links = [...container.querySelectorAll('a')];
         expect(links.map(link => new URLSearchParams(new URL(link.href).hash.split('?')[1]).get('groupId'))).toEqual(['week-0', 'week-2']);
         expect(links.map(link => new URL(link.href).searchParams.get('series'))).toEqual(['spring', 'spring']);

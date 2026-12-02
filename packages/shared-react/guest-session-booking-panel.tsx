@@ -1,4 +1,4 @@
-import { SessionAttendancePanel } from './session-attendance-panel.tsx';
+import { SessionAttendancePanel } from './live-standby/session-attendance-panel.tsx';
 import { readGroupSessionSchedule } from '@shared/api/group-sessions/group-session-schedule.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type { RallarRoomSummary } from '@shared-web/browser/rooms/rallar-room-contracts.ts';

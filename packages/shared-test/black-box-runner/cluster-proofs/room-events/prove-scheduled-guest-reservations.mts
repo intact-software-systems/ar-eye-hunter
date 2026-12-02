@@ -50,13 +50,18 @@ export async function proveScheduledGuestReservations(owner: ProofSession, playe
     await requestJson(player.apiBaseUrl, command(guest), { method: 'POST',
         body: { guestSecret, action: 'reconfirm', expectedScheduleRevision: 2 } });
     assert.equal((await preview(owner.apiBaseUrl)).participation, 'reserved');
-    await proveScheduledGuestTransfer(owner, player, groups, 'reservation');
-    await proveScheduledGuestTransfer(owner, player, groups, 'standby');
+    await proveScheduledGuestTransfer({ owner, player, groups, place: 'reservation' });
+    await proveScheduledGuestTransfer({ owner, player, groups, place: 'standby' });
 }
 
-async function proveScheduledGuestTransfer(
-    owner: ProofSession, player: ProofSession, groups: string, place: 'reservation' | 'standby'
-): Promise<void> {
+interface ScheduledGuestTransferProof {
+    readonly owner: ProofSession;
+    readonly player: ProofSession;
+    readonly groups: string;
+    readonly place: 'reservation' | 'standby';
+}
+
+async function proveScheduledGuestTransfer({ owner, player, groups, place }: ScheduledGuestTransferProof): Promise<void> {
     const groupId = 'transfer-' + place;
     const guest = groups + '/' + groupId + '/session/guest';
     const command = (path: string) => toApiMutationRequestPath(path, crypto.randomUUID());

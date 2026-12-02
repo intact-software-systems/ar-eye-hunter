@@ -164,7 +164,7 @@ it('enrols only the guest and reviewed schedule for seat alerts and withdraws co
 it('a guest reviews the exact prior queue or seat before switching and preserves the offer revision', async () => {
     const room = { applicationId: 'club', workspaceId: 'north', groupId: 'standby' };
     const old = { ...room, groupId: 'other-room' };
-    const requests: unknown[] = [];
+    const requests: object[] = [];
     vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
         requests.push(JSON.parse(String(init.body)));
         return Response.json({ accepted: true });

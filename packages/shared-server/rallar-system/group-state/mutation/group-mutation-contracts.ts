@@ -1,4 +1,4 @@
-import type { StandbyLobbySeatsRead } from '../schedule/release-prior-lobby-seat.ts';
+import type { StandbyLobbySeatsRead } from '../schedule/read-standby-lobby-seats.ts';
 import type { SessionOfferWindows } from '@shared/api/group-sessions/session-offer-windows.ts';
 import type { PersistedAuthSession } from '../../auth/persistence/persisted-auth-session.ts';
 import type { GroupGuestAdmission } from './membership/group-guest-admission.ts';

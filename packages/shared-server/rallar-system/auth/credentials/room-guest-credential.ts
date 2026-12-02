@@ -39,15 +39,22 @@ export async function toBookingGuestCredential(ref: GroupRef, guestSecret: strin
     const room = decodeExactGroupRef(ref, 'Booked room');
     const clientId = 'guest-' + await guestDigest('booking-principal', JSON.stringify([room.applicationId, room.workspaceId, guestSecret]));
     const seatSecret = await guestDigest('booking-seat', JSON.stringify([room, guestSecret]));
-    return boundSeatCredential(room, clientId, seatSecret, 'booking');
+    return boundSeatCredential({ room, clientId, secret: seatSecret, binding: 'booking' });
 }
 
 /** Separate seat secret: knowledge of a court token cannot reconstruct the event lobby token. */
 export async function toEventCourtGuestCredential(room: GroupRef, clientId: string, secret: string): Promise<RoomGuestCredential> {
-    return boundSeatCredential(room, clientId, secret, 'court');
+    return boundSeatCredential({ room, clientId, secret, binding: 'court' });
 }
 
-async function boundSeatCredential(room: GroupRef, clientId: string, secret: string, binding: 'court' | 'booking'): Promise<RoomGuestCredential> {
+interface BoundSeat {
+    readonly room: GroupRef;
+    readonly clientId: string;
+    readonly secret: string;
+    readonly binding: 'court' | 'booking';
+}
+
+async function boundSeatCredential({ room, clientId, secret, binding }: BoundSeat): Promise<RoomGuestCredential> {
     if (!/^guest-[0-9a-f]{64}$/u.test(clientId) || secret.length !== 64 || !GUEST_SECRET.test(secret)) {
         throw new TypeError('Seat admission requires a guest and a distinct 32-byte seat secret.');
     }
@@ -79,7 +86,7 @@ export async function readRoomGuestCredential(token: string): Promise<ScopedRoom
         if (fields.length > 2) {
             if (typeof fields[2] !== 'string' || (fields.length === 4 && fields[3] !== 'booking')) return undefined;
             const seatBinding = fields.length === 4 ? 'booking' : 'court';
-            const { clientId, sessionId } = await boundSeatCredential(roomRef, fields[2], fields[1], seatBinding);
+            const { clientId, sessionId } = await boundSeatCredential({ room: roomRef, clientId: fields[2], secret: fields[1], binding: seatBinding });
             return { roomRef, clientId, sessionId, seatBinding };
         }
         return { ...await deriveRoomGuestIdentity(JSON.stringify([roomRef, fields[1]])), roomRef };

@@ -77,16 +77,16 @@ export function decodeGroupSessionPreview(value: unknown): GroupSessionPreview {
     if (preview.previousSeatRoom !== undefined && preview.participation !== 'standby-offered') {
         throw new TypeError('Only an offered player can release a previous seat.');
     }
-    const priorRoom = (value: unknown): GroupRef => {
-        const ref = decodeExactGroupRef(value, 'Previous room');
+    const priorRoom = (field: 'previousSeatRoom' | 'previousStandbyRoom'): GroupRef => {
+        const ref = decodeExactGroupRef(preview[field], 'Previous room');
         if (!isSameGroupScope(ref, roomRef) || ref.groupId === roomRef.groupId) throw new TypeError('Invalid previous room.');
         return ref;
     };
     return {
         ...(preview.standbyOpen !== undefined && { standbyOpen: preview.standbyOpen }),
         ...(typeof preview.entryByEpochMs === 'number' && { entryByEpochMs: preview.entryByEpochMs }),
-        ...(preview.previousSeatRoom !== undefined && { previousSeatRoom: priorRoom(preview.previousSeatRoom) }),
-        ...(preview.previousStandbyRoom !== undefined && { previousStandbyRoom: priorRoom(preview.previousStandbyRoom) }),
+        ...(preview.previousSeatRoom !== undefined && { previousSeatRoom: priorRoom('previousSeatRoom') }),
+        ...(preview.previousStandbyRoom !== undefined && { previousStandbyRoom: priorRoom('previousStandbyRoom') }),
         ...(preview.attendance !== undefined && { attendance: decodeSessionAttendance(preview.attendance) }),
         ...(offer && { offer }),
         ...(preview.reconfirmByEpochMs !== undefined && { reconfirmByEpochMs: preview.reconfirmByEpochMs }),

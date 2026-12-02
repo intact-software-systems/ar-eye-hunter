@@ -39,9 +39,9 @@ export function privateSessionParticipation(
                 ? { participation: 'standby-offered', offer: { revision:waiter.revision, expiresAtEpochMs:waiter.expiresAtEpochMs } }
                 : { participation: 'offer-expired' };
         case 'standby-waiting':
-            return { participation: 'standby-waiting' };
         case 'standby-invited':
-            return { participation: 'waiting' };
+            if ((waiter.eligibleUntilEpochMs ?? Infinity) <= nowEpochMs) return { participation: 'none' };
+            return { participation: waiter.state === 'standby-invited' ? 'waiting' : 'standby-waiting' };
         case 'offered':
             return expired || waiter.expiresAtEpochMs <= nowEpochMs
                 ? { participation: 'offer-expired' }

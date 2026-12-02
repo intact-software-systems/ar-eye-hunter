@@ -48,7 +48,7 @@ export function computeGroupLobbyMutation(input: GroupMutationWriteInput, group:
         traceId: facts.traceId
     };
     const publication = computeGroupLobbyPublication(publicationFacts);
-    const wakes = computeStandbyLobbyDeadlines(group,before,after,publicationFacts);
+    const wakes = computeStandbyLobbyDeadlines({ group, before, after, facts: publicationFacts });
     return {effects,provenance:publication.provenance,outbox:[...publication.outbox,...wakes]};
 }
 

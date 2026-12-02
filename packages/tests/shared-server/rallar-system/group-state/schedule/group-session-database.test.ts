@@ -1299,7 +1299,9 @@ it('replaces a reviewed ordinary seat while settling an earlier standby seat who
                 startsAtEpochMs: null, offerRevision, previousSeatRoom
             }
         }));
-        await commitMutation(fixture, requireMutationWrite(prepared.computed));
+        const write = requireMutationWrite(prepared.computed);
+        await commitMutation(fixture, write);
+        return write;
     };
     try {
         // SQL uses wall time for visibility. Issue the earlier seat in the past so that its
@@ -1316,8 +1318,14 @@ it('replaces a reviewed ordinary seat while settling an earlier standby seat who
         await commitMutation(fixture, requireMutationWrite(created.computed));
         await submit(expiredRoom, 'confirm-standby');
         const earlier = await fixture.mutations.sessionDirectory.read(expiredRoom, player);
-        await submit(expiredRoom, 'accept-standby', earlier?.offer?.revision);
+        const accepted = await submit(expiredRoom, 'accept-standby', earlier?.offer?.revision);
+        const notice = accepted.outboxWrites.map(row => JSON.parse(JSON.parse(row.entry.resource).payload.resource))
+            .find(payload => payload.kind === 'seat-settlement');
+        const deadline = decodeGroupSessionDeadline(notice);
+        if (deadline.kind !== 'seat-settlement') throw new Error('Accepted seat must schedule entry expiry.');
         fixture.nowEpochMs = now;
+        const ingress = await fixture.mutations.captureSessionSeatDeadlineMutationIngress(toSessionSeatSettlement(deadline), now);
+        const delayed = requireMutationWrite(await retryMutation(fixture, ingress));
         expect((await fixture.repository.findSessionReservationsEntry(expiredRoom))?.value.waitlist)
             .toContainEqual(expect.objectContaining({ principalId: player, state: 'standby-accepted', expiresAtEpochMs: expect.any(Number) }));
         await seedRetentionRoom(fixture, ordinaryRoom, { returnWindowMs: 120_000, claimWindowMs: 60_000 });
@@ -1330,6 +1338,9 @@ it('replaces a reviewed ordinary seat while settling an earlier standby seat who
         const offer = await fixture.mutations.sessionDirectory.read(ref, player);
         expect(offer?.previousSeatRoom).toEqual(ordinaryRoom);
         await submit(ref, 'accept-standby', offer?.offer?.revision, ordinaryRoom);
+        await expect(commitMutation(fixture, delayed)).rejects.toThrow(RuntimeStateWriteConflictError);
+        const refreshed = await retryMutation(fixture, ingress);
+        if (refreshed.outcome === 'write') await commitMutation(fixture, refreshed);
         expect((await fixture.repository.readStandbySlots(ref, [player]))[0]?.stored?.value).toMatchObject({ queue: null, seat: ref });
         expect((await fixture.repository.findGroupLobbyEntry(ordinaryRoom))?.value.seats.map(row => row.principalId)).not.toContain(player);
         expect((await fixture.repository.findSessionReservationsEntry(expiredRoom))?.value.waitlist ?? [])
@@ -1396,6 +1407,7 @@ it('redeems a standby transfer when the recipient’s previous queue offer expir
         }));
         await commitMutation(fixture, requireMutationWrite(created.computed));
         await submit(previous, recipient, { action: 'confirm-standby' });
+        await submit(previous, recipient, { action: 'issue-transfer', transferDigest: '9'.repeat(64), windowMs: 300_000 });
         const older = await fixture.mutations.sessionDirectory.read(previous, recipient, 'guest-booking');
         if (!older?.offer) throw new Error('Previous room must publish an offer.');
         fixture.nowEpochMs = older.offer.expiresAtEpochMs - 1_000;
@@ -1406,8 +1418,9 @@ it('redeems a standby transfer when the recipient’s previous queue offer expir
         await submit(ref, recipient, { action: 'redeem-transfer', transferDigest: code });
         expect((await fixture.repository.readStandbySlots(ref, [recipient]))[0]?.stored?.value.queue).toEqual(ref);
         expect((await fixture.repository.readStandbySlots(ref, [sender]))[0]?.stored).toBeNull();
-        expect((await fixture.repository.findSessionReservationsEntry(previous))?.value.waitlist ?? [])
-            .not.toContainEqual(expect.objectContaining({ principalId: recipient, state: 'standby-offered' }));
+        const released = (await fixture.repository.findSessionReservationsEntry(previous))?.value;
+        expect(released?.pendingTransfers ?? []).toEqual([]);
+        expect(released?.waitlist ?? []).not.toContainEqual(expect.objectContaining({ principalId: recipient, state: 'standby-offered' }));
     } finally {
         await fixture.storage.close();
     }

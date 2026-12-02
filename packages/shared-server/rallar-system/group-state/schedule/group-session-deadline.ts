@@ -239,20 +239,31 @@ export function toSessionSeatSettlement(deadline: GroupSessionDeadline.Seats): G
             ...(deadline.lobbyWindow && {lobbyActivationId:deadline.lobbyWindow.activationId}) } };
 }
 
+interface StandbyLobbyDeadlinesInput {
+    readonly group: Group;
+    readonly before: RoomLobby | null;
+    readonly after: RoomLobby | null;
+    readonly facts: Pick<GroupSessionDeadlinesInput, 'createdAtEpochMs' | 'retentionMs' | 'serviceId' | 'traceId'>;
+}
+
 /** A presence or admission window can release a seat without another session command. */
-export function computeStandbyLobbyDeadlines(
-    group: Group, before: RoomLobby | null, after: RoomLobby | null,
-    facts: Pick<GroupSessionDeadlinesInput,'createdAtEpochMs'|'retentionMs'|'serviceId'|'traceId'>
-): readonly AppOutboxInsert[] {
+export function computeStandbyLobbyDeadlines({ group, before, after, facts }: StandbyLobbyDeadlinesInput): readonly AppOutboxInsert[] {
     const schedule = readGroupSessionSchedule(group.metadata);
     if (!after || !schedule?.liveStandby || schedule.cancelledAtEpochMs !== null || schedule.startedAtEpochMs !== undefined) return [];
-    const seatWindows = (lobby:RoomLobby | null) => new Map((lobby?.seats ?? []).flatMap(seat =>
-        [seat.admissionWindow,seat.returnWindow,seat.offerWindow].flatMap(window => window ? [[JSON.stringify(window),window] as const] : [])));
+    const seatWindows = (lobby: RoomLobby | null) => new Map((lobby?.seats ?? []).flatMap(seat =>
+        [seat.admissionWindow, seat.returnWindow, seat.offerWindow].flatMap(window =>
+            window ? [[JSON.stringify(window), window] as const] : []
+        )
+    ));
     const previous = seatWindows(before?.activationId === after.activationId ? before : null);
-    return [...seatWindows(after)].filter(([key,window]) => !previous.has(key) && window.dueAtEpochMs > facts.createdAtEpochMs)
-        .map(([,window]) => toGroupSessionDeadlineSignal(facts, {
-            ref:after.roomRef,kind:'seat-settlement',startsAtEpochMs:schedule.startsAtEpochMs,scheduleRevision:schedule.revision,
-            groupCreatedAtEpochMs:group.created.atEpochMs,dueAtEpochMs:window.dueAtEpochMs,
-            lobbyWindow:{activationId:after.activationId,generation:window.generation}
+    return [...seatWindows(after)].filter(([key, window]) => !previous.has(key) && window.dueAtEpochMs > facts.createdAtEpochMs)
+        .map(([, window]) => toGroupSessionDeadlineSignal(facts, {
+            ref: after.roomRef,
+            kind: 'seat-settlement',
+            startsAtEpochMs: schedule.startsAtEpochMs,
+            scheduleRevision: schedule.revision,
+            groupCreatedAtEpochMs: group.created.atEpochMs,
+            dueAtEpochMs: window.dueAtEpochMs,
+            lobbyWindow: { activationId: after.activationId, generation: window.generation }
         }));
 }

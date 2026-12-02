@@ -16,18 +16,42 @@ export async function startScheduledGameplay({ room, session, isCurrent }: Start
     const signal = AbortSignal.timeout(10_000);
     const guest = session.guestRoom ? new GuestSessionBooking(room) : undefined;
     const preview = guest ? await guest.preview(signal) : await scheduledSessionHttpApi.read(room, session, signal);
-    if (!isCurrent()) return;
-    if (!preview || !isSameGroupRef(preview.roomRef, room) || !preview.canEnter || preview.participation !== 'admitted') {
-        throw new Error('This scheduled lobby is not available to your account.');
-    }
-    if (preview.schedule.liveStandby && preview.schedule.startedAtEpochMs === undefined && preview.standbyOpen &&
-        preview.serverNowEpochMs >= preview.schedule.startsAtEpochMs && preview.attendance) {
-        const revision = preview.schedule.revision;
-        if (guest) await guest.change('start-session', revision, signal);
-        else await scheduledSessionHttpApi.change({ ref: room, session, signal,
-            request: { action: 'start-session', expectedScheduleRevision: revision, startsAtEpochMs: null, requestId: crypto.randomUUID() } });
+    if (!isCurrent()) {
         return;
     }
-    const refusal = groupSessionStartRefusal({ rallarSessionSchedule: { ...preview.schedule } }, preview.serverNowEpochMs);
-    if (refusal) throw new Error(refusal.message);
+    if (
+        !preview || !isSameGroupRef(preview.roomRef, room) || !preview.canEnter || preview.participation !== 'admitted'
+    ) {
+        throw new Error('This scheduled lobby is not available to your account.');
+    }
+    if (
+        preview.schedule.liveStandby && preview.schedule.startedAtEpochMs === undefined && preview.standbyOpen &&
+        preview.serverNowEpochMs >= preview.schedule.startsAtEpochMs && preview.attendance
+    ) {
+        const revision = preview.schedule.revision;
+        if (guest) {
+            await guest.change('start-session', revision, signal);
+        }
+        else {
+            await scheduledSessionHttpApi.change({
+                ref: room,
+                session,
+                signal,
+                request: {
+                    action: 'start-session',
+                    expectedScheduleRevision: revision,
+                    startsAtEpochMs: null,
+                    requestId: crypto.randomUUID()
+                }
+            });
+        }
+        return;
+    }
+    const refusal = groupSessionStartRefusal(
+        { rallarSessionSchedule: { ...preview.schedule } },
+        preview.serverNowEpochMs
+    );
+    if (refusal) {
+        throw new Error(refusal.message);
+    }
 }

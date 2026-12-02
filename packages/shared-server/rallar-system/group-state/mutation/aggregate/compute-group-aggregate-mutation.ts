@@ -19,13 +19,13 @@ import {
 import { GROUP_SPECTATOR_CAPACITY_METADATA_KEY } from '@shared/api/group-spectating.ts';
 import type { AuditStamp, Group, GroupEventType, GroupStatus } from '@shared/api/group-types.ts';
 import { ROOM_DIRECTOR_SUCCESSION_METADATA_KEY } from '@shared/api/room-directors/room-director-succession-record.ts';
-import { allocateLobbyPlaces } from '@shared/api/room-lobbies/room-lobby-allocation.ts';
 import { ROOM_LOBBY_METADATA_KEY } from '@shared/api/room-lobbies/room-lobby-policy.ts';
 import { ROOM_LOBBY_REGISTRATION_METADATA_KEY } from '@shared/api/room-lobbies/room-lobby-registration.ts';
 import type { RoomLobby } from '@shared/api/room-lobbies/room-lobby.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 import { mergeJoinCode } from '../../policy/group-join-code.ts';
 
+import { groupLobbyUpdateRefusal, decideLobbyParticipation } from '../../lobby/group-lobby-update-policy.ts';
 import { computeGroupRegistrationUpdate } from '../../lobby/compute-group-registration-update.ts';
 import { toGroupCapacityRefusal } from './to-group-capacity-refusal.ts';
 
@@ -74,41 +74,13 @@ export function computeUpdate(
     }
     const lobbyChange = command.input.roomLobby;
     const privateParticipation = lobbyChange?.operation === 'release' || lobbyChange?.operation === 'wait';
-    if (
-        lobbyChange &&
-        Object.entries(command.input).some(([key, value]) =>
-            !['roomLobby', 'actorPrincipalId', 'actorSessionId', 'reason'].includes(key) && value != null
-        )
-    ) {
-        return rejected({
-            command,
-            read,
-            facts,
-            rejectionCode: 'group-mutation-rejected',
-            message: 'A room lobby change must be a separate update.'
-        });
-    }
-    if (privateParticipation && !command.input.actorPrincipalId) {
-        return rejected({
-            command,
-            read,
-            facts,
-            rejectionCode: 'group-mutation-rejected',
-            message: 'Releasing a seat requires its account.'
-        });
-    }
-    if (lobbyChange?.operation === 'wait' && readGroupSessionSchedule(stored.value.metadata)?.liveStandby) {
-        return rejected({command,read,facts,rejectionCode:'group-mutation-rejected',
-            message:'Use scheduled standby to wait for this room.'});
-    }
-    if (lobbyChange?.operation === 'wait' && !read.lobbyState?.lobby) {
-        return rejected({
-            command,
-            read,
-            facts,
-            rejectionCode: 'group-mutation-rejected',
-            message: 'This room has no lobby queue.'
-        });
+    const lobbyRefusal = groupLobbyUpdateRefusal({
+        input: command.input,
+        group: stored.value,
+        roster: read.lobbyState?.lobby?.value
+    });
+    if (lobbyRefusal !== null) {
+        return rejected({ command, read, facts, rejectionCode: 'group-mutation-rejected', message: lobbyRefusal });
     }
     const directorEpoch = command.input.roomClock?.expectedDirectorEpoch ??
         command.input.roomDeadline?.expectedDirectorEpoch;
@@ -282,18 +254,16 @@ interface PrivateLobbyUpdate extends Pick<GroupWriteInput, 'read' | 'facts' | 'g
 function computePrivateLobbyUpdate(
     { command, read, facts, group, operation }: PrivateLobbyUpdate
 ): GroupMutationComputed {
-    const roster = read.lobbyState?.lobby?.value;
-    const principalId = command.input.actorPrincipalId;
-    // A delayed expiry delivery may leave an old offer or waiter in storage. A new wait observes the current places.
-    const places = roster && operation === 'wait'
-        ? allocateLobbyPlaces(roster, facts.attemptAtEpochMs, roster.revision + 1)
-        : roster;
-    const committed = places?.seats.some((seat) => seat.principalId === principalId) ||
-        places?.waiters.some((waiter) => waiter.principalId === principalId);
-    if (operation === 'wait' ? committed : !committed) {
+    const decision = decideLobbyParticipation({
+        operation,
+        roster: read.lobbyState?.lobby?.value,
+        principalId: command.input.actorPrincipalId,
+        nowEpochMs: facts.attemptAtEpochMs
+    });
+    if (decision === 'unchanged') {
         return noOp(command, read, facts);
     }
-    if (operation === 'wait' && places?.registration.closed) {
+    if (decision === 'registration-closed') {
         return rejectedByGroupPolicy({
             command,
             read,

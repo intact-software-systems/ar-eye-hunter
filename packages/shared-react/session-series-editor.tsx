@@ -1,6 +1,6 @@
 import { SeriesDateControls } from './series-date-controls.tsx';
 import type { SeriesCommand, SeriesView } from '@shared/api/group-sessions/group-session-series.ts';
-import { StandbyInvitation } from './standby-invitation.tsx';
+import { StandbyInvitation } from './live-standby/standby-invitation.tsx';
 import { CalendarFields, weeklyFields } from './series-calendar-fields.tsx';
 import { toError } from '@shared/resilience/to-error.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';

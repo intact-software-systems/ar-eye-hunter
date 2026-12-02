@@ -1,3 +1,4 @@
+import type { GroupSessionChange } from '@shared/api/group-sessions/group-session-schedule.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { EventPushSubscription } from '@shared/api/room-events/room-event-alerts.ts';
 import { isGuestTransferCommand, type GuestTransferCommand } from '@shared/api/room-guests/guest-transfer-command.ts';
@@ -6,12 +7,11 @@ import type { GroupMutationCommand } from '../../mutation/group-mutation-contrac
 import type { GroupGuestAdmission } from '../../mutation/membership/group-guest-admission.ts';
 
 export type GuestBookingCommand =
+    & Pick<GroupSessionChange, 'previousSeatRoom' | 'previousStandbyRoom'>
     & {
         readonly roomRef: GroupRef;
         readonly principalId: string;
         readonly expectedScheduleRevision: number;
-        readonly previousSeatRoom?: GroupRef;
-        readonly previousStandbyRoom?: GroupRef;
         readonly requestId: string;
     }
     & (

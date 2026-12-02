@@ -3,7 +3,8 @@ import {
     requireString
 } from '@shared/api/exact-object-decoding.ts';
 import { toGroupSessionTiming } from '@shared/api/group-sessions/group-session-schedule.ts';
-import { allocateLiveStandby, changeStandbyPlace } from './live-standby-allocation.ts';
+import { allocateLiveStandby } from './live-standby-allocation.ts';
+import { changeStandbyPlace } from './change-standby-place.ts';
 import { countGroupSessionOccupiedSeats } from './count-group-session-occupied-seats.ts';
 import { MAX_SCHEDULED_PLACES, requireCurrentReservations } from './decode-group-session-reservations.ts';
 

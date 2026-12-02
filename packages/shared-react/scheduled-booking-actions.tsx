@@ -1,5 +1,6 @@
-import { SessionAttendancePanel } from './session-attendance-panel.tsx';
-import { StandbyInvitation } from './standby-invitation.tsx';
+import { StandbyActions } from './live-standby/standby-actions.tsx';
+import { SessionAttendancePanel } from './live-standby/session-attendance-panel.tsx';
+import { StandbyInvitation } from './live-standby/standby-invitation.tsx';
 import { lazy, Suspense } from 'react';
 import type { EventPushSubscription } from '@shared/api/room-events/room-event-alerts.ts';
 import { openedSeatOffer } from '@shared-web/browser/rooms/sessions/seat-alert-notification.ts';
@@ -25,28 +26,11 @@ export function ScheduledBookingActions({ session, busy, guest, decide, setAlert
     const expiredLaunch = opened !== null && opened !== session.offer?.revision &&
         participation !== 'reserved' && participation !== 'admitted' && participation !== 'standby-accepted';
     const live = session.standbyOpen !== undefined;
-    const mayConfirm = session.standbyOpen && (available || participation === 'waiting') &&
-        (session.admissionDenial === null || session.admissionDenial === 'group-full');
     return <>
         <SessionAttendancePanel session={session} busy={busy} start={() => decide('start-session')} />
         {timing.phase === 'upcoming' && <StandbyInvitation enabled={Boolean(session.schedule.liveStandby)} />}
         {(participation === 'offer-expired' || expiredLaunch) && <p>Your earlier seat offer expired.</p>}
-        {mayConfirm && <>
-            {session.previousStandbyRoom && <p>Confirming releases your standby place in {session.previousStandbyRoom.groupId}.</p>}
-            <button type="button" disabled={busy} onClick={() => decide('confirm-standby')}>{
-                session.previousStandbyRoom ? 'Switch standby' : participation === 'waiting' ? 'Confirm standby' :
-                    participation === 'offer-expired' || expiredLaunch ? 'Rejoin standby' : 'Join standby'
-            }</button>
-        </>}
-        {live && !session.standbyOpen && <p>Standby is closed.</p>}
-        {participation === 'standby-waiting' && <p>You are on standby.</p>}
-        {participation === 'standby-offered' && session.offer && <>
-            <p>Your standby offer expires at {new Date(session.offer.expiresAtEpochMs).toLocaleString()}.</p>
-            {session.previousSeatRoom && <p>Accepting releases your seat in {session.previousSeatRoom.groupId}.</p>}
-            <button type="button" disabled={busy || !session.standbyOpen} onClick={() => decide('accept-standby')}>Accept seat</button>
-        </>}
-        {participation === 'standby-accepted' && session.entryByEpochMs !== undefined &&
-            <p>Your standby seat is held for entry until {new Date(session.entryByEpochMs).toLocaleString()}.</p>}
+        {live && <StandbyActions session={session} busy={busy} decide={decide} available={available} expiredLaunch={expiredLaunch} />}
         {available && !live && <>
             <button type="button" disabled={busy || !session.canReserve} onClick={() => decide('reserve')}>{guest ? 'Reserve as a guest' : 'Reserve a seat'}</button>
             {canWait && <button type="button" disabled={busy} onClick={() => decide('wait')}>Join waitlist</button>}

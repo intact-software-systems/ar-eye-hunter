@@ -1,4 +1,4 @@
-import { readStandbyLobbySeats } from './schedule/release-prior-lobby-seat.ts';
+import { readStandbyLobbySeats } from './schedule/read-standby-lobby-seats.ts';
 import { readStandbySwitch } from './schedule/read-standby-switch.ts';
 import { scheduledSeatIngress } from './schedule/scheduled-seat-ingress.ts';
 import { readGroupSessionSchedule } from '@shared/api/group-sessions/group-session-schedule.ts';
@@ -440,7 +440,7 @@ async function readGroupMutationFences(
         : null;
     const guestTransportRows = await readGroupGuestTransportRows(owners.authSessions, command, initialRead);
     const standbyLobbySeats = await readStandbyLobbySeats(owners.repository, command, initialRead);
-    const standbySwitch = await readStandbySwitch(owners.repository, runtime, command, initialRead, ingress.facts.attemptAtEpochMs);
+    const standbySwitch = await readStandbySwitch({ repository: owners.repository, runtime, command, read: initialRead, now: ingress.facts.attemptAtEpochMs });
     const read = { ...initialRead, ...(standbyLobbySeats && { standbyLobbySeats }), ...(standbySwitch && { standbySwitch }), connectTriggerLatch, sessionViewAudience, guestTransportRows };
     if (!readsGroupLayoutRows(ingress.command)) {
         return read;
