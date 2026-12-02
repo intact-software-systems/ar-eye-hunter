@@ -525,6 +525,9 @@ What the build found that the design did not say:
   `recordingCarrierNamespace`. A handed-over sequenced room send runs on the durable lane, as its first admission does.
 - **One latest-value row per supersedence key for both pairs.** Pinned first: after a hand-over, the WS leg still read
   the handed-over message as current when a later one on the same key stayed on RTC.
+- **One memory backend for both carriers' volatile pairs (ruling 10).** The connect's composition root builds it once
+  and hands each carrier its pair; either lane may run its one sweep, its budget is the session's, and nothing disposes
+  it, so it outlives either carrier's runtime and is dropped with the connect.
 - **B5 cannot be staged on the lane under the strategy.** Any RTC hold hands the frame over (D56), so no RTC frame
   arrives late. `packages/tests/shared/services/ws-queue-box-server-recipient-copy.test.ts` proves it.
 

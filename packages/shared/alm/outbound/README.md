@@ -227,8 +227,9 @@ policy by rerunning a planner.
 
 Each browser carrier runtime (the WS client's and the RTC overlay's) holds two store pairs (D54): the
 IndexedDB pair its scope resolved before S3a, the durable lane, and a memory pair of its own
-([`createBrowserALVolatileOutboundRuntimeStores`](../../../shared-web/browser/al-runtime/browser-al-runtime-stores.ts),
-namespace `browser:<name>:volatile`), the volatile lane. `ALOutboundMessageRuntime` routes; each
+([`createBrowserALVolatileOutboundStores`](../../../shared-web/browser/al-runtime/browser-al-runtime-stores.ts),
+namespace `browser:<name>:volatile`, over the one memory backend both carriers' pairs of a connect share), the
+volatile lane. `ALOutboundMessageRuntime` routes; each
 [`ALOutboundStoreLane`](./lane/al-outbound-store-lane.ts) owns the admission, control and receipt
 admission, repair retransmission, work handler and engine task over its one pair, all on the carrier's
 shared engine. The WS server builds the runtime without a memory pair (`volatileStores: undefined`), so
@@ -1109,9 +1110,13 @@ after its RTC admission (D56) carries the sequence that admission fixed and ente
 the durable lane whatever its durability, as its first admission did, beside the WS pair's own sequences of the track
 that its first admission states to the server (below). Each supersedence key's latest row lives beside the heads in the
 same namespace, so a send one durable pair hands over and a later one the other pair admits on the same key supersede
-each other on either leg; a replacement row stays the pair's own. The volatile pairs keep theirs in their own memory
-backends (one per carrier), so an unsequenced volatile latest-value send handed over to WS still reads current there
-when a later send on its key stayed on RTC; sharing it needs one memory backend for both carriers' volatile pairs.
+each other on either leg; a replacement row stays the pair's own. The volatile pairs do the same over one memory
+backend: the connect's composition root builds both carriers' volatile pairs over one `ALVolatileOutboundMemory`
+(`createBrowserALVolatileOutboundStores`) under the same `orderingHeadNamespace`, so an unsequenced volatile
+latest-value send handed over to WS reads superseded there when a later send on its key stayed on RTC. Every other
+row stays in its pair's own namespace. The backend's one sweep may run from either carrier's lane (a row's expiry is
+its own, and a read already drops an expired row whichever pair meets it), its budget is the session's one, and
+nothing disposes it: it outlives either carrier's runtime and is dropped with the connect.
 
 **The origin's word to the WS server (P3).** The WS server orders a browser origin's track from the copies it
 relays, and the sequences that went over RTC are not its to see. So the browser WS pair's first admission of the
