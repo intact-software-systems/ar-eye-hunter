@@ -26,6 +26,20 @@ describe('the server\'s outbound owner answering a control the receipt aggregati
         expect(await fixture.aggregation.acceptControlMessage(ownAck())).toEqual(IDENTITY_CONFLICT);
         expect(fixture.ownerControls).toEqual([ownAck()]);
     });
+
+    it('counts no outside confirmation for an outside-audience NACK the owner refuses as an identity conflict', async () => {
+        const fixture = createOwnerAnswerAggregation(IDENTITY_CONFLICT, 'b-outside');
+
+        expect(await fixture.aggregation.acceptControlMessage(outsideAudienceNack())).toEqual(IDENTITY_CONFLICT);
+        expect(readRecordKeys(fixture.recordStores)).toEqual([]);
+    });
+
+    it('counts the outside confirmation of an outside-audience NACK the owner admits', async () => {
+        const fixture = createOwnerAnswerAggregation({ kind: 'committed' }, 'b-outside');
+
+        expect(await fixture.aggregation.acceptControlMessage(outsideAudienceNack())).toEqual({ kind: 'committed' });
+        expect(readRecordKeys(fixture.recordStores)).not.toEqual([]);
+    });
 });
 
 interface OwnerAnswerAggregation {

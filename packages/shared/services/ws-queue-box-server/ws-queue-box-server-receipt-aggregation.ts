@@ -344,7 +344,10 @@ export class WsQueueBoxServerReceiptAggregation {
             return await this.acceptAck(message, control.payload);
         }
         const admitted = await this.#dependencies.acceptServerControl(message);
-        if (control?.type === 'nack' && isWsQueueBoxServerOwnOutsideAudienceNack(control.payload, serverPeerId)) {
+        if (
+            control?.type === 'nack' && admitted.kind !== 'rejected' &&
+            isWsQueueBoxServerOwnOutsideAudienceNack(control.payload, serverPeerId)
+        ) {
             await this.writeOutsideAudienceNack(control.payload);
         }
         return admitted;
@@ -551,8 +554,9 @@ export class WsQueueBoxServerReceiptAggregation {
 
     /**
      * A recipient that answers a server publication with an outside-audience NACK alone is outside its receipt: the
-     * server's pending row naming it outside proves it, whatever this admission answered, and the record, which ends
-     * the receipt, counts it outside. An ended message's kept row proves nothing, as for a session's ACK.
+     * server's pending row naming it outside proves it, whatever this admission answered short of refusing it, and the
+     * record, which ends the receipt, counts it outside. A NACK the owner refused counts nothing, and an ended message's
+     * kept row proves nothing, as for a session's ACK.
      */
     private async writeOutsideAudienceNack(nack: ALNackPayload): Promise<void> {
         const own = await this.#dependencies.readOwnPendingReceipt(nack.msgId);
