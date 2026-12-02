@@ -554,6 +554,34 @@ Fix round 4 (the final review's findings):
 - **N3.** The RTC send strips the origin's word, which a shared canonical row holds after a WS leg's hand-over and an
   RTC pair whose hand-over failed could still send from.
 
+Fix round 5 (the final review's findings on round 4):
+
+- **S-1. A track task past its hold bound writes WS no more.** `KeyedSerialRuns` hands each task its turn, which ends
+  when the task settles or its bound passes. The dispatch reads the turn just before each WS admission: a task that
+  lost it takes no lower leg, and its WS first admission and every hand-over it still had to re-admit settle `failed`
+  (the honest end: nothing carries the leg any more, and a late copy would only be dropped as stale). Before, a
+  hand-over whose RTC hand-over stalled past 10.5 s re-admitted its lower sequence after the plain `ws` send queued
+  behind it had minted the next one, and the server dropped the lower one as stale. Residue: a WS admission already
+  past that read when the bound passes, stalled in the WS pair's `ready()` or its commit, cannot be called back and can
+  land behind a later sequence (ruling 8's open item then applies to it).
+- **N-1. A capped walk still names the highest servable send when every send it read is confirmed.** Naming `0` is not
+  safe: a confirmed send can sit buffered behind an unread unconfirmed one, and a server that kept the track reads `0`
+  as a prior at its own position and would deliver the new copy ahead of the buffered ones. The outbound README states
+  the chain this leaves a server that lost the track: one gap round per confirmed servable send past the cap, within
+  the bounded hold.
+- **N-2.** The inbound README says a parked row keeps its first copy's `carrierPriorSeq`, so a re-send does not move it.
+- **N-3.** The delivery registry takes its `timers` from its input, beside `nowMs`; the composition root passes the
+  default timers, and a test clock drives the track hold bound.
+- **N-4.** A leg already handing over is taken with no clock reading, and its WS admission, which judges its deadline
+  again, fails: the outbound README says so, and a test pins it.
+- **N-5. The per-track serialisation of WS first admissions costs no measured throughput.** A burst of 200 ordered `ws`
+  sends on one track through the real dispatch and an IndexedDB pair (fake-indexeddb), three runs after a warm-up, to
+  all 200 admitted: median 1.90 s at the branch head (runs 1.90, 1.90, 2.42 s), and 2.21 s at `c4ded0457`, the parent
+  of the commit that serialised them (runs 2.16, 3.80, 2.21 s). At the parent, 197 of the 200 first admissions lost the
+  pair's commit fence to each other and were retained for the durable worker, whose 13 batches admitted them; at the
+  head each is admitted at its first attempt, in ascending order. The machine ran at load 18 to 22, so repeated sets
+  spread 1.9 to 3.8 s at the head and 2.2 to 4.8 s at the parent.
+
 Open item, folded into slice 2 by ruling 8: a WS-leg copy that reaches the server after its bounded hold has ended is
 dropped `stale` without an answer, and the sender's handle runs to `receipt-exhausted`.
 
