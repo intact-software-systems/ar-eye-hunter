@@ -107,6 +107,7 @@ export type AlmConformanceScenarioId =
     | 'no-fallback-after-deadline'
     | 'no-leader-refused'
     | 'not-yet-in-sync'
+    | 'ordered-track-rate'
     | 'ordering-gap-repair'
     | 'ordering-resync'
     | 'own-share-under-inbound'

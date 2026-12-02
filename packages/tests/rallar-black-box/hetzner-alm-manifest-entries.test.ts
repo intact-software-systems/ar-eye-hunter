@@ -195,6 +195,8 @@ describe('ALM conformance hosted lane families', () => {
             ...ALM_CONFORMANCE_CARRIERS.flatMap((carrier) => withheldEverywhere.map((key) => `alm-${carrier}-${key}`)),
             'alm-ws-capacity-tracks',
             'alm-rtc-with-ws-fallback-capacity-tracks',
+            // The ordered track rate's evidence is the local full lane's, as the other ordering cells' is.
+            ...ALM_CONFORMANCE_CARRIERS.map((carrier) => `alm-${carrier}-ordered-track-rate`),
             ...ALM_CONFORMANCE_SINGLE_HOP_CARRIERS.map((carrier) => `alm-${carrier}-ordering-gap-repair`),
             // The fault stream cells' evidence is the local full lane's: no hosted manifest is changed for them.
             ...ALM_CONFORMANCE_SINGLE_HOP_CARRIERS.map((carrier) => `alm-${carrier}-seeded-loss-stream`),
