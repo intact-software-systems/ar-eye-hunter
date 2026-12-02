@@ -476,6 +476,18 @@ Each question is recorded with the words it was asked in, the options offered, a
    - Answer: "Track-level hand-over (Recommended)".
    - When any sequence of a track goes to WS, every lower sequence of that track still live on RTC is handed over first,
      in order. Slice 1 builds it.
+10. 2026-12-02, a question from slice 1's third fix round. Asked: "Ruling 10 (T1 slice 1, item D). Each carrier's
+    volatile memory pair has its own memory backend, so the shared supersedence row (its latest-value row per key)
+    covers only the durable pairs. Result: an unsequenced volatile latest-value send that is handed over to WS still
+    counts as current on WS when a later send on the same key stayed on RTC. The receiver can get the stale value late.
+    Durable pairs already share one IndexedDB namespace for heads and supersedence. What should slice 1 do?"
+    - Options:
+      - "Share one memory backend (Recommended)"
+      - "Stated limit for 1.0"
+      - "Fold into slice 2"
+    - Answer: "Share one memory backend (Recommended)".
+    - Both carriers' volatile pairs of one session use one memory backend, so the latest-value row is shared on the
+      volatile lane as it is on the durable one. Slice 1 builds it.
 
 ### The design after `main` moved (2026-12-02, `7ed657d10`)
 
