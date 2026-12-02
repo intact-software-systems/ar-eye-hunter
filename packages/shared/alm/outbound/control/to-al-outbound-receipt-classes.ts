@@ -1,6 +1,5 @@
 import type { ALNackPayload } from '../../../al-contracts/al-control.ts';
-import type { ALReceiptMode } from '../../../al-contracts/al-policy.ts';
-import { isALLogicalReceiptMode } from '../../../al-contracts/validate-al-ack-support.ts';
+import { isALOwnWord } from '../../../al-contracts/receipt-proof/al-receipt-proof.ts';
 import type { ALOutboundPendingAckSnapshot } from '../../al-runtime-state-stores.ts';
 import { isALTerminalNackReason } from '../../delivery/is-al-terminal-nack-reason.ts';
 
@@ -20,8 +19,6 @@ type ALOutboundReceiptClassFields = Pick<
     ALOutboundPendingAckSnapshot,
     'expectedPeerIds' | 'ackedPeerIds' | 'outsideAudiencePeerIds'
 >;
-
-type ALOutboundRefusableReceipt = ALOutboundReceiptClassFields & Pick<ALOutboundPendingAckSnapshot, 'mode'>;
 
 export function toALOutboundReceiptClasses(receipt: ALOutboundReceiptClassFields): ALOutboundReceiptClasses {
     const isAcked = (peerId: string) => receipt.ackedPeerIds.includes(peerId);
@@ -45,31 +42,22 @@ export function isSameALOutboundReceiptClasses(
 }
 
 /**
- * The peer a NACK speaks for in a receipt of this mode, the one the receipt counts: the logical recipient under
- * `receiver` and `leader`, the hop that sent it under `hop` and `subtree`.
- */
-export function toALOutboundNackedPeerId(mode: ALReceiptMode, nack: ALNackPayload): string {
-    return isALLogicalReceiptMode(mode) ? nack.logicalRecipientPeerId : nack.fromPeerId;
-}
-
-/**
- * The unconfirmed peers a terminal NACK of the message's history speaks for. A confirmation outranks a refusal, and a
- * peer outside the audience or one the receipt does not count has no part to refuse.
+ * The unconfirmed peers a terminal NACK of the message's history refused: only a recipient's own word refuses it, since
+ * no relay carries a terminal NACK, so one sent for another recipient refuses neither that recipient nor its sender. A
+ * confirmation outranks a refusal, and a peer outside the audience or one the receipt does not count has no part to
+ * refuse.
  */
 export function toALOutboundRefusedPeerIds(
-    receipt: ALOutboundRefusableReceipt,
+    receipt: ALOutboundReceiptClassFields,
     nacks: readonly ALNackPayload[]
 ): readonly string[] {
-    const refusing = new Set(
-        nacks.filter((nack) => isALTerminalNackReason(nack.reason))
-            .map((nack) => toALOutboundNackedPeerId(receipt.mode, nack))
-    );
+    const refusing = new Set(nacks.filter(isRefusal).map((nack) => nack.fromPeerId));
     return toALOutboundReceiptClasses(receipt).unconfirmedPeerIds.filter((peerId) => refusing.has(peerId));
 }
 
 /** The unconfirmed peers no terminal NACK refused: the peers the receipt still owes, and so the ones a retry targets. */
 export function toALOutboundOwedPeerIds(
-    receipt: ALOutboundRefusableReceipt,
+    receipt: ALOutboundReceiptClassFields,
     nacks: readonly ALNackPayload[]
 ): readonly string[] {
     const refused = toALOutboundRefusedPeerIds(receipt, nacks);
@@ -81,16 +69,20 @@ export function toALOutboundOwedPeerIds(
  * speaks for one of them. A receipt that owes anyone, or that no peer refused, ends on none.
  */
 export function resolveALOutboundReceiptEndingRefusal(
-    receipt: ALOutboundRefusableReceipt,
+    receipt: ALOutboundReceiptClassFields,
     nacks: readonly ALNackPayload[]
 ): ALNackPayload | undefined {
     const refused = toALOutboundRefusedPeerIds(receipt, nacks);
-    if (refused.length === 0 || toALOutboundOwedPeerIds(receipt, nacks).length > 0) {
+    const owesAnyone = toALOutboundReceiptClasses(receipt).unconfirmedPeerIds.length > refused.length;
+    if (refused.length === 0 || owesAnyone) {
         return undefined;
     }
-    return nacks.findLast((nack) =>
-        isALTerminalNackReason(nack.reason) && refused.includes(toALOutboundNackedPeerId(receipt.mode, nack))
-    );
+    return nacks.findLast((nack) => isRefusal(nack) && refused.includes(nack.fromPeerId));
+}
+
+/** A terminal NACK in its recipient's own word. */
+function isRefusal(nack: ALNackPayload): boolean {
+    return isALTerminalNackReason(nack.reason) && isALOwnWord(nack);
 }
 
 function isSamePeerList(left: readonly string[], right: readonly string[]): boolean {
