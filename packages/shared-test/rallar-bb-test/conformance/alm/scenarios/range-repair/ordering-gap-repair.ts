@@ -11,6 +11,10 @@ import {
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
 import { resolveAlmCarrierMatrixCellCarriers } from '../../carrier-matrix/resolve-alm-carrier-matrix-cell-carriers.ts';
+import {
+    toAfterRaisedOrderedTrackRateWait,
+    toRaisedOrderedTrackRateCommands
+} from '../../to-ordered-track-rate-commands.ts';
 
 /**
  * An in-window gap is repaired by range: the sender's second frame is held, the third reveals the gap, the hop NACKs
@@ -34,12 +38,14 @@ export const orderingGapRepair: AlmConformanceScenarioDefinition = {
 /**
  * The release follows the admitted NACK and the repair dispatch it raised, so the retransmission is proved before any
  * frame of the second message can leave: under the hold the original is resubmitted as well, and a release right after
- * the NACK would deliver seq 2 even if the hint were never served.
+ * the NACK would deliver seq 2 even if the hint were never served. The three sends leave at once on one key, past the
+ * shipped ordered track rate, so the sender first reconnects at a figure they never reach.
  */
 function toOrderingGapRepairSenderCommands(
     sender: AlmConformanceStepInput
 ): readonly RallarBlackBoxTestCommand[] {
     return [
+        ...toRaisedOrderedTrackRateCommands(sender),
         ...toHeldSecondSendCommands(sender),
         toRepairDispatchWait({ ...sender, index: 2 }, 'repair-dispatch-2'),
         ...toHeldMessageFaultCommands({ ...sender, index: 2 }, 'release-message-2', 0)
@@ -56,7 +62,7 @@ function toOrderingGapRepairReceiverCommands(
     receiver: AlmConformanceStepInput
 ): readonly RallarBlackBoxTestCommand[] {
     return [
-        toReceivedCommand({ ...receiver, index: 1, count: 1, absent: false }),
+        toAfterRaisedOrderedTrackRateWait(toReceivedCommand({ ...receiver, index: 1, count: 1, absent: false })),
         toReceivedCommand({ ...receiver, index: 3, count: 3, absent: false }),
         ...(receiver.input.carrier === 'rtc' ? toBufferedReleaseWaits(receiver) : []),
         toReceivedCommand({ ...receiver, index: 4, count: 4, absent: true })

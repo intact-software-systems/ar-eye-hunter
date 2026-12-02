@@ -13,6 +13,10 @@ import {
     type AlmConformanceScenarioDefinition,
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
+import {
+    toAfterRaisedOrderedTrackRateWait,
+    toRaisedOrderedTrackRateCommands
+} from '../../to-ordered-track-rate-commands.ts';
 import { toCueStep } from '../receipted-audience.ts';
 import {
     toCueListenCommands,
@@ -40,14 +44,18 @@ export const lostStreamStartBounded: AlmConformanceScenarioDefinition = {
 };
 
 /**
- * The sender listens for the receiver's cue as its arming run, then holds send 1 by its message id and sends 2 and 3.
- * The release waits for the receiver's cue, which follows its entry, so no frame of send 1 can reach it before.
+ * The sender listens for the receiver's cue as its arming run. Its three sends leave at once on one key, past the
+ * shipped ordered track rate, so it then reconnects at a figure they never reach; the reconnect subscribes the same
+ * channel, and the receiver cues only after it entered, which follows the sends. The sender holds send 1 by its
+ * message id and sends 2 and 3. The release waits for the receiver's cue, which follows its entry, so no frame of send
+ * 1 can reach it before.
  */
 function toBoundedSenderCommands(sender: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
     const first = { ...sender, index: 1 };
     const cue = toCueStep(sender);
     return [
         ...toCueListenCommands(cue),
+        ...toRaisedOrderedTrackRateCommands(sender),
         ...toHeldSendCommands(first, toOrderedSendCommands(sender, 1, { ack: 'receiver' })),
         ...toOrderedSendCommands(sender, 2, { ack: 'receiver' }),
         ...toOrderedSendCommands(sender, 3, { ack: 'receiver' }),
@@ -66,7 +74,9 @@ function toBoundedSenderCommands(sender: AlmConformanceStepInput): readonly Rall
 function toBoundedReceiverCommands(receiver: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
     const track = toOrderingKey(receiver);
     return [
-        toOrderingPositionWait(receiver, { name: 'entered-2', status: 'entered', priorSeq: 1, track }),
+        toAfterRaisedOrderedTrackRateWait(
+            toOrderingPositionWait(receiver, { name: 'entered-2', status: 'entered', priorSeq: 1, track })
+        ),
         toReceivedCommand({ ...receiver, index: 2, count: 2, absent: false, ascendingBy: 'seq' }),
         ...toCueSendCommands(toCueStep(receiver), 'entered'),
         toReceivedCommand({ ...receiver, index: 3, count: 3, absent: true }),

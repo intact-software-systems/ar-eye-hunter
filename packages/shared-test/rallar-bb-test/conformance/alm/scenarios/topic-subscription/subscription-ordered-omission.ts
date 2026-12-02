@@ -9,6 +9,7 @@ import {
 } from '../../alm-conformance-scenario-definition.ts';
 import { toGrantAppliedHeadCommands } from '../../granted-topic/to-grant-applied-head-commands.ts';
 import { toTopicGrantCommand } from '../../granted-topic/to-topic-grant-command.ts';
+import { toOrderedTrackRefillPause } from '../../to-ordered-track-rate-commands.ts';
 import {
     computeUnelectedOutsideCount,
     PRODUCERS_START_GRANTS,
@@ -69,6 +70,8 @@ export const subscriptionOrderedOmission: AlmConformanceScenarioDefinition = {
  * producer applies the head that carries the revoke before `p3` and the head that carries the re-grant before `p5`;
  * the receiver's cue that it applied the sibling's new election follows the re-grant's commit. Over ws the server
  * decides the audience; the producer applies both heads there too, so every carrier publishes from the same snapshot.
+ * Each of `p3` to `p5`, past the shipped burst of the ordered track rate, follows a refill of the producer's track
+ * bucket, paused right after the publication before it, so the rate refuses none.
  */
 function toProducerCommands(producer: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
     const subscribed = { step: producer, confirmations: 2, outsideAudience: computeUnelectedOutsideCount(producer, 1) };
@@ -82,10 +85,13 @@ function toProducerCommands(producer: AlmConformanceStepInput): readonly RallarB
         ...toReadinessProbeCommands(producer, subscribed.confirmations, subscribed.outsideAudience),
         ...toOrderedPublishCommands({ ...subscribed, publication: 1 }),
         ...toOrderedPublishCommands({ ...subscribed, publication: 2 }),
+        toOrderedTrackRefillPause(producer, 'p3'),
         toCueWait(producer, 'revoked'),
         ...toGrantAppliedHeadCommands(producer, 'revoke-head'),
         ...toOrderedPublishCommands({ ...revoked, publication: 3 }),
+        toOrderedTrackRefillPause(producer, 'p4'),
         ...toOrderedPublishCommands({ ...revoked, publication: 4 }),
+        toOrderedTrackRefillPause(producer, 'p5'),
         ...toElectionAppliedCueWaitCommands(producer, RESUBSCRIBED, 'held'),
         ...toGrantAppliedHeadCommands(producer, 'regrant-head'),
         ...toOrderedPublishCommands({ ...subscribed, publication: 5 }),

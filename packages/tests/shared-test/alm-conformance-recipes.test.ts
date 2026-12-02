@@ -825,12 +825,19 @@ describe('alm-conformance recipe family', () => {
                 if (durableOptInReceived1 || capacityReceived1 || fairnessWindow || pacedWindow) {
                     continue;
                 }
+                // A sender that reconnects at the raised ordered track rate before it sends leaves its receiver's first
+                // window one RTC readiness budget longer.
+                const afterRaisedReconnect =
+                    /-(lost-stream-start-receiver-received-3|ordering-gap-repair-receiver-received-1|seeded-[a-z-]+-stream-receiver-received-20)$/
+                        .test(command.commandId ?? '');
                 expect({ windowMs: command.windowMs, timeoutMs: command.timeoutMs })
                     .toEqual(
                         pastExpiry
                             ? { windowMs: 10_000, timeoutMs: 11_000 }
                             : command.absent
                             ? { windowMs: 17_000, timeoutMs: 18_000 }
+                            : afterRaisedReconnect
+                            ? { windowMs: 57_000, timeoutMs: 58_000 }
                             : { windowMs: 27_000, timeoutMs: 28_000 }
                     );
             }
@@ -1105,7 +1112,11 @@ describe('alm-conformance recipe family', () => {
             { kind: 'messages.received', count: 2, absent: true }
         ]);
         for (const carrier of ['rtc', 'rtc-with-ws-fallback'] as const) {
-            expect(orderingOf(carrier)?.sender.commands.some((command) => command.kind === 'wait'), carrier).toBe(false);
+            // The sender waits for no verdict: its one wait is the refill of the track's bucket before the gap.
+            expect(
+                orderingOf(carrier)?.sender.commands.filter((command) => command.kind === 'wait').map(({ commandId }) => commandId),
+                carrier
+            ).toEqual([`alm-${carrier}-ordering-resync-sender-ordered-track-refill-held-gap`]);
             expect(receiverTail(carrier), carrier).toMatchObject([
                 { kind: 'messages.received', count: 1, absent: false },
                 {

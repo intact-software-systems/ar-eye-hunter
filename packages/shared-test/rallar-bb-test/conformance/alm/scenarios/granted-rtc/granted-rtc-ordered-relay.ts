@@ -11,6 +11,7 @@ import {
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
 import { toCommandId, toSendHandleId } from '../../alm-conformance-step-identities.ts';
+import { toOrderedTrackRefillPause } from '../../to-ordered-track-rate-commands.ts';
 import { toGrantedSend } from '../topic-subscription/to-granted-send.ts';
 import { TOPIC_SUBSCRIPTION_SELECTOR } from '../topic-subscription/topic-subscription-commands.ts';
 import {
@@ -64,7 +65,8 @@ export const grantedRtcOrderedRelay: AlmConformanceScenarioDefinition = {
 /**
  * A readiness probe, on no track, waits until the receiver alone is expected and confirms: recipient-b and the sender
  * hold no `subscribe`. `p1`'s receipt ends acknowledged before the hold of `p2` starts, so the receiver entered the
- * track at `p1` whichever next hops the layout gave the sender, and the hold meets `p2` alone.
+ * track at `p1` whichever next hops the layout gave the sender, and the hold meets `p2` alone. `p2` and `p3` follow a
+ * refill of the track's bucket at the shipped ordered track rate, so the rate refuses neither.
  */
 function toHeldTrackCommands(sender: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
     const held = { ...sender, index: 2 };
@@ -72,6 +74,7 @@ function toHeldTrackCommands(sender: AlmConformanceStepInput): readonly RallarBl
         ...toReadinessProbeCommands(sender, 1, 0),
         toTrackSend(sender, 1),
         ...toReachedCommands({ ...sender, index: 1 }),
+        toOrderedTrackRefillPause(sender, 'held-gap'),
         ...toHeldSendCommands(held, [toTrackSend(sender, 2)]),
         toTrackSend(sender, 3),
         toRepairDispatchWait(held, 'repair-dispatch-2'),

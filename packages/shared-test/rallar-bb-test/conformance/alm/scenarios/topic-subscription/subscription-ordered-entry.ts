@@ -7,6 +7,7 @@ import {
     type AlmConformanceScenarioDefinition,
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
+import { toOrderedTrackRefillPause } from '../../to-ordered-track-rate-commands.ts';
 import {
     computeUnelectedOutsideCount,
     PRODUCERS_START_GRANTS,
@@ -63,7 +64,8 @@ export const subscriptionOrderedEntry: AlmConformanceScenarioDefinition = {
 
 /**
  * Over RTC the unelected sibling and the other producer are frozen into each copy before the sibling elects, and the
- * other producer alone after.
+ * other producer alone after. `p3`, past the shipped burst of the ordered track rate, follows a refill of the
+ * producer's track bucket, paused before the wait for the sibling's election, so the rate does not refuse it.
  */
 function toProducerCommands(producer: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
     const beforeEntry = {
@@ -76,6 +78,7 @@ function toProducerCommands(producer: AlmConformanceStepInput): readonly RallarB
         ...toReadinessProbeCommands(producer, beforeEntry.confirmations, beforeEntry.outsideAudience),
         ...toOrderedPublishCommands({ ...beforeEntry, publication: 1 }),
         ...toOrderedPublishCommands({ ...beforeEntry, publication: 2 }),
+        toOrderedTrackRefillPause(producer, 'p3'),
         ...toElectionAppliedCueWaitCommands(producer, ENTERED, 'held'),
         ...toOrderedPublishCommands({
             step: producer,

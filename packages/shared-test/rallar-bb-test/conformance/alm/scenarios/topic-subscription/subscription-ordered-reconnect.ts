@@ -7,6 +7,7 @@ import {
     type AlmConformanceScenarioDefinition,
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
+import { toOrderedTrackRefillPause } from '../../to-ordered-track-rate-commands.ts';
 import { toSiblingLeavingCueCommands, toSiblingLeftCommands } from './to-sibling-left-commands.ts';
 import {
     computeUnelectedOutsideCount,
@@ -79,6 +80,8 @@ export const subscriptionOrderedReconnect: AlmConformanceScenarioDefinition = {
  * producer once its snapshot drops the closed presence. After the reopen the producer's page applies the head that
  * carries the layout the re-asserted presence settled on, then a probe waits until both subscribers are expected
  * again: over RTC the producer's snapshot must name the re-asserted presence and the link must be up.
+ * Each of `p3` to `p5`, past the shipped burst of the ordered track rate, follows a refill of the producer's track
+ * bucket, paused right after the publication before it, so the rate refuses none.
  */
 function toProducerCommands(producer: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
     const outsideAudience = computeUnelectedOutsideCount(producer, 1);
@@ -89,10 +92,13 @@ function toProducerCommands(producer: AlmConformanceStepInput): readonly RallarB
         ...toReadinessProbeCommands(producer, subscribed.confirmations, outsideAudience),
         ...toOrderedPublishCommands({ ...subscribed, publication: 1 }),
         ...toOrderedPublishCommands({ ...subscribed, publication: 2 }),
+        toOrderedTrackRefillPause(producer, 'p3'),
         ...toSiblingLeftCommands(producer),
         ...toPublishUntilConfirmedCommands({ ...receiverAlone, name: 'probe-receiver-alone', kind: 'probe' }),
         ...toOrderedPublishCommands({ ...receiverAlone, publication: 3 }),
+        toOrderedTrackRefillPause(producer, 'p4'),
         ...toOrderedPublishCommands({ ...receiverAlone, publication: 4 }),
+        toOrderedTrackRefillPause(producer, 'p5'),
         ...toElectionAppliedCueWaitCommands(producer, REENTERED, 'reasserted'),
         ...toPublishUntilConfirmedCommands({ ...subscribed, name: 'probe-reentered', kind: 'probe' }),
         ...toOrderedPublishCommands({ ...subscribed, publication: 5 }),

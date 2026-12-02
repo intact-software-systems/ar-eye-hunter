@@ -155,11 +155,15 @@ describe('ordering-gap-repair', () => {
         (carrier) => {
             const { sender, receiver } = findScenario(toConformanceInput(carrier), 'ordering-gap-repair');
 
+            // The three sends leave at once on one key, past the shipped ordered track rate, so the sender first
+            // reconnects at a figure they never reach.
             expect(toCommandNames(sender)).toEqual([
                 'ensure-group',
                 'ensure-member',
                 'connect',
                 'storage-counters-connected',
+                'close-before-ordered-track-rate-raised',
+                'connect-ordered-track-rate-raised',
                 ...toHeldSecondSendNames(carrier),
                 'repair-dispatch-2',
                 ...toHoldNames(carrier, 'release-message-2'),
@@ -334,7 +338,11 @@ describe('repair-exhausted', () => {
             ...firstSend,
             `${cue}-receiver-delivered-1-received`,
             `${cue}-recipient-b-delivered-1-received`,
+            // The held second and the third, and later the fourth, each follow a refill of the track's bucket at the
+            // shipped ordered track rate.
+            'ordered-track-refill-held-gap',
             ...gap,
+            'ordered-track-refill-fourth',
             'send-4',
             'observe-admitted-4',
             'assert-admitted-4',
@@ -376,9 +384,10 @@ describe('repair-exhausted', () => {
             const senderNames = toCommandNames(sender);
             const cueWaits = ['receiver', 'recipient-b'].map((role) => `alm-${carrier}-repair-exhausted-cues-sender-cue-${role}-delivered-1-received`);
 
-            // The first send was admitted before the sender waits, and nothing of the gap is sent before both cues.
-            expect(senderNames.slice(senderNames.indexOf('assert-admitted-1') + 1, senderNames.indexOf('assert-admitted-1') + 4))
-                .toEqual([...cueWaits, toHoldNames(carrier, 'hold')[0]]);
+            // The first send was admitted before the sender waits, and nothing of the gap is sent before both cues and
+            // the refill of the track's bucket.
+            expect(senderNames.slice(senderNames.indexOf('assert-admitted-1') + 1, senderNames.indexOf('assert-admitted-1') + 5))
+                .toEqual([...cueWaits, 'ordered-track-refill-held-gap', toHoldNames(carrier, 'hold')[0]]);
             expect(recipientB).toBeDefined();
             for (const [role, recipient] of [['receiver', receiver], ['recipient-b', recipientB!]] as const) {
                 const cueId = `alm-${carrier}-repair-exhausted-cues-${role}-cue-${role}-delivered-1`;
@@ -592,6 +601,8 @@ describe('ordering-resync authors a real gap over the RTC carriers', () => {
                 'assert-admitted-1',
                 'observe-acknowledged-1',
                 'assert-acknowledged-1',
+                // Seq 299 and seq 300 follow a refill of the track's bucket at the shipped ordered track rate.
+                'ordered-track-refill-held-gap',
                 ...toHoldNames(carrier, 'hold'),
                 'send-299',
                 'observe-admitted-299',

@@ -15,6 +15,10 @@ import {
     type AlmConformanceScenarioDefinition,
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
+import {
+    toAfterRaisedOrderedTrackRateWait,
+    toRaisedOrderedTrackRateCommands
+} from '../../to-ordered-track-rate-commands.ts';
 
 /**
  * The first send of a new ordered track is not lost when later sends reach the track's ordering hop before it: the hop
@@ -39,11 +43,13 @@ export const lostStreamStart: AlmConformanceScenarioDefinition = {
  * The hold is released only once the sender admitted a gap NACK about its track, a later send having reached the hop
  * before the first, and committed a repair of send 1: the origin served the gap, so the cell fails where it cannot,
  * whatever the release delivers. Sends 2 and 3 are not awaited before the release: a copy the hop holds may already be
- * acknowledged.
+ * acknowledged. The three sends leave at once on one key, past the shipped ordered track rate, so the sender reconnects
+ * at a figure they never reach first.
  */
 function toLostStreamStartSenderCommands(sender: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
     const first = { ...sender, index: 1 };
     return [
+        ...toRaisedOrderedTrackRateCommands(sender),
         ...toHeldSendCommands(first, toOrderedSendCommands(sender, 1, { ack: 'receiver' })),
         ...toOrderedSendCommands(sender, 2, { ack: 'receiver' }),
         ...toOrderedSendCommands(sender, 3, { ack: 'receiver' }),
@@ -60,7 +66,9 @@ function toLostStreamStartSenderCommands(sender: AlmConformanceStepInput): reado
  */
 function toLostStreamStartReceiverCommands(receiver: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
     return [
-        toReceivedCommand({ ...receiver, index: 3, count: 3, absent: false, ascendingBy: 'seq' }),
+        toAfterRaisedOrderedTrackRateWait(
+            toReceivedCommand({ ...receiver, index: 3, count: 3, absent: false, ascendingBy: 'seq' })
+        ),
         toReceivedCommand({ ...receiver, index: 4, count: 4, absent: true }),
         toOrderingPositionWait(receiver, {
             name: 'no-before-entry',

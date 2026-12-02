@@ -17,6 +17,7 @@ import {
 } from '../../alm-conformance-scenario-definition.ts';
 import { toCommandId } from '../../alm-conformance-step-identities.ts';
 import { computeCommandsTimeoutMs } from '../../cell/compute-commands-timeout-ms.ts';
+import { toRaisedOrderedTrackRateCommands } from '../../to-ordered-track-rate-commands.ts';
 import { toPauseCommand } from '../../to-pause-command.ts';
 import { toCueStep } from '../receipted-audience.ts';
 import {
@@ -80,9 +81,12 @@ export const bufferedTrackDrains: AlmConformanceScenarioDefinition = {
     ]
 };
 
-/** The sender's sends, then its cue that seq 2 is released and admitted. */
+/**
+ * The sender's sends, then its cue that seq 2 is released and admitted. Its 66 sends on one key pass the shipped
+ * ordered track rate, so it reconnects at a figure they never reach first.
+ */
 function toBufferedSenderCommands(sender: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
-    return [...toBufferedSends(sender), ...toReleasedCueCommands(sender)];
+    return [...toRaisedOrderedTrackRateCommands(sender), ...toBufferedSends(sender), ...toReleasedCueCommands(sender)];
 }
 
 /** The cue has left the page once its handle reads `transport-accepted`. */

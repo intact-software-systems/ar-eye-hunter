@@ -299,8 +299,21 @@ describe('ALM conformance hosted lane families', () => {
             }).filter((scenario) => scenario.sender.commands.some((command) => command.kind === 'close'))
                 .map((scenario) => scenario.scenarioKey)
         ));
-        // A cell that gains a sender close joins this list and the ordering below.
-        expect([...closingSenders]).toEqual(['capacity', 'capacity-tracks', 'paced-capacity', 'churn-bounded-tracks']);
+        // A cell that gains a sender close joins this list and the ordering below. The cells that reconnect at the raised
+        // ordered track rate are withheld from every hosted entry.
+        expect([...closingSenders]).toEqual([
+            'ordering-gap-repair',
+            'seeded-loss-stream',
+            'seeded-loss-unreceipted-stream',
+            'lost-stream-start',
+            'seeded-jitter-stream',
+            'capacity',
+            'capacity-tracks',
+            'paced-capacity',
+            'buffered-track-drains',
+            'lost-stream-start-bounded',
+            'churn-bounded-tracks'
+        ]);
 
         const cells = toStartedCells(createAlmConformance2AgentEntry());
         const isClosing = (cell: string) => [...closingSenders].some((key) => cell.endsWith(`-${key}`));

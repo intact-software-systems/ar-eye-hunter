@@ -10,6 +10,7 @@ import {
     type AlmConformanceScenario
 } from '@shared-test/rallar-bb-test/conformance/alm/create-alm-conformance-recipes.ts';
 import { ALM_LANE_FAMILY_TIMEOUT_MS } from '@shared-test/rallar-bb-test/conformance/alm/lane/alm-lane-family-timeout-ms.ts';
+import { UNREACHED_ORDERED_TRACK_RATE } from '@shared-test/rallar-bb-test/conformance/alm/to-ordered-track-rate-commands.ts';
 import { validateRallarBlackBoxTestCommand } from '@shared-test/rallar-bb-test/control/validate-rallar-black-box-test-command.ts';
 import type {
     RallarBlackBoxTestAlmUsage,
@@ -269,10 +270,13 @@ describe('buffered-track-drains', () => {
             const scenario = findScenario(carrier, 'buffered-track-drains');
             const bufferedSeqs = Array.from({ length: 64 }, (_, offset) => offset + 3);
 
-            // Seq 1 opens the receiver's track; seq 2 is held by its message id once its send returned it, so the
-            // track's head stays monotonic while its arrival comes after seq 3 to 66.
+            // The 66 sends on one key pass the shipped ordered track rate, so the sender first reconnects at a figure
+            // they never reach. Seq 1 opens the receiver's track; seq 2 is held by its message id once its send
+            // returned it, so the track's head stays monotonic while its arrival comes after seq 3 to 66.
             expect(toCommandNames(scenario.sender)).toEqual([
                 ...SENDER_PROLOGUE,
+                'close-before-ordered-track-rate-raised',
+                'connect-ordered-track-rate-raised',
                 'send-1',
                 'observe-transport-accepted-1',
                 'assert-sent-1',
@@ -288,6 +292,10 @@ describe('buffered-track-drains', () => {
                 `${toCues(carrier)}-sender-cue-released-2-sent`,
                 'stats'
             ]);
+            expect(findCommand(scenario.sender, 'connect-ordered-track-rate-raised')).toMatchObject({
+                kind: 'rtc.connect',
+                rallar: { almOrderedTrackRate: UNREACHED_ORDERED_TRACK_RATE }
+            });
             expect(findCommand(scenario.sender, `hold-message-2-${carrier}`)).toMatchObject({
                 kind: 'fault.inject',
                 match: { msgId: `{resultCache.alm-${carrier}-buffered-track-drains-sender-send-2.value.msgId}` },
@@ -362,7 +370,7 @@ describe('buffered-track-drains', () => {
         // baseline first and the loop by its budget; it is the cell's longest step, so each role's recipe runs that
         // much past the ordinary budget.
         const senderBodyMs = scenario.sender.commands.slice(SENDER_PROLOGUE.indexOf('storage-counters-connected'), cueSend + 2)
-            .reduce((sum, command) => sum + (command.timeoutMs ?? 0), 0);
+            .reduce((sum, command) => sum + (command.timeoutMs ?? 0) + (command.kind === 'rtc.connect' ? command.readiness?.timeoutMs ?? 0 : 0), 0);
         expect(scenario.receiver.commands[cueWait]?.timeoutMs).toBe(senderBodyMs);
         expect(senderBodyMs).toBeGreaterThan(128_000);
         for (const recipe of [scenario.sender, scenario.receiver]) {
