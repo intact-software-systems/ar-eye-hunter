@@ -106,6 +106,18 @@ export interface ALOrdering {
      * frozen-audience room multicast an authority recorded; absent when no authority recorded this copy.
      */
     readonly priorSeqByRecipient?: Readonly<Record<string, number>>;
+    /**
+     * Recipient -> the last sequence below `seq` the origin sent it on the track over any carrier, for every recipient
+     * the origin holds a sent position for. Unfiltered: a recipient it does not list is one the origin says nothing
+     * about, not one last sent `seq - 1`. Present only on a browser origin's WS-leg envelope, as its word to the WS
+     * server, which never forwards it.
+     */
+    readonly originPriorSeqByRecipient?: Readonly<Record<string, number>>;
+    /**
+     * The highest sequence of the track the origin admitted over WS before this one, `0` for none: the WS server orders
+     * only that carrier's sequences. Present only on a browser origin's WS-leg envelope; the server never forwards it.
+     */
+    readonly carrierPriorSeq?: number;
 }
 
 // -------------------------------------------------------
@@ -404,7 +416,9 @@ export function readALTargetGroupRef(message: Pick<ALMessage, 'targets'>): Group
 }
 
 export function newALBroadcastMessage<T>(
-    input: ALMessageBuilderInput<T, ALScopedBroadcastMessageBuilderOptions> & Readonly<{ scope: 'room' | 'world' | 'all'; }>
+    input:
+        & ALMessageBuilderInput<T, ALScopedBroadcastMessageBuilderOptions>
+        & Readonly<{ scope: 'room' | 'world' | 'all'; }>
 ): ALMessage {
     const { scope, options } = input;
     const groupRef = scope === 'room' && options?.groupRef !== undefined

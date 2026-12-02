@@ -190,13 +190,21 @@ function assertRoutingSections(message: PersistedALRecord): void {
 function assertDeliverySections(message: PersistedALRecord): void {
     if (message.ordering !== undefined) {
         const section = requirePersistedALRecord(message.ordering, 'ordering');
-        requirePersistedALFields(section, ['orderingKey', 'epoch', 'seq', 'priorSeqByRecipient'], []);
+        requirePersistedALFields(section, [
+            'orderingKey',
+            'epoch',
+            'seq',
+            'priorSeqByRecipient',
+            'originPriorSeqByRecipient',
+            'carrierPriorSeq'
+        ], []);
         requireOptionalPersistedALNonEmptyString(section.orderingKey, 'ordering key');
         requireOptionalPersistedALSafeInteger(section.epoch, 0, 'ordering epoch');
         requireOptionalPersistedALSafeInteger(section.seq, 0, 'ordering sequence');
         if (section.priorSeqByRecipient !== undefined) {
             assertPriorSeqRecord(section.priorSeqByRecipient);
         }
+        assertOriginOrderingFields(section);
     }
     if (message.delivery !== undefined) {
         assertPersistedALDelivery(message.delivery);
@@ -212,6 +220,30 @@ function assertPriorSeqRecord(value: PersistedALValue): void {
     for (const recipientPeerId of Object.keys(record)) {
         requirePersistedALNonEmptyString(recipientPeerId, 'ordering prior sequence recipient');
         requirePersistedALSafeInteger(record[recipientPeerId], 0, 'ordering prior sequence');
+    }
+}
+
+/** The origin's record and carrier prior each name sequences below the copy's own, so neither stands without it. */
+function assertOriginOrderingFields(section: PersistedALRecord): void {
+    const { seq, originPriorSeqByRecipient, carrierPriorSeq } = section;
+    if (originPriorSeqByRecipient === undefined && carrierPriorSeq === undefined) {
+        return;
+    }
+    requirePersistedALSafeInteger(seq, 0, 'ordering sequence');
+    if (originPriorSeqByRecipient !== undefined) {
+        assertPriorSeqRecord(originPriorSeqByRecipient);
+        requirePriorSeqsBelow(Object.values(requirePersistedALRecord(originPriorSeqByRecipient, 'origin record')), seq);
+    }
+    if (carrierPriorSeq !== undefined) {
+        requirePersistedALSafeInteger(carrierPriorSeq, 0, 'carrier prior sequence');
+        requirePriorSeqsBelow([carrierPriorSeq], seq);
+    }
+}
+
+/** Called on values already checked as safe integers. */
+function requirePriorSeqsBelow(priorSeqs: readonly PersistedALValue[], seq: PersistedALValue): void {
+    if (priorSeqs.some((priorSeq) => typeof priorSeq !== 'number' || typeof seq !== 'number' || priorSeq >= seq)) {
+        throw new TypeError('Persisted AL origin prior sequence is not below its copy sequence');
     }
 }
 
