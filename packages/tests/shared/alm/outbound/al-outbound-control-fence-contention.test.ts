@@ -389,6 +389,18 @@ function toParkToFirstReplayMs(result: ProbeResult): Record<string, number> {
     return waits;
 }
 
+/** When each control that parked was answered `pending-control` on its arrival. */
+function toParkTimes(result: ProbeResult): ReadonlyMap<string, number> {
+    return new Map(
+        result.admissions.flatMap((event) => event.admission === 'direct' && event.outcome === 'pending-control' ? [[event.msgId, event.atMs] as const] : [])
+    );
+}
+
+/** The controls in the order their first expedited replay ran. */
+function toFirstExpeditedRuns(result: ProbeResult): readonly string[] {
+    return [...new Set(result.admissions.flatMap((event) => event.admission === 'expedited' ? [event.msgId] : []))];
+}
+
 function count(values: readonly string[]): Record<string, number> {
     const counts: Record<string, number> = {};
     values.forEach((value) => {
@@ -450,6 +462,10 @@ describe('AL outbound control fence contention on a slow store (probe)', () => {
             }
             // Every gap request and the ACK settle in the end; none is lost.
             expect(Object.values(summary.gapCommitLatencyMs).every((latency) => latency >= 0)).toBe(true);
+            // Expedited replays run oldest first: each control's first expedited run follows the park order (F1).
+            const parks = toParkTimes(result);
+            const expeditedOrder = toFirstExpeditedRuns(result);
+            expect(expeditedOrder).toEqual([...expeditedOrder].sort((left, right) => parks.get(left)! - parks.get(right)!));
         },
         180_000
     );
