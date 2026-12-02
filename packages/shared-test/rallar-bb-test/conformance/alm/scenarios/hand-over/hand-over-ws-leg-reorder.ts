@@ -19,13 +19,12 @@ import {
 import { toPauseCommand } from '../../to-pause-command.ts';
 import {
     HAND_OVER_SEND_OPTIONS,
+    HAND_OVER_SERVER_DELIVERY_MS,
     toHandedOverToWsAssertions,
     toInOrderOnceRecipientCommands
 } from './hand-over-commands.ts';
 
 const TRACK_LENGTH = 3;
-/** How long the server has to hand the WS copy of send 3 to the receiver before send 2 is released. */
-const SERVER_DELIVERY_MS = 1_000;
 
 /**
  * The server orders a WS-leg send behind its WS-leg predecessor that reached it later: send 1 rides RTC; send 2 is held
@@ -66,7 +65,7 @@ function toWsLegReorderSenderCommands(sender: AlmConformanceStepInput): readonly
         ...toHeldSendCommands(held, toSend(held.index)),
         ...handedOver.held,
         ...toSentCommands(overtaking),
-        toPauseCommand(sender, `server-delivery-${overtaking.index}`, SERVER_DELIVERY_MS),
+        toPauseCommand(sender, `server-delivery-${overtaking.index}`, HAND_OVER_SERVER_DELIVERY_MS),
         ...toHeldMessageFaultCommands(held, `release-message-${held.index}`, 0),
         ...[held, overtaking].flatMap(toReachedCommands),
         ...toHandedOverToWsAssertions(overtaking),

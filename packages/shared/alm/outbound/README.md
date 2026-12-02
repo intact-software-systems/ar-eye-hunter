@@ -407,8 +407,8 @@ read; the not-yet-in-sync retry schedule fences on the sender version alone, wit
 (`scheduleNotYetInSyncRetry` in [`al-outbound-control-admission.ts`](./control/al-outbound-control-admission.ts)). A
 peer control reads and writes only
 its message's rows, so it fences on that message's version alone: a send, repair or control of another message of
-the same sender never conflicts with it (ruling 24). So does a server receipt, unless it is an `admitted` receipt that
-reads the shared-head rows, the sent positions and the room floor (ruling 26); a bundle states this as `fencesSender`,
+the same sender never conflicts with it (ruling 24). So does a server receipt. The WS server's ordering report reads
+the shared-head rows, the sent positions and the room floor, so it fences on the sender (ruling 26); a bundle states this as `fencesSender`,
 and a bundle without it that writes a row the sender's messages share is refused. A commit that names several fences
 writes them all; on PostgreSQL it writes every fence but the last alone, a compare-and-set in key order, then its rows
 on the last, so two commits always reach the fences they share in one order; no fence row is locked explicitly (ruling 25).
@@ -1117,7 +1117,7 @@ backend: the connect's composition root builds both carriers' volatile pairs ove
 (`createBrowserALVolatileOutboundStores`) with the same store input `supersedenceNamespace` (the session's
 ordering-head namespace), so an unsequenced volatile latest-value send handed over to WS reads superseded there when a
 later send on its key stayed on RTC. They share no `orderingHeadNamespace`: the volatile lane mints no sequence, so
-neither pair reads a room floor or a shared position, and an `admitted` receipt of a volatile send writes none. Every
+neither pair reads a room floor or a shared position, and no report of a volatile send moves one. Every
 other row stays in its pair's own namespace. The backend's one sweep may run from either carrier's lane (a row's expiry is
 its own, and a read already drops an expired row whichever pair meets it), its budget is the session's one, and
 nothing disposes it: it outlives either carrier's runtime and is dropped with the connect.
@@ -1201,21 +1201,35 @@ frame carries `{}`), and its commit moves each recipient below the sequence to i
 the same sender version. A commit that loses the fence retains the request without the record (the captured policy
 keeps `recordsSentPositions`), and its replay reads the positions again. When both browser carriers share the head
 (`orderingHeadNamespace`), a minting admission whose plan records no recipient -- the WS leg, which hands its audience
-to the server -- also moves the track's room-wide sent floor, a `room-sent-floor` row beside the head
-(`toALOutboundRoomSentFloorKey`, [`al-outbound-room-sent-floor.ts`](./admission/sequencing/al-outbound-room-sent-floor.ts)) that holds the sequences whose audience no receipt has named: the highest
-mint of a send with no logical receipt mode, which no receipt will answer, and the receipted mints whose `admitted`
-receipt has not landed, ascending (at most `AL_OUTBOUND_MAX_PENDING_RECEIPT_SEQS` = 64; past it the oldest is folded
-into the first). The WS leg's `admitted` receipt (`expectedRecipientPeerIds`, the audience the server's route
-captured) writes, in the receipt's own commit, one position row per named recipient at the send's sequence in the
-shared namespace, forward only, and removes only its own sequence from the floor; a mint and a receipt write the
-floor under one compare-and-set on the value they read, and a conflict retries from a fresh read. A recording
-admission reads each recipient's prior as the highest of its own carrier row, its shared row and the floor's highest
-sequence (`toALOutboundSentPositionPriors`): the RTC record never lists a recipient behind a sequence the WS leg sent
-it, or one whose audience is still unknown, so a recipient whose WS copy is in flight asks a gap that copy closes
-instead of reading an omission, while a recipient a landed receipt left out reads its own prior. A recipient the WS
-server left out still stalls until resync or the track expires in three windows: the dequeue dropped it after the
-route captured the receipt's audience; the send asked no logical receipt, so its sequence stays a floor until the row
-expires; or the `admitted` receipt arrived after the `complete` one, which is refused as a repeat and writes no rows.
+to the server -- also moves the track's room-wide sent floor, a `pending-report-floor` row beside the head
+(`toALOutboundRoomSentFloorKey`, [`al-outbound-room-sent-floor.ts`](./admission/sequencing/al-outbound-room-sent-floor.ts)):
+the sequences whose ordering report has not landed, ascending, each with the expiry of its message
+(`pendingReportSeqs`, at most `AL_OUTBOUND_MAX_PENDING_REPORT_SEQS` = 64; past it the oldest goes, which the highest
+still covers). The WS leg asks for that report wherever it states the origin's word: its copy carries
+`ordering.reportAudience: true` beside `originPriorSeqByRecipient` and `carrierPriorSeq` (P1), receipted or not, plain
+`ws`, `ws-then-rtc` and the strategy's legs alike. The WS server sends it once per row at the row's dequeue, live and
+unwritten: the audience its route captured, the origin left out, and the sessions the dequeue's re-check dropped
+(`al.control.ordering-report.v1`). The origin admits it beside receipts
+([`al-outbound-ordering-report-admission.ts`](./control/al-outbound-ordering-report-admission.ts)): each audience member
+the report does not name dropped moves to the sequence in the shared namespace, forward only, and the floor stops
+waiting on it; a mint and a report write the floor under one compare-and-set on the value they read, the report's
+commit is fenced on the sender, and a conflict retries from a fresh read, then waits as pending-control work. A report
+for a message a terminal receipt already ended still moves the track, since it depends on no receipt phase. A
+recording admission reads each recipient's prior as the highest of its own carrier row, its shared row and the floor's
+highest live sequence (`toALOutboundSentPositionPriors`): the RTC record never lists a recipient behind a sequence the
+WS leg sent it, or one whose report is still pending, so a recipient whose WS copy is in flight asks a gap that copy
+closes instead of reading an omission, while a recipient a landed report left out reads its own prior. A receipt
+writes no shared-head row.
+
+**The RTC send behind a pending report (P2, ruling 3).** The RTC origin's own sequenced room send whose track has a
+live pending report waits for it before its admission, reading the floor every 25 ms up to
+`AL_ORDERING_REPORT_WAIT_MS` (1 s), so it stamps the exact record; past the bound it stamps the floor
+(`WebRtcOverlayMulticastManager.waitForPendingOrderingReports`). The report lands about when the WS copy reaches its
+recipients, which cannot deliver the RTC send before it anyway. A report that never lands (the origin's socket closed
+before it, limit 3 of the plan) keeps its sequence on the floor until its message expires, so each RTC send on the
+track meanwhile waits the full bound, and a recipient that sequence left out holds for at most D713's bound. A dequeue
+drop of a handed-over send is named in the report but the RTC admission already recorded the recipient at the send's
+sequence in its own pair, which the report never moves back: that recipient still stalls (an open item of slice 2).
 The WS server's receipt admission has no shared head and writes none. A pair whose head is its own (the WS server)
 has no room-wide floor.
 A send whose latest-wins supersedence only the sender's QoS provider defaults applied carries it in its own signed `qos`:

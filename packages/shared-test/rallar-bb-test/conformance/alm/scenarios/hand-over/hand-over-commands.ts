@@ -8,6 +8,7 @@ import {
 import { toResultAssertion } from '../../alm-conformance-message-commands.ts';
 import { toOrderingKey, type AlmConformanceOrderedSendOptions } from '../../alm-conformance-ordering-commands.ts';
 import { toReceivedCommand } from '../../alm-conformance-receiver-commands.ts';
+import { toGapNackWait } from '../../alm-conformance-repair-waits.ts';
 import type {
     AlmConformanceMessageStepInput,
     AlmConformanceStepInput
@@ -19,6 +20,12 @@ export const HAND_OVER_SEND_OPTIONS: AlmConformanceOrderedSendOptions = {
     ack: 'receiver',
     durability: 'local-outbox'
 };
+
+/** The recipient a left-out cell's WS-leg sends skip. */
+export const HAND_OVER_LEFT_OUT_ROLE = 'recipient-b';
+
+/** How long the server has to hand a WS-leg copy to its recipients before the next RTC send leaves. */
+export const HAND_OVER_SERVER_DELIVERY_MS = 1_000;
 
 /** The detail a recipient's admission states for a copy below its position on the track (`al-policy.ts`). */
 const STALE_DROP_REASON = 'Ordering runtime rejected message as stale';
@@ -102,4 +109,26 @@ export function toInOrderOnceRecipientCommands(
             absent: true
         })
     ];
+}
+
+/**
+ * A recipient some WS-leg sends left out reads only the sends named, in sequence order, none twice, and enters or skips
+ * past the rest without a refused entry or a stale copy: nothing it waits for is a sequence it was never sent.
+ */
+export function toLeftOutRecipientCommands(
+    recipient: AlmConformanceStepInput,
+    seqs: readonly number[]
+): readonly RallarBlackBoxTestCommand[] {
+    const track = toOrderingKey(recipient);
+    const last = seqs[seqs.length - 1]!;
+    return [
+        toReceivedCommand({ ...recipient, index: last, count: seqs.length, absent: false, ascendingBy: 'seq' }),
+        toReceivedCommand({ ...recipient, index: last + 1, count: seqs.length + 1, absent: true }),
+        toOrderingPositionWait(recipient, { name: 'no-before-entry', status: 'before-entry', track, absent: true })
+    ];
+}
+
+/** The sender's track drew no gap NACK in the cell: no recipient waited for a sequence it was never sent. */
+export function toNoGapNackWait(sender: AlmConformanceStepInput): RallarBlackBoxTestCommand {
+    return toGapNackWait({ step: sender, name: 'no-gap-nack', orderingKey: toOrderingKey(sender), absent: true });
 }

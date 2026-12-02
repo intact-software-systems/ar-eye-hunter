@@ -282,13 +282,15 @@ This is browser storage, not a server write. The resumed send's outcome surface 
 ## 5. What stays a stated limit, and why
 
 1. **A cross-instance drop between ingress and send.** In a cluster, a recipient on an instance other than the dequeuing
-   one, which that instance drops, still reads a gap that stalls until D713's hold or resync. Only the dequeuing instance
-   reports its drops. Closing it needs one report per instance, a fan-in the server does not have.
+   one, which that instance drops, still reads a gap that stalls until D713's hold or resync. The report names the
+   dequeuing instance's drops alone; every instance that holds the origin's socket sends that same report from the row's
+   cluster notice (ruling 11). Closing it needs one report per instance, a fan-in the server does not have.
 2. **The report wait bound.** An RTC frame sent after `AL_ORDERING_REPORT_WAIT_MS` without a report stamps the floor. A
    left-out recipient then holds for up to 10.5 s (D713). This happens only when the origin's WS socket is down at that
    moment.
 3. **A lost report.** The report is live (Q2). An origin whose socket closes before it lands keeps that sequence on the
-   floor until the row expires, which is today's W2 for that one sequence.
+   floor until its message expires (each floor entry carries its own expiry), which is today's W2 for that one
+   sequence; each RTC send on the track meanwhile waits the full 1 s (limit 2) before it stamps the floor.
 4. **A frozen recipient that never connects** stays expected on both carriers. It is R3's presence question, not parity.
 5. **A resumed send outside the deadline** ends as today. D56's deadline rule applies after a reload too.
 
@@ -488,6 +490,36 @@ Each question is recorded with the words it was asked in, the options offered, a
     - Answer: "Share one memory backend (Recommended)".
     - Both carriers' volatile pairs of one session use one memory backend, so the latest-value row is shared on the
       volatile lane as it is on the durable one. Slice 1 builds it.
+11. 2026-12-03, decided under the maintainer's overnight instruction of 2026-12-02, to be confirmed. Question: "T1
+    slice 2 (#1030). In a cluster one instance dequeues a WS-leg row, and that instance rarely holds the origin's
+    socket. The report is live only (ruling 2), so it cannot go through the control outbox, which writes a row. Where
+    should the report be sent from?"
+    - Options:
+      - "Every instance, from the row's cluster notice (Recommended)": the dequeuing instance sends it to a local
+        origin socket after its dequeue commit, and every instance that receives the row's notice sends it from the
+        notice's own judgement (`droppedSessionIds`), so whichever instance holds the origin's socket delivers it.
+      - "The dequeuing instance alone": a report is lost whenever the origin is on another instance, so every later
+        RTC send on that track waits the full 1 s and then stamps the floor.
+      - "A written control row": writes outside AppInbox; departs from ruling 2.
+    - Taken: "Every instance, from the row's cluster notice". `queue-box-pub-sub-bridge.ts`
+      (`sendRemoteQueueBoxOutboxEntry`) calls `WsQueueBoxServerService.sendOrderingReport`. One control id per row
+      (`al-ordering-report:<fnv1a64(origin, msgId)>`), so a repeat is the same report and moves nothing.
+    - Cost if wrong: a cluster bridge that sends a control it did not dequeue; reverting it is one call, and the
+      reports then reach only an origin on the dequeuing instance.
+12. 2026-12-03, decided under the maintainer's overnight instruction of 2026-12-02, to be confirmed. Question: "T1
+    slice 2 (#1030). Ruling 1 says the browser asks for the report on every ordered room send its WS leg carries under
+    `rtc-with-ws-fallback`. But every WS first admission of a sequenced room send on a shared head (plain `ws` and
+    `ws-then-rtc` too) adds its sequence to the room floor, and only a report takes it off. Which sends should ask?"
+    - Options:
+      - "Every WS-leg copy that states the origin's word (Recommended)": the flag rides beside
+        `originPriorSeqByRecipient` and `carrierPriorSeq` (`toALOutboundOriginOrdering`), so every send that adds
+        itself to the floor asks; costs one live control per such row.
+      - "Only under the strategy": a plain `ws` or `ws-then-rtc` send adds itself to the floor and is never taken off
+        until its message expires, so each RTC send on its track waits the full 1 s (P2) and stamps the floor.
+      - "Keep `unreceiptedSeq` for sends that ask no report": keeps two floor rules; the W2 stall stays for them.
+    - Taken: "Every WS-leg copy that states the origin's word", wider than ruling 1's wording.
+    - Cost if wrong: one live control per WS-leg sequenced room row outside the strategy; narrowing it later means a
+      floor rule for sends that ask no report.
 
 ### The design after `main` moved (2026-12-02, `7ed657d10`)
 
@@ -584,6 +616,42 @@ Fix round 5 (the final review's findings on round 4):
 
 Open item, folded into slice 2 by ruling 8: a WS-leg copy that reaches the server after its bounded hold has ended is
 dropped `stale` without an answer, and the sender's handle runs to `receipt-exhausted`.
+
+### Slice 2 as built (2026-12-03)
+
+- **The report (P1, rulings 1 and 2).** `toWsQueueBoxServerOrderingReport` builds it from the captured policy's
+  `admittedAudience` less the origin, and the dequeue's judged drops (`toWsQueueBoxServerJudgedDrops`).
+  `publishDequeuedRow` sends it live to a local origin socket; every instance that receives the row's cluster notice
+  sends it too (ruling 11). Nothing is written.
+- **The ask (ruling 12).** `toALOutboundOriginOrdering` stamps `reportAudience: true` with the origin's word, and
+  `toALOriginUnstatedMessage` strips all three before a recipient copy.
+- **The floor.** A new key, `pending-report-floor`, holds `pendingReportSeqs: [{ seq, expiresAtMs }]`, ascending, capped
+  at 64 with the oldest dropped; the priors read its highest live entry. A row under the old key expires on its own,
+  so no migration. `unreceiptedSeq`, the `admitted`-driven position write (`readReceiptTrackPositions`,
+  `toALOutboundReceiptTrackMutations`) and the receipt's sender fence are deleted; the W2 pin in
+  `al-outbound-shared-ordering-head.test.ts` turned.
+- **The origin (`ALOutboundOrderingReportAdmission`).** Routed beside receipts in `acceptWsQueueBoxClientControlMessage`.
+  It reads the stored row of the report's message and refuses a sequence that row does not hold; it moves every
+  audience member the report does not name dropped to the sequence in the shared namespace, forward only, and removes
+  the sequence from the floor, in one commit fenced on the sender; a conflict retries, then waits as pending-control
+  work. It takes a report for a message a terminal receipt already ended (W3).
+- **The wait (P2, ruling 3).** `WebRtcOverlayMulticastManager.waitForPendingOrderingReports` reads the floor every
+  25 ms for an own unsequenced room send, up to `AL_ORDERING_REPORT_WAIT_MS` (1 s). The manager takes `timers`.
+- **Ruling 8.** On `not-admitted` for a copy that asked for a report, the server reads its track snapshot
+  (`ALInboundMessageRuntime.readOrderingSnapshot`); at or past the copy's sequence it answers live with
+  `toWsQueueBoxServerStaleCopyAnswer`: a terminal `complete` receipt naming the ingress audience outside, for a
+  receipted copy, and a report naming everybody dropped.
+- **The lane.** Two `three-agent` cells over `rtc-with-ws-fallback`, full scope, withheld from hosted manifests.
+  `hand-over-left-out` (W2 and W1's audience): sends 2 (`ack: 'none'`) and 4 (receipted) skip `recipient-b`
+  (`exceptPeers`) and hand over on RTC holds; `recipient-b` reads 1, 3, 5 and the sender sees no gap NACK.
+  `hand-over-late-joiner` (L): sends 1 and 2 skip `recipient-b` and hand over; it reads 3 with no gap NACK. The lane
+  admits no fresh page mid-cell, so L's joiner is a page fresh on the track, which is the case the floor broke. W1
+  proper, a dequeue re-check drop, is covered by unit tests only (`ws-queue-box-server-ordering-report.test.ts` and
+  `al-outbound-shared-ordering-head.test.ts`).
+
+Open item (not decided overnight): a dequeue drop of a _handed-over_ send. The RTC admission already recorded its
+frozen recipients at the send's sequence in the RTC pair's own namespace, and the report moves positions forward only,
+so a recipient the WS dequeue drops still reads a gap on the next RTC send. Slice 3's narrowing meets the same rows.
 
 ## 8. Slices, in order, and the files each meets
 

@@ -142,6 +142,8 @@ export type AlmConformanceScenarioId =
     | 'granted-rtc-relay-only'
     | 'granted-rtc-revoked-publisher'
     | 'granted-rtc-unicast-delivered'
+    | 'hand-over-late-joiner'
+    | 'hand-over-left-out'
     | 'hand-over-mid-stream'
     | 'hand-over-track-order'
     | 'hand-over-ws-leg-reorder'
