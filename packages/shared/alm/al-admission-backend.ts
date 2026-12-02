@@ -30,8 +30,17 @@ export interface ALAdmissionMemoryState {
 /** A write belongs to its shared memory state even when a second backend wrapper queued it. */
 const pendingWritesByState = new WeakMap<ALAdmissionMemoryState, number>();
 
-/** Admission-time proof follows the exact volatile row and cannot survive replacement or replay. */
-const terminalVolatileRowsByState = new WeakMap<ALAdmissionMemoryState, WeakSet<ALAdmissionStoredValue>>();
+/**
+ * Admission-time proof follows the exact volatile row and cannot survive replacement or replay; it names the instant
+ * from which the lane's sweep may reclaim the row.
+ */
+const terminalVolatileRowsByState = new WeakMap<ALAdmissionMemoryState, WeakMap<ALAdmissionStoredValue, number>>();
+
+/** A row its transaction marked terminal, and from when the sweep may reclaim it. */
+export interface ALTerminalVolatileRow {
+    readonly row: ALAdmissionStoredValue;
+    readonly reclaimAtMs: number;
+}
 
 export interface ALAdmissionBackendEntry<V> {
     readonly key: string;
@@ -58,7 +67,7 @@ interface ALAdmissionMemoryChanges {
     readonly setRows: readonly ALAdmissionStoredValue[];
     readonly removeKeys: readonly string[];
     readonly unmarkRows: readonly ALAdmissionStoredValue[];
-    readonly terminalRows: readonly ALAdmissionStoredValue[];
+    readonly terminalRows: readonly ALTerminalVolatileRow[];
     readonly changedKeys: readonly string[];
 }
 
@@ -74,7 +83,7 @@ export class InMemoryAdmissionBackend implements ALAdmissionWorkBackend {
     readonly workQueue: InMemoryQueueBox;
     private readonly state: ALAdmissionMemoryState;
     private readonly nowMs: () => number;
-    private readonly terminalVolatileRows: WeakSet<ALAdmissionStoredValue>;
+    private readonly terminalVolatileRows: WeakMap<ALAdmissionStoredValue, number>;
     private readonly changes = new SynchronousNotifications<string>((error) =>
         console.error('Admission change observer failed', error)
     );
@@ -84,7 +93,8 @@ export class InMemoryAdmissionBackend implements ALAdmissionWorkBackend {
         nowMs: () => number
     ) {
         this.state = state;
-        this.terminalVolatileRows = terminalVolatileRowsByState.get(state) ?? new WeakSet<ALAdmissionStoredValue>();
+        this.terminalVolatileRows = terminalVolatileRowsByState.get(state) ??
+            new WeakMap<ALAdmissionStoredValue, number>();
         terminalVolatileRowsByState.set(state, this.terminalVolatileRows);
         this.workQueue = state.workQueue;
         this.workQueue.retainCompletedUntilExpiry(AL_ADMISSION_WORK_COMPLETED_RETENTION);
@@ -109,8 +119,10 @@ export class InMemoryAdmissionBackend implements ALAdmissionWorkBackend {
         return [...this.state.data.keys()];
     }
 
-    isTerminalVolatileRow(row: ALAdmissionStoredValue): boolean {
-        return this.terminalVolatileRows.has(row);
+    /** Whether the row was marked terminal and its reclaim time has come on this backend's clock. */
+    isReclaimableTerminalVolatileRow(row: ALAdmissionStoredValue): boolean {
+        const reclaimAtMs = this.terminalVolatileRows.get(row);
+        return reclaimAtMs !== undefined && reclaimAtMs <= this.nowMs();
     }
 
     /** Removes an observed ownership group atomically, before notifying listeners that may enqueue new work. */
@@ -242,8 +254,8 @@ export class InMemoryAdmissionBackend implements ALAdmissionWorkBackend {
         for (const row of computed.setRows) {
             this.state.data.set(row.key, row);
         }
-        for (const row of computed.terminalRows) {
-            this.terminalVolatileRows.add(row);
+        for (const { row, reclaimAtMs } of computed.terminalRows) {
+            this.terminalVolatileRows.set(row, reclaimAtMs);
         }
     }
 
@@ -281,7 +293,7 @@ export class InMemoryAdmissionBackend implements ALAdmissionWorkBackend {
 function computeALAdmissionMemoryChanges(
     mutations: readonly (readonly [key: string, stored: ALAdmissionStoredValue | undefined])[],
     existing: ReadonlyMap<string, ALAdmissionStoredValue>,
-    terminalRows: readonly ALAdmissionStoredValue[]
+    terminalRows: readonly ALTerminalVolatileRow[]
 ): ALAdmissionMemoryChanges {
     const setRows: ALAdmissionStoredValue[] = [];
     const removeKeys: string[] = [];

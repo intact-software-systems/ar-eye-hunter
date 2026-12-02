@@ -82,6 +82,18 @@ export function computeALInboundMessageOwnerExpiryMs(
 }
 
 /**
+ * When the sweep may reclaim an unreceipted volatile message's owner row: its deadline plus the receipt grace, held to
+ * the message-owner lifetime as identity dedup's deadline term is. Until then a copy of its live id stays a duplicate
+ * (ruled 2026-12-02, "Keep the row to deadline+30s").
+ */
+export function computeALInboundVolatileOwnerReclaimAtMs(
+    read: ALInboundMessageReadDto | ALInboundBufferedReleaseReadDto,
+    deadlineAtMs: number
+): number {
+    return Math.min(computeALReceiptRetentionExpiryMs(deadlineAtMs), read.nowMs + read.retention.msgOwnerTtlMs);
+}
+
+/**
  * Held to the deadline, a semantic key would drop new messages that share it, so only identity dedup
  * outlives the window; the message-owner lifetime caps the deadline term.
  */

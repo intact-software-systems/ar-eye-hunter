@@ -8,6 +8,7 @@ import {
 import { resolveALMessageExpireAtMs, type ALMessageHandlingPlan } from '../../al-contracts/al-policy.ts';
 import type { ALOrderingObservation, ALSeqRange } from '../../al-contracts/al-runtime.ts';
 import type { ResourceEntry } from '../../queuebox/ResourceEntry.ts';
+import { computeALInboundVolatileOwnerReclaimAtMs } from './admission/al-inbound-delivery-mutations.ts';
 import { computeALInboundWitnessedCompletedThrough } from './admission/al-inbound-delivery-progress.ts';
 import type {
     ALInboundAdmissionMutation,
@@ -170,7 +171,12 @@ function toProvenanceMutations(
             ? [owner, {
                 kind: 'mark-terminal-volatile-msg-owner',
                 msgId: owner.value.msgId,
-                senderId: owner.value.senderId
+                senderId: owner.value.senderId,
+                reclaimAtMs: computeALInboundVolatileOwnerReclaimAtMs(
+                    read,
+                    resolveALMessageExpireAtMs(toPreparedALInboundMessage(read), effective) ??
+                        read.nowMs + read.retention.durableEffectTtlMs
+                )
             }]
             : [owner];
     });

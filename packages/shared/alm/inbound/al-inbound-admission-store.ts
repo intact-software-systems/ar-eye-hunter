@@ -284,6 +284,8 @@ export type ALInboundAdmissionMutation =
         kind: 'mark-terminal-volatile-msg-owner';
         msgId: string;
         senderId: string;
+        /** From when the lane's sweep may reclaim the row (`computeALInboundVolatileOwnerReclaimAtMs`). */
+        reclaimAtMs: number;
     }>
     | Readonly<{
         kind: 'set-msg-owner';
@@ -1105,7 +1107,8 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
             case 'mark-terminal-volatile-msg-owner':
                 return markTerminalVolatileAdmissionRow(
                     tx,
-                    toALInboundMessageOwnerKey(this.namespace, mutation.msgId, mutation.senderId)
+                    toALInboundMessageOwnerKey(this.namespace, mutation.msgId, mutation.senderId),
+                    mutation.reclaimAtMs
                 );
             case 'set-msg-owner':
                 return await tx.set(
