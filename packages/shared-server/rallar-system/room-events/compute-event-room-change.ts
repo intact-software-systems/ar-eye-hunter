@@ -7,7 +7,7 @@ import { computeCreate } from '../group-state/mutation/aggregate/create-initial-
 import { groupWrite } from '../group-state/mutation/aggregate/compute-group-aggregate-mutation.ts';
 import type { GroupMutationCommand, GroupMutationComputed, GroupMutationFacts, GroupMutationRead } from '../group-state/mutation/group-mutation-contracts.ts';
 import { auditStamp } from '../group-state/mutation/group-mutation-result.ts';
-import { assertGuestTransport } from '../group-state/mutation/membership/group-guest-admission.ts';
+import { eventParticipantLease } from './event-participant-lease.ts';
 import { computeDepartureGrantEffects, computeMembershipSubscriptionEffects } from '../group-state/mutation/membership/compute-group-membership-mutation.ts';
 import { createUpsertGroupMember } from '../group-state/mutation/membership/transition-group-member-lifecycle.ts';
 import { computeMemberPresenceAdmission } from '../group-state/mutation/presence/compute-group-presence-admission.ts';
@@ -29,7 +29,7 @@ export interface RoomChangeRead {
 
 export function computeEventRoomChange(input: EventRoomAccessEffects.Input, change: RoomChange, data: RoomChangeRead): GroupMutationComputed | null {
     const { command, read, facts } = data;
-    const binding = { lobbyGroupId: input.lobbyRef.groupId, organizerPlaying: false, emptyReturnWindowMs: input.after.emptyReturnWindowMs };
+    const binding = { ...(input.after.organizerRecovery && { recoverOrganizer: true as const }), lobbyGroupId: input.lobbyRef.groupId, organizerPlaying: false, emptyReturnWindowMs: input.after.emptyReturnWindowMs };
     if (change.kind === 'open' && command.operation === 'createGroup') return computeCreate({ command, read, facts, eventBinding: binding });
     const stored = read.group?.value;
     if (!stored) {
@@ -80,18 +80,7 @@ function computeEventParticipantChange(input: EventRoomAccessEffects.Input, chan
     const status = change.kind === 'admit' ? 'active' : change.kind === 'release' ? 'left' : 'banned';
     const base = createUpsertGroupMember({ command, facts, existing: read.targetMember ?? undefined, role: 'member',
         status, invitedByPrincipalId: null, invitationExpiresAtEpochMs: null });
-    const transport = change.kind === 'admit' ? input.guestTransport : undefined;
-    if (change.kind === 'admit') {
-        if (input.command.action !== 'claim' || change.principal !== input.actor?.principalId ||
-            Boolean(transport) !== Boolean(input.actorGuestLease) || (input.actorGuestLease && input.actorGuestLease.expiresAtEpochMs <= facts.attemptAtEpochMs)) {
-            throw new TypeError('Court claim requires the accepting player’s current event admission.');
-        }
-        if (transport) assertGuestTransport(transport);
-    }
-    const lease = transport && input.actorGuestLease && {
-        admittedAtEpochMs: input.actorGuestLease.admittedAtEpochMs, expiresAtEpochMs: input.actorGuestLease.expiresAtEpochMs,
-        ...(input.actorGuestLease.displayName && { displayName: input.actorGuestLease.displayName }), courtSessionId: transport.sessionId
-    };
+    const { lease, transport } = eventParticipantLease(input, change, data);
     const member = lease ? { ...base, guestLease: lease } : base;
     return computeGroupMembershipWrite({ command, read, facts, members: [member], eventMembership: {
         transport: lease && transport ? { ...transport, guestRoom: data.ref, clientId: change.principal, username: change.principal,

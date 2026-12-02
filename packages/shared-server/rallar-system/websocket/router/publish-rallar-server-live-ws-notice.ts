@@ -3,6 +3,8 @@ import { resolveALMessageExpireAtMs, type ALQosEffectivePolicy } from '@shared/a
 import type { StateScope } from '@shared/api/state-types.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { toError } from '@shared/resilience/to-error.ts';
+import type { WsServerLiveSendResult } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
+import type { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 import {
     encodeLiveWsNotice,
     type LiveWsAudience,
@@ -18,6 +20,7 @@ import type {
     PublishRallarServerWsMessageInput,
     RallarServerWsPublication
 } from './publish-rallar-server-ws-message.ts';
+import { toRallarServerWsLivePublishResult } from './rallar-server-ws-publish-result.ts';
 import { readLiveWsPublicationAudience, resolveLiveWsPublicationScope } from './read-live-ws-publication-audience.ts';
 
 interface ToLiveWsPublicationInput {
@@ -28,6 +31,14 @@ interface ToLiveWsPublicationInput {
     readonly expiresAtMs: number;
     readonly inbound: LiveWsInboundReference | undefined;
     readonly inboundScope: StateScope | null | undefined;
+}
+
+/** A notice ready to publish: every part encoded before anything is written or published. */
+interface EncodedLiveWsPublication {
+    readonly input: PublishRallarServerWsMessageInput;
+    readonly publication: NonNullable<PublishRallarServerWsMessageInput['livePublication']>;
+    readonly notice: LiveWsPublicationInput;
+    readonly parts: readonly LiveWsNotice[];
 }
 
 export async function publishRallarServerLiveWsNotice(
@@ -59,44 +70,128 @@ export async function publishRallarServerLiveWsNotice(
             inbound: input.inbound,
             inboundScope: input.inboundScope
         });
-        return notice.left === undefined
-            ? await writeLiveWsNotice(input, publication, notice.right!)
-            : failedLivePublication(input, notice.left);
+        if (notice.left !== undefined) {
+            return failedLivePublication(input, notice.left);
+        }
+        const parts = toEncodedLiveWsNotices(notice.right!);
+        return parts.left === undefined
+            ? await publishLocalFirstOrLiveWsNotice({ input, publication, notice: notice.right!, parts: parts.right! })
+            : failedLivePublication(input, parts.left);
     }
     catch (error) {
         return failedLivePublication(input, toError(error).message);
     }
 }
 
-/** Publishes the notice to every process, then sends it to the recipients connected here. */
-async function writeLiveWsNotice(
-    input: PublishRallarServerWsMessageInput,
-    publication: NonNullable<PublishRallarServerWsMessageInput['livePublication']>,
-    notice: LiveWsPublicationInput
-): Promise<RallarServerWsPublication> {
-    const encoded = toEncodedLiveWsNotices(notice);
-    if (encoded.left !== undefined) {
-        return failedLivePublication(input, encoded.left);
+/**
+ * A unicast the server application, a handler or a proxy rule publishes has no stored row, so where the publication
+ * can read connection currentness it is written here first, and no process is told when it reached its session's
+ * current connection here. Every other publication, a client's unicast with its inbound reference among them,
+ * publishes its notice and then writes to the recipients here.
+ */
+async function publishLocalFirstOrLiveWsNotice(encoded: EncodedLiveWsPublication): Promise<RallarServerWsPublication> {
+    const { input, publication, notice } = encoded;
+    const readConnectionCurrentness = publication.readConnectionCurrentness;
+    if (notice.audience.mode === 'peer' && input.inbound === undefined && readConnectionCurrentness !== undefined) {
+        return await publishLocalFirstLiveWsNotice(encoded, readConnectionCurrentness);
     }
+    const published = await publishLiveWsNotice(encoded);
+    return published.result.status === 'cluster-published'
+        ? writeLocalCopyAfterPublication(encoded, published)
+        : published;
+}
+
+/** Writes a published notice to the recipients here; a local failure is a diagnostic on the published result. */
+function writeLocalCopyAfterPublication(
+    encoded: EncodedLiveWsPublication,
+    published: RallarServerWsPublication
+): RallarServerWsPublication {
+    const localFailure = toLocalWriteFailureText(writeLocalLiveWsNotice(encoded.input, encoded.notice));
+    return localFailure === undefined
+        ? published
+        : toLocalFailurePublication(published, `Local WS send failed after publication: ${localFailure}`);
+}
+
+/**
+ * Writes the unicast here, then publishes its notice unless the write reached its session's current connection: the
+ * socket written may be a stale one whose session has reconnected to another process. A write that finds the message
+ * past its deadline publishes nothing.
+ */
+async function publishLocalFirstLiveWsNotice(
+    encoded: EncodedLiveWsPublication,
+    readConnectionCurrentness: (connection: ConnectionContext) => Promise<boolean>
+): Promise<RallarServerWsPublication> {
+    const { input, notice } = encoded;
+    const local = writeLocalLiveWsNotice(input, notice);
+    const written = local.right;
+    if (
+        written?.status === 'expired' ||
+        (written?.status === 'sent-live' &&
+            await readWrittenConnectionsCurrentness(input, written, readConnectionCurrentness))
+    ) {
+        return {
+            result: toRallarServerWsLivePublishResult(input.message, input.fanout, written),
+            noticeTransportFailed: false
+        };
+    }
+    const published = await publishLiveWsNotice(encoded);
+    const localFailure = toLocalWriteFailureText(local);
+    return localFailure === undefined
+        ? published
+        : toLocalFailurePublication(published, `Local WS send failed before publication: ${localFailure}`);
+}
+
+/**
+ * A currentness read that throws counts as not current, so the notice is published rather than lost. The connection is
+ * looked up by session id after the write: a peer audience names one session, and its socket here is the one written.
+ */
+async function readWrittenConnectionsCurrentness(
+    input: PublishRallarServerWsMessageInput,
+    written: WsServerLiveSendResult,
+    readConnectionCurrentness: (connection: ConnectionContext) => Promise<boolean>
+): Promise<boolean> {
     try {
-        for (const part of encoded.right!) {
+        for (const recipient of written.recipients) {
+            const connection = input.service.socket.connections.get(recipient.connectionId);
+            if (connection === undefined || !await readConnectionCurrentness(connection)) {
+                return false;
+            }
+        }
+        return written.recipients.length > 0;
+    }
+    catch (error) {
+        console.error(
+            `Rallar server WS connection currentness read failed for ${input.message.route.topicId} ` +
+                `(${input.message.id.msgId}); its notice is published: ${toError(error).message}`
+        );
+        return false;
+    }
+}
+
+/** Publishes every encoded part to every process; it writes nothing to a socket here. */
+async function publishLiveWsNotice(encoded: EncodedLiveWsPublication): Promise<RallarServerWsPublication> {
+    const { input, publication, parts } = encoded;
+    try {
+        for (const part of parts) {
             await publication.transport.publish(part);
         }
     }
     catch (error) {
         return { ...failedLivePublication(input, toError(error).message), noticeTransportFailed: true };
     }
-    const localFailureReason = sendLocalPublishedLiveWsNotice(input, notice);
     return {
-        result: {
-            fanout: input.fanout,
-            status: 'cluster-published',
-            message: input.message,
-            entries: [],
-            ...(localFailureReason === undefined ? {} : { reason: localFailureReason })
-        },
+        result: { fanout: input.fanout, status: 'cluster-published', message: input.message, entries: [] },
         noticeTransportFailed: false
     };
+}
+
+/** A local failure is a diagnostic on the publication's result, after any reason the publication gave itself. */
+function toLocalFailurePublication(
+    published: RallarServerWsPublication,
+    localReason: string
+): RallarServerWsPublication {
+    const reason = published.result.reason === undefined ? localReason : `${published.result.reason}; ${localReason}`;
+    return { ...published, result: { ...published.result, reason } };
 }
 
 /** Every part encodes before any is published, so an oversized part never leaves a partial publication. */
@@ -136,12 +231,13 @@ function toLiveWsPublicationInput(input: ToLiveWsPublicationInput): Either<strin
     return Either.ofRight({ ...common, audience: input.audience, scope: scope.right! });
 }
 
-function sendLocalPublishedLiveWsNotice(
+/** Writes to the notice's recipients connected and authorized here, with the authority a receiving process uses. */
+function writeLocalLiveWsNotice(
     input: PublishRallarServerWsMessageInput,
     notice: LiveWsPublicationInput
-): string | undefined {
+): Either<string, WsServerLiveSendResult> {
     try {
-        const result = input.service.sendToTargetsWithResult({
+        return Either.ofRight(input.service.sendToTargetsWithResult({
             message: input.message,
             sentPositions: null,
             expiresAtMs: notice.expiresAtMs,
@@ -155,20 +251,28 @@ function sendLocalPublishedLiveWsNotice(
                 ? notice.audience.generations
                 : undefined,
             requireAuthenticatedRecipient: true
-        });
-        return result.failedCount > 0
-            ? `Local WS send failed after publication: ${result.failedCount}/${result.recipientCount} ` +
-                `local recipients; first error: ${result.failures[0]?.reason ?? 'unknown failure'}`
-            : undefined;
+        }));
     }
     catch (error) {
-        return `Local WS send failed after publication: ${toError(error).message}`;
+        return Either.ofLeft(toError(error).message);
     }
+}
+
+function toLocalWriteFailureText(local: Either<string, WsServerLiveSendResult>): string | undefined {
+    if (local.left !== undefined) {
+        return local.left;
+    }
+    return local.right!.failedCount > 0 ? toLocalFailureText(local.right!) : undefined;
+}
+
+function toLocalFailureText(result: WsServerLiveSendResult): string {
+    return `${result.failedCount}/${result.recipientCount} local recipients; ` +
+        `first error: ${result.failures[0]?.reason ?? 'unknown failure'}`;
 }
 
 /**
  * A failed publication, printed once for an admitted, proxied or server message, and marked as one that never reached
- * the transport; `writeLiveWsNotice` marks the transport's own throw over it.
+ * the transport; `publishLiveWsNotice` marks the transport's own throw over it.
  */
 function failedLivePublication(input: PublishRallarServerWsMessageInput, reason: string): RallarServerWsPublication {
     if (input.origin) {

@@ -16,7 +16,7 @@ test('public event commands reject worker settlement and a caller-supplied actor
     const get = await app.request(path);
     assert.equal(get.status, 200);
     assert.equal(await get.json(), null);
-    for (const body of [{ action: 'settle' }, { action: 'leave-queue', principalId: 'other' }]) {
+    for (const body of [{ action: 'settle' }, { action: 'issue-transfer', transferDigest: 'a'.repeat(64), windowMs: 12 }, { action: 'leave-queue', principalId: 'other' }]) {
         const response = await app.request(path + '/requests/event-authority-request-1', {
             method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
         });

@@ -73,6 +73,7 @@ const OBSERVATIONS: RoomSendCellObservations = {
     unclassifiedControls: [],
     sendEnds: [],
     declinedRepairs: [],
+    capacityByInstance: [],
     liveResendByInstance: [
         INSTANCE_A,
         { instanceIndex: 1, wsLiveResend: NO_LIVE_RESEND, republishedSamples: [{ atMs: 1_000, count: 0 }] },

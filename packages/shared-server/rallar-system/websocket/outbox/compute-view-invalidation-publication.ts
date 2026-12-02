@@ -17,7 +17,7 @@ export type ViewInvalidationPublicationInput =
             & (
                 | Pick<ViewInvalidation.ScopedAccount, 'resource' | 'scope'>
                 | Pick<ViewInvalidation.Account, 'resource' | 'scope'>
-                | Pick<ViewInvalidation.RoomAccess | ViewInvalidation.RoomEvent, 'resource' | 'scope' | 'groupId'>
+                | Pick<ViewInvalidation.GuestBooking | ViewInvalidation.RoomAccess | ViewInvalidation.RoomEvent, 'resource' | 'scope' | 'groupId'>
                 | Pick<ViewInvalidation.RoomProgram, 'resource' | 'scope' | 'groupId' | 'name'>
             )
             & { readonly principalIds: readonly string[]; }
@@ -25,7 +25,7 @@ export type ViewInvalidationPublicationInput =
         | (Pick<ViewInvalidation.PublicCatalog, 'resource' | 'scope'> & { readonly principalIds: null; })
     );
 
-interface ViewInvalidationPublicationFacts {
+export interface ViewInvalidationPublicationFacts {
     readonly changeId: string;
     readonly createdAtEpochMs: number;
     readonly retentionMs: number;

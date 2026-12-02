@@ -1,3 +1,5 @@
+import { registerEventGuestTransferRoutes } from '../room-events/register-event-guest-transfer-routes.ts';
+import { registerGuestBookingWatch } from '../group-state/guests/register-guest-booking-watch.ts';
 import { availableGuestSnapshot } from '@shared-server/http/available-guest-snapshot.ts';
 import { readRoomGuestSession } from '@shared-server/http/room-guest-request.ts';
 import type { ReadAdminRoomTopologyPlans } from '@shared-server/rallar-system/admin-operations/rooms/read-admin-room-topology-plans.ts';
@@ -63,7 +65,7 @@ export interface ApiV1RouteAuthRequest {
 
 export interface ApiV1RouteInstallerRuntime extends ApiV1StateSnapshotRouteRuntime {
     readonly viewWatches: { readonly mutate: ViewWatchRouteDependencies['mutation']; };
-    readonly wsQBoxServerService: Pick<ApiV1Runtime['wsQBoxServerService'], 'socket'>;
+    readonly wsQBoxServerService: Pick<ApiV1Runtime['wsQBoxServerService'], 'socket' | 'sessionViewObservers'>;
     readonly rtcTopologyDelivery: Pick<ApiV1Runtime['rtcTopologyDelivery'], 'publisherStreamId'>;
     /** Resolves once the process holds the liveness lease its connects name. */
     readonly readiness: ApiV1Runtime['readiness'];
@@ -125,7 +127,7 @@ export interface CreateApiV1RouteInstallersInput<
     readonly crdtMutations: CrdtAdminMutations;
     readonly friends: Omit<FriendsRouteDependencies, 'requireSession'>;
     readonly matchmaking: Omit<MatchmakingRouteDependencies, 'requireSession'>;
-    readonly roomEvents: RoomEventRouteDependencies['events'];
+    readonly roomEvents: RoomEventRouteDependencies['events'] & Pick<import('@shared-server/rallar-system/room-events/temporary-event-service.ts').TemporaryEventService, 'guestTransferred'>;
     readonly tournaments: Omit<TournamentRouteDependencies, 'requireSession'>;
     readonly parties: Omit<PartyRouteDependencies, 'requireSession'>;
     readonly authUserRepository: AuthUserRepository;
@@ -133,6 +135,7 @@ export interface CreateApiV1RouteInstallersInput<
     readonly operatorToken: ApiV1OperatorTokenConfiguration;
     readonly publicConfiguration: ApiConfigResponse;
     readonly ice: ApiV1IceConfiguration;
+    readonly guestTransferWindowMsByApplication: ApiV1GroupConfiguration['guestTransferWindowMsByApplication'];
     readonly guestBookingByApplication: ApiV1GroupConfiguration['guestBookingByApplication'];
     readonly temporaryRoomPolicies: ApiV1GroupConfiguration['temporaryRoomPoliciesByApplication'];
     readonly groupAdmission: ApiV1GroupAdmissionConfiguration;
@@ -209,6 +212,8 @@ export function constructApiV1RouteInstallers<
             }
         });
         registerMatchmakingRoutes(app, { ...input.matchmaking, requireSession: construction.requireSession });
+        registerEventGuestTransferRoutes(app, { events: input.roomEvents, readRoom: construction.readGuestRoom, nowEpochMs: input.nowEpochMs,
+            groupAdmissionQuota: construction.snapshots.groupAdmissionQuota, guestTransferWindowMsByApplication: input.guestTransferWindowMsByApplication });
         registerRoomEventRoutes(app, {
             events: input.roomEvents,
             requireSession: construction.requireSession,
@@ -241,6 +246,7 @@ function createApiV1RouteConstruction<
         readLobbyOccupancy: (rooms, now) => input.topology.groupStateRepository.readLobbyOccupancy(rooms, now),
         requireApiAuthSession: operations.requireApiAuthSession
     }, {
+        guestTransferWindowMsByApplication: input.guestTransferWindowMsByApplication,
         guestBookingByApplication: input.guestBookingByApplication,
         temporaryRoomPolicies: input.temporaryRoomPolicies,
         groupAdmission: input.groupAdmission,
@@ -275,7 +281,13 @@ function createApiV1WsRouteInstaller<
     construction: ApiV1RouteConstruction<Runtime, Topology>
 ): RallarServerRouteInstaller<Hono> {
     const { input, operations } = construction;
-    return (app) =>
+    return (app) => {
+        registerGuestBookingWatch(app, {
+            applications: input.guestBookingByApplication,
+            directory: input.runtime.groupStateService.sessionDirectory,
+            observers: input.runtime.wsQBoxServerService.sessionViewObservers,
+            upgrade: operations.upgradeWebSocket
+        });
         wsRoutes.registerWsRoutes(app, {
             serverPeerId: input.publicConfiguration.clockPeerId ?? input.publicConfiguration.serverPeerId,
             holderId: input.runtime.rtcTopologyDelivery.publisherStreamId,
@@ -290,6 +302,7 @@ function createApiV1WsRouteInstaller<
             upgradeWebSocket: operations.upgradeWebSocket,
             nowEpochMs: input.nowEpochMs
         });
+    };
 }
 
 function registerApiV1StateRoutes<

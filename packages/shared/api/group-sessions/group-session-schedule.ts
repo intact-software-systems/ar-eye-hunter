@@ -105,7 +105,7 @@ export interface GroupSessionPreview {
     readonly serverNowEpochMs: number;
     readonly maxPlayers: number;
     readonly availableSeats: number;
-    readonly participation: 'none' | 'reserved' | 'admitted' | 'needs-confirmation';
+    readonly participation: 'none' | 'reserved' | 'admitted' | 'needs-confirmation' | 'transferred';
     readonly isOrganizer: boolean;
     readonly canReserve: boolean;
     readonly canEnter: boolean;

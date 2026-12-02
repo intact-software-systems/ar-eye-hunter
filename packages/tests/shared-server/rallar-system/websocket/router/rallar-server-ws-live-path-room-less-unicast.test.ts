@@ -1,12 +1,12 @@
 // R21 of plans/active/alm-v1-production-readiness.md: a unicast that names no room, sent over WS where the router owns
-// the fan-out, travels as the router's `peer` live notice, as a room unicast does. Its receipt is not built yet.
+// the fan-out, travels as the router's `peer` live notice, as a room unicast does. Its receipt has its own file.
 import { describe, expect, it, vi } from 'vitest';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 
-import { receiverAck } from '../../../../shared/services/ws-queue-box-server-receipt-fixture.ts';
 import {
     advanceLiveRoomClock,
+    confirmLiveRoomSends,
     connectLiveRoomSession,
     createLiveRoomClusterFixture,
     LIVE_ROOM_HOLD_SESSION_ID,
@@ -15,7 +15,8 @@ import {
     offerLiveRoomSends,
     readLiveRoomReceiptLines,
     readMessageCopies,
-    type LiveRoomClusterFixture
+    type LiveRoomClusterFixture,
+    type LiveRoomInstance
 } from './live-room-cluster-fixture.ts';
 import { LIVE_ROOM_ORIGIN, LIVE_ROOM_SESSION_IDS, LiveRoom } from './live-room.ts';
 import { createRoomLessUnicast, readOriginAcks, ROOM_LESS_UNICAST_LIFETIME_MS as LIFETIME_MS, type RoomLessUnicastInput } from './room-less-unicast.ts';
@@ -34,10 +35,24 @@ describe('a unicast that names no room, across two instances', () => {
         const r2 = await connectLiveRoomSession(b, 'r2', undefined);
 
         await offerLiveRoomSends(fixture, [createSend(fixture, { msgId: 'm-1', toPeerId: 'r2', ack })]);
+        await confirmReceipted(fixture, { instance: b, recipient: 'r2', ack });
         await advanceLiveRoomClock(fixture, LIFETIME_MS);
 
         expect([readMessageCopies(r2), readMessageCopies(origin)]).toEqual([['m-1'], []]);
         expect(fixture.bus.notices.map((notice) => notice.delivery)).toEqual(['inline']);
+    });
+
+    it('of 8,000 bytes or more is written once to its addressee on the other instance, as the key of its stored row', async () => {
+        const fixture = await createFixture();
+        const { a, b } = fixture.instances;
+        const origin = await connectLiveRoomSession(a, LIVE_ROOM_ORIGIN, undefined);
+        const r2 = await connectLiveRoomSession(b, 'r2', undefined);
+
+        await offerLiveRoomSends(fixture, [createSend(fixture, { msgId: 'm-1', toPeerId: 'r2', ack: 'none', text: KEY_NOTICE_TEXT })]);
+        await advanceLiveRoomClock(fixture, LIFETIME_MS);
+
+        expect([readMessageCopies(r2), readMessageCopies(origin)]).toEqual([['m-1'], []]);
+        expect(fixture.bus.notices.map((notice) => notice.delivery)).toEqual(['inbound-key']);
     });
 
     it('is written once to its addressee on the instance it was sent on', async () => {
@@ -48,6 +63,7 @@ describe('a unicast that names no room, across two instances', () => {
         const r1 = await connectLiveRoomSession(a, 'r1', undefined);
 
         await offerLiveRoomSends(fixture, [createSend(fixture, { msgId: 'm-1', toPeerId: 'r1', ack: 'receiver' })]);
+        await confirmReceipted(fixture, { instance: a, recipient: 'r1', ack: 'receiver' });
         await advanceLiveRoomClock(fixture, LIFETIME_MS);
 
         expect([readMessageCopies(r1), readMessageCopies(origin)]).toEqual([['m-1'], []]);
@@ -121,39 +137,24 @@ describe('a unicast that names no room, across two instances', () => {
     });
 
     it.each([
-        { ack: 'none' as const, acks: [] },
-        { ack: 'hop' as const, acks: ['ack:server:delivered'] },
-        { ack: 'subtree' as const, acks: ['ack:server:delivered'] },
-        { ack: 'receiver' as const, acks: [] }
-    ])('answers the origin of an `$ack` send only for the server, never for its addressee', async ({ ack, acks }) => {
-        // Pins the server's own ACK standing in for the addressee's: a `receiver` send has no receipt yet. `hop` and
-        // `subtree` read the server's `delivered`, as a room unicast's do.
+        { ack: 'none' as const, acks: [], receipts: [] },
+        { ack: 'hop' as const, acks: ['ack:server:delivered'], receipts: [] },
+        { ack: 'subtree' as const, acks: ['ack:server:delivered'], receipts: [] },
+        { ack: 'receiver' as const, acks: [], receipts: ['admitted:', 'complete:r2'] }
+    ])('answers the origin of an `$ack` send for the server only where no receipt waits for its addressee', async ({ ack, acks, receipts }) => {
+        // Pins the server's own ACK standing in for the addressee's: a `receiver` send is answered by its receipt alone.
+        // `hop` and `subtree` read the server's `delivered`, as a room unicast's do.
         const fixture = await createFixture();
         const { a, b } = fixture.instances;
         const origin = await connectLiveRoomSession(a, LIVE_ROOM_ORIGIN, undefined);
         const r2 = await connectLiveRoomSession(b, 'r2', undefined);
 
         await offerLiveRoomSends(fixture, [createSend(fixture, { msgId: 'm-1', toPeerId: 'r2', ack })]);
+        await confirmReceipted(fixture, { instance: b, recipient: 'r2', ack });
         await advanceLiveRoomClock(fixture, LIFETIME_MS);
 
         expect(readMessageCopies(r2)).toEqual(['m-1']);
-        expect([readOriginAcks(origin, 'm-1'), readLiveRoomReceiptLines(origin, 'm-1')]).toEqual([acks, []]);
-    });
-
-    it('refuses the addressee\'s ACK of a `receiver` send, and its origin still reads nothing', async () => {
-        // Pins the addressee's ACK reaching the origin, or opening a receipt this pull request does not build.
-        const fixture = await createFixture();
-        const { a, b } = fixture.instances;
-        const origin = await connectLiveRoomSession(a, LIVE_ROOM_ORIGIN, undefined);
-        const r2 = await connectLiveRoomSession(b, 'r2', undefined);
-        await offerLiveRoomSends(fixture, [createSend(fixture, { msgId: 'm-1', toPeerId: 'r2', ack: 'receiver' })]);
-
-        const ack = receiverAck({ msgId: 'm-1', originPeerId: LIVE_ROOM_ORIGIN, recipient: 'r2', nowMs: fixture.clock.nowMs });
-        const answer = await b.service.acceptIncomingMessage(ack, 'r2');
-        await advanceLiveRoomClock(fixture, LIFETIME_MS);
-
-        expect([readMessageCopies(r2), answer.left?.code]).toEqual([['m-1'], 'unauthorized']);
-        expect([readOriginAcks(origin, 'm-1'), readLiveRoomReceiptLines(origin, 'm-1')]).toEqual([[], []]);
+        expect([readOriginAcks(origin, 'm-1'), readLiveRoomReceiptLines(origin, 'm-1')]).toEqual([acks, receipts]);
     });
 
     it.each([
@@ -194,6 +195,16 @@ describe('a unicast that names no room, across two instances', () => {
 
 async function createFixture(): Promise<LiveRoomClusterFixture> {
     return await createLiveRoomClusterFixture({ room: new LiveRoom(LIVE_ROOM_SESSION_IDS), volatileInbound: false, livePublication: true });
+}
+
+/** The addressee confirms a `receiver` send at once, so its receipt sends it nothing again; any other send is left. */
+async function confirmReceipted(
+    fixture: LiveRoomClusterFixture,
+    { instance, recipient, ack }: { readonly instance: LiveRoomInstance; readonly recipient: string; readonly ack: RoomLessUnicastInput['ack']; }
+): Promise<void> {
+    if (ack === 'receiver') {
+        await confirmLiveRoomSends(fixture, [{ instance, recipient, msgId: 'm-1' }]);
+    }
 }
 
 /** A room-less unicast of the origin's, sent now. */

@@ -23,7 +23,7 @@ import {
     type LiveRoomClusterFixture,
     type LiveRoomInstance
 } from './live-room-cluster-fixture.ts';
-import { createLiveRoomSend, LIVE_ROOM_ORIGIN, LIVE_ROOM_REF, LIVE_ROOM_SESSION_IDS, LiveRoom } from './live-room.ts';
+import { createLiveRoomSend, LIVE_ROOM_ORIGIN, LIVE_ROOM_SESSION_IDS, LiveRoom } from './live-room.ts';
 
 /** Each recipient's ACK, offered on the instance its socket is on: instance, recipient, msgId. */
 type Confirmation = readonly [LiveRoomInstance, string, string];
@@ -38,8 +38,6 @@ const LIFETIME_MS = 10_000;
 const ACK_TIMEOUT_MS = 2_000;
 /** The line `publishRallarServerLiveWsNotice` prints for an admitted message whose notice failed to publish. */
 const PUBLICATION_FAILED_LINE = 'Rallar server WS admitted publication failed for room.notification (m-1): NOTIFY failed';
-/** The line the router prints for an admitted message whose notice cannot be encoded; a byte count follows it. */
-const OVERSIZED_NOTICE_LINE = /^Rallar server WS admitted publication failed for room\.notification \(m-1\): Live WS notice is oversized/;
 /** Over the 8,000 bytes below which a notice carries the message inline, so it carries the message's key instead. */
 const KEY_NOTICE_TEXT = 'x'.repeat(9_000);
 
@@ -198,29 +196,6 @@ describe('a room send on an undeclared topic, live-only across two instances', (
         await advanceLiveRoomClock(fixture, LIFETIME_MS);
         expect([readMessageCopies(r1), readMessageCopies(r2)]).toEqual([['m-1'], ['m-1']]);
         expect(readLiveRoomReceiptLines(origin, 'm-1')).toEqual([]);
-    });
-
-    // Ruling M7 publishes again a send whose NOTIFY failed; a notice that cannot be encoded fails the same way at every
-    // attempt. Pins such a first publication scheduled and failing again at each resend, one error line each time. The
-    // copy reaching nobody is the large room unicast's own defect, reported apart from the resend.
-    it('does not publish again a receipted room unicast whose notice is too large to encode', async () => {
-        const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
-        const fixture = await createLiveRoomClusterFixture({ room: new LiveRoom(LIVE_ROOM_SESSION_IDS), volatileInbound: false, livePublication: true });
-        const { a, b } = fixture.instances;
-        await connectLiveRoomSession(a, LIVE_ROOM_ORIGIN, undefined);
-        const r2 = await connectLiveRoomSession(b, 'r2', undefined);
-        const unicast = createReceiptedSend(fixture, 'm-1');
-        const large: ALMessage = {
-            ...unicast,
-            targets: { mode: 'unicast', toPeerId: 'r2', groupRef: LIVE_ROOM_REF },
-            payload: { ...unicast.payload, resource: JSON.stringify({ text: KEY_NOTICE_TEXT }) }
-        };
-
-        await offerAndConfirm(fixture, { sends: [large], confirmations: [] });
-        await advanceLiveRoomClock(fixture, LIFETIME_MS);
-
-        expect([readMessageCopies(r2), fixture.bus.notices]).toEqual([[], []]);
-        expect(errors.mock.calls).toEqual([[expect.stringMatching(OVERSIZED_NOTICE_LINE)]]);
     });
 
     // Ruling M7 and D14: a send whose NOTIFY keeps failing is published again up to three times, like any resend.

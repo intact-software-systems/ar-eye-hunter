@@ -52,6 +52,7 @@ export default {
             'packages/tests/shared-server/rallar-system/topology/replay/work/rtc-topology-coalesced-head-retention.test.ts',
             'packages/tests/shared-server/rallar-system/websocket/router/rallar-server-ws-live-path-stored-copy-postgres.test.ts',
             'packages/tests/shared-server/rallar-system/websocket/router/rallar-server-ws-live-path-resend-postgres.test.ts',
+            'packages/tests/shared-server/rallar-system/websocket/router/rallar-server-ws-live-path-room-less-unicast-receipt-postgres.test.ts',
             ...topologyConcurrencyTests
         ]
     }

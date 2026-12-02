@@ -452,7 +452,11 @@ Message ownership is concentrated under [`messages/`](./messages/):
     because a live channel paces its values on a stage before admission and replaces a staged value with a newer
     one of its stream. First, one edge stream is one publication stream: the channel, room, audience and
     `resourceId` that `toALPublicationStreamKey` names, which is the unit the stage and ALM's own latest-wins
-    already replace values in. One stream for the whole channel would let a value of one resource that overtook a
+    already replace values in. The envelope carries that key as its `supersedenceKey`: `live-stream-` and a 64-bit
+    digest of the stream's identity, at most 25 characters however many sessions a fixed list names, so it stays
+    inside the WS server's 128-character rule for sender-chosen keys. A receiving store keys latest-wins by that key
+    alone, and the server's store is shared by every WS client, so two keys may collide among every live stream one
+    inbound store tracks within its track TTL: about 3e-10 at 100,000 such streams. One stream for the whole channel would let a value of one resource that overtook a
     value of another drop it as late, though it is that resource's newest. Second, the position is taken when the
     value leaves the stage, not at the call: `BrowserRallarMessageDispatch` calls the publication request's
     `stampAtOpportunity` once, when the stage's opportunity selects the value and before its leg is written, and

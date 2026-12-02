@@ -32,6 +32,20 @@ export interface RtcRoomSessionObservation {
 /** Where the receiver's roster stands against the one the copy was stamped with. */
 export type RtcRoomRosterPosition = 'behind' | 'at' | 'beyond' | 'unstamped';
 
+/** The room authority `snapshot` gives of `roomRef` at `nowMs`, its sessions and members keyed for a peer's judgement. */
+export function toRtcRoomSessionObservation(
+    roomRef: GroupRef,
+    snapshot: GroupSnapshot,
+    nowMs: number
+): RtcRoomSessionObservation {
+    return {
+        roomRef,
+        nowMs,
+        sessions: new Map(snapshot.activeSessions.map((session) => [session.sessionId, session])),
+        members: new Map(snapshot.members.map((member) => [member.principalId, member]))
+    };
+}
+
 /** A peer needs a live session in the room and an active member behind it. */
 export function resolveRtcRoomPeerDenial(
     observation: RtcRoomSessionObservation,

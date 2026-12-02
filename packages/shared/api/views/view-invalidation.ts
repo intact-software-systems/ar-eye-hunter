@@ -28,6 +28,9 @@ export namespace ViewInvalidation {
         readonly groupId: string;
         readonly changeId: string;
     }
+    export interface GuestBooking extends RoomAccount {
+        readonly resource: 'guest-booking';
+    }
     export interface RoomAccess extends RoomAccount {
         readonly resource: 'room-access';
     }
@@ -56,6 +59,7 @@ export namespace ViewInvalidation {
 }
 
 export type ViewInvalidation =
+    | ViewInvalidation.GuestBooking
     | ViewInvalidation.RoomAccess
     | ViewInvalidation.RoomEvent
     | ViewInvalidation.RoomProgram
@@ -67,7 +71,7 @@ export type ViewInvalidation =
 export function decodeViewInvalidation(value: unknown): ViewInvalidation {
     const record = requireRecord(value, 'View invalidation');
     const resource = record.resource;
-    const roomScoped = resource === 'room-access' || resource === 'room-event' || resource === 'room-event-organizer' || resource === 'room-program';
+    const roomScoped = resource === 'guest-booking' || resource === 'room-access' || resource === 'room-event' || resource === 'room-event-organizer' || resource === 'room-program';
     const keys = ['version', 'resource', 'scope', 'principalId', 'changeId'];
     if (roomScoped) {
         keys.push('groupId');

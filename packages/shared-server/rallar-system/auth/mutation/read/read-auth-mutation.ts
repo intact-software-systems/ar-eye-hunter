@@ -11,6 +11,7 @@ import type {
 import { readAuthSessionEntries } from './read-auth-session-entries.ts';
 
 type AuthUserRegistrationRead = Extract<AuthMutationRead, { kind: 'register-user'; }>;
+type AuthUserVerifierUpgradeRead = Extract<AuthMutationRead, { kind: 'upgrade-user-verifier'; }>;
 type AuthSessionIssueRead = Extract<AuthMutationRead, { kind: 'issue-session'; }>;
 type AuthWebSocketTicketIssueRead = Extract<AuthMutationRead, { kind: 'issue-ws-ticket'; }>;
 type AuthAgentTicketsIssueRead = Extract<AuthMutationRead, { kind: 'issue-agent-tickets'; }>;
@@ -24,6 +25,8 @@ export async function readAuthMutation(
     switch (command.kind) {
         case 'register-user':
             return await readAuthUserRegistration(users, command);
+        case 'upgrade-user-verifier':
+            return await readAuthUserVerifierUpgrade(users, command);
         case 'issue-session':
             return await readAuthSessionIssue(users, sessions, command);
         case 'logout-session':
@@ -45,6 +48,17 @@ async function readAuthUserRegistration(
         kind: command.kind,
         byUsername: (await users.findByNormalizedUsernameEntry(command.user.normalizedUsername)) ?? null,
         byClientId: (await users.findByClientIdEntry(command.user.clientId)) ?? null
+    };
+}
+
+async function readAuthUserVerifierUpgrade(
+    users: AuthUserRepository,
+    command: Extract<AuthMutationCommand, { kind: 'upgrade-user-verifier'; }>
+): Promise<AuthUserVerifierUpgradeRead> {
+    return {
+        kind: command.kind,
+        byUsername: (await users.findByNormalizedUsernameEntry(command.expected.normalizedUsername)) ?? null,
+        byClientId: (await users.findByClientIdEntry(command.expected.clientId)) ?? null
     };
 }
 

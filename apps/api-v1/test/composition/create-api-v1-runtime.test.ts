@@ -264,6 +264,31 @@ test('real runtime counts a receipt whose head expired open in the counter its a
     }
 });
 
+// A WS server that built counts of its own would count this frame where the admin read, which reads the runtime's
+// counts, never looks.
+test('real runtime counts a socket frame in the capacity counts its admin read reports', async () => {
+    const fixture = await createFixture();
+    try {
+        const alice = await connectAccount(fixture.runtime, 'alice', fixture.releases);
+        const frame = JSON.stringify({
+            id: { v: 4, msgId: 'composition-capacity', senderId: alice.session.sessionId, ts: Date.now(), traceId: 'composition-capacity' },
+            route: { topicId: 'composition.capacity', resourceId: 'resource', contextId: 'context' },
+            payload: { typeId: 'message.v1', contentType: 'application/json', resource: '{}' }
+        });
+
+        await fixture.runtime.wsQBoxServerService.socket.dispatchConnectionMessage(alice.connection, frame);
+
+        const counts = fixture.runtime.almCapacityCounts.getCounts();
+        assert.equal(counts.enforced, false);
+        assert.equal(counts.peaks.framesInFlight, 1);
+        assert.equal(counts.peaks.bytesInFlight, frame.length);
+        assert.equal(counts.held.connections, 1);
+    }
+    finally {
+        await fixture.stop();
+    }
+});
+
 // A WS server that built a counter of its own would count this lost park where the admin read, which reads the
 // runtime's counter, never looks.
 test('real runtime counts a lost park in the counter its admin read reports', async () => {

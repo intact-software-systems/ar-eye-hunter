@@ -6,6 +6,7 @@ import type { JsonWireValue } from '../protocol/json-wire-identity.ts';
 
 export const AppInboxType = {
     AUTH_USER_REGISTER: 'AUTH_USER_REGISTER',
+    AUTH_USER_VERIFIER_UPGRADE: 'AUTH_USER_VERIFIER_UPGRADE',
     AUTH_SESSION_ISSUE: 'AUTH_SESSION_ISSUE',
     AUTH_SESSION_LOGOUT: 'AUTH_SESSION_LOGOUT',
     AUTH_WS_TICKET_ISSUE: 'AUTH_WS_TICKET_ISSUE',

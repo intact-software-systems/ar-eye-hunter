@@ -312,6 +312,10 @@ async function observeRoomSends(
 
     const reads = run.log.endObservation();
     const liveResendByInstance = toLiveResendByInstance(run.instances, republishedSamplings);
+    const capacityByInstance = run.instances.map((instance) => ({
+        instanceIndex: instance.instanceIndex,
+        almCapacity: instance.getCapacityCounts()
+    }));
     const offers = run.ledger.close();
     const standInRecord = {
         sendEnds: [...(run.clientStandIn?.getSendEnds() ?? [])],
@@ -325,7 +329,8 @@ async function observeRoomSends(
             ...offers,
             ...reads,
             ...standInRecord,
-            liveResendByInstance
+            liveResendByInstance,
+            capacityByInstance
         },
         runtime: {
             sendWindow,
