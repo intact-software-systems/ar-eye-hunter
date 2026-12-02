@@ -107,6 +107,8 @@ interface RenewalFixtureInput {
     readonly plan?: CreateInboundTestRuntimeInput['plan'];
     /** Absent verifies no publication proof. */
     readonly verifyPublicationProof?: CreateInboundTestRuntimeInput['verifyPublicationProof'];
+    /** Absent observes as a session does. */
+    readonly orderingObserver?: CreateInboundTestRuntimeInput['orderingObserver'];
 }
 
 interface OrderedMessageInput {
@@ -487,6 +489,51 @@ describe('a renewal of a gap whose upstream peer has changed since it was first 
             ['repair', 2, RECORDED_PEER_ID]
         ]);
         expect(await readRenewalTimer(fixture, 3)).toEqual({ toPeerId: RECORDED_PEER_ID, dueAtMs: START_MS + 3_000 });
+    });
+});
+
+describe('the WS server, whose first copy of a browser origin\'s track follows a WS send it does not hold yet', () => {
+    it('holds the copy, asks the origin for that one WS send, and delivers both in order when it arrives', async () => {
+        const fixture = createRenewalFixture('memory', { orderingObserver: 'every-track' });
+
+        await fixture.runtime.admitIncomingMessage(wsLegMessage(3, 2), INBOUND_TEST_SOURCE);
+        await advanceTo(fixture, 0);
+        expect(fixture.deliveredMessages).toEqual([]);
+        expect(gapControls(fixture).map((control) => control.missingRanges)).toEqual([
+            [{ from: 2, to: 2 }],
+            [{ from: 2, to: 2 }]
+        ]);
+
+        await fixture.runtime.admitIncomingMessage(wsLegMessage(2, 0), INBOUND_TEST_SOURCE);
+        await advanceTo(fixture, 29_000);
+
+        expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([2, 3]);
+        expect(gapControls(fixture)).toHaveLength(2);
+        expect(await readPendingInboundWork(fixture)).toEqual([]);
+    });
+
+    it('enters at the held copy when the WS send it follows never comes, at the bounded hold\'s 7 s', async () => {
+        const fixture = createRenewalFixture('memory', { orderingObserver: 'every-track' });
+        await fixture.runtime.admitIncomingMessage(wsLegMessage(3, 2), INBOUND_TEST_SOURCE);
+        await advanceThrough(fixture, [1_000, 3_000, 6_999]);
+        expect(fixture.deliveredMessages).toEqual([]);
+
+        await advanceTo(fixture, 7_000);
+
+        expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([3]);
+        expect(await readPendingInboundWork(fixture)).toEqual([]);
+    });
+
+    it('refuses the late WS send as before its entry once the hold has ended', async () => {
+        const fixture = createRenewalFixture('memory', { orderingObserver: 'every-track' });
+        await fixture.runtime.admitIncomingMessage(wsLegMessage(3, 2), INBOUND_TEST_SOURCE);
+        await advanceThrough(fixture, [1_000, 3_000, 7_000]);
+
+        await fixture.runtime.admitIncomingMessage(wsLegMessage(2, 0), INBOUND_TEST_SOURCE);
+        await advanceTo(fixture, 7_000);
+
+        expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([3]);
+        expect(readNackReasons(fixture, '2')).toEqual(['before-entry']);
     });
 });
 
@@ -932,7 +979,8 @@ function createRenewalFixture(storage: InboundTestStorage, input: RenewalFixture
         random: input.random ?? (() => 0),
         readUpstreamPeerId: input.readUpstreamPeerId,
         isRoutedPeerReady: input.isRoutedPeerReady,
-        readGapNackRelayHops: input.readGapNackRelayHops
+        readGapNackRelayHops: input.readGapNackRelayHops,
+        orderingObserver: input.orderingObserver
     });
 }
 
@@ -988,6 +1036,12 @@ async function admitPastPassedCopiesBehindHeldThird(): Promise<PassedCopiesBehin
 }
 
 /** The same copy as its authority recorded it: this receiver, its frozen audience, was sent every sequence below. */
+/** The sender's WS-leg copy of `seq` as the WS server receives it, naming the last sequence it sent over WS. */
+function wsLegMessage(seq: number, carrierPriorSeq: number): ALMessage {
+    const message = recordedMessage(seq);
+    return { ...message, ordering: { ...message.ordering!, carrierPriorSeq } };
+}
+
 function recordedMessage(seq: number, input: OrderedMessageInput = {}): ALMessage {
     const message = orderedMessage(seq, input);
     return { ...message, ordering: { ...message.ordering!, priorSeqByRecipient: {} } };
