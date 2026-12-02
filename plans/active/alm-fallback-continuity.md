@@ -233,12 +233,17 @@ payload carries no signature, so a relay could forge it and skip frames. Questio
 The WS-leg envelope gains two fields:
 
 - `ordering.originPriorSeqByRecipient`: for every recipient the origin holds a sent position for on the track, the last
-  sequence below `seq` it sent that recipient over any carrier. Unlike D525's `priorSeqByRecipient`, it is not filtered:
+  RTC-carried sequence below `seq` it sent that recipient. A sequence that went over WS is the server's to state. Unlike
+  D525's `priorSeqByRecipient`, it is not filtered:
   a recipient the record leaves out means "the origin says nothing", not `seq − 1`. The filtered record cannot speak for a
   recipient outside a frozen audience, and a WS-leg send that is not handed over freezes none (an `exclusive` or `world`
   send, an admission-time fallback). Present only on a browser origin's WS-leg envelope.
-- `ordering.carrierPriorSeq`: the highest sequence of this track the origin sent over WS before this one, `0` for none.
-  Its value comes from the floor's pending list and the head.
+- `ordering.carrierPriorSeq`: the highest sequence of this track below this one that the origin admitted over WS and
+  that the server may still be waiting for, `0` for none. A WS sequence the server has confirmed, or that the WS pair can
+  no longer serve, is not named, so a server that lost its track state (a restart, another instance) does not walk back
+  through sequences it cannot get.
+- A track's sequences reach WS in ascending order (ruling 9): when any sequence goes to WS, by a hand-over or an
+  admission-time fallback, every lower sequence of the track still live on RTC is handed over first, in order.
 
 What the server does with them:
 
@@ -296,15 +301,15 @@ product change.
   today (`alm-conformance-fault-commands.ts:251-255`).
 - They also need a read of a resumed send's outcome (Q4).
 
-| Cell                            | Family      | What it asserts                                                                                                                                                                                                   | Slice |
-| ------------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
-| `hand-over-mid-stream`          | three-agent | Ten ordered receipted sends. RTC drops 4 to 6 only, which hand over to WS; 7 to 10 stay on RTC. Both receivers read 1..10 in order, with no `omitted`, `stale` or `before-entry`. Every handle is `acknowledged`. | 1     |
-| `hand-over-in-flight-record`    | two-agent   | The B5 interleave: RTC `n` delayed, WS `n+1` first. The receiver reads `n` then `n+1` and loses nothing.                                                                                                          | 1     |
-| `hand-over-left-out`            | three-agent | W2 and W1: a receiptless and a receipted WS-leg send that leave one recipient out. That recipient reads an omission, not a stall, within 1 s.                                                                     | 2     |
-| `hand-over-late-joiner`         | three-agent | L: a joiner after a WS-leg send enters within 1 s and holds nothing.                                                                                                                                              | 2     |
-| `hand-over-frozen-unsubscribed` | three-agent | B6: a frozen recipient without `subscribe` reads outside, and the handle reads `acknowledged`.                                                                                                                    | 3     |
-| `hand-over-reload`              | two-agent   | B2: a durable ordered stream whose RTC leg is held. The sender reloads, and the resumed send hands over to WS. The receiver reads the stream in order, and the resumed send's outcome reads `acknowledged`.       | 4     |
-| matrix cells over the strategy  | as today    | `ordering-gap-repair`, `repair-exhausted` (held gap, RTC-only hold), `fenced-catch-up`, and the revoked-publication chain                                                                                         | 5     |
+| Cell                            | Family      | What it asserts                                                                                                                                                                                                                                                                                                       | Slice |
+| ------------------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| `hand-over-mid-stream`          | three-agent | Ten ordered receipted sends. RTC drops 4 to 6 only, which hand over to WS; 7 to 10 stay on RTC. Both receivers read 1..10 in order, with no `omitted`, `stale` or `before-entry`. Every handle is `acknowledged`.                                                                                                     | 1     |
+| `hand-over-ws-leg-reorder`      | two-agent   | Two WS-leg sends reach the server out of order (WS readiness is per message). The server holds the later one behind the one its `carrierPriorSeq` names, and the receiver reads them in order. B5 itself cannot be staged under the strategy, because any RTC hold hands the frame over (D56); a unit test proves it. | 1     |
+| `hand-over-left-out`            | three-agent | W2 and W1: a receiptless and a receipted WS-leg send that leave one recipient out. That recipient reads an omission, not a stall, within 1 s.                                                                                                                                                                         | 2     |
+| `hand-over-late-joiner`         | three-agent | L: a joiner after a WS-leg send enters within 1 s and holds nothing.                                                                                                                                                                                                                                                  | 2     |
+| `hand-over-frozen-unsubscribed` | three-agent | B6: a frozen recipient without `subscribe` reads outside, and the handle reads `acknowledged`.                                                                                                                                                                                                                        | 3     |
+| `hand-over-reload`              | two-agent   | B2: a durable ordered stream whose RTC leg is held. The sender reloads, and the resumed send hands over to WS. The receiver reads the stream in order, and the resumed send's outcome reads `acknowledged`.                                                                                                           | 4     |
+| matrix cells over the strategy  | as today    | `ordering-gap-repair`, `repair-exhausted` (held gap, RTC-only hold), `fenced-catch-up`, and the revoked-publication chain                                                                                                                                                                                             | 5     |
 
 `hand-over-mid-stream` and `hand-over-reload` join `smoke`; the rest run in `full`. A new cell meets these files:
 
@@ -459,6 +464,19 @@ Each question is recorded with the words it was asked in, the options offered, a
    - Slice 2 makes the server answer a WS-leg copy below its position by naming its recipients outside the audience, so
      the handle completes as it does over RTC. Slice 1 leaves it as an open item.
 
+9. 2026-12-02, a question from slice 1's final review. Asked: "Fallback continuity slice 1 (#1006), Fable review. A
+   track's sequences can reach WS out of order: send 3 takes an admission-time fallback (no-route, circuit-open,
+   congested) or hands over first, while send 2 is still live on RTC and hands over after it. The server reads 3, then
+   drops 2 as stale. Recipients told by 3's record that they were sent 2 wait for a 2 the server never forwards. This was
+   proven in a scratch test, and for the fresh-send case it is a regression from main. How should it close?"
+   - Options:
+     - "Track-level hand-over (Recommended)"
+     - "Server forwards late copies"
+     - "Pin red, stated limit"
+   - Answer: "Track-level hand-over (Recommended)".
+   - When any sequence of a track goes to WS, every lower sequence of that track still live on RTC is handed over first,
+     in order. Slice 1 builds it.
+
 ### The design after `main` moved (2026-12-02, `7ed657d10`)
 
 Four merged pull requests meet the hand-over area. None changes the design.
@@ -506,8 +524,8 @@ dropped `stale` without an answer, and the sender's handle runs to `receipt-exha
 Every slice works test first, in a draft pull request, with Opus subagents for building and review. Every slice that
 changes browser code measures both bundle budgets after merging `main`:
 
-- the facade `browser/rallar.ts` is at 339.06 of 340 KiB;
-- the headless agent's budget is 442 KiB.
+- the facade `browser/rallar.ts` measured 339.9 of 340 KiB after slice 1's first build;
+- the headless agent measured 441.7 of 443 KiB, after slice 1 raised its budget from 442.
 
 A slice that crosses a budget raises it to the smallest whole KiB above its measurement, as D714 did.
 
