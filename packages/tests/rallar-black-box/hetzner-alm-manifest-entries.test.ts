@@ -202,6 +202,8 @@ describe('ALM conformance hosted lane families', () => {
             ...ALM_CONFORMANCE_SINGLE_HOP_CARRIERS.map((carrier) => `alm-${carrier}-lost-stream-start`),
             'alm-rtc-lost-stream-start-bounded',
             'alm-ws-seeded-jitter-stream',
+            // The hand-over cells' evidence is the local lane's, as the fault streams' is.
+            'alm-rtc-with-ws-fallback-hand-over-in-flight-record',
             // The edge order cells' evidence is the local full lane's too.
             ...ALM_CONFORMANCE_CARRIERS.map((carrier) => `alm-${carrier}-edge-order-stream`),
             'alm-ws-edge-order-jitter-stream',
@@ -269,6 +271,8 @@ describe('ALM conformance hosted lane families', () => {
             // The exhausted repair's lane evidence is local and the hosted full read's; manifest 22 stays as recorded.
             'alm-ws-repair-exhausted',
             'alm-rtc-repair-exhausted',
+            // The mid-stream hand-over's evidence is the local lane's, as the fault streams' is.
+            'alm-rtc-with-ws-fallback-hand-over-mid-stream',
             'alm-rtc-unsigned-ack-refused',
             'alm-rtc-with-ws-fallback-unsigned-ack-refused',
             'alm-rtc-forged-recipient-ack',

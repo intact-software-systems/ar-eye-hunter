@@ -1,0 +1,311 @@
+import { describe, expect, it } from 'vitest';
+
+import { ALM_CONFORMANCE_CARRIERS } from '@shared-test/rallar-bb-test/conformance/alm/alm-conformance-carriers.ts';
+import {
+    toHeldSendCommands,
+    toRtcHeldMessageFaultCommands,
+    toRtcHeldSendCommands
+} from '@shared-test/rallar-bb-test/conformance/alm/alm-conformance-fault-commands.ts';
+import { toOrderingKey } from '@shared-test/rallar-bb-test/conformance/alm/alm-conformance-ordering-commands.ts';
+import {
+    ALM_CONFORMANCE_LANE_FAMILIES,
+    type AlmConformanceStepInput
+} from '@shared-test/rallar-bb-test/conformance/alm/alm-conformance-scenario-definition.ts';
+import { toScenarioTypeId } from '@shared-test/rallar-bb-test/conformance/alm/alm-conformance-step-identities.ts';
+import {
+    createAlmConformanceRecipes,
+    type AlmConformanceScenario
+} from '@shared-test/rallar-bb-test/conformance/alm/create-alm-conformance-recipes.ts';
+import type {
+    RallarBlackBoxTestCommand,
+    RallarBlackBoxTestMessagesSendCommand,
+    RallarBlackBoxTestRecipe,
+    RallarBlackBoxTestTransportFaultInjectCommand
+} from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
+
+import { toConformanceInput } from './alm-conformance-test-input.ts';
+
+const FALLBACK = 'rtc-with-ws-fallback';
+const HAND_OVER_KEYS = ['hand-over-mid-stream', 'hand-over-in-flight-record'] as const;
+const STALE_REASON = 'Ordering runtime rejected message as stale';
+
+function toStep(scenarioKey: string): AlmConformanceStepInput {
+    return {
+        input: toConformanceInput(FALLBACK),
+        scenarioId: 'hand-over-mid-stream',
+        scenarioKey,
+        role: 'sender',
+        roles: ['sender', 'receiver', 'recipient-b'],
+        messages: {},
+        connect: undefined
+    };
+}
+
+function requireCell(key: string): AlmConformanceScenario {
+    const cell = createAlmConformanceRecipes(toConformanceInput(FALLBACK)).find((scenario) => scenario.scenarioKey === key);
+    if (cell === undefined) {
+        throw new Error(`Missing ${key} over ${FALLBACK}.`);
+    }
+    return cell;
+}
+
+/** A recipe's own command names, without its prefix, from the cell's first command on. */
+function toNames(recipe: RallarBlackBoxTestRecipe): readonly string[] {
+    return recipe.commands
+        .map((command) => command.commandId ?? '')
+        .filter((commandId) => commandId.startsWith(`${recipe.recipeId}-`))
+        .map((commandId) => commandId.replace(`${recipe.recipeId}-`, ''));
+}
+
+function findCommand(recipe: RallarBlackBoxTestRecipe, name: string): RallarBlackBoxTestCommand {
+    const command = recipe.commands.find((candidate) => candidate.commandId === `${recipe.recipeId}-${name}`);
+    if (command === undefined) {
+        throw new Error(`${recipe.recipeId} has no ${name}.`);
+    }
+    return command;
+}
+
+function toFaults(recipe: RallarBlackBoxTestRecipe): readonly RallarBlackBoxTestTransportFaultInjectCommand[] {
+    return recipe.commands.filter((command): command is RallarBlackBoxTestTransportFaultInjectCommand =>
+        command.kind === 'fault.inject' && command.carrier !== 'storage' && command.carrier !== 'product-socket'
+    );
+}
+
+function toSends(recipe: RallarBlackBoxTestRecipe): readonly RallarBlackBoxTestMessagesSendCommand[] {
+    return recipe.commands
+        .filter((command): command is RallarBlackBoxTestMessagesSendCommand => command.kind === 'messages.send')
+        .filter((send) => !send.typeId.endsWith('-cues'));
+}
+
+/** Each named command's place in the recipe. */
+function toPlaces(recipe: RallarBlackBoxTestRecipe, names: readonly string[]): readonly number[] {
+    const all = toNames(recipe);
+    return names.map((name) => {
+        const place = all.indexOf(name);
+        expect(place, name).toBeGreaterThanOrEqual(0);
+        return place;
+    });
+}
+
+/** The value an assertion of the recipe expects of `field` on `resultName`'s result, or undefined. */
+function toAssertedValue(recipe: RallarBlackBoxTestRecipe, resultName: string, field: string): unknown {
+    const source = `resultCache.${recipe.recipeId}-${resultName}.value.${field}`;
+    const assertion = recipe.commands.find((command) => command.kind === 'assert' && command.source === source);
+    return assertion?.kind === 'assert' ? assertion.expected : undefined;
+}
+
+function toSequences(from: number, to: number): readonly number[] {
+    return Array.from({ length: to - from + 1 }, (_, offset) => from + offset);
+}
+
+describe('the RTC-only hold on the fallback carrier', () => {
+    it('holds the RTC leg alone by the type across the sends, each by its message id once sent, named for the sends', () => {
+        const step = toStep('held');
+        const toSend = (index: number): readonly RallarBlackBoxTestCommand[] => [
+            { kind: 'messages.cancel', commandId: `send-${index}`, connection: 'sender', handleId: 'h', timeoutMs: 1 }
+        ];
+        const commands = toRtcHeldSendCommands(step, [4, 5], toSend);
+
+        expect(commands.map((command) => command.commandId)).toEqual([
+            'alm-rtc-with-ws-fallback-held-sender-hold-4-5-rtc',
+            'send-4',
+            'alm-rtc-with-ws-fallback-held-sender-hold-message-4-rtc',
+            'send-5',
+            'alm-rtc-with-ws-fallback-held-sender-hold-message-5-rtc',
+            'alm-rtc-with-ws-fallback-held-sender-release-4-5-rtc'
+        ]);
+        const faults = commands.filter((command): command is RallarBlackBoxTestTransportFaultInjectCommand =>
+            command.kind === 'fault.inject' && command.carrier !== 'storage' && command.carrier !== 'product-socket'
+        );
+        expect(faults.map(({ carrier, action, remaining }) => ({ carrier, action, remaining }))).toEqual([
+            { carrier: 'rtc', action: 'drop', remaining: 'until-cleared' },
+            { carrier: 'rtc', action: 'drop', remaining: 'until-cleared' },
+            { carrier: 'rtc', action: 'drop', remaining: 'until-cleared' },
+            { carrier: 'rtc', action: 'drop', remaining: 0 }
+        ]);
+        expect(faults[0]?.match).toEqual({ typeId: toScenarioTypeId(step) });
+        expect(faults.slice(1, 3).map((fault) => fault.match)).toEqual([4, 5].map((index) => ({
+            msgId: `{resultCache.alm-rtc-with-ws-fallback-held-sender-send-${index}.value.msgId}`
+        })));
+        expect(faults[3]?.faultId).toBe(faults[0]?.faultId);
+    });
+
+    it('releases the RTC message hold under the id that held it, and leaves the both-carrier hold as it was', () => {
+        const step = { ...toStep('held'), index: 4 };
+        const [held] = toRtcHeldSendCommands(step, [4], () => []).filter((command) => command.kind === 'fault.inject').slice(1);
+        const [release] = toRtcHeldMessageFaultCommands(step, 'release-message-4', 0);
+
+        expect(release?.kind === 'fault.inject' ? release.faultId : undefined)
+            .toBe(held?.kind === 'fault.inject' ? held.faultId : 'missing');
+        expect(release?.kind === 'fault.inject' && release.carrier !== 'product-socket' ? release.remaining : undefined)
+            .toBe(0);
+        expect(toRtcHeldMessageFaultCommands(step, 'release-message-4', 0)).toHaveLength(1);
+        const bothCarriers = toHeldSendCommands(step, []).flatMap((command) => command.kind === 'fault.inject' ? [command.carrier] : []);
+        expect(bothCarriers).toEqual(['rtc', 'ws', 'rtc', 'ws', 'rtc', 'ws']);
+    });
+});
+
+describe('the hand-over cells (slice 1)', () => {
+    it('run over the fallback carrier alone, mid-stream on three agents in smoke, the in-flight record on two in full', () => {
+        for (const carrier of ALM_CONFORMANCE_CARRIERS) {
+            const keys = createAlmConformanceRecipes(toConformanceInput(carrier))
+                .map((scenario) => scenario.scenarioKey)
+                .filter((key) => (HAND_OVER_KEYS as readonly string[]).includes(key));
+            expect(keys.toSorted(), carrier).toEqual(carrier === FALLBACK ? [...HAND_OVER_KEYS].toSorted() : []);
+        }
+        const midStream = requireCell('hand-over-mid-stream');
+        expect(midStream.laneFamily).toBe('three-agent');
+        expect(midStream.roles).toEqual(['sender', 'receiver', 'recipient-b']);
+        expect(midStream.tags).toEqual(['smoke', 'full']);
+        const inFlight = requireCell('hand-over-in-flight-record');
+        expect(inFlight.laneFamily).toBe('two-agent');
+        expect(inFlight.roles).toEqual(['sender', 'receiver']);
+        expect(inFlight.tags).toEqual(['full']);
+        expect(ALM_CONFORMANCE_LANE_FAMILIES).toContain(midStream.laneFamily);
+    });
+});
+
+describe('hand-over-mid-stream', () => {
+    const cell = requireCell('hand-over-mid-stream');
+
+    it('sends ten ordered, receipted, durable sends on one track, in sequence', () => {
+        const sends = toSends(cell.sender);
+        expect(sends.map((send) => send.seq)).toEqual(toSequences(1, 10));
+        for (const send of sends) {
+            expect(send.orderingKey).toBe(sends[0]?.orderingKey);
+            expect(send).toMatchObject({ ack: 'receiver', durability: 'local-outbox', reliability: 'at-least-once' });
+        }
+    });
+
+    it('holds sends 4 to 6 on RTC alone, by their message ids, and faults WS nowhere', () => {
+        const faults = toFaults(cell.sender);
+        expect(faults.every((fault) => fault.carrier === 'rtc')).toBe(true);
+        const messageHolds = faults.filter((fault) => fault.match.msgId !== undefined && fault.remaining === 'until-cleared');
+        expect(messageHolds.map((fault) => fault.match.msgId)).toEqual(
+            [4, 5, 6].map((seq) => `{resultCache.${cell.sender.recipeId}-send-${seq}.value.msgId}`)
+        );
+        const releases = faults.filter((fault) => fault.match.msgId !== undefined && fault.remaining === 0);
+        expect(releases.map((fault) => fault.faultId)).toEqual(messageHolds.map((fault) => fault.faultId));
+    });
+
+    it('lets sends 1 to 3 be acknowledged before the first hold, and sends 7 to 10 leave after the last release', () => {
+        const [reached3, hold, send4, send6, release, send7] = toPlaces(cell.sender, [
+            'assert-reached-3',
+            'hold-4-5-6-rtc',
+            'send-4',
+            'send-6',
+            'release-4-5-6-rtc',
+            'send-7'
+        ]);
+        expect(reached3).toBeLessThan(hold ?? -1);
+        expect(hold).toBeLessThan(send4 ?? -1);
+        expect(send6).toBeLessThan(release ?? -1);
+        expect(release).toBeLessThan(send7 ?? -1);
+    });
+
+    it('reads every handle acknowledged, and sends 4 to 6 handed over from RTC to WS on not-ready', () => {
+        for (const seq of toSequences(1, 10)) {
+            expect(toAssertedValue(cell.sender, `observe-acknowledged-${seq}`, 'state'), String(seq)).toBe('acknowledged');
+        }
+        for (const seq of [4, 5, 6]) {
+            const resultName = `observe-acknowledged-${seq}`;
+            expect(toAssertedValue(cell.sender, resultName, 'carrierFallback.from'), String(seq)).toBe('rtc');
+            expect(toAssertedValue(cell.sender, resultName, 'carrierFallback.to'), String(seq)).toBe('ws');
+            expect(toAssertedValue(cell.sender, resultName, 'carrierFallback.reason'), String(seq)).toBe('not-ready');
+        }
+        for (const seq of [1, 2, 3, 7, 8, 9, 10]) {
+            expect(toAssertedValue(cell.sender, `observe-acknowledged-${seq}`, 'carrierFallback.to'), String(seq))
+                .toBeUndefined();
+        }
+    });
+
+    it.each(['receiver', 'recipientB'] as const)('has the %s read 1 to 10 in order exactly once, with no omission, stale copy or refused entry', (role) => {
+        const recipe = cell[role];
+        if (recipe === undefined) {
+            throw new Error(`hand-over-mid-stream has no ${role}.`);
+        }
+        expectInOrderOnce(recipe, 10);
+    });
+});
+
+describe('hand-over-in-flight-record', () => {
+    const cell = requireCell('hand-over-in-flight-record');
+
+    it('sends three ordered, receipted, durable sends on one track, in sequence', () => {
+        const sends = toSends(cell.sender);
+        expect(sends.map((send) => send.seq)).toEqual([1, 2, 3]);
+        for (const send of sends) {
+            expect(send).toMatchObject({ ack: 'receiver', durability: 'local-outbox', orderingKey: sends[0]?.orderingKey });
+        }
+    });
+
+    it('holds send 2 on both legs and send 3 on RTC alone, and releases send 2 once the server took send 3', () => {
+        const faults = toFaults(cell.sender);
+        const send2 = `{resultCache.${cell.sender.recipeId}-send-2.value.msgId}`;
+        const send3 = `{resultCache.${cell.sender.recipeId}-send-3.value.msgId}`;
+        const holds = faults.filter((fault) => fault.remaining === 'until-cleared' && fault.match.msgId !== undefined);
+        expect(holds.map(({ carrier, match }) => [carrier, match.msgId])).toEqual([
+            ['rtc', send2],
+            ['ws', send2],
+            ['rtc', send3]
+        ]);
+        const [reached1, hold2, send3Place, sent3, release2, reached2] = toPlaces(cell.sender, [
+            'assert-reached-1',
+            'hold-message-2-rtc',
+            'send-3',
+            'assert-sent-3',
+            'release-message-2-ws',
+            'assert-reached-2'
+        ]);
+        expect(reached1).toBeLessThan(hold2 ?? -1);
+        expect(hold2).toBeLessThan(send3Place ?? -1);
+        expect(sent3).toBeLessThan(release2 ?? -1);
+        expect(release2).toBeLessThan(reached2 ?? -1);
+        expect(findCommand(cell.sender, 'release-message-2-rtc')).toMatchObject({ remaining: 0 });
+    });
+
+    it('reads every handle acknowledged, and send 3 handed over from RTC to WS', () => {
+        for (const seq of [1, 2, 3]) {
+            expect(toAssertedValue(cell.sender, `observe-acknowledged-${seq}`, 'state'), String(seq)).toBe('acknowledged');
+        }
+        expect(toAssertedValue(cell.sender, 'observe-acknowledged-3', 'carrierFallback.to')).toBe('ws');
+    });
+
+    it('has the receiver read 1, 2, 3 in order exactly once, with no omission, stale copy or refused entry', () => {
+        expectInOrderOnce(cell.receiver, 3);
+    });
+});
+
+function expectInOrderOnce(recipe: RallarBlackBoxTestRecipe, count: number): void {
+    const received = recipe.commands.filter((command) => command.kind === 'messages.received');
+    expect(received.map((command) => [command.count, command.absent, command.ascendingBy])).toEqual([
+        [count, false, 'seq'],
+        [count + 1, true, undefined]
+    ]);
+    const absences = recipe.commands.filter((command) => command.kind === 'wait' && command.absent === true && command.match.kind === 'diagnostic');
+    const typeId = toScenarioTypeId({ ...toStep(requireScenarioKey(recipe)), role: 'receiver' });
+    const track = `"trackKey":"${toOrderingKey({ ...toStep(requireScenarioKey(recipe)) })}:`;
+    const fields = absences.map((command) => command.kind === 'wait' ? command.match : undefined);
+    expect(fields).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+            contains: track,
+            payloadFields: { 'data.kind': 'ordering-position', 'data.status': 'omitted' }
+        }),
+        expect.objectContaining({
+            contains: track,
+            payloadFields: { 'data.kind': 'ordering-position', 'data.status': 'before-entry' }
+        }),
+        expect.objectContaining({
+            payloadFields: { 'data.kind': 'admission-outcome', 'data.typeId': typeId, 'data.reason': STALE_REASON }
+        })
+    ]));
+}
+
+/** The cell's key from a recipe id `alm-<carrier>-<key>-<role>`. */
+function requireScenarioKey(recipe: RallarBlackBoxTestRecipe): string {
+    const key = HAND_OVER_KEYS.find((candidate) => recipe.recipeId.startsWith(`alm-${FALLBACK}-${candidate}-`));
+    if (key === undefined) {
+        throw new Error(`${recipe.recipeId} is no hand-over cell.`);
+    }
+    return key;
+}

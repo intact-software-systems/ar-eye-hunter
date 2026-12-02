@@ -100,6 +100,8 @@ export type AlmConformanceScenarioId =
     | 'granted-rtc-relay-only'
     | 'granted-rtc-revoked-publisher'
     | 'granted-rtc-unicast-delivered'
+    | 'hand-over-in-flight-record'
+    | 'hand-over-mid-stream'
     | 'leader-confirms'
     | 'leader-outside-list'
     | 'lost-stream-start'

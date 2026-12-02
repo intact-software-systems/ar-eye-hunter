@@ -32,22 +32,20 @@ interface AlmConformanceRewriteFaultInput {
     readonly remaining: 'until-cleared' | 0;
 }
 
+/** A hold of the scenario's frames on `carriers`: each carrier the cell can hold, or the RTC leg alone. */
+interface AlmConformanceHoldInput<Step extends AlmConformanceStepInput> {
+    readonly step: Step;
+    readonly name: string;
+    readonly remaining: 'until-cleared' | 0;
+    readonly carriers: readonly AlmConformanceFaultCarrier[];
+}
+
 export function toHeldFaultCommands(
     step: AlmConformanceStepInput,
     name: string,
     remaining: 'until-cleared' | 0
 ): readonly RallarBlackBoxTestCommand[] {
-    return toFaultCarriers(step.input.carrier).map((carrier) =>
-        toFaultCommand({
-            step,
-            name: `${name}-${carrier}`,
-            faultName: `hold-${carrier}`,
-            carrier,
-            match: { typeId: toScenarioTypeId(step) },
-            action: toHoldAction(carrier),
-            remaining
-        })
-    );
+    return toTypeHoldCommands({ step, name, remaining, carriers: toFaultCarriers(step.input.carrier) });
 }
 
 /**
@@ -60,18 +58,19 @@ export function toHeldMessageFaultCommands(
     name: string,
     remaining: 'until-cleared' | 0
 ): readonly RallarBlackBoxTestCommand[] {
-    const msgId = `{resultCache.${toCommandId(step, `send-${step.index}`)}.value.msgId}`;
-    return toFaultCarriers(step.input.carrier).map((carrier) =>
-        toFaultCommand({
-            step,
-            name: `${name}-${carrier}`,
-            faultName: `hold-message-${step.index}-${carrier}`,
-            carrier,
-            match: { msgId },
-            action: toHoldAction(carrier),
-            remaining
-        })
-    );
+    return toMessageHoldCommands({ step, name, remaining, carriers: toFaultCarriers(step.input.carrier) });
+}
+
+/**
+ * {@link toHeldMessageFaultCommands} on the RTC leg alone, under the same ids. Over `rtc-with-ws-fallback` the third
+ * `not-ready` attempt hands the message to WS (D56), whose copy flows.
+ */
+export function toRtcHeldMessageFaultCommands(
+    step: AlmConformanceMessageStepInput,
+    name: string,
+    remaining: 'until-cleared' | 0
+): readonly RallarBlackBoxTestCommand[] {
+    return toMessageHoldCommands({ step, name, remaining, carriers: ['rtc'] });
 }
 
 /**
@@ -89,6 +88,62 @@ export function toHeldSendCommands(
         ...toHeldMessageFaultCommands(step, `hold-message-${step.index}`, 'until-cleared'),
         ...toHeldFaultCommands(step, 'release', 0)
     ];
+}
+
+/**
+ * {@link toHeldSendCommands} on the RTC leg alone, for the consecutive sends `indexes` that `toSend` sends: one hold of
+ * the scenario's type, named for the sends, covers each until its message id is known and its message hold took over.
+ * Over `rtc-with-ws-fallback` each held message hands over to WS and its WS copy flows, while every send outside the
+ * hold stays on RTC.
+ */
+export function toRtcHeldSendCommands(
+    step: AlmConformanceStepInput,
+    indexes: readonly number[],
+    toSend: (index: number) => readonly RallarBlackBoxTestCommand[]
+): readonly RallarBlackBoxTestCommand[] {
+    const rtc = { step, carriers: ['rtc'] } as const;
+    const sends = indexes.join('-');
+    return [
+        ...toTypeHoldCommands({ ...rtc, name: `hold-${sends}`, remaining: 'until-cleared' }),
+        ...indexes.flatMap((index) => [
+            ...toSend(index),
+            ...toRtcHeldMessageFaultCommands({ ...step, index }, `hold-message-${index}`, 'until-cleared')
+        ]),
+        ...toTypeHoldCommands({ ...rtc, name: `release-${sends}`, remaining: 0 })
+    ];
+}
+
+function toTypeHoldCommands(
+    { step, name, remaining, carriers }: AlmConformanceHoldInput<AlmConformanceStepInput>
+): readonly RallarBlackBoxTestCommand[] {
+    return carriers.map((carrier) =>
+        toFaultCommand({
+            step,
+            name: `${name}-${carrier}`,
+            faultName: `hold-${carrier}`,
+            carrier,
+            match: { typeId: toScenarioTypeId(step) },
+            action: toHoldAction(carrier),
+            remaining
+        })
+    );
+}
+
+function toMessageHoldCommands(
+    { step, name, remaining, carriers }: AlmConformanceHoldInput<AlmConformanceMessageStepInput>
+): readonly RallarBlackBoxTestCommand[] {
+    const msgId = `{resultCache.${toCommandId(step, `send-${step.index}`)}.value.msgId}`;
+    return carriers.map((carrier) =>
+        toFaultCommand({
+            step,
+            name: `${name}-${carrier}`,
+            faultName: `hold-message-${step.index}-${carrier}`,
+            carrier,
+            match: { msgId },
+            action: toHoldAction(carrier),
+            remaining
+        })
+    );
 }
 
 function toHoldAction(carrier: AlmConformanceFaultCarrier): 'drop' | 'not-ready' {

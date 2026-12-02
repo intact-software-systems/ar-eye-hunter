@@ -1,4 +1,5 @@
 import { AL_CONTROL_NACK_TYPE_ID } from '@shared/al-contracts/al-control-type-ids.ts';
+import type { ALDurabilityAlgo } from '@shared/al-contracts/al-policy.ts';
 
 import type { RallarBlackBoxTestCommand } from '../../rallar-black-box-test-contracts.ts';
 
@@ -23,6 +24,8 @@ export interface AlmConformanceOrderedSendOptions {
     readonly orderingKey?: string;
     /** Absent, the browser's default lifetime. */
     readonly ttlMs?: number;
+    /** Absent, the send stays volatile. */
+    readonly durability?: Exclude<ALDurabilityAlgo, 'volatile'>;
     /** Absent, the send's lifetime bounds its command, or the non-expiring send budget when it states none. */
     readonly commandTimeoutMs?: number;
 }
