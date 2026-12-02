@@ -1285,6 +1285,7 @@ function toALInboundAdmissionRead(observed: ToALInboundAdmissionReadInput): ALIn
         controlOwners,
         supersedence,
         dedupExpiresAt,
+        messageOwner: observed.messageOwner,
         claimHolderPeerId: claim?.holderPeerId,
         orderingTrackKey: ordering.trackKey,
         orderingSnapshot: ordering.snapshot,

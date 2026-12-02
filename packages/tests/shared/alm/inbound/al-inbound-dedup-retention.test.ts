@@ -113,6 +113,29 @@ describe('inbound dedup retention', () => {
         }
     );
 
+    // Ruled 2026-11-29 (caps S7): a copy of a live id and sender is a duplicate whatever dedup key it names.
+    it.each<InboundTestStorage>(['memory', 'indexeddb'])(
+        'answers a copy of a live id under another dedup key as its duplicate, acknowledged again and not delivered twice, over %s',
+        async (storage) => {
+            const runtime = createRuntime(storage);
+            const copy = createRetriedCopy('copied-under-another-key');
+            const underAnotherKey: ALMessage = {
+                ...copy,
+                qos: { ...copy.qos, dedup: { algo: 'semantic-key', opts: { semanticKey: 'another-key' } } }
+            };
+            const ack = { toPeerId: INBOUND_TEST_SENDER_PEER_ID, ackedMsgId: copy.id.msgId, status: 'delivered' };
+
+            await runtime.runtime.ready();
+            expect((await runtime.runtime.admitIncomingMessage(copy, SOURCE)).right).toEqual({ kind: 'admitted' });
+            await expect.poll(() => readAcks(runtime)).toEqual([ack]);
+            const second = await runtime.runtime.admitIncomingMessage(underAnotherKey, SOURCE);
+
+            await expect.poll(() => readAcks(runtime)).toEqual([ack, ack]);
+            expect(second.right).toEqual({ kind: 'duplicate' });
+            expect(runtime.delivered).toEqual(['dispatched']);
+        }
+    );
+
     it.each<InboundTestStorage>(['memory', 'indexeddb'])(
         'keeps the semantic-key window although the message deadline is longer over %s',
         async (storage) => {

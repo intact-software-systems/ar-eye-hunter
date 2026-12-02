@@ -23,6 +23,7 @@ import {
 import type {
     ALInboundBufferedReleaseReadDto,
     ALInboundDurableEffect,
+    ALInboundMessageOwner,
     ALInboundPlanningObservations,
     ALInboundSupersedenceReadState
 } from './al-inbound-admission-store.ts';
@@ -42,6 +43,8 @@ export interface ALInboundPlannerSnapshot {
     readonly bufferedSnapshots: readonly ALBufferedOrderedMessageSnapshot[];
     readonly orderingTrackTtlMs: number;
     readonly dedupExpiresAt: number | undefined;
+    /** The owner row of the copy's id and sender; a read never returns one past its expiry. */
+    readonly messageOwner: ALInboundMessageOwner | undefined;
     /** The session holding a live claim on an exclusive message's resource key; never read for any other message. */
     readonly claimHolderPeerId: string | undefined;
     readonly supersedence: ALInboundSupersedenceReadState;
@@ -72,8 +75,9 @@ export interface ALInboundStoredPlannerSnapshot {
 }
 
 /**
- * A copy is a duplicate while its dedup row lives, unless it is an origin-authenticated readmission over a first
- * admission that was not (`isALInboundOriginAuthenticatedReadmission`).
+ * A copy is a duplicate while its dedup row lives, or while the owner row of its id and sender lives, whatever dedup key
+ * it names; unless it is an origin-authenticated readmission over a first admission that was not
+ * (`isALInboundOriginAuthenticatedReadmission`).
  */
 export function computeALInboundPlanningObservations(
     read: ALInboundPlannerSnapshot,
@@ -82,7 +86,7 @@ export function computeALInboundPlanningObservations(
     return {
         nowMs: read.nowMs,
         copy: 'arriving',
-        dedupSeen: read.dedupExpiresAt !== undefined && read.dedupExpiresAt > read.nowMs && !readmission,
+        dedupSeen: (isLiveDedupRow(read) || read.messageOwner !== undefined) && !readmission,
         claimHolderPeerId: read.claimHolderPeerId,
         orderingObservation: computeALInboundOrderingAcceptance(read, false).observation,
         supersedenceObservation: computeALSupersedenceObservation({
@@ -99,6 +103,10 @@ export function computeALInboundPlanningObservations(
             trackTtlMs: read.supersedenceTrackTtlMs
         })
     };
+}
+
+function isLiveDedupRow(read: ALInboundPlannerSnapshot): boolean {
+    return read.dedupExpiresAt !== undefined && read.dedupExpiresAt > read.nowMs;
 }
 
 /** `copy` is the caller's: a stored copy is admitted for its local delivery, and arriving for a relay's forward of it. */
