@@ -191,6 +191,7 @@ const CONFIGURATION_DEFAULTS_SOURCE = {
         ]
     },
     grantedWsTopics: [],
+    wsCapacityLimits: {},
     blackBox: {
         operatorToken: {
             mode: 'disabled',
