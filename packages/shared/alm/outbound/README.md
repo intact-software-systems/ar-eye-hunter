@@ -1145,6 +1145,10 @@ states two fields on the copy that the server reads and never forwards, and that
   moved past the copy. A server keeps one copy of a message it parks, and a re-sent copy that differs from it by these
   two fields alone is the same message (`al-inbound-message-admission.ts`).
 
+An RTC copy never states either field: the durable pairs share their canonical rows, so the row a WS leg's hand-over
+replaced holds them while the RTC pair can still send from it if its own hand-over failed, and the RTC send strips
+them (`toALOutboundCopyAtSend` in [`al-outbound-message-effects.ts`](./al-outbound-message-effects.ts)).
+
 The decoder requires both fields or neither, each below the copy's `seq`. The read costs one WS first admission three
 list reads (the RTC pair's positions, for a fresh send only, and both pairs' index rows of the track), one sent-row
 read per WS sequence the record names, and the carrier-prior walk: one sent row per lower WS sequence from the highest
