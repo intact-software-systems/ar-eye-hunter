@@ -139,6 +139,8 @@ export interface CreateALOutboundAdmissionReadsInput {
      * record is one any recipient may hold, so this pair's records never state a recipient behind it.
      */
     readonly sharesOrderingHead: boolean;
+    /** Where each supersedence key's latest message lives: this pair's namespace, or the one its session's pairs share. */
+    readonly supersedenceNamespace: string;
     /** The session's recording carrier pair beside this WS leg, whose positions it states as the origin's record. */
     readonly recordingCarrierNamespace: string | undefined;
     readonly canonicalScope: string;
@@ -203,6 +205,7 @@ export class ALOutboundAdmissionReads<TPrepared> {
     private readonly namespace: string;
     private readonly orderingHeadNamespace: string;
     private readonly sharesOrderingHead: boolean;
+    private readonly supersedenceNamespace: string;
     private readonly recordingCarrierNamespace: string | undefined;
     private readonly canonicalScope: string;
     private readonly backend: ALAdmissionWorkBackend;
@@ -213,6 +216,7 @@ export class ALOutboundAdmissionReads<TPrepared> {
         this.namespace = input.namespace;
         this.orderingHeadNamespace = input.orderingHeadNamespace;
         this.sharesOrderingHead = input.sharesOrderingHead;
+        this.supersedenceNamespace = input.supersedenceNamespace;
         this.recordingCarrierNamespace = input.recordingCarrierNamespace;
         this.canonicalScope = input.canonicalScope;
         this.backend = input.backend;
@@ -637,8 +641,9 @@ export class ALOutboundAdmissionReads<TPrepared> {
     }
 
     /**
-     * A key's latest message lives beside the sender's track heads, so a send one carrier pair hands over and a later
-     * one another pair admits on the same key supersede each other on either leg; a replacement row stays the pair's.
+     * A key's latest message lives where the session's carrier pairs share it, so a send one carrier pair hands over and
+     * a later one another pair admits on the same key supersede each other on either leg; a replacement row stays the
+     * pair's.
      */
     async readSupersedenceState(
         session: ALAdmissionReadSession,
@@ -651,7 +656,7 @@ export class ALOutboundAdmissionReads<TPrepared> {
         const [latest, replacement, replacesReplacement] = await Promise.all([
             this.readValue(
                 session,
-                toALOutboundSupersedenceLatestKey(this.orderingHeadNamespace, key),
+                toALOutboundSupersedenceLatestKey(this.supersedenceNamespace, key),
                 (value) => decodeALAdmissionSupersedenceValue(value, 'latest')
             ),
             this.readReplacementSupersedence(session, msgId),

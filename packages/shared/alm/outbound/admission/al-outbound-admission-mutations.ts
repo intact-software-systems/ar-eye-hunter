@@ -192,6 +192,8 @@ export interface CreateALOutboundAdmissionMutationsInput {
     readonly namespace: string;
     /** Where the sender's ordering-track heads live: this pair's namespace, or the one its session's pairs share. */
     readonly orderingHeadNamespace: string;
+    /** Where each supersedence key's latest message lives: this pair's namespace, or the one its session's pairs share. */
+    readonly supersedenceNamespace: string;
     readonly canonicalScope: string;
     readonly retention: NormalizedALRuntimeStoreRetentionConfig;
     readonly supersedenceTrackTtlMs: number;
@@ -269,6 +271,7 @@ export class ALOutboundAdmissionMutations {
     };
     private readonly namespace: string;
     private readonly orderingHeadNamespace: string;
+    private readonly supersedenceNamespace: string;
     private readonly canonicalScope: string;
     private readonly retention: NormalizedALRuntimeStoreRetentionConfig;
     private readonly supersedenceTrackTtlMs: number;
@@ -277,6 +280,7 @@ export class ALOutboundAdmissionMutations {
     constructor(input: CreateALOutboundAdmissionMutationsInput) {
         this.namespace = input.namespace;
         this.orderingHeadNamespace = input.orderingHeadNamespace;
+        this.supersedenceNamespace = input.supersedenceNamespace;
         this.canonicalScope = input.canonicalScope;
         this.retention = input.retention;
         this.supersedenceTrackTtlMs = input.supersedenceTrackTtlMs;
@@ -610,7 +614,7 @@ export class ALOutboundAdmissionMutations {
         switch (mutation.kind) {
             case 'set-supersedence-latest':
                 return {
-                    key: toALOutboundSupersedenceLatestKey(this.orderingHeadNamespace, mutation.supersedenceKey),
+                    key: toALOutboundSupersedenceLatestKey(this.supersedenceNamespace, mutation.supersedenceKey),
                     value: mutation.value,
                     expireAtTimestamp: mutation.value.updatedAtMs + this.supersedenceTrackTtlMs,
                     guard: { kind: 'supersedence-latest', expected: mutation.expected }

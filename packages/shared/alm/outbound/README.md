@@ -1114,9 +1114,11 @@ that its first admission states to the server (below). Each supersedence key's l
 same namespace, so a send one durable pair hands over and a later one the other pair admits on the same key supersede
 each other on either leg; a replacement row stays the pair's own. The volatile pairs do the same over one memory
 backend: the connect's composition root builds both carriers' volatile pairs over one `ALVolatileOutboundMemory`
-(`createBrowserALVolatileOutboundStores`) under the same `orderingHeadNamespace`, so an unsequenced volatile
-latest-value send handed over to WS reads superseded there when a later send on its key stayed on RTC. Every other
-row stays in its pair's own namespace. The backend's one sweep may run from either carrier's lane (a row's expiry is
+(`createBrowserALVolatileOutboundStores`) with the same store input `supersedenceNamespace` (the session's
+ordering-head namespace), so an unsequenced volatile latest-value send handed over to WS reads superseded there when a
+later send on its key stayed on RTC. They share no `orderingHeadNamespace`: the volatile lane mints no sequence, so
+neither pair reads a room floor or a shared position, and an `admitted` receipt of a volatile send writes none. Every
+other row stays in its pair's own namespace. The backend's one sweep may run from either carrier's lane (a row's expiry is
 its own, and a read already drops an expired row whichever pair meets it), its budget is the session's one, and
 nothing disposes it: it outlives either carrier's runtime and is dropped with the connect.
 

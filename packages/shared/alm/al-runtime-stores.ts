@@ -68,6 +68,8 @@ export interface CreateInMemoryALRuntimeStoresInput {
     readonly canonicalScope?: string;
     /** The ordering-head namespace the session's carrier pairs share over one store; absent, the pair's own. */
     readonly orderingHeadNamespace?: string;
+    /** The supersedence namespace pairs that share no head share over one store; absent, beside the heads. */
+    readonly supersedenceNamespace?: string;
     /**
      * The store namespace of the session's carrier pair that records sent positions, read by its WS leg; absent, none.
      */
@@ -119,6 +121,8 @@ export interface CreateDefaultALRuntimeStoresInput {
     readonly canonicalScope?: string;
     /** The ordering-head namespace the session's carrier pairs share over one store; absent, the pair's own. */
     readonly orderingHeadNamespace?: string;
+    /** The supersedence namespace pairs that share no head share over one store; absent, beside the heads. */
+    readonly supersedenceNamespace?: string;
     /**
      * The store namespace of the session's carrier pair that records sent positions, read by its WS leg; absent, none.
      */
@@ -279,6 +283,7 @@ function toIndexedDbALOutboundRuntimeStores<TPrepared>(
             namespace: toALOutboundAdmissionNamespace(input.namespace),
             canonicalScope: input.canonicalScope ?? input.namespace,
             orderingHeadNamespace: input.orderingHeadNamespace,
+            supersedenceNamespace: input.supersedenceNamespace,
             recordingCarrierNamespace: toALOutboundRecordingCarrierNamespace(input),
             backend,
             supersedenceTrackTtlMs: input.supersedenceTrackTtlMs,
@@ -306,8 +311,9 @@ export function createDefaultInMemoryALOutboundRuntimeStores<TPrepared>(
 
 /**
  * The memory a session's volatile outbound pairs are built over (ruling 10), one per session. One backend, so a
- * supersedence key's latest row under the pairs' shared `orderingHeadNamespace` is one row for every carrier, as the
- * durable pairs' one database makes it; every other row stays in its pair's own namespace. One sweep, the backend's,
+ * supersedence key's latest row under the pairs' shared `supersedenceNamespace` is one row for every carrier, as the
+ * durable pairs' one database makes it; every other row stays in its pair's own namespace, heads included, since the
+ * volatile lane mints no sequence (a sequenced room send runs on the durable lane). One sweep, the backend's,
  * which any pair's lane may run: a row's expiry is its own, and `read` and `list` already drop an expired row whichever
  * pair meets it. One budget, the session's. Nothing disposes it: a lane's disposal leaves the backend to the other
  * pairs, and it is garbage with the last of them.
@@ -449,6 +455,7 @@ function toInMemoryALOutboundAdmissionStoreInput<TPrepared>(
         namespace: toALOutboundAdmissionNamespace(input.namespace),
         canonicalScope: input.canonicalScope ?? input.namespace,
         orderingHeadNamespace: input.orderingHeadNamespace,
+        supersedenceNamespace: input.supersedenceNamespace,
         recordingCarrierNamespace: toALOutboundRecordingCarrierNamespace(input),
         backend,
         supersedenceTrackTtlMs: input.supersedenceTrackTtlMs,
@@ -500,6 +507,7 @@ function toDefaultInMemoryInput(
         namespace: options.namespace ?? DEFAULT_NAMESPACE,
         canonicalScope: options.canonicalScope,
         orderingHeadNamespace: options.orderingHeadNamespace,
+        supersedenceNamespace: options.supersedenceNamespace,
         recordingCarrierNamespace: options.recordingCarrierNamespace,
         inboundBackend: options.inboundBackend,
         outboundBackend: options.outboundBackend,
