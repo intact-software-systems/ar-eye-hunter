@@ -209,8 +209,7 @@ export function isALOutboundCanonicalReplacement(
     const requested = decodeALOutboundRetainedMessage(expected);
     return (freezes && isALFreezeOfMessage(requested, candidate)) ||
         (admits && jsonEquals(requested, toALOutboundRequestComparableMessage(requested, candidate))) ||
-        (states && requested.ordering?.seq !== undefined &&
-            jsonEquals(requested, toALOriginUnstatedMessage(candidate)));
+        (states && jsonEquals(requested, toALOriginUnstatedMessage(candidate)));
 }
 
 /**
