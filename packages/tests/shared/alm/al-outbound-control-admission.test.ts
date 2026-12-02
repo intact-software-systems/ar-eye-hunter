@@ -646,22 +646,22 @@ describe('outbound control admission identity', () => {
     it('commits a peer control on its third in-call attempt when its first two commits lose, parking nothing', async () => {
         const { backend, admissionStore, workQueue, control } = createFixture();
         await seedDirectObligation(admissionStore);
-        const write = loseCommits(backend, AL_OUTBOUND_COMMIT_ATTEMPTS - 1);
+        const outcomes = loseCommits(backend, AL_OUTBOUND_COMMIT_ATTEMPTS - 1);
 
         expect(await control.admit(controlMessage('ack'), 'peer')).toEqual({ kind: 'committed' });
 
-        expect(write).toHaveBeenCalledTimes(AL_OUTBOUND_COMMIT_ATTEMPTS);
+        expect(outcomes).toEqual(['lost', 'lost', 'written']);
         expect(await readRetainedWork(admissionStore, workQueue)).toEqual([]);
     });
 
     it('parks a peer control only after all its in-call attempts lose their commits', async () => {
         const { backend, admissionStore, workQueue, control } = createFixture();
         await seedDirectObligation(admissionStore);
-        const write = loseCommits(backend, AL_OUTBOUND_COMMIT_ATTEMPTS);
+        const outcomes = loseCommits(backend, AL_OUTBOUND_COMMIT_ATTEMPTS);
 
         expect(await control.admit(controlMessage('ack'), 'peer')).toEqual({ kind: 'pending-control' });
 
-        expect(write).toHaveBeenCalledTimes(AL_OUTBOUND_COMMIT_ATTEMPTS);
+        expect(outcomes).toEqual(['lost', 'lost', 'lost']);
         expect((await readRetainedWork(admissionStore, workQueue)).map((payload) => payload.kind))
             .toEqual(['admit-control']);
     });
@@ -669,16 +669,20 @@ describe('outbound control admission identity', () => {
     it('reads the recipient proof once per call, whatever its in-call attempts', async () => {
         const { backend, admissionStore, control } = createFixture();
         await seedDirectObligation(admissionStore);
-        loseCommits(backend, AL_OUTBOUND_COMMIT_ATTEMPTS - 1);
+        const outcomes = loseCommits(backend, AL_OUTBOUND_COMMIT_ATTEMPTS - 1);
         // The private proof read, reached through the prototype as a test of a call's internals must.
-        const proofs = vi.spyOn(
-            ALOutboundControlAdmission.prototype as never as Record<'readRecipientProof', () => Promise<object>>,
-            'readRecipientProof'
-        );
+        const prototype = ALOutboundControlAdmission.prototype as never as Record<'readRecipientProof', (...input: never[]) => Promise<object>>;
+        const readRecipientProof = prototype.readRecipientProof;
+        const proofReads: string[] = [];
+        vi.spyOn(prototype, 'readRecipientProof').mockImplementation(function (this: object, ...input) {
+            proofReads.push('read');
+            return readRecipientProof.apply(this, input);
+        });
 
         expect(await control.admit(controlMessage('ack'), 'peer')).toEqual({ kind: 'committed' });
 
-        expect(proofs).toHaveBeenCalledTimes(1);
+        expect(outcomes).toEqual(['lost', 'lost', 'written']);
+        expect(proofReads).toEqual(['read']);
     });
 
     it('states the not-yet-in-sync exhaustion when its retry budget is spent (D56)', async () => {
@@ -1011,14 +1015,19 @@ describe('a relay rejection of a retained send (R-S2c-ii-5)', () => {
 });
 
 /** The next `count` control commits each lose to a concurrent writer; the spy counts every write after them too. */
-function loseCommits(backend: InMemoryAdmissionBackend, count: number) {
-    const write = vi.spyOn(backend, 'write');
-    for (let lost = 0; lost < count; lost += 1) {
-        write.mockImplementationOnce(() => {
+/** Loses the first `count` writes as typed conflicts; the returned log names each write's outcome in order. */
+function loseCommits(backend: InMemoryAdmissionBackend, count: number): string[] {
+    const outcomes: string[] = [];
+    const write = backend.write.bind(backend);
+    vi.spyOn(backend, 'write').mockImplementation(async (operation, executionExpiresAtMs) => {
+        if (outcomes.length < count) {
+            outcomes.push('lost');
             throw new ALAdmissionBackendConflictError('simulated outbound control conflict');
-        });
-    }
-    return write;
+        }
+        outcomes.push('written');
+        return write(operation, executionExpiresAtMs);
+    });
+    return outcomes;
 }
 
 function createFixture(settlements?: ALOutboundSettlementFact[]): ControlAdmissionFixture {

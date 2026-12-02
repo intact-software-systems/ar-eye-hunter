@@ -60,7 +60,19 @@ describe('Postgres outbound message version fences under concurrent transactions
 
             const gate = holdRowGate(storage.sql);
             await gate.held;
-            const writes = vi.spyOn(store.backend, 'write');
+            const writeOutcomes: string[] = [];
+            const write = store.backend.write.bind(store.backend);
+            vi.spyOn(store.backend, 'write').mockImplementation(async (operation, executionExpiresAtMs) => {
+                try {
+                    const committed = await write(operation, executionExpiresAtMs);
+                    writeOutcomes.push('committed');
+                    return committed;
+                }
+                catch (error) {
+                    writeOutcomes.push('lost');
+                    throw error;
+                }
+            });
             const committing = settle(store.commitBundle(bundle));
             await expect.poll(() => readWaitingBehindGate(storage.sql, gate), WAIT_POLL).toBe(1);
             const acknowledging = settle(control.admit(toDeliveredAck(message, 'peer-1'), 'peer'));
@@ -72,7 +84,7 @@ describe('Postgres outbound message version fences under concurrent transactions
             // The acknowledgement's first write lost the version to the bundle as a typed conflict; its next in-call
             // attempt read the new version and committed: the bundle's write, then the lost one, then that one.
             expect(await acknowledging).toEqual({ status: 'fulfilled', value: { kind: 'committed' } });
-            expect(writes).toHaveBeenCalledTimes(3);
+            expect([...writeOutcomes].sort()).toEqual(['committed', 'committed', 'lost']);
         }
         finally {
             await storage.close();
