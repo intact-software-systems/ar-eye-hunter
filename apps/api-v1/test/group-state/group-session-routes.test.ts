@@ -104,12 +104,12 @@ test('an application can allow ordinary session creation while declining the org
     assert.equal(creates, 1);
 });
 
-test('a guest reservation request requires an app opt-in and binds the browser proof to this room', async () => {
+test('guest booking requires app opt-in and shares one principal across rooms only within its app and workspace', async () => {
     const app = createTracedApiTestApp();
     const ids: string[] = [];
     registerGroupStateRoutes(app, {
         ...createGroupStateRouteTestDependencies(),
-        guestBookingByApplication: { 'app-1': true },
+        guestBookingByApplication: { 'app-1': true, 'app-2': true },
         processGuestBooking: async input => {
             ids.push(input.principalId);
             return Either.ofRight(toGroupStateWritten(createGroupStateRouteSnapshot('room-1')));
@@ -121,12 +121,20 @@ test('a guest reservation request requires an app opt-in and binds the browser p
     });
     const secret = 'a'.repeat(64);
     assert.equal((await request(PATH.replace('app-1', 'disabled'), secret)).status, 403);
-    for (const [room, proof] of [[PATH, secret], [PATH, secret], [PATH, 'b'.repeat(64)], [PATH.replace('room-1', 'room-2'), secret]]) {
-        const response = await request(room, proof);
+    const principalFor = async (path: string, proof: string) => {
+        const response = await request(path, proof);
         assert.equal(response.status, 200, await response.text());
-    }
-    assert.equal(ids[0], ids[1]);
-    assert.equal(new Set(ids).size, 3);
+        const principal = ids.at(-1);
+        assert.ok(principal);
+        return principal;
+    };
+    const booking = await principalFor(PATH, secret);
+    assert.equal(await principalFor(PATH, secret), booking);
+    assert.equal(await principalFor(PATH.replace('room-1', 'room-2'), secret), booking);
+    const otherGuest = await principalFor(PATH, 'b'.repeat(64));
+    const otherWorkspace = await principalFor(PATH.replace('workspace-1', 'workspace-2'), secret);
+    const otherApp = await principalFor(PATH.replace('app-1', 'app-2'), secret);
+    assert.equal(new Set([booking, otherGuest, otherWorkspace, otherApp]).size, 4);
 });
 
 test('transfer requests redact codes before queuing and limit guesses across new browser proofs', async () => {
