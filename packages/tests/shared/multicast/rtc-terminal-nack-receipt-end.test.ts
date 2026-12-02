@@ -2,8 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
-import type { ALOutboundMessageRuntime } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
+import type { ALOutboundDispatchPlan, ALOutboundMessageRuntime } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
+import {
+    toALOutboundTransportMessage,
+    type ALOutboundTransportMessage
+} from '@shared/alm/outbound/al-outbound-transport-message.ts';
 import type { GroupMember } from '@shared/api/group-types.ts';
+import { planRtcFailedPeerRepair } from '@shared/multicast/web-rtc-overlay-missing-recipient-repair.ts';
 
 import { createDefaultOutboundTestRuntime, enqueueOutboundOrThrow } from '../alm/outbound-runtime-test-fixture.ts';
 import type { OutboundTestPayload } from '../alm/outbound-test-payload.ts';
@@ -30,6 +35,10 @@ interface DirectRecipientsFixture {
     readonly sendCount: () => number;
     /** The peers each ACK-timeout retry was planned for. */
     readonly retriedFor: (readonly string[])[];
+    /** The peers each ACK-timeout retry was told refused the message for good. */
+    readonly refusedAtRetry: (readonly string[])[];
+    /** The next hop of each copy a retry sent, as the RTC origin's own retry planner addressed it. */
+    readonly retriedCopiesTo: string[];
 }
 
 const ACTIVE_TOKEN = createRtcTopicSubscriptionsFixture([PUBLICATION_TOPIC_ID]);
@@ -108,6 +117,8 @@ describe('an RTC origin\'s receiver receipt over two direct recipients, one of w
         await vi.advanceTimersByTimeAsync(ACK_TIMEOUT_MS + 2);
 
         expect(fixture.retriedFor).toEqual([['b']]);
+        expect(fixture.refusedAtRetry).toEqual([['c']]);
+        expect(fixture.retriedCopiesTo).toEqual(['b']);
         expect(fixture.sendCount()).toBe(2);
         expect(readReceiptFacts(fixture)).toEqual([]);
     });
@@ -124,12 +135,17 @@ async function createDirectRecipientsFixture(): Promise<DirectRecipientsFixture>
     const toC: ALMessage = { ...toB, forwarding: { ...toB.forwarding!, nextHopPeerIds: ['c'] } };
     const settlements: ALDeliverySettlement[] = [];
     const retriedFor: (readonly string[])[] = [];
+    const refusedAtRetry: (readonly string[])[] = [];
+    const retriedCopiesTo: string[] = [];
     let sends = 0;
     const origin = createDefaultOutboundTestRuntime({
         carrier: 'rtc',
         settlements: (settlement) => settlements.push(settlement),
-        sendPreparedMessage: async () => {
+        sendPreparedMessage: async (prepared) => {
             sends += 1;
+            if (prepared.to !== undefined) {
+                retriedCopiesTo.push(prepared.to);
+            }
             return { status: 'sent' as const, submissionAttempted: true };
         },
         planOutgoingMessage: (msg) => ({
@@ -148,11 +164,45 @@ async function createDirectRecipientsFixture(): Promise<DirectRecipientsFixture>
         }),
         planRepairMessage: async (msg, request) => {
             retriedFor.push(request.failedPeerIds);
-            return { msg, dropReasonCode: undefined, lane: 'volatile', preparedMessages: [{ kind: 'send', msgId: msg.id.msgId }] };
+            refusedAtRetry.push(request.refusedPeerIds);
+            const retry = planRtcFailedPeerRepair({
+                msg,
+                request,
+                selfPeerId: 'a',
+                adjacency: undefined,
+                planOutgoingMessage: toDirectRecipientsPlan,
+                isRepairTargetAdmitted: () => true
+            });
+            return retry && {
+                ...retry,
+                preparedMessages: retry.preparedMessages.map((prepared) => ({
+                    kind: 'send',
+                    msgId: msg.id.msgId,
+                    to: prepared.forwarding?.nextHopPeerIds?.[0] ?? ''
+                }))
+            };
         }
     });
     await enqueueOutboundOrThrow(origin, toB);
-    return { origin, b, c, toB, toC, settlements, sendCount: () => sends, retriedFor };
+    return { origin, b, c, toB, toC, settlements, sendCount: () => sends, retriedFor, refusedAtRetry, retriedCopiesTo };
+}
+
+/** The RTC plan of `a`'s send: one copy to each direct recipient, `b` and `c`. */
+function toDirectRecipientsPlan(msg: ALMessage): ALOutboundDispatchPlan<ALOutboundTransportMessage> {
+    return {
+        msg,
+        dropReasonCode: undefined,
+        lane: 'volatile',
+        preparedMessages: ['b', 'c'].map((peerId) => toALOutboundTransportMessage({ ...msg, forwarding: { ...msg.forwarding, nextHopPeerIds: [peerId] } })),
+        ackTracking: {
+            enabled: true,
+            timeoutMs: ACK_TIMEOUT_MS,
+            maxAttempts: 3,
+            mode: 'receiver',
+            expectedPeerIds: ['b', 'c'],
+            nextHopPeerIds: ['b', 'c']
+        }
+    };
 }
 
 async function deliverAll(controls: readonly ALMessage[], origin: ALOutboundMessageRuntime<OutboundTestPayload>): Promise<void> {

@@ -177,6 +177,7 @@ export class ALOutboundRepairAdmission<TPrepared> {
             recipientScope: read.plan?.recipientScope,
             sessionInvalidation: read.plan?.sessionInvalidation,
             accountView: read.plan?.accountView,
+            refusedPeerIds: [],
             completedHopPeerIds: [],
             repair: read.plan?.repairTracking ?? { enabled: false, algo: 'none', maxAttempts: 0 }
         });

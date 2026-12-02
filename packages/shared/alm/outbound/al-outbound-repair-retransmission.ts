@@ -14,7 +14,7 @@ import type {
     ALOutboundRepairRequest,
     ALOutboundSettlementEmitter
 } from './al-outbound-message-runtime.ts';
-import { toALOutboundOwedPeerIds } from './control/to-al-outbound-receipt-classes.ts';
+import { toALOutboundOwedPeerIds, toALOutboundRefusedPeerIds } from './control/to-al-outbound-receipt-classes.ts';
 import { isALOutboundOwnHopPeer } from './is-al-outbound-own-hop-peer.ts';
 import { toALOutboundReadCommitFences } from './message-end/to-al-outbound-message-end-bundle.ts';
 import {
@@ -241,6 +241,7 @@ export class ALOutboundRepairRetransmission<TPrepared> {
         }
         return await this.dependencies.planRepairMessage(msg, {
             ...request,
+            refusedPeerIds: [],
             completedHopPeerIds: [],
             repair,
             recipientScope: plan.recipientScope,
@@ -282,6 +283,7 @@ export class ALOutboundRepairRetransmission<TPrepared> {
                 admittedConnectionGenerationIds: plan.admittedConnectionGenerationIds,
                 referenceKey: read.storedMessage?.reference.key,
                 failedPeerIds: owedPeerIds,
+                refusedPeerIds: toALOutboundRefusedPeerIds(pending, read.nacks),
                 completedHopPeerIds: toALOutboundCompletedHopPeerIds(read.acks),
                 repair: { enabled: true, algo: 'retransmit', maxAttempts: pending.maxAttempts }
             })
