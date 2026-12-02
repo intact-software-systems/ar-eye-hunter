@@ -2,7 +2,7 @@ import { ALM_CONFORMANCE_THREE_AGENT_ROLES } from '../../alm-conformance-roles.t
 import { FULL_TAGS, type AlmConformanceScenarioDefinition } from '../../alm-conformance-scenario-definition.ts';
 import { ALM_CARRIER_MATRIX } from '../../carrier-matrix/alm-carrier-matrix.ts';
 import { resolveAlmCarrierMatrixCellCarriers } from '../../carrier-matrix/resolve-alm-carrier-matrix-cell-carriers.ts';
-import { toRewritingPublisherCommands, UNRECEIPTED_DELIVERY } from '../rtc-publication-commands.ts';
+import { toRewritingPublisherCommands, UNRECEIPTED_DELIVERY } from '../granted-rtc/rtc-publication-commands.ts';
 import { toRefusingMemberCommands } from './to-refusing-member-commands.ts';
 
 /**

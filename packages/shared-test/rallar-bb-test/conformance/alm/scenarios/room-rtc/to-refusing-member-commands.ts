@@ -6,7 +6,7 @@ import {
     toRefusedFrameCommands,
     toUndeliveredWait,
     type RtcInboundRefusal
-} from '../rtc-publication-commands.ts';
+} from '../granted-rtc/rtc-publication-commands.ts';
 import { toCueListenCommands, toCueWait } from '../topic-subscription/topic-subscription-publications.ts';
 
 /**

@@ -1,10 +1,10 @@
 import { FULL_TAGS, type AlmConformanceScenarioDefinition } from '../../alm-conformance-scenario-definition.ts';
 import { ALM_CARRIER_MATRIX } from '../../carrier-matrix/alm-carrier-matrix.ts';
 import { resolveAlmCarrierMatrixCellCarriers } from '../../carrier-matrix/resolve-alm-carrier-matrix-cell-carriers.ts';
-import { toRewritingPublisherCommands, UNRECEIPTED_DELIVERY } from '../rtc-publication-commands.ts';
 import { TOPIC_SUBSCRIPTION_SELECTOR } from '../topic-subscription/topic-subscription-commands.ts';
 import { toRefusedReceiverCommands } from './granted-rtc-commands.ts';
 import { LISTENER_AND_PUBLISHER_START_GRANTS } from './granted-rtc-start-grants.ts';
+import { toRewritingPublisherCommands, UNRECEIPTED_DELIVERY } from './rtc-publication-commands.ts';
 
 /** The sender's page deletes the proof from each frame it signed; the receiver drops the frame `unauthorized`. */
 export const grantedRtcMissingProof: AlmConformanceScenarioDefinition = {

@@ -1,4 +1,4 @@
-import { isALRoomSend, type ALMessage } from '../../al-contracts/al-contract.ts';
+import type { ALMessage } from '../../al-contracts/al-contract.ts';
 import {
     decodeALControlMessage,
     toALControlRecipientPeerId,
@@ -8,6 +8,7 @@ import {
 } from '../../al-contracts/al-control.ts';
 import { resolveALFrozenMulticastAudience } from '../../al-contracts/al-frozen-multicast-audience.ts';
 import type { ALMessageRejection } from '../../al-contracts/al-message-persistence-validation.ts';
+import { isALRoomSend } from '../../al-contracts/is-al-room-send.ts';
 import { isALOwnWord } from '../../al-contracts/receipt-proof/al-receipt-proof.ts';
 import type { StateScope } from '../../api/state-types.ts';
 import { Either } from '../../resilience/Either.ts';

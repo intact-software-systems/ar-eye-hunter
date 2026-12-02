@@ -3,7 +3,7 @@ import { FULL_TAGS, type AlmConformanceScenarioDefinition } from '../../alm-conf
 import { ALM_CARRIER_MATRIX } from '../../carrier-matrix/alm-carrier-matrix.ts';
 import { resolveAlmCarrierMatrixCellCarriers } from '../../carrier-matrix/resolve-alm-carrier-matrix-cell-carriers.ts';
 import { toPrincipalPlaceholder } from '../../resolve-alm-conformance-principals.ts';
-import { toRewritingPublisherCommands, UNRECEIPTED_DELIVERY } from '../rtc-publication-commands.ts';
+import { toRewritingPublisherCommands, UNRECEIPTED_DELIVERY } from '../granted-rtc/rtc-publication-commands.ts';
 import { toRefusingMemberCommands } from './to-refusing-member-commands.ts';
 
 /**

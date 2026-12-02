@@ -1,25 +1,28 @@
-import type { AlmFaultRewrite } from '../../../alm/decode-alm-fault-rewrite.ts';
+import type { AlmFaultRewrite } from '../../../../alm/decode-alm-fault-rewrite.ts';
 import type {
     RallarBlackBoxTestCommand,
     RallarBlackBoxTestMessagesSendCommand,
     RallarBlackBoxTestWaitCommand
-} from '../../../rallar-black-box-test-contracts.ts';
+} from '../../../../rallar-black-box-test-contracts.ts';
 
-import { toRtcRewriteFaultCommand } from '../alm-conformance-fault-commands.ts';
-import { toSendCommand } from '../alm-conformance-message-commands.ts';
-import { toAdmissionOutcomeWait } from '../alm-conformance-receiver-commands.ts';
-import type { AlmConformanceStepInput } from '../alm-conformance-scenario-definition.ts';
-import { toCommandId, toLoopIterationSendHandleId } from '../alm-conformance-step-identities.ts';
-import { SUBSCRIPTION_COMMAND_TIMEOUT_MS, SUBSCRIPTION_PHASE_MS } from '../granted-topic/subscription-phase-budgets.ts';
-import { toPollCommand } from '../poll/alm-conformance-poll-commands.ts';
-import { toPrincipalPlaceholder } from '../resolve-alm-conformance-principals.ts';
+import { toRtcRewriteFaultCommand } from '../../alm-conformance-fault-commands.ts';
+import { toSendCommand } from '../../alm-conformance-message-commands.ts';
+import { toAdmissionOutcomeWait } from '../../alm-conformance-receiver-commands.ts';
+import type { AlmConformanceStepInput } from '../../alm-conformance-scenario-definition.ts';
+import { toCommandId, toLoopIterationSendHandleId } from '../../alm-conformance-step-identities.ts';
+import {
+    SUBSCRIPTION_COMMAND_TIMEOUT_MS,
+    SUBSCRIPTION_PHASE_MS
+} from '../../granted-topic/subscription-phase-budgets.ts';
+import { toPollCommand } from '../../poll/alm-conformance-poll-commands.ts';
+import { toPrincipalPlaceholder } from '../../resolve-alm-conformance-principals.ts';
 import {
     toCueListenCommands,
     toCueSendCommands,
     toCueWait,
     toPublicationPayload,
     toPublicationWait
-} from './topic-subscription/topic-subscription-publications.ts';
+} from '../topic-subscription/topic-subscription-publications.ts';
 
 /** The one publication every RTC publication cell sends, so a payload wait or its absence names it. */
 export const RTC_CELL_PUBLICATION = 'publication';

@@ -12,7 +12,6 @@ import {
     toDirectorResignCommand,
     toLeaderActivityWait
 } from '../leader-ack/leader-ack-commands.ts';
-import { toRtcArrivalWait } from '../rtc-publication-commands.ts';
 import {
     TOPIC_SUBSCRIPTION_SELECTOR,
     toSubscribeCommand,
@@ -25,6 +24,7 @@ import {
 } from '../topic-subscription/topic-subscription-publications.ts';
 import { GRANTED_RTC_CARRIERS } from './granted-rtc-commands.ts';
 import { LISTENER_AND_PUBLISHER_START_GRANTS } from './granted-rtc-start-grants.ts';
+import { toRtcArrivalWait } from './rtc-publication-commands.ts';
 import { toConfirmingOwnerCommands } from './to-confirming-owner-commands.ts';
 
 /**

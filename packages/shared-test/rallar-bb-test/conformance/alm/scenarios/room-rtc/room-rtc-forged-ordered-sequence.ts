@@ -16,7 +16,7 @@ import {
     toOwnKeyGateCommands,
     toRefusedFrameCommands,
     toRewritingPublisherCommands
-} from '../rtc-publication-commands.ts';
+} from '../granted-rtc/rtc-publication-commands.ts';
 import {
     toCueListenCommands,
     toCueSendCommands,

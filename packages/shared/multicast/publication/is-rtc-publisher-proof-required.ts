@@ -1,4 +1,5 @@
-import { isALRoomSend, type ALMessage } from '../../al-contracts/al-contract.ts';
+import type { ALMessage } from '../../al-contracts/al-contract.ts';
+import { isALRoomSend } from '../../al-contracts/is-al-room-send.ts';
 
 export interface IsRtcPublisherProofRequiredInput {
     readonly message: ALMessage;
