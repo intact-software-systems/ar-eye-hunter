@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest';
 
 import { AL_WORK_UNDESCRIBED_COMMIT } from '@shared/alm/work/al-work-readiness-memory.ts';
+import { AL_WORK_TURN_MAX_WAIT_MS } from '@shared/alm/work/al-work-turn-queue.ts';
 
 import {
     createExpediteHarness,
@@ -125,24 +126,70 @@ it('runs the turns waiting when its claims are done before the batch ends', asyn
     expect(batchesEndedBeforeTurn).toEqual([0]);
 });
 
-it('hands a turn handed during the batch\'s last turns to the batch that follows, which it starts', async () => {
+/** Logs `select` for each selection the batches after this call make. */
+function logSelections(harness: ExpediteHarness): void {
+    const claim = harness.port.claim.bind(harness.port);
+    vi.spyOn(harness.port, 'claim').mockImplementation(async (input) => {
+        harness.log.push('select');
+        return await claim(input);
+    });
+}
+
+it('runs a turn handed during the batch\'s last turns at once when no commit is owed, and starts no batch for it', async () => {
     const harness = createExpediteHarness(16);
     const open = await startBatchHeldOn(harness, 'in-flight');
-    const batchesEndedBeforeTurn: number[] = [];
-    let handedDuringTurn: Promise<void> | undefined;
+    logSelections(harness);
+    let handedDuringTurn: Promise<string> | undefined;
 
     const answer = harness.handler.runInTurn(async () => {
-        handedDuringTurn = harness.handler.runInTurn(async () => {
-            batchesEndedBeforeTurn.push(harness.batches.length);
-        });
+        handedDuringTurn = offerTurn(harness, 'during-turn');
     });
     open();
 
     await answer;
-    expect(handedDuringTurn).toBeDefined();
-    await handedDuringTurn;
-    expect(batchesEndedBeforeTurn).toEqual([1]);
-    await expect.poll(() => harness.batches).toHaveLength(2);
+    await expect(handedDuringTurn).resolves.toBe('during-turn');
+    await new Promise<void>((resolve) => setTimeout(resolve, 50));
+    expect(harness.log).toEqual(['run:in-flight', 'turn:during-turn']);
+    expect(harness.batches).toHaveLength(1);
+});
+
+it('leaves a turn handed during the batch\'s last turns to the batch a commit owes, which runs it after its selection', async () => {
+    const harness = createExpediteHarness(16);
+    const open = await startBatchHeldOn(harness, 'in-flight');
+    logSelections(harness);
+    let handedDuringTurn: Promise<string> | undefined;
+
+    const answer = harness.handler.runInTurn(async () => {
+        harness.handler.committed(AL_WORK_UNDESCRIBED_COMMIT);
+        handedDuringTurn = offerTurn(harness, 'during-turn');
+    });
+    open();
+
+    await answer;
+    await expect(handedDuringTurn).resolves.toBe('during-turn');
+    expect(harness.log).toEqual(['run:in-flight', 'select', 'turn:during-turn']);
+});
+
+it('runs a turn that waited its bound behind the claim in flight at once, beside that claim', async () => {
+    const harness = createExpediteHarness(16);
+    const open = await startBatchHeldOn(harness, 'in-flight');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+        const answer = offerTurn(harness, 'overdue');
+
+        await vi.advanceTimersByTimeAsync(AL_WORK_TURN_MAX_WAIT_MS - 1);
+        expect(harness.log).toEqual(['run:in-flight']);
+        await vi.advanceTimersByTimeAsync(1);
+
+        await expect(answer).resolves.toBe('overdue');
+        expect(harness.log).toEqual(['run:in-flight', 'turn:overdue']);
+    }
+    finally {
+        vi.useRealTimers();
+    }
+    open();
+    await expect.poll(() => harness.batches).toHaveLength(1);
+    expect(harness.log).toEqual(['run:in-flight', 'turn:overdue']);
 });
 
 it('runs the turns waiting when its batch fails at once, and starts no batch for them', async () => {

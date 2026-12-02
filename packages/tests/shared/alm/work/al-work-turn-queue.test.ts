@@ -6,15 +6,23 @@ import {
 
 import { ALWorkTurnQueue } from '@shared/alm/work/al-work-turn-queue.ts';
 
-function createOpenQueue(maxWaiting: number): ALWorkTurnQueue {
-    const turns = new ALWorkTurnQueue({ maxWaiting });
+import { createManualTimers, type ManualTimers } from '../../resilience/manual-timers.ts';
+
+const MAX_WAIT_MS = 3_000;
+
+function createQueue(maxWaiting: number, timers: ManualTimers = createManualTimers(0)): ALWorkTurnQueue {
+    return new ALWorkTurnQueue({ maxWaiting, maxWaitMs: MAX_WAIT_MS, timers });
+}
+
+function createOpenQueue(maxWaiting: number, timers?: ManualTimers): ALWorkTurnQueue {
+    const turns = createQueue(maxWaiting, timers);
     turns.open();
     return turns;
 }
 
 describe('bounded turn queue', () => {
     it('refuses a turn while it is closed, so its caller runs the task itself', () => {
-        const turns = new ALWorkTurnQueue({ maxWaiting: 4 });
+        const turns = createQueue(4);
         let ran = false;
 
         expect(turns.offer(async () => {
@@ -159,6 +167,62 @@ describe('bounded turn queue', () => {
     });
 
     it('refuses a bound below one', () => {
-        expect(() => new ALWorkTurnQueue({ maxWaiting: 0 })).toThrow('A bounded turn queue takes at least one turn');
+        expect(() => createQueue(0)).toThrow('A bounded turn queue takes at least one turn');
+    });
+
+    it('runs a turn that waited its bound unstarted at once, beside whatever the runner runs, and only once', async () => {
+        const timers = createManualTimers(0);
+        const turns = createOpenQueue(4, timers);
+        const ran: string[] = [];
+        const overdue = turns.offer(async () => {
+            ran.push('overdue');
+            return 'overdue';
+        });
+
+        await timers.advance(MAX_WAIT_MS - 1);
+        expect(ran).toEqual([]);
+        await timers.advance(1);
+
+        expect(ran).toEqual(['overdue']);
+        await expect(overdue).resolves.toBe('overdue');
+        expect(turns.hasWaiting()).toBe(false);
+        await expect(turns.runWaiting()).resolves.toBe(false);
+        turns.close();
+        expect(ran).toEqual(['overdue']);
+    });
+
+    it('leaves the turns behind an overdue one to their runner, oldest first', async () => {
+        const timers = createManualTimers(0);
+        const turns = createOpenQueue(4, timers);
+        const ran: string[] = [];
+        void turns.offer(async () => {
+            ran.push('overdue');
+        });
+        await timers.advance(1_000);
+        void turns.offer(async () => {
+            ran.push('a');
+        });
+        void turns.offer(async () => {
+            ran.push('b');
+        });
+
+        await timers.advance(MAX_WAIT_MS - 1_000);
+        await turns.runWaiting();
+
+        expect(ran).toEqual(['overdue', 'a', 'b']);
+    });
+
+    it('cancels the wait bound of a turn its runner or a close started', async () => {
+        const timers = createManualTimers(0);
+        const turns = createOpenQueue(4, timers);
+        void turns.offer(async () => {});
+        void turns.offer(async () => {});
+        expect(timers.pendingCount()).toBe(2);
+
+        await turns.runWaiting();
+        void turns.offer(async () => {});
+        turns.close();
+
+        expect(timers.pendingCount()).toBe(0);
     });
 });

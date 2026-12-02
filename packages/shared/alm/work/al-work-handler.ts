@@ -1,5 +1,6 @@
 import { NonRetryableException } from '../../queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
 import { toKeyAsString, type Key } from '../../queuebox/ResourceEntry.ts';
+import { createDefaultBackgroundTimers } from '../../resilience/timers.ts';
 import { toError } from '../../resilience/to-error.ts';
 import { INBOX_OUTBOX_ENGINE_MAX_IDLE_MS, type InboxOutboxEngine } from '../../services/inbox-outbox-engine.ts';
 import { ALAdmissionCorruptionError } from '../al-admission-decoder.ts';
@@ -21,7 +22,7 @@ import {
     type ALWorkReadinessAnswer,
     type ALWorkReadinessProbeCause
 } from './al-work-readiness-memory.ts';
-import { ALWorkTurnQueue } from './al-work-turn-queue.ts';
+import { AL_WORK_TURN_MAX_WAIT_MS, ALWorkTurnQueue } from './al-work-turn-queue.ts';
 
 /**
  * A completed claim that also names its succession: the value its owner's successor claim reads to find the row that
@@ -326,7 +327,11 @@ export class ALWorkHandler<TSuccession = never> {
     constructor(dependencies: ALWorkHandlerDependencies<TSuccession>) {
         this.dependencies = dependencies;
         this.readiness = new ALWorkReadinessMemory(dependencies.readinessMemoryMs);
-        this.turns = new ALWorkTurnQueue({ maxWaiting: dependencies.pageSize });
+        this.turns = new ALWorkTurnQueue({
+            maxWaiting: dependencies.pageSize,
+            maxWaitMs: AL_WORK_TURN_MAX_WAIT_MS,
+            timers: createDefaultBackgroundTimers()
+        });
         this.engine = new ALWorkEngineMembership({
             queueEngine: dependencies.queueEngine,
             ownsQueueEngine: dependencies.ownsQueueEngine,
@@ -411,10 +416,11 @@ export class ALWorkHandler<TSuccession = never> {
 
     /**
      * Runs the task in the running batch's turn, between two of its claims: after the claim in flight and the expedited
-     * claims it took, before its next claim, oldest first. One handed after the batch's last turns waits for the batch
-     * that follows, which the handler starts for it. With no batch to take it -- none runs, a page of turns already
-     * waits, or the handler is disposed -- the task runs at once. Neither a claim nor a turn may wait for a turn it
-     * hands: the batch reaches that turn only once they settled.
+     * claims it took, before its next claim, oldest first among the turns waiting. One handed after the batch's last
+     * turns runs in the batch a commit owes, or at once when none is owed. The task runs at once, possibly ahead of
+     * older waiting turns, when no batch takes it -- none runs, a page of turns already waits, or the handler is
+     * disposed -- and when it waited `AL_WORK_TURN_MAX_WAIT_MS` unstarted. Neither a claim nor a turn may wait for a
+     * turn it hands: the batch reaches that turn only once they settled.
      */
     async runInTurn<T>(task: () => Promise<T>): Promise<T> {
         return await (this.turns.offer(task) ?? task());
@@ -585,11 +591,12 @@ export class ALWorkHandler<TSuccession = never> {
     }
 
     /**
-     * A commit that landed behind the batch earns the immediate re-run the page read missed, and a turn handed after
-     * the batch's last turns earns the batch that runs it.
+     * A commit that landed behind the batch earns the immediate re-run the page read missed, which also runs the turns
+     * handed after the batch's last turns. With no commit owed, those turns run at once: a batch of their own would
+     * cost a selection and could chain.
      */
     private runOwedBatch(): Promise<void> | undefined {
-        if ((!this.commitPending && !this.turns.hasWaiting()) || this.shutdown.signal.aborted) {
+        if (!this.commitPending || this.shutdown.signal.aborted) {
             return;
         }
         this.commitPending = false;
