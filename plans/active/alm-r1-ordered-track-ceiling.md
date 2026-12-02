@@ -455,3 +455,19 @@ subject is ordering mechanics under bursts (gap repair, resync, drain, entry). H
   figure except the new one."
 
 Answer: "Raise the figure per cell (Recommended)".
+
+### Ruling 7, 2026-12-02: `ordering-resync`, the one cell that cannot raise the figure
+
+Question: "R1 lane, ordering-resync (over rtc and rtc-with-ws-fallback; it is in hosted manifest 18): your ruling 6
+says bursting cells raise the figure per cell. This one cell cannot raise it at its own first connect in the hosted
+combined recipe, which keeps only one prologue. A mid-cell reconnect would move the cell to the end of manifest 18. Its
+burst is seq 299 and 300 after seq 1 is acknowledged. How should it run?"
+
+- "Pause before the pair (Recommended)": "Wait 600 ms (one refill) after seq 1's acknowledgement, before 299 and 300;
+  nothing else in the cell changes. Its subject, the resync after a gap past the repair window, does not depend on the
+  pace: 299 and 300 still go back to back inside the burst of 2. Manifest 18 keeps its order and gains this wait."
+- "Reconnect raised, reorder": "Reconnect the sender with the raised figure inside the cell, as ruling 6 reads, and
+  accept that the hosted combined recipe moves ordering-resync to the end of manifest 18 (its closing-senders pin is
+  updated)."
+
+Answer: "Pause before the pair (Recommended)".
