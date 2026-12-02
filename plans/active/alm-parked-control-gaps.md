@@ -422,6 +422,17 @@ The rulings above are unchanged. Each fix, with its commit on this branch:
   in `al-outbound-message-runtime.ts`, which another pull request owns.
 - **Docs.** The registry's `admit-control` text, the doctrine's insert-if-absent and one-authorization differences,
   both ALM READMEs, the WS server README and the operations runbook, in the commit that adds this section.
+- **Review fixes.**
+  - A repeat is compared without its per-copy transport fields (`toALMessageWithoutTransport`: forwarding,
+    constraints, diagnostics), so a relayed or outboxed copy of the parked control waits instead of being refused
+    (2842dae2e).
+  - The NACK is best-effort: a hand-off its carrier refuses is logged and counted in `droppedIdentityConflictNacks`,
+    and the admission keeps its decided result (9db85a986).
+  - The NACK is also sent when the outbound owner refuses a lane replay (53b9aeba5) or the WS server's headless ACK
+    (41327c66e) as an identity conflict.
+  - An outside-audience NACK the WS server's owner refuses counts nothing in the receipt record, which removes a write
+    (e92cdb927).
+  - Style (ecb359f6c).
 
 The probe of section 2 after F1 and F2, one run each, on a machine whose load average stood between 17 and 50
 `[run]`. "Lost attempts" counts lost fence checks, now up to three per arrival; "parked" counts arrivals whose every
