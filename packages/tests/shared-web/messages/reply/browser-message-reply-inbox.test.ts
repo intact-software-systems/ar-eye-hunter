@@ -193,7 +193,8 @@ function createReplyInboxFixture(): ReplyInboxFixture {
     };
     const diagnostics: ALInboundRuntimeDiagnosticsEvent[] = [];
     const sendReply = vi.fn<RallarMessageReplySender>(
-        async () => await Promise.resolve(registry.open({ message: toRequestMessage('sent-reply', 'requester-1'), carrier: 'ws', readDeadlineEpochMs: Date.now }))
+        async () =>
+            await Promise.resolve(registry.open({ message: toRequestMessage('sent-reply', 'requester-1'), carrier: 'ws', readDeadlineEpochMs: Date.now }))
     );
     const inbox = new BrowserMessageReplyInbox({
         wsInbox,
