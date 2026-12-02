@@ -9,6 +9,7 @@ import type {
     RallarMessageReplyWaitOptions,
     RallarMessageWaitOptions
 } from '@shared-web/browser/messages/rallar-message-contracts.ts';
+import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
 import type { RallarUnsubscribe } from '@shared-web/browser/rallar-shared-contracts.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-codec.ts';
@@ -157,20 +158,46 @@ export class BrowserRallarDeliveryRegistry {
         }
     }
 
-    /** A msgId the registry never opened is ignored: it observes only the messages it handed a handle for. */
+    /**
+     * Runs a first RTC leg of a fallback send, or its hand-over, after every leg of its ordering track given before it,
+     * so the WS pair admits the track's sequences in ascending order (ruling 9).
+     */
+    async writeInTrackOrder<T>(trackKey: string | undefined, task: () => Promise<T>): Promise<T> {
+        return await this.fallback.writeInTrackOrder(trackKey, task);
+    }
+
+    /**
+     * Hands every watched RTC leg of the track to WS, ascending, before an admission-time fallback mints the track's
+     * next sequence there; the caller runs in the track's order (`writeInTrackOrder`).
+     */
+    async handOverTrack(trackKey: string, context: ApiMiddleware): Promise<void> {
+        const taken = this.fallback.takeTrack(trackKey, context);
+        for (const settlement of taken.settlements) {
+            this.recordObserved(settlement);
+        }
+        await this.fallback.writeHandOvers(taken.candidates);
+    }
+
+    /**
+     * A msgId the registry never opened is ignored: it observes only the messages it handed a handle for. A hand-over
+     * may take lower legs of its track with it, whose own `carrier-fallback` each lands on its own handle.
+     */
     record(settlement: ALDeliverySettlement): void {
-        const entry = this.entries.get(settlement.msgId);
-        if (entry === undefined) {
+        if (!this.entries.has(settlement.msgId)) {
             return;
         }
-
         for (const recorded of this.fallback.recordSettlement(settlement)) {
-            entry.observation.carrier = recorded.carrier;
-            this.publishLifecycle(
-                entry.observation,
-                computeALDeliveryLifecycle(entry.observation.lifecycle, recorded)
-            );
+            this.recordObserved(recorded);
         }
+    }
+
+    private recordObserved(settlement: ALDeliverySettlement): void {
+        const observation = this.entries.get(settlement.msgId)?.observation;
+        if (observation === undefined) {
+            return;
+        }
+        observation.carrier = settlement.carrier;
+        this.publishLifecycle(observation, computeALDeliveryLifecycle(observation.lifecycle, settlement));
     }
 
     /** A reply to a msgId the registry no longer retains is `unobserved`: it has no entry, so it has no slot. */

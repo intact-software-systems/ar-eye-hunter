@@ -7,6 +7,7 @@ import { readALTargetGroupRef, type ALMessage } from '@shared/al-contracts/al-co
 import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-codec.ts';
 import { decodeALMessageValue } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import type { ALAckAlgo, ALDurabilityAlgo } from '@shared/al-contracts/al-policy.ts';
+import { toALOrderingTrackKey, toALSequenceMintTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import { normalizeALQosPolicy } from '@shared/al-contracts/normalize-al-qos-policy.ts';
 import { toALMessageTrace } from '@shared/al-contracts/trace/to-al-message-trace.ts';
 import type {
@@ -167,13 +168,23 @@ export class BrowserRallarMessageDispatch {
                 resolveRequiredRtcCaptureFailure(delivery.requestedConfiguration, delivery.rtcCapture);
     }
 
-    /** One carrier leg, whose failure is stated as its admission and never thrown. */
+    /**
+     * One carrier leg, whose failure is stated as its admission and never thrown. The first RTC leg of a fallback send
+     * runs in its track's order with the track's hand-overs, so its admission-time fallback finds every lower leg of
+     * the track watched (ruling 9).
+     */
     private async writeLeg(
         delivery: BrowserRallarMessageDispatch.Delivery,
         lifetime: BrowserDeliverySettlements.Epoch,
         refusal: CapturedMessageAdmission | undefined
     ): Promise<void> {
-        await this.writeCapturedMessage(delivery, lifetime, refusal).catch((caught) => {
+        const trackKey = delivery.canFallback && delivery.carrier === 'rtc'
+            ? toTrackOrderKey(delivery.message)
+            : undefined;
+        await this.input.deliveries.writeInTrackOrder(
+            trackKey,
+            async () => await this.writeCapturedMessage(delivery, lifetime, refusal)
+        ).catch((caught) => {
             if (lifetime.isOpen()) {
                 lifetime.settlements[delivery.carrier]({
                     kind: 'admission',
@@ -223,12 +234,28 @@ export class BrowserRallarMessageDispatch {
                 message: result.message,
                 canFallback: false
             };
-            await this.writeCapturedMessage(fallback, lifetime, this.readAdmissionRefusal(fallback));
+            const fallbackRefusal = this.readAdmissionRefusal(fallback);
+            await this.writeTrackHandOverBeforeFallback(fallback, fallbackRefusal);
+            await this.writeCapturedMessage(fallback, lifetime, fallbackRefusal);
             return;
         }
         const end = toCarrierAdmissionEndSettlement(admission, delivery.context.serverTime.readWorkEpochMs());
         if (end) {
             sink(end);
+        }
+    }
+
+    /**
+     * An admission-time fallback to WS mints its track's next sequence there, so every lower leg of the track still
+     * watched on RTC is handed over first; the first leg's track order covers this call.
+     */
+    private async writeTrackHandOverBeforeFallback(
+        fallback: BrowserRallarMessageDispatch.Delivery,
+        refusal: CapturedMessageAdmission | undefined
+    ): Promise<void> {
+        const trackKey = toTrackOrderKey(fallback.message);
+        if (fallback.carrier === 'ws' && refusal === undefined && trackKey !== undefined) {
+            await this.input.deliveries.handOverTrack(trackKey, fallback.context);
         }
     }
 
@@ -398,6 +425,11 @@ function writeCongestionHandOverDiagnostic(
         atMs,
         ...toALMessageTrace(result.message)
     });
+}
+
+/** The ordering track a send's sequence is or will be minted on; none for a send without an ordering key. */
+function toTrackOrderKey(message: ALMessage): string | undefined {
+    return toALSequenceMintTrackKey(message) ?? toALOrderingTrackKey(message);
 }
 
 function toUnadmittedAdmission(message: ALMessage, verdict: ALDeliveryAdmissionVerdict): CapturedMessageAdmission {
