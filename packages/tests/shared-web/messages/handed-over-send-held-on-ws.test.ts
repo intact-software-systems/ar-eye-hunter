@@ -87,16 +87,13 @@ describe('a handed-over send whose WS copy is held too', () => {
 
         sender.faults.inject({ ...sender.hold, remaining: 0 });
         await advanceAndRun(sender, 100);
-        // The RTC-minted sequence and record stay; the WS leg adds the origin's word to the server: each frozen
-        // recipient was last sent 1, and WS sent the track nothing before.
+        // The RTC-minted sequence and record stay; the WS leg adds the origin's word to the server: the record names
+        // each frozen recipient at 1, which no carrier of this session holds a row of, so it states none, and WS sent
+        // the track nothing before.
         expect(sender.readSentFrames(message.id.msgId)).toEqual([
             expect.objectContaining({
                 targets: message.targets,
-                ordering: {
-                    ...message.ordering,
-                    originPriorSeqByRecipient: { 'receiver-a': 1, 'receiver-b': 1 },
-                    carrierPriorSeq: 0
-                }
+                ordering: { ...message.ordering, originPriorSeqByRecipient: {}, carrierPriorSeq: 0 }
             })
         ]);
         expect(handle.lifecycle().state).toBe('transport-accepted');
