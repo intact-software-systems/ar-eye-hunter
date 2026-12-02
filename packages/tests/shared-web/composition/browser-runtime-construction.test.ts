@@ -185,7 +185,8 @@ describe('browser runtime construction', () => {
         );
         const blackBox = createBlackBoxBrowserRallarRuntimeDependency({
             readVolatileSessionLimits: volatileLimits.get,
-            readPublicationStageLimits: new BlackBoxRallarPublicationLimits().get
+            readPublicationStageLimits: new BlackBoxRallarPublicationLimits().get,
+            readOrderedTrackRateLimits: () => AL_ORDERED_TRACK_RATE_LIMITS
         });
         const config = { connection: 'sender', rallar: { apiBaseUrl: 'https://api.example.test' } };
 
@@ -224,7 +225,8 @@ describe('browser runtime construction', () => {
         });
         const blackBox = createBlackBoxBrowserRallarRuntimeDependency({
             readVolatileSessionLimits: new BlackBoxRallarVolatileLimits().get,
-            readPublicationStageLimits: publicationLimits.get
+            readPublicationStageLimits: publicationLimits.get,
+            readOrderedTrackRateLimits: () => AL_ORDERED_TRACK_RATE_LIMITS
         });
         const config = { connection: 'sender', rallar: { apiBaseUrl: 'https://api.example.test' } };
         const lowered = { ...AL_PUBLICATION_STAGE_LIMITS, maxStagedValues: 2 };
@@ -237,6 +239,43 @@ describe('browser runtime construction', () => {
         await blackBox.disconnect();
 
         expect(read).toEqual([lowered, AL_PUBLICATION_STAGE_LIMITS]);
+    });
+
+    it('hands the black-box session an ordered-track-rate read port that the connect sets before it initialises', async () => {
+        const { createBlackBoxBrowserRallarRuntimeDependency } = await import(
+            '@shared-test/black-box-runner/browser/rallar-browser-runtime/browser-rallar-runtime-composition.ts'
+        );
+        const { BlackBoxRallarVolatileLimits } = await import(
+            '@shared-test/black-box-runner/browser/rallar-browser-runtime/connection/black-box-rallar-volatile-limits.ts'
+        );
+        const { BlackBoxRallarPublicationLimits } = await import(
+            '@shared-test/black-box-runner/browser/rallar-browser-runtime/connection/black-box-rallar-publication-limits.ts'
+        );
+        const { BlackBoxRallarOrderedTrackRate } = await import(
+            '@shared-test/black-box-runner/browser/rallar-browser-runtime/connection/black-box-rallar-ordered-track-rate.ts'
+        );
+        const orderedTrackRate = new BlackBoxRallarOrderedTrackRate();
+        const read: ALOrderedTrackRateLimits[] = [];
+        runtime.initialiseMiddleware.mockImplementation(async (_session, _topic, options) => {
+            read.push(options.readOrderedTrackRateLimits());
+            return { middleware: runtime.middleware.middleware, rtcCaptureReceipt, serverClock: createDefaultBrowserServerClockFixture(), checkpoints: [] };
+        });
+        const blackBox = createBlackBoxBrowserRallarRuntimeDependency({
+            readVolatileSessionLimits: new BlackBoxRallarVolatileLimits().get,
+            readPublicationStageLimits: new BlackBoxRallarPublicationLimits().get,
+            readOrderedTrackRateLimits: orderedTrackRate.get
+        });
+        const config = { connection: 'sender', rallar: { apiBaseUrl: 'https://api.example.test' } };
+        const raised = { sendsPerSecond: 1_000, burst: 1_000 };
+
+        orderedTrackRate.set({ ...config, rallar: { ...config.rallar, almOrderedTrackRate: raised } });
+        await blackBox.connect();
+        await blackBox.disconnect();
+        orderedTrackRate.set(config);
+        await blackBox.connect();
+        await blackBox.disconnect();
+
+        expect(read).toEqual([raised, AL_ORDERED_TRACK_RATE_LIMITS]);
     });
 
     it('hands the product session the shipped limits and no application QoS from its composition root', async () => {

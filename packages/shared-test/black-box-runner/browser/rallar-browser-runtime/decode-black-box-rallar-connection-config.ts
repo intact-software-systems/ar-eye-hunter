@@ -3,6 +3,8 @@ import {
     decodeALPublicationStageLimits,
     type ALPublicationStageLimits
 } from '@shared/al-contracts/publication/al-publication-stage-limits.ts';
+import type { ALOrderedTrackRateLimits } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
+import { decodeALOrderedTrackRateLimits } from '@shared/alm/outbound/admission/sequencing/decode-al-ordered-track-rate-limits.ts';
 import type { ALVolatileSessionLimits } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
 import { decodeALVolatileSessionLimits } from '@shared/alm/volatile-budget/decode-al-volatile-session-limits.ts';
 import type { RtcDataChannelLaneConfig } from '@shared/services/web-rtc-connection-service.ts';
@@ -71,6 +73,7 @@ export function decodeBlackBoxRallarConfigFields(value: unknown): Partial<BlackB
         logoutOnClose: optionalBoolean(record.logoutOnClose),
         almVolatileLimits: decodeAlmVolatileLimits(record.almVolatileLimits),
         almPublicationLimits: decodeAlmPublicationLimits(record.almPublicationLimits),
+        almOrderedTrackRate: decodeAlmOrderedTrackRate(record.almOrderedTrackRate),
         recoveryOwner: optionalChoice(record.recoveryOwner, ['record']),
         channelOrder: optionalChoice(record.channelOrder, ['edge'])
     };
@@ -251,6 +254,19 @@ function decodeAlmPublicationLimits(value: unknown): ALPublicationStageLimits | 
         return undefined;
     }
     return decodeALPublicationStageLimits(value, '$.almPublicationLimits').fold(
+        (issues) => {
+            throw new TypeError(issues.map((issue) => `${issue.path}: ${issue.message}`).join(' '));
+        },
+        (limits) => limits
+    );
+}
+
+/** Like the publication limits: every issue the decoder names fails the connect; an absent field decodes as absent. */
+function decodeAlmOrderedTrackRate(value: unknown): ALOrderedTrackRateLimits | undefined {
+    if (value === undefined) {
+        return undefined;
+    }
+    return decodeALOrderedTrackRateLimits(value, '$.almOrderedTrackRate').fold(
         (issues) => {
             throw new TypeError(issues.map((issue) => `${issue.path}: ${issue.message}`).join(' '));
         },

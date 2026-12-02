@@ -52,7 +52,7 @@ import type { RoomSendFence } from '@shared-web/browser/rooms/room-state-store.t
 import type { ALNackPayload } from '@shared/al-contracts/al-control.ts';
 import type { ALPublicationStageLimits } from '@shared/al-contracts/publication/al-publication-stage-limits.ts';
 import type { ALDeliveryAdmissionVerdict } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
-import { AL_ORDERED_TRACK_RATE_LIMITS } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
+import type { ALOrderedTrackRateLimits } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import type { ALVolatileSessionLimits } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
 import { resolveRallarGroupLeaderSessionId } from '@shared/api/group-director.ts';
 import type { GroupPresenceSession, GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
@@ -224,6 +224,8 @@ export interface CreateBlackBoxBrowserRallarRuntimeDependencyInput {
     readonly readVolatileSessionLimits: () => ALVolatileSessionLimits;
     /** Read once per session initialisation, as the volatile limits are (D477). */
     readonly readPublicationStageLimits: () => ALPublicationStageLimits;
+    /** Read once per session initialisation, as the volatile limits are. */
+    readonly readOrderedTrackRateLimits: () => ALOrderedTrackRateLimits;
 }
 
 export function createBlackBoxBrowserRallarRuntimeDependency(
@@ -241,7 +243,7 @@ export function createBlackBoxBrowserRallarRuntimeDependency(
         qosProvider: {},
         readVolatileSessionLimits: input.readVolatileSessionLimits,
         readPublicationStageLimits: input.readPublicationStageLimits,
-        readOrderedTrackRateLimits: () => AL_ORDERED_TRACK_RATE_LIMITS
+        readOrderedTrackRateLimits: input.readOrderedTrackRateLimits
     });
     const rooms = createBrowserRoomsComposition({
         state,

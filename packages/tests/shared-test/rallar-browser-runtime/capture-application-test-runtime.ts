@@ -16,6 +16,7 @@ import {
     type BlackBoxBrowserRallarRuntimeDependency
 } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/browser-rallar-runtime-composition.ts';
 import type { BlackBoxRallarConnectionRuntime } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/connection/black-box-rallar-connection-runtime.ts';
+import { BlackBoxRallarOrderedTrackRate } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/connection/black-box-rallar-ordered-track-rate.ts';
 import { BlackBoxRallarPublicationLimits } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/connection/black-box-rallar-publication-limits.ts';
 import { BlackBoxRallarVolatileLimits } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/connection/black-box-rallar-volatile-limits.ts';
 
@@ -108,9 +109,11 @@ export function createCaptureApplicationRuntime(
     const events: BlackBoxRallarEvent[] = [];
     const volatileLimits = new BlackBoxRallarVolatileLimits();
     const publicationLimits = new BlackBoxRallarPublicationLimits();
+    const orderedTrackRate = new BlackBoxRallarOrderedTrackRate();
     const facade = createBlackBoxBrowserRallarRuntimeDependency({
         readVolatileSessionLimits: volatileLimits.get,
-        readPublicationStageLimits: publicationLimits.get
+        readPublicationStageLimits: publicationLimits.get,
+        readOrderedTrackRateLimits: orderedTrackRate.get
     });
     const targetWindow: BlackBoxRallarRuntimeInstallationTarget = {
         __blackBoxRallarEmit: (event) => {
@@ -121,6 +124,7 @@ export function createCaptureApplicationRuntime(
         facade,
         volatileLimits,
         publicationLimits,
+        orderedTrackRate,
         targetWindow,
         clock: { now: Date.now },
         readDocument,
