@@ -391,3 +391,25 @@ the mark, its rows do not change, and no write outside AppInbox is added, moved 
 written by an older build may carry the mark; once the mark leaves the decoder such a row fails to decode (`decodeALAdmissionRecord` refuses an
 unknown field) until the message's retention expires, the mixed-build cost decision 5's upgrade rule names, as D759 limit 4 named the
 reverse.
+
+### Q5, 2026-12-02 (found by the build)
+
+Question: "S1/S2 build (PR #1005): ruling Q2 left a gap. Before, a receiver treated any signed frame on a topic it didn't
+know as granted as a granted frame, and held it for one refresh when its snapshot was older than the frame. Now every
+room send is signed, so a receiver whose snapshot doesn't yet show a topic's grant delivers an honest granted frame on
+the key alone, skipping its own subscribe and active-token checks. A dishonest sender could already pass such a receiver
+by sending unsigned. Two tests pin the old hold and are red. How should it close?"
+
+- "Signed granted marker (Recommended)": "A granted frame carries one signed field saying it is granted. A receiver
+  whose snapshot doesn't grant the topic holds a marked frame for one refresh, then judges it as granted (publish,
+  subscribe, token) or drops it. Unmarked frames keep Q2: the key alone. Costs a few bytes on granted frames only, plus
+  one new signed field in the envelope."
+- "Hold all behind-snapshot frames": "Reverse Q2: any signed room frame whose freeze is newer than the receiver's
+  snapshot is held for one refresh, granted or not. No wire change. During joins and leaves, ordinary sends to lagging
+  receivers wait a refresh round trip, are dropped if the refresh still lags, and each lagging receiver asks the server
+  for a refresh."
+- "State it as a limit": "Keep Q2 as built. A receiver that has not yet seen a topic's grant delivers an honest granted
+  frame from a member without its own grant checks, until its snapshot catches up. Restate the two tests to that, and
+  write the limit on the limits page."
+
+Answer: "Signed granted marker (Recommended)".
