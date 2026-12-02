@@ -60,19 +60,29 @@ export async function readALInboundStoredMessage(
     );
 }
 
+/** Until when the envelope of a message is held; `retainUntilMs` is undefined when none is. */
+export type ALInboundStoredMessageRetention = Readonly<{ retainUntilMs: number | undefined; }>;
+
 /**
- * Whether the envelope of the message `rows` names is held. An envelope is written only beside its owner row, so a copy
- * whose id and sender have no owner row reads none.
+ * Until when the envelope of the message `rows` names is held, read from its row's retention alone, without decoding the
+ * message. An envelope is written only beside its owner row, so a copy whose id and sender have no owner row reads none.
  */
 export async function readALInboundStoredMessageRetention(
     rows: ALInboundMessageRowsRead,
     owner: ALInboundMessageOwner | undefined
-): Promise<Readonly<{ retained: boolean; }>> {
+): Promise<ALInboundStoredMessageRetention> {
     const { database, namespace, msgId, senderId } = rows;
-    const reference = { msgId, senderId };
+    if (owner === undefined) {
+        return { retainUntilMs: undefined };
+    }
     return {
-        retained: owner !== undefined &&
-            await readALInboundStoredMessage({ database, namespace, reference }) !== undefined
+        retainUntilMs: await database.read(
+            toALInboundMessageKey(namespace, { msgId, senderId }),
+            (value) =>
+                decodeALAdmissionNumber(
+                    decodeALAdmissionRecord(value, ['msgId', 'senderId', 'msg', 'retainUntilMs']).retainUntilMs
+                )
+        )
     };
 }
 

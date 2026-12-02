@@ -55,6 +55,7 @@ import {
     readALInboundStoredMessageRetention,
     toALInboundMessageKey,
     type ALInboundMessageReference,
+    type ALInboundStoredMessageRetention,
     type ALStoredInboundMessage
 } from './al-inbound-canonical-message.ts';
 import {
@@ -185,7 +186,7 @@ export interface ALInboundAdmissionObservations {
     readonly nacks: readonly ALNackPayload[];
     readonly controlOwners: ALInboundControlOwnerIndex | undefined;
     /** Read only for an arriving copy: whether its envelope is held, which a duplicate's retried forward reads. */
-    readonly storedMessage: Readonly<{ retained: boolean; }> | undefined;
+    readonly storedMessage: ALInboundStoredMessageRetention | undefined;
 }
 
 export interface ALInboundMessageReadDto {
@@ -546,7 +547,7 @@ namespace ProviderBackedALInboundAdmissionStore {
         readonly ordering?: Readonly<{ trackKey: string; }>;
         readonly buffered?: Readonly<{ trackKey: string; seq: number; }>;
         readonly deliveryProgress?: Readonly<{ trackKey: string; }>;
-        readonly storedMessage?: Readonly<{ retained: boolean; }>;
+        readonly storedMessage?: ALInboundStoredMessageRetention;
     }
 
     export interface OrderingRead {
@@ -1241,7 +1242,7 @@ interface ToALInboundAdmissionReadInput {
     readonly namespace: string;
     readonly request: ReadALInboundMessageInput;
     readonly messageOwner: ALInboundMessageOwner | undefined;
-    readonly storedMessage: Readonly<{ retained: boolean; }>;
+    readonly storedMessage: ALInboundStoredMessageRetention;
     readonly liveIdMarked: boolean;
     readonly dedupExpiresAt: number | undefined;
     readonly claim: ALInboundAdmissionObservations['claim'];

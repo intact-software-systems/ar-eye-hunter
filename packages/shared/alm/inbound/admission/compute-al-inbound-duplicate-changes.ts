@@ -229,7 +229,7 @@ function toParentAnswer(
 
 /** A retried forward reads the stored envelope, which the lane's sweep may have released while the owner row lives. */
 function isStoredMessageRetained(read: ALInboundMessageReadDto): boolean {
-    return read.observations.storedMessage?.retained === true;
+    return read.observations.storedMessage?.retainUntilMs !== undefined;
 }
 
 /**
@@ -359,7 +359,11 @@ function toRetriedForward(read: ALInboundMessageReadDto, owedPeerIds: readonly s
             ['forward', msg.id.senderId, msg.id.msgId, read.fromPeerId].map(encodeURIComponent).join(':'),
             read.nowMs
         ),
-        expireAtTimestamp: resolveALMessageExpireAtMs(msg, read.plan.effective),
+        // It reads the first copy's envelope, so it ends no later than that, whatever deadline this copy names.
+        expireAtTimestamp: Math.min(
+            resolveALMessageExpireAtMs(msg, read.plan.effective) ?? Number.POSITIVE_INFINITY,
+            read.observations.storedMessage?.retainUntilMs ?? Number.POSITIVE_INFINITY
+        ),
         carrier: toALDeliveryCarrier(read.source),
         payload: {
             kind: 'forward-message',

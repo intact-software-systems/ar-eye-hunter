@@ -794,6 +794,21 @@ describe('a relay answering a copy of a message that asked for no receipt', () =
         expect(toRetriedForwards(await computeCopyWithoutEnvelope(UNRECEIPTED_MSG, PARENT_COPY))).toEqual([]);
     });
 
+    // A copy of the live id may name a later deadline than the first; its forward reads the first copy's envelope, so it
+    // must not outlive it, or the lane's sweep would meet a pending forward with no envelope.
+    it('ends a retried forward no later than the stored envelope it reads, whatever deadline the copy names', async () => {
+        const { admissionStore } = createDefaultInMemoryALInboundRuntimeStores();
+        const first = await computeArrival(admissionStore, UNRECEIPTED_MSG, { peer: RELAY_PEER, carrier: 'rtc' });
+        expect(await admissionStore.commitBundle(first)).toBe('committed');
+        const envelopeRetainedUntilMs = Math.max(...first.durableEffects.map((effect) => effect.expireAtTimestamp ?? 0));
+        const later: ALMessage = { ...PARENT_COPY, constraints: { expiresAtMs: envelopeRetainedUntilMs + 60_000 } };
+
+        const bundle = await computeArrival(admissionStore, later, { peer: RELAY_PEER, carrier: 'rtc' });
+
+        const forwards = bundle.durableEffects.filter((effect) => effect.payload.kind === 'forward-message');
+        expect(forwards.map((effect) => effect.expireAtTimestamp)).toEqual([envelopeRetainedUntilMs]);
+    });
+
     it('passes down nothing on a lane that forwards no retried copy', async () => {
         const { admissionStore } = createDefaultInMemoryALInboundRuntimeStores();
         const lane = { ...RELAY_PEER, forwardsRetriedCopies: false };
