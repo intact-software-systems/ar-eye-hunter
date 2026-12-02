@@ -7,8 +7,10 @@ import {
     type ALAckMode,
     type ALMessage
 } from '@shared/al-contracts/al-contract.ts';
+import type { ALDurabilityAlgo } from '@shared/al-contracts/al-policy.ts';
 import { resolveALOrderingPriorSeq } from '@shared/al-contracts/al-runtime.ts';
 import { InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
+import { createVolatileALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import type { ALOutboundMessageRuntime } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import {
     decodeALOutboundTransportMessage,
@@ -157,6 +159,22 @@ describe('the WS leg of a session whose carriers share a track: the origin\'s re
         });
     });
 
+    it('admits a volatile handed-over envelope on the durable lane, and counts it as the next WS send\'s carrier prior', async () => {
+        const session = createFallbackSession();
+        const { message: rtc } = await session.origin.manager.enqueueLegIfAbsent(
+            createRoomMulticast('rtc-1', 'volatile'),
+            'hand-over'
+        );
+        session.handedOver.add(rtc.id.msgId);
+
+        const handedOver = await session.ws.enqueueIfAbsent(rtc);
+        const second = await sendOnWs(session.ws, createRoomBroadcast('fallback-2'));
+
+        expect(handedOver.verdict).toMatchObject({ kind: 'admitted', durable: true });
+        expect(handedOver.message.ordering?.seq).toBe(1);
+        expect(second.ordering).toMatchObject({ seq: 2, carrierPriorSeq: 1 });
+    });
+
     it('states nothing on the RTC leg\'s own envelope', async () => {
         const { origin } = createFallbackSession();
 
@@ -217,6 +235,7 @@ function createFallbackSession(): FallbackSession {
     const handedOver = new Set<string>();
     const ws = createOutboundTestRuntimeFor({
         stores: stores.ws,
+        volatileStores: createVolatileALOutboundRuntimeStores({ decodePrepared: decodeALOutboundTransportMessage }, undefined),
         decodePreparedMessage: decodeALOutboundTransportMessage,
         planOutgoingMessage: createWsClientMintingPlanner(SESSION_ID, handedOver),
         sendPreparedMessage: async () => ({ status: 'sent', submissionAttempted: true })
@@ -256,8 +275,8 @@ function createRoomBroadcast(name: string, ack?: ALAckMode): ALMessage {
     );
 }
 
-/** The RTC room multicast of the session on the same track. */
-function createRoomMulticast(name: string): ALMessage {
+/** The RTC room multicast of the session on the same track; absent a durability, the default one. */
+function createRoomMulticast(name: string, durability?: ALDurabilityAlgo): ALMessage {
     return newALMulticastMessage(
         {
             createdAtEpochMs: Date.now(),
@@ -266,7 +285,11 @@ function createRoomMulticast(name: string): ALMessage {
             groupRef: ORIGIN_ROOM,
             typeId: 'chat.message.v1',
             resource: { name },
-            options: { ttlMs: 30_000, orderingKey: 'chat' }
+            options: {
+                ttlMs: 30_000,
+                orderingKey: 'chat',
+                ...(durability === undefined ? {} : { qos: { durability: { algo: durability } } })
+            }
         }
     );
 }
