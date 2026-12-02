@@ -3,8 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ALM_CONFORMANCE_CARRIERS } from '@shared-test/rallar-bb-test/conformance/alm/alm-conformance-carriers.ts';
 import {
     toHeldSendCommands,
-    toRtcHeldMessageFaultCommands,
-    toRtcHeldSendCommands
+    toRtcHeldSends
 } from '@shared-test/rallar-bb-test/conformance/alm/alm-conformance-fault-commands.ts';
 import { toOrderingKey } from '@shared-test/rallar-bb-test/conformance/alm/alm-conformance-ordering-commands.ts';
 import {
@@ -109,7 +108,7 @@ describe('the RTC-only hold on the fallback carrier', () => {
         const toSend = (index: number): readonly RallarBlackBoxTestCommand[] => [
             { kind: 'messages.cancel', commandId: `send-${index}`, connection: 'sender', handleId: 'h', timeoutMs: 1 }
         ];
-        const commands = toRtcHeldSendCommands(step, [4, 5], toSend);
+        const commands = toRtcHeldSends(step, [4, 5], toSend).held;
 
         expect(commands.map((command) => command.commandId)).toEqual([
             'alm-rtc-with-ws-fallback-held-sender-hold-4-5-rtc',
@@ -135,16 +134,24 @@ describe('the RTC-only hold on the fallback carrier', () => {
         expect(faults[3]?.faultId).toBe(faults[0]?.faultId);
     });
 
-    it('releases the RTC message hold under the id that held it, and leaves the both-carrier hold as it was', () => {
+    it('releases each RTC message hold under the id that held it, and leaves the both-carrier hold as it was', () => {
         const step = { ...toStep('held'), index: 4 };
-        const [held] = toRtcHeldSendCommands(step, [4], () => []).filter((command) => command.kind === 'fault.inject').slice(1);
-        const [release] = toRtcHeldMessageFaultCommands(step, 'release-message-4', 0);
+        const sends = toRtcHeldSends(step, [4, 5], () => []);
+        const toMessageHolds = (commands: readonly RallarBlackBoxTestCommand[]) =>
+            commands.flatMap((command) =>
+                command.kind === 'fault.inject' && command.carrier === 'rtc' && command.match.msgId !== undefined
+                    ? [{ commandId: command.commandId, faultId: command.faultId, remaining: command.remaining }]
+                    : []
+            );
 
-        expect(release?.kind === 'fault.inject' ? release.faultId : undefined)
-            .toBe(held?.kind === 'fault.inject' ? held.faultId : 'missing');
-        expect(release?.kind === 'fault.inject' && release.carrier !== 'product-socket' ? release.remaining : undefined)
-            .toBe(0);
-        expect(toRtcHeldMessageFaultCommands(step, 'release-message-4', 0)).toHaveLength(1);
+        expect(toMessageHolds(sends.release)).toEqual(
+            toMessageHolds(sends.held).map(({ faultId }, offset) => ({
+                commandId: `alm-rtc-with-ws-fallback-held-sender-release-message-${4 + offset}-rtc`,
+                faultId,
+                remaining: 0
+            }))
+        );
+        expect(sends.release).toHaveLength(2);
         const bothCarriers = toHeldSendCommands(step, []).flatMap((command) => command.kind === 'fault.inject' ? [command.carrier] : []);
         expect(bothCarriers).toEqual(['rtc', 'ws', 'rtc', 'ws', 'rtc', 'ws']);
     });

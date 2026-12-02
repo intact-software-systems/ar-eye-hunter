@@ -1,7 +1,7 @@
 import type { RallarBlackBoxTestCommand } from '../../../../rallar-black-box-test-contracts.ts';
 
 import { ALM_CONFORMANCE_FALLBACK_CARRIERS } from '../../alm-conformance-carriers.ts';
-import { toRtcHeldMessageFaultCommands, toRtcHeldSendCommands } from '../../alm-conformance-fault-commands.ts';
+import { toRtcHeldSends } from '../../alm-conformance-fault-commands.ts';
 import { toOrderedSendCommands, toReachedCommands } from '../../alm-conformance-ordering-commands.ts';
 import {
     SMOKE_TAGS,
@@ -44,6 +44,7 @@ export const handOverMidStream: AlmConformanceScenarioDefinition = {
  */
 function toMidStreamSenderCommands(sender: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
     const toSend = (seq: number) => toOrderedSendCommands(sender, seq, HAND_OVER_SEND_OPTIONS);
+    const handedOver = toRtcHeldSends(sender, HANDED_OVER_SEQS, toSend);
     const reachedLater = [
         ...toSequences(1, LAST_BEFORE_HAND_OVER - 1),
         ...toSequences(LAST_BEFORE_HAND_OVER + 1, STREAM_LENGTH)
@@ -51,12 +52,10 @@ function toMidStreamSenderCommands(sender: AlmConformanceStepInput): readonly Ra
     return [
         ...toSequences(1, LAST_BEFORE_HAND_OVER).flatMap(toSend),
         ...toReachedCommands({ ...sender, index: LAST_BEFORE_HAND_OVER }),
-        ...toRtcHeldSendCommands(sender, HANDED_OVER_SEQS, toSend),
+        ...handedOver.held,
         ...toSequences(FIRST_AFTER_HAND_OVER, STREAM_LENGTH).flatMap(toSend),
         ...reachedLater.flatMap((seq) => toReachedCommands({ ...sender, index: seq })),
         ...HANDED_OVER_SEQS.flatMap((seq) => toHandedOverToWsAssertions({ ...sender, index: seq })),
-        ...HANDED_OVER_SEQS.flatMap((seq) =>
-            toRtcHeldMessageFaultCommands({ ...sender, index: seq }, `release-message-${seq}`, 0)
-        )
+        ...handedOver.release
     ];
 }

@@ -62,18 +62,6 @@ export function toHeldMessageFaultCommands(
 }
 
 /**
- * {@link toHeldMessageFaultCommands} on the RTC leg alone, under the same ids. Over `rtc-with-ws-fallback` the third
- * `not-ready` attempt hands the message to WS (D56), whose copy flows.
- */
-export function toRtcHeldMessageFaultCommands(
-    step: AlmConformanceMessageStepInput,
-    name: string,
-    remaining: 'until-cleared' | 0
-): readonly RallarBlackBoxTestCommand[] {
-    return toMessageHoldCommands({ step, name, remaining, carriers: ['rtc'] });
-}
-
-/**
  * The message of `step.index`, sent by `send`, leaves held while later sends pass: the hold of the scenario's type
  * covers it until its message id is known, then the message hold takes over and the type's is released. The message
  * hold keeps it held across every retransmission until the same ids with `remaining: 0` release it.
@@ -90,27 +78,40 @@ export function toHeldSendCommands(
     ];
 }
 
+/** Sends whose RTC leg is held: the sends under their hold, and the release of each message hold for later. */
+export interface AlmConformanceRtcHeldSends {
+    readonly held: readonly RallarBlackBoxTestCommand[];
+    readonly release: readonly RallarBlackBoxTestCommand[];
+}
+
 /**
  * {@link toHeldSendCommands} on the RTC leg alone, for the consecutive sends `indexes` that `toSend` sends: one hold of
  * the scenario's type, named for the sends, covers each until its message id is known and its message hold took over.
- * Over `rtc-with-ws-fallback` each held message hands over to WS and its WS copy flows, while every send outside the
- * hold stays on RTC.
+ * Over `rtc-with-ws-fallback` each held message hands over to WS after its third `not-ready` attempt (D56) and its WS
+ * copy flows, while every send outside the hold stays on RTC. `release` lifts each message hold under its own id.
  */
-export function toRtcHeldSendCommands(
+export function toRtcHeldSends(
     step: AlmConformanceStepInput,
     indexes: readonly number[],
     toSend: (index: number) => readonly RallarBlackBoxTestCommand[]
-): readonly RallarBlackBoxTestCommand[] {
+): AlmConformanceRtcHeldSends {
     const rtc = { step, carriers: ['rtc'] } as const;
     const sends = indexes.join('-');
-    return [
-        ...toTypeHoldCommands({ ...rtc, name: `hold-${sends}`, remaining: 'until-cleared' }),
-        ...indexes.flatMap((index) => [
-            ...toSend(index),
-            ...toRtcHeldMessageFaultCommands({ ...step, index }, `hold-message-${index}`, 'until-cleared')
-        ]),
-        ...toTypeHoldCommands({ ...rtc, name: `release-${sends}`, remaining: 0 })
-    ];
+    const toMessageHold = (index: number, remaining: 'until-cleared' | 0) =>
+        toMessageHoldCommands({
+            step: { ...step, index },
+            name: `${remaining === 0 ? 'release' : 'hold'}-message-${index}`,
+            remaining,
+            carriers: ['rtc']
+        });
+    return {
+        held: [
+            ...toTypeHoldCommands({ ...rtc, name: `hold-${sends}`, remaining: 'until-cleared' }),
+            ...indexes.flatMap((index) => [...toSend(index), ...toMessageHold(index, 'until-cleared')]),
+            ...toTypeHoldCommands({ ...rtc, name: `release-${sends}`, remaining: 0 })
+        ],
+        release: indexes.flatMap((index) => toMessageHold(index, 0))
+    };
 }
 
 function toTypeHoldCommands(

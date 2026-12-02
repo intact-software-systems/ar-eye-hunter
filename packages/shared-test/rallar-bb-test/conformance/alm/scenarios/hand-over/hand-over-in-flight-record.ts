@@ -4,8 +4,7 @@ import { ALM_CONFORMANCE_FALLBACK_CARRIERS } from '../../alm-conformance-carrier
 import {
     toHeldMessageFaultCommands,
     toHeldSendCommands,
-    toRtcHeldMessageFaultCommands,
-    toRtcHeldSendCommands
+    toRtcHeldSends
 } from '../../alm-conformance-fault-commands.ts';
 import {
     toOrderedSendCommands,
@@ -53,16 +52,17 @@ function toInFlightRecordSenderCommands(sender: AlmConformanceStepInput): readon
     const toSend = (seq: number) => toOrderedSendCommands(sender, seq, HAND_OVER_SEND_OPTIONS);
     const held = { ...sender, index: 2 };
     const overtaking = { ...sender, index: 3 };
+    const handedOver = toRtcHeldSends(sender, [overtaking.index], toSend);
     return [
         ...toSend(1),
         ...toReachedCommands({ ...sender, index: 1 }),
         ...toHeldSendCommands(held, toSend(held.index)),
-        ...toRtcHeldSendCommands(sender, [overtaking.index], toSend),
+        ...handedOver.held,
         ...toSentCommands(overtaking),
         toPauseCommand(sender, `server-delivery-${overtaking.index}`, SERVER_DELIVERY_MS),
         ...toHeldMessageFaultCommands(held, `release-message-${held.index}`, 0),
         ...[held, overtaking].flatMap(toReachedCommands),
         ...toHandedOverToWsAssertions(overtaking),
-        ...toRtcHeldMessageFaultCommands(overtaking, `release-message-${overtaking.index}`, 0)
+        ...handedOver.release
     ];
 }
