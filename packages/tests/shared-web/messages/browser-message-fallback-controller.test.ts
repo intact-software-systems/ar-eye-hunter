@@ -1,5 +1,4 @@
 import { BrowserDeliverySettlements } from '@shared-web/browser/connection/browser-delivery-settlements.ts';
-import { BrowserMessageFallbackController } from '@shared-web/browser/messages/browser-message-fallback-controller.ts';
 import { BrowserRallarDeliveryRegistry } from '@shared-web/browser/messages/browser-rallar-delivery-registry.ts';
 import { BrowserRallarMessageDispatch } from '@shared-web/browser/messages/browser-rallar-message-dispatch.ts';
 import { BrowserSessionDeliveries } from '@shared-web/browser/messages/browser-session-deliveries.ts';
@@ -409,12 +408,18 @@ describe('post-admission fallback within the deadline (D56)', () => {
         expect(fixture.admissions.map((admission) => admission.carrier)).toEqual(['rtc']);
     });
 
-    it('lets a track\'s next task start once a hand-over or admission held the track for 10.5 s without settling', async () => {
+    it('lets a track\'s next task start once the registry\'s timers count 10.5 s of a task holding it without settling', async () => {
         const timers = createManualTimers(0);
-        const controller = new BrowserMessageFallbackController(timers);
+        const deliveries = new BrowserRallarDeliveryRegistry({
+            nowMs: Date.now,
+            timers,
+            retainTerminalMs: 60_000,
+            maxEntries: 512,
+            cancel: () => {}
+        });
         const ran: string[] = [];
-        void controller.runInTrackOrder('track', () => new Promise<void>(() => {}));
-        const next = controller.runInTrackOrder('track', async () => {
+        void deliveries.runInTrackOrder('track', () => new Promise<void>(() => {}));
+        const next = deliveries.runInTrackOrder('track', async () => {
             ran.push('next');
         });
         await new Promise((resolve) => setTimeout(resolve, 0));
