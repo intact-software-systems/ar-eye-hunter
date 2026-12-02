@@ -341,11 +341,22 @@ not reported as failed merely because the previous room preserved its ban. Expli
 prevents stale cached presence from reselecting that room; a new successful entry selects it anew.
 
 A session that relays for others in its accepted RTC layout (two or more neighbours) drains before it leaves: it
-writes the drain, waits until its room snapshot names a later accepted layout, keeps relaying for the forwarding half
-of the replaced-layout overlap, and only then writes its departure, so `rooms.leave` resolves about half the overlap
-after the room's re-plan. A drain the server answers without marking the session, or refuses, leaves at once; a
-promotion not seen within 5 s (`RELAY_DRAIN_PROMOTION_CAP_MS`) leaves anyway; an abort of the operation ends the wait
-and answers the departure as any aborted leave. A session with fewer neighbours leaves at once.
+writes the drain, waits until its room snapshot names an accepted layout planned after the drain (from a presence
+revision at or past the one the drain answered), keeps relaying for the forwarding half of the replaced-layout overlap,
+and only then writes its departure, so `rooms.leave` resolves about half the overlap after the room's re-plan. A drain
+the server answers without marking the session, or refuses, leaves at once; a promotion not seen within 5 s
+(`RELAY_DRAIN_PROMOTION_CAP_MS`) leaves anyway. A session with fewer neighbours leaves at once.
+
+An abort of the operation ends the drain, not the leave: the departure (the presence disconnect, then the membership
+leave) is still written, outside the aborted signal and with the operation's own retry and timeout, the room is
+forgotten locally, and `rooms.leave` then rejects with the abort's reason. A departure that fails after a drain (a 5xx
+or a network failure) rejects the leave and leaves the session marked draining, so the room keeps it out of its
+layouts, until the app retries the leave, the page reconnects with a new presence generation, or the presence lease
+ends.
+
+A room switch waits for that drain. `rooms.join(...)` and `rooms.create(...)` enter the new room first and then leave
+the current one, so for a relay they resolve only once its drain and departure have finished, about 6 to 9 s at the
+default overlap, and the room-change queue waits with them.
 
 A bound room session's `refresh()` also clears the matching active selection when the server explicitly
 reports `member-banned` or `member-removed`, then rejects with that policy error. It evicts only the
@@ -651,7 +662,11 @@ A room session that relays for others asks to drain before it leaves.
 `{ generationId, principalId?, reason? }` for the authenticated session only and sets the
 session's `drainingAtEpochMs` to the server's time once; a repeat keeps that
 instant and writes nothing, as does a drain naming another generation or a
-session that is no longer active. The session stays `active`: it is a live member
+session that is no longer active. Only a relay may drain: the server marks the
+session only when the room's accepted layout gives it two or more neighbours, the
+same rule the browser applies. Any other drain, a leaf's or one in a room with no
+accepted layout, is a no-op that writes no mark and no event and queues no
+re-plan, so it never passes a `commanded` room's hold. The session stays `active`: it is a live member
 that relays and delivers. `GroupSnapshot.activeSessions[].drainingAtEpochMs` and
 the group-state delta carry the mark, which is `null` until the drain and is
 cleared only by a connect of a new presence generation; a re-PUT of the same

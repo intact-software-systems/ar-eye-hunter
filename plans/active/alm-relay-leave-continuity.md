@@ -35,20 +35,21 @@ members accept after a leave:
 - roster, presence and snapshot versions each move up by one;
 - the accepted layout is still v1.
 
-The test has two cases:
+The test first had two cases, written red first on `main` at `65ef0d5d2`:
 
-- **The relay-leave case is red on `main` [run].** `a` and `c` accept the snapshot without `b`. `b` still holds v1 and
-  its lanes to `a` and `c` are still open. `a` sends one live frame (best-effort, `ack: 'none'`, volatile, 1 s TTL).
-  The test asserts that `c` delivers it, and on `main` it does not:
+- **The relay-leave case was red [run].** `a` and `c` accept the snapshot without `b`. `b` still holds v1 and its lanes
+  to `a` and `c` are still open. `a` sends one live frame (best-effort, `ack: 'none'`, volatile, 1 s TTL). The test
+  asserted that `c` delivers it, and on `main` it did not:
   - `a`'s enqueue verdict is `unroutable`, `no-route`, "Skipping RTC outbound dispatch without planned transport
     messages";
   - `a` sends no copy to `b` and none to `c`;
   - `c` would answer a copy relayed by `b` with `pending`, "Awaiting room session authority";
   - `c` would admit a copy sent straight from `a`.
-- **The control passes [run].** Once `a` and `c` accept the next layout `a`-`c` over an open edge, the frame arrives.
+- **The control passed [run].** Once `a` and `c` accept the next layout `a`-`c` over an open edge, the frame arrives.
 
-The test is the lowest boundary that shows the loss. It pins today's order of events, in which the departure reaches
-the others while the accepted layout still names the relay. Section 4 says which option turns it and which replaces it.
+That case pinned the order of events in which the departure reaches the others while the accepted layout still names
+the relay. The build (section 8) removes that order for a voluntary leave, so the case now pins the refusal: a departed
+relay is never trusted. The same file holds the drain's mesh cases.
 
 ## 3. The mechanism
 
@@ -110,8 +111,9 @@ again, and its default TTL is 1 s (`AL_LIVE_CHANNEL_TTL_MS`).
 
 ## 4. Options
 
-Each option is weighed against the same acceptance (section 5). The bundle figures are estimates. Each slice measures
-its own. `browser/rallar.ts` stands at 339.06 of 340 KiB (`packages/shared-web/bundle-budgets.json`).
+Each option is weighed against the same acceptance (section 5). The bundle figures are estimates, made when
+`browser/rallar.ts` stood at 339.06 of 340 KiB (`packages/shared-web/bundle-budgets.json`). Section 8 gives the built
+figure.
 
 ### O1. The leaving relay hands its subtree on, then leaves (recommended)
 
@@ -162,12 +164,12 @@ What it does not cover:
 
 Those have no time to drain. They stay a stated 1.0 limit, or O3 (question 5).
 
-**Turning the test.** The committed test pins today's event order: a departure that reaches the others while the
-accepted layout still names the relay. Under O1 that order never happens for a voluntary leave. The slice will:
+**Turning the test.** The committed test pinned the event order of `main`: a departure that reaches the others while
+the accepted layout still names the relay. Under O1 that order never happens for a voluntary leave. So:
 
-- rewrite the case to assert the refusal, which pins that a departed relay is never trusted;
-- add, red first, a leave-workflow test: a relay drains, then departs; a leaf departs at once;
-- add a mesh test: a live frame sent at each step of the drain reaches `c`.
+- the case asserts the refusal, which pins that a departed relay is never trusted;
+- a leave-workflow test, red first, pins that a relay drains, then departs, and a leaf departs at once;
+- a mesh test pins that a live frame sent at each step of the drain reaches `c`.
 
 ### O2. A leave as a re-plan: the departed relay keeps relay authority through the overlap
 
@@ -324,57 +326,76 @@ Two findings of the build change how slice 3 sees its promotion:
 
 ## 8. The build
 
-The build follows the rulings of section 6. Each slice is written test first by an implementer and checked by a
-reviewer.
+The build follows the rulings of section 6. Each slice was written test first by an implementer and checked by a
+reviewer. This is what it does.
 
 ### The drain mark
 
-The mark is a required presence session field, `drainingAtEpochMs: number | null`. It is `null` until the session
-drains. A connect of a new presence generation resets it to `null`; a re-PUT of the same generation, as
-`entry/presence-reconnect.ts` sends after a socket change, keeps it, so a reconnect mid-drain does not re-plan the relay
-back in. The session's `status` stays `active`, so no authority check changes: a draining session is a live member that
-relays and delivers.
+- The mark is a required presence session field, `drainingAtEpochMs: number | null`. It is `null` until the session
+  drains.
+- A connect of a new presence generation resets it to `null`. A re-PUT of the same generation keeps it, as
+  `entry/presence-reconnect.ts` sends after a socket change. So a reconnect mid-drain does not re-plan the relay back in.
+- The session's `status` stays `active`. No authority check changes: a draining session is a live member that relays
+  and delivers.
+- The field rides the stored row, the snapshot, the delta and OpenAPI, as `publicationKey` did in #776. Stored rows are
+  JSON in `runtime_state_store`, so there is no Prisma migration. There is no reader for a row written before the field
+  existed: presence rows are short-lived, and the web and the API deploy together.
 
-The field rides the stored row, the snapshot, the delta and OpenAPI, as `publicationKey` did in #776. Stored rows are
-JSON in `runtime_state_store`, so there is no Prisma migration. As with #776, there is no reader for a row written
-before the field existed: presence rows are short-lived, and the web and the API deploy together.
+### The drain command and its relay check
 
-### Slices
+- `GROUP_PRESENCE_DRAIN` is an AppInbox presence command. Its route,
+  `POST .../sessions/{sessionId}/drain/requests/{requestId}`, sits beside the disconnect route.
+- Only a relay may drain (ruling 8). The command's read phase loads the room's accepted layout. It marks the caller's
+  own active session only when that layout gives the session two or more neighbours.
+- Any other drain writes nothing: a leaf's, one the layout does not name, and one in a room with no active accepted
+  layout. It writes no mark, no event and no re-plan, so it never passes a commanded room's hold.
+- A repeat keeps the first instant. A stale generation, a disconnected session and a group no longer active write
+  nothing.
+- The browser and the server share one rule, `isLayoutRelay` in `packages/shared/api/overlay-topology.ts`.
+- A drain writes one `session-draining` event and presence-summary work. The summary counts the mark as topology input,
+  so the drain reaches the snapshot and the delta.
+- The command is in the route census, the state-write evidence and the OpenAPI contract test. The black-box recipe
+  `api-v1-group-presence-relay-drain` drains a relay in an accepted mesh. `api-v1-group-presence` pins a leaf's no-op.
 
-1. **The drain command.**
-   - A new AppInbox presence command, `GROUP_PRESENCE_DRAIN`, with its route beside the disconnect route. It is modelled
-     on the heartbeat. It marks the caller's own active session draining once; a repeat is idempotent and keeps the
-     first instant. A drain on a group that is no longer active (an expired temporary or event room) writes nothing, so
-     the leaver has nothing to wait for and leaves at once.
-   - It enqueues presence-summary work. The summary counts the field as topology input
-     (`groupPresenceSessionTopologyInputsEqual`), so a drain reaches the snapshot and the delta and queues a re-plan.
-   - It joins the registries:
-     - the route census;
-     - the state-write evidence;
-     - the OpenAPI contract test;
-     - a black-box recipe in `tests/api-v1/api-v1-group-presence.json`.
-2. **The planner leaves draining sessions out.**
-   - The planning authority's session set excludes draining sessions. The input fingerprint hashes the same set.
-     `readGroupMemberSessionIds` is not changed, since authorization reads it.
-   - A drain's topology work is due at once, as an arrival up to the expected member count is. The planned layout's
-     1,000 ms age floor still holds.
-3. **The browser drains a relay before it leaves.**
-   - `leaveStateGroup` first reads the session's accepted layout. Then:
-     - **A session with fewer than two neighbours relays nothing.** It leaves as today.
-     - **A relay drains.** It writes the drain and waits for its own promotion of a layout that no longer names it as a
-       relay. It then waits `computeReplacedLayoutForwardingMs(rtcReplacedLayoutOverlapMs)` and writes the disconnect
-       and the membership leave. Only then does `rooms.leave` resolve.
-   - A promotion that has not come within a cap leaves anyway. The slice states the cap and the reason for it.
-   - An abort signal ends the drain and leaves at once.
-4. **The tests and the documents.**
-   - The witness test becomes the refusal pin: a departed relay is never trusted.
-   - A mesh test shows a live frame reaching `c` at each step of a drain.
-   - The leave-workflow tests pin the two orders: a relay drains first, a leaf leaves at once.
-   - Documents:
-     - the limits page (a relay that unloads or crashes);
-     - the publication workload document (the relay-leave section);
-     - item 22 of the production-readiness plan.
-5. **Acceptance.**
-   - Bundle budgets are measured.
-   - `six-agent-churn` runs three times over `rtc`, with the load recorded.
-   - The churn timing is checked against the longer leave.
+### The planner
+
+- The planning authority's session set leaves draining sessions out, and the input fingerprint hashes the same set.
+  `readGroupMemberSessionIds` is unchanged, since authorization reads it.
+- A drain's topology work is due at once, with no debounce. The planned layout's 1,000 ms age floor still holds.
+- A drain's re-plan is commanded work, so it passes a commanded room's hold (ruling 6). The departure that follows is
+  held there, as any automatic re-plan is.
+
+### The held layout
+
+- A layout is delivered only to the sessions it names. So the draining relay never receives the layout planned without
+  it.
+- The relay keeps routing over the room layout it holds while its own presence drains (`isRoutedRoomLayoutOverlay`).
+  Its snapshot sync keeps that layout when the snapshot names a newer one (`isHeldLayoutKeptWhileDraining`).
+- The others admit the relay as a neighbour of the layout they replaced, for the overlap, because its session is still
+  active.
+
+### The browser's leave
+
+- `rooms.leave` reads the session's accepted room layout. A session with fewer than two neighbours leaves as before.
+- A relay writes the drain. It then waits for its room snapshot to name an accepted layout planned after the drain:
+  one whose `presenceRevision` is at or past that of the snapshot the drain answered.
+- It then relays for `computeReplacedLayoutForwardingMs` of the served overlap, half of it. Then it writes the
+  disconnect and the membership leave, and only then does `rooms.leave` resolve.
+- A drain answered without a mark, or refused, leaves at once.
+- The cap is 5 s (`RELAY_DRAIN_PROMOTION_CAP_MS`). A promotion not seen by then leaves anyway. #995 measured a whole
+  re-plan at 0.8 to 1.6 s, so 5 s is several times that under load.
+- An abort ends the drain, not the leave. The departure is still written, outside the aborted signal and with the
+  operation's own retry and timeout. `rooms.leave` then rejects with the abort's reason.
+- A departure that fails after a drain rejects the leave and leaves the session draining. It stays so until the app
+  retries the leave, the page reconnects with a new generation, or the presence lease ends.
+- A room switch waits for the drain (ruling 7). `rooms.join` and `rooms.create` enter the new room, then leave the old
+  one, so a relay's switch takes about 6 to 9 s longer.
+
+### What remains
+
+- A relay that unloads or crashes has no time to drain (ruling 5). The limits page states it.
+- A drain's re-plan is frozen while the room's stage freezes topology work. The relay then waits its cap and leaves as
+  before. The limits page states it, with the failed departure.
+- Acceptance: three local `six-agent-churn` runs over `rtc`, with the load and the churn timing recorded in the
+  publication workload document.
+- The bundle stays inside its budget: `browser/rallar.ts` is 339.8 of 340 KiB (brotli) after the final fix round.

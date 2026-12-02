@@ -299,6 +299,15 @@ These are observations of those runs on one machine under that load; no test pin
 
 ### A relay that leaves
 
+A relay's leave now drains first (#1011, plan item 22, rulings of 2026-11-30 and 2026-12-02 in
+`plans/active/alm-relay-leave-continuity.md`). A churner whose accepted layout gives it two or more
+neighbours asks the server to drain. The room re-plans without it at once, while it still relays over
+the layout it holds. Once its room names a layout planned after the drain, it relays for half the
+overlap more, then writes its departure. A churner that is a leaf leaves as before. The figures below
+are the before: the runs of #995, with no drain.
+
+#### Before the drain
+
 In a room of six the accepted layout is a tree, and a stable subscriber can be fed only through a
 churner. When that churner leaves, the subscriber's lane to it closes, and frames sent until the new
 layout is accepted and its lanes open never reach it: a live frame is best-effort and is not
@@ -323,6 +332,13 @@ the leave about 6.0 s into the window left about a second without a lane, at a 5
 costs a stable subscriber more than 3 of 60 frames, or more than 4 of 90, as round 2b did. A fix
 design is queued. Make-before-break covers a planned re-plan, whose old edges stay up through the
 transition; it does not cover a relay that leaves, whose edges close with it.
+
+#### After the drain
+
+**Pending: three `six-agent-churn` runs over `rtc` from #1011's head, each with its load, are to be
+added here.** Each run records the stable subscribers behind a churner, the frames each lost, the
+drain, its promotion and the departure, and whether the churn timing (two cycles of 6 s present,
+about 9 s of drain, 3 s away and the rejoin) fits the 45 s window.
 
 The churn points have these limits:
 

@@ -2378,6 +2378,15 @@ and added one row to the matrix.
     frame lost behind a churner. Unblocked by: nothing. Meets: the RTC routing in
     `packages/shared/multicast/room-authority/` and the browser overlay, and the bundle budgets
     (P9); the design names the rest.
+    - **Rulings.** Eight, recorded word for word in `plans/active/alm-relay-leave-continuity.md`,
+      section 6. On 2026-11-30: 1, O1, drain then leave; 2, `rooms.leave` resolves at the drain's
+      end; 3, the relay keeps relaying for half the overlap; 4, the mark is a presence session
+      state; 5, a relay that unloads or crashes is a stated 1.0 limit; 6, a drain passes a
+      commanded room's hold. On 2026-12-02: 7, a room switch waits for the drain; 8, only a relay
+      may drain.
+    - **Build.** In #1011: a relay's `rooms.leave` drains first, the server marks only a relay, the
+      planner leaves a draining session out, and the limits page states what remains. Acceptance
+      is pending three local `six-agent-churn` runs over `rtc`.
 
 ### Notes for the maintainer, not queued
 
