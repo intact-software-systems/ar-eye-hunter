@@ -41,11 +41,12 @@ const MINTING_PLANNER: ALOutboundPlanner<OutboundTestPayload> = (msg) => ({
 
 const postgresIt = process.env.RALLAR_POSTGRES_INTEGRATION === '1' ? it : it.skip;
 
+// A latest-wins row is keyed by its sender (ruled 2026-12-02), so the decisions that share it are one sender's.
 describe('Postgres outbound shared supersedence', () => {
     postgresIt('rejects an earlier supersedence observation even when its commit starts after another connection commits', async () => {
         const [first, second] = await createStores();
         const older = createSupersedingMessage('sender-a', 1);
-        const newer = createSupersedingMessage('sender-b', 2);
+        const newer = createSupersedingMessage('sender-a', 2);
         const oldDecision = await readSupersedingBundle(first, older);
         const newDecision = await readSupersedingBundle(second, newer);
 

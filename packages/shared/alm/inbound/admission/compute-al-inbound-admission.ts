@@ -268,10 +268,10 @@ export function computeALInboundBufferedRelease(
                 )
             },
             ...(deliverable
-                ? toALInboundSupersedenceMutations(
-                    supersedenceAcceptance,
-                    read.snapshot.plan.supersedence.key
-                )
+                ? toALInboundSupersedenceMutations(supersedenceAcceptance, {
+                    senderId: read.snapshot.msg.id.senderId,
+                    supersedenceKey: read.snapshot.plan.supersedence.key
+                })
                 : []),
             ...acknowledgements.mutations
         ],

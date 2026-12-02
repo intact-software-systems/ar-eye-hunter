@@ -490,6 +490,14 @@
       "class": "transport-direct",
       "stores": ["alm-inbound-admission"]
     },
+    "rowFamilies packages/shared/alm/inbound/al-inbound-supersedence-keys.ts#toALInboundSupersedenceLatestKey": {
+      "class": "transport-direct",
+      "stores": ["alm-inbound-admission"]
+    },
+    "rowFamilies packages/shared/alm/inbound/al-inbound-supersedence-keys.ts#toALInboundSupersedenceReplacementKey": {
+      "class": "transport-direct",
+      "stores": ["alm-inbound-admission"]
+    },
     "rowFamilies packages/shared/alm/inbound/al-inbound-work-entry.ts#toALInboundWorkKey": {
       "class": "transport-direct",
       "stores": ["alm-inbound-admission"]

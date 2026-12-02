@@ -51,12 +51,21 @@ export function toALOutboundNotYetInSyncRetryKey(namespace: string, msgId: strin
     return `${namespace}:not-yet-in-sync-retry:${msgId}`;
 }
 
-export function toALOutboundSupersedenceLatestKey(namespace: string, supersedenceKey: string): string {
-    return `${namespace}:supersedence:latest:${supersedenceKey}`;
+/**
+ * A latest-wins row belongs to one sender's stream: the key the application named, under the sender of the message, so
+ * a relay's row for one sender's stream is never another sender's.
+ */
+export function toALOutboundSupersedenceLatestKey(
+    namespace: string,
+    senderId: string,
+    supersedenceKey: string
+): string {
+    return `${namespace}:supersedence:latest:${senderId}:${supersedenceKey}`;
 }
 
-export function toALOutboundSupersedenceReplacementKey(namespace: string, msgId: string): string {
-    return `${namespace}:supersedence:replacement:${msgId}`;
+/** A replacement row marks one sender's message replaced; a `replacesMsgId` reaches only its own sender's messages. */
+export function toALOutboundSupersedenceReplacementKey(namespace: string, senderId: string, msgId: string): string {
+    return `${namespace}:supersedence:replacement:${senderId}:${msgId}`;
 }
 
 export function toALOutboundControlHistoryKey(namespace: string, kind: string, msgId: string): string {

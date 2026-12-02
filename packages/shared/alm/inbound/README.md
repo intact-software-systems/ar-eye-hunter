@@ -1321,7 +1321,8 @@ written-key guard decides the schedule alike on all three. The schedule module
 is the proof: it runs that schedule over memory, IndexedDB and pglite for both stores and names,
 per case, the written key whose guard decides it — the dedup key, the supersedence latest, the
 ordering track, the outbound supersedence latest and the outbound sender version, which two messages of one sender,
-each on its own ordering track, share and nothing else; the same-message
+each on its own ordering track, share and nothing else. A supersedence latest is one sender's row (below), so its two
+writers are one sender's messages; the same-message
 case of
 [`inbound-supersedence-concurrency.test.ts`](../../../tests/shared/alm/inbound-supersedence-concurrency.test.ts)
 covers the message owner on the same three backends. An admission, send, or ACK against a different
@@ -1340,6 +1341,20 @@ outlive the owned work the same bundle writes; a bundle whose provenance expires
 rejected. For the fresh volatile pair alone, `retainUntilMs` is an upper bound: its existing
 maintenance turn can remove the full envelope earlier once no live direct work, buffered
 slot or owed child-forwarding receipt requires it. Owner and receipt facts remain held.
+
+A latest-wins message keys its supersedence rows by its sender
+([`al-inbound-supersedence-keys.ts`](./al-inbound-supersedence-keys.ts)): the stream's latest row is
+`<namespace>:supersedence:latest:<senderId>:<supersedenceKey>` and a replaced message's row is
+`<namespace>:supersedence:replacement:<senderId>:<msgId>`, with `msg.id.senderId` the sender, so another sender naming
+the same key, or a `replacesMsgId` naming another sender's message, writes rows of its own sender alone. The plan, the
+owner row, the wire `qos.supersedence` and diagnostics keep the key the application named. At the WS server the sender
+is the one the origin check proved; at a browser over WS, the one the server proved; over RTC, proven only for a copy
+whose publication proof verifies. Rows written under the earlier key shapes, `supersedence:latest:<supersedenceKey>` and
+`supersedence:replacement:<msgId>`, are read by nothing and expire with their track TTL; there is no migration, so a
+stream's first value after the change is judged against no latest row. The maintainer ruled the stream per sender on
+2026-11-30 ("Own streams only (Recommended)") and the row shapes on 2026-12-02 ("Re-key in approved stores
+(Recommended)", "At the store row key (Recommended)", "msg.id.senderId (Recommended)", "Key it by sender
+(Recommended)").
 
 ## Replay authority and deadlines
 

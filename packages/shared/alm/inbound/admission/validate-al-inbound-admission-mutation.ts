@@ -90,9 +90,10 @@ function matchesOriginalObservation(mutation: ALInboundAdmissionMutation, bundle
         case 'set-ordering':
             return mutation.trackKey === observed.ordering?.trackKey;
         case 'set-supersedence-latest':
-            return mutation.supersedenceKey === observed.supersedence.key;
+            return mutation.senderId === observed.senderId && mutation.supersedenceKey === observed.supersedence.key;
         case 'set-supersedence-replacement':
-            return mutation.value.byMsgId === observed.msgId && observed.supersedence.key !== undefined;
+            return mutation.senderId === observed.senderId && mutation.value.byMsgId === observed.msgId &&
+                observed.supersedence.key !== undefined;
         case 'set-delivery-progress':
             return mutation.trackKey === observed.deliveryProgress?.trackKey &&
                 mutation.value.expireAtTimestamp >= (observed.deliveryProgress.value?.expireAtTimestamp ?? 0) &&

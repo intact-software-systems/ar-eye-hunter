@@ -52,9 +52,9 @@ describe('a WS client naming another member\'s latest-wins key at the server', (
             'a-3': { kind: 'admitted' }
         });
         expect(run.fixture.delivered.map((message) => message.id.msgId)).toEqual(['a-1', 'b-1', 'a-2', 'a-3']);
-        expect(readStreamFrames(run.recipientC)).toEqual(['a-1', 'b-1', 'a-2', 'a-3']);
-        expect(readStreamFrames(run.memberB)).toEqual(['a-1', 'a-2', 'a-3']);
-        expect(readStreamFrames(run.fixture.socket)).toEqual(['b-1']);
+        await expect.poll(() => readStreamFrames(run.recipientC)).toEqual(['a-1', 'b-1', 'a-2', 'a-3']);
+        await expect.poll(() => readStreamFrames(run.memberB)).toEqual(['a-1', 'a-2', 'a-3']);
+        await expect.poll(() => readStreamFrames(run.fixture.socket)).toEqual(['b-1']);
         expect(await readLatestRows(run.fixture)).toEqual([
             { key: `${NAMESPACE}:supersedence:latest:session-1:${A_STREAM_KEY}`, latestMsgId: 'a-3' },
             { key: `${NAMESPACE}:supersedence:latest:session-2:${A_STREAM_KEY}`, latestMsgId: 'b-1' }
@@ -75,7 +75,7 @@ describe('a WS client naming another member\'s latest-wins key at the server', (
             'a-2': { kind: 'admitted' },
             'a-1': { kind: 'not-admitted', reason: 'Message superseded by a-2' }
         });
-        expect(readStreamFrames(run.recipientC)).toEqual(['a-2']);
+        await expect.poll(() => readStreamFrames(run.recipientC)).toEqual(['a-2']);
     });
 
     // B names the id of A's next value in `replacesMsgId` (an id B predicts or has seen). The replacement row it writes
@@ -89,7 +89,7 @@ describe('a WS client naming another member\'s latest-wins key at the server', (
         ]);
 
         expect(run.answers['a-2']).toEqual({ kind: 'admitted' });
-        expect(readStreamFrames(run.recipientC)).toEqual(['a-1', 'b-1', 'a-2']);
+        await expect.poll(() => readStreamFrames(run.recipientC)).toEqual(['a-1', 'b-1', 'a-2']);
         expect(await readReplacedBy(run.fixture, 'session-1', 'a-2')).toBeUndefined();
         expect(await readReplacedBy(run.fixture, 'session-2', 'a-2')).toBe('b-1');
     });

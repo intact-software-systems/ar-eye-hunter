@@ -424,8 +424,10 @@ function appendSupersedenceMutations<TPrepared>(
         return;
     }
 
+    const senderId = read.msg.id.senderId;
     mutations.push({
         kind: 'set-supersedence-latest',
+        senderId,
         supersedenceKey: tracking.key,
         expected: read.supersedence.latest,
         value: read.supersedenceAcceptance.latestWrite
@@ -433,6 +435,7 @@ function appendSupersedenceMutations<TPrepared>(
     for (const replacement of read.supersedenceAcceptance.replacementWrites) {
         mutations.push({
             kind: 'set-supersedence-replacement',
+            senderId,
             msgId: replacement.msgId,
             value: replacement.value,
             observed: replacement.msgId === tracking.replacesMsgId ? read.supersedence.replacesReplacement : undefined

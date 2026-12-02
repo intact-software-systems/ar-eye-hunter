@@ -478,6 +478,17 @@ Every stored key is `topicId/resourceId/contextId`. Outbound work is
 mirrors that locator under `AL_OUTBOUND_IDENTITY`. The owner leads the key so one
 browser session's rows are a bounded key-range delete rather than a scan.
 
+A latest-wins message keys its supersedence rows by its own sender
+([`al-outbound-admission-keys.ts`](./admission/al-outbound-admission-keys.ts)): the stream's latest row is
+`<namespace>:supersedence:latest:<senderId>:<supersedenceKey>` and a replaced message's row is
+`<namespace>:supersedence:replacement:<senderId>:<msgId>`. A relay that enqueues other senders' messages, the WS
+server on its durable lane and an RTC relay forwarding another origin's room message, so keeps one stream per sender,
+and the sender version a commit fences on covers every writer of that sender's rows. The plan's
+`supersedenceTracking.key`, the stored row and the stamped `qos.supersedence` keep the key the application named. Rows
+of the earlier shapes, `supersedence:latest:<supersedenceKey>` and `supersedence:replacement:<msgId>`, are read by
+nothing and expire with their track TTL; there is no migration. Ruled on 2026-12-02: "Scope outbound too
+(Recommended)".
+
 Browser RTC and WS for the same local session share the durable lane's canonical scope and
 queue, with separate admission/action namespaces; each keeps its own memory pair. The bounded hashed physical key is a
 locator; the retained full-identity fact and exact content establish valid reuse.

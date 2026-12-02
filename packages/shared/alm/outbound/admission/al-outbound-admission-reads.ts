@@ -149,8 +149,12 @@ export interface ReadALOutboundCapturedPolicyInput {
     readonly timing?: ALOutboundCapturedPolicyTimingInvocation;
 }
 
-/** One supersedence read: the key's pointer, the message's own row, and a named predecessor's row. */
+/**
+ * One supersedence read, all under the message's sender: the key's pointer, the message's own row, and a named
+ * predecessor's row.
+ */
 export interface ALOutboundSupersedenceReadInput {
+    readonly senderId: string;
     readonly key: string | undefined;
     readonly msgId: string;
     /** Undefined skips that read: only an admission, which rewrites the predecessor's row, compares it. */
@@ -338,6 +342,7 @@ export class ALOutboundAdmissionReads<TPrepared> {
             return false;
         }
         const read = await this.readSupersedenceState(session, {
+            senderId: msg.id.senderId,
             key: tracking.key,
             msgId: msg.id.msgId,
             replacesMsgId: undefined
@@ -612,31 +617,32 @@ export class ALOutboundAdmissionReads<TPrepared> {
         session: ALAdmissionReadSession,
         input: ALOutboundSupersedenceReadInput
     ): Promise<ALOutboundSupersedenceReadState> {
-        const { key, msgId, replacesMsgId } = input;
+        const { senderId, key, msgId, replacesMsgId } = input;
         if (!key) {
             return {};
         }
         const [latest, replacement, replacesReplacement] = await Promise.all([
             this.readValue(
                 session,
-                toALOutboundSupersedenceLatestKey(this.namespace, key),
+                toALOutboundSupersedenceLatestKey(this.namespace, senderId, key),
                 (value) => decodeALAdmissionSupersedenceValue(value, 'latest')
             ),
-            this.readReplacementSupersedence(session, msgId),
+            this.readReplacementSupersedence(session, senderId, msgId),
             replacesMsgId === undefined || replacesMsgId === msgId
                 ? undefined
-                : this.readReplacementSupersedence(session, replacesMsgId)
+                : this.readReplacementSupersedence(session, senderId, replacesMsgId)
         ]);
         return { key, latest, replacement, replacesReplacement };
     }
 
     private async readReplacementSupersedence(
         session: ALAdmissionReadSession,
+        senderId: string,
         msgId: string
     ): Promise<ALReplacementSupersedenceValue | undefined> {
         return await this.readValue(
             session,
-            toALOutboundSupersedenceReplacementKey(this.namespace, msgId),
+            toALOutboundSupersedenceReplacementKey(this.namespace, senderId, msgId),
             (value) => decodeALAdmissionSupersedenceValue(value, 'replacement')
         );
     }
@@ -849,6 +855,7 @@ export class ALOutboundAdmissionReads<TPrepared> {
         const { session, outgoing, plan, nowMs } = input;
         const supersedenceInput = toALOutboundSupersedenceInput(plan.msg, plan);
         const supersedence = await this.readSupersedenceState(session, {
+            senderId: outgoing.msg.id.senderId,
             key: supersedenceInput?.key,
             msgId: outgoing.msg.id.msgId,
             replacesMsgId: supersedenceInput?.replacesMsgId

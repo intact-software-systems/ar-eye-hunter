@@ -26,6 +26,7 @@ import { createRuntimeStatePostgresSql, requirePostgresDatabaseUrl } from '../..
 
 const postgresIt = process.env.RALLAR_POSTGRES_INTEGRATION === '1' ? it : it.skip;
 
+// A latest-wins row is keyed by its sender (ruled 2026-12-02), so the decisions that share it are one sender's.
 describe('Postgres inbound shared supersedence', () => {
     postgresIt('admits independent messages from the same sender across concurrent connections', async () => {
         const [firstStores, secondStores] = await createStores();
@@ -66,7 +67,7 @@ describe('Postgres inbound shared supersedence', () => {
         const first = firstStores.admissionStore;
         const second = secondStores.admissionStore;
         const older = createMessage('sender-a', 1);
-        const newer = createMessage('sender-b', 2);
+        const newer = createMessage('sender-a', 2);
         const oldDecision = await readDecision(first, older);
         const newDecision = await readDecision(second, newer);
 
@@ -90,7 +91,7 @@ describe('Postgres inbound shared supersedence', () => {
         const first = firstStores.admissionStore;
         const second = secondStores.admissionStore;
         const older = createMessage('sender-a', 1);
-        const newer = createMessage('sender-b', 2);
+        const newer = createMessage('sender-a', 2);
         const oldDecision = await readDecision(first, older);
         const newDecision = await readDecision(second, newer);
 

@@ -33,6 +33,7 @@ interface ReadSupersedenceDecisionInput {
     readonly supersedenceKey?: string;
 }
 
+// A latest-wins row is keyed by its sender (ruled 2026-12-02), so the decisions that share it are one sender's.
 describe('outbound shared supersedence decisions', () => {
     it.each(
         [
@@ -41,45 +42,63 @@ describe('outbound shared supersedence decisions', () => {
             { storage: 'indexeddb', populated: false },
             { storage: 'indexeddb', populated: true }
         ] as const
-    )('rejects a stale $storage decision after another sender changes the original observation (populated: $populated)', async ({ storage, populated }) => {
-        const stores = createStore(storage);
-        const store = stores.admissionStore;
-        if (populated) {
-            const seed = await readDecision({
+    )(
+        'rejects a stale $storage decision after the sender\'s newer message changes the original observation (populated: $populated)',
+        async ({ storage, populated }) => {
+            const stores = createStore(storage);
+            const store = stores.admissionStore;
+            if (populated) {
+                const seed = await readDecision({
+                    store: store,
+                    message: createMessage('sender-a', 0),
+                    creationNow: () => Temporal.Now.instant(),
+                    clock: { nowMs: () => Date.now() }
+                });
+                expect(await store.commitBundle(seed.bundle!)).toBe('committed');
+                for (const work of await claimOutboundTestWork(stores, 10)) {
+                    await releaseOutboundTestWork(stores, work.entry, { status: 'completed' });
+                }
+            }
+            const older = createMessage('sender-a', 1);
+            const newer = createMessage('sender-a', 2);
+            const oldDecision = await readDecision({
                 store: store,
-                message: createMessage('seed', 0),
+                message: older,
                 creationNow: () => Temporal.Now.instant(),
                 clock: { nowMs: () => Date.now() }
             });
-            expect(await store.commitBundle(seed.bundle!)).toBe('committed');
-            for (const work of await claimOutboundTestWork(stores, 10)) {
-                await releaseOutboundTestWork(stores, work.entry, { status: 'completed' });
-            }
+            const newDecision = await readDecision({
+                store: store,
+                message: newer,
+                creationNow: () => Temporal.Now.instant(),
+                clock: { nowMs: () => Date.now() }
+            });
+            expect(oldDecision.verdict).toMatchObject({ kind: 'admitted', durable: false });
+            expect(newDecision.verdict).toMatchObject({ kind: 'admitted', durable: false });
+
+            expect(await store.commitBundle(newDecision.bundle!)).toBe('committed');
+            expect(await store.commitBundle(oldDecision.bundle!)).toBe('conflict');
+            expect(await store.readSentMessage(older.id.msgId)).toBeUndefined();
+            const effects = await claimOutboundTestWork(stores, 10);
+            expect(effects.map((effect) => effect.payload.kind === 'send-prepared' ? effect.payload.message.msgId : '')).toEqual([newer.id.msgId]);
+
+            const refreshed = await readDecision({
+                store: store,
+                message: older,
+                creationNow: () => Temporal.Now.instant(),
+                clock: { nowMs: () => Date.now() }
+            });
+            expect(refreshed.verdict.kind).toBe('superseded');
+            expect(refreshed.bundle).toBeUndefined();
+            expect(JSON.stringify((await store.readSentMessage(newer.id.msgId))?.msg)).toBe(JSON.stringify(newer));
         }
-        const older = createMessage('sender-a', 1);
-        const newer = createMessage('sender-b', 2);
-        const oldDecision = await readDecision({ store: store, message: older, creationNow: () => Temporal.Now.instant(), clock: { nowMs: () => Date.now() } });
-        const newDecision = await readDecision({ store: store, message: newer, creationNow: () => Temporal.Now.instant(), clock: { nowMs: () => Date.now() } });
-        expect(oldDecision.verdict).toMatchObject({ kind: 'admitted', durable: false });
-        expect(newDecision.verdict).toMatchObject({ kind: 'admitted', durable: false });
-
-        expect(await store.commitBundle(newDecision.bundle!)).toBe('committed');
-        expect(await store.commitBundle(oldDecision.bundle!)).toBe('conflict');
-        expect(await store.readSentMessage(older.id.msgId)).toBeUndefined();
-        const effects = await claimOutboundTestWork(stores, 10);
-        expect(effects.map((effect) => effect.payload.kind === 'send-prepared' ? effect.payload.message.msgId : '')).toEqual([newer.id.msgId]);
-
-        const refreshed = await readDecision({ store: store, message: older, creationNow: () => Temporal.Now.instant(), clock: { nowMs: () => Date.now() } });
-        expect(refreshed.verdict.kind).toBe('superseded');
-        expect(refreshed.bundle).toBeUndefined();
-        expect(JSON.stringify((await store.readSentMessage(newer.id.msgId))?.msg)).toBe(JSON.stringify(newer));
-    });
+    );
 
     it.each(['memory', 'indexeddb'] as const)('allows independent %s work and a newer message recomputed after conflict', async (storage) => {
         const stores = createStore(storage);
         const store = stores.admissionStore;
         const older = createMessage('sender-a', 1);
-        const newer = createMessage('sender-b', 2);
+        const newer = createMessage('sender-a', 2);
         const other = createMessage('sender-c', 3);
         const oldDecision = await readDecision({ store: store, message: older, creationNow: () => Temporal.Now.instant(), clock: { nowMs: () => Date.now() } });
         const newDecision = await readDecision({ store: store, message: newer, creationNow: () => Temporal.Now.instant(), clock: { nowMs: () => Date.now() } });
@@ -97,7 +116,7 @@ describe('outbound shared supersedence decisions', () => {
         const retry = await readDecision({ store: store, message: newer, creationNow: () => Temporal.Now.instant(), clock: { nowMs: () => Date.now() } });
         expect(await store.commitBundle(retry.bundle!)).toBe('committed');
         const latest = await store.readOutgoingMessage({
-            msg: createMessage('observer', 4),
+            msg: createMessage('sender-a', 4),
             planner: (message) => ({
                 msg: message,
                 dropReasonCode: undefined,

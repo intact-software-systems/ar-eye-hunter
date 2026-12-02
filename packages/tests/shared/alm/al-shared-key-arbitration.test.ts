@@ -29,6 +29,7 @@ import {
 } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import { computeALInboundPlanningObservations } from '@shared/alm/inbound/al-inbound-planner-snapshot.ts';
 import { toALInboundMessageOwnerKey } from '@shared/alm/inbound/al-inbound-source-validation.ts';
+import { toALInboundSupersedenceLatestKey } from '@shared/alm/inbound/al-inbound-supersedence-keys.ts';
 import { readALInboundEffectFacts } from '@shared/alm/inbound/prepare-al-inbound-commit-bundle.ts';
 import { IndexedDbAdmissionBackend } from '@shared/alm/indexed-db-admission-backend.ts';
 import type { IndexedDbAdmissionStoredRow } from '@shared/alm/indexed-db-admission-row.ts';
@@ -119,15 +120,16 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('shared-key arbitratio
         expect((await readInboundDecision(store, a)).plan.dropReason).toContain('Duplicate message');
     });
 
-    it('decides on the inbound supersedence latest: one supersedence key, two senders', async () => {
+    // A latest-wins row is keyed by its sender (ruled 2026-12-02), so only one sender's messages share it.
+    it('decides on the inbound supersedence latest: one supersedence key, one sender, two messages', async () => {
         const fixture = await createArbitrationFixture(storage);
         const store = createInboundStore(fixture);
-        const a = createInboundMessage('sender-a', 1, 'shared-topic');
-        const b = createInboundMessage('sender-b', 2, 'shared-topic');
+        const a = createInboundMessage('same-sender', 1, 'shared-topic');
+        const b = createInboundMessage('same-sender', 2, 'shared-topic');
 
         await runStaleReadThenSequentialCommit({
             fixture,
-            arbitratedKey: `${fixture.namespace}:supersedence:latest:shared-topic`,
+            arbitratedKey: toALInboundSupersedenceLatestKey(fixture.namespace, 'same-sender', 'shared-topic'),
             keyOnlyAWrites: toALInboundMessageOwnerKey(fixture.namespace, a.id.msgId, a.id.senderId),
             readA: () => readInboundDecision(store, a),
             readB: () => readInboundDecision(store, b),
@@ -178,15 +180,15 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('shared-key arbitratio
         expect((await readInboundDecision(store, a)).plan.dropReasonCode).toBe('held-by-other');
     });
 
-    it('decides on the outbound supersedence latest: one supersedence key, two senders', async () => {
+    it('decides on the outbound supersedence latest: one supersedence key, one sender, two messages', async () => {
         const fixture = await createArbitrationFixture(storage);
         const store = await createOutboundStore(fixture);
-        const a = createSupersedingOutboundMessage('sender-a', 1);
-        const b = createSupersedingOutboundMessage('sender-b', 2);
+        const a = createSupersedingOutboundMessage('same-sender', 1);
+        const b = createSupersedingOutboundMessage('same-sender', 2);
 
         await runStaleReadThenSequentialCommit({
             fixture,
-            arbitratedKey: toALOutboundSupersedenceLatestKey(fixture.namespace, 'shared-topic'),
+            arbitratedKey: toALOutboundSupersedenceLatestKey(fixture.namespace, 'same-sender', 'shared-topic'),
             keyOnlyAWrites: toALOutboundSentMessageKey(fixture.namespace, a.id.msgId),
             readA: () => readSupersedingOutboundBundle(store, a),
             readB: () => readSupersedingOutboundBundle(store, b),

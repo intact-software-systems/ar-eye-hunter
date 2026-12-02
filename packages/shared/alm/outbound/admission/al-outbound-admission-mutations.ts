@@ -146,12 +146,14 @@ export type ALOutboundAdmissionMutation =
     }>
     | Readonly<{
         kind: 'set-supersedence-latest';
+        senderId: string;
         supersedenceKey: string;
         expected: ALLatestSupersedenceValue | undefined;
         value: ALLatestSupersedenceValue;
     }>
     | Readonly<{
         kind: 'set-supersedence-replacement';
+        senderId: string;
         msgId: string;
         value: ALReplacementSupersedenceValue;
         /** The predecessor's row this admission read before writing; undefined when it read none. */
@@ -610,14 +612,14 @@ export class ALOutboundAdmissionMutations {
         switch (mutation.kind) {
             case 'set-supersedence-latest':
                 return {
-                    key: toALOutboundSupersedenceLatestKey(this.namespace, mutation.supersedenceKey),
+                    key: toALOutboundSupersedenceLatestKey(this.namespace, mutation.senderId, mutation.supersedenceKey),
                     value: mutation.value,
                     expireAtTimestamp: mutation.value.updatedAtMs + this.supersedenceTrackTtlMs,
                     guard: { kind: 'supersedence-latest', expected: mutation.expected }
                 };
             case 'set-supersedence-replacement':
                 return {
-                    key: toALOutboundSupersedenceReplacementKey(this.namespace, mutation.msgId),
+                    key: toALOutboundSupersedenceReplacementKey(this.namespace, mutation.senderId, mutation.msgId),
                     value: mutation.value,
                     expireAtTimestamp: mutation.value.updatedAtMs + this.supersedenceTrackTtlMs,
                     guard: undefined
