@@ -44,7 +44,6 @@ function toBarrieredInput(carrier: AlmConformanceCarrier): CreateAlmConformanceR
     return { ...toConformanceInput(carrier), cellSettle: CONFORMANCE_BARRIERED_SETTLE };
 }
 
-/** A reshaped cell's sender, whose settle waits out the replaced layout's forwarding window. */
 /**
  * The cells whose producing roles connect at an ordered track rate in their prologue: those that send past the shipped
  * rate on one key by design, raised (ruling 6), and the cell that proves the shipped rate.
@@ -67,6 +66,7 @@ const ORDERED_TRACK_RATE_PROLOGUES: Readonly<Record<string, Readonly<{ figure: '
     'ordered-track-rate': { figure: 'shipped', roles: ['sender'] }
 };
 
+/** A reshaped cell's sender, whose settle waits out the replaced layout's forwarding window. */
 const RESHAPED_SENDER: AlmConformanceStepInput = {
     input: toBarrieredInput('rtc'),
     scenarioId: 'granted-rtc-ordered-relay',
