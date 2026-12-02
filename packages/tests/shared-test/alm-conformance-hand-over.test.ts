@@ -26,7 +26,7 @@ import type {
 import { toConformanceInput } from './alm-conformance-test-input.ts';
 
 const FALLBACK = 'rtc-with-ws-fallback';
-const HAND_OVER_KEYS = ['hand-over-mid-stream', 'hand-over-in-flight-record'] as const;
+const HAND_OVER_KEYS = ['hand-over-mid-stream', 'hand-over-ws-leg-reorder'] as const;
 const STALE_REASON = 'Ordering runtime rejected message as stale';
 
 function toStep(scenarioKey: string): AlmConformanceStepInput {
@@ -158,7 +158,7 @@ describe('the RTC-only hold on the fallback carrier', () => {
 });
 
 describe('the hand-over cells (slice 1)', () => {
-    it('run over the fallback carrier alone, mid-stream on three agents in smoke, the in-flight record on two in full', () => {
+    it('run over the fallback carrier alone, mid-stream on three agents in smoke, the WS-leg reorder on two in full', () => {
         for (const carrier of ALM_CONFORMANCE_CARRIERS) {
             const keys = createAlmConformanceRecipes(toConformanceInput(carrier))
                 .map((scenario) => scenario.scenarioKey)
@@ -169,10 +169,10 @@ describe('the hand-over cells (slice 1)', () => {
         expect(midStream.laneFamily).toBe('three-agent');
         expect(midStream.roles).toEqual(['sender', 'receiver', 'recipient-b']);
         expect(midStream.tags).toEqual(['smoke', 'full']);
-        const inFlight = requireCell('hand-over-in-flight-record');
-        expect(inFlight.laneFamily).toBe('two-agent');
-        expect(inFlight.roles).toEqual(['sender', 'receiver']);
-        expect(inFlight.tags).toEqual(['full']);
+        const reorder = requireCell('hand-over-ws-leg-reorder');
+        expect(reorder.laneFamily).toBe('two-agent');
+        expect(reorder.roles).toEqual(['sender', 'receiver']);
+        expect(reorder.tags).toEqual(['full']);
         expect(ALM_CONFORMANCE_LANE_FAMILIES).toContain(midStream.laneFamily);
     });
 });
@@ -189,18 +189,22 @@ describe('hand-over-mid-stream', () => {
         }
     });
 
-    it('holds sends 4 to 6 on RTC alone, by their message ids, and faults WS nowhere', () => {
+    it('holds send 1 and sends 4 to 6 on RTC alone, by their message ids, and faults WS nowhere', () => {
         const faults = toFaults(cell.sender);
         expect(faults.every((fault) => fault.carrier === 'rtc')).toBe(true);
         const messageHolds = faults.filter((fault) => fault.match.msgId !== undefined && fault.remaining === 'until-cleared');
         expect(messageHolds.map((fault) => fault.match.msgId)).toEqual(
-            [4, 5, 6].map((seq) => `{resultCache.${cell.sender.recipeId}-send-${seq}.value.msgId}`)
+            [1, 4, 5, 6].map((seq) => `{resultCache.${cell.sender.recipeId}-send-${seq}.value.msgId}`)
         );
         const releases = faults.filter((fault) => fault.match.msgId !== undefined && fault.remaining === 0);
         expect(releases.map((fault) => fault.faultId)).toEqual(messageHolds.map((fault) => fault.faultId));
     });
 
-    it('lets sends 1 to 3 be acknowledged before the first hold, and sends 7 to 10 leave after the last release', () => {
+    it('hands send 1 over before sends 2 and 3, lets send 3 be acknowledged before the mid-stream hold, and sends 7 to 10 leave after its release', () => {
+        const [hold1, send1, release1, send2] = toPlaces(cell.sender, ['hold-1-rtc', 'send-1', 'release-1-rtc', 'send-2']);
+        expect(hold1).toBeLessThan(send1 ?? -1);
+        expect(send1).toBeLessThan(release1 ?? -1);
+        expect(release1).toBeLessThan(send2 ?? -1);
         const [reached3, hold, send4, send6, release, send7] = toPlaces(cell.sender, [
             'assert-reached-3',
             'hold-4-5-6-rtc',
@@ -215,17 +219,17 @@ describe('hand-over-mid-stream', () => {
         expect(release).toBeLessThan(send7 ?? -1);
     });
 
-    it('reads every handle acknowledged, and sends 4 to 6 handed over from RTC to WS on not-ready', () => {
+    it('reads every handle acknowledged, and sends 1 and 4 to 6 handed over from RTC to WS on not-ready', () => {
         for (const seq of toSequences(1, 10)) {
             expect(toAssertedValue(cell.sender, `observe-acknowledged-${seq}`, 'state'), String(seq)).toBe('acknowledged');
         }
-        for (const seq of [4, 5, 6]) {
+        for (const seq of [1, 4, 5, 6]) {
             const resultName = `observe-acknowledged-${seq}`;
             expect(toAssertedValue(cell.sender, resultName, 'carrierFallback.from'), String(seq)).toBe('rtc');
             expect(toAssertedValue(cell.sender, resultName, 'carrierFallback.to'), String(seq)).toBe('ws');
             expect(toAssertedValue(cell.sender, resultName, 'carrierFallback.reason'), String(seq)).toBe('not-ready');
         }
-        for (const seq of [1, 2, 3, 7, 8, 9, 10]) {
+        for (const seq of [2, 3, 7, 8, 9, 10]) {
             expect(toAssertedValue(cell.sender, `observe-acknowledged-${seq}`, 'carrierFallback.to'), String(seq))
                 .toBeUndefined();
         }
@@ -240,8 +244,8 @@ describe('hand-over-mid-stream', () => {
     });
 });
 
-describe('hand-over-in-flight-record', () => {
-    const cell = requireCell('hand-over-in-flight-record');
+describe('hand-over-ws-leg-reorder', () => {
+    const cell = requireCell('hand-over-ws-leg-reorder');
 
     it('sends three ordered, receipted, durable sends on one track, in sequence', () => {
         const sends = toSends(cell.sender);

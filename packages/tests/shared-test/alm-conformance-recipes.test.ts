@@ -406,7 +406,7 @@ const SCENARIO_KEYS_BY_CARRIER = {
         'fallback-within-deadline',
         'receipt-exhausted-fallback',
         'no-fallback-after-deadline',
-        'hand-over-in-flight-record',
+        'hand-over-ws-leg-reorder',
         'ws-unicast-receipt',
         'unicast-fallback',
         'server-command-refused-at-call',
@@ -940,7 +940,7 @@ describe('alm-conformance recipe family', () => {
             'not-yet-in-sync',
             'receipt-exhausted-fallback',
             'no-fallback-after-deadline',
-            'hand-over-in-flight-record',
+            'hand-over-ws-leg-reorder',
             'ws-unicast-receipt',
             'unicast-fallback',
             'server-command-refused-at-call',
@@ -1880,9 +1880,9 @@ describe('alm-conformance recipe family', () => {
             ...RELAYED_GAP_RENEWAL_KEYS.flatMap((key) => ['sender', 'receiver'].map((role) => `rtc ${key} ${role} alm-rtc-${key}-${role}-hold-rtc`)),
             'rtc-with-ws-fallback ordering-resync sender alm-rtc-with-ws-fallback-ordering-resync-sender-hold-rtc',
             'rtc-with-ws-fallback ordering-resync sender alm-rtc-with-ws-fallback-ordering-resync-sender-hold-ws',
-            // The in-flight record holds send 2 on both legs, then send 3 on its RTC leg alone.
+            // The WS-leg reorder holds send 2 on both legs, then send 3 on its RTC leg alone.
             ...['hold-rtc', 'hold-ws', 'hold-3-rtc'].map((hold) =>
-                `rtc-with-ws-fallback hand-over-in-flight-record sender alm-rtc-with-ws-fallback-hand-over-in-flight-record-sender-${hold}`
+                `rtc-with-ws-fallback hand-over-ws-leg-reorder sender alm-rtc-with-ws-fallback-hand-over-ws-leg-reorder-sender-${hold}`
             ),
             // The mid-stream hand-over holds sends 4 to 6 on their RTC leg alone, once send 3 was acknowledged.
             'rtc-with-ws-fallback hand-over-mid-stream sender alm-rtc-with-ws-fallback-hand-over-mid-stream-sender-hold-4-5-6-rtc'

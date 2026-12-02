@@ -213,7 +213,7 @@ const CARRIER_SCENARIO_IDS = {
         'fallback-within-deadline',
         'receipt-exhausted-fallback',
         'no-fallback-after-deadline',
-        'hand-over-in-flight-record',
+        'hand-over-ws-leg-reorder',
         'ws-unicast-receipt',
         'unicast-fallback',
         'server-command-refused-at-call',

@@ -28,27 +28,29 @@ const TRACK_LENGTH = 3;
 const SERVER_DELIVERY_MS = 1_000;
 
 /**
- * B5's interleave: send 2 is still in flight when the WS copy of send 3 reaches the receiver, and the receiver reads 1,
- * 2, 3 in order, each once, with no omission, stale copy or refused entry; every handle reads `acknowledged`.
+ * The server orders a WS-leg send behind its WS-leg predecessor that reached it later: send 1 rides RTC; send 2 is held
+ * on both legs, so it hands over to WS and its WS copy stays unsubmitted; the RTC leg of send 3 alone is held, so send 3
+ * hands over and its WS copy reaches the server first; send 2 is released once the server took send 3. The receiver
+ * reads 1, 2, 3 in order, each once, with no omission, stale copy or refused entry, and every handle reads
+ * `acknowledged`.
  *
- * No fault delays an RTC frame: the data channel passes a `delay` decision through, and a held RTC frame hands its
- * message to WS after three `not-ready` attempts (D56). So send 2 is held on both legs, which hands it to WS and keeps
- * its WS copy unsubmitted, while the RTC leg of send 3 alone is held, so send 3 hands over and its copy flows. Send 1
- * rides RTC, so the server records no position of the receiver on the track; send 2 is released once the server took
- * send 3.
+ * B5 itself, an RTC frame delayed in flight behind a WS copy of a later send, cannot be staged over the fallback
+ * strategy: the data channel passes a `delay` decision through, and any hold of an RTC frame hands its message to WS
+ * after three `not-ready` attempts (D56). The unit test
+ * `packages/tests/shared/services/ws-queue-box-server-recipient-copy.test.ts` proves B5.
  */
-export const handOverInFlightRecord: AlmConformanceScenarioDefinition = {
-    scenarioId: 'hand-over-in-flight-record',
-    scenarioKey: 'hand-over-in-flight-record',
+export const handOverWsLegReorder: AlmConformanceScenarioDefinition = {
+    scenarioId: 'hand-over-ws-leg-reorder',
+    scenarioKey: 'hand-over-ws-leg-reorder',
     tags: FULL_TAGS,
     carriers: ALM_CONFORMANCE_FALLBACK_CARRIERS,
     roles: ['sender', 'receiver'],
     laneFamily: 'two-agent',
-    toSenderCommands: toInFlightRecordSenderCommands,
+    toSenderCommands: toWsLegReorderSenderCommands,
     toRecipientCommands: (receiver) => toInOrderOnceRecipientCommands(receiver, TRACK_LENGTH)
 };
 
-function toInFlightRecordSenderCommands(sender: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
+function toWsLegReorderSenderCommands(sender: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
     const toSend = (seq: number) => toOrderedSendCommands(sender, seq, HAND_OVER_SEND_OPTIONS);
     const held = { ...sender, index: 2 };
     const overtaking = { ...sender, index: 3 };

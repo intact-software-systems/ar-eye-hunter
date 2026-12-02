@@ -16,16 +16,20 @@ import {
 } from './hand-over-commands.ts';
 
 const STREAM_LENGTH = 10;
-/** The sends whose RTC frames the sender drops, each of which hands over to WS; every other send stays on RTC. */
-const HANDED_OVER_SEQS = [4, 5, 6] as const;
-const LAST_BEFORE_HAND_OVER = HANDED_OVER_SEQS[0] - 1;
-const FIRST_AFTER_HAND_OVER = HANDED_OVER_SEQS[HANDED_OVER_SEQS.length - 1] + 1;
+/** The send that opens the track on WS, so the server is on the track before the RTC sends that follow it. */
+const OPENING_HAND_OVER = [1] as const;
+/** The sends handed over mid-stream, after RTC carried 2 and 3; 7 to 10 stay on RTC. */
+const MID_STREAM_HAND_OVERS = [4, 5, 6] as const;
+const HANDED_OVER_SEQS = [...OPENING_HAND_OVER, ...MID_STREAM_HAND_OVERS];
+const LAST_BEFORE_MID_STREAM = MID_STREAM_HAND_OVERS[0] - 1;
+const FIRST_AFTER_MID_STREAM = MID_STREAM_HAND_OVERS[MID_STREAM_HAND_OVERS.length - 1] + 1;
 
 /**
- * One ordering track spans the hand-over (B3): ten ordered, receipted, durable sends, of which the sender's RTC leg
- * drops 4 to 6 alone, so each hands over to WS after its third `not-ready` attempt while 7 to 10 stay on RTC. Both
- * recipients read 1 to 10 in order, each once, with no omission, stale copy or refused entry, and every handle reads
- * `acknowledged`.
+ * One ordering track spans the hand-over (B3): ten ordered, receipted, durable sends. The sender's RTC leg drops send 1,
+ * which hands over to WS, so the server enters the track at 1; RTC carries 2 and 3; the RTC leg then drops 4 to 6, each
+ * of which hands over to WS after its third `not-ready` attempt, while 7 to 10 stay on RTC. The server, on the track at
+ * 1, meets 4 behind the 2 and 3 it never saw. Both recipients read 1 to 10 in order, each once, with no omission, stale
+ * copy or refused entry, and every handle reads `acknowledged`.
  */
 export const handOverMidStream: AlmConformanceScenarioDefinition = {
     scenarioId: 'hand-over-mid-stream',
@@ -39,23 +43,23 @@ export const handOverMidStream: AlmConformanceScenarioDefinition = {
 };
 
 /**
- * Send 3 is acknowledged before the hold of the cell's type arms, so the hold meets no frame of 1 to 3, whose three
- * `not-ready` attempts would hand it over too; one hold covers sends 4 to 6, and 7 to 10 leave after its release.
+ * Send 3 is acknowledged before the second hold of the cell's type arms, so that hold meets no frame of 1 to 3, whose
+ * three `not-ready` attempts would hand it over too; one hold covers sends 4 to 6, and 7 to 10 leave after its release.
  */
 function toMidStreamSenderCommands(sender: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
     const toSend = (seq: number) => toOrderedSendCommands(sender, seq, HAND_OVER_SEND_OPTIONS);
-    const handedOver = toRtcHeldSends(sender, HANDED_OVER_SEQS, toSend);
-    const reachedLater = [
-        ...toSequences(1, LAST_BEFORE_HAND_OVER - 1),
-        ...toSequences(LAST_BEFORE_HAND_OVER + 1, STREAM_LENGTH)
-    ];
+    const opening = toRtcHeldSends(sender, OPENING_HAND_OVER, toSend);
+    const midStream = toRtcHeldSends(sender, MID_STREAM_HAND_OVERS, toSend);
+    const reachedLater = toSequences(1, STREAM_LENGTH).filter((seq) => seq !== LAST_BEFORE_MID_STREAM);
     return [
-        ...toSequences(1, LAST_BEFORE_HAND_OVER).flatMap(toSend),
-        ...toReachedCommands({ ...sender, index: LAST_BEFORE_HAND_OVER }),
-        ...handedOver.held,
-        ...toSequences(FIRST_AFTER_HAND_OVER, STREAM_LENGTH).flatMap(toSend),
+        ...opening.held,
+        ...toSequences(OPENING_HAND_OVER[0] + 1, LAST_BEFORE_MID_STREAM).flatMap(toSend),
+        ...toReachedCommands({ ...sender, index: LAST_BEFORE_MID_STREAM }),
+        ...midStream.held,
+        ...toSequences(FIRST_AFTER_MID_STREAM, STREAM_LENGTH).flatMap(toSend),
         ...reachedLater.flatMap((seq) => toReachedCommands({ ...sender, index: seq })),
         ...HANDED_OVER_SEQS.flatMap((seq) => toHandedOverToWsAssertions({ ...sender, index: seq })),
-        ...handedOver.release
+        ...opening.release,
+        ...midStream.release
     ];
 }
