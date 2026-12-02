@@ -17,6 +17,7 @@ import {
     type ALInboundReceiver
 } from '../../alm/inbound/read-al-inbound-message-authorization.ts';
 import type { ALOutboundMessageRuntime } from '../../alm/outbound/al-outbound-message-runtime.ts';
+import type { StateScope } from '../../api/state-types.ts';
 import { Either } from '../../resilience/Either.ts';
 import type { ConnectionContext, JsonWebSocketServer } from '../../websocket/json-web-socket-server.ts';
 import {
@@ -304,7 +305,8 @@ export class WsQueueBoxServerInboundAuthority {
             { kind: 'ws-client', peerId: fromPeerId, authenticatedScope: scope.authorization.proof.scope },
             toALInboundReceiver(
                 this.#serverPeerId,
-                (ack, controlIdentity) => this.readIngressProtocolAckRejection(ack, controlIdentity),
+                (ack, controlIdentity, senderScope) =>
+                    this.readIngressProtocolAckRejection(ack, controlIdentity, senderScope),
                 this.#readRelayedRepairRequestRejection
             )
         );
@@ -320,9 +322,10 @@ export class WsQueueBoxServerInboundAuthority {
 
     private async readIngressProtocolAckRejection(
         ack: ALAckPayload,
-        controlIdentity?: ALMessage['id']
+        controlIdentity: ALMessage['id'],
+        senderScope: StateScope
     ): Promise<ALMessageRejection | undefined> {
-        return await this.#receipts.readRelayedAckRejection(ack, {
+        return await this.#receipts.readRelayedAckRejection(ack, senderScope, {
             stage: 'ingress-protocol',
             controlIdentity: this.#observesReceipts ? controlIdentity : undefined
         });

@@ -1370,10 +1370,15 @@ and it has no status list.
   `admitted`, for one that expects nobody, and for every terminal receipt. The
   publisher admits an identical repeat without a write; no recipe asserts the
   count.
-- A session whose server crashed stays in the room's presence: the receipt of
-  a later broadcast still expects it and ends `timed-out` (D669,
-  `api-v1-cluster-subscriber-instance-loss`). What ends such a presence, and
-  when, is not read by any recipe.
+- A session whose server crashed stays in the room's presence until a
+  survivor's close of it runs (D669, R3): a broadcast sent before then still
+  expects it and ends `timed-out` (`api-v1-cluster-subscriber-instance-loss`).
+  Within 90 s of the loss a survivor has found the lost server and enqueued
+  its sessions' closes (`api-v1-cluster-lost-server-presence-bound`); the
+  bound covers detection and enqueue only, and a local run of 1,000 sessions
+  took 87 s from the lapse to the last completed close. A slow server read as
+  lost, the one-replica restart and the contract's words are slice 4's, not
+  started.
 - Unread: in an exploratory run of the publisher recipe a second `admitted`
   receipt for one broadcast reached the publisher after the first was consumed.
   It is either the receipt row's republication (one control id, above), which

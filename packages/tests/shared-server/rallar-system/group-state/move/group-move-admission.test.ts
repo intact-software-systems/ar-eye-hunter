@@ -193,7 +193,7 @@ describe('group move admission', () => {
             { value: { ...ref, scheduleRevision: 1, principalIds: ['carol'] }, expectedRevision: reserved.entry.revision },
             { value: { ...ref, scheduleRevision: 1, principalIds: [] }, expectedRevision: reserved.entry.revision + 1 }
         ]);
-        expect(result.mutations.map((mutation) => mutation.sessionIntentEffect?.operation)).toEqual(['insert', 'insert']);
+        expect(result.mutations.map((mutation) => mutation.sessionIntentEffects[0]?.operation)).toEqual(['insert', 'insert']);
         expect((await repository.findSessionReservationsEntry(ref))?.value.principalIds).toEqual(['bob', 'carol']);
     });
 

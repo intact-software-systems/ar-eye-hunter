@@ -1,5 +1,5 @@
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
-import type { ALMessageRejection } from '@shared/al-contracts/al-message-persistence-validation.ts';
+import { decodePersistedALMessageRow, type ALMessageRejection } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { AppTopics, EnqueuedType } from '@shared/api/api-config.ts';
 import { isStateSnapshotTopic } from '@shared/api/state-snapshot-page.ts';
 import { hasServerPushedViewTopic } from '@shared/api/views/view-invalidation.ts';
@@ -17,6 +17,7 @@ import { toAppInboxEntryCompletionAwaitability } from '../app-inbox/app-inbox-co
 import { isAppInboxRetryableConflict } from '../app-inbox/app-inbox-error-classification.ts';
 import { AppInboxDequeuePassTiming } from '../app-inbox/handler/app-inbox-dequeue-pass-timing.ts';
 import { validateRtcSignalingMessage } from '../communication/decode-rtc-signaling-route.ts';
+import { isInstanceLocalRtcSignal } from '../communication/is-instance-local-rtc-signal.ts';
 import { nowMs } from '../observability/timing.ts';
 import { installAppInboxCompletionNoticeSubscriber } from '../queue-pubsub/app-inbox-completion-notice.ts';
 import { installLiveWsNoticeSubscriber, sendReceivedLiveWsNotice } from '../queue-pubsub/live-ws-notice-subscriber.ts';
@@ -78,6 +79,12 @@ export function createRallarMiddlewareInfrastructure(
     const queuePubSubBridgeReadiness = options.queuePubSubBridge
         ? installQueueBoxPubSubBridge({
             ...options.queuePubSubBridge,
+            onValidatedOutboxKeyReceived: entry => {
+                options.queuePubSubBridge?.onValidatedOutboxKeyReceived?.(entry);
+                if (entry.key.topicId === AppTopics.viewInvalidated) {
+                    wsQBoxServerService.sessionViewObservers.acceptCommitted(decodePersistedALMessageRow(entry));
+                }
+            },
             onSubscribed: () =>
                 writeViewResync(wsQBoxServerService, {
                     messageId: crypto.randomUUID(),
@@ -190,6 +197,8 @@ function createMiddlewareWsQueueBoxServer(
         inboundDiagnostics: options.wsInboundDiagnostics,
         receiptObserver: options.wsReceiptObserver,
         receiptLosses: options.wsReceiptLosses,
+        capacityCounts: options.wsCapacityCounts,
+        isExemptSignal: isInstanceLocalRtcSignal,
         parkLosses: options.wsParkLosses,
         dequeueTiming: options.wsDequeueTiming,
         authorizeInboundMessage: authorizeMiddlewareALIngress,

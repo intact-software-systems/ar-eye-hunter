@@ -37,15 +37,18 @@ export function createPostgresLiveWsNoticeTransport(
                 }
             }, { firstMarkDelayMs: 0, minIntervalMs: 5000 });
             let observedRepair: Promise<void> | undefined;
-            const fragments = new PostgresNativeFrameFragments(() => {
+            const snapshotParts = new PostgresNativeFrameFragments('server-room-fragment', () => {
                 const pending = repair.mark();
                 if (pending !== observedRepair) {
                     observedRepair = pending;
                     void pending.catch((error) => console.error('Room snapshot receiver recovery failed', error));
                 }
             });
+            // Any other transfer that does not complete is lost as a lost NOTIFY is: no repair runs.
+            const noticeParts = new PostgresNativeFrameFragments('live-notice-fragment', () => {});
+            const stages = [snapshotParts, noticeParts];
             subscriptions.push(async () => {
-                fragments.clear();
+                stages.forEach((stage) => stage.clear());
                 await repair.stop();
             });
             await notification.listen(channel, async (payload) => {
@@ -59,13 +62,14 @@ export function createPostgresLiveWsNoticeTransport(
                 catch {
                     return;
                 }
-                const complete = fragments.read(value, nowMs());
+                const stage = stages.find((candidate) => candidate.isOwnPart(value));
+                const complete = stage === undefined ? value : stage.read(value, nowMs());
                 const notice = complete === undefined ? undefined : decodeLiveWsNotice(complete, channel, nowMs());
                 if (notice) {
                     await onNotice(notice);
                 }
             }, () => {
-                fragments.clear();
+                stages.forEach((stage) => stage.clear());
                 if (!stopped) {
                     onSubscribed?.();
                 }
@@ -88,7 +92,10 @@ async function publishPostgresLiveNotice(
         await notification.notify(notice.channel, notice);
         return;
     }
-    for (const part of fragmentPostgresNativeFrame(serialized, notice.expiresAtMs)) {
+    const kind = notice.delivery === 'inline' && notice.audience.mode === 'generation-room'
+        ? 'server-room-fragment'
+        : 'live-notice-fragment';
+    for (const part of fragmentPostgresNativeFrame(serialized, notice.expiresAtMs, kind)) {
         await notification.notify(notice.channel, part);
     }
 }

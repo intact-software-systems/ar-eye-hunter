@@ -49,6 +49,12 @@ function validateAuthLogoutResult(result: JsonWireObject): void {
 
 function validateDiscriminatedResult(result: JsonWireObject): void {
     switch (result.kind) {
+        case 'user-verifier-upgrade':
+            requireExactKeys(result, ['requestId', 'kind', 'outcome']);
+            if (result.outcome !== 'upgraded' && result.outcome !== 'superseded') {
+                throw new TypeError('Auth result verifier upgrade outcome is invalid');
+            }
+            return;
         case 'session-issued':
         case 'agent-ticket-consumed':
             validateSessionResult(result);

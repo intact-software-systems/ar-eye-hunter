@@ -16,7 +16,7 @@ import type { AppInboxMessageContext } from '../../app-inbox/app-inbox-contracts
 import { validateComputedProjection, type ComputedDataValidationIssue } from '../../computed-data-validation.ts';
 import { computeSha256CanonicalJson } from '../../protocol/compute-sha256-canonical-json.ts';
 import { decodeJsonWireValue } from '../../protocol/json-wire-identity.ts';
-import { computeViewInvalidationPublication } from '../../websocket/outbox/compute-view-invalidation-publication.ts';
+import { computeSessionViewNotices } from './compute-group-session-view-publication.ts';
 import {
     computeGuardedViewPublication,
     writeGuardedViewPublication,
@@ -140,9 +140,7 @@ export class GroupSessionDeadlineService {
         if (audience === null) {
             throw new TypeError('Session deadline requires its captured private audience');
         }
-        const publication = computeViewInvalidationPublication({
-            resource: 'sessions',
-            scope: { applicationId: command.ref.applicationId, workspaceId: command.ref.workspaceId },
+        const publication = computeSessionViewNotices(group.value, Boolean(schedule.guestBooking), {
             principalIds: [
                 group.value.ownerPrincipalId,
                 ...audience.principalIds,

@@ -18,6 +18,11 @@ export async function toAuthMutationPublicResult(
     switch (request.kind) {
         case 'register-user':
             return toRegisteredUserPublicResult(result);
+        case 'upgrade-user-verifier':
+            return {
+                outcome: requireResultKind(result, 'user-verifier-upgrade').outcome,
+                passwordHash: request.verifier.passwordHash
+            };
         case 'logout-session':
             return toLoggedOutPublicResult(result);
         case 'issue-session':

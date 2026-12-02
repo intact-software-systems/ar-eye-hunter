@@ -7,7 +7,12 @@ export interface WsQueueBoxServerCapacityRate {
     readonly burst: number;
 }
 
-/** What one socket may send at the bridge, before anything parses a frame. Bytes are a frame's measured size. */
+/**
+ * What one socket may send, judged on each frame's raw size once the socket has parsed it and the callback has decoded
+ * it (README, "The sizes a frame meets"). Two silent limits come first: Bun closes the connection past 16 MiB, and the
+ * socket server drops a frame over `AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes`. The gate counts every other frame,
+ * including one the decoder refused, whose refusal the ingress acts on only after the gate.
+ */
 export interface WsQueueBoxServerConnectionCapacityLimits {
     readonly frameRate: WsQueueBoxServerCapacityRate;
     readonly frameBytes: WsQueueBoxServerCapacityRate;

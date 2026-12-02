@@ -34,3 +34,92 @@ it('starts a new reservation after an authoritative rejection releases the retry
     await booking.change('reserve', 1);
     expect(requests[1]).not.toEqual(requests[0]);
 });
+
+it('recovers a lost code-issue response and replaces the code only after acknowledgement', async () => {
+    const room = { applicationId: 'club', workspaceId: 'north', groupId: 'transfer' };
+    const requests: { url: string; code: string }[] = [];
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+        requests.push({ url, code: JSON.parse(String(init.body)).transferCode });
+        if (requests.length === 1) throw new TypeError('lost response');
+        return Response.json({ accepted: true });
+    });
+    await expect(new GuestSessionBooking(room).issueTransfer(1)).rejects.toThrow('lost response');
+    const restored = new GuestSessionBooking(room);
+    expect(await restored.issueTransfer(1)).toEqual(requests[0].code);
+    expect(requests[1]).toEqual(requests[0]);
+    expect(await restored.issueTransfer(1)).not.toEqual(requests[0].code);
+    expect(requests[2].url).not.toEqual(requests[0].url);
+});
+
+it('authenticates the booking socket with the preview proof in the first frame and releases it on disposal', async () => {
+    const room = { applicationId: 'club', workspaceId: 'north', groupId: 'watch' };
+    const opened = Promise.withResolvers<Socket>();
+    const firstFrame = Promise.withResolvers<string>();
+    const closed = Promise.withResolvers<void>();
+    let previewProof: string | undefined;
+    class Socket extends EventTarget {
+        readonly url: URL;
+        constructor(url: string | URL) {
+            super();
+            this.url = new URL(url);
+            opened.resolve(this);
+        }
+        send(frame: string): void { firstFrame.resolve(frame); }
+        close(): void { closed.resolve(); }
+    }
+    vi.stubGlobal('WebSocket', Socket);
+    vi.stubGlobal('location', new URL('https://example.test/'));
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+        previewProof = JSON.parse(String(init.body)).guestSecret;
+        return Response.json({}, { status: 404 });
+    });
+
+    const booking = new GuestSessionBooking(room);
+    await booking.preview();
+    expect(typeof previewProof === 'string' && /^[0-9a-f]{64}$/.test(previewProof)).toBe(true);
+    let previewIsStale = false;
+    const stop = booking.watch(() => { previewIsStale = true; });
+    const socket = await opened.promise;
+    expect(socket.url.href).toBe('wss://example.test/api/state/apps/club/workspaces/north/groups/watch/session/guest/watch');
+    socket.dispatchEvent(new Event('open'));
+    expect((await firstFrame.promise) === previewProof).toBe(true);
+    for (const data of ['ready', 'changed']) {
+        previewIsStale = false;
+        socket.dispatchEvent(new MessageEvent('message', { data }));
+        expect(previewIsStale).toBe(true);
+    }
+    stop();
+    await closed.promise;
+    previewIsStale = false;
+    socket.dispatchEvent(new MessageEvent('message', { data: 'changed' }));
+    expect(previewIsStale).toBe(false);
+});
+
+it('issues a fresh code after cancelling a transfer whose issue response was lost', async () => {
+    const requests: { action: string; code?: string }[] = [];
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+        const { action, transferCode } = JSON.parse(String(init.body));
+        requests.push({ action, code: transferCode });
+        if (requests.length === 1) throw new TypeError('lost issue acknowledgement');
+        return Response.json({ accepted: true });
+    });
+    const booking = new GuestSessionBooking({ applicationId: 'club', workspaceId: 'north', groupId: 'cancelled' });
+    await expect(booking.issueTransfer(1)).rejects.toThrow('lost issue acknowledgement');
+    await booking.cancelTransfer(1);
+    const replacement = await booking.issueTransfer(1);
+    expect(replacement).not.toBe(requests[0].code);
+});
+
+it('resubmits a lost redemption with the same proof and request identity after reopening', async () => {
+    const room = { applicationId: 'club', workspaceId: 'north', groupId: 'receiving' };
+    const requests: { url: string; body: string }[] = [];
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+        requests.push({ url, body: String(init.body) });
+        if (requests.length === 1) throw new TypeError('lost redemption acknowledgement');
+        return Response.json({ accepted: true });
+    });
+    await expect(new GuestSessionBooking(room).redeemTransfer('45nw7b5mn4tx', 1)).rejects.toThrow('lost redemption acknowledgement');
+    await new GuestSessionBooking(room).redeemTransfer('45NW7B5MN4TX', 1);
+    expect(requests[1]).toEqual(requests[0]);
+    expect(JSON.parse(requests[1].body)).toMatchObject({ transferCode: '45NW7B5MN4TX', action: 'redeem-transfer' });
+});

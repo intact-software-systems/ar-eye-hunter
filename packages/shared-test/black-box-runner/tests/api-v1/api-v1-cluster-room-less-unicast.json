@@ -426,10 +426,91 @@
       }
     },
     {
-      "name": "theSecondaryIsSuspendedSoItCannotClaimTheForward",
+      "name": "theSecondaryIsSuspendedSoAnotherServerClaimsTheSend",
       "type": "server.suspend",
       "request": {
         "target": "secondary"
+      }
+    },
+    {
+      "name": "aliceOnThePrimarySendsBobABestEffortUnicastWhileHisServerIsSuspended",
+      "type": "ws.send",
+      "connection": "wsAlicePrimary",
+      "request": {
+        "send": {
+          "id": {
+            "v": 4,
+            "msgId": "rluc-suspended-claimer-best-effort-{runId}",
+            "ts": 0,
+            "senderId": "{aliceSessionId}",
+            "sessionId": "{aliceSessionId}",
+            "traceId": "rluc-suspended-claimer-best-effort-trace-{runId}"
+          },
+          "route": {
+            "topicId": "app.notice",
+            "resourceId": "rluc-suspended-claimer-best-effort-{runId}",
+            "contextId": "rluc-context-{runId}"
+          },
+          "targets": {
+            "mode": "unicast",
+            "toPeerId": "{bobSessionId}"
+          },
+          "delivery": {
+            "reliability": "best-effort",
+            "ack": "none"
+          },
+          "payload": {
+            "typeId": "app.notice.v1",
+            "contentType": "application/json",
+            "resource": "{\"text\":\"outside any room\",\"runId\":\"{runId}\"}"
+          }
+        }
+      }
+    },
+    {
+      "name": "anotherServerClaimsAndPublishesWhileBobsServerIsSuspended",
+      "type": "ws.wait",
+      "connection": "wsAlicePrimary",
+      "expect": {
+        "connection": "wsAlicePrimary",
+        "withinMs": 3000,
+        "absent": {
+          "route": {
+            "topicId": "al-control"
+          }
+        }
+      }
+    },
+    {
+      "name": "theSecondaryResumes",
+      "type": "server.resume",
+      "request": {
+        "target": "secondary"
+      }
+    },
+    {
+      "name": "bobReceivesTheUnicastAnotherServerPublishedOnceHisServerResumes",
+      "type": "ws.wait",
+      "connection": "wsBobSecondary",
+      "expect": {
+        "connection": "wsBobSecondary",
+        "withinMs": 10000,
+        "message": {
+          "id": {
+            "msgId": "rluc-suspended-claimer-best-effort-{runId}",
+            "senderId": "{aliceSessionId}"
+          },
+          "route": {
+            "topicId": "app.notice"
+          },
+          "targets": {
+            "mode": "unicast"
+          },
+          "delivery": {
+            "reliability": "best-effort",
+            "ack": "none"
+          }
+        }
       }
     },
     {
@@ -468,6 +549,31 @@
       }
     },
     {
+      "name": "bobOnTheSecondaryReceivesAlicesBestEffortUnicast",
+      "type": "ws.wait",
+      "connection": "wsBobSecondary",
+      "expect": {
+        "connection": "wsBobSecondary",
+        "withinMs": 10000,
+        "message": {
+          "id": {
+            "msgId": "rluc-cross-server-best-effort-{runId}",
+            "senderId": "{aliceSessionId}"
+          },
+          "route": {
+            "topicId": "app.notice"
+          },
+          "targets": {
+            "mode": "unicast"
+          },
+          "delivery": {
+            "reliability": "best-effort",
+            "ack": "none"
+          }
+        }
+      }
+    },
+    {
       "name": "aliceOnThePrimarySendsBobAReceiptedUnicastThatNamesNoRoom",
       "type": "ws.send",
       "connection": "wsAlicePrimary",
@@ -499,56 +605,196 @@
             "contentType": "application/json",
             "resource": "{\"text\":\"outside any room\",\"runId\":\"{runId}\"}"
           }
+        },
+        "outputs": {
+          "aliceAdmittedReceiptResource": "matchedMessage.data.payload.resource"
         }
-      }
-    },
-    {
-      "name": "aliceReadsNoReceiptAndNoRefusalWhileAnotherServerForwards",
-      "type": "ws.wait",
-      "connection": "wsAlicePrimary",
+      },
       "expect": {
         "connection": "wsAlicePrimary",
-        "withinMs": 3000,
-        "absent": {
+        "withinMs": 10000,
+        "message": {
           "route": {
             "topicId": "al-control"
+          },
+          "targets": {
+            "mode": "unicast",
+            "toPeerId": "{aliceSessionId}"
+          },
+          "payload": {
+            "typeId": "al.control.receipt.v1"
           }
+        },
+        "consume": true
+      }
+    },
+    {
+      "name": "parseAlicesAdmittedReceipt",
+      "type": "set",
+      "output": "aliceAdmittedReceipt",
+      "transform": {
+        "jsonParse": {
+          "path": "outputs.aliceAdmittedReceiptResource"
         }
       }
     },
     {
-      "name": "theSecondaryResumes",
-      "type": "server.resume",
-      "request": {
-        "target": "secondary"
+      "name": "assertAlicesAdmittedReceiptExpectsBobAlone",
+      "type": "assert",
+      "actual": {
+        "msgId": "{aliceAdmittedReceipt.msgId}",
+        "phase": "{aliceAdmittedReceipt.phase}",
+        "firstExpected": "{aliceAdmittedReceipt.expectedRecipientPeerIds.0}",
+        "secondExpected": "{aliceAdmittedReceipt.expectedRecipientPeerIds.1}",
+        "firstConfirmed": "{aliceAdmittedReceipt.confirmedRecipientPeerIds.0}",
+        "snapshotVersion": "{aliceAdmittedReceipt.snapshotVersion}"
+      },
+      "expect": {
+        "missingActualValue": "MISSING",
+        "body": {
+          "msgId": "rluc-cross-server-receipted-{runId}",
+          "phase": "admitted",
+          "firstExpected": "{bobSessionId}",
+          "secondExpected": "MISSING",
+          "firstConfirmed": "MISSING",
+          "snapshotVersion": 0
+        }
       }
     },
     {
-      "name": "bobOnTheSecondaryIsWrittenNeitherOfAlicesUnicasts",
+      "name": "bobOnTheSecondaryReceivesAlicesReceiptedUnicast",
       "type": "ws.wait",
       "connection": "wsBobSecondary",
       "expect": {
         "connection": "wsBobSecondary",
-        "withinMs": 5000,
-        "absent": {
+        "withinMs": 10000,
+        "message": {
           "id": {
+            "msgId": "rluc-cross-server-receipted-{runId}",
             "senderId": "{aliceSessionId}"
+          },
+          "route": {
+            "topicId": "app.notice"
+          },
+          "targets": {
+            "mode": "unicast"
+          },
+          "delivery": {
+            "reliability": "at-least-once",
+            "ack": "receiver"
           }
         }
       }
     },
     {
-      "name": "thePrimaryIsSuspendedSoOnlyBobsServerCanClaim",
-      "type": "server.suspend",
+      "name": "bobAcknowledgesAlicesReceiptedUnicast",
+      "type": "ws.send",
+      "connection": "wsBobSecondary",
       "request": {
-        "target": "primary"
+        "send": {
+          "id": {
+            "v": 4,
+            "msgId": "ack-rluc-cross-server-receipted-{runId}",
+            "ts": 0,
+            "senderId": "{bobSessionId}",
+            "traceId": "rluc-ack-cross-server-receipted-trace-{runId}"
+          },
+          "route": {
+            "topicId": "al-control",
+            "resourceId": "rluc-cross-server-receipted-{runId}",
+            "contextId": "{aliceSessionId}"
+          },
+          "targets": {
+            "mode": "unicast",
+            "toPeerId": "{aliceSessionId}"
+          },
+          "qos": {
+            "delivery": {
+              "algo": "best-effort"
+            },
+            "durability": {
+              "algo": "volatile"
+            },
+            "ack": {
+              "algo": "none",
+              "opts": {
+                "timeoutMs": 250
+              }
+            }
+          },
+          "payload": {
+            "typeId": "al.control.ack.v3",
+            "contentType": "application/json",
+            "resource": "{\"ackedMsgId\":\"rluc-cross-server-receipted-{runId}\",\"fromPeerId\":\"{bobSessionId}\",\"toPeerId\":\"{aliceSessionId}\",\"originPeerId\":\"{aliceSessionId}\",\"logicalRecipientPeerId\":\"{bobSessionId}\",\"carrier\":\"ws\",\"status\":\"delivered\",\"observedAtEpochMs\":0,\"proof\":null}"
+          }
+        }
       }
     },
     {
-      "name": "theTertiaryIsSuspendedSoOnlyBobsServerCanClaim",
-      "type": "server.suspend",
+      "name": "aliceReadsTheReceiptCompleteOnceBobAcknowledgedOnTheSecondary",
+      "type": "ws.wait",
+      "connection": "wsAlicePrimary",
       "request": {
-        "target": "tertiary"
+        "outputs": {
+          "aliceTerminalReceiptResource": "matchedMessage.data.payload.resource"
+        }
+      },
+      "expect": {
+        "connection": "wsAlicePrimary",
+        "withinMs": 10000,
+        "message": {
+          "route": {
+            "topicId": "al-control"
+          },
+          "targets": {
+            "mode": "unicast",
+            "toPeerId": "{aliceSessionId}"
+          },
+          "payload": {
+            "typeId": "al.control.receipt.v1",
+            "resource": {
+              "msgId": "rluc-cross-server-receipted-{runId}",
+              "phase": "complete"
+            }
+          }
+        },
+        "consume": true,
+        "decodeJsonPaths": [
+          "payload.resource"
+        ]
+      }
+    },
+    {
+      "name": "parseAlicesTerminalReceipt",
+      "type": "set",
+      "output": "aliceTerminalReceipt",
+      "transform": {
+        "jsonParse": {
+          "path": "outputs.aliceTerminalReceiptResource"
+        }
+      }
+    },
+    {
+      "name": "assertBobsAckOnTheSecondaryCompletesAlicesReceipt",
+      "type": "assert",
+      "actual": {
+        "msgId": "{aliceTerminalReceipt.msgId}",
+        "phase": "{aliceTerminalReceipt.phase}",
+        "firstExpected": "{aliceTerminalReceipt.expectedRecipientPeerIds.0}",
+        "secondExpected": "{aliceTerminalReceipt.expectedRecipientPeerIds.1}",
+        "firstConfirmed": "{aliceTerminalReceipt.confirmedRecipientPeerIds.0}",
+        "secondConfirmed": "{aliceTerminalReceipt.confirmedRecipientPeerIds.1}"
+      },
+      "expect": {
+        "missingActualValue": "MISSING",
+        "body": {
+          "msgId": "rluc-cross-server-receipted-{runId}",
+          "phase": "complete",
+          "firstExpected": "{bobSessionId}",
+          "secondExpected": "MISSING",
+          "firstConfirmed": "{bobSessionId}",
+          "secondConfirmed": "MISSING"
+        }
       }
     },
     {
@@ -583,6 +829,59 @@
             "contentType": "application/json",
             "resource": "{\"text\":\"outside any room\",\"runId\":\"{runId}\"}"
           }
+        },
+        "outputs": {
+          "carolAdmittedReceiptResource": "matchedMessage.data.payload.resource"
+        }
+      },
+      "expect": {
+        "connection": "wsCarolSecondary",
+        "withinMs": 10000,
+        "message": {
+          "route": {
+            "topicId": "al-control"
+          },
+          "targets": {
+            "mode": "unicast",
+            "toPeerId": "{carolSessionId}"
+          },
+          "payload": {
+            "typeId": "al.control.receipt.v1"
+          }
+        },
+        "consume": true
+      }
+    },
+    {
+      "name": "parseCarolsAdmittedReceipt",
+      "type": "set",
+      "output": "carolAdmittedReceipt",
+      "transform": {
+        "jsonParse": {
+          "path": "outputs.carolAdmittedReceiptResource"
+        }
+      }
+    },
+    {
+      "name": "assertCarolsAdmittedReceiptExpectsBobAlone",
+      "type": "assert",
+      "actual": {
+        "msgId": "{carolAdmittedReceipt.msgId}",
+        "phase": "{carolAdmittedReceipt.phase}",
+        "firstExpected": "{carolAdmittedReceipt.expectedRecipientPeerIds.0}",
+        "secondExpected": "{carolAdmittedReceipt.expectedRecipientPeerIds.1}",
+        "firstConfirmed": "{carolAdmittedReceipt.confirmedRecipientPeerIds.0}",
+        "snapshotVersion": "{carolAdmittedReceipt.snapshotVersion}"
+      },
+      "expect": {
+        "missingActualValue": "MISSING",
+        "body": {
+          "msgId": "rluc-same-server-receipted-{runId}",
+          "phase": "admitted",
+          "firstExpected": "{bobSessionId}",
+          "secondExpected": "MISSING",
+          "firstConfirmed": "MISSING",
+          "snapshotVersion": 0
         }
       }
     },
@@ -656,44 +955,69 @@
       }
     },
     {
-      "name": "carolReadsNoReceiptForTheUnicastBobAcknowledged",
+      "name": "carolReadsTheReceiptCompleteOnceBobAcknowledgedOnTheirServer",
       "type": "ws.wait",
       "connection": "wsCarolSecondary",
+      "request": {
+        "outputs": {
+          "carolTerminalReceiptResource": "matchedMessage.data.payload.resource"
+        }
+      },
       "expect": {
         "connection": "wsCarolSecondary",
-        "withinMs": 2000,
-        "absent": {
+        "withinMs": 10000,
+        "message": {
           "route": {
             "topicId": "al-control"
+          },
+          "targets": {
+            "mode": "unicast",
+            "toPeerId": "{carolSessionId}"
+          },
+          "payload": {
+            "typeId": "al.control.receipt.v1",
+            "resource": {
+              "msgId": "rluc-same-server-receipted-{runId}",
+              "phase": "complete"
+            }
           }
+        },
+        "consume": true,
+        "decodeJsonPaths": [
+          "payload.resource"
+        ]
+      }
+    },
+    {
+      "name": "parseCarolsTerminalReceipt",
+      "type": "set",
+      "output": "carolTerminalReceipt",
+      "transform": {
+        "jsonParse": {
+          "path": "outputs.carolTerminalReceiptResource"
         }
       }
     },
     {
-      "name": "thePrimaryResumes",
-      "type": "server.resume",
-      "request": {
-        "target": "primary"
-      }
-    },
-    {
-      "name": "theTertiaryResumes",
-      "type": "server.resume",
-      "request": {
-        "target": "tertiary"
-      }
-    },
-    {
-      "name": "aliceStillReadsNoReceiptAndNoRefusal",
-      "type": "ws.wait",
-      "connection": "wsAlicePrimary",
+      "name": "assertBobsAckCompletesCarolsReceipt",
+      "type": "assert",
+      "actual": {
+        "msgId": "{carolTerminalReceipt.msgId}",
+        "phase": "{carolTerminalReceipt.phase}",
+        "firstExpected": "{carolTerminalReceipt.expectedRecipientPeerIds.0}",
+        "secondExpected": "{carolTerminalReceipt.expectedRecipientPeerIds.1}",
+        "firstConfirmed": "{carolTerminalReceipt.confirmedRecipientPeerIds.0}",
+        "secondConfirmed": "{carolTerminalReceipt.confirmedRecipientPeerIds.1}"
+      },
       "expect": {
-        "connection": "wsAlicePrimary",
-        "withinMs": 1000,
-        "absent": {
-          "route": {
-            "topicId": "al-control"
-          }
+        "missingActualValue": "MISSING",
+        "body": {
+          "msgId": "rluc-same-server-receipted-{runId}",
+          "phase": "complete",
+          "firstExpected": "{bobSessionId}",
+          "secondExpected": "MISSING",
+          "firstConfirmed": "{bobSessionId}",
+          "secondConfirmed": "MISSING"
         }
       }
     },

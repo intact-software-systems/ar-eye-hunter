@@ -1,10 +1,10 @@
 # The receipt record
 
 [`ALReceiptRecord`](./al-receipt-record.ts) is the durable count of who confirmed a receipted WS send. The WS server
-counts every receipt it answers for in it: a client's `receiver` or `leader` room send and the server's own logically
-receipted publications. Every instance of a server reads and writes the same record, so any instance counts any ACK,
-ends any receipt and answers any re-sent copy, and a receipt stays exact when the instance that admitted the send
-crashes or restarts. A receipt after such a loss is exact: it keeps every ACK counted before the crash.
+counts every receipt it answers for in it: a client's `receiver` or `leader` room send, a client's unicast that names
+no room and asks such a receipt, and the server's own logically receipted publications. Every instance of a server
+reads and writes the same record, so any instance counts any ACK, ends any receipt and answers any re-sent copy, and a
+receipt stays exact when the instance that admitted the send crashes or restarts. A receipt after such a loss is exact: it keeps every ACK counted before the crash.
 Two other builds were weighed: the server's durable `receiver` pending row, correct but too slow at hosted latency
 (D779), and a checkpointed memory count a survivor adopts, dropped because it needs instance liveness and ownership
 transfer and still loses the ACKs inside the checkpoint window.
@@ -237,12 +237,14 @@ The probe was a trigger on a scratch database, not kept in the tree.
 
 - **A client's send.** The admission that admits the message, at ingress or at a kept send's replay, opens the head
   for its frozen audience and writes the `admitted` receipt, to the origin's sockets on that instance, and as a
-  durable row only when no socket there took it; its deadline is the message's own, else its ACK timeout
-  from now, never beyond the window. An empty audience is complete as admitted and opens nothing. After `open`
-  commits, the view it returns may already be complete (ACKs counted ahead), and is ended at once.
-- **A re-sent copy that finds no head** opens it from the inbound admission row's audience, frozen as a first
-  admission freezes it, with the message's own deadline, no never-sent recipient and the copy's snapshot version. It
-  covers an admitting instance lost between its admission's commit and its `open`. An `open` that loses to another
+  durable row only when no socket there took it. A unicast that names no room opens for its addressee alone, at
+  snapshot version 0, since no room was read; its deadline is the message's own, else its ACK timeout from now,
+  never beyond the window. An empty audience is complete as admitted and opens nothing. After `open` commits, the view
+  it returns may already be complete (ACKs counted ahead), and is ended at once.
+- **A re-sent copy that finds no head** opens it from the inbound admission row's audience (for a unicast that names no
+  room, the addressee its stored message names), frozen as a first admission freezes it, with the message's own
+  deadline, no never-sent recipient and the copy's snapshot version. It covers an admitting instance lost between its
+  admission's commit and its `open`. An `open` that loses to another
   instance's is answered from `read`. The path cannot reopen an ended receipt: `read` comes first, `open` is fenced on
   the head's absence, and an expired head whose deadline was the message's own is refused `receipt-expired`.
 - **A server publication** opens at its dequeue, first in the outbound runtime's `afterDequeueAdmission`, from the
@@ -519,9 +521,11 @@ The WS server's own probes, from socket ingress to the outbox, are its README's 
   opened. `packages/tests/shared-server/integration/postgres/ws-own-publication-receipt.test.ts`; a failed dequeue
   hook retried, `packages/tests/shared/services/ws-queue-box-server-own-receipt.test.ts`.
 - The cluster recipe `api-v1-cluster-publisher-instance-loss` kills the admitting server's process, and the
-  publisher, reconnected to a survivor, reads `complete`; `api-v1-cluster-subscriber-instance-loss` keeps its
-  `timed-out`, since the lost subscriber cannot confirm. Both under `packages/shared-test/black-box-runner/tests/api-v1/`,
-  run in the cluster profile of `npm run test:api-v1:black-box:postgres`.
+  publisher, reconnected to a survivor, reads `complete`; `api-v1-cluster-subscriber-instance-loss` keeps its first
+  broadcast's `timed-out`, since the lost subscriber cannot confirm, and its second broadcast, sent after a survivor
+  has closed the lost subscriber's socket, expects only the live subscribers and reads `complete`. Both under
+  `packages/shared-test/black-box-runner/tests/api-v1/`, run in the cluster profile of
+  `npm run test:api-v1:black-box:postgres`.
 - The namespace's growth bound: `packages/tests/shared-test/alm-growth-proof/growth-surfaces.test.ts`.
 - A dropped count on each path that counts, a deadline pass that finds its head gone, and each way an ended head
   yields no terminal row, each counted with no observer wired, and an ended head that yields one row counted as no

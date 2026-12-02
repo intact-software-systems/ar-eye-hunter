@@ -202,7 +202,7 @@ function createDefaultRallarServerWsOptions(
             mode: input.configuration.database.pubSub,
             notification: input.databaseLifecycle.notification,
             nowEpochMs,
-            readClientSnapshot: (ref) => runtime.clientStateService.readCurrentSnapshot(ref)
+            clientStates: runtime.clientStateService
         }),
         ...input.ws
     };
@@ -319,6 +319,7 @@ function createDefaultApiV1AdminServices(
         resetGroupFormationMetrics: runtime.groupFormationMetrics.resetMetrics,
         readAlmReceipts: runtime.almReceiptDiagnostics.readDiagnostics,
         readAlmReceiptLosses: () => runtime.almReceiptLosses.getCounts(),
+        readAlmCapacity: () => runtime.almCapacityCounts.getCounts(),
         readAlmInboundLosses: () => ({ lostParks: runtime.almParkLosses.getLostParks() }),
         readCacheSizes: () => ({ groupAudienceSnapshots: runtime.groupCurrentSnapshotCache.size() }),
         readAlmDeliveredMarkers: runtime.readAlmDeliveredMarkers,
@@ -466,6 +467,7 @@ function createDefaultApiV1RouteInstallers({
             serverPeerId: runtime.wsQBoxServerService.name
         },
         ice: configuration.ice,
+        guestTransferWindowMsByApplication: configuration.group.guestTransferWindowMsByApplication,
         guestBookingByApplication: configuration.group.guestBookingByApplication,
         temporaryRoomPolicies: configuration.group.temporaryRoomPoliciesByApplication,
         groupAdmission: configuration.group.admission,

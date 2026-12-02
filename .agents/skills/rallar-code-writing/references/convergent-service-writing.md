@@ -183,17 +183,35 @@ choice that the admission's transaction does not hold
 final outbox row"). That ruling keeps this one shape; it allows no other
 intermediate row.
 
-Four more differences remain open, each a question of the review that the
-maintainer has not answered:
+Four more differences are ruled, each by the maintainer's answer on 2026-11-29
+to a question of the review, and each is a requirement of the path:
 
-- in-call retries, up to three attempts in one call (question 4);
-- one authorization for an arrival's in-call attempts (question 7);
-- a final outbox row or a work row written alone that answers a duplicate as a
-  value (question 8);
-- a result held in memory, with no durable result row (question 9).
+- **In-call retries.** A lost write is tried at most three times in one call;
+  after the third, it goes to the parked-work row. Question 4: "Option 1".
+- **One authorization per arrival.** An arrival is authorized once, at the
+  socket, for all of its in-call attempts. This ends if a retry can outlive the
+  call. Question 7: "One check per call (Recommended)".
+- **Insert-if-absent final rows.** A final outbox row and a work row written
+  alone are inserted only if absent; an existing row answers a duplicate as a
+  value, and a repeat writes nothing new. This ends if a key can carry
+  different content. Question 8: "Allow insert-if-absent (Recommended)". The
+  parked control's differing control, dropped under one key (R1b), is not
+  covered by it: it is a finding under question 1, to be fixed in its own slice.
+- **Results from stored rows.** A store returns its result in memory and keeps
+  no durable result row; a repeat is answered from the stored rows and reads
+  the same answer. This ends if a repeat cannot be answered from stored rows.
+  Question 9: "Allow in-memory results (Recommended)".
 
-A store keeps each of these only where it exists today and adds none. The
-maintainer's answer to each question binds every store on the path.
+A store keeps each of these only where it exists today and adds none. Each
+answer binds every store on the path.
+
+**What is incoming.** A notice from another server instance is a peer message,
+and a socket opening is an incoming path: the maintainer answered question 10
+of the review on 2026-11-29 with "Both are incoming". The writes they enter
+(the outside-audience confirmations, the `WS_OUTBOX` retry rewrite, the
+topology replay cursor and the awaited session's confirmations) are writes on
+an incoming path, and the ruling joins them to the second write path. Each is
+on this path only as its store's registry entry lists it.
 
 **Exceptions.** An exception the registry holds under an approved store adds
 conditions and end triggers to that one row on top of these requirements. It

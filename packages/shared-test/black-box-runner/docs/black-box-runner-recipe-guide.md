@@ -584,16 +584,29 @@ Rules:
 Examples: `tests/api-v1/api-v1-cluster-instance-loss.json`,
 `tests/api-v1/api-v1-cluster-database-session-loss.json`,
 `tests/api-v1/api-v1-cluster-subscriber-instance-loss.json`, which crashes the
-server that holds a subscriber's socket and reads how the receipt ends,
+server that holds a subscriber's socket, reads how the receipt ends, and reads a
+survivor drop the subscriber from the roster within the loss bound,
 `tests/api-v1/api-v1-cluster-subscriber-server-stop.json`, its reference, which
 stops that server with `mode: graceful` and reads the subscriber leave the
-roster and the next receipt complete, and
+roster and the next receipt complete,
+`tests/api-v1/api-v1-cluster-lost-server-presence-bound.json`, which records the
+roster poll's `pollElapsedMs` until a survivor closes the lost server's socket,
+reads the room's disconnect event name `server-lost`, and reads a client
+reconnected elsewhere keep its presence, and
 `tests/api-v1/api-v1-cluster-publisher-instance-loss.json`, which crashes the
 server that admitted a receipted broadcast and reads that the publisher,
 reconnected to a survivor, receives the complete receipt for it, counted by the
 survivors in the shared receipt record. `tests/api-v1/api-v1-cluster-room-less-unicast.json`
-suspends servers to decide which one claims a row every server may claim: a
-suspended process claims nothing, and its sockets receive again once it resumes.
+suspends the addressee's server so that another server claims a row every server
+may claim: a suspended process claims nothing, and its sockets receive again once
+it resumes. `tests/api-v1/api-v1-cluster-suspended-server-fenced.json` suspends a
+subscriber's server past its liveness lease, reads a survivor drop the
+subscriber from the roster within the loss bound, resumes the server and reads
+it fence itself (the socket closes with `1012`
+`rtc-topology-delivery-lease-lost`), then reads the subscriber, reconnected to
+a survivor, present again with one `server-lost` disconnect. A fenced server
+stops serving but the run still counts it running, so the recipe crashes and
+restarts it before it ends.
 
 ## Safe Transforms
 

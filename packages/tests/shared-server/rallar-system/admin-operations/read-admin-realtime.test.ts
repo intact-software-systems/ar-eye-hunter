@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ReadAdminRealtime } from '@shared-server/rallar-system/admin-operations/read-admin-realtime.ts';
 import { emptyGroupFormationMetrics } from '@shared-server/rallar-system/observability/formation-metrics.ts';
 import { ALInboundParkLosses } from '@shared/alm/inbound/lane/al-inbound-park-losses.ts';
+import { createDefaultWsQueueBoxServerCapacityCounts } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-counts.ts';
 import { WsQueueBoxServerReceiptLosses } from '@shared/services/ws-queue-box-server/ws-queue-box-server-receipt-losses.ts';
 
 import { createRtcTopologyAdminMetrics } from './test-support/create-rtc-topology-admin-metrics.ts';
@@ -26,6 +27,8 @@ describe('ReadAdminRealtime', () => {
         receiptLosses.recordAbandonedEndedReceipt();
         receiptLosses.recordAbandonedEndedReceipt();
         receiptLosses.recordAbandonedEndedReceipt();
+        const capacityCounts = createDefaultWsQueueBoxServerCapacityCounts();
+        capacityCounts.recordRefusal({ code: 'capacity', limit: 'send-rate', retryAfterMs: 50, message: 'send-rate' });
         const parkLosses = new ALInboundParkLosses();
         parkLosses.recordLostPark();
         parkLosses.recordLostPark();
@@ -47,6 +50,7 @@ describe('ReadAdminRealtime', () => {
             readGroupFormationMetrics: () => formationMetrics,
             readAlmReceipts: () => ({ capacity: 256, messages: [] }),
             readAlmReceiptLosses: () => receiptLosses.getCounts(),
+            readAlmCapacity: () => capacityCounts.getCounts(),
             readAlmInboundLosses: () => ({ lostParks: parkLosses.getLostParks() }),
             readCacheSizes: () => ({ groupAudienceSnapshots: 7 }),
             readAlmDeliveredMarkers: () => Promise.resolve(259)
@@ -66,6 +70,8 @@ describe('ReadAdminRealtime', () => {
             },
             processLocal: true
         });
+        expect(realtime.almCapacity).toEqual({ counts: capacityCounts.getCounts(), processLocal: true });
+        expect(realtime.almCapacity.counts).toMatchObject({ enforced: false, wouldRefuse: { sendRate: 1 } });
         expect(realtime.almInbound).toEqual({ losses: { lostParks: 2 }, processLocal: true });
         expect(realtime).toMatchObject({
             generatedAtEpochMs: NOW_EPOCH_MS,

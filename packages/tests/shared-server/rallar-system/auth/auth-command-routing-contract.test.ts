@@ -24,6 +24,12 @@ const routingFixtures = [
         'client-register'
     ],
     [
+        { kind: 'upgrade-user-verifier', expected: { clientId: 'client-register', normalizedUsername: 'alice' } },
+        AppInboxType.AUTH_USER_VERIFIER_UPGRADE,
+        'operation=upgrade-user-verifier:username=alice',
+        'client-register'
+    ],
+    [
         {
             kind: 'issue-session',
             authority: { normalizedUsername: 'alice' },

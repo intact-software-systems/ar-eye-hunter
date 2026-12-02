@@ -7,6 +7,7 @@ import type {
 } from '@shared/api/admin-operations-types.ts';
 import type { RallarGroupFormationMetrics } from '@shared/rtc/group-formation-metrics.ts';
 import type { RtcTopologyAdminMetrics } from '@shared/rtc/rtc-topology-admin-metrics.ts';
+import type { WsQueueBoxServerCapacityCountsDto } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-counts.ts';
 
 import type { RallarServerWsStatus } from '../websocket/router/rallar-server-ws-status.ts';
 import type { AdminOperationReadRequest } from './admin-operation-request.ts';
@@ -22,6 +23,8 @@ export namespace ReadAdminRealtime {
         readonly readAlmReceipts: () => AdminOperationsAlmReceiptDiagnostics;
         /** The receipts the WS server's receipt aggregation lost in this process. */
         readonly readAlmReceiptLosses: () => AdminOperationsAlmReceiptLosses;
+        /** What the WS server's capacity gates counted in this process; they refuse nothing. */
+        readonly readAlmCapacity: () => WsQueueBoxServerCapacityCountsDto;
         /** The pending admissions the WS server's inbound runtime lost in this process. */
         readonly readAlmInboundLosses: () => AdminOperationsAlmInboundLosses;
         readonly readCacheSizes: () => AdminOperationsCacheSizes;
@@ -64,6 +67,10 @@ export class ReadAdminRealtime {
             almReceipts: {
                 diagnostics: this.options.readAlmReceipts(),
                 losses: this.options.readAlmReceiptLosses(),
+                processLocal: true
+            },
+            almCapacity: {
+                counts: this.options.readAlmCapacity(),
                 processLocal: true
             },
             almInbound: {

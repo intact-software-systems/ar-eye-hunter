@@ -11,7 +11,10 @@ import {
     decodeALPublicationStageLimits,
     type ALPublicationStageLimits
 } from '@shared/al-contracts/publication/al-publication-stage-limits.ts';
-import { toALPublicationLaneKey } from '@shared/al-contracts/publication/to-al-publication-stream-key.ts';
+import {
+    toALPublicationLaneKey,
+    toALPublicationStreamKey
+} from '@shared/al-contracts/publication/to-al-publication-stream-key.ts';
 import { resolveALChannelSendDefaults } from '@shared/al-contracts/resolve-al-channel-send-defaults.ts';
 import type { ALDeliverySettlementSink } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import type { ALOutboundRuntimeDiagnosticsSink } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
@@ -116,6 +119,7 @@ export class AlmReloadPublicationLane {
         assert(policy);
         const result = current.stage.stage({
             msg,
+            streamKey: toALPublicationStreamKey(msg),
             carrier: send.carrier,
             policy,
             bytes: computeALMessageEnvelopeBytes(msg).right ?? AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes,

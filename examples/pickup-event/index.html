@@ -10,6 +10,11 @@
 <button id="enter" hidden>Enter court</button><button id="leave" hidden>Leave queue</button>
 <button id="notify" hidden>Notify me when my court is ready</button>
 <button id="disable" hidden>Turn off court alerts</button>
+<div id="transfer-source" hidden><button id="issue">Get transfer code</button>
+<input id="transfer-code" readonly hidden aria-label="Your transfer code"><button id="cancel">Cancel transfer code</button></div>
+<div id="transfer-target" hidden><label>Enter transfer code<input id="entered-code" autocapitalize="characters" autocomplete="off"></label>
+<button id="redeem">Transfer my place</button></div>
+<button id="recover" hidden>Retry event recovery</button>
 <button id="retry" hidden>Retry last action</button>
 <p id="notifications"></p><p role="alert"></p>
 </main><script type="module" src="./pickup.ts"></script></body></html>
