@@ -232,8 +232,11 @@ payload carries no signature, so a relay could forge it and skip frames. Questio
 
 The WS-leg envelope gains two fields:
 
-- `ordering.priorSeqByRecipient`, computed from the shared sent positions as for an RTC frame (D525). Today only RTC
-  frames carry it, and the server never reads it on a WS envelope.
+- `ordering.originPriorSeqByRecipient`: for every recipient the origin holds a sent position for on the track, the last
+  sequence below `seq` it sent that recipient over any carrier. Unlike D525's `priorSeqByRecipient`, it is not filtered:
+  a recipient the record leaves out means "the origin says nothing", not `seq − 1`. The filtered record cannot speak for a
+  recipient outside a frozen audience, and a WS-leg send that is not handed over freezes none (an `exclusive` or `world`
+  send, an admission-time fallback). Present only on a browser origin's WS-leg envelope.
 - `ordering.carrierPriorSeq`: the highest sequence of this track the origin sent over WS before this one, `0` for none.
   Its value comes from the floor's pending list and the head.
 
@@ -442,6 +445,25 @@ Each question is recorded with the words it was asked in, the options offered, a
      - "One report per instance"
    - Answer: "Stated limit for 1.0 (Recommended)".
    - Limit 1 stands. Slice 5 writes it beside the addendum's line that positions cover the dequeuing instance only.
+
+### The design after `main` moved (2026-12-02, `7ed657d10`)
+
+Four merged pull requests meet the hand-over area. None changes the design.
+
+- **#997 (R21, a receipt of one for a room-less unicast).** It lifts the WS ACK support rule for a unicast outside a
+  room. Under the strategy, such a receipted unicast is refused on RTC at admission and goes to WS before any RTC leg
+  exists, so it never hands over after admission and has no ordering track. It also deletes
+  `ALInboundAdmissionStore.readIngressAudience`, which nothing in this design reads. Slice 2's report reads the
+  dequeue's own audience instead.
+- **#984 (R22, a large room unicast as a key).** It changes the WS live notice encoder and subscriber, not the copy's
+  ordering fields. A handed-over large unicast is recovered from its stored row with the record its copy was built with.
+- **#992 (T2).** It changes RTC room admission and the matrix row
+  `granted-receiver-unicast-to-non-subscriber`, none of the rows slice 5 closes.
+- **#1008 (the stream key digest).** It changes the publication stage's key, not the ordering track.
+
+One refinement from reading the code for slice 1: the WS leg carries `originPriorSeqByRecipient`, an unfiltered map, not
+D525's filtered record (P3 says why). #1011 (relay leave), still open, changes the leave, layout and topology code and
+`docs/rallar-api-reference.md`. Slices 1 to 4 keep clear of its files. Slice 5 meets the API reference after it.
 
 ## 8. Slices, in order, and the files each meets
 
