@@ -202,11 +202,17 @@ role runs a stretch of its own:
    active member. The publisher names its own principal `{auth.clientId}`; every other agent is
    named by its place `k` in the room, counted from 1 in the order the roles hand their agents out,
    as the placeholder `{principal:agent-<k>}`. A principal exists only once its agent's user does,
-   so a run resolves the placeholders before it starts, with
-   `resolvePublicationWorkloadPrincipals(recipes, principalIdsByRoom)`, the lane's own
-   `resolveAlmConformancePrincipals` per recipe. A caller that cannot name every agent's principal
-   before the run cannot run a granted point; the local spec registers each agent's user first, under
-   the password the agent then signs in with.
+   and no recipe can learn one during the run, so a run resolves the placeholders before it starts.
+   A manifest names each one by the agent that runs that place: the role-map entry
+   (`createPublicationWorkloadManifestEntry`, `apps/rallar-black-box/src/hetzner/`) hands the agents
+   out in the roles' order and re-keys `{principal:agent-<k>}` to `{principal:<agentId>}` with
+   `resolvePublicationWorkloadPrincipals`. The run's materializer
+   (`scripts/hosted-rallar/actions/materialize-hetzner-run-manifest.mjs`) then replaces each from a
+   `--principals` file of agent id to principal id
+   (`resolve-hetzner-run-manifest-principals.mjs`). It refuses a manifest that names a principal
+   when no file is given, a file that lacks a named agent or gives one a blank principal or one
+   holding `{`, and any materialized manifest that still holds `{principal:`. A caller that cannot
+   name every agent's principal before the run cannot run a granted point.
 2. Every role meets at the `grants-written` barrier, whose timeout holds the publisher's requests,
    then reads the room's head (`<prefix>-grants-read`) and waits until its page applied it
    (`<prefix>-grants-applied`), the lane's applied-head wait: the page's snapshot then holds every
@@ -384,9 +390,11 @@ first lost frames the lane already pins. The two churn points are a room of thre
 with one, then two, subscribers churning twice, over a 45 s window: two cycles of 6 s and 3 s and
 their rejoins do not reliably fit in 30 s, where a rejoin of 4.5 s left a second cycle no frame after
 its ready point. The granted point is `one-room` on the granted topic in a room of five: one
-publisher, two subscribed members, one unsubscribed holder and one non-holder. Its spec registers
-each agent's user before the worker starts and resolves the owner's grants to their principals, and
-checks the record's excluded members as the recipes' gates do. The two subscription churn points
+publisher, two subscribed members, one unsubscribed holder and one non-holder. Every point's
+manifest is the one the hosted catalogue's builder makes. For a granted point the spec registers the
+user of each agent the manifest names as a principal before the worker starts, and resolves the
+manifest with the materializer's own resolver from those users' principals; it checks the record's
+excluded members as the recipes' gates do. The two subscription churn points
 are that room over a 45 s window, one of its two subscribers churning its election twice, 6 s
 subscribed and 3 s not, over `rtc` and over `ws`. The three lateness points are `one-room` with
 its publisher's lateness measured: `one-room-lateness` at its 500 ms, beside `one-room` the cost of
@@ -1132,9 +1140,12 @@ With these limits:
   churner would need an election of its own, which no cycle takes.
 - Subscription churn over `rtc-with-ws-fallback` in the browser: built and admitted, run nowhere.
 - Hosted subscription churn points, and a subscription churn point under loss in the browser.
-- A granted point a hosted runner starts: its owner's grants name principals a run must resolve
-  before it starts, and only the local spec, which registers its agents' users first, knows them.
-  The `ws` and `rtc-with-ws-fallback` granted points are built and admitted by the recipe schema, the
+- A granted point a hosted runner starts. Manifest
+  `25-publication-workload-granted-5-agent-30s.json` (extended, never on a `main` push) is the
+  `granted-one-room` point, its grantees named `{principal:controller-02}` to `-04`. The runner's
+  step that reads each agent's principal and passes the materializer its `--principals` file is not
+  built, so the materializer refuses the manifest and no hosted run has run it. It is one room only:
+  the materializer refuses a manifest that embeds a second group. The `ws` and `rtc-with-ws-fallback` granted points are built and admitted by the recipe schema, the
   control validation and the preflight, and run nowhere.
 - Churn and loss in one browser run: the pair is validated and builds recipes, but no local point
   runs both.
@@ -1145,7 +1156,7 @@ With these limits:
 - A browser run of a loss point on `rtc-with-ws-fallback` or with two publishers, and a hosted loss
   point.
 - Seeded delay.
-- Hosted manifests, and the clock offset a hosted age needs.
+- Hosted manifests of any other point, and the clock offset a hosted age needs.
 - One histogram across runs: a record covers one run.
 - The bound on a frame's size in the stage: `payloadBytes` is not the envelope. A point that
   measures its lateness reports the envelope bytes the stage charged; nothing bounds a point by
