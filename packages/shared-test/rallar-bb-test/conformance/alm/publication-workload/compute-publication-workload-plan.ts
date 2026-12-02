@@ -38,8 +38,9 @@ export interface PublicationWorkloadPlan {
      * The frames one publisher's publication stage is expected to hand to a carrier. A loss acts later, on the written
      * frame, so it takes none of them away. Below the cadence it is `frameCount`. At or above it, it is the grid's count,
      * `ceil((frameCount - 1) x publishIntervalMs / cadenceMs) + 1`: the opportunities a stage whose boundaries sat on
-     * the cadence's grid from the first send would run for sends exactly one interval apart. A run admits fewer, by the
-     * lateness of its boundaries and by its sends' own durations, and nothing is gated on it.
+     * the cadence's grid from the first send would run for sends exactly one interval apart. A run's count is neither
+     * bounded by it nor under it: the lateness of its boundaries lowers what it admits, and its sends' own durations,
+     * which lengthen the loop, raise it. Nothing is gated on it.
      */
     readonly expectedAdmissions: number;
     /**

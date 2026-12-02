@@ -1,9 +1,11 @@
 /**
  * The bytes of the frames AR Eye Hunter and Relic Hunters send on their live paths, measured once from the games' own
  * builders at a realistic mid-match state, so a publication workload point can send frames the games really send.
- * `payloadBytes` is what the 64 KiB payload limit counts: a data-channel lane frame whole, or an ALM envelope's
- * `payload.resource` (an edge-order wrapper included). `envelopeBytes` is the whole ALM envelope the origin hands its
- * carrier; an RTC copy adds its frozen audience and visited set on top, about 78 bytes per room member.
+ * `payloadBytes` is the frame's own JSON: a data-channel lane frame whole, which no ALM limit counts, or an ALM
+ * envelope's `payload.resource` (an edge-order wrapper included), which the 64 KiB payload limit counts.
+ * `envelopeBytes` is the whole ALM envelope the origin hands its carrier; an RTC copy adds its frozen audience and
+ * visited set on top, about 78 bytes per room member. The fixtures' edge-order positions are 1 and 2, where a match's
+ * run to thousands: a director event of a real match is a few bytes larger.
  * `packages/tests/ar-eye-hunter-v1/arena-live-frame-bytes.test.ts` and
  * `packages/tests/relic-hunters/relic-live-frame-bytes.test.ts` fail when a game's frame stops matching these.
  */

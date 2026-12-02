@@ -23,8 +23,8 @@ export interface PublicationWorkloadLatenessMeasured {
 
 /**
  * How a point's sends meet its publication cadence: `below-cadence` sends less often than one value a cadence, so every
- * frame finds its own opportunity; `at-or-above-cadence` sends at least that often, so the stage admits fewer frames
- * than it is offered, by the lateness of its boundaries.
+ * frame finds its own opportunity; `at-or-above-cadence` sends at least that often, so the stage hands on the newest
+ * value at each opportunity, and how many it admits depends on the lateness of its boundaries.
  */
 export type PublicationWorkloadOffer = 'below-cadence' | 'at-or-above-cadence';
 
@@ -47,7 +47,8 @@ export function computePublicationWorkloadOffer(
  * Every issue of the lateness: its own kind, then the rules of a point at or above the cadence. Such a point measures
  * its lateness, retains one value of its stream, and has no loss and no churn: the seed's draws and a churner's owed
  * frames assume every offered frame is handed on, and with more than one retained value an opportunity hands on
- * several. A granted topic is allowed.
+ * several. A granted topic is allowed. Only the rule that the point measures depends on the kind, so a lateness of
+ * neither kind still reports the other three.
  */
 export function validatePublicationWorkloadLateness(
     parameters: Pick<
@@ -56,14 +57,26 @@ export function validatePublicationWorkloadLateness(
     >,
     bounds: PublicationWorkloadLatenessBounds
 ): readonly RallarValidationIssue[] {
-    if (!PUBLICATION_WORKLOAD_LATENESS_KINDS.includes(parameters.lateness.kind)) {
-        return [toPublicationWorkloadIssue(
+    const ownIssue = PUBLICATION_WORKLOAD_LATENESS_KINDS.includes(parameters.lateness.kind)
+        ? undefined
+        : toPublicationWorkloadIssue(
             '$.lateness',
             'invalid-lateness',
             `Expected a lateness of kind ${PUBLICATION_WORKLOAD_LATENESS_KINDS.join(' or ')}.`
-        )];
-    }
-    return bounds.offer === 'at-or-above-cadence' ? validateOfferAtOrAboveCadence(parameters, bounds.retainNewest) : [];
+        );
+    return [
+        ownIssue,
+        ...(bounds.offer === 'at-or-above-cadence'
+            ? validateOfferAtOrAboveCadence(parameters, { retainNewest: bounds.retainNewest, kindIsValid: !ownIssue })
+            : [])
+    ].filter((issue) => issue !== undefined);
+}
+
+/** What the rules of a point at or above the cadence read beside the point: each is checked only where it holds. */
+interface OfferAtOrAboveCadenceBounds {
+    readonly retainNewest: number | undefined;
+    /** A lateness of neither kind states nothing about measuring, so the rule that the point measures is not checked. */
+    readonly kindIsValid: boolean;
 }
 
 function validateOfferAtOrAboveCadence(
@@ -71,11 +84,11 @@ function validateOfferAtOrAboveCadence(
         PublicationWorkloadParameters,
         'lateness' | 'publishIntervalMs' | 'publication' | 'loss' | 'churn'
     >,
-    retainNewest: number | undefined
+    { retainNewest, kindIsValid }: OfferAtOrAboveCadenceBounds
 ): readonly RallarValidationIssue[] {
     const { lateness, publishIntervalMs, publication, loss, churn } = parameters;
     return [
-        lateness.kind === 'measured' ? undefined : toPublicationWorkloadIssue(
+        !kindIsValid || lateness.kind === 'measured' ? undefined : toPublicationWorkloadIssue(
             '$.publishIntervalMs',
             'offer-at-or-above-cadence-unmeasured',
             `Expected lateness measured at a send interval of ${publishIntervalMs} ms, not longer than the publication ` +

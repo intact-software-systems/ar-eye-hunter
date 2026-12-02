@@ -46,6 +46,18 @@ const BROKEN_BOUNDS: readonly BrokenBound[] = [
         issues: [{ path: '$.lateness', code: 'invalid-lateness' }]
     },
     {
+        bound: 'a lateness of neither kind on a send every cadence under a seeded loss',
+        point: {
+            ...AT_CADENCE_POINT,
+            lateness: { kind: UNKNOWN_LATENESS_KIND } as PublicationWorkloadParameters['lateness'],
+            loss: QUARTER_LOSS
+        },
+        issues: [
+            { path: '$.lateness', code: 'invalid-lateness' },
+            { path: '$.loss', code: 'offer-at-or-above-cadence-with-loss' }
+        ]
+    },
+    {
         bound: 'a send every 50 ms at a 100 ms cadence whose lateness is not measured',
         point: { ...ABOVE_CADENCE_POINT, lateness: { kind: 'not-measured' } },
         issues: [{ path: '$.publishIntervalMs', code: 'offer-at-or-above-cadence-unmeasured' }]
