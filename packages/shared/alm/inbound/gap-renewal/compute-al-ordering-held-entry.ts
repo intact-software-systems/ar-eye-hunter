@@ -83,7 +83,8 @@ export function computeALOrderingHeldEntry(input: ComputeALOrderingHeldEntryInpu
     }
     const liveSeqs = input.live.flatMap((copy) => copy.ordering?.seq ?? []);
     const passed = computePassedPriorSeqs(liveSeqs, snapshot.bufferedSeqs);
-    // An owed start held only where the copy's plan repairs gaps, is not latest-wins and its track was not evicted.
+    // An owed start held only where the copy's plan repairs gaps, is not latest-wins and its track was not evicted,
+    // and only at a session of the copy's frozen audience: never at the WS server.
     const { observation, nextSnapshot } = computeALOrderingEntry({
         msg: lowest,
         selfPeerId: input.selfPeerId,
@@ -95,7 +96,8 @@ export function computeALOrderingHeldEntry(input: ComputeALOrderingHeldEntryInpu
         trackTtlMs: input.trackTtlMs,
         bufferedPriorSeqs: { ...toBufferedPriorSeqs(input.live, input.selfPeerId), ...passed },
         apply: true,
-        role: 'recipient'
+        role: 'recipient',
+        observer: 'addressed'
     });
     if (nextSnapshot === undefined || observation.seq === undefined) {
         return undefined;

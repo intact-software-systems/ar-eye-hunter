@@ -6,15 +6,15 @@ import type {
     ALOrderingTrackSnapshot,
     ALSeqRange
 } from '../al-contracts/al-runtime.ts';
-import {
-    isALOrderingSnapshotLive,
-    resolveALOrderingPriorSeq,
-    toALOrderingTrackKey
-} from '../al-contracts/al-runtime.ts';
+import { isALOrderingSnapshotLive, toALOrderingTrackKey } from '../al-contracts/al-runtime.ts';
 import {
     isALOrderingInformativePrior,
     isALOrderingTrackStartOwed
 } from './inbound/admission/is-al-ordering-track-start-owed.ts';
+import {
+    resolveALOrderingObserverPriorSeq,
+    type ALOrderingObserver
+} from './inbound/admission/resolve-al-ordering-observer-role.ts';
 
 export interface ComputeALOrderingObservationInput {
     readonly snapshot: ALOrderingTrackSnapshot | undefined;
@@ -23,6 +23,8 @@ export interface ComputeALOrderingObservationInput {
     readonly trackTtlMs: number;
     readonly apply: boolean;
     readonly role: ALOrderingObserverRole;
+    /** Which tracks the runtime observes: the WS server, observing every track, reads a WS-leg copy's carrier prior. */
+    readonly observer: ALOrderingObserver;
     readonly selfPeerId: string;
     /** Each buffered copy's own prior for this receiver, by its sequence; a copy without a record has none. */
     readonly bufferedPriorSeqs: Readonly<Record<number, number>>;
@@ -117,7 +119,12 @@ function toOrderingTrack(input: ComputeALOrderingObservationInput): ALOrderingTr
         seq,
         snapshot,
         expectedSeq: snapshot ? Math.min(Number.MAX_SAFE_INTEGER, snapshot.lastContiguousSeq + 1) : 1,
-        priorSeq: resolveALOrderingPriorSeq(input.msg, input.selfPeerId)
+        priorSeq: resolveALOrderingObserverPriorSeq({
+            msg: input.msg,
+            selfPeerId: input.selfPeerId,
+            observer: input.observer,
+            lastContiguousSeq: snapshot?.lastContiguousSeq ?? 0
+        })
     };
 }
 
