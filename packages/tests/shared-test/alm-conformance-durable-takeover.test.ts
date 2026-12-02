@@ -84,8 +84,8 @@ describe('durable-takeover conformance scenario', () => {
         expect(scenario.successor.recipeId).toBe(`alm-${carrier}-durable-takeover-successor`);
     });
 
-    // The owner pauses after the cancel so the cancel reaches storage, then its page closes before the cancelled
-    // message's 2 s receipt timer is due.
+    // The owner waits after the cancel until its end is stored, then its page closes before the cancelled message's
+    // 2 s receipt timer is due.
     it.each(ALM_CONFORMANCE_CARRIERS)('has the %s owner admit and retain one durable send, then send and cancel a second, under a held carrier', (carrier) => {
         const holds = carrier === 'rtc-with-ws-fallback'
             ? ['fault.inject:rtc:until-cleared', 'fault.inject:ws:until-cleared']
@@ -108,16 +108,35 @@ describe('durable-takeover conformance scenario', () => {
             'assert',
             'messages.cancel',
             'assert',
-            'wait:diagnostic:absent'
+            'wait:diagnostic'
         ]);
-        const pause = findTakeover(carrier).sender.commands.findLast((command) => command.kind === 'wait');
-        // Half the timer is left for the page to close after the pause.
-        expect(pause?.timeoutMs).toBeGreaterThanOrEqual(500);
-        expect(pause?.timeoutMs).toBeLessThanOrEqual(RECEIPT_TIMER_MS / 2);
+        const stored = findTakeover(carrier).sender.commands.findLast((command) => command.kind === 'wait');
+        // Half the timer is left for the page to close after the wait, however long the end took to be stored.
+        expect(stored?.timeoutMs).toBeGreaterThanOrEqual(500);
+        expect(stored?.timeoutMs).toBeLessThanOrEqual(RECEIPT_TIMER_MS / 2);
         const payloads = findTakeover(carrier).sender.commands.flatMap((command) =>
             command.kind === 'messages.send' && !('replayOnCarrier' in command) ? [command.payload] : []
         );
         expect(payloads).toEqual([{ marker: 'durable-takeover', carrier }, { marker: 'durable-takeover-cancelled', carrier }]);
+    });
+
+    // The end of the cancelled send, stored: committed or retained, since a page's owner that never held the message
+    // states nothing. The end can be stored before the wait starts, so it reads the cell's history.
+    it.each(ALM_CONFORMANCE_CARRIERS)('has the %s owner wait for the cancelled send\'s stored end', (carrier) => {
+        const stored = findTakeover(carrier).sender.commands.findLast((command) => command.kind === 'wait');
+
+        expect(stored).toMatchObject({
+            commandId: `alm-${carrier}-durable-takeover-sender-cancel-stored-2`,
+            match: {
+                kind: 'diagnostic',
+                topic: 'rallar.browser.alm.outbound_diagnostics',
+                payloadPath: 'data',
+                contains: `"msgId":"{resultCache.alm-${carrier}-durable-takeover-sender-send-2.value.msgId}"`,
+                payloadFields: { 'data.kind': 'message-end-stored', 'data.endedReason': 'cancelled' }
+            }
+        });
+        expect(stored?.kind === 'wait' ? stored.absent : undefined).toBeUndefined();
+        expect(stored?.metadata).toBeUndefined();
     });
 
     // The owner's page closes as its recipe ends; over the fallback carrier the row must be in the WS store by then.

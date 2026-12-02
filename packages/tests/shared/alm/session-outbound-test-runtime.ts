@@ -55,6 +55,8 @@ export interface SessionOutboundTestRuntime<TOwnership extends ALDurableWorkOwne
     /** The admission namespace whose work type the session's runtimes share. */
     readonly namespace: string;
     readDurableProbes(): readonly ALOutboundRuntimeDiagnosticsEvent[];
+    /** Every outbound diagnostic this runtime stated, in order. */
+    readDiagnostics(): readonly ALOutboundRuntimeDiagnosticsEvent[];
 }
 
 export function createOutboundTestSession(): OutboundTestSession {
@@ -129,7 +131,8 @@ export function createSessionOutboundTestRuntime<TOwnership extends ALDurableWor
         stores,
         sent,
         namespace: stores.admissionStore.namespace,
-        readDurableProbes: () => diagnostics.filter((event) => event.kind === 'readiness-probe' && event.lane === 'durable')
+        readDurableProbes: () => diagnostics.filter((event) => event.kind === 'readiness-probe' && event.lane === 'durable'),
+        readDiagnostics: () => [...diagnostics]
     };
 }
 

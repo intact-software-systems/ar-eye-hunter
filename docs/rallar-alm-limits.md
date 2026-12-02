@@ -460,7 +460,8 @@ Each line names the open pull request and the entries on this page it changes. N
   presence entry): 1,000 sockets of one lost holder take about 94 s today, over the 90 s bound.
 - #1011: a relay that leaves ([Carriers](#carriers)); the reproduction and a fix design.
 
-Open and changing no entry here: #998 (lane recipes wait on `rallar.browser.group_state.applied`),
-#999 (a new `message-end-stored` outbound diagnostic), #1007 (a re-sent control keeps its expiry,
+Built and changing no entry here: #999, the `message-end-stored` outbound diagnostic (D790), which
+the `durable-takeover` owner waits on after its cancel. Open and changing no entry here: #998 (lane
+recipes wait on `rallar.browser.group_state.applied`), #1007 (a re-sent control keeps its expiry,
 so the WS server does not end its work on a corrupt record) and #1009 (a granted-topic point of the
 publication workload family).
