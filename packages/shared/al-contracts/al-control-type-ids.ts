@@ -2,6 +2,7 @@ export const AL_CONTROL_ACK_TYPE_ID = 'al.control.ack.v3';
 export const AL_CONTROL_NACK_TYPE_ID = 'al.control.nack.v5';
 export const AL_CONTROL_REPAIR_TYPE_ID = 'al.control.repair.v3';
 export const AL_CONTROL_RECEIPT_TYPE_ID = 'al.control.receipt.v1';
+export const AL_CONTROL_ORDERING_REPORT_TYPE_ID = 'al.control.ordering-report.v1';
 
 /**
  * Every other `al.control.*` id is refused `unsupported`: `al.control.ack.v1` and `al.control.ack.v2`, and
@@ -14,5 +15,6 @@ export function isALControlTypeId(typeId: string): boolean {
     return typeId === AL_CONTROL_ACK_TYPE_ID ||
         typeId === AL_CONTROL_NACK_TYPE_ID ||
         typeId === AL_CONTROL_REPAIR_TYPE_ID ||
-        typeId === AL_CONTROL_RECEIPT_TYPE_ID;
+        typeId === AL_CONTROL_RECEIPT_TYPE_ID ||
+        typeId === AL_CONTROL_ORDERING_REPORT_TYPE_ID;
 }

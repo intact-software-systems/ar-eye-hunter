@@ -193,11 +193,16 @@ const EXCLUDED_FIELD_CHANGES: readonly ALPublicationProofFieldChange[] = [
     { field: 'id.traceId', signed: MULTICAST, change: (message) => ({ ...message, id: { ...message.id, traceId: 'trace-other' } }) },
     { field: 'audit', signed: MULTICAST, change: (message) => ({ ...message, audit: undefined }) },
     {
-        field: 'ordering.originPriorSeqByRecipient and ordering.carrierPriorSeq',
+        field: 'ordering.originPriorSeqByRecipient, ordering.carrierPriorSeq and ordering.reportAudience',
         signed: RECORDED,
         change: (message) => ({
             ...message,
-            ordering: { ...message.ordering, originPriorSeqByRecipient: { 'session-c': 4 }, carrierPriorSeq: 3 }
+            ordering: {
+                ...message.ordering,
+                originPriorSeqByRecipient: { 'session-c': 4 },
+                carrierPriorSeq: 3,
+                reportAudience: true
+            }
         })
     }
 ];
@@ -327,6 +332,7 @@ describe('ALM publication proof signing input', () => {
         // The origin's word to the WS server on a WS leg: an RTC copy's signing input never covers it.
         expect(classes.ordering.originPriorSeqByRecipient).toBe('excluded');
         expect(classes.ordering.carrierPriorSeq).toBe('excluded');
+        expect(classes.ordering.reportAudience).toBe('excluded');
         expect(classes.constraints.ttlHops).toBe('excluded');
     });
 });
