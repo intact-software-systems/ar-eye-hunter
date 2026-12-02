@@ -3,8 +3,8 @@ import { toALOrderingTrackKey, toALSequenceMintTrackKey } from '../../../al-cont
 
 /**
  * The candidate as its request would compare to it: what an admission adds to a request is removed -- a sequence
- * minted on the track its request named without one, and the prior-sequence record, the applied supersedence and the
- * proof its request does not carry -- so an admitted copy matches its request while a copy that changes the key, the
+ * minted on the track its request named without one, and the prior-sequence record, the origin's word to the WS server,
+ * the applied supersedence and the proof its request does not carry -- so an admitted copy matches its request while a copy that changes the key, the
  * epoch, a stated sequence, a stated record, a requested supersedence or a carried proof still differs.
  */
 export function toALOutboundRequestComparableMessage(original: ALMessage, candidate: ALMessage): ALMessage {
@@ -13,8 +13,8 @@ export function toALOutboundRequestComparableMessage(original: ALMessage, candid
 }
 
 /**
- * The candidate without what an admission adds only once its commit lands -- a minted sequence, a recorded record, a
- * proof -- but with the supersedence the admission applied: that stamp is decided by the first admission's origin and
+ * The candidate without what an admission adds only once its commit lands -- a minted sequence, a recorded record, the
+ * origin's word to the WS server, a proof -- but with the supersedence the admission applied: that stamp is decided by the first admission's origin and
  * stays part of the request a conflicted admission retains, so its drain never decides it again.
  */
 export function toALOutboundUnadmittedMessage(original: ALMessage, candidate: ALMessage): ALMessage {
@@ -22,7 +22,10 @@ export function toALOutboundUnadmittedMessage(original: ALMessage, candidate: AL
     const unrecorded = original.ordering?.priorSeqByRecipient === undefined
         ? toALUnrecordedMessage(unsigned)
         : unsigned;
-    return toALOutboundUnmintedMessage(original, unrecorded);
+    const unstated = original.ordering?.carrierPriorSeq === undefined
+        ? toALOriginUnstatedMessage(unrecorded)
+        : unrecorded;
+    return toALOutboundUnmintedMessage(original, unstated);
 }
 
 /**
@@ -62,6 +65,15 @@ function toALUnrecordedMessage(message: ALMessage): ALMessage {
         return message;
     }
     const { priorSeqByRecipient: _priorSeqByRecipient, ...ordering } = message.ordering;
+    return { ...message, ordering };
+}
+
+/** The candidate without the origin's word to the WS server, which a WS leg's first admission states. */
+function toALOriginUnstatedMessage(message: ALMessage): ALMessage {
+    if (message.ordering?.originPriorSeqByRecipient === undefined && message.ordering?.carrierPriorSeq === undefined) {
+        return message;
+    }
+    const { originPriorSeqByRecipient: _record, carrierPriorSeq: _carrierPriorSeq, ...ordering } = message.ordering;
     return { ...message, ordering };
 }
 

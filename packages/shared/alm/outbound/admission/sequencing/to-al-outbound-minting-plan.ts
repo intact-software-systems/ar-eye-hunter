@@ -17,16 +17,20 @@ export function isALOutboundSequencedRoomSend(msg: ALMessage): boolean {
  * The browser carriers' first admission of their own sequenced room send: it asks the outbound for the track's
  * sequence and runs on the durable lane whatever the message's durability, so the head both carriers share and the
  * sent positions outlive a reload in the one store that holds them (the lanes share no atomic commit). A hand-over
- * carries the sequence another carrier's admission fixed, and any later plan keeps the policy its admission captured;
- * a dropping plan writes nothing.
+ * carries the sequence another carrier's admission fixed and runs on the durable lane too, beside the receiving
+ * carrier's own sequences of the track that its first admission states to the server; any later plan keeps the policy
+ * its admission captured, and a dropping plan writes nothing.
  */
 export function toALOutboundMintingPlan<TPrepared>(
     plan: ALOutboundDispatchPlan<TPrepared>,
     stage: 'admission' | 'replan' | 'dequeue' | 'hand-over',
     selfPeerId: string
 ): ALOutboundDispatchPlan<TPrepared> {
-    return stage !== 'admission' || plan.dropReasonCode !== undefined || plan.msg.id.senderId !== selfPeerId ||
-            !isALOutboundSequencedRoomSend(plan.msg)
-        ? plan
-        : { ...plan, mintsSequence: true, lane: 'durable' };
+    if (
+        (stage !== 'admission' && stage !== 'hand-over') || plan.dropReasonCode !== undefined ||
+        plan.msg.id.senderId !== selfPeerId || !isALOutboundSequencedRoomSend(plan.msg)
+    ) {
+        return plan;
+    }
+    return stage === 'admission' ? { ...plan, mintsSequence: true, lane: 'durable' } : { ...plan, lane: 'durable' };
 }

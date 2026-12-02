@@ -115,7 +115,10 @@ function toBrowserRuntimeStoreScopes(
             {
                 id: toBrowserWsClientALRuntimeStoreId(sessionId),
                 checkpointId: toBrowserWsClientALCheckpointRuntimeStoreId(sessionId),
-                orderingHeadNamespace: toBrowserSessionALOrderingHeadNamespace(sessionId)
+                orderingHeadNamespace: toBrowserSessionALOrderingHeadNamespace(sessionId),
+                recordingCarrierNamespace: toBrowserALOutboundStoreNamespace(
+                    toBrowserRtcOverlayALRuntimeStoreId(sessionId)
+                )
             },
             options,
             reporting
@@ -124,7 +127,8 @@ function toBrowserRuntimeStoreScopes(
             {
                 id: toBrowserRtcOverlayALRuntimeStoreId(sessionId),
                 checkpointId: toBrowserRtcOverlayALCheckpointRuntimeStoreId(sessionId),
-                orderingHeadNamespace: toBrowserSessionALOrderingHeadNamespace(sessionId)
+                orderingHeadNamespace: toBrowserSessionALOrderingHeadNamespace(sessionId),
+                recordingCarrierNamespace: undefined
             },
             options,
             reporting
@@ -137,6 +141,8 @@ interface BrowserOutboundStoreIds {
     readonly checkpointId: ALRuntimeStoreId<ALOutboundTransportMessage>;
     /** The session's ordering heads, which both carriers' durable pairs share; the checkpoint pairs mint nothing. */
     readonly orderingHeadNamespace: string;
+    /** The RTC pair's store namespace, whose sent positions the WS pair states to the server; none for the RTC pair. */
+    readonly recordingCarrierNamespace: string | undefined;
 }
 
 /** An outbound carrier's durable pair and its checkpoint pair, each under its own store id and health. */
@@ -147,7 +153,8 @@ function toBrowserOutboundStoreScope(
 ): ALRuntimeStoreScope<ALOutboundTransportMessage> {
     const outboundOptions = {
         ...createBrowserStoreOptions(ids.id, options, reporting.storage),
-        orderingHeadNamespace: ids.orderingHeadNamespace
+        orderingHeadNamespace: ids.orderingHeadNamespace,
+        recordingCarrierNamespace: ids.recordingCarrierNamespace
     };
     const checkpointOptions = createBrowserStoreOptions(ids.checkpointId, options, reporting.checkpointStorage);
     return {
@@ -185,6 +192,11 @@ export function createBrowserALInboundRuntimeStores(
     return createDefaultIndexedDbALInboundRuntimeStores({ ...options, namespace: `browser:${name}` });
 }
 
+/** The store namespace of a browser outbound pair named `name`. */
+function toBrowserALOutboundStoreNamespace(name: string): string {
+    return `browser:${name}`;
+}
+
 /** Always IndexedDB: without it the pair fails at open, and the connect's availability reads `missing`. */
 export function createBrowserALOutboundRuntimeStores(
     name: string,
@@ -192,7 +204,7 @@ export function createBrowserALOutboundRuntimeStores(
 ): ALOutboundRuntimeStores<ALOutboundTransportMessage> {
     return createDefaultIndexedDbALOutboundRuntimeStores({
         ...options,
-        namespace: `browser:${name}`,
+        namespace: toBrowserALOutboundStoreNamespace(name),
         decodePrepared: decodeALOutboundTransportMessage
     });
 }

@@ -415,18 +415,27 @@ export interface SharedHeadCarrierStores {
     readonly headNamespace: string;
 }
 
-/** Each carrier pair in its own namespace, as the browser composition keys them, minting on the session's one head. */
+/**
+ * Each carrier pair in its own namespace, as the browser composition keys them, minting on the session's one head; the
+ * WS pair reads the RTC pair's sent positions.
+ */
 export function createSharedHeadCarrierStores(sessionId: string, backend: ALAdmissionWorkBackend): SharedHeadCarrierStores {
     const headNamespace = `browser:session-${sessionId}-ordering`;
-    const createCarrierStores = (carrier: string) =>
+    const rtcNamespace = `browser:rtc-overlay:${sessionId}`;
+    const createCarrierStores = (namespace: string, recordingCarrierNamespace: string | undefined) =>
         createDefaultInMemoryALOutboundRuntimeStores({
             outboundBackend: backend,
-            namespace: `browser:${carrier}:${sessionId}`,
+            namespace,
             canonicalScope: `browser-session:${sessionId}`,
             orderingHeadNamespace: headNamespace,
+            recordingCarrierNamespace,
             decodePrepared: decodeALOutboundTransportMessage
         });
-    return { ws: createCarrierStores('ws-client'), rtc: createCarrierStores('rtc-overlay'), headNamespace };
+    return {
+        ws: createCarrierStores(`browser:ws-client:${sessionId}`, rtcNamespace),
+        rtc: createCarrierStores(rtcNamespace, undefined),
+        headNamespace
+    };
 }
 
 /** Where a WS client pair keeps its rows: a memory backend, or the session's IndexedDB database. */
@@ -477,8 +486,14 @@ export function createWsClientSender(input: WsClientSenderInput): ALOutboundMess
     });
 }
 
-/** A carrier runtime's planner as the WS client plans: its dispatch plan, then the minting plan at a first admission. */
-export function createWsClientMintingPlanner(sessionId: string): ALOutboundPlanner<ALOutboundTransportMessage> {
+/**
+ * A carrier runtime's planner as the WS client plans: its dispatch plan, then the minting plan at a first admission. A
+ * msgId in `handedOver` is planned at stage `hand-over`, as `enqueueHandedOverIfAbsent` marks it.
+ */
+export function createWsClientMintingPlanner(
+    sessionId: string,
+    handedOver: ReadonlySet<string> = new Set()
+): ALOutboundPlanner<ALOutboundTransportMessage> {
     const qosProvider = toALCarrierQosInputProvider(AL_WS_CLIENT_CAPABILITIES, undefined);
     return (msg, authority) =>
         toALOutboundMintingPlan(
@@ -490,7 +505,7 @@ export function createWsClientMintingPlanner(sessionId: string): ALOutboundPlann
                 backpressured: false,
                 qosProvider
             }),
-            authority === undefined ? 'admission' : 'replan',
+            authority !== undefined ? 'replan' : handedOver.has(msg.id.msgId) ? 'hand-over' : 'admission',
             sessionId
         );
 }
