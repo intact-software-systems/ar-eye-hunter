@@ -1448,14 +1448,6 @@ and it has no status list.
   publication work, not a defect of the overlap.
 - Peer cap and the early dial (D646): what a full cap does to the overlap is stated in D646; admission still lists a
   replaced layout's neighbours for their window whether or not their edges are open.
-- A stale planned layout counts for up to 60 s: the rule owner (`resolveRtcRoomRoutingEdges`) and the dial policy
-  (`selectGroupEarlyDialPeerIds`) take whatever the planned slot holds, and a planned layout that the accepted one has
-  moved past stays until the planned slot is replaced or removed, at most 60 s. It costs early dials in the cap's
-  lowest class and not-yet-in-sync answers to its neighbours. First, the connection-cap test
-  `a promotion does not close the replaced layout's edges while early peers are still wanted`
-  (`packages/tests/shared/web-rtc-group-manager-reconcile-wakes.test.ts`), whose early peers come from a planned layout
-  the accepted one has moved past, is rebuilt on a newer planned layout. Then one predicate, "the planned layout
-  dominates the accepted one", serves the rule owner and the dial policy.
 - The browser spec of the overlap shows the hand-over, not the rule (D648). A case in which a promotion re-parents a
   browser onto an edge that is not open is not built. It needs a formation driver for more than three browsers (today's
   forms the room with `{mesh, degreeLimit 2}`, which leaves a fourth session without an edge), the shape read from

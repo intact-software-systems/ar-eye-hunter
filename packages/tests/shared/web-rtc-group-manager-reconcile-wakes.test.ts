@@ -596,8 +596,8 @@ describe('WebRtcGroupManager planned layouts under the connection cap', () => {
         await fixture.setLayout('planned', peerRange('b'));
         expect(sortedKnownPeerIds(fixture)).toEqual([...peerRange('a'), ...peerRange('b')]);
 
-        // The accepted layout moves on while the planned slot still names the b peers.
-        await fixture.setLayout('accepted', peerRange('c'));
+        // The accepted layout moves on while a newer planned layout still names the b peers.
+        await fixture.setLayouts({ accepted: peerRange('c'), planned: peerRange('b') });
 
         expect(sortedKnownPeerIds(fixture)).toEqual([...peerRange('a'), ...peerRange('c')]);
         await vi.advanceTimersByTimeAsync(DEFAULT_WEBRTC_OVERLAY_TRANSITION_GRACE_MS - 1);

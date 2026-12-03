@@ -1,6 +1,7 @@
 import type { OverlayInfo, PeerId } from '../../api/api-config.ts';
 import type { GroupLifecycleState } from '../../api/group-lifecycle/group-lifecycle-policy.ts';
 import { resolveDialLayoutRoles } from '../../api/group-lifecycle/resolve-dial-layout-roles.ts';
+import { isPlannedLayoutAheadOfAccepted } from '../../repository/is-accepted-room-layout-overlay.ts';
 
 export interface SelectGroupDialPeerIdsInput {
     readonly lifecycleState: GroupLifecycleState;
@@ -12,15 +13,13 @@ export interface SelectGroupDialPeerIdsInput {
 /**
  * The browser's complete missing-peer selection policy. Only authoritative
  * server layouts can create RTC peers; a local bootstrap overlay remains RTT
- * evidence and never substitutes for a missing lifecycle-selected layout.
+ * evidence and never substitutes for a missing lifecycle-selected layout. A
+ * stage that dials the planned layout alone dials it whatever the accepted slot
+ * holds; beside the accepted layout it dials only a planned layout ahead of it.
  */
 export function selectGroupDialPeerIds(
     input: SelectGroupDialPeerIdsInput
 ): readonly PeerId[] {
-    const plannedPeerIds = serverLayoutPeerIds(
-        input.planned,
-        input.localSessionId
-    );
     const acceptedPeerIds = serverLayoutPeerIds(
         input.accepted,
         input.localSessionId
@@ -30,11 +29,11 @@ export function selectGroupDialPeerIds(
         case 'none':
             return [];
         case 'planned':
-            return plannedPeerIds;
+            return serverLayoutPeerIds(input.planned, input.localSessionId);
         case 'accepted':
             return acceptedPeerIds;
         case 'accepted-and-planned':
-            return [...new Set([...acceptedPeerIds, ...plannedPeerIds])];
+            return [...new Set([...acceptedPeerIds, ...aheadPlannedLayoutPeerIds(input)])];
     }
 }
 
@@ -51,8 +50,13 @@ function selectGroupEarlyDialPeerIds(
         return [];
     }
     const acceptedPeerIds = new Set(serverLayoutPeerIds(input.accepted, input.localSessionId));
-    return serverLayoutPeerIds(input.planned, input.localSessionId)
-        .filter((peerId) => !acceptedPeerIds.has(peerId));
+    return aheadPlannedLayoutPeerIds(input).filter((peerId) => !acceptedPeerIds.has(peerId));
+}
+
+function aheadPlannedLayoutPeerIds(input: SelectGroupDialPeerIdsInput): readonly PeerId[] {
+    return input.planned !== undefined && isPlannedLayoutAheadOfAccepted(input.planned, input.accepted)
+        ? serverLayoutPeerIds(input.planned, input.localSessionId)
+        : [];
 }
 
 /** The early-dial peers of every room that no room wants for any other reason. */
