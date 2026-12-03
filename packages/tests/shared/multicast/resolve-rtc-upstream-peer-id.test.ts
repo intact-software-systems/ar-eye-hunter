@@ -39,11 +39,11 @@ describe('whether the peer a gap was first reported to is still routed over', ()
         { name: 'the replaced layout\'s neighbour that is no longer connected', peerId: 'r', connected: ['b'], elapsedMs: 1_000, routed: false },
         { name: 'an accepted neighbour that is not upstream', peerId: 'd', connected: ['b', 'd'], elapsedMs: 1_000, routed: false }
     ])('$name: $routed', ({ peerId, connected, elapsedMs, routed }) => {
-        expect(isRtcRoutedPeerReady(toLeafObservation(connected, elapsedMs), peerId)).toBe(routed);
+        expect(isRtcRoutedPeerReady(toLeafObservation(connected, elapsedMs), 'c', peerId)).toBe(routed);
     });
 
     it('no peer, without an accepted layout', () => {
-        expect(isRtcRoutedPeerReady({ ...toLeafObservation(['r'], 1_000), overlay: undefined }, 'r')).toBe(false);
+        expect(isRtcRoutedPeerReady({ ...toLeafObservation(['r'], 1_000), overlay: undefined }, 'c', 'r')).toBe(false);
     });
 });
 

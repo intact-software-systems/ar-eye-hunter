@@ -1,4 +1,4 @@
-import { assertSessionMutationInput } from '../../schedule/guest-booking-transfer.ts';
+import { assertSessionMutationInput } from '../../schedule/reservations/guest-booking-transfer.ts';
 import { assertGuestInvitationVerifier } from '../membership/group-guest-admission.ts';
 import { requireEpoch } from '@shared/api/exact-object-decoding.ts';
 import { decodeRoomDirectorSuccessionCommand } from '@shared/api/room-directors/room-director-succession-record.ts';
@@ -81,8 +81,9 @@ export function assertGroupMutationCommand(
  * authenticated session, so a caller never acts for another session, its own included.
  */
 export function isGroupSessionMutationOperation(operation: GroupMutationCommand['operation']): boolean {
-    return operation === 'connectPresence' || operation === 'heartbeatPresence' || operation === 'disconnectPresence' ||
-        operation === 'subscribeGroupTopic' || operation === 'unsubscribeGroupTopic';
+    return operation === 'connectPresence' || operation === 'heartbeatPresence' || operation === 'drainPresence' ||
+        operation === 'disconnectPresence' || operation === 'subscribeGroupTopic' ||
+        operation === 'unsubscribeGroupTopic';
 }
 
 function assertOperationInput(
@@ -268,6 +269,9 @@ function assertPresenceOperationInput(
     else {
         assertNullableString(input, 'principalId');
     }
+    if (operation === 'drainPresence') {
+        return;
+    }
     if (operation === 'disconnectPresence') {
         assertNullableInteger(input, 'generationVersion', true);
         assertNullableInteger(input, 'observedExpiresAtEpochMs', true);
@@ -336,6 +340,7 @@ const GROUP_MUTATION_OPERATIONS = new Set([
     'upsertMember',
     'connectPresence',
     'heartbeatPresence',
+    'drainPresence',
     'disconnectPresence',
     'subscribeGroupTopic',
     'unsubscribeGroupTopic'
@@ -361,6 +366,7 @@ const TARGET_GROUP_MUTATION_OPERATIONS = new Set<GroupMutationCommand['operation
 const PRESENCE_GROUP_MUTATION_OPERATIONS = new Set<GroupMutationCommand['operation']>([
     'connectPresence',
     'heartbeatPresence',
+    'drainPresence',
     'disconnectPresence'
 ]);
 
@@ -466,7 +472,7 @@ const GROUP_MUTATION_INPUT_KEYS: Readonly<Record<GroupMutationCommand['operation
         'invitedByPrincipalId',
         'invitationExpiresAtEpochMs'
     ],
-    changeGroupSession: [...ACTOR_INPUT_KEYS, 'action', 'expectedScheduleRevision', 'startsAtEpochMs', 'transferDigest', 'windowMs'],
+    changeGroupSession: [...ACTOR_INPUT_KEYS, 'action', 'expectedScheduleRevision', 'offerRevision', 'subscription', 'startsAtEpochMs', 'groupCreatedAtEpochMs', 'dueAtEpochMs', 'transferDigest', 'windowMs'],
     rotateGroupJoinCode: [...ACTOR_INPUT_KEYS, 'joinCode', 'expiresAtEpochMs'],
     connectPresence: [
         ...ACTOR_INPUT_KEYS,
@@ -486,6 +492,7 @@ const GROUP_MUTATION_INPUT_KEYS: Readonly<Record<GroupMutationCommand['operation
         'lastHeartbeatAtEpochMs',
         'expiresAtEpochMs'
     ],
+    drainPresence: [...ACTOR_INPUT_KEYS, 'principalId', 'generationId'],
     disconnectPresence: [
         ...ACTOR_INPUT_KEYS,
         'principalId',

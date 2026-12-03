@@ -21,7 +21,6 @@ import {
     it,
     vi
 } from 'vitest';
-import { NO_RTC_GRANTED_TOPICS } from '../../shared/multicast/rtc-granted-topic-reader-fixtures.ts';
 import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
 
 const ROOM = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room-1' };
@@ -71,8 +70,7 @@ function createFallbackFixture(
         deliveries,
         sessionDeliveries,
         publicationStages: new BrowserPublicationStages(),
-        readPublicationPermissions: () => undefined,
-        grantedTopics: NO_RTC_GRANTED_TOPICS
+        readPublicationPermissions: () => undefined
     });
     return {
         admissions,

@@ -55,7 +55,7 @@ describe('client mutation read timing', () => {
             event.principalId === 'alice' && event.serviceId === 'read-timing' &&
             Number.isFinite(event.durationMs) && event.durationMs >= 0
         )).toBe(true);
-        expect(result.audienceGroupSnapshots).toEqual([]);
+        expect(result.audienceGroupMemberships).toEqual([]);
         expect(result.audienceCoMemberSessions).toEqual([]);
     });
 

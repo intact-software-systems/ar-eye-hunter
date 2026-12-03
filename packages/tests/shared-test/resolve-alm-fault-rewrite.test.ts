@@ -61,3 +61,24 @@ describe('the forged sender a rewrite fault names', () => {
             .toBe('session charlie-session of principal-charlie registered no publication key');
     });
 });
+
+describe('the unsigned forged sender a rewrite fault names', () => {
+    const nowMs = Date.now();
+    const forgeUnsignedCharlie = { forgeUnsignedSender: { principal: 'principal-charlie' } } as const;
+
+    it('resolves the principal to its one live session alone: the frame carries no proof, so no key is read', () => {
+        const keyless = toSnapshot([toRoomRosterSession('charlie-session', { principalId: 'principal-charlie' })]);
+
+        expect(resolveAlmFaultRewrite({ rewrite: forgeUnsignedCharlie, snapshot: keyless, nowMs }).right).toEqual({
+            kind: 'forge-unsigned-sender',
+            senderId: 'charlie-session'
+        });
+    });
+
+    it('states, as a value, a principal the page cannot name: no snapshot, or no one live session', () => {
+        expect(resolveAlmFaultRewrite({ rewrite: forgeUnsignedCharlie, snapshot: undefined, nowMs }).left)
+            .toBe('the page holds no snapshot of the room');
+        expect(resolveAlmFaultRewrite({ rewrite: forgeUnsignedCharlie, snapshot: toSnapshot([]), nowMs }).left)
+            .toBe('the room holds 0 live sessions of principal-charlie, not exactly one');
+    });
+});

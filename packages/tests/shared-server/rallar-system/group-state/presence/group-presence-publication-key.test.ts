@@ -4,10 +4,9 @@ import { validateGroupPresenceMutationRequest } from '@shared-server/rallar-syst
 import type { GroupPresenceSummaryComputedWork } from '@shared-server/rallar-system/group-state/presence/group-presence-summary-effects.ts';
 import { GroupPresenceSummaryWork } from '@shared-server/rallar-system/group-state/presence/group-presence-summary-worker.ts';
 import { createTestGroupStateRepository } from '@shared-test/shared-server/create-test-state-repositories.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { resolvePublicationKey } from '@shared/api/group-presence/resolve-publication-key.ts';
 import { toGroupPresencePublicationKey } from '@shared/api/group-presence/to-group-presence-publication-key.ts';
-import { validateGroupStateDeltaEnvelope, type GroupStateDeltaEnvelope } from '@shared/api/group-state-delta.ts';
+import type { GroupStateDeltaEnvelope } from '@shared/api/group-state-delta.ts';
 import type { GroupEvent, GroupPresencePublicationKey } from '@shared/api/group-types.ts';
 import type { GroupPresenceSummaryWorkData } from '@shared/queuebox/GroupPresenceSummaryEntryContract.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
@@ -28,6 +27,7 @@ import {
     convergeSummaryForTest,
     createMaintenance,
     createService,
+    decodeGroupStateDeltaRow,
     readSummaryWork,
     requireSnapshot,
     toSummaryExpansion
@@ -346,16 +346,7 @@ async function computeHeartbeatSummaryWork(scenario: ConnectedScenario): Promise
 }
 
 function toDeltaEnvelope(computed: GroupPresenceSummaryComputedWork): GroupStateDeltaEnvelope {
-    const entry = computed.downstreamOutboxWrites[0]?.entry;
-    if (entry === undefined) {
-        throw new Error('Expected emitted group state event row');
-    }
-    return decodeGroupStateDeltaEnvelope(JSON.parse(decodePersistedALMessage(entry.resource).payload.resource));
-}
-
-function decodeGroupStateDeltaEnvelope(value: unknown): GroupStateDeltaEnvelope {
-    validateGroupStateDeltaEnvelope(value);
-    return value;
+    return decodeGroupStateDeltaRow(computed.downstreamOutboxWrites[0]?.entry);
 }
 
 function createSummaryWork(runtime: GroupBarrierRepository, nowEpochMs: number): GroupPresenceSummaryWork {

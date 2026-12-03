@@ -56,6 +56,7 @@ function toRoomPresenceSession(sessionPeerId: string, input: RoomSendRoomAudienc
         generationVersion: 1,
         connectionGenerationId: `${sessionPeerId}-connection`,
         publicationKey: null,
+        drainingAtEpochMs: null,
         connectedAtEpochMs: input.connectedAtEpochMs,
         lastHeartbeatAtEpochMs: input.connectedAtEpochMs,
         expiresAtEpochMs: input.expiresAtEpochMs,

@@ -10,13 +10,9 @@ import {
     toUnsubscribeCommands
 } from '../topic-subscription/topic-subscription-commands.ts';
 import { toCueListenCommands, toCueSendCommands } from '../topic-subscription/topic-subscription-publications.ts';
-import {
-    GRANTED_RTC_CARRIERS,
-    toGrantedRtcOwnerCommands,
-    toPublishUntilCueCommand,
-    toRtcArrivalWait
-} from './granted-rtc-commands.ts';
+import { GRANTED_RTC_CARRIERS, toGrantedRtcOwnerCommands } from './granted-rtc-commands.ts';
 import { LISTENER_AND_PUBLISHER_START_GRANTS } from './granted-rtc-start-grants.ts';
+import { toPublishUntilCueCommand, toRtcArrivalWait, UNRECEIPTED_DELIVERY } from './rtc-publication-commands.ts';
 
 /**
  * The sender holds `publish`, the receiver `subscribe` and an active election. The sender's page signs each `ack: 'none'`
@@ -33,7 +29,9 @@ export const grantedRtcDelivered: AlmConformanceScenarioDefinition = {
     principalRoles: ['receiver', 'sender'],
     messageSelector: TOPIC_SUBSCRIPTION_SELECTOR,
     startGrants: LISTENER_AND_PUBLISHER_START_GRANTS,
-    toSenderCommands: (sender) => [...toCueListenCommands(sender), toPublishUntilCueCommand(sender, 'received')],
+    toSenderCommands: (
+        sender
+    ) => [...toCueListenCommands(sender), toPublishUntilCueCommand(sender, 'received', UNRECEIPTED_DELIVERY)],
     toRecipientCommands: toDeliveredReceiverCommands
 };
 

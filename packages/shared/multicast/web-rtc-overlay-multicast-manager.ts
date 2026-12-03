@@ -82,7 +82,7 @@ import {
     computeRtcOutboundCarrierAvailability,
     isRtcCarrierGapHandedOver,
     isRtcCarrierGapHeld,
-    toAcceptedOverlayContext,
+    toRoutedOverlayContext,
     toRtcCarrierGapFrozenMessage,
     toRtcHeldMessageAuthority,
     type RtcCarrierGapAdmission,
@@ -398,10 +398,7 @@ export class WebRtcOverlayMulticastManager {
         if (this.disposed || !this.#publications.isGrantedPublication(msg)) {
             return await this.enqueueCarriedLegIfAbsent(msg, carrierGap);
         }
-        const admitted = this.#publications.admitLeg(
-            msg,
-            (leg, subscribeHolders) => this.toRtcOriginAdmittedMessage(leg, subscribeHolders).message
-        );
+        const admitted = this.#publications.admitLeg(msg, (leg) => this.toRtcOriginAdmittedMessage(leg).message);
         return await admitted.fold(
             async (left) =>
                 WebRtcOverlayMulticastManager.toProtectedEnqueueResult(msg, toRtcGrantedLegVerdict(left, carrierGap)),
@@ -428,7 +425,7 @@ export class WebRtcOverlayMulticastManager {
             isRtcOriginRouteUnavailable({
                 message: msg,
                 availability,
-                selfPeerId: this.connectionService.input.sessionId,
+                origin: this.#publications.toFreezingOrigin(msg),
                 readyPeerIds: this.connectionService.readyPeerIdsForLane()
             })
         ) {
@@ -604,7 +601,7 @@ export class WebRtcOverlayMulticastManager {
         if (admissionPlan.dropReason) {
             return undefined;
         }
-        const context = toAcceptedOverlayContext(this.readOutboundObservation(msg));
+        const context = this.readRoutedOverlayContext(msg);
         if (!context) {
             return undefined;
         }
@@ -718,6 +715,10 @@ export class WebRtcOverlayMulticastManager {
         });
     }
 
+    private readRoutedOverlayContext(msg: ALMessage): OverlayMulticasterContext | undefined {
+        return toRoutedOverlayContext(this.readOutboundObservation(msg), this.connectionService.input.sessionId);
+    }
+
     private readCarrierAvailability(msg: ALMessage): RtcOutboundCarrierAvailability {
         return computeRtcOutboundCarrierAvailability({
             message: msg,
@@ -767,7 +768,7 @@ export class WebRtcOverlayMulticastManager {
         original: ALMessage,
         stage: RtcOutgoingPlanStage
     ): ALOutboundDispatchPlan<ALOutboundTransportMessage> {
-        const { availability, policy, message: msg } = this.toRtcOriginAdmittedMessage(original, null);
+        const { availability, policy, message: msg } = this.toRtcOriginAdmittedMessage(original);
         const plan = this.computeOriginRefusal({ msg, original, policy, storedSend: RTC_STORED_SEND_STAGES.has(stage) })
             .fold((refusal) => refusal, () => this.planOriginatingDispatch(msg, availability, stage));
         const selfPeerId = this.connectionService.input.sessionId;
@@ -780,12 +781,12 @@ export class WebRtcOverlayMulticastManager {
         return planned;
     }
 
-    /** The origin freezes its room send at the first plan whose room authority admits it, then normalizes it. */
-    private toRtcOriginAdmittedMessage(
-        original: ALMessage,
-        subscribeHolders: ReadonlySet<string> | null
-    ): RtcOriginAdmittedMessage {
-        const origin = { selfPeerId: this.connectionService.input.sessionId, subscribeHolders };
+    /**
+     * The origin freezes its room send at the first plan whose room authority admits it, a granted publication to its
+     * subscribe holders whether its leg or a later dispatch first holds that authority, then normalizes it.
+     */
+    private toRtcOriginAdmittedMessage(original: ALMessage): RtcOriginAdmittedMessage {
+        const origin = this.#publications.toFreezingOrigin(original);
         const availability = this.readCarrierAvailability(original);
         const context = availability.kind === 'available' ? availability.context : undefined;
         const frozen = toRtcCarrierGapFrozenMessage(original, availability, origin) ??
@@ -896,7 +897,7 @@ export class WebRtcOverlayMulticastManager {
             isRtcOriginRouteUnavailable({
                 message: msg,
                 availability: this.readCarrierAvailability(msg),
-                selfPeerId: this.connectionService.input.sessionId,
+                origin: this.#publications.toFreezingOrigin(msg),
                 readyPeerIds: this.connectionService.readyPeerIdsForLane()
             })
         ) {
@@ -1283,7 +1284,7 @@ export class WebRtcOverlayMulticastManager {
                 preparedMessages: []
             };
         }
-        const normalized = this.readOutgoingQosPolicy(msg, toAcceptedOverlayContext(this.readOutboundObservation(msg)));
+        const normalized = this.readOutgoingQosPolicy(msg, this.readRoutedOverlayContext(msg));
         return {
             dropReasonCode: undefined,
             lane: 'volatile',

@@ -342,9 +342,9 @@ describe('the inbound store\'s read of the tracks its cap evicted', () => {
         );
 
         expect(named.orderingTrackEvicted).toBe(true);
-        expect(computeALInboundPlanningObservations(named, false).orderingObservation?.status).toBe('entered');
+        expect(computeALInboundPlanningObservations(named).orderingObservation?.status).toBe('entered');
         expect(unnamed.orderingTrackEvicted).toBe(false);
-        expect(computeALInboundPlanningObservations(unnamed, false).orderingObservation)
+        expect(computeALInboundPlanningObservations(unnamed).orderingObservation)
             .toMatchObject({ status: 'gap', missingRanges: [{ from: 1, to: 1 }] });
         expect(lapsed.orderingTrackEvicted).toBe(false);
     });
@@ -490,5 +490,5 @@ async function readDeliveredTracks(backend: ALAdmissionWorkBackend): Promise<rea
 
 async function readOrderingObservation(fixture: OrderingCapFixture, message: ALMessage) {
     const read = await readInboundTestDecisionSurface(fixture.inbound.stores.admissionStore, message);
-    return computeALInboundPlanningObservations(read, false).orderingObservation;
+    return computeALInboundPlanningObservations(read).orderingObservation;
 }

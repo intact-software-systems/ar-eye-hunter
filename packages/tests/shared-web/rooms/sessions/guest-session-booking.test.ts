@@ -123,3 +123,40 @@ it('resubmits a lost redemption with the same proof and request identity after r
     expect(requests[1]).toEqual(requests[0]);
     expect(JSON.parse(requests[1].body)).toMatchObject({ transferCode: '45NW7B5MN4TX', action: 'redeem-transfer' });
 });
+
+it('retries acceptance of the same scheduled offer, while a later offer has its own decision identity', async () => {
+    const room = { applicationId: 'club', workspaceId: 'north', groupId: 'waitlist' };
+    const requests: { url: string; action: string; offerRevision: number }[] = [];
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+        const { action, offerRevision } = JSON.parse(String(init.body));
+        requests.push({ url, action, offerRevision });
+        if (action === 'accept-offer' && offerRevision === 2) throw new TypeError('response lost');
+        return Response.json({ accepted: true });
+    });
+    const booking = new GuestSessionBooking(room);
+    await booking.change('wait', 1);
+    await expect(booking.acceptOffer(1, 2)).rejects.toThrow('response lost');
+    await expect(new GuestSessionBooking(room).acceptOffer(1, 2)).rejects.toThrow('response lost');
+    await booking.acceptOffer(1, 3);
+    expect(requests[1]).toEqual(requests[2]);
+    expect(requests[3].url).not.toBe(requests[2].url);
+    expect(requests[3]).toMatchObject({ action: 'accept-offer', offerRevision: 3 });
+    await booking.change('reconfirm', 2);
+    expect(requests.at(-1)?.action).toBe('reconfirm');
+});
+
+it('enrols only the guest and reviewed schedule for seat alerts and withdraws consent independently', async () => {
+    const room = { applicationId: 'club', workspaceId: 'north', groupId: 'alerts' };
+    const changes: { action: string; expectedScheduleRevision: number; subscription?: { endpoint: string } }[] = [];
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+        changes.push(JSON.parse(String(init.body)));
+        expect(new Headers(init.headers).has('authorization')).toBe(false);
+        return Response.json({ accepted: true });
+    });
+    const booking = new GuestSessionBooking(room);
+    const subscription = { endpoint: 'https://fcm.googleapis.com/push/test', p256dh: 'test', auth: 'test' };
+    await booking.setAlerts(3, subscription);
+    await booking.setAlerts(3, null);
+    expect(changes[0]).toMatchObject({ action: 'enable-seat-alerts', subscription, expectedScheduleRevision: 3 });
+    expect(changes[1]).toMatchObject({ action: 'disable-seat-alerts', expectedScheduleRevision: 3 });
+});

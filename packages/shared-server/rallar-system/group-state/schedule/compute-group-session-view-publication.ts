@@ -25,7 +25,8 @@ export interface GroupSessionViewChange {
 
 export function isGroupSessionViewAudienceCommand(command: GroupMutationCommand): boolean {
     return command.operation !== 'connectPresence' && command.operation !== 'heartbeatPresence' &&
-        command.operation !== 'disconnectPresence' && command.operation !== 'subscribeGroupTopic' &&
+        command.operation !== 'drainPresence' && command.operation !== 'disconnectPresence' &&
+        command.operation !== 'subscribeGroupTopic' &&
         command.operation !== 'unsubscribeGroupTopic';
 }
 
@@ -45,7 +46,8 @@ export function computeGroupSessionViewPublication(input: GroupSessionViewChange
     if (before !== undefined && oldSchedule !== null && read.sessionViewAudience === null) {
         throw new TypeError('Changed scheduled previews require their captured account audience');
     }
-    const seatsChanged = reservations !== null && !jsonEquals(read.sessionReservations?.value.principalIds ?? [], reservations.value.principalIds);
+    const seatsChanged = reservations !== null && (!jsonEquals(read.sessionReservations?.value.principalIds ?? [], reservations.value.principalIds) ||
+        !jsonEquals(read.sessionReservations?.value.waitlist ?? [], reservations.value.waitlist ?? []));
     const wakeGuests = Boolean(oldSchedule?.guestBooking || schedule?.guestBooking) && (groupChanged || seatsChanged);
     return computeSessionViewNotices(group, wakeGuests, {
         principalIds: [

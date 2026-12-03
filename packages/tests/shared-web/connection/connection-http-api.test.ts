@@ -8,12 +8,14 @@ import {
 
 import { configureApiClient } from '@shared-web/browser/api-client-config.ts';
 import { readApiConfig } from '@shared-web/browser/connection/connection-http-api.ts';
+import { NO_DECLARATIONS } from '../../shared/api/ws-topic-policy/ws-topic-policy-messages.ts';
 
 const SERVED = {
     apiBaseUrl: 'https://api.example.test',
     wsBaseUrl: 'wss://api.example.test',
     endpoints: { createWs: '/api/ws/:id' },
     rtcReplacedLayoutOverlapMs: 15_000,
+    wsTopicPolicy: NO_DECLARATIONS,
     serverPeerId: 'default-qbox-server'
 };
 

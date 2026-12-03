@@ -30,8 +30,14 @@ import type { ALOutboundControlAdmissionResult } from './control/read-al-outboun
 import { resolveALOutboundReplanRefusalSettlement } from './control/resolve-al-outbound-replan-refusal-settlement.ts';
 import { toALOutboundControlRepairHint } from './control/to-al-outbound-control-repair-hint.ts';
 import { toALOutboundEndReceiptBundle } from './control/to-al-outbound-end-receipt-bundle.ts';
-import { toALOutboundReceiptClasses } from './control/to-al-outbound-receipt-classes.ts';
-import { toALOutboundReceiptExhaustedFact } from './control/to-al-outbound-receipt-exhausted-fact.ts';
+import {
+    resolveALOutboundReceiptEndingRefusal,
+    toALOutboundOwedPeerIds
+} from './control/to-al-outbound-receipt-classes.ts';
+import {
+    toALOutboundHopRefusedFact,
+    toALOutboundReceiptExhaustedFact
+} from './control/to-al-outbound-receipt-exhausted-fact.ts';
 import { writeALOutboundControlAdmissionDiagnostic } from './control/write-al-outbound-control-admission-diagnostic.ts';
 import { isALOutboundOwnHopPeer } from './is-al-outbound-own-hop-peer.ts';
 import {
@@ -71,9 +77,12 @@ export namespace ALOutboundRepairAdmission {
         readonly messageExpiresAtMs: number;
     }
 
-    /** The read whose fences a receipt's next window commits under, and whether the window hints a repair of the message. */
+    /**
+     * The read whose fences a receipt's next window commits under, with the NACKs whose refusals its retry leaves out,
+     * and whether the window hints a repair of the message.
+     */
     export interface NextAckWindow {
-        readonly read: ALOutboundMessageEndRead;
+        readonly read: ALOutboundMessageEndRead & Pick<ALOutboundRepairReadDto<never>, 'nacks'>;
         readonly hintsRepair: boolean;
     }
 }
@@ -98,47 +107,44 @@ export class ALOutboundRepairAdmission<TPrepared> {
         msg: ALMessage,
         source: ALOutboundControlSource
     ): Promise<ALOutboundControlAdmissionResult> {
-        const decoded = decodeALPeerControlMessage(msg);
+        return await this.admitControl({ msg, source }, undefined);
+    }
+
+    /**
+     * A retained control admission owes the same authority check, post-commit retry schedule and stated verdict the
+     * direct path makes, with the run of the claim that replays it: the authority may have ended since it parked.
+     */
+    async replayControlAdmission(payload: ALOutboundPendingControl, claimRun: ALWorkClaimRun): Promise<ALWorkOutcome> {
+        if (payload.expiresAtMs <= this.dependencies.clock.nowMs()) {
+            return { status: 'completed' };
+        }
+        const admitted = await this.admitControl(payload, claimRun);
+        return { status: admitted.kind === 'pending-control' ? 'retry' : 'completed' };
+    }
+
+    /** A repair authority control is admitted only while its sender holds that authority, on arrival and on each replay. */
+    private async admitControl(
+        arrival: Pick<ALOutboundPendingControl, 'msg' | 'source'>,
+        claimRun: ALWorkClaimRun | undefined
+    ): Promise<ALOutboundControlAdmissionResult> {
+        const decoded = decodeALPeerControlMessage(arrival.msg);
         if (decoded.left) {
             return { kind: 'not-handled' };
         }
         const control = decoded.right!;
         const admitted: ALOutboundControlAdmissionResult = await this.readRepairAuthority(control)
-            ? await this.dependencies.controlAdmission.admit(msg, source)
+            ? await this.dependencies.controlAdmission.admit(arrival.msg, arrival.source)
             : { kind: 'not-handled' };
         writeALOutboundControlAdmissionDiagnostic(this.dependencies.diagnostics, {
-            control: msg,
+            control: arrival.msg,
             parsed: control,
             admitted,
-            claimRun: undefined
+            claimRun
         });
         if (admitted.kind === 'committed') {
             await this.scheduleNotYetInSyncRetryIfRequired(control);
         }
         return admitted;
-    }
-
-    /**
-     * A retained control admission owes the same post-commit retry schedule the direct path writes, and states its
-     * verdict as the direct path does, with the run of the claim that replays it: a control whose first admission lost
-     * its commit is admitted here.
-     */
-    async replayControlAdmission(payload: ALOutboundPendingControl, claimRun: ALWorkClaimRun): Promise<ALWorkOutcome> {
-        const replayed = await this.dependencies.controlAdmission.replay(payload);
-        const control = decodeALPeerControlMessage(payload.msg).right;
-        if (replayed.admitted === null || control === undefined) {
-            return replayed.outcome;
-        }
-        writeALOutboundControlAdmissionDiagnostic(this.dependencies.diagnostics, {
-            control: payload.msg,
-            parsed: control,
-            admitted: replayed.admitted,
-            claimRun
-        });
-        if (replayed.admitted.kind === 'committed') {
-            await this.scheduleNotYetInSyncRetryIfRequired(control);
-        }
-        return replayed.outcome;
     }
 
     private async readRepairAuthority(control: ALPeerControlMessage): Promise<boolean> {
@@ -168,6 +174,7 @@ export class ALOutboundRepairAdmission<TPrepared> {
             recipientScope: read.plan?.recipientScope,
             sessionInvalidation: read.plan?.sessionInvalidation,
             accountView: read.plan?.accountView,
+            refusedPeerIds: [],
             completedHopPeerIds: [],
             repair: read.plan?.repairTracking ?? { enabled: false, algo: 'none', maxAttempts: 0 }
         });
@@ -247,8 +254,7 @@ export class ALOutboundRepairAdmission<TPrepared> {
             await this.commitClearPendingAck(msg, read);
             return;
         }
-        const refusal = read.plan &&
-            resolveALOutboundReplanRefusalSettlement(msg, toALOutboundAdmissionVerdict(read.plan), 'ack-timeout');
+        const refusal = resolveReceiptRefusal(msg, read, pending);
         if (refusal) {
             await this.commitRefusedReceipt(msg, read, refusal);
             return;
@@ -292,8 +298,9 @@ export class ALOutboundRepairAdmission<TPrepared> {
     }
 
     /**
-     * A re-plan refused for good ends the message under the version its decision read: a same-sender commit since, such
-     * as a completing ACK, conflicts and the retry decides again; the commit's success states the refusal once.
+     * A re-plan refused for good, or a receipt that owes nobody but peers whose terminal NACK refused it, ends the
+     * message under the version its decision read: a same-sender commit since, such as a completing ACK, conflicts and
+     * the retry decides again; the commit's success states the refusal once.
      */
     private async commitRefusedReceipt(
         msg: ALMessage,
@@ -334,7 +341,7 @@ export class ALOutboundRepairAdmission<TPrepared> {
         nextWindow: ALOutboundRepairAdmission.NextAckWindow
     ): ALOutboundCommitBundle<TPrepared> {
         const { msg, pending, messageExpiresAtMs } = receipt;
-        const failedPeerIds = toALOutboundReceiptClasses(pending).unconfirmedPeerIds;
+        const failedPeerIds = toALOutboundOwedPeerIds(pending, nextWindow.read.nacks);
         const repairHint: ALOutboundDurableEffectWrite<TPrepared> = {
             effectId: toALOutboundEffectId([
                 'repair-hint',
@@ -442,4 +449,21 @@ export class ALOutboundRepairAdmission<TPrepared> {
             }
         };
     }
+}
+
+/**
+ * The refusal that ends a receipt at its timeout: every peer it still owes refused it, or else the re-plan refuses the
+ * message for good.
+ */
+function resolveReceiptRefusal<TPrepared>(
+    msg: ALMessage,
+    read: ALOutboundRepairReadDto<TPrepared>,
+    pending: ALOutboundPendingAckSnapshot
+): ALOutboundSettlementFact | undefined {
+    const endingRefusal = resolveALOutboundReceiptEndingRefusal(pending, read.nacks);
+    if (endingRefusal !== undefined) {
+        return toALOutboundHopRefusedFact(pending, endingRefusal, msg.id.traceId);
+    }
+    return read.plan &&
+        resolveALOutboundReplanRefusalSettlement(msg, toALOutboundAdmissionVerdict(read.plan), 'ack-timeout');
 }

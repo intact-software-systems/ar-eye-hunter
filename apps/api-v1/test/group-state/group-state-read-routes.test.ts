@@ -5,6 +5,7 @@ import {
     type CachedGroupStateService
 } from '@shared-server/rallar-system/group-state/snapshot/cached-group-state-service.ts';
 import type { StateSyncCacheHydrationInput } from '@shared-server/rallar-system/state-sync/state-sync-cache-hydration.ts';
+import { createTestPrincipalGroupList } from '@shared-test/shared-server/create-test-principal-group-list.ts';
 import type { GroupMember, GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import { test } from 'bun:test';
@@ -69,7 +70,7 @@ async function createSeededGroupStateService(
         durable,
         cache: { findOrLoadByRef: (ref) => durable.readSnapshot(ref), observe: () => 'inserted' },
         current: durable,
-        principalGroups: repository
+        principalGroups: createTestPrincipalGroupList(repository)
     });
     const calls = { listSnapshots: 0, listSnapshotsForPrincipal: 0 };
     return {

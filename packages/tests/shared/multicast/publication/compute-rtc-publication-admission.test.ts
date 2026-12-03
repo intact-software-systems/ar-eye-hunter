@@ -8,6 +8,7 @@ import {
     type RtcPublicationAdmitted,
     type RtcPublicationRefusalCode
 } from '@shared/multicast/publication/compute-rtc-publication-admission.ts';
+import { Either } from '@shared/resilience/Either.ts';
 
 import { ORIGIN_ROOM } from '../rtc-origin-overlay-fixture.ts';
 import {
@@ -34,11 +35,27 @@ const ROOM: PublicationRoomInput = {
     grants: { a: PUBLISH_AND_SUBSCRIBE, b: PUBLISH_AND_SUBSCRIBE }
 };
 
-/** A frame whose topic the page does not grant and that asks no logical receipt: it needs no proof. */
+/** A frame whose topic the page does not grant and that is no room send, a room unicast: it needs no proof. */
 const NEEDS_NO_PROOF = { topicGranted: false, proofRequired: false } as const;
 
-/** A receipted room send on a topic the page does not grant: it needs a proof and no grant (D756). */
-const RECEIPTED_ROOM_SEND = { topicGranted: false, proofRequired: true } as const;
+/** An ordinary room send, on a topic the page does not grant: it needs a proof and no grant, whatever its receipt. */
+const ORDINARY_ROOM_SEND = { topicGranted: false, proofRequired: true } as const;
+
+/** A frame its origin froze as a granted publication: its signed mark says the topic is granted. */
+const MARKED = createSignedLookingMulticast({ granted: true });
+
+const UNMARKED = { message: createSignedLookingMulticast() } as const;
+
+/** A receiver that declared no granted channel and whose snapshot lists no grant row for the topic. */
+const UNGRANTED = { topicGranted: false } as const;
+
+const UNGRANTED_ROOM = createPublicationRoomSnapshot({ ...ROOM, grants: {} });
+
+const BEHIND = createPublicationRoomSnapshot({ ...ROOM, snapshotVersion: 2 });
+
+const BEHIND_UNGRANTED = createPublicationRoomSnapshot({ ...ROOM, snapshotVersion: 2, grants: {} });
+
+const REVOKED = createPublicationRoomSnapshot({ ...ROOM, grants: { b: PUBLISH_AND_SUBSCRIBE } });
 
 describe('computeRtcPublicationAdmission', () => {
     it.each<[string, Partial<RtcPublicationAdmissionInput>, RtcPublicationRefusalCode]>([
@@ -83,19 +100,19 @@ describe('computeRtcPublicationAdmission', () => {
         expect(admission.left).toEqual({ code: 'unbound-target' });
     });
 
-    it.each<[string, RtcPublicationRefusalCode, Partial<RtcPublicationAdmissionInput>]>([
-        ['no readable snapshot', 'authority-ahead', { snapshot: null }],
-        ['a snapshot older than the frame', 'authority-ahead', {
-            snapshot: createPublicationRoomSnapshot({ ...ROOM, snapshotVersion: 2 })
-        }],
-        ['a snapshot as new as the frame', 'proof-not-required', {}],
-        ['a snapshot newer than the frame', 'proof-not-required', {
-            snapshot: createPublicationRoomSnapshot({ ...ROOM, snapshotVersion: 4 })
-        }]
-    ])('judges a proof on a frame that needs none by snapshot freshness first: %s answers %s', (_name, code, override) => {
-        const admission = computeRtcPublicationAdmission({ ...toAdmissionInput(), ...NEEDS_NO_PROOF, ...override });
+    it.each<[string, Partial<RtcPublicationAdmissionInput>]>([
+        ['no readable snapshot', { snapshot: null }],
+        ['a snapshot older than the frame', { snapshot: createPublicationRoomSnapshot({ ...ROOM, snapshotVersion: 2 }) }],
+        ['a snapshot newer than the frame', { snapshot: createPublicationRoomSnapshot({ ...ROOM, snapshotVersion: 4 }) }]
+    ])('refuses a proof on a room unicast, which needs none, whatever the receiver holds: %s', (_name, override) => {
+        const admission = computeRtcPublicationAdmission({
+            ...toAdmissionInput(),
+            ...NEEDS_NO_PROOF,
+            message: { ...createSignedLookingMulticast(), targets: { mode: 'unicast', toPeerId: 'b', groupRef: ORIGIN_ROOM } },
+            ...override
+        });
 
-        expect(admission.left).toEqual({ code });
+        expect(admission.left).toEqual({ code: 'proof-not-required' });
     });
 
     it('refuses a proof on a frame that needs none and names no room before anything else: no snapshot can grant it', () => {
@@ -172,22 +189,86 @@ describe('computeRtcPublicationAdmission', () => {
         }, 'unknown-key'],
         ['a proof the verifier did not verify', { signatureValid: false }, 'invalid-signature'],
         ['no readable snapshot', { snapshot: null }, 'no-authority']
-    ])('refuses a receipted room send with %s as %s, as it refuses a granted frame', (_name, override, code) => {
-        const admission = computeRtcPublicationAdmission({ ...toAdmissionInput(), ...RECEIPTED_ROOM_SEND, ...override });
+    ])('refuses an ordinary room send with %s as %s, as it refuses a granted frame', (_name, override, code) => {
+        const admission = computeRtcPublicationAdmission({ ...toAdmissionInput(), ...ORDINARY_ROOM_SEND, ...override });
 
         expect(admission.left).toEqual({ code });
     });
 
-    it('delivers a verified receipted room send by its room plan alone: it reads no grant and no token', () => {
+    it('delivers a verified ordinary room send by its room plan alone: it reads no grant and no token', () => {
         const admission = computeRtcPublicationAdmission({
             ...toAdmissionInput(),
-            ...RECEIPTED_ROOM_SEND,
+            ...ORDINARY_ROOM_SEND,
             snapshot: createPublicationRoomSnapshot({ ...ROOM, grants: {} }),
             ownSubscriptionActive: false,
             frozenRecipient: false
         });
 
         expect(admission.right).toEqual({ delivery: 'deliver' });
+    });
+
+    it('judges an ordinary room send by its sender\'s key alone: a receiver whose snapshot is behind the freeze delivers it', () => {
+        const behind = createPublicationRoomSnapshot({ ...ROOM, snapshotVersion: 2 });
+
+        const ordinary = computeRtcPublicationAdmission({ ...toAdmissionInput(), ...ORDINARY_ROOM_SEND, snapshot: behind });
+        const granted = computeRtcPublicationAdmission({ ...toAdmissionInput(), snapshot: behind });
+
+        expect([ordinary.right, granted.left]).toEqual([{ delivery: 'deliver' }, { code: 'authority-ahead' }]);
+    });
+
+    it('refuses an ordinary room send whose sender\'s key a snapshot behind the freeze does not name as unknown-key', () => {
+        const admission = computeRtcPublicationAdmission({
+            ...toAdmissionInput(),
+            ...ORDINARY_ROOM_SEND,
+            snapshot: createPublicationRoomSnapshot({ ...ROOM, snapshotVersion: 2, keys: { b: KEYS.b!, r: KEYS.r! } })
+        });
+
+        expect(admission.left).toEqual({ code: 'unknown-key' });
+    });
+
+    it.each<[string, Partial<RtcPublicationAdmissionInput>, Either<{ code: RtcPublicationRefusalCode; }, RtcPublicationAdmitted>]>([
+        ['marked, on a topic the receiver grants, behind the freeze', { snapshot: BEHIND }, Either.ofLeft({ code: 'authority-ahead' })],
+        ['marked, on a topic the receiver grants, as new as the freeze', {}, Either.ofRight({ delivery: 'deliver' })],
+        [
+            'marked, on a topic the receiver does not grant, behind the freeze',
+            { ...UNGRANTED, snapshot: BEHIND_UNGRANTED },
+            Either.ofLeft({
+                code: 'authority-ahead'
+            })
+        ],
+        [
+            'marked, on a topic the receiver does not grant, as new as the freeze',
+            { ...UNGRANTED, snapshot: UNGRANTED_ROOM },
+            Either.ofLeft({
+                code: 'no-publish-grant'
+            })
+        ],
+        ['unmarked, on a topic the receiver grants, behind the freeze', { ...UNMARKED, snapshot: BEHIND }, Either.ofLeft({ code: 'authority-ahead' })],
+        [
+            'unmarked, on a topic the receiver grants, whose snapshot revoked its publisher',
+            { ...UNMARKED, snapshot: REVOKED },
+            Either.ofLeft({
+                code: 'no-publish-grant'
+            })
+        ],
+        [
+            'unmarked, on a topic the receiver does not grant, behind the freeze',
+            { ...UNMARKED, ...UNGRANTED, snapshot: BEHIND_UNGRANTED },
+            Either.ofRight({
+                delivery: 'deliver'
+            })
+        ],
+        [
+            'unmarked, on a topic the receiver does not grant, as new as the freeze',
+            { ...UNMARKED, ...UNGRANTED, snapshot: UNGRANTED_ROOM },
+            Either.ofRight({
+                delivery: 'deliver'
+            })
+        ]
+    ])('judges a frame %s: granted by its mark or the receiver\'s grant, else by its key alone (Q5)', (_name, override, expected) => {
+        const admission = computeRtcPublicationAdmission({ ...toAdmissionInput(), message: MARKED, ...override });
+
+        expect([admission.left, admission.right]).toEqual([expected.left, expected.right]);
     });
 
     it('carries no payload resource in any refusal it returns', () => {
@@ -210,6 +291,7 @@ interface SignedLookingMulticastInput {
     readonly text?: string;
     readonly proof?: undefined;
     readonly targets?: ALMessage['targets'];
+    readonly granted?: true;
 }
 
 /** A frozen room multicast carrying a proof: the admission reads only its keyId, the verifier judges its bytes. */
@@ -220,7 +302,8 @@ function createSignedLookingMulticast(input: SignedLookingMulticastInput = {}): 
         resourceId: 'feed-1',
         recipientPeerIds: ['a', 'b', 'r'],
         snapshotVersion: input.snapshotVersion ?? 3,
-        text: input.text
+        text: input.text,
+        granted: input.granted
     });
     const proof = { alg: 'ES256' as const, keyId: input.keyId ?? `key-${senderId}`, signature: 'signature' };
     return {

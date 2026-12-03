@@ -16,8 +16,8 @@ import { readGroupPresenceCreationEpochMs } from '../session/group-presence-poli
 
 import { toApiMutationWorkflowRequestId, tolerateStateWorkflowNotFound } from '../state-read/state-workflow-support.ts';
 import { adoptJoinedRoom } from './adopt-joined-room.ts';
-import { createRoomSwitchPartialFailureError } from './create-and-join-room.ts';
-import { leaveRoom, type LeaveRoomInput } from './leave-room.ts';
+import { leaveSwitchedFromRoom } from './create-and-join-room.ts';
+import { leaveRoomToEnd, type LeaveRoomInput } from './leave-room.ts';
 import type {
     RallarJoinRoomInput,
     RallarJoinRoomOptions,
@@ -481,25 +481,21 @@ async function leavePreviousRoomAfterJoin(input: LeavePreviousRoomAfterJoinInput
     if (!(input.leaveCurrent ?? true) || !currentRoomRef || joinsCurrentRoom) {
         return;
     }
-    try {
-        await leaveRoom({
-            ...input.input,
-            input: {
-                roomId: currentRoomRef.groupId,
-                roomRef: currentRoomRef,
-                clearCurrent: false,
-                scope: toStateScope(currentRoomRef),
-                signal: input.operationOptions.signal,
-                timeoutMs: input.operationOptions.timeoutMs
-            }
-        });
-    }
-    catch (error) {
-        throw createRoomSwitchPartialFailureError({
-            operation: input.operation,
-            joinedRoom: input.joinedRoom,
-            previousRoomRef: currentRoomRef,
-            leaveError: toError(error)
-        });
-    }
+    await leaveSwitchedFromRoom({
+        operation: input.operation,
+        joinedRoom: input.joinedRoom,
+        previousRoomRef: currentRoomRef,
+        leave: () =>
+            leaveRoomToEnd({
+                ...input.input,
+                input: {
+                    roomId: currentRoomRef.groupId,
+                    roomRef: currentRoomRef,
+                    clearCurrent: false,
+                    scope: toStateScope(currentRoomRef),
+                    signal: input.operationOptions.signal,
+                    timeoutMs: input.operationOptions.timeoutMs
+                }
+            })
+    });
 }

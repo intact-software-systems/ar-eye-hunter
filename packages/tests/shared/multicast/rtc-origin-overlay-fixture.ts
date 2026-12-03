@@ -11,6 +11,7 @@ import { newALAckControlMessage, type ALAckStatus, type ALNackPayload } from '@s
 import { decodePersistedALMessageValue } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import type { ALQosInputProvider } from '@shared/al-contracts/al-policy.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
+import type { ALOrderedTrackRate } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import type {
     ALOutboundEnqueueResult,
     ALOutboundMessageRuntime,
@@ -28,7 +29,7 @@ import {
 } from '@shared/alm/outbound/create-default-al-outbound-message-runtime.ts';
 import type { OverlayInfo } from '@shared/api/api-config.ts';
 import { createRallarGroupDirectorAppointment, mergeRallarGroupDirectorMetadata } from '@shared/api/group-director.ts';
-import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
+import type { GroupMember, GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import { LatestRepository } from '@shared/cache/LatestRepository.ts';
 import type { ReadableKeyedValues } from '@shared/cache/RepositoryInterfaces.ts';
 import { RepositoryManager } from '@shared/cache/RepositoryManager.ts';
@@ -56,7 +57,8 @@ import { QRtcMediaChannel } from '@shared/webrtc/qrtc-media-channel.ts';
 import { QRtcPeerConnection } from '@shared/webrtc/qrtc-peer-connection.ts';
 
 import { configureTestCacheRepositories } from '../../configure-test-cache-repositories.ts';
-import { createGroupSnapshotFixture } from '../../shared-web/authoritative-group-fixtures.ts';
+import { toDrainingGroupSnapshot } from '../../shared-server/rallar-system/topology/rtc-topology-test-fixtures.ts';
+import { createAuditStampFixture, createGroupSnapshotFixture } from '../../shared-web/authoritative-group-fixtures.ts';
 import {
     ROOM_PUBLICATION_CRYPTO,
     ROOM_PUBLICATION_KEY,
@@ -95,6 +97,8 @@ export interface RtcOriginOverlayFixtureInput {
     /** Numerical epoch domain of the supplied limiter; absent, the fixture's Date clock. */
     readonly quotaNow?: () => number;
     readonly snapshot: GroupSnapshot;
+    /** The page's room cache, which the fixture seeds with `snapshot`; absent, a cache of its own. */
+    readonly groups?: LatestRepository<string, GroupSnapshot>;
     /** The overlay next hops of the origin, each with an open channel. */
     readonly nextHopPeerIds: readonly string[];
     /** The accepted layout's whole adjacency; absent, the overlay carries none, as a bootstrap overlay does. */
@@ -118,6 +122,8 @@ export interface RtcOriginOverlayFixtureInput {
     readonly grantedTopics?: RtcGrantedTopicReader;
     /** The page's key; absent, the key every room session of the fixture registers. */
     readonly publicationCrypto?: PublicationCrypto;
+    /** The session's ordered-track ledger, which a browser session shares with its WS client; absent, none charges. */
+    readonly orderedTrackRate?: ALOrderedTrackRate;
 }
 
 export interface OriginAcknowledgementInput {
@@ -145,7 +151,7 @@ export function createRtcOriginOverlayFixture(input: RtcOriginOverlayFixtureInpu
     const ready = { peerIds: input.nextHopPeerIds };
     const channels = Object.fromEntries(CHANNEL_PEER_IDS.map((peerId) => [peerId, createOpenChannel(peerId)]));
     const connection = createConnectionService(ready, channels);
-    const groups = new LatestRepository<string, GroupSnapshot>();
+    const groups = input.groups ?? new LatestRepository<string, GroupSnapshot>();
     groups.accept('room', input.snapshot);
     const overlays = new LatestRepository<string, OverlayInfo>();
     const initialOverlay = createOriginOverlay(input.nextHopPeerIds, input.nextHopsBySessionId);
@@ -157,7 +163,8 @@ export function createRtcOriginOverlayFixture(input: RtcOriginOverlayFixtureInpu
     const resources = createDefaultALOutboundRuntimeResources({
         decodePrepared: decodeALOutboundTransportMessage,
         stores: input.stores,
-        volatileStores: input.volatileStores
+        volatileStores: input.volatileStores,
+        orderedTrackRate: input.orderedTrackRate
     });
     const settlements: ALDeliverySettlement[] = [];
     const diagnostics: ALOutboundRuntimeDiagnosticsEvent[] = [];
@@ -275,6 +282,11 @@ export function toOriginFrozenTargets(recipientPeerIds: readonly string[], snaps
     return { mode: 'multicast', groupRef: ORIGIN_ROOM, recipientPeerIds, snapshotVersion };
 }
 
+/** The targets an origin freezes a granted publication to: its frozen audience and the granted mark (Q5). */
+export function toOriginGrantedTargets(recipientPeerIds: readonly string[], snapshotVersion: number): ALTargets {
+    return { mode: 'multicast', groupRef: ORIGIN_ROOM, recipientPeerIds, snapshotVersion, granted: true };
+}
+
 export function readSentTargets(captured: CapturedChannel): readonly (ALTargets | undefined)[] {
     return captured.sent.map((message) => message.targets);
 }
@@ -337,6 +349,56 @@ export function createOriginSnapshot(sessionIds: readonly string[], snapshotVers
             expiresAtEpochMs: Date.now() + 600_000,
             publicationKey: ROOM_PUBLICATION_KEY
         }))
+    };
+}
+
+/**
+ * The room as its other sessions see it once `sessionId` left (`rooms.leave`): its session is gone, its member has
+ * left, and the roster, presence and snapshot each move one version on. The accepted layout is unchanged; the server
+ * plans the next one later.
+ */
+export function toOriginSnapshotAfterLeave(snapshot: GroupSnapshot, sessionId: string): GroupSnapshot {
+    const principalId = snapshot.activeSessions.find((session) => session.sessionId === sessionId)?.principalId ?? sessionId;
+    const leftAtEpochMs = Date.now();
+    return {
+        ...snapshot,
+        causalRevision: {
+            groupRevision: snapshot.causalRevision.groupRevision + 1,
+            presenceRevision: snapshot.causalRevision.presenceRevision + 1
+        },
+        group: {
+            ...snapshot.group,
+            activeMemberCount: snapshot.group.activeMemberCount - 1,
+            snapshotVersion: snapshot.group.snapshotVersion + 1,
+            rosterVersion: snapshot.group.rosterVersion + 1,
+            presenceVersion: snapshot.group.presenceVersion + 1
+        },
+        members: snapshot.members.map((member): GroupMember => {
+            if (member.principalId !== principalId) {
+                return member;
+            }
+            const left = createAuditStampFixture(leftAtEpochMs, principalId);
+            return { ...member, status: 'left', left, updated: left, removed: null, banned: null };
+        }),
+        activeSessions: snapshot.activeSessions.filter((session) => session.sessionId !== sessionId)
+    };
+}
+
+/**
+ * The room as every session sees it once `sessionId` asked to drain: the session stays an active member, marked
+ * draining, and presence and the snapshot each move one version on. The accepted layout is unchanged; the server plans
+ * the layout without the session next.
+ */
+export function toOriginSnapshotWhileDraining(snapshot: GroupSnapshot, sessionId: string): GroupSnapshot {
+    const draining = toDrainingGroupSnapshot(snapshot, sessionId, Date.now());
+    return {
+        ...draining,
+        causalRevision: { ...snapshot.causalRevision, presenceRevision: snapshot.causalRevision.presenceRevision + 1 },
+        group: {
+            ...snapshot.group,
+            snapshotVersion: snapshot.group.snapshotVersion + 1,
+            presenceVersion: snapshot.group.presenceVersion + 1
+        }
     };
 }
 

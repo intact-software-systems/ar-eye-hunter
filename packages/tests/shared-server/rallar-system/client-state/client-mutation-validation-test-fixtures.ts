@@ -130,7 +130,7 @@ export function emptyClientMutationRead(sessionId = 'session-1'): ClientMutation
         snapshot: null,
         receiptEvent: null,
         audienceObservedAtEpochMs: 1_000,
-        audienceGroupSnapshots: [],
+        audienceGroupMemberships: [],
         partyMemberView: null,
         friendsPresence: null,
         viewWatchCleanup: null,

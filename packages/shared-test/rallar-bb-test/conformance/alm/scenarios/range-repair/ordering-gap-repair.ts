@@ -11,6 +11,7 @@ import {
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
 import { resolveAlmCarrierMatrixCellCarriers } from '../../carrier-matrix/resolve-alm-carrier-matrix-cell-carriers.ts';
+import { RAISED_SENDER_ORDERED_TRACK_RATE } from '../../to-ordered-track-rate-commands.ts';
 
 /**
  * An in-window gap is repaired by range: the sender's second frame is held, the third reveals the gap, the hop NACKs
@@ -27,6 +28,7 @@ export const orderingGapRepair: AlmConformanceScenarioDefinition = {
     carriers: resolveAlmCarrierMatrixCellCarriers('ordering-gap-repair'),
     roles: ['sender', 'receiver'],
     laneFamily: 'two-agent',
+    orderedTrackRate: RAISED_SENDER_ORDERED_TRACK_RATE,
     toSenderCommands: toOrderingGapRepairSenderCommands,
     toRecipientCommands: toOrderingGapRepairReceiverCommands
 };

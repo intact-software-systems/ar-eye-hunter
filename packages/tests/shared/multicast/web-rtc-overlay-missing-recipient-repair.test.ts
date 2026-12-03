@@ -15,10 +15,17 @@ import {
     type ALAckStatus
 } from '@shared/al-contracts/al-control.ts';
 import { toALFrozenMulticastMessage } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
+import type { ALReceiptMode } from '@shared/al-contracts/al-policy.ts';
 import { normalizeALQosPolicy } from '@shared/al-contracts/normalize-al-qos-policy.ts';
 import { createVolatileALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
-import { decodeALOutboundTransportMessage } from '@shared/alm/outbound/al-outbound-transport-message.ts';
-import { computeMissingRecipientRepair } from '@shared/multicast/web-rtc-overlay-missing-recipient-repair.ts';
+import {
+    decodeALOutboundTransportMessage,
+    toALOutboundTransportMessage
+} from '@shared/alm/outbound/al-outbound-transport-message.ts';
+import {
+    computeMissingRecipientRepair,
+    planRtcFailedPeerRepair
+} from '@shared/multicast/web-rtc-overlay-missing-recipient-repair.ts';
 
 import {
     acknowledgeAtOrigin,
@@ -86,6 +93,23 @@ describe('computeMissingRecipientRepair', () => {
             tree: { nextHopPeerIds: ['r', 'x'], completedHopPeerIds: [] },
             adjacency: undefined
         })).toEqual({ nextHopPeerIds: [] });
+    });
+});
+
+describe('the RTC retry of a receipt a recipient refused for good', () => {
+    it('sends a refused direct recipient no copy without an accepted layout, and retries the silent one', () => {
+        expect(planRefusedRetry({ mode: 'receiver', nextHopPeerIds: ['b', 'c'], failedPeerIds: ['b'], refusedPeerIds: ['c'] }))
+            .toEqual(['b']);
+    });
+
+    it('plans no copy when the only route to an owed recipient runs through the refused hop', () => {
+        expect(planRefusedRetry({ mode: 'receiver', nextHopPeerIds: ['c'], failedPeerIds: ['b'], refusedPeerIds: ['c'] }))
+            .toEqual([]);
+    });
+
+    it('re-plans a hop retry around the refused hop as around the silent one', () => {
+        expect(planRefusedRetry({ mode: 'hop', nextHopPeerIds: ['p1', 'p2', 'p3'], failedPeerIds: ['p2'], refusedPeerIds: ['p1'] }))
+            .toEqual(['p3']);
     });
 });
 
@@ -907,4 +931,50 @@ function toLeafControlMessage(
 function toControlSubject(message: ALMessage): string | undefined {
     const control = parseALControlMessage(message);
     return control?.type === 'ack' || control?.type === 'nack' ? control.payload.logicalRecipientPeerId : undefined;
+}
+
+interface RefusedRetryInput {
+    readonly mode: ALReceiptMode;
+    /** The next hops the origin plans through, less any its retry excludes; `b` and `c` are the frozen recipients. */
+    readonly nextHopPeerIds: readonly string[];
+    readonly failedPeerIds: readonly string[];
+    readonly refusedPeerIds: readonly string[];
+}
+
+/** The next hops an ACK-timeout retry of origin `a`'s frozen send addresses, with no accepted layout to route by. */
+function planRefusedRetry(input: RefusedRetryInput): readonly (string | undefined)[] {
+    const frozen = ['b', 'c'];
+    const plan = planRtcFailedPeerRepair({
+        msg: { ...createOriginReceiverMulticast('refused-retry'), targets: toOriginFrozenTargets(frozen, 1) },
+        request: {
+            trigger: 'ack-timeout',
+            repair: { enabled: true, algo: 'retransmit', maxAttempts: RETRY_BUDGET },
+            failedPeerIds: input.failedPeerIds,
+            refusedPeerIds: input.refusedPeerIds,
+            completedHopPeerIds: [],
+            missingRanges: []
+        },
+        selfPeerId: 'a',
+        adjacency: undefined,
+        planOutgoingMessage: (msg) => {
+            const visited = msg.diagnostics?.visitedPeerIds ?? [];
+            const hops = input.nextHopPeerIds.filter((peerId) => !visited.includes(peerId));
+            return {
+                msg,
+                dropReasonCode: undefined,
+                lane: 'volatile',
+                preparedMessages: hops.map((peerId) => toALOutboundTransportMessage({ ...msg, forwarding: { ...msg.forwarding, nextHopPeerIds: [peerId] } })),
+                ackTracking: {
+                    enabled: true,
+                    timeoutMs: ACK_TIMEOUT_MS,
+                    maxAttempts: RETRY_BUDGET,
+                    expectedPeerIds: input.mode === 'receiver' ? frozen : hops,
+                    nextHopPeerIds: hops,
+                    mode: input.mode
+                }
+            };
+        },
+        isRepairTargetAdmitted: () => true
+    });
+    return plan?.preparedMessages.map((prepared) => prepared.forwarding?.nextHopPeerIds?.[0]) ?? [];
 }

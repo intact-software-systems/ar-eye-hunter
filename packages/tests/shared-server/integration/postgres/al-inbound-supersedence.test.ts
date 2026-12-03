@@ -211,7 +211,7 @@ async function readDecision(store: ALInboundAdmissionStore, message: ALMessage):
         nowMs,
         prePlan: planALMessageHandling(message, context)
     });
-    const plan = planALMessageHandling(message, { ...context, ...computeALInboundPlanningObservations(read, false) });
+    const plan = planALMessageHandling(message, { ...context, ...computeALInboundPlanningObservations(read) });
     const facts = readALInboundEffectFacts(nowMs, {
         selfPeerId: 'receiver',
         newControlId: crypto.randomUUID.bind(crypto),
@@ -221,8 +221,6 @@ async function readDecision(store: ALInboundAdmissionStore, message: ALMessage):
         read,
         plan,
         bundle: computeALInboundAdmission({
-            originAuthenticated: false,
-            readmission: false,
             read,
             plan,
             facts,

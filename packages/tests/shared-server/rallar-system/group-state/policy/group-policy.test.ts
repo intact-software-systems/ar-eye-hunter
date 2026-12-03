@@ -16,7 +16,11 @@ import {
     canChangeGroupPublicationGrant,
     canHoldGroupPublicationTopics
 } from '@shared-server/rallar-system/group-state/policy/group-publication-grant-policy.ts';
-import { canReadGroupSnapshot, readGroupVisibility } from '@shared-server/rallar-system/group-state/policy/group-snapshot-visibility-policy.ts';
+import {
+    canReadGroupSnapshot,
+    readGroupMemberVisibility,
+    readGroupVisibility
+} from '@shared-server/rallar-system/group-state/policy/group-snapshot-visibility-policy.ts';
 import {
     canSubscribeGroupTopic,
     type CanSubscribeGroupTopicInput
@@ -288,6 +292,44 @@ describe('group policy helpers', () => {
                 actor: ACTOR
             })
         ).toBe('none');
+    });
+
+    it('reads member-level visibility exactly as the snapshot-level policy does', () => {
+        const cases = [
+            { name: 'active', members: [member('alice')], status: 'active', expected: 'full' },
+            {
+                name: 'invited live',
+                members: [member('alice', { status: 'invited', invitationExpiresAtEpochMs: NOW + 1 })],
+                status: 'active',
+                expected: 'invite'
+            },
+            {
+                name: 'invited expired',
+                members: [member('alice', { status: 'invited', invitationExpiresAtEpochMs: NOW })],
+                status: 'active',
+                expected: 'directory'
+            },
+            { name: 'pending', members: [member('alice', { status: 'pending' })], status: 'active', expected: 'invite' },
+            { name: 'left', members: [member('alice', { status: 'left' })], status: 'active', expected: 'directory' },
+            { name: 'removed', members: [member('alice', { status: 'removed' })], status: 'active', expected: 'none' },
+            { name: 'banned', members: [member('alice', { status: 'banned' })], status: 'active', expected: 'none' },
+            { name: 'absent', members: [member('bob', { role: 'owner' })], status: 'active', expected: 'directory' },
+            { name: 'deleted group', members: [member('alice')], status: 'deleted', expected: 'none' }
+        ] as const;
+
+        const visibilities = cases.map(({ name, members, status }) => {
+            const read = snapshot({ members, status, joinMode: 'open' });
+            const alice = read.members.find((entry) => entry.principalId === 'alice');
+            return {
+                name,
+                member: readGroupMemberVisibility(read.group, alice, NOW),
+                snapshot: readGroupVisibility({ snapshot: read, actor: ACTOR, nowEpochMs: NOW })
+            };
+        });
+
+        expect(visibilities).toEqual(
+            cases.map(({ name, expected }) => ({ name, member: expected, snapshot: expected }))
+        );
     });
 
     it('evaluates full snapshot reads for active, invited, non-member, removed, banned, and deleted cases', () => {
@@ -908,6 +950,7 @@ function session(sessionId: string, principalId: string, options: Partial<GroupP
         generationId: options.generationId ?? `${sessionId}-generation`,
         connectionGenerationId: options.connectionGenerationId ?? `${sessionId}-generation`,
         publicationKey: null,
+        drainingAtEpochMs: null,
         generationVersion: options.generationVersion ?? 1,
         connectedAtEpochMs: options.connectedAtEpochMs ?? 1,
         lastHeartbeatAtEpochMs: options.lastHeartbeatAtEpochMs ?? NOW,

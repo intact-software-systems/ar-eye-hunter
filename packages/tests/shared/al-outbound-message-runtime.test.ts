@@ -69,6 +69,7 @@ describe('ALOutboundMessageRuntime', () => {
             storageRecovery: undefined,
             volatileStores: undefined,
             checkpointStores: undefined,
+            orderedTrackRate: undefined,
             dequeue: { types: new Set<string>(), resilience: createDefaultALOutboundDequeueResilience() },
             effectWorkerId: 'injected-outbound-worker',
             clock: { nowMs: () => nowMs },
@@ -1328,7 +1329,8 @@ describe('ALOutboundMessageRuntime', () => {
 
         const enqueue = enqueueOutboundOrThrow(runtime, msg);
         await sendStarted.promise;
-        await runtime.acceptControlMessage(
+        // The running batch admits the ACK in its turn once the send's claim settled.
+        const acknowledged = runtime.acceptControlMessage(
             newALAckControlMessage(
                 { v: 4, msgId: 'control-inflight-ack', ts: 1, senderId: 'peer-1', traceId: 'trace-al-outbound-message-runtime' },
                 toTestALAckPayload({
@@ -1346,6 +1348,7 @@ describe('ALOutboundMessageRuntime', () => {
         );
         sendCompleted.resolve();
         await enqueue;
+        expect(await acknowledged).toEqual({ kind: 'committed' });
         await vi.advanceTimersByTimeAsync(200);
 
         expect(sent).toEqual([

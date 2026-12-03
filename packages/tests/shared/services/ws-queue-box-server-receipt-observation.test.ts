@@ -20,6 +20,7 @@ import { createDefaultInMemoryALOutboundRuntimeStores } from '@shared/alm/al-run
 import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
 import { createALInboundAdmissionStore, type ALInboundAdmissionStore } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import type { ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
+import { ALInboundParkLosses } from '@shared/alm/inbound/lane/al-inbound-park-losses.ts';
 import { AL_OUTBOUND_COMMIT_ATTEMPTS } from '@shared/alm/outbound/control/al-outbound-control-admission.ts';
 import { createInMemoryALReceiptRecordStores } from '@shared/alm/receipt-record/al-receipt-record-stores.ts';
 import { ALReceiptRecord } from '@shared/alm/receipt-record/al-receipt-record.ts';
@@ -921,7 +922,6 @@ function createObservedAuthority(
 ): WsQueueBoxServerInboundAuthority {
     const clock = { nowMs: () => 1000 };
     const controlDelivery = new WsQueueBoxServerControlDelivery({
-        clock,
         liveDelivery: {
             sendToResolvedPeer: () => {
                 throw new Error('no control send expected');
@@ -932,7 +932,8 @@ function createObservedAuthority(
             enqueueIfAbsent: async () => {
                 throw new Error('no enqueue expected');
             }
-        }
+        },
+        inboundLosses: new ALInboundParkLosses()
     });
     return new WsQueueBoxServerInboundAuthority({
         socket,

@@ -9,7 +9,6 @@ import type {
     LiveWsNotice,
     LiveWsNoticeTransport
 } from '@shared-server/rallar-system/queue-pubsub/live-ws-notice.ts';
-import type { RallarServerWsFanout } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router-contracts.ts';
 import { RallarServerWsRouter } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts';
 import {
     newALBroadcastMessage,
@@ -20,6 +19,7 @@ import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persis
 import { createDefaultInMemoryALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import type { ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import type { GroupPresenceSession, GroupRef } from '@shared/api/group-types.ts';
+import type { RallarServerWsFanout } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/decode-ws-queue-box-server-prepared-message.ts';
@@ -372,6 +372,7 @@ function roomSession(sessionId: string): GroupPresenceSession {
         generationId: `generation-${sessionId}`,
         connectionGenerationId: `ws-generation-${sessionId}`,
         publicationKey: null,
+        drainingAtEpochMs: null,
         generationVersion: 3,
         status: 'active',
         connectedAtEpochMs: 1,

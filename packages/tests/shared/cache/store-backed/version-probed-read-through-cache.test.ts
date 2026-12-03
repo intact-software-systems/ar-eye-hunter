@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { VersionProbedReadThroughCache, type VersionProbedRead } from '@shared/cache/store-backed/version-probed-read-through-cache.ts';
+import {
+    computeVersionProbedValidUntil,
+    VersionProbedReadThroughCache,
+    type VersionProbedRead
+} from '@shared/cache/store-backed/version-probed-read-through-cache.ts';
 
 interface StoredDocument {
     readonly version: string;
@@ -286,5 +290,13 @@ describe('VersionProbedReadThroughCache', () => {
             expect((await cache.readMany(KEYS)).values[3]).toBe('group-3 third');
             expect(store.counts.fullReads).toBe(0);
         });
+    });
+});
+
+describe('computeVersionProbedValidUntil', () => {
+    it('is the first instant after the read, or null when none is ahead of it', () => {
+        expect(computeVersionProbedValidUntil([3_000, 1_000, 2_000], 1_000)).toBe(2_000);
+        expect(computeVersionProbedValidUntil([500, 1_000], 1_000)).toBeNull();
+        expect(computeVersionProbedValidUntil([], 1_000)).toBeNull();
     });
 });

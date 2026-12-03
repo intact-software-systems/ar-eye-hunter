@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { NO_DECLARATIONS } from '../../../packages/tests/shared/api/ws-topic-policy/ws-topic-policy-messages.ts';
 import { installRecipeConsoleTuneFixture } from './recipe-console-tune-fixture.ts';
 import { chooseTuneListboxOption, tuneListboxTrigger } from './recipe-console-tune-listbox-helpers.ts';
 import {
@@ -600,7 +601,8 @@ test('preserves runner-agent launch ticket semantics in legacy', async ({ contex
                     wsBaseUrl: 'wss://api.recipe-console-ticket.test',
                     endpoints: { createWs: `${apiBaseUrl}/api/ws` },
                     serverPeerId: 'server',
-                    rtcReplacedLayoutOverlapMs: 15_000
+                    rtcReplacedLayoutOverlapMs: 15_000,
+                    wsTopicPolicy: NO_DECLARATIONS
                 }
             });
             return;

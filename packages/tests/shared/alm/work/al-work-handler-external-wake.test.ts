@@ -11,6 +11,7 @@ import { createALWorkQueuePort } from '@shared/alm/work/al-work-queue-port.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 
+import { createManualTimers } from '../../resilience/manual-timers.ts';
 import { collectProbe, toTestALWorkReadySelection } from './al-work-test-entries.ts';
 
 afterEach(() => {
@@ -52,6 +53,7 @@ function createProbeCountingHandler(
     probes: ALWorkReadinessProbeDiagnostics[]
 ): ALWorkHandler {
     return new ALWorkHandler({
+        timers: createManualTimers(0),
         workerId: `owner:${[...workTypes].join('+')}`,
         port: createALWorkQueuePort({
             queue: new InMemoryQueueBox(),

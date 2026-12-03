@@ -1,3 +1,4 @@
+import { scheduledSeatIngress } from './schedule/scheduled-seat-ingress.ts';
 import { readGroupSessionSchedule } from '@shared/api/group-sessions/group-session-schedule.ts';
 import { AuthSessionPersistence } from '../auth/persistence/auth-session-persistence.ts';
 import { PartyRepository } from '../parties/persistence/party-repository.ts';
@@ -37,7 +38,7 @@ import type {
 import { assertGroupGuestPermission } from './mutation/membership/assert-group-guest-permission.ts';
 import { readGroupGuestTransportRows } from './mutation/membership/group-guest-transport-lifecycle.ts';
 import { computeGroupMutation } from './mutation/orchestration/compute-group-mutation.ts';
-import { readsAcceptedLayoutRow, readsGroupLayoutRows } from './mutation/read/group-mutation-read-scope.ts';
+import { readsAcceptedLayoutRow, readsPlannedLayoutRow } from './mutation/read/group-mutation-read-scope.ts';
 import { readGroupMutation, readGroupMutationWithSnapshot } from './mutation/read/read-group-mutation.ts';
 import { validateGroupMutation } from './mutation/state-validation/validate-group-mutation.ts';
 import { writeGroupMutation } from './mutation/write/write-group-mutation.ts';
@@ -177,6 +178,7 @@ function createInternalMutationIngressCapture(
             decodeJsonWireValue(command, 'Internal group mutation command')
         );
         const facts: GroupMutationIngressFacts = {
+            ...scheduledSeatIngress(command, dependencies.capacity),
             nowEpochMs: atEpochMs,
             expireAtEpochMs: atEpochMs + dependencies.finishedRetentionMs,
             serviceId: dependencies.serviceId,
@@ -216,6 +218,7 @@ function createIngressCaptureOperations(
     | 'captureFormationCriterionMutationIngress'
     | 'captureFormationAutomationMutationIngress'
     | 'captureTopologyPublicationMutationIngress'
+    | 'captureSessionSeatDeadlineMutationIngress'
     | 'captureTimelineDeadlineMutationIngress'
     | 'captureGuestMembershipMutationIngress'
     | 'captureActivationStatusMutationIngress'
@@ -254,6 +257,8 @@ function createIngressCaptureOperations(
                     : 'guest-redemption',
                 atEpochMs
             ),
+        captureSessionSeatDeadlineMutationIngress: async (command, atEpochMs) =>
+            captureInternalMutationIngress(command, 'session-seat-deadline', atEpochMs),
         captureTimelineDeadlineMutationIngress: async (command, atEpochMs) =>
             captureInternalMutationIngress(command, 'timeline-deadline', atEpochMs),
         captureActivationStatusMutationIngress: async (command, atEpochMs) =>
@@ -432,20 +437,21 @@ async function readGroupMutationFences(
         ? await readGroupSessionViewAudience(runtime, command.aggregateRef, ingress.facts.attemptAtEpochMs)
         : null;
     const guestTransportRows = await readGroupGuestTransportRows(owners.authSessions, command, initialRead);
-    const read = { ...initialRead, connectTriggerLatch, sessionViewAudience, guestTransportRows };
-    if (!readsGroupLayoutRows(ingress.command)) {
-        return read;
-    }
     // Read after the group row so the fence's staleness window ends
     // close to compute; the write transaction re-asserts the planned
     // row's revision, so a replan landing after this read conflicts
     // instead of committing against a stale plan. The accepted row
-    // is read only by the commands that can promote.
+    // is read only by the commands that can promote and by a drain.
     const [plannedLayoutRow, acceptedLayoutRow] = await Promise.all([
-        dependencies.readPlannedLayoutRow(ingress.command.aggregateRef),
-        readsAcceptedLayoutRow(ingress.command)
-            ? dependencies.readAcceptedLayoutRow(ingress.command.aggregateRef)
-            : null
+        readsPlannedLayoutRow(command) ? dependencies.readPlannedLayoutRow(command.aggregateRef) : null,
+        readsAcceptedLayoutRow(command) ? dependencies.readAcceptedLayoutRow(command.aggregateRef) : null
     ]);
-    return { ...read, plannedLayoutRow, acceptedLayoutRow };
+    return {
+        ...initialRead,
+        connectTriggerLatch,
+        sessionViewAudience,
+        guestTransportRows,
+        plannedLayoutRow,
+        acceptedLayoutRow
+    };
 }

@@ -733,6 +733,31 @@ const descriptorCases: readonly DescriptorCase[] = [
         }
     },
     {
+        name: 'presence-drain',
+        enqueue: {
+            traceId: 'trace-test-fixture',
+            type: AppInboxType.GROUP_PRESENCE_DRAIN,
+            topicId: AppInboxType.GROUP_PRESENCE_DRAIN,
+            resourceId: 'presence-drain-resource',
+            contextId: 'descriptor-contract',
+            senderId: 'owner',
+            data: {
+                scope: SCOPE,
+                groupId,
+                sessionId: 'presence-session',
+                request: { generationId: 'generation-1', ...actor, requestId: 'presence-drain' }
+            }
+        },
+        descriptor: {
+            operation: 'drainPresence',
+            scope: SCOPE,
+            groupId,
+            targetPrincipalId: null,
+            sessionId: 'presence-session',
+            request: { generationId: 'generation-1', ...actor, requestId: 'presence-drain' }
+        }
+    },
+    {
         name: 'presence-disconnect',
         enqueue: {
             traceId: 'trace-test-fixture',

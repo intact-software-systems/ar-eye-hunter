@@ -199,6 +199,7 @@ function createPresenceSession(
         generationId: `generation-${sessionId}`,
         connectionGenerationId: `ws-generation-${sessionId}`,
         publicationKey: null,
+        drainingAtEpochMs: null,
         generationVersion: 1,
         connectedAtEpochMs: 1,
         lastHeartbeatAtEpochMs: 2,

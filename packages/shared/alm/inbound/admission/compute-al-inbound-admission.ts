@@ -78,10 +78,6 @@ export interface ComputeALInboundAdmissionInput {
     readonly recordedParentPresent: boolean;
     /** The DTO's `retriedCopyNextHopPeerIds`, which only a lane that forwards a retried copy names. */
     readonly retriedCopyNextHopPeerIds: readonly string[];
-    /** Whether the arriving copy is origin-authenticated, which its owner row records. */
-    readonly originAuthenticated: boolean;
-    /** Whether it is admitted as new over an unauthenticated first admission (`isALInboundOriginAuthenticatedReadmission`). */
-    readonly readmission: boolean;
     readonly facts: ALInboundEffectFacts;
 }
 
@@ -180,8 +176,7 @@ function computeALInboundAdmissionChanges(
         msg: read.msg,
         plan: read.plan,
         carrier: toALDeliveryCarrier(read.source),
-        fromPeerId: read.fromPeerId,
-        readmission: input.readmission
+        fromPeerId: read.fromPeerId
     };
     if (read.plan.dropReason) {
         const duplicate = computeALInboundDuplicateChanges(read, {
@@ -198,8 +193,7 @@ function computeALInboundAdmissionChanges(
         };
     }
 
-    // A readmission is not forwarded: this peer's outbound already holds the first admission's copy under its id.
-    const shouldForward = input.canForward && read.plan.forwarding.enabled && !input.readmission;
+    const shouldForward = input.canForward && read.plan.forwarding.enabled;
     const acknowledgements = computeIncomingAcknowledgements(read, shouldForward);
     const delivery = read.plan.localDelivery.deferred || isALInboundNotSubscribedPlan(read.plan)
         ? toALInboundNegativeControlEffects(controls)
@@ -207,7 +201,7 @@ function computeALInboundAdmissionChanges(
     return {
         read,
         mutations: [
-            ...toALInboundAdmittedMessageMutations(read, input.originAuthenticated),
+            ...toALInboundAdmittedMessageMutations(read),
             ...toALInboundDeliveryMutations(read),
             ...acknowledgements.mutations
         ],
@@ -240,8 +234,7 @@ export function computeALInboundBufferedRelease(
         ? toALInboundLocalDeliveryEffects({
             msg: read.snapshot.msg,
             plan,
-            carrier: read.snapshot.carrier,
-            readmission: false
+            carrier: read.snapshot.carrier
         })[0]
             ?.payload
         : undefined;
@@ -259,8 +252,7 @@ export function computeALInboundBufferedRelease(
                     senderId: read.snapshot.msg.id.senderId,
                     source: read.source,
                     supersedenceKey: read.snapshot.plan.supersedence.key ?? null,
-                    deliveredLocally: isALInboundDeliveringPlan(plan),
-                    originAuthenticated: read.observations.messageOwner?.originAuthenticated === true
+                    deliveredLocally: isALInboundDeliveringPlan(plan)
                 },
                 expireAtTimestamp: Math.max(
                     computeALInboundMessageOwnerExpiryMs(read, expireAtTimestamp),
