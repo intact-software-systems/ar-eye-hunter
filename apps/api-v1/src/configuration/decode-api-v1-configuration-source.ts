@@ -139,18 +139,7 @@ const CONFIGURATION_KEYS_BY_PATH: Readonly<Record<string, ReadonlySet<string>>> 
         'resetDurationMs',
         'samplingDurationMs'
     ]),
-    group: new Set([
-        'guestBookingByApplication',
-        'guestTransferWindowMsByApplication',
-        'roomLobbyPoliciesByApplication',
-        'eventOrganizerIdsByApplication',
-        'eventHandoverWindowMs',
-        'temporaryRoomPoliciesByApplication',
-        'defaultMaxMembers',
-        'currentSnapshotCacheMaxEntries',
-        'admission',
-        'roomOwnedAppDataBindings'
-    ]),
+    group: new Set(['guestBookingByApplication', 'guestTransferWindowMsByApplication', 'roomLobbyPoliciesByApplication', 'eventOrganizerIdsByApplication', 'eventHandoverWindowMs', 'temporaryRoomPoliciesByApplication', 'defaultMaxMembers', 'currentSnapshotCacheMaxEntries', 'admission', 'roomOwnedAppDataBindings']),
     'group.admission': new Set([
         'windowMs',
         'joinPrincipal',

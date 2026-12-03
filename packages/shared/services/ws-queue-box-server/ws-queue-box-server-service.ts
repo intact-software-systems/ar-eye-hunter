@@ -1,5 +1,5 @@
-import { Temporal } from '@js-temporal/polyfill';
 import { SessionViewObservers } from './session-view-observers.ts';
+import { Temporal } from '@js-temporal/polyfill';
 
 import { AL_WS_SERVER_CAPABILITIES, toALCarrierQosInputProvider } from '../../al-contracts/al-carrier-capabilities.ts';
 import {

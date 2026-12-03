@@ -2352,10 +2352,7 @@
       "category": "api-v1-black-box",
       "mode": "run",
       "tier": 1,
-      "profiles": [
-        "api-v1-black-box",
-        "api-v1-black-box-recipes"
-      ],
+      "profiles": ["api-v1-black-box", "api-v1-black-box-recipes"],
       "expectedExitCode": 0,
       "artifactName": "api-v1-server-time",
       "requires": {

@@ -122,7 +122,8 @@ The configuration reader recognizes only these operational overrides:
   live sessions of principals granted `subscribe` that subscribed to the topic receive, and an invalid entry rejects
   startup.
 - WS capacity figures: `RALLAR_WS_CAPACITY_LIMITS_JSON`, overriding the top-level `wsCapacityLimits` (`{}` by
-  default). The value is sparse over the WS server's limits contract: `{ connection?: {...}, sender?: {...} }`, exact
+  default). The override replaces the whole `wsCapacityLimits` value of the configuration source, and that value is
+  then merged over the defaults: a figure the source named and the override leaves out goes back to its default. The value is sparse over the WS server's limits contract: `{ connection?: {...}, sender?: {...} }`, exact
   keys at both levels, a rate always whole as `{ perSecond, burst }`. `decodeApiV1WsCapacityLimits` merges the figures
   it names over `WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS`, the one home of the ruled figures, and judges the result
   with `validateWsQueueBoxServerCapacityLimits`; an unknown key, a non-number, a half-given rate or a figure the limits

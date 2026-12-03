@@ -383,7 +383,8 @@ builds them over `WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS`, and
 
 API-v1 builds the counts at its composition root over its configured figures:
 the top-level configuration key `wsCapacityLimits`, or the environment override
-`RALLAR_WS_CAPACITY_LIMITS_JSON`. Either is a sparse object
+`RALLAR_WS_CAPACITY_LIMITS_JSON`, which replaces the whole configured value.
+Either is a sparse object
 `{ connection?: {…}, sender?: {…} }` with exact keys at both levels and each
 rate given whole as `{ perSecond, burst }`;
 [`decodeApiV1WsCapacityLimits`](../../../../apps/api-v1/src/configuration/decode-api-v1-ws-capacity-limits.ts)

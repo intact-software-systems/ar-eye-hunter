@@ -236,7 +236,8 @@ states what a refusal costs an application, and the
 
 The figures are configuration. Set the top-level key `wsCapacityLimits` in the configuration
 source, or the environment override `RALLAR_WS_CAPACITY_LIMITS_JSON`, to a sparse JSON object that
-names only the figures it changes:
+names only the figures it changes. The override replaces the whole `wsCapacityLimits` value, which is
+then merged over the defaults, so it must name every figure the configured value changed:
 
 ```json
 { "connection": { "frameRate": { "perSecond": 400, "burst": 800 }, "framesInFlight": 800 } }

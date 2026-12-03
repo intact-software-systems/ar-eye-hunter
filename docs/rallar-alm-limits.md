@@ -473,9 +473,6 @@ Each line names the open pull request and the entries on this page it changes. N
   desktop measurement, nothing built.
 - #1006: one lifecycle across the hand-over of `rtc-with-ws-fallback` ([Carriers](#carriers),
   three Blockers); a design, nothing built.
-- #1008: the caps contract states the frame and payload sizes ([Capacity](#capacity)), and the
-  browser sends the publication stream key as a fixed-length digest, so the 128-character id rule
-  holds for every sender-chosen key.
 - #1010: how fast a lost server's closes run ([Delivery and repeats](#delivery-and-repeats), the
   presence entry): 1,000 sockets of one lost holder take about 94 s today, over the 90 s bound.
 - #1011: a relay that leaves ([Carriers](#carriers)); the reproduction and a fix design.
