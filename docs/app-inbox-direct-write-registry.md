@@ -657,7 +657,25 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
             "answer": "Widen the row (Recommended)",
             "answeredOn": "2026-12-03"
           },
-          "rulings": []
+          "rulings": [
+            {
+              "topic": "Scope of the refused list's writes",
+              "question": "#1035 (R10 question A), a scope question from its final review. This writes outside AppInbox. It departs from the rule \"AppInbox is mandatory for every incoming database mutation\". Your approval of question A named one write: an incoming NACK adds a refused peer to the `refusedPeers` field of the `pending-ack` row in the WS server's alm-outbound-admission store. As built, other commits through the same control admission also rewrite that field on the same row: an ACK or an outside-audience NACK from a refused peer takes its entry out, and the server-receipt settlement rewrites the row. Those commits already wrote that row before this change; they now also carry or shrink the list, and never add to it. What AppInbox would cost instead: not measured. Is removing or carrying an entry on those paths covered by your approval?",
+              "options": [
+                {
+                  "label": "Yes, covered (Recommended)",
+                  "description": "Same row, same field, same admission, on commits that already wrote that row. The exception's text is corrected to name those commits, and R1 is corrected to say the same commit also appends the NACK to the control history, as every admitted NACK always has. My reading and the session's."
+                },
+                {
+                  "label": "No: only the NACK may write it",
+                  "description": "Only the incoming NACK may write the field. An ACK or outside-audience answer from a refused peer then cannot take its refusal out in the row, so \"a confirmation outranks a refusal\" needs another design. Code changes; back to you with options."
+                }
+              ],
+              "recommended": "Yes, covered (Recommended)",
+              "answer": "Yes, covered (Recommended)",
+              "answeredOn": "2026-12-03"
+            }
+          ]
         }
       ]
     },
