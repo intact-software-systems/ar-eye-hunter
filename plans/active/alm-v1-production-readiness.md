@@ -1608,9 +1608,9 @@ Notes on the rows that need them:
   #1011, on `main` since 2026-12-03, raised the budget to 341 KiB (checked in
   `packages/shared-web/bundle-budgets.json` at `b4ed2cb53`); item 22's quoted rulings do not name
   that rise, and whether one covers it is not read for this record. #1002, on `main` since
-  2026-12-03, raised it to 342 KiB, and #1028 to 343. #1027 merged with `main` `c1f7ff893` measures
-  350,381 bytes (342.169 KiB) against 350,352 (342.141) on that `main`, and does not change the
-  budget line (section 8, "R10, 2026-12-02", decision 12).
+  2026-12-03, raised it to 342 KiB, and #1028 to 343. #1027 does not change that line and raises
+  the headless budget from 445 to 446 KiB; its measures are in section 8, "R10, 2026-12-02",
+  decision 12.
 - **P10.** Ruled on 2026-11-27 (decision 12): one phone and one second browser engine are run in
   the first rung and reported, not gated.
 - **P11.** Ruled on 2026-11-27 (decision 14): TURN and PostgreSQL failover both stay outside 1.0,
@@ -4987,11 +4987,14 @@ Each gives every option, the one taken and what it costs if wrong. Built in #102
     build it; (b) park the identity change as a new key. Taken: (a); the identity change is a
     commit of its own (2803d54e7) so that it can be taken out alone. Cost if wrong: that commit is
     reverted; the charge by request number stands without it.
-12. **The bundle budget.** `browser/rallar.ts` measures 350,381 bytes (342.169 KiB) on #1027 merged
-    with `main` `c1f7ff893`, which itself measures 350,352 (342.141 KiB) against the budget of 343 KiB
-    that #1028 set. Options: (a) leave the budget line as `main` has it; (b) cut bytes out of the two
-    rules for more room. Taken: (a); #1027 does not change the budget line. Cost if wrong: none while
-    the bundle stays under 343.
+12. **The bundle budgets.** Measured on #1027 merged with `main` `4a673a1b6`. `browser/rallar.ts`:
+    350,303 bytes (342.093 KiB), against 350,029 (341.825 KiB) on that `main` and a budget of 343 KiB;
+    the line is not changed. The headless agent: 455,728 bytes (445.047 KiB), against 455,410 (444.736
+    KiB) on that `main`, 455,499 (444.823 KiB) on #1027 before the merge, and a budget of 445 KiB;
+    each side is under it and only the merge crosses it, by 48 bytes. Options for the headless
+    budget: (a) raise it to 446 KiB, the smallest whole KiB above the measure; (b) cut 48 bytes out of
+    the two rules; (c) hold #1027 for the maintainer. Taken: (a). Cost if wrong: the budget line is
+    reverted and #1027 waits, or its code is cut to fit.
 
 Not decided, and not built. Each is a stored-row change on an incoming path, for the maintainer.
 
