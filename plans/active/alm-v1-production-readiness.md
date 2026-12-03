@@ -1090,17 +1090,17 @@ Notes on the rows that need them:
   earlier of that and `qos.expiry`. The backlog names the fix: read `resolveALMessageExpireAtMs`.
   Read on 2026-12-02 in `browser-rallar-delivery-registry.ts`; whether every dispatch path hands the
   registry a stamped copy is not verified. Queued as item 26 (j), red first.
-- **R13.** Closed as a stated limit by ruling. Item 26 (k)'s test was red on `main` on 2026-12-03: two
-  transitions of one server track published concurrently, with the first commit losing the server's
-  sender version, were sequenced and delivered in the order they committed, not the order they were
-  published. D780 does not remove the trigger, because a minting publication reads the track head
-  and so still takes the sender's fence, and the track-order owner keeps the minted order; it
-  cannot restore publish order. Reported to the maintainer on 2026-12-03 with the two courses (build
-  first-in-first-out per track before the mint, D155's follow-up, or leave it as the limit the
-  outbound README, the inbound README and the API reference already state) and the recommendation
-  to leave it, since no server publisher in the repository mints rather than stating its own
-  sequence. The maintainer's words: "Leave R13 as the stated limit." Nothing is built; the limits
-  page states it under Ordering.
+- **R13.** Closed as a stated limit by ruling. Item 26 (k)'s test was red on `main` on 2026-12-03:
+  two transitions of one server track published concurrently, with the first commit losing the
+  server's sender version, were sequenced in the order they committed, and so are delivered in it,
+  not the order they were published. D780 does not remove the trigger, because a minting publication
+  reads the track head and so still takes the sender's fence, and the track-order owner keeps the
+  minted order; it cannot restore publish order. Reported to the maintainer on 2026-12-03 with the
+  two courses (build first-in-first-out per track before the mint, D155's follow-up, or leave it as
+  the limit the outbound README, the inbound README and the API reference already state) and the
+  recommendation to leave it, since no server publisher in the repository mints rather than stating
+  its own sequence. The maintainer's words: "Leave R13 as the stated limit." Nothing is built; the
+  limits page states it under Ordering.
 - **R14.** A presence-summary work row that exhausts 20 attempts goes `FAILED` with no finalizer
   and no report, so its delta is never sent. Read on 2026-12-02: the outbox reader
   (`packages/shared/services/outbox-queue-reader.ts`) sets no exhaustion hook. Ruled on 2026-12-02,
@@ -2576,7 +2576,7 @@ triage, with its class now and where it ends:
 | P9  | Closed | Closed by the ruling "Accept 340 KiB (Recommended)"                                                          |
 | P10 | Should | Limit: Outside 1.0 (decision 12); read in item 7                                                             |
 | P11 | Should | Limit: Outside 1.0 (decision 14)                                                                             |
-| P12 | Decide | Queued: items 4 and 26 (a) (ruled: the drift is the contract for now)                                        |
+| P12 | Decide | Queued: item 4; 26 (a) built in #1042 (ruled: the drift is the contract for now)                             |
 | G3  | Should | #797 and #799 closed on 2026-12-02; queued: item 1 for #745 and #896                                         |
 | G4  | Should | Queued: item 4                                                                                               |
 | G5  | Should | Queued: item 8                                                                                               |
@@ -2709,7 +2709,7 @@ all.
 | Milestone            | Outcome                                                                       | Closes                          | State after #998                                                                                                                          |
 | -------------------- | ----------------------------------------------------------------------------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | A. In flight         | #885 on `main`, as #923 and #927 are; documents state the truth               | R2, A6                          | Done: #885 is on `main`, R2 is closed and A6 is closed (#950).                                                                            |
-| B. Reliability       | No Blocker left in 5.1; each Decide ruled; one lifecycle across the hand-over | R1, R3 to R22, T1 to T3, T5, T6 | R3, R11, R15 to R17, R20 to R22, T2, T3 closed. R1, T1 in drafts.                                                                         |
+| B. Reliability       | No Blocker left in 5.1; each Decide ruled; one lifecycle across the hand-over | R1, R3 to R22, T1 to T3, T5, T6 | R3, R11, R13, R15 to R17, R20 to R22, T2, T3 closed. R1, T1 in drafts.                                                                    |
 | C. A lane that gates | Full scope required on three carriers; no `unproven` proof in a 1.0 mode      | G1 to G3, G6, G9, T4            | Open. G9 closed. 7 of 16 `unproven` proofs left. Decisions 8, 9 on `main` (#998, #999); R1b open (#1003).                                 |
 | D. Trust             | Authorization debts closed; signing ruled; server limits enforced             | S1 to S8                        | S1 to S4 closed; signing in #1005. Caps: slices 1 to 4 on `main`; #1018, #1019 open.                                                      |
 | E. Measured envelope | Workload family past its first point, probes, first rung, levels set          | P1 to P13, G4                   | Fifteen local points: loss, churn, a granted topic, lateness. Nothing hosted. #1011 merged. P9 closed.                                    |
@@ -3344,9 +3344,10 @@ and added one row to the matrix.
       message is not ended `rejected`. A send with no receipt row at the re-claim (one that tracks
       no receipt, or a WS client's `receiver` or `leader` send before the server's first receipt)
       stores nothing that marks an earlier dispatch; it is still ended `rejected` and stays in
-      `backlog`. Closing it needs a marker written in the `alm-outbound-admission` store's dispatch
-      commit, or one more read on the refused path, which closes only a send with an open first-hop
-      wait; neither is built, and the write is a question for the maintainer.
+      `backlog`. Closing it needs a write in the `alm-outbound-admission` store's dispatch commit (a
+      marker on the sent row, or completing the claimed queue row there), or one more read on the
+      refused path, which closes only a send with an open first-hop wait; none is built, and a write
+      is a question for the maintainer.
     - (d) The first-hop wait's `early` branch re-arms under the running timer's id, and the receipt
       timer's `persistNextAckTimeout` has the same shape; what the store does with a repeated live
       id is not checked. Pin it, then fix. Meets `al-outbound-first-hop-wait.ts` and
