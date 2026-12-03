@@ -228,26 +228,12 @@ async function runResentHeldSend(
     const sent: string[] = [];
     const message = createOutboundMessage(name);
     const stores = createDefaultOutboundTestStores(outbox);
-    const sending: ALOutboundPlanner<OutboundTestPayload> = (msg) => ({
-        msg,
-        dropReasonCode: undefined,
-        lane: 'durable',
-        preparedMessages: [{ peer: 'receiver' }],
-        ackTracking
-    });
-    let dequeuePlanner = sending;
-    loseFirstDequeueCompletion(stores, () => {
-        dequeuePlanner = toRefusingPlanner('unsupported');
-    });
     const runtime = createDefaultOutboundTestRuntime({
         outbox,
         stores,
         dequeue: { types: new Set(['outbox']), resilience: createDequeueResilience() },
         settlements: (settlement) => settlements.push(settlement),
-        planOutgoingMessage: (msg, authority) =>
-            authority === undefined
-                ? { msg, dropReasonCode: undefined, lane: 'durable', preparedMessages: [], ackTracking }
-                : dequeuePlanner(msg, authority),
+        planOutgoingMessage: toHeldThenResentPlanner(stores, ackTracking),
         sendPreparedMessage: async (_prepared, _phase, lifecycle) => {
             sent.push(lifecycle.canonicalMessage.id.msgId);
             return { status: 'sent', submissionAttempted: true };
@@ -265,6 +251,30 @@ async function runResentHeldSend(
         ended: (await stores.admissionStore.readStoredMessage(message.id.msgId))?.ended,
         receipt: await readReceipt(stores, message)
     };
+}
+
+/**
+ * Holds the send at its admission, sends it at its first dequeue, and refuses it `unsupported` at every dequeue after
+ * that dequeue's completion was lost.
+ */
+function toHeldThenResentPlanner(
+    stores: OutboundTestStores,
+    ackTracking: typeof RECEIVER_TRACKING | undefined
+): ALOutboundPlanner<OutboundTestPayload> {
+    let dequeuePlanner: ALOutboundPlanner<OutboundTestPayload> = (msg) => ({
+        msg,
+        dropReasonCode: undefined,
+        lane: 'durable',
+        preparedMessages: [{ peer: 'receiver' }],
+        ackTracking
+    });
+    loseFirstDequeueCompletion(stores, () => {
+        dequeuePlanner = toRefusingPlanner('unsupported');
+    });
+    return (msg, authority) =>
+        authority === undefined
+            ? { msg, dropReasonCode: undefined, lane: 'durable', preparedMessages: [], ackTracking }
+            : dequeuePlanner(msg, authority);
 }
 
 /**
