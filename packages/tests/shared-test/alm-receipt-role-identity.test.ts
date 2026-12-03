@@ -10,6 +10,7 @@ interface ReceiptLists {
     readonly confirmedRecipientPeerIds: readonly string[];
     readonly unconfirmedRecipientPeerIds: readonly string[];
     readonly expectedRecipientPeerIds: readonly string[];
+    readonly refusedRecipientPeerIds: readonly string[];
     readonly outsideAudienceRecipientPeerIds: readonly string[];
 }
 
