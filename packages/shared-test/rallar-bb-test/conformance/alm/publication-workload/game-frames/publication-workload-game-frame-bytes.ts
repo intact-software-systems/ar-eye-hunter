@@ -15,19 +15,19 @@ export const PUBLICATION_WORKLOAD_GAME_FRAME_BYTES = {
         playerPose: { payloadBytes: 1_524 },
         /** `player-pose-intent` to the director: raw lane `motion`, 20 Hz a player while a director is fresh. */
         playerPoseIntent: { payloadBytes: 1_528 },
-        /** `director-player-state`: ALM `room.ar-eye-hunter.director.event.v1` over RTC, one per accepted pose intent. */
+        /** `director-player-state`: ALM `room.ar-eye-hunter.director.event.v1` over RTC then WS, one per accepted pose intent. */
         directorPlayerState: { payloadBytes: 1_867, envelopeBytes: 3_058 },
-        /** The shot a client resolved, as its intent: ALM `room.ar-eye-hunter.director.intent.v1` over RTC, per shot. */
+        /** The shot a client resolved, as its intent: ALM `room.ar-eye-hunter.director.intent.v1` over RTC then WS, per shot. */
         shotIntent: { payloadBytes: 1_103, envelopeBytes: 2_211 },
-        /** `player-hit-intent`: ALM `room.ar-eye-hunter.director.intent.v1` over RTC, per predicted player hit. */
+        /** `player-hit-intent`: ALM `room.ar-eye-hunter.director.intent.v1` over RTC then WS, per predicted player hit. */
         hitIntent: { payloadBytes: 1_025, envelopeBytes: 2_127 },
         /** `pickup-intent`, claiming its pickup: ALM `room.ar-eye-hunter.director.intent.v1` over WS, per pickup. */
         pickupIntent: { payloadBytes: 776, envelopeBytes: 1_742 },
-        /** An accepted shot republished: ALM `room.ar-eye-hunter.director.event.v1` over RTC, per shot intent. */
+        /** An accepted shot republished: ALM `room.ar-eye-hunter.director.event.v1` over RTC then WS, per shot intent. */
         shotEvent: { payloadBytes: 1_211, envelopeBytes: 2_320 },
-        /** `director-player-hit-accepted`: ALM `room.ar-eye-hunter.director.event.v1` over RTC, per accepted hit. */
+        /** `director-player-hit-accepted`: ALM `room.ar-eye-hunter.director.event.v1` over RTC then WS, per accepted hit. */
         hitEvent: { payloadBytes: 2_112, envelopeBytes: 3_327 },
-        /** `director-pickup-accepted`: ALM `room.ar-eye-hunter.director.event.v1` over RTC, per accepted pickup. */
+        /** `director-pickup-accepted`: ALM `room.ar-eye-hunter.director.event.v1` over RTC then WS, per accepted pickup. */
         pickupEvent: { payloadBytes: 1_673, envelopeBytes: 2_836 },
         /** A shot with no fresh director, to every peer: raw lane `combat`, per shot. */
         peerShot: { payloadBytes: 648 },
@@ -35,7 +35,7 @@ export const PUBLICATION_WORKLOAD_GAME_FRAME_BYTES = {
         heartbeat: { payloadBytes: 292, envelopeBytes: 1_177 },
         /** The arena snapshot, 8 players three minutes into a match: raw lane `arena-snapshot`, per accepted hit or pickup. */
         laneSnapshot: { payloadBytes: 20_855 },
-        /** The same snapshot: ALM `room.ar-eye-hunter.director.snapshot.v1` over RTC, at most once a second. */
+        /** The same snapshot: ALM `room.ar-eye-hunter.director.snapshot.v1` over RTC then WS, at most once a second. */
         directorSnapshot: { payloadBytes: 21_084, envelopeBytes: 24_425 }
     },
     relicHunters: {

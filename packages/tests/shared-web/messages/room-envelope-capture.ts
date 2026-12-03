@@ -39,7 +39,7 @@ export namespace RoomEnvelopeCapture {
  * A room some way into its life: three-digit snapshot and roster versions, which every room send stamps as its
  * fence. The group fixture's own versions are 1.
  */
-export const ROOM_ENVELOPE_VERSIONS = { snapshotVersion: 184, rosterVersion: 37 } as const;
+const ROOM_ENVELOPE_VERSIONS = { snapshotVersion: 184, rosterVersion: 37 } as const;
 
 /**
  * A real browser messages facade whose carriers record every envelope handed to them, so a room send is built by the
