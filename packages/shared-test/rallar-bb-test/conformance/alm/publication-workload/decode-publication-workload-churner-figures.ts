@@ -26,12 +26,12 @@ export interface PublicationWorkloadChurnerResults extends PublicationWorkloadSu
 
 /** Whole command results, as `results.jsonl` keeps them: their start and end are what a cycle is timed by. */
 export interface PublicationWorkloadChurnerCycleResults {
-    /** The cycle's close. */
+    /** The cycle's close, or its unsubscribe. */
     readonly leave: ApiJsonValue | undefined;
-    /** The cycle's connect. */
+    /** The cycle's connect, or its subscribe. */
     readonly rejoin: ApiJsonValue | undefined;
-    /** The cycle's accepted-layout gate. */
-    readonly layoutAccepted: ApiJsonValue | undefined;
+    /** The cycle's accepted-layout gate, or its subscribe again: the command whose end makes the churner back. */
+    readonly ready: ApiJsonValue | undefined;
 }
 
 export interface PublicationWorkloadChurnerFigures extends PublicationWorkloadSubscriberFigures {
@@ -123,7 +123,7 @@ function decodeCycle(
     const leftAtEpochMs = decodeFiniteNumber(decodeRecord(cycle.leave).startedAtEpochMs);
     const leftEndedAtEpochMs = decodeFiniteNumber(decodeRecord(cycle.leave).endedAtEpochMs);
     const rejoinStartedAtEpochMs = decodeFiniteNumber(decodeRecord(cycle.rejoin).startedAtEpochMs);
-    const readyAtEpochMs = decodeFiniteNumber(decodeRecord(cycle.layoutAccepted).endedAtEpochMs);
+    const readyAtEpochMs = decodeFiniteNumber(decodeRecord(cycle.ready).endedAtEpochMs);
     if (
         leftAtEpochMs === undefined || leftEndedAtEpochMs === undefined || rejoinStartedAtEpochMs === undefined ||
         readyAtEpochMs === undefined
@@ -134,7 +134,7 @@ function decodeCycle(
             ...(rejoinStartedAtEpochMs === undefined
                 ? [`${path}.rejoin.startedAtEpochMs must be a finite number`]
                 : []),
-            ...(readyAtEpochMs === undefined ? [`${path}.layoutAccepted.endedAtEpochMs must be a finite number`] : [])
+            ...(readyAtEpochMs === undefined ? [`${path}.ready.endedAtEpochMs must be a finite number`] : [])
         ]);
     }
     return Either.ofRight({ leftAtEpochMs, leftEndedAtEpochMs, rejoinStartedAtEpochMs, readyAtEpochMs });

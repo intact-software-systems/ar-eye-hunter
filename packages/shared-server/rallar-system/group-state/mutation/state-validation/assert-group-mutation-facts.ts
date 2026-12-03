@@ -1,3 +1,4 @@
+import { decodeSessionOfferWindows } from '@shared/api/group-sessions/session-offer-windows.ts';
 import { decodeRoomLobbyPolicy } from '@shared/api/room-lobbies/room-lobby-policy.ts';
 import { decodeALTraceId } from '@shared/al-contracts/trace/al-trace-id.ts';
 
@@ -43,10 +44,12 @@ export function assertGroupMutationIngressFacts(facts: GroupMutationIngressFacts
             'internalAuthority',
             'capacity',
             'lobbyDefault',
+            'sessionOfferWindows',
             'authenticatedAuthority'
         ],
         'Group mutation facts'
     );
+    if (Object.hasOwn(facts, 'sessionOfferWindows')) decodeSessionOfferWindows(facts.sessionOfferWindows);
     if (Object.hasOwn(facts, 'lobbyDefault')) decodeRoomLobbyPolicy(facts.lobbyDefault);
     if (!Number.isSafeInteger(facts.nowEpochMs) || facts.nowEpochMs < 0) {
         throw new TypeError('Group mutation timestamp is invalid');

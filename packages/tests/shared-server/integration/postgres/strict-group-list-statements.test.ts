@@ -9,6 +9,7 @@ import {
     type CachedGroupStateService
 } from '@shared-server/rallar-system/group-state/snapshot/cached-group-state-service.ts';
 import { GroupStateCurrentSnapshotCache } from '@shared-server/rallar-system/group-state/snapshot/group-state-current-snapshot-cache.ts';
+import { createPrincipalGroupList } from '@shared-server/rallar-system/group-state/snapshot/principal-group-list.ts';
 import { PSqlGroupStateEventRepository } from '@shared-server/rallar-system/state-events/postgres/p-sql-group-state-event-repository.ts';
 import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
 import type { RuntimeStateReadBatchSelector } from '@shared-server/runtime-state/read-batch/runtime-state-read-batch.ts';
@@ -170,9 +171,7 @@ function createStrictListRuntime(sql: PSqlSql): StrictListRuntime {
         durable,
         cache: { findOrLoadByRef: (ref) => durable.readSnapshot(ref), observe: () => 'inserted' },
         current,
-        principalGroups: {
-            listSnapshotsForPrincipal: async (groupScope, principalId) => await repository.listSnapshotsForPrincipal(groupScope, principalId, current)
-        }
+        principalGroups: createPrincipalGroupList({ repository, currentSnapshots: current, timing: undefined, serviceId: 'strict-group-list-statements-test' })
     });
     return { repository, writer, runtime: runtimeRepository, groups, log };
 }

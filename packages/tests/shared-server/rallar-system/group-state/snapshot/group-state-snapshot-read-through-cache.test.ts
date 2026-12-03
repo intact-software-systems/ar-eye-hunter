@@ -10,6 +10,7 @@ import { GroupPresenceSummaryWork } from '@shared-server/rallar-system/group-sta
 import { createCachedGroupStateService } from '@shared-server/rallar-system/group-state/snapshot/cached-group-state-service.ts';
 import { createGroupStateSnapshotReadThroughCache } from '@shared-server/rallar-system/group-state/snapshot/group-state-snapshot-read-through-cache.ts';
 import { requireConditionalWrite } from '@shared-server/runtime-state/optimistic-runtime-state-write.ts';
+import { createTestPrincipalGroupList } from '@shared-test/shared-server/create-test-principal-group-list.ts';
 import { createTestGroupStateRepository } from '@shared-test/shared-server/create-test-state-repositories.ts';
 import type {
     GroupPresenceSummary,
@@ -110,7 +111,7 @@ describe('GroupStateSnapshotReadThroughCache', () => {
                 observe: (snapshot) => cache.observe(snapshot)
             },
             current: durable,
-            principalGroups: repository
+            principalGroups: createTestPrincipalGroupList(repository)
         });
 
         const stored = await repository.findPresenceEntry({

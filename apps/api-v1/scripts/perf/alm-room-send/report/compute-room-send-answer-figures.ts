@@ -35,7 +35,8 @@ const NO_OFFERS_BY_REJECTION_CODE: RoomSendAnswerFigures['rejectedByCode'] = {
     malformed: 0,
     oversized: 0,
     unauthorized: 0,
-    unsupported: 0
+    unsupported: 0,
+    capacity: 0
 };
 
 export function computeRoomSendAnswerFigures(answers: readonly RoomSendCellAnswer[]): RoomSendAnswerFigures {

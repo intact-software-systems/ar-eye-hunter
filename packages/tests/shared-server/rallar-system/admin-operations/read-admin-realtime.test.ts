@@ -28,7 +28,7 @@ describe('ReadAdminRealtime', () => {
         receiptLosses.recordAbandonedEndedReceipt();
         receiptLosses.recordAbandonedEndedReceipt();
         const capacityCounts = createDefaultWsQueueBoxServerCapacityCounts();
-        capacityCounts.recordRefusal({ code: 'capacity', limit: 'send-rate', retryAfterMs: 50, message: 'send-rate' });
+        capacityCounts.recordRefusal({ code: 'capacity', limit: 'send-rate', message: 'send-rate' });
         const parkLosses = new ALInboundParkLosses();
         parkLosses.recordLostPark();
         parkLosses.recordLostPark();
@@ -52,13 +52,13 @@ describe('ReadAdminRealtime', () => {
             readAlmReceiptLosses: () => receiptLosses.getCounts(),
             readAlmCapacity: () => capacityCounts.getCounts(),
             readAlmInboundLosses: () => ({ lostParks: parkLosses.getLostParks() }),
-            readCacheSizes: () => ({ groupAudienceSnapshots: 7 }),
+            readCacheSizes: () => ({ groupAudienceSnapshots: 7, groupAudienceMemberships: 9 }),
             readAlmDeliveredMarkers: () => Promise.resolve(259)
         });
 
         const realtime = await readRealtime.execute({ adminSession: createAdminSession() });
 
-        expect(realtime.caches).toEqual({ groupAudienceSnapshots: 7, processLocal: true });
+        expect(realtime.caches).toEqual({ groupAudienceSnapshots: 7, groupAudienceMemberships: 9, processLocal: true });
         expect(realtime.almReceipts).toEqual({
             diagnostics: { capacity: 256, messages: [] },
             losses: {
@@ -71,7 +71,8 @@ describe('ReadAdminRealtime', () => {
             processLocal: true
         });
         expect(realtime.almCapacity).toEqual({ counts: capacityCounts.getCounts(), processLocal: true });
-        expect(realtime.almCapacity.counts).toMatchObject({ enforced: false, wouldRefuse: { sendRate: 1 } });
+        expect(realtime.almCapacity.counts).toMatchObject({ refused: { sendRate: 1 } });
+        expect(realtime.almCapacity.counts).not.toHaveProperty('enforced');
         expect(realtime.almInbound).toEqual({ losses: { lostParks: 2 }, processLocal: true });
         expect(realtime).toMatchObject({
             generatedAtEpochMs: NOW_EPOCH_MS,

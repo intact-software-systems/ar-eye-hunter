@@ -159,7 +159,7 @@ function computePendingRevisionWork(previousEntry: ResourceEntry | null): Comput
         groupSnapshot: topologyGroupSnapshotWithSessionIds(GROUP_REF, ['session-a'], requestedAtEpochMs),
         requestedAtEpochMs,
         expireAtEpochMs: requestedAtEpochMs + 60_000,
-        timing: { window: { debounceMs: 250, maxWaitMs: 1_000 }, replanNotBeforeEpochMs: null, expectedMembersArrived: false },
+        timing: { window: { debounceMs: 250, maxWaitMs: 1_000 }, replanNotBeforeEpochMs: null, expectedMembersArrived: false, sessionDrainStarted: false },
         senderId: 'rallar-server',
         origin: 'automatic',
         previousEntry

@@ -90,8 +90,10 @@ authorised socket generation. Its owner is
   1 s margin, and one poll interval. The bound is a detection bound: it covers
   finding the loss and enqueuing the closes, not running them. AppInbox then
   runs the closes at room-cleanup throughput, and room cleanups in one scope run
-  one after another (a local run of 1,000 sessions in one workspace took 87 s
-  from the lapse to the last completed close). The API runtime refuses to start
+  one after another (since #1010, 1,000 sessions of one lost server in one
+  workspace close in about 30 s locally and 50.5 s on CI from the lapse to the
+  last completed close; `lost-ws-connection-holder-closes.test.ts` asserts under
+  60 s). The API runtime refuses to start
   when its stream lease, the margin and the poll interval sum past 90 s.
 - **A connect accepted but never upgraded:** a connect the lost server accepted
   but never upgraded ends within 90 s plus the time to run one close. Its

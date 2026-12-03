@@ -18,6 +18,10 @@ import { readALInboundMessageOwner } from '@shared/alm/inbound/al-inbound-source
 import { decodeALInboundWorkEntry } from '@shared/alm/inbound/al-inbound-work-entry.ts';
 import { EntityStatus, type Key } from '@shared/queuebox/ResourceEntry.ts';
 import { Either } from '@shared/resilience/Either.ts';
+import {
+    WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS,
+    type WsQueueBoxServerCapacityLimits
+} from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
 import { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 
 import { loseInboundWritesFromNowOn, toInboundTestCompetingCommit } from '../alm/inbound-runtime-test-fixture.ts';
@@ -34,6 +38,11 @@ import { toTestALAckPayload, toTestALNackPayload } from '../../al-control-test-p
 import { attachTestWebSocket } from '../websocket/attach-test-web-socket.ts';
 
 const PENDING_ADMISSION_DENIALS = ['unauthorized', 'membership-fenced', 'not-yet-in-sync'] as const;
+/** A server whose id rule admits the 65,536-character ids that fill a NACK past the payload ceiling. */
+const LONG_ID_CAPACITY_LIMITS: WsQueueBoxServerCapacityLimits = {
+    ...WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS,
+    sender: { ...WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS.sender, idCharacters: 70_000 }
+};
 
 describe('WS server bounded and authorized admission', () => {
     it('captures authenticated scope in admitted provenance before asynchronous admission', async () => {
@@ -58,7 +67,7 @@ describe('WS server bounded and authorized admission', () => {
                     throw new Error('Scope refusal must precede application policy');
                 },
                 'session-1',
-                () => proof
+                { readAuthenticatedConnectionScope: () => proof }
             );
             expect((await fixture.service.acceptIncomingMessage(createIncomingMessage(), 'session-1')).left)
                 .toEqual({ code: 'unauthorized', message: 'AL message message-1 arrived without a current authenticated WS scope' });
@@ -73,10 +82,12 @@ describe('WS server bounded and authorized admission', () => {
                 throw new Error('Foreign scope must precede application policy');
             },
             'session-1',
-            () => ({
-                scope: { applicationId: 'other', workspaceId: 'workspace' },
-                expiresAtEpochMs: Date.now() + 60_000
-            })
+            {
+                readAuthenticatedConnectionScope: () => ({
+                    scope: { applicationId: 'other', workspaceId: 'workspace' },
+                    expiresAtEpochMs: Date.now() + 60_000
+                })
+            }
         );
         fixture.service.authorizeInboundMessagesWith({ sendNacks: false, authorize: async () => ({ authorized: true }) });
 
@@ -178,12 +189,14 @@ describe('WS server bounded and authorized admission', () => {
     });
 
     it('does not send a client unicast to a same-ID local socket reconnected in another scope', async () => {
-        const fixture = await createServerIngressFixture(undefined, 'session-1', (connection) => ({
-            scope: connection.id === 'target-session'
-                ? { applicationId: 'other', workspaceId: 'workspace' }
-                : { applicationId: 'app', workspaceId: 'workspace' },
-            expiresAtEpochMs: Date.now() + 60_000
-        }));
+        const fixture = await createServerIngressFixture(undefined, 'session-1', {
+            readAuthenticatedConnectionScope: (connection) => ({
+                scope: connection.id === 'target-session'
+                    ? { applicationId: 'other', workspaceId: 'workspace' }
+                    : { applicationId: 'app', workspaceId: 'workspace' },
+                expiresAtEpochMs: Date.now() + 60_000
+            })
+        });
         const targetSocket = new SimulatedWebSocket('ws://target');
         await targetSocket.open();
         attachTestWebSocket(fixture.server, new ConnectionContext({ id: 'target-session', socket: targetSocket }));
@@ -373,7 +386,8 @@ describe('WS server bounded and authorized admission', () => {
     });
 
     it.each(['unauthorized', 'not-yet-in-sync'] as const)('keeps the %s outcome when its advisory NACK exceeds the payload ceiling', async (reason) => {
-        const fixture = await createServerIngressFixture();
+        // Only ids past the id rule's 128 characters fill a NACK past the ceiling, so this server's rule admits them.
+        const fixture = await createServerIngressFixture(undefined, 'session-1', { capacityLimits: LONG_ID_CAPACITY_LIMITS });
         fixture.service.authorizeInboundMessagesWith({
             sendNacks: true,
             authorize: async () => ({ authorized: false, reason, logMessage: 'Room policy denied', sendNack: true })

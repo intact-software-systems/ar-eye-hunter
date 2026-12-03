@@ -24,15 +24,19 @@ export interface PublicationWorkloadArrival {
     readonly atEpochMs: number;
 }
 
-/** One cycle of a churner as its command results time it, each on the churner's clock. */
+/**
+ * One cycle of a churner as its command results time it, each on the churner's clock. A membership churner leaves with
+ * a close and rejoins with a connect, back once its accepted-layout gate passes; a subscription churner leaves with an
+ * unsubscribe and rejoins with a subscribe, back once that subscribe returns its election active.
+ */
 export interface PublicationWorkloadChurnCycleTimes {
-    /** The start of the cycle's close. */
+    /** The start of the cycle's close, or of its unsubscribe. */
     readonly leftAtEpochMs: number;
-    /** The end of the close: the page has left the room and disconnected. */
+    /** The end of the close, once the page has left the room and disconnected, or the unsubscribe's return. */
     readonly leftEndedAtEpochMs: number;
-    /** The start of the rejoin's connect. */
+    /** The start of the rejoin's connect, or of its subscribe. */
     readonly rejoinStartedAtEpochMs: number;
-    /** The end of the cycle's accepted-layout gate. */
+    /** The end of the cycle's accepted-layout gate, or of its subscribe: the churner is back. */
     readonly readyAtEpochMs: number;
 }
 
@@ -55,8 +59,11 @@ export interface PublicationWorkloadChurnerSplit {
     readonly owedFrames: number;
     /** The owed frames of which a copy is on the log. */
     readonly owedDelivered: number;
-    /** The copies the log recorded while the page was away: from a cycle's end of leave to its rejoin's start. */
-    readonly deliveredWhileAbsent: number;
+    /**
+     * The copies the log recorded while the page was away, counted as rows, one per copy: from a cycle's end of leave to
+     * its rejoin's start.
+     */
+    readonly copiesWhileAway: number;
     readonly cycles: readonly PublicationWorkloadChurnCycleFigures[];
     /** The age of each owed frame's first copy: the log's clock less the frame's loop child's start. */
     readonly owedAgeMs: BoundedHistogramRecorded;
@@ -106,7 +113,7 @@ export function computePublicationWorkloadChurnerSplit(
     return {
         owedFrames: owed.length,
         owedDelivered: owedAges.length,
-        deliveredWhileAbsent:
+        copiesWhileAway:
             timeline.arrivals.filter((arrival) =>
                 timeline.cycles.some((cycle) =>
                     isWithin(arrival.atEpochMs, cycle.leftEndedAtEpochMs, cycle.rejoinStartedAtEpochMs)

@@ -54,6 +54,8 @@ export function toAggregateMutationCommand(
                 input: {
                     ...toGroupMutationActorInput(descriptor.request),
                     action: descriptor.request.action,
+                    ...(descriptor.request.action === 'enable-seat-alerts' && { subscription: descriptor.request.subscription }),
+                    ...(descriptor.request.action === 'accept-offer' && { offerRevision: descriptor.request.offerRevision }),
                     expectedScheduleRevision: descriptor.request.expectedScheduleRevision,
                     startsAtEpochMs: descriptor.request.startsAtEpochMs
                 }

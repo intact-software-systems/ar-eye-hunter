@@ -79,7 +79,7 @@ describe('Postgres reads of live history rows', () => {
             const audience = await clients.readAudienceSessionsForPrincipals([bob]);
 
             expect(audience.map((entry) => entry.activeSessions.map(({ sessionId }) => sessionId))).toEqual([['bob-open']]);
-            expect(driverRowCounts).toEqual([2]);
+            expect(driverRowCounts).toEqual([1]);
         });
     });
 
@@ -311,6 +311,7 @@ function presenceSession(ref: GroupRef, sessionId: string, expiresAtEpochMs: num
         generationId: `${sessionId}-generation`,
         connectionGenerationId: `${sessionId}-ws-generation`,
         publicationKey: null,
+        drainingAtEpochMs: null,
         generationVersion: 1,
         status: 'active',
         disconnectedAtEpochMs: null,

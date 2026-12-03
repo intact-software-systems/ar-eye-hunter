@@ -41,6 +41,7 @@ import {
     GROUP_GUEST_SEAT_DEADLINE_TOPIC,
     groupGuestSeatDeadlineRoute
 } from '@shared-server/rallar-system/group-state/schedule/group-guest-seat-deadline.ts';
+import { toSessionSeatSettlement } from '@shared-server/rallar-system/group-state/schedule/group-session-deadline.ts';
 import { GroupSessionDeadlineService } from '@shared-server/rallar-system/group-state/schedule/group-session-deadline-service.ts';
 import { GroupSessionViewWatch } from '@shared-server/rallar-system/group-state/schedule/group-session-view-watch.ts';
 import {
@@ -93,10 +94,8 @@ import { ALInboundParkLosses } from '@shared/alm/inbound/lane/al-inbound-park-lo
 import type { RallarCrdtDocumentTypePolicy } from '@shared/crdt/mod.ts';
 import { createDefaultBackgroundTimers } from '@shared/resilience/timers.ts';
 import type { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
-import {
-    createDefaultWsQueueBoxServerCapacityCounts,
-    type WsQueueBoxServerCapacityCounts
-} from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-counts.ts';
+import { WsQueueBoxServerCapacityCounts } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-counts.ts';
+import type { WsQueueBoxServerCapacityLimits } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
 import { WsQueueBoxServerReceiptLosses } from '@shared/services/ws-queue-box-server/ws-queue-box-server-receipt-losses.ts';
 import type { WsQueueBoxServerReceiptObserver } from '@shared/services/ws-queue-box-server/ws-queue-box-server-receipt-observation.ts';
 
@@ -188,6 +187,8 @@ export interface CreateApiV1RuntimeInput {
     readonly crdtPolicies: readonly RallarCrdtDocumentTypePolicy[];
     /** The router's granted topics, read by the target resolver and the outbox re-check (D498). */
     readonly grantedTopics: WsGrantedTopicSet;
+    /** The figures the WS server's capacity gates judge by, as configured; the admin read reports them. */
+    readonly wsCapacityLimits: WsQueueBoxServerCapacityLimits;
     readonly resilience: CreateApiV1MutationRuntimeInput['resilience'];
     readonly backgroundTasks: ApiV1BackgroundTaskLifecycle;
 }
@@ -243,7 +244,7 @@ export function createApiV1Runtime(input: CreateApiV1RuntimeInput): ApiV1Runtime
         capacity: RALLAR_ALM_RECEIPT_DIAGNOSTICS_CAPACITY
     });
     const almReceiptLosses = new WsQueueBoxServerReceiptLosses();
-    const almCapacityCounts = createDefaultWsQueueBoxServerCapacityCounts();
+    const almCapacityCounts = new WsQueueBoxServerCapacityCounts(input.wsCapacityLimits);
     const almParkLosses = new ALInboundParkLosses();
     const appInboxCompletionNotices = createApiV1AppInboxCompletionNotices({
         mode: input.databasePubSubMode,
@@ -332,6 +333,7 @@ export function createApiV1Runtime(input: CreateApiV1RuntimeInput): ApiV1Runtime
         almParkLosses,
         readAlmDeliveredMarkers: () => inboundStores.admissionStore.readDeliveredMarkerCount(input.nowEpochMs()),
         groupCurrentSnapshotCache: mutation.groupCurrentSnapshotCache,
+        groupMembershipCache: mutation.groupMembershipCache,
         topologyServices: topology,
         backgroundTasks: input.backgroundTasks
     });
@@ -792,6 +794,9 @@ function startSessionDeadlines({ appInbox, runtime, mutation, input }: StartSess
         outboxQueueReader: runtime.outboxQueueReader,
         nowEpochMs: input.nowEpochMs,
         enqueue: async (command, traceId) => {
+            if (command.kind === 'seat-settlement') return await runtime.groupStateInboxService.enqueueSessionSeatSettlement({
+                command: toSessionSeatSettlement(command), atEpochMs: input.nowEpochMs(), traceId
+            });
             const admitted = await service.wake.enqueue({ command, traceId });
             if (admitted.left !== undefined) {
                 throw new Error(admitted.left.message);

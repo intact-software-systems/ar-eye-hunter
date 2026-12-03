@@ -18,7 +18,7 @@ const TWO_FRAME_LIMITS: WsQueueBoxServerCapacityLimits = {
     }
 };
 
-describe('the WS server connection gate, counting only', () => {
+describe('the WS server connection gate', () => {
     it('counts a frame past the frame burst once, spends nothing for it, and the next frame sees the same buckets', () => {
         const counts = new WsQueueBoxServerCapacityCounts(TWO_FRAME_LIMITS);
         const gate = new WsQueueBoxServerConnectionCapacity(counts);
@@ -28,11 +28,11 @@ describe('the WS server connection gate, counting only', () => {
         gate.admitFrame('connection', '{"a":1}', T0).settle();
         gate.admitFrame('connection', '{"a":1}', T0).settle();
 
-        expect(counts.getCounts().wouldRefuse).toMatchObject({ frameRate: 2, frameBytes: 0, framesInFlight: 0 });
+        expect(counts.getCounts().refused).toMatchObject({ frameRate: 2, frameBytes: 0, framesInFlight: 0 });
         expect(counts.getCounts().peaks.deepestDraws.frameRate).toBe(2);
         expect(counts.getCounts().peaks.deepestDraws.frameBytes).toBe(4);
         gate.admitFrame('connection', '{}', T0 + 500).settle();
-        expect(counts.getCounts().wouldRefuse.frameRate).toBe(2);
+        expect(counts.getCounts().refused.frameRate).toBe(2);
     });
 
     it('holds an admitted frame in flight until it settles, and counts one past the limit as refused without holding it', () => {
@@ -45,11 +45,11 @@ describe('the WS server connection gate, counting only', () => {
         expect(refused.decision.left?.limit).toBe('frames-in-flight');
         refused.settle();
 
-        expect(counts.getCounts().wouldRefuse).toMatchObject({ frameRate: 0, framesInFlight: 1 });
+        expect(counts.getCounts().refused).toMatchObject({ frameRate: 0, framesInFlight: 1 });
         expect(counts.getCounts().peaks).toMatchObject({ framesInFlight: 2, bytesInFlight: 30 });
         first.settle();
         gate.admitFrame('connection', 'x'.repeat(40), T0 + 1_000);
-        expect(counts.getCounts().wouldRefuse.framesInFlight).toBe(1);
+        expect(counts.getCounts().refused.framesInFlight).toBe(1);
         expect(counts.getCounts().peaks).toMatchObject({ framesInFlight: 2, bytesInFlight: 60 });
     });
 
@@ -64,7 +64,7 @@ describe('the WS server connection gate, counting only', () => {
 
         gate.admitFrame('connection', 'x'.repeat(100 * 1024), T0);
 
-        expect(counts.getCounts().wouldRefuse).toMatchObject({ bytesInFlight: 1, framesInFlight: 0, frameBytes: 0 });
+        expect(counts.getCounts().refused).toMatchObject({ bytesInFlight: 1, framesInFlight: 0, frameBytes: 0 });
         expect(counts.getCounts().peaks.bytesInFlight).toBe(200 * 1024);
     });
 
@@ -81,7 +81,7 @@ describe('the WS server connection gate, counting only', () => {
         expect(counts.getCounts().held.connections).toBe(1);
         gate.admitFrame('first', '{}', T0).settle();
         gate.admitFrame('first', '{}', T0).settle();
-        expect(counts.getCounts().wouldRefuse.frameRate).toBe(0);
+        expect(counts.getCounts().refused.frameRate).toBe(0);
         expect(counts.getCounts().held.connections).toBe(2);
     });
 
@@ -96,7 +96,7 @@ describe('the WS server connection gate, counting only', () => {
         held.settle();
         gate.admitFrame('connection', '{}', T0 + 1_000);
 
-        expect(counts.getCounts().wouldRefuse.framesInFlight).toBe(1);
+        expect(counts.getCounts().refused.framesInFlight).toBe(1);
     });
 
     it('answers each frame\'s decision beside its settlement, and settles a frame once however often it is asked', () => {
@@ -111,7 +111,51 @@ describe('the WS server connection gate, counting only', () => {
         gate.admitFrame('connection', '{}', T0 + 1_000);
         gate.admitFrame('connection', '{}', T0 + 1_000);
 
-        expect(counts.getCounts().wouldRefuse.framesInFlight).toBe(1);
+        expect(counts.getCounts().refused.framesInFlight).toBe(1);
+    });
+
+    it('holds ten refusal NACK tokens an instant, spends one only for a NACK written, and refills one every 100 ms', () => {
+        const gate = new WsQueueBoxServerConnectionCapacity(new WsQueueBoxServerCapacityCounts(TWO_FRAME_LIMITS));
+        const reads = Array.from({ length: 20 }, () => gate.holdsRefusalNack('connection', T0));
+
+        for (let index = 0; index < 10; index += 1) {
+            gate.spendRefusalNack('connection', T0);
+        }
+
+        expect(reads.every(Boolean)).toBe(true);
+        expect(gate.holdsRefusalNack('connection', T0)).toBe(false);
+        expect(gate.holdsRefusalNack('connection', T0 + 99)).toBe(false);
+        expect(gate.holdsRefusalNack('connection', T0 + 100)).toBe(true);
+        expect(gate.holdsRefusalNack('other-connection', T0 + 100)).toBe(true);
+    });
+
+    it('keeps the refusal NACK budget in the connection\'s state, so a closed connection\'s successor starts full', () => {
+        const counts = new WsQueueBoxServerCapacityCounts(TWO_FRAME_LIMITS);
+        const gate = new WsQueueBoxServerConnectionCapacity(counts);
+        gate.admitFrame('connection', '{}', T0).settle();
+        for (let index = 0; index < 10; index += 1) {
+            gate.spendRefusalNack('connection', T0);
+        }
+        expect(gate.holdsRefusalNack('connection', T0)).toBe(false);
+        expect(counts.getCounts().held.connections).toBe(1);
+
+        gate.dropConnection('connection');
+
+        expect(gate.holdsRefusalNack('connection', T0)).toBe(true);
+        expect(counts.getCounts().held.connections).toBe(1);
+    });
+
+    it('spends no frame token for a refusal NACK, since it judges incoming frames only', () => {
+        const counts = new WsQueueBoxServerCapacityCounts(TWO_FRAME_LIMITS);
+        const gate = new WsQueueBoxServerConnectionCapacity(counts);
+        for (let index = 0; index < 10; index += 1) {
+            gate.spendRefusalNack('connection', T0);
+        }
+
+        gate.admitFrame('connection', '{}', T0).settle();
+        gate.admitFrame('connection', '{}', T0).settle();
+
+        expect(counts.getCounts().refused.frameRate).toBe(0);
     });
 
     it('drops every connection\'s state when disposed', () => {

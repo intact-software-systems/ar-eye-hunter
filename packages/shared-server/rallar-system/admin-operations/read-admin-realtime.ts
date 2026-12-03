@@ -23,7 +23,7 @@ export namespace ReadAdminRealtime {
         readonly readAlmReceipts: () => AdminOperationsAlmReceiptDiagnostics;
         /** The receipts the WS server's receipt aggregation lost in this process. */
         readonly readAlmReceiptLosses: () => AdminOperationsAlmReceiptLosses;
-        /** What the WS server's capacity gates counted in this process; they refuse nothing. */
+        /** What the WS server's capacity gates refused in this process, and what became of each refusal's NACK. */
         readonly readAlmCapacity: () => WsQueueBoxServerCapacityCountsDto;
         /** The pending admissions the WS server's inbound runtime lost in this process. */
         readonly readAlmInboundLosses: () => AdminOperationsAlmInboundLosses;

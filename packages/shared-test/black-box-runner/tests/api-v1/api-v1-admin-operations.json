@@ -305,13 +305,13 @@
           "almCapacity": {
             "processLocal": true,
             "counts": {
-              "enforced": false,
               "limits": {
                 "connection": {
                   "frameRate": { "perSecond": 200, "burst": 400 },
                   "frameBytes": { "perSecond": 1048576, "burst": 2097152 },
                   "framesInFlight": 400,
-                  "bytesInFlight": 4194304
+                  "bytesInFlight": 4194304,
+                  "refusalNackRate": { "perSecond": 10, "burst": 10 }
                 },
                 "sender": {
                   "idCharacters": 128,
@@ -324,7 +324,7 @@
                   "tracks": 256
                 }
               },
-              "wouldRefuse": {
+              "refused": {
                 "frameRate": "integer",
                 "frameBytes": "integer",
                 "framesInFlight": "integer",
@@ -336,6 +336,11 @@
                 "tracks": "integer",
                 "deadlineHorizon": "integer",
                 "idLength": "integer"
+              },
+              "refusalNacks": {
+                "sent": "integer",
+                "withheld": "integer",
+                "unaddressed": "integer"
               },
               "peaks": {
                 "framesInFlight": "integer",
@@ -375,7 +380,8 @@
           },
           "caches": {
             "processLocal": true,
-            "groupAudienceSnapshots": "integer"
+            "groupAudienceSnapshots": "integer",
+            "groupAudienceMemberships": "integer"
           },
           "alm": {
             "processLocal": false,

@@ -27,6 +27,11 @@ const SIGNAL_HORIZON_MS = 60_000;
 const SEND_REFILL_MS = 50;
 const KIB = 1024;
 const DEFAULTS = WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS.sender;
+const HORIZON_REFUSAL = {
+    code: 'capacity',
+    limit: 'deadline-horizon',
+    message: 'The message names a deadline past the horizon the server keeps a message for.'
+};
 
 interface SendInput {
     readonly msgId?: string;
@@ -86,13 +91,18 @@ describe('the WS server sender gate: ids and deadlines', () => {
             const atLimit = toSend({ topicId, msgId: 'm'.repeat(128), deadlineAtMs: T0 + 30_000 });
             expect(admit({ message: atLimit, state: createState() }).left).toBeUndefined();
             expect(admit({ message: { ...atLimit, id: { ...atLimit.id, msgId: 'm'.repeat(129) } }, state: createState() }).left)
-                .toMatchObject({ code: 'capacity', limit: 'id-length', field: 'message-id', maxCharacters: 128 });
+                .toEqual({
+                    code: 'capacity',
+                    limit: 'id-length',
+                    message: 'The message-id is 129 characters, over the limit of 128.'
+                });
         }
         const longKey: ALMessage = {
             ...toSend({ deadlineAtMs: T0 + 30_000 }),
             ordering: { orderingKey: 'k'.repeat(129), seq: 1 }
         };
-        expect(admit({ message: longKey, state: createState() }).left).toMatchObject({ limit: 'id-length', field: 'ordering-key' });
+        expect(admit({ message: longKey, state: createState() }).left?.message)
+            .toBe('The ordering-key is 129 characters, over the limit of 128.');
     });
 
     it('counts two ids that differ only in their last character as two live messages', () => {
@@ -117,7 +127,7 @@ describe('the WS server sender gate: ids and deadlines', () => {
         }
         for (const message of named(horizonAtMs + 1)) {
             expect(admit({ message, state: createState() }).left)
-                .toEqual(expect.objectContaining({ code: 'capacity', limit: 'deadline-horizon', horizonAtMs }));
+                .toEqual(HORIZON_REFUSAL);
         }
     });
 
@@ -125,7 +135,7 @@ describe('the WS server sender gate: ids and deadlines', () => {
         const state = createState();
         const message: ALMessage = { ...toSend({}), constraints: { expiresAtMs: 8_640_000_000_000_001 } };
 
-        expect(admit({ message, state }).left).toMatchObject({ limit: 'deadline-horizon', horizonAtMs: T0 + DATA_HORIZON_MS });
+        expect(admit({ message, state }).left).toEqual(HORIZON_REFUSAL);
         expect(countSpendableSends(state)).toBe(40);
     });
 
@@ -135,9 +145,9 @@ describe('the WS server sender gate: ids and deadlines', () => {
         expect(admit({ message: toSend({ topicId: SIGNAL_TOPIC, deadlineAtMs: horizonAtMs }), state: createState() }).right)
             .toEqual({ kind: 'exempt-signal', deadlineAtMs: horizonAtMs });
         expect(admit({ message: toSend({ topicId: SIGNAL_TOPIC, deadlineAtMs: horizonAtMs + 1 }), state: createState() }).left)
-            .toMatchObject({ limit: 'deadline-horizon', horizonAtMs });
+            .toEqual(HORIZON_REFUSAL);
         expect(admit({ message: toSend({ topicId: SIGNAL_TOPIC }), state: createState() }).left)
-            .toMatchObject({ limit: 'deadline-horizon', horizonAtMs });
+            .toEqual(HORIZON_REFUSAL);
     });
 });
 
@@ -149,7 +159,11 @@ describe('the WS server sender gate: rates and the ledger', () => {
         }
 
         expect(admit({ message: toSend({ deadlineAtMs: T0 + 30_000 }), state }).left)
-            .toMatchObject({ code: 'capacity', limit: 'send-rate', retryAfterMs: SEND_REFILL_MS });
+            .toEqual({
+                code: 'capacity',
+                limit: 'send-rate',
+                message: `The send-rate limit does not hold a cost of 1 now; it does in ${SEND_REFILL_MS} ms.`
+            });
         expect(admit({ message: toSend({ deadlineAtMs: T0 + 30_000 }), state, nowEpochMs: T0 + SEND_REFILL_MS }).left)
             .toBeUndefined();
     });

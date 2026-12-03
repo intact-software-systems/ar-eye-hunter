@@ -149,8 +149,11 @@ describe('a cue its page departs after', () => {
         expect(departures.map(({ cell, cue }) => `${cell} ${cue.commandId?.replace(/.*-cue-/u, 'cue-')}`).toSorted())
             .toEqual([
                 'rtc subscription-ordered-reconnect cue-leaving',
+                'rtc subscription-revoke-disconnected cue-leaving',
                 'rtc-with-ws-fallback subscription-ordered-reconnect cue-leaving',
-                'ws subscription-ordered-reconnect cue-leaving'
+                'rtc-with-ws-fallback subscription-revoke-disconnected cue-leaving',
+                'ws subscription-ordered-reconnect cue-leaving',
+                'ws subscription-revoke-disconnected cue-leaving'
             ]);
         for (const { cell, cue, between } of departures) {
             // A room cue's receipt expects every session the server froze at admission: an acknowledgement proves the

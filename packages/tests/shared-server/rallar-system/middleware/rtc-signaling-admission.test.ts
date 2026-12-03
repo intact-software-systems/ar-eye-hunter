@@ -13,9 +13,11 @@ import {
     newALUnicastMessage,
     type ALMessage
 } from '@shared/al-contracts/al-contract.ts';
+import { normalizeALQosPolicy } from '@shared/al-contracts/normalize-al-qos-policy.ts';
 import { createInMemoryALAdmissionState, InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
 import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
 import { createALInboundAdmissionStore } from '@shared/alm/inbound/al-inbound-admission-store.ts';
+import { toALOutboundMessage } from '@shared/alm/outbound/to-al-outbound-message.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
 import { isStateSnapshotTopic } from '@shared/api/state-snapshot-page.ts';
 import { ResourceInboxResilience } from '@shared/queuebox/resource-inbox/resource-inbox-resilience.ts';
@@ -111,8 +113,9 @@ describe('middleware pre-admission', () => {
     );
 });
 
+/** The signal as a client's WS carrier writes it. */
 function signalingMessage(): ALMessage {
-    return newALUnicastMessage({
+    const message = newALUnicastMessage({
         createdAtEpochMs: Date.now(),
         senderId: 'sender',
         route: newALEventRoute(AppTopics.rtcSignaling, 'receiver', 'offer'),
@@ -131,6 +134,8 @@ function signalingMessage(): ALMessage {
             payload: { description: { type: 'offer', sdp: 'sdp' }, candidate: null }
         }
     });
+    // A client's carrier stamps the deadline its outbound admission keeps the signal for, as every real signal names.
+    return toALOutboundMessage(message, normalizeALQosPolicy(message).effective);
 }
 
 function invalidMessage(message: ALMessage, corruption: InvalidIngressCase): ALMessage {

@@ -931,10 +931,11 @@
         "status": 200,
         "body": {
           "participation": "needs-confirmation",
-          "availableSeats": 1,
+          "availableSeats": 0,
           "schedule": {
             "revision": 2
-          }
+          },
+          "canReserve": false
         }
       }
     },
@@ -976,8 +977,29 @@
           "x-client-id": "{bobClientId}"
         },
         "body": {
-          "action": "reserve",
+          "action": "reconfirm",
           "expectedScheduleRevision": 1,
+          "startsAtEpochMs": null
+        }
+      },
+      "expect": {
+        "status": 400
+      }
+    },
+    {
+      "name": "ordinaryReservationCannotReconfirm",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/future-{runId}/session/requests/bb-session-reserveHeld-{runId}",
+        "headers": {
+          "Authorization": "{bobAuthHeader}",
+          "x-client-id": "{bobClientId}"
+        },
+        "body": {
+          "action": "reserve",
+          "expectedScheduleRevision": 2,
           "startsAtEpochMs": null
         }
       },
@@ -997,7 +1019,7 @@
           "x-client-id": "{bobClientId}"
         },
         "body": {
-          "action": "reserve",
+          "action": "reconfirm",
           "expectedScheduleRevision": 2,
           "startsAtEpochMs": null
         }
@@ -1006,6 +1028,30 @@
         "status": 200,
         "body": {
           "accepted": true
+        }
+      }
+    },
+    {
+      "name": "reconfirmedSeat",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/future-{runId}/session",
+        "headers": {
+          "Authorization": "{bobAuthHeader}",
+          "x-client-id": "{bobClientId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "participation": "reserved",
+          "availableSeats": 0,
+          "schedule": {
+            "revision": 2
+          },
+          "canReserve": true
         }
       }
     },

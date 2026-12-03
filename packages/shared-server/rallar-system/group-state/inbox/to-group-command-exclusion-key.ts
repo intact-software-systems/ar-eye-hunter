@@ -14,6 +14,7 @@ const GROUP_SYSTEM_COMMAND_TYPES: ReadonlySet<AppInboxType> = new Set([
     AppInboxType.GROUP_FORMATION_CRITERION,
     AppInboxType.GROUP_FORMATION_AUTOMATION,
     AppInboxType.GROUP_TOPOLOGY_PUBLICATION,
+    AppInboxType.GROUP_SESSION_SEATS_SETTLE,
     AppInboxType.GROUP_TIMELINE_SETTLE,
     AppInboxType.GROUP_GUEST_ADMIT,
     AppInboxType.GROUP_GUEST_EXPIRE,
@@ -24,6 +25,7 @@ const GROUP_SYSTEM_COMMAND_TYPES: ReadonlySet<AppInboxType> = new Set([
 const GROUP_PRESENCE_COMMAND_TYPES: ReadonlySet<AppInboxType> = new Set([
     AppInboxType.GROUP_PRESENCE_CONNECT,
     AppInboxType.GROUP_PRESENCE_HEARTBEAT,
+    AppInboxType.GROUP_PRESENCE_DRAIN,
     AppInboxType.GROUP_PRESENCE_DISCONNECT
 ]);
 

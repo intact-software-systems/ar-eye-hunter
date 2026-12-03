@@ -72,7 +72,7 @@ const NO_OFFERS_BY_ACCEPTANCE = {
 
 /** What the figures of some offers hold beside their counts by answer when none was rejected, refused or threw. */
 const NO_ANSWER_DETAILS = {
-    rejectedByCode: { malformed: 0, oversized: 0, unauthorized: 0, unsupported: 0 },
+    rejectedByCode: { malformed: 0, oversized: 0, unauthorized: 0, unsupported: 0, capacity: 0 },
     notAdmittedByReason: {},
     threwByErrorName: {},
     firstThrownMessageByErrorName: {}
@@ -223,7 +223,7 @@ describe('computeRoomSendReport', () => {
                 byAcceptance: { admitted: 1, rejected: 3, 'not-admitted': 3, unanswered: 1 },
                 offerToAnswerMs: { count: 7, p50: 4, p95: 7, p99: 7, max: 7, unrecordedSamples: 0 }
             });
-            expect(report.sends.rejectedByCode).toEqual({ malformed: 1, oversized: 0, unauthorized: 2, unsupported: 0 });
+            expect(report.sends.rejectedByCode).toEqual({ malformed: 1, oversized: 0, unauthorized: 2, unsupported: 0, capacity: 0 });
             expect(report.sends.notAdmittedByReason).toEqual({ expired: 2, 'storage-unavailable': 1 });
         });
 

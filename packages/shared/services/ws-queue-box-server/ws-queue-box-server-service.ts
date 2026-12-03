@@ -86,6 +86,7 @@ import {
 import { WsQueueBoxServerConnectionCapacity } from './capacity/ws-queue-box-server-connection-capacity.ts';
 import { WsQueueBoxServerSenderCapacity } from './capacity/ws-queue-box-server-sender-capacity.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from './decode-ws-queue-box-server-prepared-message.ts';
+import { WsQueueBoxServerCapacityNack } from './ingress/ws-queue-box-server-capacity-nack.ts';
 import { WsQueueBoxServerSocketIngress } from './ingress/ws-queue-box-server-socket-ingress.ts';
 import type { WsQueueBoxServerFirstLivePublicationDto } from './live-resend/compute-ws-queue-box-server-live-resend-entry.ts';
 import { WsQueueBoxServerLiveResend } from './live-resend/ws-queue-box-server-live-resend.ts';
@@ -423,7 +424,6 @@ export class WsQueueBoxServerService {
             readOwnPendingAck: (msgId) => this.readOwnPendingAck(msgId)
         });
         const controlDelivery = new WsQueueBoxServerControlDelivery({
-            clock: this.clock,
             liveDelivery: this.liveDelivery,
             clusterPublication: this.clusterPublication,
             outbound: this.outboundRuntime
@@ -741,6 +741,7 @@ export class WsQueueBoxServerService {
     /** The gates date a message on the admission's own clock, and hold a track as long as either lane's store keeps it. */
     private createSocketIngress(dependencies: WsQueueBoxServerService.Dependencies): WsQueueBoxServerSocketIngress {
         const { inboundRuntime, capacityCounts } = dependencies;
+        const connectionCapacity = new WsQueueBoxServerConnectionCapacity(capacityCounts);
         return new WsQueueBoxServerSocketIngress({
             serverPeerId: this.name,
             receiptObserver: this.receiptObserver,
@@ -748,7 +749,7 @@ export class WsQueueBoxServerService {
             inboundRuntime: this.inboundRuntime,
             clock: inboundRuntime.clock,
             receipts: this.receipts,
-            connectionCapacity: new WsQueueBoxServerConnectionCapacity(capacityCounts),
+            connectionCapacity,
             senderCapacity: new WsQueueBoxServerSenderCapacity({
                 counts: capacityCounts,
                 trackHoldMs: Math.max(
@@ -756,6 +757,16 @@ export class WsQueueBoxServerService {
                     inboundRuntime.volatileStores?.admissionStore.orderingTrackTtlMs ?? 0
                 ),
                 isExemptSignal: dependencies.isExemptSignal
+            }),
+            // Only the live socket send: a capacity NACK never reaches the control delivery's cluster outbox.
+            capacityNack: new WsQueueBoxServerCapacityNack({
+                serverPeerId: this.name,
+                clock: inboundRuntime.clock,
+                newControlId: inboundRuntime.effectPreparation.newControlId,
+                liveDelivery: this.liveDelivery,
+                targetResolution: this.targetResolution,
+                connectionCapacity,
+                counts: capacityCounts
             })
         });
     }

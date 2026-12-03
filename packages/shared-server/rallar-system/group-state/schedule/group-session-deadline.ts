@@ -1,3 +1,5 @@
+import type { GroupMutationCommand } from '../mutation/group-mutation-contracts.ts';
+import type { GroupSessionReservations } from './reservations/group-session-reservations.ts';
 import {
     requireEpoch,
     requireExactKeys,
@@ -27,6 +29,11 @@ export namespace GroupSessionDeadline {
         readonly scheduleRevision: number;
         readonly startsAtEpochMs: number;
     }
+    export interface Seats extends Identity {
+        readonly kind: 'seat-settlement';
+        readonly scheduleRevision: number;
+        readonly startsAtEpochMs: number;
+    }
     export interface Invitation extends Identity {
         readonly kind: 'invitation-expire';
         readonly principalId: string;
@@ -34,12 +41,14 @@ export namespace GroupSessionDeadline {
     }
 }
 
-export type GroupSessionDeadline = GroupSessionDeadline.Phase | GroupSessionDeadline.Invitation;
+export type GroupSessionDeadline = GroupSessionDeadline.Phase | GroupSessionDeadline.Seats | GroupSessionDeadline.Invitation;
 
 export const GROUP_SESSION_DEADLINE_TOPIC = 'group-session.deadline';
 
 export interface GroupSessionDeadlinesInput {
     readonly before: Group | null;
+    readonly reservations?: GroupSessionReservations;
+    readonly previousReservations?: GroupSessionReservations;
     readonly changedMembers: readonly GroupMember[];
     readonly previousMembers: readonly GroupMember[];
     readonly after: Group;
@@ -78,6 +87,7 @@ export function decodeGroupSessionDeadline(value: unknown): GroupSessionDeadline
     ], 'Session deadline');
     requirePositiveInteger(row.scheduleRevision, 'Deadline schedule revision');
     requireEpoch(row.startsAtEpochMs, 'Deadline start');
+    if (row.kind === 'seat-settlement') return { ...identity, kind: row.kind, scheduleRevision: Number(row.scheduleRevision), startsAtEpochMs: row.startsAtEpochMs };
     if (row.kind !== 'lobby' && row.kind !== 'start' && row.kind !== 'reservations-expire') {
         throw new TypeError('Session deadline kind is invalid');
     }
@@ -124,7 +134,14 @@ export function computeGroupSessionDeadlines(input: GroupSessionDeadlinesInput):
     if (schedule === null || schedule.cancelledAtEpochMs !== null || input.after.status !== 'active') {
         return [];
     }
-    return [...computePhaseDeadlines(input), ...computeInvitationDeadlines(input)].map((deadline) =>
+    const due = (reservations?: GroupSessionReservations) => (reservations?.waitlist ?? []).flatMap(row => 'expiresAtEpochMs' in row ? [row.expiresAtEpochMs] : []);
+    const old = input.previousReservations?.scheduleRevision === schedule.revision ? new Set(due(input.previousReservations)) : new Set<number>();
+    const { applicationId, workspaceId, groupId } = input.after;
+    const seats = [...new Set(due(input.reservations))].filter(time => !old.has(time) && time > input.createdAtEpochMs).map(dueAtEpochMs => ({
+        kind: 'seat-settlement' as const, ref: { applicationId, workspaceId, groupId }, groupCreatedAtEpochMs: input.after.created.atEpochMs,
+        startsAtEpochMs: schedule.startsAtEpochMs, scheduleRevision: schedule.revision, dueAtEpochMs
+    }));
+    return [...computePhaseDeadlines(input), ...computeInvitationDeadlines(input), ...seats].map((deadline) =>
         toGroupSessionDeadlineSignal(input, deadline)
     );
 }
@@ -196,4 +213,11 @@ export function toGroupSessionDeadlineRoute(deadline: GroupSessionDeadline): Key
         resourceId: computeSha256CanonicalJson(deadline),
         contextId: groupStateGroupStorageKey(deadline.ref)
     });
+}
+
+export function toSessionSeatSettlement(deadline: GroupSessionDeadline.Seats): GroupMutationCommand {
+    const commandId = 'scheduled-seat:' + toGroupSessionDeadlineRoute(deadline).resourceId;
+    return { operation: 'changeGroupSession', aggregateRef: deadline.ref, commandId, requestId: commandId,
+        input: { actorPrincipalId: null, actorSessionId: null, reason: null, action: 'settle-waitlist', startsAtEpochMs: null,
+            expectedScheduleRevision: deadline.scheduleRevision, groupCreatedAtEpochMs: deadline.groupCreatedAtEpochMs, dueAtEpochMs: deadline.dueAtEpochMs } };
 }

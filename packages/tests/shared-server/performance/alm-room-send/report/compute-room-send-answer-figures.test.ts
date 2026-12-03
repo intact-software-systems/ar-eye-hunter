@@ -38,7 +38,7 @@ const NO_OFFERS_BY_ACCEPTANCE = {
     unanswered: 0
 };
 
-const NO_REJECTIONS_BY_CODE = { malformed: 0, oversized: 0, unauthorized: 0, unsupported: 0 };
+const NO_REJECTIONS_BY_CODE = { malformed: 0, oversized: 0, unauthorized: 0, unsupported: 0, capacity: 0 };
 
 const CORRUPTION = 'Buffered inbound ordering slot lost its canonical message';
 
@@ -114,14 +114,14 @@ describe('computeRoomSendReport: what the entry answered each kind of offer', ()
                     answeredAtMs: 4_210,
                     notAdmittedReason: 'storage-unavailable'
                 },
-                { msgId: 'send-1', cause: 'repair', attempt: 2, sentAtMs: 4_300, acceptance: 'rejected', answeredAtMs: 4_310, rejectionCode: 'unauthorized' }
+                { msgId: 'send-1', cause: 'repair', attempt: 2, sentAtMs: 4_300, acceptance: 'rejected', answeredAtMs: 4_310, rejectionCode: 'capacity' }
             ]
         });
 
         expect(resends).toMatchObject({
             count: 4,
             byAcceptance: { ...NO_OFFERS_BY_ACCEPTANCE, duplicate: 1, threw: 1, 'not-admitted': 1, rejected: 1 },
-            rejectedByCode: { ...NO_REJECTIONS_BY_CODE, unauthorized: 1 },
+            rejectedByCode: { ...NO_REJECTIONS_BY_CODE, capacity: 1 },
             notAdmittedByReason: { 'storage-unavailable': 1 },
             threwByErrorName: { ALAdmissionCorruptionError: 1 },
             firstThrownMessageByErrorName: { ALAdmissionCorruptionError: CORRUPTION }
@@ -135,7 +135,7 @@ describe('computeRoomSendReport: what the entry answered each kind of offer', ()
         expect(resends.byCause.repair).toMatchObject({
             count: 2,
             byAcceptance: { ...NO_OFFERS_BY_ACCEPTANCE, 'not-admitted': 1, rejected: 1 },
-            rejectedByCode: { ...NO_REJECTIONS_BY_CODE, unauthorized: 1 },
+            rejectedByCode: { ...NO_REJECTIONS_BY_CODE, capacity: 1 },
             notAdmittedByReason: { 'storage-unavailable': 1 },
             threwByErrorName: {}
         });

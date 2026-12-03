@@ -16,6 +16,7 @@ import type {
     CreateGroupInviteRequest,
     CreateGroupRequest,
     DisconnectGroupPresenceSessionRequest,
+    DrainGroupPresenceSessionRequest,
     GrantGroupPublicationRequest,
     GroupJoinCodeResponse,
     HeartbeatGroupPresenceSessionRequest,
@@ -175,6 +176,7 @@ interface GroupMutationRequests {
     readonly rotateGroupJoinCode: RotateGroupJoinCodeRequest;
     readonly connectPresence: ConnectGroupPresenceSessionRequest;
     readonly heartbeatPresence: HeartbeatGroupPresenceSessionRequest;
+    readonly drainPresence: DrainGroupPresenceSessionRequest;
     readonly disconnectPresence: DisconnectGroupPresenceSessionRequest;
 }
 
@@ -265,6 +267,7 @@ export type GroupStateService =
             command: GroupMutationCommand,
             atEpochMs: number
         ): Promise<GroupMutationIngress>;
+        captureSessionSeatDeadlineMutationIngress(command: GroupMutationCommand, atEpochMs: number): Promise<GroupMutationIngress>;
         captureTimelineDeadlineMutationIngress(
             command: GroupMutationCommand,
             atEpochMs: number

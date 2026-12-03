@@ -16,7 +16,11 @@ import { computeMemberPresenceAdmission } from '../presence/compute-group-presen
 
 export interface ComputeGroupMembershipWriteInput {
     /** Only issued after the enclosing event has accepted the assignment or departure. */
-    readonly eventMembership?: { readonly organizerPlaying?: boolean; readonly transport?: GroupMutationDomainWrite['guestTransportSession'] };
+    readonly eventMembership?: {
+        readonly organizerPlaying?: boolean;
+        readonly departingPlayer?: GroupMember;
+        readonly transport?: GroupMutationDomainWrite['guestTransportSession'];
+    };
     readonly command: GroupMutationCommand;
     readonly read: GroupMutationRead;
     readonly facts: GroupMutationFacts;
@@ -64,10 +68,12 @@ export function computeGroupMembershipWrite({
         }
         const appointedManager = command.operation === 'transferGroupOwnership' && group.temporaryPlayerRoom &&
             member.role === 'owner' && member.guestLease?.temporaryManager && member.principalId === group.ownerPrincipalId;
-        if (!appointedManager && (member.role === 'admin' || member.role === 'owner')) {
+        const eventOwner = eventMembership !== undefined && stored.value.eventRoom?.guestHosted === true &&
+            member.principalId === ownerPrincipalId && member.role === 'owner' && member.status === 'active';
+        if (!appointedManager && !eventOwner && (member.role === 'admin' || member.role === 'owner')) {
             throw new GroupMutationRejectedError('Guest members cannot govern the room.');
         }
-        if ((!eventMembership && member.status === 'active' && previous.status !== 'active') || !member.guestLease) {
+        if ((!eventMembership && member.status === 'active' && previous.status !== 'active') || (!member.guestLease && !eventOwner)) {
             throw new GroupMutationRejectedError('A guest identity may be admitted only by redeeming an invitation.');
         }
         if (eventMembership || previous.status === member.status || facts.internalAuthority === 'guest-expiry') {
@@ -101,7 +107,7 @@ export function computeGroupMembershipWrite({
         },
         members,
         initialPresenceSummary: null,
-        presenceAdmission: computeMemberPresenceAdmission({ read, members, facts }),
+        presenceAdmission: computeMemberPresenceAdmission({ read, members: eventMembership?.departingPlayer ? [eventMembership.departingPlayer] : members, facts }),
         eventType,
         lifecyclePolicy: null,
         presenceSummaryWork: 'enqueue',

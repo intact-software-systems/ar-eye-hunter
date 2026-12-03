@@ -9,6 +9,7 @@ export type GroupSystemCommandType =
     | typeof AppInboxType.GROUP_TOPOLOGY_PUBLICATION
     | typeof AppInboxType.GROUP_GUEST_EXPIRE
     | typeof AppInboxType.GROUP_GUEST_ADMIT
+    | typeof AppInboxType.GROUP_SESSION_SEATS_SETTLE
     | typeof AppInboxType.GROUP_TIMELINE_SETTLE
     | typeof AppInboxType.GROUP_ACTIVATION_STATUS
     | typeof AppInboxType.GROUP_PRESENCE_EXPIRE;
