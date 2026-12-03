@@ -614,7 +614,7 @@ test('graph topology routes map missing groups and validation errors', async () 
     }]);
 });
 
-function createRouteApp(options: {
+interface RouteAppOptions {
     readonly group?: GroupSnapshot;
     readonly session?: ReturnType<typeof createIssuedSession>;
     readonly adminClientIds?: readonly string[];
@@ -629,25 +629,15 @@ function createRouteApp(options: {
     readonly onCurrentGroupRead?: () => void;
     readonly strictReadAuthorization?: boolean;
     readonly reshapeGates?: graphTopologyRoutes.GraphTopologyRouteDependencies['reshapeGates'];
-}): Hono {
+}
+
+function createRouteApp(options: RouteAppOptions): Hono {
     const app = createTracedApiTestApp();
     graphTopologyRoutes.registerGraphTopologyRoutes(app, {
         isTemporaryGroupAvailable: async () => {
             throw new Error('Unexpected temporary room availability read');
         },
-        groupStateService: {
-            readCurrentSnapshot: (ref: GroupRef) => {
-                options.onCurrentGroupRead?.();
-                return Promise.resolve(
-                    options.group &&
-                        options.group.group.applicationId === ref.applicationId &&
-                        options.group.group.workspaceId === ref.workspaceId &&
-                        options.group.group.groupId === ref.groupId
-                        ? options.group
-                        : undefined
-                );
-            }
-        },
+        groupStateService: createRouteGroupStateService(options),
         requireApiAuthSession: options.requireApiAuthSession ??
             (() => Promise.resolve(options.session ?? createIssuedSession('owner', 'owner-session'))),
         adminClientIds: options.adminClientIds ?? [],
@@ -664,22 +654,7 @@ function createRouteApp(options: {
             readGroupGraphDiagnostic: options.graphDiagnostics?.readGroupGraphDiagnostic ??
                 ((groupRef) => Either.ofRight(createGraphResponse(groupRef)))
         },
-        topologyQuery: {
-            readTopologyView: options.topologyQuery?.readTopologyView ??
-                ((groupRef) =>
-                    Promise.resolve({
-                        groupRef,
-                        overlayId: 'overlay',
-                        snapshot: null,
-                        acceptedSnapshot: null,
-                        config: createTopologyConfigView(),
-                        pending: null
-                    })),
-            readConfig: options.topologyQuery?.readConfig ??
-                (() => Promise.resolve(createTopologyConfigView())),
-            readOverride: options.topologyQuery?.readOverride ??
-                (() => Promise.resolve(undefined))
-        },
+        topologyQuery: createRouteTopologyQuery(options),
         topologyPlanning: {
             readTopologyPlanningAuthority: options.topologyPlanning?.readTopologyPlanningAuthority ??
                 readDefaultPlanningAuthority
@@ -692,6 +667,45 @@ function createRouteApp(options: {
         now: () => 123_456
     });
     return app;
+}
+
+function createRouteGroupStateService(
+    options: RouteAppOptions
+): graphTopologyRoutes.GraphTopologyRouteDependencies['groupStateService'] {
+    return {
+        readCurrentSnapshot: (ref: GroupRef) => {
+            options.onCurrentGroupRead?.();
+            return Promise.resolve(
+                options.group &&
+                    options.group.group.applicationId === ref.applicationId &&
+                    options.group.group.workspaceId === ref.workspaceId &&
+                    options.group.group.groupId === ref.groupId
+                    ? options.group
+                    : undefined
+            );
+        }
+    };
+}
+
+function createRouteTopologyQuery(
+    options: RouteAppOptions
+): graphTopologyRoutes.GraphTopologyRouteDependencies['topologyQuery'] {
+    return {
+        readTopologyView: options.topologyQuery?.readTopologyView ??
+            ((groupRef) =>
+                Promise.resolve({
+                    groupRef,
+                    overlayId: 'overlay',
+                    snapshot: null,
+                    acceptedSnapshot: null,
+                    config: createTopologyConfigView(),
+                    pending: null
+                })),
+        readConfig: options.topologyQuery?.readConfig ??
+            (() => Promise.resolve(createTopologyConfigView())),
+        readOverride: options.topologyQuery?.readOverride ??
+            (() => Promise.resolve(undefined))
+    };
 }
 
 const readDefaultPlanningAuthority: graphTopologyRoutes.GraphTopologyRoutePlanning['readTopologyPlanningAuthority'] = (
@@ -821,41 +835,57 @@ function createGroupSnapshot(
             created: createPrincipalAuditStamp(1, 'owner'),
             updated: createPrincipalAuditStamp(1, 'owner')
         }),
-        members: memberPrincipalIds.map((principalId, index) => ({
-            ...scope,
-            groupId,
-            principalId,
-            role: index === 0 ? 'owner' : 'member',
-            status: 'active',
-            joined: createPrincipalAuditStamp(1, 'owner'),
-            updated: createPrincipalAuditStamp(1, 'owner'),
-            invitedByPrincipalId: null,
-            invitationExpiresAtEpochMs: null,
-            left: null,
-            removed: null,
-            banned: null
-        })),
-        activeSessions: memberPrincipalIds.map((principalId) => ({
-            ...scope,
-            groupId,
-            principalId,
-            sessionId: `${principalId}-session`,
-            generationId: `${principalId}-generation`,
-            connectionGenerationId: `${principalId}-ws-generation`,
-            publicationKey: null,
-            drainingAtEpochMs: null,
-            generationVersion: 1,
-            connectedAtEpochMs: 1,
-            lastHeartbeatAtEpochMs: 1,
-            expiresAtEpochMs: 60_000,
-            status: 'active',
-            disconnectedAtEpochMs: null,
-            disconnectReason: null
-        })),
+        members: createGroupMembers(groupId, memberPrincipalIds, scope),
+        activeSessions: createActiveSessions(groupId, memberPrincipalIds, scope),
         memberCount: memberPrincipalIds.length,
         onlineMemberCount: memberPrincipalIds.length,
         publicationGrants: []
     };
+}
+
+function createGroupMembers(
+    groupId: string,
+    memberPrincipalIds: readonly string[],
+    scope: StateScope
+): GroupSnapshot['members'] {
+    return memberPrincipalIds.map((principalId, index) => ({
+        ...scope,
+        groupId,
+        principalId,
+        role: index === 0 ? 'owner' : 'member',
+        status: 'active',
+        joined: createPrincipalAuditStamp(1, 'owner'),
+        updated: createPrincipalAuditStamp(1, 'owner'),
+        invitedByPrincipalId: null,
+        invitationExpiresAtEpochMs: null,
+        left: null,
+        removed: null,
+        banned: null
+    }));
+}
+
+function createActiveSessions(
+    groupId: string,
+    memberPrincipalIds: readonly string[],
+    scope: StateScope
+): GroupSnapshot['activeSessions'] {
+    return memberPrincipalIds.map((principalId) => ({
+        ...scope,
+        groupId,
+        principalId,
+        sessionId: `${principalId}-session`,
+        generationId: `${principalId}-generation`,
+        connectionGenerationId: `${principalId}-ws-generation`,
+        publicationKey: null,
+        drainingAtEpochMs: null,
+        generationVersion: 1,
+        connectedAtEpochMs: 1,
+        lastHeartbeatAtEpochMs: 1,
+        expiresAtEpochMs: 60_000,
+        status: 'active',
+        disconnectedAtEpochMs: null,
+        disconnectReason: null
+    }));
 }
 
 function createPrincipalAuditStamp(atEpochMs: number, principalId: string) {
