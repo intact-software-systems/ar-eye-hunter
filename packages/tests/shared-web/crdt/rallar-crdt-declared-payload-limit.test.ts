@@ -1,0 +1,288 @@
+import { installRallarCrdtWsTopics } from '@shared-server/rallar-system/crdt/realtime/install-rallar-crdt-ws-topics.ts';
+import {
+    RALLAR_CRDT_SERVER_DEFAULT_MAX_SYNC_BYTES,
+    RALLAR_CRDT_SERVER_DEFAULT_MAX_UPDATE_BYTES
+} from '@shared-server/rallar-system/crdt/realtime/rallar-crdt-server-contracts.ts';
+import { WsGrantedTopicSet } from '@shared-server/rallar-system/websocket/room-publication/ws-granted-topic-set.ts';
+import { RallarServerWsRouter } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts';
+import { createRallarCrdtMessageTransport } from '@shared-web/browser/crdt/create-rallar-crdt-message-transport.ts';
+import type { RallarCrdtDocument } from '@shared-web/browser/crdt/rallar-crdt-contracts.ts';
+import type { RallarMessage, RallarMessageHandler } from '@shared-web/browser/messages/rallar-message-contracts.ts';
+import type { RallarMessagesOperations } from '@shared-web/browser/messages/rallar-message-operations.ts';
+import {
+    normalizeRallarMessageSelector,
+    type RallarMessageSelectorInput
+} from '@shared-web/browser/messages/rallar-message-selectors.ts';
+import { createRallarCrdtFacade } from '@shared-web/browser/rallar-crdt.ts';
+import { createRallarDataFacade, type RallarDataScope } from '@shared-web/browser/rallar-data.ts';
+import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-codec.ts';
+import type { GroupRef } from '@shared/api/group-types.ts';
+import type { RallarServerWsTopicPolicy } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
+import { RepositoryManager } from '@shared/cache/RepositoryManager.ts';
+import {
+    RALLAR_CRDT_PROTOCOL_VERSION,
+    RALLAR_CRDT_ROOM_TOPIC_ID,
+    RALLAR_CRDT_SYNC_REQUEST_TYPE_ID,
+    RALLAR_CRDT_SYNC_RESPONSE_TYPE_ID,
+    RALLAR_CRDT_UPDATE_TYPE_ID,
+    rallarCrdtBatch,
+    type RallarCrdtOperationBatch,
+    type RallarCrdtSyncRequestEnvelope,
+    type RallarCrdtTransportStrategy
+} from '@shared/crdt/mod.ts';
+import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
+import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
+import { createDefaultWsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
+import { JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
+import { describe, expect, it, onTestFinished } from 'vitest';
+
+import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
+import { createBrowserMessageSenderFixture, toQueuedMessageAdmission } from '../messages/browser-message-sender-fixture.ts';
+
+/** The room the sender fixture resolves every room send to. */
+const ROOM_REF: GroupRef = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' };
+/** The page's own payload limit, which the sender fixture validates every send against. */
+const PAGE_MAX_PAYLOAD_BYTES = 64 * 1024;
+/** A register value that takes the update's serialized envelope past 16 KiB and keeps it under 64 KiB. */
+const OVERSIZED_TITLE = 'x'.repeat(RALLAR_CRDT_SERVER_DEFAULT_MAX_UPDATE_BYTES + 1024);
+/** The dispatch's refusal detail, which the CRDT transport hands the document as its send's reason. */
+const OVERSIZED_DETAIL = 'The payload is over its topic\'s declared limit.';
+
+interface DeclaredLimitFixture {
+    openDocument(strategy: RallarCrdtTransportStrategy): Promise<RallarCrdtDocument<TitleDocument>>;
+    /** Every message a carrier's outbox admitted, in admission order. */
+    readonly admitted: CarrierAdmission[];
+    /** Hands the page's receive handlers on one carrier a message of one CRDT type, as a peer's would arrive. */
+    receive(carrier: ALDeliveryCarrier, typeId: string, payload: object): Promise<void>;
+}
+
+interface CarrierAdmission {
+    readonly carrier: ALDeliveryCarrier;
+    readonly typeId: string;
+    /** The UTF-8 bytes of the payload resource: what a declared limit counts. */
+    readonly bytes: number;
+}
+
+interface CapturedHandler {
+    readonly carrier: ALDeliveryCarrier;
+    readonly typeId: string | undefined;
+    deliver(payload: object): Promise<void>;
+}
+
+interface TitleDocument {
+    readonly title?: string;
+}
+
+/**
+ * The page refuses, at the origin and on every carrier, a CRDT update over the 16 KiB the server's update topic
+ * declares; `docs/rallar-alm-limits.md` states what the application sees of it. The CRDT document sends through the
+ * real `createRallarCrdtMessageTransport` over a real `BrowserRallarMessageSender` and `BrowserRallarMessageDispatch`,
+ * asking the policy the server's own CRDT topic declarations advertise; only the carriers' outbox admissions are
+ * doubles, and they record what reached them.
+ */
+describe('a CRDT update over the update topic\'s declared limit (A7)', () => {
+    it.each<RallarCrdtTransportStrategy>(['ws', 'rtc', 'ws-then-rtc', 'rtc-with-ws-fallback'])(
+        'on %s: applyLocal returns the update, no carrier admits it, it stays pending and the document states a sync error',
+        async (strategy) => {
+            const fixture = createDeclaredLimitFixture(toAdvertisedCrdtTopicPolicy());
+            const document = await fixture.openDocument(strategy);
+            const sentBefore = document.health().liveSentUpdateCount;
+
+            const oversized = await document.applyLocal(toTitleEdit(OVERSIZED_TITLE));
+
+            // The update envelope, as for any local edit; the dispatch counts it serialized.
+            expect(oversized).toMatchObject({ replicaId: 'replica-a', payload: toTitleEdit(OVERSIZED_TITLE) });
+            expect(computeUtf8ByteLength(JSON.stringify(oversized))).toBeGreaterThan(RALLAR_CRDT_SERVER_DEFAULT_MAX_UPDATE_BYTES);
+            expect(computeUtf8ByteLength(JSON.stringify(oversized))).toBeLessThan(PAGE_MAX_PAYLOAD_BYTES);
+            expect(document.read()).toEqual({ title: OVERSIZED_TITLE });
+            expect(toAdmittedCarriers(fixture, RALLAR_CRDT_UPDATE_TYPE_ID)).toEqual([]);
+            expect(document.pendingUpdates().map((update) => update.updateId)).toEqual([oversized.updateId]);
+            expect(document.failedPendingUpdates()).toEqual([]);
+            expect(document.health()).toMatchObject({
+                pendingUpdateCount: 1,
+                failedPendingUpdateCount: 0,
+                lastLiveSendStatus: 'failed',
+                lastSyncError: OVERSIZED_DETAIL,
+                liveSentUpdateCount: sentBefore
+            });
+
+            const small = await document.applyLocal(toTitleEdit('short'));
+
+            expect(toAdmittedCarriers(fixture, RALLAR_CRDT_UPDATE_TYPE_ID)).toEqual(toAdmittingCarriers(strategy));
+            expect(document.pendingUpdates().map((update) => update.updateId)).toEqual([oversized.updateId, small.updateId]);
+            expect(document.health()).toMatchObject({ lastLiveSendStatus: 'sent' });
+        }
+    );
+
+    it('a manual sync sends the pending update again as an update, which is refused again, and ends deferred with the refusal', async () => {
+        const fixture = createDeclaredLimitFixture(toAdvertisedCrdtTopicPolicy());
+        const document = await fixture.openDocument('ws');
+        const oversized = await document.applyLocal(toTitleEdit(OVERSIZED_TITLE));
+
+        expect(await document.sync()).toMatchObject({
+            status: 'deferred',
+            sentUpdateCount: 0,
+            pendingUpdateCount: 1,
+            reason: OVERSIZED_DETAIL,
+            error: undefined
+        });
+        expect(toAdmittedCarriers(fixture, RALLAR_CRDT_UPDATE_TYPE_ID)).toEqual([]);
+        expect(document.pendingUpdates().map((update) => update.updateId)).toEqual([oversized.updateId]);
+        // The deferred sync clears the error the refused send stated.
+        expect(document.health()).toMatchObject({ lastSyncError: undefined, liveRetriedUpdateCount: 1 });
+    });
+
+    it('a peer\'s sync request is answered with the pending update inside a sync response, which the 64 KiB sync limit admits', async () => {
+        const fixture = createDeclaredLimitFixture(toAdvertisedCrdtTopicPolicy());
+        const document = await fixture.openDocument('ws');
+        const oversized = await document.applyLocal(toTitleEdit(OVERSIZED_TITLE));
+
+        await fixture.receive('ws', RALLAR_CRDT_SYNC_REQUEST_TYPE_ID, toPeerSyncRequest(oversized.document));
+
+        const responses = fixture.admitted.filter((admission) => admission.typeId === RALLAR_CRDT_SYNC_RESPONSE_TYPE_ID);
+        expect(responses.map((admission) => admission.carrier)).toEqual(['ws']);
+        expect(responses[0].bytes).toBeGreaterThan(RALLAR_CRDT_SERVER_DEFAULT_MAX_UPDATE_BYTES);
+        expect(responses[0].bytes).toBeLessThan(RALLAR_CRDT_SERVER_DEFAULT_MAX_SYNC_BYTES);
+        expect(toAdmittedCarriers(fixture, RALLAR_CRDT_UPDATE_TYPE_ID)).toEqual([]);
+        expect(document.pendingUpdates().map((update) => update.updateId)).toEqual([oversized.updateId]);
+    });
+});
+
+function toAdmittedCarriers(fixture: DeclaredLimitFixture, typeId: string): ALDeliveryCarrier[] {
+    return fixture.admitted.filter((admission) => admission.typeId === typeId).map((admission) => admission.carrier);
+}
+
+/** The carriers a CRDT update reaches when the first one admits it: `ws-then-rtc` sends it on both. */
+function toAdmittingCarriers(strategy: RallarCrdtTransportStrategy): ALDeliveryCarrier[] {
+    switch (strategy) {
+        case 'ws':
+            return ['ws'];
+        case 'ws-then-rtc':
+            return ['ws', 'rtc'];
+        default:
+            return ['rtc'];
+    }
+}
+
+function toTitleEdit(title: string): RallarCrdtOperationBatch {
+    return rallarCrdtBatch([{ kind: 'register.set', path: ['title'], policy: 'lww', value: title }]);
+}
+
+function toPeerSyncRequest(document: RallarCrdtSyncRequestEnvelope['document']): RallarCrdtSyncRequestEnvelope {
+    return {
+        protocolVersion: RALLAR_CRDT_PROTOCOL_VERSION,
+        document,
+        requestId: 'peer-sync-request-1',
+        replicaId: 'replica-b',
+        createdAtEpochMs: 1,
+        knownUpdateIds: [],
+        maxUpdateCount: 100
+    };
+}
+
+/** What a WS server that installs the CRDT topics, and declares nothing else, advertises at connect. */
+function toAdvertisedCrdtTopicPolicy(): RallarServerWsTopicPolicy {
+    const service = createDefaultWsQueueBoxServerService({
+        inboundVolatileStores: undefined,
+        readAuthenticatedConnectionScope: () => undefined,
+        outbox: new InMemoryQueueBox(),
+        socket: new JsonWebSocketServer(),
+        name: 'server-1'
+    });
+    onTestFinished(() => service.dispose());
+    const router = new RallarServerWsRouter(service, { grantedTopics: new WsGrantedTopicSet() });
+    installRallarCrdtWsTopics(router);
+    return router.getTopicPolicy();
+}
+
+function createDeclaredLimitFixture(wsTopicPolicy: RallarServerWsTopicPolicy): DeclaredLimitFixture {
+    const admitted: CarrierAdmission[] = [];
+    const handlers: CapturedHandler[] = [];
+    const admit = (carrier: ALDeliveryCarrier) => ({
+        enqueueOutboxIfAbsent: async (message: ALMessage) => {
+            const { typeId, resource } = message.payload;
+            admitted.push({ carrier, typeId, bytes: computeUtf8ByteLength(resource) });
+            return await Promise.resolve(toQueuedMessageAdmission(message));
+        }
+    });
+    const capture = (carrier: ALDeliveryCarrier) => <T>(selector: RallarMessageSelectorInput, handler: RallarMessageHandler<T>) => {
+        const { typeId } = normalizeRallarMessageSelector(selector);
+        const captured: CapturedHandler = {
+            carrier,
+            typeId,
+            // The CRDT transport subscribes each type with the envelope type it decodes; the test hands it that envelope.
+            deliver: async (payload) => await handler(toPeerMessage(carrier, typeId ?? '', payload as T))
+        };
+        handlers.push(captured);
+        return () => {
+            handlers.splice(handlers.indexOf(captured), 1);
+        };
+    };
+    const middleware = createDefaultApiMiddlewareTestDouble({
+        middleware: { webSocketQueueBox: admit('ws'), rtcRxStreamer: admit('rtc'), wsTopicPolicy }
+    });
+    const { sender } = createBrowserMessageSenderFixture(PAGE_MAX_PAYLOAD_BYTES, undefined, middleware);
+    const messages: RallarMessagesOperations = {
+        ws: { send: async (input) => await sender.sendWs(input, undefined), onMessage: capture('ws') },
+        rtc: { send: async (input) => await sender.sendRtc(input, undefined), onMessage: capture('rtc') },
+        channel: () => {
+            throw new Error('Not a typed channel test');
+        },
+        room: () => {
+            throw new Error('Not a room test');
+        },
+        readUsage: () => {
+            throw new Error('Not a ledger test');
+        }
+    };
+    const transport = createRallarCrdtMessageTransport(messages);
+    const facade = createRallarCrdtFacade({
+        data: createRallarDataFacade({
+            manager: new RepositoryManager(),
+            resolveScopeKey: (scope: RallarDataScope) => String(scope)
+        }),
+        readTransport: () => transport
+    });
+    return {
+        admitted,
+        receive: async (carrier, typeId, payload) => {
+            const selected = handlers.filter((captured) => captured.carrier === carrier && captured.typeId === typeId);
+            for (const captured of selected) {
+                await captured.deliver(payload);
+            }
+        },
+        openDocument: async (strategy) =>
+            await facade.open<TitleDocument>('room-notes', {
+                applicationId: ROOM_REF.applicationId,
+                workspaceId: ROOM_REF.workspaceId,
+                documentType: 'notes',
+                documentId: ROOM_REF.groupId,
+                scope: { kind: 'room', roomRef: ROOM_REF },
+                persist: false,
+                tabSync: false,
+                replicaId: 'replica-a',
+                transport: strategy
+            })
+    };
+}
+
+/** The CRDT transport reads only the payload, topic and type of what arrives. */
+function toPeerMessage<T>(carrier: ALDeliveryCarrier, typeId: string, payload: T): RallarMessage<T> {
+    const route = { topicId: RALLAR_CRDT_ROOM_TOPIC_ID, contextId: ROOM_REF.groupId, resourceId: 'peer' };
+    return {
+        transport: carrier,
+        typeId,
+        ...route,
+        senderId: 'peer-session',
+        traceId: 'trace-peer',
+        receivedAtEpochMs: 1,
+        payload,
+        raw: {
+            id: { v: 4, msgId: 'peer-message', senderId: 'peer-session', ts: 1, traceId: 'trace-peer' },
+            route,
+            payload: { typeId, contentType: 'application/json', resource: JSON.stringify(payload) }
+        },
+        reply: () => Promise.reject(new Error('Not a reply test'))
+    };
+}
