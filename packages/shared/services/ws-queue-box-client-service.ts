@@ -17,6 +17,7 @@ import {
     type ALQosInputProvider
 } from '../al-contracts/al-policy.ts';
 import { toALMessageTrace } from '../al-contracts/trace/to-al-message-trace.ts';
+import { isALControlIdentityConflict } from '../alm/delivery/al-control-identity-conflict.ts';
 import type {
     ALDeliveryAdmissionVerdict,
     ALDeliverySettlementSink
@@ -288,7 +289,9 @@ export class WsQueueBoxClientService {
                 },
                 onControlMessage: async (msg) => {
                     const admitted = await acceptWsQueueBoxClientControlMessage(this.outboundRuntime, msg);
-                    return admitted.kind === 'storage-unavailable' ? admitted : undefined;
+                    return admitted.kind === 'storage-unavailable' || isALControlIdentityConflict(admitted)
+                        ? admitted
+                        : undefined;
                 },
                 onResyncRequired: this.dependencies.onResyncRequired,
                 readUpstreamPeerId: () => undefined,

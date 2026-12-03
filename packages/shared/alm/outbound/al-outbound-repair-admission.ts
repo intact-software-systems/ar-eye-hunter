@@ -107,47 +107,44 @@ export class ALOutboundRepairAdmission<TPrepared> {
         msg: ALMessage,
         source: ALOutboundControlSource
     ): Promise<ALOutboundControlAdmissionResult> {
-        const decoded = decodeALPeerControlMessage(msg);
+        return await this.admitControl({ msg, source }, undefined);
+    }
+
+    /**
+     * A retained control admission owes the same authority check, post-commit retry schedule and stated verdict the
+     * direct path makes, with the run of the claim that replays it: the authority may have ended since it parked.
+     */
+    async replayControlAdmission(payload: ALOutboundPendingControl, claimRun: ALWorkClaimRun): Promise<ALWorkOutcome> {
+        if (payload.expiresAtMs <= this.dependencies.clock.nowMs()) {
+            return { status: 'completed' };
+        }
+        const admitted = await this.admitControl(payload, claimRun);
+        return { status: admitted.kind === 'pending-control' ? 'retry' : 'completed' };
+    }
+
+    /** A repair authority control is admitted only while its sender holds that authority, on arrival and on each replay. */
+    private async admitControl(
+        arrival: Pick<ALOutboundPendingControl, 'msg' | 'source'>,
+        claimRun: ALWorkClaimRun | undefined
+    ): Promise<ALOutboundControlAdmissionResult> {
+        const decoded = decodeALPeerControlMessage(arrival.msg);
         if (decoded.left) {
             return { kind: 'not-handled' };
         }
         const control = decoded.right!;
         const admitted: ALOutboundControlAdmissionResult = await this.readRepairAuthority(control)
-            ? await this.dependencies.controlAdmission.admit(msg, source)
+            ? await this.dependencies.controlAdmission.admit(arrival.msg, arrival.source)
             : { kind: 'not-handled' };
         writeALOutboundControlAdmissionDiagnostic(this.dependencies.diagnostics, {
-            control: msg,
+            control: arrival.msg,
             parsed: control,
             admitted,
-            claimRun: undefined
+            claimRun
         });
         if (admitted.kind === 'committed') {
             await this.scheduleNotYetInSyncRetryIfRequired(control);
         }
         return admitted;
-    }
-
-    /**
-     * A retained control admission owes the same post-commit retry schedule the direct path writes, and states its
-     * verdict as the direct path does, with the run of the claim that replays it: a control whose first admission lost
-     * its commit is admitted here.
-     */
-    async replayControlAdmission(payload: ALOutboundPendingControl, claimRun: ALWorkClaimRun): Promise<ALWorkOutcome> {
-        const replayed = await this.dependencies.controlAdmission.replay(payload);
-        const control = decodeALPeerControlMessage(payload.msg).right;
-        if (replayed.admitted === null || control === undefined) {
-            return replayed.outcome;
-        }
-        writeALOutboundControlAdmissionDiagnostic(this.dependencies.diagnostics, {
-            control: payload.msg,
-            parsed: control,
-            admitted: replayed.admitted,
-            claimRun
-        });
-        if (replayed.admitted.kind === 'committed') {
-            await this.scheduleNotYetInSyncRetryIfRequired(control);
-        }
-        return replayed.outcome;
     }
 
     private async readRepairAuthority(control: ALPeerControlMessage): Promise<boolean> {
