@@ -261,14 +261,19 @@ and it has no status list.
   Relay-side verification, which S8ii-R1 declined, would close the rest at one
   verify per forwarded control per level.
 - The dequeue settle's residual risk (S8-ii, D597), for a send with no receipt
-  row: a held send's dequeue commits its copies, the claimed queue row's
-  completion is lost (a reload between that commit and the completion), and
-  the re-claimed dequeue re-plans the message; refused `unsupported` there, it
-  ends the message, so the sender's handle settles `rejected` while the
-  recipients already hold the copy. A send whose dispatch opened a receipt row
-  is told apart since item 26 (`dequeue-open-receipt`, silent, the receipt runs
-  on); with no row nothing the dequeue reads marks the send, and its first-hop
-  wait is not read there. The keyless freeze and the room limit cannot newly
+  row at the re-claim: one that tracks no receipt, or a WS client's `receiver`
+  or `leader` send until the server's first receipt arrives. A held send's
+  dequeue commits its copies, the claimed queue row's completion is lost (a
+  reload between that commit and the completion), and the re-claimed dequeue
+  re-plans the message; refused `unsupported` there, it ends the message, so
+  the sender's handle settles `rejected` while the recipients already hold the
+  copy. A send with an open receipt row, which a dispatch that committed copies
+  of it or the trusted server's receipt for it opens, is told apart since item
+  26 (`dequeue-open-receipt`, silent): its receipt runs on, under its
+  `ack-timeout` work when the dispatch opened it, or with no local timer until
+  the server's terminal receipt or the message deadline when the server's
+  receipt opened it. With no row nothing the dequeue reads marks the send, and
+  its first-hop wait is not read there. The keyless freeze and the room limit cannot newly
   refuse one, since the audience and its keys freeze once; no concrete trigger
   was found for the other five `unsupported` producers.
 - A same-statement dedupe at a relay still reads `unauthorized` (S8-ii): the

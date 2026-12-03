@@ -18,7 +18,7 @@ export interface ToALOutboundReplanRefusalComputedInput<TPrepared> {
 /**
  * Where a stored message is re-planned: its dispatch's own compute intent, its receipt's ack-timeout retry, the
  * first-hop retry of a send its own hop has not answered for yet, or a dequeue of a message whose receipt row is
- * already open, which only a dispatch that sent copies of it opens.
+ * already open, which only a dispatch that committed copies of it, or the trusted server's receipt for it, opens.
  */
 export type ALOutboundReplanSite =
     | ALOutboundComputeIntent
@@ -40,7 +40,8 @@ export function resolveALOutboundDispatchReplanSite<TPrepared>(
  * policy fact, so the handle settles `rejected`. A dequeue also ends an `unsupported` re-plan (S8ii-R2): a held send its
  * carrier cannot take, as a keyless counted recipient or a room past the RTC room limit makes it, has no fallback to
  * wait for. Every other refusal, and an `unsupported` one met by a retransmit, a timeout retry or a dequeue of a
- * message whose receipt is open, keeps its silent drop: the receipt runs on.
+ * message whose receipt is open, keeps its silent drop: the receipt runs on, under its `ack-timeout` work when a
+ * dispatch opened it, or, opened by the server's receipt, until the server's terminal receipt or the message deadline.
  */
 export function resolveALOutboundReplanRefusalSettlement(
     msg: ALMessage,
