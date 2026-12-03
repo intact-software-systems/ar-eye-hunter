@@ -39,16 +39,28 @@ interface PageCaptureRecords {
 const SAMPLES_PER_LANE = 3;
 const SAMPLE_CHARACTERS = 1_200;
 
+/** A decoded JSON frame. */
+export type JsonValue = string | number | boolean | null | readonly JsonValue[] | JsonObject;
+
+export interface JsonObject {
+    readonly [key: string]: JsonValue;
+}
+
 /** An ALM message found in a frame: any object carrying `id.msgId` and `payload.typeId`. */
 export interface AlmMessageMatch {
     readonly msgId: string;
     readonly typeId: string;
-    readonly resource: unknown;
+    readonly resource: JsonValue | undefined;
 }
 
-/** Must stay self-contained: the page receives its source text. Finds every ALM message at any depth of a JSON frame. */
+/** Must stay self-contained: the page receives its source text. */
+export function isJsonObject(value: JsonValue | undefined): value is JsonObject {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** Must stay self-contained apart from `isJsonObject`. Finds every ALM message at any depth of a JSON frame. */
 export function findAlmMessages(text: string): AlmMessageMatch[] {
-    let decoded: unknown;
+    let decoded: JsonValue;
     try {
         decoded = JSON.parse(text);
     }
@@ -56,16 +68,19 @@ export function findAlmMessages(text: string): AlmMessageMatch[] {
         return [];
     }
     const matches: AlmMessageMatch[] = [];
-    const visit = (value: unknown, depth: number): void => {
+    const visit = (value: JsonValue, depth: number): void => {
         if (depth > 12 || typeof value !== 'object' || value === null) {
             return;
         }
-        const candidate = value as { id?: { msgId?: unknown; }; payload?: { typeId?: unknown; resource?: unknown; }; };
-        const msgId = candidate.id?.msgId;
-        const typeId = candidate.payload?.typeId;
-        if (typeof msgId === 'string' && typeof typeId === 'string') {
-            matches.push({ msgId, typeId, resource: candidate.payload?.resource });
-            return;
+        if (!Array.isArray(value) && isJsonObject(value)) {
+            const id = value['id'];
+            const payload = value['payload'];
+            const msgId = isJsonObject(id) ? id['msgId'] : undefined;
+            const typeId = isJsonObject(payload) ? payload['typeId'] : undefined;
+            if (typeof msgId === 'string' && typeof typeId === 'string') {
+                matches.push({ msgId, typeId, resource: isJsonObject(payload) ? payload['resource'] : undefined });
+                return;
+            }
         }
         for (const child of Object.values(value)) {
             visit(child, depth + 1);
@@ -96,19 +111,21 @@ export function findOverloadedNackMsgIds(text: string): string[] {
         if (!typeId.startsWith('al.control.nack') || typeof resource !== 'string') {
             return [];
         }
-        const nack = JSON.parse(resource) as { msgId?: unknown; reason?: unknown; };
-        return nack.reason === 'overloaded' && typeof nack.msgId === 'string' ? [nack.msgId] : [];
+        const nack: JsonValue = JSON.parse(resource);
+        return isJsonObject(nack) && nack['reason'] === 'overloaded' && typeof nack['msgId'] === 'string'
+            ? [nack['msgId']]
+            : [];
     });
 }
 
 /**
- * Must stay self-contained apart from the two finders the init script defines beside it. Records every
+ * Must stay self-contained apart from the finders the init script defines beside it. Records every
  * RTC data channel frame the page sends or receives: lane counts for all, a record per director message, and the first
  * frames of each lane as samples. Game lane frames are also counted by their envelope's kind; their payloads are not kept.
  */
 function installRtcFrameCapture(config: { topicId: string; samplesPerLane: number; sampleCharacters: number; }): void {
     const records: PageCaptureRecords = { frames: [], lanes: new Map(), samples: [] };
-    (window as unknown as { __directorFrameCapture: PageCaptureRecords; }).__directorFrameCapture = records;
+    Object.assign(window, { __directorFrameCapture: records });
     const serials = new WeakMap<RTCDataChannel, number>();
     let nextSerial = 0;
     const observed = new WeakSet<RTCDataChannel>();
@@ -123,7 +140,11 @@ function installRtcFrameCapture(config: { topicId: string; samplesPerLane: numbe
         serials.set(channel, nextSerial);
         return nextSerial;
     };
-    const record = (channel: RTCDataChannel, direction: 'sent' | 'received', data: unknown): void => {
+    const record = (
+        channel: RTCDataChannel,
+        direction: 'sent' | 'received',
+        data: string | Blob | ArrayBuffer | ArrayBufferView
+    ): void => {
         const atEpochMs = Date.now();
         const text = typeof data === 'string'
             ? data
@@ -136,7 +157,7 @@ function installRtcFrameCapture(config: { topicId: string; samplesPerLane: numbe
             ? encoder.encode(data).length
             : data instanceof Blob
             ? data.size
-            : (data as ArrayBuffer | ArrayBufferView).byteLength;
+            : data.byteLength;
         const count = (label: string): void => {
             const key = `${direction}|${label}|${Math.floor(atEpochMs / 1_000)}`;
             const lane = records.lanes.get(key) ?? { frames: 0, bytes: 0, channels: new Set<number>() };
@@ -211,6 +232,7 @@ export function startPageFrameCapture(
     const config = { topicId, samplesPerLane: SAMPLES_PER_LANE, sampleCharacters: SAMPLE_CHARACTERS };
     const installed = page.addInitScript({
         content: [
+            isJsonObject.toString(),
             findAlmMessages.toString(),
             findDirectorMessages.toString(),
             `(${installRtcFrameCapture.toString()})(${JSON.stringify(config)});`
@@ -220,7 +242,7 @@ export function startPageFrameCapture(
     return async () => {
         await installed;
         const rtc = await page.evaluate(() => {
-            const records = (window as unknown as { __directorFrameCapture?: PageCaptureRecords; })
+            const records = (window as Window & { __directorFrameCapture?: PageCaptureRecords; })
                 .__directorFrameCapture;
             return records === undefined ? undefined : {
                 frames: records.frames,
