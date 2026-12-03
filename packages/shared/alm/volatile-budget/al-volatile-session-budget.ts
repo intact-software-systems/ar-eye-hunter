@@ -85,6 +85,8 @@ type ALVolatileSessionPool = 'own' | 'inbound';
 interface ALVolatileSessionEntry {
     readonly bytes: number;
     readonly admittedAtMs: number;
+    /** The deadline it is released at; a raise moves it, and its one release, later. */
+    readonly deadlineAtMs: number;
     readonly trackKey: string | undefined;
     readonly pool: ALVolatileSessionPool;
 }
@@ -124,6 +126,40 @@ export class ALVolatileSessionBudget {
         return limit === undefined
             ? Either.ofRight(this.hold(input, 'own'))
             : Either.ofLeft({ limit, usage, own, limits: this.limits });
+    }
+
+    /**
+     * Charges an id as `tryAdmit` does, and raises one already held to the larger bytes and the later deadline. A copy
+     * that raises nothing is taken as it stands, so a clock that stepped back cannot refuse an identical retry. A raise
+     * is refused past the age or byte bound and changes nothing then; it adds no admission and opens no track, so the
+     * count and track bounds hold as they stand.
+     */
+    tryCharge(
+        input: ALVolatileSessionBudget.Admission
+    ): Either<ALVolatileSessionBudget.Refusal, ALVolatileSessionUsage> {
+        this.releaseDue(input.nowMs);
+        const held = this.entriesByMsgId.get(input.msgId);
+        if (held === undefined) {
+            return this.tryAdmit(input);
+        }
+        const raise = {
+            bytes: Math.max(0, input.bytes - held.bytes),
+            deadlineAtMs: Math.max(held.deadlineAtMs, input.deadlineAtMs)
+        };
+        const usage = this.toUsage(input.nowMs);
+        if (raise.bytes === 0 && raise.deadlineAtMs === held.deadlineAtMs) {
+            return Either.ofRight(usage);
+        }
+        const own = this.toOwnUsage();
+        const limit = raise.deadlineAtMs - input.nowMs > this.limits.maxAgeMs
+            ? 'age'
+            : this.passesByteBound(usage, own, raise.bytes)
+            ? 'bytes'
+            : undefined;
+        if (limit !== undefined) {
+            return Either.ofLeft({ limit, usage, own, limits: this.limits });
+        }
+        return Either.ofRight(this.raise(input, held, raise));
     }
 
     /** A received message is never refused and never opens a counted track (D74, D179). */
@@ -178,7 +214,13 @@ export class ALVolatileSessionBudget {
     private hold(input: ALVolatileSessionBudget.Admission, pool: ALVolatileSessionPool): ALVolatileSessionUsage {
         this.releaseDue(input.nowMs);
         if (!this.entriesByMsgId.has(input.msgId) && input.deadlineAtMs > input.nowMs) {
-            const entry = { bytes: input.bytes, admittedAtMs: input.nowMs, trackKey: input.trackKey, pool };
+            const entry = {
+                bytes: input.bytes,
+                admittedAtMs: input.nowMs,
+                deadlineAtMs: input.deadlineAtMs,
+                trackKey: input.trackKey,
+                pool
+            };
             this.entriesByMsgId.set(input.msgId, entry);
             this.releases.push({ msgId: input.msgId, deadlineAtMs: input.deadlineAtMs });
             this.bytes += input.bytes;
@@ -189,15 +231,29 @@ export class ALVolatileSessionBudget {
     }
 
     private releaseDue(nowMs: number): void {
+        // The queue holds one release per held id, so every due release names a held entry.
         for (let due = this.releases.popDue(nowMs); due !== undefined; due = this.releases.popDue(nowMs)) {
-            const entry = this.entriesByMsgId.get(due.msgId);
-            if (entry !== undefined) {
-                this.entriesByMsgId.delete(due.msgId);
-                this.bytes -= entry.bytes;
-                this.releaseOwn(entry);
-                this.releaseTrack(entry.trackKey);
-            }
+            const entry = this.entriesByMsgId.get(due.msgId)!;
+            this.entriesByMsgId.delete(due.msgId);
+            this.bytes -= entry.bytes;
+            this.releaseOwn(entry);
+            this.releaseTrack(entry.trackKey);
         }
+    }
+
+    private raise(
+        input: ALVolatileSessionBudget.Admission,
+        held: ALVolatileSessionEntry,
+        raise: Readonly<{ bytes: number; deadlineAtMs: number; }>
+    ): ALVolatileSessionUsage {
+        const raised = { ...held, bytes: held.bytes + raise.bytes, deadlineAtMs: raise.deadlineAtMs };
+        this.entriesByMsgId.set(input.msgId, raised);
+        this.bytes += raise.bytes;
+        if (held.pool === 'own') {
+            this.ownBytes += raise.bytes;
+        }
+        this.releases.moveLater(input.msgId, raise.deadlineAtMs);
+        return this.toUsage(input.nowMs);
     }
 
     private holdOwn(entry: ALVolatileSessionEntry): void {

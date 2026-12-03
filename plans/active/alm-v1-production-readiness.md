@@ -1408,9 +1408,10 @@ Notes on the rows that need them:
   change and the receipt row a refused receipted copy writes were both put in the AppInbox rule's
   words and answered "Approve it (Recommended)"; an id is live "While owner row lives
   (Recommended)"; such a copy is answered "As a same-key duplicate (Recommended)"; and the ledger
-  keys a data copy "by id and sender (Recommended)". The refusal itself is built in #1018, a
-  draft, and a sender superseding only its own streams, ruled "Own streams only (Recommended)" on
-  2026-11-30, in #1019, open.
+  keys a data copy "by id and sender (Recommended)". #1018 builds the refusal: the shared planning
+  answers such a copy as a duplicate while the owner row lives, and the ledger keys a data copy by
+  its id within the sender's own ledger. A sender superseding only its own streams, ruled "Own
+  streams only (Recommended)" on 2026-11-30, is in #1019, open.
 
   Since 2026-12-02 item 10 also carries the WS server's memory pair, which has no budget of its
   own: when enforcement lands, its bound is stated as a product of the enforced per-sender figures
@@ -3119,7 +3120,7 @@ and added one row to the matrix.
     (Recommended)"), and the caps contract states the four frame sizes `main` enforces ("Stands;
     trace the sizes (Recommended)"). Next: the refusal of a live message id admitted again under
     another dedup key, whose pin is on branch `claude/alm-caps-readmission-pin` and whose design is
-    ruled; a sender supersedes only its own streams ("Own streams only (Recommended)"), pinned
+    ruled (#1018 builds the live-id refusal); a sender supersedes only its own streams ("Own streams only (Recommended)"), pinned
     first, its store-write change put to the maintainer in the AppInbox rule's words; then
     enforcement. The refusal is built in #1018, a draft, and own-stream supersedence in #1019,
     ready, each with its write put in the AppInbox rule's words and approved; #1019 builds the
@@ -4402,6 +4403,93 @@ an item's note holds the detail, the line names the item.
   stale copy can be delivered once; during a rolling deploy old and new instances guard only within
   their own population." Options: "Accept as written (Recommended)"; "Accept, deploy all at once";
   "Hold #1019". Answer: "Accept as written (Recommended)".
+- **The caps (S7), the live id and its own dedup window, 2026-12-02.** Asked: "Caps slice 5 (#1018),
+  the live-id refusal you ruled (an id is live "While owner row lives", about an hour): implemented
+  that way, it also makes a copy under its OWN dedup key a duplicate after that key's dedup window,
+  while the owner row lives. Two existing RTC tests relied on the old reading: `semantic-key` with a
+  0 window, and `msg-id` with a 0 window and no deadline, where a repeat round past the window was
+  `admitted` and now is `duplicate`; delivery stays once per peer. So for one id and sender, a dedup
+  window shorter than the owner row no longer admits a later copy. Is that what you want?" Options:
+  "Yes, the id governs (Recommended)": "Keep it: one id and sender is admitted once while its owner
+  row lives, whatever key or window a copy names. The inbound README states that a dedup window
+  shorter than the owner row no longer readmits the same id; the two RTC tests keep their new
+  `duplicate` expectations."; "Only another key": "Narrow the rule: the owner row makes a copy a
+  duplicate only when it names another dedup key; a copy under its own key keeps that key's window
+  as before (a semantic-key or msg-id copy past its window is admitted again)." Answer: "Yes, the id
+  governs (Recommended)" (S7, queue item 10).
+- **The caps (S7), the volatile lane's owner row, 2026-12-02.** Asked: "Correction to the earlier
+  live-id question: on the in-memory (volatile) lane, an UNRECEIPTED message's owner row is
+  reclaimed at the lane's next sweep (at most 60 s), not kept to the deadline plus the receipt grace
+  as my option text said. A reviewer probe (#1018): after the sweep, a copy under another key is
+  admitted and delivered twice. This affects every browser's in-memory lane on both carriers and an
+  API server in memory mode; a PostgreSQL-mode server keeps only instance-local RTC signals in
+  memory, so its data is not affected. What should the live-id rule do there?" Options: "Keep the
+  row to deadline+30s (Recommended)": "The volatile lane keeps an unreceipted message's owner row
+  until its deadline plus the 30 s receipt grace instead of reclaiming it at the next sweep, so the
+  rule holds there as on the durable lane. Memory only, no database write; it costs one small row
+  per live unreceipted message for its deadline, inside the volatile budgets."; "State it as a
+  limit": "No change: the limits page and the docs say that on the in-memory lane the live-id rule
+  for an unreceipted message ends when the lane's sweep reclaims it, within 60 s, after which a copy
+  under another key is admitted again." Answer: "Keep the row to deadline+30s (Recommended)" (S7,
+  queue item 10).
+- **The caps (S7), the receipt record for a live-id duplicate, 2026-12-02 (AppInbox rule).** Asked:
+  "This writes outside AppInbox. It departs from the rule "AppInbox is mandatory for every incoming
+  database mutation". When you approved answering a refused receipted copy (`receiver` or
+  `group-leader` room send) of a live id "As a same-key duplicate", I said the receipt record is not
+  written. The #1018 review found two branches where it is, in the `alm-receipt-record` store (under
+  review), for a copy that wrote nothing there before: (1) the copy finds the first copy's head open
+  but complete and ends it (the head's end and its terminal work row); (2) the first copy's head is
+  gone (it expires at its deadline + 30 s, while the id stays live up to an hour), so the copy opens
+  a new head from the owner row's stored audience and sends an `admitted` receipt for a message it
+  delivers nothing for, which then times out. Path: a WebSocket data frame →
+  `WsQueueBoxServerSocketIngress.admitAuthorizedMessage` →
+  `WsQueueBoxServerReceiptAggregation.writeAdmittedReceipt` with `duplicate` → `answerCopy` → the
+  receipt record's own transaction. What AppInbox would cost instead: not measured. Which do you
+  choose?" Options: "Open nothing; end approved (Recommended)": "A copy that is a duplicate only by
+  its live id, whose first head is gone, opens nothing and gets no receipt (as such a copy gets
+  today); a copy that finds the head open and complete may end it, which the head's next count or
+  deadline pass would write anyway — that end is approved in the `alm-receipt-record` store. A test
+  pins both."; "Approve both writes": "Treat such a copy exactly as a same-key duplicate is treated
+  today, including opening a new head when the first is gone (and its timeout); both writes are
+  approved in the `alm-receipt-record` store."; "Behind AppInbox": "Decide and write this behind
+  AppInbox: question 1 option (c) of the AppInbox direct-writes review, "Move every ALM runtime
+  write behind AppInbox, a redesign of the server's transport"." Answer: "Open nothing; end approved
+  (Recommended)" (S7, queue item 10).
+- **The caps (S7), the volatile lane's memory cost, 2026-12-02.** Asked: "A second correction, to
+  your ruling "Keep the row to deadline+30s" (#1018). My option text said it costs one small row per
+  live unreceipted message "inside the volatile budgets"; the re-review shows that is wrong: the
+  volatile budget counts an arrival for 30 s only, so the kept owner rows are not bounded by it.
+  Measured by reading: about 1,830 owner rows held per message a second of steady unreceipted
+  traffic (3,600 at the 60-minute cap), where it was at most about 60; the lane's 60-second sweep
+  decodes every owner row; and on an API server in memory mode each row carries the room's recipient
+  list, so rows grow with room size. A browser receiving 10 unreceipted messages a second would hold
+  about 18,000 such rows. Which do you choose?" Options: "Keep a small id marker (Recommended)":
+  "Keep the rule, but hold only a small id-and-sender marker until the deadline plus 30 s (at most
+  an hour) and reclaim the owner row at the sweep as before: same live-id answer, a few tens of
+  bytes an entry, nothing for the sweep to decode. Memory only, no database write; the docs state
+  the entry count per message a second."; "Keep the owner row, state cost": "Keep the change as
+  built: the owner row stays until the deadline plus 30 s (at most an hour); the docs and limits
+  page state the memory figures above."; "State it as a limit": "Undo the change: the sweep reclaims
+  an unreceipted message's owner row as before (within 60 s), and the limits page says the live-id
+  rule ends there for an unreceipted in-memory message, after which a copy under another key is
+  admitted again." Answer: "Keep a small id marker (Recommended)" (S7, queue item 10). Correction
+  (2026-12-03, #1018): an entry costs about 200 bytes (its key, its row object and its map slot),
+  not "a few tens of bytes an entry" as the option text said; the count bound stands.
+- **The caps (S7), the live-id marker's registry entry, 2026-12-03.** Asked: "#1018 (caps slice 5,
+  live-id refusal) adds one entry to docs/app-inbox-direct-write-registry.md and its pins: the row
+  family `toALInboundLiveIdMarkerKey`, class browser-or-memory. It records the in-memory live-id
+  marker you ruled on 2026-12-02 ("Keep a small id marker (Recommended)": memory only, no database
+  write). Do you accept that registry entry? What I read on head 4092e3615: the marker is a key and
+  two booleans in the in-memory pair, written only after a call that throws for any transaction but
+  an in-memory one, with tests pinning that no durable lane writes it; `check:direct-writes` reports
+  that one entry. The database writes of this pull request you approved on 2026-12-02 in the rule's
+  words; this entry adds none. One correction to what you approved: the option text said "a few tens
+  of bytes an entry"; the description's risk section now says about 200 bytes each, up to 3,600
+  entries per unreceipted message a second at the hour cap (about 0.7 MB per message a second)."
+  Options: "Accept the entry (Recommended)"; "Accept, but shrink the marker"; "Hold #1018". Answer:
+  "Accept the entry (Recommended)" (S7, queue item 10). Since #1018 merged `main` with #1005, which
+  removed the owner row's `originAuthenticated`, the marker holds a key and one boolean,
+  `deliveredLocally`.
 - **The bundle budget, 2026-11-28.** The headless agent's budget rises from 441 to 442 KiB (#947,
   P9).
 - **The publication workload family (P1), 2026-11-27.** The campaign's fault leg 2 and its
@@ -4566,28 +4654,33 @@ an item's note holds the detail, the line names the item.
     slice: #1003 stays in draft while P4 is designed, ruled and built in it. One pull request closes
     the lane intermittent, but the verified part waits for the design round." Ruled: "Own PR,
     started now (Recommended)" (queue item 18).
-  - Decided under the maintainer's overnight instruction of 2026-12-02, to be confirmed (R1b and P4,
-    queue item 18; each with its options and its cost if wrong in #1003, #1024 and #1025):
-    - #1003's one line of registry description moved to #1024, which waits for the maintainer:
-      "Move it to its own PR (Recommended)", over "Keep it in #1003".
-    - P4's design, the batch admits a control between claims: accepted.
-    - How the origin admits a control while its lane's batch runs: "The batch admits it between
-      claims (Recommended)", over "Park it at once" and "Separate the lanes' databases".
-    - Where it applies: "Every composition (Recommended)", over "The browser only".
-    - The bound: "A page of turns, then direct (Recommended)", over "No bound".
-    - The batch's end: "A batch runs the turns waiting when it reaches them; later ones go to the
-      next batch (Recommended)", over "The batch does not end while turns are queued".
-    - Where the turn queue lives: "Beside the handler, in `alm/work/` (Recommended)", over raising
-      `packages/shared/resilience`'s density disposition from 22 to 23.
-    - A batch's end with turns waiting: "Run them directly unless a commit is owed (Recommended)",
-      over "Start a follow-up batch for them".
-    - A turn's wait behind the claim in flight: "Bounded at 3 s per step, then direct
-      (Recommended)", over "Unbounded".
-    - The lane runs on #1025's branch: ordinary CI, dispatched one at a time, not the parked spend
-      on rented servers (the controller session's reading).
-    - #1025 goes ready with the relayed gap cells still red on a slow runner: "Ready, the cells stay
-      open in the ledger (Recommended)", over "Hold in draft for more lane runs". Cost if wrong: a
-      change that does not cure the cells lands; it is reverted in one pull request.
+  - Decided under the maintainer's overnight instruction of 2026-12-02 and confirmed by the
+    maintainer on 2026-12-03, each asked alone with its options as #1003, #1024 and #1025 state them
+    (R1b and P4, queue item 18):
+    - #1003's one line of registry description moved to #1024: "Move it to its own PR
+      (Recommended)", over "Keep it in #1003". The line itself, asked on 2026-12-03 with its before
+      and after sentences in full. Options: "Accept the line (Recommended)", "Change the wording",
+      "Hold #1024". Ruled: "Accept the line (Recommended)".
+    - How the origin admits a control while its batch runs: "Batch admits between claims
+      (Recommended)", as built.
+    - Where it applies: "Every composition (Recommended)", as built.
+    - The bound: "A page of turns, then direct (Recommended)", as built.
+    - The design itself: "Accept the design (Recommended)".
+    - The batch's end: "Those waiting when reached (Recommended)", as built.
+    - Where the turn queue lives, changed: "Move to shared/resilience (Recommended)", over "Keep it
+      in alm/work". The option read: "A generic turn queue under `packages/shared/resilience/` with
+      its own tests, composed by the ALM work handler; that directory's reviewed density
+      disposition goes from 22 to 23, which you approve by choosing this. One file moves and is
+      renamed; a small follow-up pull request." Recommended against the overnight choice because on
+      2026-10-15 (#668) the maintainer asked that generic mechanisms live as library classes under
+      `packages/shared/resilience/`, composed by the domain class. Built as `BoundedTurnQueue`,
+      with no change in behaviour.
+    - A batch's end with turns waiting: "Run them directly (Recommended)", as built.
+    - A turn's wait behind the claim in flight: "3 s per step, then direct (Recommended)", as built.
+    - The lane runs as ordinary CI, the controller session's reading: "Yes: ordinary CI
+      (Recommended)".
+    - Ready with the cells still red on a slow runner, the fence probe's "no park" asserted from
+      50 ms per store operation up: "Yes, cells stay open in ledger (Recommended)".
 - **AppInbox (A10), the evening of 2026-11-29: which record of questions 4, 7, 8, 9 and 10 is
   right.** Asked because the review and the doctrine on `main` (after the other session's #982 and
   #986) said questions 4, 7, 8, 9 and 10 are unanswered, while this session recorded answers.

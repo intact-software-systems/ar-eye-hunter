@@ -1,5 +1,6 @@
 import { NonRetryableException } from '../../queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
 import { toKeyAsString, type Key } from '../../queuebox/ResourceEntry.ts';
+import { BoundedTurnQueue } from '../../resilience/bounded-turn-queue.ts';
 import type { Timers } from '../../resilience/timers.ts';
 import { toError } from '../../resilience/to-error.ts';
 import { INBOX_OUTBOX_ENGINE_MAX_IDLE_MS, type InboxOutboxEngine } from '../../services/inbox-outbox-engine.ts';
@@ -22,7 +23,15 @@ import {
     type ALWorkReadinessAnswer,
     type ALWorkReadinessProbeCause
 } from './al-work-readiness-memory.ts';
-import { AL_WORK_TURN_MAX_WAIT_MS, ALWorkTurnQueue } from './al-work-turn-queue.ts';
+
+/**
+ * How long any one step of the runner that is not running turns -- a claim with its successor claim, an expedited
+ * claim, the finalize sweep and selection, or the release flush -- may hold the turns waiting before they run at once.
+ * It bounds each step, not a turn's wait in all: a chain of steps can hold a turn for a multiple of it. The slowest
+ * single claim measured on a slow runner, a repair-hint claim of 2.4 s, finishes inside it, so turns run beside a batch
+ * only behind an outlier claim.
+ */
+export const AL_WORK_TURN_MAX_WAIT_MS = 3_000;
 
 /**
  * A completed claim that also names its succession: the value its owner's successor claim reads to find the row that
@@ -322,14 +331,14 @@ export class ALWorkHandler<TSuccession = never> {
     /** The running batch's expedited claims, by queue key: the runs each has started. */
     private readonly expeditedRunsStarted = new Map<string, number>();
     /** Tasks handed to the running batch, which it runs between two of its claims; open only while a batch runs. */
-    private readonly turns: ALWorkTurnQueue;
+    private readonly turns: BoundedTurnQueue;
     private readonly shutdown = new AbortController();
     private readonly engine: ALWorkEngineMembership;
 
     constructor(dependencies: ALWorkHandlerDependencies<TSuccession>) {
         this.dependencies = dependencies;
         this.readiness = new ALWorkReadinessMemory(dependencies.readinessMemoryMs);
-        this.turns = new ALWorkTurnQueue({
+        this.turns = new BoundedTurnQueue({
             maxWaiting: dependencies.pageSize,
             maxWaitMs: AL_WORK_TURN_MAX_WAIT_MS,
             timers: dependencies.timers

@@ -141,7 +141,7 @@ describe('a room send on an undeclared topic, live-only across two instances', (
         const lost = createReceiptedSend(fixture, 'm-2');
         await offerAndConfirm(fixture, { sends: [createReceiptedSend(fixture, 'm-1'), lost], confirmations: [[a, 'r1', 'm-2']] });
 
-        expect((await a.service.acceptIncomingMessage(lost, LIVE_ROOM_ORIGIN)).right).toEqual({ kind: 'duplicate' });
+        expect((await a.service.acceptIncomingMessage(lost, LIVE_ROOM_ORIGIN)).right).toEqual({ kind: 'duplicate', cause: 'dedup-row' });
         await settleLiveRoomCluster(fixture);
 
         expect(fixture.bus.notices).toHaveLength(2);

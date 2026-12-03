@@ -10,7 +10,7 @@ import {
 import { AL_GAP_NACK_RELAY_HOP_LIMIT, AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-resource-limits.ts';
 import { planALMessageHandling } from '@shared/al-contracts/al-policy.ts';
 import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
-import { createDefaultInMemoryALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
+import { createDefaultInMemoryALInboundRuntimeStores, createVolatileALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
 import { isALRelayedNackReason, type ALRelayedNackReason } from '@shared/alm/delivery/is-al-relayed-nack-reason.ts';
 import {
@@ -23,6 +23,7 @@ import type {
     ALInboundCommitBundle,
     ALInboundPlanner
 } from '@shared/alm/inbound/al-inbound-admission-store.ts';
+import { toALInboundMessageKey, toALInboundMessageReference } from '@shared/alm/inbound/al-inbound-canonical-message.ts';
 import type { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import type { ALInboundBufferedCopyCarrier } from '@shared/alm/inbound/al-inbound-ordering-validation.ts';
 import {
@@ -39,6 +40,7 @@ import {
 } from '@shared/alm/inbound/control/compute-al-inbound-nack-admission.ts';
 import { readALInboundEffectFacts } from '@shared/alm/inbound/prepare-al-inbound-commit-bundle.ts';
 import { toRtcPublicationHandlingPlan, toRtcRoomSnapshotHandlingPlan } from '@shared/multicast/room-authority/rtc-room-snapshot-admission.ts';
+import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import {
     describe,
@@ -54,6 +56,7 @@ import {
 } from '../../../al-control-test-payloads.ts';
 import { createAvailablePublicationCryptoFixture } from '../../signature/publication-crypto-fixtures.ts';
 import {
+    createInboundTestBackendStores,
     createInboundTestMessage,
     createInboundTestOrderedDelivery,
     INBOUND_TEST_EFFECT_PREPARATION,
@@ -253,6 +256,22 @@ async function computeRetriedArrival(
     return await computeArrival(admissionStore, retried, { peer, carrier: carriers[1] });
 }
 
+/** Commits the relay's first copy over RTC, releases its stored envelope as the lane's sweep does, then plans `copy`. */
+async function computeCopyWithoutEnvelope(first: ALMessage, copy: ALMessage): Promise<ALInboundCommitBundle> {
+    const { backend, stores } = createInboundTestBackendStores({
+        namespace: 'inbound-duplicate-changes',
+        storage: 'memory',
+        observer: createPassThroughIndexedDbOperationObserver()
+    });
+    const { admissionStore } = stores;
+    expect(await admissionStore.commitBundle(await computeArrival(admissionStore, first, { peer: RELAY_PEER, carrier: 'rtc' })))
+        .toBe('committed');
+    const envelopeKey = toALInboundMessageKey(admissionStore.namespace, toALInboundMessageReference(first));
+    expect(await backend.read(envelopeKey, (value) => value)).toBeDefined();
+    await backend.write((transaction) => transaction.remove(envelopeKey));
+    return await computeArrival(admissionStore, copy, { peer: RELAY_PEER, carrier: 'rtc' });
+}
+
 /** The release of the buffered copy of `msg`, computed as the ordered delivery does once its predecessor was admitted. */
 async function computeBufferedRelease(
     store: ALInboundAdmissionStore,
@@ -382,6 +401,29 @@ describe('a duplicate on the other carrier than its first admission (D56, R-S3b-
             status: 'subtree-complete-not-subscribed'
         }]);
         expect(bundle.durableEffects.map((effect) => effect.payload.kind)).toEqual(['send-control']);
+    });
+
+    // On the volatile lane the sweep reclaims an unreceipted first copy's owner row; its live-id marker keeps that the
+    // first admission delivered nothing, so a later receipted copy still confirms nobody.
+    it('answers a receipted retried WS copy with the ACK that confirms nobody after the volatile sweep reclaimed an unreceipted RTC copy\'s owner row', async () => {
+        const volatile = createVolatileALInboundRuntimeStores({ namespace: 'duplicate-changes-volatile' }, undefined);
+        const receipted = createFrozenReceiverMessage('not-subscribed-swept');
+        const unreceipted: ALMessage = {
+            ...receipted,
+            delivery: { reliability: 'best-effort', ack: 'none' },
+            qos: { durability: { algo: 'volatile' } }
+        };
+        const first = await computeArrival(volatile.admissionStore, unreceipted, { peer: NOT_SUBSCRIBED_OVER_RTC_PEER, carrier: 'rtc' });
+        expect(await volatile.admissionStore.commitBundle(first)).toBe('committed');
+        volatile.evictExpired();
+
+        const retried = toRetriedHopCopy({ ...receipted, qos: { durability: { algo: 'volatile' } } });
+        const bundle = await computeArrival(volatile.admissionStore, retried, {
+            peer: NOT_SUBSCRIBED_OVER_RTC_PEER,
+            carrier: 'ws'
+        });
+
+        expect(toRepeatedAcks(bundle).map((ack) => ack.status)).toEqual(['subtree-complete-not-subscribed']);
     });
 
     it('keeps the delivered ACK for a WS copy of a message its RTC copy delivered', async () => {
@@ -725,6 +767,16 @@ describe('a relay answering the retried copy its parent resends', () => {
 
 // 6c: a message that asked for no receipt keeps no relay row, so nothing tells a repair from another copy; the peer the
 // message first arrived from is the one whose copy is passed down again.
+describe('a relay answering the retried copy its parent resends once the stored envelope is gone', () => {
+    it('forwards nothing to the children it still waits on', async () => {
+        const msg = createRelayedMessage('envelope-gone');
+
+        const bundle = await computeCopyWithoutEnvelope(msg, toRetriedHopCopy(msg));
+
+        expect(bundle.durableEffects.map((effect) => effect.payload.kind)).toEqual([]);
+    });
+});
+
 describe('a relay answering a copy of a message that asked for no receipt', () => {
     const UNRECEIPTED = createRelayedMessage('unreceipted');
     const UNRECEIPTED_MSG: ALMessage = { ...UNRECEIPTED, delivery: { reliability: 'at-least-once', ack: 'none' } };
@@ -756,6 +808,26 @@ describe('a relay answering a copy of a message that asked for no receipt', () =
         expect(toRetriedForwards(bundle)).toEqual([{ fromPeerId: INBOUND_TEST_SENDER_PEER_ID, retryPeerIds: DOWNSTREAM_PEER_IDS }]);
         expect(toRepeatedAcks(bundle)).toEqual([]);
         expect(bundle.mutations).toEqual([]);
+    });
+
+    // The lane's sweep releases an envelope whose work ended while its owner row lives, so a forward would read nothing.
+    it('passes down nothing once the stored envelope is gone', async () => {
+        expect(toRetriedForwards(await computeCopyWithoutEnvelope(UNRECEIPTED_MSG, PARENT_COPY))).toEqual([]);
+    });
+
+    // A copy of the live id may name a later deadline than the first; its forward reads the first copy's envelope, so it
+    // must not outlive it, or the lane's sweep would meet a pending forward with no envelope.
+    it('ends a retried forward no later than the stored envelope it reads, whatever deadline the copy names', async () => {
+        const { admissionStore } = createDefaultInMemoryALInboundRuntimeStores();
+        const first = await computeArrival(admissionStore, UNRECEIPTED_MSG, { peer: RELAY_PEER, carrier: 'rtc' });
+        expect(await admissionStore.commitBundle(first)).toBe('committed');
+        const envelopeRetainedUntilMs = Math.max(...first.durableEffects.map((effect) => effect.expireAtTimestamp ?? 0));
+        const later: ALMessage = { ...PARENT_COPY, constraints: { expiresAtMs: envelopeRetainedUntilMs + 60_000 } };
+
+        const bundle = await computeArrival(admissionStore, later, { peer: RELAY_PEER, carrier: 'rtc' });
+
+        const forwards = bundle.durableEffects.filter((effect) => effect.payload.kind === 'forward-message');
+        expect(forwards.map((effect) => effect.expireAtTimestamp)).toEqual([envelopeRetainedUntilMs]);
     });
 
     it('passes down nothing on a lane that forwards no retried copy', async () => {

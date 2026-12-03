@@ -136,7 +136,7 @@ describe.each(['memory', 'indexeddb'] as const)('inbound claims partitioned by c
             await drain([runtimes.rtc, runtimes.ws]);
 
             expect(firstAdmitted.right).toEqual({ kind: 'admitted' });
-            expect(secondAdmitted.right).toEqual({ kind: 'duplicate' });
+            expect(secondAdmitted.right).toEqual({ kind: 'duplicate', cause: 'dedup-row' });
             expect(runtimes[first].dispatchedMsgIds).toEqual(['m1']);
             expect(runtimes[second].dispatchedMsgIds).toEqual([]);
         }

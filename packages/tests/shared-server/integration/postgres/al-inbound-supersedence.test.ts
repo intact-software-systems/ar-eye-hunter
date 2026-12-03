@@ -129,6 +129,30 @@ describe('Postgres inbound shared supersedence', () => {
     });
 });
 
+// Ruled 2026-11-29 (caps S7): a copy of a live id and sender is a duplicate whatever dedup key it names, on every
+// instance of a cluster, since the owner row it reads is the shared store's.
+describe('Postgres inbound live message id', () => {
+    postgresIt('answers a copy under another dedup key on another connection as a duplicate of the live id, writing no owner row', async () => {
+        const [firstStores, secondStores] = await createStores();
+        const message = createMessage('live-id-sender', 1);
+        const underK1 = withSemanticKey(message, 'K1');
+        expect(await firstStores.admissionStore.commitBundle((await readDecision(firstStores.admissionStore, underK1)).bundle))
+            .toBe('committed');
+
+        const copy = await readDecision(secondStores.admissionStore, withSemanticKey(message, 'K2'));
+
+        expect(copy.read.dedupExpiresAt).toBeUndefined();
+        expect(copy.plan.dropReasonCode).toBe('duplicate');
+        expect(copy.bundle.mutations.map((mutation) => mutation.kind)).not.toContain('set-msg-owner');
+        expect(await secondStores.admissionStore.commitBundle(copy.bundle)).toBe('committed');
+        expect(await claimWork(firstStores)).toHaveLength(1);
+    });
+});
+
+function withSemanticKey(message: ALMessage, semanticKey: string): ALMessage {
+    return { ...message, qos: { ...message.qos, dedup: { algo: 'semantic-key', opts: { windowMs: 60_000, semanticKey } } } };
+}
+
 async function createStores(): Promise<readonly [ALInboundRuntimeStores, ALInboundRuntimeStores]> {
     const namespace = `inbound-supersedence-${crypto.randomUUID()}`;
     const queueContext = toALInboundWorkKey(namespace, '').contextId;
