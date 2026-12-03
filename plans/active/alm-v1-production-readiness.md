@@ -1875,7 +1875,7 @@ Notes on the rows that need them:
   WS server does not carry is refused on a WS leg at the origin. The server's refusals stay and
   answer a page that holds an older policy. The matrix rows are
   `granted-topic-send-without-grant-row`, `live-publication-on-outbox-topic` and
-  `topic-ws-does-not-carry`. Seven choices in it were made under the maintainer's overnight
+  `topic-ws-does-not-carry`. Eight choices in it were made under the maintainer's overnight
   instruction of 2026-12-02 and are to be confirmed (section 8). What it leaves, stated in the
   limits page: a declared topic's `maxPayloadBytes`, its `scope` and its `validate` and
   `authorize` callbacks are still answered by the server after the send, and whether a declared
@@ -2953,7 +2953,7 @@ and added one row to the matrix.
    cannot sign, which gets no RTC room send repaired through a relay, is restated when #1005 merges.
 6. **Topic-policy advertisement (A7).** Done in #1026: the server advertises its topic
    declarations in `/api/config` and the page asks them before each carrier leg, so the three
-   strategies give one answer at the send (A7). Its seven choices await confirmation (section 8).
+   strategies give one answer at the send (A7). Its eight choices await confirmation (section 8).
 7. **The hosted fault step and the first rung (P1).** Unblocked by: the campaign's go-ahead,
    which decision 13 asks again with the run list and cost once the workload family runs hosted
    and the hosted fault step exists, and the hosted manifest of item 4. Its files are not read for
