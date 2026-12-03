@@ -10,20 +10,32 @@ import {
 
 type Issues = readonly RallarValidationIssue[];
 
-/** The figures of one section of the limits, each a rate `{ perSecond, burst }` or a number. */
-interface WsCapacitySectionShape {
-    readonly rates: ReadonlySet<string>;
-    readonly numbers: ReadonlySet<string>;
-}
+/** Each figure of each section of the limits, and its shape: a rate `{ perSecond, burst }` or a number. */
+type WsCapacityFigureShapes = {
+    readonly [Section in keyof WsQueueBoxServerCapacityLimits]: {
+        readonly [Figure in keyof WsQueueBoxServerCapacityLimits[Section]]:
+            WsQueueBoxServerCapacityLimits[Section][Figure] extends WsQueueBoxServerCapacityRate ? 'rate' : 'number';
+    };
+};
 
-const SECTION_SHAPES: Readonly<Record<keyof WsQueueBoxServerCapacityLimits, WsCapacitySectionShape>> = {
+/** The one table of the figure keys: the type requires every figure of the contract, with its shape. */
+const FIGURE_SHAPES: WsCapacityFigureShapes = {
     connection: {
-        rates: new Set(['frameRate', 'frameBytes', 'refusalNackRate']),
-        numbers: new Set(['framesInFlight', 'bytesInFlight'])
+        frameRate: 'rate',
+        frameBytes: 'rate',
+        framesInFlight: 'number',
+        bytesInFlight: 'number',
+        refusalNackRate: 'rate'
     },
     sender: {
-        rates: new Set(['sendRate', 'sendBytes']),
-        numbers: new Set(['idCharacters', 'dataHorizonMs', 'signalHorizonMs', 'liveMessages', 'liveBytes', 'tracks'])
+        idCharacters: 'number',
+        dataHorizonMs: 'number',
+        signalHorizonMs: 'number',
+        sendRate: 'rate',
+        sendBytes: 'rate',
+        liveMessages: 'number',
+        liveBytes: 'number',
+        tracks: 'number'
     }
 };
 const RATE_KEYS: ReadonlySet<string> = new Set(['perSecond', 'burst']);
@@ -38,7 +50,7 @@ export function decodeApiV1WsCapacityLimits(value: unknown): Either<Issues, WsQu
         return Either.ofLeft([issue('$', 'invalid-record', 'WS capacity limits must be an object.')]);
     }
     const shapeIssues: Issues = [
-        ...toUnknownKeyIssues(value, new Set(Object.keys(SECTION_SHAPES)), ''),
+        ...toUnknownKeyIssues(value, new Set(Object.keys(FIGURE_SHAPES)), ''),
         ...validateSection(value.connection, 'connection'),
         ...validateSection(value.sender, 'sender')
     ];
@@ -94,13 +106,13 @@ function validateSection(value: ApiJsonValue | undefined, section: keyof WsQueue
     if (!isApiJsonObject(value)) {
         return [issue(section, 'invalid-record', `${section} must be an object.`)];
     }
-    const { rates, numbers } = SECTION_SHAPES[section];
+    const shapes: Readonly<Record<string, 'rate' | 'number'>> = FIGURE_SHAPES[section];
     return [
-        ...toUnknownKeyIssues(value, new Set([...rates, ...numbers]), `${section}.`),
+        ...toUnknownKeyIssues(value, new Set(Object.keys(shapes)), `${section}.`),
         ...Object.entries(value).flatMap(([key, figure]) =>
-            rates.has(key)
+            shapes[key] === 'rate'
                 ? validateRate(figure, `${section}.${key}`)
-                : numbers.has(key) && typeof figure !== 'number'
+                : shapes[key] === 'number' && typeof figure !== 'number'
                 ? [issue(`${section}.${key}`, 'invalid-number', `${section}.${key} must be a number.`)]
                 : []
         )

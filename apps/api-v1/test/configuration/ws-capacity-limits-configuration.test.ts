@@ -74,6 +74,18 @@ test('an unknown key, a non-number, a half-given rate or a figure the limits ref
     }
 });
 
+test('every figure of the ruled defaults, named back at its own value, decodes to the defaults', () => {
+    const named: ApiJsonValue = JSON.parse(JSON.stringify(WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS));
+
+    assert.deepEqual(decodeApiV1WsCapacityLimits(named).right, WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS);
+    for (const [section, figures] of Object.entries(WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS)) {
+        for (const figure of Object.keys(figures)) {
+            const one = { [section]: { [figure]: JSON.parse(JSON.stringify(figures[figure])) } };
+            assert.deepEqual(decodeApiV1WsCapacityLimits(one).right, WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS, figure);
+        }
+    }
+});
+
 test('the decoder names each issue at its figure, with the limits\' own code for a figure they refuse', () => {
     assert.deepEqual(toIssues({ sender: { sendRates: {} } }), [['sender.sendRates', 'unknown-key']]);
     assert.deepEqual(toIssues({ connection: { framesInFlight: '400' } }), [['connection.framesInFlight', 'invalid-number']]);
