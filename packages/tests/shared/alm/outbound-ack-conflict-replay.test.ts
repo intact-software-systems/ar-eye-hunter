@@ -10,7 +10,7 @@ import {
 import { createTestALOutboundControlAdmission } from '@shared-test/shared/create-test-al-outbound-work-port.ts';
 import { BrowserRallarDeliveryRegistry } from '@shared-web/browser/messages/browser-rallar-delivery-registry.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
-import { newALAckControlMessage, newALReceiptControlMessage } from '@shared/al-contracts/al-control.ts';
+import { newALAckControlMessage, newALServerControlMessage } from '@shared/al-contracts/al-control.ts';
 import { createInMemoryALAdmissionState, InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
 import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
 import {
@@ -343,9 +343,9 @@ function isReplay(claim: ALOutboundClaimRun): boolean {
 }
 
 function toCompleteServerReceipt(message: ALMessage, nowMs: number): ALMessage {
-    return newALReceiptControlMessage(
-        { v: 4, msgId: 'receipt', senderId: 'server', ts: nowMs, traceId: 'trace-outbound-ack-conflict-replay' },
-        {
+    return newALServerControlMessage({ v: 4, msgId: 'receipt', senderId: 'server', ts: nowMs, traceId: 'trace-outbound-ack-conflict-replay' }, {
+        type: 'receipt',
+        payload: {
             msgId: message.id.msgId,
             originPeerId: 'sender',
             expectedRecipientPeerIds: ['receiver'],
@@ -355,7 +355,7 @@ function toCompleteServerReceipt(message: ALMessage, nowMs: number): ALMessage {
             phase: 'complete',
             observedAtEpochMs: nowMs
         }
-    );
+    });
 }
 
 function toDeliveredAck(message: ALMessage, nowMs: number): ALMessage {

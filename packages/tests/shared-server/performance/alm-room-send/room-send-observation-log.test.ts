@@ -4,8 +4,8 @@ import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import {
     newALAckControlMessage,
     newALNackControlMessage,
-    newALReceiptControlMessage,
     newALRepairControlMessage,
+    newALServerControlMessage,
     type ALReceiptPayload
 } from '@shared/al-contracts/al-control.ts';
 
@@ -46,19 +46,21 @@ function toCopyFrame(seq: number): string {
 }
 
 function toReceiptFrame(seq: number, phase: ALReceiptPayload['phase']): string {
-    return JSON.stringify(newALReceiptControlMessage(
-        { v: 4, msgId: `receipt-${seq}-${phase}`, senderId: 'default-qbox-server', ts: 1_800_000_000_100, traceId: 'trace-1' },
-        {
-            msgId: `${PUBLISHER}-send-${seq}`,
-            originPeerId: PUBLISHER,
-            expectedRecipientPeerIds: ['session-02-b', 'session-03-c'],
-            confirmedRecipientPeerIds: phase === 'complete' ? ['session-02-b', 'session-03-c'] : [],
-            outsideAudienceRecipientPeerIds: [],
-            snapshotVersion: 1,
-            phase,
-            observedAtEpochMs: 1_800_000_000_100
-        }
-    ));
+    return JSON.stringify(
+        newALServerControlMessage({ v: 4, msgId: `receipt-${seq}-${phase}`, senderId: 'default-qbox-server', ts: 1_800_000_000_100, traceId: 'trace-1' }, {
+            type: 'receipt',
+            payload: {
+                msgId: `${PUBLISHER}-send-${seq}`,
+                originPeerId: PUBLISHER,
+                expectedRecipientPeerIds: ['session-02-b', 'session-03-c'],
+                confirmedRecipientPeerIds: phase === 'complete' ? ['session-02-b', 'session-03-c'] : [],
+                outsideAudienceRecipientPeerIds: [],
+                snapshotVersion: 1,
+                phase,
+                observedAtEpochMs: 1_800_000_000_100
+            }
+        })
+    );
 }
 
 function toNackFrame(seq: number): string {

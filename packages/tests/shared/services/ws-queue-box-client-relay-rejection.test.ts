@@ -5,7 +5,7 @@ import { AL_CONTROL_NACK_TYPE_ID, AL_CONTROL_RECEIPT_TYPE_ID } from '@shared/al-
 import { decodeALNackPayload, decodeALReceiptPayload } from '@shared/al-contracts/al-control-value-codec.ts';
 import {
     newALNackControlMessage,
-    newALReceiptControlMessage,
+    newALServerControlMessage,
     type ALNackReason,
     type ALReceiptPayload
 } from '@shared/al-contracts/al-control.ts';
@@ -654,9 +654,15 @@ function exclusiveRoomBroadcast(msgId: string, senderId: string): ALMessage {
 /** The server's receipt of `phase` for an origin message of `a`, whose frozen audience is `b`. */
 function serverReceipt(msgId: string, phase: ALReceiptPayload['phase']): ALMessage {
     const observedAtEpochMs = Date.now();
-    return newALReceiptControlMessage(
-        { v: 4, msgId: `receipt-${phase}-${msgId}`, senderId: 'server-1', ts: observedAtEpochMs, traceId: 'trace-ws-queue-box-client-relay-rejection' },
-        {
+    return newALServerControlMessage({
+        v: 4,
+        msgId: `receipt-${phase}-${msgId}`,
+        senderId: 'server-1',
+        ts: observedAtEpochMs,
+        traceId: 'trace-ws-queue-box-client-relay-rejection'
+    }, {
+        type: 'receipt',
+        payload: {
             msgId,
             originPeerId: 'a',
             expectedRecipientPeerIds: ['b'],
@@ -666,7 +672,7 @@ function serverReceipt(msgId: string, phase: ALReceiptPayload['phase']): ALMessa
             phase,
             observedAtEpochMs
         }
-    );
+    });
 }
 
 /** The server's NACK of an origin message of `a`, as `route` sends it after admission. */

@@ -8,7 +8,7 @@ import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import {
     newALAckControlMessage,
     newALNackControlMessage,
-    newALReceiptControlMessage
+    newALServerControlMessage
 } from '@shared/al-contracts/al-control.ts';
 import type { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { readALInboundMessageAuthorization, toALInboundReceiver } from '@shared/alm/inbound/read-al-inbound-message-authorization.ts';
@@ -287,9 +287,9 @@ function createGapNack(fromPeerId: string): ALMessage {
 }
 
 function createServerReceipt(): ALMessage {
-    return newALReceiptControlMessage(
-        { v: 4, msgId: 'receipt-1', senderId: 'server', ts: 1, traceId: 'trace-read-al-inbound-message-authorization' },
-        {
+    return newALServerControlMessage({ v: 4, msgId: 'receipt-1', senderId: 'server', ts: 1, traceId: 'trace-read-al-inbound-message-authorization' }, {
+        type: 'receipt',
+        payload: {
             msgId: 'message-1',
             originPeerId: 'origin',
             expectedRecipientPeerIds: ['recipient'],
@@ -299,5 +299,5 @@ function createServerReceipt(): ALMessage {
             phase: 'admitted',
             observedAtEpochMs: 1
         }
-    );
+    });
 }

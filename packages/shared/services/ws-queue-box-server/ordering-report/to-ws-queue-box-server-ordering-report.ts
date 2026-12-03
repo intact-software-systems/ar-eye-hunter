@@ -1,5 +1,5 @@
 import { AL_MESSAGE_ENVELOPE_VERSION, type ALMessage } from '../../../al-contracts/al-contract.ts';
-import { newALOrderingReportControlMessage } from '../../../al-contracts/al-control.ts';
+import { newALServerControlMessage } from '../../../al-contracts/al-control.ts';
 import { decodePersistedALMessageValue } from '../../../al-contracts/al-message-persistence-validation.ts';
 import { normalizeALQosPolicy, resolveALMessageExpireAtMs } from '../../../al-contracts/al-policy.ts';
 import { computeALOutboundDefaultExpiresAtMs } from '../../../alm/outbound/to-al-outbound-message.ts';
@@ -44,14 +44,17 @@ export function toWsQueueBoxServerOrderingReport(input: ToWsQueueBoxServerOrderi
         ts: input.nowMs,
         traceId: message.id.traceId
     };
-    const control = newALOrderingReportControlMessage(id, {
-        msgId: message.id.msgId,
-        originPeerId,
-        orderingKey: ordering.orderingKey,
-        seq: ordering.seq,
-        audiencePeerIds,
-        droppedPeerIds: input.droppedPeerIds.filter((peerId) => audiencePeerIds.includes(peerId)),
-        observedAtEpochMs: input.nowMs
+    const control = newALServerControlMessage(id, {
+        type: 'ordering-report',
+        payload: {
+            msgId: message.id.msgId,
+            originPeerId,
+            orderingKey: ordering.orderingKey,
+            seq: ordering.seq,
+            audiencePeerIds,
+            droppedPeerIds: input.droppedPeerIds.filter((peerId) => audiencePeerIds.includes(peerId)),
+            observedAtEpochMs: input.nowMs
+        }
     });
     const expiresAtMs = resolveALMessageExpireAtMs(message, normalizeALQosPolicy(message).effective) ??
         computeALOutboundDefaultExpiresAtMs(message);

@@ -19,7 +19,7 @@ import {
     newALRoute,
     type ALMessage
 } from '@shared/al-contracts/al-contract.ts';
-import { newALReceiptControlMessage } from '@shared/al-contracts/al-control.ts';
+import { newALServerControlMessage } from '@shared/al-contracts/al-control.ts';
 import { decodePersistedALMessage, decodePersistedALMessageValue } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { ALAdmissionCorruptionError } from '@shared/alm/al-admission-decoder.ts';
 import type { ALOutboundCapturedPolicy } from '@shared/alm/outbound/admission/al-outbound-admission-validation.ts';
@@ -206,9 +206,9 @@ describe('QueueBoxPubSubBridge', () => {
             receiptObserver: (observation) => observations.push(observation)
         });
         const receipt = decodePersistedALMessageValue({
-            ...newALReceiptControlMessage(
-                { v: 4, msgId: 'receipt-1', senderId: 'server', ts: Date.now(), traceId: 'trace-receipt-subject-1' },
-                {
+            ...newALServerControlMessage({ v: 4, msgId: 'receipt-1', senderId: 'server', ts: Date.now(), traceId: 'trace-receipt-subject-1' }, {
+                type: 'receipt',
+                payload: {
                     msgId: 'subject',
                     originPeerId: 'origin',
                     phase: 'complete',
@@ -218,7 +218,7 @@ describe('QueueBoxPubSubBridge', () => {
                     snapshotVersion: 7,
                     observedAtEpochMs: 1000
                 }
-            ),
+            }),
             constraints: { expiresAtMs: Date.now() + 30_000 }
         });
 

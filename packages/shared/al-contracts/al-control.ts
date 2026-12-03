@@ -303,14 +303,17 @@ export function newALRepairControlMessage(id: ALMessage['id'], payload: ALRepair
     return newALControlMessage(id, { type: 'repair', payload: decodeALRepairPayload(payload) });
 }
 
-/** The receipt's envelope sender is whoever aggregated it; the payload names only the origin it is for. */
-export function newALReceiptControlMessage(id: ALMessage['id'], payload: ALReceiptPayload): ALMessage {
-    return newALControlMessage(id, { type: 'receipt', payload: decodeALReceiptPayload(payload) });
-}
-
-/** The report's envelope sender is the server that dequeued the row; the payload names only the origin it is for. */
-export function newALOrderingReportControlMessage(id: ALMessage['id'], payload: ALOrderingReportPayload): ALMessage {
-    return newALControlMessage(id, { type: 'ordering-report', payload: decodeALOrderingReportPayload(payload) });
+/**
+ * A control the WS server sends an origin about the origin's own message: its envelope sender is the server that
+ * aggregated the receipt or dequeued the reported row, and the payload names only the origin it is for.
+ */
+export function newALServerControlMessage(id: ALMessage['id'], control: ALServerControlMessage): ALMessage {
+    return newALControlMessage(
+        id,
+        control.type === 'receipt'
+            ? { type: 'receipt', payload: decodeALReceiptPayload(control.payload) }
+            : { type: 'ordering-report', payload: decodeALOrderingReportPayload(control.payload) }
+    );
 }
 
 /** The peer a control is addressed to: the payload's receiver, or the origin a server control is for. */

@@ -12,8 +12,7 @@ import {
 import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-codec.ts';
 import {
     newALAckControlMessage,
-    newALOrderingReportControlMessage,
-    newALReceiptControlMessage,
+    newALServerControlMessage,
     type ALReceiptPayload
 } from '@shared/al-contracts/al-control.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
@@ -538,9 +537,9 @@ export function createServerReceipt(
         confirmedRecipientPeerIds: []
     }
 ): ALMessage {
-    return newALReceiptControlMessage(
-        { v: 4, msgId: answer.controlMsgId, senderId: 'server', ts: Date.now(), traceId: 'trace-server-receipt' },
-        {
+    return newALServerControlMessage({ v: 4, msgId: answer.controlMsgId, senderId: 'server', ts: Date.now(), traceId: 'trace-server-receipt' }, {
+        type: 'receipt',
+        payload: {
             msgId: message.id.msgId,
             originPeerId: message.id.senderId,
             expectedRecipientPeerIds,
@@ -550,7 +549,7 @@ export function createServerReceipt(
             phase,
             observedAtEpochMs: Date.now()
         }
-    );
+    });
 }
 
 /** The WS server's ordering report of a WS-leg send: whom it routed the sequence to, and whom its dequeue dropped. */
@@ -559,9 +558,9 @@ export function createServerOrderingReport(
     audiencePeerIds: readonly string[],
     droppedPeerIds: readonly string[] = []
 ): ALMessage {
-    return newALOrderingReportControlMessage(
-        { v: 4, msgId: `report-${message.id.msgId}`, senderId: 'server', ts: Date.now(), traceId: 'trace-server-report' },
-        {
+    return newALServerControlMessage({ v: 4, msgId: `report-${message.id.msgId}`, senderId: 'server', ts: Date.now(), traceId: 'trace-server-report' }, {
+        type: 'ordering-report',
+        payload: {
             msgId: message.id.msgId,
             originPeerId: message.id.senderId,
             orderingKey: message.ordering!.orderingKey!,
@@ -570,7 +569,7 @@ export function createServerOrderingReport(
             droppedPeerIds,
             observedAtEpochMs: Date.now()
         }
-    );
+    });
 }
 
 /** Holds claims until the supplied real fixture owners have completed all work they started. */

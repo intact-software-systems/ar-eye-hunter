@@ -4,9 +4,8 @@ import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import {
     newALAckControlMessage,
     newALNackControlMessage,
-    newALOrderingReportControlMessage,
-    newALReceiptControlMessage,
-    newALRepairControlMessage
+    newALRepairControlMessage,
+    newALServerControlMessage
 } from '@shared/al-contracts/al-control.ts';
 
 import type { RoomSendOrdering } from '../../../../../apps/api-v1/scripts/perf/alm-room-send/room-send-ordering.ts';
@@ -81,15 +80,18 @@ describe('toRoomSendSocketRead', () => {
     });
 
     it('reads a receipt control as a receipt of the send it names, in its phase', () => {
-        const receipt = newALReceiptControlMessage(CONTROL_ID, {
-            msgId: SEND_MSG_ID,
-            originPeerId: PUBLISHER,
-            expectedRecipientPeerIds: ['session-02-b'],
-            confirmedRecipientPeerIds: [],
-            outsideAudienceRecipientPeerIds: [],
-            snapshotVersion: 1,
-            phase: 'timed-out',
-            observedAtEpochMs: OBSERVED_AT_EPOCH_MS
+        const receipt = newALServerControlMessage(CONTROL_ID, {
+            type: 'receipt',
+            payload: {
+                msgId: SEND_MSG_ID,
+                originPeerId: PUBLISHER,
+                expectedRecipientPeerIds: ['session-02-b'],
+                confirmedRecipientPeerIds: [],
+                outsideAudienceRecipientPeerIds: [],
+                snapshotVersion: 1,
+                phase: 'timed-out',
+                observedAtEpochMs: OBSERVED_AT_EPOCH_MS
+            }
         });
 
         expect(toRead(receipt)).toEqual({
@@ -173,14 +175,17 @@ describe('toRoomSendSocketRead', () => {
     });
 
     it('leaves an ordering report unclassified, under its payload type: the cell has no list for one', () => {
-        const report = newALOrderingReportControlMessage(CONTROL_ID, {
-            msgId: SEND_MSG_ID,
-            originPeerId: PUBLISHER,
-            orderingKey: 'room-track',
-            seq: 3,
-            audiencePeerIds: ['session-02-b'],
-            droppedPeerIds: [],
-            observedAtEpochMs: OBSERVED_AT_EPOCH_MS
+        const report = newALServerControlMessage(CONTROL_ID, {
+            type: 'ordering-report',
+            payload: {
+                msgId: SEND_MSG_ID,
+                originPeerId: PUBLISHER,
+                orderingKey: 'room-track',
+                seq: 3,
+                audiencePeerIds: ['session-02-b'],
+                droppedPeerIds: [],
+                observedAtEpochMs: OBSERVED_AT_EPOCH_MS
+            }
         });
 
         expect(toRead(report)).toEqual({

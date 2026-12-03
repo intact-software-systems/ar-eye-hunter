@@ -19,9 +19,8 @@ import {
     decodeALPeerControlMessage,
     newALAckControlMessage,
     newALNackControlMessage,
-    newALOrderingReportControlMessage,
-    newALReceiptControlMessage,
     newALRepairControlMessage,
+    newALServerControlMessage,
     parseALControlMessage,
     prepareALNackControlMessage,
     type ALAckPayload,
@@ -315,7 +314,7 @@ describe('AL control message codec', () => {
     });
 
     it('round-trips a receipt addressed and routed to its origin', () => {
-        const message = newALReceiptControlMessage({ ...controlId, senderId: 'server' }, receipt);
+        const message = newALServerControlMessage({ ...controlId, senderId: 'server' }, { type: 'receipt', payload: receipt });
         expect(message.payload.typeId).toBe('al.control.receipt.v1');
         expect(message.targets).toEqual({ mode: 'unicast', toPeerId: 'origin' });
         expect(message.route).toMatchObject({ topicId: 'al-control', resourceId: 'msg-1', contextId: 'origin' });
@@ -338,13 +337,13 @@ describe('AL control message codec', () => {
     });
 
     it('refuses a receipt whose unicast target is not its origin', () => {
-        const valid = newALReceiptControlMessage(controlId, receipt);
+        const valid = newALServerControlMessage(controlId, { type: 'receipt', payload: receipt });
         expect(decodeALControlMessage({ ...valid, targets: { mode: 'unicast', toPeerId: 'other' } }).left)
             .toMatchObject({ code: 'malformed' });
     });
 
     it('round-trips an ordering report addressed and routed to its origin', () => {
-        const message = newALOrderingReportControlMessage({ ...controlId, senderId: 'server' }, orderingReport);
+        const message = newALServerControlMessage({ ...controlId, senderId: 'server' }, { type: 'ordering-report', payload: orderingReport });
 
         expect(message.payload.typeId).toBe('al.control.ordering-report.v1');
         expect(message.targets).toEqual({ mode: 'unicast', toPeerId: 'origin' });
@@ -365,7 +364,7 @@ describe('AL control message codec', () => {
     });
 
     it('refuses an ordering report as a peer control: it is the server\'s word and travels apart', () => {
-        const message = newALOrderingReportControlMessage({ ...controlId, senderId: 'server' }, orderingReport);
+        const message = newALServerControlMessage({ ...controlId, senderId: 'server' }, { type: 'ordering-report', payload: orderingReport });
 
         expect(decodeALPeerControlMessage(message).left).toMatchObject({ code: 'unsupported' });
     });
