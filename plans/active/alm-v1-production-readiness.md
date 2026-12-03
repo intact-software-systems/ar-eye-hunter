@@ -2411,7 +2411,7 @@ Product and receipt behaviour:
 | The publication stage awaits each due lane's submit in turn (`backlog`)                       | read                                      | Queued: item 26                                                     |
 | The WS ingress reads proxy rules statically (`backlog`)                                       | read                                      | Limit: Delivery and repeats                                         |
 | A ruling asked on the `superseded` settlement's `traceId` (`backlog`)                         | read                                      | Dropped: the stage and the durable path agree, pinned by a test     |
-| A held send frozen before it was held runs to its retry on `unknown-key` (`backlog`)          | read                                      | Queued: item 26                                                     |
+| A held send frozen before it was held runs to its retry on `unknown-key` (`backlog`)          | read                                      | Built in #1047                                                      |
 | A hop-end's reason is lost when it reaches the relay first (`backlog`)                        | read                                      | Limit: Preview capabilities                                         |
 | A forwarded hop-end lost on the way leaves its recipient unconfirmed (`backlog`)              | read                                      | Queued: item 11                                                     |
 | A dequeue re-plan refused `unsupported` after a reload ends a sent message (`backlog`)        | read                                      | Queued: item 26                                                     |
@@ -2495,7 +2495,7 @@ Lane, harness and hosted:
 | ------------------------------------------------------------------------------- | ------------------------------ | ------------------------------------- |
 | The IndexedDB diagnostics test's load flake (`backlog`)                         | read; cause likely, not proven | Queued: item 26                       |
 | `control-generated-alm-reload` cases never assert their result (`backlog`)      | read                           | Dropped: fixed by #853                |
-| The `al-durable-work-ownership` takeover test races a running batch (`backlog`) | read                           | Queued: item 26                       |
+| The `al-durable-work-ownership` takeover test races a running batch (`backlog`) | read                           | Built in #1047                        |
 | Authored role timeouts exceed the lane's 180 s role deadline (`backlog`)        | read; count not redone         | Dropped: a guard deadline, by design  |
 | The `receipted-relay-path` tree poll never shown to wait (`backlog`)            | read                           | Dropped: the poll was removed by #822 |
 | The lane's fixed users carry principal state across runs (`backlog`)            | read                           | Queued: item 1                        |
@@ -2530,11 +2530,12 @@ The lists also named statements in the QoS addendum (its two "next slice" senten
 product plan (its header, its lines on the measured path and its section 10.3) as stale; they are
 dated history and not false today, so they were left as they are.
 
-In all, 95 rows. Product and receipt behaviour, 47: 28 queued, 11 limits, 6 dropped, 2 after 1.0.
-RTC routing and overlap, 7: 4 queued, 1 limit, 1 dropped, 1 after 1.0. Roadmap and D642, 14: 1
-queued, 12 dropped, 1 outside ALM. Lane, harness and hosted, 16: 13 queued, 3 dropped. The QoS
-addendum and plan, 11: 4 queued, 3 limits, 3 dropped, 1 outside ALM. Overall: 50 queued, 15
-limits, 25 dropped, 3 after 1.0 and 2 outside ALM.
+In all, 95 rows, counted as the triage left them on 2026-12-02: a row built since then says so in
+its table and is still counted here as it was then. Product and receipt behaviour, 47: 28 queued,
+11 limits, 6 dropped, 2 after 1.0. RTC routing and overlap, 7: 4 queued, 1 limit, 1 dropped, 1
+after 1.0. Roadmap and D642, 14: 1 queued, 12 dropped, 1 outside ALM. Lane, harness and hosted,
+16: 13 queued, 3 dropped. The QoS addendum and plan, 11: 4 queued, 3 limits, 3 dropped, 1 outside
+ALM. Overall: 50 queued, 15 limits, 25 dropped, 3 after 1.0 and 2 outside ALM.
 
 Exit criterion 2, item by item. Every id of section 5 that was a Decide or a Should before the
 triage, with its class now and where it ends:
@@ -3325,9 +3326,11 @@ and added one row to the matrix.
     requests as the files allow.
     - (a) The publication stage awaits each due lane's carrier submit in turn (P12): run the due
       lanes concurrently. Meets `al-outbound-publication-stage.ts`.
-    - (b) A held send whose audience was frozen before it was held is judged at the dequeue that
-      first keys its room and ends `rejected`, as D597 does one step earlier. After #1005. Meets
-      `compute-rtc-receipt-key-refusal.ts`.
+    - (b) Built in #1047: a held send whose audience was frozen before it was held is judged at the
+      dequeue that first has its room and, when a recipient has no key, ends `rejected` with the
+      answer and reason D597 gives one step earlier, through the same owner. The judgement reads the
+      stored frame, which carries no proof until the dispatch that judges it signs it, so a signed
+      row is left alone. No write changes.
     - (c) A dequeue re-plan refused `unsupported` settles the handle only on a first dispatch, so a
       message already sent is not ended `rejected`. Meets
       `resolve-al-outbound-replan-refusal-settlement.ts`.
@@ -3357,10 +3360,10 @@ and added one row to the matrix.
     - (k) R13: one test publishes two transitions of one server track concurrently under a forced
       sender-version conflict; green closes R13 citing D780, red is fixed or printed as a limit.
       Meets the WS server's outbound planning.
-    - (l) Two unit-test races: the IndexedDB diagnostics case that reads its drain events before
-      they are reported under load, and the `al-durable-work-ownership` takeover test that runs
-      while a batch may still run. Meets `inbound-admission-diagnostics.test.ts` and
-      `al-durable-work-ownership.test.ts`.
+    - (l) Two unit-test races. The `al-durable-work-ownership` takeover test that ran while a batch
+      might still run is fixed in #1047: it joins its bootstrap batch before it reads. Still queued:
+      the IndexedDB diagnostics case that reads its drain events before they are reported under
+      load. Meets `inbound-admission-diagnostics.test.ts`.
 
     Unblocked by: nothing for (a), (c), (d), (g) and (i) to (l); #1005 for (b); #1019 for (e) and
     (f); #1002 and #1003 for (h). (e) completes a work row inside an existing commit of the
