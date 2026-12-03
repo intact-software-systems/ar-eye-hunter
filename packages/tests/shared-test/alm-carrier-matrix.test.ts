@@ -352,7 +352,22 @@ const EXPECTED_OUTCOMES = {
         rtc: toRefusedBy('peer', 'resync-required'),
         'rtc-with-ws-fallback': toRefusedBy('peer', 'resync-required')
     },
-    'snapshot-floor-catch-up': { ws: DELIVERED, rtc: DELIVERED, 'rtc-with-ws-fallback': DELIVERED }
+    'snapshot-floor-catch-up': { ws: DELIVERED, rtc: DELIVERED, 'rtc-with-ws-fallback': DELIVERED },
+    'granted-topic-send-without-grant-row': {
+        ws: toRefusedBy('origin', 'no-publish-grant'),
+        rtc: toRefusedBy('origin', 'no-publish-grant'),
+        'rtc-with-ws-fallback': toRefusedBy('origin', 'no-publish-grant')
+    },
+    'live-publication-on-outbox-topic': {
+        ws: toRefusedBy('origin', 'unsupported'),
+        rtc: toRefusedBy('origin', 'unsupported'),
+        'rtc-with-ws-fallback': toRefusedBy('origin', 'unsupported')
+    },
+    'topic-ws-does-not-carry': {
+        ws: toRefusedBy('origin', 'unsupported'),
+        rtc: DELIVERED,
+        'rtc-with-ws-fallback': DELIVERED
+    }
 } as const;
 
 const LEFT_SENDER_CELL =
