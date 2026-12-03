@@ -93,9 +93,17 @@ function toAssertedValue(
     resultName: string,
     field: string
 ): RallarBlackBoxTestAssertCommand['expected'] | undefined {
+    return toAssertion(recipe, resultName, field)?.expected;
+}
+
+function toAssertion(
+    recipe: RallarBlackBoxTestRecipe,
+    resultName: string,
+    field: string
+): RallarBlackBoxTestAssertCommand | undefined {
     const source = `resultCache.${recipe.recipeId}-${resultName}.value.${field}`;
     const assertion = recipe.commands.find((command) => command.kind === 'assert' && command.source === source);
-    return assertion?.kind === 'assert' ? assertion.expected : undefined;
+    return assertion?.kind === 'assert' ? assertion : undefined;
 }
 
 function toSequences(from: number, to: number): readonly number[] {
@@ -223,7 +231,7 @@ describe('hand-over-mid-stream', () => {
         expect(release).toBeLessThan(send7 ?? -1);
     });
 
-    it('reads every handle acknowledged, and sends 1 and 4 to 6 handed over from RTC to WS on not-ready', () => {
+    it('reads every handle acknowledged, and sends 1 and 4 to 6 handed over from RTC to WS', () => {
         for (const seq of toSequences(1, 10)) {
             expect(toAssertedValue(cell.sender, `observe-acknowledged-${seq}`, 'state'), String(seq)).toBe('acknowledged');
         }
@@ -231,7 +239,17 @@ describe('hand-over-mid-stream', () => {
             const resultName = `observe-acknowledged-${seq}`;
             expect(toAssertedValue(cell.sender, resultName, 'carrierFallback.from'), String(seq)).toBe('rtc');
             expect(toAssertedValue(cell.sender, resultName, 'carrierFallback.to'), String(seq)).toBe('ws');
-            expect(toAssertedValue(cell.sender, resultName, 'carrierFallback.reason'), String(seq)).toBe('not-ready');
+        }
+    });
+
+    it('reads sends 1 and 6 handed over on their own not-ready attempts, and 4 and 5 on theirs or taken by a higher held send', () => {
+        for (const seq of [1, 6]) {
+            const reason = toAssertion(cell.sender, `observe-acknowledged-${seq}`, 'carrierFallback.reason');
+            expect(reason, String(seq)).toMatchObject({ operator: 'equals', expected: 'not-ready' });
+        }
+        for (const seq of [4, 5]) {
+            const reason = toAssertion(cell.sender, `observe-acknowledged-${seq}`, 'carrierFallback.reason');
+            expect(reason, String(seq)).toMatchObject({ operator: 'matches', expected: '^(not-ready|track-order)$' });
         }
         for (const seq of [2, 3, 7, 8, 9, 10]) {
             expect(toAssertedValue(cell.sender, `observe-acknowledged-${seq}`, 'carrierFallback.to'), String(seq))

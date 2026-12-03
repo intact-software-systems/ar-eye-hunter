@@ -52,6 +52,27 @@ export function toHandedOverLegAssertions(step: AlmConformanceMessageStepInput):
     return toAcknowledgedFactAssertions(step, HANDED_OVER_LEG_FACTS);
 }
 
+/**
+ * The send of `step.index`, one of several held at once, was handed from its RTC leg to WS after admission: on its own
+ * `not-ready` attempts, or taken as `track-order` by a higher send of the track whose third attempt came first (ruling
+ * 9). Each leg's attempts run on their own schedule, so which of the held sends triggers first is not fixed.
+ */
+export function toHandedOverWithTrackAssertions(
+    step: AlmConformanceMessageStepInput
+): readonly RallarBlackBoxTestCommand[] {
+    return [
+        ...toHandedOverLegAssertions(step),
+        toResultAssertion({
+            step,
+            name: `assert-carrierFallback-reason-${step.index}`,
+            resultName: `observe-acknowledged-${step.index}`,
+            field: 'carrierFallback.reason',
+            operator: 'matches',
+            expected: '^(not-ready|track-order)$'
+        })
+    ];
+}
+
 /** The send of `step.index` was refused `congested` at RTC admission and went to WS at once (D185). */
 export function toCongestedAtAdmissionAssertions(
     step: AlmConformanceMessageStepInput
