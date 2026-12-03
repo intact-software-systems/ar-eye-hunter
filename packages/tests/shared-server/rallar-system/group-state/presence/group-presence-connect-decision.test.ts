@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import type { GroupStateMutationCommand, GroupStateMutationService } from '@shared-server/rallar-system/group-state/group-state-service-contracts.ts';
-import type { GroupMutationComputed, GroupMutationRead } from '@shared-server/rallar-system/group-state/mutation/group-mutation-contracts.ts';
+import type {
+    GroupMutationComputed,
+    GroupMutationRead,
+    GroupMutationReceipt
+} from '@shared-server/rallar-system/group-state/mutation/group-mutation-contracts.ts';
 import { canConnectGroupPresenceAtGeneration } from '@shared-server/rallar-system/group-state/policy/group-presence-connection-generation-policy.ts';
 import {
     readAndComputeGroupPresenceConnect,
@@ -195,11 +199,41 @@ describe('group presence connect read and compute', () => {
         expect(outcome.status).toBe('ready-to-commit');
         expect(outcome.status === 'ready-to-commit' ? outcome.computed.outcome : null).toBe('no-op');
     });
+
+    it('keeps an idempotency conflict\'s answer under a recorded close of the asserted generation', async () => {
+        const computed: GroupMutationComputed = {
+            outcome: 'idempotency-conflict',
+            existingCommandHash: 'sha256:existing',
+            receivedCommandHash: 'sha256:command'
+        };
+        const outcome = await readAndComputeAfterRecordedClose({
+            recordedClosedGenerationId: 'ws-generation-1',
+            clientSessions: [],
+            computedInPlaceOfPolicy: computed
+        });
+
+        expect(outcome.status).toBe('ready-to-commit');
+        expect(outcome.status === 'ready-to-commit' ? outcome.computed : null).toBe(computed);
+    });
+
+    it.each(['replay', 'no-op'] as const)(
+        'refuses a %s of the recorded closed generation as inactive',
+        async (committableOutcome) => {
+            const outcome = await readAndComputeAfterRecordedClose({
+                recordedClosedGenerationId: 'ws-generation-1',
+                clientSessions: [],
+                computedInPlaceOfPolicy: { outcome: committableOutcome, rejectionCode: null, receipt: {} as GroupMutationReceipt }
+            });
+
+            expect(outcome).toEqual({ status: 'inactive', sessionId: 'session-1', generationId: 'generation-1' });
+        }
+    );
 });
 
 interface RecordedCloseDecisionInput {
     readonly recordedClosedGenerationId: string;
     readonly clientSessions: CreateDecisionDependenciesInput['clientSessions'];
+    readonly computedInPlaceOfPolicy?: GroupMutationComputed;
 }
 
 async function readAndComputeAfterRecordedClose(input: RecordedCloseDecisionInput): Promise<GroupPresenceConnectOutcome> {
@@ -208,7 +242,8 @@ async function readAndComputeAfterRecordedClose(input: RecordedCloseDecisionInpu
         observations: [],
         closedAtObservation: false,
         clientSessions: input.clientSessions,
-        recordedClosedGenerationId: input.recordedClosedGenerationId
+        recordedClosedGenerationId: input.recordedClosedGenerationId,
+        computedInPlaceOfPolicy: input.computedInPlaceOfPolicy
     });
     return await readAndComputeGroupPresenceConnect({
         command: dependencies.command,
@@ -226,6 +261,8 @@ interface CreateDecisionDependenciesInput {
     readonly clientSessions: readonly Pick<ClientSession, 'generationId' | 'connectedAtEpochMs'>[];
     /** The generation the session's close row records as closed, or no close row. */
     readonly recordedClosedGenerationId?: string;
+    /** The mutation compute's answer when it is not the generation policy's, such as a replay or an idempotency conflict. */
+    readonly computedInPlaceOfPolicy?: GroupMutationComputed;
 }
 
 interface DecisionDependencies {
@@ -275,7 +312,7 @@ function createMutationServiceFixture(
         ...({} as GroupMutationRead),
         targetClientSessions: input.clientSessions.map((session) => toClientSessionEntry(session))
     };
-    const computed = computeGenerationPolicyOutcome(input.clientSessions);
+    const computed = input.computedInPlaceOfPolicy ?? computeGenerationPolicyOutcome(command, input.clientSessions);
     const service: GroupStateMutationService = {
         read: async (receivedCommand) => {
             expect(receivedCommand).toBe(command);
@@ -306,12 +343,16 @@ function createMutationServiceFixture(
 
 /** The real generation policy over the session's rows; the rest of the compute is a no-op. */
 function computeGenerationPolicyOutcome(
+    command: GroupStateMutationCommand,
     clientSessions: CreateDecisionDependenciesInput['clientSessions']
 ): GroupMutationComputed {
+    if (command.command.operation !== 'connectPresence') {
+        throw new Error('The presence decision computes only a presence connect');
+    }
     const generationDecision = canConnectGroupPresenceAtGeneration({
         clientSessions: clientSessions.map((session) => toClientSessionEntry(session).value),
-        connectionGenerationId: 'ws-generation-1',
-        nowEpochMs: 2_000
+        connectionGenerationId: command.command.input.connectionGenerationId,
+        nowEpochMs: command.facts.nowEpochMs
     });
     return (generationDecision.allowed
         ? { outcome: 'no-op', receipt: {} }
@@ -481,20 +522,24 @@ function connectCommand(): GroupStateMutationCommand {
                 reason: null
             }
         },
-        facts: {
-            traceId: 'trace-group-presence-connect-decision',
-            nowEpochMs: 2_000,
-            attemptAtEpochMs: 2_000,
-            expireAtEpochMs: 604_802_000,
-            serviceId: 'server-1',
-            eventId: 'event-1',
-            commandHash: 'sha256:command',
-            attemptCount: 1,
-            resolvedJoinCode: null,
-            joinCodeVerifier: null,
-            internalAuthority: 'none',
-            capacity: { defaultMaxMembers: null },
-            authenticatedAuthority: { principalId: 'owner', sessionId: 'session-1' }
-        }
+        facts: connectCommandFacts()
+    };
+}
+
+function connectCommandFacts(): GroupStateMutationCommand['facts'] {
+    return {
+        traceId: 'trace-group-presence-connect-decision',
+        nowEpochMs: 2_000,
+        attemptAtEpochMs: 2_000,
+        expireAtEpochMs: 604_802_000,
+        serviceId: 'server-1',
+        eventId: 'event-1',
+        commandHash: 'sha256:command',
+        attemptCount: 1,
+        resolvedJoinCode: null,
+        joinCodeVerifier: null,
+        internalAuthority: 'none',
+        capacity: { defaultMaxMembers: null },
+        authenticatedAuthority: { principalId: 'owner', sessionId: 'session-1' }
     };
 }
