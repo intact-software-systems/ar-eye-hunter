@@ -8,7 +8,11 @@ import type {
     CachedGroupStateService
 } from '@shared-server/rallar-system/group-state/snapshot/cached-group-state-service.ts';
 import type { GroupFormationRttMutationSink } from '@shared-server/rallar-system/observability/formation-metrics.ts';
-import type { RtcRttAppInboxDependencies } from '@shared-server/rallar-system/rtc-rtt/inbox/rtc-rtt-app-inbox-contracts.ts';
+import type {
+    RtcRttAppInboxCommand,
+    RtcRttAppInboxDependencies,
+    RtcRttPolicyInputs
+} from '@shared-server/rallar-system/rtc-rtt/inbox/rtc-rtt-app-inbox-contracts.ts';
 import { RtcRttRepository } from '@shared-server/rallar-system/rtc-rtt/persistence/rtc-rtt-repository.ts';
 import {
     RtcRttRefinementGate,
@@ -20,7 +24,8 @@ import type { GroupTopologyConfigQueryService } from '@shared-server/rallar-syst
 import { GroupTopologyConfigRepository } from '@shared-server/rallar-system/topology/config/persistence/group-topology-config-repository.ts';
 import type { TopologyAppInboxMutationOwners } from '@shared-server/rallar-system/topology/inbox/topology-app-inbox-handler.ts';
 import {
-    createGroupTopologyMutationOwners
+    createGroupTopologyMutationOwners,
+    type GroupTopologyMutationOwners
 } from '@shared-server/rallar-system/topology/mutation/create-group-topology-mutation-owners.ts';
 import { RtcTopologyOutboxWriter } from '@shared-server/rallar-system/topology/mutation/rtc-topology-outbox-writer.ts';
 import {
@@ -34,7 +39,8 @@ import {
     type PendingTopologyReplanReader
 } from '@shared-server/rallar-system/topology/replay/work/rtc-topology-coalesced-group-revision-work.ts';
 import {
-    createGroupTopologyRuntimeOwners
+    createGroupTopologyRuntimeOwners,
+    type GroupTopologyRuntimeOwners
 } from '@shared-server/rallar-system/topology/runtime/create-group-topology-runtime-owners.ts';
 import {
     RallarRtcTopologyService,
@@ -43,7 +49,7 @@ import {
 import type { RuntimeStateRepositoryLike } from '@shared-server/runtime-state/runtime-state-repository.ts';
 import type { RttMeasurementInfo } from '@shared/api/api-config.ts';
 import { toWebRtcGroupKey } from '@shared/api/api-type-utils.ts';
-import type { GroupRef } from '@shared/api/group-types.ts';
+import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import type { RallarOverlayTopologySnapshot } from '@shared/api/overlay-topology.ts';
 import type { RtcTopologyAdminMetrics } from '@shared/rtc/rtc-topology-admin-metrics.ts';
 import type { RtcTopologyReplayMetrics } from '@shared/rtc/rtc-topology-replay-metrics.ts';
@@ -113,6 +119,61 @@ export function createApiV1TopologyServices(
         observeRtt: vivaldiService.observeRtt,
         readPredictedNodeData: vivaldiService.readablePredictedNodeData
     });
+    const stores = createTopologyStores({ input, nowEpochMs });
+    const composition = { input, nowEpochMs, rtcTopologyOptions, rtcTopologyService, stores };
+    const runtimeOwners = createTopologyRuntimeOwners(composition);
+    const ownersComposition = { ...composition, runtimeOwners };
+    const mutationOwners = createTopologyMutationOwners(ownersComposition);
+    const rtcRttMutationDependencies = createRtcRttMutationDependencies(ownersComposition);
+
+    const adminMetrics = createApiRtcTopologyAdminMetrics({
+        planning: rtcTopologyService,
+        replay: input.topologyReplayMetrics
+    });
+    return toApiV1TopologyServices({
+        ...ownersComposition,
+        rttRefinementGate,
+        rttRefinementService,
+        mutationOwners,
+        rtcRttMutationDependencies,
+        adminMetrics
+    });
+}
+
+interface TopologyStores {
+    readonly topologyConfigRepository: GroupTopologyConfigRepository;
+    readonly groupStateRepository: GroupStateRepository;
+    readonly topologySnapshotRepository: RtcTopologySnapshotRepository;
+    readonly acceptedTopologySnapshotRepository: RtcTopologySnapshotRepository;
+    readonly plannedLayoutFingerprints: RtcTopologyInputFingerprintRepository;
+    readonly rttRepository: RtcRttRepository;
+    readonly outboxWriter: RtcTopologyOutboxWriter;
+}
+
+interface TopologyStoresInput {
+    readonly input: CreateApiV1TopologyServicesInput;
+    readonly nowEpochMs: () => number;
+}
+
+interface TopologyComposition extends TopologyStoresInput {
+    readonly rtcTopologyOptions: RallarRtcTopologyServiceConfig;
+    readonly rtcTopologyService: RallarRtcTopologyService;
+    readonly stores: TopologyStores;
+}
+
+interface TopologyOwnersComposition extends TopologyComposition {
+    readonly runtimeOwners: GroupTopologyRuntimeOwners;
+}
+
+interface ApiV1TopologyServiceParts extends TopologyOwnersComposition {
+    readonly rttRefinementGate: RtcRttRefinementGate;
+    readonly rttRefinementService: RtcRttRefinementService;
+    readonly mutationOwners: GroupTopologyMutationOwners;
+    readonly rtcRttMutationDependencies: RtcRttAppInboxDependencies;
+    readonly adminMetrics: Readonly<{ read(): RtcTopologyAdminMetrics; reset(): void; }>;
+}
+
+function createTopologyStores({ input, nowEpochMs }: TopologyStoresInput): TopologyStores {
     const topologyConfigRepository = new GroupTopologyConfigRepository(
         input.runtimeStateRepository
     );
@@ -132,117 +193,166 @@ export function createApiV1TopologyServices(
     const outboxWriter = new RtcTopologyOutboxWriter({
         recordWrite: input.topologyOutboxWritten
     });
-    const topologyRuntimeOwners = createGroupTopologyRuntimeOwners({
-        findGroupSnapshotByRef: (ref, cacheOptions) =>
-            input.groupStateService.readSnapshotAtLeast(ref, cacheOptions ?? {}),
-        readCurrentGroupSnapshot: async (ref) => await groupStateRepository.readSnapshot(ref),
-        readRttMeasurements: async (group) =>
-            await rttRepository.listMeasurementsForSessionIds(
-                group.activeSessions.map((session) => session.sessionId)
-            ),
-        configRepository: topologyConfigRepository,
-        topologyService: rtcTopologyService,
-        topologySnapshotRepository,
-        acceptedTopologySnapshotRepository,
-        readPendingTopologyReplan: async (groupRef) =>
-            await readPendingTopologyReplan(input.pendingReplanReader, groupRef),
-        readLifecyclePolicy: async (ref) => await groupStateRepository.readLifecyclePolicy(ref),
-        serverDefaults: {
-            ...rtcTopologyOptions,
-            topologyKind: rtcTopologyOptions.topologyKind ?? 'auto'
-        }
-    });
-    const topologyMutationOwners = createGroupTopologyMutationOwners({
-        groupStateRepository,
-        configRepository: topologyConfigRepository,
-        planning: topologyRuntimeOwners.planning,
-        serverDefaults: {
-            ...rtcTopologyOptions,
-            topologyKind: rtcTopologyOptions.topologyKind ?? 'auto'
-        },
-        nowEpochMs,
-        isPlatformAdmin: (principalId) => input.adminClientIds.includes(principalId),
-        outboxWriter,
-        finishedRetentionMs: input.finishedRetentionMs
-    });
-    const topologyConfigMutation = topologyMutationOwners.configMutation;
-    const topologyReconfigureMutation = topologyMutationOwners.reconfigureMutation;
-    const rtcRttMutationDependencies: RtcRttAppInboxDependencies = {
-        repository: rttRepository,
-        outboxWriter,
-        formationMetrics: input.groupFormationRttMutation,
-        readPolicyInputs: async (command) => {
-            const groupRefs = await readReportingPairGroupRefs(
-                groupStateRepository,
-                command.rtt,
-                nowEpochMs()
-            );
-            // Acceptance judges pair liveness durably: AppInbox executes RTT
-            // submits on any cluster server, and a server-local cache can lag
-            // the joins it is judging, permanently rejecting valid evidence.
-            const candidateGroups = (
-                await Promise.all(
-                    groupRefs.map((ref) => groupStateRepository.readSnapshot(ref))
-                )
-            ).filter((snapshot) => snapshot !== undefined);
-            const overlaySnapshotsByGroupKey = new Map<string, RallarOverlayTopologySnapshot>();
-            for (const group of candidateGroups) {
-                const snapshot = await topologySnapshotRepository.findSnapshot(group.group);
-                if (snapshot) {
-                    overlaySnapshotsByGroupKey.set(toWebRtcGroupKey(group.group), snapshot);
-                }
-            }
-            // Acceptance must resolve the limit exactly as the read-side planning
-            // filter does (per-group effective config under the server reporting
-            // default), or evidence a raised per-group limit plans for is never
-            // stored and readiness can never cover the plan.
-            const groupDegreeLimits = await Promise.all(
-                candidateGroups.map(async (group) => {
-                    const config = await topologyRuntimeOwners.query.readConfig(group.group);
-                    return rtcTopologyService.readRttReportingDegreeLimit({
-                        ...config.effective,
-                        rttReportingDegreeLimit: rtcTopologyOptions.rttReportingDegreeLimit
-                    });
-                })
-            );
-            return {
-                candidateGroups,
-                overlaySnapshotsByGroupKey,
-                degreeLimit: groupDegreeLimits.length > 0
-                    ? Math.max(...groupDegreeLimits)
-                    : rtcTopologyService.readRttReportingDegreeLimit()
-            };
-        }
-    };
-
-    const adminMetrics = createApiRtcTopologyAdminMetrics({
-        planning: rtcTopologyService,
-        replay: input.topologyReplayMetrics
-    });
     return {
-        rtcTopologyService,
-        rtcTopologyOptions,
-        topologyQuery: topologyRuntimeOwners.query,
-        topologyPlanning: topologyRuntimeOwners.planning,
-        readPlannedLayoutFingerprint: (ref: GroupRef) => plannedLayoutFingerprints.findFingerprint(ref),
-        readPendingPresenceSummaryWorkCount: (ref: GroupRef) =>
-            readPendingGroupPresenceSummaryWorkCount(input.pendingPresenceSummaryWorkReader, ref),
-        topologyConfigMutation,
-        topologyReconfigureMutation,
-        topologyMutationOwners: {
-            configMutationService: topologyConfigMutation,
-            reconfigureMutation: topologyReconfigureMutation
-        },
-        rtcRttMutationDependencies,
         topologyConfigRepository,
         groupStateRepository,
         topologySnapshotRepository,
+        acceptedTopologySnapshotRepository,
+        plannedLayoutFingerprints,
         rttRepository,
-        rttRefinementGate,
-        rttRefinementService,
+        outboxWriter
+    };
+}
+
+function createTopologyRuntimeOwners(composition: TopologyComposition): GroupTopologyRuntimeOwners {
+    const { input, stores, rtcTopologyOptions } = composition;
+    return createGroupTopologyRuntimeOwners({
+        findGroupSnapshotByRef: (ref, cacheOptions) =>
+            input.groupStateService.readSnapshotAtLeast(ref, cacheOptions ?? {}),
+        readCurrentGroupSnapshot: async (ref) => await stores.groupStateRepository.readSnapshot(ref),
+        readRttMeasurements: async (group) =>
+            await stores.rttRepository.listMeasurementsForSessionIds(
+                group.activeSessions.map((session) => session.sessionId)
+            ),
+        configRepository: stores.topologyConfigRepository,
+        topologyService: composition.rtcTopologyService,
+        topologySnapshotRepository: stores.topologySnapshotRepository,
+        acceptedTopologySnapshotRepository: stores.acceptedTopologySnapshotRepository,
+        readPendingTopologyReplan: async (groupRef) =>
+            await readPendingTopologyReplan(input.pendingReplanReader, groupRef),
+        readLifecyclePolicy: async (ref) => await stores.groupStateRepository.readLifecyclePolicy(ref),
+        serverDefaults: {
+            ...rtcTopologyOptions,
+            topologyKind: rtcTopologyOptions.topologyKind ?? 'auto'
+        }
+    });
+}
+
+function createTopologyMutationOwners(composition: TopologyOwnersComposition): GroupTopologyMutationOwners {
+    const { input, stores, rtcTopologyOptions } = composition;
+    return createGroupTopologyMutationOwners({
+        groupStateRepository: stores.groupStateRepository,
+        configRepository: stores.topologyConfigRepository,
+        planning: composition.runtimeOwners.planning,
+        serverDefaults: {
+            ...rtcTopologyOptions,
+            topologyKind: rtcTopologyOptions.topologyKind ?? 'auto'
+        },
+        nowEpochMs: composition.nowEpochMs,
+        isPlatformAdmin: (principalId) => input.adminClientIds.includes(principalId),
+        outboxWriter: stores.outboxWriter,
+        finishedRetentionMs: input.finishedRetentionMs
+    });
+}
+
+function createRtcRttMutationDependencies(composition: TopologyOwnersComposition): RtcRttAppInboxDependencies {
+    return {
+        repository: composition.stores.rttRepository,
+        outboxWriter: composition.stores.outboxWriter,
+        formationMetrics: composition.input.groupFormationRttMutation,
+        readPolicyInputs: async (command) => await readRtcRttPolicyInputs(composition, command)
+    };
+}
+
+async function readRtcRttPolicyInputs(
+    composition: TopologyOwnersComposition,
+    command: RtcRttAppInboxCommand
+): Promise<RtcRttPolicyInputs> {
+    const candidateGroups = await readRtcRttCandidateGroups(composition, command.rtt);
+    const overlaySnapshotsByGroupKey = await readOverlaySnapshotsByGroupKey(
+        composition.stores.topologySnapshotRepository,
+        candidateGroups
+    );
+    return {
+        candidateGroups,
+        overlaySnapshotsByGroupKey,
+        degreeLimit: await readRtcRttDegreeLimit(composition, candidateGroups)
+    };
+}
+
+async function readRtcRttCandidateGroups(
+    composition: TopologyOwnersComposition,
+    rtt: RttMeasurementInfo
+): Promise<readonly GroupSnapshot[]> {
+    const groupStateRepository = composition.stores.groupStateRepository;
+    const groupRefs = await readReportingPairGroupRefs(
+        groupStateRepository,
+        rtt,
+        composition.nowEpochMs()
+    );
+    // Acceptance judges pair liveness durably: AppInbox executes RTT
+    // submits on any cluster server, and a server-local cache can lag
+    // the joins it is judging, permanently rejecting valid evidence.
+    return (
+        await Promise.all(
+            groupRefs.map((ref) => groupStateRepository.readSnapshot(ref))
+        )
+    ).filter((snapshot) => snapshot !== undefined);
+}
+
+async function readOverlaySnapshotsByGroupKey(
+    topologySnapshotRepository: RtcTopologySnapshotRepository,
+    candidateGroups: readonly GroupSnapshot[]
+): Promise<ReadonlyMap<string, RallarOverlayTopologySnapshot>> {
+    const overlaySnapshotsByGroupKey = new Map<string, RallarOverlayTopologySnapshot>();
+    for (const group of candidateGroups) {
+        const snapshot = await topologySnapshotRepository.findSnapshot(group.group);
+        if (snapshot) {
+            overlaySnapshotsByGroupKey.set(toWebRtcGroupKey(group.group), snapshot);
+        }
+    }
+    return overlaySnapshotsByGroupKey;
+}
+
+// Acceptance must resolve the limit exactly as the read-side planning
+// filter does (per-group effective config under the server reporting
+// default), or evidence a raised per-group limit plans for is never
+// stored and readiness can never cover the plan.
+async function readRtcRttDegreeLimit(
+    composition: TopologyOwnersComposition,
+    candidateGroups: readonly GroupSnapshot[]
+): Promise<number> {
+    const { rtcTopologyService, rtcTopologyOptions } = composition;
+    const groupDegreeLimits = await Promise.all(
+        candidateGroups.map(async (group) => {
+            const config = await composition.runtimeOwners.query.readConfig(group.group);
+            return rtcTopologyService.readRttReportingDegreeLimit({
+                ...config.effective,
+                rttReportingDegreeLimit: rtcTopologyOptions.rttReportingDegreeLimit
+            });
+        })
+    );
+    return groupDegreeLimits.length > 0
+        ? Math.max(...groupDegreeLimits)
+        : rtcTopologyService.readRttReportingDegreeLimit();
+}
+
+function toApiV1TopologyServices(parts: ApiV1TopologyServiceParts): ApiV1TopologyServices {
+    const { input, stores, mutationOwners } = parts;
+    return {
+        rtcTopologyService: parts.rtcTopologyService,
+        rtcTopologyOptions: parts.rtcTopologyOptions,
+        topologyQuery: parts.runtimeOwners.query,
+        topologyPlanning: parts.runtimeOwners.planning,
+        readPlannedLayoutFingerprint: (ref: GroupRef) => stores.plannedLayoutFingerprints.findFingerprint(ref),
+        readPendingPresenceSummaryWorkCount: (ref: GroupRef) =>
+            readPendingGroupPresenceSummaryWorkCount(input.pendingPresenceSummaryWorkReader, ref),
+        topologyConfigMutation: mutationOwners.configMutation,
+        topologyReconfigureMutation: mutationOwners.reconfigureMutation,
+        topologyMutationOwners: {
+            configMutationService: mutationOwners.configMutation,
+            reconfigureMutation: mutationOwners.reconfigureMutation
+        },
+        rtcRttMutationDependencies: parts.rtcRttMutationDependencies,
+        topologyConfigRepository: stores.topologyConfigRepository,
+        groupStateRepository: stores.groupStateRepository,
+        topologySnapshotRepository: stores.topologySnapshotRepository,
+        rttRepository: stores.rttRepository,
+        rttRefinementGate: parts.rttRefinementGate,
+        rttRefinementService: parts.rttRefinementService,
         adminClientIds: input.adminClientIds,
-        readRtcTopologyMetrics: adminMetrics.read,
-        resetRtcTopologyMetrics: adminMetrics.reset
+        readRtcTopologyMetrics: parts.adminMetrics.read,
+        resetRtcTopologyMetrics: parts.adminMetrics.reset
     };
 }
 
