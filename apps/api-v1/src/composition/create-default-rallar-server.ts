@@ -1,7 +1,7 @@
 import { installScheduledSeatAlerts } from '@shared-server/rallar-system/group-state/schedule/seat-alerts/deliver-scheduled-seat-alert.ts';
 import { GroupSessionSeriesService } from '@shared-server/rallar-system/group-state/schedule/series/group-session-series-service.ts';
-import { EventRoomAccessEffects } from '@shared-server/rallar-system/room-events/group-access/event-room-access-effects.ts';
 import { EventWebPush } from '@shared-server/rallar-system/room-events/event-web-push.ts';
+import { EventRoomAccessEffects } from '@shared-server/rallar-system/room-events/group-access/event-room-access-effects.ts';
 import { TemporaryEventService } from '@shared-server/rallar-system/room-events/temporary-event-service.ts';
 import type { Hono } from 'hono';
 import type { FriendsRouteDependencies } from '../friends/register-friends-routes.ts';
@@ -324,7 +324,10 @@ function createDefaultApiV1AdminServices(
         readAlmReceipts: runtime.almReceiptDiagnostics.readDiagnostics,
         readAlmReceiptLosses: () => runtime.almReceiptLosses.getCounts(),
         readAlmCapacity: () => runtime.almCapacityCounts.getCounts(),
-        readAlmInboundLosses: () => ({ lostParks: runtime.almParkLosses.getLostParks() }),
+        readAlmInboundLosses: () => ({
+            lostParks: runtime.almParkLosses.getLostParks(),
+            droppedIdentityConflictNacks: runtime.almParkLosses.getDroppedIdentityConflictNacks()
+        }),
         readCacheSizes: () => ({
             groupAudienceSnapshots: runtime.groupCurrentSnapshotCache.size(),
             groupAudienceMemberships: runtime.groupMembershipCache.size()
@@ -372,13 +375,29 @@ function createDefaultApiV1RestServices(rest: DefaultApiV1RestInput) {
         organizerIdsByApplication: configuration.group.eventOrganizerIdsByApplication,
         organizerIds: configuration.authentication.adminClientIds
     };
-    const series = new GroupSessionSeriesService({ offerWindowsByApplication: configuration.group.sessionOfferWindowsByApplication,
-        handoverWindowMs: configuration.group.eventHandoverWindowMs, appInbox: runtime.appInbox, runtime: runtimeStateRepository,
-        groups: eventGroups, authSessions: runtime.authSessionRepository, nowEpochMs, serviceId: myServerId,
-        finishedRetentionMs: configuration.appInbox.finishedRetentionMs });
+    const series = new GroupSessionSeriesService({
+        offerWindowsByApplication: configuration.group.sessionOfferWindowsByApplication,
+        handoverWindowMs: configuration.group.eventHandoverWindowMs,
+        appInbox: runtime.appInbox,
+        runtime: runtimeStateRepository,
+        groups: eventGroups,
+        authSessions: runtime.authSessionRepository,
+        nowEpochMs,
+        serviceId: myServerId,
+        finishedRetentionMs: configuration.appInbox.finishedRetentionMs
+    });
     const webPush = configuration.webPush ? new EventWebPush(configuration.webPush, fetch, nowEpochMs) : undefined;
-    if (webPush) installScheduledSeatAlerts({ appInbox:runtime.appInbox, provider: webPush, groups: eventGroups, nowEpochMs,
-        retentionMs: configuration.appInbox.finishedRetentionMs, database: input.databaseLifecycle.database, outboxQueueReader: runtime.outboxQueueReader });
+    if (webPush) {
+        installScheduledSeatAlerts({
+            appInbox: runtime.appInbox,
+            provider: webPush,
+            groups: eventGroups,
+            nowEpochMs,
+            retentionMs: configuration.appInbox.finishedRetentionMs,
+            database: input.databaseLifecycle.database,
+            outboxQueueReader: runtime.outboxQueueReader
+        });
+    }
     const roomEvents = new TemporaryEventService({
         webPush,
         appInbox: runtime.appInbox,

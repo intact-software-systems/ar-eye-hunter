@@ -74,6 +74,7 @@ function createTrackFixture(options: TrackFixtureOptions = {}): TrackFixture {
     const acceptControlMessage = async (ack: ALMessage) => {
         const control = parseALControlMessage(ack);
         outsideAcks.push(control?.type === 'ack' ? control.payload.logicalRecipientPeerId ?? '' : '');
+        return undefined;
     };
     const trackOrder = new WsQueueBoxServerTrackOrder({
         admissionStore,
