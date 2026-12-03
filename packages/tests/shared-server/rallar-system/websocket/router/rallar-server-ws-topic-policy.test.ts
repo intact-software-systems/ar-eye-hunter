@@ -256,6 +256,29 @@ describe('the WS ingress and the shared topic-policy rules over the advertised p
     });
 });
 
+describe('the WS ingress and the shared payload-limit rule', () => {
+    it('refuses a payload over its declared topic\'s limit, else over the router\'s own, as overloaded', async () => {
+        const fixture = createPolicyFixture({ maxPayloadBytes: 6 });
+        fixture.router
+            .defineTopic({ topicId: 'app.small', participation: 'members', maxPayloadBytes: 4 })
+            .defineTopic({ topicId: 'app.large', typeId: 'large.v1', participation: 'members', maxPayloadBytes: 8 });
+        const answers = [
+            ['app.small', 'a.v1', '"ab"'],
+            ['app.small', 'a.v1', '"abc"'],
+            ['app.large', 'large.v1', '"abcdef"'],
+            ['app.large', 'large.v1', '"abcdefg"'],
+            ['app.large', 'other.v1', '"abcd"'],
+            ['app.large', 'other.v1', '"abcde"']
+        ].map(async ([topicId, typeId, resource], index) => {
+            const message = createCommand(`payload-${index}`, topicId, typeId);
+            return await readIngressNackReason(fixture, { ...message, payload: { ...message.payload, resource } });
+        });
+
+        expect(await Promise.all(answers))
+            .toEqual([undefined, 'overloaded', undefined, 'overloaded', undefined, 'overloaded']);
+    });
+});
+
 function declareTieTopics(router: RallarServerWsRouter): void {
     router
         .defineTopic({ topicId: 'app.stored', participation: 'members', fanout: 'outbox' })
@@ -323,7 +346,7 @@ function readNackReason(socket: TestWebSocket, msgId: string): string | undefine
 }
 
 function createPolicyFixture(
-    options: Pick<RallarServerWsRouterOptions, 'defaultFanout' | 'allowImplicitUserTopics'>
+    options: Pick<RallarServerWsRouterOptions, 'defaultFanout' | 'allowImplicitUserTopics' | 'maxPayloadBytes'>
 ): PolicyFixture {
     const socketServer = new JsonWebSocketServer();
     const sockets = { origin: new TestWebSocket('ws://origin'), receiver: new TestWebSocket('ws://receiver') };
