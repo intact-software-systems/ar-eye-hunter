@@ -255,12 +255,47 @@ export function createApiV1Runtime(input: CreateApiV1RuntimeInput): ApiV1Runtime
     const { rtcTopology, topology } = createRuntimeTopology(input, mutation);
     startMutationInfrastructure({ runtime: input, mutation, startupGeneration });
     const inboundStores = resolveServerWsQBoxALInboundRuntimeStores(input.wsRuntimeName);
-    const runtime = createSharedMiddleware({
-        backgroundTasks: input.backgroundTasks,
+    const parts: ApiV1RuntimeParts = {
+        input,
         mutation,
         appInboxCompletionNotices,
         rtcTopology,
         topology,
+        almReceiptDiagnostics,
+        almReceiptLosses,
+        almCapacityCounts,
+        almParkLosses,
+        inboundStores
+    };
+    const runtime = createSharedMiddleware(toSharedMiddlewareInput(parts));
+    return startApiV1RuntimeServices({ ...parts, runtime });
+}
+
+interface ApiV1RuntimeParts {
+    readonly input: CreateApiV1RuntimeInput;
+    readonly mutation: ApiV1MutationRuntime;
+    readonly appInboxCompletionNotices: AppInboxCompletionNoticeChannel | undefined;
+    readonly rtcTopology: ApiRtcTopologyRuntime;
+    readonly topology: ApiV1TopologyServices;
+    readonly almReceiptDiagnostics: RallarAlmReceiptDiagnosticsRecorder;
+    readonly almReceiptLosses: WsQueueBoxServerReceiptLosses;
+    readonly almCapacityCounts: WsQueueBoxServerCapacityCounts;
+    readonly almParkLosses: ALInboundParkLosses;
+    readonly inboundStores: ALInboundRuntimeStores;
+}
+
+interface StartApiV1RuntimeServicesInput extends ApiV1RuntimeParts {
+    readonly runtime: RallarMiddlewareRuntime;
+}
+
+function toSharedMiddlewareInput(parts: ApiV1RuntimeParts): CreateSharedMiddlewareInput {
+    const { input } = parts;
+    return {
+        backgroundTasks: input.backgroundTasks,
+        mutation: parts.mutation,
+        appInboxCompletionNotices: parts.appInboxCompletionNotices,
+        rtcTopology: parts.rtcTopology,
+        topology: parts.topology,
         wsRuntimeName: input.wsRuntimeName,
         queuePubSubChannel: input.queuePubSubChannel,
         queuePubSubPublisherId: input.queuePubSubPublisherId,
@@ -270,18 +305,47 @@ export function createApiV1Runtime(input: CreateApiV1RuntimeInput): ApiV1Runtime
         timing: input.timing,
         outboxStageTiming: input.outboxStageTiming,
         wsReceiptObserver: input.wsReceiptObserver,
-        almReceiptDiagnostics,
-        almReceiptLosses,
-        almCapacityCounts,
-        almParkLosses,
-        inboundStores,
+        almReceiptDiagnostics: parts.almReceiptDiagnostics,
+        almReceiptLosses: parts.almReceiptLosses,
+        almCapacityCounts: parts.almCapacityCounts,
+        almParkLosses: parts.almParkLosses,
+        inboundStores: parts.inboundStores,
         grantedTopics: input.grantedTopics,
         nowEpochMs: input.nowEpochMs
-    });
+    };
+}
+
+/** The AppInbox and the workers that enqueue to it start once the middleware owns its queue. */
+function startApiV1RuntimeServices(services: StartApiV1RuntimeServicesInput): ApiV1Runtime {
+    const { input, mutation, runtime, inboundStores } = services;
     const appInbox = createApiV1AppInbox({ mutation, runtime, timing: input.timing });
     input.backgroundTasks.register(() => appInbox.stop());
     startGroupMaintenance({ runtime, mutation, input });
     startSessionDeadlines({ appInbox, runtime, mutation, input });
+    startGroupLobbyExpiry({ appInbox, runtime, mutation, input });
+    installGroupDurableDeadlines({ appInbox, runtime, mutation, input });
+    const viewWatches = createViewWatchService(appInbox, mutation, input.nowEpochMs);
+    return requireApiV1Runtime({
+        runtime,
+        appInbox,
+        viewWatches,
+        authSessionRepository: mutation.authSessionRepository,
+        passwordDerivationAdmission: mutation.passwordDerivationAdmission,
+        ...createRuntimeStateQueries(mutation, input.timing),
+        groupFormationMetrics: mutation.groupFormationMetrics,
+        almReceiptDiagnostics: services.almReceiptDiagnostics,
+        almReceiptLosses: services.almReceiptLosses,
+        almCapacityCounts: services.almCapacityCounts,
+        almParkLosses: services.almParkLosses,
+        readAlmDeliveredMarkers: () => inboundStores.admissionStore.readDeliveredMarkerCount(input.nowEpochMs()),
+        groupCurrentSnapshotCache: mutation.groupCurrentSnapshotCache,
+        groupMembershipCache: mutation.groupMembershipCache,
+        topologyServices: services.topology,
+        backgroundTasks: input.backgroundTasks
+    });
+}
+
+function startGroupLobbyExpiry({ appInbox, runtime, mutation, input }: StartGroupDeadlinesInput): void {
     const lobbyExpiry = new GroupLobbyExpiry({
         appInbox,
         database: input.database,
@@ -291,6 +355,9 @@ export function createApiV1Runtime(input: CreateApiV1RuntimeInput): ApiV1Runtime
         retentionMs: input.appInboxFinishedRetentionMs
     });
     lobbyExpiry.listen(runtime.outboxQueueReader);
+}
+
+function installGroupDurableDeadlines({ runtime, input }: StartGroupDeadlinesInput): void {
     installDurableDeadline({
         typeId: AppOutboxType.ROOM_TIMELINE_DEADLINE,
         topicId: GROUP_TIMELINE_DEADLINE_TOPIC,
@@ -317,25 +384,6 @@ export function createApiV1Runtime(input: CreateApiV1RuntimeInput): ApiV1Runtime
         route: groupGuestSeatDeadlineRoute,
         decode: decodeGroupGuestSeatDeadline,
         enqueue: (deadline, traceId) => runtime.groupStateInboxService.enqueueGuestSeatExpiry(deadline, traceId)
-    });
-    const viewWatches = createViewWatchService(appInbox, mutation, input.nowEpochMs);
-    return requireApiV1Runtime({
-        runtime,
-        appInbox,
-        viewWatches,
-        authSessionRepository: mutation.authSessionRepository,
-        passwordDerivationAdmission: mutation.passwordDerivationAdmission,
-        ...createRuntimeStateQueries(mutation, input.timing),
-        groupFormationMetrics: mutation.groupFormationMetrics,
-        almReceiptDiagnostics,
-        almReceiptLosses,
-        almCapacityCounts,
-        almParkLosses,
-        readAlmDeliveredMarkers: () => inboundStores.admissionStore.readDeliveredMarkerCount(input.nowEpochMs()),
-        groupCurrentSnapshotCache: mutation.groupCurrentSnapshotCache,
-        groupMembershipCache: mutation.groupMembershipCache,
-        topologyServices: topology,
-        backgroundTasks: input.backgroundTasks
     });
 }
 
@@ -775,14 +823,14 @@ function logRtcRttReceiptCleanupFailure(error: Error): void {
     console.error('RTC RTT receipt family cleanup failed:', error);
 }
 
-interface StartSessionDeadlinesInput {
+interface StartGroupDeadlinesInput {
     readonly appInbox: ApiV1Runtime['appInbox'];
     readonly runtime: RallarMiddlewareRuntime;
     readonly mutation: ApiV1MutationRuntime;
     readonly input: CreateApiV1RuntimeInput;
 }
 
-function startSessionDeadlines({ appInbox, runtime, mutation, input }: StartSessionDeadlinesInput): void {
+function startSessionDeadlines({ appInbox, runtime, mutation, input }: StartGroupDeadlinesInput): void {
     const service = new GroupSessionDeadlineService({
         appInbox,
         groups: mutation.groupsRepository,
