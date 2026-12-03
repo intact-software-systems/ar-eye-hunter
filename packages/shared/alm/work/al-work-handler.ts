@@ -27,8 +27,9 @@ import {
 /**
  * How long any one step of the runner that is not running turns -- a claim with its successor claim, an expedited
  * claim, the finalize sweep and selection, or the release flush -- may hold the turns waiting before they run at once.
- * It bounds each step, not a turn's wait in all: a chain of steps can hold a turn for a multiple of it. The slowest single claim measured on a slow runner, a repair-hint claim of
- * 2.4 s, finishes inside it, so turns run beside a batch only behind an outlier claim.
+ * It bounds each step, not a turn's wait in all: a chain of steps can hold a turn for a multiple of it. The slowest
+ * single claim measured on a slow runner, a repair-hint claim of 2.4 s, finishes inside it, so turns run beside a batch
+ * only behind an outlier claim.
  */
 export const AL_WORK_TURN_MAX_WAIT_MS = 3_000;
 
