@@ -31,7 +31,10 @@ import type {
     GroupMutationRead
 } from '../mutation/group-mutation-contracts.ts';
 import { toGroupMutationRejectionError } from '../mutation/group-mutation-result.ts';
-import { isCommittableGroupMutation } from '../mutation/is-committable-group-mutation.ts';
+import {
+    isCommittableGroupMutation,
+    type CommittableGroupMutationComputed
+} from '../mutation/is-committable-group-mutation.ts';
 import { toGroupMutationAttemptFacts } from '../mutation/to-group-mutation-attempt-facts.ts';
 import {
     readAndComputeGroupPresenceConnect,
@@ -94,7 +97,7 @@ interface ToPlannedLayoutPromotionAttemptInput {
 interface CommitGroupStateMutationInput {
     readonly context: AppInboxMessageContext<GroupStateInboxDurableResult>;
     readonly command: GroupStateMutationCommand;
-    readonly computed: Exclude<GroupMutationComputed, { outcome: 'idempotency-conflict' | 'rejected'; }>;
+    readonly computed: CommittableGroupMutationComputed;
     readonly durableResult: GroupStateInboxDurableResult;
     readonly completion: AppInboxCompletionComputed<GroupStateInboxDurableResult>;
     readonly lifecycleGuard?: WsSessionGenerationLifecycleComputed;
