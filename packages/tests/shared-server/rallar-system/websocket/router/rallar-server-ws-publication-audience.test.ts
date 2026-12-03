@@ -231,7 +231,7 @@ describe('the audience a server or proxy publish is frozen to', () => {
                 belowPositionPeerIds: ['d']
             };
         });
-        const reports: unknown[] = [];
+        const reports: { audiencePeerIds: readonly string[] | undefined; judgedDrops: readonly string[] | undefined; }[] = [];
         vi.spyOn(fixture.service, 'sendOrderingReport').mockImplementation((_message, audiencePeerIds, judgedDrops) => {
             calls.push('report');
             reports.push({ audiencePeerIds, judgedDrops });

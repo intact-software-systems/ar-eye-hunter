@@ -1,10 +1,14 @@
+import { AL_CONTROL_ORDERING_REPORT_TYPE_ID } from '@shared/al-contracts/al-control-type-ids.ts';
+
 import type { RallarBlackBoxTestCommand } from '../../../../rallar-black-box-test-contracts.ts';
 
 import {
     ALM_INBOUND_DIAGNOSTICS_TOPIC,
+    toControlAdmissionWait,
     toDiagnosticWait,
     toOrderingPositionWait
 } from '../../alm-conformance-diagnostic-waits.ts';
+import { toBackpressureFaultCommand } from '../../alm-conformance-fault-commands.ts';
 import { toResultAssertion } from '../../alm-conformance-message-commands.ts';
 import { toOrderingKey, type AlmConformanceOrderedSendOptions } from '../../alm-conformance-ordering-commands.ts';
 import { toReceivedCommand } from '../../alm-conformance-receiver-commands.ts';
@@ -80,22 +84,58 @@ export function toHandedOverWithTrackAssertions(
     ];
 }
 
-/** The send of `step.index` was refused `congested` at RTC admission and went to WS at once (D185). */
+/**
+ * The send of `step.index` was refused `congested` at RTC admission and went to WS at once (D185), read on the
+ * observation of the state its handle was last observed in: `acknowledged` for a receipted send, `transport-accepted`
+ * for one that asks no receipt.
+ */
 export function toCongestedAtAdmissionAssertions(
-    step: AlmConformanceMessageStepInput
+    step: AlmConformanceMessageStepInput,
+    observed: 'acknowledged' | 'transport-accepted' = 'acknowledged'
 ): readonly RallarBlackBoxTestCommand[] {
-    return toAcknowledgedFactAssertions(step, CONGESTED_AT_ADMISSION_FACTS);
+    return toAcknowledgedFactAssertions(step, CONGESTED_AT_ADMISSION_FACTS, observed);
+}
+
+/**
+ * `send` with the RTC leg held at its watermark (D184), so a best-effort send among it is refused `congested` at RTC
+ * admission and is a fresh WS-leg admission: it mints its sequence on WS and asks for its ordering report.
+ */
+export function toCongestedAtAdmissionSends(
+    step: AlmConformanceStepInput,
+    name: string,
+    send: readonly RallarBlackBoxTestCommand[]
+): readonly RallarBlackBoxTestCommand[] {
+    return [
+        toBackpressureFaultCommand(step, `hold-backpressure-${name}`, 'until-cleared'),
+        ...send,
+        toBackpressureFaultCommand(step, `release-backpressure-${name}`, 0)
+    ];
+}
+
+/**
+ * The origin committed the WS server's ordering report of the send of `step.index`: its WS leg's audience moved the
+ * shared positions and left the room-wide floor. A cell that reads its RTC record past a WS-leg send asserts it, so it
+ * cannot pass on a record that never waited for a report.
+ */
+export function toOrderingReportCommittedWait(step: AlmConformanceMessageStepInput): RallarBlackBoxTestCommand {
+    return toControlAdmissionWait({
+        step,
+        name: `ordering-report-${step.index}`,
+        controlTypeId: AL_CONTROL_ORDERING_REPORT_TYPE_ID,
+        outcome: 'committed'
+    });
 }
 
 function toAcknowledgedFactAssertions(
     step: AlmConformanceMessageStepInput,
-    facts: readonly HandOverFact[]
+    facts: readonly HandOverFact[],
+    observed: 'acknowledged' | 'transport-accepted' = 'acknowledged'
 ): readonly RallarBlackBoxTestCommand[] {
     return facts.map(([field, expected]) =>
         toResultAssertion({
             step,
             name: `assert-${field.replaceAll('.', '-')}-${step.index}`,
-            resultName: `observe-acknowledged-${step.index}`,
+            resultName: `observe-${observed}-${step.index}`,
             field,
             operator: 'equals',
             expected
