@@ -24,12 +24,15 @@ import type {
     ALOutboundCommitBundle,
     ALOutboundPlanner
 } from '@shared/alm/outbound/admission/al-outbound-admission-store.ts';
-import type { ALOutboundMessageRuntime, ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
+import {
+    ALOutboundMessageRuntime,
+    type ALOutboundRuntimeStores
+} from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { AL_OUTBOUND_COMMIT_ATTEMPTS } from '@shared/alm/outbound/control/al-outbound-control-admission.ts';
 import {
     createDefaultALOutboundDequeueResilience,
-    createDefaultALOutboundMessageRuntime
-} from '@shared/alm/outbound/create-default-al-outbound-message-runtime.ts';
+    createDefaultALOutboundRuntimeResources
+} from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
 import type { ALOutboundDequeuedAdmission } from '@shared/alm/outbound/lane/al-outbound-dequeued-admission.ts';
 import { EnqueuedType } from '@shared/api/api-config.ts';
 import type { QueueBoxResourceEntryRepository } from '@shared/queuebox/queue-box-types.ts';
@@ -461,21 +464,28 @@ function createDequeueLane(
     });
     const sent: ALMessage[] = [];
     const runtime = createOutboundRuntimeWithWorkTask(() =>
-        createDefaultALOutboundMessageRuntime({
+        new ALOutboundMessageRuntime({
+            ...createDefaultALOutboundRuntimeResources({
+                stores,
+                nowMs: Date.now,
+                decodePrepared: decodeOutboundTestPayload
+            }),
             decodePreparedMessage: decodeOutboundTestPayload,
-            outbox: stores.workQueue,
-            stores,
             dequeue: { types: new Set(['outbox']), resilience: createDefaultALOutboundDequeueResilience() },
             carrier: 'ws',
             recipientAuthentication: { kind: 'carrier' },
-            nowMs: Date.now,
             toOutboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'outbox', Temporal.Now.instant()),
             readMessageFromEntry: (entry) => decodePersistedALMessage(entry.resource),
             planOutgoingMessage: planner,
             sendPreparedMessage: async (_prepared, _phase, lifecycle) => {
                 sent.push(lifecycle.canonicalMessage);
                 return { status: 'sent', submissionAttempted: true };
-            }
+            },
+            planDequeuedMessage: planner,
+            afterDequeueAdmission: undefined,
+            planRepairMessage: undefined,
+            diagnostics: undefined,
+            settlements: undefined
         })
     );
     return { runtime, sent, outbox: stores.workQueue, admissionStore: stores.admissionStore };

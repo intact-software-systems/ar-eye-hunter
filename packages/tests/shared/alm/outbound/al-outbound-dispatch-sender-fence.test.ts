@@ -27,7 +27,7 @@ import { ALOutboundDispatchAdmission } from '@shared/alm/outbound/al-outbound-di
 import type { ALOutboundMessageRuntime, ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { ALOutboundRepairRetransmission } from '@shared/alm/outbound/al-outbound-repair-retransmission.ts';
 import { computeALOutboundDispatch } from '@shared/alm/outbound/compute-al-outbound-dispatch.ts';
-import { createDefaultALOutboundDequeueResilience } from '@shared/alm/outbound/create-default-al-outbound-message-runtime.ts';
+import { createDefaultALOutboundDequeueResilience } from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
 import { createInMemoryALAdmissionState, InMemoryQueueBox, type ResourceEntry } from '@shared/mod.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 

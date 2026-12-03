@@ -18,11 +18,15 @@ import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persis
 import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import { decodeALInboundWorkEntry } from '@shared/alm/inbound/al-inbound-work-entry.ts';
 import { ALInboundControlAdmission } from '@shared/alm/inbound/control/al-inbound-control-admission.ts';
-import { createDefaultALInboundMessageRuntime } from '@shared/alm/inbound/create-default-al-inbound-message-runtime.ts';
+import { createDefaultALInboundRuntimeResources } from '@shared/alm/inbound/create-default-al-inbound-runtime-resources.ts';
 import type { ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
-import { createDefaultALOutboundMessageRuntime } from '@shared/alm/outbound/create-default-al-outbound-message-runtime.ts';
+import {
+    createDefaultALOutboundDequeueResilience,
+    createDefaultALOutboundRuntimeResources
+} from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import {
+    ALInboundMessageRuntime,
     ALOutboundMessageRuntime,
     createDefaultIndexedDbALInboundRuntimeStores,
     createDefaultIndexedDbALOutboundRuntimeStores,
@@ -38,7 +42,6 @@ import {
     QueueBoxUtilities,
     type ALInboundAdmissionRead,
     type ALInboundAdmissionStore,
-    type ALInboundMessageRuntime,
     type ALInboundPlanner,
     type ALInboundRuntimeStores,
     type ALMessage,
@@ -226,7 +229,15 @@ describe('IndexedDB AL runtime stores', () => {
             observer: createPassThroughIndexedDbOperationObserver()
         });
         const dispatchedMsgIds: string[] = [];
-        const runtime = createDefaultALInboundMessageRuntime({
+        const runtime = new ALInboundMessageRuntime({
+            ...createDefaultALInboundRuntimeResources({
+                selfPeerId: 'self',
+                stores: createDefaultIndexedDbALInboundRuntimeStores({
+                    dbName,
+                    namespace
+                }),
+                toInboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'inbox', Temporal.Now.instant())
+            }),
             readUpstreamPeerId: () => undefined,
             readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,
             isRoutedPeerReady: () => false,
@@ -234,19 +245,12 @@ describe('IndexedDB AL runtime stores', () => {
             receiptProofs: { kind: 'carrier-authenticated' },
             orderingObserver: 'addressed',
             carrier: 'ws',
-            selfPeerId: 'self',
-
-            stores: createDefaultIndexedDbALInboundRuntimeStores({
-                dbName,
-                namespace
-            }),
             planIncomingMessage: (msg, source, observations) =>
                 planALMessageHandling(msg, {
                     selfPeerId: 'self',
                     fromPeerId: source.kind === 'trusted-server' ? undefined : source.peerId,
                     ...observations
                 }),
-            toInboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'inbox', Temporal.Now.instant()),
             dispatchInboxEntry: async (entry) => {
                 const msg = decodePersistedALMessage(entry.resource);
                 dispatchedMsgIds.push(msg.id.msgId);
@@ -859,7 +863,15 @@ interface IndexedDbInboundFixtureInput {
 
 function createDefaultInboundRuntime(input: IndexedDbInboundFixtureInput): ALInboundMessageRuntime {
     const { dbName, namespace, dispatchedMsgIds } = input;
-    const runtime = createDefaultALInboundMessageRuntime({
+    const runtime = new ALInboundMessageRuntime({
+        ...createDefaultALInboundRuntimeResources({
+            selfPeerId: 'self',
+            stores: input.stores ?? createDefaultIndexedDbALInboundRuntimeStores({
+                dbName,
+                namespace
+            }),
+            toInboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'inbox', Temporal.Now.instant())
+        }),
         readUpstreamPeerId: () => undefined,
         readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,
         isRoutedPeerReady: () => false,
@@ -867,19 +879,12 @@ function createDefaultInboundRuntime(input: IndexedDbInboundFixtureInput): ALInb
         receiptProofs: { kind: 'carrier-authenticated' },
         orderingObserver: 'addressed',
         carrier: 'ws',
-        selfPeerId: 'self',
-
-        stores: input.stores ?? createDefaultIndexedDbALInboundRuntimeStores({
-            dbName,
-            namespace
-        }),
         planIncomingMessage: (msg, source, observations) =>
             planALMessageHandling(msg, {
                 selfPeerId: 'self',
                 fromPeerId: source.kind === 'trusted-server' ? undefined : source.peerId,
                 ...observations
             }),
-        toInboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'inbox', Temporal.Now.instant()),
         dispatchInboxEntry: async (entry: ResourceEntry) => {
             const msg = decodePersistedALMessage(entry.resource);
             dispatchedMsgIds.push(msg.id.msgId);
@@ -912,30 +917,33 @@ interface IndexedDbOutboundFixtureInput {
 
 function createDefaultOutboundRuntime(input: IndexedDbOutboundFixtureInput): ALOutboundMessageRuntime<OutboundTestPayload> {
     const { dbName, namespace, sent } = input;
+    const planOutgoingMessage: ALOutboundPlanner<OutboundTestPayload> = input.planOutgoingMessage ?? ((msg) => ({
+        msg: msg,
+        dropReasonCode: undefined,
+        lane: 'volatile',
+        preparedMessages: [{ kind: 'send', msgId: msg.id.msgId }],
+        repairTracking: {
+            enabled: true,
+            algo: 'retransmit',
+            maxAttempts: 1
+        }
+    }));
     const runtime = createOutboundRuntimeWithWorkTask(() =>
-        createDefaultALOutboundMessageRuntime<OutboundTestPayload>({
-            carrier: 'ws',
-            recipientAuthentication: { kind: 'carrier' },
-            outbox: new InMemoryQueueBox(new Map()),
-            stores: input.stores ?? createDefaultIndexedDbALOutboundRuntimeStores({
-                dbName,
-                namespace,
+        new ALOutboundMessageRuntime<OutboundTestPayload>({
+            ...createDefaultALOutboundRuntimeResources({
+                stores: input.stores ?? createDefaultIndexedDbALOutboundRuntimeStores({
+                    dbName,
+                    namespace,
+                    decodePrepared: decodeOutboundTestPayload
+                }),
                 decodePrepared: decodeOutboundTestPayload
             }),
+            carrier: 'ws',
+            recipientAuthentication: { kind: 'carrier' },
             toOutboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'outbox', Temporal.Now.instant()),
             decodePreparedMessage: decodeOutboundTestPayload,
             readMessageFromEntry: (entry) => decodePersistedALMessage(entry.resource),
-            planOutgoingMessage: input.planOutgoingMessage ?? ((msg) => ({
-                msg: msg,
-                dropReasonCode: undefined,
-                lane: 'volatile',
-                preparedMessages: [{ kind: 'send', msgId: msg.id.msgId }],
-                repairTracking: {
-                    enabled: true,
-                    algo: 'retransmit',
-                    maxAttempts: 1
-                }
-            })),
+            planOutgoingMessage,
             planRepairMessage: input.planRepairMessage ?? (async (msg, request) => ({
                 msg: msg,
                 dropReasonCode: undefined,
@@ -952,7 +960,12 @@ function createDefaultOutboundRuntime(input: IndexedDbOutboundFixtureInput): ALO
                 sent.push({ ...prepared, phase });
 
                 return { status: 'sent' as const, submissionAttempted: true };
-            })
+            }),
+            dequeue: { types: new Set<string>(), resilience: createDefaultALOutboundDequeueResilience() },
+            planDequeuedMessage: planOutgoingMessage,
+            afterDequeueAdmission: undefined,
+            diagnostics: undefined,
+            settlements: undefined
         })
     );
     onTestFinished(() => runtime.dispose());

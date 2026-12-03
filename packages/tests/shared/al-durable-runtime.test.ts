@@ -15,10 +15,13 @@ import {
     InMemoryAdmissionBackend,
     type ALAdmissionMemoryState
 } from '@shared/alm/al-admission-backend.ts';
-import type { ALInboundMessageRuntime, ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
-import { createDefaultALInboundMessageRuntime } from '@shared/alm/inbound/create-default-al-inbound-message-runtime.ts';
+import { ALInboundMessageRuntime, type ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
+import { createDefaultALInboundRuntimeResources } from '@shared/alm/inbound/create-default-al-inbound-runtime-resources.ts';
 import type { ALOutboundDispatchPlan, ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
-import { createDefaultALOutboundMessageRuntime } from '@shared/alm/outbound/create-default-al-outbound-message-runtime.ts';
+import {
+    createDefaultALOutboundDequeueResilience,
+    createDefaultALOutboundRuntimeResources
+} from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import {
     ALOutboundMessageRuntime,
@@ -304,7 +307,12 @@ function createDefaultInboundRuntime(
     dispatchedMsgIds: string[],
     controlMessages: ALMessage[] = []
 ): ALInboundMessageRuntime {
-    const runtime = createDefaultALInboundMessageRuntime({
+    const runtime = new ALInboundMessageRuntime({
+        ...createDefaultALInboundRuntimeResources({
+            selfPeerId: 'self',
+            stores: stores.runtimeStores,
+            toInboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'inbox', Temporal.Now.instant())
+        }),
         readUpstreamPeerId: () => undefined,
         readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,
         isRoutedPeerReady: () => false,
@@ -312,9 +320,6 @@ function createDefaultInboundRuntime(
         receiptProofs: { kind: 'carrier-authenticated' },
         orderingObserver: 'addressed',
         carrier: 'ws',
-        selfPeerId: 'self',
-
-        stores: stores.runtimeStores,
         planIncomingMessage: (msg, source, observations) =>
             planALMessageHandling(msg, {
                 selfPeerId: 'self',
@@ -324,7 +329,6 @@ function createDefaultInboundRuntime(
                 overlayNeighborPeerIds: ['peer-2'],
                 ...observations
             }),
-        toInboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'inbox', Temporal.Now.instant()),
         dispatchInboxEntry: async (entry: ResourceEntry) => {
             const msg = decodePersistedALMessage(entry.resource);
             dispatchedMsgIds.push(msg.id.msgId);
@@ -367,15 +371,22 @@ function createDefaultOutboundRuntime(
     sent: OutboundTestPayload[]
 ): ALOutboundMessageRuntime<OutboundTestPayload> {
     const runtime = createOutboundRuntimeWithWorkTask(() =>
-        createDefaultALOutboundMessageRuntime<OutboundTestPayload>({
+        new ALOutboundMessageRuntime<OutboundTestPayload>({
+            ...createDefaultALOutboundRuntimeResources({
+                decodePrepared: decodeOutboundTestPayload,
+                stores: stores.runtimeStores
+            }),
             carrier: 'ws',
             recipientAuthentication: { kind: 'carrier' },
-            outbox: stores.runtimeStores.workQueue,
-            stores: stores.runtimeStores,
+            dequeue: { types: new Set<string>(), resilience: createDefaultALOutboundDequeueResilience() },
             toOutboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'outbox', Temporal.Now.instant()),
             decodePreparedMessage: decodeOutboundTestPayload,
             readMessageFromEntry: (entry) => decodePersistedALMessage(entry.resource),
             planOutgoingMessage: planOutboundTestMessage,
+            planDequeuedMessage: planOutboundTestMessage,
+            afterDequeueAdmission: undefined,
+            diagnostics: undefined,
+            settlements: undefined,
             planRepairMessage: async (msg, request) => ({
                 msg: msg,
                 dropReasonCode: undefined,

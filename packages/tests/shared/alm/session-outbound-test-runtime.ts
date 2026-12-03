@@ -4,13 +4,16 @@ import { onTestFinished } from 'vitest';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import type { ALStoreDurability } from '@shared/al-contracts/al-policy.ts';
 import { createCheckpointALOutboundRuntimeStores, createDefaultIndexedDbALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
-import type {
-    ALCheckpointOutboundRuntimeStores,
+import {
     ALOutboundMessageRuntime,
-    ALOutboundRuntimeDiagnosticsEvent,
-    ALOutboundRuntimeStores
+    type ALCheckpointOutboundRuntimeStores,
+    type ALOutboundRuntimeDiagnosticsEvent,
+    type ALOutboundRuntimeStores
 } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
-import { createDefaultALOutboundMessageRuntime } from '@shared/alm/outbound/create-default-al-outbound-message-runtime.ts';
+import {
+    createDefaultALOutboundDequeueResilience,
+    createDefaultALOutboundRuntimeResources
+} from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
 import type { ALStorageEvent } from '@shared/alm/storage/al-storage-event.ts';
 import { ALStorageHealth } from '@shared/alm/storage/al-storage-health.ts';
 import type { ALDurableWorkCommit, ALDurableWorkOwnership } from '@shared/alm/work/al-durable-work-ownership.ts';
@@ -90,30 +93,38 @@ export function createSessionOutboundTestRuntime<TOwnership extends ALDurableWor
         storageHealth: new ALStorageHealth({ storeId: session.namespace, storage: (event) => session.storage.push(event) })
     });
     const checkpointStores = createSessionCheckpointTestStores(session, ownership);
+    const planOutgoingMessage: ALOutboundMessageRuntime.Dependencies<OutboundTestPayload>['planOutgoingMessage'] = (msg) => ({
+        msg,
+        dropReasonCode: undefined,
+        lane: toSessionTestLane(msg.route.resourceId),
+        preparedMessages: [{ peer: 'receiver' }]
+    });
     const runtime = createOutboundRuntimeWithWorkTask(() =>
-        createDefaultALOutboundMessageRuntime<OutboundTestPayload>({
+        new ALOutboundMessageRuntime<OutboundTestPayload>({
+            ...createDefaultALOutboundRuntimeResources({
+                queueEngine: engine,
+                stores,
+                volatileStores: createVolatileOutboundTestStores(),
+                checkpointStores,
+                durableWorkOwnership: ownership,
+                decodePrepared: decodeOutboundTestPayload
+            }),
             decodePreparedMessage: decodeOutboundTestPayload,
-            queueEngine: engine,
-            outbox: new InMemoryQueueBox(new Map()),
-            stores,
-            volatileStores: createVolatileOutboundTestStores(),
-            checkpointStores,
-            durableWorkOwnership: ownership,
             carrier: 'ws',
             recipientAuthentication: { kind: 'carrier' },
             toOutboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'outbox', Temporal.Now.instant()),
             readMessageFromEntry: (entry) => decodePersistedALMessage(entry.resource),
-            planOutgoingMessage: (msg) => ({
-                msg,
-                dropReasonCode: undefined,
-                lane: toSessionTestLane(msg.route.resourceId),
-                preparedMessages: [{ peer: 'receiver' }]
-            }),
+            planOutgoingMessage,
             sendPreparedMessage: async (_prepared, _phase, lifecycle) => {
                 sent.push(lifecycle.canonicalMessage.route.resourceId);
                 return { status: 'sent', submissionAttempted: true };
             },
-            diagnostics: (event) => diagnostics.push(event)
+            diagnostics: (event) => diagnostics.push(event),
+            dequeue: { types: new Set<string>(), resilience: createDefaultALOutboundDequeueResilience() },
+            planDequeuedMessage: planOutgoingMessage,
+            afterDequeueAdmission: undefined,
+            planRepairMessage: undefined,
+            settlements: undefined
         })
     );
     onTestFinished(async () => {

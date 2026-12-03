@@ -54,7 +54,10 @@ import {
 } from '@shared/alm/outbound/al-outbound-work-entry.ts';
 import { computeALOutboundDispatch, type ALOutboundComputeIntent } from '@shared/alm/outbound/compute-al-outbound-dispatch.ts';
 import { AL_OUTBOUND_COMMIT_ATTEMPTS } from '@shared/alm/outbound/control/al-outbound-control-admission.ts';
-import { createDefaultALOutboundMessageRuntime } from '@shared/alm/outbound/create-default-al-outbound-message-runtime.ts';
+import {
+    createDefaultALOutboundDequeueResilience,
+    createDefaultALOutboundRuntimeResources
+} from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
 import { AL_WORK_READINESS_MEMORY_MS } from '@shared/alm/work/al-work-handler.ts';
 import { createLimitedALWorkLeaseRecovery } from '@shared/alm/work/al-work-lease-recovery.ts';
 import {
@@ -222,24 +225,29 @@ export function createOutboundTestRuntimeFor<TPrepared>(
     options: OutboundTestRuntimeInputFor<TPrepared>
 ): ALOutboundMessageRuntime<TPrepared> {
     const runtime = createOutboundRuntimeWithWorkTask(() =>
-        createDefaultALOutboundMessageRuntime<TPrepared>({
+        new ALOutboundMessageRuntime<TPrepared>({
+            ...createDefaultALOutboundRuntimeResources({
+                decodePrepared: options.decodePreparedMessage,
+                queueEngine: options.queueEngine,
+                canonicalQueue: options.outbox ?? new InMemoryQueueBox(new Map()),
+                stores: options.stores,
+                volatileStores: options.volatileStores,
+                checkpointStores: options.checkpointStores,
+                orderedTrackRate: options.orderedTrackRate,
+                nowMs: options.nowMs ?? Date.now,
+                workNowMs: options.workNowMs
+            }),
             decodePreparedMessage: options.decodePreparedMessage,
-            queueEngine: options.queueEngine,
-            outbox: options.outbox ?? new InMemoryQueueBox(new Map()),
-            stores: options.stores,
-            volatileStores: options.volatileStores,
-            checkpointStores: options.checkpointStores,
-            orderedTrackRate: options.orderedTrackRate,
-            dequeue: options.dequeue,
+            dequeue: options.dequeue ??
+                { types: new Set<string>(), resilience: createDefaultALOutboundDequeueResilience() },
             diagnostics: options.diagnostics,
             carrier: options.carrier ?? 'ws',
             recipientAuthentication: options.recipientAuthentication ?? { kind: 'carrier' },
             settlements: options.settlements,
-            nowMs: options.nowMs ?? Date.now,
-            workNowMs: options.workNowMs,
             toOutboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'outbox', Temporal.Now.instant()),
             readMessageFromEntry: (entry) => decodePersistedALMessage(entry.resource),
             planOutgoingMessage: options.planOutgoingMessage,
+            planDequeuedMessage: options.planOutgoingMessage,
             planRepairMessage: options.planRepairMessage,
             hopPeerIds: options.hopPeerIds,
             afterDequeueAdmission: options.afterDequeueAdmission,

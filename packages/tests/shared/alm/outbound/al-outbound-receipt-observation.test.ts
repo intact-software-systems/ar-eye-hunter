@@ -12,7 +12,7 @@ import { toALOutboundWorkType } from '@shared/alm/outbound/al-outbound-work-entr
 import {
     createDefaultALOutboundDequeueResilience,
     createDefaultALOutboundRuntimeResources
-} from '@shared/alm/outbound/create-default-al-outbound-message-runtime.ts';
+} from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
 import {
     createALOutboundReceiptWorkEvidence,
     type ALOutboundReceiptWorkObservation

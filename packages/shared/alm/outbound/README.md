@@ -178,7 +178,7 @@ no negative delivery fact, and producer clocks are not synchronized across proce
 WS client, WS server, and RTC multicast composition supply a completed admission
 store, queue, clock, engine, worker identity, transport planner, and prepared
 message decoder before constructing `ALOutboundMessageRuntime`;
-[`createDefaultALOutboundRuntimeResources`](./create-default-al-outbound-message-runtime.ts)
+[`createDefaultALOutboundRuntimeResources`](./create-default-al-outbound-runtime-resources.ts)
 is the named composition root that resolves the optional resources once. The
 constructor builds its `ALWorkQueuePort`, asks the admission store for the scope's
 [`ALOutboundControlAdmission`](./control/al-outbound-control-admission.ts), then

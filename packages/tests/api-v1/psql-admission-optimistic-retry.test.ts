@@ -22,17 +22,23 @@ import {
     type ALInboundAdmissionRead,
     type ALInboundAdmissionStore
 } from '@shared/alm/inbound/al-inbound-admission-store.ts';
-import type { ALInboundMessageRuntime, ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
+import { ALInboundMessageRuntime, type ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { decodeALInboundWorkEntry, toALInboundWorkType } from '@shared/alm/inbound/al-inbound-work-entry.ts';
-import { createDefaultALInboundMessageRuntime } from '@shared/alm/inbound/create-default-al-inbound-message-runtime.ts';
+import { createDefaultALInboundRuntimeResources } from '@shared/alm/inbound/create-default-al-inbound-runtime-resources.ts';
 import { toALOutboundOriginMessageKey } from '@shared/alm/outbound/admission/al-outbound-admission-keys.ts';
 import { createALOutboundAdmissionStore } from '@shared/alm/outbound/admission/al-outbound-admission-store.ts';
 import { decodeALOutboundPreparedMessage } from '@shared/alm/outbound/al-outbound-effect-validation.ts';
-import type { ALOutboundMessageRuntime, ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
+import {
+    ALOutboundMessageRuntime,
+    type ALOutboundRuntimeStores
+} from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { decodeALOutboundTransportMessage } from '@shared/alm/outbound/al-outbound-transport-message.ts';
 import { decodeALOutboundWorkEntry, toALOutboundWorkType } from '@shared/alm/outbound/al-outbound-work-entry.ts';
 import { AL_OUTBOUND_COMMIT_ATTEMPTS } from '@shared/alm/outbound/control/al-outbound-control-admission.ts';
-import { createDefaultALOutboundMessageRuntime } from '@shared/alm/outbound/create-default-al-outbound-message-runtime.ts';
+import {
+    createDefaultALOutboundDequeueResilience,
+    createDefaultALOutboundRuntimeResources
+} from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 
@@ -354,7 +360,12 @@ function createInboundTestRuntime(
     deliveredMessageIds: string[],
     controls: ALMessage[]
 ): ALInboundMessageRuntime {
-    const runtime = createDefaultALInboundMessageRuntime({
+    const runtime = new ALInboundMessageRuntime({
+        ...createDefaultALInboundRuntimeResources({
+            selfPeerId: 'self',
+            stores,
+            toInboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'inbox', Temporal.Now.instant())
+        }),
         readUpstreamPeerId: () => undefined,
         readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,
         isRoutedPeerReady: () => false,
@@ -362,8 +373,6 @@ function createInboundTestRuntime(
         receiptProofs: { kind: 'carrier-authenticated' },
         orderingObserver: 'addressed',
         carrier: 'ws',
-        selfPeerId: 'self',
-        stores,
         planIncomingMessage: (msg, source, observations) =>
             planALMessageHandling(msg, {
                 selfPeerId: 'self',
@@ -373,7 +382,6 @@ function createInboundTestRuntime(
                 overlayNeighborPeerIds: [],
                 ...observations
             }),
-        toInboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'inbox', Temporal.Now.instant()),
         dispatchInboxEntry: async (entry) => {
             deliveredMessageIds.push(decodePersistedALMessage(entry.resource).id.msgId);
         },
@@ -389,18 +397,32 @@ function createInboundTestRuntime(
 function createOutboxOnlyTestRuntime(
     stores: ALOutboundRuntimeStores<ALMessage>
 ): ALOutboundMessageRuntime<ALMessage> {
-    const runtime = createDefaultALOutboundMessageRuntime({
+    const planOutgoingMessage: ALOutboundMessageRuntime.Dependencies<ALMessage>['planOutgoingMessage'] = (msg) => ({
+        msg,
+        dropReasonCode: undefined,
+        lane: 'durable',
+        preparedMessages: []
+    });
+    const runtime = new ALOutboundMessageRuntime({
+        ...createDefaultALOutboundRuntimeResources({
+            stores,
+            decodePrepared: decodeALOutboundPreparedMessage
+        }),
         carrier: 'ws',
         recipientAuthentication: { kind: 'carrier' },
-        outbox: stores.workQueue,
-        stores,
         toOutboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'outbox', Temporal.Now.instant()),
         readMessageFromEntry: (entry) => decodePersistedALMessage(entry.resource),
         decodePreparedMessage: decodeALOutboundPreparedMessage,
-        planOutgoingMessage: (msg) => ({ msg, dropReasonCode: undefined, lane: 'durable', preparedMessages: [] }),
+        planOutgoingMessage,
         sendPreparedMessage: async () => {
             throw new Error('An outbox-only admission must not submit a transport send');
-        }
+        },
+        dequeue: { types: new Set<string>(), resilience: createDefaultALOutboundDequeueResilience() },
+        planDequeuedMessage: planOutgoingMessage,
+        afterDequeueAdmission: undefined,
+        planRepairMessage: undefined,
+        diagnostics: undefined,
+        settlements: undefined
     });
     onTestFinished(() => runtime.dispose());
     return runtime;

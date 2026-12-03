@@ -20,7 +20,8 @@ import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.t
 import {
     createALOutboundAdmissionStore,
     type ALOutboundAdmissionStore,
-    type ALOutboundDurableEffect
+    type ALOutboundDurableEffect,
+    type ALOutboundPlanner
 } from '@shared/alm/outbound/admission/al-outbound-admission-store.ts';
 import {
     captureALOutboundCreationExpiry,
@@ -28,14 +29,20 @@ import {
     toALOutboundIdentityEntry,
     toALOutboundMessageReference
 } from '@shared/alm/outbound/al-outbound-canonical-message.ts';
-import type { ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
+import {
+    ALOutboundMessageRuntime,
+    type ALOutboundRuntimeStores
+} from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import {
     decodeALOutboundTransportMessage,
     toALOutboundTransportMessage,
     type ALOutboundTransportMessage
 } from '@shared/alm/outbound/al-outbound-transport-message.ts';
 import { toALOutboundWorkKey, toALOutboundWorkType } from '@shared/alm/outbound/al-outbound-work-entry.ts';
-import { createDefaultALOutboundMessageRuntime } from '@shared/alm/outbound/create-default-al-outbound-message-runtime.ts';
+import {
+    createDefaultALOutboundDequeueResilience,
+    createDefaultALOutboundRuntimeResources
+} from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
 import { toALOutboundEffectId, toALOutboundEndMessageEffectId } from '@shared/alm/outbound/to-al-outbound-effect-id.ts';
 import { toALOutboundPreparedFingerprint } from '@shared/alm/outbound/to-al-outbound-prepared-fingerprint.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
@@ -68,6 +75,14 @@ interface OutboundEffectFixture {
     readonly identityEntry: ResourceEntry;
     readonly payload: Extract<ALOutboundDurableEffect<ALOutboundTransportMessage>, { kind: 'send-prepared'; }>;
 }
+
+/** A plan that keeps the message volatile and sends no copy: these cases only replay stored work. */
+const planVolatileWithoutCopies: ALOutboundPlanner<ALOutboundTransportMessage> = (msg) => ({
+    msg,
+    dropReasonCode: undefined,
+    lane: 'volatile',
+    preparedMessages: []
+});
 
 describe('outbound admission persisted-record validation', () => {
     it('recovers a malformed reservation when persisting its terminal rejection fails', async () => {
@@ -293,25 +308,28 @@ describe('outbound admission persisted-record validation', () => {
         const valid = createEffect(createMessage());
         await writeRawOutboundWork(backend, valid.effectId, valid);
         const sent: string[] = [];
-        const runtime = createDefaultALOutboundMessageRuntime({
+        const runtime = new ALOutboundMessageRuntime({
+            ...createDefaultALOutboundRuntimeResources({
+                stores: admission.stores,
+                decodePrepared: decodeALOutboundTransportMessage
+            }),
             carrier: 'ws',
             recipientAuthentication: { kind: 'carrier' },
-            stores: admission.stores,
-            outbox: new InMemoryQueueBox(new Map()),
             decodePreparedMessage: decodeALOutboundTransportMessage,
             toOutboxEntry: (message) => QueueBoxUtilities.toResourceEntryFromMsg(message, 'outbox', Temporal.Now.instant()),
             readMessageFromEntry: (entry) => decodePersistedALMessageValue(JSON.parse(entry.resource)),
-            planOutgoingMessage: (msg) => ({
-                msg: msg,
-                dropReasonCode: undefined,
-                lane: 'volatile',
-                preparedMessages: []
-            }),
+            planOutgoingMessage: planVolatileWithoutCopies,
             sendPreparedMessage: async (_message, _phase, lifecycle) => {
                 sent.push(lifecycle.canonicalMessage.id.msgId);
 
                 return { status: 'sent' as const, submissionAttempted: true };
-            }
+            },
+            dequeue: { types: new Set<string>(), resilience: createDefaultALOutboundDequeueResilience() },
+            planDequeuedMessage: planVolatileWithoutCopies,
+            afterDequeueAdmission: undefined,
+            planRepairMessage: undefined,
+            diagnostics: undefined,
+            settlements: undefined
         });
         try {
             await runtime.ready();
@@ -356,23 +374,26 @@ describe('outbound admission persisted-record validation', () => {
             const effectId = toCorruptReplayEffectId(kind, msg, effect.effectId);
             await writeRawOutboundWork(backend, effectId, { effectId, payload });
         });
-        const runtime = createDefaultALOutboundMessageRuntime({
+        const runtime = new ALOutboundMessageRuntime({
+            ...createDefaultALOutboundRuntimeResources({
+                stores: admission.stores,
+                decodePrepared: decodeALOutboundTransportMessage
+            }),
             carrier: 'ws',
             recipientAuthentication: { kind: 'carrier' },
-            stores: admission.stores,
-            outbox: new InMemoryQueueBox(new Map()),
             decodePreparedMessage: decodeALOutboundTransportMessage,
             toOutboxEntry: (message) => QueueBoxUtilities.toResourceEntryFromMsg(message, 'outbox', Temporal.Now.instant()),
             readMessageFromEntry: (entry) => decodePersistedALMessageValue(JSON.parse(entry.resource)),
-            planOutgoingMessage: (msg) => ({
-                msg: msg,
-                dropReasonCode: undefined,
-                lane: 'volatile',
-                preparedMessages: []
-            }),
+            planOutgoingMessage: planVolatileWithoutCopies,
             sendPreparedMessage: async () => {
                 throw new Error('Corrupt replay must never send');
-            }
+            },
+            dequeue: { types: new Set<string>(), resilience: createDefaultALOutboundDequeueResilience() },
+            planDequeuedMessage: planVolatileWithoutCopies,
+            afterDequeueAdmission: undefined,
+            planRepairMessage: undefined,
+            diagnostics: undefined,
+            settlements: undefined
         });
         try {
             await runtime.ready();
@@ -565,24 +586,27 @@ async function runOutboundWorkBatch(
     admission: OutboundAdmissionFixture,
     sent: string[] = []
 ): Promise<readonly string[]> {
-    const runtime = createDefaultALOutboundMessageRuntime({
+    const runtime = new ALOutboundMessageRuntime({
+        ...createDefaultALOutboundRuntimeResources({
+            stores: admission.stores,
+            decodePrepared: decodeALOutboundTransportMessage
+        }),
         carrier: 'ws',
         recipientAuthentication: { kind: 'carrier' },
-        stores: admission.stores,
-        outbox: new InMemoryQueueBox(new Map()),
         decodePreparedMessage: decodeALOutboundTransportMessage,
         toOutboxEntry: (message) => QueueBoxUtilities.toResourceEntryFromMsg(message, 'outbox', Temporal.Now.instant()),
         readMessageFromEntry: (entry) => decodePersistedALMessageValue(JSON.parse(entry.resource)),
-        planOutgoingMessage: (msg) => ({
-            msg: msg,
-            dropReasonCode: undefined,
-            lane: 'volatile',
-            preparedMessages: []
-        }),
+        planOutgoingMessage: planVolatileWithoutCopies,
         sendPreparedMessage: async (_message, _phase, lifecycle) => {
             sent.push(lifecycle.canonicalMessage.id.msgId);
             return { status: 'sent' as const, submissionAttempted: true };
-        }
+        },
+        dequeue: { types: new Set<string>(), resilience: createDefaultALOutboundDequeueResilience() },
+        planDequeuedMessage: planVolatileWithoutCopies,
+        afterDequeueAdmission: undefined,
+        planRepairMessage: undefined,
+        diagnostics: undefined,
+        settlements: undefined
     });
     try {
         await runtime.ready();

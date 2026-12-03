@@ -20,7 +20,10 @@ import {
     type ALOutboundEffectSnapshot
 } from '@shared/alm/outbound/admission/al-outbound-admission-store.ts';
 import { toALOutboundCanonicalKey, toALOutboundIdentityKey } from '@shared/alm/outbound/al-outbound-canonical-message.ts';
-import type { ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
+import {
+    ALOutboundMessageRuntime,
+    type ALOutboundRuntimeStores
+} from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import {
     decodeALOutboundTransportMessage,
     toALOutboundTransportMessage,
@@ -28,7 +31,10 @@ import {
 } from '@shared/alm/outbound/al-outbound-transport-message.ts';
 import { toALOutboundWorkKey } from '@shared/alm/outbound/al-outbound-work-entry.ts';
 import { computeALOutboundDispatch, type ALOutboundComputedDto } from '@shared/alm/outbound/compute-al-outbound-dispatch.ts';
-import { createDefaultALOutboundMessageRuntime } from '@shared/alm/outbound/create-default-al-outbound-message-runtime.ts';
+import {
+    createDefaultALOutboundDequeueResilience,
+    createDefaultALOutboundRuntimeResources
+} from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
 import type { ALWorkClaim, ALWorkQueuePort } from '@shared/alm/work/al-work-queue-port.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import {
@@ -591,16 +597,27 @@ function createOutboundWork(stores: ALOutboundRuntimeStores<ALOutboundTransportM
 async function runOutboundWorkBatch(
     stores: ALOutboundRuntimeStores<ALOutboundTransportMessage>
 ): Promise<void> {
-    const runtime = createDefaultALOutboundMessageRuntime({
+    const planOutgoingMessage: ALOutboundMessageRuntime.Dependencies<ALOutboundTransportMessage>['planOutgoingMessage'] = (
+        msg
+    ) => ({ msg, dropReasonCode: undefined, lane: 'volatile', preparedMessages: [] });
+    const runtime = new ALOutboundMessageRuntime({
+        ...createDefaultALOutboundRuntimeResources({
+            stores,
+            decodePrepared: decodeALOutboundTransportMessage
+        }),
         carrier: 'ws',
         recipientAuthentication: { kind: 'carrier' },
-        stores,
-        outbox: new InMemoryQueueBox(new Map()),
         decodePreparedMessage: decodeALOutboundTransportMessage,
         toOutboxEntry: (message) => QueueBoxUtilities.toResourceEntryFromMsg(message, 'outbox', Temporal.Now.instant()),
         readMessageFromEntry: (entry) => decodePersistedALMessage(entry.resource),
-        planOutgoingMessage: (msg) => ({ msg, dropReasonCode: undefined, lane: 'volatile', preparedMessages: [] }),
-        sendPreparedMessage: async () => ({ status: 'sent' as const, submissionAttempted: true })
+        planOutgoingMessage,
+        sendPreparedMessage: async () => ({ status: 'sent' as const, submissionAttempted: true }),
+        dequeue: { types: new Set<string>(), resilience: createDefaultALOutboundDequeueResilience() },
+        planDequeuedMessage: planOutgoingMessage,
+        afterDequeueAdmission: undefined,
+        planRepairMessage: undefined,
+        diagnostics: undefined,
+        settlements: undefined
     });
     try {
         await runtime.ready();

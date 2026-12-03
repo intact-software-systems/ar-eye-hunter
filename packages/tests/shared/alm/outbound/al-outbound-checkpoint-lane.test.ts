@@ -11,13 +11,16 @@ import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persis
 import { createCheckpointALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import type { ALCheckpointWriter } from '@shared/alm/checkpoint/al-checkpoint-writer.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
-import type {
-    ALCheckpointOutboundRuntimeStores,
-    ALOutboundAckTrackingPlan,
+import {
     ALOutboundMessageRuntime,
-    ALOutboundSettledSendResult
+    type ALCheckpointOutboundRuntimeStores,
+    type ALOutboundAckTrackingPlan,
+    type ALOutboundSettledSendResult
 } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
-import { createDefaultALOutboundMessageRuntime } from '@shared/alm/outbound/create-default-al-outbound-message-runtime.ts';
+import {
+    createDefaultALOutboundDequeueResilience,
+    createDefaultALOutboundRuntimeResources
+} from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
 import type { ALStorageEvent, ALStorageHealthStatus } from '@shared/alm/storage/al-storage-event.ts';
 import { ALStorageHealth } from '@shared/alm/storage/al-storage-health.ts';
 import type { ALDurableWorkOwnership } from '@shared/alm/work/al-durable-work-ownership.ts';
@@ -244,26 +247,32 @@ function createCheckpointTestRuntime(input: CheckpointTestRuntimeInput): Checkpo
     const observer = createCheckpointTestObserver(input.fault);
     const ownership = createTakeableDurableWorkOwnership(input.owned);
     const { checkpointStores, storage } = createCheckpointTestStores(input, ownership, observer);
+    const planOutgoingMessage: ALOutboundMessageRuntime.Dependencies<OutboundTestPayload>['planOutgoingMessage'] = (
+        msg
+    ) => ({
+        msg,
+        dropReasonCode: undefined,
+        lane: 'checkpoint',
+        ackTracking: input.ackTracking,
+        preparedMessages: [{ peer: 'receiver' }]
+    });
     const runtime = createOutboundRuntimeWithWorkTask(() =>
-        createDefaultALOutboundMessageRuntime<OutboundTestPayload>({
+        new ALOutboundMessageRuntime<OutboundTestPayload>({
+            ...createDefaultALOutboundRuntimeResources({
+                queueEngine: new InboxOutboxEngine(),
+                volatileStores: createVolatileOutboundTestStores(),
+                checkpointStores: input.withoutCheckpointLane === true ? undefined : checkpointStores,
+                durableWorkOwnership: ownership,
+                nowMs,
+                decodePrepared: decodeOutboundTestPayload,
+                canonicalQueue: new InMemoryQueueBox(new Map())
+            }),
             decodePreparedMessage: decodeOutboundTestPayload,
-            queueEngine: new InboxOutboxEngine(),
-            outbox: new InMemoryQueueBox(new Map()),
-            volatileStores: createVolatileOutboundTestStores(),
-            checkpointStores: input.withoutCheckpointLane === true ? undefined : checkpointStores,
-            durableWorkOwnership: ownership,
-            nowMs,
             carrier: 'ws',
             recipientAuthentication: { kind: 'carrier' },
             toOutboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'outbox', Temporal.Now.instant()),
             readMessageFromEntry: (entry) => decodePersistedALMessage(entry.resource),
-            planOutgoingMessage: (msg) => ({
-                msg,
-                dropReasonCode: undefined,
-                lane: 'checkpoint',
-                ackTracking: input.ackTracking,
-                preparedMessages: [{ peer: 'receiver' }]
-            }),
+            planOutgoingMessage,
             sendPreparedMessage: async (_prepared, _phase, lifecycle) => {
                 attempted.push(lifecycle.canonicalMessage.route.resourceId);
                 if (input.abandonedSend !== undefined) {
@@ -272,7 +281,12 @@ function createCheckpointTestRuntime(input: CheckpointTestRuntimeInput): Checkpo
                 sent.push(lifecycle.canonicalMessage.route.resourceId);
                 return { status: 'sent', submissionAttempted: true };
             },
-            settlements: (event) => settlements.push(event)
+            settlements: (event) => settlements.push(event),
+            dequeue: { types: new Set<string>(), resilience: createDefaultALOutboundDequeueResilience() },
+            planDequeuedMessage: planOutgoingMessage,
+            afterDequeueAdmission: undefined,
+            planRepairMessage: undefined,
+            diagnostics: undefined
         })
     );
     onTestFinished(() => runtime.dispose());

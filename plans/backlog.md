@@ -145,14 +145,6 @@ and it has no status list.
   `createDefaultBrowserSessionQosInputs` (D620). A shared test fixture for the
   browser session defaults lets the leaf-module tests stop importing the
   composition root.
-- Production builds its ALM runtimes with `new ALInboundMessageRuntime(` and
-  `new ALOutboundMessageRuntime(`, while `createDefaultALInboundMessageRuntime`,
-  `createDefaultALOutboundMessageRuntime` and
-  `createDefaultInMemoryALInboundRuntimeStores` serve tests only (S9-i hygiene
-  survey): converge production on them, or delete them.
-- `validateALMessageInput` and `assertValidALMessageInput`
-  (`packages/shared/al-contracts/al-validation.ts`) are public with no
-  production caller: adopt or delete.
 - The typed-channel validators
   (`packages/shared-web/browser/messages/validate-rallar-typed-channel-policy.ts`,
   `packages/shared-web/browser/messages/publication/validate-browser-live-send.ts`)
@@ -1197,9 +1189,9 @@ and it has no status list.
 - The memory queue (`InMemoryQueueBox`) filters its whole map and sorts it for
   every `due` page and claim (`in-memory-queue-box.ts`). It is a production
   store: ALM's volatile and checkpoint lanes (`al-runtime-stores.ts`) and
-  the default in-memory ALM runtimes
-  (`create-default-al-inbound-message-runtime.ts`,
-  `create-default-al-outbound-message-runtime.ts`). Measured in the final
+  the default in-memory ALM runtime resources
+  (`create-default-al-inbound-runtime-resources.ts`,
+  `create-default-al-outbound-runtime-resources.ts`). Measured in the final
   review: 2 000 rows with 200 pending, a `due` probe 1.3 ms against 0.01 ms
   for the key probe before D671, a claim taking nothing 1.1 ms against 0.7
   ms; 20 000 rows with 2 000 pending, 25 ms against 0.004 ms and 28 ms
