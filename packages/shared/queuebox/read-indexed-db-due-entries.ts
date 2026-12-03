@@ -8,8 +8,8 @@ import { isResourceInboxTopicSelected } from './resource-inbox/is-resource-inbox
 import { compareResourceEntriesByDue } from './resource-inbox/resource-inbox-claim-order.ts';
 import { EntityStatus } from './ResourceEntry.ts';
 
-/** Rows one step reads at most, however large the bound a claim gives it. */
-const INDEXED_DB_DUE_READ_PAGE_SIZE = 256;
+/** Rows one step reads at most, however large the page its caller asks for. */
+const INDEXED_DB_COUNTED_READ_MAX_PAGE_SIZE = 256;
 
 interface ReadNextIndexedDbDueEntriesInput {
     /** `by-type-status-next-key`: a row with a next time, keyed by type, status, next time and key. */
@@ -49,6 +49,11 @@ interface ReadCountedIndexedDbEntriesInput {
         maxToRead: number
     ) => Promise<readonly StoredResourceEntry[]>;
     readonly maxToCount: number;
+    /**
+     * Rows one step asks for: `maxToCount` where most rows count, more where a read expects to pass rows it does not
+     * count.
+     */
+    readonly maxToReadPerPage: number;
     /** Absent permits every topic; a row of another topic is read past, uncounted, and not returned. */
     readonly allowedTopicIds: ReadonlySet<string> | undefined;
     /** A row this refuses is returned but read past without counting against the bound. */
@@ -109,19 +114,21 @@ async function readIndexedDbDueCombination(
                 after
             }),
         maxToCount: input.maxToReadPerCombination,
+        maxToReadPerPage: input.maxToReadPerCombination,
         allowedTopicIds: input.allowedTopicIds,
         isCounted: input.isCounted
     });
 }
 
 /**
- * Reads on in pages of the bound until `maxToCount` counted rows or the end of the read, and returns the rows up to
- * the last one counted, so the rows it reads past are unbounded in number while a page never shrinks behind them.
+ * Reads on in pages of `maxToReadPerPage` until `maxToCount` counted rows or the end of the read, and returns the rows
+ * up to the last one counted, so the rows it reads past are unbounded in number while a page never shrinks behind
+ * them.
  */
 export async function readCountedIndexedDbEntries(
     input: ReadCountedIndexedDbEntriesInput
 ): Promise<readonly StoredResourceEntry[]> {
-    const maxToRead = Math.min(input.maxToCount, INDEXED_DB_DUE_READ_PAGE_SIZE);
+    const maxToRead = Math.min(input.maxToReadPerPage, INDEXED_DB_COUNTED_READ_MAX_PAGE_SIZE);
     const entries: StoredResourceEntry[] = [];
     let counted = 0;
     let after: StoredResourceEntry | undefined = undefined;

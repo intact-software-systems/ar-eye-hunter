@@ -35,6 +35,7 @@ import {
     readStoredQueueEntries,
     readStoredQueueEntriesByTypesAndStatuses,
     readStoredQueueEntry,
+    readStoredQueueLeaseSweepEntries,
     readStoredQueueWorkPages,
     toIndexedDbQueueStoreDefinition
 } from './indexed-db-queue-box-store.ts';
@@ -111,7 +112,7 @@ export const INDEXED_DB_QUEUE_CLEANUP_MAX_EXPIRED_TO_DELETE = 256;
 const INDEXED_DB_QUEUE_CLEANUP_MAX_COMPLETED_TO_DELETE = 256;
 /** Retained rows spend pages without spending deletions, so one run also gets a page budget. */
 const INDEXED_DB_QUEUE_CLEANUP_MAX_COMPLETED_PAGES = 8;
-/** Per-type row budget for advertisement probes and poison-skipping recovery scans. */
+/** Per-type row budget for advertisement probes, and the least a lease sweep reads per page. */
 const INDEXED_DB_QUEUE_PROBE_MAX_TO_READ = 64;
 
 interface IndexedDbQueueComputedWrite<Result> {
@@ -394,23 +395,31 @@ export class IndexedDbQueueBox implements QueueBoxResourceEntryRepository {
     async #readReservationCandidates(
         input: IndexedDbReservationCandidateRead
     ): Promise<readonly StoredResourceEntry[]> {
-        if (input.observations === undefined) {
-            return await readStoredQueueEntriesByTypesAndStatuses({
+        return input.observations === undefined
+            ? await readStoredQueueEntriesByTypesAndStatuses({
                 db: input.db,
                 storeName: this.#storeName,
                 typeIds: input.typeIds,
                 statusIds: input.statusIds,
                 allowedTopicIds: input.allowedTopicIds,
                 maxToReadPerCombination: input.maxToReadPerCombination
-            });
-        }
+            })
+            : await this.#readObservedCandidates(input.db, input.observations, input.allowedTopicIds);
+    }
+
+    /** The rows a claim observed, as the store holds them now, less those of a topic the claim may not take. */
+    async #readObservedCandidates(
+        db: IDBDatabase,
+        observations: ReadonlyMap<string, ResourceEntry>,
+        allowedTopicIds: ReadonlySet<string> | undefined
+    ): Promise<readonly StoredResourceEntry[]> {
         const observed = await readStoredQueueEntries(
-            input.db,
+            db,
             this.#storeName,
-            [...input.observations.values()].map((entry) => toKeyAsString(entry.key))
+            [...observations.values()].map((entry) => toKeyAsString(entry.key))
         );
         return [...observed.values()].filter((entry) =>
-            isResourceInboxTopicSelected(entry.key.topicId, input.allowedTopicIds)
+            isResourceInboxTopicSelected(entry.key.topicId, allowedTopicIds)
         );
     }
 
@@ -460,25 +469,28 @@ export class IndexedDbQueueBox implements QueueBoxResourceEntryRepository {
             }
             const db = await operation.open();
             const now = this.#now();
-            const candidates = await this.#readReservationCandidates({
-                db,
-                observations,
-                allowedTopicIds,
-                typeIds,
-                statusIds: [EntityStatus.RESERVED],
-                // Look ahead like the probe: a live RESERVED row sorting first must not hide older timed-out rows.
-                maxToReadPerCombination: Math.max(maxToReserve, INDEXED_DB_QUEUE_PROBE_MAX_TO_READ)
-            });
+            const isReservable = (stored: StoredResourceEntry) =>
+                isResourceInboxTopicSelected(stored.key.topicId, allowedTopicIds) &&
+                stored.dequeueAudit.attempts < maxAttempts &&
+                isStoredQueueEntryTimedOut({ stored, typeIds, duration: timeSinceStartTs, now }) &&
+                excludedContextIds?.has(stored.key.contextId) !== true;
+            const candidates = observations === undefined
+                ? await readStoredQueueLeaseSweepEntries({
+                    db,
+                    storeName: this.#storeName,
+                    typeIds,
+                    allowedTopicIds,
+                    maxToCountPerType: maxToReserve,
+                    maxToReadPerPage: Math.max(maxToReserve, INDEXED_DB_QUEUE_PROBE_MAX_TO_READ),
+                    isCounted: isReservable
+                })
+                : await this.#readObservedCandidates(db, observations, allowedTopicIds);
             const selection = computeIndexedDbReservation({
                 candidates,
                 observations,
                 maxToReserve,
                 now,
-                isReservable: (stored) =>
-                    isResourceInboxTopicSelected(stored.key.topicId, allowedTopicIds) &&
-                    stored.dequeueAudit.attempts < maxAttempts &&
-                    isStoredQueueEntryTimedOut({ stored, typeIds, duration: timeSinceStartTs, now }) &&
-                    excludedContextIds?.has(stored.key.contextId) !== true
+                isReservable
             });
             const decision = this.#observeReservation(selection.mutations);
             if (decision instanceof Promise) {
@@ -633,18 +645,17 @@ export class IndexedDbQueueBox implements QueueBoxResourceEntryRepository {
                 return new Map();
             }
             const db = await operation.open();
-            const now = this.#now();
-            // Read past maxToReserve so an exhausted (poison) generation cannot mask a valid sibling.
-            const perTypeMaxToRead = Math.max(options.maxToReserve, INDEXED_DB_QUEUE_PROBE_MAX_TO_READ);
-            const candidates = await readStoredQueueEntriesByTypesAndStatuses({
+            const sweep = { typeIds, options, now: this.#now() };
+            const candidates = await readStoredQueueLeaseSweepEntries({
                 db,
                 storeName: this.#storeName,
                 typeIds,
-                statusIds: [EntityStatus.RESERVED],
                 allowedTopicIds: options.allowedTopicIds,
-                maxToReadPerCombination: perTypeMaxToRead
+                maxToCountPerType: options.maxToReserve,
+                maxToReadPerPage: Math.max(options.maxToReserve, INDEXED_DB_QUEUE_PROBE_MAX_TO_READ),
+                isCounted: (stored) => resolveIndexedDbFinalizationDueTimestamp(stored, sweep) !== undefined
             });
-            const computed = computeIndexedDbFinalizationReservation({ candidates, typeIds, options, now });
+            const computed = computeIndexedDbFinalizationReservation({ ...sweep, candidates });
             const decision = this.#observeReservation(computed.mutations);
             if (decision instanceof Promise) {
                 await decision;
@@ -1068,11 +1079,13 @@ function toResourceInboxWorkPage(
             : null
     };
 }
-interface IndexedDbFinalizationReservationInput {
-    readonly candidates: readonly StoredResourceEntry[];
+interface IndexedDbFinalizationSweep {
     readonly typeIds: ReadonlySet<string>;
     readonly options: ResourceInboxFinalizationReservationOptions;
     readonly now: Temporal.Instant;
+}
+interface IndexedDbFinalizationReservationInput extends IndexedDbFinalizationSweep {
+    readonly candidates: readonly StoredResourceEntry[];
 }
 interface IndexedDbFinalizationReservation {
     readonly mutations: readonly ComputedIndexedDbQueueMutation[];
@@ -1081,7 +1094,6 @@ interface IndexedDbFinalizationReservation {
 function computeIndexedDbFinalizationReservation(
     input: IndexedDbFinalizationReservationInput
 ): IndexedDbFinalizationReservation {
-    const staleBefore = input.now.subtract({ milliseconds: input.options.staleAfterMs });
     const reserved = new Map<Key, ResourceInboxFinalizationSelection>();
     const mutations: ComputedIndexedDbQueueMutation[] = [];
     for (const stored of input.candidates) {
@@ -1091,13 +1103,7 @@ function computeIndexedDbFinalizationReservation(
         if (input.options.allowedTopicIds !== undefined && !input.options.allowedTopicIds.has(stored.key.topicId)) {
             continue;
         }
-        const selectedDueTs = resolveRetryExhaustionDueTimestamp({
-            typeIds: input.typeIds,
-            stored,
-            processingAttempts: input.options.processingAttempts,
-            now: input.now,
-            staleBefore
-        });
+        const selectedDueTs = resolveIndexedDbFinalizationDueTimestamp(stored, input);
         if (!selectedDueTs) {
             continue;
         }
@@ -1115,6 +1121,19 @@ function computeIndexedDbFinalizationReservation(
         mutations.push(computeIndexedDbQueuePut(stored, updated));
     }
     return { mutations, result: reserved };
+}
+/** When the reservation the sweep can finalize was taken; undefined for a row it cannot. */
+function resolveIndexedDbFinalizationDueTimestamp(
+    stored: StoredResourceEntry,
+    sweep: IndexedDbFinalizationSweep
+): Temporal.Instant | undefined {
+    return resolveRetryExhaustionDueTimestamp({
+        typeIds: sweep.typeIds,
+        stored,
+        processingAttempts: sweep.options.processingAttempts,
+        now: sweep.now,
+        staleBefore: sweep.now.subtract({ milliseconds: sweep.options.staleAfterMs })
+    });
 }
 interface RetryExhaustionSelectionInput {
     readonly typeIds: ReadonlySet<string>;

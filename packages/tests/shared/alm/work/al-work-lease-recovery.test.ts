@@ -167,7 +167,7 @@ describe('outbound lease recovery on the lane clock', () => {
             });
         }
 
-        // The scan reads 16 reserved rows and the sweep 64: a send's batch reaches past the live page.
+        // The scan reads 16 reserved rows and the sweep reads past them: a send's batch reaches past the live page.
         await run.runtime.enqueueIfAbsent(createOutboundMessage('reaches-past-the-page', { ttlMs: MESSAGE_TTL_MS }));
         await vi.advanceTimersByTimeAsync(ENGINE_PASS_MS);
 

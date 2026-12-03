@@ -24,6 +24,19 @@ interface ReadStoredQueueEntriesByTypesAndStatusesInput {
     readonly maxToReadPerCombination: number;
 }
 
+interface ReadStoredQueueLeaseSweepEntriesInput {
+    readonly db: IDBDatabase;
+    readonly storeName: string;
+    readonly typeIds: Iterable<string>;
+    /** Absent permits every topic; a row of another topic is read past and not returned. */
+    readonly allowedTopicIds: ReadonlySet<string> | undefined;
+    readonly maxToCountPerType: number;
+    /** Rows one step asks for: more than the sweep takes, since most reservations it reads are live. */
+    readonly maxToReadPerPage: number;
+    /** Whether the sweep can take the row: one it cannot is returned but read past without counting. */
+    readonly isCounted: (stored: StoredResourceEntry) => boolean;
+}
+
 interface ReadStoredQueueWorkPagesInput {
     readonly db: IDBDatabase;
     readonly storeName: string;
@@ -173,6 +186,7 @@ async function readStoredQueueDuePage(
                     cursor: toKeyPageCursor(request, after)
                 }),
         maxToCount: request.maxToRead,
+        maxToReadPerPage: request.maxToRead,
         allowedTopicIds: undefined,
         isCounted: isLive
     });
@@ -280,6 +294,41 @@ export async function readStoredQueueEntriesByTypesAndStatuses(
                 })
             )
         );
+    });
+    return pages.flat();
+}
+
+/**
+ * A lease sweep's candidates: each type's reserved rows in key order, from one readonly transaction, read on in pages
+ * until `maxToCountPerType` rows the sweep can take are read or the type's rows end. No index orders a reservation by
+ * its lease end, so the row a sweep can take may sort behind any number it cannot.
+ */
+export async function readStoredQueueLeaseSweepEntries(
+    input: ReadStoredQueueLeaseSweepEntriesInput
+): Promise<readonly StoredResourceEntry[]> {
+    const requests = [...input.typeIds].map((typeId): ResourceInboxWorkPage.Request => ({
+        typeId,
+        status: EntityStatus.RESERVED,
+        maxToRead: input.maxToReadPerPage,
+        order: 'key',
+        cursor: null
+    }));
+    if (requests.length === 0 || input.allowedTopicIds?.size === 0) {
+        return [];
+    }
+    const transaction = input.db.transaction(input.storeName, 'readonly');
+    const pages = await readIndexedDbTransaction(transaction, async () => {
+        const index = transaction.objectStore(input.storeName).index(INDEXED_DB_QUEUE_WORK_INDEX_NAME);
+        return await Promise.all(requests.map((request) =>
+            readCountedIndexedDbEntries({
+                readNext: (after, maxToRead) =>
+                    readStoredQueueKeyPage(index, { ...request, maxToRead, cursor: toKeyPageCursor(request, after) }),
+                maxToCount: input.maxToCountPerType,
+                maxToReadPerPage: input.maxToReadPerPage,
+                allowedTopicIds: input.allowedTopicIds,
+                isCounted: input.isCounted
+            })
+        ));
     });
     return pages.flat();
 }

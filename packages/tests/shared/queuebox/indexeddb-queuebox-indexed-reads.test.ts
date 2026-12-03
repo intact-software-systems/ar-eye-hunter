@@ -274,6 +274,94 @@ describe('IndexedDbQueueBox indexed reads', () => {
         expect(firstValue(reclaimed).key.resourceId).toBe('z-timed-out');
     });
 
+    it('reserves a timed-out row that sorts after 65 live reservations', async () => {
+        // Pins a lapsed lease the sweep never reached: it read 64 reserved rows of the type in key order and asked only
+        // those whether they had timed out, so a lease that ended behind 64 live ones waited until rows ahead of it
+        // settled. 65 live rows put the lapsed one past that read.
+        const now = Temporal.Now.instant();
+        const typeId = 'timeout.behind-live.v1';
+        const queue = new IndexedDbQueueBox({
+            dbName: `indexeddb-indexed-reads-timeout-behind-live-${crypto.randomUUID()}`,
+            observer: createPassThroughIndexedDbOperationObserver()
+        });
+        await enqueueLiveReservations(queue, typeId, { count: 65, startTs: now });
+        await queue.enqueue(createEntry(typeId, 'z-timed-out', {
+            status: EntityStatus.RESERVED,
+            startTs: now.subtract({ seconds: 30 }),
+            attempts: 1
+        }));
+
+        const reclaimed = await queue.reserveTimeoutEntries({
+            typeIds: new Set([typeId]),
+            reservationInput: 1,
+            timeSinceStartTs: Temporal.Duration.from({ seconds: 10 })
+        });
+
+        expect(toResourceIds([...reclaimed.values()])).toEqual(['z-timed-out']);
+    });
+
+    it('finalizes a stale spent reservation that sorts after 65 live reservations', async () => {
+        // The finalization sweep made the same 64-row read, so a spent reservation behind 64 live ones was never ended.
+        const now = Temporal.Now.instant();
+        const typeId = 'finalization.behind-live.v1';
+        const queue = new IndexedDbQueueBox({
+            dbName: `indexeddb-indexed-reads-finalization-behind-live-${crypto.randomUUID()}`,
+            observer: createPassThroughIndexedDbOperationObserver()
+        });
+        await enqueueLiveReservations(queue, typeId, { count: 65, startTs: now });
+        await queue.enqueue(createEntry(typeId, 'z-spent', {
+            status: EntityStatus.RESERVED,
+            startTs: now.subtract({ seconds: 30 }),
+            attempts: DEFAULT_RESOURCE_INBOX_RETRY_POLICY.maxAttempts
+        }));
+
+        const finalized = await queue.reserveRetryExhaustionFinalizations(new Set([typeId]), {
+            processingAttempts: DEFAULT_RESOURCE_INBOX_RETRY_POLICY.maxAttempts,
+            maxToReserve: 1,
+            staleAfterMs: 10_000
+        });
+
+        expect(toResourceIds([...finalized.values()].map((selection) => selection.entry))).toEqual(['z-spent']);
+    });
+
+    it('reads each lease sweep of a type holding fewer than 64 reservations in one index read', async () => {
+        // The common case keeps the read the sweeps made before they paged: one page of 64 rows, not one page per row
+        // the sweep may take. Ten live reservations sit ahead of the one row each sweep takes.
+        const now = Temporal.Now.instant();
+        const typeId = 'sweep.one-read.v1';
+        const queue = new IndexedDbQueueBox({
+            dbName: `indexeddb-indexed-reads-sweep-one-read-${crypto.randomUUID()}`,
+            observer: createPassThroughIndexedDbOperationObserver()
+        });
+        await enqueueLiveReservations(queue, typeId, { count: 10, startTs: now });
+        for (const [resourceId, attempts] of [['z-timed-out', 1], ['z-spent', DEFAULT_RESOURCE_INBOX_RETRY_POLICY.maxAttempts]] as const) {
+            await queue.enqueue(createEntry(typeId, resourceId, {
+                status: EntityStatus.RESERVED,
+                startTs: now.subtract({ seconds: 30 }),
+                attempts
+            }));
+        }
+        const getAllSpy = vi.spyOn(IDBIndex.prototype, 'getAll');
+
+        const reclaimed = await queue.reserveTimeoutEntries({
+            typeIds: new Set([typeId]),
+            reservationInput: 4,
+            timeSinceStartTs: Temporal.Duration.from({ seconds: 10 })
+        });
+        const timeoutReads = getAllSpy.mock.calls.map(([, count]) => count);
+        getAllSpy.mockClear();
+        const finalized = await queue.reserveRetryExhaustionFinalizations(new Set([typeId]), {
+            processingAttempts: DEFAULT_RESOURCE_INBOX_RETRY_POLICY.maxAttempts,
+            maxToReserve: 4,
+            staleAfterMs: 10_000
+        });
+        const finalizationReads = getAllSpy.mock.calls.map(([, count]) => count);
+
+        expect(toResourceIds([...reclaimed.values()])).toEqual(['z-timed-out']);
+        expect(toResourceIds([...finalized.values()].map((selection) => selection.entry))).toEqual(['z-spent']);
+        expect({ timeoutReads, finalizationReads }).toEqual({ timeoutReads: [64], finalizationReads: [64] });
+    });
+
     it('isAnyEntryToLock returns true when one RETRY row is due and false when none is', async () => {
         const typeId = 'probe.type.v1';
         const queue = new IndexedDbQueueBox({
@@ -446,6 +534,20 @@ async function seedMixedTypeAndStatusEntries(queue: IndexedDbQueueBox): Promise<
         }
     }
     await Promise.all(entries.map((entry) => queue.enqueue(entry)));
+}
+
+/** Reservations taken at `startTs` after one attempt, whose keys sort ahead of any `z-` row of the type. */
+async function enqueueLiveReservations(
+    queue: IndexedDbQueueBox,
+    typeId: string,
+    input: { count: number; startTs: Temporal.Instant; }
+): Promise<void> {
+    await Promise.all(Array.from({ length: input.count }, (_unused, index) =>
+        queue.enqueue(createEntry(typeId, `a-live-${String(index).padStart(3, '0')}`, {
+            status: EntityStatus.RESERVED,
+            startTs: input.startTs,
+            attempts: 1
+        }))));
 }
 
 /**
