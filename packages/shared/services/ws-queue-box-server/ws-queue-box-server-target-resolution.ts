@@ -32,7 +32,10 @@ export class WsQueueBoxServerTargetResolution {
             .map((sessionId) => ({ peerId: sessionId, connectionId: sessionId }));
     }
 
-    /** A granted topic's message reaches only the audience frozen at its admission (D487). */
+    /**
+     * A granted topic's message reaches only the audience frozen at its admission (D487): no branch here resolves it
+     * from its targets, whichever callbacks the resolver supplies.
+     */
     requiresFrozenAudience(message: ALMessage): boolean {
         return this.#targetResolver.requiresFrozenAudience(message);
     }
@@ -45,7 +48,7 @@ export class WsQueueBoxServerTargetResolution {
 
     resolveOutboundRecipients(message: ALMessage): readonly WsServerResolvedRecipient[] {
         const targets = message.targets;
-        if (!targets) {
+        if (!targets || this.requiresFrozenAudience(message)) {
             return [];
         }
 
@@ -77,7 +80,7 @@ export class WsQueueBoxServerTargetResolution {
 
     resolveInboundRecipients(message: ALMessage): readonly WsServerResolvedRecipient[] {
         const targets = message.targets;
-        if (!targets) {
+        if (!targets || this.requiresFrozenAudience(message)) {
             return [];
         }
 
