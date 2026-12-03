@@ -251,12 +251,9 @@ export class WsQueueBoxServerOutboundPlanning {
             audience,
             capturedSessions: this.readsCapturedSessions(message, request),
             unjudgedFrozenAudience: phase === 'dequeue' && !request.clusterPublisherRegistered &&
-                audience !== undefined && this.isUnjudgedFrozenAudience(message, request.audienceJudged)
+                audience !== undefined &&
+                this.#targetResolution.isUnjudgedFrozenAudience(message, request.audienceJudged)
         };
-    }
-
-    private isUnjudgedFrozenAudience(message: ALMessage, audienceJudged: boolean): boolean {
-        return !audienceJudged && this.#targetResolution.requiresFrozenAudience(message);
     }
 
     /** A row whose audience was captured at admission resends only to those sessions, never re-resolving its targets. */
@@ -336,7 +333,7 @@ export class WsQueueBoxServerOutboundPlanning {
         message: ALMessage,
         request: WsQueueBoxServerOutboundPlanning.RepairRequest
     ): readonly WsServerResolvedRecipient[] {
-        if (request.accountView !== undefined || this.isUnjudgedFrozenAudience(message, request.audienceJudged)) {
+        if (request.accountView !== undefined) {
             return [];
         }
         const requested = request.requestedByPeerId ? [request.requestedByPeerId] : request.failedPeerIds;
@@ -344,7 +341,7 @@ export class WsQueueBoxServerOutboundPlanning {
             ? requested
             : requested.filter((peerId) => request.admittedAudience?.includes(peerId));
         return this.readsCapturedSessions(message, request)
-            ? this.#targetResolution.resolveCapturedSessionRecipients(message, eligible)
+            ? this.#targetResolution.resolveRepairSessionRecipients(message, eligible, request.audienceJudged)
             : this.#targetResolution.resolveRepairRecipients(message, eligible);
     }
 
@@ -420,8 +417,8 @@ function toSentPositionRecording(
     { phase, admittedAudience }: WsQueueBoxServerOutboundPlanning.Request,
     { unjudgedFrozenAudience }: WsQueueBoxServerOutboundPlanning.RecipientResolution
 ): Partial<ALOutboundDispatchPlan<WsQueueBoxServerPreparedMessage>> {
-    const records = phase === 'dequeue' && !unjudgedFrozenAudience && toALOrderingTrackKey(message) !== undefined;
-    return records && admittedAudience !== undefined
+    return phase === 'dequeue' && !unjudgedFrozenAudience && admittedAudience !== undefined &&
+            toALOrderingTrackKey(message) !== undefined
         ? { recordsSentPositions: admittedAudience.filter((peerId) => peerId !== message.id.senderId) }
         : {};
 }
