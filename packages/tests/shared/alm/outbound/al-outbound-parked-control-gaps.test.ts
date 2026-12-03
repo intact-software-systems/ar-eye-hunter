@@ -198,6 +198,7 @@ async function seedUnicastObligation(admissionStore: ALOutboundAdmissionStore<AL
                     expectedPeerIds: ['receiver'],
                     ackedPeerIds: [],
                     outsideAudiencePeerIds: [],
+                    refusedPeers: [],
                     timeoutMs: 2_000,
                     maxAttempts: 3,
                     attempts: 0,

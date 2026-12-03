@@ -80,6 +80,7 @@ function toReceiptSnapshot(pending: ALOutboundPendingAckSnapshot | undefined): A
         expectedPeerIds: Object.freeze([...pending.expectedPeerIds]),
         ackedPeerIds: Object.freeze([...pending.ackedPeerIds]),
         outsideAudiencePeerIds: Object.freeze([...pending.outsideAudiencePeerIds]),
+        refusedPeers: Object.freeze(pending.refusedPeers.map((refusal) => Object.freeze({ ...refusal }))),
         timeoutMs: pending.timeoutMs,
         maxAttempts: pending.maxAttempts,
         attempts: pending.attempts,

@@ -220,6 +220,7 @@ function toPendingSnapshot(obligation: ReceiptTestObligation, observedAtMs: numb
         expectedPeerIds: obligation.expectedPeerIds,
         ackedPeerIds: [],
         outsideAudiencePeerIds: [],
+        refusedPeers: [],
         timeoutMs: 2_000,
         maxAttempts: 3,
         attempts: 0,

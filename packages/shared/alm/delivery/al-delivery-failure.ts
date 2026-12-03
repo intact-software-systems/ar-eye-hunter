@@ -11,6 +11,12 @@ import type {
     ALDeliveryUnroutableReason
 } from './al-delivery-lifecycle.ts';
 
+/** One recipient's terminal NACK in its own word: it refused the message for good, and its part of the receipt ended. */
+export interface ALDeliveryReceiptRefusal {
+    readonly peerId: string;
+    readonly reason: ALNackReason;
+}
+
 export type ALDeliveryReceiptExhaustion =
     | Readonly<{ cause: 'budget'; }>
     | Readonly<{ cause: 'hop-refused'; hopPeerId: string; nackReason: ALNackReason; }>;

@@ -40,6 +40,7 @@ const SPENT_RECEIPT: ReceiptRow = {
     expectedPeerIds: ['peer-1', 'peer-2'],
     ackedPeerIds: ['peer-1'],
     outsideAudiencePeerIds: [],
+    refusedPeers: [],
     timeoutMs: 2_000,
     maxAttempts: 3,
     attempts: 3,

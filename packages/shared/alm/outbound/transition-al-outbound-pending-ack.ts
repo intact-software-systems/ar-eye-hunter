@@ -10,7 +10,11 @@ import type {
     ALOutboundAckTrackingPlan,
     ALOutboundSettlementFact
 } from './al-outbound-message-runtime.ts';
-import { toALOutboundReceiptClasses } from './control/to-al-outbound-receipt-classes.ts';
+import {
+    toALOutboundReceiptClasses,
+    toALOutboundStandingRefusals,
+    type ALOutboundReceiptPeers
+} from './control/to-al-outbound-receipt-classes.ts';
 
 /**
  * What one peer knows of the relay tree: its own next hops, and those whose subtree completed (a leaf
@@ -25,7 +29,7 @@ export interface OverlayTree {
 export interface ToALOutboundAcknowledgementFactInput {
     readonly receipt: Pick<
         ALOutboundPendingAckSnapshot,
-        'msgId' | 'mode' | 'expectedPeerIds' | 'ackedPeerIds' | 'outsideAudiencePeerIds'
+        'msgId' | 'mode' | 'expectedPeerIds' | 'ackedPeerIds' | 'outsideAudiencePeerIds' | 'refusedPeers'
     >;
     readonly hops: OverlayTree;
     readonly complete: boolean;
@@ -96,12 +100,17 @@ export function toALOutboundTrackedReceipt(
     }
     const outsideAudiencePeerIds = (input.current?.outsideAudiencePeerIds ?? [])
         .filter((peerId) => expectedPeerIds.has(peerId));
-    return {
-        msgId: input.msgId,
-        mode,
+    const peers = {
         expectedPeerIds: [...expectedPeerIds],
         ackedPeerIds: [...ackedPeerIds],
         outsideAudiencePeerIds,
+        refusedPeers: input.current?.refusedPeers ?? []
+    };
+    return {
+        msgId: input.msgId,
+        mode,
+        ...peers,
+        refusedPeers: toALOutboundStandingRefusals(peers),
         timeoutMs: input.tracking.timeoutMs,
         maxAttempts: input.tracking.maxAttempts,
         attempts: input.current?.attempts ?? 0,
@@ -132,18 +141,23 @@ export function acceptALOutboundPendingAckSnapshot(
             ackedPeerIds.add(peerId);
         }
     }
-    return { ...input.current, ackedPeerIds: [...ackedPeerIds] };
+    const accepted = { ...input.current, ackedPeerIds: [...ackedPeerIds] };
+    return { ...accepted, refusedPeers: toALOutboundStandingRefusals(accepted) };
 }
 
-/** An outside-audience NACK places its recipient outside the audience: neither confirmed nor still owed (PL10). */
+/**
+ * An outside-audience NACK places its recipient outside the audience: neither confirmed nor still owed (PL10), and no
+ * longer refused, since an outside answer outranks a refusal.
+ */
 export function acceptALOutboundOutsideAudienceNack(
     current: ALOutboundPendingAckSnapshot,
     logicalRecipientPeerId: string
 ): ALOutboundPendingAckSnapshot {
-    return {
+    const accepted = {
         ...current,
         outsideAudiencePeerIds: [...new Set([...current.outsideAudiencePeerIds, logicalRecipientPeerId])]
     };
+    return { ...accepted, refusedPeers: toALOutboundStandingRefusals(accepted) };
 }
 
 /**
@@ -198,12 +212,18 @@ export function toALOutboundAcknowledgementFact(input: ToALOutboundAcknowledgeme
 
 /**
  * Every expected peer is acked or outside the audience, and somebody confirmed: a receipt whose every recipient is
- * outside confirmed nothing, so it stays open until its deadline. A receipt that expected nobody is complete.
+ * outside confirmed nothing, so it stays open until its deadline, and one a peer refused never completes. A receipt
+ * that expected nobody is complete.
  */
-export function isALOutboundReceiptComplete(
-    pending: Pick<ALOutboundPendingAckSnapshot, 'expectedPeerIds' | 'ackedPeerIds' | 'outsideAudiencePeerIds'>
-): boolean {
+export function isALOutboundReceiptComplete(pending: ALOutboundReceiptPeers): boolean {
     const classes = toALOutboundReceiptClasses(pending);
     return pending.expectedPeerIds.length === 0 ||
-        (classes.confirmedPeerIds.length > 0 && classes.unconfirmedPeerIds.length === 0);
+        (classes.confirmedPeerIds.length > 0 && classes.unconfirmedPeerIds.length === 0 &&
+            classes.refusedPeerIds.length === 0);
+}
+
+/** The receipt owes nobody and somebody refused it: it ends, unconfirmed, as `hop-refused`. */
+export function isALOutboundReceiptRefused(pending: ALOutboundReceiptPeers): boolean {
+    const classes = toALOutboundReceiptClasses(pending);
+    return classes.unconfirmedPeerIds.length === 0 && classes.refusedPeerIds.length > 0;
 }

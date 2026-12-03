@@ -60,7 +60,9 @@ export interface ALOutboundReceiptAdmissionCandidate {
  * A receipt answers against the row an earlier receipt left, or, when none has, against the message
  * the origin sent: a terminal receipt may overtake its `admitted` one. It replaces the expected set with
  * the server's frozen audience and adds the recipients it confirmed, and those it records outside the
- * audience, to those already counted.
+ * audience, to those already counted. A server's receipt carries no refused list, so the row it leaves refuses
+ * nobody: on `ws` an origin's `refusedRecipientPeerIds` is always empty, and a session's refusal reaches it only as
+ * `timed-out` at the message deadline.
  */
 export function computeALOutboundReceiptAdmission(
     read: ALOutboundReceiptAdmissionRead
@@ -79,7 +81,8 @@ export function computeALOutboundReceiptAdmission(
                 ...current,
                 expectedPeerIds: expected,
                 ackedPeerIds: expected.filter((peerId) => acked.has(peerId)),
-                outsideAudiencePeerIds: expected.filter((peerId) => outside.has(peerId))
+                outsideAudiencePeerIds: expected.filter((peerId) => outside.has(peerId)),
+                refusedPeers: []
             },
             expireAtTimestamp: computeALReceiptRetentionExpiryMs(current.deadlineAtMs)
         }
@@ -196,6 +199,7 @@ function toTrackedReceipt(read: ALOutboundReceiptAdmissionRead): ALOutboundPendi
         expectedPeerIds: [],
         ackedPeerIds: [],
         outsideAudiencePeerIds: [],
+        refusedPeers: [],
         timeoutMs: tracking.timeoutMs,
         maxAttempts: tracking.maxAttempts,
         attempts: 0,

@@ -8,7 +8,7 @@ import { resolveALOutboundReceiptEndingRefusal, toALOutboundReceiptClasses } fro
 export interface ToALOutboundReceiptExhaustedFactInput {
     readonly receipt: Pick<
         ALOutboundPendingAckSnapshot,
-        'msgId' | 'mode' | 'expectedPeerIds' | 'ackedPeerIds' | 'outsideAudiencePeerIds'
+        'msgId' | 'mode' | 'expectedPeerIds' | 'ackedPeerIds' | 'outsideAudiencePeerIds' | 'refusedPeers'
     >;
     readonly exhaustion: ALDeliveryReceiptExhaustion;
     readonly detail: string;
@@ -21,12 +21,15 @@ export function toALOutboundReceiptExhaustedFact(
     input: ToALOutboundReceiptExhaustedFactInput
 ): ALOutboundSettlementFact {
     const { receipt, exhaustion, detail } = input;
+    const classes = toALOutboundReceiptClasses(receipt);
     return {
         kind: 'receipt-exhausted',
         msgId: receipt.msgId,
         traceId: input.traceId,
         mode: receipt.mode,
-        ...toALOutboundReceiptClasses(receipt),
+        confirmedPeerIds: classes.confirmedPeerIds,
+        unconfirmedPeerIds: classes.unconfirmedPeerIds,
+        outsideAudiencePeerIds: classes.outsideAudiencePeerIds,
         ...exhaustion,
         detail
     };

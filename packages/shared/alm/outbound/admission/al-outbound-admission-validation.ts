@@ -1,3 +1,4 @@
+import type { ALNackReason } from '../../../al-contracts/al-control.ts';
 import {
     requireOptionalPersistedALNonEmptyString,
     requireOptionalPersistedALUniqueStringArray,
@@ -12,6 +13,7 @@ import { isALLogicalReceiptMode } from '../../../al-contracts/validate-al-ack-su
 import { decodeGroupPresencePublicationKey } from '../../../api/group-presence/decode-group-presence-publication-key.ts';
 import type { StateScope } from '../../../api/state-types.ts';
 import {
+    decodeALAdmissionArray,
     decodeALAdmissionCountRecord,
     decodeALAdmissionRecord,
     decodeALAdmissionString
@@ -21,6 +23,7 @@ import type {
     ALOutboundPendingAckSnapshot,
     ALOutboundRepairAttemptSnapshot
 } from '../../al-runtime-state-stores.ts';
+import { isALTerminalNackReason } from '../../delivery/is-al-terminal-nack-reason.ts';
 import { decodeALOutboundMessageReference, type ALOutboundMessageReference } from '../al-outbound-canonical-message.ts';
 import type { ALOutboundDispatchPlan } from '../al-outbound-message-runtime.ts';
 import { decodeALOutboundSendAttemptIdentity, toALOutboundEffectId } from '../to-al-outbound-effect-id.ts';
@@ -338,6 +341,7 @@ export function decodeALOutboundPendingAck(value: unknown, expectedMsgId: string
         'expectedPeerIds',
         'ackedPeerIds',
         'outsideAudiencePeerIds',
+        'refusedPeers',
         'timeoutMs',
         'maxAttempts',
         'attempts',
@@ -358,6 +362,7 @@ export function decodeALOutboundPendingAck(value: unknown, expectedMsgId: string
     requireOptionalPersistedALUniqueStringArray(snapshot.expectedPeerIds, 'expected acknowledgement peers');
     requireOptionalPersistedALUniqueStringArray(snapshot.ackedPeerIds, 'acknowledged peers');
     requireOptionalPersistedALUniqueStringArray(snapshot.outsideAudiencePeerIds, 'outside-audience peers');
+    requirePersistedALReceiptRefusals(snapshot.refusedPeers);
     requirePersistedALSafeInteger(snapshot.timeoutMs, 0, 'acknowledgement timeout');
     requirePersistedALSafeInteger(snapshot.maxAttempts, 0, 'acknowledgement maximum attempts');
     requirePersistedALSafeInteger(snapshot.attempts, 0, 'acknowledgement attempts');
@@ -404,6 +409,21 @@ export function decodeALOutboundNotYetInSyncRetry(
         throw new TypeError('Persisted AL not-yet-in-sync retry effect identity does not match its snapshot');
     }
     return value as ALOutboundNotYetInSyncRetrySnapshot;
+}
+
+/** One entry per peer, each a terminal NACK reason: the only refusals a receipt row records. */
+function requirePersistedALReceiptRefusals(value: PersistedALValue | undefined): void {
+    const peerIds = decodeALAdmissionArray(value, (entry) => {
+        const refusal = decodeALAdmissionRecord(entry, ['peerId', 'reason']);
+        requirePersistedALNonEmptyString(refusal.peerId, 'refused peer');
+        if (typeof refusal.reason !== 'string' || !isALTerminalNackReason(refusal.reason as ALNackReason)) {
+            throw new TypeError('Persisted AL refusal reason is not a terminal NACK reason');
+        }
+        return refusal.peerId as string;
+    });
+    if (new Set(peerIds).size !== peerIds.length) {
+        throw new TypeError('Persisted AL refused peers contain duplicates');
+    }
 }
 
 function requirePersistedALReceiptMode(value: PersistedALValue | undefined, label: string): void {
