@@ -347,17 +347,21 @@ describe('ALOutboundPublicationStage', () => {
                 throw new Error('settlement sink failed');
             }
         });
+        let failedPasses = 0;
+        fixture.reportTaskFailure.mockImplementation(() => {
+            failedPasses += 1;
+        });
         stageValue(fixture, 'fast-1', { topicId: 'fast' });
         stageValue(fixture, 'slow-1', { topicId: 'slow' });
 
         await vi.waitFor(() => expect(submitted).toEqual(['fast-1', 'slow-1']));
         await vi.waitFor(() => expect(fixture.settlements.filter((settlement) => settlement.kind === 'admission')).toHaveLength(1));
         await new Promise((resolve) => setTimeout(resolve, 0));
-        const reportedWhileSlowHeld = fixture.reportTaskFailure.mock.calls.length;
+        const failedWhileSlowHeld = failedPasses;
         slowSubmit.resolve();
-        await vi.waitFor(() => expect(fixture.reportTaskFailure).toHaveBeenCalledTimes(1));
+        await vi.waitFor(() => expect(failedPasses).toBe(1));
 
-        expect(reportedWhileSlowHeld).toBe(0);
+        expect(failedWhileSlowHeld).toBe(0);
     });
 
     it('wakes the engine at the earliest next opportunity and not at all once every lane is idle', async () => {
