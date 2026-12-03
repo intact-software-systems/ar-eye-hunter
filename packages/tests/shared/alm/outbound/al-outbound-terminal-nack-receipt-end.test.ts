@@ -293,6 +293,34 @@ describe('a terminal NACK from one of three expected recipients', () => {
         expect(fixture.settlements.filter((settlement) => settlement.kind === 'receipt-exhausted')).toEqual([]);
     });
 
+    it('ends at the ACK timeout, naming the refusal, a receipt a re-plan left owing nobody but the peer that refused', async () => {
+        const fixture = await createTerminalNackFixture('hop', undefined, ['a', 'b']);
+        await admitAll(fixture, [recipientAck(fixture.msg, 'a'), expiredNack(fixture.msg, 'b'), retransmitRequest(fixture.msg, 'b')]);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(await readReceipt(fixture)).toMatchObject({
+            expectedPeerIds: ['a', 'b'],
+            ackedPeerIds: ['a'],
+            refusedPeers: [{ peerId: 'b', reason: 'expired' }]
+        });
+        expect((await fixture.stores.admissionStore.readStoredMessage(fixture.msg.id.msgId))?.ended).toBe(false);
+        expect(fixture.settlements.filter((settlement) => settlement.kind === 'receipt-exhausted')).toEqual([]);
+
+        await vi.advanceTimersByTimeAsync(ACK_TIMEOUT_MS + 2);
+
+        expect(fixture.settlements.filter((settlement) => settlement.kind === 'receipt-exhausted')).toEqual([
+            expect.objectContaining({
+                mode: 'hop',
+                confirmedPeerIds: ['a'],
+                refusedPeerIds: ['b'],
+                unconfirmedPeerIds: [],
+                cause: 'hop-refused',
+                refusals: [{ peerId: 'b', reason: 'expired' }]
+            })
+        ]);
+        expect((await fixture.stores.admissionStore.readStoredMessage(fixture.msg.id.msgId))?.ended).toBe(true);
+        expect(fixture.replannedFor).toEqual([]);
+    });
+
     it('ends nothing on a terminal NACK from a peer the receipt does not count while it owes others', async () => {
         const fixture = await createTerminalNackFixture('receiver', [FIXED_HOP]);
 
@@ -356,7 +384,15 @@ describe('a receipt row written before the refused list existed', () => {
     });
 });
 
-async function createTerminalNackFixture(mode: ReceiptMode, hopPeerIds?: readonly string[]): Promise<TerminalNackFixture> {
+/**
+ * `replanExpectedPeerIds`, when given, is the expected set a peer's repair request re-plans the receipt to: its plan
+ * replaces the expected set with them, as a targeted RTC repair does under `hop`.
+ */
+async function createTerminalNackFixture(
+    mode: ReceiptMode,
+    hopPeerIds?: readonly string[],
+    replanExpectedPeerIds?: readonly string[]
+): Promise<TerminalNackFixture> {
     vi.useFakeTimers();
     const stores = createDefaultOutboundTestStores();
     const settlements: ALDeliverySettlement[] = [];
@@ -390,7 +426,26 @@ async function createTerminalNackFixture(mode: ReceiptMode, hopPeerIds?: readonl
             if (request.trigger === 'ack-timeout') {
                 replannedFor.push(request.failedPeerIds);
             }
-            return { msg, dropReasonCode: undefined, lane: 'durable', preparedMessages: [{ kind: 'send', msgId: msg.id.msgId }] };
+            const replaced = request.trigger !== 'ack-timeout' && replanExpectedPeerIds !== undefined;
+            return {
+                msg,
+                dropReasonCode: undefined,
+                lane: 'durable',
+                preparedMessages: [{ kind: 'send', msgId: msg.id.msgId }],
+                ...(replaced
+                    ? {
+                        ackTracking: {
+                            enabled: true,
+                            timeoutMs: ACK_TIMEOUT_MS,
+                            maxAttempts: 3,
+                            expectedPeerIds: replanExpectedPeerIds,
+                            expectedPeerIdsUpdate: 'replace' as const,
+                            nextHopPeerIds: replanExpectedPeerIds,
+                            mode
+                        }
+                    }
+                    : {})
+            };
         }
     });
     const msg = createOutboundMessage('terminal-nack-receipt-end', { traceId: TRACE_ID });

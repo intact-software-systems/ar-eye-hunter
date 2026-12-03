@@ -451,8 +451,9 @@ export class ALOutboundRepairAdmission<TPrepared> {
 
 /**
  * The refusal that ends a receipt at its timeout: it owes nobody but peers that refused it, which a control's commit
- * leaves ended but a re-plan that replaced its expected set may leave open, or else the re-plan refuses the message
- * for good.
+ * leaves ended but a re-plan that replaced its expected set may leave open (a targeted RTC repair under any mode but
+ * `subtree` replaces it with the one peer that asked, which may be one that refused), or else the re-plan refuses the
+ * message for good.
  */
 function resolveReceiptRefusal<TPrepared>(
     msg: ALMessage,
