@@ -1126,11 +1126,7 @@ and it has no status list.
   (`al-policy.ts`).
 - A complete receipt row is called a final snapshot, but a leased `ack-timeout`
   that runs after the ACK re-arms on it and `commitClearPendingAck` then
-  deletes it. And the stored sent row writes `sentPositions` only once a
-  recording kept them, "as an older build wrote it"
-  (`ALStoredOutboundMessageRow`), a shape kept for a previous build. Both
-  predate the slice. No step ruled; for the maintainer (the second meets the
-  no-legacy rule).
+  deletes it. It predates the slice. No step ruled; for the maintainer.
 - The IndexedDB `creation`-order claim (a claim of NEW rows without RETRY)
   reads the first sixteen rows of each type and status by key and only then
   asks which are due, so sixteen rows due later hide a due one, as the `due`

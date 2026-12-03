@@ -1246,8 +1246,8 @@ reads in the receipt's `outsideAudienceRecipientPeerIds`. A server publication's
 the pending row that would prove it and writes nothing; the row and the record expect only the judged audience. The
 read records
 whenever the stored row holds no positions yet, and stamps nothing on the stored canonical: the full priors live on
-the sent row (`ALStoredOutboundMessage.sentPositions`, `null` when nothing was recorded, which a row written before
-reads as) and on every `send-prepared` payload, and the WS server derives each recipient's copy from them
+the sent row (`ALStoredOutboundMessage.sentPositions`, `null` when nothing was recorded, which the stored row writes
+by omitting the key) and on every `send-prepared` payload, and the WS server derives each recipient's copy from them
 ([`toWsQueueBoxServerRecipientCopy`](../../services/ws-queue-box-server/scope/to-ws-queue-box-server-recipient-copy.ts):
 that recipient's entry, or nothing when its position is already past the sequence). No copy carries the origin's
 proof, and a copy of a row no dequeue recorded (a live-only hand-over) carries no record either. Members of one
