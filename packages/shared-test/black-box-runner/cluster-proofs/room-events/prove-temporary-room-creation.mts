@@ -2,7 +2,8 @@ import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { toApiMutationRequestPath } from '@shared/api/mutation/api-mutation-request.ts';
-import { hashRoomInvitationSecret } from '@shared/api/room-guests/invitation.ts';
+import { proveGuestHostSuccession } from './prove-guest-host-succession.mts';
+import { isRoomGuestAccess, hashRoomInvitationSecret } from '@shared/api/room-guests/invitation.ts';
 import { isTemporaryRoomAdmission } from '@shared/api/room-guests/temporary-room.ts';
 
 async function postGuestRequest(origin: string, path: string, body: object): Promise<Response> {
@@ -20,17 +21,7 @@ export async function proveTemporaryRoomCreation(first: string, second: string):
         invitationVerifier: await hashRoomInvitationSecret(invitationSecret),
         capacity: 2
     };
-    const firstResponse = await postGuestRequest(first, path, body);
-    assert.equal(firstResponse.status, 200, 'Fresh browser creates a room without account authentication');
-    const original: ApiJsonValue = await firstResponse.json();
-    assert.ok(isTemporaryRoomAdmission(original));
-    const retry = await postGuestRequest(second, path, body);
-    assert.equal(retry.status, 200);
-    const replay: ApiJsonValue = await retry.json();
-    assert.ok(isTemporaryRoomAdmission(replay));
-    assert.equal(replay.room.groupId, original.room.groupId);
-    assert.equal(replay.access.clientId, original.access.clientId);
-    assert.ok(replay.access.accessToken === original.access.accessToken, 'Retry must recover the original guest credential');
+    const original = await recoverGuestCreation({ first, second, path, body });
     const guestPath = scope + '/groups/' + original.room.groupId + '/guests';
     const preview = () => postGuestRequest(second, guestPath + '/preview', { invitationSecret });
     const before = await preview();
@@ -45,4 +36,56 @@ export async function proveTemporaryRoomCreation(first: string, second: string):
     await Promise.all(arrivals.map(response => response.body?.cancel()));
     const after = await preview();
     assert.equal((await after.json()).availableSeats, 0);
+}
+
+interface GuestCreationReplay {
+    readonly first: string;
+    readonly second: string;
+    readonly path: string;
+    readonly body: object;
+}
+
+async function recoverGuestCreation({ first, second, path, body }: GuestCreationReplay) {
+    const firstResponse = await postGuestRequest(first, path, body);
+    assert.equal(firstResponse.status, 200, 'A signed-out browser receives the creator admission');
+    const original: ApiJsonValue = await firstResponse.json();
+    assert.ok(isTemporaryRoomAdmission(original));
+    const retry = await postGuestRequest(second, path, body);
+    assert.equal(retry.status, 200);
+    const replay: ApiJsonValue = await retry.json();
+    assert.ok(isTemporaryRoomAdmission(replay));
+    assert.equal(replay.room.groupId, original.room.groupId);
+    assert.equal(replay.access.clientId, original.access.clientId);
+    assert.ok(replay.access.accessToken === original.access.accessToken, 'Retry must recover the original guest credential');
+    return original;
+}
+
+export async function proveGuestEventCreation(first: string, second: string): Promise<void> {
+    const scope = '/api/state/apps/pickup-event/workspaces/' + crypto.randomUUID();
+    const path = toApiMutationRequestPath(scope + '/guest-events', crypto.randomUUID());
+    const invitationSecret = randomBytes(32).toString('hex');
+    const body = { guestSecret: randomBytes(32).toString('hex'), invitationVerifier: await hashRoomInvitationSecret(invitationSecret),
+        capacity: 4, courtCapacities: [1, 2] };
+    const host = await recoverGuestCreation({ first, second, path, body });
+    const lobby = scope + '/groups/' + host.room.groupId;
+    const headers = { authorization: 'Bearer ' + host.access.accessToken, 'x-client-id': host.access.clientId };
+    for (const origin of [first, second]) {
+        const organizer = await fetch(origin + lobby + '/event/organizer', { headers });
+        assert.equal(organizer.status, 200);
+        const roster = await organizer.json();
+        assert.equal(roster.organizerId, host.access.clientId);
+        assert.deepEqual(roster.courts.map((court: { capacity: number }) => court.capacity), [1, 2]);
+    }
+    const visitor = await postGuestRequest(second, toApiMutationRequestPath(lobby + '/guests', crypto.randomUUID()), {
+        guestSecret: randomBytes(32).toString('hex'), invitationSecret
+    });
+    assert.equal(visitor.status, 200);
+    const access = await visitor.json();
+    const privateRoster = await fetch(first + lobby + '/event/organizer', {
+        headers: { authorization: 'Bearer ' + access.accessToken, 'x-client-id': access.clientId }
+    });
+    assert.equal(privateRoster.status, 403);
+    await privateRoster.body?.cancel();
+    assert.ok(isRoomGuestAccess(access));
+    await proveGuestHostSuccession({ first, second, lobby, invitationSecret, host: host.access, guest: access });
 }

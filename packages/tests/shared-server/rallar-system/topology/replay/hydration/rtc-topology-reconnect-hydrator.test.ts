@@ -602,6 +602,7 @@ function createGroupSnapshot(
                 generationId: 'presence-generation',
                 connectionGenerationId: 'presence-ws-generation',
                 publicationKey: null,
+                drainingAtEpochMs: null,
                 generationVersion: 1,
                 connectedAtEpochMs: 1,
                 lastHeartbeatAtEpochMs: 1,

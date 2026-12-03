@@ -1,5 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 
+import { PUBLICATION_WORKLOAD_GRANTED_TOPIC_ID } from '../rallar-bb-test/conformance/alm/publication-workload/validate-publication-workload-topic.ts';
+
 import { managedApiDiagnosticSecrets, waitForManagedApiReady } from './managed-api/api-v1-managed-api-readiness.mts';
 import {
     requiresManagedPostgresRunDatabase,
@@ -104,8 +106,11 @@ export function toApiV1BlackBoxEnvironment(
     env.RALLAR_REGISTRATION_USER_RATE_LIMIT = env.RALLAR_REGISTRATION_USER_RATE_LIMIT ?? '100';
     env.RALLAR_CRDT_DOCUMENT_TYPE_POLICIES_JSON = env.RALLAR_CRDT_DOCUMENT_TYPE_POLICIES_JSON ??
         '[{"documentType":"black-box-map","rollout":"production"}]';
-    env.RALLAR_GRANTED_WS_TOPICS_JSON = env.RALLAR_GRANTED_WS_TOPICS_JSON ??
-        '[{"topicId":"room.bb-granted-feed","fanout":"outbox","serverProducerIds":[]}]';
+    // The publication workload sends live publications, which a server refuses on an outbox topic (D482).
+    env.RALLAR_GRANTED_WS_TOPICS_JSON = env.RALLAR_GRANTED_WS_TOPICS_JSON ?? JSON.stringify([
+        { topicId: 'room.bb-granted-feed', fanout: 'outbox', serverProducerIds: [] },
+        { topicId: PUBLICATION_WORKLOAD_GRANTED_TOPIC_ID, fanout: 'live-only', serverProducerIds: [] }
+    ]);
 
     if (options.backend === 'postgres') {
         env.RALLAR_SQL_BACKEND = 'postgres';

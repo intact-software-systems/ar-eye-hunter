@@ -1,3 +1,4 @@
+import { decodeRoomEvent, decodeRoomEventCommand } from '@shared/api/room-events/decode-room-event.ts';
 import { decodeViewInvalidation } from '@shared/api/views/view-invalidation.ts';
 import { expect, it } from 'vitest';
 import { createRetentionDatabaseFixture, RETENTION_REF } from '../group-state/retention/group-retention-database-fixture.ts';
@@ -26,4 +27,13 @@ it('commits an event once across competing creators and keeps its courts scoped 
         expect(notices.filter(n => n.resource === 'room-event-organizer').map(n => n.principalId)).toEqual(['owner']);
     }
     finally { await fixture.storage.close(); }
+});
+
+it('persists guest-host eligibility only when the server creates the event with it', () => {
+    const command = { action: 'create', courts: [{ groupId: 'court', capacity: 2 }], closesAt: 60_000 } as const;
+    const input = { lobby: RETENTION_REF, organizerId: 'creator', nowEpochMs: 1, command };
+    expect(decodeRoomEvent(createRoomEvent({ ...input, guestHosted: true })).guestHosted).toBe(true);
+    expect(decodeRoomEvent(createRoomEvent(input)).guestHosted).toBeUndefined();
+    expect(() => decodeRoomEvent({ ...createRoomEvent(input), guestHosted: 'true' })).toThrow();
+    expect(() => decodeRoomEventCommand({ ...command, guestHosted: true })).toThrow();
 });

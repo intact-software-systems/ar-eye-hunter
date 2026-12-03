@@ -22,6 +22,7 @@ const TARGET_PRINCIPAL_TYPES = new Set<AuthenticatedGroupMutationInboxType>([
 const SESSION_TYPES = new Set<AuthenticatedGroupMutationInboxType>([
     AppInboxType.GROUP_PRESENCE_CONNECT,
     AppInboxType.GROUP_PRESENCE_HEARTBEAT,
+    AppInboxType.GROUP_PRESENCE_DRAIN,
     AppInboxType.GROUP_PRESENCE_DISCONNECT,
     AppInboxType.GROUP_TOPIC_SUBSCRIBE,
     AppInboxType.GROUP_TOPIC_UNSUBSCRIBE
@@ -38,6 +39,7 @@ export function decodeGroupStateAppInboxCommand(
         type === AppInboxType.GROUP_TOPOLOGY_PUBLICATION ||
         type === AppInboxType.GROUP_GUEST_EXPIRE ||
         type === AppInboxType.GROUP_GUEST_ADMIT ||
+        type === AppInboxType.GROUP_SESSION_SEATS_SETTLE ||
         type === AppInboxType.GROUP_TIMELINE_SETTLE ||
         type === AppInboxType.GROUP_ACTIVATION_STATUS
     ) {
@@ -130,6 +132,7 @@ function isAuthenticatedGroupMutationType(
         type !== AppInboxType.GROUP_TOPOLOGY_PUBLICATION &&
         type !== AppInboxType.GROUP_GUEST_EXPIRE &&
         type !== AppInboxType.GROUP_GUEST_ADMIT &&
+        type !== AppInboxType.GROUP_SESSION_SEATS_SETTLE &&
         type !== AppInboxType.GROUP_TIMELINE_SETTLE &&
         type !== AppInboxType.GROUP_ACTIVATION_STATUS;
 }
@@ -166,6 +169,7 @@ const GROUP_MUTATION_OPERATIONS: Record<AuthenticatedGroupMutationInboxType, Gro
     [AppInboxType.GROUP_MEMBER_UPSERT]: 'upsertMember',
     [AppInboxType.GROUP_PRESENCE_CONNECT]: 'connectPresence',
     [AppInboxType.GROUP_PRESENCE_HEARTBEAT]: 'heartbeatPresence',
+    [AppInboxType.GROUP_PRESENCE_DRAIN]: 'drainPresence',
     [AppInboxType.GROUP_PRESENCE_DISCONNECT]: 'disconnectPresence'
 };
 

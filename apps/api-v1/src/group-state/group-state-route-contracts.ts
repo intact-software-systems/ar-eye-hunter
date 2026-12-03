@@ -1,4 +1,4 @@
-import type { TemporaryRoomPolicy } from '@shared/api/room-guests/temporary-room-policy.ts';
+import type { GuestEventPolicy, TemporaryRoomPolicy } from '@shared/api/room-guests/temporary-room-policy.ts';
 import type { GroupStateRepository } from '@shared-server/rallar-system/group-state/persistence/group-state-repository.ts';
 import { type IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';
 import type {
@@ -31,6 +31,7 @@ import type {
     CreateGroupInviteRequest,
     CreateGroupRequest,
     DisconnectGroupPresenceSessionRequest,
+    DrainGroupPresenceSessionRequest,
     GrantGroupPublicationRequest,
     HeartbeatGroupPresenceSessionRequest,
     JoinGroupRequest,
@@ -328,6 +329,15 @@ export type GroupStateRouteCommandInput =
     | (
         & GroupStateRouteCommandInputBase
         & Readonly<{
+            operation: 'drain-group-presence';
+            groupId: string;
+            sessionId: string;
+            request: GroupStateRouteRequestWithId<DrainGroupPresenceSessionRequest>;
+        }>
+    )
+    | (
+        & GroupStateRouteCommandInputBase
+        & Readonly<{
             operation: 'disconnect-group-presence';
             groupId: string;
             sessionId: string;
@@ -382,6 +392,8 @@ export interface GroupStateRouteDependencies {
     readonly processGroupAppInbox: ProcessGroupAppInbox;
     readonly guestTransferWindowMsByApplication: Readonly<Record<string, number>>;
     readonly guestBookingByApplication: Readonly<Record<string, boolean>>;
+    readonly guestEventPolicies: Readonly<Record<string, GuestEventPolicy>>;
+    readonly createGuestEvent: Pick<import('@shared-server/rallar-system/room-events/temporary-event-service.ts').TemporaryEventService['createGuest'], 'submit'>;
     readonly temporaryRoomPolicies: Readonly<Record<string, TemporaryRoomPolicy>>;
     readonly processGuestBooking: GroupStateInboxService['processGuestBookingUntilCompletion'];
     readonly processTemporaryRoomCreation: GroupStateInboxService['processTemporaryGroupCreationUntilCompletion'];

@@ -1,3 +1,4 @@
+import { scheduledSeatIngress } from './schedule/scheduled-seat-ingress.ts';
 import { roomLobbyApplicationDefault } from '@shared/api/room-lobbies/room-lobby-policy.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import { serializeCanonicalJson } from '@shared/encoding/canonical-json.ts';
@@ -123,6 +124,7 @@ async function captureAuthorizedGroupMutationIngress(
         ? roomLobbyApplicationDefault(dependencies.capacity?.lobbyPoliciesByApplication, command.aggregateRef.applicationId)
         : undefined;
     const facts: GroupMutationIngressFacts = {
+        ...scheduledSeatIngress(command, dependencies.capacity),
         ...(lobbyDefault && { lobbyDefault }),
         nowEpochMs,
         expireAtEpochMs: nowEpochMs + dependencies.finishedRetentionMs,
@@ -297,6 +299,7 @@ export function toDescriptorCommand(
             return toTransportMutationCommand(descriptor.operation, descriptor, randomId);
         case 'connectPresence':
         case 'heartbeatPresence':
+        case 'drainPresence':
         case 'disconnectPresence':
             return toPresenceMutationCommand(descriptor, randomId);
         case 'grantGroupPublication':

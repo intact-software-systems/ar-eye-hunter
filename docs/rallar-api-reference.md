@@ -340,6 +340,30 @@ revocation or inventing a snapshot. Other failures still reject. A successful de
 not reported as failed merely because the previous room preserved its ban. Explicit departure also
 prevents stale cached presence from reselecting that room; a new successful entry selects it anew.
 
+A session that relays for others in its accepted RTC layout (two of its neighbours are not neighbours of each other, so
+frames between them pass it; a full mesh member relays nothing) drains before it leaves: it
+writes the drain, waits until its room snapshot shows it draining and then names an accepted layout planned after the
+drain (from a presence revision at or past the first one that showed the mark), keeps relaying for the forwarding half
+of the replaced-layout overlap, and only then writes its departure, so `rooms.leave` resolves about half the overlap
+after the room's re-plan. The drain's own answer can precede the presence summary that shows the mark, so the room's
+later snapshot may be the first to show it. A refused or failed drain leaves at once, and so does an answer without the
+mark that names an accepted layout other than the one the session holds: the server judged the drain by that newer
+layout, in which the session relays nothing. A mark or promotion not seen within 5 s of the drain's answer
+(`RELAY_DRAIN_PROMOTION_CAP_MS`) leaves then. A session the layout forwards nothing through leaves at once.
+
+An abort of the operation ends the drain, not the leave: the departure (the presence disconnect, then the membership
+leave) is still written, outside the aborted signal and with the operation's own retry and timeout, the room is
+forgotten locally, and `rooms.leave` then rejects with the abort's reason. A departure that fails after a drain (a 5xx
+or a network failure) rejects the leave and leaves the session marked draining, so the room keeps it out of its
+layouts, until the app retries the leave, the page reconnects with a new presence generation, or the presence lease
+ends.
+
+A room switch waits for that drain. `rooms.join(...)` and `rooms.create(...)` enter the new room first and then leave
+the current one, so for a relay they resolve only once its drain and departure have finished, about 6 to 9 s at the
+default overlap, and the room-change queue waits with them. A switch aborted during that drain still departs the
+previous room and then rejects with the abort's reason; only a leave that failed rejects with
+`RallarRoomSwitchPartialFailureError` naming the previous room.
+
 A bound room session's `refresh()` also clears the matching active selection when the server explicitly
 reports `member-banned` or `member-removed`, then rejects with that policy error. It evicts only the
 snapshot observed when that read began; a newer observation or replacement authentication session
@@ -638,6 +662,28 @@ it; the key leaves the snapshot with its session. A change of keys alone advance
 server checks the shape only: a receiver recomputes the key's thumbprint before it
 trusts `keyId`. The browser keeps one key per session, shared by the session's
 pages through IndexedDB, and sends it itself.
+
+A room session that relays for others asks to drain before it leaves.
+`POST .../groups/{groupId}/sessions/{sessionId}/drain/requests/{requestId}` takes
+`{ generationId, principalId?, reason? }` for the authenticated session only and sets the
+session's `drainingAtEpochMs` to the server's time once; a repeat keeps that
+instant and writes nothing, as does a drain naming another generation or a
+session that is no longer active. Only a relay may drain: the server marks the
+session only when the room's accepted layout forwards through it, two of its
+neighbours not being neighbours of each other, the same rule the browser applies.
+Any other drain, a leaf's, a full mesh member's or one in a room with no
+accepted layout, is a no-op that writes no mark and no event and queues no
+re-plan, so it never passes a `commanded` room's hold. The session stays `active`: it is a live member
+that relays and delivers. `GroupSnapshot.activeSessions[].drainingAtEpochMs` and
+the group-state delta carry the mark, which is `null` until the drain and is
+cleared only by a connect of a new presence generation; a re-PUT of the same
+generation, as a socket change sends, keeps it. The drain writes one `session-draining`
+group event, whose payload is `{ topologyReplanOrigin: 'commanded' }`, and
+advances `presenceRevision`. The next RTC layout leaves a draining session out,
+and its re-plan is due at once rather than after the debounce window. It is
+commanded work, so it also passes the hold of a room whose replanning policy is
+`commanded` (the `match` preset); the departure that follows is held there as
+any automatic re-plan is.
 
 Join-code rotation is currently exposed through lower-level API integration and
 workflow helpers. The plaintext code is returned only by the rotation response;
@@ -3516,10 +3562,11 @@ Read routes:
 - `GET /api/admin/operations/queues` returns QueueBox and app-inbox result row
   counts by type/status plus expiry pressure.
 - `GET /api/admin/operations/realtime` returns process-local WebSocket status,
-  RTC topology metrics, group-formation metrics, the ALM receipt diagnostics (`almReceipts`), and the
-  group audience cache size (`caches.groupAudienceSnapshots`, the groups whose current snapshot that cache
-  keeps; it holds the process's only version-probed read-through cache today). Responses include a warning
-  because these metrics are process-local in multi-server deployments. Each `almReceipts.diagnostics.messages`
+  RTC topology metrics, group-formation metrics, the ALM receipt diagnostics (`almReceipts`), and the sizes
+  of the process's two version-probed read-through caches: `caches.groupAudienceSnapshots`, the groups whose
+  current snapshot the group current-snapshot cache keeps, and `caches.groupAudienceMemberships`, the groups
+  whose group and member rows the group membership cache keeps for client audience reads. Responses include a
+  warning because these metrics are process-local in multi-server deployments. Each `almReceipts.diagnostics.messages`
   entry carries a required `traceId`, the trace of the message's latest receipt fact. `alm.deliveredMarkers` counts
   the unexpired delivered markers in the shared Postgres store; when that read fails, the whole response fails.
 - `GET /api/admin/operations/state` and

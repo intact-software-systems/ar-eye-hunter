@@ -1,3 +1,4 @@
+import type { RallarBlackBoxDistributedGroupRef } from '../../../distributed-run.ts';
 import type {
     RallarBlackBoxTestCommand,
     RallarBlackBoxTestHttpRequestCommand
@@ -6,7 +7,7 @@ import type {
 import type { AlmConformanceRole } from '../alm-conformance-roles.ts';
 import type { AlmConformanceStepInput } from '../alm-conformance-scenario-definition.ts';
 import { ALM_CONFORMANCE_GRANTED_TOPIC_ID, toCommandId, toRoomRef } from '../alm-conformance-step-identities.ts';
-import { toAlmCellGroupPath } from '../cell/to-alm-cell-group-read.ts';
+import { toAlmGroupPath } from '../cell/to-alm-cell-group-read.ts';
 import { toAlmCellRequestIdSuffix } from '../cell/to-alm-cell-request-id.ts';
 import { toPollCommand } from '../poll/alm-conformance-poll-commands.ts';
 import { toPrincipalPlaceholder } from '../resolve-alm-conformance-principals.ts';
@@ -68,21 +69,43 @@ function toTopicGrantRequest(
     { grant, commandId, requestId }: TopicGrantRequestInput
 ): RallarBlackBoxTestHttpRequestCommand {
     const { step, operation, grantee } = grant;
+    return toPublicationGrantRequest({
+        group: step.input.group,
+        commandId,
+        requestId,
+        principalId: toPrincipalPlaceholder(grantee),
+        operation,
+        permissions: { topicId: ALM_CONFORMANCE_GRANTED_TOPIC_ID, publish: grant.publish, subscribe: grant.subscribe },
+        purpose: `The room owner ${operation}s ${grantee} on the granted topic.`
+    });
+}
+
+/** One grant or revoke by the group's owner, for any recipe: its group, ids and principal are the caller's. */
+export interface PublicationGrantRequestInput {
+    readonly group: RallarBlackBoxDistributedGroupRef;
+    readonly commandId: string;
+    readonly requestId: string;
+    /** The grantee's principal id, or a placeholder recipe creation or the page resolves to one. */
+    readonly principalId: string;
+    readonly operation: TopicGrantOperation;
+    readonly permissions: Readonly<{ topicId: string; publish: boolean; subscribe: boolean; }>;
+    readonly purpose: string;
+}
+
+/** The request of `toTopicGrantCommand`, with every name its caller's own. */
+export function toPublicationGrantRequest(input: PublicationGrantRequestInput): RallarBlackBoxTestHttpRequestCommand {
     return {
         kind: 'http.request',
-        commandId,
+        commandId: input.commandId,
         timeoutMs: SUBSCRIPTION_COMMAND_TIMEOUT_MS,
         request: {
             method: 'POST',
-            path: `${toAlmCellGroupPath(step)}/publication-grants/${toPrincipalPlaceholder(grantee)}/${operation}` +
-                `/requests/${requestId}`,
-            body: { topicId: ALM_CONFORMANCE_GRANTED_TOPIC_ID, publish: grant.publish, subscribe: grant.subscribe }
+            path: `${toAlmGroupPath(input.group)}/publication-grants/${input.principalId}/${input.operation}` +
+                `/requests/${input.requestId}`,
+            body: { ...input.permissions }
         },
         response: { body: 'json', acceptedStatusCodes: [200] },
-        metadata: {
-            purpose: `The room owner ${operation}s ${grantee} on the granted topic.`,
-            group: toRoomRef(step.input.group)
-        }
+        metadata: { purpose: input.purpose, group: toRoomRef(input.group) }
     };
 }
 

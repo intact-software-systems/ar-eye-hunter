@@ -154,6 +154,7 @@ function createGroupSnapshot(groupId: string, memberSessionIds: readonly string[
             generationId: 'generation-1',
             connectionGenerationId: 'ws-generation-1',
             publicationKey: null,
+            drainingAtEpochMs: null,
             generationVersion: 1,
             status: 'active',
             connectedAtEpochMs: 1,

@@ -415,6 +415,7 @@ const ROOM_SNAPSHOT: GroupSnapshot = {
         generationVersion: 1,
         connectionGenerationId: 'peer-connection',
         publicationKey: null,
+        drainingAtEpochMs: null,
         connectedAtEpochMs: 1,
         lastHeartbeatAtEpochMs: 1,
         expiresAtEpochMs: Number.MAX_SAFE_INTEGER,

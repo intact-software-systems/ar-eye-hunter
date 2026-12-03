@@ -339,20 +339,26 @@ interface ToTopologyReplanTimingInput {
     >;
 }
 
-/** The replan window, the layout-age floor and the expected-member arrival, from the facts the read consulted for this stage. */
+/**
+ * The replan window, the layout-age floor, the expected-member arrival and the start of a drain, from the facts the
+ * read consulted for this stage.
+ */
 function toTopologyReplanTiming(input: ToTopologyReplanTimingInput): TopologyReplanTiming {
     const { read, snapshot, options } = input;
     const policyFacts = read.topologyReplanPolicyFacts;
+    const previousSummary = read.presence.current?.value ?? null;
     const expectedMembersArrived = computeExpectedMembersArrived(
         snapshot,
-        read.presence.current?.value ?? null,
+        previousSummary,
         resolveTopologyExpectedMemberCount(snapshot.group, policyFacts.consulted ? policyFacts.lifecyclePolicy : null)
     );
+    const sessionDrainStarted = computeSessionDrainStarted(snapshot, previousSummary);
     if (!policyFacts.consulted) {
         return {
             window: { debounceMs: options.recomputeDebounceMs, maxWaitMs: options.recomputeMaxWaitMs },
             replanNotBeforeEpochMs: null,
-            expectedMembersArrived
+            expectedMembersArrived,
+            sessionDrainStarted
         };
     }
     const { plannedLayout } = policyFacts;
@@ -367,8 +373,21 @@ function toTopologyReplanTiming(input: ToTopologyReplanTimingInput): TopologyRep
         replanNotBeforeEpochMs: plannedLayout?.state === 'active'
             ? plannedLayout.updatedAtEpochMs + options.minimumLayoutAgeMs
             : null,
-        expectedMembersArrived
+        expectedMembersArrived,
+        sessionDrainStarted
     };
+}
+
+/** Whether this summary marks a session draining that the previous summary did not. */
+function computeSessionDrainStarted(snapshot: GroupSnapshot, previousSummary: GroupPresenceSummary | null): boolean {
+    const previouslyDraining = new Set(
+        (previousSummary?.activeSessions ?? []).flatMap((session) =>
+            session.drainingAtEpochMs === null ? [] : [session.sessionId]
+        )
+    );
+    return snapshot.activeSessions.some((session) =>
+        session.drainingAtEpochMs !== null && !previouslyDraining.has(session.sessionId)
+    );
 }
 
 /** Whether this summary brings the present members up to the expected count from below it. */
@@ -578,9 +597,8 @@ function isSnapshotCoveredByDeltaBatch(
     summaryPredecessor: GroupPresenceSummary | null
 ): boolean {
     const writtenGroupRevisions = new Set(
-        coalescedEvents.filter((event) => !isGroupSessionEvent(event) || event.payload.directorPresenceChanged === true).map((event) =>
-            event.causalRevision.groupRevision
-        )
+        coalescedEvents.filter((event) => !isGroupSessionEvent(event) || event.payload.directorPresenceChanged === true)
+            .map((event) => event.causalRevision.groupRevision)
     );
     const floor = summaryPredecessor?.causalRevision.groupRevision ??
         Math.max(...coalescedEvents.map((event) => event.causalRevision.groupRevision));
@@ -629,5 +647,6 @@ function toGroupStateDeltaSessionPrincipalIds(events: readonly GroupEvent[]): Re
 export function isGroupSessionEvent(event: GroupEvent): boolean {
     return event.eventType === 'session-connected' ||
         event.eventType === 'session-heartbeat' ||
+        event.eventType === 'session-draining' ||
         event.eventType === 'session-disconnected';
 }

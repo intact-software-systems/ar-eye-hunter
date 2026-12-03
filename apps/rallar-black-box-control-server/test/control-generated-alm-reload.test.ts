@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import { toAgentReloadResult } from '@shared-test/rallar-bb-test/alm/browser-control-agent-resume.ts';
 import {
     ALM_CONFORMANCE_CARRIERS,
-    ALM_CONFORMANCE_RTC_ALONE_CARRIERS,
     ALM_CONFORMANCE_SINGLE_HOP_CARRIERS,
     type AlmConformanceCarrier
 } from '@shared-test/rallar-bb-test/conformance/alm/alm-conformance-carriers.ts';
@@ -14,6 +13,7 @@ import {
     createAlmConformanceRecipes,
     type AlmConformanceScenario
 } from '@shared-test/rallar-bb-test/conformance/alm/create-alm-conformance-recipes.ts';
+import { repairExhausted } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/range-repair/repair-exhausted.ts';
 import type { ControlCommandEnvelope } from '@shared-test/rallar-bb-test/control-protocol.ts';
 import type {
     RallarBlackBoxTestCommand,
@@ -200,6 +200,24 @@ test('the rtc-with-ws-fallback owner fails while its held RTC leg never hands ov
     expect(owner.ok).toEqual(false);
 });
 
+test('the ws owner fails at its stored-end wait while its cancel stores no end', async () => {
+    const scenario = createAlmConformanceRecipes(toCatalogInput('ws')).find((candidate) => candidate.scenarioId === 'durable-takeover');
+    assert(scenario);
+    const ports = new AlmReloadPorts(true, createFixtureParticipants(false));
+    ports.storesCancelledEnds = false;
+
+    const owner = await ports.sender.execute(toRecipeRun(scenario.sender));
+
+    expect(owner.ok).toEqual(false);
+    const results = isJsonRecordValue(owner.value) && Array.isArray(owner.value.results) ? owner.value.results : [];
+    expect(
+        results.filter((result) => isJsonRecordValue(result) && result.ok === false).map((result) =>
+            isJsonRecordValue(result) ? [result.commandId, result.status] : []
+        )
+    )
+        .toEqual([['alm-ws-durable-takeover-sender-cancel-stored-2', 'failed']]);
+});
+
 function toCatalogInput(carrier: AlmConformanceCarrier): CreateAlmConformanceRecipesInput {
     return {
         group: { applicationId: 'app', workspaceId: 'ws', groupId: 'room-alm' },
@@ -339,11 +357,11 @@ for (const carrier of ALM_CONFORMANCE_SINGLE_HOP_CARRIERS) {
     });
 }
 
-for (const carrier of ALM_CONFORMANCE_RTC_ALONE_CARRIERS) {
+for (const carrier of repairExhausted.carriers) {
     // The sender opens the gap only once both recipients cued that they delivered the first frame, so the three pages
     // replay in the lane's order around that gate: the first send through its admission, both recipients' arrival and
     // cue, then the rest, which starts with the sender's waits for those cues.
-    test(`the ${carrier} repair-exhausted trio keeps the hold, spends each receiver's budget of one and reads the second send skipped on a renewal`, async () => {
+    test(`the ${carrier} repair-exhausted trio keeps the hold, spends each requester's budget of one and reads the second send skipped on a renewal`, async () => {
         const { sender, receiver, recipientB } = findCatalogScenario(toCatalogInput(carrier), 'repair-exhausted');
         assert(recipientB);
         const ports = new AlmReloadPorts(true, createFixtureParticipants(true));
@@ -368,16 +386,24 @@ for (const carrier of ALM_CONFORMANCE_RTC_ALONE_CARRIERS) {
             [3, 'transport-accepted', true, undefined],
             [4, 'transport-accepted', true, undefined]
         ]);
-        // Each receiver's first report spends its own budget of one; the receiver's first renewal, numbered 2, finds its
-        // one attempt spent. The fixture clock passes the renewal interval at the sender's NACK wait, before the fourth
-        // frame, so no report of that frame follows the settlement.
-        expect(findMarked(ports, 'repair-exhausted')[1].gapRequests).toEqual([
-            { requester: 'receiver', requestNumber: 1, outcome: 'repaired' },
-            { requester: 'recipient-b', requestNumber: 1, outcome: 'repaired' },
-            { requester: 'receiver', requestNumber: 2, outcome: 'exhausted' }
-        ]);
-        // The sender's repair commits of the second send, in its page's order with the observe that read it `failed`: the
-        // two served reports, then the exhausting request's commit, which ends the message; none follows the settlement.
+        // Over rtc each receiver orders the track: each one's first report spends its own budget of one, and the
+        // receiver's first renewal, numbered 2, finds its one attempt spent. Over ws the WS server orders it and is the one
+        // requester: its first report spends the budget and its renewal finds it spent. The fixture clock passes the
+        // renewal interval at the sender's NACK wait, before the fourth frame, so no report of that frame follows the
+        // settlement.
+        const gapRequests: PortMessage['gapRequests'] = carrier === 'ws'
+            ? [
+                { requester: 'server', requestNumber: 1, outcome: 'repaired' },
+                { requester: 'server', requestNumber: 2, outcome: 'exhausted' }
+            ]
+            : [
+                { requester: 'receiver', requestNumber: 1, outcome: 'repaired' },
+                { requester: 'recipient-b', requestNumber: 1, outcome: 'repaired' },
+                { requester: 'receiver', requestNumber: 2, outcome: 'exhausted' }
+            ];
+        expect(findMarked(ports, 'repair-exhausted')[1].gapRequests).toEqual(gapRequests);
+        // The sender's repair commits of the second send, in its page's order with the observe that read it `failed`: one
+        // per served report, then the exhausting request's commit, which ends the message; none follows the settlement.
         const held = findMarked(ports, 'repair-exhausted')[1];
         const observedFailed = `alm-${carrier}-repair-exhausted-sender-observe-failed-2`;
         expect(
@@ -390,7 +416,7 @@ for (const carrier of ALM_CONFORMANCE_RTC_ALONE_CARRIERS) {
                     ? [`repair ${String(data.commitOutcome)}`]
                     : [];
             })
-        ).toEqual(['repair committed', 'repair committed', 'repair committed', 'observed failed']);
+        ).toEqual([...gapRequests.map(() => 'repair committed'), 'observed failed']);
     });
 }
 

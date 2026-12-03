@@ -164,6 +164,7 @@ function toFixtureActiveSession(member: DeltaEnvelopeFixtureMember, groupId: str
         generationId: `${member.sessionId}-generation`,
         connectionGenerationId: `${member.sessionId}-ws-generation`,
         publicationKey: null,
+        drainingAtEpochMs: null,
         generationVersion: 1,
         status: 'active',
         disconnectedAtEpochMs: null,

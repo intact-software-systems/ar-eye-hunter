@@ -18,6 +18,7 @@ import {
     type CachedGroupStateServiceCache
 } from '@shared-server/rallar-system/group-state/snapshot/cached-group-state-service.ts';
 import type { RallarTimingSink } from '@shared-server/rallar-system/observability/timing.ts';
+import { createTestPrincipalGroupList } from '@shared-test/shared-server/create-test-principal-group-list.ts';
 import { createTestGroupStateRepository } from '@shared-test/shared-server/create-test-state-repositories.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
@@ -62,6 +63,8 @@ interface HarnessOptions {
     readonly timing?: RallarTimingSink;
     /** The stored planned layout a fenced command reads, when a case needs one. */
     readonly readPlannedLayoutRow?: Parameters<typeof createGroupStateService>[0]['readPlannedLayoutRow'];
+    /** The stored accepted layout a promotion or a drain reads, when a case needs one. */
+    readonly readAcceptedLayoutRow?: Parameters<typeof createGroupStateService>[0]['readAcceptedLayoutRow'];
     /** Lets a case seed durable rows before the harness is constructed. */
     readonly runtimeRepository?: FakeRuntimeStateRepository;
     /** Optional real cache boundary for inbox-to-cache convergence cases. */
@@ -90,7 +93,7 @@ export async function createAuthorityHarness(
         groupStateEventStore: database.groupEventStore,
         serviceId: 'server-12345678',
         readPlannedLayoutRow: options.readPlannedLayoutRow ?? (async () => null),
-        readAcceptedLayoutRow: async () => null,
+        readAcceptedLayoutRow: options.readAcceptedLayoutRow ?? (async () => null),
         now: options.now ?? (() => nowEpochMs),
         timing: options.timing
     });
@@ -100,7 +103,7 @@ export async function createAuthorityHarness(
             durable: durableGroupStateService,
             cache: options.snapshotCache,
             current: durableGroupStateService,
-            principalGroups: repository
+            principalGroups: createTestPrincipalGroupList(repository)
         })
         : durableGroupStateService;
     return {

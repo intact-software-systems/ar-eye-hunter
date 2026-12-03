@@ -200,6 +200,7 @@ function session(input: SessionInput): GroupPresenceSession {
         generationId: 'generation-1',
         connectionGenerationId: input.connectionGenerationId ?? CONNECTION_GENERATION_ID,
         publicationKey: null,
+        drainingAtEpochMs: null,
         generationVersion: connectedAtEpochMs,
         connectedAtEpochMs,
         lastHeartbeatAtEpochMs: input.lastHeartbeatAtEpochMs ?? Math.max(connectedAtEpochMs, 3_000),

@@ -369,8 +369,7 @@ function snapshotReads(repository: GroupStateRepository): readonly (() => Promis
     return [
         () => repository.readSnapshot(ref),
         async () => inRoom(await repository.listSnapshots(scope)),
-        async () => inRoom((await repository.listSnapshotsPage(scope, { limit: 10 })).snapshots),
-        async () => inRoom(await repository.listSnapshotsForPrincipal(scope, 'alice'))
+        async () => inRoom((await repository.listSnapshotsPage(scope, { limit: 10 })).snapshots)
     ];
 }
 

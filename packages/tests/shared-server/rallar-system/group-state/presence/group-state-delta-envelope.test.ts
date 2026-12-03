@@ -10,7 +10,6 @@ import type {
 } from '@shared-server/rallar-system/group-state/presence/group-presence-summary-effects.ts';
 import { GroupPresenceSummaryWork } from '@shared-server/rallar-system/group-state/presence/group-presence-summary-worker.ts';
 import { createTestGroupStateRepository } from '@shared-test/shared-server/create-test-state-repositories.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { validateGroupStateDeltaEnvelope } from '@shared/api/group-state-delta.ts';
 import type { GroupStateDeltaEnvelope } from '@shared/api/group-state-delta.ts';
 import type { GroupEvent, GroupRef } from '@shared/api/group-types.ts';
@@ -22,7 +21,13 @@ import { OutboxQueueReader } from '@shared/services/outbox-queue-reader.ts';
 import { GroupBarrierRepository } from '../group-barrier-repository.ts';
 import type { GroupStateTestService } from '../group-state-test-runtime.ts';
 import { groupRef, SCOPE } from '../mutation/group-mutation-test-runtime.ts';
-import { convergeSummaryForTest, createService, readSummaryWork, toSummaryExpansion } from './group-presence-test-runtime.ts';
+import {
+    convergeSummaryForTest,
+    createService,
+    decodeGroupStateDeltaRow,
+    readSummaryWork,
+    toSummaryExpansion
+} from './group-presence-test-runtime.ts';
 import {
     createDeltaEnvelopeFixture,
     createDeltaEnvelopeFixtureAuditStamp,
@@ -50,7 +55,7 @@ describe('group-state delta envelope construction', () => {
             trigger: (event) => event.eventType === 'member-joined'
         });
 
-        const envelope = decodeGroupStateEventRowEnvelope(computed.downstreamOutboxWrites[0]?.entry);
+        const envelope = decodeGroupStateDeltaRow(computed.downstreamOutboxWrites[0]?.entry);
         expect(() => validateGroupStateDeltaEnvelope(envelope)).not.toThrow();
         expect(envelope.event).toEqual(command.event);
         if (read.presence.current === null) {
@@ -93,7 +98,7 @@ describe('group-state delta envelope construction', () => {
             trigger: (event) => event.eventType === 'session-connected'
         });
 
-        const envelope = decodeGroupStateEventRowEnvelope(computed.downstreamOutboxWrites[0]?.entry);
+        const envelope = decodeGroupStateDeltaRow(computed.downstreamOutboxWrites[0]?.entry);
         expect(command.event.eventType).toBe('session-connected');
         expect(envelope.members).toEqual([]);
         expect(envelope.sessions).toEqual(
@@ -131,7 +136,7 @@ describe('group-state delta envelope construction', () => {
         });
 
         expect(computed.summary.outcome).toBe('no-op');
-        const envelope = decodeGroupStateEventRowEnvelope(computed.downstreamOutboxWrites[0]?.entry);
+        const envelope = decodeGroupStateDeltaRow(computed.downstreamOutboxWrites[0]?.entry);
         expect(envelope.predecessorCausalRevision).toEqual(envelope.resultingCausalRevision);
         expect(envelope.resultingCausalRevision).toEqual(computed.snapshot.causalRevision);
     });
@@ -141,7 +146,7 @@ describe('group-state delta envelope construction', () => {
         const second = await computeShuffledScenarioEventRow(['s-b', 's-c', 's-a']);
 
         expect(first.resource).toBe(second.resource);
-        const envelope = decodeGroupStateEventRowEnvelope(first);
+        const envelope = decodeGroupStateDeltaRow(first);
         expect(envelope.activeSessionIds).toEqual(['s-a', 's-b', 's-c', 's-trigger']);
     });
 
@@ -331,16 +336,4 @@ async function computeSummaryWork(input: SummaryWorkInput): Promise<ComputedSumm
     const computed = work.compute(toSummaryExpansion(command, read));
     expect(work.validate(toSummaryExpansion(command, read), computed)).toEqual([]);
     return { command, read, computed };
-}
-
-function decodeGroupStateEventRowEnvelope(entry: ResourceEntry | undefined): GroupStateDeltaEnvelope {
-    if (entry === undefined) {
-        throw new Error('Expected emitted group state event row');
-    }
-    return decodeGroupStateDeltaEnvelope(JSON.parse(decodePersistedALMessage(entry.resource).payload.resource));
-}
-
-function decodeGroupStateDeltaEnvelope(value: unknown): GroupStateDeltaEnvelope {
-    validateGroupStateDeltaEnvelope(value);
-    return value;
 }

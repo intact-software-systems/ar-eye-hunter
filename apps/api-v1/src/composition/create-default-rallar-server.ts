@@ -1,4 +1,6 @@
-import { EventRoomAccessEffects } from '@shared-server/rallar-system/room-events/event-room-access-effects.ts';
+import { installScheduledSeatAlerts } from '@shared-server/rallar-system/group-state/schedule/seat-alerts/deliver-scheduled-seat-alert.ts';
+import { GroupSessionSeriesService } from '@shared-server/rallar-system/group-state/schedule/series/group-session-series-service.ts';
+import { EventRoomAccessEffects } from '@shared-server/rallar-system/room-events/group-access/event-room-access-effects.ts';
 import { EventWebPush } from '@shared-server/rallar-system/room-events/event-web-push.ts';
 import { TemporaryEventService } from '@shared-server/rallar-system/room-events/temporary-event-service.ts';
 import type { Hono } from 'hono';
@@ -251,6 +253,8 @@ function createConfiguredApiV1Runtime(
         disconnectedSessionRetentionMs: configuration.clientSessions.disconnectedRetentionMs,
         roomOwnedAppDataBindings: configuration.group.roomOwnedAppDataBindings,
         groupCapacity: {
+            scheduledSeatAlertsEnabled: Boolean(configuration.webPush),
+            sessionOfferWindowsByApplication: configuration.group.sessionOfferWindowsByApplication,
             lobbyPoliciesByApplication: configuration.group.roomLobbyPoliciesByApplication,
             defaultMaxMembers: configuration.group.defaultMaxMembers
         },
@@ -322,7 +326,10 @@ function createDefaultApiV1AdminServices(
         readAlmReceiptLosses: () => runtime.almReceiptLosses.getCounts(),
         readAlmCapacity: () => runtime.almCapacityCounts.getCounts(),
         readAlmInboundLosses: () => ({ lostParks: runtime.almParkLosses.getLostParks() }),
-        readCacheSizes: () => ({ groupAudienceSnapshots: runtime.groupCurrentSnapshotCache.size() }),
+        readCacheSizes: () => ({
+            groupAudienceSnapshots: runtime.groupCurrentSnapshotCache.size(),
+            groupAudienceMemberships: runtime.groupMembershipCache.size()
+        }),
         readAlmDeliveredMarkers: runtime.readAlmDeliveredMarkers,
         crdtAdminRepository: crdtLogRepository,
         topologyQuery: topology.topologyQuery,
@@ -366,8 +373,15 @@ function createDefaultApiV1RestServices(rest: DefaultApiV1RestInput) {
         organizerIdsByApplication: configuration.group.eventOrganizerIdsByApplication,
         organizerIds: configuration.authentication.adminClientIds
     };
+    const series = new GroupSessionSeriesService({ offerWindowsByApplication: configuration.group.sessionOfferWindowsByApplication,
+        handoverWindowMs: configuration.group.eventHandoverWindowMs, appInbox: runtime.appInbox, runtime: runtimeStateRepository,
+        groups: eventGroups, authSessions: runtime.authSessionRepository, nowEpochMs, serviceId: myServerId,
+        finishedRetentionMs: configuration.appInbox.finishedRetentionMs });
+    const webPush = configuration.webPush ? new EventWebPush(configuration.webPush, fetch, nowEpochMs) : undefined;
+    if (webPush) installScheduledSeatAlerts({ appInbox:runtime.appInbox, provider: webPush, groups: eventGroups, nowEpochMs,
+        retentionMs: configuration.appInbox.finishedRetentionMs, database: input.databaseLifecycle.database, outboxQueueReader: runtime.outboxQueueReader });
     const roomEvents = new TemporaryEventService({
-        webPush: configuration.webPush ? new EventWebPush(configuration.webPush, fetch, nowEpochMs) : undefined,
+        webPush,
         appInbox: runtime.appInbox,
         runtime: runtimeStateRepository,
         groups: eventGroups,
@@ -403,6 +417,7 @@ function createDefaultApiV1RestServices(rest: DefaultApiV1RestInput) {
         crdtAdminMutations,
         friends,
         matchmaking,
+        series,
         roomEvents,
         tournaments,
         parties,
@@ -420,6 +435,7 @@ interface DefaultApiV1RouteInstallersInput {
     readonly authUserRepository: AuthUserRepository;
     readonly friends: Omit<FriendsRouteDependencies, 'requireSession'>;
     readonly matchmaking: Omit<MatchmakingRouteDependencies, 'requireSession'>;
+    readonly series: GroupSessionSeriesService;
     readonly roomEvents: TemporaryEventService;
     readonly tournaments: Omit<TournamentRouteDependencies, 'requireSession'>;
     readonly parties: Omit<PartyRouteDependencies, 'requireSession'>;
@@ -434,6 +450,7 @@ function createDefaultApiV1RouteInstallers({
     crdtAdminMutations,
     friends,
     matchmaking,
+    series,
     roomEvents,
     tournaments,
     parties,
@@ -449,6 +466,7 @@ function createDefaultApiV1RouteInstallers({
         crdtMutations: crdtAdminMutations,
         friends,
         matchmaking,
+        series,
         roomEvents,
         tournaments,
         parties,
@@ -470,6 +488,7 @@ function createDefaultApiV1RouteInstallers({
         ice: configuration.ice,
         guestTransferWindowMsByApplication: configuration.group.guestTransferWindowMsByApplication,
         guestBookingByApplication: configuration.group.guestBookingByApplication,
+        guestEventPolicies: configuration.group.guestEventPoliciesByApplication,
         temporaryRoomPolicies: configuration.group.temporaryRoomPoliciesByApplication,
         groupAdmission: configuration.group.admission,
         groupDefaultMaxMembers: configuration.group.defaultMaxMembers,

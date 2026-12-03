@@ -9,7 +9,7 @@ it('persists explicit organizer recovery with independent grace and priority def
     if (command.action !== 'create') throw new Error('Expected event creation');
     const event = createRoomEvent({ lobby, organizerId: 'lee', nowEpochMs: 100, command });
     expect(decodeRoomEvent(event).organizerRecovery).toEqual({
-        replacementId: 'sam', deputyId: 'pat', graceMs: 120_000, tierWindowMs: 60_000, loss: null
+        replacementId: 'sam', deputyId: 'pat', graceMs: 120_000, tierWindowMs: 60_000, policyRevision: 1, loss: null
     });
     expect(() => decodeRoomEventCommand({ ...command, organizerRecovery: { graceMs: Number.MAX_SAFE_INTEGER } })).toThrow();
 });

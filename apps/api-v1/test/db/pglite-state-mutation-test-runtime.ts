@@ -5,7 +5,14 @@ import {
     type GroupStateService
 } from '@shared-server/rallar-system/group-state/group-state-service-contracts.ts';
 import type { ClientEvent } from '@shared/api/client-types.ts';
-import type { AuditStamp, Group, GroupEvent, GroupRef } from '@shared/api/group-types.ts';
+import type {
+    AuditStamp,
+    Group,
+    GroupEvent,
+    GroupMember,
+    GroupPresenceSession,
+    GroupRef
+} from '@shared/api/group-types.ts';
 import { createTestGroup } from '../../../../packages/tests/create-test-group.ts';
 
 import type { PGliteSql } from '../../src/db/pglite-sql-adapter.ts';
@@ -47,6 +54,47 @@ export function groupFixture(ref: GroupRef, displayName: string): Group {
         created: audit,
         updated: audit
     });
+}
+
+export function activeMemberFixture(
+    ref: GroupRef,
+    principalId: string,
+    role: GroupMember['role']
+): Extract<GroupMember, { status: 'active'; }> {
+    const audit = canonicalAuditStamp(1);
+    return {
+        ...ref,
+        principalId,
+        role,
+        status: 'active',
+        joined: audit,
+        updated: audit,
+        invitedByPrincipalId: null,
+        invitationExpiresAtEpochMs: null,
+        left: null,
+        removed: null,
+        banned: null
+    };
+}
+
+/** Alice's active session in the group, its lease ending at the instant. */
+export function presenceSessionFixture(ref: GroupRef, expiresAtEpochMs: number): GroupPresenceSession {
+    return {
+        ...ref,
+        principalId: 'alice',
+        sessionId: 'session-alice',
+        generationId: 'generation-alice',
+        connectionGenerationId: 'ws-generation-alice',
+        publicationKey: null,
+        drainingAtEpochMs: null,
+        generationVersion: 1,
+        status: 'active',
+        disconnectedAtEpochMs: null,
+        disconnectReason: null,
+        connectedAtEpochMs: 1,
+        lastHeartbeatAtEpochMs: 1,
+        expiresAtEpochMs
+    };
 }
 
 export async function applyPGliteGroupMutation(

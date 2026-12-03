@@ -39,6 +39,7 @@ function presenceSession(ref: GroupRef): GroupPresenceSession {
         generationId: 'generation-1',
         connectionGenerationId: 'ws-generation-1',
         publicationKey: null,
+        drainingAtEpochMs: null,
         generationVersion: 1_000,
         connectedAtEpochMs: 1_000,
         lastHeartbeatAtEpochMs: 1_000,

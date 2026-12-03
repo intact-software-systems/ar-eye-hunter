@@ -7,6 +7,7 @@ import {
     type CachedGroupStateService
 } from '@shared-server/rallar-system/group-state/snapshot/cached-group-state-service.ts';
 import { GroupStateSnapshotReadThroughCache } from '@shared-server/rallar-system/group-state/snapshot/group-state-snapshot-read-through-cache.ts';
+import { createTestPrincipalGroupList } from '@shared-test/shared-server/create-test-principal-group-list.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import { RepositoryManager } from '@shared/cache/RepositoryManager.ts';
 import { configureSharedStateRepositories } from '@shared/repository/configure-shared-state-repositories.ts';
@@ -62,7 +63,7 @@ export function createRoomStateTestRuntime(
         durable: counted,
         cache,
         current: counted,
-        principalGroups: repository
+        principalGroups: createTestPrincipalGroupList(repository)
     });
     return { runtimeRepository, repository, groupStateService: service, cache, manager, reads };
 }
