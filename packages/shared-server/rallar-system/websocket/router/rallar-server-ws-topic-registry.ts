@@ -44,6 +44,8 @@ export class RallarServerWsTopicRegistry {
     private readonly definitions: RallarServerWsTopicDefinition<JsonWireValue>[] = [];
     private readonly handlers = new Map<string, RegisteredHandler>();
     private readonly proxyRules = new Map<string, RallarServerWsProxyRule<JsonWireValue>>();
+    /** The map's rules in order, changed with it, so the declarations read once stay current. */
+    private readonly proxyRuleList: RallarServerWsProxyRule<JsonWireValue>[] = [];
     private readonly grantedTopics: WsGrantedTopicSet;
 
     constructor(grantedTopics: WsGrantedTopicSet) {
@@ -105,7 +107,7 @@ export class RallarServerWsTopicRegistry {
         const authorize = rule.authorize;
         const transform = rule.transform;
         const targets = rule.targets;
-        this.proxyRules.set(id, {
+        const registered: RallarServerWsProxyRule<JsonWireValue> = {
             ...rule,
             authorize: authorize
                 ? (message, context) => authorize(toTypedMessage(message), context)
@@ -116,19 +118,24 @@ export class RallarServerWsTopicRegistry {
             targets: targets
                 ? (message, context) => targets(toTypedMessage(message), context)
                 : undefined
-        });
-        return () => this.proxyRules.delete(id);
+        };
+        this.proxyRules.set(id, registered);
+        this.proxyRuleList.push(registered);
+        return () => this.deleteProxyRule(id);
     }
 
     find(message: ALMessage): RallarServerWsTopicDefinition<JsonWireValue> | undefined {
         return resolveRallarServerWsTopicDeclaration(this.definitions, message);
     }
 
-    /** The live declarations, as the shared topic-policy rules read them, under the router's defaults. */
-    getDeclarations(
-        defaults: Pick<RallarServerWsTopicDeclarations, 'defaultFanout' | 'allowImplicitUserTopics'>
-    ): RallarServerWsTopicDeclarations {
-        return { ...defaults, topics: this.definitions, proxyRoutes: [...this.proxyRules.values()] };
+    /** The declared topics, changed in place: a view read once stays current. */
+    get topics(): RallarServerWsTopicDeclarations['topics'] {
+        return this.definitions;
+    }
+
+    /** The proxy rules as routes, changed in place: a view read once stays current. */
+    get proxyRoutes(): RallarServerWsTopicDeclarations['proxyRoutes'] {
+        return this.proxyRuleList;
     }
 
     /**
@@ -227,6 +234,14 @@ export class RallarServerWsTopicRegistry {
         if (registered.some((candidate) => candidate.participation !== definition.participation)) {
             throw new Error(`Rallar WS topic ${definition.topicId} has one participation`);
         }
+    }
+
+    private deleteProxyRule(id: string): boolean {
+        const index = this.proxyRuleList.findIndex((rule) => rule === this.proxyRules.get(id));
+        if (index >= 0) {
+            this.proxyRuleList.splice(index, 1);
+        }
+        return this.proxyRules.delete(id);
     }
 
     private requireDeliveryTime(message: ALMessage): void {

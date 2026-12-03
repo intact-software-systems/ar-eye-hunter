@@ -201,6 +201,26 @@ describe('the WS ingress and the shared topic-policy rules over the advertised p
         }
         expect([...answers].toSorted()).toEqual(['admitted', 'live-on-outbox', 'unknown-topic']);
     });
+
+    it('answer each message by the declarations in force when it arrives, and the policy states the same', async () => {
+        const fixture = createPolicyFixture({ allowImplicitUserTopics: false });
+        const { router } = fixture;
+        const answerLive = async (msgId: string, typeId = 'a.v1') => await readIngressAnswer(fixture, createLivePublication(msgId, 'app.later', typeId));
+
+        expect(await answerLive('before-topic')).toBe('unknown-topic');
+        router.defineTopic({ topicId: 'app.later', participation: 'members', fanout: 'live-only' });
+        expect(await answerLive('after-topic')).toBe('admitted');
+        const disposeProxy = router.proxy({ id: 'later-to-outbox', from: { typeId: 'move.v1' }, fanout: 'outbox' });
+        expect(router.readTopicPolicy().proxyRoutes).toStrictEqual([
+            { from: { typeId: 'move.v1' }, fanout: 'outbox', suppressDefaultFanout: false }
+        ]);
+        expect(await answerLive('after-proxy', 'move.v1')).toBe('live-on-outbox');
+        expect(disposeProxy()).toBe(true);
+        expect(await answerLive('after-dispose', 'move.v1')).toBe('admitted');
+        expect(router.removeTopic({ topicId: 'app.later' })).toBe(true);
+        expect(await answerLive('after-removal')).toBe('unknown-topic');
+        expect(router.readTopicPolicy()).toMatchObject({ topics: [], proxyRoutes: [] });
+    });
 });
 
 function declareTieTopics(router: RallarServerWsRouter): void {

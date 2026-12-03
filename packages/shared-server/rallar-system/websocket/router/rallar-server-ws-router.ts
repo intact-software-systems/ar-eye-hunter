@@ -139,8 +139,9 @@ export class RallarServerWsRouter {
     private readonly registry: RallarServerWsTopicRegistry;
     private readonly maxPayloadBytes: number;
     private readonly sendNacks: boolean;
-    private readonly allowImplicitUserTopics: boolean;
     private readonly defaultFanout: RallarServerWsFanout;
+    /** Built once over the registry's live arrays: the ingress reads it per message and allocates nothing. */
+    private readonly topicDeclarations: RallarServerWsTopicDeclarations;
     private readonly authorizeRoomMessage: RallarServerWsRouterOptions['authorizeRoomMessage'];
     private readonly readServerPublishAudience: RallarServerWsRouterOptions['readServerPublishAudience'];
     private readonly wakeOutbox: RallarServerWsRouterOptions['wakeOutbox'];
@@ -161,8 +162,13 @@ export class RallarServerWsRouter {
         this.maxPayloadBytes = options.maxPayloadBytes ??
             RALLAR_DEFAULT_MAX_MESSAGE_PAYLOAD_BYTES;
         this.sendNacks = options.sendNacks ?? true;
-        this.allowImplicitUserTopics = options.allowImplicitUserTopics ?? true;
         this.defaultFanout = options.defaultFanout ?? 'live-only';
+        this.topicDeclarations = {
+            defaultFanout: this.defaultFanout,
+            allowImplicitUserTopics: options.allowImplicitUserTopics ?? true,
+            topics: this.registry.topics,
+            proxyRoutes: this.registry.proxyRoutes
+        };
         this.authorizeRoomMessage = options.authorizeRoomMessage;
         this.readServerPublishAudience = options.readServerPublishAudience;
         this.wakeOutbox = options.wakeOutbox;
@@ -242,7 +248,7 @@ export class RallarServerWsRouter {
 
     /** The topic policy a client reads before it sends: the declarations and defaults in force at this call. */
     readTopicPolicy(): RallarServerWsTopicPolicy {
-        return toRallarServerWsTopicPolicy(this.getTopicDeclarations());
+        return toRallarServerWsTopicPolicy(this.topicDeclarations);
     }
 
     status(): RallarServerWsStatus {
@@ -465,7 +471,7 @@ export class RallarServerWsRouter {
                 logMessage: `Rejected reserved Rallar WS topic: ${message.route.topicId}`
             };
         }
-        if (!isRallarServerWsCarriedTopic(this.getTopicDeclarations(), message)) {
+        if (!isRallarServerWsCarriedTopic(this.topicDeclarations, message)) {
             return {
                 code: 'unsupported',
                 reason: 'no-route',
@@ -488,7 +494,7 @@ export class RallarServerWsRouter {
      * unauthorised sender's live publication on an outbox topic is told `unsupported`.
      */
     private resolveFanoutRejection(message: ALMessage): RallarServerWsRouter.Rejection | undefined {
-        return isRallarServerWsRefusedLivePublication(this.getTopicDeclarations(), message, this.serverPeerId)
+        return isRallarServerWsRefusedLivePublication(this.topicDeclarations, message, this.serverPeerId)
             ? {
                 code: 'unsupported',
                 reason: 'unsupported',
@@ -604,13 +610,6 @@ export class RallarServerWsRouter {
             toAll: async (targetMessage, options) =>
                 await publish(toAllProxyMessage(targetMessage, options), options?.fanout, inboundScope)
         };
-    }
-
-    private getTopicDeclarations(): RallarServerWsTopicDeclarations {
-        return this.registry.getDeclarations({
-            defaultFanout: this.defaultFanout,
-            allowImplicitUserTopics: this.allowImplicitUserTopics
-        });
     }
 
     private isPayloadSizeAllowed(message: ALMessage, maxPayloadBytes: number): boolean {
