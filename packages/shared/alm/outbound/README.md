@@ -77,8 +77,8 @@ plan's leg `unsupported`, so a fallback carrier takes it, when the page holds no
 snapshot names live registered no publication key, or a unicast names no room; a send that counts nobody is not
 judged. A held send whose audience was frozen before it was held is judged the same way by every stored plan until its
 row is signed: its stored frame carries no proof until a dispatch signs it, and a dispatch signs only a plan this refusal
-let through, so a signed row is left alone. A replay of such a send whose room arrived keyless before its dequeue is
-therefore answered `refused`/`unsupported` rather than `duplicate`, as a replay of an unfrozen held send is.
+let through, so a signed row is left alone. A replay of such a send while its room is keyless is answered
+`refused`/`unsupported`, as a replay of an unfrozen held send is.
 A hint names what is missing as inclusive `ALSeqRange` `{ from, to }` ranges (`missingRanges`, at
 most `AL_MESSAGE_RESOURCE_LIMITS.repairRanges` = 128, the most a 256 window can hold), as the
 `al.control.nack.v5` and `al.control.repair.v3` payloads and the planner's NACK plan do;
