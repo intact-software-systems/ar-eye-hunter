@@ -1015,7 +1015,7 @@ async function sendReceiptedRoomBroadcast(
     );
     const sent = await ws.enqueueIfAbsent(message);
     expect(sent.verdict.kind, sent.reason).toBe('admitted');
-    expect(await ws.acceptReceipt(createServerReceipt(sent.message, 'admitted', recipientPeerIds)))
+    expect(await ws.acceptReceipt(createServerReceipt({ message: sent.message, phase: 'admitted', expectedRecipientPeerIds: recipientPeerIds })))
         .toEqual({ kind: 'committed' });
     return sent.message;
 }

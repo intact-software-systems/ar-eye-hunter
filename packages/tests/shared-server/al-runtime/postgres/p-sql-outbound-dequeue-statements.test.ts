@@ -391,7 +391,7 @@ async function enqueueRows(
 /** The server's page: three receipt controls, each of its own message, among two frames each on a track of its own. */
 async function enqueueMixedServerRows(outbox: QueueBoxResourceEntryRepository): Promise<ResourceEntry[]> {
     const receipts = ['1', '2', '3'].map((index): ALMessage => ({
-        ...createServerReceipt(createOutboundMessage(`subject-${index}`), 'admitted', ['peer-1']),
+        ...createServerReceipt({ message: createOutboundMessage(`subject-${index}`), phase: 'admitted', expectedRecipientPeerIds: ['peer-1'] }),
         constraints: { expiresAtMs: Date.now() + 30_000 }
     }));
     const frames = ['1', '2'].map((index): ALMessage => {

@@ -510,19 +510,25 @@ interface ServerReceiptAnswer {
     readonly confirmedRecipientPeerIds: readonly string[];
 }
 
+/** The receipt the WS server sends the origin of `message`, naming the audience it routed. */
+export interface CreateServerReceiptInput {
+    readonly message: ALMessage;
+    readonly phase: ALReceiptPayload['phase'];
+    readonly expectedRecipientPeerIds: readonly string[];
+    /** A later answer; absent for the server's first answer, the control `receipt-<phase>-<msgId>` confirming nobody. */
+    readonly answer?: ServerReceiptAnswer;
+}
+
 /**
  * The WS server's receipt to the origin of `message` naming the audience it routed. Its first answer is the control
  * `receipt-<phase>-<msgId>` and confirms nobody; a later answer states its own control id and whom it counted.
  */
-export function createServerReceipt(
-    message: ALMessage,
-    phase: ALReceiptPayload['phase'],
-    expectedRecipientPeerIds: readonly string[],
-    answer: ServerReceiptAnswer = {
+export function createServerReceipt(input: CreateServerReceiptInput): ALMessage {
+    const { message, phase, expectedRecipientPeerIds } = input;
+    const answer = input.answer ?? {
         controlMsgId: `receipt-${phase}-${message.id.msgId}`,
         confirmedRecipientPeerIds: []
-    }
-): ALMessage {
+    };
     return newALReceiptControlMessage(
         { v: 4, msgId: answer.controlMsgId, senderId: 'server', ts: Date.now(), traceId: 'trace-server-receipt' },
         {

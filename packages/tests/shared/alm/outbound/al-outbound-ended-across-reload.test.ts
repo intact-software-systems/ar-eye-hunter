@@ -293,7 +293,7 @@ describe('a receipt an empty frozen audience completes at admission ends its mes
 
         expect((await sender.enqueueIfAbsent(message)).verdict.kind).toBe('admitted');
         await drainOutboundWorkDueNow(sender, stores);
-        await sender.acceptReceipt(createServerReceipt(message, 'admitted', []));
+        await sender.acceptReceipt(createServerReceipt({ message, phase: 'admitted', expectedRecipientPeerIds: [] }));
         await drainOutboundWorkDueNow(sender, stores);
 
         expect(settlements.filter((settlement) => settlement.kind === 'acknowledgement')).toEqual([

@@ -124,7 +124,7 @@ export function createLossyLink(store: WsClientCarrierStoreKind, input: LossyLin
             for (const frame of inFlight.splice(0)) {
                 await receiver.runtime.admitIncomingMessage(toWireMessage(frame), WS_CLIENT_SOURCE);
                 if (frame.delivery !== undefined && frame.delivery.ack !== 'none') {
-                    receipts.push(createServerReceipt(frame, 'admitted', []));
+                    receipts.push(createServerReceipt({ message: frame, phase: 'admitted', expectedRecipientPeerIds: [] }));
                 }
             }
             await runInboundWorkDueNow(receiver);

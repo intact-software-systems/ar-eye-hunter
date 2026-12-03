@@ -277,7 +277,7 @@ async function admitAndSend(lane: SenderFenceLane, msg: ALMessage): Promise<ALMe
 
 /** The WS server's receipt control to the origin of a message, which outlives the receipt's deadline. */
 function createReceiptControl(): ALMessage {
-    const receipt = createServerReceipt(createOutboundMessage('subject'), 'admitted', ['peer-1']);
+    const receipt = createServerReceipt({ message: createOutboundMessage('subject'), phase: 'admitted', expectedRecipientPeerIds: ['peer-1'] });
     return { ...receipt, constraints: { expiresAtMs: Date.now() + 30_000 } };
 }
 
