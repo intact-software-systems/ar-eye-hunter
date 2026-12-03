@@ -15,12 +15,12 @@ import {
 } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import type { ALVolatileInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { readALInboundMessageOwner } from '@shared/alm/inbound/al-inbound-source-validation.ts';
-import { createDefaultALInboundRuntimeResources } from '@shared/alm/inbound/create-default-al-inbound-message-runtime.ts';
+import { createDefaultALInboundRuntimeResources } from '@shared/alm/inbound/create-default-al-inbound-runtime-resources.ts';
 import { ALInboundParkLosses } from '@shared/alm/inbound/lane/al-inbound-park-losses.ts';
 import {
     createDefaultALOutboundDequeueResilience,
     createDefaultALOutboundRuntimeResources
-} from '@shared/alm/outbound/create-default-al-outbound-message-runtime.ts';
+} from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
 import { createInMemoryALReceiptRecordStores } from '@shared/alm/receipt-record/al-receipt-record-stores.ts';
 import { EnqueuedType } from '@shared/api/api-config.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';

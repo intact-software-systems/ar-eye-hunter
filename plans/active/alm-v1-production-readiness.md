@@ -827,7 +827,7 @@ Each item has an id for later reference, its source, and a class:
 | R10 | Receipt semantics with open decisions                                            | D685, D590, D692, decision 10         | Should  |
 | R11 | A lost only or last frame of an `ack: 'none'` stream is not recovered            | D683, 2026-12-02                      | Closed  |
 | R12 | Handle deadline and store deadline can differ                                    | D693                                  | Should  |
-| R13 | Two publications of one server track can commit out of order                     | D155                                  | Should  |
+| R13 | Two publications of one server track can commit out of order                     | D155, 2026-12-03                      | Closed  |
 | R14 | Room authority work that fails silently                                          | backlog                               | Should  |
 | R15 | An admission on an ordered track threw on a read torn by an expiry               | #927, #885, #955, #963                | Closed  |
 | R16 | A copy missed on the live fan-out is not sent again by its publisher's resend    | #927, #956, #968, #974, #977, #1023   | Closed  |
@@ -1090,11 +1090,17 @@ Notes on the rows that need them:
   earlier of that and `qos.expiry`. The backlog names the fix: read `resolveALMessageExpireAtMs`.
   Read on 2026-12-02 in `browser-rallar-delivery-registry.ts`; whether every dispatch path hands the
   registry a stamped copy is not verified. Queued as item 26 (j), red first.
-- **R13.** The product description still lists it as a follow-up. Slice 5 built a track-order
-  owner that may have closed it; no row says so. Verify before planning work. Read on 2026-12-02
-  and not settled by reading: the track-order owner keeps recorded positions in order at dequeue
-  and does not assign sequences in publish order, and D780 may have removed the trigger. Queued as
-  item 26 (k): a test decides it, green closes R13 citing D780, red is fixed or printed as a limit.
+- **R13.** Closed as a stated limit by ruling. Item 26 (k)'s test was red on `main` on 2026-12-03:
+  two transitions of one server track published concurrently, with the first commit losing the
+  server's sender version, were sequenced in the order they committed, and so are delivered in it,
+  not the order they were published. D780 does not remove the trigger, because a minting publication
+  reads the track head and so still takes the sender's fence, and the track-order owner keeps the
+  minted order; it cannot restore publish order. Reported to the maintainer on 2026-12-03 with the
+  two courses (build first-in-first-out per track before the mint, D155's follow-up, or leave it as
+  the limit the outbound README, the inbound README and the API reference already state) and the
+  recommendation to leave it, since no server publisher in the repository mints rather than stating
+  its own sequence. The maintainer's words: "Leave R13 as the stated limit." Nothing is built; the
+  limits page states it under Ordering.
 - **R14.** A presence-summary work row that exhausts 20 attempts goes `FAILED` with no finalizer
   and no report, so its delta is never sent. Read on 2026-12-02: the outbox reader
   (`packages/shared/services/outbox-queue-reader.ts`) sets no exhaustion hook. Ruled on 2026-12-02,
@@ -1631,9 +1637,10 @@ Notes on the rows that need them:
   against measured lateness, had no ruling. Ruled on 2026-11-27: the drift is the contract for now;
   a point at or above the cadence reports measured lateness before anything is gated, and the
   question is decided again with that figure. So the class stays Decide; item 4 carries the point
-  above cadence. Since 2026-12-02 item 26 (a) also removes one cause of lateness the triage found:
-  the stage awaits each due lane's carrier submit in turn, so one slow carrier delays its sibling
-  lanes' boundaries.
+  above cadence. Built in #1042 (item 26 (a)): the due lanes of one pass submit concurrently, so one
+  slow carrier no longer delays its sibling lanes' boundaries within a pass, and a pass ends once
+  every due lane has settled. Passes still run one at a time, so a submit held longer than a
+  sibling's cadence still delays that sibling's later boundaries; that residual is in `backlog`.
 
   Measured by #1031 on real pages, on one 4-CPU machine other sessions were using: three points
   whose lane stays busy, at a 100, a 50 and a 33 ms cadence, twelve runs, nine over `rtc` and
@@ -2018,9 +2025,11 @@ Notes on the rows that need them:
   maintainer answered "Not an ALM 1.0 item (Recommended)": it leaves this plan and stays in the
   backlog, restated with D642's ruled shape (an injected session-store port, a Web Storage
   implementation in shared-web, both games at once, no compatibility global). `readLane` stays by
-  D611 (S9-R3). The rest, the unused `createDefaultALInboundMessageRuntime`,
-  `createDefaultALOutboundMessageRuntime` and `createDefaultInMemoryALInboundRuntimeStores` and
-  `validateALMessageInput` with `assertValidALMessageInput`, is item 26 (i): deleted or adopted.
+  D611 (S9-R3). The rest is built in #1042 (item 26 (i)): `createDefaultALInboundMessageRuntime`,
+  `createDefaultALOutboundMessageRuntime`, `validateALMessageInput` and `assertValidALMessageInput`
+  are deleted, with the two factories' files renamed for the resources they still hold, and
+  `createDefaultInMemoryALInboundRuntimeStores` is adopted: the inbound resources' in-memory
+  default calls it in place of a private copy.
 - **A10.** The rule says AppInbox is mandatory for every incoming database mutation, in
   `AGENTS.md`, `CLAUDE.md`, `convergent-service-writing.md` and eight more documents. Since #959
   they also say that a database write on an incoming path outside AppInbox is never implied, and
@@ -2408,13 +2417,13 @@ Product and receipt behaviour:
 | Leftover                                                                                      | Checked                                   | Outcome                                                             |
 | --------------------------------------------------------------------------------------------- | ----------------------------------------- | ------------------------------------------------------------------- |
 | A cancel during the carrier's admission reads `cancelled` while the carrier sends (`backlog`) | read                                      | Queued: item 2                                                      |
-| The publication stage awaits each due lane's submit in turn (`backlog`)                       | read                                      | Queued: item 26                                                     |
+| The publication stage awaits each due lane's submit in turn (`backlog`)                       | read                                      | Built in #1042; a submit held across passes: `backlog`              |
 | The WS ingress reads proxy rules statically (`backlog`)                                       | read                                      | Limit: Delivery and repeats                                         |
 | A ruling asked on the `superseded` settlement's `traceId` (`backlog`)                         | read                                      | Dropped: the stage and the durable path agree, pinned by a test     |
 | A held send frozen before it was held runs to its retry on `unknown-key` (`backlog`)          | read                                      | Built in #1047                                                      |
 | A hop-end's reason is lost when it reaches the relay first (`backlog`)                        | read                                      | Limit: Preview capabilities                                         |
 | A forwarded hop-end lost on the way leaves its recipient unconfirmed (`backlog`)              | read                                      | Queued: item 11                                                     |
-| A dequeue re-plan refused `unsupported` after a reload ends a sent message (`backlog`)        | read                                      | Queued: item 26                                                     |
+| A dequeue re-plan refused `unsupported` after a reload ends a sent message (`backlog`)        | read                                      | Built in #1042 with an open receipt; without: `backlog`             |
 | A page that cannot sign gets no RTC room send repaired through a relay (`backlog`, D728)      | read                                      | Limit: Carriers                                                     |
 | The WS server's `storage-unavailable` answer has no ingress test (`backlog`)                  | read                                      | Queued: item 28                                                     |
 | The hint-dependent repair planner at the default budget (`backlog`, D573)                     | read                                      | Queued: item 11                                                     |
@@ -2440,7 +2449,7 @@ Product and receipt behaviour:
 | A deadline in the hand-over batch, quick resends, `failed` read as held (`backlog`)           | read; the RETRY part not traced           | Limit: Receipts                                                     |
 | One timer commit per timeout; the WS server's `not-ready` charged (`backlog`)                 | read; the WS server part not traced       | Limit: Receipts                                                     |
 | No `expired` for a lapsed held row (`backlog`, C4)                                            | read in this plan; code not traced again  | Queued: item 28                                                     |
-| The sent row's `sentPositions` justified as an older build's shape (`backlog`)                | read                                      | Queued: item 26                                                     |
+| The sent row's `sentPositions` justified as an older build's shape (`backlog`)                | read                                      | Built in #1042                                                      |
 | RESERVED rows are not ordered by lease end (`backlog`, product description)                   | read                                      | Queued: item 23                                                     |
 | A claim reads past expired and spent rows with no bound (`backlog`)                           | read                                      | Queued: item 23                                                     |
 | Three IndexedDB due-order differences (`backlog`)                                             | read                                      | Queued: item 23, into the claim-order document                      |
@@ -2550,7 +2559,7 @@ triage, with its class now and where it ends:
 | R10 | Should | Built in #1027 (decision 10); two stored-row questions wait for the maintainer; item 11 keeps four leftovers |
 | R11 | Closed | Closed by ruling as a limit: Delivery and repeats                                                            |
 | R12 | Should | Queued: item 26                                                                                              |
-| R13 | Should | Queued: item 26                                                                                              |
+| R13 | Closed | Closed by ruling as a limit: Ordering                                                                        |
 | R14 | Should | Queued: item 28; meanwhile "Change ruled; not started", Delivery and repeats                                 |
 | R16 | Closed | Closed: the repair merged (#956 to #977), and limit 17 printed (#1023)                                       |
 | R19 | Should | Limit: Receipts (decision 17)                                                                                |
@@ -2567,7 +2576,7 @@ triage, with its class now and where it ends:
 | P9  | Closed | Closed by the ruling "Accept 340 KiB (Recommended)"                                                          |
 | P10 | Should | Limit: Outside 1.0 (decision 12); read in item 7                                                             |
 | P11 | Should | Limit: Outside 1.0 (decision 14)                                                                             |
-| P12 | Decide | Queued: items 4 and 26 (a) (ruled: the drift is the contract for now)                                        |
+| P12 | Decide | Queued: item 4; 26 (a) built in #1042 (ruled: the drift is the contract for now)                             |
 | G3  | Should | #797 and #799 closed on 2026-12-02; queued: item 1 for #745 and #896                                         |
 | G4  | Should | Queued: item 4                                                                                               |
 | G5  | Should | Queued: item 8                                                                                               |
@@ -2578,7 +2587,7 @@ triage, with its class now and where it ends:
 | C5  | Should | Queued: item 30; meanwhile "Change ruled; not started", Delivery and repeats                                 |
 | C6  | Should | Limit: Outside 1.0 ("Stated; not ruled")                                                                     |
 | A3  | Decide | Queued: item 35                                                                                              |
-| A8  | Should | Queued: item 26; `readLane` stays by D611; `auth.ts` outside ALM                                             |
+| A8  | Should | Built in #1042; `readLane` stays by D611; `auth.ts` outside ALM                                              |
 | A10 | Decide | Queued: items 14, 17 and 18; the `end` after its measurement (decision 2)                                    |
 | T5  | Should | Queued: items 3 and 12 (decision 16)                                                                         |
 | T6  | Should | Queued: item 3                                                                                               |
@@ -2700,7 +2709,7 @@ all.
 | Milestone            | Outcome                                                                       | Closes                          | State after #998                                                                                                                          |
 | -------------------- | ----------------------------------------------------------------------------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | A. In flight         | #885 on `main`, as #923 and #927 are; documents state the truth               | R2, A6                          | Done: #885 is on `main`, R2 is closed and A6 is closed (#950).                                                                            |
-| B. Reliability       | No Blocker left in 5.1; each Decide ruled; one lifecycle across the hand-over | R1, R3 to R22, T1 to T3, T5, T6 | R3, R11, R15 to R17, R20 to R22, T2, T3 closed. R1, T1 in drafts.                                                                         |
+| B. Reliability       | No Blocker left in 5.1; each Decide ruled; one lifecycle across the hand-over | R1, R3 to R22, T1 to T3, T5, T6 | R3, R11, R13, R15 to R17, R20 to R22, T2, T3 closed. R1, T1 in drafts.                                                                    |
 | C. A lane that gates | Full scope required on three carriers; no `unproven` proof in a 1.0 mode      | G1 to G3, G6, G9, T4            | Open. G9 closed. 7 of 16 `unproven` proofs left. Decisions 8, 9 on `main` (#998, #999); R1b open (#1003).                                 |
 | D. Trust             | Authorization debts closed; signing ruled; server limits enforced             | S1 to S8                        | S1 to S4 closed; signing in #1005. Caps: slices 1 to 4 on `main`; #1018, #1019 open.                                                      |
 | E. Measured envelope | Workload family past its first point, probes, first rung, levels set          | P1 to P13, G4                   | Fifteen local points: loss, churn, a granted topic, lateness. Nothing hosted. #1011 merged. P9 closed.                                    |
@@ -3324,17 +3333,24 @@ and added one row to the matrix.
     by ruling.
 26. **The small fixes the triage found.** Each test first, each its own commit; one or several pull
     requests as the files allow.
-    - (a) The publication stage awaits each due lane's carrier submit in turn (P12): run the due
-      lanes concurrently. Meets `al-outbound-publication-stage.ts`.
+    - (a) Built in #1042: the due lanes of one pass submit concurrently (P12); a submit held across
+      passes stays in `backlog`.
     - (b) Built in #1047: a held send whose audience was frozen before it was held is judged at the
       dequeue that first has its room and, when a recipient has no key, ends `rejected` with the
       answer and reason D597 gives one step earlier, through the same owner. The judgement reads the
       stored frame, which carries no proof until a dispatch that has its room signs it, so a signed
       row is left alone; a room that arrives between an admission's plan and its sign is the one
       case signed unjudged. No write changes.
-    - (c) A dequeue re-plan refused `unsupported` settles the handle only on a first dispatch, so a
-      message already sent is not ended `rejected`. Meets
-      `resolve-al-outbound-replan-refusal-settlement.ts`.
+    - (c) Built in #1042 for a send with an open receipt: a dequeue re-plan refused `unsupported`
+      whose read holds the message's pending-ack row, which a dispatch that committed copies of it
+      or the trusted server's receipt for it opens, is silent and the receipt runs on, so that sent
+      message is not ended `rejected`. A send with no receipt row at the re-claim (one that tracks
+      no receipt, or a WS client's `receiver` or `leader` send before the server's first receipt)
+      stores nothing that marks an earlier dispatch; it is still ended `rejected` and stays in
+      `backlog`. Closing it needs a write in the `alm-outbound-admission` store's dispatch commit (a
+      marker on the sent row, or completing the claimed queue row there), or one more read on the
+      refused path, which closes only a send with an open first-hop wait; none is built, and a write
+      is a question for the maintainer.
     - (d) The first-hop wait's `early` branch re-arms under the running timer's id, and the receipt
       timer's `persistNextAckTimeout` has the same shape; what the store does with a repeated live
       id is not checked. Pin it, then fix. Meets `al-outbound-first-hop-wait.ts` and
@@ -3345,28 +3361,26 @@ and added one row to the matrix.
       timed receipt row without `firstAttempt` is refused, not read as an older build's row; both
       by the ruling "Confirm, fix two (Recommended)" on D692, after #1019. Meet the commit the
       slice names and the receipt row's decoder.
-    - (g) The sent row's sparse `sentPositions` is stated as the row's current shape, and the
-      older-build reasoning leaves the comment in `al-outbound-admission-validation.ts` and the
-      outbound README. No write changes.
+    - (g) Built in #1042: the sent row's sparse `sentPositions` is stated as the row's current
+      shape; no write changes.
     - (h) D403's `setPublisher` is replaced by construction, by the ruling "Replace by construction
       (Recommended)", after #1002 and #1003. Meets `ws-queue-box-server-cluster-publication.ts` and
       `ws-queue-box-server-service.ts`.
-    - (i) A8: the unused `createDefaultALInboundMessageRuntime`,
-      `createDefaultALOutboundMessageRuntime` and `createDefaultInMemoryALInboundRuntimeStores`,
-      and `validateALMessageInput` with `assertValidALMessageInput`, are deleted or adopted, with
-      the public API snapshots.
+    - (i) Built in #1042 (A8): the two test-only runtime factories and the unused message-input
+      validator with its assertion are deleted, and `createDefaultInMemoryALInboundRuntimeStores` is
+      adopted by the inbound resources' in-memory default; the public API snapshots needed no
+      change.
     - (j) R12: the delivery registry reads `resolveALMessageExpireAtMs`, red first with a
       `qos.expiry` earlier than `constraints.expiresAtMs`. Meets
       `browser-rallar-delivery-registry.ts` and the bundle budget.
-    - (k) R13: one test publishes two transitions of one server track concurrently under a forced
-      sender-version conflict; green closes R13 citing D780, red is fixed or printed as a limit.
-      Meets the WS server's outbound planning.
+    - (k) Closed by ruling as a limit (R13): the test was red on `main`, and the maintainer's words
+      were "Leave R13 as the stated limit."
     - (l) Two unit-test races. The `al-durable-work-ownership` takeover test that ran while a batch
       might still run is fixed in #1047: it joins its bootstrap batch before it reads. Still queued:
       the IndexedDB diagnostics case that reads its drain events before they are reported under
       load. Meets `inbound-admission-diagnostics.test.ts`.
 
-    Unblocked by: nothing for (a), (c), (d), (g) and (i) to (l); #1005 for (b); #1019 for (e) and
+    Unblocked by: nothing for (d), (j) and (l); #1005 for (b); #1019 for (e) and
     (f); #1002 and #1003 for (h). (e) completes a work row inside an existing commit of the
     approved `alm-outbound-admission` store; if that commit runs on an incoming control path, as
     the message end's does (item 24), the question "This writes outside AppInbox" is put to the

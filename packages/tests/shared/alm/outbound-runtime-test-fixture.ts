@@ -54,7 +54,7 @@ import {
 } from '@shared/alm/outbound/al-outbound-work-entry.ts';
 import { computeALOutboundDispatch, type ALOutboundComputeIntent } from '@shared/alm/outbound/compute-al-outbound-dispatch.ts';
 import { AL_OUTBOUND_COMMIT_ATTEMPTS } from '@shared/alm/outbound/control/al-outbound-control-admission.ts';
-import { createDefaultALOutboundMessageRuntime } from '@shared/alm/outbound/create-default-al-outbound-message-runtime.ts';
+import { createDefaultALOutboundRuntimeResources } from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
 import { AL_WORK_READINESS_MEMORY_MS } from '@shared/alm/work/al-work-handler.ts';
 import { createLimitedALWorkLeaseRecovery } from '@shared/alm/work/al-work-lease-recovery.ts';
 import {
@@ -88,6 +88,7 @@ import {
 import { toWsQueueBoxClientDispatchPlan } from '@shared/services/ws-queue-box-client/to-ws-queue-box-client-dispatch-plan.ts';
 
 import { toTestALAckPayload } from '../../al-control-test-payloads.ts';
+import { createOutboundTestDequeueDependencies } from './create-outbound-test-dequeue-dependencies.ts';
 import { toCompetingOutboundMessageCommit } from './outbound-competing-message-commit.ts';
 import { decodeOutboundTestPayload, type OutboundTestPayload } from './outbound-test-payload.ts';
 
@@ -222,24 +223,28 @@ export function createOutboundTestRuntimeFor<TPrepared>(
     options: OutboundTestRuntimeInputFor<TPrepared>
 ): ALOutboundMessageRuntime<TPrepared> {
     const runtime = createOutboundRuntimeWithWorkTask(() =>
-        createDefaultALOutboundMessageRuntime<TPrepared>({
+        new ALOutboundMessageRuntime<TPrepared>({
+            ...createDefaultALOutboundRuntimeResources({
+                decodePrepared: options.decodePreparedMessage,
+                queueEngine: options.queueEngine,
+                canonicalQueue: options.outbox ?? new InMemoryQueueBox(new Map()),
+                stores: options.stores,
+                volatileStores: options.volatileStores,
+                checkpointStores: options.checkpointStores,
+                orderedTrackRate: options.orderedTrackRate,
+                nowMs: options.nowMs ?? Date.now,
+                workNowMs: options.workNowMs
+            }),
             decodePreparedMessage: options.decodePreparedMessage,
-            queueEngine: options.queueEngine,
-            outbox: options.outbox ?? new InMemoryQueueBox(new Map()),
-            stores: options.stores,
-            volatileStores: options.volatileStores,
-            checkpointStores: options.checkpointStores,
-            orderedTrackRate: options.orderedTrackRate,
-            dequeue: options.dequeue,
+            dequeue: options.dequeue ?? createOutboundTestDequeueDependencies(options.planOutgoingMessage).dequeue,
             diagnostics: options.diagnostics,
             carrier: options.carrier ?? 'ws',
             recipientAuthentication: options.recipientAuthentication ?? { kind: 'carrier' },
             settlements: options.settlements,
-            nowMs: options.nowMs ?? Date.now,
-            workNowMs: options.workNowMs,
             toOutboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'outbox', Temporal.Now.instant()),
             readMessageFromEntry: (entry) => decodePersistedALMessage(entry.resource),
             planOutgoingMessage: options.planOutgoingMessage,
+            planDequeuedMessage: options.planOutgoingMessage,
             planRepairMessage: options.planRepairMessage,
             hopPeerIds: options.hopPeerIds,
             afterDequeueAdmission: options.afterDequeueAdmission,
@@ -499,25 +504,30 @@ export function createWsClientMintingPlanner(sessionId: string): ALOutboundPlann
         );
 }
 
-/** A later answer of the server for one message: a control of its own, naming whom the server has counted. */
+/** The control id a WS server receipt is sent under, and the recipients it confirms. */
 interface ServerReceiptAnswer {
     readonly controlMsgId: string;
     readonly confirmedRecipientPeerIds: readonly string[];
 }
 
-/**
- * The WS server's receipt to the origin of `message` naming the audience it routed. Its first answer is the control
- * `receipt-<phase>-<msgId>` and confirms nobody; a later answer states its own control id and whom it counted.
- */
-export function createServerReceipt(
-    message: ALMessage,
-    phase: ALReceiptPayload['phase'],
-    expectedRecipientPeerIds: readonly string[],
-    answer: ServerReceiptAnswer = {
-        controlMsgId: `receipt-${phase}-${message.id.msgId}`,
-        confirmedRecipientPeerIds: []
-    }
-): ALMessage {
+interface CreateServerReceiptInput {
+    readonly message: ALMessage;
+    readonly phase: ALReceiptPayload['phase'];
+    readonly expectedRecipientPeerIds: readonly string[];
+    readonly answer: ServerReceiptAnswer;
+}
+
+/** The WS server's receipt to the origin of `message` under its phase's own control id `receipt-<phase>-<msgId>`, confirming nobody. */
+export function createFirstServerReceipt(input: Omit<CreateServerReceiptInput, 'answer'>): ALMessage {
+    return createServerReceipt({
+        ...input,
+        answer: { controlMsgId: `receipt-${input.phase}-${input.message.id.msgId}`, confirmedRecipientPeerIds: [] }
+    });
+}
+
+/** The WS server's receipt to the origin of `message` under a stated control id, naming the audience it routed and whom it counted. */
+export function createServerReceipt(input: CreateServerReceiptInput): ALMessage {
+    const { message, phase, expectedRecipientPeerIds, answer } = input;
     return newALReceiptControlMessage(
         { v: 4, msgId: answer.controlMsgId, senderId: 'server', ts: Date.now(), traceId: 'trace-server-receipt' },
         {

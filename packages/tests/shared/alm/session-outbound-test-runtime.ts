@@ -4,13 +4,13 @@ import { onTestFinished } from 'vitest';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import type { ALStoreDurability } from '@shared/al-contracts/al-policy.ts';
 import { createCheckpointALOutboundRuntimeStores, createDefaultIndexedDbALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
-import type {
-    ALCheckpointOutboundRuntimeStores,
+import {
     ALOutboundMessageRuntime,
-    ALOutboundRuntimeDiagnosticsEvent,
-    ALOutboundRuntimeStores
+    type ALCheckpointOutboundRuntimeStores,
+    type ALOutboundRuntimeDiagnosticsEvent,
+    type ALOutboundRuntimeStores
 } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
-import { createDefaultALOutboundMessageRuntime } from '@shared/alm/outbound/create-default-al-outbound-message-runtime.ts';
+import { createDefaultALOutboundRuntimeResources } from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
 import type { ALStorageEvent } from '@shared/alm/storage/al-storage-event.ts';
 import { ALStorageHealth } from '@shared/alm/storage/al-storage-health.ts';
 import type { ALDurableWorkCommit, ALDurableWorkOwnership } from '@shared/alm/work/al-durable-work-ownership.ts';
@@ -20,12 +20,12 @@ import {
     createCountingIndexedDbOperationObserver,
     type CountingIndexedDbOperationObserver
 } from '@shared/persistence/indexed-db-operation-observer.ts';
-import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 
 import '../../setup-browser-indexeddb.ts';
 import { GLOBAL_CHECKPOINT_TIMERS, TEST_CHECKPOINT_SETTINGS } from './checkpoint/al-checkpoint-test-support.ts';
+import { createOutboundTestDequeueDependencies } from './create-outbound-test-dequeue-dependencies.ts';
 import { createOutboundRuntimeWithWorkTask, createVolatileOutboundTestStores } from './outbound-runtime-test-fixture.ts';
 import { decodeOutboundTestPayload, type OutboundTestPayload } from './outbound-test-payload.ts';
 
@@ -120,25 +120,29 @@ interface SessionRuntimeInput {
 
 function createSessionRuntime(input: SessionRuntimeInput): ALOutboundMessageRuntime<OutboundTestPayload> {
     const { engine, stores, checkpointStores, ownership, sendGate, sent, diagnostics } = input;
+    const planOutgoingMessage: ALOutboundMessageRuntime.Dependencies<OutboundTestPayload>['planOutgoingMessage'] = (msg) => ({
+        msg,
+        dropReasonCode: undefined,
+        lane: toSessionTestLane(msg.route.resourceId),
+        preparedMessages: [{ peer: 'receiver' }]
+    });
     return createOutboundRuntimeWithWorkTask(() =>
-        createDefaultALOutboundMessageRuntime<OutboundTestPayload>({
+        new ALOutboundMessageRuntime<OutboundTestPayload>({
+            ...createDefaultALOutboundRuntimeResources({
+                queueEngine: engine,
+                stores,
+                volatileStores: createVolatileOutboundTestStores(),
+                checkpointStores,
+                durableWorkOwnership: ownership,
+                decodePrepared: decodeOutboundTestPayload
+            }),
+            ...createOutboundTestDequeueDependencies(planOutgoingMessage),
             decodePreparedMessage: decodeOutboundTestPayload,
-            queueEngine: engine,
-            outbox: new InMemoryQueueBox(new Map()),
-            stores,
-            volatileStores: createVolatileOutboundTestStores(),
-            checkpointStores,
-            durableWorkOwnership: ownership,
             carrier: 'ws',
             recipientAuthentication: { kind: 'carrier' },
             toOutboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'outbox', Temporal.Now.instant()),
             readMessageFromEntry: (entry) => decodePersistedALMessage(entry.resource),
-            planOutgoingMessage: (msg) => ({
-                msg,
-                dropReasonCode: undefined,
-                lane: toSessionTestLane(msg.route.resourceId),
-                preparedMessages: [{ peer: 'receiver' }]
-            }),
+            planOutgoingMessage,
             sendPreparedMessage: async (_prepared, _phase, lifecycle) => {
                 sent.push(lifecycle.canonicalMessage.route.resourceId);
                 await sendGate;
