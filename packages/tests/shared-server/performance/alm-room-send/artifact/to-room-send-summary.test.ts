@@ -510,10 +510,10 @@ describe('toRoomSendSummary', () => {
         const processLine = lines.findIndex((line) => line.startsWith('send window:'));
 
         expect(lines.slice(processLine - 2, processLine)).toEqual([
-            'capacity, instance a (enforced): the sender gate refused send rate 1, send bytes 0, live messages 0, ' +
+            'capacity, instance a: the sender gate refused send rate 1, send bytes 0, live messages 0, ' +
             'live bytes 0, tracks 0, deadline horizon 0, id length 0; its NACKs sent 1, withheld 0, unaddressed 0; ' +
             'peaks live messages 40, live bytes 20000, tracks 5, farthest data deadline 30.0 s',
-            'capacity, instance b (enforced): the sender gate refused send rate 0, send bytes 0, live messages 0, ' +
+            'capacity, instance b: the sender gate refused send rate 0, send bytes 0, live messages 0, ' +
             'live bytes 0, tracks 0, deadline horizon 0, id length 0; its NACKs sent 0, withheld 0, unaddressed 0; ' +
             'peaks live messages 0, live bytes 0, tracks 0, farthest data deadline 0.0 s'
         ]);

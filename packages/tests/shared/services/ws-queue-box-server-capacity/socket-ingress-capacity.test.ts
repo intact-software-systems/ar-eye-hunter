@@ -107,7 +107,6 @@ describe('the WS server enforcing its capacity gates', () => {
         await expect(readOwner(fixture, 'burst-40')).resolves.toBeUndefined();
         expect(readNacks(fixture.socket)).toEqual([toCapacityNack(fixture, 'burst-40')]);
         expect(fixture.counts.getCounts()).toMatchObject({
-            enforced: true,
             refused: {
                 frameRate: 0,
                 frameBytes: 0,

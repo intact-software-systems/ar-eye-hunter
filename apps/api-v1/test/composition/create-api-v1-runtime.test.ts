@@ -284,7 +284,7 @@ test('real runtime counts a socket frame in the capacity counts its admin read r
         await fixture.runtime.wsQBoxServerService.socket.dispatchConnectionMessage(alice.connection, frame);
 
         const counts = fixture.runtime.almCapacityCounts.getCounts();
-        assert.equal(counts.enforced, true);
+        assert.equal('enforced' in counts, false);
         assert.equal(counts.peaks.framesInFlight, 1);
         assert.equal(counts.peaks.bytesInFlight, frame.length);
         assert.equal(counts.held.connections, 1);

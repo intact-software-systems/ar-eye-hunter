@@ -10,9 +10,8 @@ import {
 } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
 
 describe('the WS server capacity counts', () => {
-    it('reads as enforced, with the configured figures and nothing refused or answered, before any gate judges', () => {
+    it('reads the configured figures and nothing refused or answered before any gate judges', () => {
         expect(createDefaultWsQueueBoxServerCapacityCounts().getCounts()).toEqual({
-            enforced: true,
             limits: WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS,
             refused: {
                 frameRate: 0,

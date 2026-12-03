@@ -305,7 +305,6 @@
           "almCapacity": {
             "processLocal": true,
             "counts": {
-              "enforced": true,
               "limits": {
                 "connection": {
                   "frameRate": { "perSecond": 200, "burst": 400 },

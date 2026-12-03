@@ -71,7 +71,8 @@ describe('ReadAdminRealtime', () => {
             processLocal: true
         });
         expect(realtime.almCapacity).toEqual({ counts: capacityCounts.getCounts(), processLocal: true });
-        expect(realtime.almCapacity.counts).toMatchObject({ enforced: true, refused: { sendRate: 1 } });
+        expect(realtime.almCapacity.counts).toMatchObject({ refused: { sendRate: 1 } });
+        expect(realtime.almCapacity.counts).not.toHaveProperty('enforced');
         expect(realtime.almInbound).toEqual({ losses: { lostParks: 2 }, processLocal: true });
         expect(realtime).toMatchObject({
             generatedAtEpochMs: NOW_EPOCH_MS,
