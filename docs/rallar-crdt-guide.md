@@ -111,9 +111,62 @@ await doc.applyLocal({
 The server accepts only the three `GroupRef` fields in `scope.roomRef`, so pass
 a canonical ref, never a snapshot's `group`.
 
-`applyLocal(...)` returns an update envelope. The local document reads the edit
-immediately. The update remains pending until the server durable append path
-accepts it, or until the document stays local-only.
+`applyLocal(...)` and the ten mutation methods that call it (`sequenceInsert`,
+`sequenceMove`, `sequenceDelete`, `counterAdd`, `counterIncrement`,
+`counterDecrement`, `numberMin`, `numberMax`, `undoOperationGroup`,
+`redoOperationGroup`) answer
+`Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope>>`, with
+`Either` from `@shared/resilience/Either.ts`. `Right` is the update envelope.
+The local document reads the edit immediately. The update remains pending until
+the server durable append path accepts it, or until the document stays
+local-only. A send that was deferred or failed for a reason that can pass (no
+carrier, a timeout, storage) also answers `Right`: the update stays pending and
+a later `sync()` sends it.
+
+### A refused update
+
+`Left` is `{ kind: 'refused', reason: 'oversized', update }`. The page refused
+to send the update because its envelope is over the update topic's declared
+`maxPayloadBytes` (16 KiB by default) or over the page's own payload limit. The
+refusal holds on every carrier and on every retry.
+
+```ts
+const result = await doc.applyLocal(batch);
+result.fold(
+    (refusal) => showNotShared(refusal.update.updateId, refusal.reason),
+    (update) => trackPending(update.updateId)
+);
+```
+
+A `Left` does not mean that nothing happened:
+
+- The edit is in the local document. With `tabSync` on, it is also in this
+  browser's other tabs, which the tab broadcast reaches before the send.
+- Peers and the server never receive it. A peer's sync request is answered from
+  the pending set, which no longer holds the update.
+- The update leaves `pendingUpdates()` and is listed in
+  `failedPendingUpdates()` with `retryable: false` and the refusal's text as
+  `reason`. `health().failedPendingUpdateCount` counts it. It is still listed
+  after the document is closed and opened again.
+- `sync()` does not send it again, and nothing removes it from the failed
+  list. There is no discard method.
+- The engine cannot take an edit back. The application applies a further edit
+  to bring the document back in line with its peers.
+
+An edit made while no carrier was up answers `Right` and stays pending. When a
+later `sync()` sends it and the page refuses it, the update moves to the failed
+list in the same way. That refusal shows only in `failedPendingUpdates()` and
+`health().failedPendingUpdateCount`; the sync result has no field for it.
+
+The size counted is the serialized update envelope's, after encryption where
+the document is encrypted. The application cannot compute it before the call.
+Keep single edits small: split a large value across several updates, or store
+it elsewhere and put a reference in the document.
+
+Not covered: an update refused at the origin for another reason
+(`unsupported`, `no-publish-grant`) stays pending and is stated only by
+`health()`. A refusal the server sends after the send, which only a page
+holding an older topic policy than its server meets, is not seen by CRDT.
 
 ## Transport Choice
 

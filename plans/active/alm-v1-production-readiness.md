@@ -5136,14 +5136,15 @@ caller learns that the edit did not propagate, a CRDT change in its own slice, #
 first with the limit stated; "Refuse, state it as a limit"; "Raise CRDT update to 64 KiB"; "Bind
 the WS leg only". Answer, word for word as relayed: "Refuse, and CRDT tells the app
 (Recommended)". The follow-up starts with a design note put to the maintainer, since it changes
-what the public CRDT surface returns or reports; until it lands the application learns of a
-refused update only from the document's sync error in diagnostics, and a test in #1034 pins that.
+what the public CRDT surface returns or reports; until it landed (#1044) the application learned
+of a refused update only from the document's sync error in diagnostics, which a test in #1034
+pinned.
 
 **Decided under the maintainer's overnight instruction of 2026-12-03, to be confirmed: how CRDT
 states a refused update.** The design note (#1044) put four questions; the maintainer was away,
 and the instruction ("When there are questions, choose the recommended approach for me and
 continue. When there are approvals of design, accept them for me and continue") took the
-recommended option of each. Built in #1044.
+recommended option of each.
 
 1. **How the caller of a mutation method learns of the refusal.** Options: (A) the eleven mutation
    methods (`applyLocal` and the ten that call it) return
@@ -5171,6 +5172,13 @@ recommended option of each. Built in #1044.
    `discardFailedUpdate(updateId)` in the same slice. Taken: A. Cost if wrong:
    `failedPendingUpdateCount` never falls and the local store keeps the refused update; a discard
    method is an addition, not a change.
+
+Built in #1044. What the application sees: a mutation method answers `Left`
+`{ kind: 'refused', reason: 'oversized', update }`; the edit is in the local document and, with tab
+sync on, in that browser's other tabs; the update is not pending, is listed in
+`failedPendingUpdates()` with `retryable: false`, and is counted by
+`health().failedPendingUpdateCount`; an update made while no carrier was up answers `Right`, and a
+later `sync()` that the page refuses lists it failed in the same way.
 
 Not decided, two questions #1034 leaves: whether the router's own payload limit, which covers a
 topic that declares none, is advertised and bound as a declared one is (the ruling's words are "a

@@ -685,7 +685,7 @@ doc.subscribe((snapshot) => {
     renderChecklist(snapshot.value);
 });
 
-await doc.applyLocal({
+const applied = await doc.applyLocal({
     kind: 'batch',
     operations: [
         {
@@ -699,10 +699,30 @@ await doc.applyLocal({
         }
     ]
 });
+applied.foldLeft((refusal) => {
+    showNotShared(refusal.update.updateId, refusal.reason);
+});
 
 const health = doc.health();
-console.log(health.pendingUpdateCount, health.lastServerAppendSequence);
+console.log(
+    health.pendingUpdateCount,
+    health.failedPendingUpdateCount,
+    health.lastServerAppendSequence
+);
 ```
+
+`applyLocal` and the ten other mutation methods answer
+`Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope>`. `Right` is the
+update envelope, also when the send was deferred or failed for a reason that
+can pass. `Left` is `{ kind: 'refused', reason: 'oversized', update }`: the
+update's envelope, counted after encryption, is over the update topic's
+declared limit (16 KiB by default), which the application cannot compute before
+the call. The edit is then in the local document and, with `tabSync` on, in
+this browser's other tabs; peers and the server never receive it; it is listed
+in `failedPendingUpdates()` with `retryable: false`, and nothing removes it. An
+edit made while no carrier was up answers `Right`; a later refusal of it shows
+only in `failedPendingUpdates()` and `health().failedPendingUpdateCount`. See
+[A refused update](rallar-crdt-guide.md#a-refused-update).
 
 ## Media Calls
 
