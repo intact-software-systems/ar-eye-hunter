@@ -28,6 +28,7 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 import type { RallarValidationIssue } from '@shared/api/rallar-validation.ts';
 import { isRallarServerWsCarriedTopic } from '@shared/api/ws-topic-policy/is-rallar-server-ws-carried-topic.ts';
 import { isRallarServerWsGrantedTopic } from '@shared/api/ws-topic-policy/is-rallar-server-ws-granted-topic.ts';
+import { isRallarServerWsOversizedPayload } from '@shared/api/ws-topic-policy/is-rallar-server-ws-oversized-payload.ts';
 import { isRallarServerWsRefusedLivePublication } from '@shared/api/ws-topic-policy/is-rallar-server-ws-refused-live-publication.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 import { readBrowserServerExpiryEpochMs } from '../connection/server-clock/browser-server-clock-session.ts';
@@ -345,7 +346,8 @@ export class BrowserRallarMessageDispatch {
     }
 
     /**
-     * The advertised topic policy, asked in the WS server's own order: the topic, its fanout, then participation. A
+     * The advertised topic policy, asked in the WS server's own order: the topic, its declared payload limit, its
+     * fanout, then participation. A declared limit binds every leg; a topic the server does not carry declares none. A
      * fanout is what the WS server does with its own copy, so it binds no leg on a topic the server does not carry;
      * participation binds a granted topic id on every leg, carried or not. A topic is granted exactly when the policy
      * declares it so; a granted delivery names its room, and the cached snapshot's publish refusal is advisory and
@@ -360,6 +362,9 @@ export class BrowserRallarMessageDispatch {
         const carried = isRallarServerWsCarriedTopic(policy, message);
         if (!carried && delivery.carrier === 'ws') {
             return toUnsupported('The WS server carries no such topic.');
+        }
+        if (isRallarServerWsOversizedPayload(policy.topics, message)) {
+            return { kind: 'refused', reason: 'oversized', detail: 'The payload is over its topic\'s declared limit.' };
         }
         // A connect that knows no server peer addresses no unicast to it.
         if (carried && isRallarServerWsRefusedLivePublication(policy, message, webSocketQueueBox.serverPeerId ?? '')) {

@@ -4,15 +4,20 @@ import { BrowserDeliverySettlements } from '@shared-web/browser/connection/brows
 import { BrowserRallarDeliveryRegistry } from '@shared-web/browser/messages/browser-rallar-delivery-registry.ts';
 import { BrowserRallarMessageDispatch } from '@shared-web/browser/messages/browser-rallar-message-dispatch.ts';
 import { BrowserSessionDeliveries } from '@shared-web/browser/messages/browser-session-deliveries.ts';
-import { BrowserPublicationStages } from '@shared-web/browser/messages/publication/browser-publication-stages.ts';
+import {
+    BrowserPublicationStages,
+    type BrowserPublicationRequest
+} from '@shared-web/browser/messages/publication/browser-publication-stages.ts';
 import type { BrowserTypedChannelPolicy } from '@shared-web/browser/messages/to-browser-message-send-defaults.ts';
 import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
 import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-codec.ts';
+import type { ALPublicationPolicy } from '@shared/al-contracts/publication/al-publication-policy.ts';
 import type { ALDeliveryLifecycle } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import type { GroupPublicationTopicPermissions } from '@shared/api/group-publication/group-publication-grants.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { RallarServerWsTopicPolicy } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
+import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 
 import { createDefaultApiMiddlewareTestDouble } from '../../api-middleware-test-double.ts';
 import { createBrowserMessageSenderFixture, toQueuedMessageAdmission } from '../browser-message-sender-fixture.ts';
@@ -42,6 +47,19 @@ const PEER_ONLY_POLICY: RallarServerWsTopicPolicy = {
     topics: [...POLICY.topics, { topicId: 'room.typed-feed', typeId: 'feed.v2', participation: 'granted', fanout: 'live-only' }]
 };
 
+/** The same server with declared payload limits: a whole topic's, and one type's of another topic. */
+const LIMIT_POLICY: RallarServerWsTopicPolicy = {
+    ...POLICY,
+    topics: [
+        ...POLICY.topics,
+        { topicId: 'room.capped-feed', participation: 'members', fanout: 'live-only', maxPayloadBytes: 16 },
+        { topicId: 'room.typed-cap', typeId: 'capped.v1', participation: 'members', fanout: 'live-only', maxPayloadBytes: 16 }
+    ]
+};
+/** Sixteen bytes in UTF-8 once serialized: exactly at the declared limits. */
+const AT_LIMIT = 'abcdefghijklmn';
+const LIVE_POLICY: ALPublicationPolicy = { cadenceMs: 500, retainNewest: 1, drain: { messages: 8, bytes: 65_536 } };
+
 /** The first leg of each strategy the page can start a room send on; `rtc-with-ws-fallback` hands over to WS. */
 const LEGS: readonly TopicPolicyLeg[] = [
     { name: 'ws', carrier: 'ws', canFallback: false },
@@ -59,6 +77,8 @@ interface TopicPolicyFixtureInput {
     readonly policy: RallarServerWsTopicPolicy;
     /** The principal's permissions in the cached room; `undefined` while no room is cached. */
     readonly permissions: GroupPublicationTopicPermissions | undefined;
+    /** The engine a live send's stage runs on; the test double's when the test stages nothing. */
+    readonly engine?: InboxOutboxEngine;
 }
 
 interface TopicPolicyDispatchFixture {
@@ -73,6 +93,8 @@ interface DispatchedSend {
     readonly message: ALMessage;
     readonly leg: TopicPolicyLeg;
     readonly access: BrowserRallarMessageDispatch.Delivery['access'];
+    /** A live channel's send only. */
+    readonly publication?: BrowserPublicationRequest;
 }
 
 describe('the send-time decision: the page asks the advertised topic policy before every carrier leg (A7)', () => {
@@ -195,6 +217,63 @@ describe('the send-time decision: the page asks the advertised topic policy befo
         });
     });
 
+    describe.each(LEGS)('a declared payload limit, starting on $name', (leg) => {
+        it('refuses a send over its topic\'s declared limit as oversized, on every carrier, with no hand-over', async () => {
+            const fixture = createTopicPolicyDispatchFixture({ policy: LIMIT_POLICY, permissions: undefined });
+            const message = withResource(toRoomSend(fixture, 'room.capped-feed'), `${AT_LIMIT}o`);
+
+            expect(await readDispatched(fixture, { message, leg, access: 'members' })).toMatchObject(toRefused('oversized'));
+            expect(fixture.admitted).toEqual([]);
+        });
+
+        it('carries a send exactly at the limit, and one over it on a topic that declares none', async () => {
+            const fixture = createTopicPolicyDispatchFixture({ policy: LIMIT_POLICY, permissions: undefined });
+            const sends = [
+                withResource(toRoomSend(fixture, 'room.capped-feed'), AT_LIMIT),
+                withResource(toRoomSend(fixture, 'room.live-feed'), `${AT_LIMIT}over`)
+            ];
+
+            for (const message of sends) {
+                expect(await readDispatched(fixture, { message, leg, access: 'members' })).toMatchObject({ state: 'queued' });
+            }
+            expect(fixture.admitted).toEqual([leg.carrier, leg.carrier]);
+        });
+
+        it('binds only the type a type-specific declaration names', async () => {
+            const fixture = createTopicPolicyDispatchFixture({ policy: LIMIT_POLICY, permissions: undefined });
+            const capped = withResource(toRoomSend(fixture, 'room.typed-cap', 'capped.v1'), `${AT_LIMIT}o`);
+            const other = withResource(toRoomSend(fixture, 'room.typed-cap', 'other.v1'), `${AT_LIMIT}o`);
+
+            expect(await readDispatched(fixture, { message: capped, leg, access: 'members' }))
+                .toMatchObject(toRefused('oversized'));
+            expect(await readDispatched(fixture, { message: other, leg, access: 'members' })).toMatchObject({ state: 'queued' });
+            expect(fixture.admitted).toEqual([leg.carrier]);
+        });
+
+        it('refuses a live channel\'s value over the limit before it is staged', async () => {
+            const fixture = createTopicPolicyDispatchFixture({ policy: LIMIT_POLICY, permissions: undefined });
+            const message = toLivePublication(withResource(toRoomSend(fixture, 'room.capped-feed'), `${AT_LIMIT}o`));
+
+            expect(await readDispatched(fixture, { message, leg, access: 'members', publication: toGrowingPublication('') }))
+                .toMatchObject(toRefused('oversized'));
+            expect(fixture.admitted).toEqual([]);
+        });
+
+        it('judges a staged value again as its stamp grew it at its opportunity, by the stamped payload\'s size', async () => {
+            const engine = new InboxOutboxEngine({ nowEpochMs: Date.now, random: () => 0.5, reportTaskFailure: () => undefined });
+            const fixture = createTopicPolicyDispatchFixture({ policy: LIMIT_POLICY, permissions: undefined, engine });
+            const grown = toLivePublication(withResource(toRoomSend(fixture, 'room.capped-feed'), AT_LIMIT));
+            const handle = fixture.deliveries.open({ message: grown, carrier: leg.carrier, readDeadlineEpochMs: Date.now });
+
+            fixture.dispatch.send(toDelivery(fixture, { message: grown, leg, access: 'members', publication: toGrowingPublication('#') }));
+            await engine.executeOnce();
+            await engine.stop();
+
+            expect((await handle.wait({ until: ['rejected'] })).lifecycle).toMatchObject(toRefused('oversized'));
+            expect(fixture.admitted).toEqual([]);
+        });
+    });
+
     describe('the WS-first strategy, ws-then-rtc', () => {
         const wsThenRtc: TopicPolicyLeg = { name: 'ws-then-rtc', carrier: 'ws', canFallback: true };
 
@@ -204,6 +283,14 @@ describe('the send-time decision: the page asks the advertised topic policy befo
             expect(await readDispatched(fixture, { message: toRoomSend(fixture, 'app.peer-only'), leg: wsThenRtc, access: 'members' }))
                 .toMatchObject({ state: 'queued', evidence: { failure: undefined } });
             expect(fixture.admitted).toEqual(['rtc']);
+        });
+
+        it('does not hand to RTC a send over its topic\'s declared limit', async () => {
+            const fixture = createTopicPolicyDispatchFixture({ policy: LIMIT_POLICY, permissions: undefined });
+            const message = withResource(toRoomSend(fixture, 'room.capped-feed'), `${AT_LIMIT}o`);
+
+            expect(await readDispatched(fixture, { message, leg: wsThenRtc, access: 'members' })).toMatchObject(toRefused('oversized'));
+            expect(fixture.admitted).toEqual([]);
         });
 
         it('does not hand to RTC a send a rule of every carrier refuses', async () => {
@@ -303,7 +390,7 @@ function toDelivery(fixture: TopicPolicyDispatchFixture, send: DispatchedSend): 
         payloadIssues: [],
         access: send.access,
         onStorageUnavailable: 'refuse',
-        publication: undefined
+        publication: send.publication
     };
 }
 
@@ -316,7 +403,12 @@ function createTopicPolicyDispatchFixture(input: TopicPolicyFixtureInput): Topic
         }
     });
     const context = createDefaultApiMiddlewareTestDouble({
-        middleware: { webSocketQueueBox: admit('ws'), rtcRxStreamer: admit('rtc'), wsTopicPolicy: input.policy }
+        middleware: {
+            webSocketQueueBox: admit('ws'),
+            rtcRxStreamer: admit('rtc'),
+            wsTopicPolicy: input.policy,
+            ...(input.engine === undefined ? {} : { qboxEngine: input.engine })
+        }
     });
     const deliveries = new BrowserRallarDeliveryRegistry({
         nowMs: Date.now,
@@ -364,4 +456,21 @@ function toLivePublication(message: ALMessage): ALMessage {
 
 function toServerUnicast(message: ALMessage): ALMessage {
     return { ...message, targets: { mode: 'unicast', toPeerId: SERVER_PEER_ID } };
+}
+
+function withResource(message: ALMessage, text: string): ALMessage {
+    return { ...message, payload: { ...message.payload, resource: JSON.stringify(text) } };
+}
+
+/** A live channel's pacing whose stamp at the opportunity prefixes the payload, as an edge-order wrapper grows it. */
+function toGrowingPublication(prefix: string): BrowserPublicationRequest {
+    return {
+        policy: LIVE_POLICY,
+        laneKey: 'room.capped-feed/feed.v1',
+        streamKey: 'room.capped-feed/feed.v1/one',
+        stampAtOpportunity: (message) => ({
+            message: withResource(message, prefix + (JSON.parse(message.payload.resource) as string)),
+            payloadIssues: []
+        })
+    };
 }
