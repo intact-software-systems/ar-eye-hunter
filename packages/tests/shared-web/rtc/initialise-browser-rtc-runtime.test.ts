@@ -37,6 +37,10 @@ import {
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import type { ALInboundRuntimeDiagnosticsEvent } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
 import {
+    AL_ORDERED_TRACK_RATE_LIMITS,
+    ALOrderedTrackRate
+} from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
+import {
     AL_VOLATILE_SESSION_LIMITS,
     ALVolatileSessionBudget
 } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
@@ -76,6 +80,7 @@ import { UNAVAILABLE_PUBLICATION_CRYPTO } from '../../shared/signature/publicati
 import { UNGATED_TEST_PEER_ADMISSION } from '../../shared/ungated-test-peer-admission.ts';
 import { createTestGroupPeerLedger } from '../../shared/web-rtc-group-manager-test-fixture.ts';
 import { createAcceptedGroupSnapshotFixture, createAcceptedOverlayFixture } from '../authoritative-group-fixtures.ts';
+import { createDefaultOrderedTrackRate } from '../default-ordered-track-rate.ts';
 import { createDefaultVolatileSessionBudget } from '../default-volatile-session-budget.ts';
 
 const diagnosticsPorts = toRallarDiagnosticsPorts(undefined);
@@ -258,6 +263,7 @@ describe('browser RTC runtime composition', () => {
             qosProvider: {},
             volatileStores:
                 createBrowserALVolatileOutboundStores('self', createDefaultVolatileSessionBudget(), { nowMs: Date.now, workNowMs: Date.now }).rtcOverlay,
+            orderedTrackRate: createDefaultOrderedTrackRate(),
             checkpointStores: resolveBrowserALCheckpointStores('self', ALWAYS_OWNED_AL_DURABLE_WORK).rtcOverlay,
             outboundSettlements: (event) => registry.record(event),
             webRtcConnectionService: fixture.service,
@@ -370,6 +376,7 @@ describe('browser RTC runtime composition', () => {
             qosProvider: {},
             volatileStores:
                 createBrowserALVolatileOutboundStores('self', createDefaultVolatileSessionBudget(), { nowMs: Date.now, workNowMs: Date.now }).rtcOverlay,
+            orderedTrackRate: createDefaultOrderedTrackRate(),
             checkpointStores: resolveBrowserALCheckpointStores('self', ALWAYS_OWNED_AL_DURABLE_WORK).rtcOverlay,
             outboundSettlements: () => {},
             webRtcConnectionService: fixture.service,
@@ -443,6 +450,7 @@ describe('browser RTC runtime composition', () => {
                 nowMs: () => serverNow,
                 workNowMs: () => serverNow
             }).rtcOverlay,
+            orderedTrackRate: createDefaultOrderedTrackRate(),
             checkpointStores: resolveBrowserALCheckpointStores('self', ALWAYS_OWNED_AL_DURABLE_WORK).rtcOverlay,
             outboundSettlements: () => {},
             webRtcConnectionService: fixture.service,
@@ -565,6 +573,7 @@ describe('browser RTC runtime composition', () => {
             durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
             qosProvider: {},
             volatileStores: createBrowserALVolatileOutboundStores('self', budget, { nowMs: Date.now, workNowMs: Date.now }).rtcOverlay,
+            orderedTrackRate: createDefaultOrderedTrackRate(),
             checkpointStores: resolveBrowserALCheckpointStores('self', ALWAYS_OWNED_AL_DURABLE_WORK).rtcOverlay,
             outboundSettlements: () => {},
             webRtcConnectionService: fixture.service,
@@ -613,6 +622,7 @@ describe('browser RTC runtime composition', () => {
             durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
             qosProvider: {},
             volatileStores: createBrowserALVolatileOutboundStores('self', budget, { nowMs: Date.now, workNowMs: Date.now }).rtcOverlay,
+            orderedTrackRate: createDefaultOrderedTrackRate(),
             checkpointStores,
             outboundSettlements: () => {},
             webRtcConnectionService: fixture.service,
@@ -642,6 +652,61 @@ describe('browser RTC runtime composition', () => {
         expect(result.verdict).toMatchObject({ kind: 'admitted', durable: true });
         expect(await checkpointStores.admissionStore.hasSentMessageAdmission(result.message.id.msgId)).toBe(true);
         expect(budget.readReport(Date.now()).usage.admissions).toBe(0);
+    });
+
+    it('charges its own ordered room sends to the ledger it is handed, refusing the third of one burst (R1)', async () => {
+        const group = createAcceptedGroupSnapshotFixture(['self', 'accepted-peer']);
+        groupStateSnapshotsRepository.setGroupStateSnapshot(group);
+        overlaysRepository.setAcceptedOverlayById(
+            toScopedOverlayId(group.group),
+            createAcceptedOverlayFixture(group, 1, ['accepted-peer'])
+        );
+        const fixture = openConnectedPeer('accepted-peer');
+        const manager = initialiseRtcOverlayMulticastManager({
+            nowEpochMs: Date.now,
+            workNowEpochMs: Date.now,
+            faultPort: createPassThroughTransportFaultPort(),
+            replacedLayoutOverlapMs: 15_000,
+            durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
+            qosProvider: {},
+            volatileStores:
+                createBrowserALVolatileOutboundStores('self', createDefaultVolatileSessionBudget(), { nowMs: Date.now, workNowMs: Date.now }).rtcOverlay,
+            orderedTrackRate: new ALOrderedTrackRate(AL_ORDERED_TRACK_RATE_LIMITS),
+            checkpointStores: resolveBrowserALCheckpointStores('self', ALWAYS_OWNED_AL_DURABLE_WORK).rtcOverlay,
+            outboundSettlements: () => {},
+            webRtcConnectionService: fixture.service,
+            qboxEngine: new InboxOutboxEngine(),
+            grantedTopics: NO_RTC_GRANTED_TOPICS,
+            publicationCrypto: UNAVAILABLE_PUBLICATION_CRYPTO,
+            publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
+            topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
+            selfPrincipalId: fixture.service.input.sessionId
+        });
+        onTestFinished(() => manager.dispose());
+
+        const verdicts = [];
+        for (const resourceId of ['ordered-1', 'ordered-2', 'ordered-3']) {
+            const result = await manager.enqueueIfAbsent(
+                newALMulticastMessage(
+                    {
+                        createdAtEpochMs: Date.now(),
+                        senderId: 'self',
+                        route: { topicId: 'chat', resourceId, contextId: group.group.groupId },
+                        groupRef: group.group,
+                        typeId: 'chat.message.v1',
+                        resource: { text: resourceId },
+                        options: { ttlMs: 30_000, orderingKey: 'chat' }
+                    }
+                )
+            );
+            verdicts.push(result.verdict);
+        }
+
+        expect(verdicts).toMatchObject([
+            { kind: 'admitted' },
+            { kind: 'admitted' },
+            { kind: 'refused', reason: 'capacity', limit: 'ordered-track-rate' }
+        ]);
     });
 });
 

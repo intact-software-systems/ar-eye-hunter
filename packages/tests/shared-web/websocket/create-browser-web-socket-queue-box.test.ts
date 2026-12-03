@@ -22,8 +22,12 @@ import {
 import { defaultStateScope } from '@shared-web/browser/api/state-http-path.ts';
 import { toRallarDiagnosticsPorts } from '@shared-web/browser/connection/rallar-diagnostics-ports.ts';
 import { createBrowserWebSocketQueueBox } from '@shared-web/browser/websocket/create-browser-web-socket-queue-box.ts';
-import { newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { newALBroadcastMessage, newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALVolatileInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
+import {
+    AL_ORDERED_TRACK_RATE_LIMITS,
+    ALOrderedTrackRate
+} from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import type { ALCheckpointOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import type { ALOutboundTransportMessage } from '@shared/alm/outbound/al-outbound-transport-message.ts';
 import { ALRuntimeStorage } from '@shared/alm/storage/al-runtime-storage.ts';
@@ -45,6 +49,7 @@ import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts
 import '../../setup-browser-indexeddb.ts';
 
 import { TestWebSocket } from '../../shared/websocket/test-web-socket.ts';
+import { createDefaultOrderedTrackRate } from '../default-ordered-track-rate.ts';
 import { createDefaultVolatileSessionBudget } from '../default-volatile-session-budget.ts';
 
 const diagnosticsPorts = toRallarDiagnosticsPorts(undefined);
@@ -205,6 +210,7 @@ describe('createBrowserWebSocketQueueBox', () => {
             outboundVolatileStores:
                 createBrowserALVolatileOutboundStores(clientData.sessionId, createDefaultVolatileSessionBudget(), { nowMs: Date.now, workNowMs: Date.now })
                     .wsClient,
+            orderedTrackRate: createDefaultOrderedTrackRate(),
             checkpointStores: resolveWsClientCheckpointStores(),
             connectTimeoutMs: 0
         })).rejects.toBe(failure);
@@ -245,6 +251,7 @@ describe('createBrowserWebSocketQueueBox', () => {
             outboundVolatileStores:
                 createBrowserALVolatileOutboundStores(clientData.sessionId, createDefaultVolatileSessionBudget(), { nowMs: Date.now, workNowMs: Date.now })
                     .wsClient,
+            orderedTrackRate: createDefaultOrderedTrackRate(),
             checkpointStores: resolveBrowserALCheckpointStores(clientData.sessionId, ALWAYS_OWNED_AL_DURABLE_WORK).wsClient,
             connectTimeoutMs: 25,
             signal: controller.signal
@@ -307,6 +314,7 @@ describe('createBrowserWebSocketQueueBox', () => {
             outboundVolatileStores:
                 createBrowserALVolatileOutboundStores(clientData.sessionId, createDefaultVolatileSessionBudget(), { nowMs: Date.now, workNowMs: Date.now })
                     .wsClient,
+            orderedTrackRate: createDefaultOrderedTrackRate(),
             checkpointStores: resolveBrowserALCheckpointStores(clientData.sessionId, ALWAYS_OWNED_AL_DURABLE_WORK).wsClient,
             connectTimeoutMs,
             signal: controller.signal
@@ -357,6 +365,7 @@ describe('createBrowserWebSocketQueueBox', () => {
             outboundVolatileStores:
                 createBrowserALVolatileOutboundStores(clientData.sessionId, createDefaultVolatileSessionBudget(), { nowMs: Date.now, workNowMs: Date.now })
                     .wsClient,
+            orderedTrackRate: createDefaultOrderedTrackRate(),
             checkpointStores: resolveBrowserALCheckpointStores(clientData.sessionId, ALWAYS_OWNED_AL_DURABLE_WORK).wsClient,
             connectTimeoutMs: 0,
             signal: controller.signal
@@ -424,6 +433,7 @@ describe('createBrowserWebSocketQueueBox', () => {
             outboundVolatileStores:
                 createBrowserALVolatileOutboundStores(clientData.sessionId, createDefaultVolatileSessionBudget(), { nowMs: Date.now, workNowMs: Date.now })
                     .wsClient,
+            orderedTrackRate: createDefaultOrderedTrackRate(),
             checkpointStores: resolveBrowserALCheckpointStores(clientData.sessionId, ALWAYS_OWNED_AL_DURABLE_WORK).wsClient,
             connectTimeoutMs,
             signal: controller.signal
@@ -487,6 +497,28 @@ describe('the session volatile bound on the WS client (C3)', () => {
     });
 });
 
+describe('the ordered track rate on the WS client (R1)', () => {
+    it('charges its own ordered sends to the ledger it is handed, refusing the third of one burst', async () => {
+        const orderedTrackRate = new ALOrderedTrackRate(AL_ORDERED_TRACK_RATE_LIMITS);
+        const service = await openWsClient({
+            budget: createDefaultVolatileSessionBudget(),
+            checkpointStores: resolveWsClientCheckpointStores(),
+            orderedTrackRate
+        });
+
+        const verdicts = [];
+        for (const seq of [1, 2, 3]) {
+            verdicts.push((await service.enqueueOutboxIfAbsent(createOrderedWorldSend(seq))).verdict);
+        }
+
+        expect(verdicts).toMatchObject([
+            { kind: 'admitted' },
+            { kind: 'admitted' },
+            { kind: 'refused', reason: 'capacity', limit: 'ordered-track-rate' }
+        ]);
+    });
+});
+
 describe('the checkpoint lane on the WS client', () => {
     it('admits a local-checkpoint send to the checkpoint pair it is handed, outside the volatile budget', async () => {
         const budget = createDefaultVolatileSessionBudget();
@@ -535,6 +567,8 @@ interface OpenWsClientInput {
     readonly inboundVolatileStores?: ALVolatileInboundRuntimeStores;
     readonly budget: ALVolatileSessionBudget;
     readonly checkpointStores: ALCheckpointOutboundRuntimeStores<ALOutboundTransportMessage>;
+    /** Absent, a ledger at the shipped figures. */
+    readonly orderedTrackRate?: ALOrderedTrackRate;
 }
 
 async function openWsClient(input: OpenWsClientInput): Promise<WsQueueBoxClientService> {
@@ -568,6 +602,7 @@ async function openWsClient(input: OpenWsClientInput): Promise<WsQueueBoxClientS
             nowMs: input.nowEpochMs ?? Date.now,
             workNowMs: input.workNowEpochMs ?? input.nowEpochMs ?? Date.now
         }).wsClient,
+        orderedTrackRate: input.orderedTrackRate ?? createDefaultOrderedTrackRate(),
         checkpointStores: input.checkpointStores,
         connectTimeoutMs: 0
     });
@@ -624,6 +659,21 @@ function createChatSend(resourceId: string): ALMessage {
             typeId: 'chat.message.v1',
             resource: { text: resourceId },
             options: { ttlMs: 30_000 }
+        }
+    );
+}
+
+/** The session's own world broadcast on the `chat` track at `seq`. */
+function createOrderedWorldSend(seq: number): ALMessage {
+    return newALBroadcastMessage(
+        {
+            createdAtEpochMs: Date.now(),
+            senderId: clientData.sessionId,
+            route: { topicId: 'chat', resourceId: `ordered-${seq}`, contextId: 'world' },
+            scope: 'world',
+            typeId: 'chat.message.v1',
+            resource: { seq },
+            options: { ttlMs: 30_000, ordering: { orderingKey: 'chat', seq } }
         }
     );
 }

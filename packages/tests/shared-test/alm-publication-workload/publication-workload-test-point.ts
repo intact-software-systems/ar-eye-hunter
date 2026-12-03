@@ -27,7 +27,8 @@ export const POINT: PublicationWorkloadParameters = {
     readyTimeoutMs: 45_000,
     loss: { kind: 'none' },
     churn: { kind: 'none' },
-    topic: { kind: 'room' }
+    topic: { kind: 'room' },
+    lateness: { kind: 'not-measured' }
 };
 
 /** `{"seq":60,"sentAtEpochMs":9999999999999,"pad":""}` is 49 bytes, so 256 bytes take 207 of filler. */

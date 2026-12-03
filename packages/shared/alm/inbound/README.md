@@ -316,6 +316,24 @@ is counted as a no-op, not refused (outbound README, "Server receipts on WS"). T
 inbound authority does not keep a control message for admission while its room view
 is behind; the production authorizer authorizes every control.
 
+**A parked control (R1b, ruled 2026-11-29).** A control whose commit lost is retained as `admit-control` work under
+`toALInboundPendingControlId` (sender and control id), which holds one control. A repeat of the parked control,
+compared without the per-copy transport fields a relay or outbox rewrites (`toALMessageWithoutTransport`), waits on it
+and writes nothing; a control of other content under that key is refused `rejected` with
+`senderNack: 'identity-conflict'`, writes nothing, and is not handed to `onControlMessage`. The runtime answers its
+sender with an `identity-conflict` NACK about the control's own id, over `sendControlMessages`, and does the same when
+the outbound owner it handed a control to refuses it that way, at arrival or on the lane's replay. The NACK is
+best-effort: a hand-off its carrier refuses is logged and counted, and the admission keeps its decided result. On the
+WS server that NACK is sent live only: with no socket of the sender on the instance it is dropped and counted
+(`almInbound.losses.droppedIdentityConflictNacks`), and no row is written for it. A parked row that does not decode fails closed with `ALAdmissionCorruptionError`. Each replay
+asks the receiver's checks that read changing state again, before the store admission
+([`readALInboundControlReplayRejection`](./control/read-al-inbound-control-replay-rejection.ts)): on the `ws` carrier,
+`readRelayedAckRejection` for a session's ACK relayed for another origin, judged in the scope the acknowledged message
+was admitted in, and `readRelayedRepairRequestRejection` for its NACK or repair. The runtime builds its receiver once
+and hands it to each lane. A replay they refuse completes its row, is stated as an `admission-outcome`, and hands
+nothing over. The checks that read only the control, and the socket's own (its live connection and scope proof), stay
+with the first admission.
+
 Every control carries its subject's trace. The commit bundle stamps the ACK, NACK and repair controls
 it writes with the admitted message's `id.traceId`. The WS server's inbound-authority NACK takes the
 refused message's trace. The relay ACK takes the admitted ACK's own trace, which is the acknowledged
@@ -872,6 +890,7 @@ bound and 0.72 and 0.86 s before it (two runs each, not told apart), against 0.4
 arriving on that lane waits for the track's batch; the code before the hand-on read 1.38 and 0.70 s, not told apart from
 either. How the code stood before, and the changes not built with what is known of each, are in `plans/backlog.md`
 ("What stays of the limit of one ordered track").
+The figure measured on `main` as merged, about 2 a second at +5 ms, and the browser's refusal of a faster track are in [ALM Limits, Ordering](../../../../docs/rallar-alm-limits.md#ordering).
 
 `validateALInboundControlAdmission` returns every reason an acknowledgement is
 inadmissible; the caller joins them into one rejection reason. Only an absent pending

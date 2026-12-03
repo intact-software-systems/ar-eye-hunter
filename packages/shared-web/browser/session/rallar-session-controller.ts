@@ -25,6 +25,7 @@ import { SessionPublicationCrypto } from '@shared-web/browser/session/session-pu
 import type { ALQosInputProvider } from '@shared/al-contracts/al-policy.ts';
 import type { ALPublicationStageLimits } from '@shared/al-contracts/publication/al-publication-stage-limits.ts';
 import type { ALInboundResyncRequired } from '@shared/alm/inbound/al-inbound-resync-required.ts';
+import type { ALOrderedTrackRateLimits } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import type { ALStorageEventSink } from '@shared/alm/storage/al-storage-event.ts';
 import type { ALVolatileSessionLimits } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
@@ -40,6 +41,7 @@ export interface CreateRallarSessionControllerOptions {
     readonly qosProvider: ALQosInputProvider;
     readonly readVolatileSessionLimits: () => ALVolatileSessionLimits;
     readonly readPublicationStageLimits: () => ALPublicationStageLimits;
+    readonly readOrderedTrackRateLimits: () => ALOrderedTrackRateLimits;
     readonly sessionDeliveries: BrowserSessionDeliveries;
     readonly onResyncRequired: (resync: ALInboundResyncRequired, storage: ALStorageEventSink) => void;
     readonly connectionRuntime: RallarConnectionRuntimePort;
@@ -93,6 +95,7 @@ export function createRallarSessionController(
         qosProvider: options.qosProvider,
         readVolatileSessionLimits: options.readVolatileSessionLimits,
         readPublicationStageLimits: options.readPublicationStageLimits,
+        readOrderedTrackRateLimits: options.readOrderedTrackRateLimits,
         sessionDeliveries: options.sessionDeliveries,
         onResyncRequired: options.onResyncRequired,
         connectionRuntime: options.connectionRuntime,

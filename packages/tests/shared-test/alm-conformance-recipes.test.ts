@@ -324,6 +324,7 @@ const SCENARIO_KEYS_BY_CARRIER = {
         'capacity',
         'capacity-age',
         'capacity-tracks',
+        'ordered-track-rate',
         ...REPLY_ADDRESSED_KEYS_BY_CARRIER.ws,
         'paced-latest',
         'paced-newest-n',
@@ -366,6 +367,7 @@ const SCENARIO_KEYS_BY_CARRIER = {
         'server-command-refused-at-call',
         'capacity',
         'capacity-age',
+        'ordered-track-rate',
         ...REPLY_ADDRESSED_KEYS_BY_CARRIER.rtc,
         'paced-latest',
         'paced-newest-n',
@@ -414,6 +416,7 @@ const SCENARIO_KEYS_BY_CARRIER = {
         'capacity',
         'capacity-age',
         'capacity-tracks',
+        'ordered-track-rate',
         ...REPLY_ADDRESSED_KEYS_BY_CARRIER['rtc-with-ws-fallback'],
         'paced-latest',
         'paced-newest-n',
@@ -950,6 +953,7 @@ describe('alm-conformance recipe family', () => {
             'unicast-fallback',
             'server-command-refused-at-call',
             ...VOLATILE_BOUND_KEYS,
+            'ordered-track-rate',
             ...REPLY_ADDRESSED_KEYS_BY_CARRIER['rtc-with-ws-fallback'],
             'granted-rtc-revoked-publisher',
             'backpressure-hands-over',
@@ -994,6 +998,7 @@ describe('alm-conformance recipe family', () => {
             ['full'],
             ['full'],
             // The server command refused at its call, after the WS unicast receipt.
+            ['full'],
             ['full'],
             ['full'],
             ['full'],
@@ -1117,7 +1122,11 @@ describe('alm-conformance recipe family', () => {
             { kind: 'messages.received', count: 2, absent: true }
         ]);
         for (const carrier of ['rtc', 'rtc-with-ws-fallback'] as const) {
-            expect(orderingOf(carrier)?.sender.commands.some((command) => command.kind === 'wait'), carrier).toBe(false);
+            // The sender waits for no verdict: its one wait is the refill of the track's bucket before the gap.
+            expect(
+                orderingOf(carrier)?.sender.commands.filter((command) => command.kind === 'wait').map(({ commandId }) => commandId),
+                carrier
+            ).toEqual([`alm-${carrier}-ordering-resync-sender-ordered-track-refill-held-gap`]);
             expect(receiverTail(carrier), carrier).toMatchObject([
                 { kind: 'messages.received', count: 1, absent: false },
                 {

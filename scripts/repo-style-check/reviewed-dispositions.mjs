@@ -1295,11 +1295,14 @@ export const reviewedDispositions = Object.freeze([
     // each owner without another folder or forwarding module. Exact object decoding
     // is shared by browser/server boundaries; member presence is a distinct projection,
     // avoiding coupling a new room UI to unrelated client/group compatibility views.
+    // The positive-integer limits decoder sits beside exact object decoding, whose
+    // getOwnNumber it reads: the volatile, publication and ordered-track-rate limits
+    // decode through it, and exact-object-decoding.ts is at its export threshold.
     Object.freeze({
         path: 'packages/shared/api',
         rule: 'layout.directory-density',
         symbol: 'api',
-        maximumMagnitude: 27
+        maximumMagnitude: 28
     }),
     Object.freeze({
         path: 'packages/shared/api',

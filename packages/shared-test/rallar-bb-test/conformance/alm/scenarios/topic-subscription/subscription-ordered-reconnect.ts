@@ -25,6 +25,7 @@ import {
     toRowsGenerationPollCommand
 } from './topic-subscription-generation-polls.ts';
 import {
+    RAISED_PRODUCERS_ORDERED_TRACK_RATE,
     toElectionAppliedCueCommands,
     toElectionAppliedCueWaitCommands,
     toOrderedAbsenceWaits,
@@ -78,6 +79,7 @@ export const subscriptionOrderedReconnect: AlmConformanceScenarioDefinition = {
     carriers: TOPIC_SUBSCRIPTION_CARRIERS,
     roles: ALM_CONFORMANCE_FOUR_ROLE_ROLES,
     laneFamily: 'four-role',
+    orderedTrackRate: RAISED_PRODUCERS_ORDERED_TRACK_RATE,
     room: 'own',
     principalRoles: ['receiver', 'publisher-b', 'sender'],
     messageSelector: TOPIC_SUBSCRIPTION_SELECTOR,
