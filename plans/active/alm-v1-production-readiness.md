@@ -2003,10 +2003,14 @@ Notes on the rows that need them:
   answer a page that holds an older policy. The matrix rows are
   `granted-topic-send-without-grant-row`, `live-publication-on-outbox-topic` and
   `topic-ws-does-not-carry`. Nine choices in it were made under the maintainer's overnight
-  instruction of 2026-12-02 and are to be confirmed (section 8). What it leaves, stated in the
-  limits page: a declared topic's `maxPayloadBytes`, its `scope` and its `validate` and
-  `authorize` callbacks are still answered by the server after the send, and whether a declared
-  payload limit should be advertised and bind RTC is a question for the maintainer (section 8).
+  instruction of 2026-12-02; the maintainer confirmed all nine on 2026-12-03 (section 8). The question it left, a declared
+  topic's `maxPayloadBytes`, was ruled on 2026-12-03, "Bind on every carrier (Recommended)", and
+  is built in #1034: the policy states the figure where a declaration names one, the page counts
+  the bytes the server's ingress counts with the same function, and a send over the limit is
+  refused `oversized` at the origin on every carrier (matrix row
+  `payload-over-declared-topic-limit`). What is still answered by the server after the send,
+  stated in the limits page: a topic's `scope`, its `validate` and `authorize` callbacks, and the
+  router's own payload limit for a topic that declares none.
   Since #1005 an RTC receiver also judges as granted a frame its origin marked granted, so two
   pages that hold different policies judge such a frame by the receiver's grants and lose nothing
   silently to a missing or surplus proof. One leftover: `RtcGrantedTopicReader.isGrantedTopic` keeps
@@ -3083,7 +3087,7 @@ and added one row to the matrix.
    cannot sign, which gets no RTC room send repaired through a relay, is restated on the limits page.
 6. **Topic-policy advertisement (A7).** Done in #1026: the server advertises its topic
    declarations in `/api/config` and the page asks them before each carrier leg, so the three
-   strategies give one answer at the send (A7). Its nine choices await confirmation (section 8).
+   strategies give one answer at the send (A7). Its nine choices are confirmed (section 8).
 7. **The hosted fault step and the first rung (P1).** Unblocked by: the campaign's go-ahead,
    which decision 13 asks again with the run list and cost once the workload family runs hosted
    and the hosted fault step exists, and the hosted manifest of item 4. Its files are not read for
@@ -5045,45 +5049,48 @@ every option, the one taken, and what it costs if it is wrong.
   when the maintainer confirms it. Cost if wrong: every pull request the lane selects waits on
   `ws`'s full scope, and a `ws` flake reddens it until it is fixed.
 
-### Decided under the maintainer's overnight instruction of 2026-12-02, to be confirmed: topic-policy advertisement (A7)
+### Topic-policy advertisement (A7): decided overnight on 2026-12-02, confirmed by the maintainer on 2026-12-03
 
-The maintainer's words of 2026-12-02: "When there are questions, choose the recommended approach
-for me and continue. When there are approvals of design, accept them for me and continue". Each
-line is a question #1026 would have asked, every option, the option taken, and what it costs if it
-is wrong. None adds, moves or widens a database write.
+The nine choices below were taken under the maintainer's words of 2026-12-02: "When there are
+questions, choose the recommended approach for me and continue. When there are approvals of design,
+accept them for me and continue". Each line is a question #1026 would have asked, every option,
+the option taken, and what it costs if it is wrong. None adds, moves or widens a database write.
+On 2026-12-03 the controller session put each to the maintainer alone, with its options as written
+here, and relayed the answers; all nine are confirmed as built. Each line ends with the answer,
+word for word as relayed.
 
 - **Where a client reads the topic policy.** Options: a field of `/api/config` (Recommended); with
   the room snapshot; a frame the server sends when a socket opens; a new read route. Taken: a field
   of `/api/config`, `wsTopicPolicy`. The policy is the deployment's and not a room's; the page reads
   that response at every connect, before any carrier exists. Cost if wrong: one DTO field, one
-  decoder and two server compositions move.
+  decoder and two server compositions move. Confirmed: "A field of /api/config (Recommended)", with the note in front of the maintainer that `/api/config` is unauthenticated and now lists declared topic ids and proxy selectors.
 - **What is advertised.** Options: the server's declarations, so the page runs the server's own
   functions (Recommended); one resolved answer per topic; only the granted and the outbox topic
   ids. Taken: the declarations. A proxy rule may select by type alone, so the other two cannot
-  state every answer. Cost if wrong: the value's shape changes; the functions stay.
+  state every answer. Cost if wrong: the value's shape changes; the functions stay. Confirmed: "The declarations (Recommended)".
 - **What decides that a topic is granted at a page.** Options: the advertised policy alone, with
   the channel declaration and the grant-row inference of D517 deleted and a channel that disagrees
   refused (Recommended); the advertised policy beside the two inferences. Taken: the policy alone.
   Cost if wrong: a page that relied on a grant row or its own declaration to make a topic granted
   over RTC, with no server declaration, now sends it as `members` or is refused; the server never
-  treated such a topic as granted.
+  treated such a topic as granted. Confirmed: "The advertised policy alone (Recommended)".
 - **A live publication on an `outbox` topic over RTC.** Options: refused on every carrier
   (Recommended); delivered over RTC as a by-design difference. Taken: refused on every carrier.
   Cost if wrong: an application that publishes live over RTC on an `outbox` topic is refused; no
-  product topic is one.
+  product topic is one. Confirmed: "Refused on every carrier (Recommended)".
 - **Where the refusal surfaces.** Options: at the origin, on the handle, `rejected` with a
   `refused` failure and no attempt, as a granted send without `publish` ends (Recommended); thrown
   at the call. Taken: at the origin, with no hand-over to the other carrier. Cost if wrong: the
-  refusal moves to the call and three matrix rows change their `by`.
+  refusal moves to the call and three matrix rows change their `by`. Confirmed: "On the handle at the origin (Recommended)".
 - **A topic the WS server does not carry.** Options: refuse the WS leg at the origin and leave RTC
   (Recommended); refuse on every carrier; leave it to the server. Taken: refuse the WS leg. Relic's
   authority client sends on a peer-only topic its server could not carry. Cost if wrong: one
-  condition.
+  condition. Confirmed: "Refuse the WS leg only (Recommended)".
 - **How the policy stays current.** Options: read at every connect, the server's refusal answers a
   page with an older policy, the skew is listed (Recommended); the registry refuses a declaration
   after `install()`; a policy version on each NACK and a re-read; a push on a reserved topic.
   Taken: read at every connect. Cost if wrong: a page that never reconnects after a deploy keeps
-  the refusal after the send for the topics that changed.
+  the refusal after the send for the topics that changed. Confirmed: "Read at every connect (Recommended)".
 - **`removeTopic` of a granted topic.** On `main` the server's granted-topic set never forgot a
   topic id, so after `removeTopic` the id stayed granted with no declaration: its publications were
   refused as unknown and its stored rows kept their grant check. The advertised policy is read
@@ -5092,7 +5099,7 @@ is wrong. None adds, moves or widens a database write.
   agree, and with implicit topics on the id becomes a `members` topic (Recommended); keep the id
   granted for the life of the process and advertise removed ids as well. Taken: forget it. No
   product code calls `removeTopic`. Cost if wrong: a server that removes a granted topic while it
-  runs exposes that topic's later publications, and rows already stored for it, to every member.
+  runs exposes that topic's later publications, and rows already stored for it, to every member. Confirmed: "Forget the id (Recommended)".
 - **How the advertised policy and Q5 combine at an RTC receiver.** Q5 (#1005, the maintainer's
   ruling) judges a frame its origin marked granted as granted. A7 makes the receiver's advertised
   policy, not a grant row, decide what the receiver itself reads as granted. They meet when the
@@ -5104,13 +5111,39 @@ is wrong. None adds, moves or widens a database write.
   refused `proof-not-required`, as A7 had it before #1005 merged. Taken: Q5 decides. Cost if
   wrong: one condition in `computeRtcPublicationAdmission` and the two expectations of
   `rtc-publication-authority-refresh.test.ts`; until then a page with an older policy delivers a
-  marked frame by its snapshot's grants, where the other option drops it.
+  marked frame by its snapshot's grants, where the other option drops it. Confirmed: "Q5 decides (Recommended)".
 
-Not decided, a question for the maintainer: should a declared topic's `maxPayloadBytes` be
-advertised and bind a send before it leaves the page, and on RTC as well as WS? It is neither
-fanout nor participation, and whether a WS ingress limit binds an RTC frame is a product choice.
-Until it is ruled the server's `overloaded` NACK answers after the send. A send that names no room
-on a topic declared `scope: 'room'` can ride the same answer.
+**Ruled on 2026-12-03, the question A7 left open.** The question as the controller session put it:
+"should a declared topic's `maxPayloadBytes` be advertised in the topic policy and bind a send
+before it leaves the page, and on RTC as well as WS? Today the page does not know the figure; over
+WS the server's `overloaded` NACK answers after the send, and over RTC nothing binds it. The
+session gave no recommendation; the one below is mine, on the ground that A7 exists so that ws,
+rtc and rtc-with-ws-fallback answer one send the same way." Options: "Bind on every carrier
+(Recommended)": advertise it and refuse an oversized send at the origin on every carrier, like
+decision 4, at the cost that a peer-to-peer send larger than a topic's declared figure is refused
+although no server would carry it; "Bind the WS leg only"; "Leave it a stated limit". Answer, word
+for word as relayed: "Bind on every carrier (Recommended)".
+
+**Ruled on 2026-12-03, what that ruling means for CRDT.** Found while building it (#1034): the
+CRDT topics declare a limit (16 KiB for an update, 64 KiB for a sync frame), and the browser's
+CRDT sends each update over both carriers and checks no size. Before, an update between 16 and
+64 KiB reached peers over RTC while the server refused it `overloaded`, unseen by CRDT; with the
+limit bound on every carrier both legs are refused at the origin and the update stays pending on
+the page that made it. The question as the controller session put it, with those facts and the
+note that real update sizes are not known, had four options: "Refuse, and CRDT tells the app
+(Recommended)": as ruled, and CRDT states the refusal to the application, so `applyLocal`'s
+caller learns that the edit did not propagate, a CRDT change in its own slice, #1034 landing
+first with the limit stated; "Refuse, state it as a limit"; "Raise CRDT update to 64 KiB"; "Bind
+the WS leg only". Answer, word for word as relayed: "Refuse, and CRDT tells the app
+(Recommended)". The follow-up starts with a design note put to the maintainer, since it changes
+what the public CRDT surface returns or reports; until it lands the application learns of a
+refused update only from the document's sync error in diagnostics, and a test in #1034 pins that.
+
+Not decided, two questions #1034 leaves: whether the router's own payload limit, which covers a
+topic that declares none, is advertised and bound as a declared one is (the ruling's words are "a
+declared topic's"; no composition sets that limit, so it equals the page's own 64 KiB today); and
+what a send that names no room on a topic declared `scope: 'room'` gets before it leaves the page
+(today the server answers `unauthorized` after the send, over WS only).
 
 ### R10, 2026-12-02: decisions taken overnight, and two questions not asked yet
 

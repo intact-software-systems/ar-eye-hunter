@@ -234,6 +234,7 @@ describe('ALM conformance hosted lane families', () => {
             'alm-rtc-with-ws-fallback-server-command-refused-at-call',
             // The topic-policy cells' evidence is the local full lane's.
             ...ALM_CONFORMANCE_CARRIERS.map((carrier) => `alm-${carrier}-live-publication-on-outbox-topic`),
+            ...ALM_CONFORMANCE_CARRIERS.map((carrier) => `alm-${carrier}-payload-over-declared-topic-limit`),
             // A granted cell's grants name principals, which a hosted manifest's agents are not known by (D505).
             ...[
                 'granted-rtc-delivered',

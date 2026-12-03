@@ -13,6 +13,7 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 import { isReservedRallarWsTopicId, RALLAR_DEFAULT_MAX_MESSAGE_PAYLOAD_BYTES } from '@shared/api/rallar-validation.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import { isRallarServerWsCarriedTopic } from '@shared/api/ws-topic-policy/is-rallar-server-ws-carried-topic.ts';
+import { isRallarServerWsOversizedPayload } from '@shared/api/ws-topic-policy/is-rallar-server-ws-oversized-payload.ts';
 import { isRallarServerWsRefusedLivePublication } from '@shared/api/ws-topic-policy/is-rallar-server-ws-refused-live-publication.ts';
 import type {
     RallarServerWsFanout,
@@ -22,7 +23,6 @@ import type {
 } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import { resolveRallarServerWsTopicFanout } from '@shared/api/ws-topic-policy/resolve-rallar-server-ws-topic-fanout.ts';
 import { toRallarServerWsTopicPolicy } from '@shared/api/ws-topic-policy/to-rallar-server-ws-topic-policy.ts';
-import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 import type { WsServerInboundAuthorization } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
@@ -449,7 +449,7 @@ export class RallarServerWsRouter {
                 logMessage: `Rejected Rallar server WS message without targets: ${message.route.topicId}`
             };
         }
-        if (!this.isPayloadSizeAllowed(message, definition?.maxPayloadBytes ?? this.maxPayloadBytes)) {
+        if (isRallarServerWsOversizedPayload(this.topicDeclarations.topics, message, this.maxPayloadBytes)) {
             return {
                 code: 'oversized',
                 reason: 'overloaded',
@@ -610,10 +610,6 @@ export class RallarServerWsRouter {
             toAll: async (targetMessage, options) =>
                 await publish(toAllProxyMessage(targetMessage, options), options?.fanout, inboundScope)
         };
-    }
-
-    private isPayloadSizeAllowed(message: ALMessage, maxPayloadBytes: number): boolean {
-        return computeUtf8ByteLength(message.payload.resource) <= maxPayloadBytes;
     }
 
     private reject(
