@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-resource-limits.ts';
 
 import { SimulatedWebSocket } from '../../native-websocket-fixture.ts';
 import {
@@ -34,7 +35,7 @@ describe('the NACK the WS server answers a capacity refusal with', () => {
         expect(fixture.counts.getCounts().refusalNacks).toEqual({ sent: 11, withheld: 6, unaddressed: 0 });
     });
 
-    it('writes no row anywhere for a sender with no open socket here, even with a cluster publisher installed', async () => {
+    it('answers no refusal on a closing connection, and writes no row for it, even with a cluster publisher installed', async () => {
         const fixture = await createCapacityService({ limits: TWO_FRAME_LIMITS });
         let publications = 0;
         fixture.service.onOutboxClusterPublishDo(async () => {
@@ -53,6 +54,52 @@ describe('the NACK the WS server answers a capacity refusal with', () => {
         expect(await fixture.outbound.workQueue.getAllKeys()).toEqual([]);
         expect(fixture.outbound.data.size).toBe(0);
         expect(publications).toBe(0);
+    });
+
+    it('writes no row and spends no budget for a peer whose connection is open but whose socket the server cannot find', async () => {
+        const reachable = { value: false };
+        const fixture = await createCapacityService({
+            targetResolver: {
+                requiresFrozenAudience: () => false,
+                resolvePeerRecipients: (peerId) => reachable.value ? [{ peerId, connectionId: peerId }] : []
+            }
+        });
+        let publications = 0;
+        fixture.service.onOutboxClusterPublishDo(async () => {
+            publications += 1;
+        });
+
+        for (let index = 0; index < 15; index += 1) {
+            await dispatchFrame(fixture, toOverKeyMessage(`unreachable-${index}`));
+        }
+
+        expect(fixture.counts.getCounts().refusalNacks).toEqual({ sent: 0, withheld: 0, unaddressed: 15 });
+        expect(readNacks(fixture.socket)).toEqual([]);
+        expect(await fixture.outbound.workQueue.getAllKeys()).toEqual([]);
+        expect(fixture.outbound.data.size).toBe(0);
+        expect(publications).toBe(0);
+        reachable.value = true;
+        for (let index = 0; index < 10; index += 1) {
+            await dispatchFrame(fixture, toOverKeyMessage(`reachable-${index}`));
+        }
+        expect(fixture.counts.getCounts().refusalNacks).toEqual({ sent: 10, withheld: 0, unaddressed: 15 });
+    });
+
+    it('spends no budget on a NACK it cannot build', async () => {
+        const fixture = await createCapacityService({});
+
+        for (let index = 0; index < 15; index += 1) {
+            await dispatchFrame(fixture, toMessage(`${index}-`.padEnd(AL_MESSAGE_RESOURCE_LIMITS.payloadBytes, 'm')));
+        }
+        for (let index = 0; index < 10; index += 1) {
+            await dispatchFrame(fixture, toOverKeyMessage(`buildable-${index}`));
+        }
+
+        expect(fixture.counts.getCounts().refused.idLength).toBe(25);
+        expect(fixture.counts.getCounts().refusalNacks).toEqual({ sent: 10, withheld: 0, unaddressed: 15 });
+        expect(readNacks(fixture.socket).map(({ msgId }) => msgId)).toEqual(
+            Array.from({ length: 10 }, (_, index) => `buildable-${index}`)
+        );
     });
 });
 

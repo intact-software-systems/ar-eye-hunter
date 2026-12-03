@@ -114,16 +114,19 @@ describe('the WS server connection gate', () => {
         expect(counts.getCounts().refused.framesInFlight).toBe(1);
     });
 
-    it('spends one refusal NACK token a refusal, ten an instant, and refills one every 100 ms', () => {
+    it('holds ten refusal NACK tokens an instant, spends one only for a NACK written, and refills one every 100 ms', () => {
         const gate = new WsQueueBoxServerConnectionCapacity(new WsQueueBoxServerCapacityCounts(TWO_FRAME_LIMITS));
+        const reads = Array.from({ length: 20 }, () => gate.holdsRefusalNack('connection', T0));
 
-        const admitted = Array.from({ length: 11 }, () => gate.admitRefusalNack('connection', T0));
+        for (let index = 0; index < 10; index += 1) {
+            gate.spendRefusalNack('connection', T0);
+        }
 
-        expect(admitted.filter(Boolean)).toHaveLength(10);
-        expect(admitted[10]).toBe(false);
-        expect(gate.admitRefusalNack('connection', T0 + 99)).toBe(false);
-        expect(gate.admitRefusalNack('connection', T0 + 100)).toBe(true);
-        expect(gate.admitRefusalNack('other-connection', T0 + 100)).toBe(true);
+        expect(reads.every(Boolean)).toBe(true);
+        expect(gate.holdsRefusalNack('connection', T0)).toBe(false);
+        expect(gate.holdsRefusalNack('connection', T0 + 99)).toBe(false);
+        expect(gate.holdsRefusalNack('connection', T0 + 100)).toBe(true);
+        expect(gate.holdsRefusalNack('other-connection', T0 + 100)).toBe(true);
     });
 
     it('keeps the refusal NACK budget in the connection\'s state, so a closed connection\'s successor starts full', () => {
@@ -131,13 +134,14 @@ describe('the WS server connection gate', () => {
         const gate = new WsQueueBoxServerConnectionCapacity(counts);
         gate.admitFrame('connection', '{}', T0).settle();
         for (let index = 0; index < 10; index += 1) {
-            gate.admitRefusalNack('connection', T0);
+            gate.spendRefusalNack('connection', T0);
         }
+        expect(gate.holdsRefusalNack('connection', T0)).toBe(false);
         expect(counts.getCounts().held.connections).toBe(1);
 
         gate.dropConnection('connection');
 
-        expect(gate.admitRefusalNack('connection', T0)).toBe(true);
+        expect(gate.holdsRefusalNack('connection', T0)).toBe(true);
         expect(counts.getCounts().held.connections).toBe(1);
     });
 
@@ -145,7 +149,7 @@ describe('the WS server connection gate', () => {
         const counts = new WsQueueBoxServerCapacityCounts(TWO_FRAME_LIMITS);
         const gate = new WsQueueBoxServerConnectionCapacity(counts);
         for (let index = 0; index < 10; index += 1) {
-            gate.admitRefusalNack('connection', T0);
+            gate.spendRefusalNack('connection', T0);
         }
 
         gate.admitFrame('connection', '{}', T0).settle();

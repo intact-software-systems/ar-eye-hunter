@@ -41,6 +41,7 @@ import {
     type WsQueueBoxServerCapacityLimits
 } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/decode-ws-queue-box-server-prepared-message.ts';
+import type { WsServerTargetResolver } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
 import { WsQueueBoxServerReceiptLosses } from '@shared/services/ws-queue-box-server/ws-queue-box-server-receipt-losses.ts';
 import { WsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
@@ -87,6 +88,8 @@ export interface CapacityServiceFixture {
 export interface CapacityServiceInput {
     readonly limits?: WsQueueBoxServerCapacityLimits;
     readonly volatileStores?: 'with-volatile-lane';
+    /** Whom the server resolves a peer's sockets to; the connection of the same id when absent. */
+    readonly targetResolver?: WsServerTargetResolver;
 }
 
 export async function createCapacityService(input: CapacityServiceInput): Promise<CapacityServiceFixture> {
@@ -118,7 +121,7 @@ export async function createCapacityService(input: CapacityServiceInput): Promis
         socket: server,
         name: 'server',
         qosProvider: toALCarrierQosInputProvider(AL_WS_SERVER_CAPABILITIES, undefined),
-        targetResolver: { requiresFrozenAudience: () => false },
+        targetResolver: input.targetResolver ?? { requiresFrozenAudience: () => false },
         readProducerProvenance: undefined,
         capturedRecipientEligibilityFilters: undefined,
         timers: createDefaultBackgroundTimers(),
