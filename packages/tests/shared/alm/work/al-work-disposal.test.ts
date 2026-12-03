@@ -8,6 +8,7 @@ import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 
+import { createManualTimers } from '../../resilience/manual-timers.ts';
 import { newWorkEntry, toTestALWorkReadySelection } from './al-work-test-entries.ts';
 
 it('awaited disposal joins the mandatory release of a directly committed batch', async () => {
@@ -38,6 +39,7 @@ it('awaited disposal joins the mandatory release of a directly committed batch',
         }
     };
     const handler = new ALWorkHandler({
+        timers: createManualTimers(0),
         workerId: 'disposal-worker',
         port,
         queueEngine: new InboxOutboxEngine(),
@@ -106,6 +108,7 @@ it('awaited disposal joins retained settlement and its release after the batch h
     const entry = newWorkEntry('AL_TEST', 'dispose-retained');
     await port.retainIfAbsent(entry);
     const handler = new ALWorkHandler({
+        timers: createManualTimers(0),
         workerId: 'retained-disposal-worker',
         port,
         queueEngine: new InboxOutboxEngine(),

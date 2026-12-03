@@ -268,13 +268,14 @@ it.each(
         // Each lost commit is a competing repair committed after the ACK's read and before its write.
         const repairs = competeWithRepairs(backend, admissionStore, message);
         repairs.lose(lostCommits, 'in-flight-conflict');
+        // The control arrives while the batch's first claim is in flight; the batch admits it in its turn after that
+        // claim, where it loses its commits and parks, and replays it before the claim queued behind.
         const parked = path === 'peer ACK'
             ? runtime.acceptControlMessage(toDeliveredAck(message, nowMs), 'peer')
             : runtime.acceptReceipt(toCompleteServerReceipt(message, nowMs));
+        gates.get('first')!();
         expect(await parked).toEqual({ kind: 'pending-control' });
         expect(handle.lifecycle().state).toBe('transport-accepted');
-
-        gates.get('first')!();
         await waitUntil(() => gates.has('second'));
 
         expect(handle.lifecycle()).toMatchObject({ state, evidence: { confirmedRecipientPeerIds: confirmed } });

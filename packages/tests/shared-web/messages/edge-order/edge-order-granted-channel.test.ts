@@ -1,17 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { RallarRoomMessageChannelDefinition } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-codec.ts';
 
 import {
     createEdgeOrderPage,
-    EDGE_ORDER_TEST_MOVES,
+    EDGE_ORDER_TEST_GRANTED_MOVES,
     type EdgeOrderPage,
     type EdgeOrderTestMove
 } from './edge-order-page-fixture.ts';
-
-/** The test channel on a topic only granted principals publish on, and only an elected session receives. */
-const GRANTED_MOVES: RallarRoomMessageChannelDefinition = { ...EDGE_ORDER_TEST_MOVES, access: 'granted' };
 
 interface SeenMove {
     readonly n: number;
@@ -35,7 +31,7 @@ function createGrantedPages(): GrantedPages {
 
 function subscribe(page: EdgeOrderPage): SeenMove[] {
     const seen: SeenMove[] = [];
-    page.messages.room<EdgeOrderTestMove>(GRANTED_MOVES).subscribe((payload, message) => {
+    page.messages.room<EdgeOrderTestMove>(EDGE_ORDER_TEST_GRANTED_MOVES).subscribe((payload, message) => {
         seen.push({ n: payload.n, transport: message.transport, position: message.order?.position });
     });
     return seen;
@@ -43,7 +39,7 @@ function subscribe(page: EdgeOrderPage): SeenMove[] {
 
 /** Alice's moves 1 to `count` on the granted channel, as the carrier took them. */
 async function publishMoves(page: EdgeOrderPage, carrier: ALDeliveryCarrier, count: number) {
-    const channel = page.messages.room<EdgeOrderTestMove>(GRANTED_MOVES);
+    const channel = page.messages.room<EdgeOrderTestMove>(EDGE_ORDER_TEST_GRANTED_MOVES);
     for (let n = 1; n <= count; n += 1) {
         await (carrier === 'rtc' ? channel.sendRtc({ n }) : channel.sendWs({ n }));
     }

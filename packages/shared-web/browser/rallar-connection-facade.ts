@@ -25,6 +25,7 @@ import type {
     WorkspaceId
 } from '@shared/api/group-types.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
+import type { RallarServerWsTopicPolicy } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import type { CommandsOrchestrator, CommandsOrchestratorPolicies } from '@shared/cache/CommandsOrchestrator.ts';
 import type { WebRtcOverlayMulticastManager } from '@shared/multicast/web-rtc-overlay-multicast-manager.ts';
 import type { GroupStateSnapshotChangeSink } from '@shared/repository/group-state-snapshot-change-sink.ts';
@@ -78,6 +79,8 @@ export interface RallarBrowserMiddleware {
     readonly publicationStageLimits: ALPublicationStageLimits;
     /** The figures the connect's one ordered-track ledger charges each hop-ordered track against (R1). */
     readonly orderedTrackRateLimits: ALOrderedTrackRateLimits;
+    /** The WS server's topic policy as `/api/config` advertised it when the connect began (A7). */
+    readonly wsTopicPolicy: RallarServerWsTopicPolicy;
     /**
      * The connect's outbound diagnostics sink, which both carriers' runtimes report to; the dispatch reports its
      * hand-overs there (D186).

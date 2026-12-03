@@ -99,10 +99,11 @@ export function toALOutboundFirstHopTimeoutEffectId(
  * gap names it -- the requester, the track and the missing ranges, the recipient a relay asked for, and the
  * request's number -- never the control that reported it: a NACK and a repair request naming the same gap
  * with one number are one hint, served once, and so is the rest of one page. A later frame's report of the
- * same gap is a new hint, whose sequences name the attempt of their number by their gap identity. Per gap
- * means per (requester, track, sequence[, recipient], number): a page of N sequences is N attempt
- * identities. Each recipient a relay reports one gap for is its own hint; a hint without ranges carries
- * no number.
+ * same gap is a new hint, whose sequences name the attempt of their number by their gap identity. The hint
+ * keeps the hop that reported it, since each route's hint carries its route; its attempts name the receiver
+ * alone, per (receiver, track, sequence, number): a page of N sequences is N attempt identities, and a
+ * receiver's request reported directly and through a relay names the same ones. Each recipient a relay
+ * reports one gap for is its own hint; a hint without ranges carries no number.
  */
 export function toALOutboundRepairHintEffectId(msgId: string, request: ALOutboundRepairHint): string {
     return toALOutboundEffectId([
@@ -117,10 +118,10 @@ export function toALOutboundRepairHintEffectId(msgId: string, request: ALOutboun
 }
 
 /**
- * The attempt one paged sequence's repair belongs to: the gap names it -- the requester, the track, the
- * sequence, the recipient a relay asked for and the request's number -- so every later report of that gap
- * with the same number finds the attempt's sends and charges nothing more, while the next number is a new
- * attempt that writes the sequence again.
+ * The attempt one paged sequence's repair belongs to: the receiver's request names it -- the receiver, the
+ * track, the sequence and the request's number -- never the hop that reported it. Every later report of that
+ * request, directly or through a relay, finds the attempt's identity, while the next number is a new attempt
+ * that writes the sequence again.
  */
 export function toALOutboundRepairGapAttemptIdentity(
     request: ALOutboundRepairHint,
@@ -129,10 +130,9 @@ export function toALOutboundRepairGapAttemptIdentity(
 ): string {
     return toALOutboundEffectId([
         'repair-gap',
-        request.requestedByPeerId ?? '-',
+        toRepairReceiver(request),
         trackKey,
         seq,
-        ...(request.logicalRecipientPeerId === undefined ? [] : [request.logicalRecipientPeerId]),
         ...(request.gapRequestNumber === undefined ? [] : [request.gapRequestNumber])
     ]);
 }
@@ -144,5 +144,10 @@ export function toALOutboundRepairGapAttemptIdentity(
 export function toALOutboundRepairRequesterKey(
     request: Pick<ALOutboundRepairHint, 'requestedByPeerId' | 'logicalRecipientPeerId'>
 ): string {
-    return toALOutboundEffectId([request.logicalRecipientPeerId ?? request.requestedByPeerId ?? '-']);
+    return toALOutboundEffectId([toRepairReceiver(request)]);
+}
+
+/** The receiver that misses a repaired sequence: the recipient a relay asks for, else the peer that asks. */
+function toRepairReceiver(request: Pick<ALOutboundRepairHint, 'requestedByPeerId' | 'logicalRecipientPeerId'>): string {
+    return request.logicalRecipientPeerId ?? request.requestedByPeerId ?? '-';
 }

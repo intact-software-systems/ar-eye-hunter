@@ -4,6 +4,7 @@ import type { ALStoreDurability } from '../../../al-contracts/al-policy.ts';
 import type { Unsubscribe } from '../../../cache/RepositoryInterfaces.ts';
 import { NonRetryableException } from '../../../queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
 import type { ResourceEntry } from '../../../queuebox/ResourceEntry.ts';
+import { createDefaultBackgroundTimers } from '../../../resilience/timers.ts';
 import { AL_VOLATILE_STORE_EVICTION_INTERVAL_MS } from '../../ALStoreRetention.ts';
 import type { ALCheckpointPort } from '../../checkpoint/al-checkpoint.ts';
 import type { ALDeliveryAdmissionVerdict } from '../../delivery/al-delivery-lifecycle.ts';
@@ -307,8 +308,24 @@ export class ALOutboundStoreLane<TPrepared> {
         }
     }
 
-    /** A control its store cannot persist wrote nothing; its caller decides between a retry and not handled. */
+    /**
+     * A control its store cannot persist wrote nothing; its caller decides between a retry and not handled. One that
+     * arrives while this lane's batch runs is admitted in that batch's turn, between two of its claims, so it never runs
+     * beside a claim the batch runs one at a time; a dequeue group's attempts, started with the batch, still run beside
+     * it. One past the page of waiting turns, or held past the bound by any one step of the batch, is admitted at once.
+     */
     async acceptControlMessage(
+        msg: ALMessage,
+        source: ALOutboundControlSource
+    ): Promise<ALOutboundControlAdmissionResult> {
+        return await this.work.runInTurn(() => this.admitControlMessage(msg, source));
+    }
+
+    async acceptReceipt(control: ALMessage): Promise<ALOutboundControlAdmissionResult> {
+        return await this.work.runInTurn(() => this.admitReceipt(control));
+    }
+
+    private async admitControlMessage(
         msg: ALMessage,
         source: ALOutboundControlSource
     ): Promise<ALOutboundControlAdmissionResult> {
@@ -326,7 +343,7 @@ export class ALOutboundStoreLane<TPrepared> {
         return admitted;
     }
 
-    async acceptReceipt(control: ALMessage): Promise<ALOutboundControlAdmissionResult> {
+    private async admitReceipt(control: ALMessage): Promise<ALOutboundControlAdmissionResult> {
         const admitted = await this.readiness.runStoreOperation(
             () => this.receiptAdmission.admit(control),
             (unavailable): ALOutboundControlAdmissionResult => ({ kind: 'storage-unavailable', ...unavailable })
@@ -706,6 +723,7 @@ export class ALOutboundStoreLane<TPrepared> {
     private createWorkHandler(workPort: ALWorkQueuePort, workType: string): ALWorkHandler {
         const { stores, runtime } = this.input;
         return new ALWorkHandler({
+            timers: createDefaultBackgroundTimers(),
             workerId: this.input.workerId,
             port: workPort,
             queueEngine: runtime.queueEngine,

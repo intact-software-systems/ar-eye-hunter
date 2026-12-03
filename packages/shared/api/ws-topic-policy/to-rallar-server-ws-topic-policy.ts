@@ -1,0 +1,35 @@
+import type {
+    RallarServerWsSelector,
+    RallarServerWsTopicDeclarations,
+    RallarServerWsTopicPolicy
+} from './rallar-server-ws-topic-policy.ts';
+import { resolveRallarServerWsTopicFanout } from './resolve-rallar-server-ws-topic-fanout.ts';
+
+/**
+ * The declarations as the plain policy a client reads: each field the rules read and nothing else, so a declaration's
+ * callbacks, producers, payload limit and scope stay on the server. Each topic states its resolved fanout.
+ */
+export function toRallarServerWsTopicPolicy(declarations: RallarServerWsTopicDeclarations): RallarServerWsTopicPolicy {
+    return {
+        defaultFanout: declarations.defaultFanout,
+        allowImplicitUserTopics: declarations.allowImplicitUserTopics,
+        topics: declarations.topics.map((topic) => ({
+            topicId: topic.topicId,
+            ...(topic.typeId === undefined ? {} : { typeId: topic.typeId }),
+            participation: topic.participation,
+            fanout: resolveRallarServerWsTopicFanout(topic, declarations.defaultFanout)
+        })),
+        proxyRoutes: declarations.proxyRoutes.map((route) => ({
+            from: toSelector(route.from),
+            ...(route.fanout === undefined ? {} : { fanout: route.fanout }),
+            suppressDefaultFanout: route.suppressDefaultFanout ?? false
+        }))
+    };
+}
+
+function toSelector(selector: RallarServerWsSelector): RallarServerWsSelector {
+    return {
+        ...(selector.topicId === undefined ? {} : { topicId: selector.topicId }),
+        ...(selector.typeId === undefined ? {} : { typeId: selector.typeId })
+    };
+}

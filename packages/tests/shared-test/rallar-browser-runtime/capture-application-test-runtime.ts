@@ -48,6 +48,7 @@ import { toDistributedRunRollup } from '../../../../apps/rallar-black-box-contro
 import '../../setup-browser-indexeddb.ts';
 
 import { installFakeBroadcastChannelPerTest } from '../../shared-web/data/rallar-data-test-runtime.ts';
+import { NO_DECLARATIONS } from '../../shared/api/ws-topic-policy/ws-topic-policy-messages.ts';
 import { SimulatedWebSocket } from '../../shared/native-websocket-fixture.ts';
 
 export const CAPTURE_APPLICATION_API_CONFIG: ApiConfigResponse = {
@@ -55,7 +56,8 @@ export const CAPTURE_APPLICATION_API_CONFIG: ApiConfigResponse = {
     apiBaseUrl: 'https://test.invalid',
     wsBaseUrl: 'wss://test.invalid',
     endpoints: { createWs: '/ws' },
-    rtcReplacedLayoutOverlapMs: 15_000
+    rtcReplacedLayoutOverlapMs: 15_000,
+    wsTopicPolicy: NO_DECLARATIONS
 };
 
 export function installCaptureApplicationTestEnvironment(): void {

@@ -15,12 +15,12 @@ import type {
     RallarServerWsPayload,
     RallarServerWsPublishInputDto,
     RallarServerWsPublishResult,
-    RallarServerWsSelector,
     RallarServerWsTopicMetadata,
     RallarServerWsValidator
 } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router-contracts.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
+import type { RallarServerWsSelector } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import {
     createRallarGameAuthorityEnvelope,

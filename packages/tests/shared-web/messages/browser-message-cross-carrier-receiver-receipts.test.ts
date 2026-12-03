@@ -58,7 +58,6 @@ import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-w
 
 import { AL_GAP_NACK_RELAY_HOP_LIMIT } from '@shared/al-contracts/al-message-resource-limits.ts';
 import { advanceUntil } from '../../shared/advance-until.ts';
-import { NO_RTC_GRANTED_TOPICS } from '../../shared/multicast/rtc-granted-topic-reader-fixtures.ts';
 import {
     createOriginSnapshot,
     createRtcOriginOverlayFixture,
@@ -651,8 +650,7 @@ function createReceiptLoopOrigin(
         deliveries: owners.registry,
         sessionDeliveries,
         publicationStages: new BrowserPublicationStages(),
-        readPublicationPermissions: () => undefined,
-        grantedTopics: NO_RTC_GRANTED_TOPICS
+        readPublicationPermissions: () => undefined
     });
     const message = createReceiptLoopMessage(expectation);
     const delivery: BrowserRallarMessageDispatch.Delivery = {

@@ -142,6 +142,8 @@ import { serverCommand } from './scenarios/server-command.ts';
 import { serverOrderedEntry } from './scenarios/server-ordered-entry.ts';
 import { serverOriginated } from './scenarios/server-originated.ts';
 import { storageUnavailable } from './scenarios/storage-unavailable.ts';
+import { grantedTopicSendWithoutGrant } from './scenarios/topic-policy/granted-topic-send-without-grant.ts';
+import { livePublicationOnOutboxTopic } from './scenarios/topic-policy/live-publication-on-outbox-topic.ts';
 import { subscriptionDelivery } from './scenarios/topic-subscription/subscription-delivery.ts';
 import { subscriptionOrderedEntry } from './scenarios/topic-subscription/subscription-ordered-entry.ts';
 import { subscriptionOrderedOmission } from './scenarios/topic-subscription/subscription-ordered-omission.ts';
@@ -309,6 +311,8 @@ const ALM_CONFORMANCE_SCENARIOS: readonly AlmConformanceScenarioDefinition[] = [
     grantedRtcReceiptedDelivered,
     grantedRtcRevokedPublisher,
     grantedRtcUnicastDelivered,
+    grantedTopicSendWithoutGrant,
+    livePublicationOnOutboxTopic,
     backpressureHandsOver,
     backpressureRefused,
     backpressureDeferred,

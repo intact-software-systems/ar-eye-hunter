@@ -4,7 +4,6 @@ import { BrowserDeliverySettlements } from '@shared-web/browser/connection/brows
 import { BrowserRallarDeliveryRegistry } from '@shared-web/browser/messages/browser-rallar-delivery-registry.ts';
 import { BrowserRallarMessageDispatch } from '@shared-web/browser/messages/browser-rallar-message-dispatch.ts';
 import { BrowserSessionDeliveries } from '@shared-web/browser/messages/browser-session-deliveries.ts';
-import { BrowserGrantedTopics } from '@shared-web/browser/messages/publication/browser-granted-topics.ts';
 import { BrowserPublicationStages } from '@shared-web/browser/messages/publication/browser-publication-stages.ts';
 import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
 import { newALBroadcastMessage, newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
@@ -24,7 +23,7 @@ interface GrantedDispatchFixture {
     readonly admitted: ALDeliveryCarrier[];
 }
 
-describe('a members send on a declared granted topic naming no room', () => {
+describe('a members send on a topic the advertised policy declares granted, naming no room', () => {
     it.each<[ALDeliveryCarrier, (senderId: string, topicId: string) => ALMessage]>([
         ['ws', (senderId, topicId) => toWorldBroadcast(senderId, topicId)],
         ['rtc', (senderId, topicId) => toRoomlessUnicast(senderId, topicId)]
@@ -54,7 +53,11 @@ function createGrantedDispatchFixture(): GrantedDispatchFixture {
         }
     });
     const context = createDefaultApiMiddlewareTestDouble({
-        middleware: { webSocketQueueBox: admit('ws'), rtcRxStreamer: admit('rtc') }
+        middleware: {
+            webSocketQueueBox: admit('ws'),
+            rtcRxStreamer: admit('rtc'),
+            wsTopicPolicy: { topics: [{ topicId: DECLARED_TOPIC_ID, participation: 'granted', fanout: 'live-only' }] }
+        }
     });
     const deliveries = new BrowserRallarDeliveryRegistry({
         timers: createDefaultTimers(),
@@ -71,15 +74,12 @@ function createGrantedDispatchFixture(): GrantedDispatchFixture {
     }, () => context.session);
     sessionDeliveries.beginSession(context.session);
     feed.open(sessionDeliveries.observers, { relaySettlement: () => {} });
-    // No room is cached: the declared topic alone makes the send a granted delivery.
-    const grantedTopics = new BrowserGrantedTopics({ findGroupSnapshot: () => undefined });
-    grantedTopics.declareGrantedTopic(DECLARED_TOPIC_ID);
+    // No room is cached: the advertised policy alone makes the send a granted delivery.
     const dispatch = new BrowserRallarMessageDispatch({
         deliveries,
         sessionDeliveries,
         publicationStages: new BrowserPublicationStages(),
-        readPublicationPermissions: () => undefined,
-        grantedTopics
+        readPublicationPermissions: () => undefined
     });
     return { dispatch, deliveries, context, admitted };
 }
