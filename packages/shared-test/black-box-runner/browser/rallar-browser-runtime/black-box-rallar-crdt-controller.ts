@@ -5,7 +5,11 @@ import {
 import { RallarRtcCaptureUnverifiedError } from '@shared-web/browser/connection/rallar-rtc-capture-unverified-error.ts';
 import type { BrowserRallarCrdtDocument } from '@shared-web/browser/crdt/browser-rallar-crdt-document.ts';
 import { crdtCatchUpHttpApi } from '@shared-web/browser/crdt/crdt-catch-up-http-api.ts';
-import type { RallarCrdtDocument, RallarCrdtOpenOptions } from '@shared-web/browser/rallar.ts';
+import type {
+    RallarCrdtDocument,
+    RallarCrdtOpenOptions,
+    RallarCrdtUpdateRefusal
+} from '@shared-web/browser/rallar.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type {
     RallarCrdtDocumentHealth,
@@ -45,6 +49,21 @@ import { matchesBlackBoxRallarCrdtWaitCondition } from './matches-black-box-rall
 import type { BlackBoxRallarGenerationPort } from './ports.ts';
 
 const DEFAULT_WORKSPACE_ID = 'default';
+
+/** A recipe step asked for an edit its peers receive, so an update the page refused fails the command. */
+function requireCrdtUpdate(
+    result: Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<RallarCrdtOperationBatch>>
+): RallarCrdtUpdateEnvelope<RallarCrdtOperationBatch> {
+    return result.fold(
+        (refusal) => {
+            throw new Error(
+                `CRDT update ${refusal.update.updateId} was refused as ${refusal.reason}: ` +
+                    'it is in the local document and is listed failed.'
+            );
+        },
+        (update) => update
+    );
+}
 
 function raceCrdtOperationWithClose<TResult>(
     operation: Promise<TResult>,
@@ -219,7 +238,7 @@ export class BlackBoxRallarCrdtController implements BlackBoxRallarCrdtRuntime {
 
         return await this.#runCrdtOperation(handle, async (document, assertCurrent) => {
             try {
-                const update = await document.applyLocal(batch);
+                const update = requireCrdtUpdate(await document.applyLocal(batch));
                 assertCurrent();
                 const diagnostics = this.#toCrdtDiagnostics({
                     status: 'applied',
@@ -327,11 +346,13 @@ export class BlackBoxRallarCrdtController implements BlackBoxRallarCrdtRuntime {
 
         return await this.#runCrdtOperation(handle, async (document, assertCurrent) => {
             try {
-                const update = await document.undoOperationGroup({
-                    targetOperationGroupId,
-                    operations,
-                    ...(operationGroupId ? { operationGroupId } : {})
-                });
+                const update = requireCrdtUpdate(
+                    await document.undoOperationGroup({
+                        targetOperationGroupId,
+                        operations,
+                        ...(operationGroupId ? { operationGroupId } : {})
+                    })
+                );
                 assertCurrent();
                 const diagnostics = this.#toCrdtDiagnostics({
                     status: 'undone',
@@ -364,11 +385,13 @@ export class BlackBoxRallarCrdtController implements BlackBoxRallarCrdtRuntime {
 
         return await this.#runCrdtOperation(handle, async (document, assertCurrent) => {
             try {
-                const update = await document.redoOperationGroup({
-                    targetOperationGroupId,
-                    operations,
-                    ...(operationGroupId ? { operationGroupId } : {})
-                });
+                const update = requireCrdtUpdate(
+                    await document.redoOperationGroup({
+                        targetOperationGroupId,
+                        operations,
+                        ...(operationGroupId ? { operationGroupId } : {})
+                    })
+                );
                 assertCurrent();
                 const diagnostics = this.#toCrdtDiagnostics({
                     status: 'redone',

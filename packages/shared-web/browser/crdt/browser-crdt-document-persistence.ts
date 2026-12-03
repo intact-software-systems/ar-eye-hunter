@@ -40,6 +40,13 @@ export namespace BrowserCrdtDocumentPersistence {
         now: () => number;
     }>;
 
+    /** Why one update is listed as failed; the persistence stamps the time it lists it. */
+    export interface UpdateFailure<TPayload extends RallarCrdtOperationBatch> {
+        readonly update: RallarCrdtUpdateEnvelope<TPayload>;
+        readonly retryable: boolean;
+        readonly reason: string;
+    }
+
     export type Health = Readonly<{
         lastSnapshotAtEpochMs?: number;
         replayDurationMs: number;
@@ -162,11 +169,27 @@ export class BrowserCrdtDocumentPersistence<TValue, TPayload extends RallarCrdtO
         await this.localStore?.flush();
     }
 
+    /** Lists an update as failed; it stays in the pending set. */
     public async rememberFailedUpdate(
-        failed: RallarCrdtFailedPendingUpdate<TPayload>
+        failure: BrowserCrdtDocumentPersistence.UpdateFailure<TPayload>
     ): Promise<void> {
+        const failed: RallarCrdtFailedPendingUpdate<TPayload> = {
+            ...failure,
+            failedAtEpochMs: this.options.now()
+        };
         this.options.failed.set(failed.update.updateId, failed);
         await this.localStore?.writeFailedPendingUpdate(failed);
+    }
+
+    /**
+     * A pending update failed for good: it is listed as failed and leaves the pending set. It is listed before it
+     * leaves, so no reader between the two writes finds it in neither.
+     */
+    public async failPendingUpdate(
+        failure: BrowserCrdtDocumentPersistence.UpdateFailure<TPayload>
+    ): Promise<void> {
+        await this.rememberFailedUpdate(failure);
+        await this.removePendingUpdate(failure.update.updateId);
     }
 
     public async persistApplyResult(

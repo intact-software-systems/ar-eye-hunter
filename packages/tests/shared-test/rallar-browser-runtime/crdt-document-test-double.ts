@@ -1,4 +1,8 @@
-import type { RallarCrdtDocument, RallarCrdtUndoRedoGroupInput } from '@shared-web/browser/rallar-crdt.ts';
+import type {
+    RallarCrdtDocument,
+    RallarCrdtUndoRedoGroupInput,
+    RallarCrdtUpdateRefusal
+} from '@shared-web/browser/rallar-crdt.ts';
 import type {
     RallarCrdtDocumentHealth,
     RallarCrdtDocumentRef,
@@ -7,6 +11,7 @@ import type {
     RallarCrdtSyncResult,
     RallarCrdtUpdateEnvelope
 } from '@shared/crdt/crdt-types.ts';
+import { Either } from '@shared/resilience/Either.ts';
 
 export namespace CrdtDocumentTestDouble {
     export interface Value {
@@ -19,6 +24,8 @@ export namespace CrdtDocumentTestDouble {
     export interface Config {
         readonly documentId: string;
         readonly initialValue: Value;
+        /** When true, every mutation is applied and answered as an update the page refused as oversized. */
+        readonly refusesUpdates?: boolean;
         readonly applyCompletion?: Promise<void>;
         readonly syncCompletion?: Promise<void>;
         readonly closeCompletion?: Promise<void>;
@@ -68,6 +75,7 @@ export class CrdtDocumentTestDouble implements RallarCrdtDocument<CrdtDocumentTe
         invocations: 0,
         status: 'not-started'
     };
+    private readonly refusesUpdates: boolean;
     private readonly applyCompletion: Promise<void> | undefined;
     private readonly syncCompletion: Promise<void> | undefined;
     private readonly closeCompletion: Promise<void> | undefined;
@@ -84,6 +92,7 @@ export class CrdtDocumentTestDouble implements RallarCrdtDocument<CrdtDocumentTe
             documentId: config.documentId
         };
         this.value = config.initialValue;
+        this.refusesUpdates = config.refusesUpdates ?? false;
         this.applyCompletion = config.applyCompletion;
         this.syncCompletion = config.syncCompletion;
         this.closeCompletion = config.closeCompletion;
@@ -106,7 +115,7 @@ export class CrdtDocumentTestDouble implements RallarCrdtDocument<CrdtDocumentTe
 
     public async applyLocal(
         batch: RallarCrdtOperationBatch
-    ): Promise<RallarCrdtUpdateEnvelope<RallarCrdtOperationBatch>> {
+    ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<RallarCrdtOperationBatch>>> {
         const application: CrdtDocumentTestDouble.ApplicationRecord = {
             batch,
             status: 'in-flight'
@@ -124,7 +133,7 @@ export class CrdtDocumentTestDouble implements RallarCrdtDocument<CrdtDocumentTe
         };
         application.status = 'completed';
         application.updateId = update.updateId;
-        return update;
+        return this.toUpdateResult(update);
     }
 
     public sequenceInsert(): Promise<never> {
@@ -165,7 +174,7 @@ export class CrdtDocumentTestDouble implements RallarCrdtDocument<CrdtDocumentTe
 
     public async undoOperationGroup(
         undo: RallarCrdtUndoRedoGroupInput
-    ): Promise<RallarCrdtUpdateEnvelope<RallarCrdtOperationBatch>> {
+    ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<RallarCrdtOperationBatch>>> {
         const batch: RallarCrdtOperationBatch = {
             kind: 'batch',
             operations: undo.operations,
@@ -176,12 +185,12 @@ export class CrdtDocumentTestDouble implements RallarCrdtDocument<CrdtDocumentTe
             ...this.value,
             undone: undo
         };
-        return update;
+        return this.toUpdateResult(update);
     }
 
     public async redoOperationGroup(
         redo: RallarCrdtUndoRedoGroupInput
-    ): Promise<RallarCrdtUpdateEnvelope<RallarCrdtOperationBatch>> {
+    ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<RallarCrdtOperationBatch>>> {
         const batch: RallarCrdtOperationBatch = {
             kind: 'batch',
             operations: redo.operations,
@@ -192,7 +201,7 @@ export class CrdtDocumentTestDouble implements RallarCrdtDocument<CrdtDocumentTe
             ...this.value,
             redone: redo
         };
-        return update;
+        return this.toUpdateResult(update);
     }
 
     public pendingUpdates(): readonly RallarCrdtUpdateEnvelope<RallarCrdtOperationBatch>[] {
@@ -266,6 +275,14 @@ export class CrdtDocumentTestDouble implements RallarCrdtDocument<CrdtDocumentTe
             seenUpdateCount: 0,
             transportStrategy: 'local-only'
         };
+    }
+
+    private toUpdateResult(
+        update: RallarCrdtUpdateEnvelope<RallarCrdtOperationBatch>
+    ): Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<RallarCrdtOperationBatch>> {
+        return this.refusesUpdates
+            ? Either.ofLeft({ kind: 'refused', reason: 'oversized', update })
+            : Either.ofRight(update);
     }
 
     private createUpdate(

@@ -6,6 +6,7 @@ import { redactedJson } from '../../shared/redaction-presentation.ts';
 import type { CrdtPanelInput } from './crdt-contracts.ts';
 import { CrdtEditorBoardView } from './CrdtEditorBoardView.tsx';
 import { CrdtEditorEntitiesView } from './CrdtEditorEntitiesView.tsx';
+import { requireCrdtEditorUpdate } from './require-crdt-editor-update.ts';
 import { useCrdtEditorController, type CrdtEditorControllerModel } from './use-crdt-editor-controller.ts';
 
 export function CrdtEditorView({
@@ -167,11 +168,13 @@ export function CrdtEditorView({
                     onClick={() =>
                         void runEditorAction('undo', async (document) => ({
                             action: 'undo',
-                            update: await document.undoOperationGroup({
-                                targetOperationGroupId: lastOperationGroupId ?? '',
-                                operations: lastBatch?.operations ?? [],
-                                operationGroupId: crdtEditorOperationGroupId('undo')
-                            })
+                            update: requireCrdtEditorUpdate(
+                                await document.undoOperationGroup({
+                                    targetOperationGroupId: lastOperationGroupId ?? '',
+                                    operations: lastBatch?.operations ?? [],
+                                    operationGroupId: crdtEditorOperationGroupId('undo')
+                                })
+                            )
                         }))}
                 >
                     Undo
@@ -182,11 +185,13 @@ export function CrdtEditorView({
                     onClick={() =>
                         void runEditorAction('redo', async (document) => ({
                             action: 'redo',
-                            update: await document.redoOperationGroup({
-                                targetOperationGroupId: lastOperationGroupId ?? '',
-                                operations: lastBatch?.operations ?? [],
-                                operationGroupId: crdtEditorOperationGroupId('redo')
-                            })
+                            update: requireCrdtEditorUpdate(
+                                await document.redoOperationGroup({
+                                    targetOperationGroupId: lastOperationGroupId ?? '',
+                                    operations: lastBatch?.operations ?? [],
+                                    operationGroupId: crdtEditorOperationGroupId('redo')
+                                })
+                            )
                         }))}
                 >
                     Redo

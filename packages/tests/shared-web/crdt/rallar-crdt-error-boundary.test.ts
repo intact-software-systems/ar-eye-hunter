@@ -10,6 +10,8 @@ import {
 import { createRallarFacade } from '@shared-web/browser/rallar.ts';
 import { rallarCrdtBatch } from '@shared/crdt/mod.ts';
 
+import { requireUpdate } from './rallar-crdt-test-runtime.ts';
+
 interface AuthoredTitle {
     readonly title: string;
 }
@@ -171,7 +173,7 @@ describe('Rallar CRDT public caught-error boundaries', () => {
             const payload = rallarCrdtBatch([
                 { kind: 'register.set', path: ['title'], policy: 'lww', value: 'updated' }
             ]);
-            await expect(document.applyLocal(payload)).resolves.toMatchObject({ payload });
+            await expect(document.applyLocal(payload)).resolves.toMatchObject({ right: { payload } });
             expect(document.read()).toEqual({ title: 'updated' });
             expect(document.failedPendingUpdates()).toEqual([]);
             expect(observed).toEqual(['initial', 'updated']);
@@ -198,7 +200,7 @@ describe('Rallar CRDT public caught-error boundaries', () => {
             const batch = rallarCrdtBatch([
                 { kind: 'register.set', path: ['title'], policy: 'lww', value: 'ordinary title' }
             ]);
-            const update = await document.applyLocal(batch);
+            const update = requireUpdate(await document.applyLocal(batch));
 
             expect(update.payload).toEqual(batch);
             expect(document.read()).toEqual({ title: 'ordinary title' });

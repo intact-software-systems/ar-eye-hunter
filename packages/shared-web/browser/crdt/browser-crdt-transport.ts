@@ -1,4 +1,5 @@
 import type { RallarUnsubscribe } from '@shared-web/browser/rallar-data.ts';
+import type { ALDeliveryFailure } from '@shared/alm/delivery/al-delivery-failure.ts';
 import {
     evaluateRallarCrdtFeaturePolicy,
     RALLAR_CRDT_APP_TOPIC_ID,
@@ -46,6 +47,8 @@ export type RallarCrdtTransportSendResult = Readonly<{
     transport: RallarCrdtTransportKind;
     status: string;
     reason?: string;
+    /** The typed failure the send ended on; absent when it did not end on one. */
+    failure?: ALDeliveryFailure;
 }>;
 
 export type RallarCrdtTransportLane = Readonly<{

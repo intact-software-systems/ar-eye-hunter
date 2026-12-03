@@ -5,7 +5,7 @@ import type {
     RallarCrdtTransportSendInput,
     RallarCrdtTransportSendResult
 } from '@shared-web/browser/crdt/browser-crdt-transport.ts';
-import type { RallarCrdtOpenScope } from '@shared-web/browser/crdt/rallar-crdt-contracts.ts';
+import type { RallarCrdtOpenScope, RallarCrdtUpdateRefusal } from '@shared-web/browser/crdt/rallar-crdt-contracts.ts';
 import { createRallarCrdtFacade } from '@shared-web/browser/rallar-crdt.ts';
 import { createRallarDataFacade, type RallarDataScope } from '@shared-web/browser/rallar-data.ts';
 import { RepositoryManager } from '@shared/cache/RepositoryManager.ts';
@@ -21,8 +21,10 @@ import {
     type RallarCrdtCatchUpResponseEnvelope,
     type RallarCrdtDocumentTypePolicy,
     type RallarCrdtEncryptionKeyring,
+    type RallarCrdtOperationBatch,
     type RallarCrdtUpdateEnvelope
 } from '@shared/crdt/mod.ts';
+import type { Either } from '@shared/resilience/Either.ts';
 import { expect } from 'vitest';
 
 interface TransportDocumentOptions {
@@ -117,6 +119,30 @@ export class FakeBroadcastChannel {
         FakeBroadcastChannel.channels.clear();
         FakeBroadcastChannel.createdNames.clear();
     }
+}
+
+/** The update a mutation answered `Right` with; throws when the page refused the update. */
+export function requireUpdate<TPayload extends RallarCrdtOperationBatch>(
+    result: Either<RallarCrdtUpdateRefusal<TPayload>, RallarCrdtUpdateEnvelope<TPayload>>
+): RallarCrdtUpdateEnvelope<TPayload> {
+    return result.fold(
+        (refusal) => {
+            throw new Error(`The page refused update ${refusal.update.updateId} as ${refusal.reason}.`);
+        },
+        (update) => update
+    );
+}
+
+/** The refusal a mutation answered `Left` with; throws when the update was not refused. */
+export function requireRefusal<TPayload extends RallarCrdtOperationBatch>(
+    result: Either<RallarCrdtUpdateRefusal<TPayload>, RallarCrdtUpdateEnvelope<TPayload>>
+): RallarCrdtUpdateRefusal<TPayload> {
+    return result.fold(
+        (refusal) => refusal,
+        (update) => {
+            throw new Error(`The page did not refuse update ${update.updateId}.`);
+        }
+    );
 }
 
 export async function waitFor(predicate: () => boolean): Promise<void> {

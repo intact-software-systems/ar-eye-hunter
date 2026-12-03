@@ -13,6 +13,7 @@ import { rallarBlackBoxRuntimeStore } from '../../../runtime-store.ts';
 import { loadBrowserRallarFacade } from '../../rallar/load-browser-rallar-facade.ts';
 import { recordValue as optionalRecord } from '../../shared/record-value.ts';
 import type { CrdtEditorDocument, CrdtPanelInput } from './crdt-contracts.ts';
+import { requireCrdtEditorUpdate } from './require-crdt-editor-update.ts';
 
 type BrowserRallarFacade = Awaited<ReturnType<typeof loadBrowserRallarFacade>>;
 
@@ -227,7 +228,7 @@ export function useCrdtEditorController({
         setLastBatch(batch);
         setLastOperationGroupId(batch.operationGroupId);
         await runEditorAction(action, async (document) => {
-            const update = await document.applyLocal(batch);
+            const update = requireCrdtEditorUpdate(await document.applyLocal(batch));
             return {
                 action,
                 updateId: update.updateId,

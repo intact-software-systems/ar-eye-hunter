@@ -16,6 +16,7 @@ import {
     type RallarCrdtValidationOptions
 } from '@shared/crdt/mod.ts';
 import {
+    events,
     facade,
     loadRuntime,
     resetFacade
@@ -162,6 +163,35 @@ it('rejects malformed CRDT operations before invoking a document', async () => {
     })).rejects.toThrow('valid operations');
     expect(document.records.applications).toEqual([]);
     expect(document.read()).toEqual({ title: 'unchanged' });
+});
+
+it.each(
+    [
+        { command: 'apply', topic: 'rallar.browser.crdt.apply_failed' },
+        { command: 'undo', topic: 'rallar.browser.crdt.undo_failed' },
+        { command: 'redo', topic: 'rallar.browser.crdt.redo_failed' }
+    ] as const
+)('fails a CRDT $command command whose update the page refused as oversized', async ({ command, topic }) => {
+    const document = new CrdtDocumentTestDouble({
+        documentId: 'refused-update',
+        initialValue: { title: 'unchanged' },
+        refusesUpdates: true
+    });
+    facade.behavior.crdtOpen.mockResolvedValueOnce(document);
+    const runtime = await loadRuntime();
+    await runtime.crdt.open({ handle: 'doc', name: 'refused-update' });
+    const operations = [{ kind: 'register.set', path: ['title'], policy: 'lww', value: 'too large' }];
+    const input = command === 'apply'
+        ? { handle: 'doc', batch: { kind: 'batch', operations } }
+        : { handle: 'doc', targetOperationGroupId: 'group', operations };
+
+    await expect(runtime.crdt[command](input)).rejects.toThrow(
+        /^CRDT update update-\w+-1 was refused as oversized: it is in the local document and is listed failed\.$/
+    );
+    expect(events).toContainEqual(expect.objectContaining({
+        topic,
+        error: expect.objectContaining({ message: expect.stringContaining('was refused as oversized') })
+    }));
 });
 
 it.each([

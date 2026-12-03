@@ -20,7 +20,6 @@ import {
     type RallarCrdtDocument,
     type RallarCrdtDocumentRef,
     type RallarCrdtDocumentTypePolicy,
-    type RallarCrdtFailedPendingUpdate,
     type RallarCrdtOperationBatch,
     type RallarCrdtTransportStrategy,
     type RallarCrdtUpdateEnvelope
@@ -42,6 +41,8 @@ export namespace BrowserCrdtDurableCatchUp {
             update: RallarCrdtUpdateEnvelope<TPayload>,
             transport: RallarCrdtTransportKind | undefined
         ): Promise<void>;
+        /** Called once for each update the server rejected: the update leaves the pending set and is listed failed. */
+        failPendingUpdate(failure: BrowserCrdtDocumentPersistence.UpdateFailure<TPayload>): Promise<void>;
     }>;
 }
 
@@ -87,7 +88,7 @@ export class BrowserCrdtDurableCatchUp<TValue, TPayload extends RallarCrdtOperat
         }
 
         try {
-            await this.handleResponse(
+            await this.applyCatchUpResponse(
                 await this.options.durableCatchUp(
                     this.createRequest('http-catch-up-request')
                 ),
@@ -105,7 +106,7 @@ export class BrowserCrdtDurableCatchUp<TValue, TPayload extends RallarCrdtOperat
         }
     }
 
-    public async handleResponse(
+    public async applyCatchUpResponse(
         response: RallarCrdtCatchUpResponseEnvelope,
         transport: RallarCrdtTransportKind | undefined
     ): Promise<void> {
@@ -139,7 +140,7 @@ export class BrowserCrdtDurableCatchUp<TValue, TPayload extends RallarCrdtOperat
         }
     }
 
-    public async handleAppendResponse(
+    public async applyAppendResponse(
         response: RallarCrdtAppendResponseEnvelope<TPayload>
     ): Promise<void> {
         if (toRallarCrdtDocumentKey(response.document) !== this.options.documentKey) {
@@ -163,16 +164,11 @@ export class BrowserCrdtDurableCatchUp<TValue, TPayload extends RallarCrdtOperat
                 continue;
             }
 
-            await this.options.persistence.removePendingUpdate(
-                result.update.updateId
-            );
-            const failed: RallarCrdtFailedPendingUpdate<TPayload> = {
+            await this.options.failPendingUpdate({
                 update: result.update,
-                failedAtEpochMs: this.options.now(),
                 retryable: result.retryable,
                 reason: result.reason
-            };
-            await this.options.persistence.rememberFailedUpdate(failed);
+            });
         }
     }
 
