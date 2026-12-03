@@ -1,3 +1,9 @@
+import { issuedGroupGuestTransport } from './membership/group-guest-transport-lifecycle.ts';
+import { computeGroupGuestSeatDeadlines } from '../schedule/group-guest-seat-deadline.ts';
+import { computeGroupTimelineDeadlines } from '../schedule/group-timeline-deadline.ts';
+import { directorAuthorityFences } from './orchestration/director-authority-fences.ts';
+import type { RoomLobby } from '@shared/api/room-lobbies/room-lobby.ts';
+import { computeGroupLobbyMutation } from '../lobby/compute-group-lobby-mutation.ts';
 import type {
     GroupLifecyclePolicy
 } from '@shared/api/group-lifecycle/group-lifecycle-policy.ts';
@@ -12,19 +18,13 @@ import type {
     GroupRef,
     GroupStateCausalRevision
 } from '@shared/api/group-types.ts';
-import type { RoomLobby } from '@shared/api/room-lobbies/room-lobby.ts';
 import { computeGroupPresenceSummaryEntry } from '@shared/queuebox/GroupPresenceSummaryEntryContract.ts';
 import type { ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
-import { computeGroupLobbyMutation } from '../lobby/compute-group-lobby-mutation.ts';
-import { computeGroupObservationPublication } from '../schedule/compute-group-observation-publication.ts';
-import { computeGroupSessionViewPublication } from '../schedule/compute-group-session-view-publication.ts';
-import { computeGroupGuestSeatDeadlines } from '../schedule/group-guest-seat-deadline.ts';
-import { computeGroupSessionDeadlines } from '../schedule/group-session-deadline.ts';
-import { computeGroupTimelineDeadlines } from '../schedule/group-timeline-deadline.ts';
 import { computeGroupSessionMembershipEffects } from '../schedule/reservations/compute-group-session-membership-effects.ts';
+import { computeGroupObservationPublication } from '../schedule/compute-group-observation-publication.ts';
 import { computeScheduledSeatAlertSignals } from '../schedule/seat-alerts/scheduled-seat-alert.ts';
-import { issuedGroupGuestTransport } from './membership/group-guest-transport-lifecycle.ts';
-import { directorAuthorityFences } from './orchestration/director-authority-fences.ts';
+import { computeGroupSessionViewPublication } from '../schedule/compute-group-session-view-publication.ts';
+import { computeGroupSessionDeadlines } from '../schedule/group-session-deadline.ts';
 
 import type { RuntimeStateGuardedBatchEffect } from '../../../runtime-state/guarded-batch/runtime-state-guarded-batch.ts';
 import type { RuntimeStateEntryValue } from '../../../runtime-state/runtime-state-json-store.ts';
@@ -52,12 +52,12 @@ import type {
 import { GroupAlreadyExistsError, GroupMutationRejectedError } from './group-mutation-contracts.ts';
 import { groupMutationIdempotencyKey } from './group-mutation-idempotency-key.ts';
 import {
-    GroupClockRevisionConflictError,
     GroupConnectDeniedError,
+    GroupRetiredError,
+    GroupClockRevisionConflictError,
+    GroupLobbyRegistrationRevisionConflictError,
     GroupDeadlineRevisionConflictError,
     GroupDirectorChangedError,
-    GroupLobbyRegistrationRevisionConflictError,
-    GroupRetiredError,
     type GroupMutationRejectionCode
 } from './group-mutation-rejection-codes.ts';
 import { computeGroupMutationPersistence } from './orchestration/compute-group-mutation-persistence.ts';
@@ -166,10 +166,7 @@ export function computeGroupMutationWriteResult(
         });
     const sessionEffects = computeGroupSessionMembershipEffects(input, group);
     const sessionReservationWrite = input.sessionReservationWrite ?? sessionEffects.sessionReservationWrite;
-    const lobby = computeGroupLobbyMutation(
-        sessionReservationWrite ? { ...input, sessionReservationWrite } : input,
-        group
-    );
+    const lobby = computeGroupLobbyMutation(sessionReservationWrite ? {...input, sessionReservationWrite} : input, group);
     const scheduled = computeScheduledMutationWrites(input, group, sessionReservationWrite);
     const outboxEntries = computeMutationFollowupEntries(input, causalRevision, event);
     const outboxWrites = [...outboxEntries.map(computeAppOutboxInsert), ...scheduled.outboxWrites, ...lobby.outbox];
@@ -299,18 +296,6 @@ export function rejectedByGroupPolicy(
             ...(input.denial.details === undefined ? {} : { details: input.denial.details })
         }
     };
-}
-
-export type CommittableGroupMutationComputed = Exclude<
-    GroupMutationComputed,
-    { outcome: 'idempotency-conflict' | 'rejected'; }
->;
-
-/** A computed mutation its handler commits: a write, a replay or a no-op, never a rejection or an idempotency conflict. */
-export function isCommittableGroupMutation(
-    computed: GroupMutationComputed
-): computed is CommittableGroupMutationComputed {
-    return computed.outcome !== 'idempotency-conflict' && computed.outcome !== 'rejected';
 }
 
 export function toGroupMutationRejectionError(
@@ -453,27 +438,17 @@ function computeScheduledMutationWrites(
     const { command, read, facts, members } = input;
     const publication = computeGroupSessionViewPublication({ command, read, facts, group, members, reservations });
     const observation = computeGroupObservationPublication(input, group);
-    const timelineDeadlines =
-        command.operation === 'updateGroup' && (command.input.roomClock || read.group?.value.status !== group.status)
-            ? computeGroupTimelineDeadlines({
-                before: read.group?.value ?? null,
-                after: group,
-                createdAtEpochMs: facts.nowEpochMs,
-                serviceId: facts.serviceId,
-                traceId: facts.traceId
-            })
-            : [];
+    const timelineDeadlines = command.operation === 'updateGroup' && (command.input.roomClock || read.group?.value.status !== group.status)
+        ? computeGroupTimelineDeadlines({ before: read.group?.value ?? null, after: group, createdAtEpochMs: facts.nowEpochMs,
+            serviceId: facts.serviceId, traceId: facts.traceId })
+        : [];
     const guestDeadlines = computeGroupGuestSeatDeadlines({
-        group,
-        previous: read.group?.value ?? null,
-        facts,
+        group, previous: read.group?.value ?? null, facts,
         newlyAdmitted: facts.internalAuthority === 'guest-redemption' ? members : [],
-        timelineChanged: command.operation === 'settleTimeline' ||
-            (command.operation === 'updateGroup' && command.input.roomClock !== undefined)
+        timelineChanged: command.operation === 'settleTimeline' || (command.operation === 'updateGroup' && command.input.roomClock !== undefined)
     });
     const deadlines = computeGroupSessionDeadlines({
-        reservations: reservations?.value,
-        previousReservations: read.sessionReservations?.value,
+        reservations: reservations?.value, previousReservations: read.sessionReservations?.value,
         changedMembers: members,
         previousMembers: [read.actorMember, read.targetMember, read.authorityMember, read.directorMember].filter((
             member
@@ -486,19 +461,7 @@ function computeScheduledMutationWrites(
         traceId: facts.traceId
     });
     return {
-        outboxWrites: [
-            ...(reservations
-                ? computeScheduledSeatAlertSignals(read.sessionReservations?.value, reservations.value, {
-                    ...facts,
-                    createdAtEpochMs: facts.nowEpochMs
-                })
-                : []),
-            ...publication.outbox,
-            ...observation.outbox,
-            ...deadlines,
-            ...timelineDeadlines,
-            ...guestDeadlines
-        ],
+        outboxWrites: [...(reservations ? computeScheduledSeatAlertSignals(read.sessionReservations?.value, reservations.value, { ...facts, createdAtEpochMs: facts.nowEpochMs }) : []), ...publication.outbox, ...observation.outbox, ...deadlines, ...timelineDeadlines, ...guestDeadlines],
         viewProvenance: [...publication.provenance, ...observation.provenance]
     };
 }

@@ -32,7 +32,7 @@ import type {
     GroupMutationComputed,
     GroupMutationRead
 } from '../mutation/group-mutation-contracts.ts';
-import { isCommittableGroupMutation } from '../mutation/group-mutation-result.ts';
+import { isCommittableGroupMutation } from '../mutation/is-committable-group-mutation.ts';
 import { toGroupMutationAttemptFacts } from '../mutation/to-group-mutation-attempt-facts.ts';
 import type { GroupPresenceSessionCleanupAppInboxPayload } from './group-presence-session-cleanup-app-inbox-payload.ts';
 
