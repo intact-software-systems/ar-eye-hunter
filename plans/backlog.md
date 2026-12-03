@@ -526,19 +526,21 @@ and it has no status list.
 - The reopened socket's presence limits (S4-ii, D531): the page restores
   presence only in its current, explicitly selected room (#785's
   `SelectedRoomRecovery`), so a retained room it has not selected keeps the
-  closed presence after a reconnect until the page enters it again; and the
-  room presence connect (`connectPresence`) is refused once its socket's close
-  is recorded (D793: a connect the generation policy admits that names the
+  closed presence after a reconnect until the page enters it again; and the room
+  presence connect (`connectPresence`) is refused once its socket's close is
+  recorded (D793: a connect the generation policy admits that names the
   generation the session's group close high-water row records is `inactive`
-  whatever its time; measured by `room-presence-connect-close-interleaving.test.ts`),
-  but three cases stay open, each cleaned by lease expiry, all read from the
-  code and not measured: a presence naming the generation, stamped after the
-  close's instant, that commits before the close is recorded, since the
-  cleanup ends only presence connected and last heartbeated at or before that
-  instant and a survivor records a close dated at the lapse up to 90 s later;
-  a presence naming a generation older than the one the row records, with no
-  live client-state row of it, as when two sockets of one session close newer
-  first; and a presence naming a generation whose close row has been removed.
+  whatever its time; measured by
+  `room-presence-connect-close-interleaving.test.ts`), but three cases stay
+  open, each cleaned by lease expiry, all read from the code and not measured: a
+  presence naming the generation, stamped after the close's instant, that
+  commits before the close is recorded, since the cleanup ends only presence
+  connected and last heartbeated at or before that instant and a survivor
+  enqueues, within 90 s, a close dated at the lapse, recorded when it runs; a
+  presence the generation policy admits, stamped after the recorded close,
+  naming a generation older than the one the row records, as when two sockets of
+  one session close newer first; and a presence naming a generation whose close
+  row has been removed.
 - The measured pub/sub operating envelope: subscription and permission churn,
   and slow consumers.
 - The page snapshot read lists each group's publication grants after its three

@@ -134,18 +134,22 @@ authorised socket generation. Its owner is
   client named, 24 h when it named none; a pushed change whose queued work the
   lost server had claimed can lag by the outbox lease, five minutes; once a
   socket's close is recorded, a delayed presence naming its generation that the
-  generation policy admits is refused whatever its stamp (D793), but three
-  cases stay open, each ended by presence expiry: a presence naming the
-  generation, stamped after the close's instant, that commits before the close
-  is recorded, since the close's cleanup ends only presence connected and last
-  heartbeated at or before that instant and a survivor records a close dated at
-  the lapse up to 90 s later; a presence naming a generation older than the one
-  the session's close row records, while no client-state row of it is live, as
-  when two sockets of one session close newer first; and a presence naming a
-  generation whose close row has been removed; when the whole host sleeps or its virtual machine is
-  paused, the process's monotonic clock can stop with it, and the process then
-  fences at its first refused renewal after it runs again, not at its local
-  deadline; the client-state row's 30-day lease stays as a backstop.
+  generation policy admits is refused whatever its stamp (D793), and an
+  expired-fact replay or a no-op of that generation completes `inactive` (the
+  same `200` and snapshot; the stored result and the metric differ), as the time
+  rule already does at or before the close; three cases stay open, each ended by
+  presence expiry: a presence naming the generation, stamped after the close's
+  instant, that commits before the close is recorded, since the close's cleanup
+  ends only presence connected and last heartbeated at or before that instant
+  and a survivor enqueues, within 90 s, a close dated at the lapse, recorded
+  when it runs; a presence the generation policy admits, stamped after the
+  recorded close, naming a generation older than the one the session's close row
+  records, as when two sockets of one session close newer first; and a presence
+  naming a generation whose close row has been removed; when the whole host
+  sleeps or its virtual machine is paused, the process's monotonic clock can
+  stop with it, and the process then fences at its first refused renewal after
+  it runs again, not at its local deadline; the client-state row's 30-day lease
+  stays as a backstop.
 - **Second close:** two survivors' closes of one record share their keys and
   are one entry each; a clean close and a survivor's close of one generation
   are two. Whichever runs first ends the rows and closes the guards. A close of
