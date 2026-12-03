@@ -74,11 +74,14 @@ it:
    at a later step instead; the leading candidate, not established, is that cell failing on its
    own on a slow store, and its fix is folded into the parked control's fix slice by ruling (G2).
    That slice is #1003, open, and its lane runs read the cell still red on slow runners.
-4. **Nothing is measured at scale.** The publication workload family has nine local points: over
+4. **Nothing is measured at scale.** The publication workload family has fifteen local points: over
    `rtc`, one room of three agents with one publisher (#923) and two rooms of three agents with
    two publishers each (#933); that first point under seeded loss, over `ws` and over `rtc`
    (#953); membership churn in rooms of three and of six agents over `rtc` (#995); and a granted
-   topic in a room of five, with subscription churn on it over `rtc` and over `ws` (#1009). The
+   topic in a room of five, with subscription churn on it over `rtc` and over `ws` (#1009); and a
+   rate at and above the publication cadence with each boundary's lateness measured, and three
+   points that send the games' measured frame sizes (#1031). Hosted manifest 25 is written and
+   has not run (#1031). The
    first hosted
    campaign has not run, and no latency or memory level is set (D643). The last hosted 50-agent
    delivery runs failed, on a cause that is fixed in code and has no hosted read.
@@ -657,6 +660,13 @@ it. #1021 (`8d6d07993`), which merged after #998 and before #1011, is not ALM.
   `browser/rallar.ts` budget from 340 to 341 KiB (P9). The limits page closes the voluntary leave
   and states three limits it leaves: a relay that unloads or crashes, a departure that fails after
   the drain, and a drain while the room's stage freezes re-plans.
+- **#1031.** The workload family's sixth pull request (queue item 4), which carries this update of
+  the plan: a required `lateness` parameter and a rate at and above the publication cadence with
+  each boundary's lateness measured, the games' frame sizes measured from the games' own builders
+  with three points that send them, and hosted manifest 25, whose principals the materialiser
+  resolves. Test tooling and documents only; fifteen local points; no hosted run dispatched. Its
+  figures are under P12, its finding under P13, and what it decided under the overnight
+  instruction of 2026-12-02 in section 8 (P1).
 
 ### In flight on 2026-12-02
 
@@ -1413,7 +1423,7 @@ Notes on the rows that need them:
 
 | Id  | Item                                                                             | Source                       | Class   |
 | --- | -------------------------------------------------------------------------------- | ---------------------------- | ------- |
-| P1  | Publication workload family: nine local points; no owner probes, no campaign     | #923, #933, #953, D642, D643 | Blocker |
+| P1  | Publication workload family: fifteen local points; no owner probes, no campaign  | #923, #933, #953, D642, D643 | Blocker |
 | P2  | Make-before-break routing has no hosted read                                     | D645                         | Blocker |
 | P3  | The baseline's hosted half; the local median is not a regression figure          | D652, D664, D695             | Should  |
 | P4  | The durable store runs 10 to 20 times slower on some CI runners                  | D761                         | Should  |
@@ -1424,7 +1434,8 @@ Notes on the rows that need them:
 | P9  | The `browser/rallar.ts` budget rose from 276 to 339 KiB; the headless one is 442 | D110, D758, #929, #947, #988 | Closed  |
 | P10 | Nothing is measured on a phone or a second browser engine                        | QoS plan, decision 12        | Should  |
 | P11 | One PostgreSQL with no failover; no TURN                                         | D643, decision 14            | Should  |
-| P12 | A publication boundary follows the previous opportunity, so lateness accumulates | #933                         | Decide  |
+| P12 | A publication boundary follows the previous opportunity, so lateness accumulates | #933, #1031                  | Decide  |
+| P13 | The RTC carrier hands on 20 of a session's own sends a second                    | #1031                        | Decide  |
 
 - **P1.** The campaign document lists thirteen prerequisites. Read against `main` today:
 
@@ -1437,9 +1448,9 @@ Notes on the rows that need them:
   | Delivered sample age from payload timestamps                         | Built (#923, #933), on one machine                      |
   | Platform fault steps, local                                          | Built                                                   |
   | Receipt truth and the held-send path                                 | Built; #885 completed it                                |
-  | Publication workload family and a run-time-principal hosted manifest | Rooms, publishers, seeded loss; no hosted manifest      |
+  | Publication workload family and a run-time-principal hosted manifest | Fifteen local points; manifest 25 written, not runnable |
   | Probes at the owners                                                 | Not built                                               |
-  | Byte sizes of the games' frames                                      | Not measured (checked)                                  |
+  | Byte sizes of the games' frames                                      | Measured from the games' builders and pinned (#1031)    |
   | Hosted fault step over the api role's units                          | Not built (checked)                                     |
   | Connect fix                                                          | Met (#813)                                              |
   | The campaign's own go-ahead, about 14 runs                           | Not given (decision 13); two guidance runs are approved |
@@ -1467,9 +1478,36 @@ Notes on the rows that need them:
   churns, membership or subscription. Its three local points run a granted room of five over
   `rtc`, and subscription churn in it over `rtc` and over `ws`: each subscriber got every frame,
   each churner every frame it was owed, and no excluded member and no unsubscribed churner
-  delivered a frame, in three runs each. Not built: a rate above the publication cadence, a
-  hosted manifest, and the clock offset between machines, which every hosted age holds. Only the
-  nine local points have a test that runs them, and no CI lane runs those tests.
+  delivered a frame, in three runs each. The sixth, #1031, made lateness a required parameter,
+  `{ kind: 'not-measured' }` or `{ kind: 'measured' }`: a measured publisher's page records ALM
+  diagnostics, and the record reads each opportunity of its lane against when it was due. A point
+  whose send interval is not longer than its cadence must measure, and is gated on nothing that
+  depends on lateness (P12). It measured the games' frames from the games' own builders and
+  pinned them: an AR Eye pose is 1,524 bytes on its lane and 1,867 bytes in a 3,058-byte envelope
+  as its director republishes it, the arena snapshot 6,939 to 25,782 bytes in an envelope of up to
+  29,635, a Relic motion frame 464 bytes and its snapshot repair up to 19,780 bytes in 23,238. The
+  largest is under a quarter of the 128 KiB envelope limit. Three points send those sizes. Its six
+  local points passed three runs each, but for the motion point over `rtc` alone (P13). It wrote
+  hosted manifest 25, the granted room of five, whose owner names each grantee by its agent,
+  `{principal:controller-NN}`; the materialiser resolves them from a file of each agent's
+  principal and refuses the manifest without one. The runner's step that reads those principals
+  is not built, and no hosted run was dispatched. Not built: that step, the clock offset between
+  machines, which every hosted age holds, and a hosted point of more than one room, which the
+  materialiser's one-group rule refuses. Only the fifteen local points have a test that runs them,
+  and no CI lane runs those tests.
+
+  What decision 13 still waits for, read after #1031: the runner's step that reads each agent's
+  principal, for any granted hosted point (in `hetzner-distributed-recipe-runner.yml` the
+  materialise step would pass `--principals`; an agent's principal is the `clientId` of the user
+  `<agentId>-<digest of the room>`, which exists only with `register_before_login`, and the
+  password that step needs is resolved after materialisation today), and the hosted API declaring
+  the family's granted topic, which no hosted configuration does; hosted manifests of the rung's own points, one room of
+  15 on each carrier, which need no principal, and for the stretch rung of five rooms either a
+  materialiser that admits several groups or five runs; the clock offset between machines; the
+  hosted fault step and the probes at the owners, neither built (queue item 7); the hosted half of
+  the same-regime baseline (P3); the two approved guidance runs of manifests 07 and 09, which have
+  no recorded result (P2); and which of the games' sizes the rung sends at its 2 messages a
+  second, the targets document saying only "the byte sizes the games' real frames send".
 
   The campaign's targets, as ruled on 2026-11-27 while the seeded-loss slice was planned, each the
   recommended option. Fault leg 2 keeps its mechanism and is reworded: over `rtc` and
@@ -1489,7 +1527,8 @@ Notes on the rows that need them:
   and subscription churn needs a granted-topic point, which the family does not have. After
   them, by #933's follow-up: a rate above the cadence, as a report-only parameter first (P12),
   and the hosted half, which is a manifest whose roles resolve their principals at run time, the
-  clock offset between machines, and the games' frame sizes.
+  clock offset between machines, and the games' frame sizes. #1031 builds the rate, the frame
+  sizes and the manifest; the clock offset and every hosted run are left.
 
 - **P2.** Manifests 07 and 09 failed at 50 agents on a layout re-plan landing inside the stream.
   Two guidance runs after the merge are approved and have no recorded result. Which server path
@@ -1581,8 +1620,9 @@ Notes on the rows that need them:
   dropped. A publication boundary is one cadence after the previous opportunity ran, not a point
   on a grid, so lateness accumulates. On a virtual clock the stage gave 94 of 100 expected
   admissions at 3.6 ms a send and 15 ms of lateness, under the 0.95 that point would have gated
-  on. A `publishIntervalMs` below the cadence is still refused
-  (`publish-interval-below-cadence`), so no point of the family sends above it. Whether the
+  on. A `publishIntervalMs` below the cadence was then refused
+  (`publish-interval-below-cadence`), so no point of the family sent above it; #1031 replaces that
+  refusal with the rule below. Whether the
   boundary should follow a grid, or the drift is the contract and a point above cadence is read
   against measured lateness, had no ruling. Ruled on 2026-11-27: the drift is the contract for now;
   a point at or above the cadence reports measured lateness before anything is gated, and the
@@ -1590,6 +1630,37 @@ Notes on the rows that need them:
   above cadence. Since 2026-12-02 item 26 (a) also removes one cause of lateness the triage found:
   the stage awaits each due lane's carrier submit in turn, so one slow carrier delays its sibling
   lanes' boundaries.
+
+  Measured by #1031 on real pages, on one 4-CPU machine other sessions were using: three points
+  whose lane stays busy, at a 100, a 50 and a 33 ms cadence, twelve runs, nine over `rtc` and
+  three over `rtc-with-ws-fallback`. A boundary
+  ran about 2 ms late at each cadence (means of 1.57 to 2.07 ms): of 8,489 boundaries 8,481 ran 0
+  to 4 ms late and eight 5 to 13 ms. Against a grid over the same staged values the stage ran
+  1.6 to 1.9 % fewer opportunities at 100 ms, 3.9 % at 50 ms and 4.5 to 5.9 % at 33 ms: the cost is
+  the lateness as a share of the cadence. So the 0.95 that #933 planned holds at 100 ms, holds by
+  one point at 50 ms and fails in five of the six runs at 33 ms. No opportunity ran less than a cadence after the one
+  before, and every staged value ended admitted or superseded. Where the lane idles between sends
+  an opportunity ran 0 to 3 ms after its value was staged. The publisher's page had diagnostics
+  on; beside the same point without them no cost showed. The figures and their limits are in
+  `packages/shared-test/rallar-bb-test/docs/alm-publication-workload.md`. The points gate what
+  does not depend on lateness: every offered frame staged, every staged value settled, no boundary
+  early, and each subscriber getting the family's band of what the stage measured admitted. The
+  question to decide again, now with the figure, is put in section 8 and not decided.
+- **P13.** [Run by #1031, six runs; the limit read in the code and in
+  `docs/rallar-api-reference.md`.] The RTC carrier hands on 20 of a session's own sends a second
+  (`toRateLimiter`, `packages/shared/resilience/rate-limiter.ts`, given to the carrier in
+  `packages/shared-web/browser/rtc/initialise-browser-rtc-runtime.ts`). The workload point at
+  Relic's 33 ms as its cadence admitted about 28.5 frames a second. Over `rtc` alone the carrier
+  refused 266, 266 and 269 of the 955, 953 and 952 the stage admitted, as `rate-limited`, and each
+  subscriber got 689, 687 and 683: a live frame refused there is not sent again, and the stage's
+  `admitted` had counted it. Over `rtc-with-ws-fallback` the refused frames went to WS, and 947 of
+  947, 943 of 943 and 948 of 949 arrived. `validateALPublicationPolicy` admits a cadence under
+  50 ms, and `docs/rallar-alm-limits.md` does not state the limit. Neither game sends a live
+  publication above 20 a second: their pose and motion frames go on a data-channel lane. AR Eye's
+  director does republish every accepted pose as its own ALM send, 20 a second for every moving
+  player, its own included, on `rtc-with-ws-fallback`: 160 a second in a room of eight. By this
+  limit all but 20 a second of them would go to WS,
+  which was not read further or run. What to do with it is put in section 8 and not decided.
 
 ### 5.4 Conformance, gates and test evidence
 
@@ -1609,6 +1680,17 @@ Notes on the rows that need them:
   every read failure has a root cause; promotion is the maintainer's decision in its own pull
   request (D639, D702). The ledger that counts exists (#882). The workflow reports success whatever
   the cells did, so only the ledger shows a red.
+
+  The count, read on 2026-12-02 over the last 40 `main` push runs (from `d904866` to `8d6d079`):
+  `ws` 28 green in a row of 37 read, and each of its two reds has a recorded cause
+  (`subscription-ordered-reconnect`, #882; `edge-order-unretried-loss-stream`, #970). So `ws`
+  meets the rule today. A read of the ledger that cannot download an artifact names that run
+  `ws/run/<id>` with no plan; read again alone, run 46245130521 attributes to
+  `edge-order-unretried-loss-stream`. `rtc` and `rtc-with-ws-fallback` are at 0: `rtc` waits on
+  R1b (item 18) and on `checkpoint-recovery`'s two product causes (G2), the fallback on the
+  server clock's retries (#1028). Making `ws` required is its own pull request and the maintainer's
+  decision (D702): proposed under the overnight instruction of 2026-12-02 (section 8), it lands
+  only when the maintainer confirms it.
 - **G2.** `relayed-gap-renewal` and `relayed-unreceipted-gap-renewal` over `rtc` (P4 is the
   cause as measured). `missing-recipient-retry` over `rtc` is closed: #822's start settle already waits on
   `rallar.browser.group_state.applied`, and the cell failed in none of 40 `main` push runs read on
@@ -1682,6 +1764,21 @@ Notes on the rows that need them:
   one, after the departure that a re-settle now covers; its two runs at its final head hold none.
   Decision 9 is ruled: the product diagnostic for a stored cancel is added, and the lane waits on
   it. Decision 9 is built (`message-end-stored`, R9; #999, merged 2026-12-02).
+
+  Two more reds were read on 2026-12-02 (#1028), each the product's. `checkpoint-recovery` over
+  `rtc` (run 46902319120): the receiver replaced its peer connection for the reloaded sender while
+  that connection's offer was in flight and refused the sender's answer, so the link formed only
+  after the sender's ICE restarted, 17.6 s later; meanwhile the first ack-timeout after the reload
+  found no prepared copy, charged the receipt, and the 3 x 2 s budget ended the message before any
+  copy left. Both fixes need a design (an RTC re-offer, or keeping a connection with an offer
+  outstanding; whether an attempt with no prepared copy is held), so the ledger records the cause
+  and the fix is a slice of its own. `subscription-ordered-reconnect` over the fallback carrier
+  (runs 46907767892 and 46951398099, both slow): a page's server clock failed its renewal, or its
+  first acquisition, on round trips above the 500 ms bound, with retries 2, 4 and 8 s apart, of
+  which only two fit the 10 s margin; the product then ends the connection and nothing reopens
+  it. #1028 retries both on a short backoff, bounds unchanged. That lowers the chance of a close;
+  it does not reopen a connection once closed, and the renewal's failure code was not recorded, so
+  the entry stays open until slow-regime runs read it green.
 - **G3.** #797 says the Postgres integration suite had eight failures on ALM receipt and
   presence-lease paths; #799 covers `native-receiver-receipts`, which the backlog still records
   timing out at 5 s. Both predate the last three weeks of work. Triage them first: close, or fix.
@@ -1694,7 +1791,12 @@ Notes on the rows that need them:
 - **G4.** The four-role, `granted-rtc`, relayed-renewal and lost-stream-start cells are withheld
   from hosted manifests 18 and 22. A static hosted manifest cannot name each role's principal. The
   cells the carrier matrix adds are `full` scope only and withheld from the hosted manifests too
-  (#922).
+  (#922). #1031 gives a hosted manifest a way to name a principal it cannot know: the recipe names
+  the agent, `{principal:<agentId>}`, and the materialiser replaces it from a file of each agent's
+  principal. The lane's cells can be re-keyed the same way once the runner reads those
+  principals; that step is not built. By the catalogue's own comments the relayed-renewal and
+  lost-stream-start cells are withheld for other reasons than principals (their evidence is
+  local), so this unblocks the four-role and `granted-rtc` cells only.
 - **G6.** Whether a repair commit or an ACK-timeout retry wrote a frame is not observable. Three
   smaller harness gaps sit beside it: no delta operator on a stats read, no executed cleanup
   phase in a recipe, and no declared start state beyond grants and subscriptions. Ruled on
@@ -2448,7 +2550,8 @@ triage, with its class now and where it ends:
 | T6  | Should | Queued: item 3                                                                                               |
 
 Of these 40: 5 closed, 10 ending as limits, 23 queued, and 2 that end in two ways or by a ruled
-deferral (P5, G3). The Blockers of 5.1 and 5.7 still open are R1 (item 21), T1 (item 2) and T4
+deferral (P5, G3). After the triage #1031 measured P12 and puts it again, and added P13, a Decide
+that ends nowhere yet: both are put in section 8, "Put by #1031, not decided". The Blockers of 5.1 and 5.7 still open are R1 (item 21), T1 (item 2) and T4
 (items 1 and 2); R5 goes with T1 and R18 with R1.
 
 ## 6. What 1.0 means
@@ -2522,7 +2625,7 @@ on `main`. Criterion 4 is met (#1004), and no other is met in full.
    `api-v1-cluster-suspended-server-fenced` reads a server suspended past its lease fenced and
    its client present again elsewhere; a PostgreSQL test pins the lone restart. Since #1010 the
    three-instance proof closes 1,000 lost sockets in under 60 s on CI.
-5. _The first rung is passed._ Open. The workload family has nine local points (#923, #933, #953, #995, #1009)
+5. _The first rung is passed._ Open. The workload family has fifteen local points (#923, #933, #953, #995, #1009, #1031)
    and nothing hosted. The campaign's fault leg 2 and its recovery rule for `live` are reworded by
    ruling (P1). No go-ahead now (decision 13).
 6. _The trust contract is written._ Open. S3 is closed: the server half by #937, the refusal at the
@@ -2566,7 +2669,7 @@ all.
 | B. Reliability       | No Blocker left in 5.1; each Decide ruled; one lifecycle across the hand-over | R1, R3 to R22, T1 to T3, T5, T6 | R3, R11, R15 to R17, R20 to R22, T2, T3 closed. R1, T1 in drafts.                                                                         |
 | C. A lane that gates | Full scope required on three carriers; no `unproven` proof in a 1.0 mode      | G1 to G3, G6, G9, T4            | Open. G9 closed. 7 of 16 `unproven` proofs left. Decisions 8, 9 on `main` (#998, #999); R1b open (#1003).                                 |
 | D. Trust             | Authorization debts closed; signing ruled; server limits enforced             | S1 to S8                        | S3, S4 closed. Signing open (#1005). Caps: slices 1 to 4 on `main`; #1018, #1019 open.                                                    |
-| E. Measured envelope | Workload family past its first point, probes, first rung, levels set          | P1 to P12, G4                   | Nine local points: loss, churn, a granted topic. Nothing hosted. #1011 merged. P9 closed.                                                 |
+| E. Measured envelope | Workload family past its first point, probes, first rung, levels set          | P1 to P13, G4                   | Fifteen local points: loss, churn, a granted topic, lateness. Nothing hosted. #1011 merged. P9 closed.                                    |
 | F. Product           | Upgrade rule, runbook, guide, a consumer per mode, adoption                   | C1 to C6, A1 to A8, A10, G5     | Open. A2, A5, A6, C3 closed; rule written (#1001). A10: second path written (#986). A3: ten groups ruled 2026-12-02; the rest is item 35. |
 
 ### The next two slices
@@ -2885,7 +2988,11 @@ and added one row to the matrix.
    closed (T4), the last of them, a granted publication to more than 256 subscribed sessions, by a
    server test (#949). The call-time refusal witness is built (#952); it closed no `unproven` proof.
    #998 also takes the cheap step #934 named: the control-server reload model replays
-   `repair-exhausted` over `ws` as well as `rtc`. Unblocked by: nothing. Meets:
+   `repair-exhausted` over `ws` as well as `rtc`. What was left after them (#1028):
+   `checkpoint-recovery`'s reload red is the product's, recorded with its cause, its fixes a slice
+   of their own; the fallback's reconnect red is the server clock's, whose retries #1028 shortens,
+   the entry open until slow runs read it green; the `ws` count meets G1, and its promotion is its
+   own pull request, for the maintainer to confirm. Unblocked by: nothing. Meets:
    `packages/shared-test/rallar-bb-test/conformance/alm/` and
    `packages/tests/shared-test/alm-carrier-matrix.test.ts`, which #943, #949 and #952 also changed.
    Joined on 2026-12-02: G6's `frame-written` diagnostic and the cells that read it, by the ruling
@@ -2919,7 +3026,11 @@ and added one row to the matrix.
    gated, as ruled for P12; the clock offset between machines; the games' frame sizes
    measured;
    a hosted manifest whose roles resolve their principals at run time, which also unblocks G4.
-   Beside it, run the two approved guidance runs of manifests 07 and 09 (P2). Unblocked by:
+   Beside it, run the two approved guidance runs of manifests 07 and 09 (P2). #1031 builds the
+   rate, with each boundary's lateness measured, the games' frame sizes with three points that send
+   them, and hosted manifest 25, whose principals the materialiser resolves. Left, each needing a
+   hosted run: the runner's step that reads each agent's principal, the clock offset between
+   machines, and the two guidance runs. Unblocked by:
    nothing. Meets:
    `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/`,
    `tests/playwright/rallar-black-box/full-stack-publication-workload.spec.ts` and
@@ -3317,7 +3428,9 @@ Each was put with a recommendation; this document takes none. On 2026-11-27 the 
 eighteen but 2 and 18, each as recommended unless the decision says otherwise; all of 2 but the
 receipt record's `end` is ruled since, and 18 was ruled on 2026-11-29. Two answers are still to
 come: the record's `end` (decision 2), after its measurement, and the campaign's go-ahead (decision
-13), asked again when the workload family runs hosted. The record the session kept of those rulings
+13), asked again when the workload family runs hosted. Two questions #1031 found are put under
+"Put by #1031, not decided" below, and what that pull request decided under the overnight
+instruction of 2026-12-02 is listed there to be confirmed. The record the session kept of those rulings
 of 2026-11-27 states each answer in a line, not in the words of the option chosen, so this plan
 states them as ruled and quotes none of them. The rulings of 2026-11-28 and 2026-11-29, which that
 record keeps word for word, are quoted. Four of 2026-11-29 were asked by the maintainer's other
@@ -3460,6 +3573,91 @@ reference set is not rerun on #885's later heads or on `main` as merged (R1).
     check behind "no game sends one": `git grep orderingKey` over `apps/` on `main` finds it in
     `apps/relic-hunters-v1/src/game/subscribe-relic-round-transitions.ts`, which reads a resync
     cursor, and in no game send.
+
+### Put by #1031, not decided
+
+- **P12 again, with its figure.** A busy lane's boundary runs about 2 ms late on a loaded 4-CPU
+  machine, which costs 2 % of a grid's opportunities at a 100 ms cadence, 4 % at 50 ms and 5 to
+  6 % at 33 ms (P12). Options: keep the drift as the contract and gate a point at or above the
+  cadence on what its stage measured admitted, as #1031's test does (the recommendation); put the
+  boundary on a grid, a change to `scheduleLane`, so a publisher is handed a cadence's worth of
+  opportunities whatever each one's lateness; or gate a share of the grid that depends on the
+  cadence.
+- **P13, the 20 a second hand-off limit.** Options: state it in the limits page and say that a
+  live publication cadence under 50 ms needs `rtc-with-ws-fallback` (the recommendation, a
+  document change; its cost is that the WS server's ruled default, counted and not yet enforced,
+  is also 20 sends a second with a burst of 40, so once enforced the two carriers together carry
+  about 40 a second a session); refuse at the send a publication policy whose cadence the carrier cannot
+  carry over `rtc` alone; or raise or scope the limit, after reading what AR Eye's director sends
+  through it.
+
+### Decided under the maintainer's overnight instruction of 2026-12-02, to be confirmed
+
+The maintainer's words that evening: "When there are questions, choose the recommended approach for
+me and continue." Each entry is a question #1031 would have asked, every option, the option taken
+and what it costs if wrong. None dispatches a hosted run, weakens a gate or writes outside
+AppInbox. Merging #1031 selects the supported-manifests run on the `main` push, as every change
+under `packages/shared-test/rallar-bb-test` does; that run will be the changed materialiser's
+first hosted use, on five manifests that name no principal and that it materialises byte for byte
+as before (pinned by its tests).
+
+- **How a rate above the cadence is parameterised (P1, P12).** Options: a required `lateness`
+  parameter, `not-measured` or `measured`, which turns diagnostics on on the publishers' pages
+  (taken); measure whenever the interval is under the cadence, with no parameter; read the
+  boundaries from the subscribers' arrival times, with no diagnostics. If wrong: one parameter and
+  its validator are renamed or removed; the figures stay.
+- **Where the regime starts (P12).** Options: at a send interval not longer than the cadence,
+  P12's "at or above the cadence" (taken), which also refuses the unmeasured point at exactly the
+  cadence that `main` admitted; only under the cadence. A point at or above it retains one value
+  and has no loss and no churn, each refused. If wrong: one comparison and three refusals change.
+- **What such a point gates (P12).** Options: nothing that depends on lateness: every offered
+  frame staged, every staged value settled, no boundary less than a cadence after the one before,
+  and each subscriber getting `minReceiveRatio` of what its room's stages measured admitted
+  (taken); a share of the grid's admissions, which the ruling rules out; report only, which a
+  broken run would pass. If wrong: the test's gates are replaced once P12 is decided again.
+- **The lateness points (P1).** Options: `one-room` with its lateness measured at 500, 100 and
+  50 ms, three runs each (taken); the point above the cadence alone. If wrong: two points are
+  removed.
+- **How the games' frames are measured (P1).** Options: from the games' own builders and the
+  product's sender in vitest, pinned exactly (taken); captured from a running two-player match in
+  a browser; both. If wrong: the capture is added; the pins stay as its cross-check.
+- **Which sizes the points send, and how (P1).** Options: an AR Eye pose as its director
+  republishes it (1,867 bytes) and a Relic motion frame (464 bytes) with the game's rate as the
+  cadence, offered above it so the lane stays busy, and the eight-player arena snapshot (21,084
+  bytes) once a second (taken); the same sizes all at the family's 500 ms; every measured kind.
+  If wrong: three points' parameters change.
+- **The motion point's carrier, after it failed over `rtc` (P13).** Asked as: "The motion point
+  failed its delivery gate in three runs of three: the RTC carrier refused 266 to 269 of about 950
+  admitted frames, `rate-limited`. What should the point do?" Options: run it on
+  `rtc-with-ws-fallback`, keep the gate, and record the `rtc` result as a finding (taken); keep it
+  on `rtc`, red, as the witness; take the refused hand-offs out of the gate. If wrong: one word of
+  the point changes.
+- **Where a hosted manifest's principals are resolved (P1, G4).** Asked as: "A recipe cannot carry
+  a principal it learns during the run into a grant's path. How do a hosted manifest's roles get
+  their principals?" Options: when the run is materialised, the manifest naming each grantee by
+  its agent and the materialiser replacing it from a file the runner gives it (taken); in the
+  recipes, each member announcing its principal and the owner granting from what it heard, which
+  needs a harness-runtime change that ships in the headless agent's bundle; not now, only a
+  room-topic manifest. If wrong: the materialiser's input and one resolver module are removed; the
+  manifest and its tests stay.
+- **Which point the manifest runs (P1).** Options: `granted-one-room`, five agents for 30 s, the
+  smallest point that needs a principal (taken); the first rung's room of 15, which needs none.
+  If wrong: one more entry is added.
+- **The materialiser refuses any manifest that still names a principal (P1).** Options: refuse
+  every materialised manifest whose text holds `{principal:`, and one that names principals when
+  no file is given (taken); pass an unresolved manifest on and let its first grant fail in the
+  run. If wrong: two refusals are removed.
+- **The lane's resolver admits a principal that is itself a placeholder (G4).** Options: check for
+  a malformed placeholder before substituting, so `{principal:agent-2}` can be re-keyed to
+  `{principal:controller-02}` with the one resolver (taken); a second function for re-keying. If
+  wrong: one hunk is reverted and the re-keying gets its own function.
+- **The family's subscribe command id (P1).** The hosted manifests' test refuses any manifest
+  string that holds "token". Options: rename the family's `-subscribe-token` command to
+  `-subscribe-election` (taken); exempt the family's manifest from that check, which would weaken
+  it. If wrong: the id is renamed back and the hit is classified in that test.
+- **No change to the hosted runner tonight (P1).** Options: leave the step that reads each
+  agent's principal unbuilt, since only a hosted run can prove it, and have the materialiser
+  refuse the manifest until it exists (taken); write the step unrun. If wrong: nothing to undo.
 
 ### Rulings of 2026-11-27 to 2026-12-02 on the work in progress
 
@@ -4668,6 +4866,30 @@ leaves A3's list; the roadmap's rows are not rewritten, by the maintainer's note
   changed: the publisher is constructed before the cluster publication, as D649 did for the
   connection service. It joins the small-fixes queue item, after #1002 and #1003." (queue item 26).
 
+### Decided under the maintainer's overnight instruction of 2026-12-02, to be confirmed
+
+The maintainer's words, relayed by the controller session: "When there are questions, choose the
+recommended approach for me and continue." Each line is the question as it would have been put,
+every option, the one taken, and what it costs if it is wrong.
+
+- **The fallback carrier's clock close (G2, #1028).** How is the red of
+  `subscription-ordered-reconnect` over `rtc-with-ws-fallback` closed? Options: retry the server
+  clock's first acquisition and its renewal on a short backoff in the product, bounds unchanged
+  (Recommended); give the lane's agent the application's clock-loss reconnect; record the cause
+  only; widen the 500 ms round-trip bound. Taken: the first. Cost if wrong: a page on a slow device
+  sends a few more clock requests before it ends its connection, and if the round trip was not the
+  failure the cell stays intermittent and the ledger says so.
+- **`checkpoint-recovery`'s reload red (G2, #1028).** Fix the two product causes here, or record
+  them? Options: record the cause in the ledger and design both fixes in a slice of their own
+  (Recommended); fix the receipt budget's held check here and record the RTC part; fix both here.
+  Taken: the first. Cost if wrong: the cell stays intermittent over `rtc` until that slice lands;
+  `rtc` cannot count before R1b lands anyway.
+- **Making `ws` required (G1).** `ws` meets D702's rule. Options: promote `ws`'s full scope in its
+  own pull request now (Recommended); wait for the maintainer. Taken: the first, as a proposed slice
+  of its own; under D702 the promotion is the maintainer's decision, so its pull request lands only
+  when the maintainer confirms it. Cost if wrong: every pull request the lane selects waits on
+  `ws`'s full scope, and a `ws` flake reddens it until it is fixed.
+
 ### R10, 2026-12-02: decisions taken overnight, and two questions not asked yet
 
 The maintainer was away. Each decision below was decided under the maintainer's overnight
@@ -4735,7 +4957,6 @@ Each gives every option, the one taken and what it costs if wrong. Built in #102
     build it; (b) park the identity change as a new key. Taken: (a); the identity change is a
     commit of its own (2803d54e7) so that it can be taken out alone. Cost if wrong: that commit is
     reverted; the charge by request number stands without it.
-
 12. **The bundle budget.** `browser/rallar.ts` measures 350,205 bytes (341.997 KiB) on #1027 merged
     with `main` `34938fc47`, which itself measures 349,811 (341.612 KiB) against the budget of 342 KiB
     that #1002 set. Options: (a) keep the budget at 342, the smallest whole KiB above the measure,

@@ -146,7 +146,7 @@ describe('the recipes of a point on the granted topic', () => {
             commands: [
                 {
                     kind: 'messages.subscribe',
-                    commandId: 'publication-workload-subscriber-subscribe-token',
+                    commandId: 'publication-workload-subscriber-subscribe-election',
                     connection: 'publication-workload-subscriber',
                     subscriptionId: 'publication-workload',
                     timeoutMs: 5_000
@@ -155,7 +155,7 @@ describe('the recipes of a point on the granted topic', () => {
                     kind: 'assert',
                     commandId: 'publication-workload-subscriber-assert-subscribed',
                     source: 'resultCache.publication-workload-subscriber-subscribe:i{loop.iteration}:c1:' +
-                        'publication-workload-subscriber-subscribe-token.value.status',
+                        'publication-workload-subscriber-subscribe-election.value.status',
                     operator: 'equals',
                     expected: 'active',
                     timeoutMs: 5_000
