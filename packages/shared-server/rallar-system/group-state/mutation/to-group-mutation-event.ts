@@ -83,8 +83,14 @@ export function toGroupMutationEvent(input: GroupMutationEventInput): GroupEvent
 function toGroupEventPayload(
     { eventType, members, command, publicationGrantEffects, directorPresenceChanged }: GroupMutationEventInput
 ): GroupEvent['payload'] {
-    if (directorPresenceChanged) return { directorPresenceChanged: true };
-    if (command.operation === 'reconfigureGroup' || command.operation === 'resetGroupFormation') {
+    if (directorPresenceChanged) {
+        return { directorPresenceChanged: true };
+    }
+    // A drain is commanded too (ruling 6): a room that holds automatic re-plans still moves its relay out before it leaves.
+    if (
+        command.operation === 'reconfigureGroup' || command.operation === 'resetGroupFormation' ||
+        command.operation === 'drainPresence'
+    ) {
         return { topologyReplanOrigin: 'commanded' };
     }
     if (command.operation === 'grantGroupPublication' || command.operation === 'revokeGroupPublication') {

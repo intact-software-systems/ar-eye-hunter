@@ -322,6 +322,7 @@ describe('Quick Join through the browser facade and HTTP workflow', () => {
             newPresenceGenerationId: () => crypto.randomUUID(),
             options: { scope },
             stateStore,
+            roomLayoutSlots: { readAccepted: () => undefined },
             connect,
             requireSession,
             readPublicationKey: async () => {

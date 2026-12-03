@@ -362,7 +362,7 @@ async function reserveGroupRevision(queue: InMemoryQueueBox, input: ProcessGroup
         origin: input.origin,
         requestedAtEpochMs: NOW,
         expireAtEpochMs: 4_000_000_000_000,
-        timing: { window: { debounceMs: 0, maxWaitMs: 0 }, replanNotBeforeEpochMs: null, expectedMembersArrived: false },
+        timing: { window: { debounceMs: 0, maxWaitMs: 0 }, replanNotBeforeEpochMs: null, expectedMembersArrived: false, sessionDrainStarted: false },
         senderId: 'criterion-server',
         previousEntry: await queue.getItem(toCoalescedGroupRevisionKey(input.group.group)) ?? null
     });

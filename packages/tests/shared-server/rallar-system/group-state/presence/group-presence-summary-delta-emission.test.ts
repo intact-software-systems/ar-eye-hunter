@@ -16,7 +16,6 @@ import { createTestGroupStateRepository } from '@shared-test/shared-server/creat
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
-import { validateGroupStateDeltaEnvelope } from '@shared/api/group-state-delta.ts';
 import type { GroupStateDeltaEnvelope } from '@shared/api/group-state-delta.ts';
 import type { GroupEvent } from '@shared/api/group-types.ts';
 import type { GroupPresenceSummaryWorkData } from '@shared/queuebox/GroupPresenceSummaryEntryContract.ts';
@@ -28,6 +27,7 @@ import { GroupBarrierRepository } from '../group-barrier-repository.ts';
 import { groupRef, SCOPE } from '../mutation/group-mutation-test-runtime.ts';
 import {
     createService,
+    decodeGroupStateDeltaRow,
     readSummaryWork,
     SUMMARY_EXPANSION_TRACE_ID,
     toSummaryExpansion
@@ -53,7 +53,7 @@ describe('group presence summary delta emission', () => {
         expect(eventMessage.id.traceId).toBe(SUMMARY_EXPANSION_TRACE_ID);
         expect(eventMessage.id.senderId).toBe(WS_SERVICE_PEER_ID);
         expect(eventMessage.delivery?.ack).toBe('receiver');
-        expect(decodeEventRowPayload(eventRow)).toEqual(
+        expect(decodeGroupStateDeltaRow(eventRow)).toEqual(
             computeGroupStateDeltaEnvelope({
                 event: result.command.event,
                 coalescedEvents: result.read.coalescedEvents,
@@ -210,15 +210,6 @@ function topicIds(entries: readonly ResourceEntry[]): readonly string[] {
     return entries.map((entry) => entry.key.topicId);
 }
 
-function decodeEventRowPayload(entry: ResourceEntry): GroupStateDeltaEnvelope {
-    return decodeGroupStateDeltaEnvelope(JSON.parse(decodePersistedALMessage(entry.resource).payload.resource));
-}
-
-function decodeGroupStateDeltaEnvelope(value: unknown): GroupStateDeltaEnvelope {
-    validateGroupStateDeltaEnvelope(value);
-    return value;
-}
-
 function tamperEventRowEnvelope(
     entry: ResourceEntry | undefined,
     tamper: (envelope: GroupStateDeltaEnvelope) => GroupStateDeltaEnvelope
@@ -227,7 +218,7 @@ function tamperEventRowEnvelope(
         throw new Error('Expected emitted group state event row');
     }
     const message = decodePersistedALMessage(entry.resource);
-    const envelope = decodeEventRowPayload(entry);
+    const envelope = decodeGroupStateDeltaRow(entry);
     const tamperedMessage: ALMessage = {
         ...message,
         payload: {

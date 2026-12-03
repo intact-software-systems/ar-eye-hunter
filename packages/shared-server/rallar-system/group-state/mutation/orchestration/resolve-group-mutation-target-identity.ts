@@ -17,7 +17,10 @@ export function resolveGroupMutationTargetPrincipalId(
     if (command.operation === 'connectPresence') {
         return command.input.principalId;
     }
-    if (command.operation === 'heartbeatPresence' || command.operation === 'disconnectPresence') {
+    if (
+        command.operation === 'heartbeatPresence' || command.operation === 'drainPresence' ||
+        command.operation === 'disconnectPresence'
+    ) {
         return command.input.principalId ?? command.input.actorPrincipalId;
     }
     return command.input.actorPrincipalId;
