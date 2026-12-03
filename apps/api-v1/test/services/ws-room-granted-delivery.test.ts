@@ -1037,6 +1037,7 @@ function createSnapshot(grants: Grants, snapshotVersion = 3, principalIds: reado
             generationId: `generation-${sessionId}`,
             connectionGenerationId: `ws-generation-${sessionId}`,
             publicationKey: null,
+            drainingAtEpochMs: null,
             generationVersion: 1,
             status: 'active',
             connectedAtEpochMs: 1,

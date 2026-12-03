@@ -36,7 +36,7 @@ The states:
 | Closed by #N                     | A merged pull request removed it. It is listed under [Closed](#closed) and kept out of the sections.                                              |
 | Preview                          | A capability that ships labelled preview (see [Preview capabilities](#preview-capabilities)).                                                     |
 
-Every entry states `main` as of #998. Pull requests that are open are listed in
+Every entry states `main` as of #1011. Pull requests that are open are listed in
 [Changed by open pull requests](#changed-by-open-pull-requests).
 
 ## Ordering
@@ -366,10 +366,18 @@ test or a documented limit may prove a cell the lane cannot stage.
   - Applies to: `rtc-with-ws-fallback`; hop-ordered room tracks.
   - Removed by: Part of the one-lifecycle work above.
   - Source: [API reference, the **Limits:** paragraph](rallar-api-reference.md#ordering-repair-and-resynchronization). [T1]
-- **Open: changed by #1011.** Over `rtc`, a member that relays live frames and leaves the room closes its lanes at once, and the members below it get no live frame until the next layout is accepted, about 0.8 to 1.6 s in local runs. A live frame is not sent again. Make-before-break covers a planned re-plan, not a leave.
+- **Stated limit for 1.0.** A relay whose page unloads or crashes has no time to drain: the members below it get no live frame until the next layout is accepted, about 0.8 to 1.6 s in local runs.
   - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`; `live` sends through a relay.
-  - Removed by: #1011 (open): a relay's `rooms.leave` drains before it leaves.
-  - Source: the membership-churn point of the publication workload family (#995); `packages/tests/shared/multicast/rtc-relay-leave-delivery.test.ts` in #1011. Ruled 2026-11-29: "Record it, queue a fix design (Recommended)". [P1, plan item 22]
+  - Removed by: Nothing planned for 1.0.
+  - Source: [plan item 22](../plans/active/alm-v1-production-readiness.md) and #1011. Ruled 2026-11-30: "State it as a 1.0 limit (Recommended)". [plan item 22, ruling 5]
+- **Stated; not ruled.** A relay's departure that fails after its drain (a 5xx or a network failure) rejects `rooms.leave` and leaves the session marked draining, so the room keeps planning it out while it still relays over the layout it holds. It stays so until the app retries the leave, the page reconnects with a new presence generation, or the presence lease ends.
+  - Applies to: `rtc`; `rooms.leave` of a relay.
+  - Removed by: Nothing planned; retry the leave.
+  - Source: [API reference, `rooms.leave`](rallar-api-reference.md); `packages/tests/shared-web/rooms/leave-room-relay.test.ts`; #1011. [plan item 22]
+- **Stated; not ruled.** A drain's re-plan is frozen as any re-plan is while the room's lifecycle stage freezes topology work (`connecting`, `reconnecting`). The relay then sees no promotion, waits its 5 s cap and leaves as it did before the drain, so the members below it can lose live frames until the next layout. A drain the server does not mark because the room has already replaced the relay layout the browser holds leaves at once: the drain's answer names the newer accepted layout. A drain that fails (a 5xx after the retries, a timed-out command) leaves at once, as before the drain.
+  - Applies to: `rtc`; a relay that leaves while its room connects or reconnects.
+  - Removed by: Nothing planned.
+  - Source: `resolveGroupTopologyWorkDisposition` in [`resolve-group-topology-work-disposition.ts`](../packages/shared/api/group-lifecycle/resolve-group-topology-work-disposition.ts); `RELAY_DRAIN_PROMOTION_CAP_MS` in [`leave-room.ts`](../packages/shared-web/browser/rooms/leave-room.ts); #1011. [plan item 22]
 - **Stated limit for 1.0.** A copy a relay handed over while it was an authorized neighbour is delivered after that relay left the room or was removed; for a send with no publisher proof that relay is the only witness of its content.
   - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`.
   - Removed by: Nothing planned.
@@ -515,6 +523,19 @@ who looks for it finds where it went.
   that holds the session (`rtc-signaling-cluster-delivery.test.ts`).
 - **Closed by #1004.** A crashed server's sessions stayed in room presence; the presence entry
   under [Delivery and repeats](#delivery-and-repeats) states what is left. [R3]
+- **Closed by #1011.** Over `rtc`, a member that relayed live frames and left the room closed its
+  lanes at once, and the members below it got no live frame until the next layout was accepted,
+  about 0.8 to 1.6 s in local runs; a live frame is not sent again, and make-before-break covers a
+  planned re-plan, not a leave. A relay's `rooms.leave` now drains first: the room re-plans without
+  it while it still relays, and it departs half the overlap after its promotion, so a voluntary
+  leave loses no live frame. Accepted on 2026-12-02 in eight local `six-agent-churn` runs over
+  `rtc`, five with a stable subscriber behind a leaving churner and no frame lost. Found by the
+  membership-churn point of the publication workload family (#995);
+  `packages/tests/shared/multicast/rtc-relay-leave-delivery.test.ts`. Ruled 2026-11-29: "Record it,
+  queue a fix design (Recommended)"; ruled 2026-11-30: "O1 drain, then leave (Recommended)". The
+  three relay entries under [Carriers](#carriers) state what is left: a relay that unloads or
+  crashes, a departure that fails after the drain, and a drain while the room's stage freezes
+  re-plans. [P1, plan item 22]
 
 ## Changed by open pull requests
 
@@ -529,8 +550,6 @@ Each line names the open pull request and the entries on this page it changes. N
   cannot sign ([Carriers](#carriers)): a page without WebCrypto then receives no RTC room send.
 - #1006: one lifecycle across the hand-over of `rtc-with-ws-fallback` ([Carriers](#carriers),
   three Blockers); a design, nothing built.
-- #1011: a relay that leaves ([Carriers](#carriers)); built: a relay's `rooms.leave` drains
-  before it leaves.
 - #1018: a second copy of a live message id ([Delivery and repeats](#delivery-and-repeats)); a
   draft that builds the refusal.
 - #1019: latest-wins and replacement supersedence keyed by the proven sender

@@ -87,6 +87,7 @@ export interface AuthoritativeTopologyReceipt {
 const GROUP_RECEIPT_RESULT_COMMAND_TYPES: ReadonlySet<string> = new Set([
     AppInboxType.GROUP_PRESENCE_CONNECT,
     AppInboxType.GROUP_PRESENCE_HEARTBEAT,
+    AppInboxType.GROUP_PRESENCE_DRAIN,
     AppInboxType.GROUP_PRESENCE_DISCONNECT,
     AppInboxType.GROUP_PRESENCE_EXPIRE,
     AppInboxType.GROUP_TOPIC_SUBSCRIBE,

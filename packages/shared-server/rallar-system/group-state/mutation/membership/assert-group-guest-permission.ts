@@ -39,6 +39,7 @@ export function assertGroupGuestPermission({ command, read, session, now }: Gues
             break;
         case 'connectPresence':
         case 'heartbeatPresence':
+        case 'drainPresence':
         case 'disconnectPresence':
         case 'subscribeGroupTopic':
         case 'unsubscribeGroupTopic':

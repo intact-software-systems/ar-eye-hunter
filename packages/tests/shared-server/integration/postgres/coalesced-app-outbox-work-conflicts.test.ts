@@ -264,7 +264,7 @@ function computeRevisionWork(
         groupSnapshot: topologyGroupSnapshot(ref),
         requestedAtEpochMs,
         expireAtEpochMs: requestedAtEpochMs + 60_000,
-        timing: { window: { debounceMs: 0, maxWaitMs: 0 }, replanNotBeforeEpochMs: null, expectedMembersArrived: false },
+        timing: { window: { debounceMs: 0, maxWaitMs: 0 }, replanNotBeforeEpochMs: null, expectedMembersArrived: false, sessionDrainStarted: false },
         senderId: 'coalesced-conflicts',
         origin,
         previousEntry
@@ -283,7 +283,7 @@ function computeParkedRevisionWork(ref: GroupRef, reservedHead: ResourceEntry): 
         groupSnapshot: topologyGroupSnapshot(ref),
         requestedAtEpochMs,
         expireAtEpochMs: requestedAtEpochMs + 60_000,
-        timing: { window: { debounceMs: 30_000, maxWaitMs: 30_000 }, replanNotBeforeEpochMs: null, expectedMembersArrived: false },
+        timing: { window: { debounceMs: 30_000, maxWaitMs: 30_000 }, replanNotBeforeEpochMs: null, expectedMembersArrived: false, sessionDrainStarted: false },
         senderId: 'coalesced-conflicts',
         origin: 'automatic',
         previousEntry: reservedHead

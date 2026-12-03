@@ -11,7 +11,8 @@ the rulings of the evening. A sixth reading, on 2026-12-02, carries it to `main`
 the sixteen pull requests that merged after #989 (#988 and #987, which also merged after #989,
 are in the earlier list), and the ten ALM pull requests open that day. It was carried the same
 day to `main` at `8d6d07993` for #999 and #998, which merged that evening, so eight of the ten are
-open; #1021, which merged with them, is not ALM. Section 2 says what each reading covers.
+open; #1021, which merged with them, is not ALM. On 2026-12-03 it was carried to `main` at
+`b4ed2cb53` for #1011, so seven of the ten are open. Section 2 says what each reading covers.
 
 This file answers three questions: where ALM stands, what is left before it can be called a
 reliable part of the Rallar product, and in what order to do it. It is a written multi-slice spec
@@ -173,8 +174,9 @@ covers the ten ALM pull requests open that day, #998, #999, #1002, #1003, #1005,
 #1018, #1019 and #1022, read from their bodies, and names #1015, a draft plan for ALM after 1.0, as
 a pointer. A statement that rests on it names its pull request or says "checked after #1010". No
 figure was measured for it. It was carried the same day to `main` at `8d6d07993` for #999 and
-#998, which merged that evening (section 4); #1021, which merged with them, is not ALM. Eight ALM
-pull requests are open: #1002, #1003, #1005, #1006, #1011, #1018, #1019 and #1022. The same day a triage of the ALM leftovers this plan did not track
+#998, which merged that evening (section 4); #1021, which merged with them, is not ALM. On
+2026-12-03 it was carried to `main` at `b4ed2cb53` for #1011 (section 4). Seven ALM pull requests
+are open: #1002, #1003, #1005, #1006, #1018, #1019 and #1022. The same day a triage of the ALM leftovers this plan did not track
 checked each one against the code at `d573ea3fc`, and the maintainer ruled the ones that needed a
 ruling; its checks and outcomes are recorded in 5.9 and its rulings in section 8.
 
@@ -626,11 +628,11 @@ it.
   by the ruling "Assert under 60 s in CI"; it took 50.5 s on CI and 26.1 to 29.6 s locally, where it
   took 94 s before. "This change writes nothing outside AppInbox" (R3).
 
-### Merged on 2026-12-02 after the sixth reading
+### Merged on 2026-12-02 and 2026-12-03 after the sixth reading
 
-In the order they merged, the evening of 2026-12-02, each read from its commit message, its diff
-on `main` and its body as the sixth reading recorded it. #1021 (`8d6d07993`), which merged after
-them, is not ALM.
+In the order they merged, #999 and #998 the evening of 2026-12-02 and #1011 early on 2026-12-03,
+each read from its commit message, its diff on `main` and its body as the sixth reading recorded
+it. #1021 (`8d6d07993`), which merged after #998 and before #1011, is not ALM.
 
 - **#999** (`37f57a4aa`). Decision 9 (G2, R9, queue item 1), "add the product diagnostic; the lane
   waits on it": the outbound runtime states `message-end-stored` (`msgId`, `endedReason`,
@@ -647,11 +649,20 @@ them, is not ALM.
   the two cells that provoke one. It also makes the control-server reload model replay
   `repair-exhausted` over `ws`, the follow-up of #934 that item 1 names, and updates the flake
   ledger.
+- **#1011** (`b4ed2cb53`). A relay that leaves (queue item 22): a relay's `rooms.leave` drains
+  first. A presence route `.../drain` (AppInbox `GROUP_PRESENCE_DRAIN`) marks a relaying session,
+  planning leaves it out, and the browser keeps relaying for half the overlap before it writes its
+  departure, by eight rulings, each the recommended option. In eight local `six-agent-churn` runs
+  over `rtc` no stable subscriber behind a leaving churner lost a frame. It raises the
+  `browser/rallar.ts` budget from 340 to 341 KiB (P9). The limits page closes the voluntary leave
+  and states three limits it leaves: a relay that unloads or crashes, a departure that fails after
+  the drain, and a drain while the room's stage freezes re-plans.
 
 ### In flight on 2026-12-02
 
 None of these is on `main`. Each is as its body states it on 2026-12-02. #984, in flight at the
-last reading, is merged (above), and so are #999 and #998, merged that evening (above).
+last reading, is merged (above), and so are #999 and #998, merged that evening, and #1011, merged
+early on 2026-12-03 (above).
 
 - **#1002, R1's ceiling and its typed refusal (queue item 21, decision 18).** Draft. Its body holds
   the design in `plans/active/alm-r1-ordered-track-ceiling.md` and a measurement of one ordered
@@ -678,12 +689,6 @@ last reading, is merged (above), and so are #999 and #998, merged that evening (
   four matrix proofs it closes and a fifth after T6, and seven questions for the maintainer, of
   which "Two are database writes outside AppInbox, put in the words of the rule." Its body says
   nothing is built before the rulings; its file list also holds source and test files.
-- **#1011, a relay that leaves (queue item 22).** Ready. A relay's `rooms.leave` drains first: a
-  presence route `.../drain` (AppInbox `GROUP_PRESENCE_DRAIN`) marks a relaying session, planning
-  leaves it out, and the browser keeps relaying for half the overlap before it writes its
-  departure, by eight rulings, each the recommended option. In eight local `six-agent-churn` runs
-  over `rtc` no stable subscriber behind a leaving churner lost a frame. It raises the
-  `browser/rallar.ts` budget from 340 to 341 KiB (P9).
 - **#1018, caps slice 5 (S7, queue item 10).** Draft. A second copy of a live message id is answered
   as a duplicate whatever dedup key it names, by the rulings #994's body records. Its body: "the
   approved `alm-inbound-admission` store writes the duplicate path's rows in place of a
@@ -1549,6 +1554,9 @@ Notes on the rows that need them:
   Asked on 2026-12-02, the maintainer answered "Accept 340 KiB (Recommended)": the rise is ruled
   after the fact and P9 is closed as an item. Later rises are put to the maintainer one by one;
   #999, on `main` since 2026-12-02, measured 347,280 of 348,160 bytes, under the budget.
+  #1011, on `main` since 2026-12-03, raised the budget to 341 KiB (checked in
+  `packages/shared-web/bundle-budgets.json` at `b4ed2cb53`); item 22's quoted rulings do not name
+  that rise, and whether one covers it is not read for this record.
 - **P10.** Ruled on 2026-11-27 (decision 12): one phone and one second browser engine are run in
   the first rung and reported, not gated.
 - **P11.** Ruled on 2026-11-27 (decision 14): TURN and PostgreSQL failover both stay outside 1.0,
@@ -2551,7 +2559,7 @@ all.
 | B. Reliability       | No Blocker left in 5.1; each Decide ruled; one lifecycle across the hand-over | R1, R3 to R22, T1 to T3, T5, T6 | R3, R11, R15 to R17, R20 to R22, T2, T3 closed. R1, T1 in drafts.                                                                         |
 | C. A lane that gates | Full scope required on three carriers; no `unproven` proof in a 1.0 mode      | G1 to G3, G6, G9, T4            | Open. G9 closed. 7 of 16 `unproven` proofs left. Decisions 8, 9 on `main` (#998, #999); R1b open (#1003).                                 |
 | D. Trust             | Authorization debts closed; signing ruled; server limits enforced             | S1 to S8                        | S3, S4 closed. Signing open (#1005). Caps: slices 1 to 4 on `main`; #1018, #1019 open.                                                    |
-| E. Measured envelope | Workload family past its first point, probes, first rung, levels set          | P1 to P12, G4                   | Nine local points: loss, churn, a granted topic. Nothing hosted. #1011 open. P9 closed.                                                   |
+| E. Measured envelope | Workload family past its first point, probes, first rung, levels set          | P1 to P12, G4                   | Nine local points: loss, churn, a granted topic. Nothing hosted. #1011 merged. P9 closed.                                                 |
 | F. Product           | Upgrade rule, runbook, guide, a consumer per mode, adoption                   | C1 to C6, A1 to A8, A10, G5     | Open. A2, A5, A6, C3 closed; rule written (#1001). A10: second path written (#986). A3: ten groups ruled 2026-12-02; the rest is item 35. |
 
 ### The next two slices
@@ -2841,7 +2849,8 @@ design of why control replays lose their version fence. #988, merged since, meas
 `browser/rallar.ts` at 339.06 KiB and raised its budget to 340 (P9). Item 22, a relay that
 leaves, is added by the membership-churn rulings that evening (P1). By 2026-12-02 items 15 and 16
 are done (#990 and #997, #984), item 12's first fix is on `main` (#992), and items 1, 2, 5, 10,
-18, 21 and 22 each have an open pull request (section 4). Items 23 to 35 are added by the triage
+18 and 21 each have an open pull request (section 4); item 22 is done (#1011, on `main` since
+2026-12-03). Items 23 to 35 are added by the triage
 of 2026-12-02 of the leftovers this plan did not track, and by the maintainer's rulings that day
 (section 8); the same triage joined further leftovers to items 1, 2, 4, 5, 7, 9, 10, 11 and 18,
 each named at the item's end, and 5.9 says where every leftover went.
@@ -3073,7 +3082,7 @@ and added one row to the matrix.
     this reading; where the refusal is decided and what it returns is the slice's to name. Its
     design is the draft #1002, `plans/active/alm-r1-ordered-track-ceiling.md`, with a measurement
     of one ordered track on `main` at `ba2b97dad`.
-22. **A relay that leaves (P1), design first.** Ruled on 2026-11-29: "Record it, queue a fix
+22. **A relay that leaves (P1), design first. Done: #1011.** Ruled on 2026-11-29: "Record it, queue a fix
     design (Recommended)", then "Keep the gate; red is the witness (Recommended)". Over `rtc`, a
     room member that relays live frames and leaves closes its lanes at once, and the members below
     it get no live frame until the next layout is accepted, about 0.8 to 1.6 s in the local
@@ -3082,9 +3091,23 @@ and added one row to the matrix.
     subscriber more than 4 of its 90 frames. The fix's acceptance is that point passing with no
     frame lost behind a churner. Unblocked by: nothing. Meets: the RTC routing in
     `packages/shared/multicast/room-authority/` and the browser overlay, and the bundle budgets
-    (P9); the design names the rest. Built in #1011, open: a relay's `rooms.leave` drains first,
-    by eight rulings, each the recommended option; in eight local `six-agent-churn` runs no stable
-    subscriber behind a leaving churner lost a frame.
+    (P9); the design names the rest. Built in #1011, on `main` at `b4ed2cb53` since 2026-12-03: a
+    relay's `rooms.leave` drains first, by eight rulings, each the recommended option; in eight local
+    `six-agent-churn` runs no stable subscriber behind a leaving churner lost a frame.
+    - **Rulings.** Eight, asked one at a time in #1011, recommended option first. The answers, word
+      for word: 1, "O1 drain, then leave (Recommended)"; 2, "At the drain's end (Recommended)"; 3,
+      "Half the overlap (Recommended)"; 4, "Presence session state (Recommended)"; 5, "State it as a
+      1.0 limit (Recommended)"; 6, "Drain passes the hold (Recommended)"; 7, "Switch waits for the
+      drain (Recommended)"; 8, "Only a relay may drain (Recommended)". On 2026-11-30: 1, O1, drain then leave; 2, `rooms.leave` resolves at the drain's
+      end; 3, the relay keeps relaying for half the overlap; 4, the mark is a presence session
+      state; 5, a relay that unloads or crashes is a stated 1.0 limit; 6, a drain passes a
+      commanded room's hold. On 2026-12-02: 7, a room switch waits for the drain; 8, only a relay
+      may drain.
+    - **Build.** In #1011: a relay's `rooms.leave` drains first, the server marks only a relay, the
+      planner leaves a draining session out, and the limits page states what remains. Accepted on
+      2026-12-02: eight local `six-agent-churn` runs over `rtc` in a row from `1d61f0de8` passed. In
+      five of them a stable subscriber sat behind a leaving churner, and none lost a frame. The
+      figures are in `packages/shared-test/rallar-bb-test/docs/alm-publication-workload.md`.
 23. **Queue claim and lease recovery (P8).** Ruled on 2026-12-02: "Queue the fix (Recommended)".
     Read on `main`: no queue store orders RESERVED rows by lease end, so past a page of them a
     lapsed lease is advertised up to 10 s late, and on IndexedDB the timeout sweep reads only 64
@@ -3119,7 +3142,8 @@ and added one row to the matrix.
     generic resolver refuses every branch for a topic that requires a frozen audience, as the
     default resolver does; the held-send chain keys on a colon-free encoding of the session id
     (whether a session id can hold a colon is not established); and the archived-room test also
-    waits for its row's COMPLETED, or that line folds into #1011, which changes the same test file.
+    waits for its row's COMPLETED (#1011, now on `main`, changed only a fixture field in the same
+    test file, not that test).
     The two the ruling states are printed as preview limits, and a page still reads a revoked grant
     only at its next renewal, up to 20 s later. Unblocked by: nothing. Meets:
     `packages/shared-web/browser/messages/topic-subscription/browser-topic-subscriptions.ts`, with
@@ -3178,8 +3202,8 @@ and added one row to the matrix.
     `npm run check:direct-writes` is run; it sees only the write surfaces it computes.
 27. **A relay re-sends to a child that answered `not-yet-in-sync` (R6).** Ruled by the maintainer
     on 2026-11-14 as its own slice after make-before-break (roadmap row D646), which is built, and
-    never queued until now. It removes a false `receipt-exhausted`. Unblocked by: nothing; watch
-    #1011 in the same multicast folder. Meets:
+    never queued until now. It removes a false `receipt-exhausted`. Unblocked by: nothing; #1011,
+    which changed the same multicast folder, is on `main`. Meets:
     `packages/shared/alm/outbound/validate-al-outbound-control-admission.ts`, the relay's forward
     retry in `packages/shared/multicast/` and the bundle budgets. Browser stores only.
 28. **Observability: an exhausted outbox row is counted, and C4's fields (R14, C4).** R14 ruled on
@@ -3233,8 +3257,9 @@ and added one row to the matrix.
 34. **The formation read says when presence-summary work is outstanding.** Ruled its own slice by
     D642 and never queued. A read-time count of a group's due presence-summary rows on the formation
     read; a REST change, so OpenAPI, the shared-web contract with its public API snapshot, a Bun
-    route test and a black-box recipe travel with it. Unblocked by: #1011, which changes the same
-    presence-summary effects file; #998, its first consumer, is on `main` since 2026-12-02. Meets:
+    route test and a black-box recipe travel with it. Unblocked by: nothing; #1011, which changed the
+    same presence-summary effects file, is on `main` since 2026-12-03, and #998, its first consumer,
+    since 2026-12-02. Meets:
     `packages/shared/api/group-lifecycle/group-formation-view.ts`, its decoder and
     `apps/api-v1/src/routes/group-formation-view-read.ts`. A read; no database write.
 35. **Adoption: A3's remaining rows and A1's decisions.** Put to the maintainer one at a time, each

@@ -231,6 +231,7 @@ function groupPresenceSessionTopologyInputsEqual(
         current.generationId === content.generationId &&
         current.generationVersion === content.generationVersion &&
         current.connectedAtEpochMs === content.connectedAtEpochMs &&
+        current.drainingAtEpochMs === content.drainingAtEpochMs &&
         current.status === content.status &&
         current.disconnectedAtEpochMs === content.disconnectedAtEpochMs &&
         current.disconnectReason === content.disconnectReason;

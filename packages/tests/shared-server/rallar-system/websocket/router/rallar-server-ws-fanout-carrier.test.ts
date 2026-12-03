@@ -372,6 +372,7 @@ function roomSession(sessionId: string): GroupPresenceSession {
         generationId: `generation-${sessionId}`,
         connectionGenerationId: `ws-generation-${sessionId}`,
         publicationKey: null,
+        drainingAtEpochMs: null,
         generationVersion: 3,
         status: 'active',
         connectedAtEpochMs: 1,
