@@ -19,7 +19,12 @@ describe('OutboxQueueReader exhausted rows', () => {
                 throw new Error('Delivery temporarily unavailable');
             }
         }, ['app-outbox.test']);
-        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const exhaustionLogs: unknown[][] = [];
+        const warn = vi.spyOn(console, 'warn').mockImplementation((...args: unknown[]) => {
+            if (args[0] === 'Outbox row exhausted its attempts') {
+                exhaustionLogs.push(args);
+            }
+        });
         onTestFinished(() => warn.mockRestore());
         const entry = await reader.enqueueIfAbsent(newALUntargetedMessage({
             createdAtEpochMs: nowMs,
@@ -34,13 +39,13 @@ describe('OutboxQueueReader exhausted rows', () => {
         await reader.dequeueOutbox(OutboxQueueReader.OUTBOX_DEQUEUE_TYPES, resilience);
         expect((await queue.getItem(entry.key))?.status).toBe(EntityStatus.RETRY);
         expect(reader.getExhaustedRowCounts()).toEqual({});
-        expect(warn).not.toHaveBeenCalledWith('Outbox row exhausted its attempts', expect.anything());
+        expect(exhaustionLogs).toEqual([]);
 
         nowMs += 120_000;
         await reader.dequeueOutbox(OutboxQueueReader.OUTBOX_DEQUEUE_TYPES, resilience);
         expect((await queue.getItem(entry.key))?.status).toBe(EntityStatus.FAILED);
         expect(reader.getExhaustedRowCounts()).toEqual({ [FAILING_TYPE]: 1 });
-        expect(warn.mock.calls.filter(([message]) => message === 'Outbox row exhausted its attempts')).toEqual([
+        expect(exhaustionLogs).toEqual([
             ['Outbox row exhausted its attempts', { type: FAILING_TYPE, queue: 'APP_OUTBOX', attempts: 2 }]
         ]);
     });
