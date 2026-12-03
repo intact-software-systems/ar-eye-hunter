@@ -9,6 +9,7 @@ import { observeBrowserWebGlContexts } from '../../../packages/shared-test/obser
 import type { GroupSnapshot } from '../../../packages/shared/api/group-types.ts';
 
 import { roomBrowserTest } from '../room-browser-fixture.ts';
+import { appointArenaDirector } from '../room-player-journey.ts';
 
 interface RendererFrameInspection {
     readonly frame: number;
@@ -114,11 +115,7 @@ roomBrowserTest(
         await bobOperations.getByRole('button', { name: 'Quick Join', exact: true }).click();
         await expect(bobOperations.getByRole('status').filter({ hasText: /^Joined arena\.$/ })).toBeVisible();
         await expect(bobOperations.locator('.room-row.active')).toContainText(snapshot.group.displayName);
-        const appoint = aliceOperations.getByRole('button', { name: 'Appoint this SPA', exact: true });
-        if (await appoint.isEnabled()) {
-            await appoint.click();
-        }
-        await expect(aliceOperations.getByRole('button', { name: '1m', exact: true })).toBeEnabled({ timeout: 20_000 });
+        await appointArenaDirector(aliceOperations);
         await expect(bobOperations.locator('.match-panel strong')).toHaveText('infinite');
         await alice.evaluate(() => window.dispatchEvent(new Event('test-pause-animation-frames')));
         // Occluded renderers can stop producing frames while HTTP, WS and heartbeat timers continue.

@@ -82,7 +82,7 @@ describe('volatile inbound canonical envelope reclamation', () => {
         });
         await fixture.runtime.ready();
         expect((await fixture.runtime.admitIncomingMessage(message, INBOUND_TEST_SOURCE)).right)
-            .toEqual({ kind: 'duplicate' });
+            .toEqual({ kind: 'duplicate', cause: 'dedup-row' });
     });
 
     it('keeps the original envelope while an ordered delivery is buffered', async () => {
@@ -503,7 +503,7 @@ describe('volatile inbound canonical envelope reclamation', () => {
             payload: { ...original.payload, resource: JSON.stringify({ text: 'altered-on-retry' }) }
         };
         expect((await runtime.admitIncomingMessage(altered, INBOUND_TEST_SOURCE)).right)
-            .toEqual({ kind: 'duplicate' });
+            .toEqual({ kind: 'duplicate', cause: 'dedup-row' });
         await expect.poll(() => forwarded.length).toBe(2);
         expect(forwarded[1]?.payload.resource).toBe(original.payload.resource);
         expect(forwarded[1]?.payload.resource).not.toBe(altered.payload.resource);

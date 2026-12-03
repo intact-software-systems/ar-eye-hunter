@@ -4,17 +4,17 @@ import {
     it
 } from 'vitest';
 
-import { ALWorkTurnQueue } from '@shared/alm/work/al-work-turn-queue.ts';
+import { BoundedTurnQueue } from '@shared/resilience/bounded-turn-queue.ts';
 
-import { createManualTimers, type ManualTimers } from '../../resilience/manual-timers.ts';
+import { createManualTimers, type ManualTimers } from './manual-timers.ts';
 
 const MAX_WAIT_MS = 3_000;
 
-function createQueue(maxWaiting: number, timers: ManualTimers = createManualTimers(0)): ALWorkTurnQueue {
-    return new ALWorkTurnQueue({ maxWaiting, maxWaitMs: MAX_WAIT_MS, timers });
+function createQueue(maxWaiting: number, timers: ManualTimers = createManualTimers(0)): BoundedTurnQueue {
+    return new BoundedTurnQueue({ maxWaiting, maxWaitMs: MAX_WAIT_MS, timers });
 }
 
-function createOpenQueue(maxWaiting: number, timers?: ManualTimers): ALWorkTurnQueue {
+function createOpenQueue(maxWaiting: number, timers?: ManualTimers): BoundedTurnQueue {
     const turns = createQueue(maxWaiting, timers);
     turns.open();
     return turns;

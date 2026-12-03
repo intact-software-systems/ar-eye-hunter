@@ -53,7 +53,7 @@ describe('inbound store lanes', () => {
         });
         // The lane is fixed by the envelope, so a second copy meets its first admission there.
         expect((await fixture.runtime.admitIncomingMessage(message, INBOUND_TEST_SOURCE)).right)
-            .toEqual({ kind: 'duplicate' });
+            .toEqual({ kind: 'duplicate', cause: 'dedup-row' });
     });
 
     it('admits a control about a durable message in the durable pair after one memory read that writes nothing', async () => {
@@ -137,7 +137,7 @@ describe('inbound store lanes', () => {
         expect(
             (await overRtc.runtime.admitIncomingMessage(message, { kind: 'rtc-peer', peerId: INBOUND_TEST_SENDER_PEER_ID }))
                 .right
-        ).toEqual({ kind: 'duplicate' });
+        ).toEqual({ kind: 'duplicate', cause: 'dedup-row' });
 
         await vi.waitFor(() => expect([...overWs.delivered, ...overRtc.delivered]).toEqual(['dispatched']));
         await runInboundRounds(overWs);

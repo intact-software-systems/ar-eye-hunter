@@ -15,6 +15,7 @@ import { toALInboundAckEffect, type ALInboundEffectIntent } from '../al-inbound-
 import { toALDeliveryCarrier } from '../al-inbound-source-validation.ts';
 import { toALInboundEffectId } from '../al-inbound-work-entry.ts';
 import { toFirstOfEachALReceiptStatement } from '../control/is-al-same-receipt-statement.ts';
+import { toALInboundFirstAdmission } from '../lane/al-inbound-live-id-marker.ts';
 import { isALPendingAckComplete, isALPendingAckUpwardRecipient } from '../transition-al-pending-ack.ts';
 import { toALInboundCopyCarrierMutations } from './al-inbound-buffered-copy-carriers.ts';
 import { isALInboundNotSubscribedPlan } from './al-inbound-not-subscribed-plan.ts';
@@ -110,8 +111,10 @@ function computeUnreceiptedParentCopyChanges(
     const parent = read.observations.messageOwner?.source;
     const fromParent = parent !== undefined && parent.kind !== 'trusted-server' && parent.peerId === read.fromPeerId;
     const nextHopPeerIds = read.retriedCopyNextHopPeerIds.filter((peerId) => peerId !== read.fromPeerId);
-    return fromParent && read.msg.forwarding?.nextHopPeerIds?.includes(selfPeerId) === true && nextHopPeerIds.length > 0
-        ? { mutations: [], effects: [toRetriedForward(read, nextHopPeerIds)] }
+    const retainUntilMs = read.observations.storedMessage?.retainUntilMs;
+    return fromParent && read.msg.forwarding?.nextHopPeerIds?.includes(selfPeerId) === true &&
+            nextHopPeerIds.length > 0 && retainUntilMs !== undefined
+        ? { mutations: [], effects: [toRetriedForward(read, nextHopPeerIds, retainUntilMs)] }
         : NO_DUPLICATE_CHANGES;
 }
 
@@ -216,12 +219,15 @@ function toParentAnswer(
         return [...forwarded, toRepeatedAck(read, { toPeerId: pendingAck.toPeerId, status: pendingAck.status })];
     }
     const owedPeerIds = toALPendingAckOwedPeerIds(pendingAck);
+    const retainUntilMs = read.observations.storedMessage?.retainUntilMs;
     return [
         ...forwarded,
         ...(isAcceptingRecipient(read, pendingAck, selfPeerId)
             ? [toRepeatedAck(read, { toPeerId: pendingAck.toPeerId, status: 'accepted' })]
             : []),
-        ...(owedPeerIds.length === 0 ? [] : [toRetriedForward(read, owedPeerIds)])
+        ...(owedPeerIds.length === 0 || retainUntilMs === undefined
+            ? []
+            : [toRetriedForward(read, owedPeerIds, retainUntilMs)])
     ];
 }
 
@@ -311,7 +317,9 @@ function toOwnAckStatus(read: ALInboundMessageReadDto, selfPeerId: string): ALAc
     if (!frozen.recipientPeerIds.includes(selfPeerId)) {
         return 'subtree-complete';
     }
-    return read.observations.messageOwner?.deliveredLocally === false ? 'subtree-complete-not-subscribed' : 'delivered';
+    return toALInboundFirstAdmission(read.observations)?.deliveredLocally === false
+        ? 'subtree-complete-not-subscribed'
+        : 'delivered';
 }
 
 function toRepeatedForward(
@@ -345,14 +353,23 @@ function toRepeatedAck(read: ALInboundMessageReadDto, repeated: ALInboundRepeate
     return { ...ack, effectId: toRetriedEffectId(ack.effectId, read.nowMs) };
 }
 
-function toRetriedForward(read: ALInboundMessageReadDto, owedPeerIds: readonly string[]): ALInboundEffectIntent {
+/** A retried forward reads the stored envelope, which the lane's sweep may have released while the owner row lives. */
+function toRetriedForward(
+    read: ALInboundMessageReadDto,
+    owedPeerIds: readonly string[],
+    envelopeRetainUntilMs: number
+): ALInboundEffectIntent {
     const { msg } = read;
     return {
         effectId: toRetriedEffectId(
             ['forward', msg.id.senderId, msg.id.msgId, read.fromPeerId].map(encodeURIComponent).join(':'),
             read.nowMs
         ),
-        expireAtTimestamp: resolveALMessageExpireAtMs(msg, read.plan.effective),
+        // It reads the first copy's envelope, so it ends no later than that, whatever deadline this copy names.
+        expireAtTimestamp: Math.min(
+            resolveALMessageExpireAtMs(msg, read.plan.effective) ?? envelopeRetainUntilMs,
+            envelopeRetainUntilMs
+        ),
         carrier: toALDeliveryCarrier(read.source),
         payload: {
             kind: 'forward-message',
