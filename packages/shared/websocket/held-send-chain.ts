@@ -9,7 +9,11 @@ export namespace HeldSendChain {
     }
 }
 
-/** One owner's held sends: a session's sends run one after the other in hold order; a failed one is logged and releases the next. */
+/**
+ * One owner's held sends: a session's sends run one after the other in hold order; a failed one is logged and releases
+ * the next. The chain key is the session id with its colons encoded: the admission reads a colon as a path separator,
+ * so a raw id would order session `a:b` behind session `a`.
+ */
 export class HeldSendChain {
     readonly #chains = new ExclusionKeyedAdmission({ maxConcurrent: Number.MAX_SAFE_INTEGER, keyedChainsFirst: false });
 
@@ -21,7 +25,7 @@ export class HeldSendChain {
         return holds.holdForAudience(audience, {
             expiresAtEpochMs: audienceSend.expiresAtEpochMs,
             send: (sessionId) => {
-                void this.#chains.admit(sessionId, () => audienceSend.send(sessionId))
+                void this.#chains.admit(encodeURIComponent(sessionId), () => audienceSend.send(sessionId))
                     .catch((error) => console.error('Held WebSocket send failed:', error));
             }
         });
