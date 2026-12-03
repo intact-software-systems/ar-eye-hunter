@@ -83,7 +83,8 @@ export const AL_PUBLICATION_PROOF_FIELD_CLASSES = {
         minSnapshotVersion: 'signed',
         rosterVersion: 'signed',
         exceptPeerIds: 'signed',
-        principalRef: 'signed'
+        principalRef: 'signed',
+        granted: 'signed-when-present'
     } as const satisfies Record<UnionKeys<ALTargets>, SignedFieldClass>,
     constraints: {
         ttlHops: 'excluded',

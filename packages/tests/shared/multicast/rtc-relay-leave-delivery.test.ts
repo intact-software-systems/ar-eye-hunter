@@ -5,6 +5,7 @@ import { AL_LIVE_CHANNEL_TTL_MS } from '@shared/al-contracts/resolve-al-channel-
 import type { ALOutboundEnqueueResult } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { computeReplacedLayoutForwardingMs } from '@shared/multicast/room-authority/resolve-rtc-room-routing-edges.ts';
 
+import { ROOM_PUBLICATION_CRYPTO } from '../signature/publication-crypto-fixtures.ts';
 import {
     acceptMeshLayout,
     createLayoutMesh,
@@ -27,6 +28,7 @@ import {
     toOriginSnapshotWhileDraining,
     useFakeClock
 } from './rtc-origin-overlay-fixture.ts';
+import { signPublication } from './rtc-publication-proof-fixtures.ts';
 
 /**
  * The relay `b` of the chain `a`, `b`, `c` leaves the room. Under O1 a relay's `rooms.leave` drains first: the server
@@ -95,14 +97,13 @@ function createLiveFrame(resourceId: string): ALMessage {
     );
 }
 
-/** The copy the origin sent `b` over the relay chain before `b` left, which `b` is still to relay. */
-function toCopyBeforeLeave(frame: ALMessage): ALMessage {
-    return {
-        ...frame,
-        targets: toOriginFrozenTargets(['b', 'c'], 4),
-        forwarding: { overlayId: 'room', nextHopPeerIds: ['b'] },
-        diagnostics: { visitedPeerIds: ['a', 'b'] }
-    };
+/**
+ * The copy the origin sent `b` over the relay chain before `b` left, which `b` is still to relay: frozen and signed with
+ * the key the room registers for `a`, as every RTC room send is.
+ */
+async function toCopyBeforeLeave(frame: ALMessage): Promise<ALMessage> {
+    const signed = await signPublication(ROOM_PUBLICATION_CRYPTO, { ...frame, targets: toOriginFrozenTargets(['b', 'c'], 4) });
+    return { ...signed, forwarding: { overlayId: 'room', nextHopPeerIds: ['b'] }, diagnostics: { visitedPeerIds: ['a', 'b'] } };
 }
 
 /**
@@ -132,7 +133,7 @@ describe('a relay whose departure the room has seen', () => {
         const frame = createLiveFrame('relay-departed');
 
         const sent = await enqueueAndDrain(mesh.origin.manager, frame);
-        await mesh.peers.get('b')!.receive(toCopyBeforeLeave(frame), 'a');
+        await mesh.peers.get('b')!.receive(await toCopyBeforeLeave(frame), 'a');
         await exchangeUntilQuiet(mesh);
 
         const subscriber = mesh.peers.get('c')!;

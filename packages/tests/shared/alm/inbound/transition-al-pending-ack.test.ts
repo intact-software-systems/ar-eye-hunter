@@ -235,10 +235,8 @@ async function computeDirectorArrival(admissionStore: ALInboundAdmissionStore, m
         prePlan: planAsDirector(msg, DIRECTOR_SOURCE, { nowMs, copy: 'arriving' })
     });
     return computeALInboundAdmission({
-        originAuthenticated: false,
-        readmission: false,
         read,
-        plan: planAsDirector(msg, DIRECTOR_SOURCE, computeALInboundPlanningObservations(read, false)),
+        plan: planAsDirector(msg, DIRECTOR_SOURCE, computeALInboundPlanningObservations(read)),
         facts: readALInboundEffectFacts(nowMs, { ...INBOUND_TEST_EFFECT_PREPARATION, selfPeerId: 'director' }, () => AL_GAP_NACK_RELAY_HOP_LIMIT),
         canForward: true,
         recordedParentPresent: true,

@@ -54,6 +54,11 @@ export type ALTargets =
          */
         recipientPeerIds?: readonly string[];
         snapshotVersion?: number;
+        /**
+         * Present only on a frozen audience: its origin froze it as a publication on a topic its page grants. The
+         * proof signs it, so a receiver whose snapshot does not yet grant the topic still judges the frame as granted.
+         */
+        granted?: true;
     }>
     | Readonly<{
         mode: 'broadcast';

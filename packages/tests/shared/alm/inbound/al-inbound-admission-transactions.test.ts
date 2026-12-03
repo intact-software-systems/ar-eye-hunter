@@ -146,8 +146,7 @@ async function seedAcknowledgeableMessage(admissionStore: ALInboundAdmissionStor
                     senderId: message.id.senderId,
                     source: INBOUND_TEST_SOURCE,
                     supersedenceKey: null,
-                    deliveredLocally: true,
-                    originAuthenticated: false
+                    deliveredLocally: true
                 },
                 expireAtTimestamp
             }, {

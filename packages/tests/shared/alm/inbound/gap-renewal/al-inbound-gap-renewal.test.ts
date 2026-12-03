@@ -956,7 +956,7 @@ describe('a receiver holding a recorded track at its start (the bounded hold)', 
         expect(drains.map((drain) => [drain.claimedEffectIds, drain.promoted])).toEqual([[
             [
                 toALInboundReleaseEffectId(trackKey, 3),
-                toALInboundLocalDeliveryEffectId(recordedMessage(5), false),
+                toALInboundLocalDeliveryEffectId(recordedMessage(5)),
                 toALInboundReleaseEffectId(trackKey, 6)
             ],
             2

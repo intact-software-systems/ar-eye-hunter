@@ -71,6 +71,9 @@ import { replyCorrelated } from '@shared-test/rallar-bb-test/conformance/alm/sce
 import { replyFirstWins } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/reply/reply-first-wins.ts';
 import { replyTimeoutLate } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/reply/reply-timeout-late.ts';
 import { replyUndelivered } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/reply/reply-undelivered.ts';
+import { roomRtcForgedOrderedSequence } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/room-rtc/room-rtc-forged-ordered-sequence.ts';
+import { roomRtcForgedSender } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/room-rtc/room-rtc-forged-sender.ts';
+import { roomRtcMissingProof } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/room-rtc/room-rtc-missing-proof.ts';
 import { serverOriginated } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/server-originated.ts';
 import { capacityAge } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/volatile-bound/capacity-age.ts';
 import { capacityTracks } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/volatile-bound/capacity-tracks.ts';
@@ -194,6 +197,10 @@ const HETZNER_WITHHELD_ALM_SCENARIOS: readonly HetznerWithheldAlmScenario[] = [
     // The receipt-proof cells' lane evidence is local (S8-R10, D505); manifest 22 stays as recorded.
     { scenarioKey: 'unsigned-ack-refused', carriers: unsignedAckRefused.carriers },
     { scenarioKey: 'forged-recipient-ack', carriers: forgedRecipientAck.carriers },
+    // The room frame proof cells' lane evidence is local too: a rewrite fault stream changes no hosted manifest.
+    { scenarioKey: 'room-rtc-missing-proof', carriers: roomRtcMissingProof.carriers },
+    { scenarioKey: 'room-rtc-forged-sender', carriers: roomRtcForgedSender.carriers },
+    { scenarioKey: 'room-rtc-forged-ordered-sequence', carriers: roomRtcForgedOrderedSequence.carriers },
     // The relay path's lane evidence is local too, and it reshapes its room: a hosted entry places its cells
     // unsettled, and an unsettled placement has no settle behind the reshape.
     { scenarioKey: 'receipted-relay-path', carriers: receiptedRelayPath.carriers },

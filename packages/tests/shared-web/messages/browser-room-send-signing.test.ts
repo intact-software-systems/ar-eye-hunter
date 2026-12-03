@@ -52,10 +52,10 @@ let admissions: CarrierAdmission[] = [];
 installFakeBroadcastChannelPerTest();
 
 /**
- * D756: the RTC leg of an ordinary room send that asks a `receiver` receipt is signed with the page key, and refused
+ * D756 and S1: the RTC leg of an ordinary room send, whatever receipt it asks, is signed with the page key, and refused
  * `unsupported` before admission while the page's snapshot does not yet name that key, so its fallback carrier takes it.
  */
-describe('the RTC leg of a receipted members room send', () => {
+describe('the RTC leg of a members room send', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         resetRallarFacadeTestRuntime();
@@ -77,42 +77,50 @@ describe('the RTC leg of a receipted members room send', () => {
         }]);
     });
 
-    it('under rtc-with-ws-fallback, before the page\'s snapshot names its key, is refused by RTC and admitted on WS unsigned', async () => {
-        wireRtcOverlay(await createAvailablePublicationCryptoFixture());
-        const channel = createRallarTestFacade().messages.room<ChatLine>(CHAT_DEFINITION);
+    it.each(['receiver', 'none'] as const)(
+        'asking %s, under rtc-with-ws-fallback, before the page\'s snapshot names its key, is refused by RTC and admitted on WS unsigned',
+        async (ack) => {
+            wireRtcOverlay(await createAvailablePublicationCryptoFixture());
+            const channel = createRallarTestFacade().messages.room<ChatLine>(CHAT_DEFINITION);
 
-        const handle = await channel.send({ text: 'key window' }, { strategy: 'rtc-with-ws-fallback', ack: 'receiver' });
+            const handle = await channel.send({ text: 'key window' }, { strategy: 'rtc-with-ws-fallback', ack });
 
-        expect((await handle.wait({ until: AL_DELIVERY_ADMITTED_STATES })).lifecycle.state).toBe('queued');
-        expect(admissions.map(({ carrier, verdict, message }) => [carrier, verdict, message.id.msgId, message.proof])).toEqual([
-            ['rtc', 'refused', handle.msgId, undefined],
-            ['ws', 'admitted', handle.msgId, undefined]
-        ]);
-    });
+            expect((await handle.wait({ until: AL_DELIVERY_ADMITTED_STATES })).lifecycle.state).toBe('queued');
+            expect(admissions.map(({ carrier, verdict, message }) => [carrier, verdict, message.id.msgId, message.proof])).toEqual([
+                ['rtc', 'refused', handle.msgId, undefined],
+                ['ws', 'admitted', handle.msgId, undefined]
+            ]);
+        }
+    );
 
-    it('under rtc alone, before the page\'s snapshot names its key, settles rejected with the carrier\'s refused/unsupported', async () => {
-        wireRtcOverlay(await createAvailablePublicationCryptoFixture());
-        const channel = createRallarTestFacade().messages.room<ChatLine>(CHAT_DEFINITION);
+    it.each(['receiver', 'none'] as const)(
+        'asking %s, under rtc alone, before the page\'s snapshot names its key, settles rejected with the carrier\'s refused/unsupported',
+        async (ack) => {
+            wireRtcOverlay(await createAvailablePublicationCryptoFixture());
+            const channel = createRallarTestFacade().messages.room<ChatLine>(CHAT_DEFINITION);
 
-        const handle = await channel.send({ text: 'key window' }, { strategy: 'rtc', ack: 'receiver' });
+            const handle = await channel.send({ text: 'key window' }, { strategy: 'rtc', ack });
 
-        expect((await handle.wait()).lifecycle).toMatchObject({
-            state: 'rejected',
-            evidence: { failure: { kind: 'refused', reason: 'unsupported' } }
-        });
-        expect(admissions.map(({ carrier, verdict }) => [carrier, verdict])).toEqual([['rtc', 'refused']]);
-    });
+            expect((await handle.wait()).lifecycle).toMatchObject({
+                state: 'rejected',
+                evidence: { failure: { kind: 'refused', reason: 'unsupported' } }
+            });
+            expect(admissions.map(({ carrier, verdict }) => [carrier, verdict])).toEqual([['rtc', 'refused']]);
+        }
+    );
 
-    it('asking no receipt, before the page\'s snapshot names its key, is admitted on RTC unsigned', async () => {
-        wireRtcOverlay(await createAvailablePublicationCryptoFixture());
+    it('asking no receipt, is admitted on RTC carrying its origin\'s proof once the page\'s snapshot names its key', async () => {
+        wireRtcOverlay(ROOM_PUBLICATION_CRYPTO);
         const channel = createRallarTestFacade().messages.room<ChatLine>(CHAT_DEFINITION);
 
         const handle = await channel.send({ text: 'unreceipted' }, { strategy: 'rtc', ack: 'none' });
 
         expect((await handle.wait({ until: AL_DELIVERY_ADMITTED_STATES })).lifecycle.state).toBe('queued');
-        expect(admissions.map(({ carrier, verdict, message }) => [carrier, verdict, message.proof])).toEqual([
-            ['rtc', 'admitted', undefined]
-        ]);
+        expect(admissions).toMatchObject([{
+            carrier: 'rtc',
+            verdict: 'admitted',
+            message: { delivery: { ack: 'none' }, proof: { alg: 'ES256', keyId: ROOM_PUBLICATION_CRYPTO.keyPair.keyId } }
+        }]);
     });
 });
 

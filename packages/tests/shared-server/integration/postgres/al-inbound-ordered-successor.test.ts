@@ -467,7 +467,7 @@ function toMessage(seq: number): ALMessage {
 }
 
 function toDispatchId(msg: ALMessage): string {
-    return toALInboundLocalDeliveryEffectId(msg, false);
+    return toALInboundLocalDeliveryEffectId(msg);
 }
 
 /** The dispatch id as a work row's key carries it. */

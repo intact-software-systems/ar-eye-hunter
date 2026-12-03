@@ -123,6 +123,15 @@ describe('the copy the WS server sends one recipient of a recorded track', () =>
         expect(copy.right?.ordering).toEqual({ orderingKey: 'game-1', epoch: 1, seq: 3 });
     });
 
+    it('sends a granted frame its origin marked without the mark its proof signed, which no server copy attests (Q5)', () => {
+        const frozen = { mode: 'multicast', groupRef: ROOM, recipientPeerIds: ['b', 'c'], snapshotVersion: 4 } as const;
+        const marked: ALMessage = { ...signedFrame(), targets: { ...frozen, granted: true } };
+
+        const copy = toWsQueueBoxServerRecipientCopy({ message: marked, recipientPeerId: 'c', sentPositions: { c: 4 } });
+
+        expect([copy.right?.targets, copy.right?.proof]).toEqual([frozen, undefined]);
+    });
+
     it('sends an untracked copy without its proof and otherwise as it is', () => {
         const { proof: _proof, ...unsigned } = { ...signedFrame(), ordering: undefined };
 
