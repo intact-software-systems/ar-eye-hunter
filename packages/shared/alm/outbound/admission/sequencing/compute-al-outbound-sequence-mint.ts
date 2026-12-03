@@ -54,9 +54,9 @@ export function computeALOutboundSequenceMint<TPrepared>(
 }
 
 /**
- * A sequence waits on the floor only while its copy asked for the report that takes it off: a copy that states no
- * origin word (a send that skips sequences, ruling 11) asks none, and would hold every later RTC send on the track for
- * the full wait until its message expired.
+ * On the WS leg, which asks for ordering reports, a sequence waits on the floor only while its copy asked for the
+ * report that takes it off: a copy that states no origin word (a send that skips sequences, ruling 11) asks none, and
+ * would hold every later RTC send on the track for the full wait until its message expired.
  */
 export function toALOutboundReportedOrderingHead(
     head: ALOutboundOrderingHead | undefined,

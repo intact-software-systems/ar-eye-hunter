@@ -290,7 +290,9 @@ export class ALOutboundAdmissionReads<TPrepared> {
             clientRecord,
             messageVersion,
             plan,
-            orderingHead: toALOutboundReportedOrderingHead(minted.orderingHead, plan.msg),
+            orderingHead: this.recordingCarrierNamespace === undefined
+                ? minted.orderingHead
+                : toALOutboundReportedOrderingHead(minted.orderingHead, plan.msg),
             sentPositions,
             sentSnapshot: stored && canonical ? this.toLiveSentSnapshot(stored, canonical, this.nowMs()) : undefined,
             ...control,
