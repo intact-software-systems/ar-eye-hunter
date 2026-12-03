@@ -1116,7 +1116,7 @@ after planning and before it picks the lane ([`admitALOutboundOrderedTrackRate`]
 so the charge runs only in `enqueueIfAbsent` and `enqueueAllIfAbsent` without an explicit `dispatchPlan`. The ledger,
 [`ALOrderedTrackRate`](./admission/sequencing/al-ordered-track-rate.ts), is one per browser connect, in memory, shared
 by the session's WS and RTC outbounds. It holds a `RateLimiter` per track: the sender session, the room's `GroupRef`
-key or none for a world broadcast, and the ordering key (`toALOrderedTrackRateKey`). Its figures are
+key or none for a world broadcast, and the ordering key (`toALOrderedTrackRateTrackId`). Its figures are
 `AL_ORDERED_TRACK_RATE_LIMITS` (2 sends a second, burst 2), or what the composition seam `readOrderedTrackRateLimits`
 returns. A refused send becomes the `capacity` drop on the memory lane, `capacityLimit: 'ordered-track-rate'`, with
 nothing to send: it commits nothing and takes no sequence, so the track's next send takes the position it would have,

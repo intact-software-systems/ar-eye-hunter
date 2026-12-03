@@ -9,7 +9,7 @@ import type { ALOutboundPlanner } from '@shared/alm/outbound/admission/al-outbou
 import {
     AL_ORDERED_TRACK_RATE_LIMITS,
     ALOrderedTrackRate,
-    toALOrderedTrackRateKey
+    toALOrderedTrackRateTrackId
 } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import { toALOutboundMintingPlan } from '@shared/alm/outbound/admission/sequencing/to-al-outbound-minting-plan.ts';
 import { toALOutboundCanonicalKey } from '@shared/alm/outbound/al-outbound-canonical-message.ts';
@@ -315,7 +315,7 @@ describe('the ordered track rate at a browser carrier\'s first admission (R1)', 
 
 /** Spends the track's whole burst directly: two `spent` mean the runtime charged it nothing. */
 function chargeProbes(ledger: ALOrderedTrackRate, msg: ALMessage, nowMs: number): readonly string[] {
-    const trackKey = toALOrderedTrackRateKey(msg)!;
+    const trackKey = toALOrderedTrackRateTrackId(msg)!;
     return ['probe-1', 'probe-2'].map((msgId) => ledger.charge({ msgId, trackKey, nowMs }).right ?? 'refused');
 }
 

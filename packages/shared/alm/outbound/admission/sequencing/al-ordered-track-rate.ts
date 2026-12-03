@@ -24,7 +24,7 @@ interface ALOrderedTrackRateTrack {
  * The track a session's own send that names an ordering key is charged to: its sender, the room it names (none for a
  * world broadcast) and its key; `undefined` for a send that names no key.
  */
-export function toALOrderedTrackRateKey(msg: ALMessage): string | undefined {
+export function toALOrderedTrackRateTrackId(msg: ALMessage): string | undefined {
     const orderingKey = msg.ordering?.orderingKey;
     if (orderingKey === undefined) {
         return undefined;

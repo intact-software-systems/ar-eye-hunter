@@ -4,7 +4,7 @@ import { newALBroadcastMessage, newALMulticastMessage, newALRoute, type ALMessag
 import {
     AL_ORDERED_TRACK_RATE_LIMITS,
     ALOrderedTrackRate,
-    toALOrderedTrackRateKey
+    toALOrderedTrackRateTrackId
 } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 
 const T0 = 1_700_000_000_000;
@@ -116,26 +116,26 @@ describe('the ordered track rate', () => {
 
 describe('the track an ordered send is charged to', () => {
     it('is the sender, the room and the ordering key', () => {
-        const chat = toALOrderedTrackRateKey(createRoomSend({ name: 'a', orderingKey: 'chat' }));
+        const chat = toALOrderedTrackRateTrackId(createRoomSend({ name: 'a', orderingKey: 'chat' }));
 
         expect(chat).toBeDefined();
-        expect(toALOrderedTrackRateKey(createRoomSend({ name: 'b', orderingKey: 'chat', seq: 4 }))).toBe(chat);
-        expect(toALOrderedTrackRateKey(createRoomSend({ name: 'c', orderingKey: 'moves' }))).not.toBe(chat);
-        expect(toALOrderedTrackRateKey(createRoomSend({ name: 'd', orderingKey: 'chat', groupRef: OTHER_ROOM })))
+        expect(toALOrderedTrackRateTrackId(createRoomSend({ name: 'b', orderingKey: 'chat', seq: 4 }))).toBe(chat);
+        expect(toALOrderedTrackRateTrackId(createRoomSend({ name: 'c', orderingKey: 'moves' }))).not.toBe(chat);
+        expect(toALOrderedTrackRateTrackId(createRoomSend({ name: 'd', orderingKey: 'chat', groupRef: OTHER_ROOM })))
             .not.toBe(chat);
-        expect(toALOrderedTrackRateKey(createRoomSend({ name: 'e', orderingKey: 'chat', senderId: 'session-b' })))
+        expect(toALOrderedTrackRateTrackId(createRoomSend({ name: 'e', orderingKey: 'chat', senderId: 'session-b' })))
             .not.toBe(chat);
     });
 
     it('is the sender and the key alone for a world broadcast', () => {
-        const world = toALOrderedTrackRateKey(createWorldBroadcast('chat'));
+        const world = toALOrderedTrackRateTrackId(createWorldBroadcast('chat'));
 
         expect(world).toBeDefined();
-        expect(world).not.toBe(toALOrderedTrackRateKey(createRoomSend({ name: 'a', orderingKey: 'chat' })));
+        expect(world).not.toBe(toALOrderedTrackRateTrackId(createRoomSend({ name: 'a', orderingKey: 'chat' })));
     });
 
     it('is none for a send that names no ordering key', () => {
-        expect(toALOrderedTrackRateKey(createRoomSend({ name: 'unordered' }))).toBeUndefined();
+        expect(toALOrderedTrackRateTrackId(createRoomSend({ name: 'unordered' }))).toBeUndefined();
     });
 });
 

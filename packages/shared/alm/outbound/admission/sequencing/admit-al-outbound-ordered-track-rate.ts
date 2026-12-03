@@ -1,5 +1,5 @@
 import type { ALOutboundDispatchPlan } from '../../al-outbound-message-runtime.ts';
-import { toALOrderedTrackRateKey, type ALOrderedTrackRate } from './al-ordered-track-rate.ts';
+import { toALOrderedTrackRateTrackId, type ALOrderedTrackRate } from './al-ordered-track-rate.ts';
 
 export interface AdmitALOutboundOrderedTrackRateInput<TPrepared> {
     readonly plan: ALOutboundDispatchPlan<TPrepared>;
@@ -21,7 +21,7 @@ export function admitALOutboundOrderedTrackRate<TPrepared>(
     if (orderedTrackRate === undefined || plan.chargesOrderedTrackRate !== true) {
         return plan;
     }
-    const trackKey = toALOrderedTrackRateKey(plan.msg);
+    const trackKey = toALOrderedTrackRateTrackId(plan.msg);
     if (trackKey === undefined) {
         throw new Error(`Plan ${plan.msg.id.msgId} is marked chargesOrderedTrackRate but names no ordering key`);
     }
