@@ -1329,10 +1329,11 @@ where before the slice it was admitted. A stored-stage `unsupported` refusal was
 a silent drop: a send held until its freeze that then met a keyless counted
 recipient (or passed the room limit, as before the slice) was neither settled
 nor handed to the fallback, and its handle ran to its deadline; settled in S8-ii
-(below). A held send whose audience was frozen before it was held adopts its
-keys at the dequeue that first sees its room, for each counted recipient the
-room keys; one the room does not key there is sent to, reads `unknown-key` and
-runs to the retry or the fallback. When a not-subscribed recipient's hop-end
+(below). A held send whose audience was frozen before it was held adopted its
+keys at the dequeue that first saw its room, for each counted recipient the
+room keyed; one the room did not key there was sent to, read `unknown-key` and
+ran to the retry or the fallback; since #1047 (2026-12-04, item 26 (b)) that
+dequeue judges it and ends it `rejected` (D585, D597). When a not-subscribed recipient's hop-end
 reaches the relay before its NACK, the relay forwards the hop-end and refuses
 the later NACK, so the child's reason never reaches the origin, which records
 the recipient outside in either order. A forwarded hop-end lost on the
@@ -1458,7 +1459,9 @@ NACK after its own hop-end is refused at a relay as the same statement, as
 before this slice. A dequeue can re-plan an already-sent message (a reload
 between the dispatch commit and the queue row's completion); the keyless freeze
 and the room limit cannot newly refuse one, since the audience and its keys
-freeze once, and no trigger was found for the other `unsupported` producers.
+freeze once, and no trigger was found for the other `unsupported` producers
+(since #1047, 2026-12-04, the keyless freeze also judges an unsigned held row
+frozen before it was held; a sent row is signed, so it is still not judged).
 `forged-recipient-ack` shows `missing-proof` only (a shape-valid garbage proof
 stays a unit forgery), and `receipted-relay-path` asserts neither who relays nor
 the hop count, since the owner's request only asks for the reshape: two sends
