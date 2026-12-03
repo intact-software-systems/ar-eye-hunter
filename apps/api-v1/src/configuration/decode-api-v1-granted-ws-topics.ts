@@ -1,4 +1,4 @@
-import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
+import type { ApiJsonObject, ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { validateRallarWsUserTopicId, type RallarValidationIssue } from '@shared/api/rallar-validation.ts';
 import {
     RALLAR_SERVER_WS_FANOUTS,
@@ -80,7 +80,7 @@ function isJsonObject(value: unknown): value is ApiJsonObject {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function isFanout(value: unknown): value is RallarServerWsFanout {
+function isFanout(value: ApiJsonValue | undefined): value is RallarServerWsFanout {
     return RALLAR_SERVER_WS_FANOUTS.some((fanout) => fanout === value);
 }
 
