@@ -1,3 +1,4 @@
+import { Temporal } from '@js-temporal/polyfill';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import {
@@ -56,6 +57,38 @@ describe('Postgres pending presence-summary work count', () => {
         expect(await readPendingGroupPresenceSummaryWorkCount(repository.entries, ref)).toBe(0);
     });
 
+    postgresIt('counts a retry in its backoff, and no failed, expired or other-topic row of the context', async () => {
+        const repository = requireRepository();
+        const ref = toRunGroupRef('mixed');
+        const nowEpochMs = Date.now();
+        const failedAt = Temporal.Instant.fromEpochMilliseconds(nowEpochMs);
+        await repository.entries.write({
+            ...computeSummaryEntry(ref, 'retry-summary'),
+            status: EntityStatus.RETRY,
+            dequeueAudit: {
+                attempts: 1,
+                startTs: failedAt,
+                endTs: failedAt,
+                nextTs: failedAt.add({ seconds: 60 })
+            }
+        });
+        const failing = await repository.entries.write(computeSummaryEntry(ref, 'failed-summary'));
+        const reserved = (await repository.reservations.startProcessingEntity(failing)).right!;
+        expect(
+            await repository.finalization.finishReserved(
+                reserved.key,
+                reserved.dequeueAudit.attempts,
+                EntityStatus.FAILED,
+                new Date()
+            )
+        ).toBe(true);
+        await repository.entries.write(computeSummaryEntry(ref, 'expired-summary', nowEpochMs - 120_000));
+        const otherTopic = computeSummaryEntry(ref, 'other-topic-summary');
+        await repository.entries.write({ ...otherTopic, key: { ...otherTopic.key, topicId: 'app-outbox.other-topic' } });
+
+        expect(await readPendingGroupPresenceSummaryWorkCount(repository.entries, ref)).toBe(1);
+    });
+
     postgresIt('counts nothing for a group that never queued summary work', async () => {
         expect(await readPendingGroupPresenceSummaryWorkCount(requireRepository().entries, toRunGroupRef('idle'))).toBe(0);
     });
@@ -72,8 +105,8 @@ function toRunGroupRef(groupId: string): GroupRef {
     return { applicationId: RUN_ID, workspaceId: 'main', groupId };
 }
 
-function computeSummaryEntry(ref: GroupRef, commandId: string): ResourceEntry {
-    const createdAtEpochMs = Date.now();
+/** A NEW summary row created at `createdAtEpochMs` that expires a minute later. */
+function computeSummaryEntry(ref: GroupRef, commandId: string, createdAtEpochMs = Date.now()): ResourceEntry {
     const work: GroupPresenceSummaryWorkData = {
         effectKind: 'group-presence-summary',
         aggregateRef: ref,
