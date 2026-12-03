@@ -3050,16 +3050,17 @@ and added one row to the matrix.
     option. By the ruling of the evening of 2026-11-29, "Fold into the R1b slice (Recommended)", the
     slice also designs why control replays lose their version fence and queue behind claims, the
     leading candidate for `relayed-unreceipted-gap-renewal`'s failure on a slow store (G2), and
-    brings it with its questions. No change is made to that cell's budgets. Unblocked by: its
-    design. Meets: the `admit-control` row's paths, inbound and outbound; the rest is the design's
-    to name. Its design also takes the slow-claim measurement (P4): the origin's direct control
-    admission races the durable batch and is mostly parked and run again; ruled 2026-11-30, "In
-    R1b's design (Recommended)". Built in #1003, open: the design, the pins and the fix of both
-    gaps, with F1 and F2 for the fence; its lane runs read the two relayed gap cells still red on
-    runners above 60 ms/op (G2). Joined on 2026-12-02: a control whose commit conflicts, once its
-    expedited runs lose, replays on the generic backoff of up to 16 s against a receipt budget of
-    three 2 s windows (D670); #1003's probe read 7 to 15 s from arrival to commit on slow backends,
-    a cause not traced to the backoff.
+    brings it with its questions. No change is made to that cell's budgets. Its design also takes
+    the slow-claim measurement (P4): the origin's direct control admission races the durable batch
+    and is mostly parked and run again; ruled 2026-11-30, "In R1b's design (Recommended)". #1003
+    built the parked control's part: a differing control is refused with an `identity-conflict`
+    NACK, sent live only; each replay checks permission again; expedited replays run oldest first
+    (F1); and a peer control gets up to three in-call commit attempts (F2). On three full-scope lane
+    runs F2 cut the parked controls and the claims run twice, but both relayed gap cells still
+    failed on the slow runners: the direct admission's wait behind the durable batch on the shared
+    database is not changed by #1003, so the cells stay open in the flake ledger. Ruled 2026-12-02,
+    "Own PR, started now (Recommended)": P4's fix is designed, ruled and built in the next pull
+    request, and the relayed gap cells stay intermittent until it lands. Joined on 2026-12-02: a control whose commit conflicts, once its expedited runs lose, replays on the generic backoff of up to 16 s against a receipt budget of three 2 s windows (D670); #1003's probe read 7 to 15 s from arrival to commit on slow backends, a cause not traced to the backoff.
 19. **A review of the row lock on claimed queue rows (A10, question 5).** Done (#981). As the
     maintainer asked: "review that it is actually the right choice and not just an agent that did
     something without checking around". The review found the lock correct and kept it, recorded it
@@ -4079,6 +4080,21 @@ an item's note holds the detail, the line names the item.
   - Where the fix of the slow-claim measurement (P4) is built, asked on 2026-11-30 with the
     figures of P4. Options: in R1b's design (Recommended); a slice of its own, next; measure more
     first. Ruled: "In R1b's design (Recommended)" (queue item 18).
+  - How the fix of the slow-claim measurement (P4) is delivered, asked on 2026-12-02. Asked: "The
+    R1b session asks how to deliver the slow-store fix (P4). Draft #1003 builds the parked-control
+    part only, and its lane runs show that part works: parked controls fell from 42–53 a run to
+    7–27, and claims run twice from 2–6 to 0–1. But both relayed gap cells still failed on slow
+    runners (4 of 6 three-agent jobs, at 62–83 ms an operation), which matches P4: a direct control
+    admission waits behind the durable batch's transactions on the IndexedDB the two lanes share.
+    Your 2026-11-30 ruling put P4's fix 'In R1b's design (Recommended)'; it is not designed or built
+    yet and needs its own questions to you. Where should P4's fix be built?" Options: "Own PR,
+    started now (Recommended)": "#1003 goes ready as it is, so the verified parked-control fix lands
+    and stops collecting merge conflicts. The same session starts P4's design at once, asks you its
+    questions, and builds it in the next pull request. The relayed gap cells stay intermittent until
+    that one lands."; "In #1003": "The session's own recommendation, reading your ruling as one
+    slice: #1003 stays in draft while P4 is designed, ruled and built in it. One pull request closes
+    the lane intermittent, but the verified part waits for the design round." Ruled: "Own PR,
+    started now (Recommended)" (queue item 18).
 - **AppInbox (A10), the evening of 2026-11-29: which record of questions 4, 7, 8, 9 and 10 is
   right.** Asked because the review and the doctrine on `main` (after the other session's #982 and
   #986) said questions 4, 7, 8, 9 and 10 are unanswered, while this session recorded answers.
