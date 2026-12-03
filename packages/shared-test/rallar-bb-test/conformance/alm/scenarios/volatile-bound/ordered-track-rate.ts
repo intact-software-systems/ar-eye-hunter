@@ -47,14 +47,13 @@ const ORDERED_TRACK_RATE_LIMIT_FACT: AlmConformanceVerdictFact = [
  * `rejected`, `refused`/`capacity`, limit `ordered-track-rate`, with no carrier attempt, so no carrier, WS included,
  * carries it. The sends run in parallel, so no admission commit stands between their charges and the bucket cannot
  * refill one: a runner whose storage is slow would otherwise space them out. Sends offered on one key in one tick are
- * charged and minted in the order they were called (`browser-message-ordered-track-rate.test.ts`), so the third is the
- * refused one. A parallel group caches its sends' results under the group's ids, so the refusal is read from the
- * handle's observation alone. After the bucket refilled one send, one
- * more send on the key is admitted and takes the sequence the refused one would have: the receiver reads the three
- * admitted sends in the order they were sent, the sender admits no gap NACK and the receiver omits nothing. The payload
- * cannot name a sequence the page mints, so the arrivals ascend by their send's index. A lane page keeps its session
- * from cell to cell and a cell before this one may have raised the figure, so the sender's prologue connects at the
- * shipped one.
+ * charged in the order they were called (`browser-message-ordered-track-rate.test.ts`), so the third is the refused
+ * one; the two admitted ones mint their sequences in commit order, which need not be call order, so no fact here
+ * orders the arrivals by their send's index. A parallel group caches its sends' results under the group's ids, so the
+ * refusal is read from the handle's observation alone. After the bucket refilled one send, one more send on the key is
+ * admitted and takes the sequence the refused one would have: the receiver reads exactly the three admitted sends, the
+ * sender admits no gap NACK and the receiver omits nothing. A lane page keeps its session from cell to cell and a cell
+ * before this one may have raised the figure, so the sender's prologue connects at the shipped one.
  */
 export const orderedTrackRate: AlmConformanceScenarioDefinition = {
     scenarioId: 'ordered-track-rate',
@@ -70,8 +69,7 @@ export const orderedTrackRate: AlmConformanceScenarioDefinition = {
             ...receiver,
             index: ADMITTED_INDEXES.length,
             count: ADMITTED_INDEXES.length,
-            absent: false,
-            ascendingBy: 'index'
+            absent: false
         }),
         toReceivedCommand({
             ...receiver,

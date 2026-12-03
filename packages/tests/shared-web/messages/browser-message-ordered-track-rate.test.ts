@@ -221,7 +221,7 @@ describe('a hop-ordered room send past its track\'s rate, through the facade ove
     );
 
     it.each(ORDERED_STRATEGIES)(
-        'charges sends offered on one key in one tick in the order they were called on %s, minting their sequences in that order',
+        'charges sends offered on one key in one tick in the order they were called on %s, refusing the third',
         async (strategy) => {
             const carriers = await openOrderedTrackFixture();
             // The lane's ordered-track-rate cell offers its burst this way, so its third send is the refused one.
@@ -231,11 +231,10 @@ describe('a hop-ordered room send past its track\'s rate, through the facade ove
             for (const handle of [first!, second!]) {
                 expect((await handle.wait({ until: AL_DELIVERY_ADMITTED_STATES })).lifecycle.state).toBe('queued');
             }
-            expect(
-                carriers.admissions
-                    .filter(({ verdict }) => verdict.kind === 'admitted')
-                    .map(({ message }) => [message.id.msgId, message.ordering?.seq])
-            ).toEqual([[first!.msgId, 1], [second!.msgId, 2]]);
+            // Concurrent admissions on one track mint in commit order, which need not be call order.
+            const admitted = carriers.admissions.filter(({ verdict }) => verdict.kind === 'admitted');
+            expect(admitted.map(({ message }) => message.id.msgId).sort()).toEqual([first!.msgId, second!.msgId].sort());
+            expect(admitted.map(({ message }) => message.ordering?.seq).sort()).toEqual([1, 2]);
         }
     );
 
