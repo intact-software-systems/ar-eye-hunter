@@ -33,6 +33,7 @@ import {
     type PostgresStatementLog,
     type RecordedPostgresStatement
 } from './test-support/record-postgres-statements.ts';
+import { toPostgresRunAuthSession } from './test-support/to-postgres-run-auth-session.ts';
 
 const postgresIt = process.env.RALLAR_POSTGRES_INTEGRATION === '1' ? it : it.skip;
 
@@ -58,7 +59,7 @@ describe('Postgres authorised WebSocket connect statements', () => {
             await registerHolderStream(setupSql, runId, 1);
             await new Promise((resolve) => setTimeout(resolve, 20));
             const runtime = createConnectRuntime(sql, 'connect-lapsed-holder');
-            const connect = await prepareConnect(runtime, toConnectScope(runId), toAuthSession('bob', Date.now(), runId));
+            const connect = await prepareConnect(runtime, toConnectScope(runId), toPostgresRunAuthSession('bob', runId, Date.now()));
 
             expect(await connect(runId)).toBe('inactive');
             expect(await readPostgresHeldGenerations(setupSql, runId)).toEqual([]);
@@ -70,7 +71,7 @@ describe('Postgres authorised WebSocket connect statements', () => {
             await registerHolderStream(setupSql, runId, LIVE_LEASE_MS);
             const enqueuing = createConnectRuntime(sql, 'connect-enqueuer');
             const worker = createConnectRuntime(sql, 'connect-worker');
-            const authSession = toAuthSession('bob', Date.now(), runId);
+            const authSession = toPostgresRunAuthSession('bob', runId, Date.now());
             await enqueuing.authSessions.putSession(authSession);
             const ticketDigest = await putAuthorisedWsTestTicket(enqueuing.authSessions, authSession);
 
@@ -122,8 +123,8 @@ async function measureCoMemberConnect({ setupSql, sql, runId }: ConnectStatement
     });
     const log: PostgresStatementLog = { statements: [], transactions: 0 };
     const runtime = createConnectRuntime(recordPostgresStatements(sql, log, null), 'connect-statements');
-    const bob = toAuthSession('bob', atEpochMs, runId);
-    expect(await (await prepareConnect(runtime, scope, toAuthSession('alice', atEpochMs, runId)))(runId)).toBe('ok');
+    const bob = toPostgresRunAuthSession('bob', runId, atEpochMs);
+    expect(await (await prepareConnect(runtime, scope, toPostgresRunAuthSession('alice', runId, atEpochMs)))(runId)).toBe('ok');
     const bobConnect = await prepareConnect(runtime, scope, bob);
     log.statements.length = 0;
 
@@ -148,7 +149,7 @@ async function measureCoMemberConnect({ setupSql, sql, runId }: ConnectStatement
     // Three outbox rows, the event's track index row and the three proofs.
     expect(outboxInserts[0]!.rowCount).toBe(7);
     expect(await readPostgresHeldGenerations(setupSql, runId)).toEqual([
-        `${toAuthSession('alice', atEpochMs, runId).sessionId}-generation`,
+        `${toPostgresRunAuthSession('alice', runId, atEpochMs).sessionId}-generation`,
         `${bob.sessionId}-generation`
     ].toSorted());
 }
@@ -197,17 +198,6 @@ async function prepareConnect(
             })
         );
         return result.right?.status;
-    };
-}
-
-function toAuthSession(principalId: string, atEpochMs: number, runId: string): IssuedAuthSession {
-    return {
-        clientId: principalId,
-        username: principalId,
-        sessionId: `${principalId}-${runId}`,
-        accessToken: `${principalId}-connect-statements-token`,
-        issuedAtEpochMs: atEpochMs - 1_000,
-        expiresAtEpochMs: atEpochMs + 60 * 60 * 1_000
     };
 }
 

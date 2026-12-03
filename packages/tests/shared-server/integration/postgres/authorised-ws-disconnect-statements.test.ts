@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
-import type { IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';
 import { toAuthorisedWsClientConnection } from '@shared-server/rallar-system/client-state/inbox/authorised-ws-client-app-inbox.ts';
+import { CLIENT_STATE_SESSIONS_NAMESPACE } from '@shared-server/rallar-system/client-state/persistence/client-state-runtime-namespaces.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 
 import { putAuthorisedWsTestTicket } from '../../rallar-system/client-state/authorised-ws-test-ticket.ts';
@@ -27,6 +27,8 @@ import {
     type PostgresStatementLog,
     type RecordedPostgresStatement
 } from './test-support/record-postgres-statements.ts';
+import { toPostgresRunAuthSession } from './test-support/to-postgres-run-auth-session.ts';
+import { waitForPostgresRunRowStatus } from './test-support/wait-for-postgres-run-row-status.ts';
 
 const postgresIt = process.env.RALLAR_POSTGRES_INTEGRATION === '1' ? it : it.skip;
 const HOLDERS_NAMESPACE = 'client-state:ws-connection-holders';
@@ -65,7 +67,7 @@ async function measureDisconnect(setupSql: PSqlSql, sql: PSqlSql, runId: string)
         atEpochMs: Date.now(),
         trace: createPostgresAppInboxWorkerTrace()
     });
-    const authSession = toAuthSession(runId);
+    const authSession = toPostgresRunAuthSession('bob', runId, Date.now());
     await runtime.authSessions.putSession(authSession);
     const input = { ...scope, clientInstanceId: 'browser', connectedAtEpochMs: Date.now() };
     const connection = toAuthorisedWsClientConnection({ authSession, generationId: `${runId}-generation`, input });
@@ -88,7 +90,12 @@ async function measureDisconnect(setupSql: PSqlSql, sql: PSqlSql, runId: string)
         disconnectedAtEpochMs: Date.now(),
         reason: 'socket-closed'
     });
-    await runtime.dequeueUntilSettled(waitUntilReleased(setupSql, runId));
+    await runtime.dequeueUntilSettled(waitForPostgresRunRowStatus({
+        sql: setupSql,
+        namespace: CLIENT_STATE_SESSIONS_NAMESPACE,
+        runId,
+        status: 'disconnected'
+    }));
 
     const transaction = requireDisconnectTransaction(log);
     const reads = log.statements.slice(0, log.statements.indexOf(transaction[0]!)).filter((statement) =>
@@ -102,18 +109,6 @@ async function measureDisconnect(setupSql: PSqlSql, sql: PSqlSql, runId: string)
     expect(await readPostgresHeldGenerations(setupSql, runId)).toEqual([]);
 }
 
-function toAuthSession(runId: string): IssuedAuthSession {
-    const nowEpochMs = Date.now();
-    return {
-        clientId: 'bob',
-        username: 'bob',
-        sessionId: `bob-${runId}`,
-        accessToken: 'bob-disconnect-statements-token',
-        issuedAtEpochMs: nowEpochMs - 1_000,
-        expiresAtEpochMs: nowEpochMs + 60 * 60 * 1_000
-    };
-}
-
 /** The disconnect's transaction is the one that writes the generation's close high-water row. */
 function requireDisconnectTransaction(log: PostgresStatementLog): readonly RecordedPostgresStatement[] {
     const closeWrite = log.statements.find((statement) => statement.transaction !== null && namesValue(statement, CLOSE_HIGH_WATER_NAMESPACE));
@@ -125,19 +120,4 @@ function requireDisconnectTransaction(log: PostgresStatementLog): readonly Recor
 
 function namesValue(statement: RecordedPostgresStatement, value: string): boolean {
     return JSON.stringify(statement.values).includes(value);
-}
-
-async function waitUntilReleased(sql: PSqlSql, runId: string): Promise<void> {
-    for (let attempt = 0; attempt < 2_000; attempt += 1) {
-        const [row] = await sql<Array<{ status: string | null; }>>`
-            select store_value::jsonb ->> 'status' as status
-            from runtime_state_store
-            where store_namespace = 'client-state:sessions' and store_key like ${`%bob-${runId}%`}
-        `;
-        if (row?.status === 'disconnected') {
-            return;
-        }
-        await new Promise((resolve) => setTimeout(resolve, 5));
-    }
-    throw new Error('The disconnect did not complete');
 }
