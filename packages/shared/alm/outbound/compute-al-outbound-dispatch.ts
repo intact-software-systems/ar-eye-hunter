@@ -24,7 +24,6 @@ import type {
     ALOutboundSettlementFact
 } from './al-outbound-message-runtime.ts';
 import {
-    resolveALOutboundDispatchReplanSite,
     resolveALOutboundReplanRefusalSettlement,
     toALOutboundReplanRefusalComputed
 } from './control/resolve-al-outbound-replan-refusal-settlement.ts';
@@ -444,9 +443,7 @@ function appendSupersedenceMutations<TPrepared>(
 export interface ALOutboundCommitSettlementsInput<TPrepared> {
     readonly bundle: ALOutboundCommitBundle<TPrepared>;
     readonly msg: ALMessage;
-    readonly read:
-        & ALOutboundDispatchCompletionRead<TPrepared>
-        & Pick<ALOutboundMessageReadDto<TPrepared>, 'canonicalEntry'>;
+    readonly read: ALOutboundDispatchCompletionRead<TPrepared>;
     readonly intent: ALOutboundComputeIntent;
 }
 
@@ -472,7 +469,7 @@ export function toALOutboundCommitSettlements<TPrepared>(
     const refusal = resolveALOutboundReplanRefusalSettlement(
         input.msg,
         toALOutboundAdmissionVerdict(input.read.plan),
-        resolveALOutboundDispatchReplanSite(input.intent, input.read.canonicalEntry)
+        input.intent
     );
     return [...superseded, completion, refusal].filter((fact) => fact !== undefined);
 }
