@@ -195,6 +195,54 @@ describe('the send-time decision: the page asks the advertised topic policy befo
         });
     });
 
+    describe('the WS-first strategy, ws-then-rtc', () => {
+        const wsThenRtc: TopicPolicyLeg = { name: 'ws-then-rtc', carrier: 'ws', canFallback: true };
+
+        it('hands a send on a topic the server does not carry to RTC, which carries it', async () => {
+            const fixture = createTopicPolicyDispatchFixture({ policy: PEER_ONLY_POLICY, permissions: undefined });
+
+            expect(await readDispatched(fixture, { message: toRoomSend(fixture, 'app.peer-only'), leg: wsThenRtc, access: 'members' }))
+                .toMatchObject({ state: 'queued', evidence: { failure: undefined } });
+            expect(fixture.admitted).toEqual(['rtc']);
+        });
+
+        it('does not hand to RTC a send a rule of every carrier refuses', async () => {
+            const fixture = createTopicPolicyDispatchFixture({ policy: POLICY, permissions: undefined });
+            const message = toLivePublication(toRoomSend(fixture, 'room.outbox-feed'));
+
+            expect(await readDispatched(fixture, { message, leg: wsThenRtc, access: 'members' })).toMatchObject(toRefused('unsupported'));
+            expect(fixture.admitted).toEqual([]);
+        });
+    });
+
+    it('refuses the WS leg a post-admission hand-over readmits on a topic the server does not carry, and the handle ends rejected', async () => {
+        const fixture = createTopicPolicyDispatchFixture({ policy: PEER_ONLY_POLICY, permissions: undefined });
+        const message = toRoomSend(fixture, 'app.peer-only');
+        const handle = fixture.deliveries.open({ message, carrier: 'rtc', readDeadlineEpochMs: Date.now });
+        fixture.dispatch.send(toDelivery(fixture, { message, leg: LEGS[2], access: 'members' }));
+        expect((await handle.wait({ until: ['queued'] })).lifecycle).toMatchObject({ state: 'queued' });
+
+        fixture.deliveries.record({
+            kind: 'not-yet-in-sync-exhausted',
+            msgId: message.id.msgId,
+            traceId: message.id.traceId,
+            carrier: 'rtc',
+            atMs: Date.now(),
+            detail: 'The not-yet-in-sync retry budget ran out.'
+        });
+
+        // The readmitted copy (`carrier: 'ws'`, `admittedCopy: true`, `canFallback: false`) is refused before the WS
+        // carrier: the handle shows the hand-over and then the WS refusal as its terminal failure.
+        expect((await handle.wait({ until: ['rejected'] })).lifecycle).toMatchObject({
+            state: 'rejected',
+            evidence: {
+                carrierFallback: { reason: 'not-yet-in-sync-exhausted' },
+                failure: { kind: 'refused', reason: 'unsupported' }
+            }
+        });
+        expect(fixture.admitted).toEqual(['rtc']);
+    });
+
     it('refuses a live channel\'s send on an outbox topic before it is staged', async () => {
         const middleware = createDefaultApiMiddlewareTestDouble({ middleware: { wsTopicPolicy: POLICY } });
         const fixture = createBrowserMessageSenderFixture(undefined, undefined, middleware);
@@ -238,22 +286,25 @@ async function readDispatched(
     fixture: TopicPolicyDispatchFixture,
     send: DispatchedSend
 ): Promise<ALDeliveryLifecycle | undefined> {
-    const { message, leg, access } = send;
-    const handle = fixture.deliveries.open({ message, carrier: leg.carrier, readDeadlineEpochMs: Date.now });
-    fixture.dispatch.send({
+    const handle = fixture.deliveries.open({ message: send.message, carrier: send.leg.carrier, readDeadlineEpochMs: Date.now });
+    fixture.dispatch.send(toDelivery(fixture, send));
+    return (await handle.wait({ until: ['queued'] })).lifecycle;
+}
+
+function toDelivery(fixture: TopicPolicyDispatchFixture, send: DispatchedSend): BrowserRallarMessageDispatch.Delivery {
+    return {
         context: fixture.context,
-        message,
-        carrier: leg.carrier,
+        message: send.message,
+        carrier: send.leg.carrier,
         requestedConfiguration: undefined,
         rtcCapture: { status: 'unavailable', reason: 'absent' },
-        canFallback: leg.canFallback,
+        canFallback: send.leg.canFallback,
         admittedCopy: false,
         payloadIssues: [],
-        access,
+        access: send.access,
         onStorageUnavailable: 'refuse',
         publication: undefined
-    });
-    return (await handle.wait({ until: ['queued'] })).lifecycle;
+    };
 }
 
 function createTopicPolicyDispatchFixture(input: TopicPolicyFixtureInput): TopicPolicyDispatchFixture {
