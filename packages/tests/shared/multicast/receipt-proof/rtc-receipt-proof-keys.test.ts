@@ -18,11 +18,11 @@ import {
 import type { ALOutboundDispatchPlan } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import type { ALOutboundTransportMessage } from '@shared/alm/outbound/al-outbound-transport-message.ts';
 import { AL_OUTBOUND_COMMIT_ATTEMPTS } from '@shared/alm/outbound/control/al-outbound-control-admission.ts';
+import { toALOutboundAckTrackingPlan } from '@shared/alm/outbound/tracking/to-al-outbound-tracking-plans.ts';
 import { toGroupPresencePublicationKey } from '@shared/api/group-presence/to-group-presence-publication-key.ts';
 import type { GroupPresencePublicationKey, GroupSnapshot } from '@shared/api/group-types.ts';
 import { computeRtcReceiptKeyRefusal } from '@shared/multicast/receipt-proof/compute-rtc-receipt-key-refusal.ts';
 import { toRtcReceiptProofDispatchPlan } from '@shared/multicast/receipt-proof/to-rtc-receipt-proof-dispatch-plan.ts';
-import { toRtcAckTrackingPlan } from '@shared/multicast/to-rtc-tracking-plans.ts';
 
 import { advanceUntil } from '../../advance-until.ts';
 import { createAvailablePublicationCryptoFixture } from '../../signature/publication-crypto-fixtures.ts';
@@ -686,6 +686,6 @@ function createFrozenPlan(algo: ALAckAlgo): ALOutboundDispatchPlan<ALOutboundTra
         dropReasonCode: undefined,
         lane: 'volatile',
         preparedMessages: [],
-        ackTracking: toRtcAckTrackingPlan(createEffectivePolicy(msg, algo), ['b', 'c'])
+        ackTracking: toALOutboundAckTrackingPlan(createEffectivePolicy(msg, algo), ['b', 'c'])
     };
 }

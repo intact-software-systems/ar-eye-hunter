@@ -1,14 +1,14 @@
-import type { ALMessage } from '../al-contracts/al-contract.ts';
-import { resolveSupersedenceKey, type ALQosEffectivePolicy } from '../al-contracts/al-policy.ts';
+import type { ALMessage } from '../../../al-contracts/al-contract.ts';
+import { resolveSupersedenceKey, type ALQosEffectivePolicy } from '../../../al-contracts/al-policy.ts';
 import type {
     ALOutboundAckTrackingPlan,
     ALOutboundRepairTrackingPlan,
     ALOutboundRetryTrackingPlan,
     ALOutboundSupersedenceTrackingPlan
-} from '../alm/outbound/al-outbound-message-runtime.ts';
+} from '../al-outbound-message-runtime.ts';
 
-/** The receipt an RTC dispatch tracks: the send's own ack algorithm, over the peers it expects. */
-export function toRtcAckTrackingPlan(
+/** The receipt a dispatch tracks: the send's own ack algorithm, over the peers it expects. */
+export function toALOutboundAckTrackingPlan(
     effective: ALQosEffectivePolicy,
     expectedPeerIds: readonly string[],
     expectedPeerIdsUpdate?: 'merge' | 'replace'
@@ -31,7 +31,7 @@ export function toRtcAckTrackingPlan(
     };
 }
 
-export function toRtcRetryTrackingPlan(
+export function toALOutboundRetryTrackingPlan(
     effective: ALQosEffectivePolicy
 ): ALOutboundRetryTrackingPlan | undefined {
     if (effective.retry.algo === 'none') {
@@ -44,7 +44,7 @@ export function toRtcRetryTrackingPlan(
     };
 }
 
-export function toRtcRepairTrackingPlan(
+export function toALOutboundRepairTrackingPlan(
     effective: ALQosEffectivePolicy
 ): ALOutboundRepairTrackingPlan | undefined {
     if (effective.repair.algo === 'none') {
@@ -58,7 +58,7 @@ export function toRtcRepairTrackingPlan(
     };
 }
 
-export function toRtcSupersedenceTrackingPlan(
+export function toALOutboundSupersedenceTrackingPlan(
     effective: ALQosEffectivePolicy,
     msg: ALMessage
 ): ALOutboundSupersedenceTrackingPlan | undefined {

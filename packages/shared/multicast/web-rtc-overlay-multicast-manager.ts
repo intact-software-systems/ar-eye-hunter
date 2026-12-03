@@ -49,6 +49,12 @@ import { writeALOutboundRelayForwardDiagnostic } from '../alm/outbound/lane/writ
 import { ALOutboundOrderingReportWait } from '../alm/outbound/server-control/al-outbound-ordering-report-wait.ts';
 import { toProofPreservingALOutboundMessage } from '../alm/outbound/to-al-outbound-message.ts';
 import {
+    toALOutboundAckTrackingPlan,
+    toALOutboundRepairTrackingPlan,
+    toALOutboundRetryTrackingPlan,
+    toALOutboundSupersedenceTrackingPlan
+} from '../alm/outbound/tracking/to-al-outbound-tracking-plans.ts';
+import {
     EnqueuedType,
     OverlayId,
     OverlayInfo,
@@ -122,12 +128,6 @@ import { toALOutboundDropReasonCodeFromHandlingPlan } from './to-al-outbound-dro
 import { toRtcControlHandoffError } from './to-rtc-control-handoff-error.ts';
 import { toRtcNoRouteDispatchPlan } from './to-rtc-no-route-dispatch-plan.ts';
 import { toRtcSentPositionRecordingPlan } from './to-rtc-sent-position-recording-plan.ts';
-import {
-    toRtcAckTrackingPlan,
-    toRtcRepairTrackingPlan,
-    toRtcRetryTrackingPlan,
-    toRtcSupersedenceTrackingPlan
-} from './to-rtc-tracking-plans.ts';
 import {
     computeRtcBroadcastScopeRefusal,
     computeRtcFrozenAudienceRefusal,
@@ -979,10 +979,10 @@ export class WebRtcOverlayMulticastManager {
             lane: resolveALOutboundStoreDurability(handling.effective.durability.algo),
             preparedMessages: [],
             dropReasonCode: undefined,
-            ackTracking: toRtcAckTrackingPlan(handling.effective, []),
-            retryTracking: toRtcRetryTrackingPlan(handling.effective),
-            repairTracking: toRtcRepairTrackingPlan(handling.effective),
-            supersedenceTracking: toRtcSupersedenceTrackingPlan(handling.effective, msg)
+            ackTracking: toALOutboundAckTrackingPlan(handling.effective, []),
+            retryTracking: toALOutboundRetryTrackingPlan(handling.effective),
+            repairTracking: toALOutboundRepairTrackingPlan(handling.effective),
+            supersedenceTracking: toALOutboundSupersedenceTrackingPlan(handling.effective, msg)
         };
     }
 
@@ -1019,9 +1019,9 @@ export class WebRtcOverlayMulticastManager {
             lane: resolveALOutboundStoreDurability(effective.durability.algo),
             msg,
             preparedMessages: [toALOutboundTransportMessage(msg)],
-            ackTracking: toRtcAckTrackingPlan(effective, msg.forwarding.nextHopPeerIds),
-            repairTracking: toRtcRepairTrackingPlan(effective),
-            supersedenceTracking: toRtcSupersedenceTrackingPlan(effective, msg)
+            ackTracking: toALOutboundAckTrackingPlan(effective, msg.forwarding.nextHopPeerIds),
+            repairTracking: toALOutboundRepairTrackingPlan(effective),
+            supersedenceTracking: toALOutboundSupersedenceTrackingPlan(effective, msg)
         };
     }
 
@@ -1070,15 +1070,15 @@ export class WebRtcOverlayMulticastManager {
             receiptNextHopPeerIds: plan.transportMessages.flatMap((message) =>
                 message.forwarding?.nextHopPeerIds ?? []
             ),
-            ackTracking: toRtcAckTrackingPlan(
+            ackTracking: toALOutboundAckTrackingPlan(
                 plan.handlingPlan.effective,
                 plan.transportMessages
                     .map((message) => message.forwarding?.nextHopPeerIds?.[0])
                     .filter((peerId): peerId is string => peerId !== undefined)
             ),
-            retryTracking: toRtcRetryTrackingPlan(plan.handlingPlan.effective),
-            repairTracking: toRtcRepairTrackingPlan(plan.handlingPlan.effective),
-            supersedenceTracking: toRtcSupersedenceTrackingPlan(
+            retryTracking: toALOutboundRetryTrackingPlan(plan.handlingPlan.effective),
+            repairTracking: toALOutboundRepairTrackingPlan(plan.handlingPlan.effective),
+            supersedenceTracking: toALOutboundSupersedenceTrackingPlan(
                 plan.handlingPlan.effective,
                 plan.transportMessages[0]
             )
@@ -1267,7 +1267,7 @@ export class WebRtcOverlayMulticastManager {
                 peerId,
                 selfPeerId: this.connectionService.input.sessionId
             })],
-            ackTracking: toRtcAckTrackingPlan(
+            ackTracking: toALOutboundAckTrackingPlan(
                 normalized.effective,
                 [peerId],
                 toRtcRetryExpectedPeerIdsUpdate(normalized.effective.ack.algo)

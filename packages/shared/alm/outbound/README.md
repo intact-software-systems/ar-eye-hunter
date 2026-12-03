@@ -24,6 +24,9 @@ hop that asked for the hint, must be the sender's own hop, so a retry resends th
 to the same hop and never widens a room audience. A peer is the sender's own hop from either of
 two sources: the captured plan's next hops (`ackTracking.nextHopPeerIds`), or the hops the
 composition declares every frame passes through (`ALOutboundMessageRuntime.Dependencies.hopPeerIds`).
+Every carrier's planner (the RTC overlay, the WS client and the WS server) reads a plan's ack, retry, repair and
+supersedence tracking from the effective policy through one module,
+[`to-al-outbound-tracking-plans.ts`](./tracking/to-al-outbound-tracking-plans.ts).
 A WS client's unicast addressed to the server, and its `hop` or `subtree` room send, track the
 server as a next hop; a `receiver` or `leader` room send, or a `receiver` session unicast, has no
 client-tracked hop: the WS client holds a first-hop wait for it until the server first answers for it
