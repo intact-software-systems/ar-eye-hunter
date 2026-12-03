@@ -542,6 +542,24 @@ Each question is recorded with the words it was asked in, the options offered, a
     - Taken: "Every WS-leg copy that states the origin's word", wider than ruling 1's wording.
     - Cost if wrong: one live control per WS-leg sequenced room row outside the strategy; narrowing it later means a
       floor rule for sends that ask no report.
+14. 2026-12-03, decided under the maintainer's overnight instruction of 2026-12-02, to be confirmed. Question: "T1
+    slice 2 (#1030). The server's receipt and its ordering report each had a builder in `al-control.ts`
+    (`newALReceiptControlMessage`, `newALOrderingReportControlMessage`), which left the file at 12 runtime value exports
+    (the changed-style gate's responsibility-count threshold). `@shared/mod.ts` re-exports the whole file. Should the
+    server's two controls share one builder?"
+    - Options:
+      - "One builder, `newALServerControlMessage(id, control)` (Recommended)": it takes the `ALServerControlMessage`
+        union slice 2 already names (`{ type: 'receipt' | 'ordering-report', payload }`), as `isALServerControlMessage`
+        and `acceptServerControl` do. Both per-control builders leave `al-control.ts` and the `@shared/mod.ts` surface.
+        22 files change their call (2 product, 20 tests); none of them wakes a `boundary.unknown` finding (measured per
+        file before the change).
+      - "Keep one builder per control": the file stays at 12 and needs a registered exception or a reviewed
+        disposition; not decided overnight.
+      - "Move another export out of `al-control.ts`": `isALHopCompletionAck`, `toALControlRecipientPeerId` and
+        `AL_RECEIPT_DEADLINE_GRACE_MS` each belong to the control contract; no other file owns them.
+    - Taken: "One builder, `newALServerControlMessage(id, control)`".
+    - Cost if wrong: a consumer outside this repository that imports `newALReceiptControlMessage` from `@shared/mod.ts`
+      no longer finds it. Restoring it is one exported function, which takes the file back to 12 exports.
 
 ### The design after `main` moved (2026-12-02, `7ed657d10`)
 
@@ -735,7 +753,7 @@ Second round (2026-12-03, on slice 2 merged with slice 1 `a06b15bc2` and `main` 
   - The four fallback cells over the strategy passed.
   - `ordering-resync` and `ordering-gap-repair` passed over rtc.
 
-Open item, not decided overnight: the changed-style gate still reports four findings, and no placement clears them
+Open item, closed in the third round: the changed-style gate still reports four findings, and no placement clears them
 without an exemption, a reviewed disposition, or moving existing helpers.
 
 - `al-control-value-codec.ts` has cognitive load 51 and 12 runtime value exports.
@@ -751,6 +769,64 @@ without an exemption, a reviewed disposition, or moving existing helpers.
   - `main` sits at 1 199 of 1 200 since #1011, and the report wait adds 4 lines.
   - Every other owner of the wait adds as many lines or more.
 
+Third round (2026-12-03, on `main` 1990046cb):
+
+- **The merge.** `main` brought #1002 (R1, the ordered-track rate) and #1003 (R1b, the `identity-conflict` NACK
+  reason). The codec took `identity-conflict` without a conflict.
+  - Fourteen files conflicted where `main` added `orderedTrackRate` beside `volatileBudget` and slice 1 had replaced
+    `volatileBudget` with the connect's volatile pairs (`outboundVolatileStores`). Each keeps both: the pair and the
+    rate ledger. A test `main` added (`initialise-browser-rtc-runtime.test.ts`, R1's ledger) now takes the pair too.
+  - `toALOutboundMintingPlan` keeps both rules. An own admission that names an ordering key is charged to the track's
+    rate (`main`). A hand-over of a sequenced room send runs on the durable lane and is never charged, since its first
+    admission was (slice 1).
+  - `main`'s plan rows are in `alm-v1-production-readiness.md`, which this branch does not touch.
+- **Bundles.** On the merged tree the facade measured 345.2 KiB and the headless agent 448.2 KiB, over 344 and 447, so
+  the budgets rose to 346 and 449 (`main`'s are 343 and 445). After the structural commits the facade measured 345.1.
+- **The changed-style gate passes** (`PASS: no new repository style findings`), with no exemption, reviewed disposition
+  or registry edit.
+  - `web-rtc-overlay-multicast-manager.ts`, 1 203 to 1 169 lines after the discount: its three private tracking plans
+    (retry, repair, supersedence), which read only the effective policy, join `toRtcAckTrackingPlan` in
+    `multicast/to-rtc-tracking-plans.ts` (was `to-rtc-ack-tracking-plan.ts`). The WS client
+    (`to-ws-queue-box-client-dispatch-plan.ts`) and server (`ws-queue-box-server-outbound-planning.ts`) keep private
+    copies of the same translations. One carrier-neutral module would add a file to `alm/outbound/`, which sits at its
+    reviewed density of 22, so it is not done here.
+  - `al-control.ts`, 12 to 11 runtime exports: one builder for the server's two controls (ruling 14).
+  - `al-control-value-codec.ts`, cognitive load 51 to 49. The closed-record and dense-array decoders each spelled the
+    enumerable-data-property check; it is one predicate now (`isControlDataProperty`). The report's sequence is decoded
+    through the ranged decoder the gap request numbers use (`decodeControlNumberWithin`, `POSITIVE_CONTROL_NUMBER_RANGE`),
+    not a check of its own.
+  - `al-control-value-codec.ts`, 12 to 11 runtime exports: the NACK reasons an inbound plan names belong to the plan.
+    `ALInboundNackPlanReason` is a type in `al-policy.ts` beside `ALMessageHandlingPlan`, so `al-policy.ts` no longer
+    imports the codec. The list a stored plan is checked against (`AL_INBOUND_NACK_PLAN_REASONS`) is in the plan's
+    decoder (`decode-al-inbound-plan.ts`), keyed by each reason, so a reason the type gains or loses fails to compile
+    there.
+  - Not taken: building the report's decoder on `api/exact-object-decoding.ts` would weaken it, since those primitives
+    accept accessors and unbounded identifiers. Moving the codec's field decoders into a module of their own leaves the
+    closed record's `unknown` index signature as a new `boundary.unknown` finding, and `al-contracts/` has 20 direct
+    files, so any new file there is a density finding.
+- **What the merge broke in the lane.** `main`'s R1 refuses a third ordered send on one key inside its burst of 2.
+  `hand-over-track-order`, `hand-over-ws-leg-reorder` and `hand-over-mid-stream` send three ordered sends in one burst by
+  design (a later send must overtake one still live on RTC), so each failed at its third send's admission. Their sender
+  now connects at the raised figure, as `main` connects its ordering cells (R1's ruling 6), and the prologue pin in
+  `alm-cell-settle.test.ts` lists them. `hand-over-left-out` and `hand-over-late-joiner` pass at the shipped rate and keep
+  it.
+- **Validation** (each under the heavy-suite lock, load average at start and end):
+  - `npm run typecheck`: pass, tests typecheck 0 errors (05:12, load 1.5).
+  - `check:repo-style:changed -- origin/main HEAD`: `PASS: no new repository style findings`;
+    `check-test-structure-coupling.mjs --changed origin/main HEAD`: pass; `check:direct-writes`: pass (05:12 to 05:19,
+    load 1.5 to 2.1).
+  - Focused Vitest (alm, services, al-contracts, the `al-*` tests, multicast, websocket, shared-web messages, al-runtime,
+    rtc and connection, shared-server websocket, queue-pubsub and performance, rallar-black-box, shared-test, the public
+    API snapshots and both bundle-boundary tests): 1 270 files, 17 370 tests passed, 6 skipped. `check:browser-bundles`:
+    ok. `test:bun:platform`: 1 736 passed, 0 failed (05:30 to 05:34, load 3.6 to 4.4).
+  - After the cell fix: `packages/tests/shared-test` 5 666 passed; the control server's Bun tests 477 passed (05:41,
+    load 1.6).
+- **Lanes** (PostgreSQL API, fresh databases `alm_s2_r3` and `alm_s2_r3b`, ports 18695, 5695 and 5696).
+  - Over ws, `ordering-resync`, `ordering-gap-repair`, `seeded-loss-unreceipted-stream`, `lost-stream-start` and
+    `buffered-track-drains` passed (05:37 to 05:39, load 6.5 to 5.2).
+  - The five hand-over cells over the strategy failed three cells on the merged tree, as above, and passed all five after
+    the fix (05:42 to 05:45, load 5.4 to 3.8).
+
 ## 8. Slices, in order, and the files each meets
 
 Every slice works test first, in a draft pull request, with Opus subagents for building and review. Every slice that
@@ -759,7 +835,9 @@ changes browser code measures both bundle budgets after merging `main`:
 - the facade `browser/rallar.ts` measured 342.4 of 343 KiB on slice 1 merged with `main` bd0b69b55 (main's budget is 341),
   and 343.6 of 344 KiB on slice 2 merged with slice 1;
 - the headless agent measured 445.1 of 446 KiB on the same tree (main's budget is 444), and 446.2 of 447 KiB on slice 2
-  merged with slice 1.
+  merged with slice 1;
+- on slice 2 merged with `main` 1990046cb the facade measured 345.2 of 346 KiB (main's budget is 343) and the headless
+  agent 448.2 of 449 KiB (main's budget is 445).
 
 A slice that crosses a budget raises it to the smallest whole KiB above its measurement, as D714 did.
 
