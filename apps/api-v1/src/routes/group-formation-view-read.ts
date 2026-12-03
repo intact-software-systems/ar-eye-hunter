@@ -56,18 +56,10 @@ export async function readGroupFormationView(
     snapshot: GroupSnapshot,
     deps: ReadGroupFormationViewDependencies
 ): Promise<GroupFormationView> {
-    const { authority, view, policy, layoutStale, reshapeGate, pendingPresenceSummaryWorkCount } =
-        await readFormationViewInputs(groupRef, snapshot, deps);
+    const inputs = await readFormationViewInputs(groupRef, snapshot, deps);
+    const { authority, view, policy, layoutStale, reshapeGate, pendingPresenceSummaryWorkCount } = inputs;
     const group = authority.group.group;
-    const status = computeActivationStatus({
-        group,
-        policy,
-        planned: view.snapshot,
-        accepted: view.acceptedSnapshot,
-        authority,
-        layoutStale,
-        replanQueued: view.pending !== null
-    });
+    const status = computeActivationStatus(toActivationStatusInput(inputs));
     return {
         groupRef,
         lifecycleState: group.lifecycleState,
@@ -145,6 +137,18 @@ interface ComputeActivationStatusInput {
     readonly authority: GroupTopologyPlanningAuthority;
     readonly layoutStale: boolean;
     readonly replanQueued: boolean;
+}
+
+function toActivationStatusInput(inputs: GroupFormationViewInputs): ComputeActivationStatusInput {
+    return {
+        group: inputs.authority.group.group,
+        policy: inputs.policy,
+        planned: inputs.view.snapshot,
+        accepted: inputs.view.acceptedSnapshot,
+        authority: inputs.authority,
+        layoutStale: inputs.layoutStale,
+        replanQueued: inputs.view.pending !== null
+    };
 }
 
 interface GroupFormationViewActivation {
