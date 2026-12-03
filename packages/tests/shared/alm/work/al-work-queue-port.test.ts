@@ -363,7 +363,7 @@ describe('ALWorkQueuePort lease recovery', () => {
 
     it('reads once more for lapsed leases when the first sweep filled its share and the claim has room', async () => {
         // An idle owner still recovers a page of lapsed leases per claim: the share bounds the first read only. Eight
-        // leases against a claim of eight need the second read for six of them.
+        // leases against a claim of eight need the second read for six of them: the share alone returns two.
         const now = 10_000;
         const queue = new InMemoryQueueBox(undefined, () => Temporal.Instant.fromEpochMilliseconds(now));
         const port = createLimitedTestPort(queue, () => now);
@@ -371,13 +371,8 @@ describe('ALWorkQueuePort lease recovery', () => {
         for (const effectId of effectIds) {
             await port.retainIfAbsent(newReservedWorkEntry(effectId, { startMs: 0, attempts: 1 }));
         }
-        const sweeps = vi.spyOn(queue, 'reserveTimeoutEntries');
 
         expect(toEffectIds(await port.claim({ maxCount: 8, observedEntries: undefined, heldTypes: new Set() }))).toEqual(effectIds);
-        expect(sweeps.mock.calls.map(([request]) => request.reservationInput)).toEqual([
-            expect.objectContaining({ maxToReserve: 2 }),
-            expect.objectContaining({ maxToReserve: 6 })
-        ]);
     });
 
     it('makes no timeout sweep for an observed claim that observed no reservation, and spends no allowance on it', async () => {
@@ -389,10 +384,10 @@ describe('ALWorkQueuePort lease recovery', () => {
         const port = createLimitedTestPort(queue, () => now);
         const observed = await port.retainIfAbsent(newWorkEntry('AL_TEST', 'observed-new'));
         await port.retainIfAbsent(newReservedWorkEntry('crashed', { startMs: 0, attempts: 1 }));
-        const sweeps = vi.spyOn(queue, 'reserveTimeoutEntries');
+        const reservations = recordQueueReservations(queue);
 
         expect(toEffectIds(await port.claim({ maxCount: 4, observedEntries: [observed], heldTypes: new Set() }))).toEqual(['observed-new']);
-        expect(sweeps).not.toHaveBeenCalled();
+        expect(reservations).toEqual(['pending-claim']);
 
         expect(toEffectIds(await port.claim({ maxCount: 4, observedEntries: undefined, heldTypes: new Set() }))).toEqual(['crashed']);
     });
@@ -555,16 +550,33 @@ describe('ALWorkQueuePort held work types', () => {
         const queue = new InMemoryQueueBox(undefined, () => Temporal.Instant.fromEpochMilliseconds(now));
         const port = createHeldTypeTestPort(queue, () => now);
         await port.retainIfAbsent(newWorkEntry(HELD_TYPE, 'held-due'));
-        const reserved = vi.spyOn(queue, 'reserveEntries');
-        const recovered = vi.spyOn(queue, 'reserveTimeoutEntries');
+        const reservations = recordQueueReservations(queue);
 
         expect(await port.claim({ maxCount: 4, observedEntries: undefined, heldTypes: new Set(['AL_TEST', HELD_TYPE]) }))
             .toEqual([]);
 
-        expect(reserved).not.toHaveBeenCalled();
-        expect(recovered).not.toHaveBeenCalled();
+        expect(reservations).toEqual([]);
     });
 });
+
+/**
+ * The reservations a claim asks of the store, in order. A read that selects nothing leaves no row to tell it by, so
+ * the tests that pin a claim keeping a read from the store record the store's side of it.
+ */
+function recordQueueReservations(queue: InMemoryQueueBox): readonly ('pending-claim' | 'timeout-sweep')[] {
+    const recorded: ('pending-claim' | 'timeout-sweep')[] = [];
+    const reserveEntries = queue.reserveEntries.bind(queue);
+    vi.spyOn(queue, 'reserveEntries').mockImplementation(async (request) => {
+        recorded.push('pending-claim');
+        return await reserveEntries(request);
+    });
+    const reserveTimeoutEntries = queue.reserveTimeoutEntries.bind(queue);
+    vi.spyOn(queue, 'reserveTimeoutEntries').mockImplementation(async (request) => {
+        recorded.push('timeout-sweep');
+        return await reserveTimeoutEntries(request);
+    });
+    return recorded;
+}
 
 const HELD_TYPE = 'AL_TEST_HELD';
 

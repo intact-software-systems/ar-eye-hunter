@@ -125,6 +125,11 @@ export interface ALOutboundDequeueDeferral {
     readonly readyAtMs: number | undefined;
 }
 
+/** The work types an open dequeue circuit holds out of a claim, which could only release each row as not ready. */
+export function resolveALOutboundHeldWorkTypes(dequeue: ALOutboundDequeueDeferral): ReadonlySet<string> {
+    return dequeue.readyAtMs === undefined ? new Set() : dequeue.types;
+}
+
 /** What the lane's gates hold back from the readiness scan: an open dequeue circuit and a closed lease sweep. */
 export interface ALOutboundWorkDeferral {
     readonly dequeue: ALOutboundDequeueDeferral;

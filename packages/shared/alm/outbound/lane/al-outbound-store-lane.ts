@@ -53,6 +53,7 @@ import {
     AL_OUTBOUND_WORK_LEASE_MS,
     AL_OUTBOUND_WORK_PAGE_SIZE,
     readALOutboundWorkReadyAt,
+    resolveALOutboundHeldWorkTypes,
     toALOutboundDequeueWork,
     toALOutboundWorkKey,
     toALOutboundWorkType,
@@ -404,7 +405,7 @@ export class ALOutboundStoreLane<TPrepared> {
         const claims = await port.claim({
             maxCount: pageSize,
             observedEntries: undefined,
-            heldTypes: this.getHeldDequeueTypes()
+            heldTypes: resolveALOutboundHeldWorkTypes(this.getDequeueDeferral(startedAtMs))
         });
         const claimDurationMs = Math.max(0, this.input.runtime.workClock.nowMs() - startedAtMs);
         if (this.input.runtime.dequeueTiming !== undefined) {
@@ -447,14 +448,7 @@ export class ALOutboundStoreLane<TPrepared> {
         };
     }
 
-    /** An open dequeue circuit holds its rows out of the claim, which could only release each as not ready. */
-    private getHeldDequeueTypes(): ReadonlySet<string> {
-        return this.input.runtime.dequeue.resilience.isNotAllowedThroughToDequeue()
-            ? this.input.dequeueTypes
-            : new Set();
-    }
-
-    /** An open dequeue circuit advertises none of its rows: no claim takes them until it allows. */
+    /** An open dequeue circuit advertises none of its rows, and a claim leaves them out, until it allows. */
     private getDequeueDeferral(nowMs: number): ALOutboundDequeueDeferral {
         const { resilience } = this.input.runtime.dequeue;
         return {
