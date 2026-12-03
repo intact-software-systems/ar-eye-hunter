@@ -131,8 +131,7 @@ import {
     toRtcEmptyAudienceDispatchPlan,
     toRtcFrozenAudienceDispatchPlan,
     toRtcFrozenAudienceRepairPlan,
-    toRtcOriginFrozenMessage,
-    type RtcFreezingOrigin
+    toRtcOriginFrozenMessage
 } from './web-rtc-overlay-frozen-audience.ts';
 import {
     planRtcFailedPeerRepair,
@@ -426,7 +425,7 @@ export class WebRtcOverlayMulticastManager {
             isRtcOriginRouteUnavailable({
                 message: msg,
                 availability,
-                origin: this.toRtcFreezingOrigin(msg),
+                origin: this.#publications.toFreezingOrigin(msg),
                 readyPeerIds: this.connectionService.readyPeerIdsForLane()
             })
         ) {
@@ -787,20 +786,13 @@ export class WebRtcOverlayMulticastManager {
      * subscribe holders whether its leg or a later dispatch first holds that authority, then normalizes it.
      */
     private toRtcOriginAdmittedMessage(original: ALMessage): RtcOriginAdmittedMessage {
-        const origin = this.toRtcFreezingOrigin(original);
+        const origin = this.#publications.toFreezingOrigin(original);
         const availability = this.readCarrierAvailability(original);
         const context = availability.kind === 'available' ? availability.context : undefined;
         const frozen = toRtcCarrierGapFrozenMessage(original, availability, origin) ??
             toRtcOriginFrozenMessage(original, context, origin);
         const policy = this.readOutgoingQosPolicy(frozen, context);
         return { availability, policy, message: toProofPreservingALOutboundMessage(frozen, policy.effective) };
-    }
-
-    private toRtcFreezingOrigin(msg: ALMessage): RtcFreezingOrigin {
-        return {
-            selfPeerId: this.connectionService.input.sessionId,
-            subscribeHolders: this.#publications.readSubscribeHolders(msg)
-        };
     }
 
     private computeOriginRefusal(
@@ -905,7 +897,7 @@ export class WebRtcOverlayMulticastManager {
             isRtcOriginRouteUnavailable({
                 message: msg,
                 availability: this.readCarrierAvailability(msg),
-                origin: this.toRtcFreezingOrigin(msg),
+                origin: this.#publications.toFreezingOrigin(msg),
                 readyPeerIds: this.connectionService.readyPeerIdsForLane()
             })
         ) {

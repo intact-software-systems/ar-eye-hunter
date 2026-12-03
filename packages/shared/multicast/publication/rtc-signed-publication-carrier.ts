@@ -21,7 +21,11 @@ import {
     toRtcPublicationHandlingPlan,
     type RtcRoomSnapshotAdmission
 } from '../room-authority/rtc-room-snapshot-admission.ts';
-import { computeRtcFrozenAudienceRefusal, isRtcUnfrozenRoomMessage } from '../web-rtc-overlay-frozen-audience.ts';
+import {
+    computeRtcFrozenAudienceRefusal,
+    isRtcUnfrozenRoomMessage,
+    type RtcFreezingOrigin
+} from '../web-rtc-overlay-frozen-audience.ts';
 import { computeGrantedSubscribeHolders } from './compute-granted-subscribe-holders.ts';
 import {
     computeRtcGrantedPublicationRefusal,
@@ -114,14 +118,15 @@ export class RtcSignedPublicationCarrier {
     }
 
     /**
-     * The sessions a granted publication may reach, which its origin freezes it to wherever it freezes it: the live
-     * sessions of its room whose principal holds `subscribe` on its topic, none without a room snapshot. `null` for any
+     * The origin a send is frozen by wherever it is frozen: this session, and for a granted publication the live sessions
+     * of its room whose principal holds `subscribe` on its topic, none without a room snapshot; `null` holders for any
      * other message, which its room's authority alone audiences.
      */
-    readSubscribeHolders(msg: ALMessage): ReadonlySet<string> | null {
-        return this.isGrantedPublication(msg)
+    toFreezingOrigin(msg: ALMessage): RtcFreezingOrigin {
+        const subscribeHolders = this.isGrantedPublication(msg)
             ? toGrantedSubscribeHolders(this.readRoomSnapshot(msg), msg.route.topicId, this.#dependencies.clock.nowMs())
             : null;
+        return { selfPeerId: this.#dependencies.selfSessionId, subscribeHolders };
     }
 
     /**
@@ -130,7 +135,7 @@ export class RtcSignedPublicationCarrier {
      * no `subscribe`, then when its origin cannot sign at all, then as unauthorized for a `receiver` unicast to its
      * own sender or to any session but one its room's authority admits that holds `subscribe`, so the addressee is
      * judged as the freeze draws its audience; else a unicast is listed as a broadcast of one and the leg is frozen as
-     * `toAdmittedMessage` carries it, to its `readSubscribeHolders`, then refused when that frozen audience passes the
+     * `toAdmittedMessage` carries it, to the holders of `toFreezingOrigin`, then refused when that frozen audience passes the
      * RTC room limit. Its admission signs that narrowed audience (`signAdmitted`).
      */
     admitLeg(
