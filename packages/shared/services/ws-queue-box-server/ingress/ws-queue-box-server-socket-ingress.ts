@@ -6,7 +6,6 @@ import type { ALInboundMessageRuntime } from '../../../alm/inbound/al-inbound-me
 import { Either } from '../../../resilience/Either.ts';
 import type { ConnectionContext } from '../../../websocket/json-web-socket-server.ts';
 import type { WsQueueBoxServerFrame } from '../capacity/compute-ws-queue-box-server-frame-admission.ts';
-import { toWsQueueBoxServerCapacityRejection } from '../capacity/to-ws-queue-box-server-capacity-rejection.ts';
 import type { WsQueueBoxServerCapacityRefusal } from '../capacity/ws-queue-box-server-capacity-limits.ts';
 import type {
     WsQueueBoxServerConnectionCapacity,
@@ -350,7 +349,7 @@ function toCapacityDecision(
     socketFacts: WsQueueBoxServerReceiptSocketFacts | undefined
 ): WsQueueBoxServerSocketIngress.SocketDecision {
     return {
-        result: Either.ofLeft(toWsQueueBoxServerCapacityRejection(refusal)),
+        result: Either.ofLeft({ code: refusal.code, message: refusal.message }),
         socketFacts,
         currentnessRejection: undefined,
         roomNackReason: undefined

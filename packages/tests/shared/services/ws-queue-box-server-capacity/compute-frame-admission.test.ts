@@ -54,12 +54,11 @@ describe('the WS server connection gate', () => {
         expect(reading.frameBytes.allowAt(T0, 2 * MIB - 100)).toBe(true);
 
         expect(computeAt({ frame: 'x'.repeat(100), reading }).right).toEqual({ frameBytes: 100 });
+        const refillMs = Math.ceil((1_150 - 100) / (MIB / 1_000));
         expect(computeAt({ frame: 'x'.repeat(1_150), reading }).left).toEqual({
             code: 'capacity',
             limit: 'frame-bytes',
-            message: `The frame-bytes limit does not hold a cost of 1150 now; it does in ${
-                Math.ceil((1_150 - 100) / (MIB / 1_000))
-            } ms.`
+            message: `The frame-bytes limit does not hold a cost of 1150 now; it does in ${refillMs} ms.`
         });
         expect(computeAt({ frame: 'x'.repeat(2 * MIB + 1), reading: toReading() }).left).toEqual({
             code: 'capacity',

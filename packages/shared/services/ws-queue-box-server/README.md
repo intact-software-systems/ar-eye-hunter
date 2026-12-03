@@ -247,11 +247,9 @@ The `capacity/` subfolder holds the limits contract, its validator and the two
 gates' pure decisions, and the [socket ingress](./ingress/ws-queue-box-server-socket-ingress.ts)
 acts on them: a frame or message past a limit is refused. Nothing is stored,
 delivered or receipted for it, the ingress's caller reads
-`Either.ofLeft({ code: 'capacity', message })`
-([`toWsQueueBoxServerCapacityRejection`](./capacity/to-ws-queue-box-server-capacity-rejection.ts)
-keeps only the refusal's code and message, so its `retryAfterMs`, `horizonAtMs`
-and `field` never reach a serialized rejection), and the sender is answered with
-at most one NACK, reason `overloaded`. The maintainer ruled that the figures are
+`Either.ofLeft({ code: 'capacity', message })` (the refusal's message states the
+limit's figures; the refusal itself carries only its code, its `limit` and that
+message), and the sender is answered with at most one NACK, reason `overloaded`. The maintainer ruled that the figures are
 "enforced only after a counting-only slice" (#994 counted, and refused nothing),
 that the limiter state lives "in memory on the server holding the socket", that
 the limits are contract and the figures configuration, and that a sender is one

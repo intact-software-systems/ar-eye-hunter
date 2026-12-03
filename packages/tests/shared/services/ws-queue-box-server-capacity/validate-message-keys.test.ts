@@ -54,8 +54,8 @@ describe('the WS server id rule', () => {
             validateWsQueueBoxServerMessageKeys(
                 { ...unkeyed, id: { ...unkeyed.id, msgId: 'm'.repeat(MAX_CHARACTERS + 1) } },
                 MAX_CHARACTERS
-            ).map(({ field }) => field)
-        ).toEqual(['message-id']);
+            ).map(({ message }) => message)
+        ).toEqual(['The message-id is 129 characters, over the limit of 128.']);
     });
 });
 
