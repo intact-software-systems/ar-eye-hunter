@@ -40,6 +40,7 @@ export function toGroupMutationDescriptor(
             return toPublicationMutationDescriptor(enqueue);
         case AppInboxType.GROUP_PRESENCE_CONNECT:
         case AppInboxType.GROUP_PRESENCE_HEARTBEAT:
+        case AppInboxType.GROUP_PRESENCE_DRAIN:
         case AppInboxType.GROUP_PRESENCE_DISCONNECT:
             return toPresenceMutationDescriptor(enqueue);
         case AppInboxType.GROUP_TOPIC_SUBSCRIBE:
@@ -69,6 +70,7 @@ export function toGroupMutationDescriptorTargetIdentity(
     switch (command.operation) {
         case 'connectPresence':
         case 'heartbeatPresence':
+        case 'drainPresence':
         case 'disconnectPresence':
             return {
                 targetPrincipalId: command.input.principalId ?? null,
@@ -396,6 +398,7 @@ function toPresenceMutationDescriptor(
         AuthenticatedGroupMutationEnqueue,
         | { readonly type: typeof AppInboxType.GROUP_PRESENCE_CONNECT; }
         | { readonly type: typeof AppInboxType.GROUP_PRESENCE_HEARTBEAT; }
+        | { readonly type: typeof AppInboxType.GROUP_PRESENCE_DRAIN; }
         | { readonly type: typeof AppInboxType.GROUP_PRESENCE_DISCONNECT; }
     >
 ): GroupMutationDescriptor {
@@ -414,6 +417,16 @@ function toPresenceMutationDescriptor(
         case AppInboxType.GROUP_PRESENCE_HEARTBEAT: {
             return mutationDescriptor({
                 operation: 'heartbeatPresence',
+                scope: enqueue.data.scope,
+                groupId: enqueue.data.groupId,
+                request: enqueue.data.request,
+                targetPrincipalId: enqueue.data.request.principalId ?? null,
+                sessionId: enqueue.data.sessionId
+            });
+        }
+        case AppInboxType.GROUP_PRESENCE_DRAIN: {
+            return mutationDescriptor({
+                operation: 'drainPresence',
                 scope: enqueue.data.scope,
                 groupId: enqueue.data.groupId,
                 request: enqueue.data.request,

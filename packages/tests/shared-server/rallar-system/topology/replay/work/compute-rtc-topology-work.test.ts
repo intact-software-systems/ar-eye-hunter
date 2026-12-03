@@ -70,6 +70,7 @@ import {
     createRtcTopologyGroupSnapshot,
     createRtcTopologyMemberIds,
     createRtcTopologyRttMeasurement,
+    toDrainingGroupSnapshot,
     toRtcTopologyGroupWithDirector
 } from '../../rtc-topology-test-fixtures.ts';
 
@@ -95,6 +96,24 @@ describe('RTC topology group-revision work', () => {
         expect(computeRtcTopologyHopEccentricity(replanned, 'peer-12')).toBeLessThan(
             computeRtcTopologyHopEccentricity(accepted.snapshot.nextHopsBySessionId, 'peer-12')
         );
+    });
+
+    it('replans an accepted layout without a session that started draining, past its stored input fingerprint', () => {
+        const room = createRtcTopologyGroupSnapshot('group-1', ['peer-1', 'peer-2', 'peer-3', 'peer-4']);
+        const accepted = acceptPlannedLayout(room);
+
+        const decision = computeRtcTopologyWork(
+            toGroupRevisionWorkInput({ stored: accepted, current: toDrainingRevision(room, 'peer-2'), nowEpochMs: ACCEPTED_AT_EPOCH_MS })
+        ).right?.accepted;
+
+        expect(accepted.snapshot.activeSessionIds).toContain('peer-2');
+        if (decision?.decision !== 'accepted' || decision.mutationInput.candidate === null) {
+            throw new Error(`The drain must produce an accepted layout, not ${decision?.decision}`);
+        }
+        const candidate = decision.mutationInput.candidate;
+        expect(candidate.activeSessionIds).toEqual(['peer-1', 'peer-3', 'peer-4']);
+        expect(Object.values(candidate.nextHopsBySessionId).flat()).not.toContain('peer-2');
+        expect(decision.inputFingerprint).not.toBe(accepted.inputFingerprint);
     });
 });
 
@@ -1030,7 +1049,7 @@ function toReservedGroupRevisionEntry(current: GroupSnapshot, origin: TopologyWo
         traceId: 'trace-compute-rtc-topology-work',
         aggregateRef: current.group,
         expireAtEpochMs: PUBLICATION_EXPIRE_AT_EPOCH_MS,
-        timing: { window: { debounceMs: 500, maxWaitMs: 5_000 }, replanNotBeforeEpochMs: null, expectedMembersArrived: false },
+        timing: { window: { debounceMs: 500, maxWaitMs: 5_000 }, replanNotBeforeEpochMs: null, expectedMembersArrived: false, sessionDrainStarted: false },
         senderId: 'topology-service',
         origin,
         groupSnapshot: current,
@@ -1247,6 +1266,16 @@ function createPlanningAuthority(group: GroupSnapshot, nowEpochMs: number): Grou
     };
 }
 
+/** The presence revision a drain writes: the session stays, marked draining. */
+function toDrainingRevision(group: GroupSnapshot, drainingSessionId: string): GroupSnapshot {
+    const draining = toDrainingGroupSnapshot(group, drainingSessionId, ACCEPTED_AT_EPOCH_MS);
+    return {
+        ...draining,
+        causalRevision: { ...group.causalRevision, presenceRevision: group.causalRevision.presenceRevision + 1 },
+        group: { ...group.group, presenceVersion: group.group.presenceVersion + 1 }
+    };
+}
+
 function toAppointedRevision(group: GroupSnapshot, directorSessionId: string): GroupSnapshot {
     const appointed = toRtcTopologyGroupWithDirector(group, directorSessionId);
     return {
@@ -1266,7 +1295,7 @@ function toMergedCommandedGroupRevisionEntry(current: GroupSnapshot): ResourceEn
         traceId: 'trace-compute-rtc-topology-work',
         aggregateRef: current.group,
         expireAtEpochMs: PUBLICATION_EXPIRE_AT_EPOCH_MS,
-        timing: { window: { debounceMs: 500, maxWaitMs: 5_000 }, replanNotBeforeEpochMs: null, expectedMembersArrived: false },
+        timing: { window: { debounceMs: 500, maxWaitMs: 5_000 }, replanNotBeforeEpochMs: null, expectedMembersArrived: false, sessionDrainStarted: false },
         senderId: 'topology-service',
         origin: 'commanded',
         groupSnapshot: current,
@@ -1278,7 +1307,7 @@ function toMergedCommandedGroupRevisionEntry(current: GroupSnapshot): ResourceEn
         traceId: 'trace-compute-rtc-topology-work',
         aggregateRef: current.group,
         expireAtEpochMs: PUBLICATION_EXPIRE_AT_EPOCH_MS,
-        timing: { window: { debounceMs: 500, maxWaitMs: 5_000 }, replanNotBeforeEpochMs: null, expectedMembersArrived: false },
+        timing: { window: { debounceMs: 500, maxWaitMs: 5_000 }, replanNotBeforeEpochMs: null, expectedMembersArrived: false, sessionDrainStarted: false },
         senderId: 'topology-service',
         origin: 'automatic',
         groupSnapshot: current,

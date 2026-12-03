@@ -163,7 +163,7 @@ describe('activation status series settlement', () => {
                 groupSnapshot: current,
                 requestedAtEpochMs: 2_000 + delivery,
                 expireAtEpochMs: Date.now() + 60_000,
-                timing: { window: { debounceMs: 0, maxWaitMs: 0 }, replanNotBeforeEpochMs: null, expectedMembersArrived: false },
+                timing: { window: { debounceMs: 0, maxWaitMs: 0 }, replanNotBeforeEpochMs: null, expectedMembersArrived: false, sessionDrainStarted: false },
                 senderId: 'status-follow-up',
                 origin: 'automatic',
                 previousEntry: await queue.getItem(toCoalescedGroupRevisionKey(current.group)) ?? null

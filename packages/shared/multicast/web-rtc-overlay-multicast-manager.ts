@@ -82,7 +82,7 @@ import {
     computeRtcOutboundCarrierAvailability,
     isRtcCarrierGapHandedOver,
     isRtcCarrierGapHeld,
-    toAcceptedOverlayContext,
+    toRoutedOverlayContext,
     toRtcCarrierGapFrozenMessage,
     toRtcHeldMessageAuthority,
     type RtcCarrierGapAdmission,
@@ -602,7 +602,7 @@ export class WebRtcOverlayMulticastManager {
         if (admissionPlan.dropReason) {
             return undefined;
         }
-        const context = toAcceptedOverlayContext(this.readOutboundObservation(msg));
+        const context = this.readRoutedOverlayContext(msg);
         if (!context) {
             return undefined;
         }
@@ -714,6 +714,10 @@ export class WebRtcOverlayMulticastManager {
             connectedPeerIds: this.connectionService.readyPeerIdsForLane(),
             nowMs: this.clock.nowMs()
         });
+    }
+
+    private readRoutedOverlayContext(msg: ALMessage): OverlayMulticasterContext | undefined {
+        return toRoutedOverlayContext(this.readOutboundObservation(msg), this.connectionService.input.sessionId);
     }
 
     private readCarrierAvailability(msg: ALMessage): RtcOutboundCarrierAvailability {
@@ -1288,7 +1292,7 @@ export class WebRtcOverlayMulticastManager {
                 preparedMessages: []
             };
         }
-        const normalized = this.readOutgoingQosPolicy(msg, toAcceptedOverlayContext(this.readOutboundObservation(msg)));
+        const normalized = this.readOutgoingQosPolicy(msg, this.readRoutedOverlayContext(msg));
         return {
             dropReasonCode: undefined,
             lane: 'volatile',

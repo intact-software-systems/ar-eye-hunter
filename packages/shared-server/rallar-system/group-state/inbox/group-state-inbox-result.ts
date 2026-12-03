@@ -255,6 +255,7 @@ export function isReceiptResultOperation(
     return (
         operation === 'connectPresence' ||
         operation === 'heartbeatPresence' ||
+        operation === 'drainPresence' ||
         operation === 'disconnectPresence' ||
         operation === 'subscribeGroupTopic' ||
         operation === 'unsubscribeGroupTopic'

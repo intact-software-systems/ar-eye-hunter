@@ -105,6 +105,7 @@ function createSessions(input: CreateRtcGroupCoordinationSnapshotInput): readonl
         generationId: `generation-${sessionId}`,
         connectionGenerationId: `ws-generation-${sessionId}`,
         publicationKey: null,
+        drainingAtEpochMs: null,
         generationVersion: input.membershipVersion,
         status: 'active',
         connectedAtEpochMs: input.connectedAtEpochMs,
