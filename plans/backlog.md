@@ -532,8 +532,8 @@ and it has no status list.
   generation the session's group close high-water row records is `inactive`
   whatever its time; measured by
   `room-presence-connect-close-interleaving.test.ts`), but three cases stay
-  open, each cleaned by lease expiry, all read from the code and not measured: a
-  presence naming the generation, stamped after the close's instant, that
+  open, each ended by presence expiry, all read from the code and not measured:
+  a presence naming the generation, stamped after the close's instant, that
   commits before the close is recorded, since the cleanup ends only presence
   connected and last heartbeated at or before that instant and a survivor
   enqueues, within 90 s, a close dated at the lapse, recorded when it runs; a
