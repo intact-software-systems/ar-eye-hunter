@@ -11,7 +11,6 @@ import {
     planALMessageHandling,
     resolveALOutboundStoreDurability,
     resolveALQosNormalizationInput,
-    resolveSupersedenceKey,
     shouldAwaitALRoute,
     type ALMessagePlanningObservations
 } from '../al-contracts/al-policy.ts';
@@ -31,8 +30,6 @@ import {
     ALOutboundMessageRuntime,
     ALOutboundRepairRequest,
     ALOutboundRepairTrackingPlan,
-    ALOutboundRetryTrackingPlan,
-    ALOutboundSupersedenceTrackingPlan,
     toALOutboundCongestionDrop,
     writeALOutboundRuntimeDiagnostic,
     type ALOutboundCancelOutcome,
@@ -121,10 +118,15 @@ import {
 import { toALLayoutPlanningContext } from './room-authority/to-al-layout-planning-context.ts';
 import { RtcOutboundSubmission } from './rtc-outbound-submission.ts';
 import { toALOutboundDropReasonCodeFromHandlingPlan } from './to-al-outbound-drop-reason-code-from-handling-plan.ts';
-import { toRtcAckTrackingPlan } from './to-rtc-ack-tracking-plan.ts';
 import { toRtcControlHandoffError } from './to-rtc-control-handoff-error.ts';
 import { toRtcNoRouteDispatchPlan } from './to-rtc-no-route-dispatch-plan.ts';
 import { toRtcSentPositionRecordingPlan } from './to-rtc-sent-position-recording-plan.ts';
+import {
+    toRtcAckTrackingPlan,
+    toRtcRepairTrackingPlan,
+    toRtcRetryTrackingPlan,
+    toRtcSupersedenceTrackingPlan
+} from './to-rtc-tracking-plans.ts';
 import {
     computeRtcBroadcastScopeRefusal,
     computeRtcFrozenAudienceRefusal,
@@ -972,9 +974,9 @@ export class WebRtcOverlayMulticastManager {
             preparedMessages: [],
             dropReasonCode: undefined,
             ackTracking: toRtcAckTrackingPlan(handling.effective, []),
-            retryTracking: this.toRetryTrackingPlan(handling.effective),
-            repairTracking: this.toRepairTrackingPlan(handling.effective),
-            supersedenceTracking: this.toSupersedenceTrackingPlan(handling.effective, msg)
+            retryTracking: toRtcRetryTrackingPlan(handling.effective),
+            repairTracking: toRtcRepairTrackingPlan(handling.effective),
+            supersedenceTracking: toRtcSupersedenceTrackingPlan(handling.effective, msg)
         };
     }
 
@@ -1012,8 +1014,8 @@ export class WebRtcOverlayMulticastManager {
             msg,
             preparedMessages: [toALOutboundTransportMessage(msg)],
             ackTracking: toRtcAckTrackingPlan(effective, msg.forwarding.nextHopPeerIds),
-            repairTracking: this.toRepairTrackingPlan(effective),
-            supersedenceTracking: this.toSupersedenceTrackingPlan(effective, msg)
+            repairTracking: toRtcRepairTrackingPlan(effective),
+            supersedenceTracking: toRtcSupersedenceTrackingPlan(effective, msg)
         };
     }
 
@@ -1068,9 +1070,9 @@ export class WebRtcOverlayMulticastManager {
                     .map((message) => message.forwarding?.nextHopPeerIds?.[0])
                     .filter((peerId): peerId is string => peerId !== undefined)
             ),
-            retryTracking: this.toRetryTrackingPlan(plan.handlingPlan.effective),
-            repairTracking: this.toRepairTrackingPlan(plan.handlingPlan.effective),
-            supersedenceTracking: this.toSupersedenceTrackingPlan(
+            retryTracking: toRtcRetryTrackingPlan(plan.handlingPlan.effective),
+            repairTracking: toRtcRepairTrackingPlan(plan.handlingPlan.effective),
+            supersedenceTracking: toRtcSupersedenceTrackingPlan(
                 plan.handlingPlan.effective,
                 plan.transportMessages[0]
             )
@@ -1184,49 +1186,6 @@ export class WebRtcOverlayMulticastManager {
             }
         }
         return computeRtcRoomSnapshotAdmission({ ...observation, fromPeerId: undefined, recipientPeerId });
-    }
-
-    private toRetryTrackingPlan(
-        effective: ALQosEffectivePolicy
-    ): ALOutboundRetryTrackingPlan | undefined {
-        if (effective.retry.algo === 'none') {
-            return undefined;
-        }
-
-        return {
-            enabled: true,
-            maxAttempts: effective.retry.opts.maxAttempts
-        };
-    }
-
-    private toRepairTrackingPlan(
-        effective: ALQosEffectivePolicy
-    ): ALOutboundRepairTrackingPlan | undefined {
-        if (effective.repair.algo === 'none') {
-            return undefined;
-        }
-
-        return {
-            enabled: true,
-            algo: effective.repair.algo,
-            maxAttempts: effective.repair.opts.maxRepairs
-        };
-    }
-
-    private toSupersedenceTrackingPlan(
-        effective: ALQosEffectivePolicy,
-        msg: ALMessage
-    ): ALOutboundSupersedenceTrackingPlan | undefined {
-        if (effective.supersedence.algo === 'none') {
-            return undefined;
-        }
-
-        return {
-            enabled: true,
-            algo: effective.supersedence.algo,
-            key: resolveSupersedenceKey(msg, effective),
-            replacesMsgId: effective.supersedence.opts.replacesMsgId
-        };
     }
 
     private planRepairMessage(

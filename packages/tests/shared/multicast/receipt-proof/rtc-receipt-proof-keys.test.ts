@@ -22,7 +22,7 @@ import { toGroupPresencePublicationKey } from '@shared/api/group-presence/to-gro
 import type { GroupPresencePublicationKey, GroupSnapshot } from '@shared/api/group-types.ts';
 import { computeRtcReceiptKeyRefusal } from '@shared/multicast/receipt-proof/compute-rtc-receipt-key-refusal.ts';
 import { toRtcReceiptProofDispatchPlan } from '@shared/multicast/receipt-proof/to-rtc-receipt-proof-dispatch-plan.ts';
-import { toRtcAckTrackingPlan } from '@shared/multicast/to-rtc-ack-tracking-plan.ts';
+import { toRtcAckTrackingPlan } from '@shared/multicast/to-rtc-tracking-plans.ts';
 
 import { advanceUntil } from '../../advance-until.ts';
 import { createAvailablePublicationCryptoFixture } from '../../signature/publication-crypto-fixtures.ts';

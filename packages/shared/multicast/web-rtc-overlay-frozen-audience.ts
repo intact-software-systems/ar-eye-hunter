@@ -21,7 +21,7 @@ import {
     computeRtcRoomSnapshotAdmission,
     type RtcRoomSnapshotAdmission
 } from './room-authority/rtc-room-snapshot-admission.ts';
-import { toRtcAckTrackingPlan } from './to-rtc-ack-tracking-plan.ts';
+import { toRtcAckTrackingPlan } from './to-rtc-tracking-plans.ts';
 import { toUnfrozenRoomMessage } from './to-unfrozen-room-message.ts';
 
 /** The origin that freezes its own room send, and for a granted publication the sessions it may reach. */
