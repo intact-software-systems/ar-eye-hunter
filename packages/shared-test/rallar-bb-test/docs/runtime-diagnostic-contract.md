@@ -975,8 +975,12 @@ publication succeed. The event's `data` is the event itself:
   verdict, and its row's next replay reads `duplicate`. A replay's event
   states its first retained arrival's carrier, which a second copy on the other
   carrier does not change (that copy states `pending` under its own carrier). A
-  retained control's replay states no `admission-outcome`: only its ingress
-  stated `pending` / `pending-admission`. No field marks an event as a replay's. A later arrival of the same
+  retained control's replay that reaches a verdict states one more event too,
+  mapped as its ingress's is (`rejected` / `expired` past its deadline, and
+  `not-handled` / `storage-unavailable: <cause>` when its outbound owner could
+  not persist the hand-over), with `fromPeerId` `null`; a replay cut short by
+  shutdown states nothing. Only that `null` marks an event as a replay's, and
+  only a control's. A later arrival of the same
   `msgId` (a copy on the other carrier, a retried copy) states its own event
   too, so the latest event for a `msgId` is not by itself where the message
   stopped. On one carrier, only the order separates a replay's verdict from a

@@ -97,6 +97,56 @@ describe('inbound control whose outbound store cannot persist it', () => {
     });
 });
 
+describe('a retained control\'s replay', () => {
+    it('states the verdict its replay reached after the pending its ingress stated', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        const stores = createDefaultInMemoryALInboundRuntimeStores();
+        await seedPendingAcknowledgement(stores);
+        const commitBundle = stores.admissionStore.commitBundle.bind(stores.admissionStore);
+        vi.spyOn(stores.admissionStore, 'commitBundle')
+            .mockResolvedValueOnce('conflict')
+            .mockImplementation(commitBundle);
+        const { runtime, diagnostics } = createRuntime(stores, async () => undefined);
+
+        await runtime.admitIncomingMessage(createAcknowledgement(), SOURCE);
+
+        await expect.poll(() => readAdmitControlStatuses(stores)).toEqual(['COMPLETED']);
+        expect(toAdmissionOutcomes(diagnostics)).toEqual([
+            { outcome: 'pending', reason: 'pending-admission', fromPeerId: 'peer-2' },
+            { outcome: 'committed', reason: 'control', fromPeerId: null }
+        ]);
+    });
+
+    it('states the storage failure of a replay whose hand-over could not persist it', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        const stores = createDefaultInMemoryALInboundRuntimeStores();
+        await seedPendingAcknowledgement(stores);
+        const commitBundle = stores.admissionStore.commitBundle.bind(stores.admissionStore);
+        vi.spyOn(stores.admissionStore, 'commitBundle')
+            .mockResolvedValueOnce('conflict')
+            .mockImplementation(commitBundle);
+        const { runtime, diagnostics } = createRuntime(stores, async () => UNPERSISTED);
+
+        await runtime.admitIncomingMessage(createAcknowledgement(), SOURCE);
+
+        await expect.poll(() => readAdmitControlStatuses(stores)).toEqual(['RETRY']);
+        expect(toAdmissionOutcomes(diagnostics)).toEqual([
+            { outcome: 'pending', reason: 'pending-admission', fromPeerId: 'peer-2' },
+            { outcome: 'not-handled', reason: 'storage-unavailable: quota', fromPeerId: null }
+        ]);
+    });
+});
+
+function toAdmissionOutcomes(
+    diagnostics: readonly ALInboundRuntimeDiagnosticsEvent[]
+): readonly Readonly<{ outcome: string; reason: string; fromPeerId: string | null; }>[] {
+    return diagnostics.flatMap((event) =>
+        event.kind === 'admission-outcome'
+            ? [{ outcome: event.outcome, reason: event.reason, fromPeerId: event.fromPeerId }]
+            : []
+    );
+}
+
 interface InboundControlRuntime {
     readonly runtime: ALInboundMessageRuntime;
     readonly diagnostics: readonly ALInboundRuntimeDiagnosticsEvent[];

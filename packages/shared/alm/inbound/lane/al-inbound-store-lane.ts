@@ -60,10 +60,12 @@ import {
     ALInboundControlAdmission,
     resolveALInboundRetriedCopyNextHops,
     type ALInboundControlAdmissionResult,
+    type ALInboundControlReplayResult,
     type ALInboundPendingControl
 } from '../control/al-inbound-control-admission.ts';
 import { readALInboundControlReplayRejection } from '../control/read-al-inbound-control-replay-rejection.ts';
 import { sendALInboundIdentityConflictNack } from '../control/send-al-inbound-identity-conflict-nack.ts';
+import { toALInboundControlAdmission } from '../control/to-al-inbound-control-admission.ts';
 import { ALInboundGapRenewal } from '../gap-renewal/al-inbound-gap-renewal.ts';
 import { computeALGapRenewalStretch } from '../gap-renewal/compute-al-inbound-gap-renewal.ts';
 import type { ALInboundReceiver } from '../read-al-inbound-message-authorization.ts';
@@ -659,12 +661,35 @@ export class ALInboundStoreLane {
         if (replayed.wroteWork) {
             this.commitWork();
         }
-        if (replayed.acceptance === undefined || this.disposed) {
+        if (this.disposed) {
             return replayed.outcome;
         }
-        const handedOver = await this.dependencies.onControlMessage?.(payload.msg, replayed.acceptance);
+        const handedOver = replayed.admitted.kind === 'committed'
+            ? await this.dependencies.onControlMessage?.(payload.msg, replayed.admitted.acceptance)
+            : undefined;
         await sendALInboundIdentityConflictNack(this.dependencies, payload.msg, handedOver);
-        return handedOver?.kind === 'storage-unavailable' ? { status: 'retry' } : replayed.outcome;
+        const unpersisted = handedOver?.kind === 'storage-unavailable' ? handedOver : undefined;
+        this.recordReplayedControl(payload, replayed.admitted, unpersisted);
+        return unpersisted === undefined ? replayed.outcome : { status: 'retry' };
+    }
+
+    /** A replay cut short by shutdown states nothing; its row keeps only the carrier, so no hop is named. */
+    private recordReplayedControl(
+        pending: ALInboundPendingControl,
+        admitted: ALInboundControlReplayResult['admitted'],
+        unpersisted: ALInboundMessageRuntime.UnpersistedControl | undefined
+    ): void {
+        recordALInboundAdmissionOutcome(this.dependencies.diagnostics, {
+            workerId: this.input.runtime.effectWorkerId,
+            msg: pending.msg,
+            carrier: pending.carrier,
+            fromPeerId: null,
+            admitted: Either.ofRight(
+                admitted.kind === 'expired'
+                    ? { kind: 'not-admitted', reason: 'expired' }
+                    : toALInboundControlAdmission(admitted, unpersisted)
+            )
+        });
     }
 
     private createWorkHandler(

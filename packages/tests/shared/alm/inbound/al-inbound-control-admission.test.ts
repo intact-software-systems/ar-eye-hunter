@@ -341,7 +341,7 @@ describe('inbound control admission', () => {
         const replayed = await control.replay(payload);
 
         expect(replayed.outcome).toEqual({ status: 'completed' });
-        expect(replayed.acceptance?.handled).toBe(true);
+        expect(replayed.admitted).toMatchObject({ kind: 'committed', acceptance: { handled: true } });
         const state = await readAcknowledgements(backend, admissionStore);
         expect(state.acks.map((ack) => ack.fromPeerId)).toEqual(['receiver']);
         expect(state.pendingAck?.ackedFromPeerIds).toEqual(['receiver']);
