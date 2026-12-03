@@ -280,7 +280,11 @@ describe('WebRtcRxStreamerService channel receive pipeline', () => {
 
         expect(roomAuthorityRefresh.afterInboundAdmission).toHaveBeenCalledWith(
             message,
-            { kind: 'not-admitted', reason: 'not-yet-in-sync: Awaiting the required room snapshot version' }
+            {
+                kind: 'not-admitted',
+                reason: 'not-yet-in-sync: Awaiting the required room snapshot version',
+                dropReasonCode: 'not-yet-in-sync'
+            }
         );
     });
 

@@ -181,9 +181,12 @@ export class ALInboundStoreLane {
         return await this.readiness.ready();
     }
 
-    /** The live position this lane's store holds on one ordering track; undefined for none. */
+    /** The live position this lane's store holds on one ordering track; undefined for none, or while it cannot read. */
     async readOrderingSnapshot(trackKey: string, nowMs: number): Promise<ALOrderingTrackSnapshot | undefined> {
-        return await this.input.stores.admissionStore.readOrderingSnapshot(trackKey, nowMs);
+        return await this.readiness.runStoreOperation(
+            async () => await this.input.stores.admissionStore.readOrderingSnapshot(trackKey, nowMs),
+            () => undefined
+        );
     }
 
     /** The lifetime this lane's store gives a message that names no deadline: its own retention value. */

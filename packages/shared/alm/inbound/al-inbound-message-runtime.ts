@@ -3,7 +3,7 @@ import { isALControlTypeId } from '../../al-contracts/al-control-type-ids.ts';
 import type { ALDeliveryCarrier } from '../../al-contracts/al-control-value-codec.ts';
 import { type ALControlAcceptance, type ALNackPayload } from '../../al-contracts/al-control.ts';
 import { decodeALMessageValue, type ALMessageRejection } from '../../al-contracts/al-message-persistence-validation.ts';
-import { type ALMessageHandlingPlan } from '../../al-contracts/al-policy.ts';
+import { type ALMessageDropReasonCode, type ALMessageHandlingPlan } from '../../al-contracts/al-policy.ts';
 import { toALOrderingTrackKey, type ALOrderingTrackSnapshot } from '../../al-contracts/al-runtime.ts';
 import type { StateScope } from '../../api/state-types.ts';
 import type { QueueBoxResourceEntryRepository } from '../../queuebox/queue-box-types.ts';
@@ -92,7 +92,12 @@ export namespace ALInboundMessageRuntime {
 
     export type Acceptance =
         | { readonly kind: 'admitted' | 'duplicate' | 'resync-required' | 'disposed' | 'pending-admission'; }
-        | { readonly kind: 'not-admitted'; readonly reason: string; }
+        | {
+            readonly kind: 'not-admitted';
+            readonly reason: string;
+            /** The plan's drop code; absent for a refusal before any plan (expiry, storage, a terminated retention). */
+            readonly dropReasonCode?: ALMessageDropReasonCode;
+        }
         | { readonly kind: 'control'; readonly handled: boolean; };
 
     /** What ingress decided; a control its store could not persist is answered as an unhandled control. */

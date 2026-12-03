@@ -498,5 +498,12 @@ function toAdmissionAcceptance(plan: ALMessageHandlingPlan): ALInboundMessageRun
     if (plan.dropReasonCode === 'duplicate') {
         return { kind: 'duplicate' };
     }
-    return plan.dropReason ? { kind: 'not-admitted', reason: plan.dropReason } : { kind: 'admitted' };
+    if (!plan.dropReason) {
+        return { kind: 'admitted' };
+    }
+    return {
+        kind: 'not-admitted',
+        reason: plan.dropReason,
+        ...(plan.dropReasonCode === undefined ? {} : { dropReasonCode: plan.dropReasonCode })
+    };
 }

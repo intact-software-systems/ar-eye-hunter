@@ -224,15 +224,51 @@ describe('the WS server answers a stale WS-leg copy through its real ingress (ru
         await settleQueueEngine(cluster.instance.engine);
         expect(['ordered-1', 'ordered-late-1'].map((msgId) => countCopies(cluster.peer, msgId))).toEqual([1, 0]);
     });
+
+    it('answers nothing when its store could not admit a copy the position already passed', async () => {
+        const cluster = await createStaleCopyCluster();
+        const nowMs = Date.now();
+        for (const seq of [1, 2]) {
+            await cluster.instance.service.acceptIncomingMessage(createWsLegCopy(`ordered-${seq}`, seq, nowMs), 'origin');
+        }
+        vi.spyOn(cluster.inboundStores.admissionStore, 'readIncomingMessage')
+            .mockRejectedValueOnce(new DOMException('store blip', 'QuotaExceededError'));
+        const before = cluster.origin.sent.length;
+
+        // The origin's retransmit of 1 meets a store blip: the refusal is not the ordering one, so 1 is not stale.
+        const blipped = await cluster.instance.service.acceptIncomingMessage(createWsLegCopy('ordered-1', 1, nowMs), 'origin');
+
+        expect(blipped.right).toEqual({ kind: 'not-admitted', reason: 'storage-unavailable' });
+        expect(cluster.origin.sent.slice(before).map(decodeSent).filter((control) => readServerControlMsgId(control) === 'ordered-1'))
+            .toEqual([]);
+    });
+
+    it('answers nothing, and still answers the copy, when its store cannot read the track\'s position', async () => {
+        const cluster = await createStaleCopyCluster();
+        const nowMs = Date.now();
+        for (const seq of [1, 2]) {
+            await cluster.instance.service.acceptIncomingMessage(createWsLegCopy(`ordered-${seq}`, seq, nowMs), 'origin');
+        }
+        vi.spyOn(cluster.inboundStores.admissionStore, 'readOrderingSnapshot')
+            .mockRejectedValueOnce(new DOMException('store blip', 'QuotaExceededError'));
+        const before = cluster.origin.sent.length;
+
+        const stale = await cluster.instance.service.acceptIncomingMessage(createWsLegCopy('ordered-late-1', 1, nowMs), 'origin');
+
+        expect(stale.right?.kind).toBe('not-admitted');
+        expect(cluster.origin.sent.slice(before).map(decodeSent).filter((control) => readServerControlMsgId(control) === 'ordered-late-1'))
+            .toEqual([]);
+    });
 });
 
 /** One WS server instance over memory stores whose room is the origin, peer and other, each connected. */
 async function createStaleCopyCluster() {
     const engine = new InboxOutboxEngine();
+    const stores = createReceiptInstanceStores(createReceiptClusterState(Date.now), Date.now);
     const instance = await createClusterInstance({
         name: 'server',
         outboundStores: createDefaultInMemoryALOutboundRuntimeStores({ decodePrepared: decodeWsQueueBoxServerPreparedMessage }),
-        ...createReceiptInstanceStores(createReceiptClusterState(Date.now), Date.now),
+        ...stores,
         inboundVolatileStores: undefined,
         receiptObserver: undefined,
         roomView: { inSync: true },
@@ -244,7 +280,7 @@ async function createStaleCopyCluster() {
     const origin = await connect(instance, 'origin');
     const peer = await connect(instance, 'peer');
     await connect(instance, 'other');
-    return { instance, origin, peer };
+    return { instance, origin, peer, inboundStores: stores.inboundStores };
 }
 
 /** A receipted room send's WS-leg copy as a browser origin sends it: the origin's word and the report ask. */

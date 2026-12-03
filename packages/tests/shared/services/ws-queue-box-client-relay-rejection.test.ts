@@ -334,7 +334,11 @@ describe('a WS relay rejection at the origin (R-S2c-ii-5)', () => {
 
         const dropped = await fixture.server.acceptIncomingMessage(contested, 'a');
 
-        expect(dropped.right).toEqual({ kind: 'not-admitted', reason: 'Exclusive resource is held by another session' });
+        expect(dropped.right).toEqual({
+            kind: 'not-admitted',
+            reason: 'Exclusive resource is held by another session',
+            dropReasonCode: 'held-by-other'
+        });
         await expect.poll(async () => {
             await fixture.engine.executeOnce();
             return readSentNacks(fixture.sockets.a).length;

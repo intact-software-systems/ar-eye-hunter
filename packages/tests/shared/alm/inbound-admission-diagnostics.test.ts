@@ -365,7 +365,7 @@ it.each(['memory', 'indexeddb'] as const)(
         const admitted = await runtime.admitIncomingMessage(message, { kind: 'rtc-peer', peerId: INBOUND_TEST_SENDER_PEER_ID });
 
         // Without this event the drop is indistinguishable from a delivery still on its way.
-        expect(admitted.right).toEqual({ kind: 'not-admitted', reason: 'unauthorized' });
+        expect(admitted.right).toEqual({ kind: 'not-admitted', reason: 'unauthorized', dropReasonCode: 'unauthorized' });
         expect(admissionOutcomesOf(diagnostics)).toEqual([{
             kind: 'admission-outcome',
             workerId: DIAGNOSTICS_WORKER_ID,
