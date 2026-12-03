@@ -9,7 +9,7 @@ import {
 } from '@shared/al-contracts/al-contract.ts';
 import { newALNackControlMessage } from '@shared/al-contracts/al-control.ts';
 import type { ALDurabilityAlgo } from '@shared/al-contracts/al-policy.ts';
-import { resolveALOrderingPriorSeq } from '@shared/al-contracts/al-runtime.ts';
+import { resolveALOrderingPriorSeq, type ALOrderingTrackSnapshot } from '@shared/al-contracts/al-runtime.ts';
 import { InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
 import { createVolatileALOutboundMemory, createVolatileALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import { computeALOrderingObservation, type ALOrderingAcceptance } from '@shared/alm/compute-al-ordering-observation.ts';
@@ -179,6 +179,29 @@ describe('the WS leg of a session whose carriers share a track: the origin\'s re
         expect(handedOver.verdict).toMatchObject({ kind: 'admitted', durable: true });
         expect(handedOver.message.ordering?.seq).toBe(1);
         expect(second.ordering).toMatchObject({ seq: 2, carrierPriorSeq: 1 });
+    });
+
+    it('states no word on a fresh WS-leg send whose sequence skips sequences no carrier admitted', async () => {
+        const { ws } = createFallbackSession();
+        await sendOnWs(ws, createRoomBroadcast('fallback-1', undefined, 1));
+
+        const jump = await sendOnWs(ws, createRoomBroadcast('fallback-300', undefined, 300));
+
+        expect(jump.ordering?.seq).toBe(300);
+        expect(jump.ordering?.originPriorSeqByRecipient).toBeUndefined();
+        expect(jump.ordering?.carrierPriorSeq).toBeUndefined();
+        // The server holding 1 keeps its own gap rule: 2 to 299 are a gap past the repair window, not an omission.
+        const atServer = observeAtServer(jump, { lastContiguousSeq: 1, bufferedSeqs: [], updatedAtMs: Date.now() });
+        expect(atServer.observation.status).toBe('resync-required');
+    });
+
+    it('states the word on a fresh WS-leg send that names the sequence after the head', async () => {
+        const { ws } = createFallbackSession();
+        await sendOnWs(ws, createRoomBroadcast('fallback-1', undefined, 1));
+
+        const next = await sendOnWs(ws, createRoomBroadcast('fallback-2', undefined, 2));
+
+        expect(next.ordering).toMatchObject({ seq: 2, originPriorSeqByRecipient: {}, carrierPriorSeq: 1 });
     });
 
     it('states nothing on the RTC leg\'s own envelope', async () => {
@@ -406,9 +429,14 @@ async function sendConfirmedOnWs(
 
 /** The WS server's gate on the origin's track, as an instance that holds no position on it (a restart, another one). */
 function observeAtServerWithoutTrack(copy: ALMessage): ALOrderingAcceptance {
+    return observeAtServer(copy, undefined);
+}
+
+/** The WS server's gate on the origin's track, holding `snapshot` on it. */
+function observeAtServer(copy: ALMessage, snapshot: ALOrderingTrackSnapshot | undefined): ALOrderingAcceptance {
     return computeALOrderingObservation({
         msg: copy,
-        snapshot: undefined,
+        snapshot,
         nowMs: Date.now(),
         trackTtlMs: 60_000,
         apply: true,
@@ -515,8 +543,8 @@ async function sendOnWs(
     return result.message;
 }
 
-/** A WS room broadcast of the session on the ordering key `chat`, asking its outbound for the sequence. */
-function createRoomBroadcast(name: string, ack?: ALAckMode): ALMessage {
+/** A WS room broadcast of the session on the ordering key `chat`, asking its outbound for the sequence unless it names one. */
+function createRoomBroadcast(name: string, ack?: ALAckMode, seq?: number): ALMessage {
     return newALBroadcastMessage(
         {
             createdAtEpochMs: Date.now(),
@@ -525,7 +553,7 @@ function createRoomBroadcast(name: string, ack?: ALAckMode): ALMessage {
             scope: 'room',
             typeId: 'chat.message.v1',
             resource: { name },
-            options: { groupRef: ORIGIN_ROOM, ttlMs: 30_000, ack, ordering: { orderingKey: 'chat' } }
+            options: { groupRef: ORIGIN_ROOM, ttlMs: 30_000, ack, ordering: { orderingKey: 'chat', seq } }
         }
     );
 }

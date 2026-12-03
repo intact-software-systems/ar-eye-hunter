@@ -284,7 +284,7 @@ This is browser storage, not a server write. The resumed send's outcome surface 
 1. **A cross-instance drop between ingress and send.** In a cluster, a recipient on an instance other than the dequeuing
    one, which that instance drops, still reads a gap that stalls until D713's hold or resync. The report names the
    dequeuing instance's drops alone; every instance that holds the origin's socket sends that same report from the row's
-   cluster notice (ruling 11). Closing it needs one report per instance, a fan-in the server does not have.
+   cluster notice (ruling 12). Closing it needs one report per instance, a fan-in the server does not have.
 2. **The report wait bound.** An RTC frame sent after `AL_ORDERING_REPORT_WAIT_MS` without a report stamps the floor. A
    left-out recipient then holds for up to 10.5 s (D713). This happens only when the origin's WS socket is down at that
    moment.
@@ -490,7 +490,29 @@ Each question is recorded with the words it was asked in, the options offered, a
     - Answer: "Share one memory backend (Recommended)".
     - Both carriers' volatile pairs of one session use one memory backend, so the latest-value row is shared on the
       volatile lane as it is on the durable one. Slice 1 builds it.
-11. 2026-12-03, decided under the maintainer's overnight instruction of 2026-12-02, to be confirmed. Question: "T1
+11. 2026-12-03, a question from slice 1's sixth fix round, decided under the maintainer's overnight instruction of
+    2026-12-02, to be confirmed. Asked: "Fallback continuity slice 1 (#1006), fix round 6. Every WS-leg send now states
+    the origin's word, plain `ws` sends included. A send whose sequence the application set past the track's head (1,
+    then 300) reaches the server with a carrier prior, which reads 2 to 299 as sent over RTC and passes 300 as an
+    omission; the receiver, which the server's copy gives no record, reads a gap past the repair window and invokes its
+    recovery owner. On `main` the server refuses the jump `resync-required`, and the ws row of the matrix
+    (`resync-recovery-owner`) and the cell `ordering-resync` require that. How should slice 1 treat a send that skips
+    sequences?"
+    - Options:
+      - "A skipping send states no word (Recommended)": a fresh WS-leg send whose sequence lies more than one above the
+        head both carriers share states neither record nor carrier prior, so the server keeps its own gap rule there,
+        as on `main`. Cost if wrong: on a track RTC also carried, an application-set jump over WS makes the server ask
+        for the RTC-carried sequences between its position and the jump, which stall the track to the bounded hold or
+        resync, as on `main`.
+      - "Only the fallback strategy's WS leg states the word": the strategy travels from the dispatch through the WS
+        client to the admission plan; a plain `ws` send behaves as on `main` whatever its sequence. Cost: plumbing
+        through four browser files against 0.6 KiB of facade headroom, and a plain `ws` send on a track RTC carried
+        meets B3 as on `main`.
+      - "The server passes the jump and its copy tells the receiver": moves the ws refusal from the server to the
+        receiver, which changes the matrix row a gate asserts; not decided overnight.
+    - Taken: "A skipping send states no word". A hand-over mints nothing and keeps the word its RTC admission gave its
+      sequence.
+12. 2026-12-03, decided under the maintainer's overnight instruction of 2026-12-02, to be confirmed. Question: "T1
     slice 2 (#1030). In a cluster one instance dequeues a WS-leg row, and that instance rarely holds the origin's
     socket. The report is live only (ruling 2), so it cannot go through the control outbox, which writes a row. Where
     should the report be sent from?"
@@ -506,7 +528,7 @@ Each question is recorded with the words it was asked in, the options offered, a
       (`al-ordering-report:<fnv1a64(origin, msgId)>`), so a repeat is the same report and moves nothing.
     - Cost if wrong: a cluster bridge that sends a control it did not dequeue; reverting it is one call, and the
       reports then reach only an origin on the dequeuing instance.
-12. 2026-12-03, decided under the maintainer's overnight instruction of 2026-12-02, to be confirmed. Question: "T1
+13. 2026-12-03, decided under the maintainer's overnight instruction of 2026-12-02, to be confirmed. Question: "T1
     slice 2 (#1030). Ruling 1 says the browser asks for the report on every ordered room send its WS leg carries under
     `rtc-with-ws-fallback`. But every WS first admission of a sequenced room send on a shared head (plain `ws` and
     `ws-then-rtc` too) adds its sequence to the room floor, and only a report takes it off. Which sends should ask?"
@@ -614,6 +636,27 @@ Fix round 5 (the final review's findings on round 4):
   head each is admitted at its first attempt, in ascending order. The machine ran at load 18 to 22, so repeated sets
   spread 1.9 to 3.8 s at the head and 2.2 to 4.8 s at the parent.
 
+Fix round 6 (the ready run's hosted ALM observation, run 46987143070 at `90f7cc52c`):
+
+- **A gap at the WS server always names a send.** `computeALOrderingMissingSpan` asked a carrier-prior copy for the one
+  WS send its prior names, even where the server already buffered that send: a gap with no missing range, which the
+  repair codec refuses (`al-control-value-codec.ts:148`), so the inbound admission threw and the copy was never
+  admitted. Any WS stream that loses a send produced it: the copy after a buffered one names it. That failed
+  `seeded-loss-unreceipted-stream` (3 of 20 locally, 9 of 20 hosted) and `buffered-track-drains` over ws, 148 throws in
+  one local run. The span now follows the buffered chain down to the send it still waits for, each buffered copy naming
+  its own prior; a chain that reaches a copy naming none, or the position, asks from the position up to that copy.
+- **A send that skips sequences states no word (ruling 11).** `ordering-resync` over ws failed at the receiver's
+  `no-recovery-owner-invoked`: the plain `ws` send 300 after 1 carried a carrier prior, so the server passed it as an
+  omission and the receiver, given no record, invoked its recovery owner. A fresh WS-leg send whose sequence lies more
+  than one above the shared head now states neither record nor carrier prior (`isALOutboundSequenceSkippingHead`), and
+  the server refuses the jump `resync-required`, as on `main`.
+- **`hand-over-mid-stream` reads sends 4 and 5 `not-ready` or `track-order`.** Each held leg retries on its own
+  schedule, so whichever of 4 to 6 reaches its third attempt first takes the lower ones as `track-order` (ruling 9); the
+  hosted run saw send 4 taken. Sends 1 and 6, which nothing higher reaches WS before, stay exact, as do `from: rtc`,
+  `to: ws` on all four and the recipients' in-order reading. `hand-over-track-order` already asserts its live send's
+  legs alone, and `hand-over-ws-leg-reorder` asserts only its highest send.
+- The facade measured 341.6 of 342 KiB and the headless agent 444.4 of 445 KiB after this round.
+
 Open item, folded into slice 2 by ruling 8: a WS-leg copy that reaches the server after its bounded hold has ended is
 dropped `stale` without an answer, and the sender's handle runs to `receipt-exhausted`.
 
@@ -623,13 +666,13 @@ dropped `stale` without an answer, and the sender's handle runs to `receipt-exha
   origin and the sessions the server sent nothing. A durable row reports at its dequeue: `publishDequeuedRow` sends it
   live to a local origin socket, from the captured policy's `admittedAudience` and the dequeue's judged drops
   (`toWsQueueBoxServerJudgedDrops`), and every instance that receives the row's cluster notice sends it too
-  (ruling 11). Nothing is written.
+  (ruling 12). Nothing is written.
 - **The live-only room publication reports at ingress.** The lane found it: a client's room send on a live-only topic
   is never a dequeued row (the router publishes it live from ingress), so no report was sent and the RTC send behind
   it stamped the floor. The ingress instance, which holds the origin's socket, sends the report after the live notice
   (`publishRallarServerLiveWsNotice`) or the local live-only fanout, naming the audience the router authorized and no
   drops: a session another instance fails to reach is the cluster residue of limit 1.
-- **The ask (ruling 12).** `toALOutboundOriginOrdering` stamps `reportAudience: true` with the origin's word, and
+- **The ask (ruling 13).** `toALOutboundOriginOrdering` stamps `reportAudience: true` with the origin's word, and
   `toALOriginUnstatedMessage` strips all three before a recipient copy.
 - **The floor.** A new key, `pending-report-floor`, holds `pendingReportSeqs: [{ seq, expiresAtMs }]`, ascending, capped
   at 64 with the oldest dropped; the priors read its highest live entry. A row under the old key expires on its own,
@@ -669,8 +712,8 @@ so a recipient the WS dequeue drops still reads a gap on the next RTC send. Slic
 Every slice works test first, in a draft pull request, with Opus subagents for building and review. Every slice that
 changes browser code measures both bundle budgets after merging `main`:
 
-- the facade `browser/rallar.ts` measured 341.5 of 342 KiB after slice 1's fifth fix round (main's budget is 340);
-- the headless agent measured 444.2 of 445 KiB after the same round (main's budget is 443).
+- the facade `browser/rallar.ts` measured 342.4 of 343 KiB on slice 1 merged with `main` bd0b69b55 (main's budget is 341);
+- the headless agent measured 445.1 of 446 KiB on the same tree (main's budget is 444).
 
 A slice that crosses a budget raises it to the smallest whole KiB above its measurement, as D714 did.
 

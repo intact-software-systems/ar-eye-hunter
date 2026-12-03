@@ -62,6 +62,7 @@ export function createActiveGroupPresenceSessionFixture(
         generationId: `generation-${input.sessionId}`,
         connectionGenerationId: `ws-generation-${input.sessionId}`,
         publicationKey: null,
+        drainingAtEpochMs: null,
         generationVersion: 1,
         status: 'active',
         connectedAtEpochMs: 1,

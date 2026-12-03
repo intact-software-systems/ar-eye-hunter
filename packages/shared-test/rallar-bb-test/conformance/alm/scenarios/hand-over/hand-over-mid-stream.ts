@@ -12,6 +12,7 @@ import { toSequences } from '../fault-streams/ordered-stream.ts';
 import {
     HAND_OVER_SEND_OPTIONS,
     toHandedOverToWsAssertions,
+    toHandedOverWithTrackAssertions,
     toInOrderOnceRecipientCommands
 } from './hand-over-commands.ts';
 
@@ -20,7 +21,10 @@ const STREAM_LENGTH = 10;
 const OPENING_HAND_OVER = [1] as const;
 /** The sends handed over mid-stream, after RTC carried 2 and 3; 7 to 10 stay on RTC. */
 const MID_STREAM_HAND_OVERS = [4, 5, 6] as const;
-const HANDED_OVER_SEQS = [...OPENING_HAND_OVER, ...MID_STREAM_HAND_OVERS];
+/** The held sends below the highest one: a higher one's hand-over may take them first, as `track-order`. */
+const TAKEABLE_SEQS = MID_STREAM_HAND_OVERS.slice(0, -1);
+/** The sends nothing higher on the track reaches WS before: each hands over on its own `not-ready` attempts. */
+const SELF_TRIGGERED_SEQS = [...OPENING_HAND_OVER, MID_STREAM_HAND_OVERS[MID_STREAM_HAND_OVERS.length - 1]];
 const LAST_BEFORE_MID_STREAM = MID_STREAM_HAND_OVERS[0] - 1;
 const FIRST_AFTER_MID_STREAM = MID_STREAM_HAND_OVERS[MID_STREAM_HAND_OVERS.length - 1] + 1;
 
@@ -30,6 +34,9 @@ const FIRST_AFTER_MID_STREAM = MID_STREAM_HAND_OVERS[MID_STREAM_HAND_OVERS.lengt
  * of which hands over to WS after its third `not-ready` attempt, while 7 to 10 stay on RTC. The server, on the track at
  * 1, meets 4 behind the 2 and 3 it never saw. Both recipients read 1 to 10 in order, each once, with no omission, stale
  * copy or refused entry, and every handle reads `acknowledged`.
+ *
+ * Whichever of 4 to 6 reaches its third attempt first hands the lower ones still watched over before it, as
+ * `track-order` (ruling 9), and each leg retries on its own schedule: 4 and 5 read either reason, 1 and 6 `not-ready`.
  */
 export const handOverMidStream: AlmConformanceScenarioDefinition = {
     scenarioId: 'hand-over-mid-stream',
@@ -58,7 +65,8 @@ function toMidStreamSenderCommands(sender: AlmConformanceStepInput): readonly Ra
         ...midStream.held,
         ...toSequences(FIRST_AFTER_MID_STREAM, STREAM_LENGTH).flatMap(toSend),
         ...reachedLater.flatMap((seq) => toReachedCommands({ ...sender, index: seq })),
-        ...HANDED_OVER_SEQS.flatMap((seq) => toHandedOverToWsAssertions({ ...sender, index: seq })),
+        ...SELF_TRIGGERED_SEQS.flatMap((seq) => toHandedOverToWsAssertions({ ...sender, index: seq })),
+        ...TAKEABLE_SEQS.flatMap((seq) => toHandedOverWithTrackAssertions({ ...sender, index: seq })),
         ...opening.release,
         ...midStream.release
     ];

@@ -3,6 +3,7 @@ import { resolveALFrozenMulticastAudience } from '../../../../al-contracts/al-fr
 import { AL_MESSAGE_RESOURCE_LIMITS } from '../../../../al-contracts/al-message-resource-limits.ts';
 import { resolveALOrderingPriorSeq } from '../../../../al-contracts/al-runtime.ts';
 import type { ALOutboundPendingAckSnapshot } from '../../../al-runtime-state-stores.ts';
+import type { ALOutboundOrderingHead } from '../al-outbound-admission-store.ts';
 import type { ALStoredOutboundMessage } from '../al-outbound-admission-validation.ts';
 
 /**
@@ -122,6 +123,16 @@ export function resolveALOutboundCarrierPriorSeq(walk: ALOutboundCarrierPriorWal
         return awaited.seq;
     }
     return walk.capped ? walk.sends.find((send) => send.servable)?.seq ?? 0 : 0;
+}
+
+/**
+ * Whether a first admission's sequence skips sequences no carrier of the session admitted: it lies more than one above
+ * the head it read, which both carriers' durable pairs share. Its copy then states no word, so the server keeps its own
+ * gap rule as on a track no WS leg stated one for: the carrier prior would read the skipped sequences as sent over RTC
+ * and let them pass as an omission. A hand-over mints nothing and keeps the word its sequence was admitted with.
+ */
+export function isALOutboundSequenceSkippingHead(head: ALOutboundOrderingHead | undefined): boolean {
+    return head !== undefined && head.seq > (head.observedSeq ?? 0) + 1;
 }
 
 /** The last RTC sequence a recipient last sent `sentPriorSeq` was sent, or undefined where no row says one. */

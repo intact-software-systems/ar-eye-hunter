@@ -33,7 +33,7 @@ import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persis
 import { AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-resource-limits.ts';
 import { EnqueuedType } from '@shared/api/api-config.ts';
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
-import { validateGroupStateDeltaEnvelope, type GroupStateDeltaEnvelope } from '@shared/api/group-state-delta.ts';
+import type { GroupStateDeltaEnvelope } from '@shared/api/group-state-delta.ts';
 import type { GroupPresenceSummary, GroupRef } from '@shared/api/group-types.ts';
 import { RALLAR_ROUTE_ID_MAX_LENGTH } from '@shared/api/rallar-validation.ts';
 import {
@@ -50,7 +50,7 @@ import { toEarlierALEnvelopeVersionResource } from '../../../../shared/al-contra
 import { createPSqlAdmissionTestStorage } from '../../../al-runtime/postgres/create-p-sql-admission-test-storage.ts';
 import { GroupBarrierRepository } from '../group-barrier-repository.ts';
 import { groupRef, SCOPE } from '../mutation/group-mutation-test-runtime.ts';
-import { convergeSummaryForTest, createService } from './group-presence-test-runtime.ts';
+import { convergeSummaryForTest, createService, decodeGroupStateDeltaRow } from './group-presence-test-runtime.ts';
 
 vi.mock('@shared-server/rallar-system/group-state/presence/compute-group-presence-summary.ts', async (importOriginal) => {
     const original = await importOriginal<typeof import('@shared-server/rallar-system/group-state/presence/compute-group-presence-summary.ts')>();
@@ -696,7 +696,7 @@ class RecordingRuntimeStateRepository extends PSqlRuntimeStateRepository {
 
 async function readCommittedDeltas(sql: PSqlSql, ref: GroupRef): Promise<readonly GroupStateDeltaEnvelope[]> {
     const rows = await readCommittedOutbox(sql, ref);
-    return rows.map((entry) => decodeGroupStateDeltaEnvelope(JSON.parse(decodePersistedALMessage(entry.resource).payload.resource)));
+    return rows.map((entry) => decodeGroupStateDeltaRow(entry));
 }
 
 async function readCommittedOutbox(sql: PSqlSql, ref: GroupRef): Promise<readonly ResourceEntry[]> {
@@ -704,11 +704,6 @@ async function readCommittedOutbox(sql: PSqlSql, ref: GroupRef): Promise<readonl
         where ri_type_id = ${EnqueuedType.WS_OUTBOX} and ri_resource::jsonb->'targets'->'groupRef'->>'groupId' = ${ref.groupId}
         order by ri_row_id`;
     return rows.map(toDomain);
-}
-
-function decodeGroupStateDeltaEnvelope(value: unknown): GroupStateDeltaEnvelope {
-    validateGroupStateDeltaEnvelope(value);
-    return value;
 }
 
 async function readTopologyRows(sql: PSqlSql, ref: GroupRef): Promise<readonly ResourceEntry[]> {

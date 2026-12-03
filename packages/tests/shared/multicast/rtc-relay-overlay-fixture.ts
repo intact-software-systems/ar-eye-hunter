@@ -60,6 +60,7 @@ import {
 } from '@shared/repository/overlays-repository.ts';
 import { toCircuitBreaker } from '@shared/resilience/circuit-breaker.ts';
 import { toRateLimiter } from '@shared/resilience/rate-limiter.ts';
+import { reconcileGroupSnapshotAcceptedLayout } from '@shared/services/group-snapshot-rtc-sync.ts';
 import { toPublicationVerificationCrypto, type PublicationCrypto } from '@shared/signature/publication-crypto.ts';
 import {
     createPassThroughTransportFaultPort,
@@ -137,9 +138,10 @@ export interface RtcRelayOverlayFixture {
      */
     acceptSnapshotPromotion(snapshot: GroupSnapshot, overlay: OverlayInfo): void;
     /**
-     * Accepts a group snapshot that names a new accepted layout this session does not hold planned, as when the snapshot
-     * reaches it before the layout's publication: the mismatched accepted layout is removed and the slot stays empty
-     * until `acceptOverlay` delivers the layout.
+     * Accepts a group snapshot that names a new accepted layout this session does not hold planned, as the browser's
+     * snapshot sync does when the snapshot reaches it before the layout's publication: the mismatched accepted layout is
+     * removed and the slot stays empty until `acceptOverlay` delivers the layout. A session draining in the snapshot,
+     * which that layout does not name, keeps the layout it holds.
      */
     acceptSnapshotBeforeLayout(snapshot: GroupSnapshot): void;
     /** Forwards `message`, received from `fromPeerId`, as the receive pipeline's relay row does, and waits for the work it queued. */
@@ -289,13 +291,13 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
 
     acceptSnapshotBeforeLayout(snapshot: GroupSnapshot): void {
         this.acceptSnapshot(snapshot);
-        const { overlayIds, overlayRepositories, overlays } = this.dependencies;
+        const { overlayIds, overlayRepositories, overlays, selfPeerId } = this.dependencies;
         for (const overlayId of overlayIds) {
-            reconcileAcceptedOverlayIdentity({
+            reconcileGroupSnapshotAcceptedLayout({
+                snapshot,
+                localSessionId: selfPeerId,
                 overlayId,
-                roomRef: snapshot.group,
-                acceptedIdentity: snapshot.group.acceptedLayoutIdentity ?? undefined,
-                manager: overlayRepositories
+                repositories: overlayRepositories
             });
             if (findAcceptedOverlayById(overlayId, overlayRepositories) === undefined) {
                 overlays.delete(overlayId);

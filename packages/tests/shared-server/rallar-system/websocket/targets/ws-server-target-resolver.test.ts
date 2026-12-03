@@ -1000,6 +1000,7 @@ function createGroupSnapshot(input: CreateGroupSnapshotInput): GroupSnapshot {
             generationId: `${member.sessionId}-generation`,
             connectionGenerationId: `${member.sessionId}-ws-generation`,
             publicationKey: null,
+            drainingAtEpochMs: null,
             generationVersion: 1,
             status: 'active',
             disconnectedAtEpochMs: null,

@@ -136,7 +136,9 @@ function computeTrackedOrdering(track: ALOrderingTrackInput): ALOrderingAcceptan
         seq: track.seq,
         priorSeq: track.priorSeq,
         lastContiguousSeq,
-        expectedSeq: track.expectedSeq
+        expectedSeq: track.expectedSeq,
+        snapshot: track.snapshot,
+        bufferedPriorSeqs: track.input.bufferedPriorSeqs
     });
     if (missing.through - (missing.from - 1) > AL_MESSAGE_RESOURCE_LIMITS.repairWindow) {
         return toOrderingNoop(track, 'resync-required');

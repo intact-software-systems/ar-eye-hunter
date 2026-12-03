@@ -7,6 +7,7 @@ import type {
     CreateGroupInviteRequest,
     CreateGroupRequest,
     DisconnectGroupPresenceSessionRequest,
+    DrainGroupPresenceSessionRequest,
     GrantGroupPublicationRequest,
     GroupConnectRequest,
     HeartbeatGroupPresenceSessionRequest,
@@ -210,6 +211,13 @@ export interface GroupPresenceHeartbeatAppInboxPayload {
     readonly request: HeartbeatGroupPresenceSessionRequest;
 }
 
+export interface GroupPresenceDrainAppInboxPayload {
+    readonly scope: StateScope;
+    readonly groupId: string;
+    readonly sessionId: string;
+    readonly request: DrainGroupPresenceSessionRequest;
+}
+
 /**
  * The transport valve's payload (product decision 25). It carries no
  * operation field: the caller names only the decision and itself — the
@@ -256,6 +264,7 @@ export interface AuthenticatedGroupMutationPayloadByType {
     [AppInboxType.GROUP_MEMBER_UPSERT]: GroupMemberUpsertAppInboxPayload;
     [AppInboxType.GROUP_PRESENCE_CONNECT]: GroupPresenceConnectAppInboxPayload;
     [AppInboxType.GROUP_PRESENCE_HEARTBEAT]: GroupPresenceHeartbeatAppInboxPayload;
+    [AppInboxType.GROUP_PRESENCE_DRAIN]: GroupPresenceDrainAppInboxPayload;
     [AppInboxType.GROUP_PRESENCE_DISCONNECT]: GroupPresenceDisconnectAppInboxPayload;
     [AppInboxType.GROUP_TRANSPORT_PAUSE]: GroupTransportCommandAppInboxPayload;
     [AppInboxType.GROUP_TRANSPORT_RESUME]: GroupTransportCommandAppInboxPayload;
@@ -308,6 +317,7 @@ export const AUTHENTICATED_GROUP_INBOX_TYPES = [
     AppInboxType.GROUP_MEMBER_UPSERT,
     AppInboxType.GROUP_PRESENCE_CONNECT,
     AppInboxType.GROUP_PRESENCE_HEARTBEAT,
+    AppInboxType.GROUP_PRESENCE_DRAIN,
     AppInboxType.GROUP_PRESENCE_DISCONNECT,
     AppInboxType.GROUP_TRANSPORT_PAUSE,
     AppInboxType.GROUP_TRANSPORT_RESUME,
