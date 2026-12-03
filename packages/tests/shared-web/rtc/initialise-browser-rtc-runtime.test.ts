@@ -651,7 +651,7 @@ describe('browser RTC runtime composition', () => {
     });
 
     it('charges its own ordered room sends to the ledger it is handed, refusing the third of one burst (R1)', async () => {
-        const group = createAcceptedGroupSnapshotFixture(['self', 'accepted-peer']);
+        const group = createKeyedRoomSnapshot(['self', 'accepted-peer']);
         groupStateSnapshotsRepository.setGroupStateSnapshot(group);
         overlaysRepository.setAcceptedOverlayById(
             toScopedOverlayId(group.group),
@@ -672,7 +672,7 @@ describe('browser RTC runtime composition', () => {
             webRtcConnectionService: fixture.service,
             qboxEngine: new InboxOutboxEngine(),
             grantedTopics: NO_RTC_GRANTED_TOPICS,
-            publicationCrypto: UNAVAILABLE_PUBLICATION_CRYPTO,
+            publicationCrypto: ROOM_PUBLICATION_CRYPTO,
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
             selfPrincipalId: fixture.service.input.sessionId
