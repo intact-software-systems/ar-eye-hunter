@@ -17,7 +17,10 @@ import { ALStorageUnavailableError } from './storage/al-storage-unavailable.ts';
 export const AL_ADMISSION_WORK_STORE_NAME = 'alm-work';
 
 export const AL_ADMISSION_SCHEMA_KEY = '__rallar_al_schema__';
-/** Bump on any persisted row-shape or index change: the store-schema check only counts indexes. */
+/**
+ * Bump for an index or store change: the store-schema check only counts indexes. A field-level change of a row is
+ * refused per row by its decoder, not per database, so it does not bump this (docs/rallar-alm-upgrade-rule.md).
+ */
 export const AL_ADMISSION_SCHEMA_ID = 'rallar-alm-2026-10-roster-fence';
 export const AL_ADMISSION_EXPIRY_INDEX_NAME = 'expireAtTimestamp';
 
