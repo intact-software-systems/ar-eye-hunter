@@ -514,10 +514,10 @@ an application is in the [developer guide](rallar-alm-guide.md#preview-capabilit
   - Applies to: Browser receivers, every carrier; granted topics and subscriptions.
   - Removed by: Nothing planned. Recording the witnessed sequences, so that progress passes them, would remove it.
   - Source: `computeALInboundWitnessedCompletedThrough` in [`al-inbound-delivery-progress.ts`](../packages/shared/alm/inbound/admission/al-inbound-delivery-progress.ts); roadmap row D528. Ruled 2026-12-02: "Harden now, state two (Recommended)".
-- **Preview.** A page reads that its topic grant was revoked only at its next subscription renewal, up to 20 s later; until then the subscription reads `active`. A new token on the same topic joins the held subscription without asking the server, so after a re-grant delivery resumes only at the next renewal.
+- **Preview.** A page reads that its topic grant was revoked only at its next subscription renewal, up to 20 s later, or sooner when another `subscribe` on the same topic joins the held subscription and asks the server again; until then the subscription reads `active`.
   - Applies to: Browser sessions, every carrier; granted topics and subscriptions.
-  - Removed by: Plan item 25 removes the re-grant case (a joining token asks the server); the revoke is still read at the next renewal.
-  - Source: `BrowserTopicSubscriptions.hold` and its renewal every `SESSION_HEARTBEAT_INTERVAL_MS` in [`browser-topic-subscriptions.ts`](../packages/shared-web/browser/messages/topic-subscription/browser-topic-subscriptions.ts). Ruled 2026-12-02: "Harden now, state two (Recommended)", the re-grant case queued as a fix.
+  - Removed by: Nothing planned. A pushed revoke would remove it.
+  - Source: `BrowserTopicSubscriptions` and its renewal every `SESSION_HEARTBEAT_INTERVAL_MS` in [`browser-topic-subscriptions.ts`](../packages/shared-web/browser/messages/topic-subscription/browser-topic-subscriptions.ts). Ruled 2026-12-02: "Harden now, state two (Recommended)"; the re-grant case, where delivery resumed only at the next renewal, was fixed in #1045.
 - **Preview.** A receipted granted publication under `rtc-with-ws-fallback` whose sender has not read its revoke is a proof marked `unproven` in the carrier matrix: it is handed to WS when its receipt runs out, and the server refuses it there.
   - Applies to: `rtc-with-ws-fallback`; granted publications.
   - Removed by: The one-lifecycle work of [Carriers](#carriers).

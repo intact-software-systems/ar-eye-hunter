@@ -2420,15 +2420,15 @@ Product and receipt behaviour:
 | The hint-dependent repair planner at the default budget (`backlog`, D573)                     | read                                      | Queued: item 11                                                     |
 | A witnessing session resynchronizes at its next delivered copy (`backlog`, D528)              | read                                      | Limit: Preview capabilities                                         |
 | A re-subscribe on one connection counts as one subscription (`backlog`, D503)                 | read                                      | Limit: Preview capabilities                                         |
-| A revoked election stays `active` until the next renewal (`backlog`)                          | read                                      | Queued: item 25; the revoke's delay a limit, Preview capabilities   |
+| A revoked election stays `active` until the next renewal (`backlog`)                          | read                                      | Closed: #1045, the re-grant; the revoke's delay a limit, Preview    |
 | A declared publication grant for joiners (`backlog`, D494)                                    | read                                      | After 1.0                                                           |
 | A grants-only `publicationVersion` floor (`backlog`, D484)                                    | read                                      | After 1.0                                                           |
 | Batched subscription renewal (`backlog`, D489)                                                | read                                      | Dropped: an optimisation waiting on a measurement, not a defect     |
-| The outbound planner has no frozen bit (`backlog`)                                            | read                                      | Queued: item 25                                                     |
-| The held-send chain keys on a colon path (`backlog`)                                          | read; whether an id holds a colon, not    | Queued: item 25                                                     |
+| The outbound planner has no frozen bit (`backlog`)                                            | read                                      | Closed: #1045, by the dequeue's judged flag, no stored bit          |
+| The held-send chain keys on a colon path (`backlog`)                                          | read; whether an id holds a colon, not    | Closed: #1045                                                       |
 | Two held-send chains (`backlog`)                                                              | read                                      | Dropped: one process never runs both chains                         |
-| The every-branch refusal lives only in the default resolver (`backlog`)                       | read                                      | Queued: item 25                                                     |
-| The archived-room test asserts only that nothing was delivered (`backlog`)                    | read                                      | Queued: item 25                                                     |
+| The every-branch refusal lives only in the default resolver (`backlog`)                       | read                                      | Closed: #1045                                                       |
+| The archived-room test asserts only that nothing was delivered (`backlog`)                    | read                                      | Closed: #1045                                                       |
 | A conflicted control replays on the generic backoff (`backlog`, D670)                         | read; not proven by a test                | Queued: item 18                                                     |
 | The first-hop `early` branch re-arms under the running timer's id (`backlog`)                 | read; the store's answer not checked      | Queued: item 26                                                     |
 | A first-hop attempt charged with no frame written (`backlog`)                                 | read                                      | Queued: item 11; meanwhile "Stated; not ruled", Receipts            |
@@ -3304,23 +3304,23 @@ and added one row to the matrix.
     writes outside AppInbox" is put to the maintainer in the rule's words; it is not decided here.
     Meets: `packages/shared/alm/outbound/message-end/`,
     `packages/shared/alm/outbound/control/al-outbound-control-admission.ts` and the first-hop wait.
-25. **Granted-topic hardening.** Ruled on 2026-12-02: "Harden now, state two (Recommended)". One
-    pull request with five small fixes: a new token that joins an entry the page already holds
-    queues an assert, so a re-grant resumes before the next renewal; the WS server's outbound
-    planner plans no recipient for a frozen-audience row whose audience it did not re-check; the
-    generic resolver refuses every branch for a topic that requires a frozen audience, as the
-    default resolver does; the held-send chain keys on a colon-free encoding of the session id
-    (whether a session id can hold a colon is not established); and the archived-room test also
-    waits for its row's COMPLETED (#1011, now on `main`, changed only a fixture field in the same
-    test file, not that test).
-    The two the ruling states are printed as preview limits, and a page still reads a revoked grant
-    only at its next renewal, up to 20 s later. Unblocked by: nothing. Meets:
-    `packages/shared-web/browser/messages/topic-subscription/browser-topic-subscriptions.ts`, with
-    the shared-web snapshot and bundle checks, `ws-queue-box-server-outbound-planning.ts`,
-    `ws-queue-box-server-target-resolution.ts`, `packages/shared/websocket/held-send-chain.ts` and
-    `apps/api-v1/test/services/ws-room-granted-delivery.test.ts`. No write outside AppInbox.
-    Granted topics ship as preview (decision 4); these are open items of their promotion, done now
-    by ruling.
+25. **Granted-topic hardening. Done: #1045.** Ruled on 2026-12-02: "Harden now, state two
+    (Recommended)". The five fixes, each with a test that was red before it: a token that joins a
+    topic the page already holds asks the server again, so a grant given back resumes at that
+    `subscribe`, not at the next renewal (tokens taken while a request waits share it); with no
+    cluster publisher, the WS server's outbound planner plans nobody, at a dequeue and at a repair,
+    for a frozen-audience row whose audience no re-check judged at that attempt, read from the
+    dequeue authority's `audienceJudged` and stored nowhere; the generic resolver resolves nobody
+    on every branch for a topic that requires a frozen audience; the held-send chain and the
+    topic's remote calls key on a colon-free segment (whether a session id can hold a colon is
+    still not established); and the archived-room test also waits for its row's COMPLETED.
+    The two limits the ruling states are printed as preview limits, and a page still reads a
+    revoked grant only at its next renewal, up to 20 s later, or at a joining `subscribe`. What the
+    planner's rule ends differently: a granted row whose dequeue authority was read for another
+    row (a canonical row that won) completed having sent its captured audience unchecked, and now
+    completes having sent nobody, reported `no-current-recipient`; no flow that writes such a pair
+    on a granted topic was found. No write outside AppInbox. Granted topics ship as preview
+    (decision 4); these were open items of their promotion.
 26. **The small fixes the triage found.** Each test first, each its own commit; one or several pull
     requests as the files allow.
     - (a) The publication stage awaits each due lane's carrier submit in turn (P12): run the due
