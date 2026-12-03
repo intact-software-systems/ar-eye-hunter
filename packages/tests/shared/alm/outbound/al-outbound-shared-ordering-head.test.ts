@@ -269,6 +269,22 @@ describe('one ordering head per session track, whichever carrier mints on it', (
         expect((await fifth).ordering?.seq).toBe(5);
     });
 
+    it('waits for a sequence minted late in an earlier send\'s wait: only what that wait first found was waited out', async () => {
+        const { ws, origin } = createFallbackSession();
+        await enqueueMinted(ws, createRoomBroadcast('unreceipted-1', 'none'));
+        const first = sendOnRtc(origin, 'rtc-a', 1, 3_000);
+        await new Promise((resolve) => setTimeout(resolve, AL_ORDERING_REPORT_WAIT_MS - 100));
+        const late = await enqueueMinted(ws, createRoomBroadcast('unreceipted-2', 'none'));
+        await first;
+
+        const second = sendOnRtc(origin, 'rtc-b', 2, 3_000);
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        expect(origin.channels.b!.sent, 'the RTC send waits for the report of 2').toHaveLength(1);
+        await ws.acceptServerControl(createServerOrderingReport(late, ['b', 'c']));
+
+        expect((await second).ordering?.seq).toBe(4);
+    });
+
     it('does not hold an RTC send behind a WS send that skipped sequences and so asked for no report (ruling 11)', async () => {
         const { ws, origin } = createFallbackSession();
         await sendOnRtc(origin, 'rtc-1', 1);

@@ -1267,13 +1267,13 @@ writes no shared-head row.
 
 **The RTC send behind a pending report (P2, ruling 3).** The RTC origin's own sequenced room send whose track has a
 live pending report waits for it before its admission, reading the floor every 25 ms up to
-`AL_ORDERING_REPORT_WAIT_MS` (1 s) from its call, so it stamps the exact record; past the bound it stamps the floor
+`AL_ORDERING_REPORT_WAIT_MS` (1 s) from its turn, so it stamps the exact record; past the bound it stamps the floor
 ([`ALOutboundOrderingReportWait`](./server-control/al-outbound-ordering-report-wait.ts), run by the RTC overlay manager). The sends of one track take turns in call
 order through their wait and their admission, so a later send never mints before an earlier one still waiting. The
 report lands about when the WS copy reaches its recipients, which cannot deliver the RTC send before it anyway. A report
 that never lands (the origin's socket closed before it, limit 3 of the plan) keeps its sequence on the floor until its
 message expires; the first RTC send to wait it out remembers it, so later sends on the track wait only for a sequence
-above it, and a recipient that sequence left out holds for at most D713's bound. A dequeue
+above it (only a sequence its first read found pending: one minted during the wait had less than the bound), and a recipient that sequence left out holds for at most D713's bound. A dequeue
 drop of a handed-over send is named in the report but the RTC admission already recorded the recipient at the send's
 sequence in its own pair, which the report never moves back: that recipient still stalls (an open item of slice 2).
 The WS server's receipt admission has no shared head and writes none. A pair whose head is its own (the WS server)

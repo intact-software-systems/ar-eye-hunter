@@ -291,7 +291,8 @@ This is browser storage, not a server write. The resumed send's outcome surface 
 3. **A lost report.** The report is live (Q2). An origin whose socket closes before it lands keeps that sequence on the
    floor until its message expires (each floor entry carries its own expiry), which is today's W2 for that one
    sequence. The cost is bounded: the first RTC send on the track to wait the sequence out waits the full 1 s (limit 2)
-   and remembers it, so later sends on the track wait only for a pending sequence above it. A lost report costs one
+   and remembers it, so later sends on the track wait only for a pending sequence above it. It remembers only what its
+   first read found pending: a sequence minted during its wait had less than the bound, and the next send waits for it. A lost report costs one
    1 s wait per lost sequence, not one per RTC send, while the page holds the record (the last 256 tracks that waited
    one out; past that a track's next send waits once more).
 4. **A frozen recipient that never connects** stays expected on both carriers. It is R3's presence question, not parity.

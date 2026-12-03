@@ -33,7 +33,7 @@ export namespace ALOutboundOrderingReportWait {
 /**
  * The recording carrier's wait for the WS leg's pending ordering reports (P2, ruling 3), which the RTC origin runs
  * before an admission. An own sequenced room send whose track has a WS-leg sequence with its report pending reads the
- * floor until the report lands or `AL_ORDERING_REPORT_WAIT_MS` from its call passes, so its admission stamps the exact
+ * floor until the report lands or `AL_ORDERING_REPORT_WAIT_MS` from its turn passes, so its admission stamps the exact
  * record rather than the floor. A recipient cannot deliver the send before the pending one anyway, which reaches it
  * over WS at about the time its report reaches this origin. A read that fails ends the wait: the admission then stamps
  * the floor.
@@ -42,8 +42,9 @@ export namespace ALOutboundOrderingReportWait {
  *   finds the floor clear and mints before an earlier one still reading it. The admissions of one track contend for one
  *   head anyway, so the turns cost them nothing they did not already wait for. A turn is held for at most
  *   `AL_ORDERING_REPORT_TURN_MS`, so an admission that never settles holds the track's later sends no longer.
- * - A pending sequence is waited out once (limit 3): a wait that runs out remembers the highest sequence it found
- *   pending, and a later send on the track waits only for a sequence above it.
+ * - A pending sequence is waited out once (limit 3): a wait that runs out remembers the highest sequence its first read
+ *   found pending, and a later send on the track waits only for a sequence above it. Only the first read's sequences
+ *   had the whole bound; one minted later in the wait is waited for again by the next send.
  */
 export class ALOutboundOrderingReportWait {
     readonly #input: ALOutboundOrderingReportWait.Input;
@@ -62,9 +63,9 @@ export class ALOutboundOrderingReportWait {
      * of several tracks takes their turns in key order, so two batches never hold one each of the other's.
      */
     async admitAfterReports<T>(msgs: readonly ALMessage[], admit: () => Promise<T>): Promise<T> {
-        const deadlineAtMs = this.#input.timers.nowMs() + AL_ORDERING_REPORT_WAIT_MS;
         const trackKeys = this.toOwnSequencedTrackKeys(msgs).toSorted();
         const waitThenAdmit = async (): Promise<T> => {
+            const deadlineAtMs = this.#input.timers.nowMs() + AL_ORDERING_REPORT_WAIT_MS;
             await Promise.all(trackKeys.map(async (trackKey) => await this.waitOnTrack(trackKey, deadlineAtMs)));
             return await admit();
         };
@@ -90,22 +91,24 @@ export class ALOutboundOrderingReportWait {
     private async waitOnTrack(trackKey: string, deadlineAtMs: number): Promise<void> {
         const { timers, admissionStore } = this.#input;
         const waitedOutSeq = this.#waitedOutSeqs.readAt(trackKey, timers.nowMs()) ?? 0;
-        let lastPending: readonly number[] = [];
+        const isClear = (pending: readonly number[]): boolean => pending.every((seq) => seq <= waitedOutSeq);
+        const read = async (): Promise<readonly number[]> => await admissionStore.readPendingReportSeqs(trackKey);
         try {
+            const firstPending = await read();
+            if (isClear(firstPending)) {
+                return;
+            }
             const outcome = await readUntil({
                 timers,
                 intervalMs: AL_ORDERING_REPORT_POLL_MS,
                 deadlineAtMs,
-                read: async () => await admissionStore.readPendingReportSeqs(trackKey),
-                accept: (pending) => {
-                    lastPending = pending;
-                    return pending.every((seq) => seq <= waitedOutSeq);
-                }
+                read,
+                accept: isClear
             });
-            if (outcome.kind === 'timed-out' && lastPending.length > 0) {
+            if (outcome.kind === 'timed-out') {
                 this.#waitedOutSeqs.acceptAt({
                     key: trackKey,
-                    value: Math.max(waitedOutSeq, ...lastPending),
+                    value: Math.max(waitedOutSeq, ...firstPending),
                     nowEpochMs: timers.nowMs()
                 });
             }
