@@ -22,6 +22,7 @@ import {
     createDefaultOutboundTestRuntime,
     createDefaultOutboundTestStores,
     createOutboundMessage,
+    OUTBOUND_TEST_SEND_PLANNER,
     readOutboundTestAdmission,
     type OutboundTestStores
 } from '../outbound-runtime-test-fixture.ts';
@@ -60,7 +61,7 @@ describe('a re-plan of a stored own message its sender may no longer publish', (
             vi.setSystemTime(1_000);
             const stores = createDefaultOutboundTestStores();
             const message = createOutboundMessage(`retransmit-${code}`);
-            await admitDurably(stores, message, true);
+            await admitDurably(stores, message, { receipt: true, sent: false });
             const facts: ALOutboundSettlementFact[] = [];
 
             await createRetransmission(stores, facts, toRefusingPlanner(code)).retransmitByMsgId(message.id.msgId, {
@@ -83,7 +84,7 @@ describe('a re-plan of a stored own message its sender may no longer publish', (
         });
         const stores = createDefaultOutboundTestStores();
         const message = createOutboundMessage('hint-no-publish-grant');
-        await admitDurably(stores, message);
+        await admitDurably(stores, message, { receipt: false, sent: false });
 
         await createRetransmission(stores, [], toRefusingPlanner('no-publish-grant')).retransmitFromRepairHint(
             message.id.msgId,
@@ -99,7 +100,7 @@ describe('a re-plan of a stored own message its sender may no longer publish', (
         vi.setSystemTime(1_000);
         const stores = createDefaultOutboundTestStores();
         const message = createOutboundMessage(`ack-timeout-${code}`);
-        await admitDurably(stores, message, true);
+        await admitDurably(stores, message, { receipt: true, sent: false });
         const facts: ALOutboundSettlementFact[] = [];
 
         await createRepairAdmission(stores, facts, toRefusingPlanner(code)).retryPendingAck(message.id.msgId);
@@ -114,7 +115,7 @@ describe('a re-plan of a stored own message its sender may no longer publish', (
         vi.setSystemTime(1_000);
         const stores = createDefaultOutboundTestStores();
         const message = createOutboundMessage('ack-timeout-completed');
-        await admitDurably(stores, message, true);
+        await admitDurably(stores, message, { receipt: true, sent: false });
         const facts: ALOutboundSettlementFact[] = [];
         completeReceiptAfterNextRead(stores, message);
         const repair = createRepairAdmission(stores, facts, toRefusingPlanner('no-publish-grant'));
@@ -172,6 +173,31 @@ describe('a re-plan of a stored own message its sender may no longer publish', (
             stated ? [expect.objectContaining(toRefusedFact(message, code))] : []
         );
     });
+
+    it('a dequeue that re-plans a message its earlier dispatch already sent keeps an unsupported refusal silent, so the receipt runs on', async () => {
+        const outbox = new InMemoryQueueBox(undefined, () => Temporal.Instant.fromEpochMilliseconds(Date.now()));
+        const settlements: ALDeliverySettlement[] = [];
+        const message = createOutboundMessage('dequeue-after-send-unsupported');
+        const stores = createDefaultOutboundTestStores(outbox);
+        await admitDurably(stores, message, { receipt: true, sent: true });
+        const runtime = createDefaultOutboundTestRuntime({
+            outbox,
+            stores,
+            dequeue: { types: new Set([DEQUEUE_TYPE]), resilience: createDequeueResilience() },
+            settlements: (settlement) => settlements.push(settlement),
+            planOutgoingMessage: toRefusingPlanner('unsupported'),
+            sendPreparedMessage: async () => ({ status: 'sent', submissionAttempted: true })
+        });
+        const queued = QueueBoxUtilities.toResourceEntryFromMsg(message, DEQUEUE_TYPE, Temporal.Now.instant());
+        await outbox.enqueueIfAbsent(queued);
+
+        await runtime.ready();
+        await vi.waitFor(async () => expect((await outbox.getItem(queued.key))?.status).toBe(EntityStatus.COMPLETED));
+
+        expect(settlements.filter((settlement) => settlement.kind === 'admission')).toEqual([]);
+        expect((await stores.admissionStore.readStoredMessage(message.id.msgId))?.ended).toBe(false);
+        expect(await readReceipt(stores, message)).toBeDefined();
+    });
 });
 
 /** A same-sender commit, as a completing ACK writes, lands between the retry's read and its own commit. */
@@ -220,15 +246,23 @@ function toRefusedFact(message: ReturnType<typeof createOutboundMessage>, code: 
     };
 }
 
-/** The message stored as admitted durably, with a due `receiver` receipt when `withReceipt` asks for one. */
+interface DurableAdmission {
+    /** A due `receiver` receipt is stored with the message. */
+    readonly receipt: boolean;
+    /** The admission sent a copy, which completes the canonical row; otherwise the message is held for its dequeue. */
+    readonly sent: boolean;
+}
+
+/** The message stored as admitted durably, as `admission` describes. */
 async function admitDurably(
     stores: OutboundTestStores,
     message: ReturnType<typeof createOutboundMessage>,
-    withReceipt = false
+    admission: DurableAdmission
 ): Promise<void> {
     const bundle = await readOutboundTestAdmission({
         store: stores.admissionStore,
         message,
+        planner: admission.sent ? OUTBOUND_TEST_SEND_PLANNER : undefined,
         creationNow: () => Temporal.Now.instant(),
         clock: { nowMs: () => Date.now() }
     });
@@ -250,7 +284,7 @@ async function admitDurably(
     };
     await stores.admissionStore.commitBundle({
         ...bundle,
-        mutations: withReceipt ? [...bundle.mutations, receipt] : bundle.mutations
+        mutations: admission.receipt ? [...bundle.mutations, receipt] : bundle.mutations
     });
 }
 
