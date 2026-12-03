@@ -494,25 +494,6 @@ export type ALDeliveryCarrier = 'rtc' | 'ws';
 /** The one enumeration of `ALDeliveryCarrier` values, for a decoder that must find the matching one. */
 export const AL_DELIVERY_CARRIERS: readonly ALDeliveryCarrier[] = ['rtc', 'ws'];
 
-/**
- * Every NACK reason an inbound plan names: `planNack`'s, the RTC room and publication refusals', and the two that place
- * the receiver outside the audience, `not-subscribed` and `before-entry`.
- */
-export const AL_INBOUND_NACK_PLAN_REASONS = [
-    'resync-required',
-    'gap',
-    'expired',
-    'overloaded',
-    'held-by-other',
-    'not-yet-in-sync',
-    'membership-fenced',
-    'unauthorized',
-    'not-subscribed',
-    'before-entry'
-] as const;
-
-export type ALInboundNackPlanReason = typeof AL_INBOUND_NACK_PLAN_REASONS[number];
-
 function decodeNackReason(value: unknown): ALNackReason {
     if (
         value !== 'duplicate' && value !== 'gap' && value !== 'resync-required' && value !== 'expired' &&

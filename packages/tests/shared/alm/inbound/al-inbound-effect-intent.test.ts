@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { newALRoute, newALUnicastMessage } from '@shared/al-contracts/al-contract.ts';
-import type { ALInboundNackPlanReason } from '@shared/al-contracts/al-control-value-codec.ts';
 import type { ALNackReason } from '@shared/al-contracts/al-control.ts';
-import { planALMessageHandling } from '@shared/al-contracts/al-policy.ts';
+import { planALMessageHandling, type ALInboundNackPlanReason } from '@shared/al-contracts/al-policy.ts';
 import { toALInboundNegativeControlEffects } from '@shared/alm/inbound/al-inbound-effect-intent.ts';
 
 /**

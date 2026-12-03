@@ -1,11 +1,15 @@
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
-import type { ALDeliveryCarrier, ALInboundNackPlanReason } from '../../al-contracts/al-control-value-codec.ts';
+import type { ALDeliveryCarrier } from '../../al-contracts/al-control-value-codec.ts';
 import type {
     ALAckStatus,
     ALNackReason,
     ALRepairReason
 } from '../../al-contracts/al-control.ts';
-import { resolveALMessageExpireAtMs, type ALMessageHandlingPlan } from '../../al-contracts/al-policy.ts';
+import {
+    resolveALMessageExpireAtMs,
+    type ALInboundNackPlanReason,
+    type ALMessageHandlingPlan
+} from '../../al-contracts/al-policy.ts';
 import type { ALOrderingObservation } from '../../al-contracts/al-runtime.ts';
 import { toALSeqRangesText } from '../../al-contracts/al-seq-range.ts';
 import type { ALReceiptControl } from '../../al-contracts/receipt-proof/al-receipt-proof.ts';
