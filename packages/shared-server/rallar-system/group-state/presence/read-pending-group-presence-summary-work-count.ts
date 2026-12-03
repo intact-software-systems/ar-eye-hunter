@@ -12,6 +12,10 @@ export interface PendingGroupPresenceSummaryWorkReader {
 /**
  * How many of the group's presence-summary rows the queue will still attempt: waiting, in a retry's backoff, or
  * executing. A row that exhausted its attempts or expired is settled for the queue and is not counted.
+ *
+ * One unbounded count per formation read. On PostgreSQL its cost grows with the group's stored summary rows, completed
+ * ones included until they expire (`resource_inbox_unique_k` on the context and topic), and the planner may intersect
+ * that with the queue's pending rows by status (`resource_inbox_ix`); no index is added for it.
  */
 export async function readPendingGroupPresenceSummaryWorkCount(
     reader: PendingGroupPresenceSummaryWorkReader,
