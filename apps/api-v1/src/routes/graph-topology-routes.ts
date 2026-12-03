@@ -42,7 +42,8 @@ import { readApiMutationRouteRequestId } from './api-mutation-route-ingress.ts';
 import {
     decodePutTopologyConfigBody,
     decodePutTopologyOverrideBody,
-    decodeReconfigureTopologyBody
+    decodeReconfigureTopologyBody,
+    type PutTopologyOverrideBody
 } from './graph-topology-request-codec.ts';
 import {
     toGraphTopologyErrorResponse as toErrorResponse,
@@ -173,7 +174,7 @@ function registerTopologyCommandRoutes(
     );
     app.put(
         `${GROUP_TOPOLOGY_PATH}/override/requests/:requestId`,
-        (context) => handlePutTopologyOverride(context, deps)
+        async (c) => await writePutTopologyOverrideRoute(c, deps)
     );
     app.delete(
         `${GROUP_TOPOLOGY_PATH}/override/requests/:requestId`,
@@ -343,36 +344,41 @@ async function readGroupTopologyOverrideRoute(
     }
 }
 
-async function handlePutTopologyOverride(
-    context: Context,
-    dependencies: GraphTopologyRouteDependencies
+async function writePutTopologyOverrideRoute(
+    c: Context,
+    deps: GraphTopologyRouteDependencies
 ): Promise<Response> {
     try {
         const { authSession, groupRef } = await assertCanManageGroupRef(
-            context.req,
-            dependencies,
-            toGroupRef(context)
+            c.req,
+            deps,
+            toGroupRef(c)
         );
-        const body = await readJsonBody(context, decodePutTopologyOverrideBody);
-        return context.json(
+        const body = await readJsonBody(c, decodePutTopologyOverrideBody);
+        return c.json(
             await writeTopologyAppInboxCommand({
-                dependencies,
+                dependencies: deps,
                 authSession,
                 groupRef,
-                requestId: requireRequestId(context, body.raw),
-                traceId: readApiRequestTraceId(context),
-                payload: {
-                    operation: 'putOverride',
-                    config: body.value.config,
-                    ttlMs: body.value.expiresAtEpochMs === undefined ? body.value.ttlMs ?? null : null,
-                    expiresAtEpochMs: body.value.expiresAtEpochMs ?? null
-                }
+                requestId: requireRequestId(c, body.raw),
+                traceId: readApiRequestTraceId(c),
+                payload: toPutTopologyOverridePayload(body.value)
             })
         );
     }
     catch (error) {
-        return toMutationErrorResponse(context, error);
+        return toMutationErrorResponse(c, error);
     }
+}
+
+/** An absolute expiry wins over a relative ttl, so the command carries only the one the request chose. */
+function toPutTopologyOverridePayload(body: PutTopologyOverrideBody): TopologyAppInboxRequestPayload {
+    return {
+        operation: 'putOverride',
+        config: body.config,
+        ttlMs: body.expiresAtEpochMs === undefined ? body.ttlMs ?? null : null,
+        expiresAtEpochMs: body.expiresAtEpochMs ?? null
+    };
 }
 
 async function writeDeleteTopologyOverrideRoute(
