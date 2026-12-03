@@ -1322,7 +1322,7 @@ Notes on the rows that need them:
 | S5 | Granted payloads are readable by relays                                      | D520                   | Should  |
 | S6 | Revocation reaches RTC peers in 20 to 60 s                                   | D515, D498             | Should  |
 | S7 | The WS server's inbound stores are not capped; rate limits are unmarked      | product description    | Blocker |
-| S8 | A connect's generation decision is fenced at commit; pinned on PostgreSQL    | D531, #1039            | Closed  |
+| S8 | A reconnect's generation decision is not fenced at commit                    | D531                   | Should  |
 | S9 | Native hosts cannot sign a granted publication                               | D513                   | Later   |
 
 - **S1, S2.** `ack: none`, `hop` and `subtree` sends carry no publisher proof. A forged copy that
@@ -1416,16 +1416,12 @@ Notes on the rows that need them:
   Since 2026-12-02 item 10 also carries the WS server's memory pair, which has no budget of its
   own: when enforcement lands, its bound is stated as a product of the enforced per-sender figures
   and printed then (5.9).
-- **S8.** Closed with no product change (#1039). The backlog read that the generation decision is
-  not fenced at commit, and the reading of 2026-12-02, from code and not run, agreed: the
+- **S8.** The generation decision is read in the AppInbox read and not fenced at commit, so a
+  connect read before its socket closed and committed after that socket's cleanup stays active
+  under the dead generation until its lease expires (the backlog). Read on 2026-12-02, not run: the
   client-state write guards on `expectedRevision`, which does not catch a cleanup that found no row
-  to change. Run on PostgreSQL on 2026-12-03 (connect read, close and cleanup committed, connect
-  commit), the connect is rolled back and its fresh attempt answers `inactive`: the authorised
-  connect writes the session's close high-water row in its one guarded batch, and every disconnect
-  writes that row, the one that finds no client-state row included. #1039 pins it on PostgreSQL, with
-  no session row and with an earlier generation active; the pin goes red when the high-water effect
-  is dropped from the batch. Still true of the same backlog entry: a dead-generation HTTP connect,
-  or a WebSocket connect whose socket's close was never recorded, is cleaned by lease expiry.
+  to change, and the connect compares generations at compute only. Queued as item 33, inside
+  AppInbox.
 
 ### 5.3 Scale, performance and overload
 
@@ -2560,7 +2556,7 @@ triage, with its class now and where it ends:
 | S4  | Closed | Closed as a limit: Receipts (relay-side verification declined)                                               |
 | S5  | Should | Limit: Carriers and Outside 1.0 (by design; encryption after 1.0)                                            |
 | S6  | Should | Limit: Carriers (by design)                                                                                  |
-| S8  | Closed | Closed with no product change: already fenced; pinned on PostgreSQL (#1039)                                  |
+| S8  | Should | Queued: item 33                                                                                              |
 | P3  | Should | Queued: item 4                                                                                               |
 | P4  | Should | Queued: items 1 and 18                                                                                       |
 | P5  | Decide | Ruled deferral to the first rung (decision 11), printed: Outside 1.0                                         |
@@ -3422,12 +3418,11 @@ and added one row to the matrix.
     `packages/shared/services/group-dial/`,
     `packages/shared/multicast/room-authority/resolve-rtc-room-routing-edges.ts` and the bundle
     budgets.
-33. **A connect's generation decision is fenced at commit (S8). Done: #1039, with no product
-    change.** The PostgreSQL test of the interleaving (connect read, socket close and cleanup,
-    connect commit) is green on `main`: the connect's guarded batch writes the session's close
-    high-water row, which every disconnect writes, so the late commit conflicts and the fresh
-    attempt answers `inactive`. #1039 keeps the test as the pin and corrects S8's note. Inside
-    AppInbox; no write outside it.
+33. **A connect's generation decision is fenced at commit (S8).** A red PostgreSQL test (connect
+    read, socket close and cleanup, connect commit), then the connect's commit observes the
+    client-state row as view-watch does. Unblocked by: nothing. Meets
+    `packages/shared-server/rallar-system/client-state/mutation/`. Inside AppInbox; no write
+    outside it.
 34. **The formation read says when presence-summary work is outstanding.** Ruled its own slice by
     D642 and never queued. A read-time count of a group's due presence-summary rows on the formation
     read; a REST change, so OpenAPI, the shared-web contract with its public API snapshot, a Bun
