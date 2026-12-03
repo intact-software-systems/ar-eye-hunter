@@ -46,5 +46,13 @@
     "owner": "Knut-Helge Vik",
     "command": "npx playwright test --config apps/grumpy-town/playwright.config.ts",
     "reason": "Local Babylon gameplay, Rallar social entry, shared rounds and recovery trials. Run these visible-control journeys against the isolated local Rallar server while the game is under evaluation; the current CI game lanes do not select Grumpy Town."
+  },
+  {
+    "paths": [
+      "tests/playwright/ar-eye-hunter/director-send-rates.spec.ts"
+    ],
+    "owner": "Knut-Helge Vik",
+    "command": "RALLAR_DIRECTOR_SEND_RATES_PLAYERS=<2|4|6|8> RALLAR_DIRECTOR_SEND_RATES_OUT=<figures.json> npm run perf:ar-eye:director-send-rates",
+    "reason": "Measurement, not a gate: what AR Eye's director offers the RTC carrier's rate limiter and the WS server's send caps over a 60 s match window with two to eight browsers, read at each page's sockets and from the admin capacity counts. Eight software-rendered browsers load a 4-CPU machine fully and the figures compare only between runs on one quiet machine, so a lane would report noise."
   }
 ]

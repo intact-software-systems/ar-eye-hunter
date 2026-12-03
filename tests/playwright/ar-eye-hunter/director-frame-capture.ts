@@ -1,0 +1,307 @@
+import type { Page, WebSocket } from '@playwright/test';
+
+import type {
+    DirectorFrameRecord,
+    DirectorMessageKind,
+    FrameCarrier,
+    FrameDirection,
+    LaneSecondCount,
+    OverloadedNackRecord
+} from './compute-director-send-rates.ts';
+
+/** An ALM message of one of the director topic's types, found anywhere in a frame's JSON. */
+export interface DirectorMessageMatch {
+    readonly msgId: string;
+    readonly kind: DirectorMessageKind;
+}
+
+/** The first frames of each lane and direction, cut short, so a reader can see the wire shape the capture parsed. */
+export interface FrameSample {
+    readonly lane: string;
+    readonly direction: FrameDirection;
+    readonly text: string;
+}
+
+/** What one page's sockets moved, read out at the end of a run. */
+export interface PageFrameCapture {
+    readonly frames: readonly DirectorFrameRecord[];
+    readonly lanes: readonly LaneSecondCount[];
+    readonly nacks: readonly OverloadedNackRecord[];
+    readonly samples: readonly FrameSample[];
+}
+
+interface PageCaptureRecords {
+    readonly frames: Omit<DirectorFrameRecord, 'pageIndex'>[];
+    readonly lanes: Map<string, { frames: number; bytes: number; channels: Set<number>; }>;
+    readonly samples: FrameSample[];
+}
+
+const SAMPLES_PER_LANE = 3;
+const SAMPLE_CHARACTERS = 1_200;
+
+/** An ALM message found in a frame: any object carrying `id.msgId` and `payload.typeId`. */
+export interface AlmMessageMatch {
+    readonly msgId: string;
+    readonly typeId: string;
+    readonly resource: unknown;
+}
+
+/** Must stay self-contained: the page receives its source text. Finds every ALM message at any depth of a JSON frame. */
+export function findAlmMessages(text: string): AlmMessageMatch[] {
+    let decoded: unknown;
+    try {
+        decoded = JSON.parse(text);
+    }
+    catch {
+        return [];
+    }
+    const matches: AlmMessageMatch[] = [];
+    const visit = (value: unknown, depth: number): void => {
+        if (depth > 12 || typeof value !== 'object' || value === null) {
+            return;
+        }
+        const candidate = value as { id?: { msgId?: unknown; }; payload?: { typeId?: unknown; resource?: unknown; }; };
+        const msgId = candidate.id?.msgId;
+        const typeId = candidate.payload?.typeId;
+        if (typeof msgId === 'string' && typeof typeId === 'string') {
+            matches.push({ msgId, typeId, resource: candidate.payload?.resource });
+            return;
+        }
+        for (const child of Object.values(value)) {
+            visit(child, depth + 1);
+        }
+    };
+    visit(decoded, 0);
+    return matches;
+}
+
+/** Must stay self-contained apart from `findAlmMessages`. The director topic's messages in a frame, by kind. */
+export function findDirectorMessages(text: string, topicId: string): DirectorMessageMatch[] {
+    if (!text.includes(topicId)) {
+        return [];
+    }
+    const kinds = ['event', 'snapshot', 'heartbeat', 'intent'] as const;
+    return findAlmMessages(text).flatMap(({ msgId, typeId }) => {
+        const kind = kinds.find((name) => typeId === `${topicId}.${name}.v1`);
+        return kind === undefined ? [] : [{ msgId, kind }];
+    });
+}
+
+/** The ids of the messages the frame's NACK controls refuse with reason `overloaded`. */
+export function findOverloadedNackMsgIds(text: string): string[] {
+    if (!text.includes('al.control.nack') || !text.includes('overloaded')) {
+        return [];
+    }
+    return findAlmMessages(text).flatMap(({ typeId, resource }) => {
+        if (!typeId.startsWith('al.control.nack') || typeof resource !== 'string') {
+            return [];
+        }
+        const nack = JSON.parse(resource) as { msgId?: unknown; reason?: unknown; };
+        return nack.reason === 'overloaded' && typeof nack.msgId === 'string' ? [nack.msgId] : [];
+    });
+}
+
+/**
+ * Must stay self-contained apart from the two finders the init script defines beside it. Records every
+ * RTC data channel frame the page sends or receives: lane counts for all, a record per director message, and the first
+ * frames of each lane as samples. Raw pose payloads are counted only.
+ */
+function installRtcFrameCapture(config: { topicId: string; samplesPerLane: number; sampleCharacters: number; }): void {
+    const records: PageCaptureRecords = { frames: [], lanes: new Map(), samples: [] };
+    (window as unknown as { __directorFrameCapture: PageCaptureRecords; }).__directorFrameCapture = records;
+    const serials = new WeakMap<RTCDataChannel, number>();
+    let nextSerial = 0;
+    const observed = new WeakSet<RTCDataChannel>();
+    const encoder = new TextEncoder();
+    const decoder = new TextDecoder();
+    const serialOf = (channel: RTCDataChannel): number => {
+        const known = serials.get(channel);
+        if (known !== undefined) {
+            return known;
+        }
+        nextSerial += 1;
+        serials.set(channel, nextSerial);
+        return nextSerial;
+    };
+    const record = (channel: RTCDataChannel, direction: 'sent' | 'received', data: unknown): void => {
+        const atEpochMs = Date.now();
+        const text = typeof data === 'string'
+            ? data
+            : data instanceof ArrayBuffer
+            ? decoder.decode(data)
+            : ArrayBuffer.isView(data)
+            ? decoder.decode(data)
+            : undefined;
+        const bytes = typeof data === 'string'
+            ? encoder.encode(data).length
+            : data instanceof Blob
+            ? data.size
+            : (data as ArrayBuffer | ArrayBufferView).byteLength;
+        const key = `${direction}|${channel.label}|${Math.floor(atEpochMs / 1_000)}`;
+        const lane = records.lanes.get(key) ?? { frames: 0, bytes: 0, channels: new Set<number>() };
+        lane.frames += 1;
+        lane.bytes += bytes;
+        lane.channels.add(serialOf(channel));
+        records.lanes.set(key, lane);
+        if (text === undefined) {
+            return;
+        }
+        if (
+            records.samples.filter((sample) => sample.lane === channel.label && sample.direction === direction)
+                .length < config.samplesPerLane
+        ) {
+            records.samples.push({ lane: channel.label, direction, text: text.slice(0, config.sampleCharacters) });
+        }
+        for (const match of findDirectorMessages(text, config.topicId)) {
+            records.frames.push({
+                atEpochMs,
+                carrier: 'rtc',
+                direction,
+                kind: match.kind,
+                msgId: match.msgId,
+                frameBytes: bytes
+            });
+        }
+    };
+    const observe = (channel: RTCDataChannel): void => {
+        if (observed.has(channel)) {
+            return;
+        }
+        observed.add(channel);
+        channel.addEventListener('message', (event) => record(channel, 'received', event.data));
+    };
+    const send = RTCDataChannel.prototype.send;
+    RTCDataChannel.prototype.send = function (this: RTCDataChannel, data: never) {
+        record(this, 'sent', data);
+        return send.call(this, data);
+    } as RTCDataChannel['send'];
+    const createDataChannel = RTCPeerConnection.prototype.createDataChannel;
+    RTCPeerConnection.prototype.createDataChannel = function (
+        this: RTCPeerConnection,
+        ...args: Parameters<RTCPeerConnection['createDataChannel']>
+    ) {
+        const channel = createDataChannel.apply(this, args);
+        observe(channel);
+        return channel;
+    };
+    const NativePeerConnection = window.RTCPeerConnection;
+    window.RTCPeerConnection = class extends NativePeerConnection {
+        constructor(...args: ConstructorParameters<typeof RTCPeerConnection>) {
+            super(...args);
+            this.addEventListener('datachannel', (event) => observe(event.channel));
+        }
+    };
+}
+
+/** Installs the RTC capture before the app's code runs, and records the page's WebSocket frames from outside. */
+export function startPageFrameCapture(
+    page: Page,
+    pageIndex: number,
+    topicId: string
+): () => Promise<PageFrameCapture> {
+    const config = { topicId, samplesPerLane: SAMPLES_PER_LANE, sampleCharacters: SAMPLE_CHARACTERS };
+    const installed = page.addInitScript({
+        content: [
+            findAlmMessages.toString(),
+            findDirectorMessages.toString(),
+            `(${installRtcFrameCapture.toString()})(${JSON.stringify(config)});`
+        ].join(';\n')
+    });
+    const webSocket = observeWebSocketFrames(page, pageIndex, topicId);
+    return async () => {
+        await installed;
+        const rtc = await page.evaluate(() => {
+            const records = (window as unknown as { __directorFrameCapture?: PageCaptureRecords; })
+                .__directorFrameCapture;
+            return records === undefined ? undefined : {
+                frames: records.frames,
+                samples: records.samples,
+                lanes: [...records.lanes].map(([key, lane]) => ({
+                    key,
+                    frames: lane.frames,
+                    bytes: lane.bytes,
+                    channels: lane.channels.size
+                }))
+            };
+        });
+        if (rtc === undefined) {
+            throw new Error('The page holds no RTC frame capture; its init script did not run.');
+        }
+        return {
+            frames: [...rtc.frames.map((frame) => ({ pageIndex, ...frame })), ...webSocket.frames],
+            lanes: [
+                ...rtc.lanes.map(({ key, ...counts }) => toLaneSecondCount(pageIndex, key, counts)),
+                ...webSocket.readLanes()
+            ],
+            nacks: webSocket.nacks,
+            samples: [...rtc.samples, ...webSocket.samples]
+        };
+    };
+}
+
+function toLaneSecondCount(
+    pageIndex: number,
+    key: string,
+    counts: Pick<LaneSecondCount, 'frames' | 'bytes' | 'channels'>
+): LaneSecondCount {
+    const [direction, lane, epochSecond] = key.split('|');
+    return {
+        pageIndex,
+        epochSecond: Number(epochSecond),
+        lane: lane!,
+        direction: direction as FrameDirection,
+        ...counts
+    };
+}
+
+function observeWebSocketFrames(page: Page, pageIndex: number, topicId: string) {
+    const frames: DirectorFrameRecord[] = [];
+    const nacks: OverloadedNackRecord[] = [];
+    const samples: FrameSample[] = [];
+    const lanes = new Map<string, { frames: number; bytes: number; sockets: Set<WebSocket>; }>();
+    const record = (socket: WebSocket, direction: FrameDirection, payload: string | Buffer): void => {
+        const atEpochMs = Date.now();
+        const text = typeof payload === 'string' ? payload : payload.toString('utf8');
+        const bytes = Buffer.byteLength(payload);
+        const key = `${direction}|${Math.floor(atEpochMs / 1_000)}`;
+        const lane = lanes.get(key) ?? { frames: 0, bytes: 0, sockets: new Set<WebSocket>() };
+        lane.frames += 1;
+        lane.bytes += bytes;
+        lane.sockets.add(socket);
+        lanes.set(key, lane);
+        if (samples.filter((sample) => sample.direction === direction).length < SAMPLES_PER_LANE) {
+            samples.push({ lane: 'ws', direction, text: text.slice(0, SAMPLE_CHARACTERS) });
+        }
+        const carrier: FrameCarrier = 'ws';
+        for (const match of findDirectorMessages(text, topicId)) {
+            frames.push({ pageIndex, atEpochMs, carrier, direction, ...match, frameBytes: bytes });
+        }
+        if (direction === 'received') {
+            nacks.push(
+                ...findOverloadedNackMsgIds(text).map((refusedMsgId) => ({ pageIndex, atEpochMs, refusedMsgId }))
+            );
+        }
+    };
+    page.on('websocket', (socket) => {
+        socket.on('framesent', ({ payload }) => record(socket, 'sent', payload));
+        socket.on('framereceived', ({ payload }) => record(socket, 'received', payload));
+    });
+    return {
+        frames,
+        nacks,
+        samples,
+        readLanes: (): LaneSecondCount[] =>
+            [...lanes].map(([key, lane]) => {
+                const [direction, epochSecond] = key.split('|');
+                return {
+                    pageIndex,
+                    epochSecond: Number(epochSecond),
+                    lane: 'ws',
+                    direction: direction as FrameDirection,
+                    channels: lane.sockets.size,
+                    frames: lane.frames,
+                    bytes: lane.bytes
+                };
+            })
+    };
+}

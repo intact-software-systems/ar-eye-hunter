@@ -11,6 +11,9 @@ import { arch, availableParallelism, platform, totalmem } from 'node:os';
 import { BrowserTimingCapture } from '../../packages/shared-test/browser-timing-capture.ts';
 import { createDefaultTimers } from '../../packages/shared/resilience/timers.ts';
 
+/** A player beside the host, each in its own browser process. */
+export type IsolatedRoomPageRole = 'guest' | 'third' | 'fourth' | 'fifth' | 'sixth' | 'seventh' | 'eighth';
+
 interface RoomBrowserFixtures {
     readonly guest: Page;
     readonly hostTiming: void;
@@ -36,7 +39,7 @@ export async function useIsolatedRoomPage(
     browser: Browser,
     use: (page: Page) => Promise<void>,
     testInfo: TestInfo,
-    role: 'guest' | 'third' | 'fourth',
+    role: IsolatedRoomPageRole,
     contextOptions: BrowserContextOptions
 ): Promise<void> {
     const isolatedBrowser = await browser.browserType().launch();
@@ -64,7 +67,7 @@ export async function useIsolatedRoomPage(
 async function startPageTiming(
     page: Page,
     testInfo: TestInfo,
-    role: 'host' | 'guest' | 'third' | 'fourth'
+    role: 'host' | IsolatedRoomPageRole
 ): Promise<BrowserTimingCapture | undefined> {
     if (process.env.RALLAR_BROWSER_TIMING !== '1') {
         return undefined;
