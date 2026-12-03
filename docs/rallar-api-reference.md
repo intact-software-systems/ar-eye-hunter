@@ -1443,9 +1443,11 @@ forwards the frame, delivers nothing and answers `not-subscribed` for itself,
 which each relay carries on toward the origin for that one recipient. The receipt
 records such a session in `lifecycle.evidence.outsideAudienceRecipientPeerIds`,
 neither confirmed nor unconfirmed, while `expectedRecipientPeerIds` keeps the
-frozen set, so it is the confirmed, unconfirmed and outside lists together. The
-handle reads `acknowledged` once every expected session is confirmed or outside
-and at least one is confirmed; the answer itself ends nothing and hands nothing
+frozen set, so it is the confirmed, unconfirmed, refused and outside lists
+together (`refusedRecipientPeerIds` lists the sessions that refused the send in
+their own word; it is always empty on `ws`). The handle reads `acknowledged` once
+every expected session is confirmed or outside, at least one is confirmed and
+none refused; the answer itself ends nothing and hands nothing
 to WS, and a receipt whose every recipient answered `not-subscribed` stays open
 until it is exhausted (`failed`, `failure.kind: 'receipt-exhausted'`). When
 `rtc-with-ws-fallback` hands an admitted RTC leg to WS, the WS server keeps the
@@ -2892,25 +2894,27 @@ A receiver judges a room send against the room snapshot it holds:
   unicast addressee or a composition hop. An RTC room send names no hop, so its
   sender hears a peer's fence only through a tracked receipt: the receipt ends
   and the handle reads `failed` with `failure: { kind: 'receipt-exhausted',
-  cause: 'hop-refused', hopPeerId, nackReason: 'membership-fenced' }`, as any
-  receipted send does when a hop refuses it; a room send with `ack: 'none'`
-  never hears it. With several recipients the fence ends only the fencing
-  recipient's part: the others keep their retries and their confirmations
-  count. Only a recipient's own NACK refuses it; one sent for another
-  recipient refuses nobody. Over RTC the sender sends a refusing recipient
-  no retry and routes none through it, so its retry reaches no recipient
-  reachable only through it; a copy another recipient forwards under the
-  unchanged frozen audience can still reach the refusing one. A later confirmation or `not-subscribed` answer of a refusing
-  recipient outranks its refusal; after `not-subscribed` it is outside the
-  audience and the receipt can complete. The receipt ends `receipt-exhausted`
-  with `cause: 'hop-refused'` when it owes nobody but recipients that refused,
-  naming the last refusal: at that refusal, or at the next ACK timeout when
-  the last answer was not a refusal (a confirmation or an outside-audience
-  answer), or earlier at a terminal NACK that refuses nobody, which still
-  names that last refusal. The server's own terminal NACK ends the whole send
-  and names the server. A refusal is forgotten once it leaves the message's NACK history,
-  by its bound of 256 or by the control-history retention, whichever comes
-  first, and the recipient is then retried again.
+  cause: 'hop-refused', refusals: [{ peerId, reason: 'membership-fenced' }] }`,
+  as any receipted send does when a hop refuses it; a room send with
+  `ack: 'none'` never hears it. With several recipients the fence ends only the
+  fencing recipient's part: the others keep their retries and their
+  confirmations count. Only a recipient's own NACK refuses it; one sent for
+  another recipient refuses nobody. The receipt keeps each refusal: the
+  acknowledgement lists the refusing recipients in `refusedRecipientPeerIds`,
+  neither confirmed nor unconfirmed. Over RTC the sender sends a refusing
+  recipient no retry and routes none through it, so its retry reaches no
+  recipient reachable only through it; a copy another recipient forwards under
+  the unchanged frozen audience can still reach the refusing one. A later
+  confirmation or `not-subscribed` answer of a refusing recipient outranks its
+  refusal; after `not-subscribed` it is outside the audience and the receipt
+  can complete. The receipt ends `receipt-exhausted` with
+  `cause: 'hop-refused'` at the commit that leaves it owing nobody but
+  recipients that refused, whichever answer that is (a refusal, a
+  confirmation or an outside-audience answer), and `refusals` names every
+  refusal in the order admitted, each `{ peerId, reason }`. A terminal NACK
+  that refuses nobody ends a receipt only when it owes nobody and nobody
+  refused (every recipient outside the audience), naming its own sender. The
+  server's own terminal NACK ends the whole send and names the server alone.
 - On RTC a sender whose session is absent while its member is present waits as
   `not-yet-in-sync` at its own roster (presence is not the roster) and is fenced
   in a roster beyond its stamp; the WS server, whose presence is its own
