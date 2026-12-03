@@ -178,6 +178,28 @@ it('a guest reviews the exact prior queue or seat before switching and preserves
     ]);
 });
 
+it('retries the reviewed standby choice after reopening and sends a fresh request when the previous room is cleared', async () => {
+    const room = { applicationId: 'club', workspaceId: 'north', groupId: 'standby-retry' };
+    const previous = { ...room, groupId: 'court.a' };
+    const urls: string[] = [];
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+        urls.push(url);
+        if (JSON.parse(String(init.body)).previousStandbyRoom) {
+            throw new TypeError('response lost');
+        }
+        return Response.json({ accepted: true });
+    });
+
+    await expect(new GuestSessionBooking(room).confirmStandby(1, previous)).rejects.toThrow('response lost');
+    const reopened = new GuestSessionBooking(room);
+    await expect(reopened.confirmStandby(1, previous)).rejects.toThrow('response lost');
+    await reopened.confirmStandby(1);
+
+    expect(urls[1]).toBe(urls[0]);
+    expect(urls[2]).toEqual(expect.any(String));
+    expect(urls[2]).not.toBe(urls[1]);
+});
+
 it('identifies one anonymous booking player per application and workspace while keeping room decisions distinct', async () => {
     const ref = { applicationId: 'club', workspaceId: 'scoped', groupId: 'a' };
     const proofs: string[] = [];
