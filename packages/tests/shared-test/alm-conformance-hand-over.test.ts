@@ -424,7 +424,7 @@ describe('the hand-over cells of the ordering report (slice 2)', () => {
         }
     });
 
-    it('sends the left-out sends 2 (no receipt, handed over) and 4 (receipted) over WS, each skipping recipient-b', () => {
+    it('hands the left-out sends 2 (no receipt) and 4 (receipted) over to WS, each skipping recipient-b', () => {
         const sends = toSends(leftOut.sender);
         expect(sends.map(({ seq, ack, exceptPeers }) => [seq, ack, exceptPeers])).toEqual([
             [1, 'receiver', undefined],
@@ -439,8 +439,8 @@ describe('the hand-over cells of the ordering report (slice 2)', () => {
             'hold-message-2-rtc',
             'send-3',
             'assert-reached-3',
-            'send-4',
-            'assert-attemptRefusalReasons-0-4',
+            'hold-message-4-rtc',
+            'assert-carrierFallback-reason-4',
             'send-5',
             'no-gap-nack'
         ]);

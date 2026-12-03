@@ -46,14 +46,6 @@ const CONGESTED_AT_ADMISSION_FACTS: readonly HandOverFact[] = [
     ['attemptCarriers.1', 'ws']
 ];
 
-/** RTC refused a receipted list send at its admission as `unsupported`, so the send went to WS at once. */
-const REFUSED_ON_RTC_AT_ADMISSION_FACTS: readonly HandOverFact[] = [
-    ['attemptCarriers.0', 'rtc'],
-    ['attemptOutcomes.0', 'refused'],
-    ['attemptRefusalReasons.0', 'unsupported'],
-    ['attemptCarriers.1', 'ws']
-];
-
 /**
  * The send of `step.index` was handed from its RTC leg to WS on `not-ready` attempts (D56), read on the acknowledged
  * observation `toReachedCommands` made of it.
@@ -65,13 +57,6 @@ export function toHandedOverToWsAssertions(step: AlmConformanceMessageStepInput)
 /** The send of `step.index` was handed from its RTC leg to WS after admission, for whichever reason. */
 export function toHandedOverLegAssertions(step: AlmConformanceMessageStepInput): readonly RallarBlackBoxTestCommand[] {
     return toAcknowledgedFactAssertions(step, HANDED_OVER_LEG_FACTS);
-}
-
-/** The send of `step.index` was refused `unsupported` at RTC admission and went to WS at once. */
-export function toRefusedOnRtcAtAdmissionAssertions(
-    step: AlmConformanceMessageStepInput
-): readonly RallarBlackBoxTestCommand[] {
-    return toAcknowledgedFactAssertions(step, REFUSED_ON_RTC_AT_ADMISSION_FACTS);
 }
 
 /**
