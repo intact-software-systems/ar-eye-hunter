@@ -41,12 +41,11 @@ describe('bounded turn queue', () => {
         });
         await Promise.resolve();
         expect(ran).toEqual([]);
-        expect(turns.hasWaiting()).toBe(true);
 
         await expect(turns.runWaiting()).resolves.toBe(true);
         await expect(answer).resolves.toBe('answered');
         expect(ran).toEqual(['a']);
-        expect(turns.hasWaiting()).toBe(false);
+        await expect(turns.runWaiting()).resolves.toBe(false);
     });
 
     it('runs the waiting turns oldest first, each after the one before it settled', async () => {
@@ -81,11 +80,10 @@ describe('bounded turn queue', () => {
             });
         });
 
-        await turns.runWaiting();
+        await expect(turns.runWaiting()).resolves.toBe(true);
         expect(ran).toEqual(['a']);
-        expect(turns.hasWaiting()).toBe(true);
 
-        await turns.runWaiting();
+        await expect(turns.runWaiting()).resolves.toBe(true);
         expect(ran).toEqual(['a', 'offered during a']);
     });
 
@@ -133,7 +131,8 @@ describe('bounded turn queue', () => {
         turns.close();
 
         expect(started).toEqual(['a', 'b']);
-        expect(turns.hasWaiting()).toBe(false);
+        await expect(turns.runWaiting()).resolves.toBe(false);
+        expect(started).toEqual(['a', 'b']);
         expect(turns.offer(async () => {})).toBeUndefined();
         held.resolve();
         await Promise.all([a, b]);
@@ -194,7 +193,8 @@ describe('bounded turn queue', () => {
         await turns.runWaiting();
 
         expect(ran).toEqual(['slow', 'behind-slow', 'offered-during-turns']);
-        expect(timers.pendingCount()).toBe(0);
+        // Back from its turns, the runner's next step is bounded again.
+        expect(timers.pendingCount()).toBe(1);
     });
 
     it('starts every turn waiting at once when one step outlasts the bound, each once, and refuses turns until the next step', async () => {
@@ -243,14 +243,39 @@ describe('bounded turn queue', () => {
     it('arms nothing while it is closed or running turns', async () => {
         const timers = createManualTimers(0);
         const turns = createQueue(4, timers);
+        turns.startStep();
         expect(timers.pendingCount()).toBe(0);
         turns.open();
         expect(timers.pendingCount()).toBe(1);
 
-        await turns.runWaiting();
+        const slowTurn = Promise.withResolvers<void>();
+        void turns.offer(() => slowTurn.promise);
+        const running = turns.runWaiting();
         expect(timers.pendingCount()).toBe(0);
-        turns.startStep();
+        slowTurn.resolve();
+        await running;
         turns.close();
+        turns.startStep();
         expect(timers.pendingCount()).toBe(0);
+    });
+
+    it('bounds the step after the turns ran: a turn offered while they ran starts at once past the bound', async () => {
+        const timers = createManualTimers(0);
+        const turns = createOpenQueue(4, timers);
+        const ran: string[] = [];
+        let offeredDuringTurns: Promise<void> | undefined;
+        void turns.offer(async () => {
+            offeredDuringTurns = turns.offer(async () => {
+                ran.push('offered-during-turns');
+            });
+        });
+
+        await turns.runWaiting();
+        await timers.advance(MAX_WAIT_MS - 1);
+        expect(ran).toEqual([]);
+        await timers.advance(1);
+
+        await offeredDuringTurns;
+        expect(ran).toEqual(['offered-during-turns']);
     });
 });

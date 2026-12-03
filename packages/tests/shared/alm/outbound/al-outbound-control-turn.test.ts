@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type {
@@ -7,6 +7,7 @@ import type {
     ALOutboundRuntimeDiagnosticsEvent
 } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { AL_OUTBOUND_WORK_PAGE_SIZE, toALOutboundWorkType } from '@shared/alm/outbound/al-outbound-work-entry.ts';
+import { ALWorkHandler } from '@shared/alm/work/al-work-handler.ts';
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 
 import {
@@ -19,7 +20,19 @@ import {
 } from '../outbound-runtime-test-fixture.ts';
 import type { OutboundTestPayload } from '../outbound-test-payload.ts';
 
-const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+/** Counts the tasks handed to any work handler's `runInTurn`, which then runs them as it would. */
+function countTurnsHanded(): { readonly count: number; } {
+    const prototype = ALWorkHandler.prototype;
+    const runInTurn = prototype.runInTurn;
+    const handed = { count: 0 };
+    vi.spyOn(prototype, 'runInTurn').mockImplementation(function<T> (this: ALWorkHandler, task: () => Promise<T>) {
+        handed.count += 1;
+        return runInTurn.call(this, task) as Promise<T>;
+    });
+    return handed;
+}
+
+afterEach(() => vi.restoreAllMocks());
 
 function planTrackedSend(msg: ALMessage): ALOutboundDispatchPlan<OutboundTestPayload> {
     return {
@@ -57,8 +70,9 @@ it('admits a control that arrives while the lane\'s batch runs between two of it
     expect((await runtime.enqueueIfAbsent(message)).verdict).toMatchObject({ kind: 'admitted' });
     await waitUntil(() => sending);
 
+    const handed = countTurnsHanded();
     const admitted = runtime.acceptControlMessage(toOutboundTestAck(message, 'peer-1'), 'peer');
-    await sleep(20);
+    await waitUntil(() => handed.count === 1);
     expect(steps).toEqual([]);
     sent.resolve({ status: 'sent', submissionAttempted: true });
 
@@ -100,11 +114,12 @@ it('admits a control past a page of waiting turns at once, beside the claim in f
     const message = createOutboundMessage('held');
     await runtime.enqueueIfAbsent(message);
     await waitUntil(() => sending);
+    const handed = countTurnsHanded();
     const page = Array.from(
         { length: AL_OUTBOUND_WORK_PAGE_SIZE },
         (_, index) => runtime.acceptControlMessage(toOutboundTestAck(message, `peer-${index + 2}`), 'peer')
     );
-    await sleep(20);
+    await waitUntil(() => handed.count === AL_OUTBOUND_WORK_PAGE_SIZE);
 
     const pastThePage = await runtime.acceptControlMessage(toOutboundTestAck(message, 'peer-1'), 'peer');
 

@@ -1,8 +1,9 @@
 import type { Timers } from '../../resilience/timers.ts';
 
 /**
- * How long one step of the runner that is not running turns -- a claim, a selection, a release flush -- may hold the
- * turns waiting before they run at once. The slowest single claim measured on a slow runner, a repair-hint claim of
+ * How long any one step of the runner that is not running turns -- a claim with its successor claim, an expedited
+ * claim, the finalize sweep and selection, or the release flush -- may hold the turns waiting before they run at once.
+ * It bounds each step, not a turn's wait in all: a chain of steps can hold a turn for a multiple of it. The slowest single claim measured on a slow runner, a repair-hint claim of
  * 2.4 s, finishes inside it, so turns run beside a batch only behind an outlier claim.
  */
 export const AL_WORK_TURN_MAX_WAIT_MS = 3_000;
@@ -47,8 +48,11 @@ export class ALWorkTurnQueue {
         this.startStep();
     }
 
-    /** The runner starts a step that is not running turns: the bound counts from here. */
+    /** The runner starts a step that is not running turns: the bound counts from here. A closed queue arms nothing. */
     startStep(): void {
+        if (!this.accepting) {
+            return;
+        }
         this.cancelStepBound();
         this.overdue = false;
         this.cancelStepBound = this.config.timers.schedule(() => this.releaseOverdue(), this.config.maxWaitMs);
@@ -71,14 +75,10 @@ export class ALWorkTurnQueue {
         return promise;
     }
 
-    hasWaiting(): boolean {
-        return this.waiting.length > 0;
-    }
-
     /**
      * The runner is back at the queue: runs the turns waiting when it is called, oldest first, each after the one before
      * it settled, and answers whether any ran. A turn offered meanwhile waits for the next call, so a runner's steps are
-     * not held off by arrivals.
+     * not held off by arrivals; the runner's next step, which holds that turn, is bounded from the moment these end.
      */
     async runWaiting(): Promise<boolean> {
         this.cancelStepBound();
@@ -92,6 +92,7 @@ export class ALWorkTurnQueue {
             }
             await turn();
         }
+        this.startStep();
         return count > 0;
     }
 

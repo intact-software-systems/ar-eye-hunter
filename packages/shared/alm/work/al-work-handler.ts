@@ -1,6 +1,6 @@
 import { NonRetryableException } from '../../queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
 import { toKeyAsString, type Key } from '../../queuebox/ResourceEntry.ts';
-import { createDefaultBackgroundTimers } from '../../resilience/timers.ts';
+import type { Timers } from '../../resilience/timers.ts';
 import { toError } from '../../resilience/to-error.ts';
 import { INBOX_OUTBOX_ENGINE_MAX_IDLE_MS, type InboxOutboxEngine } from '../../services/inbox-outbox-engine.ts';
 import { ALAdmissionCorruptionError } from '../al-admission-decoder.ts';
@@ -97,6 +97,8 @@ export interface ALWorkHandlerDependencies<TSuccession = never> {
     readonly queueEngine: InboxOutboxEngine;
     readonly ownsQueueEngine: boolean;
     readonly clock: { nowMs(): number; };
+    /** Runs the bound on how long one step of a batch holds the turns waiting (`AL_WORK_TURN_MAX_WAIT_MS`). */
+    readonly timers: Pick<Timers, 'schedule'>;
     readonly pageSize: number;
     /**
      * Decides when the engine should run a batch. A non-negative safe integer (epoch ms) at or before
@@ -330,7 +332,7 @@ export class ALWorkHandler<TSuccession = never> {
         this.turns = new ALWorkTurnQueue({
             maxWaiting: dependencies.pageSize,
             maxWaitMs: AL_WORK_TURN_MAX_WAIT_MS,
-            timers: createDefaultBackgroundTimers()
+            timers: dependencies.timers
         });
         this.engine = new ALWorkEngineMembership({
             queueEngine: dependencies.queueEngine,
@@ -419,8 +421,9 @@ export class ALWorkHandler<TSuccession = never> {
      * claims it took, before its next claim, oldest first among the turns waiting. One handed after the batch's last
      * turns runs in the batch a commit owes, or at once when none is owed. The task runs at once, possibly ahead of
      * older waiting turns, when no batch takes it -- none runs, a page of turns already waits, or the handler is
-     * disposed -- and when one claim, the selection or the release flush holds it past `AL_WORK_TURN_MAX_WAIT_MS`; its
-     * wait behind other turns counts toward no bound. Neither a claim nor a turn may wait for a turn it hands: the
+     * disposed -- and when any one step of the batch (a claim with its successor, an expedited claim, the finalize sweep
+     * and selection, or the release flush) holds it past `AL_WORK_TURN_MAX_WAIT_MS`. The bound is per step: a chain of
+     * steps can hold a turn longer, and its wait behind other turns counts toward no bound. Neither a claim nor a turn may wait for a turn it hands: the
      * batch reaches that turn only once they settled.
      */
     async runInTurn<T>(task: () => Promise<T>): Promise<T> {

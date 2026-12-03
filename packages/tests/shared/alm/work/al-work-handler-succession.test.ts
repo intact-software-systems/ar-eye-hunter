@@ -17,6 +17,7 @@ import type {
 import { AL_WORK_READINESS_MEMORY_MS, ALWorkHandler, toALWorkOutcome } from '@shared/alm/work/al-work-handler.ts';
 import type { ALWorkOutcome, ALWorkRelease } from '@shared/alm/work/al-work-queue-port.ts';
 
+import { createManualTimers } from '../../resilience/manual-timers.ts';
 import {
     createEngine,
     createRecordingPort,
@@ -310,6 +311,7 @@ function createSuccessionDependencies<TSuccession>(
 ): ALWorkHandlerDependencies<TSuccession> {
     return {
         workerId: 'successor-worker',
+        timers: createManualTimers(0),
         port: createRecordingPort(claims, flushes),
         queueEngine: createEngine(),
         ownsQueueEngine: false,

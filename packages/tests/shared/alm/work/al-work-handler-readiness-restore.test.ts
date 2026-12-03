@@ -6,6 +6,7 @@ import { AL_WORK_UNDESCRIBED_COMMIT, type ALWorkCommittedRows } from '@shared/al
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { createManualTimers } from '../../resilience/manual-timers.ts';
 import {
     collectProbe,
     fakePort,
@@ -127,6 +128,7 @@ function createRestoreFixture(input: RestoreFixtureInput): RestoreFixture {
         wakeAt(taskId, readyAtMs);
     });
     const handler: ALWorkHandler = new ALWorkHandler({
+        timers: createManualTimers(0),
         workerId: 'restore-worker',
         batchObservations: batches.batchObservations,
         port: {
@@ -428,6 +430,7 @@ describe('ALWorkHandler readiness restore', () => {
         onTestFinished(() => engine.stop());
         const batches = new ALWorkBatchTestObserver();
         const handler = new ALWorkHandler({
+            timers: createManualTimers(0),
             workerId: 'foreign-row-worker',
             batchObservations: batches.batchObservations,
             port: createALWorkQueuePort({
@@ -485,6 +488,7 @@ describe('ALWorkHandler readiness invalidation label', () => {
         const engine = new InboxOutboxEngine();
         onTestFinished(() => engine.stop());
         const handler = new ALWorkHandler({
+            timers: createManualTimers(0),
             workerId: 'discarded-probe-worker',
             port: { ...fakePort({ claims: [], onRelease: () => {} }), claim: async ({ maxCount }) => pending.splice(0, maxCount) },
             queueEngine: engine,
@@ -533,6 +537,7 @@ describe('ALWorkHandler readiness invalidation label', () => {
         let failNextProbe = false;
         const engine = new InboxOutboxEngine();
         const handler = new ALWorkHandler({
+            timers: createManualTimers(0),
             workerId: 'failed-probe-worker',
             port: fakePort({ claims: [], onRelease: () => {} }),
             queueEngine: engine,

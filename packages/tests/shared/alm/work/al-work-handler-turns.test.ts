@@ -1,4 +1,4 @@
-import { expect, it, onTestFinished, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
 import { AL_WORK_UNDESCRIBED_COMMIT } from '@shared/alm/work/al-work-readiness-memory.ts';
 import { AL_WORK_TURN_MAX_WAIT_MS } from '@shared/alm/work/al-work-turn-queue.ts';
@@ -170,23 +170,14 @@ it('leaves a turn handed during the batch\'s last turns to the batch a commit ow
     expect(harness.log).toEqual(['run:in-flight', 'select', 'turn:during-turn']);
 });
 
-/** Fake timers that still follow real time, so a poll settles, while a test moves the bound's timer by hand. */
-function useBoundTimers(): void {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
-    onTestFinished(() => {
-        vi.useRealTimers();
-    });
-}
-
 it('runs the turns waiting behind a claim in flight past the bound at once, beside that claim, each once', async () => {
-    useBoundTimers();
     const harness = createExpediteHarness(16);
     const open = await startBatchHeldOn(harness, 'in-flight');
     const answers = [offerTurn(harness, 'a'), offerTurn(harness, 'b')];
 
-    await vi.advanceTimersByTimeAsync(AL_WORK_TURN_MAX_WAIT_MS - 200);
+    await harness.timers.advance(AL_WORK_TURN_MAX_WAIT_MS - 1);
     expect(harness.log).toEqual(['run:in-flight']);
-    await vi.advanceTimersByTimeAsync(200);
+    await harness.timers.advance(1);
 
     await expect(Promise.all(answers)).resolves.toEqual(['a', 'b']);
     expect(harness.log).toEqual(['run:in-flight', 'turn:a', 'turn:b']);
@@ -196,7 +187,6 @@ it('runs the turns waiting behind a claim in flight past the bound at once, besi
 });
 
 it('never runs a turn at once for waiting behind slower turns', async () => {
-    useBoundTimers();
     const harness = createExpediteHarness(16);
     const open = await startBatchHeldOn(harness, 'in-flight');
     const slowTurn = Promise.withResolvers<void>();
@@ -208,7 +198,7 @@ it('never runs a turn at once for waiting behind slower turns', async () => {
     open();
     await expect.poll(() => harness.log).toContain('turn:slow');
 
-    await vi.advanceTimersByTimeAsync(3 * AL_WORK_TURN_MAX_WAIT_MS);
+    await harness.timers.advance(3 * AL_WORK_TURN_MAX_WAIT_MS);
     expect(harness.log).toEqual(['run:in-flight', 'turn:slow']);
     slowTurn.resolve();
 

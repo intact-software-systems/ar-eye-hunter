@@ -11,6 +11,7 @@ import { AL_WORK_UNDESCRIBED_COMMIT } from '@shared/alm/work/al-work-readiness-m
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 
+import { createManualTimers, type ManualTimers } from '../../resilience/manual-timers.ts';
 import { newWorkEntry, readTestALWorkReadyAtMs, toTestALWorkReadySelection } from './al-work-test-entries.ts';
 
 const AL_TEST_TYPES: ReadonlySet<string> = new Set(['AL_TEST']);
@@ -19,6 +20,8 @@ export const MAX_RUNS = 3;
 
 export interface ExpediteHarness {
     readonly handler: ALWorkHandler;
+    /** The timers the handler's turn bound runs on, moved by hand. */
+    readonly timers: ManualTimers;
     readonly queue: InMemoryQueueBox;
     readonly port: ALWorkQueuePort;
     /** What a row's claim answers on each run; a row named nowhere completes. */
@@ -57,7 +60,9 @@ export function createExpediteHarness(pageSize: number): ExpediteHarness {
     };
     const engine = new InboxOutboxEngine();
     onTestFinished(() => engine.stop());
+    const timers = createManualTimers(0);
     const handler = new ALWorkHandler({
+        timers,
         workerId: 'expedite-worker',
         port,
         queueEngine: engine,
@@ -84,6 +89,7 @@ export function createExpediteHarness(pageSize: number): ExpediteHarness {
     onTestFinished(() => handler.dispose());
     return {
         handler,
+        timers,
         queue,
         port,
         answers,
