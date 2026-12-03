@@ -11,6 +11,7 @@ import type {
     ALOutboundMessageRuntime
 } from '../../alm/outbound/al-outbound-message-runtime.ts';
 import type { ALOutboundControlAdmissionResult } from '../../alm/outbound/control/read-al-outbound-recipient-proof.ts';
+import { toALOutboundAckTrackingPlan } from '../../alm/outbound/tracking/to-al-outbound-tracking-plans.ts';
 
 /**
  * The receipt a WS send tracks. The server is the one hop a WS origin has (R-S3a-4): a unicast addressed to the server
@@ -25,17 +26,7 @@ export function toWsQueueBoxClientAckTrackingPlan(
     serverPeerId: string | undefined
 ): ALOutboundAckTrackingPlan | undefined {
     const receiptAudience = toReceiptAudience(effective, msg, serverPeerId);
-    if (effective.ack.algo === 'none' || receiptAudience === undefined) {
-        return undefined;
-    }
-    return {
-        enabled: true,
-        timeoutMs: effective.ack.opts.timeoutMs,
-        maxAttempts: effective.retry.algo === 'none' ? 0 : effective.retry.opts.maxAttempts,
-        expectedPeerIds: receiptAudience,
-        nextHopPeerIds: receiptAudience,
-        mode: effective.ack.algo
-    };
+    return receiptAudience === undefined ? undefined : toALOutboundAckTrackingPlan(effective, receiptAudience);
 }
 
 /**

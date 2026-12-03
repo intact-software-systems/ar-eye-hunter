@@ -26,7 +26,8 @@ two sources: the captured plan's next hops (`ackTracking.nextHopPeerIds`), or th
 composition declares every frame passes through (`ALOutboundMessageRuntime.Dependencies.hopPeerIds`).
 Every carrier's planner (the RTC overlay, the WS client and the WS server) reads a plan's ack, retry, repair and
 supersedence tracking from the effective policy through one module,
-[`to-al-outbound-tracking-plans.ts`](./tracking/to-al-outbound-tracking-plans.ts).
+[`to-al-outbound-tracking-plans.ts`](./tracking/to-al-outbound-tracking-plans.ts); the WS client passes its receipt
+audience as the ack's expected peers.
 A WS client's unicast addressed to the server, and its `hop` or `subtree` room send, track the
 server as a next hop; a `receiver` or `leader` room send, or a `receiver` session unicast, has no
 client-tracked hop: the WS client holds a first-hop wait for it until the server first answers for it

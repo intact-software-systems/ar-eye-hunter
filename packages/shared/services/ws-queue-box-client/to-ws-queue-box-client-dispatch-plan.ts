@@ -19,6 +19,7 @@ import {
 } from '../../alm/outbound/al-outbound-transport-message.ts';
 import { toProofPreservingALOutboundMessage } from '../../alm/outbound/to-al-outbound-message.ts';
 import {
+    toALOutboundRepairTrackingPlan,
     toALOutboundRetryTrackingPlan,
     toALOutboundSupersedenceTrackingPlan
 } from '../../alm/outbound/tracking/to-al-outbound-tracking-plans.ts';
@@ -87,11 +88,7 @@ export function toWsQueueBoxClientDispatchPlan(
                 context.serverPeerId
             ),
             retryTracking: toALOutboundRetryTrackingPlan(normalized.effective),
-            repairTracking: {
-                enabled: normalized.effective.repair.algo !== 'none',
-                algo: normalized.effective.repair.algo,
-                maxAttempts: normalized.effective.repair.opts.maxRepairs
-            },
+            repairTracking: toALOutboundRepairTrackingPlan(normalized.effective),
             supersedenceTracking: toALOutboundSupersedenceTrackingPlan(normalized.effective, msg)
         })
     );
