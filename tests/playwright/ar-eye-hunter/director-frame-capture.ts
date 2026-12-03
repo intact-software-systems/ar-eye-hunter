@@ -104,7 +104,7 @@ export function findOverloadedNackMsgIds(text: string): string[] {
 /**
  * Must stay self-contained apart from the two finders the init script defines beside it. Records every
  * RTC data channel frame the page sends or receives: lane counts for all, a record per director message, and the first
- * frames of each lane as samples. Raw pose payloads are counted only.
+ * frames of each lane as samples. Game lane frames are also counted by their envelope's kind; their payloads are not kept.
  */
 function installRtcFrameCapture(config: { topicId: string; samplesPerLane: number; sampleCharacters: number; }): void {
     const records: PageCaptureRecords = { frames: [], lanes: new Map(), samples: [] };
@@ -137,14 +137,23 @@ function installRtcFrameCapture(config: { topicId: string; samplesPerLane: numbe
             : data instanceof Blob
             ? data.size
             : (data as ArrayBuffer | ArrayBufferView).byteLength;
-        const key = `${direction}|${channel.label}|${Math.floor(atEpochMs / 1_000)}`;
-        const lane = records.lanes.get(key) ?? { frames: 0, bytes: 0, channels: new Set<number>() };
-        lane.frames += 1;
-        lane.bytes += bytes;
-        lane.channels.add(serialOf(channel));
-        records.lanes.set(key, lane);
+        const count = (label: string): void => {
+            const key = `${direction}|${label}|${Math.floor(atEpochMs / 1_000)}`;
+            const lane = records.lanes.get(key) ?? { frames: 0, bytes: 0, channels: new Set<number>() };
+            lane.frames += 1;
+            lane.bytes += bytes;
+            lane.channels.add(serialOf(channel));
+            records.lanes.set(key, lane);
+        };
+        count(channel.label);
         if (text === undefined) {
             return;
+        }
+        // A game lane frame opens with its envelope's protocol and kind: `input` is a pose intent to the director,
+        // `presence` the same pose to every peer.
+        const envelopeKind = /^\{"protocol":"[^"]*","kind":"([a-z-]+)"/.exec(text)?.[1];
+        if (envelopeKind !== undefined) {
+            count(`${channel.label}:${envelopeKind}`);
         }
         if (
             records.samples.filter((sample) => sample.lane === channel.label && sample.direction === direction)

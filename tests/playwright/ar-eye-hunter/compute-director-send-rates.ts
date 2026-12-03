@@ -70,7 +70,7 @@ export interface DirectorSendRatesCapture {
     readonly windowEndEpochMs: number;
     /** A message offered inside the window still counts as received when it arrives this long after the window. */
     readonly arrivalGraceMs: number;
-    /** The data channel label the raw pose intents travel on. */
+    /** The lane count, by channel label and game envelope kind, that holds the raw pose intents. */
     readonly poseLane: string;
     readonly frames: readonly DirectorFrameRecord[];
     readonly lanes: readonly LaneSecondCount[];
@@ -123,7 +123,10 @@ export interface ReceiverFigures {
     };
 }
 
-/** Frames one page sent on the pose lane inside the window; the lane carries nothing but pose intents. */
+/**
+ * Frames one page sent on the pose-intent lane inside the window: a lane count the capture keeps by the game envelope's
+ * kind, so pose intents to the director only. The director's own intents never reach a socket and count 0.
+ */
 export interface PoseIntentFigures {
     readonly pageIndex: number;
     readonly frames: number;

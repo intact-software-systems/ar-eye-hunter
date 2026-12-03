@@ -16,7 +16,7 @@ import {
 import { startPageFrameCapture, type PageFrameCapture } from './director-frame-capture.ts';
 
 const DIRECTOR_TOPIC_ID = 'room.ar-eye-hunter.director';
-const POSE_LANE = 'rtc-game-input';
+const POSE_LANE = 'rtc-game-input:input';
 const WINDOW_MS = 60_000;
 const ARRIVAL_GRACE_MS = 2_000;
 const ROOM_SIZES = [2, 4, 6, 8];
@@ -72,12 +72,17 @@ async function measure(players: readonly Page[], testInfo: TestInfo): Promise<vo
     const loadAverageAtStart = loadavg();
     const spaBaseUrl = requireBaseUrl(testInfo);
     const apiBaseUrl = `http://127.0.0.1:${process.env.RALLAR_ARENA_API_PORT ?? '8080'}`;
+    // A smaller canvas costs a software-rendered browser less per frame, so its pose loop can reach its 20 a second.
+    const viewport = toViewport(process.env.RALLAR_DIRECTOR_SEND_RATES_VIEWPORT);
     const readCaptures = players.map((player, index) => startPageFrameCapture(player, index, DIRECTOR_TOPIC_ID));
     const capacity = startCapacitySampling(apiBaseUrl);
     try {
         const runId = crypto.randomUUID().slice(0, 6);
         for (const [index, player] of players.entries()) {
             player.setDefaultTimeout(30_000);
+            if (viewport !== undefined) {
+                await player.setViewportSize(viewport);
+            }
             await registerHunter(player, spaBaseUrl, `rate-${runId}-${index}`);
         }
         const [director, ...others] = players as [Page, ...Page[]];
@@ -126,6 +131,7 @@ async function measure(players: readonly Page[], testInfo: TestInfo): Promise<vo
                 loadAverageAtStart,
                 loadAverageAtEnd: loadavg(),
                 cpus: cpus().length,
+                viewport: viewport ?? 'project default',
                 windowStart: new Date(windowStartEpochMs).toISOString(),
                 windowEnd: new Date(windowEndEpochMs).toISOString(),
                 rtcReadyPeersAtStart,
@@ -140,6 +146,11 @@ async function measure(players: readonly Page[], testInfo: TestInfo): Promise<vo
     finally {
         capacity.stop();
     }
+}
+
+function toViewport(value: string | undefined): { width: number; height: number; } | undefined {
+    const match = /^(\d+)x(\d+)$/.exec(value ?? '');
+    return match ? { width: Number(match[1]), height: Number(match[2]) } : undefined;
 }
 
 function requireBaseUrl(testInfo: TestInfo): string {
