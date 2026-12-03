@@ -33,6 +33,7 @@ import type {
     ALOutboundPlanner,
     ALOutboundPreparedMessageDecoder
 } from '@shared/alm/outbound/admission/al-outbound-admission-store.ts';
+import type { ALOrderedTrackRate } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import { toALOutboundMintingPlan } from '@shared/alm/outbound/admission/sequencing/to-al-outbound-minting-plan.ts';
 import { toALOutboundCanonicalKey } from '@shared/alm/outbound/al-outbound-canonical-message.ts';
 import type {
@@ -108,6 +109,8 @@ interface OutboundTestRuntimeInput<TPrepared> {
     readonly volatileStores?: ALVolatileOutboundRuntimeStores<TPrepared>;
     /** The memory pair a checkpointed plan is admitted to; absent, such a plan stays in the volatile pair. */
     readonly checkpointStores?: ALCheckpointOutboundRuntimeStores<TPrepared>;
+    /** The session's per-track rate a browser carrier charges its own ordered sends to; absent, nothing is charged. */
+    readonly orderedTrackRate?: ALOrderedTrackRate;
     readonly dequeue?: ALOutboundMessageRuntime.DequeueSource;
     readonly diagnostics?: ALOutboundRuntimeDiagnosticsSink;
     /** The carrier every settlement this runtime states is stamped with; `ws` unless a test says otherwise. */
@@ -226,6 +229,7 @@ export function createOutboundTestRuntimeFor<TPrepared>(
             stores: options.stores,
             volatileStores: options.volatileStores,
             checkpointStores: options.checkpointStores,
+            orderedTrackRate: options.orderedTrackRate,
             dequeue: options.dequeue,
             diagnostics: options.diagnostics,
             carrier: options.carrier ?? 'ws',

@@ -207,7 +207,7 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('outbound admission fe
         expect(await fixture.readAdmissionState()).toBe(before);
     });
 
-    it('aborts a moved control owner without a write or a revision bump', async () => {
+    it('aborts a moved control owner without a write or a revision bump, and refuses the control on its next attempt', async () => {
         const fixture = await createFenceFixture(storage);
         const control = createFenceControlAdmission(fixture);
         const message = await seedControlObligation(fixture.store);
@@ -222,7 +222,10 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('outbound admission fe
             return await write(operation);
         });
 
-        expect(await control.admit(toDeliveredAck(message, Date.now()), 'peer')).toEqual({ kind: 'pending-control' });
+        expect(await control.admit(toDeliveredAck(message, Date.now()), 'peer')).toEqual({
+            kind: 'rejected',
+            reason: 'AL control has no retained outbound message obligation'
+        });
 
         expect(await fixture.readAdmissionState()).toBe(before);
     });
@@ -308,7 +311,11 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('outbound admission fe
             return await write(operation);
         });
 
-        expect(await control.admit(toDeliveredAck(message, Date.now()), 'peer')).toEqual({ kind: 'pending-control' });
+        // The next in-call attempt reads the moved message afresh: the ACK now confirms no peer the receipt waits on.
+        expect(await control.admit(toDeliveredAck(message, Date.now()), 'peer')).toEqual({
+            kind: 'rejected',
+            reason: 'AL acknowledgement confirms no peer of the pending outbound receipt'
+        });
 
         expect(await fixture.readAdmissionState()).toBe(before);
     });
@@ -402,10 +409,12 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('outbound admission fe
             before = await fixture.readAdmissionState();
             return await write(operation);
         });
+        const afterLostAttempt = readStateBeforeNextWrite(fixture, write);
 
-        expect(await control.admit(toRepairControl(message, 3, Date.now()), 'peer')).toEqual({ kind: 'pending-control' });
+        // The next in-call attempt reads the settled repair afresh and commits.
+        expect(await control.admit(toRepairControl(message, 3, Date.now()), 'peer')).toEqual({ kind: 'committed' });
 
-        expect(await fixture.readAdmissionState()).toBe(before);
+        expect(afterLostAttempt()).toBe(before);
     });
 
     it('aborts a retry schedule whose sender version moved without a write or a revision bump', async () => {
@@ -877,6 +886,22 @@ function toFenceSendDispatch(msg: ALMessage): ALOutboundDispatchAdmission.Input<
         origin: 'send',
         options: { explicitPlan: false }
     };
+}
+
+/**
+ * The admission state as the write after the one a test already queued finds it: what a lost attempt left for the
+ * control's next attempt. Undefined until that write runs.
+ */
+function readStateBeforeNextWrite(
+    fixture: FenceFixture,
+    write: FenceFixture['backend']['write']
+): () => string | undefined {
+    let state: string | undefined;
+    vi.spyOn(fixture.backend, 'write').mockImplementationOnce(async (operation, deadline) => {
+        state = await fixture.readAdmissionState();
+        return await write(operation, deadline);
+    });
+    return () => state;
 }
 
 function createFenceControlAdmission(fixture: FenceFixture): ALOutboundControlAdmission<OutboundTestPayload> {

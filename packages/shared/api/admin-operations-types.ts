@@ -141,13 +141,15 @@ export interface AdminOperationsAlmReceiptLosses {
     readonly abandonedEndedReceipts: number;
 }
 
-/** The pending admissions the WS server's inbound runtime lost in this process since it started. */
+/** What the WS server's inbound runtime lost in this process since it started. */
 export interface AdminOperationsAlmInboundLosses {
     /**
      * Parks whose work-row write failed, on either path that parks: can over-count, since a write that fails after its
      * row committed is counted, and a park a later call saves was counted once per failed call before it.
      */
     readonly lostParks: number;
+    /** `identity-conflict` NACKs dropped because the refused control's socket was not on this instance. */
+    readonly droppedIdentityConflictNacks: number;
 }
 
 /** Entries this process's in-memory caches hold, counted when read. */

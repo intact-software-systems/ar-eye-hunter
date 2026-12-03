@@ -819,10 +819,12 @@ describe('the session limit seams', () => {
         onTestFinished(() => transportRuntime.shutdown());
         const readVolatileSessionLimits = () => ({ ...AL_VOLATILE_SESSION_LIMITS, maxAdmissions: 3, maxBytes: 4_096 });
         const readPublicationStageLimits = () => ({ ...AL_PUBLICATION_STAGE_LIMITS, maxStagedValues: 2 });
+        const readOrderedTrackRateLimits = () => ({ sendsPerSecond: 1, burst: 1 });
         const connection = new BrowserSessionConnectionLifecycle({
             qosProvider: {},
             readVolatileSessionLimits,
             readPublicationStageLimits,
+            readOrderedTrackRateLimits,
             sessionDeliveries: createDeliveryObservation(transportRuntime).sessionDeliveries,
             onResyncRequired: () => {},
             publicationCrypto: { read: async () => UNAVAILABLE_PUBLICATION_CRYPTO },
@@ -839,6 +841,7 @@ describe('the session limit seams', () => {
         const initOptions = mocks.initialiseMiddleware.mock.calls.at(-1)?.[2];
         expect(initOptions?.readVolatileSessionLimits).toBe(readVolatileSessionLimits);
         expect(initOptions?.readPublicationStageLimits).toBe(readPublicationStageLimits);
+        expect(initOptions?.readOrderedTrackRateLimits).toBe(readOrderedTrackRateLimits);
     });
 });
 

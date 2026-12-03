@@ -16,6 +16,10 @@ import { toError } from '../../../packages/shared/resilience/to-error.ts';
 import { parseRtcCaptureMode } from '../../../packages/shared/webrtc/rtc-capture-configuration.ts';
 
 import { toEffectiveHetznerRunManifestScope, validateHetznerRunManifestScope } from './hetzner-run-manifest-scope.mjs';
+import {
+    resolveHetznerRunManifestPrincipals,
+    toHetznerRunManifestPrincipalAgentIds
+} from './resolve-hetzner-run-manifest-principals.mjs';
 
 /**
  * @typedef {object} MaterializerInput
@@ -33,6 +37,9 @@ import { toEffectiveHetznerRunManifestScope, validateHetznerRunManifestScope } f
  * @property {string} workspaceId
  * @property {string} roomId
  * @property {string} [rtcCaptureMode] Absent when preserving authored capture.
+ * @property {string} [principalsPath] `--principals`: a JSON file of `{ "<agentId>": "<principalId>" }` for a manifest
+ * whose recipes name agents as `{principal:<agentId>}`. Absent or blank when the run reads no principals; a manifest
+ * that names one is then refused.
  */
 
 /**
@@ -73,6 +80,7 @@ import { toEffectiveHetznerRunManifestScope, validateHetznerRunManifestScope } f
  * @property {import('../../../packages/shared-test/rallar-bb-test/distributed-run.ts').RallarBlackBoxDistributedGroupRef} effectiveGroupRef
  * @property {string} sourceManifestSha256
  * @property {string} materializedManifestSha256
+ * @property {readonly string[]} [resolvedPrincipalAgentIds] Present only when the manifest named principals.
  */
 
 /**
@@ -86,6 +94,12 @@ import { toEffectiveHetznerRunManifestScope, validateHetznerRunManifestScope } f
  * @typedef {object} MaterializerSource
  * @property {string} text
  * @property {unknown} manifest
+ */
+
+/**
+ * @typedef {object} MaterializerResolution
+ * @property {string | undefined} captureMode Absent when preserving authored capture.
+ * @property {Readonly<Record<string, unknown>> | undefined} principalIdsByAgentId Absent when the run passes no principals file.
  */
 
 const argumentNames = [
@@ -224,7 +238,14 @@ export async function materializeHetznerRunManifest(input, dependencies) {
     if (source.right === undefined) {
         return source;
     }
-    const computed = computeMaterializedManifest(input, source.right, capture.right.mode);
+    const principals = await readMaterializerPrincipals(input.principalsPath, dependencies.readSourceText);
+    if (principals.right === undefined) {
+        return principals;
+    }
+    const computed = computeMaterializedManifest(input, source.right, {
+        captureMode: capture.right.mode,
+        principalIdsByAgentId: principals.right.principalIdsByAgentId
+    });
     if (computed.right === undefined) {
         return computed;
     }
@@ -236,8 +257,11 @@ export async function materializeHetznerRunManifest(input, dependencies) {
     return recorded.mapRight(() => computed.right.record);
 }
 
-/** @returns {Either<MaterializerFailure, MaterializerComputation>} */
-function computeMaterializedManifest(input, source, captureMode) {
+/**
+ * @param {MaterializerResolution} resolution
+ * @returns {Either<MaterializerFailure, MaterializerComputation>}
+ */
+function computeMaterializedManifest(input, source, resolution) {
     const group = toSourceGroupRef(source.manifest?.group);
     if (group.right === undefined) {
         return group;
@@ -252,14 +276,18 @@ function computeMaterializedManifest(input, source, captureMode) {
     }
     const sourceManifestSha256 = sha256(source.text);
     const effective = resolveEffectiveGroup({ ...input, sourceGroupRef, sourceManifestSha256 });
-    const scopedManifest = toEffectiveHetznerRunManifestScope(
-        source.manifest,
-        sourceGroupRef,
-        effective.effectiveGroupRef
+    // Principals resolve after the scope rewrite, so a principal id is never read as the source group.
+    const resolved = resolveMaterializerPrincipals(
+        toEffectiveHetznerRunManifestScope(source.manifest, sourceGroupRef, effective.effectiveGroupRef),
+        resolution.principalIdsByAgentId
     );
+    if (resolved.right === undefined) {
+        return resolved;
+    }
+    const scopedManifest = resolved.right.manifest;
     const manifest = {
         ...scopedManifest,
-        ...(captureMode === undefined ? {} : { rtcCaptureMode: captureMode }),
+        ...(resolution.captureMode === undefined ? {} : { rtcCaptureMode: resolution.captureMode }),
         distributedRunId: input.distributedRunId,
         controlRunId: input.controlRunId,
         metadata: {
@@ -281,15 +309,80 @@ function computeMaterializedManifest(input, source, captureMode) {
         });
     }
     const manifestText = `${JSON.stringify(manifest, null, 2)}\n`;
+    if (manifestText.includes('{principal:')) {
+        return Either.ofLeft({
+            kind: 'validation',
+            message: 'The materialized manifest still holds a {principal: placeholder.'
+        });
+    }
+    const resolvedAgentIds = resolved.right.resolvedAgentIds;
     const record = {
         schemaVersion: 1,
         isolationMode: effective.isolationMode,
         sourceGroupRef,
         effectiveGroupRef: effective.effectiveGroupRef,
         sourceManifestSha256,
-        materializedManifestSha256: sha256(manifestText)
+        materializedManifestSha256: sha256(manifestText),
+        ...(resolvedAgentIds.length === 0 ? {} : { resolvedPrincipalAgentIds: resolvedAgentIds })
     };
     return Either.ofRight({ manifestText, record, recordText: `${JSON.stringify(record, null, 2)}\n` });
+}
+
+/**
+ * A manifest that names no principal comes back as it is. One that does needs the run's principals file, which the
+ * runner cannot write yet.
+ */
+function resolveMaterializerPrincipals(manifest, principalIdsByAgentId) {
+    const agentIds = toHetznerRunManifestPrincipalAgentIds(manifest);
+    if (agentIds.length === 0) {
+        return Either.ofRight({ manifest, resolvedAgentIds: [] });
+    }
+    if (principalIdsByAgentId === undefined) {
+        return Either.ofLeft({
+            kind: 'validation',
+            message: `The manifest needs the principals of agents ${agentIds.join(', ')} (--principals); ` +
+                'the runner\'s step that reads each agent\'s principal is not built yet.'
+        });
+    }
+    return resolveHetznerRunManifestPrincipals(manifest, principalIdsByAgentId).mapBoth(
+        (failure) => ({ kind: 'validation', message: toPrincipalFailureText(failure) }),
+        (resolved) => ({ manifest: resolved, resolvedAgentIds: agentIds })
+    );
+}
+
+function toPrincipalFailureText(failure) {
+    const parts = [
+        ...(failure.missingAgentIds.length === 0 ? [] : [`lacks agents ${failure.missingAgentIds.join(', ')}`]),
+        ...(failure.invalidAgentIds.length === 0
+            ? []
+            : [`gives agents ${failure.invalidAgentIds.join(', ')} no principal id (a non-blank string without "{")`])
+    ];
+    return `The principals file ${parts.join(' and ')}.`;
+}
+
+/** @returns {Promise<Either<MaterializerFailure, { principalIdsByAgentId: Readonly<Record<string, unknown>> | undefined }>>} */
+async function readMaterializerPrincipals(principalsPath, readText) {
+    if (principalsPath === undefined || principalsPath.trim().length === 0) {
+        return Either.ofRight({ principalIdsByAgentId: undefined });
+    }
+    let principalIdsByAgentId;
+    try {
+        principalIdsByAgentId = JSON.parse(await readText(principalsPath));
+    }
+    catch (cause) {
+        return Either.ofLeft({
+            kind: 'runtime',
+            operation: `read principals ${principalsPath}`,
+            cause: toError(cause)
+        });
+    }
+    return principalIdsByAgentId !== null && typeof principalIdsByAgentId === 'object' &&
+            !Array.isArray(principalIdsByAgentId)
+        ? Either.ofRight({ principalIdsByAgentId })
+        : Either.ofLeft({
+            kind: 'validation',
+            message: 'The principals file must hold a JSON object of agent id to principal id.'
+        });
 }
 
 /** @returns {Promise<Either<MaterializerFailure, MaterializerSource>>} */
@@ -357,7 +450,8 @@ function toMaterializerInput(argumentsByName) {
         applicationId: argumentsByName.get('application-id'),
         workspaceId: argumentsByName.get('workspace-id'),
         roomId: argumentsByName.get('room-id'),
-        rtcCaptureMode: argumentsByName.get('rtc-capture-mode')
+        rtcCaptureMode: argumentsByName.get('rtc-capture-mode'),
+        principalsPath: argumentsByName.get('principals')
     });
 }
 

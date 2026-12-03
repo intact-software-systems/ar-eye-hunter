@@ -72,6 +72,7 @@ function createBrowserParticipantSessionMessaging(
         qosProvider: input.qosProvider,
         readVolatileSessionLimits: input.readVolatileSessionLimits,
         readPublicationStageLimits: input.readPublicationStageLimits,
+        readOrderedTrackRateLimits: input.readOrderedTrackRateLimits,
         onResyncRequired: (resync, storage) => recovery.resyncRecovery.onResyncRequired(resync, storage)
     });
     const sessionPort = session.session;

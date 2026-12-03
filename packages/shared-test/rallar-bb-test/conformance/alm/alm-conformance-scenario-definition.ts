@@ -151,6 +151,7 @@ export type AlmConformanceScenarioId =
     | 'no-fallback-after-deadline'
     | 'no-leader-refused'
     | 'not-yet-in-sync'
+    | 'ordered-track-rate'
     | 'ordering-gap-repair'
     | 'ordering-resync'
     | 'own-share-under-inbound'
@@ -267,6 +268,18 @@ export interface AlmConformanceConnect {
 }
 
 /**
+ * The ordered track rate a cell's producing pages send at: `raised`, a figure no lane cell reaches; `shipped`, the
+ * product's. A lane page keeps its session from cell to cell and a session reads its figure once, so each named role's
+ * prologue closes the page and connects at the figure, before the cell's `connected` barrier.
+ */
+export interface AlmConformanceOrderedTrackRate {
+    readonly figure: AlmConformanceOrderedTrackRateFigure;
+    readonly roles: readonly AlmConformanceRole[];
+}
+
+export type AlmConformanceOrderedTrackRateFigure = 'raised' | 'shipped';
+
+/**
  * A step of `role`'s recipe, named as a step names its commands, after which the lane starts a recipe it holds back.
  */
 export interface AlmConformanceRecipeGate {
@@ -357,6 +370,11 @@ interface AlmConformanceScenarioCore {
      * gives a connect fewer next hops, such as a path whose leaf has one, names the count instead.
      */
     readonly connect?: AlmConformanceConnect;
+    /**
+     * Absent, every page connects at the figure its session already holds. A cell whose producers send past the shipped
+     * ordered track rate by design names them with `raised` (ruling 6); a cell that proves the shipped rate, `shipped`.
+     */
+    readonly orderedTrackRate?: AlmConformanceOrderedTrackRate;
     /**
      * Absent when no step names a principal. Otherwise every role a step names as `{principal:<role>}`: creation makes
      * the scenario only when `principalIdsByRole` resolves each of them.

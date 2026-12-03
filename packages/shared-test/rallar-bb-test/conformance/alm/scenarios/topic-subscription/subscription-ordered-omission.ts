@@ -19,6 +19,7 @@ import {
     toUnsubscribeCommands
 } from './topic-subscription-commands.ts';
 import {
+    RAISED_PRODUCERS_ORDERED_TRACK_RATE,
     toElectionAppliedCueCommands,
     toElectionAppliedCueWaitCommands,
     toOrderedAbsenceWaits,
@@ -54,6 +55,7 @@ export const subscriptionOrderedOmission: AlmConformanceScenarioDefinition = {
     carriers: TOPIC_SUBSCRIPTION_CARRIERS,
     roles: ALM_CONFORMANCE_FOUR_ROLE_ROLES,
     laneFamily: 'four-role',
+    orderedTrackRate: RAISED_PRODUCERS_ORDERED_TRACK_RATE,
     principalRoles: ['receiver', 'publisher-b', 'sender'],
     messageSelector: TOPIC_SUBSCRIPTION_SELECTOR,
     startGrants: PRODUCERS_START_GRANTS,

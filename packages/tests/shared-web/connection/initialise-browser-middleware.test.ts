@@ -435,6 +435,37 @@ describe('the one volatile bound a browser session hands its carriers (D74)', ()
     });
 });
 
+describe('the one ordered-track ledger a browser session hands its carriers (R1)', () => {
+    it('gives the WS client and the RTC overlay the same ledger, and the middleware the figures it charges', () => {
+        configureBrowserALRuntimeStores(SESSION.sessionId, { scope: defaultStateScope(), diagnosticsPorts: OPTIONS.diagnosticsPorts });
+        const qboxEngine = new InboxOutboxEngine();
+        onTestFinished(() => qboxEngine.stop());
+        const limits = { sendsPerSecond: 1, burst: 1 };
+        const input = createBrowserTransportInput(
+            SESSION,
+            { ...OPTIONS, readOrderedTrackRateLimits: () => limits },
+            TRANSPORT_DEPENDENCIES
+        );
+
+        const ws = toBrowserWebSocketQueueBoxInput(input, {
+            qboxEngine,
+            socket: new JsonWebSocketClient('ws://test', createPassThroughTransportFaultPort()),
+            serverPeerId: 'server'
+        });
+        const rtc = toRtcOverlayMulticastManagerInput(input, {
+            qboxEngine,
+            webRtcConnectionService: createConnectionService(),
+            replacedLayoutOverlapMs: 15_000
+        });
+
+        expect(ws.orderedTrackRate).toBe(input.orderedTrackRate);
+        expect(rtc.orderedTrackRate).toBe(input.orderedTrackRate);
+        expect(input.orderedTrackRate.limits).toBe(limits);
+        expect(toBrowserMiddleware(input, createDefaultApiMiddlewareTestDouble().middleware).orderedTrackRateLimits)
+            .toBe(limits);
+    });
+});
+
 describe('the ordering counters a connect keeps beside its inbound diagnostics port', () => {
     it('hands the WS client the counting tee over the session\'s port and the middleware its report', () => {
         configureBrowserALRuntimeStores(SESSION.sessionId, { scope: defaultStateScope(), diagnosticsPorts: OPTIONS.diagnosticsPorts });

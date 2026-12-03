@@ -5,13 +5,15 @@ import type { QueueBoxPubSubBridge, QueueBoxPubSubMessage } from '@shared-server
 
 import { isRoomScopedALMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { AL_CONTROL_ACK_TYPE_ID } from '@shared/al-contracts/al-control-type-ids.ts';
-import { decodeALAckPayload } from '@shared/al-contracts/al-control-value-codec.ts';
+import { decodeALAckPayload, decodeALNackPayload } from '@shared/al-contracts/al-control-value-codec.ts';
 import { newALAckControlMessage, type ALAckPayload } from '@shared/al-contracts/al-control.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { createInMemoryALAdmissionState, InMemoryAdmissionBackend, type ALAdmissionMemoryState } from '@shared/alm/al-admission-backend.ts';
 import { createDefaultInMemoryALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
+import { toALIdentityConflictNack } from '@shared/alm/delivery/al-control-identity-conflict.ts';
 import { createALInboundAdmissionStore } from '@shared/alm/inbound/al-inbound-admission-store.ts';
+import { ALInboundParkLosses } from '@shared/alm/inbound/lane/al-inbound-park-losses.ts';
 import type { ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { EnqueuedType } from '@shared/api/api-config.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
@@ -166,17 +168,41 @@ describe('the cluster hand-off row of a server control', () => {
     });
 });
 
+describe('an identity-conflict NACK of the WS server', () => {
+    it('goes live to the refused control\'s socket and writes no row', async () => {
+        const handOff = createHandOffFixture({ liveSockets: 1 });
+
+        await handOff.delivery.sendControlMessage(identityConflictNack());
+
+        expect(handOff.liveSends).toEqual([['a', 'identity-conflict']]);
+        expect(await handOff.readRowKeys()).toEqual([]);
+        expect(handOff.inboundLosses.getDroppedIdentityConflictNacks()).toBe(0);
+    });
+
+    it('is dropped and counted without a socket here, writing no cluster outbox row', async () => {
+        const handOff = createHandOffFixture({ liveSockets: 0 });
+
+        await handOff.delivery.sendControlMessage(identityConflictNack());
+
+        expect(await handOff.readRowKeys()).toEqual([]);
+        expect(handOff.inboundLosses.getDroppedIdentityConflictNacks()).toBe(1);
+    });
+});
+
 const HAND_OFF_NOW_MS = 1_800_000_000_000;
 
 interface HandOffFixture {
     readonly delivery: WsQueueBoxServerControlDelivery;
+    readonly inboundLosses: ALInboundParkLosses;
+    /** The peer and NACK reason of each control sent live, in send order. */
+    readonly liveSends: readonly (readonly [string, string | undefined])[];
     advanceClock(ms: number): void;
     readRowExpiry(msgId: string): Promise<number | undefined>;
     readRowKeys(): Promise<readonly string[]>;
 }
 
-/** A control delivery on an instance without the target's socket, whose outbound owner is real. */
-function createHandOffFixture(): HandOffFixture {
+/** A control delivery whose outbound owner is real, on an instance holding `liveSockets` of the target's sockets. */
+function createHandOffFixture(options: Readonly<{ liveSockets: number; }> = { liveSockets: 0 }): HandOffFixture {
     let currentMs = HAND_OFF_NOW_MS;
     const nowMs = () => currentMs;
     const stores = createDefaultInMemoryALOutboundRuntimeStores({
@@ -190,19 +216,54 @@ function createHandOffFixture(): HandOffFixture {
         planOutgoingMessage: (msg) => ({ msg, dropReasonCode: undefined, lane: 'durable', preparedMessages: [] }),
         sendPreparedMessage: async () => ({ status: 'sent', submissionAttempted: true })
     });
+    const inboundLosses = new ALInboundParkLosses();
+    const liveSends: (readonly [string, string | undefined])[] = [];
     const delivery = new WsQueueBoxServerControlDelivery({
-        liveDelivery: { sendToResolvedPeer: () => 0 },
+        liveDelivery: {
+            sendToResolvedPeer: ({ peerId, message }) => {
+                if (options.liveSockets > 0) {
+                    liveSends.push([peerId, decodeALNackPayload(JSON.parse(message.payload.resource)).reason]);
+                }
+                return options.liveSockets;
+            }
+        },
         clusterPublication: { hasPublisher: () => true },
-        outbound: runtime
+        outbound: runtime,
+        inboundLosses
     });
     return {
         delivery,
+        inboundLosses,
+        liveSends,
         advanceClock: (ms) => {
             currentMs += ms;
         },
         readRowExpiry: async (msgId) => (await stores.admissionStore.readSentMessage(msgId))?.msg.constraints?.expiresAtMs,
         readRowKeys: async () => (await stores.workQueue.getAllKeys()).map((key) => JSON.stringify(key))
     };
+}
+
+/** The server's answer to `a`'s ACK `ack-1`, refused because another control holds that identity. */
+function identityConflictNack(): ALMessage {
+    const control = newALAckControlMessage(
+        { v: 4, msgId: 'ack-1', senderId: 'a', ts: HAND_OFF_NOW_MS, traceId: 'trace-ws-queue-box-server-control-delivery' },
+        toTestALAckPayload({
+            ackedMsgId: 'from-b',
+            fromPeerId: 'a',
+            toPeerId: 'b',
+            originPeerId: 'b',
+            logicalRecipientPeerId: 'a',
+            carrier: 'ws',
+            status: 'delivered',
+            observedAtEpochMs: HAND_OFF_NOW_MS
+        })
+    );
+    return toALIdentityConflictNack({
+        control,
+        selfPeerId: SERVER_ID,
+        nackMsgId: 'nack-1',
+        nowMs: HAND_OFF_NOW_MS
+    });
 }
 
 function serverAck(msgId: string): ALMessage {

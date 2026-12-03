@@ -190,20 +190,25 @@ to a question of the review, and each is a requirement of the path:
   after the third, it goes to the parked-work row. Question 4: "Option 1".
 - **One authorization per arrival.** An arrival is authorized once, at the
   socket, for all of its in-call attempts. This ends if a retry can outlive the
-  call. Question 7: "One check per call (Recommended)".
+  call. Question 7: "One check per call (Recommended)". A parked control's
+  replay outlives the call, so each replay reads the outbound repair authority,
+  or the inbound receiver's audience checks, again; the socket's own checks
+  stay with the arrival (R1b, ruled 2026-11-29).
 - **Insert-if-absent final rows.** A final outbox row and a work row written
   alone are inserted only if absent; an existing row answers a duplicate as a
   value, and a repeat writes nothing new. This ends if a key can carry
   different content. Question 8: "Allow insert-if-absent (Recommended)". The
-  parked control's differing control, dropped under one key (R1b), is not
-  covered by it: it is a finding under question 1, to be fixed in its own slice.
+  parked control's key carries one content: a control of other content under
+  it is refused with an `identity-conflict` NACK and writes nothing (R1b).
 - **Results from stored rows.** A store returns its result in memory and keeps
   no durable result row; a repeat is answered from the stored rows and reads
   the same answer. This ends if a repeat cannot be answered from stored rows.
   Question 9: "Allow in-memory results (Recommended)".
 
-A store keeps each of these only where it exists today and adds none. Each
-answer binds every store on the path.
+A store keeps each of these only where it exists today and adds none. The
+outbound peer control's in-call attempts are the one addition, ruled with R1b
+on 2026-11-29 ("F1 and F2 (Recommended)"). Each answer binds every store on
+the path.
 
 **What is incoming.** A notice from another server instance is a peer message,
 and a socket opening is an incoming path: the maintainer answered question 10

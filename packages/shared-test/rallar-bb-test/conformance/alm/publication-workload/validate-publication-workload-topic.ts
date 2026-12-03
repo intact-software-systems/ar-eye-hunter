@@ -9,6 +9,9 @@ import type { PublicationWorkloadChurnOf } from './validate-publication-workload
  */
 export const PUBLICATION_WORKLOAD_GRANTED_TOPIC_ID = 'room.publication-workload.granted';
 
+/** The room's members topic, which every member of the room hears. */
+const PUBLICATION_WORKLOAD_ROOM_TOPIC_ID = 'room.publication-workload';
+
 /**
  * The topic a point publishes on, stated outright: the room's members topic, which every member hears, or the
  * family's granted topic, which a member hears only while it holds `subscribe` and has subscribed.
@@ -85,6 +88,11 @@ export function validatePublicationWorkloadTopic(
             'Expected no membership churn on a granted topic: a rejoining churner would need an election of its own.'
         )])
     ];
+}
+
+/** The topic id the publishers send on and every connect opens. */
+export function toPublicationWorkloadTopicId(topic: PublicationWorkloadTopic): string {
+    return topic.kind === 'granted' ? PUBLICATION_WORKLOAD_GRANTED_TOPIC_ID : PUBLICATION_WORKLOAD_ROOM_TOPIC_ID;
 }
 
 /** The members a granted topic leaves out of the audience: they hold `subscribe` and never subscribe, or hold nothing. */
