@@ -857,6 +857,8 @@ changes browser code measures both bundle budgets after merging `main`:
 - the facade measured 343.9 of 345 KiB on slice 1 merged with `main` 9fb620a18 (main's budget is 343; 344.1 merged with
   c1f7ff893), and the headless agent 446.9 of 448 KiB on the same tree (main's budget is 445; 447.2 merged with
   c1f7ff893);
+- on slice 2 merged with slice 1 ce25559c6 (which carries `main` 9fb620a18) the facade measured 344.8 of 345 KiB and the
+  headless agent 447.7 of 448 KiB, slice 1's budgets, so slice 2 lowered its own 346 and 449 to them.
 
 A slice that crosses a budget raises it to the smallest whole KiB above its measurement, as D714 did.
 
