@@ -12,7 +12,7 @@ import { toError } from '@shared/resilience/to-error.ts';
 import { readGroupPresenceCreationEpochMs } from '../session/group-presence-policy.ts';
 
 import { adoptJoinedRoom } from './adopt-joined-room.ts';
-import { leaveRoom } from './leave-room.ts';
+import type { LeaveRoomInput, RoomLeaveEnd } from './leave-room.ts';
 import type { RallarCreateRoomInput, RallarRoomSwitchPartialFailureError } from './rallar-room-contracts.ts';
 import { requireOwnWsConnectionGenerationId } from './require-own-ws-connection-generation-id.ts';
 import type { GroupRef, GroupSnapshot, StateScope } from './room-group-state-translation.ts';
@@ -91,18 +91,9 @@ async function createAuthenticatedRoom(input: CreateAndJoinRoomInput): Promise<G
     }
 }
 
-export interface CreateAndSwitchRoomInput extends CreateAndJoinRoomInput {
-    readonly leaveRoom: (
-        input: Parameters<typeof leaveRoom>[0]
-    ) => Promise<GroupSnapshot | undefined>;
+export interface CreateAndSwitchRoomInput extends CreateAndJoinRoomInput, Pick<LeaveRoomInput, 'roomLayoutSlots'> {
+    readonly leaveRoomToEnd: (input: LeaveRoomInput) => Promise<RoomLeaveEnd>;
     readonly resolveDefaultRoomRef: () => GroupRef | undefined;
-}
-
-interface CreateRoomSwitchPartialFailureErrorInput {
-    readonly operation: RallarRoomSwitchPartialFailureError['operation'];
-    readonly joinedRoom: GroupSnapshot;
-    readonly previousRoomRef: GroupRef;
-    readonly leaveError: RallarRoomSwitchPartialFailureError['leaveError'];
 }
 
 export async function createAndSwitchRoom(input: CreateAndSwitchRoomInput): Promise<GroupSnapshot> {
@@ -116,49 +107,52 @@ async function createAndSwitchAuthenticatedRoom(input: CreateAndSwitchRoomInput)
     const sessionFence = captureRoomSession(input.requireSession, leaveOptions.signal);
     const snapshot = await createAndJoinRoom({ ...input, sessionFence });
     if (previousRoomRef && !isSameGroupRef(previousRoomRef, snapshot.group)) {
-        try {
-            await input.leaveRoom({
-                ...input,
-                sessionFence,
-                input: {
-                    ...leaveOptions,
-                    roomId: previousRoomRef.groupId,
-                    roomRef: previousRoomRef,
-                    clearCurrent: false,
-                    scope: toStateScope(previousRoomRef)
-                }
-            });
-        }
-        catch (error) {
-            throw createRoomSwitchPartialFailureError({
-                operation: 'create-and-switch',
-                joinedRoom: snapshot,
-                previousRoomRef,
-                leaveError: toError(error)
-            });
-        }
+        await leaveSwitchedFromRoom({
+            operation: 'create-and-switch',
+            joinedRoom: snapshot,
+            previousRoomRef,
+            leave: () =>
+                input.leaveRoomToEnd({
+                    ...input,
+                    sessionFence,
+                    input: {
+                        ...leaveOptions,
+                        roomId: previousRoomRef.groupId,
+                        roomRef: previousRoomRef,
+                        clearCurrent: false,
+                        scope: toStateScope(previousRoomRef)
+                    }
+                })
+        });
     }
     return snapshot;
 }
 
-export function createRoomSwitchPartialFailureError(
-    input: CreateRoomSwitchPartialFailureErrorInput
-): RallarRoomSwitchPartialFailureError {
-    const message = input.leaveError.message;
-    const joinedRoomId = input.joinedRoom.group.groupId;
-    const previousRoomId = input.previousRoomRef.groupId;
-    return Object.assign(
-        new Error(
-            `Room switch joined ${joinedRoomId}, but leaving ${previousRoomId} failed: ${message}`
-        ),
-        {
-            name: 'RallarRoomSwitchPartialFailureError' as const,
-            operation: input.operation,
-            joinedRoom: input.joinedRoom,
-            previousRoomRef: input.previousRoomRef,
-            leaveError: input.leaveError
-        }
-    );
+interface LeaveSwitchedFromRoomInput {
+    readonly operation: RallarRoomSwitchPartialFailureError['operation'];
+    readonly joinedRoom: GroupSnapshot;
+    readonly previousRoomRef: GroupRef;
+    readonly leave: () => Promise<RoomLeaveEnd>;
+}
+
+/**
+ * Leaves the room a switch came from, once the switch has joined its new room. A leave that failed is a partial failure
+ * naming that room. A leave whose drain an abort ended departed all the same, so the switch rejects with the abort's
+ * reason and names no room as not left.
+ */
+export async function leaveSwitchedFromRoom({ leave, ...room }: LeaveSwitchedFromRoomInput): Promise<void> {
+    const end = await leave().catch((error): never => {
+        const leaveError = toError(error);
+        throw Object.assign(
+            new Error(
+                `Room switch joined ${room.joinedRoom.group.groupId}, but leaving ${room.previousRoomRef.groupId} failed: ${leaveError.message}`
+            ),
+            { ...room, name: 'RallarRoomSwitchPartialFailureError' as const, leaveError }
+        ) satisfies RallarRoomSwitchPartialFailureError;
+    });
+    if (end.kind === 'departed-after-abort') {
+        throw end.reason;
+    }
 }
 
 function toCreateOptions(

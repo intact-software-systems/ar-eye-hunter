@@ -22,6 +22,7 @@ const TARGET_PRINCIPAL_TYPES = new Set<AuthenticatedGroupMutationInboxType>([
 const SESSION_TYPES = new Set<AuthenticatedGroupMutationInboxType>([
     AppInboxType.GROUP_PRESENCE_CONNECT,
     AppInboxType.GROUP_PRESENCE_HEARTBEAT,
+    AppInboxType.GROUP_PRESENCE_DRAIN,
     AppInboxType.GROUP_PRESENCE_DISCONNECT,
     AppInboxType.GROUP_TOPIC_SUBSCRIBE,
     AppInboxType.GROUP_TOPIC_UNSUBSCRIBE
@@ -168,6 +169,7 @@ const GROUP_MUTATION_OPERATIONS: Record<AuthenticatedGroupMutationInboxType, Gro
     [AppInboxType.GROUP_MEMBER_UPSERT]: 'upsertMember',
     [AppInboxType.GROUP_PRESENCE_CONNECT]: 'connectPresence',
     [AppInboxType.GROUP_PRESENCE_HEARTBEAT]: 'heartbeatPresence',
+    [AppInboxType.GROUP_PRESENCE_DRAIN]: 'drainPresence',
     [AppInboxType.GROUP_PRESENCE_DISCONNECT]: 'disconnectPresence'
 };
 

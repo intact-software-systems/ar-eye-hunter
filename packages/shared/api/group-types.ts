@@ -235,6 +235,12 @@ type GroupPresenceSessionBase =
         connectionGenerationId: string;
         /** `null`: a page without SubtleCrypto; the latest connect or heartbeat names it. */
         publicationKey: GroupPresencePublicationKey | null;
+        /**
+         * When the session asked to drain before it leaves; `null` until then. A connect of a new generation clears it; a
+         * same-generation re-PUT keeps it. A draining session stays an active member that relays and delivers; the
+         * topology planner leaves it out.
+         */
+        drainingAtEpochMs: number | null;
 
         connectedAtEpochMs: number;
         lastHeartbeatAtEpochMs: number;
@@ -267,6 +273,7 @@ export const GROUP_PRESENCE_SESSION_KEYS = [
     'generationVersion',
     'connectionGenerationId',
     'publicationKey',
+    'drainingAtEpochMs',
     'status',
     'connectedAtEpochMs',
     'lastHeartbeatAtEpochMs',
@@ -351,6 +358,7 @@ export type GroupEventType =
     | 'publication-grant-changed'
     | 'session-connected'
     | 'session-heartbeat'
+    | 'session-draining'
     | 'session-disconnected';
 
 export type GroupEvent =

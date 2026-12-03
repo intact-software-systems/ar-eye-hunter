@@ -20,6 +20,7 @@ import {
     type RallarRtcTopologyUpdateResult
 } from '../runtime/rallar-rtc-topology-service.ts';
 import type { RtcTopologyPlanningObservation } from '../runtime/rtc-topology-metrics.ts';
+import { toTopologyPlanningGroup } from './canonical-topology-planning-input.ts';
 import {
     computeGroupTopologyFromAuthority,
     requireFrozenTopology,
@@ -211,10 +212,11 @@ export class GroupTopologyPlanningService {
                 published: false
             });
         }
+        const planningGroup = toTopologyPlanningGroup(group);
         const result = this.dependencies.topologyService.updateGroupTopology(
-            group,
+            planningGroup,
             this.filterRttMeasurementsForGroup({
-                group,
+                group: planningGroup,
                 rttMeasurements: await this.dependencies.readRttMeasurements(group),
                 topologyOptions: config.effective,
                 overlaySnapshot: previous

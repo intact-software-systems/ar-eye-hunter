@@ -324,6 +324,7 @@ function activePresenceFixture(input: ActivePresenceFixtureInput): GroupPresence
         generationId: `${sessionId}-generation`,
         connectionGenerationId: `${sessionId}-ws-generation`,
         publicationKey: null,
+        drainingAtEpochMs: null,
         generationVersion: connectedAtEpochMs,
         connectedAtEpochMs,
         lastHeartbeatAtEpochMs: connectedAtEpochMs,

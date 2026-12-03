@@ -269,7 +269,7 @@ async function writeHead(
         groupSnapshot: h.state.group,
         requestedAtEpochMs: Date.now(),
         expireAtEpochMs,
-        timing: { window: { debounceMs: 0, maxWaitMs: 0 }, replanNotBeforeEpochMs: null, expectedMembersArrived: false },
+        timing: { window: { debounceMs: 0, maxWaitMs: 0 }, replanNotBeforeEpochMs: null, expectedMembersArrived: false, sessionDrainStarted: false },
         senderId: 'head-retention',
         origin: 'automatic',
         previousEntry
