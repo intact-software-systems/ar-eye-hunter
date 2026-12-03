@@ -82,6 +82,30 @@ export type GroupPublicationGrantOperation = 'grantGroupPublication' | 'revokeGr
 
 export type GroupTopicSubscriptionOperation = 'subscribeGroupTopic' | 'unsubscribeGroupTopic';
 
+export interface GroupUpdateCommand extends GroupMutationCommandBase {
+    readonly operation: 'updateGroup';
+    readonly input:
+        & NullableActorInput
+        & Pick<UpdateGroupRequest, 'roomDeadline' | 'roomClock' | 'roomLobby' | 'guestInvitationVerifier'>
+        & Readonly<{
+            slug: string | null;
+            displayName: string | null;
+            description: string | null;
+            kind: Group['kind'] | null;
+            status: GroupStatus | null;
+            joinMode: GroupJoinMode | null;
+            /** Sparse listing intent; omission preserves the current stored setting. */
+            directoryListing?: GroupDirectoryListing;
+            maxMembers: number | null;
+            maxSpectators: number | null;
+            maxSessionsPerMember: number | null;
+            metadata: Readonly<Group['metadata']> | null;
+            expiresAtEpochMs: number | null;
+            emptySinceEpochMs: number | null;
+            purgeAfterEpochMs: number | null;
+        }>;
+}
+
 export type GroupMutationCommand =
     | (GroupMutationCommandBase & {
         readonly operation: 'settleTimeline';
@@ -135,32 +159,7 @@ export type GroupMutationCommand =
                 }>;
         }>
     )
-    | (
-        & GroupMutationCommandBase
-        & Readonly<{
-            operation: 'updateGroup';
-            input:
-                & NullableActorInput
-                & Pick<UpdateGroupRequest, 'roomDeadline' | 'roomClock' | 'roomLobby' | 'guestInvitationVerifier'>
-                & Readonly<{
-                    slug: string | null;
-                    displayName: string | null;
-                    description: string | null;
-                    kind: Group['kind'] | null;
-                    status: GroupStatus | null;
-                    joinMode: GroupJoinMode | null;
-                    /** Sparse listing intent; omission preserves the current stored setting. */
-                    directoryListing?: GroupDirectoryListing;
-                    maxMembers: number | null;
-                    maxSpectators: number | null;
-                    maxSessionsPerMember: number | null;
-                    metadata: Readonly<Group['metadata']> | null;
-                    expiresAtEpochMs: number | null;
-                    emptySinceEpochMs: number | null;
-                    purgeAfterEpochMs: number | null;
-                }>;
-        }>
-    )
+    | GroupUpdateCommand
     | (
         & GroupMutationCommandBase
         & Readonly<{

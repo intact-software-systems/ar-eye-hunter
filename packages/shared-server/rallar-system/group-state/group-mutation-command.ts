@@ -20,7 +20,8 @@ import type { GroupMutationDescriptor } from './group-state-service-contracts.ts
 import type {
     GroupMutationCommand,
     GroupPublicationGrantOperation,
-    GroupTopicSubscriptionOperation
+    GroupTopicSubscriptionOperation,
+    GroupUpdateCommand
 } from './mutation/group-mutation-contracts.ts';
 
 export interface GroupMutationIdentity {
@@ -169,7 +170,7 @@ function toCreateGroupMetadata(request: CreateGroupRequest): Group['metadata'] {
 export function toUpdateCommand(
     descriptor: Pick<Extract<GroupMutationDescriptor, { operation: 'updateGroup'; }>, 'scope' | 'groupId' | 'request'>,
     identity: GroupMutationIdentity
-): Extract<GroupMutationCommand, { operation: 'updateGroup'; }> {
+): GroupUpdateCommand {
     const request = descriptor.request;
     return {
         operation: 'updateGroup',
