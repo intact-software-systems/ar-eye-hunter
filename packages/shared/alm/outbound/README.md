@@ -1224,7 +1224,7 @@ writes no shared-head row.
 **The RTC send behind a pending report (P2, ruling 3).** The RTC origin's own sequenced room send whose track has a
 live pending report waits for it before its admission, reading the floor every 25 ms up to
 `AL_ORDERING_REPORT_WAIT_MS` (1 s), so it stamps the exact record; past the bound it stamps the floor
-([`RtcOrderingReportWait`](../../multicast/rtc-ordering-report-wait.ts)). The report lands about when the WS copy reaches its
+([`ALOutboundOrderingReportWait`](./server-control/al-outbound-ordering-report-wait.ts), run by the RTC overlay manager). The report lands about when the WS copy reaches its
 recipients, which cannot deliver the RTC send before it anyway. A report that never lands (the origin's socket closed
 before it, limit 3 of the plan) keeps its sequence on the floor until its message expires, so each RTC send on the
 track meanwhile waits the full bound, and a recipient that sequence left out holds for at most D713's bound. A dequeue
@@ -1322,7 +1322,7 @@ its commit and keeps its row as that snapshot (a `timed-out` that confirms nobod
 nothing); any receipt for a message that has ended is refused ("AL receipt names a message that has ended"), so no row is rebuilt and no second terminal fact is stated. A receipt writes no work and
 no `ack-timeout` schedule; the server's receipts own it. Every receipt phase ends the sender's first-hop wait and
 completes its timer in the commit that admits it.
-`acceptReceipt` takes the receipt control message itself and records its verdict as the same
+`acceptServerControl` takes the receipt or ordering report control message itself and records its verdict as the same
 `control-admission` diagnostic, under the control's own id with the receipt's message as
 `targetMsgId`, whether it commits or is refused. Only a receipt's diagnostic carries a `phase`
 (`admitted`, `complete` or `timed-out`), straight after `reason`; every other control's has none. Every
