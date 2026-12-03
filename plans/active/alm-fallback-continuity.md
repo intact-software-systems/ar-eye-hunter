@@ -729,7 +729,8 @@ dropped `stale` without an answer, and the sender's handle runs to `receipt-exha
   receipted copy, and a report naming everybody dropped.
 - **The lane.** Two `three-agent` cells over `rtc-with-ws-fallback`, full scope, withheld from hosted manifests.
   `hand-over-left-out` (W2 and W1's audience): sends 2 (`ack: 'none'`, handed over on an RTC hold) and 4 (receipted,
-  which RTC refuses `unsupported` at admission as a list send, so it goes to WS at once) skip `recipient-b`
+  which RTC refused `unsupported` at admission as a list send before #1005, so it went to WS at once; since the merge
+  with slice 1 after #1005 it hands over on an RTC hold too) skip `recipient-b`
   (`exceptPeers`); `recipient-b` reads 1, 3, 5 and the sender sees no gap NACK. The lane names `recipient-b` as the
   session beside the room's leader, so `receiver` takes the director's chair for each cell.
   `hand-over-late-joiner` (L): sends 1 and 2 skip `recipient-b` and hand over; it reads 3 with no gap NACK. The lane
@@ -842,6 +843,47 @@ Third round (2026-12-03, on `main` 1990046cb):
     `buffered-track-drains` passed (05:37 to 05:39, load 6.5 to 5.2).
   - The five hand-over cells over the strategy failed three cells on the merged tree, as above, and passed all five after
     the fix (05:42 to 05:45, load 5.4 to 3.8).
+
+Merge with slice 1 after #1005 (2026-12-03, slice 1 `ce25559c6`, which carries `main` 9fb620a18):
+
+- **The inbound authorization keeps both rules.** #1005 binds an RTC copy's sender to its channel peer only when it is
+  no room send, leaving a room send's origin to its proof (`isALSenderBoundToPeer`); slice 2 admits a receipt or an
+  ordering report only from the trusted server. The control rule runs after the sender rule, so #1005's relaxation never
+  reaches a server control. `read-al-inbound-message-authorization.test.ts` now pins the report beside the receipt:
+  refused from a WS session and from an RTC peer, admitted from the trusted server, and refused when an RTC relay passes
+  either dressed as a frozen room send under another sender.
+- **The proof's field classes.** The pin in `al-publication-proof.test.ts` keeps slice 1's `originPriorSeqByRecipient`
+  and `carrierPriorSeq` and slice 2's `reportAudience` excluded, and #1005's `targets.granted` `signed-when-present`.
+- **The ask rides the signed hand-over unchanged.** `toALOutboundOriginOrdering` stamps `reportAudience: true` with the
+  origin's word, so slice 1's #1005 test already carried it: the WS-leg envelope with the ask verifies against the RTC
+  original, and the server's copy, compared exactly, carries none of the three fields (`toALOriginUnstatedMessage`).
+  The test now names the ask.
+- **What the merge broke in the lane.** #1005 dropped RTC's `unsupported` refusal of a receipted room send its origin
+  never freezes, so `hand-over-left-out`'s send 4, a receipted list send, went over RTC and the cell failed its
+  refused-at-admission assertion. Send 4 now hands over on an RTC hold of its own, as send 2 does, and the cell asserts
+  its `not-ready` hand-over; the refused-at-admission helper had no other user and is deleted.
+- **Bundles.** The facade measured 344.8 KiB and the headless agent 447.7 KiB, so the budgets returned to slice 1's 345
+  and 448.
+- **Validation** (each heavy command under the heavy-suite lock).
+  - `npm run typecheck`: pass, tests typecheck 0 errors (09:39, load 3.1 to 3.3).
+  - `check:repo-style:changed -- origin/main HEAD`: `PASS: no new repository style findings`;
+    `check-test-structure-coupling.mjs --changed origin/main HEAD`, `check:test-reachability` and `check:direct-writes`:
+    pass (09:36 to 09:44, load 2.7 to 2.7).
+  - Focused Vitest (alm, services, al-contracts, the `al-*` tests, multicast, resilience, websocket, all of shared-web,
+    shared-server websocket, queue-pubsub and al-runtime, rallar-black-box, shared-test): 1 436 files, 18 583 passed, 44
+    skipped, and 21 files that bind ports or signal processes failed in the sandbox (09:40 to 09:48, load 3.0 to 2.3);
+    those 21 passed outside it, 313 tests (10:05, load 1.6 to 1.4). `test:bun:platform` outside the sandbox: 1 736
+    passed, 0 failed (10:05 to 10:07, load 1.4 to 2.1).
+  - After the cell fix: `packages/tests/shared-test` 5 730 passed, the control server's Bun tests 477 passed, the
+    shared-test typecheck passed (10:16 to 10:17, load 1.4 to 4.3).
+- **Lanes** (PostgreSQL API, a fresh database per set, dropped after, ports 18695, 5695 and 5696).
+  - Over the strategy, the five hand-over cells, `fallback-within-deadline` and `receipt-exhausted-fallback`: six passed
+    and `hand-over-left-out` failed on the merged tree (`alm_s2_m1`, 10:09 to 10:13, load 1.1 to 2.2); all seven passed
+    after the fix (`alm_s2_m1b`, 10:19 to 10:23, load 1.5 to 2.9).
+  - Over ws, `ordering-resync`, `ordering-gap-repair`, `seeded-loss-unreceipted-stream`, `lost-stream-start` and
+    `buffered-track-drains` passed (`alm_s2_m2`, 10:25 to 10:27, load 1.5 to 2.4).
+  - Over rtc, `ordering-gap-repair`, `lost-stream-start` and #1005's `room-rtc-missing-proof`, `room-rtc-forged-sender`
+    and `room-rtc-forged-ordered-sequence` passed (`alm_s2_m3`, 10:29 to 10:31, load 1.3 to 2.0).
 
 ## 8. Slices, in order, and the files each meets
 
