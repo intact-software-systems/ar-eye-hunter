@@ -57,7 +57,8 @@ export function createFrozenGrantedMulticast(input: FrozenGrantedMulticastInput)
             mode: 'multicast',
             groupRef: ORIGIN_ROOM,
             recipientPeerIds: input.recipientPeerIds,
-            snapshotVersion: input.snapshotVersion
+            snapshotVersion: input.snapshotVersion,
+            ...(input.granted === undefined ? {} : { granted: input.granted })
         },
         constraints: { ...message.constraints, expiresAtMs: message.id.ts + 30_000 }
     };
@@ -71,6 +72,8 @@ export interface FrozenGrantedMulticastInput {
     readonly text?: string;
     /** The receipt the origin asks for; absent, none. */
     readonly ack?: 'none' | 'receiver';
+    /** The origin's signed mark that it froze the frame as a granted publication; absent, unmarked. */
+    readonly granted?: true;
 }
 
 export async function signPublication(crypto: AvailablePublicationCrypto, message: ALMessage): Promise<ALMessage> {

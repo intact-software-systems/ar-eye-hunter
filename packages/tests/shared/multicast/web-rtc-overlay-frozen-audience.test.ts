@@ -421,7 +421,7 @@ function toOriginAdmission(snapshot: GroupSnapshot, message: ALMessage) {
     return admission;
 }
 
-describe('the RTC leg of a principal or listed room send', () => {
+describe('the RTC leg of a principal, listed or exclusions-only room send', () => {
     beforeEach(() => {
         vi.useFakeTimers();
         vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
@@ -458,11 +458,28 @@ describe('the RTC leg of a principal or listed room send', () => {
             .toMatchObject({ mode: 'receiver', expectedPeerIds: ['c'] });
     });
 
+    it.each(['receiver', 'none'] as const)(
+        'freezes a %s room broadcast naming only its exclusions as the room\'s other sessions less the excepted ones, signed',
+        async (ack) => {
+            const fixture = createFixture({ snapshot: createOriginSnapshot(['a', 'b', 'c', 'd'], 4), nextHopPeerIds: ['b', 'c'] });
+            const message = toAck(createAudienceBroadcast('exclusions'), ack);
+
+            const admitted = await enqueueLegAndDrain(fixture, message);
+
+            expect(admitted.verdict.kind, admitted.reason).toBe('admitted');
+            expect(admitted.message.targets).toEqual(toAudienceFrozenTargets(['b', 'c']));
+            expect(readSentTargets(fixture.channels.b!)).toEqual([toAudienceFrozenTargets(['b', 'c'])]);
+            expect(fixture.channels.b!.sent[0]!.proof).toEqual(admitted.message.proof);
+            expect(admitted.message.proof).toBeDefined();
+        }
+    );
+
     it.each(
         [
             { audience: 'room', recipientPeerIds: ['b', 'c', 'd'] },
             { audience: 'principal', recipientPeerIds: ['b', 'd'] },
-            { audience: 'list', recipientPeerIds: ['c'] }
+            { audience: 'list', recipientPeerIds: ['c'] },
+            { audience: 'exclusions', recipientPeerIds: ['b', 'c'] }
         ] as const
     )(
         'holds a durable $audience send admitted before its room snapshot and freezes it to $recipientPeerIds when the snapshot arrives',
@@ -506,7 +523,7 @@ describe('the RTC leg of a principal or listed room send', () => {
         expect(replayed.entries).toEqual([canonical]);
     });
 
-    it.each(['principal', 'list'] as const)(
+    it.each(['principal', 'list', 'exclusions'] as const)(
         'hands a frozen %s broadcast past the RTC room limit over with the targets its sender gave',
         (audience) => {
             const original = createAudienceBroadcast(audience);
@@ -549,6 +566,24 @@ describe('the RTC leg of a principal or listed room send', () => {
         expect(fixture.channels.b!.sent).toEqual([]);
     });
 
+    it.each(['receiver', 'none'] as const)(
+        'refuses a %s room broadcast naming only its exclusions in a room of 300 as unsupported, handing back the targets its sender gave',
+        async (ack) => {
+            const fixture = createFixture({ snapshot: createOriginSnapshot(toRoomSessionIds(300), 4), nextHopPeerIds: ['b', 'c'] });
+            const message = toAck(createAudienceBroadcast('exclusions'), ack);
+
+            const admitted = await enqueueLegAndDrain(fixture, message);
+
+            expect(admitted.verdict).toEqual({
+                kind: 'refused',
+                reason: 'unsupported',
+                detail: 'RTC room multicast audience of 299 recipients exceeds the RTC room limit of 256'
+            });
+            expect(admitted.message.targets).toEqual(message.targets);
+            expect(fixture.channels.b!.sent).toEqual([]);
+        }
+    );
+
     it.each(['world', 'all', 'principal'] as const)(
         'refuses a %s broadcast that names no room as unsupported, sending nothing',
         async (scope) => {
@@ -575,7 +610,7 @@ function toAudienceFrozenTargets(recipientPeerIds: readonly string[]): ALTargets
 }
 
 function createAudienceBroadcast(
-    audience: 'room' | 'principal' | 'list',
+    audience: 'room' | 'principal' | 'list' | 'exclusions',
     groupRef = ORIGIN_ROOM,
     durability: 'volatile' | 'local-outbox' = 'volatile'
 ): ALMessage {
@@ -596,6 +631,17 @@ function createAudienceBroadcast(
             typeId: 'chat.message.v1',
             resource: {},
             options
+        });
+    }
+    if (audience === 'exclusions') {
+        return newALBroadcastMessage({
+            createdAtEpochMs: Date.now(),
+            senderId: 'a',
+            route,
+            scope: 'room',
+            typeId: 'chat.message.v1',
+            resource: {},
+            options: { ...options, groupRef, exceptPeerIds: ['d'] }
         });
     }
     return audience === 'principal'
@@ -622,6 +668,11 @@ function createAudienceBroadcast(
                 exceptPeerIds: ['d']
             }
         });
+}
+
+/** The send asking `ack` instead: `none` asks no receipt and is carried best-effort. */
+function toAck(message: ALMessage, ack: 'receiver' | 'none'): ALMessage {
+    return ack === 'receiver' ? message : { ...message, delivery: { reliability: 'best-effort', ack: 'none' } };
 }
 
 function createRoomlessBroadcast(scope: 'world' | 'all' | 'principal'): ALMessage {

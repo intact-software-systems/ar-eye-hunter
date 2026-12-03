@@ -1444,8 +1444,7 @@ function toMessageOwnerMutation(message: ALMessage, expireAtTimestamp: number): 
                 authenticatedScope: { applicationId: 'app', workspaceId: 'workspace' }
             },
             supersedenceKey: null,
-            deliveredLocally: true,
-            originAuthenticated: false
+            deliveredLocally: true
         },
         expireAtTimestamp
     };
@@ -1511,8 +1510,7 @@ async function seedTrackedAcknowledgement(
                 senderId: message.id.senderId,
                 source,
                 supersedenceKey: null,
-                deliveredLocally: true,
-                originAuthenticated: false
+                deliveredLocally: true
             },
             expireAtTimestamp
         }, {

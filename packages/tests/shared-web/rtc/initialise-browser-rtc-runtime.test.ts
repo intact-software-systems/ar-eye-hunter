@@ -74,7 +74,11 @@ import {
     installNativeRtcRuntime,
     type NativeRtcRuntime
 } from '../../shared/native-rtc-connection-fixture.ts';
-import { UNAVAILABLE_PUBLICATION_CRYPTO } from '../../shared/signature/publication-crypto-fixtures.ts';
+import {
+    ROOM_PUBLICATION_CRYPTO,
+    ROOM_PUBLICATION_KEY,
+    UNAVAILABLE_PUBLICATION_CRYPTO
+} from '../../shared/signature/publication-crypto-fixtures.ts';
 import { UNGATED_TEST_PEER_ADMISSION } from '../../shared/ungated-test-peer-admission.ts';
 import { createTestGroupPeerLedger } from '../../shared/web-rtc-group-manager-test-fixture.ts';
 import { createAcceptedGroupSnapshotFixture, createAcceptedOverlayFixture } from '../authoritative-group-fixtures.ts';
@@ -209,7 +213,7 @@ describe('browser RTC runtime composition', () => {
         onTestFinished(() => {
             vi.useRealTimers();
         });
-        const group = createAcceptedGroupSnapshotFixture(['self', 'receiver']);
+        const group = createKeyedRoomSnapshot(['self', 'receiver']);
         groupStateSnapshotsRepository.setGroupStateSnapshot(group);
         overlaysRepository.setAcceptedOverlayById(toScopedOverlayId(group.group), createAcceptedOverlayFixture(group, 1, ['receiver']));
         const nativeRuntime = installNativeRtcRuntime();
@@ -265,7 +269,7 @@ describe('browser RTC runtime composition', () => {
             webRtcConnectionService: fixture.service,
             qboxEngine,
             grantedTopics: NO_RTC_GRANTED_TOPICS,
-            publicationCrypto: UNAVAILABLE_PUBLICATION_CRYPTO,
+            publicationCrypto: ROOM_PUBLICATION_CRYPTO,
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
             selfPrincipalId: fixture.service.input.sessionId
@@ -325,7 +329,7 @@ describe('browser RTC runtime composition', () => {
     });
 
     it('routes multicast traffic through accepted rather than conflicting planned next hops', async () => {
-        const group = createAcceptedGroupSnapshotFixture(['self', 'accepted-peer', 'planned-peer']);
+        const group = createKeyedRoomSnapshot(['self', 'accepted-peer', 'planned-peer']);
         groupStateSnapshotsRepository.setGroupStateSnapshot(group);
         const overlayId = toScopedOverlayId(group.group);
         overlaysRepository.setPlannedOverlayById(overlayId, createAcceptedOverlayFixture(group, 2, ['planned-peer']));
@@ -377,7 +381,7 @@ describe('browser RTC runtime composition', () => {
             webRtcConnectionService: fixture.service,
             qboxEngine,
             grantedTopics: NO_RTC_GRANTED_TOPICS,
-            publicationCrypto: UNAVAILABLE_PUBLICATION_CRYPTO,
+            publicationCrypto: ROOM_PUBLICATION_CRYPTO,
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
             selfPrincipalId: fixture.service.input.sessionId
@@ -423,7 +427,7 @@ describe('browser RTC runtime composition', () => {
     it.each([-20_000, 20_000])('uses server time for RTC admission and native delivery with device offset %i', async (offsetMs) => {
         const createdAt = Date.now();
         let serverNow = createdAt;
-        const group = createAcceptedGroupSnapshotFixture(['self', 'accepted-peer']);
+        const group = createKeyedRoomSnapshot(['self', 'accepted-peer']);
         groupStateSnapshotsRepository.setGroupStateSnapshot(group);
         overlaysRepository.setAcceptedOverlayById(
             toScopedOverlayId(group.group),
@@ -448,7 +452,7 @@ describe('browser RTC runtime composition', () => {
             webRtcConnectionService: fixture.service,
             qboxEngine: engine,
             grantedTopics: NO_RTC_GRANTED_TOPICS,
-            publicationCrypto: UNAVAILABLE_PUBLICATION_CRYPTO,
+            publicationCrypto: ROOM_PUBLICATION_CRYPTO,
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
             selfPrincipalId: 'self'
@@ -524,7 +528,7 @@ describe('browser RTC runtime composition', () => {
     });
 
     it('counts a volatile send against the session budget the overlay is handed (C3)', async () => {
-        const group = createAcceptedGroupSnapshotFixture(['self', 'accepted-peer']);
+        const group = createKeyedRoomSnapshot(['self', 'accepted-peer']);
         groupStateSnapshotsRepository.setGroupStateSnapshot(group);
         overlaysRepository.setAcceptedOverlayById(
             toScopedOverlayId(group.group),
@@ -571,7 +575,7 @@ describe('browser RTC runtime composition', () => {
             webRtcConnectionService: fixture.service,
             qboxEngine: new InboxOutboxEngine(),
             grantedTopics: NO_RTC_GRANTED_TOPICS,
-            publicationCrypto: UNAVAILABLE_PUBLICATION_CRYPTO,
+            publicationCrypto: ROOM_PUBLICATION_CRYPTO,
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
             selfPrincipalId: fixture.service.input.sessionId
@@ -597,7 +601,7 @@ describe('browser RTC runtime composition', () => {
     });
 
     it('admits a local-checkpoint send to the checkpoint pair it is handed, outside the volatile budget', async () => {
-        const group = createAcceptedGroupSnapshotFixture(['self', 'accepted-peer']);
+        const group = createKeyedRoomSnapshot(['self', 'accepted-peer']);
         groupStateSnapshotsRepository.setGroupStateSnapshot(group);
         overlaysRepository.setAcceptedOverlayById(
             toScopedOverlayId(group.group),
@@ -620,7 +624,7 @@ describe('browser RTC runtime composition', () => {
             webRtcConnectionService: fixture.service,
             qboxEngine: new InboxOutboxEngine(),
             grantedTopics: NO_RTC_GRANTED_TOPICS,
-            publicationCrypto: UNAVAILABLE_PUBLICATION_CRYPTO,
+            publicationCrypto: ROOM_PUBLICATION_CRYPTO,
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
             selfPrincipalId: fixture.service.input.sessionId
@@ -647,7 +651,7 @@ describe('browser RTC runtime composition', () => {
     });
 
     it('charges its own ordered room sends to the ledger it is handed, refusing the third of one burst (R1)', async () => {
-        const group = createAcceptedGroupSnapshotFixture(['self', 'accepted-peer']);
+        const group = createKeyedRoomSnapshot(['self', 'accepted-peer']);
         groupStateSnapshotsRepository.setGroupStateSnapshot(group);
         overlaysRepository.setAcceptedOverlayById(
             toScopedOverlayId(group.group),
@@ -668,7 +672,7 @@ describe('browser RTC runtime composition', () => {
             webRtcConnectionService: fixture.service,
             qboxEngine: new InboxOutboxEngine(),
             grantedTopics: NO_RTC_GRANTED_TOPICS,
-            publicationCrypto: UNAVAILABLE_PUBLICATION_CRYPTO,
+            publicationCrypto: ROOM_PUBLICATION_CRYPTO,
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
             selfPrincipalId: fixture.service.input.sessionId
@@ -700,6 +704,15 @@ describe('browser RTC runtime composition', () => {
         ]);
     });
 });
+
+/** An accepted room whose every session registered the page key its origin signs room sends with. */
+function createKeyedRoomSnapshot(sessionIds: readonly string[]): GroupSnapshot {
+    const snapshot = createAcceptedGroupSnapshotFixture(sessionIds);
+    return {
+        ...snapshot,
+        activeSessions: snapshot.activeSessions.map((session) => ({ ...session, publicationKey: ROOM_PUBLICATION_KEY }))
+    };
+}
 
 const IGNORED_HELD_OFFER_RELEASES: Pick<WebRtcGroupManagerOptions, 'onOverlayAdopted' | 'onReconcilePassEnded'> = {
     onOverlayAdopted: async () => {},

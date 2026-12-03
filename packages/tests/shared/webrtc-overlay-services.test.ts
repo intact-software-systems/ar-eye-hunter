@@ -51,9 +51,14 @@ import {
     runOutboundWorkTask
 } from './alm/outbound-runtime-test-fixture.ts';
 import { NO_RTC_GRANTED_TOPICS } from './multicast/rtc-granted-topic-reader-fixtures.ts';
-import { KEYLESS_PUBLICATION_VERIFIER } from './multicast/rtc-publication-proof-verifier-fixtures.ts';
+import { signPublication } from './multicast/rtc-publication-proof-fixtures.ts';
+import { createRoomPublicationVerifier, KEYLESS_PUBLICATION_VERIFIER } from './multicast/rtc-publication-proof-verifier-fixtures.ts';
 import { NO_RTC_TOPIC_SUBSCRIPTIONS } from './multicast/rtc-topic-subscription-reader-fixtures.ts';
-import { UNAVAILABLE_PUBLICATION_CRYPTO } from './signature/publication-crypto-fixtures.ts';
+import {
+    ROOM_PUBLICATION_CRYPTO,
+    ROOM_PUBLICATION_KEY,
+    UNAVAILABLE_PUBLICATION_CRYPTO
+} from './signature/publication-crypto-fixtures.ts';
 import { UNGATED_TEST_PEER_ADMISSION } from './ungated-test-peer-admission.ts';
 import { DeterministicRtcOfferIds } from './webrtc/deterministic-rtc-offer-ids.ts';
 
@@ -175,13 +180,13 @@ describe('WebRtc overlay services', () => {
             faultPort: createPassThroughTransportFaultPort(),
             dequeueResilience: createDefaultALOutboundDequeueResilience(),
             grantedTopics: NO_RTC_GRANTED_TOPICS,
-            publicationCrypto: UNAVAILABLE_PUBLICATION_CRYPTO,
-            publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
+            publicationCrypto: ROOM_PUBLICATION_CRYPTO,
+            publicationVerifier: createRoomPublicationVerifier(groups),
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
             selfPrincipalId: connection.input.sessionId
         });
         onTestFinished(() => manager.dispose());
-        const message = newALMulticastMessage(
+        const unsigned = newALMulticastMessage(
             {
                 createdAtEpochMs: Date.now(),
                 senderId: 'peer-1',
@@ -197,7 +202,14 @@ describe('WebRtc overlay services', () => {
                 }
             }
         );
+        // `peer-1`'s copy as its origin sends it: frozen at the room's snapshot, bound to its expiry, and signed.
+        const message = await signPublication(ROOM_PUBLICATION_CRYPTO, {
+            ...unsigned,
+            targets: { mode: 'multicast', groupRef: groupRef('group-1'), minSnapshotVersion: 5, recipientPeerIds: ['self', 'peer-2'], snapshotVersion: 5 },
+            constraints: { ...unsigned.constraints, expiresAtMs: unsigned.id.ts + 30_000 }
+        });
         try {
+            await manager.verifyPublicationProof(message);
             expect(manager.planIncomingMessage(message, { kind: 'rtc-peer', peerId: 'peer-1' }, { nowMs: Date.now(), copy: 'arriving' }).dropReason)
                 .toBeUndefined();
             expect(await manager.forwardIfRequired(message, 'peer-1')).toHaveLength(1);
@@ -627,7 +639,7 @@ describe('WebRtc overlay services', () => {
                 faultPort: createPassThroughTransportFaultPort(),
                 dequeueResilience: createDefaultALOutboundDequeueResilience(),
                 grantedTopics: NO_RTC_GRANTED_TOPICS,
-                publicationCrypto: UNAVAILABLE_PUBLICATION_CRYPTO,
+                publicationCrypto: ROOM_PUBLICATION_CRYPTO,
                 publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
                 topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
                 selfPrincipalId: connectionService.input.sessionId
@@ -1404,7 +1416,11 @@ function createOverlayContext(
         room: {
             ...room,
             group: { ...room.group, acceptedLayoutIdentity: { ...room.causalRevision, version: 1, state: 'active' } },
-            activeSessions: room.activeSessions.map((session) => ({ ...session, expiresAtEpochMs: Date.now() + 60_000 }))
+            activeSessions: room.activeSessions.map((session) => ({
+                ...session,
+                expiresAtEpochMs: Date.now() + 60_000,
+                publicationKey: ROOM_PUBLICATION_KEY
+            }))
         },
         overlay,
         layoutChanges: { transitions: [], replacedLayoutOverlapMs: 15_000, planned: null }
