@@ -12,10 +12,7 @@ import { RtcTopologySnapshotRepository } from '@shared-server/rallar-system/topo
 import { GroupTopologyPlanningService } from '@shared-server/rallar-system/topology/planning/group-topology-planning-service.ts';
 import { RallarRtcTopologyService } from '@shared-server/rallar-system/topology/runtime/rallar-rtc-topology-service.ts';
 import type { GroupMember, GroupPresenceSession, GroupSnapshot } from '@shared/api/group-types.ts';
-import {
-    GROUP_PRESENCE_SUMMARY_TOPIC,
-    toGroupPresenceSummaryQueueContextId
-} from '@shared/queuebox/GroupPresenceSummaryEntryContract.ts';
+import { GROUP_PRESENCE_SUMMARY_TOPIC } from '@shared/queuebox/GroupPresenceSummaryEntryContract.ts';
 
 import type { GroupFormationRttMutationEvent } from '@shared-server/rallar-system/observability/formation-metrics.ts';
 import { createTestGroup } from '../../../../packages/tests/create-test-group.ts';
@@ -70,7 +67,7 @@ test('topology composition installs canonical owners and RTT policy inputs', asy
     assert.deepEqual(formationEvents, []);
 });
 
-test('the formation read counts the group\'s presence-summary work on its queue topic and context', async () => {
+test('the formation read counts the group\'s presence-summary work under the context the queue stores it under', async () => {
     const counted: { readonly topicId: string; readonly contextId: string; }[] = [];
     const services = createApiV1TopologyServices({
         ...createServicesInput(new FakeRuntimeStateRepository(), createGroupSnapshot(), []),
@@ -81,12 +78,14 @@ test('the formation read counts the group\'s presence-summary work on its queue 
             }
         }
     });
-    const ref = { applicationId: 'app', workspaceId: 'workspace', groupId: 'group' };
+    // The raw context `["application-with-a-long-id","main","room-1"]` is 46 characters, so the queue stores the
+    // rows under its bounded hash.
+    const ref = { applicationId: 'application-with-a-long-id', workspaceId: 'main', groupId: 'room-1' };
 
     assert.equal(await services.readPendingPresenceSummaryWorkCount(ref), 3);
     assert.deepEqual(counted, [{
         topicId: GROUP_PRESENCE_SUMMARY_TOPIC,
-        contextId: toGroupPresenceSummaryQueueContextId(ref)
+        contextId: '--application-with-a--1zjbjnhjgo6p5'
     }]);
 });
 
