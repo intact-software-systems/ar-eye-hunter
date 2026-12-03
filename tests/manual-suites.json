@@ -52,7 +52,7 @@
       "tests/playwright/ar-eye-hunter/director-send-rates.spec.ts"
     ],
     "owner": "Knut-Helge Vik",
-    "command": "RALLAR_DIRECTOR_SEND_RATES_PLAYERS=<2|4|6|8> RALLAR_DIRECTOR_SEND_RATES_OUT=<figures.json> npm run perf:ar-eye:director-send-rates",
-    "reason": "Measurement, not a gate: what AR Eye's director offers the RTC carrier's rate limiter and the WS server's send caps over a 60 s match window with two to eight browsers, read at each page's sockets and from the admin capacity counts. Eight software-rendered browsers load a 4-CPU machine fully and the figures compare only between runs on one quiet machine, so a lane would report noise."
+    "command": "RALLAR_DIRECTOR_SEND_RATES_PLAYERS=<2|4|6|8> RALLAR_DIRECTOR_SEND_RATES_GPU=1 RALLAR_DIRECTOR_SEND_RATES_VIEWPORT=480x270 RALLAR_DIRECTOR_SEND_RATES_OUT=<figures.json> npm run perf:ar-eye:director-send-rates",
+    "reason": "Measurement, not a gate: what AR Eye's director offers the RTC carrier's rate limiter and the WS server's send caps over a 60 s match window with two to eight browsers, read at each page's sockets and from the admin capacity counts. Software-rendered pages fall below the game's pose rate from four players, so the figures need hardware rendering (RALLAR_DIRECTOR_SEND_RATES_GPU=1, ANGLE on Metal, macOS only), which a hosted runner does not have; and they compare only between runs on one quiet machine, so a lane would report noise."
   }
 ]

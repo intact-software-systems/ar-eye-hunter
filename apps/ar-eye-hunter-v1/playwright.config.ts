@@ -20,6 +20,11 @@ const desktopChromium = {
         }
         : undefined
 } satisfies NonNullable<PlaywrightTestConfig['use']>;
+// Software-rendered pages fall below the game's pose rate from four players on one machine. On macOS,
+// RALLAR_DIRECTOR_SEND_RATES_GPU=1 renders the measurement's pages through ANGLE on Metal instead.
+const hardwareRenderingArgs = process.env.RALLAR_DIRECTOR_SEND_RATES_GPU === '1'
+    ? ['--use-gl=angle', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist']
+    : undefined;
 const webServer: NonNullable<PlaywrightTestConfig['webServer']> = [
     ...(fullStackEnabled
         ? [{
@@ -112,7 +117,10 @@ export default defineConfig({
             // Opt-in measurement (RALLAR_AR_EYE_DIRECTOR_SEND_RATES=1); no release lane selects this project.
             name: 'director-send-rates',
             testMatch: '**/director-send-rates.spec.ts',
-            use: desktopChromium
+            use: hardwareRenderingArgs === undefined
+                ? desktopChromium
+                : { ...desktopChromium, launchOptions: { args: hardwareRenderingArgs } },
+            metadata: { isolatedRoomBrowserArgs: hardwareRenderingArgs }
         },
         {
             name: 'iphone-landscape',

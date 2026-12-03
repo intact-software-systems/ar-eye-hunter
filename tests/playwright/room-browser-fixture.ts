@@ -42,7 +42,11 @@ export async function useIsolatedRoomPage(
     role: IsolatedRoomPageRole,
     contextOptions: BrowserContextOptions
 ): Promise<void> {
-    const isolatedBrowser = await browser.browserType().launch();
+    // A project may name launch arguments for its isolated browsers; without them each takes the browser type's defaults.
+    const launchArgs: readonly string[] | undefined = testInfo.project.metadata.isolatedRoomBrowserArgs;
+    const isolatedBrowser = await browser.browserType().launch(
+        launchArgs === undefined ? undefined : { args: [...launchArgs] }
+    );
     try {
         const context = await isolatedBrowser.newContext(contextOptions);
         try {

@@ -132,6 +132,7 @@ async function measure(players: readonly Page[], testInfo: TestInfo): Promise<vo
                 loadAverageAtEnd: loadavg(),
                 cpus: cpus().length,
                 viewport: viewport ?? 'project default',
+                rendering: process.env.RALLAR_DIRECTOR_SEND_RATES_GPU === '1' ? 'hardware' : 'software',
                 windowStart: new Date(windowStartEpochMs).toISOString(),
                 windowEnd: new Date(windowEndEpochMs).toISOString(),
                 rtcReadyPeersAtStart,
