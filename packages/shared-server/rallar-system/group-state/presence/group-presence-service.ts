@@ -9,7 +9,6 @@ import {
 } from '../../app-inbox/handler/app-inbox-completion-computation.ts';
 import type { AppInboxMutationTransactionWriter } from '../../app-inbox/handler/app-inbox-transaction-writer.ts';
 import {
-    isWsSessionGenerationRecordedClosed,
     validateWsSessionConnectGuard,
     validateWsSessionGenerationClosed,
     type WsSessionGenerationCloseFacts,
@@ -26,8 +25,12 @@ import type {
     GroupStateService
 } from '../group-state-service-contracts.ts';
 import { GroupMutationIdempotencyConflictError } from '../group-state-service.ts';
-import type { GroupMutationCommand, GroupMutationComputed } from '../mutation/group-mutation-contracts.ts';
-import type { GroupMutationRead } from '../mutation/group-mutation-contracts.ts';
+import {
+    isCommittableGroupMutation,
+    type GroupMutationCommand,
+    type GroupMutationComputed,
+    type GroupMutationRead
+} from '../mutation/group-mutation-contracts.ts';
 import { toGroupMutationAttemptFacts } from '../mutation/to-group-mutation-attempt-facts.ts';
 import type { GroupPresenceSessionCleanupAppInboxPayload } from './group-presence-session-cleanup-app-inbox-payload.ts';
 
@@ -56,7 +59,14 @@ interface ReadAndComputeGroupPresenceConnectInput {
 
 type ConnectPresenceOperation = Extract<GroupMutationCommand, { operation: 'connectPresence'; }>;
 
-interface ResolveGroupPresenceConnectInput extends ReadAndComputeGroupPresenceConnectInput {
+/** Only the pure members the calculation calls, so it can neither read nor write. */
+interface ComputeGroupPresenceConnectInput {
+    readonly command: GroupStateMutationCommand;
+    readonly mutationService: Pick<GroupStateMutationService, 'compute'>;
+    readonly sessionGenerationLifecycle: Pick<
+        WsSessionGenerationLifecycleService,
+        'isObservedAtClosed' | 'isGenerationRecordedClosed' | 'computeConnectGuard'
+    >;
     readonly operation: ConnectPresenceOperation;
     readonly identity: WsSessionHighWaterIdentity;
     readonly lifecycleRead: WsSessionGenerationLifecycleRead;
@@ -123,8 +133,10 @@ export async function readAndComputeGroupPresenceConnect(
         input.sessionGenerationLifecycle.read(identity),
         input.mutationService.read(input.command)
     ]);
-    return resolveGroupPresenceConnect({
-        ...input,
+    return computeGroupPresenceConnect({
+        command: input.command,
+        mutationService: input.mutationService,
+        sessionGenerationLifecycle: input.sessionGenerationLifecycle,
         operation,
         identity,
         lifecycleRead: requireSettledValue(lifecycleReading),
@@ -137,29 +149,29 @@ export async function readAndComputeGroupPresenceConnect(
  * mutation compute with its generation policy, and last, for a connect both admit, the recorded close of the asserted
  * socket generation, which is inactive whatever its time.
  */
-function resolveGroupPresenceConnect(decision: ResolveGroupPresenceConnectInput): GroupPresenceConnectOutcome {
-    const { operation, lifecycleRead } = decision;
-    const lifecycle = decision.sessionGenerationLifecycle;
-    const observedAtEpochMs = operation.input.connectedAtEpochMs ?? decision.command.facts.nowEpochMs;
+function computeGroupPresenceConnect(input: ComputeGroupPresenceConnectInput): GroupPresenceConnectOutcome {
+    const { operation, lifecycleRead } = input;
+    const lifecycle = input.sessionGenerationLifecycle;
+    const observedAtEpochMs = operation.input.connectedAtEpochMs ?? input.command.facts.nowEpochMs;
     const observation = toGroupPresenceObservation({
-        identity: decision.identity,
+        identity: input.identity,
         observedAtEpochMs,
         connectionGenerationId: operation.input.connectionGenerationId,
-        mutationReading: decision.mutationReading
+        mutationReading: input.mutationReading
     });
     if (lifecycle.isObservedAtClosed(observation, lifecycleRead)) {
         return toInactiveGroupPresence(operation);
     }
-    const read = requireSettledValue(decision.mutationReading);
-    const computed = decision.mutationService.compute(decision.command, read);
+    const read = requireSettledValue(input.mutationReading);
+    const computed = input.mutationService.compute(input.command, read);
     if (
-        isAdmittedMutation(computed) &&
-        isWsSessionGenerationRecordedClosed(operation.input.connectionGenerationId, lifecycleRead)
+        isCommittableGroupMutation(computed) &&
+        lifecycle.isGenerationRecordedClosed(operation.input.connectionGenerationId, lifecycleRead)
     ) {
         return toInactiveGroupPresence(operation);
     }
     const lifecycleGuardFacts = {
-        ...decision.identity,
+        ...input.identity,
         generationId: operation.input.generationId,
         generationStartedAtEpochMs: observedAtEpochMs,
         expireAtEpochMs: resourceInboxRetryExpiryAtEpochMs(observedAtEpochMs)
@@ -190,10 +202,6 @@ function toGroupPresenceObservation(input: ToGroupPresenceObservationInput): WsS
             ? null
             : { generationId: session.generationId, generationStartedAtEpochMs: session.connectedAtEpochMs }
     };
-}
-
-function isAdmittedMutation(computed: GroupMutationComputed): boolean {
-    return computed.outcome !== 'rejected' && computed.outcome !== 'idempotency-conflict';
 }
 
 function requireSettledValue<Value>(result: PromiseSettledResult<Value>): Value {

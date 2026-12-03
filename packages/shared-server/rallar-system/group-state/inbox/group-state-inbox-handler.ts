@@ -25,10 +25,11 @@ import type {
     GroupStateMutationService
 } from '../group-state-service-contracts.ts';
 import { GroupMutationIdempotencyConflictError } from '../group-state-service.ts';
-import type {
-    GroupMutationCommand,
-    GroupMutationComputed,
-    GroupMutationRead
+import {
+    isCommittableGroupMutation,
+    type GroupMutationCommand,
+    type GroupMutationComputed,
+    type GroupMutationRead
 } from '../mutation/group-mutation-contracts.ts';
 import { toGroupMutationRejectionError } from '../mutation/group-mutation-result.ts';
 import { toGroupMutationAttemptFacts } from '../mutation/to-group-mutation-attempt-facts.ts';
@@ -142,7 +143,7 @@ export class GroupStateInboxHandler {
                 traceId: command.facts.traceId
             }
             : undefined;
-        if (!isCommittableMutation(computed)) {
+        if (!isCommittableGroupMutation(computed)) {
             this.validateMutation(command, resultRead.mutationRead, computed);
             if (promotion !== undefined) {
                 this.recordPlannedLayoutPromotion(promotion);
@@ -193,7 +194,7 @@ export class GroupStateInboxHandler {
             this.recordGroupMutation(command, 'rejected');
             return durableResult;
         }
-        if (!isCommittableMutation(outcome.computed)) {
+        if (!isCommittableGroupMutation(outcome.computed)) {
             this.validateMutation(command, outcome.read, outcome.computed);
             validateWsSessionConnectGuard(
                 outcome.lifecycleGuardFacts,
@@ -366,12 +367,6 @@ class GroupStateInboxResultReadConflictError extends Error {
         super(conflict.message);
         this.name = 'GroupStateInboxResultReadConflictError';
     }
-}
-
-function isCommittableMutation(
-    computed: GroupMutationComputed
-): computed is Exclude<GroupMutationComputed, { outcome: 'idempotency-conflict' | 'rejected'; }> {
-    return computed.outcome !== 'idempotency-conflict' && computed.outcome !== 'rejected';
 }
 
 function throwNonCommittableMutation(

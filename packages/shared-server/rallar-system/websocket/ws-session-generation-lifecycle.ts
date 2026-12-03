@@ -10,6 +10,7 @@ import {
     computeWsSessionGenerationClosed,
     decodeWsSessionCloseHighWaterState,
     isWsSessionGenerationClosed,
+    isWsSessionGenerationRecordedClosed,
     isWsSessionObservedAtClosed,
     toWsSessionLifecycleKey,
     WS_SESSION_CLOSE_HIGH_WATER_NAMESPACE,
@@ -33,6 +34,7 @@ export interface WsSessionGenerationLifecycleService {
         observation: WsSessionObservation,
         read: WsSessionGenerationLifecycleRead
     ): boolean;
+    isGenerationRecordedClosed(generationId: string, read: WsSessionGenerationLifecycleRead): boolean;
     computeClosed(
         facts: WsSessionGenerationCloseFacts,
         read: WsSessionGenerationLifecycleRead
@@ -58,6 +60,7 @@ export function createWsSessionGenerationLifecycleService(
             ),
         isGenerationClosed: isWsSessionGenerationClosed,
         isObservedAtClosed: isWsSessionObservedAtClosed,
+        isGenerationRecordedClosed: isWsSessionGenerationRecordedClosed,
         computeClosed: computeWsSessionGenerationClosed,
         computeConnectGuard: computeWsSessionConnectGuard,
         write: async (transaction, computed) => {

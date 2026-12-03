@@ -8,6 +8,7 @@ import {
     type GroupPresenceConnectOutcome
 } from '@shared-server/rallar-system/group-state/presence/group-presence-service.ts';
 import {
+    isWsSessionGenerationRecordedClosed,
     toWsSessionLifecycleKey,
     WS_SESSION_CLOSE_HIGH_WATER_NAMESPACE,
     type WsSessionGenerationLifecycleComputed,
@@ -147,6 +148,7 @@ describe('group presence connect read and compute', () => {
             'mutation-read',
             'lifecycle-closed-check',
             'mutation-compute',
+            'lifecycle-recorded-close-check',
             'lifecycle-compute-guard'
         ]);
     });
@@ -360,6 +362,11 @@ function createLifecycleServiceFixture(input: CreateDecisionDependenciesInput): 
             return lifecycleRead;
         },
         isGenerationClosed: () => false,
+        isGenerationRecordedClosed: (generationId, receivedRead) => {
+            expect(receivedRead).toBe(lifecycleRead);
+            input.phases.push('lifecycle-recorded-close-check');
+            return isWsSessionGenerationRecordedClosed(generationId, receivedRead);
+        },
         isObservedAtClosed: (observation, receivedRead) => {
             expect(receivedRead).toBe(lifecycleRead);
             input.observations.push(observation);
