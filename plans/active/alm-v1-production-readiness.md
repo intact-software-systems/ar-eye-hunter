@@ -1187,7 +1187,11 @@ Notes on the rows that need them:
   and no CI lane runs those tests.
 
   What decision 13 still waits for, read after #1031: the runner's step that reads each agent's
-  principal, for any granted hosted point; hosted manifests of the rung's own points, one room of
+  principal, for any granted hosted point (in `hetzner-distributed-recipe-runner.yml` the
+  materialise step would pass `--principals`; an agent's principal is the `clientId` of the user
+  `<agentId>-<digest of the room>`, which exists only with `register_before_login`, and the
+  password that step needs is resolved after materialisation today), and the hosted API declaring
+  the family's granted topic, which no hosted configuration does; hosted manifests of the rung's own points, one room of
   15 on each carrier, which need no principal, and for the stretch rung of five rooms either a
   materialiser that admits several groups or five runs; the clock offset between machines; the
   hosted fault step and the probes at the owners, neither built (queue item 7); the hosted half of
@@ -1281,20 +1285,22 @@ Notes on the rows that need them:
   dropped. A publication boundary is one cadence after the previous opportunity ran, not a point
   on a grid, so lateness accumulates. On a virtual clock the stage gave 94 of 100 expected
   admissions at 3.6 ms a send and 15 ms of lateness, under the 0.95 that point would have gated
-  on. A `publishIntervalMs` below the cadence is still refused
-  (`publish-interval-below-cadence`), so no point of the family sends above it. Whether the
+  on. A `publishIntervalMs` below the cadence was then refused
+  (`publish-interval-below-cadence`), so no point of the family sent above it; #1031 replaces that
+  refusal with the rule below. Whether the
   boundary should follow a grid, or the drift is the contract and a point above cadence is read
   against measured lateness, had no ruling. Ruled on 2026-11-27: the drift is the contract for now;
   a point at or above the cadence reports measured lateness before anything is gated, and the
   question is decided again with that figure. So the class stays Decide.
 
-  Measured by #1031 on real pages, over `rtc`, on one 4-CPU machine other sessions were using:
-  three points whose lane stays busy, at a 100, a 50 and a 33 ms cadence, twelve runs. A boundary
+  Measured by #1031 on real pages, on one 4-CPU machine other sessions were using: three points
+  whose lane stays busy, at a 100, a 50 and a 33 ms cadence, twelve runs, nine over `rtc` and
+  three over `rtc-with-ws-fallback`. A boundary
   ran about 2 ms late at each cadence (means of 1.57 to 2.07 ms): of 8,489 boundaries 8,481 ran 0
   to 4 ms late and eight 5 to 13 ms. Against a grid over the same staged values the stage ran
   1.6 to 1.9 % fewer opportunities at 100 ms, 3.9 % at 50 ms and 4.5 to 5.9 % at 33 ms: the cost is
   the lateness as a share of the cadence. So the 0.95 that #933 planned holds at 100 ms, holds by
-  one point at 50 ms and fails at 33 ms. No opportunity ran less than a cadence after the one
+  one point at 50 ms and fails in five of the six runs at 33 ms. No opportunity ran less than a cadence after the one
   before, and every staged value ended admitted or superseded. Where the lane idles between sends
   an opportunity ran 0 to 3 ms after its value was staged. The publisher's page had diagnostics
   on; beside the same point without them no cost showed. The figures and their limits are in
@@ -1313,8 +1319,9 @@ Notes on the rows that need them:
   947, 943 of 943 and 948 of 949 arrived. `validateALPublicationPolicy` admits a cadence under
   50 ms, and `docs/rallar-alm-limits.md` does not state the limit. Neither game sends a live
   publication above 20 a second: their pose and motion frames go on a data-channel lane. AR Eye's
-  director does republish every accepted pose as its own ALM send, 20 a second for each other
-  player, on `rtc-with-ws-fallback`; by this limit all but 20 a second of them would go to WS,
+  director does republish every accepted pose as its own ALM send, 20 a second for every moving
+  player, its own included, on `rtc-with-ws-fallback`: 160 a second in a room of eight. By this
+  limit all but 20 a second of them would go to WS,
   which was not read further or run. What to do with it is put in section 8 and not decided.
 
 ### 5.4 Conformance, gates and test evidence
@@ -2663,7 +2670,9 @@ reference set is not rerun on #885's later heads or on `main` as merged (R1).
   cadence.
 - **P13, the 20 a second hand-off limit.** Options: state it in the limits page and say that a
   live publication cadence under 50 ms needs `rtc-with-ws-fallback` (the recommendation, a
-  document change); refuse at the send a publication policy whose cadence the carrier cannot
+  document change; its cost is that the WS server's ruled default, counted and not yet enforced,
+  is also 20 sends a second with a burst of 40, so once enforced the two carriers together carry
+  about 40 a second a session); refuse at the send a publication policy whose cadence the carrier cannot
   carry over `rtc` alone; or raise or scope the limit, after reading what AR Eye's director sends
   through it.
 
@@ -2671,7 +2680,11 @@ reference set is not rerun on #885's later heads or on `main` as merged (R1).
 
 The maintainer's words that evening: "When there are questions, choose the recommended approach for
 me and continue." Each entry is a question #1031 would have asked, every option, the option taken
-and what it costs if wrong. None spends on a hosted run, weakens a gate or writes outside AppInbox.
+and what it costs if wrong. None dispatches a hosted run, weakens a gate or writes outside
+AppInbox. Merging #1031 selects the supported-manifests run on the `main` push, as every change
+under `packages/shared-test/rallar-bb-test` does; that run will be the changed materialiser's
+first hosted use, on five manifests that name no principal and that it materialises byte for byte
+as before (pinned by its tests).
 
 - **How a rate above the cadence is parameterised (P1, P12).** Options: a required `lateness`
   parameter, `not-measured` or `measured`, which turns diagnostics on on the publishers' pages
@@ -2715,6 +2728,18 @@ and what it costs if wrong. None spends on a hosted run, weakens a gate or write
 - **Which point the manifest runs (P1).** Options: `granted-one-room`, five agents for 30 s, the
   smallest point that needs a principal (taken); the first rung's room of 15, which needs none.
   If wrong: one more entry is added.
+- **The materialiser refuses any manifest that still names a principal (P1).** Options: refuse
+  every materialised manifest whose text holds `{principal:`, and one that names principals when
+  no file is given (taken); pass an unresolved manifest on and let its first grant fail in the
+  run. If wrong: two refusals are removed.
+- **The lane's resolver admits a principal that is itself a placeholder (G4).** Options: check for
+  a malformed placeholder before substituting, so `{principal:agent-2}` can be re-keyed to
+  `{principal:controller-02}` with the one resolver (taken); a second function for re-keying. If
+  wrong: one hunk is reverted and the re-keying gets its own function.
+- **The family's subscribe command id (P1).** The hosted manifests' test refuses any manifest
+  string that holds "token". Options: rename the family's `-subscribe-token` command to
+  `-subscribe-election` (taken); exempt the family's manifest from that check, which would weaken
+  it. If wrong: the id is renamed back and the hit is classified in that test.
 - **No change to the hosted runner tonight (P1).** Options: leave the step that reads each
   agent's principal unbuilt, since only a hosted run can prove it, and have the materialiser
   refuse the manifest until it exists (taken); write the step unrun. If wrong: nothing to undo.
