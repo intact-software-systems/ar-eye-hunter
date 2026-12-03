@@ -2,6 +2,7 @@ import type { Hono } from 'hono';
 
 import { AuthPasswordDerivationAdmission } from '@shared-server/rallar-system/auth/credentials/auth-password-derivation-admission.ts';
 
+import { NO_DECLARATIONS } from '../../../../packages/tests/shared/api/ws-topic-policy/ws-topic-policy-messages.ts';
 import type { ConfigRouteDependencies } from '../../src/routes/config-route.ts';
 import { registerConfigRoutes } from '../../src/routes/config-route.ts';
 import { createTracedApiTestApp } from '../services/create-traced-api-test-app.ts';
@@ -52,6 +53,7 @@ export function createConfigRouteTestDependencies(
             rtcReplacedLayoutOverlapMs: 15_000,
             serverPeerId: 'default-qbox-server'
         },
+        getWsTopicPolicy: () => NO_DECLARATIONS,
         ...dependencies
     };
 }

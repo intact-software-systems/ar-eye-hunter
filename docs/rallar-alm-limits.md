@@ -338,7 +338,10 @@ Some carrier differences stay by design: `exclusive` over WS only; `world` refus
 the server peer refused on `rtc`; RTC unicast never relayed; over WS the server is the one gap
 requester; a room audience over 256 sessions refused on RTC (handed to WS under the fallback
 strategy); relays can read a payload on RTC, so a topic that needs subscriber-only bytes stays on
-`ws`; an unread revoke takes 20 to 60 s on RTC; RTC signs and WS trusts the server's channel. The
+`ws`; an unread revoke takes 20 to 60 s on RTC; RTC signs and WS trusts the server's channel; a
+topic the WS server does not carry is a peer-only topic that RTC still carries; a topic's fanout
+says what the WS server does with its own copy, so a fanout of `none` still reaches the room's
+peers over RTC. The
 [carrier matrix](../packages/shared-test/rallar-bb-test/docs/alm-carrier-matrix.md) states each
 with its proof. Ruled 2026-11-27: the by-design differences are confirmed as written, and a unit
 test or a documented limit may prove a cell the lane cannot stage.
@@ -351,14 +354,14 @@ test or a documented limit may prove a cell the lane cannot stage.
   - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`.
   - Removed by: Nothing planned.
   - Source: [API reference](rallar-api-reference.md#ws-and-rtc-messages); #937; #943; matrix row `room-send-naming-another-room`. Ruled 2026-11-27: the browser refuses at the call; no check is added at an RTC receiver. [S3]
-- **Blocker for 1.0; fix in #1005.** A room send over RTC that asks no logical receipt (`ack: 'none'`, `hop`, `subtree`) carries no publisher proof, so a room member can hand an application content under another session's id, and a forged copy that takes an ordered send's sequence makes the true send end `receipt-exhausted`. Do not trust the sender id of an unreceipted RTC room send for authority.
-  - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`; unreceipted room sends.
-  - Removed by: Signing every ordinary RTC room send, in a slice of its own with a phone timing; built in #1005 (open).
-  - Source: `isRtcPublisherProofRequired` in [`is-rtc-publisher-proof-required.ts`](../packages/shared/multicast/publication/is-rtc-publisher-proof-required.ts); [outbound README](../packages/shared/alm/outbound/README.md); roadmap row D759. Ruled 2026-11-27: every ordinary RTC room send is signed for 1.0. [S1, S2, decision 3]
-- **Open: changed by #1005.** A page that cannot sign (no WebCrypto, or its key could not be created) sends its gap request for an `ack: 'none'` RTC room send unsigned: the origin admits it directly, but a relay refuses to forward it (`missing-proof`), so such a page behind a relay gets no repair and recovers by resync or the track's expiry. A relayed request for a recipient the room no longer keys is refused `unknown-key`.
+- **Stated limit for 1.0.** A page whose publication key could not be created sends its gap request for an `ack: 'none'` RTC room send unsigned: the origin admits it directly, but a relay refuses to forward it (`missing-proof`), so such a page behind a relay gets no repair and recovers by resync or the track's expiry. A relayed request for a recipient the room no longer keys is refused `unknown-key`.
   - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`; `ack: 'none'` hop-ordered room sends through a relay.
-  - Removed by: Nothing planned for a page whose key could not be created. #1005 (open) changes the rest: a page without WebCrypto then receives no RTC room send at all.
-  - Source: `RtcReceiptProofSigner` in [`rtc-receipt-proof-signer.ts`](../packages/shared/multicast/receipt-proof/rtc-receipt-proof-signer.ts); [`read-or-create-publication-crypto.ts`](../packages/shared/signature/read-or-create-publication-crypto.ts); the relayed cases pinned in [`rtc-relay-gap-repair.test.ts`](../packages/tests/shared/multicast/rtc-relay-gap-repair.test.ts); roadmap row D728.
+  - Removed by: Nothing planned.
+  - Source: `RtcReceiptProofSigner` in [`rtc-receipt-proof-signer.ts`](../packages/shared/multicast/receipt-proof/rtc-receipt-proof-signer.ts); [`read-or-create-publication-crypto.ts`](../packages/shared/signature/read-or-create-publication-crypto.ts); the relayed cases pinned in [`rtc-relay-gap-repair.test.ts`](../packages/tests/shared/multicast/rtc-relay-gap-repair.test.ts); roadmap rows D728 and D791; #1005.
+- **Stated limit for 1.0.** A page without WebCrypto (outside a secure context, such as plain `http` on a LAN address) can neither send nor receive an RTC room send: every room send over RTC carries its origin's signature, which such a page can neither make nor check. Its own room sends are refused `unsupported` over RTC, so `rtc-with-ws-fallback` sends them over WS and `rtc` alone ends `rejected`. A room send addressed to it over RTC is refused there: a receipted one's receipt runs out and `rtc-with-ws-fallback` then hands it to WS, which delivers it; an unreceipted one is lost to that page. Serve the application over `https`.
+  - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`; room sends.
+  - Removed by: Nothing planned.
+  - Source: `isRtcPublisherProofRequired` in [`is-rtc-publisher-proof-required.ts`](../packages/shared/multicast/publication/is-rtc-publisher-proof-required.ts); the sender's refusal in [`rtc-signed-publication-carrier.test.ts`](../packages/tests/shared/multicast/publication/rtc-signed-publication-carrier.test.ts) and the WS hand-over of that refusal in [`browser-room-send-signing.test.ts`](../packages/tests/shared-web/messages/browser-room-send-signing.test.ts) (shown for a key not yet registered); the receiver's in [`rtc-publication-proof-verifier.test.ts`](../packages/tests/shared/multicast/publication/rtc-publication-proof-verifier.test.ts); [API reference](rallar-api-reference.md#ws-and-rtc-messages); roadmap row D791; #1005. [S1, S2]
 - **Change ruled; not started.** A peer-addressed send to the server under `rtc-with-ws-fallback` is refused at the call (`$.peerId`, `unsupported`). Send it with `strategy: 'ws'` until it is routed.
   - Applies to: `rtc-with-ws-fallback`.
   - Removed by: Routing the send over WS under that strategy; the refusal stays under `rtc`.
@@ -391,10 +394,18 @@ test or a documented limit may prove a cell the lane cannot stage.
   - Applies to: `rtc`; a relay that leaves while its room connects or reconnects.
   - Removed by: Nothing planned.
   - Source: `resolveGroupTopologyWorkDisposition` in [`resolve-group-topology-work-disposition.ts`](../packages/shared/api/group-lifecycle/resolve-group-topology-work-disposition.ts); `RELAY_DRAIN_PROMOTION_CAP_MS` in [`leave-room.ts`](../packages/shared-web/browser/rooms/leave-room.ts); #1011. [plan item 22]
-- **Stated limit for 1.0.** A copy a relay handed over while it was an authorized neighbour is delivered after that relay left the room or was removed; for a send with no publisher proof that relay is the only witness of its content.
+- **Stated; not ruled.** A topic the WS server does not carry (implicit topics off and no declaration, or a type a granted topic's declarations do not name) is carried over RTC and refused on a WS leg, at the origin: `rejected`, `refused` `unsupported`. Under `rtc-with-ws-fallback` such a send rides RTC and a hand-over to WS ends it `rejected`. Declare the topic on the server if both carriers must carry it.
+  - Applies to: Every carrier; servers with `allowImplicitUserTopics: false`, and granted topics declared per type.
+  - Removed by: Nothing planned; decided under the maintainer's overnight instruction of 2026-12-02, to be confirmed.
+  - Source: [API reference, Topic Policy](rallar-api-reference.md#topic-policy); matrix row `topic-ws-does-not-carry`; `packages/tests/shared-web/messages/publication/browser-topic-policy-dispatch.test.ts`. [A7]
+- **Stated; not ruled.** The page does not know a declared topic's `maxPayloadBytes`, its `scope`, or its `validate` and `authorize` callbacks. The WS server refuses by them after the send (`overloaded`, `unauthorized`, `no-route`), a receiptless handle then stays `transport-accepted`, and over RTC nothing checks them.
+  - Applies to: `ws` (after the send); `rtc` and the RTC leg of `rtc-with-ws-fallback` (never).
+  - Removed by: A ruling on whether a declared payload limit is advertised and binds RTC; the callbacks are server code and cannot be advertised.
+  - Source: [API reference, Topic Policy](rallar-api-reference.md#topic-policy); `resolveIngressRejection` in [`rallar-server-ws-router.ts`](../packages/shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts). [A7]
+- **Stated limit for 1.0.** A copy a relay handed over while it was an authorized neighbour is delivered after that relay left the room or was removed. The copy carries its origin's signature, so the relay vouches only for when it handed it over.
   - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`.
   - Removed by: Nothing planned.
-  - Source: [API reference, the **Limits:** paragraph](rallar-api-reference.md#ordering-repair-and-resynchronization); #965.
+  - Source: [API reference, the **Limits:** paragraph](rallar-api-reference.md#ordering-repair-and-resynchronization); #965; #1005.
 
 ## Upgrade skew
 
@@ -409,10 +420,10 @@ window below has been run against a previous build.
   - Applies to: Every carrier; an open tab across a deploy.
   - Removed by: Telling an open tab to reload ([upgrade rule](rallar-alm-upgrade-rule.md#telling-an-open-tab-to-reload)), not built.
   - Source: `AL_CONTROL_NACK_TYPE_ID` and `isALControlTypeId` in [`al-control-type-ids.ts`](../packages/shared/al-contracts/al-control-type-ids.ts); roadmap row D734.
-- **Stated limit for 1.0.** Over RTC an older hop drops a signed receipted frame silently and a newer hop drops an older origin's unsigned one. The receipt runs out after about three 2 s windows (about 6 s), and `rtc-with-ws-fallback` then hands the send to WS. An older tab on the same IndexedDB cannot decode an owner row that carries the mark.
-  - Applies to: `rtc`, `rtc-with-ws-fallback`; receipted room sends.
+- **Stated limit for 1.0.** Over RTC an older hop refuses a signed unreceipted room send (`proof-not-required`), and a newer hop refuses an older origin's unsigned one; a receipted send also loses its receipt, which runs out after about three 2 s windows (about 6 s), and `rtc-with-ws-fallback` then hands it to WS. An unreceipted send is not handed over, so a room of mixed tabs loses its unreceipted RTC room sends between them until the older tabs reload. An older build marked most inbound owner rows origin-authenticated, every WS-delivered copy's among them; a newer tab on the same IndexedDB cannot decode such a row until the message's retention ends.
+  - Applies to: `rtc`, `rtc-with-ws-fallback`; room sends.
   - Removed by: Telling an open tab to reload, not built.
-  - Source: `isRtcPublisherProofRequired` in [`is-rtc-publisher-proof-required.ts`](../packages/shared/multicast/publication/is-rtc-publisher-proof-required.ts); roadmap row D759, limit 4. The older build's side is not verified for this page.
+  - Source: `isRtcPublisherProofRequired` in [`is-rtc-publisher-proof-required.ts`](../packages/shared/multicast/publication/is-rtc-publisher-proof-required.ts); roadmap rows D759 (limit 4) and D791; #1005. The older build's side is not verified for this page.
 - **Stated limit for 1.0.** A buffered ordering slot that the previous build wrote fails strict decoding until the expiry sweep removes it (the message's lifetime, or 60 minutes), and until then every admission on that one ordered track stalls. It holds in the browser and on the server.
   - Applies to: Every carrier; hop-ordered tracks with buffered messages at the deploy.
   - Removed by: Nothing planned.
@@ -421,6 +432,14 @@ window below has been run against a previous build.
   - Applies to: `ws`; a cluster during a rolling deploy.
   - Removed by: Nothing planned; the deploy rule avoids the window.
   - Source: `QueueBoxPubSubMessage.droppedSessionIds` in [`queue-box-pub-sub-contracts.ts`](../packages/shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-contracts.ts); roadmap row D722; `scripts/hosted-rallar/controller/README.md`.
+- **Stated; not ruled.** A page reads the server's topic policy (`wsTopicPolicy` in `/api/config`) when it connects. A page that stays connected across a deploy that changes a topic's declaration keeps the old policy until it connects again; until then it may send what the server now refuses, and the server's refusal answers after the send, as it did before the policy was advertised. Over RTC no server answers: between two pages that hold different policies, a frame on a topic one reads as granted and the other does not is judged by the grants of the receiver's snapshot, and is dropped or only forwarded with no answer unless its sender holds `publish` and the receiver subscribes.
+  - Applies to: Every carrier; an open tab across a deploy that changes a topic declaration.
+  - Removed by: Telling an open tab to reload ([upgrade rule](rallar-alm-upgrade-rule.md#telling-an-open-tab-to-reload)), not built.
+  - Source: [API reference, Topic Policy](rallar-api-reference.md#topic-policy); decided under the maintainer's overnight instruction of 2026-12-02, to be confirmed. [A7]
+- **Stated; not ruled.** A page from a build that reads `wsTopicPolicy` cannot connect to an API that predates it: it refuses the `/api/config` response, as it refuses one without `serverPeerId` or `rtcReplacedLayoutOverlapMs`. A page from before it connects to a newer API and behaves as before. Deploy the API before or with the web app.
+  - Applies to: Every carrier; a new page against an older API.
+  - Removed by: Nothing planned; the deploy rule avoids the window.
+  - Source: `decodeApiConfigResponse` in [`decode-api-config-response.ts`](../packages/shared-web/browser/connection/decode-api-config-response.ts). [A7]
 - **Stated limit for 1.0.** In a mixed-version API cluster, a process on a build from before #984 ignores `live-notice-fragment` parts, so a large server reply to a session on that process is lost until it is replaced. Snapshots are unaffected. Stop every API replica and start them on one checkout.
   - Applies to: `ws`; a cluster during a rolling deploy.
   - Removed by: Nothing planned; the deploy rule avoids the window.
@@ -517,6 +536,12 @@ an application is in the [developer guide](rallar-alm-guide.md#preview-capabilit
 Limits a merged pull request removed since this page was first written. Each stays here so a reader
 who looks for it finds where it went.
 
+- **Closed by #1005.** A room send over RTC that asked no logical receipt (`ack: 'none'`, `hop`,
+  `subtree`) carried no publisher proof, so a room member could hand an application content under
+  another session's id, and a forged copy that took an ordered send's sequence made the true send end
+  `receipt-exhausted`. Every RTC room send now carries its origin's signature, which every hop checks
+  before it forwards or delivers, and an RTC copy that is no room send must come from its sender's own
+  channel. The sender id of an RTC room send can be trusted. [S1, S2]
 - **Closed by #984.** A room unicast of 8,000 bytes or more reached no addressee on an API with a
   live publication, while its sender read `admitted`. It now travels as the key of its stored row,
   and the receiving process writes it to its addressee alone. A server or handler publication of
@@ -549,6 +574,12 @@ who looks for it finds where it went.
   three relay entries under [Carriers](#carriers) state what is left: a relay that unloads or
   crashes, a departure that fails after the drain, and a drain while the room's stage freezes
   re-plans. [P1, plan item 22]
+- **Closed by #1026.** A page could not learn a topic's fanout or participation before it sent, so
+  the carriers answered one send differently: a member's send on a topic only the server declared
+  granted was carried to every member over RTC and refused by the server over WS, and a live
+  publication on an `outbox` topic was delivered over RTC and refused after the send over WS. The
+  server now advertises its topic policy in `/api/config` and the page refuses both at the origin
+  on every carrier ([API reference, Topic Policy](rallar-api-reference.md#topic-policy)). [A7]
 
 ## Changed by open pull requests
 
@@ -556,15 +587,6 @@ Each line names the open pull request and the entries on this page it changes. N
 `main`.
 
 - #1003: the parked control's two gaps ([Receipts](#receipts)); the design, the pins and the build.
-- #1005: signing every ordinary RTC room send ([Carriers](#carriers), fix of the S1, S2 Blocker):
-  every RTC room send carries its origin's proof and a granted one a signed mark; an RTC copy that
-  is not a room send, a peer send included, must come from its sender's channel; the relay entry under
-  [Carriers](#carriers) loses its "no publisher proof" clause; the mixed-build entry under
-  [Upgrade skew](#upgrade-skew) widens to unreceipted room sends, its IndexedDB sentence turns
-  round (an older build marked most owner rows origin-authenticated, every WS-delivered copy's
-  among them, and a newer tab cannot decode such a row until the message's retention ends), and a page outside a secure context can neither send nor receive an RTC
-  room send. It also changes the unsigned gap request of a page that cannot sign
-  ([Carriers](#carriers)).
 - #1006: one lifecycle across the hand-over of `rtc-with-ws-fallback` ([Carriers](#carriers),
   three Blockers); a design, nothing built.
 - #1018: a second copy of a live message id ([Delivery and repeats](#delivery-and-repeats)); a

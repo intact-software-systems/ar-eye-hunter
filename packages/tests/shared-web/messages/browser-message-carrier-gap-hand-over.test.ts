@@ -16,7 +16,6 @@ import {
     it
 } from 'vitest';
 
-import { NO_RTC_GRANTED_TOPICS } from '../../shared/multicast/rtc-granted-topic-reader-fixtures.ts';
 import {
     createOriginSnapshot,
     createRtcOriginOverlayFixture,
@@ -117,8 +116,7 @@ function createCarrierGapFixture(gap: CarrierGap): CarrierGapFixture {
         deliveries,
         sessionDeliveries,
         publicationStages: new BrowserPublicationStages(),
-        readPublicationPermissions: () => undefined,
-        grantedTopics: NO_RTC_GRANTED_TOPICS
+        readPublicationPermissions: () => undefined
     });
     return {
         origin,

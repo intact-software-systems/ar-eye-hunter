@@ -31,6 +31,7 @@ import type { AuthSession } from '@shared/api/api-config.ts';
 import type { GroupEvent } from '@shared/api/group-types.ts';
 import type { RallarCrdtCatchUpRequestEnvelope } from '@shared/crdt/mod.ts';
 
+import { NO_DECLARATIONS } from '../../shared/api/ws-topic-policy/ws-topic-policy-messages.ts';
 import { createClientSnapshotFixture, createGroupSnapshotFixture } from '../authoritative-group-fixtures.ts';
 
 interface FetchObservation {
@@ -396,6 +397,7 @@ function connectionAndCrdtResponse(url: string): Response {
             wsBaseUrl: 'wss://api.example.test',
             endpoints: { createWs: '/api/ws' },
             rtcReplacedLayoutOverlapMs: 15_000,
+            wsTopicPolicy: NO_DECLARATIONS,
             serverPeerId: 'server'
         });
     }

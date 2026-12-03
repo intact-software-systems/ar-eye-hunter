@@ -160,13 +160,6 @@ and it has no status list.
   validates a channel.
 - ALM congestion beyond V1b: relay fanout reduction, rerouting around a backpressured
   peer, RTC unicast congestion, server-side WS backpressure and a rotating claim order.
-- ALM topic-policy advertisement (carried from S1-ii, D482, S2-i and S3): a
-  client learns a topic's effective fanout and participation before sending, so
-  the WS server's `unsupported` refusal of a live publication on an `outbox`
-  topic, and the participation a browser channel's `access` only mirrors today,
-  become a synchronous decision at the send, and it replaces the RTC inference
-  that a topic is granted when a channel declares it or the cached snapshot
-  grants it (D517).
 - The browser wrapper `BrowserPublicationStages.readLane` has no product
   consumer (only its unit test reads it); give it one, or delete it with a new
   witness for the one assertion that has none. It stays (S9-R3, D611):

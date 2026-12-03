@@ -14,10 +14,8 @@ import type {
 } from '@shared/crdt/mod.ts';
 import type { JsonWireValue } from '../../protocol/json-wire-identity.ts';
 
-import type {
-    RallarServerWsFanout,
-    RallarServerWsTopicDefinition
-} from '../../websocket/router/rallar-server-ws-router-contracts.ts';
+import type { RallarServerWsFanout } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
+import type { RallarServerWsTopicDefinition } from '../../websocket/router/rallar-server-ws-router-contracts.ts';
 import type { RallarServerWsRouter } from '../../websocket/router/rallar-server-ws-router.ts';
 
 export const RALLAR_CRDT_SERVER_DEFAULT_MAX_UPDATE_BYTES = 16 * 1024;

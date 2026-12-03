@@ -20,6 +20,7 @@ import {
     toBrowserMiddleware,
     toBrowserWebSocketQueueBoxInput,
     toRtcOverlayMulticastManagerInput,
+    type BrowserConnectedMiddleware,
     type BrowserConnectOptions,
     type BrowserTransportDependencies
 } from '@shared-web/browser/connection/initialise-browser-middleware.ts';
@@ -44,6 +45,7 @@ import type {
 import { AL_VOLATILE_SESSION_LIMITS } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
+import type { RallarServerWsTopicPolicy } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import * as groupStateSnapshotsRepository from '@shared/repository/group-state-snapshots-repository.ts';
 import * as overlaysRepository from '@shared/repository/overlays-repository.ts';
@@ -58,7 +60,7 @@ import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts
 
 import '../../setup-browser-indexeddb.ts';
 import { configureTestCacheRepositories } from '../../configure-test-cache-repositories.ts';
-import { NO_RTC_GRANTED_TOPICS } from '../../shared/multicast/rtc-granted-topic-reader-fixtures.ts';
+import { NO_DECLARATIONS } from '../../shared/api/ws-topic-policy/ws-topic-policy-messages.ts';
 import { KEYLESS_PUBLICATION_VERIFIER } from '../../shared/multicast/rtc-publication-proof-verifier-fixtures.ts';
 import { NO_RTC_TOPIC_SUBSCRIPTIONS } from '../../shared/multicast/rtc-topic-subscription-reader-fixtures.ts';
 import { installNativeRtcRuntime } from '../../shared/native-rtc-connection-fixture.ts';
@@ -84,7 +86,8 @@ const TRANSPORT_DEPENDENCIES: BrowserTransportDependencies = {
     nowEpochMs: Date.now,
     workNowEpochMs: Date.now,
     publicationCrypto: UNAVAILABLE_PUBLICATION_CRYPTO,
-    publicationVerifier: KEYLESS_PUBLICATION_VERIFIER
+    publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
+    wsTopicPolicy: NO_DECLARATIONS
 };
 
 const OPTIONS: BrowserConnectOptions = {
@@ -97,7 +100,6 @@ const OPTIONS: BrowserConnectOptions = {
     onResyncRequired: () => {},
     publicationCrypto: Promise.resolve(UNAVAILABLE_PUBLICATION_CRYPTO),
     publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
-    grantedTopics: NO_RTC_GRANTED_TOPICS,
     topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
     durableWorkOwnership: new BrowserALDurableWorkClaim({
         scope: defaultStateScope(),
@@ -141,7 +143,8 @@ describe('server clock startup gate', () => {
             apiBaseUrl: 'http://test',
             wsBaseUrl: 'ws://test',
             endpoints: { createWs: '/ws' },
-            rtcReplacedLayoutOverlapMs: 15_000
+            rtcReplacedLayoutOverlapMs: 15_000,
+            wsTopicPolicy: NO_DECLARATIONS
         });
         vi.spyOn(websocketFactory, 'createBrowserWebSocketQueueBox').mockImplementation(async (input) => {
             observed.push(input.nowEpochMs());
@@ -191,7 +194,8 @@ describe('server clock startup gate', () => {
             apiBaseUrl: 'http://test',
             wsBaseUrl: 'ws://test',
             endpoints: { createWs: '/ws' },
-            rtcReplacedLayoutOverlapMs: 15_000
+            rtcReplacedLayoutOverlapMs: 15_000,
+            wsTopicPolicy: NO_DECLARATIONS
         });
         vi.stubGlobal('fetch', async () => new Response('', { status: 503 }));
         vi.spyOn(websocketFactory, 'createBrowserWebSocketQueueBox').mockRejectedValue(
@@ -239,7 +243,8 @@ describe('native observation handoff cleanup', () => {
             apiBaseUrl: 'http://test',
             wsBaseUrl: 'ws://test',
             endpoints: { createWs: '/ws' },
-            rtcReplacedLayoutOverlapMs: 15_000
+            rtcReplacedLayoutOverlapMs: 15_000,
+            wsTopicPolicy: NO_DECLARATIONS
         });
         vi.spyOn(connectionHttp, 'readIceCandidates').mockResolvedValue({ iceServers: [], expiresAtEpochMs: 1000 });
         vi.spyOn(websocketFactory, 'createBrowserWebSocketQueueBox').mockResolvedValue(middleware.middleware.webSocketQueueBox);
@@ -302,7 +307,8 @@ describe('the inbound stores a connect hands its two carriers', () => {
             apiBaseUrl: 'http://test',
             wsBaseUrl: 'ws://test',
             endpoints: { createWs: '/ws' },
-            rtcReplacedLayoutOverlapMs: 15_000
+            rtcReplacedLayoutOverlapMs: 15_000,
+            wsTopicPolicy: NO_DECLARATIONS
         });
         vi.spyOn(connectionHttp, 'readIceCandidates').mockResolvedValue({ iceServers: [], expiresAtEpochMs: 1000 });
         vi.spyOn(websocketFactory, 'createBrowserWebSocketQueueBox').mockImplementation(async (input) => {
@@ -335,57 +341,14 @@ describe('the inbound stores a connect hands its two carriers', () => {
 describe('browser RTC layout adoption composition', () => {
     it('applies an offer the browser held for its layout as soon as the connect adopts that layout', async () => {
         const nativeRuntime = installNativeRtcRuntime();
-        configureTestCacheRepositories();
+        onTestFinished(() => nativeRuntime.dispose());
         const inboundEvents: ALInboundRuntimeDiagnosticsEvent[] = [];
         const options: BrowserConnectOptions = {
             ...OPTIONS,
             diagnosticsPorts: toRallarDiagnosticsPorts({ inboundDiagnostics: (event) => inboundEvents.push(event) })
         };
-        let acquired: { engine: InboxOutboxEngine; close: () => Promise<void>; } | undefined;
-        onTestFinished(async () => {
-            if (acquired) {
-                await Promise.allSettled([acquired.close(), acquired.engine.stop()]);
-            }
-            nativeRuntime.dispose();
-            vi.restoreAllMocks();
-        });
-        const doubles = createDefaultApiMiddlewareTestDouble({
-            middleware: { rtcRxStreamer: { onRttMeasurementDo: () => {}, setRttReportingPeerIds: () => {} } }
-        }).middleware;
-        vi.spyOn(connectionHttp, 'readApiConfig').mockResolvedValue({
-            serverPeerId: 'server',
-            apiBaseUrl: 'http://test',
-            wsBaseUrl: 'ws://test',
-            endpoints: { createWs: '/ws' },
-            rtcReplacedLayoutOverlapMs: 15_000
-        });
-        vi.spyOn(connectionHttp, 'readIceCandidates').mockResolvedValue({ iceServers: [], expiresAtEpochMs: Date.now() + 600_000 });
-        vi.spyOn(JsonWebSocketClient.prototype, 'connect').mockResolvedValue();
-        vi.spyOn(websocketFactory, 'createBrowserWebSocketQueueBox').mockImplementation(async (input) => {
-            const queueBox = createDefaultWsQueueBoxClientService({
-                qosProvider: {},
-                sessionId: input.clientData.sessionId,
-                serverPeerId: input.serverPeerId,
-                socket: input.socket,
-                queueEngine: input.qboxEngine,
-                outbox: new InMemoryQueueBox(),
-                inboundStores: input.inboundStores,
-                inboundVolatileStores: input.inboundVolatileStores,
-                inboundDiagnostics: input.inboundDiagnostics
-            });
-            acquired = { engine: input.qboxEngine, close: () => queueBox.close() };
-            input.qboxEngine.start();
-            return queueBox;
-        });
-        vi.spyOn(rtcEngine, 'initialiseRtcOverlayMulticastManager').mockReturnValue(doubles.webRtcOverlayMulticastManager);
-        vi.spyOn(rtcEngine, 'initialiseRtcRxStreamer').mockReturnValue(doubles.rtcRxStreamer);
-        vi.spyOn(browserStateCacheLifecycle, 'initialise').mockImplementation(() => {});
-        vi.spyOn(browserStateCacheLifecycle, 'hydrate').mockResolvedValue();
-        vi.spyOn(stateSnapshots, 'refreshStateSnapshots').mockResolvedValue({ clients: [], groups: [] });
-        vi.spyOn(heartbeat, 'initHeartbeat').mockResolvedValue(doubles.heartbeat);
 
-        const connected = await initialiseMiddleware(SESSION, 'rtc', options);
-        onTestFinished(() => connected.serverClock.close());
+        const { connected } = await connectWithCarrierDoubles(options, NO_DECLARATIONS);
         const { webSocketQueueBox, webRtcGroupManager } = connected.middleware;
         await webSocketQueueBox.acceptIncomingMessage(toHeldOfferEnvelope('startup-peer'));
         // The sixth refusal leaves the offer's next retry a second out.
@@ -644,8 +607,8 @@ describe('the transport faults a connect hands its RTC overlay', () => {
     });
 });
 
-describe('the page key and granted topics a connect hands its RTC overlay', () => {
-    it('gives the RTC overlay the page\'s awaited key and the page\'s granted topics, which its granted legs sign by', async () => {
+describe('the page key a connect hands its RTC overlay', () => {
+    it('gives the RTC overlay the page\'s awaited key, which its granted legs sign by', async () => {
         configureBrowserALRuntimeStores(SESSION.sessionId, { scope: defaultStateScope(), diagnosticsPorts: OPTIONS.diagnosticsPorts });
         const qboxEngine = new InboxOutboxEngine();
         onTestFinished(() => qboxEngine.stop());
@@ -659,7 +622,6 @@ describe('the page key and granted topics a connect hands its RTC overlay', () =
         });
 
         expect(rtc.publicationCrypto).toBe(publicationCrypto);
-        expect(rtc.grantedTopics).toBe(OPTIONS.grantedTopics);
     });
 
     it('gives the RTC overlay the page\'s one verifier, the tab\'s held tokens and the session\'s principal', () => {
@@ -812,7 +774,8 @@ describe('failed browser startup owns acquired transport completion', () => {
             apiBaseUrl: 'http://test',
             wsBaseUrl: 'ws://test',
             endpoints: { createWs: '/ws' },
-            rtcReplacedLayoutOverlapMs: 15_000
+            rtcReplacedLayoutOverlapMs: 15_000,
+            wsTopicPolicy: NO_DECLARATIONS
         });
         const original = wsClientFactory.createDefaultWsQueueBoxClientService;
         vi.spyOn(wsClientFactory, 'createDefaultWsQueueBoxClientService').mockImplementation((input) => {
@@ -953,7 +916,8 @@ function configureFailedStartup(
         apiBaseUrl: 'http://test',
         wsBaseUrl: 'ws://test',
         endpoints: { createWs: '/ws' },
-        rtcReplacedLayoutOverlapMs: 15_000
+        rtcReplacedLayoutOverlapMs: 15_000,
+        wsTopicPolicy: NO_DECLARATIONS
     });
     const ice = vi.spyOn(connectionHttp, 'readIceCandidates');
     if (boundary === 'rtc-request') {
@@ -984,4 +948,87 @@ function configureFailedStartup(
     refresh.mockResolvedValue({ clients: [], groups: [] });
     vi.spyOn(browserStateCacheLifecycle, 'hydrate').mockResolvedValue();
     vi.spyOn(heartbeat, 'initHeartbeat').mockImplementation(reject);
+}
+
+describe('the topic policy a connect reads from /api/config (A7)', () => {
+    const policy: RallarServerWsTopicPolicy = {
+        ...NO_DECLARATIONS,
+        topics: [{ topicId: 'room.granted-feed', participation: 'granted', fanout: 'outbox' }]
+    };
+
+    it('keeps the advertised policy on the connect\'s middleware', async () => {
+        const { connected } = await connectWithCarrierDoubles(OPTIONS, policy);
+
+        expect(connected.middleware.wsTopicPolicy).toBe(policy);
+    });
+
+    it('gives the RTC overlay a granted reader that follows the connect\'s advertised policy alone', async () => {
+        const { grantedTopics } = (await connectWithCarrierDoubles(OPTIONS, policy)).overlayInput;
+        const roomRef = { applicationId: 'app-1', workspaceId: 'workspace-1', groupId: 'room-1' };
+
+        expect(grantedTopics.isGrantedTopic(roomRef, 'room.granted-feed')).toBe(true);
+        expect(grantedTopics.isGrantedTopic(undefined, 'room.granted-feed')).toBe(true);
+        expect(grantedTopics.isGrantedTopic(roomRef, 'room.members-feed')).toBe(false);
+    });
+});
+
+interface ConnectedOverCarrierDoubles {
+    readonly connected: BrowserConnectedMiddleware;
+    /** What the connect built its RTC overlay from. */
+    readonly overlayInput: rtcEngine.InitialiseRtcOverlayMulticastManagerInput;
+}
+
+/** A connect that succeeds over carrier doubles and the given advertised policy; the test's end closes it. */
+async function connectWithCarrierDoubles(
+    options: BrowserConnectOptions,
+    wsTopicPolicy: RallarServerWsTopicPolicy
+): Promise<ConnectedOverCarrierDoubles> {
+    configureTestCacheRepositories();
+    let acquired: { engine: InboxOutboxEngine; close: () => Promise<void>; } | undefined;
+    onTestFinished(async () => {
+        if (acquired) {
+            await Promise.allSettled([acquired.close(), acquired.engine.stop()]);
+        }
+        vi.restoreAllMocks();
+    });
+    const doubles = createDefaultApiMiddlewareTestDouble({
+        middleware: { rtcRxStreamer: { onRttMeasurementDo: () => {}, setRttReportingPeerIds: () => {} } }
+    }).middleware;
+    vi.spyOn(connectionHttp, 'readApiConfig').mockResolvedValue({
+        serverPeerId: 'server',
+        apiBaseUrl: 'http://test',
+        wsBaseUrl: 'ws://test',
+        endpoints: { createWs: '/ws' },
+        rtcReplacedLayoutOverlapMs: 15_000,
+        wsTopicPolicy
+    });
+    vi.spyOn(connectionHttp, 'readIceCandidates').mockResolvedValue({ iceServers: [], expiresAtEpochMs: Date.now() + 600_000 });
+    vi.spyOn(JsonWebSocketClient.prototype, 'connect').mockResolvedValue();
+    vi.spyOn(websocketFactory, 'createBrowserWebSocketQueueBox').mockImplementation(async (input) => {
+        const queueBox = createDefaultWsQueueBoxClientService({
+            qosProvider: {},
+            sessionId: input.clientData.sessionId,
+            serverPeerId: input.serverPeerId,
+            socket: input.socket,
+            queueEngine: input.qboxEngine,
+            outbox: new InMemoryQueueBox(),
+            inboundStores: input.inboundStores,
+            inboundVolatileStores: input.inboundVolatileStores,
+            inboundDiagnostics: input.inboundDiagnostics
+        });
+        acquired = { engine: input.qboxEngine, close: () => queueBox.close() };
+        input.qboxEngine.start();
+        return queueBox;
+    });
+    const overlay = vi.spyOn(rtcEngine, 'initialiseRtcOverlayMulticastManager')
+        .mockReturnValue(doubles.webRtcOverlayMulticastManager);
+    vi.spyOn(rtcEngine, 'initialiseRtcRxStreamer').mockReturnValue(doubles.rtcRxStreamer);
+    vi.spyOn(browserStateCacheLifecycle, 'initialise').mockImplementation(() => {});
+    vi.spyOn(browserStateCacheLifecycle, 'hydrate').mockResolvedValue();
+    vi.spyOn(stateSnapshots, 'refreshStateSnapshots').mockResolvedValue({ clients: [], groups: [] });
+    vi.spyOn(heartbeat, 'initHeartbeat').mockResolvedValue(doubles.heartbeat);
+
+    const connected = await initialiseMiddleware(SESSION, 'rtc', options);
+    onTestFinished(() => connected.serverClock.close());
+    return { connected, overlayInput: overlay.mock.calls[0][0] };
 }

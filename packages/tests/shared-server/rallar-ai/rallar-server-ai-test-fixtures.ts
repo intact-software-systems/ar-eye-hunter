@@ -12,12 +12,12 @@ import type { RallarServerAi, RallarServerAiLimits } from '@shared-server/rallar
 import type { RallarServerAiResultPublicationPort } from '@shared-server/rallar-ai/rallar-server-ai-result-publication.ts';
 import type { JsonWireObject } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
 import type {
-    RallarServerWsFanout,
     RallarServerWsPublishInputDto,
     RallarServerWsPublishResult
 } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router-contracts.ts';
 import { newALRoute, newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
+import type { RallarServerWsFanout } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import {
     createRallarAiJsonResult,
     createRallarAiMockProvider,

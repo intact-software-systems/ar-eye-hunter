@@ -1,0 +1,39 @@
+{
+  "variables": {
+    "rallarApiBaseUrl": {
+      "env": "RALLAR_API_BASE_URL",
+      "default": "http://127.0.0.1:18080"
+    }
+  },
+  "connections": {
+    "api": {
+      "type": "http",
+      "baseUrl": "{rallarApiBaseUrl}",
+      "headers": { "Accept": "application/json" },
+      "timeoutMs": 10000
+    }
+  },
+  "steps": [
+    {
+      "name": "readAdvertisedWsTopicPolicy",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/config"
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "wsTopicPolicy": {
+            "defaultFanout": "live-only",
+            "allowImplicitUserTopics": true,
+            "topics": [
+              { "topicId": "room.bb-granted-feed", "participation": "granted", "fanout": "outbox" }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}
