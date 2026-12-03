@@ -9,7 +9,7 @@ import {
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { RtcTopicSubscriptionReader } from '@shared/multicast/publication/rtc-topic-subscription-reader.ts';
 import { Either } from '@shared/resilience/Either.ts';
-import { ExclusionKeyedAdmission } from '@shared/resilience/exclusion-keyed-admission.ts';
+import { ExclusionKeyedAdmission, toExclusionKeySegment } from '@shared/resilience/exclusion-keyed-admission.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 import { startRepeating } from '@shared/resilience/timing/start-repeating.ts';
 import { toError } from '@shared/resilience/to-error.ts';
@@ -192,10 +192,10 @@ export class BrowserTopicSubscriptions implements RallarLifecycleParticipant, Rt
 
     /**
      * A failed call is logged and the key's later calls still run. The admission reads a colon as a path separator, so
-     * it is keyed on the encoded key: a raw one would order topic `t:x` behind topic `t` of the same room.
+     * the key goes in as one segment: a raw one would order topic `t:x` behind topic `t` of the same room.
      */
     #queueRemoteCall(key: string, run: () => Promise<void>): Promise<void> {
-        return this.#remoteCalls.admit(encodeURIComponent(key), run)
+        return this.#remoteCalls.admit(toExclusionKeySegment(key), run)
             .catch((error: Error) => console.warn(`Topic subscription call for ${key} failed:`, error));
     }
 
