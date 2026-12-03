@@ -119,7 +119,8 @@ function toGroupSessionPreview(
     const standby = liveStandbyAdmission(allocation,principalId);
     const occupied = standby?.occupied ?? countGroupSessionOccupiedSeats(allocation);
     const reserved = reservations.principalIds.includes(principalId);
-    const admitted = activePlayers.includes(principalId);
+    const admitted = activePlayers.includes(principalId) &&
+        (!standby || !lobby || lobby.seats.some(seat => seat.principalId === principalId && !seat.offerWindow));
     const expired = timing.phase === 'reservations-expired' || timing.phase === 'cancelled';
     const registrationClosed = Boolean(lobby?.registration.closed && !reserved && !admitted && !standby);
     const availability = canUseGroupAdmissionCredentials({

@@ -180,6 +180,9 @@ it('offers the vacated managed seat to the waiting standby player in the source 
         expect((await fixture.mutations.sessionDirectory.read(ref, 'bob'))?.participation).toBe('standby-offered');
         expect((await fixture.mutations.sessionDirectory.read(ref, 'charlie'))?.participation).toBe('standby-waiting');
         expect((await sessionNotices()).some(notice => !previousNotices.has(notice.changeId))).toBe(true);
+        expect(await fixture.mutations.sessionDirectory.read(ref, 'alice')).toMatchObject({ participation: 'none', canEnter: false });
+        await commit(await prepare(ref, 'alice', 'confirm-standby'));
+        expect(await fixture.mutations.sessionDirectory.read(ref, 'alice')).toMatchObject({ participation: 'standby-waiting', canEnter: false });
         expect((await retryMutation(fixture, acceptance.ingress)).outcome).toBe('replay');
     } finally {
         await fixture.storage.close();

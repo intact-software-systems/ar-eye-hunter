@@ -172,7 +172,12 @@ async function proveStandbySeatSwitch(owner: ProofSession, player: ProofSession,
         offerRevision: view.offer.revision, previousSeatRoom: view.previousSeatRoom };
     await requestJson(player.apiBaseUrl, command(targetSession), { method: 'POST', session: player, body: accept });
 
+    const sourceSession = source + '/session';
+    await requestJson(owner.apiBaseUrl, command(sourceSession), { method: 'POST', session: player, body: confirm });
     for (const origin of [owner.apiBaseUrl, player.apiBaseUrl]) {
+        const returning = decodeGroupSessionPreview(await requestJson(origin, sourceSession, { method: 'GET', session: player }));
+        assert.equal(returning.participation, 'standby-waiting');
+        assert.equal(returning.canEnter, false);
         const promoted = await preview(origin, oldest);
         assert.equal(promoted.participation, 'standby-offered', 'The seat switch must promote the oldest source waiter');
         assert.ok(promoted.offer);
