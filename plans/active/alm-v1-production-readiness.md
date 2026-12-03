@@ -1561,7 +1561,10 @@ Notes on the rows that need them:
   #999, on `main` since 2026-12-02, measured 347,280 of 348,160 bytes, under the budget.
   #1011, on `main` since 2026-12-03, raised the budget to 341 KiB (checked in
   `packages/shared-web/bundle-budgets.json` at `b4ed2cb53`); item 22's quoted rulings do not name
-  that rise, and whether one covers it is not read for this record.
+  that rise, and whether one covers it is not read for this record. #1027 raised it to 342 KiB: its
+  tree merged with `main` `4ccc1065d` measured 349,345 bytes (341.157 KiB) against 349,179 (340.995)
+  on that `main`, 166 bytes of receipt rules; decided under the overnight instruction of 2026-12-02,
+  to be confirmed (section 8, "R10, 2026-12-02", decision 12).
 - **P10.** Ruled on 2026-11-27 (decision 12): one phone and one second browser engine are run in
   the first rung and reported, not gated.
 - **P11.** Ruled on 2026-11-27 (decision 14): TURN and PostgreSQL failover both stay outside 1.0,
@@ -4582,6 +4585,12 @@ Each gives every option, the one taken and what it costs if wrong. Built in #102
     build it; (b) park the identity change as a new key. Taken: (a); the identity change is a
     commit of its own (2803d54e7) so that it can be taken out alone. Cost if wrong: that commit is
     reverted; the charge by request number stands without it.
+
+12. **The bundle budget.** `browser/rallar.ts` measures 349,345 bytes (341.157 KiB) on #1027 merged
+    with `main` `4ccc1065d`, which itself measures 349,179 (340.995 KiB) against a budget of 341.
+    Options: (a) raise the budget to 342 KiB, the smallest whole KiB above the measure; (b) cut 162
+    bytes out of the two rules; (c) hold #1027 for the maintainer. Taken: (a). Cost if wrong: the
+    budget line is reverted and #1027 waits, or its code is cut to fit.
 
 Not decided, and not built. Each is a stored-row change on an incoming path, for the maintainer.
 
