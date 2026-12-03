@@ -66,6 +66,41 @@ describe('the WS server settlement recorder (D58, D61, C10)', () => {
         })]);
     });
 
+    it('lists a session that refused with the unconfirmed ones, on its acknowledgement and on its hop-refused end', () => {
+        const recorder = createRallarAlmReceiptDiagnosticsRecorder({
+            nowEpochMs: () => NOW_EPOCH_MS,
+            capacity: 4
+        });
+
+        recorder.settlements({
+            ...acknowledgement('snapshot-1', ['a'], ['c']),
+            expectedRecipientPeerIds: ['a', 'b', 'c'],
+            refusedRecipientPeerIds: ['b']
+        });
+        expect(recorder.readDiagnostics().messages).toEqual([
+            expect.objectContaining({ confirmedPeerIds: ['a'], unconfirmedPeerIds: ['c', 'b'] })
+        ]);
+
+        recorder.settlements({
+            kind: 'receipt-exhausted',
+            msgId: 'snapshot-1',
+            carrier: 'ws',
+            atMs: NOW_EPOCH_MS,
+            mode: 'receiver',
+            confirmedPeerIds: [],
+            refusedPeerIds: ['b'],
+            unconfirmedPeerIds: [],
+            outsideAudiencePeerIds: ['a', 'c'],
+            cause: 'hop-refused',
+            refusals: [{ peerId: 'b', reason: 'expired' }],
+            detail: 'Hop b refused the message: expired.',
+            traceId: 'trace-receipt-subject-1'
+        });
+        expect(recorder.readDiagnostics().messages).toEqual([
+            expect.objectContaining({ confirmedPeerIds: [], unconfirmedPeerIds: ['b'], receiptExhausted: true })
+        ]);
+    });
+
     it('keeps the capacity by evicting the least recently updated entry', () => {
         const recorder = createRallarAlmReceiptDiagnosticsRecorder({
             nowEpochMs: () => NOW_EPOCH_MS,
