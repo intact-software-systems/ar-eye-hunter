@@ -346,8 +346,10 @@ export class BrowserRallarMessageDispatch {
 
     /**
      * The advertised topic policy, asked in the WS server's own order: the topic, its fanout, then participation. A
-     * topic is granted exactly when the policy declares it so; a granted delivery names its room, and the cached
-     * snapshot's publish refusal is advisory and spares either carrier; without one the server decides (D500).
+     * fanout is what the WS server does with its own copy, so it binds no leg on a topic the server does not carry;
+     * participation binds a granted topic id on every leg, carried or not. A topic is granted exactly when the policy
+     * declares it so; a granted delivery names its room, and the cached snapshot's publish refusal is advisory and
+     * spares either carrier; without one the server decides (D500).
      */
     private readPublicationRefusal(
         delivery: BrowserRallarMessageDispatch.Delivery
@@ -355,11 +357,12 @@ export class BrowserRallarMessageDispatch {
         const { message, access } = delivery;
         const { wsTopicPolicy: policy, webSocketQueueBox } = delivery.context.middleware;
         const topicId = message.route.topicId;
-        if (isUncarriedWsLeg(delivery)) {
+        const carried = isRallarServerWsCarriedTopic(policy, message);
+        if (!carried && delivery.carrier === 'ws') {
             return toUnsupported('The WS server carries no such topic.');
         }
         // A connect that knows no server peer addresses no unicast to it.
-        if (isRallarServerWsRefusedLivePublication(policy, message, webSocketQueueBox.serverPeerId ?? '')) {
+        if (carried && isRallarServerWsRefusedLivePublication(policy, message, webSocketQueueBox.serverPeerId ?? '')) {
             return toUnsupported('A live publication never enters the outbox this topic is stored in.');
         }
         if (!isRallarServerWsGrantedTopic(policy.topics, topicId)) {

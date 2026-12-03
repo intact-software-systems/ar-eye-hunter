@@ -35,6 +35,13 @@ const POLICY: RallarServerWsTopicPolicy = {
     proxyRoutes: [{ from: { typeId: 'stored.v1' }, fanout: 'outbox', suppressDefaultFanout: false }]
 };
 
+/** The same server with no implicit user topic, and a granted topic id that declares one type: much is peer-only. */
+const PEER_ONLY_POLICY: RallarServerWsTopicPolicy = {
+    ...POLICY,
+    allowImplicitUserTopics: false,
+    topics: [...POLICY.topics, { topicId: 'room.typed-feed', typeId: 'feed.v2', participation: 'granted', fanout: 'live-only' }]
+};
+
 /** The first leg of each strategy the page can start a room send on; `rtc-with-ws-fallback` hands over to WS. */
 const LEGS: readonly TopicPolicyLeg[] = [
     { name: 'ws', carrier: 'ws', canFallback: false },
@@ -106,10 +113,7 @@ describe('the send-time decision: the page asks the advertised topic policy befo
         });
 
         it('row 5: refuses a WS leg on a topic the server does not carry, and an RTC leg carries it', async () => {
-            const fixture = createTopicPolicyDispatchFixture({
-                policy: { ...POLICY, allowImplicitUserTopics: false },
-                permissions: undefined
-            });
+            const fixture = createTopicPolicyDispatchFixture({ policy: PEER_ONLY_POLICY, permissions: undefined });
             const dispatched = await readDispatched(fixture, {
                 message: toRoomSend(fixture, 'app.undeclared'),
                 leg,
@@ -166,6 +170,28 @@ describe('the send-time decision: the page asks the advertised topic policy befo
                     .toMatchObject({ state: 'queued' });
             }
             expect(fixture.admitted).toEqual([leg.carrier, leg.carrier]);
+        });
+
+        it.each([
+            ['a default fanout of outbox', { ...PEER_ONLY_POLICY, defaultFanout: 'outbox' as const }, 'feed.v1'],
+            ['a type-only outbox proxy route', PEER_ONLY_POLICY, 'stored.v1']
+        ])('carries over RTC a live publication on a topic the server does not carry, under %s', async (_name, policy, typeId) => {
+            // A fanout is what the WS server does with its own copy, and it has none of a topic it does not carry.
+            const fixture = createTopicPolicyDispatchFixture({ policy, permissions: undefined });
+            const message = toLivePublication(toRoomSend(fixture, 'app.peer-only', typeId));
+
+            expect(await readDispatched(fixture, { message, leg, access: 'members' }))
+                .toMatchObject(leg.carrier === 'ws' ? toRefused('unsupported') : { state: 'queued' });
+            expect(fixture.admitted).toEqual(leg.carrier === 'ws' ? [] : ['rtc']);
+        });
+
+        it('refuses a send on a granted topic id with a type its declarations omit, though the server does not carry it', async () => {
+            const fixture = createTopicPolicyDispatchFixture({ policy: PEER_ONLY_POLICY, permissions: NO_PUBLISH });
+            const message = toRoomSend(fixture, 'room.typed-feed', 'other.v1');
+
+            expect(await readDispatched(fixture, { message, leg, access: 'members' }))
+                .toMatchObject(toRefused(leg.carrier === 'ws' ? 'unsupported' : 'no-publish-grant'));
+            expect(fixture.admitted).toEqual([]);
         });
     });
 
