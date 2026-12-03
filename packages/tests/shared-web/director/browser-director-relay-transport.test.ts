@@ -565,6 +565,7 @@ function recordDirectorReceipt(command: MessageDeliveryFixture): void {
         expectedRecipientPeerIds: ['director'],
         confirmedRecipientPeerIds: ['director'],
         unconfirmedRecipientPeerIds: [],
+        refusedRecipientPeerIds: [],
         outsideAudienceRecipientPeerIds: [],
         complete: true,
         traceId: 'trace-browser-director-relay-transport'

@@ -243,6 +243,7 @@ export function decodeAlmDeliveryResultValue(
             path,
             'unconfirmedRecipientPeerIds'
         ),
+        refusedRecipientPeerIds: requireAlmStringListField(record, path, 'refusedRecipientPeerIds'),
         outsideAudienceRecipientPeerIds: requireAlmStringListField(
             record,
             path,

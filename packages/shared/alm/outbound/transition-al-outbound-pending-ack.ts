@@ -208,6 +208,7 @@ export function toALOutboundAcknowledgementFact(input: ToALOutboundAcknowledgeme
         expectedRecipientPeerIds: receipt.expectedPeerIds,
         confirmedRecipientPeerIds: classes.confirmedPeerIds,
         unconfirmedRecipientPeerIds: classes.unconfirmedPeerIds,
+        refusedRecipientPeerIds: classes.refusedPeerIds,
         outsideAudienceRecipientPeerIds: classes.outsideAudiencePeerIds,
         complete: input.complete
     };

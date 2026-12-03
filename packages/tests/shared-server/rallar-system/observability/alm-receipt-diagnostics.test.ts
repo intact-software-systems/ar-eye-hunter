@@ -47,6 +47,7 @@ describe('the WS server settlement recorder (D58, D61, C10)', () => {
             atMs: NOW_EPOCH_MS,
             mode: 'receiver',
             confirmedPeerIds: ['a'],
+            refusedPeerIds: [],
             unconfirmedPeerIds: ['b'],
             outsideAudiencePeerIds: [],
             cause: 'budget',
@@ -127,6 +128,7 @@ function acknowledgement(
         expectedRecipientPeerIds: [...confirmed, ...unconfirmed],
         confirmedRecipientPeerIds: confirmed,
         unconfirmedRecipientPeerIds: unconfirmed,
+        refusedRecipientPeerIds: [],
         outsideAudienceRecipientPeerIds: [],
         complete: unconfirmed.length === 0,
         traceId: 'trace-receipt-subject-1'

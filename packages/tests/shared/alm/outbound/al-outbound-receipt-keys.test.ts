@@ -85,6 +85,7 @@ describe.each(BACKENDS)('outbound receipt keys over %s', (_name, createStores) =
             unconfirmedHopPeerIds: [],
             confirmedRecipientPeerIds: ['r1', 'r2'],
             unconfirmedRecipientPeerIds: [],
+            refusedRecipientPeerIds: [],
             outsideAudienceRecipientPeerIds: [],
             complete: true
         });

@@ -94,6 +94,7 @@ describe('the receipt a re-plan completes at dispatch (S2c-ii carry)', () => {
             expectedRecipientPeerIds: ['peer-1'],
             confirmedRecipientPeerIds: ['peer-1'],
             unconfirmedRecipientPeerIds: [],
+            refusedRecipientPeerIds: [],
             outsideAudienceRecipientPeerIds: [],
             complete: true,
             traceId: MESSAGE.id.traceId

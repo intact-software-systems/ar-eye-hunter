@@ -254,10 +254,12 @@ function toReceiptExhaustedLifecycle(
             expectedRecipientPeerIds: [
                 ...settlement.confirmedPeerIds,
                 ...settlement.unconfirmedPeerIds,
+                ...settlement.refusedPeerIds,
                 ...settlement.outsideAudiencePeerIds
             ],
             confirmedRecipientPeerIds: [...settlement.confirmedPeerIds],
             unconfirmedRecipientPeerIds: [...settlement.unconfirmedPeerIds],
+            refusedRecipientPeerIds: [...settlement.refusedPeerIds],
             outsideAudienceRecipientPeerIds: [...settlement.outsideAudiencePeerIds]
         }
     };
@@ -343,12 +345,7 @@ function toReceiptExhaustedFailure(
 ): ALDeliveryFailure {
     return settlement.cause === 'budget'
         ? { kind: 'receipt-exhausted', cause: 'budget' }
-        : {
-            kind: 'receipt-exhausted',
-            cause: 'hop-refused',
-            hopPeerId: settlement.hopPeerId,
-            nackReason: settlement.nackReason
-        };
+        : { kind: 'receipt-exhausted', cause: 'hop-refused', refusals: [...settlement.refusals] };
 }
 
 interface AdmittedAdmission {
@@ -552,6 +549,7 @@ function toAcknowledgementEvidence(
         expectedRecipientPeerIds: [...settlement.expectedRecipientPeerIds],
         confirmedRecipientPeerIds: [...settlement.confirmedRecipientPeerIds],
         unconfirmedRecipientPeerIds: [...settlement.unconfirmedRecipientPeerIds],
+        refusedRecipientPeerIds: [...settlement.refusedRecipientPeerIds],
         outsideAudienceRecipientPeerIds: [...settlement.outsideAudienceRecipientPeerIds]
     };
 }

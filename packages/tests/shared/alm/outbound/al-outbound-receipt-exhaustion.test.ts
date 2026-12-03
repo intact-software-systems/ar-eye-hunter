@@ -123,6 +123,7 @@ describe('the receipt budget runs out (Q6)', () => {
             msgId: fixture.message.id.msgId,
             mode: 'hop',
             confirmedPeerIds: ['peer-1'],
+            refusedPeerIds: [],
             unconfirmedPeerIds: ['peer-2'],
             outsideAudiencePeerIds: [],
             cause: 'budget',

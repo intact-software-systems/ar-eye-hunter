@@ -208,6 +208,8 @@ type ALDeliverySettlementStatement =
         expectedRecipientPeerIds: readonly string[];
         confirmedRecipientPeerIds: readonly string[];
         unconfirmedRecipientPeerIds: readonly string[];
+        /** Expected recipients that refused the message in their own word, in the order admitted; always empty on `ws`. */
+        refusedRecipientPeerIds: readonly string[];
         /** Expected recipients that answered they are outside the audience: neither confirmed nor unconfirmed. */
         outsideAudienceRecipientPeerIds: readonly string[];
         complete: boolean;
@@ -225,6 +227,7 @@ type ALDeliverySettlementStatement =
             atMs: number;
             mode: ALReceiptMode;
             confirmedPeerIds: readonly string[];
+            refusedPeerIds: readonly string[];
             unconfirmedPeerIds: readonly string[];
             outsideAudiencePeerIds: readonly string[];
             detail: string;
@@ -315,7 +318,12 @@ export interface ALDeliveryReceiptEvidence {
     readonly expectedRecipientPeerIds: readonly string[];
     readonly confirmedRecipientPeerIds: readonly string[];
     readonly unconfirmedRecipientPeerIds: readonly string[];
-    /** The expected recipients outside the audience; the expected list is the other three together. */
+    /**
+     * The expected recipients that refused the message in their own word, in the order admitted. Always empty for a
+     * `ws` origin, whose server's receipt names no refusal.
+     */
+    readonly refusedRecipientPeerIds: readonly string[];
+    /** The expected recipients outside the audience; the expected list is the other four together. */
     readonly outsideAudienceRecipientPeerIds: readonly string[];
 }
 
@@ -445,6 +453,7 @@ export function createInitialALDeliveryLifecycle(
             expectedRecipientPeerIds: [],
             confirmedRecipientPeerIds: [],
             unconfirmedRecipientPeerIds: [],
+            refusedRecipientPeerIds: [],
             outsideAudienceRecipientPeerIds: [],
             relayRejection: undefined,
             receiptDowngrade: undefined,

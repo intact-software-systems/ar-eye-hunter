@@ -77,6 +77,7 @@ describe('an RTC origin\'s receiver receipt over two direct recipients, one of w
                 expectedRecipientPeerIds: ['b', 'c'],
                 confirmedRecipientPeerIds: ['b'],
                 unconfirmedRecipientPeerIds: [],
+                refusedRecipientPeerIds: ['c'],
                 outsideAudienceRecipientPeerIds: [],
                 complete: false
             },
@@ -85,11 +86,11 @@ describe('an RTC origin\'s receiver receipt over two direct recipients, one of w
                 kind: 'receipt-exhausted',
                 mode: 'receiver',
                 confirmedPeerIds: ['b'],
+                refusedPeerIds: ['c'],
                 unconfirmedPeerIds: [],
                 outsideAudiencePeerIds: [],
                 cause: 'hop-refused',
-                hopPeerId: 'c',
-                nackReason: 'membership-fenced',
+                refusals: [{ peerId: 'c', reason: 'membership-fenced' }],
                 detail: 'Hop c refused the message: membership-fenced.'
             }
         ]);

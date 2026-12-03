@@ -98,6 +98,7 @@ function toReceiptSettlementSnapshot(
         expectedRecipientPeerIds: Object.freeze([...settlement.expectedRecipientPeerIds]),
         confirmedRecipientPeerIds: Object.freeze([...settlement.confirmedRecipientPeerIds]),
         unconfirmedRecipientPeerIds: Object.freeze([...settlement.unconfirmedRecipientPeerIds]),
+        refusedRecipientPeerIds: Object.freeze([...settlement.refusedRecipientPeerIds]),
         outsideAudienceRecipientPeerIds: Object.freeze([...settlement.outsideAudienceRecipientPeerIds]),
         confirmedHopPeerIds: Object.freeze([...settlement.confirmedHopPeerIds]),
         unconfirmedHopPeerIds: Object.freeze([...settlement.unconfirmedHopPeerIds]),

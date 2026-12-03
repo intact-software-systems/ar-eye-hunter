@@ -785,11 +785,11 @@ describe('outbound control admission identity', () => {
                 msgId: 'message',
                 mode: 'hop',
                 confirmedPeerIds: [],
+                refusedPeerIds: ['receiver'],
                 unconfirmedPeerIds: [],
                 outsideAudiencePeerIds: [],
                 cause: 'hop-refused',
-                hopPeerId: 'receiver',
-                nackReason: reason,
+                refusals: [{ peerId: 'receiver', reason }],
                 detail: `Hop receiver refused the message: ${reason}.`,
                 traceId: 'trace-al-outbound-control-admission'
             });
@@ -985,8 +985,7 @@ describe('a relay rejection of a retained send (R-S2c-ii-5)', () => {
             {
                 kind: 'receipt-exhausted',
                 cause: 'hop-refused',
-                hopPeerId: 'ws-server-1',
-                nackReason: 'unauthorized',
+                refusals: [{ peerId: 'ws-server-1', reason: 'unauthorized' }],
                 detail: 'Hop ws-server-1 refused the message: unauthorized.'
             }
         ]);

@@ -28,6 +28,7 @@ export function toALOutboundReceiptExhaustedFact(
         traceId: input.traceId,
         mode: receipt.mode,
         confirmedPeerIds: classes.confirmedPeerIds,
+        refusedPeerIds: classes.refusedPeerIds,
         unconfirmedPeerIds: classes.unconfirmedPeerIds,
         outsideAudiencePeerIds: classes.outsideAudiencePeerIds,
         ...exhaustion,
@@ -41,13 +42,23 @@ export function toALOutboundHopRefusedFact(
     refusals: readonly ALDeliveryReceiptRefusal[],
     traceId: string
 ): ALOutboundSettlementFact {
-    const last = refusals.at(-1)!;
     return toALOutboundReceiptExhaustedFact({
         receipt,
-        exhaustion: { cause: 'hop-refused', hopPeerId: last.peerId, nackReason: last.reason },
-        detail: `Hop ${last.peerId} refused the message: ${last.reason}.`,
+        exhaustion: { cause: 'hop-refused', refusals },
+        detail: toHopRefusedDetail(refusals),
         traceId
     });
+}
+
+/** `Hop a refused the message: expired.`, and for several `Hops a and c refused the message: a expired, c stale.` */
+function toHopRefusedDetail(refusals: readonly ALDeliveryReceiptRefusal[]): string {
+    if (refusals.length === 1) {
+        return `Hop ${refusals[0]!.peerId} refused the message: ${refusals[0]!.reason}.`;
+    }
+    const peerIds = refusals.map((refusal) => refusal.peerId);
+    const named = `${peerIds.slice(0, -1).join(', ')} and ${peerIds.at(-1)}`;
+    const reasons = refusals.map((refusal) => `${refusal.peerId} ${refusal.reason}`).join(', ');
+    return `Hops ${named} refused the message: ${reasons}.`;
 }
 
 /**

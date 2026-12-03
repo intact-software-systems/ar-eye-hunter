@@ -287,7 +287,7 @@ describe('a true receipt control at an RTC origin (S8-R5, S8-R7)', () => {
         expect((await readReceipt(origin, message))?.ackedPeerIds).toEqual(['c']);
         // With `c` confirmed and `b` refused the receipt owes nobody, so the counted ACK's commit ends it.
         expect(origin.settlements.filter((settlement) => settlement.kind === 'receipt-exhausted')).toEqual([
-            expect.objectContaining({ cause: 'hop-refused', confirmedPeerIds: ['c'], hopPeerId: 'b' })
+            expect.objectContaining({ cause: 'hop-refused', confirmedPeerIds: ['c'], refusals: [{ peerId: 'b', reason: 'expired' }] })
         ]);
         expect(subtle.counts.verify).toBe(2);
     });

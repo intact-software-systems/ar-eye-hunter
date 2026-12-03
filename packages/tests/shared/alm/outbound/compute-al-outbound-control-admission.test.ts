@@ -237,6 +237,7 @@ describe('a not-subscribed NACK at the origin (PL10, PL16)', () => {
         expect(origin.facts.at(-1)).toMatchObject({
             kind: 'receipt-exhausted',
             confirmedPeerIds: [],
+            refusedPeerIds: [],
             unconfirmedPeerIds: [],
             outsideAudiencePeerIds: ['r1', 'r2'],
             cause: 'budget'

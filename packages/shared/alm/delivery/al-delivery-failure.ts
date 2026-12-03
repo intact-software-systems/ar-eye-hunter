@@ -19,7 +19,11 @@ export interface ALDeliveryReceiptRefusal {
 
 export type ALDeliveryReceiptExhaustion =
     | Readonly<{ cause: 'budget'; }>
-    | Readonly<{ cause: 'hop-refused'; hopPeerId: string; nackReason: ALNackReason; }>;
+    /**
+     * Every refusal that ended the receipt, in the order admitted: each recipient that refused in its own word, or the
+     * one peer whose terminal NACK removed the receipt (the trusted server, which ends the whole send).
+     */
+    | Readonly<{ cause: 'hop-refused'; refusals: readonly ALDeliveryReceiptRefusal[]; }>;
 
 export type ALDeliveryReceiptExhaustedCause = ALDeliveryReceiptExhaustion['cause'];
 

@@ -400,26 +400,37 @@ function toExpectedAcknowledgement(msg: ALMessage, mode: ReceiptMode, classes: E
         expectedRecipientPeerIds: ['a', 'b', 'c'],
         confirmedRecipientPeerIds: classes.confirmed,
         unconfirmedRecipientPeerIds: classes.unconfirmed,
+        refusedRecipientPeerIds: classes.refused,
         outsideAudienceRecipientPeerIds: [],
         complete: false
     };
 }
 
-/** A receipt that owes nobody and that the refusals ended. */
+/** A receipt that owes nobody and that the refusals ended, each named in the order admitted. */
 function toExpectedExhaustion(msg: ALMessage, receipt: ExpectedReceiptEnd): ALDeliverySettlement {
-    const last = receipt.refusals.at(-1)!;
     return {
         ...toCommonFields(msg),
         kind: 'receipt-exhausted',
         mode: receipt.mode,
         confirmedPeerIds: receipt.confirmedPeerIds,
+        refusedPeerIds: receipt.refusals.map((refusal) => refusal.peerId),
         unconfirmedPeerIds: [],
         outsideAudiencePeerIds: [],
         cause: 'hop-refused',
-        hopPeerId: last.peerId,
-        nackReason: last.reason,
-        detail: `Hop ${last.peerId} refused the message: ${last.reason}.`
+        refusals: receipt.refusals,
+        detail: toExpectedDetail(receipt.refusals)
     };
+}
+
+function toExpectedDetail(refusals: ExpectedReceiptEnd['refusals']): string {
+    if (refusals.length === 1) {
+        return `Hop ${refusals[0]!.peerId} refused the message: ${refusals[0]!.reason}.`;
+    }
+    return refusals.length === 2
+        ? `Hops ${refusals[0]!.peerId} and ${refusals[1]!.peerId} refused the message: ${refusals[0]!.peerId} ${refusals[0]!.reason}, ${refusals[1]!.peerId} ${
+            refusals[1]!.reason
+        }.`
+        : 'Hops a, b and c refused the message: a expired, b expired, c expired.';
 }
 
 /** The recipient's own refusal: the copy reached it past its deadline. */

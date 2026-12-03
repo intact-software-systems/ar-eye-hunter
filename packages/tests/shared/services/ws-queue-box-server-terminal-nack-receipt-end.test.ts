@@ -91,6 +91,7 @@ describe('a session\'s terminal NACK of a relayed, outbox-fanned receiver room s
                 expectedRecipientPeerIds: ['b', 'c'],
                 confirmedRecipientPeerIds: [],
                 unconfirmedRecipientPeerIds: [],
+                refusedRecipientPeerIds: ['b', 'c'],
                 outsideAudienceRecipientPeerIds: [],
                 complete: false
             },
@@ -99,12 +100,12 @@ describe('a session\'s terminal NACK of a relayed, outbox-fanned receiver room s
                 kind: 'receipt-exhausted',
                 mode: 'receiver',
                 confirmedPeerIds: [],
+                refusedPeerIds: ['b', 'c'],
                 unconfirmedPeerIds: [],
                 outsideAudiencePeerIds: [],
                 cause: 'hop-refused',
-                hopPeerId: 'c',
-                nackReason: 'expired',
-                detail: 'Hop c refused the message: expired.'
+                refusals: [{ peerId: 'b', reason: 'expired' }, { peerId: 'c', reason: 'expired' }],
+                detail: 'Hops b and c refused the message: b expired, c expired.'
             }
         ]);
     });

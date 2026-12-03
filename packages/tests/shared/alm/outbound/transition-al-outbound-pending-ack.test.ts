@@ -165,6 +165,7 @@ describe('a receipt with recipients outside the audience', () => {
             expectedRecipientPeerIds: ['r1', 'r2', 'r3'],
             confirmedRecipientPeerIds: ['r1'],
             unconfirmedRecipientPeerIds: ['r3'],
+            refusedRecipientPeerIds: [],
             outsideAudienceRecipientPeerIds: ['r2']
         });
     });
