@@ -1,8 +1,10 @@
+import { jsonEquals } from '../../../../repository/state-utils.ts';
 import {
     decodeALAdmissionArray,
     decodeALAdmissionNumber,
     decodeALAdmissionRecord
 } from '../../../al-admission-value-validation.ts';
+import type { ALOutboundAdmissionMutation } from '../al-outbound-admission-mutations.ts';
 
 /**
  * One sequence a WS leg of the session sent the track to an audience it did not record, whose ordering report has
@@ -90,6 +92,27 @@ export function toALOutboundUnknownAudienceSeq(row: ALOutboundRoomSentFloorRow |
 /** The row lives as long as its longest wait, and no shorter than the write that moved it. */
 export function toALOutboundRoomSentFloorExpiryMs(row: ALOutboundRoomSentFloorRow, writeExpiryMs: number): number {
     return Math.max(writeExpiryMs, ...row.pendingReportSeqs.map((pending) => pending.expiresAtMs));
+}
+
+/**
+ * Which of a commit's rows the room floor fences instead of the sender version (ruling 15): an ordering report's shared
+ * sent position, or the floor itself, on a track whose floor the same commit changes under its guard. Every other writer
+ * of that track's shared positions writes the floor too, so it conflicts with the commit there.
+ */
+export function toALOutboundRoomSentFloorFencedRows(
+    mutations: readonly ALOutboundAdmissionMutation[]
+): (mutation: ALOutboundAdmissionMutation) => boolean {
+    const changedTrackKeys = new Set(
+        mutations.flatMap((mutation) =>
+            mutation.kind === 'set-room-sent-floor' && !jsonEquals(mutation.observed, mutation.value)
+                ? [mutation.trackKey]
+                : []
+        )
+    );
+    return (mutation) =>
+        (mutation.kind === 'set-room-sent-floor' ||
+            (mutation.kind === 'set-sent-position' && mutation.namespace === 'ordering-head')) &&
+        changedTrackKeys.has(mutation.trackKey);
 }
 
 function decodeALOutboundPendingReportSeq(value: unknown): ALOutboundPendingReportSeq {

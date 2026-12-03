@@ -788,7 +788,8 @@ dropped `stale` without an answer, and the sender's handle runs to `receipt-exha
   It reads the stored row of the report's message and refuses a sequence that row does not hold; it moves every
   audience member the report does not name dropped to the sequence in the shared namespace, forward only, and removes
   the sequence from the floor, in one commit over the floor it read (fenced on the sender until the final small
-  round, ruling 15); a conflict retries, then waits as pending-control work. It takes a report for a message a terminal receipt already ended (W3).
+  round, ruling 15); a conflict retries, then waits as pending-control work. It takes a report for a message a
+  terminal receipt already ended (W3).
 - **The wait (P2, ruling 3).** `ALOutboundOrderingReportWait`, which `WebRtcOverlayMulticastManager` runs around an RTC
   admission, reads the floor every 25 ms for an own sequenced room send, up to `AL_ORDERING_REPORT_WAIT_MS` (1 s) from
   its call. Since the fix round, a track's sends take turns through the wait and their admission, and a sequence is

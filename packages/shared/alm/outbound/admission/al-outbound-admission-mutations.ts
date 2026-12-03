@@ -54,6 +54,7 @@ import {
 import {
     decodeALOutboundRoomSentFloorRow,
     toALOutboundRoomSentFloorExpiryMs,
+    toALOutboundRoomSentFloorFencedRows,
     type ALOutboundRoomSentFloorRow
 } from './sequencing/al-outbound-room-sent-floor.ts';
 
@@ -647,39 +648,15 @@ export class ALOutboundAdmissionMutations {
 export function assertALOutboundBundleRows(
     bundle: Pick<ALOutboundCommitBundle<never>, 'message' | 'fencesSender' | 'mutations'>
 ): void {
-    const floorChangedTrackKeys = toALOutboundFloorChangedTrackKeys(bundle.mutations);
+    const isFloorFenced = toALOutboundRoomSentFloorFencedRows(bundle.mutations);
     const unfenced = bundle.mutations.find((mutation) =>
-        !isALOutboundRowFenced(toALOutboundMutationRow(mutation), bundle) &&
-        !isALOutboundFloorFencedRow(mutation, floorChangedTrackKeys)
+        !isALOutboundRowFenced(toALOutboundMutationRow(mutation), bundle) && !isFloorFenced(mutation)
     );
     if (unfenced !== undefined) {
         throw new TypeError(
             `An outbound bundle of ${bundle.message.msgId} writes a ${unfenced.kind} row outside its fences`
         );
     }
-}
-
-/**
- * An ordering report's shared row: a shared sent position, or the room floor, of a track whose floor the bundle changes
- * under its guard, so every other writer of the track's shared positions conflicts with the commit there.
- */
-function isALOutboundFloorFencedRow(
-    mutation: ALOutboundAdmissionMutation,
-    floorChangedTrackKeys: ReadonlySet<string>
-): boolean {
-    return (mutation.kind === 'set-room-sent-floor' ||
-        (mutation.kind === 'set-sent-position' && mutation.namespace === 'ordering-head')) &&
-        floorChangedTrackKeys.has(mutation.trackKey);
-}
-
-function toALOutboundFloorChangedTrackKeys(mutations: readonly ALOutboundAdmissionMutation[]): ReadonlySet<string> {
-    return new Set(
-        mutations.flatMap((mutation) =>
-            mutation.kind === 'set-room-sent-floor' && !jsonEquals(mutation.observed, mutation.value)
-                ? [mutation.trackKey]
-                : []
-        )
-    );
 }
 
 /** The message a per-message row belongs to: its id, and its origin where the row's key names one. */
