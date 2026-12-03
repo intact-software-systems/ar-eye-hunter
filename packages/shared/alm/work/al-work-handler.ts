@@ -251,6 +251,12 @@ export interface ALWorkClaimRun {
     readonly run: number;
 }
 
+/** A batch's claims in run order: the expedited ones in the order they were named, then the selection and successors. */
+interface ALWorkBatchQueue {
+    readonly expedited: ALWorkClaim[];
+    readonly selected: ALWorkClaim[];
+}
+
 /** A row `expedite()` named, and how many runs the batch that claims it gives it. */
 interface ALWorkExpeditedRow {
     readonly key: Key;
@@ -385,9 +391,10 @@ export class ALWorkHandler<TSuccession = never> {
 
     /**
      * Called before `committed()` for rows of that commit that must not wait for the running batch's remaining claims:
-     * the batch claims each one still pending before its next claim, so such a row waits for the claim in flight at
-     * most, and runs it again at once while it answers `retry`, `maxRuns` runs in all; past them its retry waits for
-     * the batch's release as any claim's does. With no batch running, the batch `committed()` starts claims them as it
+     * the batch claims each one still pending before its next claim and runs the expedited rows oldest first, so such
+     * a row waits at most for the claim in flight and the expedited rows named before it. It runs again in its place
+     * while it answers `retry`, `maxRuns` runs in all; past them its retry waits for the batch's release as any claim's
+     * does. With no batch running, the batch `committed()` starts claims them as it
      * claims any due row. A row named again before the batch read it is read once.
      */
     expedite(keys: readonly Key[], maxRuns: number): void {
@@ -615,14 +622,14 @@ export class ALWorkHandler<TSuccession = never> {
         const { releases, progress, deferObservation, batchStartedAtMs } = input;
         const { clock, port, pageSize, selectReady } = this.dependencies;
         const selection = await selectReady(port, pageSize, batchStartedAtMs);
-        const queued = [...selection.claims];
-        progress.claimedCount = queued.length;
+        const queued: ALWorkBatchQueue = { expedited: [], selected: [...selection.claims] };
+        progress.claimedCount = queued.selected.length;
         const runStartedAtMs = clock.nowMs();
         const run = { selection, runStartedAtMs, deferObservation };
         input.report.start({ batchStartedAtMs, selection, runStartedAtMs, progress });
         const grouped = this.shutdown.signal.aborted
             ? undefined
-            : this.dependencies.runClaimGroup?.(queued, runStartedAtMs, deferObservation);
+            : this.dependencies.runClaimGroup?.(queued.selected, runStartedAtMs, deferObservation);
         // Groups start together; a later rejection must be observed while an earlier attempt settles.
         grouped?.forEach((attempt) => void attempt.catch(() => undefined));
         for (
@@ -651,7 +658,7 @@ export class ALWorkHandler<TSuccession = never> {
     /** Queues the successor a completed claim hands its place to behind every claim the batch holds, unless disposed. */
     private async queueSuccessors(
         ran: ALWorkSettledRun<TSuccession>,
-        queued: ALWorkClaim[],
+        queued: ALWorkBatchQueue,
         input: ALWorkClaimedRunInput
     ): Promise<void> {
         const { progress, batchStartedAtMs } = input;
@@ -659,26 +666,32 @@ export class ALWorkHandler<TSuccession = never> {
             return;
         }
         const successors = await this.claimSuccessors(ran.handOn, progress.claimedCount, batchStartedAtMs);
-        queued.push(...successors);
+        queued.selected.push(...successors);
         progress.claimedCount += successors.length;
     }
 
-    /** The batch's next claim: an expedited row still pending goes before every claim the batch already holds. */
+    /**
+     * The batch's next claim: an expedited row still pending goes before every claim the batch selected, behind the
+     * expedited rows named before it, so expedited rows run oldest first.
+     */
     private async shiftClaim(
-        queued: ALWorkClaim[],
+        queued: ALWorkBatchQueue,
         progress: ALWorkBatchReport.Progress
     ): Promise<ALWorkClaim | undefined> {
         const expedited = await this.claimExpedited();
         progress.claimedCount += expedited.length;
         progress.expeditedCount += expedited.length;
-        queued.unshift(...expedited);
-        return queued.shift();
+        queued.expedited.push(...expedited);
+        return queued.expedited.shift() ?? queued.selected.shift();
     }
 
-    /** An expedited claim that answered `retry` with runs left goes first again instead of to the release. */
+    /**
+     * An expedited claim that answered `retry` with runs left runs again in its own place instead of going to the
+     * release: it was the oldest expedited claim, so it stays ahead of every row named after it.
+     */
     private rerunsExpedited(
         release: ALWorkRelease,
-        queued: ALWorkClaim[],
+        queued: ALWorkBatchQueue,
         progress: ALWorkBatchReport.Progress
     ): boolean {
         const key = toKeyAsString(release.claim.entry.key);
@@ -688,7 +701,7 @@ export class ALWorkHandler<TSuccession = never> {
         }
         this.expeditedRunsLeft.set(key, runsLeft - 1);
         progress.rescheduledCount -= 1;
-        queued.unshift(release.claim);
+        queued.expedited.unshift(release.claim);
         return true;
     }
 

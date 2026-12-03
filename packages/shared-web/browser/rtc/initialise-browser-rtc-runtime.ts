@@ -17,6 +17,7 @@ import type {
 } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import type { ALInboundResyncRequired } from '@shared/alm/inbound/al-inbound-resync-required.ts';
 import type { ALInboundRuntimeDiagnosticsSink } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
+import type { ALOrderedTrackRate } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import type {
     ALCheckpointOutboundRuntimeStores,
     ALOutboundRuntimeDiagnosticsSink
@@ -78,6 +79,8 @@ export interface InitialiseRtcOverlayMulticastManagerInput {
     readonly replacedLayoutOverlapMs: number;
     readonly qosProvider: ALQosInputProvider;
     readonly volatileBudget: ALVolatileSessionBudget;
+    /** The session's ordered-track ledger, the same one the WS client charges. */
+    readonly orderedTrackRate: ALOrderedTrackRate;
     /** The connect's checkpoint pair of the RTC overlay, which its `local-checkpoint` admissions go to. */
     readonly checkpointStores: ALCheckpointOutboundRuntimeStores<ALOutboundTransportMessage>;
     readonly outboundSettlements: ALDeliverySettlementSink;
@@ -126,7 +129,8 @@ export function initialiseRtcOverlayMulticastManager(
                 { nowMs: input.nowEpochMs, workNowMs: input.workNowEpochMs }
             ),
             checkpointStores: input.checkpointStores,
-            durableWorkOwnership: input.durableWorkOwnership
+            durableWorkOwnership: input.durableWorkOwnership,
+            orderedTrackRate: input.orderedTrackRate
         }),
         dequeueResilience: createDefaultALOutboundDequeueResilience(),
         outboundDiagnostics: input.outboundDiagnostics,
@@ -214,7 +218,8 @@ export async function initialiseRtcConnectionService(
 ): Promise<BrowserRtcConnectionInitialization> {
     const signaler = new WsRtcSignalingTransportUsingWsQBox(
         input.webSocketQueueBox,
-        input.rtcSignalingTopicId, input.creationEpochMs,
+        input.rtcSignalingTopicId,
+        input.creationEpochMs,
         () => input.qboxEngine.wake()
     );
     const nowEpochMs = Date.now;

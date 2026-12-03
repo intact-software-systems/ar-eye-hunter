@@ -2,7 +2,11 @@ import type { RallarBlackBoxTestCommand } from '../../rallar-black-box-test-cont
 
 import { toStorageCountersCommand } from './alm-conformance-message-commands.ts';
 import type { AlmConformanceRole } from './alm-conformance-roles.ts';
-import type { AlmConformanceRoomTopology, AlmConformanceStepInput } from './alm-conformance-scenario-definition.ts';
+import type {
+    AlmConformanceOrderedTrackRateFigure,
+    AlmConformanceRoomTopology,
+    AlmConformanceStepInput
+} from './alm-conformance-scenario-definition.ts';
 import {
     toConnectCommand,
     toEnsureGroupCommand,
@@ -15,6 +19,7 @@ import { isAlmCellCueSubscription } from './cell/to-alm-cell-arming.ts';
 import { toCellHistoryMarkedCommands } from './cell/to-cell-history-marked-commands.ts';
 import { toPathTopologyConfigCommand } from './cell/to-path-topology-config-command.ts';
 import { toAlmCellStartState } from './granted-topic/to-alm-cell-start-state.ts';
+import { toOrderedTrackRateConnectCommands } from './to-ordered-track-rate-commands.ts';
 import { toOwnerLeaseLapseWait } from './to-pause-command.ts';
 
 /**
@@ -40,6 +45,8 @@ export interface AlmConformanceCellPartsInput extends AlmConformanceStepInput {
     readonly almDiagnostics: boolean;
     readonly deliveryDiagnostics: boolean;
     readonly roomTopology: AlmConformanceRoomTopology;
+    /** The figure this role's prologue connects at; undefined, the figure its session already holds. */
+    readonly orderedTrackRate: AlmConformanceOrderedTrackRateFigure | undefined;
 }
 
 /** A cell's parts by role; a role the cell does not declare has none. */
@@ -72,7 +79,10 @@ export function toAlmConformanceCellParts(input: AlmConformanceCellPartsInput): 
             toEnsureGroupCommand(input),
             toSelfMembershipCommand(input, 'active'),
             ...(input.role === 'successor' ? [toOwnerLeaseLapseWait(input)] : []),
-            { ...connect, rallar: { ...connect.rallar, almDiagnostics: input.almDiagnostics } },
+            ...toOrderedTrackRateConnectCommands(input, {
+                ...connect,
+                rallar: { ...connect.rallar, almDiagnostics: input.almDiagnostics }
+            }, input.orderedTrackRate),
             ...(input.deliveryDiagnostics ? [toAppliedDiagnosticsWait(input)] : [])
         ],
         startState: [...toAlmCellStartState(input), ...toReshapeCommands(input)],

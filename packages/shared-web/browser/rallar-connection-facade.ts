@@ -1,4 +1,3 @@
-import type { RoomSchedule } from '@shared/api/group-deadlines/room-schedule.ts';
 import type { BrowserALStorageAvailability } from '@shared-web/browser/al-runtime/browser-al-storage-availability.ts';
 import type { RallarApiClientConfig } from '@shared-web/browser/api-client-config.ts';
 import type { BrowserInboundOrderingCountersSink } from '@shared-web/browser/connection/browser-inbound-ordering-counters-sink.ts';
@@ -14,10 +13,12 @@ import type { RallarSubscriptionScope } from '@shared-web/browser/rallar-shared-
 import type { RallarRoomState } from '@shared-web/browser/rooms/rallar-room-contracts.ts';
 import type { RallarGroupPresencePolicy } from '@shared-web/browser/session/group-presence-policy.ts';
 import type { ALPublicationStageLimits } from '@shared/al-contracts/publication/al-publication-stage-limits.ts';
+import type { ALOrderedTrackRateLimits } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import type { ALOutboundRuntimeDiagnosticsSink } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import type { ALRuntimeStorage } from '@shared/alm/storage/al-runtime-storage.ts';
 import type { ALVolatileSessionBudget } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
+import type { RoomSchedule } from '@shared/api/group-deadlines/room-schedule.ts';
 import type {
     ApplicationId,
     GroupRef,
@@ -75,6 +76,8 @@ export interface RallarBrowserMiddleware {
     readonly congestionEpisodes: Pick<BrowserOutboundCongestionEpisodesSink, 'readReport'>;
     /** What the connect's publication stage holds at once (D477), read once when the connect began. */
     readonly publicationStageLimits: ALPublicationStageLimits;
+    /** The figures the connect's one ordered-track ledger charges each hop-ordered track against (R1). */
+    readonly orderedTrackRateLimits: ALOrderedTrackRateLimits;
     /**
      * The connect's outbound diagnostics sink, which both carriers' runtimes report to; the dispatch reports its
      * hand-overs there (D186).

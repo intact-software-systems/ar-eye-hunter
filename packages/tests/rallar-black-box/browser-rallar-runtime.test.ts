@@ -10,6 +10,7 @@ import {
     createBlackBoxRallarRuntime,
     type BlackBoxRallarRuntimeInstallationTarget
 } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/black-box-rallar-runtime.ts';
+import { BlackBoxRallarOrderedTrackRate } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/connection/black-box-rallar-ordered-track-rate.ts';
 import { BlackBoxRallarPublicationLimits } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/connection/black-box-rallar-publication-limits.ts';
 import { BlackBoxRallarVolatileLimits } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/connection/black-box-rallar-volatile-limits.ts';
 import type { RallarRoomTransportStatus } from '@shared-web/browser/rallar-rtc-facade.ts';
@@ -79,6 +80,7 @@ async function withBrowserRuntimeTiming(
         facade: facade.rallar,
         volatileLimits: new BlackBoxRallarVolatileLimits(),
         publicationLimits: new BlackBoxRallarPublicationLimits(),
+        orderedTrackRate: new BlackBoxRallarOrderedTrackRate(),
         targetWindow,
         clock: { now: timing.now },
         readDocument: () => ({ timeOrigin: 1_700_000_000_000.5, origin: 'https://spa.example.test' }),

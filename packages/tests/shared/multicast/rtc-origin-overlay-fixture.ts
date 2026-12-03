@@ -11,6 +11,7 @@ import { newALAckControlMessage, type ALAckStatus, type ALNackPayload } from '@s
 import { decodePersistedALMessageValue } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import type { ALQosInputProvider } from '@shared/al-contracts/al-policy.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
+import type { ALOrderedTrackRate } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import type {
     ALOutboundEnqueueResult,
     ALOutboundMessageRuntime,
@@ -119,6 +120,8 @@ export interface RtcOriginOverlayFixtureInput {
     readonly grantedTopics?: RtcGrantedTopicReader;
     /** The page's key; absent, the key every room session of the fixture registers. */
     readonly publicationCrypto?: PublicationCrypto;
+    /** The session's ordered-track ledger, which a browser session shares with its WS client; absent, none charges. */
+    readonly orderedTrackRate?: ALOrderedTrackRate;
 }
 
 export interface OriginAcknowledgementInput {
@@ -158,7 +161,8 @@ export function createRtcOriginOverlayFixture(input: RtcOriginOverlayFixtureInpu
     const resources = createDefaultALOutboundRuntimeResources({
         decodePrepared: decodeALOutboundTransportMessage,
         stores: input.stores,
-        volatileStores: input.volatileStores
+        volatileStores: input.volatileStores,
+        orderedTrackRate: input.orderedTrackRate
     });
     const settlements: ALDeliverySettlement[] = [];
     const diagnostics: ALOutboundRuntimeDiagnosticsEvent[] = [];

@@ -532,9 +532,12 @@ The commits that are not dispatches fence as the version-row paragraph of
 [the admission directory](#the-admission-directory) states: a message end, an ACK window, a repair hint's follow-up
 and a first-hop wait's own commits on both versions, a peer control on its message's alone, a server receipt on its
 message's and on the sender's too only when it read the track positions, and the not-yet-in-sync retry schedule on the
-sender's alone. Of these only a server receipt retries at once, in a loop of its own: three attempts with no pause
-between them (not the dispatch policy above), before it retains its control; a peer control that loses is retained as
-work the outbound worker replays, and the others throw a retryable conflict to their work's retry.
+sender's alone. Of these only a server receipt and a peer control retry at once, each in a loop of its own:
+`AL_OUTBOUND_COMMIT_ATTEMPTS` (3) attempts with no pause between them (not the dispatch policy above), each a fresh
+read, computation, validation and conditional write, before it retains its control as work the outbound worker
+replays; the others throw a retryable conflict to their work's retry. A peer control's attempts share the
+authorization its arrival read once, its repair authority and its recipient proof (ruled 2026-11-29, R1b question 4:
+"F1 and F2 (Recommended)").
 
 Past the bound a send retains its request: the canonical payload, immutable identity and compact
 `admit-message` work, atomically, through
@@ -595,11 +598,22 @@ that terminal commit can still complete a live receipt, but an ACK at or after t
 is refused even if a receipt can still be read. Every carrier discards `acceptControlMessage`'s answer, so repair
 admission records it as the `control-admission` outbound diagnostic (outcome, the reasons of a
 `rejected` or `duplicate` refusal, a NACK's own reason and the track it asks about, a repair's gap request number
-and requester, and how the admission ran) for every control it decides. A control whose commit lost to this owner's
+and requester, and how the admission ran) for every control it decides. A control whose every in-call commit lost to this owner's
 own writes reads `pending-control` and is retained as `admit-control` work, which `expedite()` puts ahead of the
-running batch's remaining claims: its verdict on arrival reads `admission: 'direct'`, each replay the running batch
-gives it `admission: 'expedited'` with its `run` (up to three), and a replay a later batch's selection claims
-`admission: 'replay'` with `run` 1.
+running batch's remaining claims, behind the controls parked before it: expedited replays run oldest first, and one
+that answers `retry` with runs left runs again in its own place. Its verdict on arrival reads `admission: 'direct'`,
+each replay the running batch gives it `admission: 'expedited'` with its `run` (up to three), and a replay a later
+batch's selection claims `admission: 'replay'` with `run` 1. Each replay reads the repair authority again, as an
+arrival does: one it refuses completes its row and is stated `not-handled` with its run. The parked row keeps the
+control's source, which says who spoke, never what they may do.
+
+The parked row's key (`toALOutboundPendingControlId`: sender, control id and type) holds one control. A repeat of the
+parked control, compared without its per-copy transport fields, waits on it, `pending-control`, writing nothing; a
+control of other content under that key is refused `rejected` with `senderNack: 'identity-conflict'`, writes nothing,
+and the inbound runtime that handed it over answers its sender with an `identity-conflict` NACK about the control's own
+id (R1b, ruled 2026-11-29). That NACK is not retryable: no copy of that identity can be admitted. Its sender keeps no
+row for a control it handed to its carrier, so its own outbound owner refuses the NACK as naming no message it owns,
+and settles nothing. A parked row that does not decode fails closed with `ALAdmissionCorruptionError`.
 A committed `resync-required` NACK is a hop's refusal of a
 retained send (D50): it states a `relay-rejected` settlement, which ends a receipt-tracked handle
 `rejected`, and like a `stale` NACK it ends the receipt row and its repair attempts, so nothing resends
@@ -1108,6 +1122,29 @@ head write is a compare-and-set: the commit re-reads the head inside its transac
 holds the value the admission read, and the conflict retries the admission from a fresh read. A copy handed over to WS
 after its RTC admission (D56) carries the sequence that admission fixed and enters through
 `enqueueHandedOverIfAbsent`, which plans it at stage `hand-over`: it is never guarded.
+
+**The ordered track rate (R1).** `toALOutboundMintingPlan` also marks a browser carrier's first admission of its own
+data send that names an ordering key, a room send or an ordered world broadcast, with `chargesOrderedTrackRate`; a
+control and a plan that already drops are never marked. `planAdmission` charges a marked plan to the session's ledger
+after planning and before it picks the lane ([`admitALOutboundOrderedTrackRate`](./admission/sequencing/admit-al-outbound-ordered-track-rate.ts)),
+so the charge runs only in `enqueueIfAbsent` and `enqueueAllIfAbsent` without an explicit `dispatchPlan`. The ledger,
+[`ALOrderedTrackRate`](./admission/sequencing/al-ordered-track-rate.ts), is one per browser connect, in memory, shared
+by the session's WS and RTC outbounds. It holds a `RateLimiter` per track: the sender session, the room's `GroupRef`
+key or none for a world broadcast, and the ordering key (`toALOrderedTrackRateTrackId`). Its figures are
+`AL_ORDERED_TRACK_RATE_LIMITS` (2 sends a second, burst 2), or what the composition seam `readOrderedTrackRateLimits`
+returns. A refused send becomes the `capacity` drop on the memory lane, `capacityLimit: 'ordered-track-rate'`, with
+nothing to send: it commits nothing and takes no sequence, so the track's next send takes the position it would have,
+and a refused send that stated `seq` can be offered again at that `seq`. The ledger charges one `msgId` once: each
+track it holds remembers the newest `2 × burst` msgIds it charged, and the track is dropped once its bucket has
+refilled. A second first admission of one `msgId` in that window spends nothing, as the WS leg after an RTC leg refused
+at admission does. A hand-over (stage `hand-over`), a replan, a dequeue, a commit retried on a moved head, a repair
+retransmission and an explicit `dispatchPlan` (relay forwards; the WS server, whose runtime holds no ledger) spend
+nothing. Three residuals are stated. On a track that never goes idle, a re-enqueue of an admitted `msgId` after more
+than `2 × burst` later charges is charged again; past the rate it reads `capacity`, not `duplicate`. The refusal is
+retryable. An ordered world broadcast that the volatile bound refuses after its track charge keeps the
+spent token: one token, refilled in 500 ms at the shipped figures, and a retry of the same `msgId` is free while its
+track is held. More generally, any send refused after its charge keeps the spent token, as a stated `seq` the
+head guard refuses `unsupported` does; a facade retry is a new `msgId` and is charged again.
 
 **Sent positions (S4-R1, S4-R2).** The authority that finalizes a copy's audience records, per track and recipient,
 the last sequence it sent that recipient. A plan names those recipients in `recordsSentPositions` (the RTC origin at

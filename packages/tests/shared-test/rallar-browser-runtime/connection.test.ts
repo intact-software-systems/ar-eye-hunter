@@ -1,9 +1,14 @@
+import { BlackBoxRallarOrderedTrackRate } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/connection/black-box-rallar-ordered-track-rate.ts';
 import { BlackBoxRallarPublicationLimits } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/connection/black-box-rallar-publication-limits.ts';
 import { BlackBoxRallarVolatileLimits } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/connection/black-box-rallar-volatile-limits.ts';
 import {
     AL_PUBLICATION_STAGE_LIMITS,
     type ALPublicationStageLimits
 } from '@shared/al-contracts/publication/al-publication-stage-limits.ts';
+import {
+    AL_ORDERED_TRACK_RATE_LIMITS,
+    type ALOrderedTrackRateLimits
+} from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import {
     AL_VOLATILE_SESSION_LIMITS,
     type ALVolatileSessionLimits
@@ -250,4 +255,26 @@ it('holds a connect\'s lowered publication limits for the session the facade ini
     await runtime.close();
 
     expect(read).toEqual([lowered, AL_PUBLICATION_STAGE_LIMITS]);
+});
+
+it('holds a connect\'s ordered track rate for the session the facade initialises, and the shipped default after', async () => {
+    const orderedTrackRate = new BlackBoxRallarOrderedTrackRate();
+    const runtime = await loadRuntime(new BlackBoxRallarVolatileLimits(), new BlackBoxRallarPublicationLimits(), orderedTrackRate);
+    const read: ALOrderedTrackRateLimits[] = [];
+    facade.behavior.connect.mockImplementation(async () => {
+        read.push(orderedTrackRate.get());
+    });
+    const config = {
+        connection: 'aliceAlm',
+        actor: 'alice',
+        rallar: { apiBaseUrl: 'https://api.example.test', username: 'alice', password: 'secret' }
+    };
+    const raised = { sendsPerSecond: 1_000, burst: 1_000 };
+
+    await runtime.connect({ ...config, rallar: { ...config.rallar, almOrderedTrackRate: raised } });
+    await runtime.close();
+    await runtime.connect(config);
+    await runtime.close();
+
+    expect(read).toEqual([raised, AL_ORDERED_TRACK_RATE_LIMITS]);
 });

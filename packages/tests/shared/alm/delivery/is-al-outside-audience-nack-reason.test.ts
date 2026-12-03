@@ -20,7 +20,8 @@ const OUTSIDE_AUDIENCE_BY_REASON = {
     unsupported: false,
     'no-publish-grant': false,
     'not-subscribed': true,
-    'before-entry': true
+    'before-entry': true,
+    'identity-conflict': false
 } satisfies Record<ALNackReason, boolean>;
 
 describe('a NACK that places one recipient outside the audience', () => {
