@@ -13,6 +13,7 @@ import type { ALDeliveryLifecycle } from '@shared/alm/delivery/al-delivery-lifec
 import type { GroupPublicationTopicPermissions } from '@shared/api/group-publication/group-publication-grants.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { RallarServerWsTopicPolicy } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
 import { createDefaultApiMiddlewareTestDouble } from '../../api-middleware-test-double.ts';
 import { createBrowserMessageSenderFixture, toQueuedMessageAdmission } from '../browser-message-sender-fixture.ts';
@@ -320,6 +321,7 @@ function createTopicPolicyDispatchFixture(input: TopicPolicyFixtureInput): Topic
     });
     const deliveries = new BrowserRallarDeliveryRegistry({
         nowMs: Date.now,
+        timers: createDefaultTimers(),
         retainTerminalMs: 100,
         maxEntries: 16,
         cancel: () => {}
