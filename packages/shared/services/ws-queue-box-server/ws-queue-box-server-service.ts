@@ -633,7 +633,11 @@ export class WsQueueBoxServerService {
             toRepairOutsideDrops(audience.dropped, narrowed),
             'durable'
         );
-        return this.outboundPlanning.planRepairMessage(message, { ...narrowed, admittedAudience: audience.eligible });
+        return this.outboundPlanning.planRepairMessage(message, {
+            ...narrowed,
+            admittedAudience: audience.eligible,
+            audienceJudged: audience.judged
+        });
     }
 
     /**
@@ -661,6 +665,7 @@ export class WsQueueBoxServerService {
             clusterPublisherRegistered: this.clusterPublication.hasPublisher(),
             admittedAudience: authority?.admittedAudience,
             admittedConnectionGenerationIds: authority?.admittedConnectionGenerationIds,
+            audienceJudged: authority?.audienceJudged === true,
             recipientScope: authority?.recipientScope,
             principalTargetId: authority?.principalTargetId,
             sessionInvalidation: authority?.sessionInvalidation,
@@ -871,6 +876,7 @@ export class WsQueueBoxServerService {
             clusterPublisherRegistered: this.clusterPublication.hasPublisher(),
             admittedAudience: authority?.admittedAudience,
             admittedConnectionGenerationIds: authority?.admittedConnectionGenerationIds,
+            audienceJudged: false,
             recipientScope: authority?.recipientScope
         });
         const outgoingMessage = dispatchPlan.lane !== 'volatile'

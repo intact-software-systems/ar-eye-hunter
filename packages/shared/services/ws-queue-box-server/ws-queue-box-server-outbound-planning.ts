@@ -109,11 +109,21 @@ export namespace WsQueueBoxServerOutboundPlanning {
         readonly admittedAudience: readonly string[] | undefined;
         /** The generations a granted topic's router captured for its admitted sessions; absent for every other message. */
         readonly admittedConnectionGenerationIds: Readonly<Record<string, string>> | undefined;
+        /**
+         * Whether this attempt's dequeue re-checked `admittedAudience`. Not read at `immediate`: that audience is the
+         * one the admission just captured.
+         */
+        readonly audienceJudged: boolean;
         readonly recipientScope?: StateScope;
         readonly principalTargetId?: string;
         readonly sessionInvalidation?: ALSessionInvalidationAuthority;
         readonly accountView?: ALAccountViewAuthority;
         readonly referenceKey?: Key;
+    }
+
+    /** A repair's request with the answer of the re-check its caller ran for it. */
+    export interface RepairRequest extends ALOutboundRepairRequest {
+        readonly audienceJudged: boolean;
     }
 
     export interface RecipientResolution {
@@ -128,6 +138,12 @@ export namespace WsQueueBoxServerOutboundPlanning {
         /** The audience the message was admitted or frozen to: never a session that joined after it (D24, D43). */
         readonly audience: readonly string[] | undefined;
         readonly capturedSessions: boolean;
+        /**
+         * A frozen-audience row this dequeue would send its captured audience though no re-check judged it (D498): it
+         * plans nobody, and its audience stays expected for the receipt's retry, which re-checks. With a cluster
+         * publisher the dequeue sends nobody itself and each instance's send re-checks.
+         */
+        readonly unjudgedFrozenAudience: boolean;
     }
 }
 
@@ -190,9 +206,10 @@ export class WsQueueBoxServerOutboundPlanning {
         const audience = admittedAudience ?? resolveALFrozenMulticastAudience(message.targets)?.recipientPeerIds;
         const awaitsRoute = shouldAwaitALRoute(normalized.effective);
         const resolveRecipients = phase === 'dequeue' || !awaitsRoute;
+        const resolution = this.toRecipientResolution(request, resolveRecipients, audience);
         const resolved = request.accountView !== undefined
             ? Either.ofRight([])
-            : this.readRecipients(message, this.toRecipientResolution(request, resolveRecipients, audience));
+            : this.readRecipients(message, resolution);
         if (resolved.right === undefined) {
             return toNoRouteDispatchPlan(
                 message,
@@ -200,7 +217,6 @@ export class WsQueueBoxServerOutboundPlanning {
             );
         }
         const recipients = resolved.right;
-        const sentPositionRecipients = toSentPositionRecipients(message, request);
         return {
             msg: message,
             dropReasonCode: undefined,
@@ -216,7 +232,7 @@ export class WsQueueBoxServerOutboundPlanning {
             ),
             repairTracking: toRepairTrackingPlan(normalized.effective),
             supersedenceTracking: toSupersedenceTrackingPlan(normalized.effective, message),
-            ...(sentPositionRecipients === undefined ? {} : { recordsSentPositions: sentPositionRecipients }),
+            ...toSentPositionRecording(message, request, resolution),
             ...toCapturedAuthority({ ...request, recipientScope })
         };
     }
@@ -233,8 +249,14 @@ export class WsQueueBoxServerOutboundPlanning {
             audienceJudgedAtSend: phase === 'dequeue' &&
                 (request.clusterPublisherRegistered || request.admittedAudience !== undefined),
             audience,
-            capturedSessions: this.readsCapturedSessions(message, request)
+            capturedSessions: this.readsCapturedSessions(message, request),
+            unjudgedFrozenAudience: phase === 'dequeue' && !request.clusterPublisherRegistered &&
+                audience !== undefined && this.isUnjudgedFrozenAudience(message, request.audienceJudged)
         };
+    }
+
+    private isUnjudgedFrozenAudience(message: ALMessage, audienceJudged: boolean): boolean {
+        return !audienceJudged && this.#targetResolution.requiresFrozenAudience(message);
     }
 
     /** A row whose audience was captured at admission resends only to those sessions, never re-resolving its targets. */
@@ -275,7 +297,7 @@ export class WsQueueBoxServerOutboundPlanning {
      */
     planRepairMessage(
         message: ALMessage,
-        request: ALOutboundRepairRequest
+        request: WsQueueBoxServerOutboundPlanning.RepairRequest
     ): ALOutboundDispatchPlan<WsQueueBoxServerPreparedMessage> | undefined {
         if (validateWsQueueBoxServerRecipientAuthority(message, request, request.referenceKey).length > 0) {
             return undefined;
@@ -306,12 +328,15 @@ export class WsQueueBoxServerOutboundPlanning {
         };
     }
 
-    /** An account view selects its principal's current sockets at the send, so its repair names no recipient here. */
+    /**
+     * An account view selects its principal's current sockets at the send, so its repair names no recipient here; a
+     * frozen-audience row is resent only to an audience its re-check judged.
+     */
     private readRepairRecipients(
         message: ALMessage,
-        request: ALOutboundRepairRequest
+        request: WsQueueBoxServerOutboundPlanning.RepairRequest
     ): readonly WsServerResolvedRecipient[] {
-        if (request.accountView !== undefined) {
+        if (request.accountView !== undefined || this.isUnjudgedFrozenAudience(message, request.audienceJudged)) {
             return [];
         }
         const requested = request.requestedByPeerId ? [request.requestedByPeerId] : request.failedPeerIds;
@@ -341,7 +366,9 @@ export class WsQueueBoxServerOutboundPlanning {
                 `Cannot route WS server outbound message ${message.id.msgId} without explicit targets`
             );
         }
-        if (!resolution.resolveRecipients || resolution.audience?.length === 0) {
+        if (
+            !resolution.resolveRecipients || resolution.audience?.length === 0 || resolution.unjudgedFrozenAudience
+        ) {
             return Either.ofRight([]);
         }
 
@@ -385,15 +412,18 @@ export class WsQueueBoxServerOutboundPlanning {
 /**
  * The dequeue sends the audience the re-check narrowed (D498), so it fixes those recipients' positions on a tracked
  * row at its dequeue, whether this outbound admitted the row (S4-R1) or a producer wrote it (S5-R6); an immediate send
- * is live-only and records nothing (D508), and neither does a row admitted to no audience.
+ * is live-only and records nothing (D508), and neither does a row admitted to no audience, nor a frozen-audience row no
+ * re-check judged, which this dequeue sends to nobody.
  */
-function toSentPositionRecipients(
+function toSentPositionRecording(
     message: ALMessage,
-    { phase, admittedAudience }: WsQueueBoxServerOutboundPlanning.Request
-): readonly string[] | undefined {
-    return phase === 'dequeue' && admittedAudience !== undefined && toALOrderingTrackKey(message) !== undefined
-        ? admittedAudience.filter((peerId) => peerId !== message.id.senderId)
-        : undefined;
+    { phase, admittedAudience }: WsQueueBoxServerOutboundPlanning.Request,
+    { unjudgedFrozenAudience }: WsQueueBoxServerOutboundPlanning.RecipientResolution
+): Partial<ALOutboundDispatchPlan<WsQueueBoxServerPreparedMessage>> {
+    const records = phase === 'dequeue' && !unjudgedFrozenAudience && toALOrderingTrackKey(message) !== undefined;
+    return records && admittedAudience !== undefined
+        ? { recordsSentPositions: admittedAudience.filter((peerId) => peerId !== message.id.senderId) }
+        : {};
 }
 
 /** The authority a dispatch carries on to its captured policy, each field only when the request names it. */

@@ -33,8 +33,8 @@ export class WsQueueBoxServerTargetResolution {
     }
 
     /**
-     * A granted topic's message reaches only the audience frozen at its admission (D487): no branch here resolves it
-     * from its targets, whichever callbacks the resolver supplies.
+     * A granted topic's message reaches only the audience frozen at its admission (D487): `resolveOutboundRecipients`
+     * and `resolveInboundRecipients` resolve nobody for it from its targets, whichever callbacks the resolver supplies.
      */
     requiresFrozenAudience(message: ALMessage): boolean {
         return this.#targetResolver.requiresFrozenAudience(message);
