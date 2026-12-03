@@ -19,16 +19,18 @@ import {
     toLeaderActivityWait
 } from '../leader-ack/leader-ack-commands.ts';
 import {
-    HAND_OVER_LEFT_OUT_ROLE,
     HAND_OVER_SEND_OPTIONS,
     HAND_OVER_SERVER_DELIVERY_MS,
     toCongestedAtAdmissionAssertions,
+    toInOrderOnceRecipientCommands
+} from './hand-over-commands.ts';
+import {
+    HAND_OVER_LEFT_OUT_ROLE,
     toCongestedAtAdmissionSends,
-    toInOrderOnceRecipientCommands,
     toLeftOutRecipientCommands,
     toNoGapNackWait,
     toOrderingReportCommittedWait
-} from './hand-over-commands.ts';
+} from './hand-over-left-out-commands.ts';
 
 /** The WS-leg sends that open the track without `recipient-b`, then the RTC send that is its first. */
 const WS_LEG_SENDS = [1, 2] as const;

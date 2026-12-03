@@ -922,6 +922,63 @@ Merge with slice 1 after #1005 (2026-12-03, slice 1 `ce25559c6`, which carries `
   - Over rtc, `ordering-gap-repair`, `lost-stream-start` and #1005's `room-rtc-missing-proof`, `room-rtc-forged-sender`
     and `room-rtc-forged-ordered-sequence` passed (`alm_s2_m3`, 10:29 to 10:31, load 1.3 to 2.0).
 
+Fix round after the final review (2026-12-03, on `f9a85c3b7`):
+
+- **The two report cells now fail on slice 1 (blocker).** Every WS-leg send in `hand-over-left-out` and
+  `hand-over-late-joiner` was a post-admission hand-over, which plans at stage `hand-over`, mints nothing and never
+  touches the floor, so the report was never needed. Their WS-leg sends are now best-effort sends RTC refuses
+  `congested` at admission while its leg is held at the watermark (`toCongestedAtAdmissionSends`), so each is a fresh
+  WS-leg admission; the sender waits for the committed admission of each report (`toOrderingReportCommittedWait`), so
+  neither cell can pass vacuously. The left-out helpers moved to `hand-over-left-out-commands.ts`, which keeps
+  `hand-over-commands.ts` under 12 runtime exports.
+  - Red with slice 1's runtime product files (`ce25559c6`, `al-control-type-ids.ts` kept for the cells' import) swapped
+    in (`alm_s2_f_red`, 11:09 to 11:10, load 4.1 to 2.3): 1 failed. `hand-over-left-out` timed out at
+    `observe-acknowledged-3` (`recipient-b` stalled on 2); `hand-over-late-joiner` failed `no-gap-nack` (`recipient-b`
+    asked for 1 and 2).
+  - Green on slice 2 (`alm_s2_f_a`, the five hand-over cells, 11:12 to 11:15, load 1.4 to 2.5): 3 passed, 4 skipped.
+- **The P2 wait keeps a sender's order (finding 2).** Each send polled on its own timer, so a later send could find
+  the floor clear and mint before an earlier waiter (the reviewer's probe: A=3, B=2). A track's own sequenced sends
+  now take turns (`KeyedSerialRuns`, held at most `2 × AL_ORDERING_REPORT_WAIT_MS`) through the wait and the admission.
+  Chaining the wait alone was not enough: the admissions still raced (2 of 5 runs inverted), since nothing serializes
+  outbound commits. Red, then green in 6 of 6 runs (`al-outbound-shared-ordering-head.test.ts`).
+- **A lost report costs one wait per sequence (finding 3).** A wait that runs out remembers the highest sequence it
+  found pending (a `LatestRepository` of 256 tracks); a later send waits only for one above it. Red at 1 085 ms, then
+  green; limit 3 states the bound. The wait takes `sessionId` instead of reaching through the connection service.
+- **A report past 256 recipients no longer fails its row (finding 4).** `toWsQueueBoxServerOrderingReport` returns
+  undefined past `collectionEntries`, `sendOrderingReport` contains its own errors, and the dequeue and the cluster
+  bridge send the report after the row's copies; limit 6 states it. A dequeued row with 300 recipients went to `RETRY`
+  before and completes now; the bridge test pins the report after the local sends. A client's live-only report names
+  the local recipients its fanout failed or found below their position as dropped.
+- **Ruling 8 answers only the ordering refusal (finding 5).** The inbound acceptance's `not-admitted` carries the plan's
+  `dropReasonCode` (absent for a refusal before any plan), and the ingress answers only `ordering-rejected`. The lane
+  reads the snapshot under `runStoreOperation`. Both tests were red (a false terminal on a store blip; a thrown
+  `QuotaExceededError`) and are green. Four test files that compared a plan refusal exactly now name its code.
+- **Ruling 13's cost is measured (finding 6)** and recorded under ruling 13. The report keeps its sender fence
+  (ruling 15): its position rows are blind forward-only writes.
+- **Nits.** A repeated report settles as `duplicate`; the floor's cap note and the outbound README state exactly what a
+  dropped wait costs and every place a report is sent from; the dispatch plan's tracking translations of the RTC
+  overlay, the WS client and the WS server are one module, `alm/outbound/tracking/to-al-outbound-tracking-plans.ts`
+  (a new feature folder, so `alm/outbound/` stays at its reviewed 22 files).
+- **Bundles.** The facade measured 345.03 KiB, over 345, so its budget rose to 346; the headless agent stayed under 448.
+- **Validation** (heavy commands under the heavy-suite lock).
+  - `npm run typecheck`: pass, tests typecheck 0 errors (11:24 to 11:25, load 1.4 to 3.8).
+  - Focused Vitest outside the sandbox (alm, services, al-contracts, multicast, resilience, the `al-*` and `webrtc-*`
+    tests, all of shared-web, shared-server websocket, queue-pubsub and performance, rallar-black-box and its
+    headless agent, shared-test): 1 488 files, 19 407 passed, 6 skipped, 1 failed, the facade budget, fixed above
+    (11:25 to 11:27, load 3.8 to 17.8, the governance checks running beside it).
+  - `test:bun:platform` outside the sandbox: 1 104 passed, 4 failed, all four in `ws-room-exclusive-claim.test.ts`,
+    which compared the refusal without its new drop code; fixed, 5 of 5 pass (11:27 to 11:28, load 17.8 to 11.8).
+  - `check:repo-style:changed -- origin/main HEAD`: one finding, `hand-over-commands.ts` at 12 runtime exports, fixed by
+    the split above; `check-test-structure-coupling.mjs --changed`, `check:test-reachability` and `check:direct-writes`:
+    pass (11:25 to 11:33).
+- **Lanes** (PostgreSQL API, a fresh database per set, dropped after, ports 18695, 5695 and 5696).
+  - Over ws, `ordering-resync`, `ordering-gap-repair`, `seeded-loss-unreceipted-stream`, `lost-stream-start` and
+    `buffered-track-drains` passed (`alm_s2_f_b`, 11:34 to 11:36, load 1.4 to 1.3).
+  - Over rtc, `ordering-gap-repair`, `lost-stream-start` and `room-rtc-forged-ordered-sequence` passed (`alm_s2_f_c`,
+    11:38 to 11:39, load 1.3 to 8.2).
+  - Over the strategy, `fallback-within-deadline` and `receipt-exhausted-fallback` passed (`alm_s2_f_d`, 11:41 to 11:42,
+    load 2.1 to 1.9).
+
 ## 8. Slices, in order, and the files each meets
 
 Every slice works test first, in a draft pull request, with Opus subagents for building and review. Every slice that

@@ -20,16 +20,18 @@ import {
     toLeaderActivityWait
 } from '../leader-ack/leader-ack-commands.ts';
 import {
-    HAND_OVER_LEFT_OUT_ROLE,
     HAND_OVER_SEND_OPTIONS,
     HAND_OVER_SERVER_DELIVERY_MS,
     toCongestedAtAdmissionAssertions,
+    toInOrderOnceRecipientCommands
+} from './hand-over-commands.ts';
+import {
+    HAND_OVER_LEFT_OUT_ROLE,
     toCongestedAtAdmissionSends,
-    toInOrderOnceRecipientCommands,
     toLeftOutRecipientCommands,
     toNoGapNackWait,
     toOrderingReportCommittedWait
-} from './hand-over-commands.ts';
+} from './hand-over-left-out-commands.ts';
 
 const TRACK_LENGTH = 5;
 /** The WS-leg send that asks for no receipt (W2) and the receipted one (W1's audience), each leaving `recipient-b` out. */
