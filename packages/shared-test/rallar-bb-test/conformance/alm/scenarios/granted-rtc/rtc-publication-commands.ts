@@ -73,6 +73,7 @@ export function toRtcArrivalWait(receiver: AlmConformanceStepInput): RallarBlack
     return { ...wait, match: { ...wait.match, payloadFields: { 'data.transport': 'rtc' } } };
 }
 
+/** A page that publishes the cell's signed frames rewritten, and the members whose absence windows its hold must outlast. */
 export interface RewritingPublisherInput {
     /** Its role is among the scenario's `principalRoles`. */
     readonly publisher: AlmConformanceStepInput;

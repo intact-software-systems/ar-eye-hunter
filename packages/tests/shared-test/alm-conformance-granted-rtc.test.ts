@@ -1059,15 +1059,31 @@ describe('a rewriting publisher\'s release', () => {
             })
         );
 
-    it('releases a hold in each cell that forges or strips a room frame, so the order below binds them all', () => {
-        expect(toRewritingCells('rtc').map(({ scenario, publisher }) => `${scenario.scenarioKey}:${publisher}`)).toEqual([
-            'granted-rtc-missing-proof:sender',
-            'granted-rtc-forged-sender:sender',
-            'room-rtc-missing-proof:sender',
-            'room-rtc-forged-sender:sender',
-            'room-rtc-forged-ordered-sequence:recipient-b'
-        ]);
-    });
+    /** The roles whose undelivered cue the publisher waits for, in its recipe's order. */
+    const toUndeliveredCueSenders = (recipe: RallarBlackBoxTestRecipe | undefined) =>
+        toNestedRecipeCommands(recipe).flatMap((command) => {
+            const sender = /-cue-(.+)-undelivered-received$/u.exec(command.commandId ?? '')?.[1];
+            return sender === undefined ? [] : [sender];
+        });
+
+    const ROOM_RTC_PUBLISHERS = [
+        'room-rtc-missing-proof:sender',
+        'room-rtc-forged-sender:sender',
+        'room-rtc-forged-ordered-sequence:recipient-b'
+    ];
+
+    it.each(
+        [
+            ['rtc', ['granted-rtc-missing-proof:sender', 'granted-rtc-forged-sender:sender', ...ROOM_RTC_PUBLISHERS]],
+            ['rtc-with-ws-fallback', ROOM_RTC_PUBLISHERS]
+        ] as const
+    )(
+        'over %s releases a hold in each cell that forges or strips a room frame, so the order below binds them all',
+        (carrier, publishers) => {
+            expect(toRewritingCells(carrier).map(({ scenario, publisher }) => `${scenario.scenarioKey}:${publisher}`))
+                .toEqual(publishers);
+        }
+    );
 
     /**
      * A publication still queued when the publisher heard its cue writes its frames after the cue: run 47174166760
@@ -1082,6 +1098,8 @@ describe('a rewriting publisher\'s release', () => {
                 const watchers = scenario.roles.filter((role) => toPublicationAbsences(toAlmConformanceRoleRecipe(scenario, role)).includes('publication'));
 
                 expect(watchers.length, scenario.scenarioKey).toBeGreaterThan(0);
+                // A publisher waiting for a member that never cues would hold until its cue wait times out.
+                expect(toUndeliveredCueSenders(publisherRecipe), scenario.scenarioKey).toEqual(watchers);
                 for (const watcher of watchers) {
                     const watcherRecipe = toAlmConformanceRoleRecipe(scenario, watcher);
                     const cue = `-cue-${watcher}-undelivered`;
