@@ -1,6 +1,10 @@
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import { isALFrozenMulticastRecipient } from '../../../al-contracts/al-frozen-multicast-audience.ts';
-import { resolveALOrderingPriorSeq, type ALOrderingObserverRole } from '../../../al-contracts/al-runtime.ts';
+import {
+    resolveALOrderingPriorSeq,
+    type ALOrderingObserverRole,
+    type ALOrderingTrackSnapshot
+} from '../../../al-contracts/al-runtime.ts';
 import { isALOrderingInformativePrior } from './is-al-ordering-track-start-owed.ts';
 
 /**
@@ -59,8 +63,8 @@ export interface ComputeALOrderingMissingSpanInput {
     readonly priorSeq: number | undefined;
     readonly lastContiguousSeq: number;
     readonly expectedSeq: number;
-    /** The track's buffered sequences above the position. */
-    readonly bufferedSeqs: ReadonlySet<number>;
+    /** The track as the observer holds it, its buffered sequences above the position; `undefined` for none. */
+    readonly snapshot: ALOrderingTrackSnapshot | undefined;
     /** Each buffered copy's own prior at this observer, by its sequence; a copy without one is absent. */
     readonly bufferedPriorSeqs: Readonly<Record<number, number>>;
 }
@@ -100,7 +104,7 @@ function computeALCarrierPriorMissingSpan(
     priorSeq: number
 ): ALOrderingMissingSpan {
     let owedSeq = priorSeq;
-    while (input.bufferedSeqs.has(owedSeq)) {
+    while (input.snapshot?.bufferedSeqs.includes(owedSeq)) {
         const belowSeq = input.bufferedPriorSeqs[owedSeq];
         if (belowSeq === undefined || belowSeq <= input.lastContiguousSeq) {
             return { from: input.expectedSeq, through: owedSeq - 1 };

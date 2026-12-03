@@ -137,7 +137,7 @@ function computeTrackedOrdering(track: ALOrderingTrackInput): ALOrderingAcceptan
         priorSeq: track.priorSeq,
         lastContiguousSeq,
         expectedSeq: track.expectedSeq,
-        bufferedSeqs: new Set(track.snapshot?.bufferedSeqs ?? []),
+        snapshot: track.snapshot,
         bufferedPriorSeqs: track.input.bufferedPriorSeqs
     });
     if (missing.through - (missing.from - 1) > AL_MESSAGE_RESOURCE_LIMITS.repairWindow) {
