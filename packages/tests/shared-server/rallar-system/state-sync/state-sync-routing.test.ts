@@ -311,6 +311,7 @@ function toGroupPresenceSession(input: GroupRoutingFixtureMember): GroupPresence
         generationId: `${input.sessionId}-generation`,
         connectionGenerationId: `${input.sessionId}-ws-generation`,
         publicationKey: null,
+        drainingAtEpochMs: null,
         generationVersion: 1,
         status: 'active',
         disconnectedAtEpochMs: null,

@@ -39,6 +39,23 @@ export function compareOverlayTopologyCausalTuple(
     return left.version > right.version ? 'dominates' : 'dominated';
 }
 
+/**
+ * A session relays the room's frames when the layout forwards through it: two of its neighbours are not neighbours of
+ * each other, so the frames between them pass the session. A tree's inner session relays; a full mesh's member does not.
+ * A layout's adjacency is symmetric, so one neighbour's next hops tell whether the two are neighbours. Only a relay
+ * drains before it leaves (ruling 8 of 2026-12-02): the browser asks to drain and the server marks the drain by this
+ * one rule.
+ */
+export function isLayoutRelay(
+    nextHopsBySessionId: RallarOverlayTopologySnapshot['nextHopsBySessionId'],
+    sessionId: string
+): boolean {
+    const neighbours = nextHopsBySessionId[sessionId] ?? [];
+    return neighbours.some((neighbour) =>
+        neighbours.some((other) => other !== neighbour && !nextHopsBySessionId[neighbour]?.includes(other))
+    );
+}
+
 export function toOverlayInfoForSession(
     snapshot: RallarOverlayTopologySnapshot,
     sessionId: string

@@ -792,6 +792,7 @@ function createDeltaGroupSession(
         generationId: `generation-${principalId}`,
         connectionGenerationId: `ws-generation-${principalId}`,
         publicationKey: null,
+        drainingAtEpochMs: null,
         generationVersion: 1,
         status: 'active',
         connectedAtEpochMs: 1,

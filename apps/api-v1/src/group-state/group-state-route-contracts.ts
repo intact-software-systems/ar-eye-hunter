@@ -31,6 +31,7 @@ import type {
     CreateGroupInviteRequest,
     CreateGroupRequest,
     DisconnectGroupPresenceSessionRequest,
+    DrainGroupPresenceSessionRequest,
     GrantGroupPublicationRequest,
     HeartbeatGroupPresenceSessionRequest,
     JoinGroupRequest,
@@ -323,6 +324,15 @@ export type GroupStateRouteCommandInput =
             groupId: string;
             sessionId: string;
             request: GroupStateRouteRequestWithId<HeartbeatGroupPresenceSessionRequest>;
+        }>
+    )
+    | (
+        & GroupStateRouteCommandInputBase
+        & Readonly<{
+            operation: 'drain-group-presence';
+            groupId: string;
+            sessionId: string;
+            request: GroupStateRouteRequestWithId<DrainGroupPresenceSessionRequest>;
         }>
     )
     | (

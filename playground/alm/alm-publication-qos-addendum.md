@@ -1596,7 +1596,8 @@ recovery has stated limits: a lost only or last frame under `ack: 'none'` is
 not recovered, and renewal held on direct links and not through an `rtc` relay
 until the relay statement rules (D680, D683, D693, D725 to D730 and the
 backlog); and the lost stream
-start over `rtc` is its own slice (D669). The held-send path is built (D696 to
+start over `rtc`, its own slice (D669), was delivered by #868; a start more than
+256 behind is still entered past. The held-send path is built (D696 to
 D700): a send the server keeps starts its receipt when the server admits it, at
 ingress or at its replay, so a send kept behind its room view and then admitted
 reads `admitted` and then `complete` or `timed-out` (D697); a kept send its room

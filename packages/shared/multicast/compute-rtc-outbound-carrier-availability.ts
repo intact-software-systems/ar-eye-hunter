@@ -3,7 +3,7 @@ import { resolveALFrozenMulticastAudience } from '../al-contracts/al-frozen-mult
 import type { ALMessageHandlingPlan } from '../al-contracts/al-policy.ts';
 import type { ALOutboundMessageRuntime } from '../alm/outbound/al-outbound-message-runtime.ts';
 import { isOverlayForGroupRef } from '../api/api-type-utils.ts';
-import { isAcceptedRoomLayoutOverlay } from '../repository/is-accepted-room-layout-overlay.ts';
+import { isRoutedRoomLayoutOverlay } from '../repository/is-accepted-room-layout-overlay.ts';
 import type { OverlayMulticasterContext } from './overlay-multicast-contracts.ts';
 import type { RtcOutboundObservation } from './read-rtc-outbound-observation.ts';
 import {
@@ -64,7 +64,7 @@ export function computeRtcOutboundCarrierAvailability(
         ingressHopVerdict: 'judged',
         nowMs: observation.nowMs
     });
-    const context = toAcceptedOverlayContext(observation);
+    const context = toRoutedOverlayContext(observation, input.selfPeerId);
     if (admission.kind === 'unauthorized' || admission.kind === 'not-room') {
         return admission.kind === 'unauthorized'
             ? admission
@@ -77,11 +77,13 @@ export function computeRtcOutboundCarrierAvailability(
     return admission.kind === 'pending' ? admission : { kind: 'available', admission, context };
 }
 
-export function toAcceptedOverlayContext(
-    observation: RtcOutboundObservation
+/** The room and the layout `selfPeerId` routes over (`isRoutedRoomLayoutOverlay`); undefined while it holds none. */
+export function toRoutedOverlayContext(
+    observation: RtcOutboundObservation,
+    selfPeerId: string
 ): OverlayMulticasterContext | undefined {
     const { overlayId, room, overlay, layoutChanges, nowMs } = observation;
-    return overlayId && room && isAcceptedRoomLayoutOverlay(overlay, room.group)
+    return overlayId && room && isRoutedRoomLayoutOverlay(overlay, room, selfPeerId)
         ? { overlayId, room, overlay, layoutChanges, nowMs }
         : undefined;
 }

@@ -162,6 +162,33 @@ describe('group presence summary evaluation time', () => {
         });
     });
 
+    it('advances the presence revision as a topology input change when only a session\'s drain mark changes', () => {
+        const read = createActivePresenceRead();
+        if (!read.current) {
+            throw new Error('Expected an active presence summary');
+        }
+        const current = read.current.value;
+        const draining = {
+            ...read,
+            presenceSessions: read.presenceSessions.map((entry) => ({
+                ...entry,
+                value: { ...entry.value, drainingAtEpochMs: 1_100 }
+            }))
+        };
+
+        expect(computeGroupPresenceSummary({ ref: REF, read: draining, nowEpochMs: 1_200 })).toMatchObject({
+            outcome: 'write',
+            publicationKeysOnly: false,
+            summary: {
+                causalRevision: {
+                    groupRevision: current.causalRevision.groupRevision,
+                    presenceRevision: current.causalRevision.presenceRevision + 1
+                },
+                activeSessions: current.activeSessions.map(() => expect.objectContaining({ drainingAtEpochMs: 1_100 }))
+            }
+        });
+    });
+
     it('validates an expiry-crossing no-op at the compute observation time', () => {
         const read = createExpiryCrossingRead();
         const computed = computeGroupPresenceSummary({
@@ -483,6 +510,7 @@ function createExpiryCrossingPresence(): ExpiryCrossingPresence {
         principalId: 'alice',
         ...admitted,
         publicationKey: null,
+        drainingAtEpochMs: null,
         lastHeartbeatAtEpochMs: 1_000,
         expiresAtEpochMs: 10_000,
         status: 'active',

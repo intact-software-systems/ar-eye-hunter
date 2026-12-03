@@ -461,6 +461,15 @@ with the same counts as above.
 
 ### A relay that leaves
 
+A relay's leave now drains first (#1011; plan item 22 in `plans/active/alm-v1-production-readiness.md`,
+rulings of 2026-11-30 and 2026-12-02). A churner whose accepted layout gives it two neighbours that
+are not neighbours of each other asks the server to drain. The room re-plans without it at once, while it still relays over
+the layout it holds. Once its room names a layout planned after the drain, it relays for half the
+overlap more, then writes its departure. A churner that is a leaf leaves as before. The figures below
+are the before: the runs of #995, with no drain.
+
+#### Before the drain
+
 In a room of six the accepted layout is a tree, and a stable subscriber can be fed only through a
 churner. When that churner leaves, the subscriber's lane to it closes, and frames sent until the new
 layout is accepted and its lanes open never reach it: a live frame is best-effort and is not
@@ -482,9 +491,54 @@ from `bfe02f600`, both a 30 s window of 60 frames; the final round ran from `692
 window of 90. In every final run a stable subscriber sat behind a churner and lost frames 14 and 15:
 the leave about 6.0 s into the window left about a second without a lane, at a 500 ms interval. The gate is kept: a stable subscriber's count is
 `minExpectedInboundMessages`, 57 of 60 or 86 of 90, so `six-agent-churn` fails whenever the gap
-costs a stable subscriber more than 3 of 60 frames, or more than 4 of 90, as round 2b did. A fix
-design is queued. Make-before-break covers a planned re-plan, whose old edges stay up through the
+costs a stable subscriber more than 3 of 60 frames, or more than 4 of 90, as round 2b did. The drain
+below closes the gap. Make-before-break covers a planned re-plan, whose old edges stay up through the
 transition; it does not cover a relay that leaves, whose edges close with it.
+
+#### After the drain
+
+Eleven runs of `six-agent-churn` over `rtc` passed, all on one 4-CPU machine. Three ran from
+`bf93dc6bb` at a one-minute load average of 6.6, 4.5 and 9.9. Eight ran in a row from `1d61f0de8`,
+the head whose relay rule leaves a full-mesh member out, at 7.3, 5.2, 3.2, 2.9, 2.0, 2.3, 3.4 and
+3.8. Each test took 1.1 or 1.2 min.
+
+In every run every stable subscriber observed 90 of 90. Each churner got every frame it was owed,
+none while away and none twice. In five of the eight later runs, a stable subscriber sat behind a
+churner in the layout that churner held when it left; in the three earlier runs, none did. Times
+are milliseconds from the publisher's first send:
+
+| Run (`1d61f0de8`) | Stable subscribers behind a churner | Lost frames | Drains: leave, layout without it planned, accepted | Departure     |
+| ----------------- | ----------------------------------- | ----------- | -------------------------------------------------- | ------------- |
+| 1                 | 03 and 04 behind 05; 02 behind 06   | none        | both 6,002-6,003; 6,066, 6,200                     | 13,848-13,858 |
+| 3                 | 02 behind 05 and 06                 | none        | both 6,003; 6,065, 6,183                           | 13,826-13,831 |
+| 6                 | 02 and 03 behind 05 and 06          | none        | both 6,001-6,002; 6,078, 6,219                     | 13,834-13,841 |
+| 7                 | 02, 03 and 04 behind 05             | none        | 05 6,003; 6,086, 6,224                             | 13,839        |
+| 8                 | 03 and 04 behind 05 and 06          | none        | both 6,003; 6,073, 6,201                           | 13,822-13,828 |
+
+Runs 2, 4 and 5 had no stable subscriber behind a churner. In run 4, and in the second cycle of runs
+3 and 8, 05 relayed only for 06 and drained the same way.
+
+- **The drain.** Twelve leaves drained. The layout without the churner was planned 62 to 96 ms after
+  its leave began, and accepted 129 to 237 ms after. The churner departed 7.62 to 7.66 s after that
+  acceptance: half the 15 s overlap, plus about 120 ms. Its lanes closed within 4 ms of its
+  departure. No leave waited the 5 s cap. A drained leave took 7.8 to 7.9 s from its start; every
+  other leave, including each from a full mesh, took 44 to 199 ms.
+- **Before `1d61f0de8`.** Under the earlier rule of two or more neighbours, every member of a full
+  mesh drained, though nobody was fed through it. In one run two churners drained 43 ms apart; the
+  layout one of them was judged on still had it as a leaf, so its drain was a no-op, and it waited
+  the full 5 s cap. `1d61f0de8` counts as a relay only a session with two neighbours that are not
+  neighbours of each other. It also leaves at once on an unmarked answer that names a layout other
+  than the one it holds.
+- **The window.** Every churner met frames after both rejoins. The latest drained second leave began
+  at 23,405 and departed at 31,171. That churner rejoined at 34,174, was ready at 35,509, and was
+  still owed 19 frames. A cycle-2 churner was owed 19 to 52 frames after its ready point; before the
+  drain it was owed 48 to 51. The last send was at 44,822 to 44,932.
+- **Rejoins.** Rejoin to ready took 347 to 2,224 ms in cycle 1 and 331 to 1,431 ms in cycle 2. Rejoin
+  to the first frame took 452 to 1,387 ms and 520 to 836 ms. Of the frames sent between a rejoin and
+  its ready point, 0 to 2 arrived and 0 to 2 were missed.
+
+These are observations of those runs on one machine under that load. The test asserts only the
+counts.
 
 The churn points have these limits:
 
