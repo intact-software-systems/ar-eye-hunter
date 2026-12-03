@@ -17,7 +17,8 @@ import {
     toPublicationWait,
     toPublishUntilConfirmedCommands
 } from '../topic-subscription/topic-subscription-publications.ts';
-import { GRANTED_RTC_CARRIERS, toGrantedRtcOwnerCommands, toRtcArrivalWait } from './granted-rtc-commands.ts';
+import { GRANTED_RTC_CARRIERS, toGrantedRtcOwnerCommands } from './granted-rtc-commands.ts';
+import { toRtcArrivalWait } from './rtc-publication-commands.ts';
 
 /**
  * The sender addresses its own principal on the granted topic. The owner grants that principal `subscribe` too, so the

@@ -152,6 +152,15 @@ function toAbsenceTimeouts(recipe: RallarBlackBoxTestRecipe | undefined): readon
     );
 }
 
+/** A publishing page first holds until its snapshot names its own key, then releases, before the cell's rewrite. */
+function toOwnKeyGate(role: keyof typeof CONFORMANCE_PRINCIPAL_IDS) {
+    const rewrite = { forgeSender: { principal: CONFORMANCE_PRINCIPAL_IDS[role] } };
+    return [
+        expect.objectContaining({ commandId: expect.stringMatching(/-own-key-hold-inject$/), action: { rewrite }, remaining: 'until-cleared' }),
+        expect.objectContaining({ commandId: expect.stringMatching(/-own-key-release$/), action: { rewrite }, remaining: 0 })
+    ];
+}
+
 function toRewriteFaults(recipe: RallarBlackBoxTestRecipe): readonly RallarBlackBoxTestCommand[] {
     return toNestedRecipeCommands(recipe).filter((command) =>
         command.kind === 'fault.inject' && command.carrier === 'rtc' && typeof command.action === 'object' &&
@@ -212,7 +221,8 @@ describe('the granted rtc cells', () => {
 
     it('creates a cell that names a principal only for a caller that names each of them, so a hosted manifest has none', () => {
         const namesPrincipal = ({ scenarioId }: AlmConformanceScenario) =>
-            scenarioId.startsWith('granted-rtc-') || scenarioId.startsWith('subscription-') || scenarioId === 'server-ordered-entry';
+            scenarioId.startsWith('granted-rtc-') || scenarioId.startsWith('subscription-') ||
+            scenarioId.startsWith('room-rtc-') || scenarioId === 'server-ordered-entry';
         for (const carrier of ALM_CONFORMANCE_CARRIERS) {
             const unnamed = createAlmConformanceRecipes({ ...toConformanceInput(carrier), principalIdsByRole: {} });
             const named = createAlmConformanceRecipes(toConformanceInput(carrier));
@@ -233,7 +243,10 @@ describe('the granted rtc cells', () => {
             'granted-rtc-revoked-publisher',
             'granted-rtc-unicast-delivered',
             // The same-principal cell grants the sender's principal, which its sibling shares.
-            'granted-rtc-principal-delivered'
+            'granted-rtc-principal-delivered',
+            // A room cell's publisher names its own principal to wait for its key: recipient-b forges in the ordered
+            // sequence cell, and the forged sender cell names recipient-b's principal.
+            'room-rtc-missing-proof'
         ]);
     });
 
@@ -365,6 +378,7 @@ describe('the granted rtc cells', () => {
         const rewrite = { forgeSender: { principal: CONFORMANCE_PRINCIPAL_IDS['recipient-b'] } };
 
         expect(toRewriteFaults(scenario.sender)).toEqual([
+            ...toOwnKeyGate('sender'),
             expect.objectContaining({ action: { rewrite }, remaining: 'until-cleared' }),
             expect.objectContaining({ action: { rewrite }, remaining: 0 })
         ]);
@@ -395,6 +409,7 @@ describe('the granted rtc cells', () => {
         const scenario = toGrantedRtcScenario('granted-rtc-missing-proof');
 
         expect(toRewriteFaults(scenario.sender)).toEqual([
+            ...toOwnKeyGate('sender'),
             expect.objectContaining({ action: { rewrite: 'strip-proof' }, remaining: 'until-cleared' }),
             expect.objectContaining({ action: { rewrite: 'strip-proof' }, remaining: 0 })
         ]);
@@ -900,6 +915,132 @@ describe('the granted rtc cells', () => {
         expect(toTopologyCommand('granted-rtc-ordered-relay', '-topology-reset')).toBe(
             '{"kind":"http.request","commandId":"alm-rtc-granted-rtc-ordered-relay-receiver-topology-reset","timeoutMs":5000,"request":{"method":"DELETE","path":"/api/state/apps/app/workspaces/ws/groups/room-alm/topology/config/requests/alm-topology-{runtimeIdentity}-rtc-granted-rtc-ordered-relay-receiver-topology-reset"},"response":{"body":"json","acceptedStatusCodes":[200]},"metadata":{"purpose":"The room owner\'s reset of the room\'s topology config."}}'
         );
+    });
+});
+
+describe('the room rtc cells', () => {
+    const MEMBERS_TOPIC_ID = 'room.alm-conformance';
+    const toRoomRtcScenario = (scenarioId: string, carrier: AlmConformanceCarrier) => toGrantedRtcScenarioOver(scenarioId, carrier);
+    /** The cell's own publications: every send but the cues, which ride WS on the members topic. */
+    const toPublicationSends = (recipe: RallarBlackBoxTestRecipe | undefined) =>
+        toNestedRecipeCommands(recipe).flatMap((command) =>
+            command.kind === 'messages.send' && !('replayOnCarrier' in command) && command.carrier !== 'ws' ? [command] : []
+        );
+    const toRefusal = (scenarioKey: string, carrier: AlmConformanceCarrier, code: string) =>
+        `"typeId":"alm.conformance.${carrier}.${scenarioKey}","carrier":"rtc","outcome":"unauthorized","reason":"unauthorized: ${code}"`;
+
+    it('plans the three room frame proof cells three-agent over both carriers that lead with rtc, full-only, after the granted cells that keep the topology', () => {
+        const keys = ['room-rtc-missing-proof', 'room-rtc-forged-sender', 'room-rtc-forged-ordered-sequence'];
+        for (const carrier of ALM_CONFORMANCE_CARRIERS) {
+            const scenarios = createAlmConformanceRecipes(toConformanceInput(carrier));
+            const room = scenarios.filter(({ scenarioId }) => scenarioId.startsWith('room-rtc-'));
+
+            expect(room.map(({ scenarioKey }) => scenarioKey), carrier).toEqual(carrier === 'ws' ? [] : keys);
+            expect(room.every(({ laneFamily, tags }) => laneFamily === 'three-agent' && tags.join() === 'full')).toBe(true);
+            for (const scenario of room) {
+                const sends = [scenario.sender, scenario.receiver, scenario.recipientB].flatMap(toPublicationSends);
+                expect(sends.length, scenario.scenarioKey).toBeGreaterThan(0);
+                expect(sends.every((send) => send.topicId === MEMBERS_TOPIC_ID && send.carrier === carrier)).toBe(true);
+            }
+        }
+        const rtcKeys = createAlmConformanceRecipes(toConformanceInput('rtc')).map(({ scenarioKey }) => scenarioKey);
+        expect(rtcKeys.indexOf('room-rtc-missing-proof')).toBe(rtcKeys.indexOf('granted-rtc-list-lane-roles') + 1);
+    });
+
+    it.each(['rtc', 'rtc-with-ws-fallback'] as const)(
+        'strips the proof of an ack: none room send over %s, and both members drop it missing-proof and deliver nothing',
+        (carrier) => {
+            const scenario = toRoomRtcScenario('room-rtc-missing-proof', carrier);
+
+            expect(toRewriteFaults(scenario.sender)).toEqual([
+                ...toOwnKeyGate('sender'),
+                expect.objectContaining({ action: { rewrite: 'strip-proof' }, remaining: 'until-cleared' }),
+                expect.objectContaining({ action: { rewrite: 'strip-proof' }, remaining: 0 })
+            ]);
+            expect(toStepIndex(scenario.sender, '-own-key-release')).toBeLessThan(toStepIndex(scenario.sender, '-publish-send'));
+            expect(toPublicationSends(scenario.sender)).toEqual([expect.objectContaining({ ack: 'none', reliability: 'best-effort' })]);
+            expect(toPublicationSends(scenario.sender)[0]).not.toHaveProperty('orderingKey');
+            for (const member of [scenario.receiver, scenario.recipientB]) {
+                expect(toOutcomeWaits(member), member?.recipeId).toEqual([toRefusal('room-rtc-missing-proof', carrier, 'missing-proof')]);
+                expect(toPublicationAbsences(member), member?.recipeId).toEqual(['publication']);
+            }
+        }
+    );
+
+    it.each(['rtc', 'rtc-with-ws-fallback'] as const)(
+        'forges an ack: none room send over %s as recipient-b, and both members drop it invalid-signature before its absence',
+        (carrier) => {
+            const scenario = toRoomRtcScenario('room-rtc-forged-sender', carrier);
+            const rewrite = { forgeSender: { principal: CONFORMANCE_PRINCIPAL_IDS['recipient-b'] } };
+
+            expect(toRewriteFaults(scenario.sender)).toEqual([
+                ...toOwnKeyGate('sender'),
+                expect.objectContaining({ action: { rewrite }, remaining: 'until-cleared' }),
+                expect.objectContaining({ action: { rewrite }, remaining: 0 })
+            ]);
+            expect(toStepIndex(scenario.sender, '-own-key-release')).toBeLessThan(toStepIndex(scenario.sender, '-publish-send'));
+            expect(toPublicationSends(scenario.sender)).toEqual([expect.objectContaining({ ack: 'none' })]);
+            for (const member of [scenario.receiver, scenario.recipientB]) {
+                expect(toOutcomeWaits(member), member?.recipeId).toEqual([toRefusal('room-rtc-forged-sender', carrier, 'invalid-signature')]);
+                expect(toStepIndex(member, '-invalid-signature-outcome')).toBeLessThan(toStepIndex(member, '-absent-publication'));
+            }
+            expect(toStepIndex(scenario.recipientB, '-invalid-signature-outcome'))
+                .toBeLessThan(toStepIndex(scenario.recipientB, '-cue-refused-received'));
+        }
+    );
+
+    describe.each(['rtc', 'rtc-with-ws-fallback'] as const)('the forged ordered sequence over %s (S2)', (carrier) => {
+        const scenario = toRoomRtcScenario('room-rtc-forged-ordered-sequence', carrier);
+        const [origin] = toPublicationSends(scenario.sender);
+        const forged = toPublicationSends(scenario.recipientB);
+
+        it('has recipient-b forge the sender unsigned on the sender\'s track, asking no receipt, until the receiver refused one, then release and cue (D759)', () => {
+            const rewrite = { forgeUnsignedSender: { principal: CONFORMANCE_PRINCIPAL_IDS.sender } };
+
+            expect(toRewriteFaults(scenario.recipientB!)).toEqual([
+                ...toOwnKeyGate('recipient-b'),
+                expect.objectContaining({ action: { rewrite }, remaining: 'until-cleared' }),
+                expect.objectContaining({ action: { rewrite }, remaining: 0 })
+            ]);
+            expect(toStepIndex(scenario.recipientB, '-own-key-release')).toBeLessThan(toStepIndex(scenario.recipientB, '-publish-send'));
+            expect(forged).toEqual([expect.objectContaining({ ack: 'none', orderingKey: origin?.orderingKey })]);
+            expect(forged[0]).not.toHaveProperty('seq');
+            expect(toStepIndex(scenario.recipientB, '-rewrite-release'))
+                .toBeLessThan(toStepIndex(scenario.recipientB, '-cue-released'));
+        });
+
+        it('has the sender send sequence 1 of its track asking a receiver receipt only after the release, and read it acknowledged', () => {
+            expect(origin).toMatchObject({
+                ack: 'receiver',
+                reliability: 'at-least-once',
+                seq: 1,
+                orderingKey: `alm-${carrier}-room-rtc-forged-ordered-sequence`
+            });
+            expect(toRewriteFaults(scenario.sender)).toEqual(toOwnKeyGate('sender'));
+            expect(toStepIndex(scenario.sender, '-own-key-release')).toBeLessThan(toStepIndex(scenario.sender, '-send-1'));
+            expect(toStepIndex(scenario.sender, '-cue-released-received')).toBeLessThan(toStepIndex(scenario.sender, '-send-1'));
+            expect(toNestedRecipeCommands(scenario.sender).find((command) => command.commandId?.endsWith('-assert-reached-1')))
+                .toMatchObject({ expected: 'acknowledged' });
+        });
+
+        it('has the receiver refuse a forged copy for its missing proof and deliver none, then enter the origin\'s track at its copy, prior 0, with no omission', () => {
+            const receiver = toNestedRecipeCommands(scenario.receiver);
+            const positions = receiver.flatMap((command) =>
+                command.kind === 'wait' && command.match.payloadFields?.['data.kind'] === 'ordering-position'
+                    ? [[command.match.payloadFields['data.status'], command.match.payloadFields['data.priorSeq'], command.absent ?? false]]
+                    : []
+            );
+
+            expect(toOutcomeWaits(scenario.receiver)).toEqual([
+                toRefusal('room-rtc-forged-ordered-sequence', carrier, 'missing-proof'),
+                expect.stringContaining(`"trackKey":"${origin?.orderingKey}:{resultCache.`),
+                expect.stringContaining(`"trackKey":"${origin?.orderingKey}:{resultCache.`)
+            ]);
+            expect(toPublicationAbsences(scenario.receiver)).toEqual(['publication']);
+            expect(positions).toEqual([['entered', 0, false], ['omitted', undefined, true]]);
+            expect(toStepIndex(scenario.receiver, '-missing-proof-outcome'))
+                .toBeLessThan(toStepIndex(scenario.receiver, '-received-origin'));
+        });
     });
 });
 

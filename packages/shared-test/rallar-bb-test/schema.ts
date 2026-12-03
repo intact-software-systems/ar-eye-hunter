@@ -516,14 +516,18 @@ const faultActionSchema: JsonSchema = {
         faultJitterActionSchema
     ]
 };
+const faultForgedPrincipalSchema = strictObjectSchema(RALLAR_BLACK_BOX_COMMAND_OBJECT_FIELDS.faultForgedPrincipal, {
+    principal: nonEmptyStringSchema
+});
 const faultRewriteActionSchema = strictObjectSchema(RALLAR_BLACK_BOX_COMMAND_OBJECT_FIELDS.faultRewriteAction, {
     rewrite: {
         oneOf: [
             { const: 'strip-proof' },
             strictObjectSchema(RALLAR_BLACK_BOX_COMMAND_OBJECT_FIELDS.faultForgedSender, {
-                forgeSender: strictObjectSchema(RALLAR_BLACK_BOX_COMMAND_OBJECT_FIELDS.faultForgedPrincipal, {
-                    principal: nonEmptyStringSchema
-                })
+                forgeSender: faultForgedPrincipalSchema
+            }),
+            strictObjectSchema(RALLAR_BLACK_BOX_COMMAND_OBJECT_FIELDS.faultForgedUnsignedSender, {
+                forgeUnsignedSender: faultForgedPrincipalSchema
             })
         ]
     }

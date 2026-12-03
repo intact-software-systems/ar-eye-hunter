@@ -179,8 +179,7 @@ class AcknowledgementFixture {
                             senderId: 'origin',
                             source: this.source,
                             supersedenceKey: null,
-                            deliveredLocally: true,
-                            originAuthenticated: false
+                            deliveredLocally: true
                         },
                         expireAtTimestamp
                     },

@@ -15,9 +15,13 @@ import { SeededTransportFaultDraws } from './seeded-transport-fault-draws.ts';
 
 export type TransportFaultCarrier = 'ws' | 'rtc';
 
-/** A forged sender keeps the origin's signature, so only a verifier that reads the named key can tell. */
+/**
+ * A forged sender keeps the origin's signature, so only a verifier that reads the named key can tell. An unsigned
+ * forged sender carries no proof at all, as a member that signs nothing would send it.
+ */
 export type TransportFaultRewrite =
     | Readonly<{ kind: 'forge-sender'; senderId: string; keyId: string; }>
+    | Readonly<{ kind: 'forge-unsigned-sender'; senderId: string; }>
     | Readonly<{ kind: 'strip-proof'; }>;
 
 /** Only an RTC send meets `rewrite`: injection refuses a rewriting fault on any other carrier. */
@@ -218,9 +222,15 @@ function toRewrittenFrame(serialized: string, rewrite: TransportFaultRewrite): s
     if (rewrite.kind === 'strip-proof') {
         return JSON.stringify(unsigned);
     }
-    return JSON.stringify({
+    const forged = {
         ...unsigned,
-        id: { ...(isApiJsonObject(unsigned.id) ? unsigned.id : {}), senderId: rewrite.senderId },
+        id: { ...(isApiJsonObject(unsigned.id) ? unsigned.id : {}), senderId: rewrite.senderId }
+    };
+    if (rewrite.kind === 'forge-unsigned-sender') {
+        return JSON.stringify(forged);
+    }
+    return JSON.stringify({
+        ...forged,
         ...(proof === undefined ? {} : { proof: isApiJsonObject(proof) ? { ...proof, keyId: rewrite.keyId } : proof })
     });
 }

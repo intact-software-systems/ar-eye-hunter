@@ -109,8 +109,7 @@ function computeArrival(
             senderId: 'origin',
             source: { kind: 'rtc-peer', peerId: 'parent' },
             supersedenceKey: null,
-            deliveredLocally: false,
-            originAuthenticated: false
+            deliveredLocally: false
         },
         pending: row,
         acks,
@@ -387,8 +386,7 @@ describe('a child\'s gap NACK at a relay that keeps no row for a message asking 
                 senderId: 'origin',
                 source: { kind: 'rtc-peer', peerId: 'parent' },
                 supersedenceKey: null,
-                deliveredLocally: false,
-                originAuthenticated: false
+                deliveredLocally: false
             },
             arrivalPeerId: 'parent',
             route: { isLayoutChild: false, upstreamPeerId: undefined, relayHops: AL_GAP_NACK_RELAY_HOP_LIMIT },
