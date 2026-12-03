@@ -305,21 +305,22 @@ describe('browser RTC peer admission', () => {
             expect(runtime.manager.readDiagnostics().reconcileRunCount).toBe(passesBefore + 1);
         });
 
-        it('an accepted peer\'s offer at a full cap with no early peer is refused and no peer closes', async () => {
-            const runtime = await createFullCapRuntime({ accepted, planned: accepted });
-            // The replaced layout's edges stay retained for their grace and fill the cap with the new layout's.
-            for (const overlays of [runtime.acceptedOverlays, runtime.plannedOverlays]) {
-                overlays.set(toScopedOverlayId(runtime.group.group), {
-                    ...acceptedOverlay(runtime.group),
-                    overlayVersion: 3,
-                    nextHopSessionIds: early
-                });
-            }
-            await runtime.manager.notifyOverlayTopologyChanged();
-            expect(sortedKnownPeerIds(runtime)).toEqual([...accepted, ...early]);
+        it('an accepted peer\'s offer at a cap full of a replaced layout\'s retained edges closes the oldest one, ends its retention and is admitted at once', async () => {
+            const runtime = await createFullCapRuntimeOverReplacedLayout(accepted, early);
             await hydrateSecondRoomWithoutReconcile(runtime, ['c1']);
 
             expect(await runtime.connection.receive(offer('c1'))).toBeUndefined();
+
+            expect(runtime.connection.nativePeer('c1').remoteDescription?.type).toBe('offer');
+            expect(sortedKnownPeerIds(runtime)).toEqual(['a2', 'a3', 'a4', 'a5', ...early, 'c1']);
+            expect(runtime.groupPeerLedger.retainedPeers.getRetainedPeerConnections().has('a1')).toBe(false);
+            expect(runtime.manager.readDiagnostics()).toMatchObject({ retainedEvictionCount: 1, disconnectCount: 0 });
+        });
+
+        it('an offer from a peer of a layout this browser has not adopted yet is held while a replaced layout\'s retained edge could make room', async () => {
+            const runtime = await createFullCapRuntimeOverReplacedLayout(accepted, early);
+
+            expect(await runtime.connection.receive(offer('c1'))).toBe('retry');
 
             expect(runtime.connection.service.readPeer('c1')).toBeUndefined();
             expect(sortedKnownPeerIds(runtime)).toEqual([...accepted, ...early]);
@@ -401,7 +402,7 @@ describe('browser RTC peer admission', () => {
             expect(sortedKnownPeerIds(runtime)).toEqual([...accepted, ...newPeers]);
         });
 
-        it('with no early peer known, such an offer at the cap is refused, not held', async () => {
+        it('with no peer the cap could close for it, such an offer at the cap is refused, not held', async () => {
             const fullAccepted = [...accepted, ...early];
             const runtime = await createFullCapRuntime({ accepted: fullAccepted, planned: fullAccepted });
 
@@ -466,6 +467,25 @@ async function createFullCapRuntime(layouts: FullCapLayouts): Promise<AdmissionR
     await connection.service.connectSignaler();
     await manager.acceptGroupUpdate(group);
     return { group, manager, groupPeerLedger, connection, acceptedOverlays, plannedOverlays };
+}
+
+// The replaced layout's edges stay retained for their grace and fill the cap with the new layout's; no early peer is known.
+async function createFullCapRuntimeOverReplacedLayout(
+    replaced: readonly string[],
+    accepted: readonly string[]
+): Promise<AdmissionRuntime> {
+    const runtime = await createFullCapRuntime({ accepted: replaced, planned: replaced });
+    for (const overlays of [runtime.acceptedOverlays, runtime.plannedOverlays]) {
+        overlays.set(toScopedOverlayId(runtime.group.group), {
+            ...acceptedOverlay(runtime.group),
+            overlayVersion: 3,
+            nextHopSessionIds: accepted
+        });
+    }
+    await runtime.manager.notifyOverlayTopologyChanged();
+    expect(sortedKnownPeerIds(runtime)).toEqual([...replaced, ...accepted]);
+    expect(runtime.manager.readDiagnostics()).toMatchObject({ retainedCreatedCount: replaced.length });
+    return runtime;
 }
 
 // Hydrates the room's state without the reconcile the read-through would run, so its accepted peer's offer arrives

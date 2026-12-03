@@ -601,7 +601,8 @@ allocation. A failed or reset peer record does not grant replacement permission.
 The browser builds the group peer ledger and the admission over it before the
 connection service, and the service takes that admission at construction; it has
 no startup phase. Before a room names a peer the admission answers an inbound
-offer with `retry` (`deny` at a full cap with no early peer to close) and an
+offer with `retry` (`deny` at a full cap with no early peer and no edge retained
+from a replaced layout to close) and an
 outbound dial with `deny`, both under the reason `stage-layout-mismatch`, and a
 layout adoption releases the held offers it now admits. Automatic reconciliation, direct lane requests, and incoming offers
 use the same cached group permission. Signaling

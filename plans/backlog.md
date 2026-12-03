@@ -1446,9 +1446,8 @@ and it has no status list.
   until their deadline. At a 30 s send lifetime, three members of one room cannot each sustain more than about
   16.7 volatile messages a second; the browser spec of the overlap sends 10 a second. A workload figure for the
   publication work, not a defect of the overlap.
-- Peer cap and the early dial (D646): an accepted offer at a cap full of a replaced layout's retained edges is refused;
-  the cap closes early peers only for it. What a full cap does to the overlap is stated in D646; admission still
-  lists a replaced layout's neighbours for their window whether or not their edges are open.
+- Peer cap and the early dial (D646): what a full cap does to the overlap is stated in D646; admission still lists a
+  replaced layout's neighbours for their window whether or not their edges are open.
 - A stale planned layout counts for up to 60 s: the rule owner (`resolveRtcRoomRoutingEdges`) and the dial policy
   (`selectGroupEarlyDialPeerIds`) take whatever the planned slot holds, and a planned layout that the accepted one has
   moved past stays until the planned slot is replaced or removed, at most 60 s. It costs early dials in the cap's
