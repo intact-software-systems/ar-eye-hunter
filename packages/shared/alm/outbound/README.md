@@ -604,7 +604,20 @@ that terminal commit can still complete a live receipt, but an ACK at or after t
 is refused even if a receipt can still be read. Every carrier discards `acceptControlMessage`'s answer, so repair
 admission records it as the `control-admission` outbound diagnostic (outcome, the reasons of a
 `rejected` or `duplicate` refusal, a NACK's own reason and the track it asks about, a repair's gap request number
-and requester, and how the admission ran) for every control it decides. A control whose every in-call commit lost to this owner's
+and requester, and how the admission ran) for every control it decides. A control or server receipt that arrives
+while the lane's batch runs is admitted by that batch in a turn (`ALWorkHandler.runInTurn`), between two of its claims:
+after the claim in flight and the expedited claims it took, before its next claim, so its reads and commits never run
+beside a claim the batch runs one at a time. A batch's dequeue group (`runClaimGroup`) is not such a claim: its
+attempts start together when the batch starts and stay in flight beside the turns, so on a lane that admits dequeued
+rows -- the WS server's -- a control still races the grouped rows' commits for the message fence. Turns run oldest
+first among those waiting. One handed after the batch's last turns runs in the batch a commit owes, or at once when no
+commit is owed. At most a page (16) of arrivals wait per lane. The bound on their wait is per step of the batch, not
+in all: any one step -- a claim with its successor claim, an expedited claim, the finalize sweep and selection, or the release flush -- that holds them past
+`AL_WORK_TURN_MAX_WAIT_MS` (3 s) starts every one waiting at once, and arrivals until the batch's next step go direct.
+A chain of steps, expedited reruns or several expedited rows, can hold a turn for a multiple of 3 s; its wait behind
+other turns counts toward no bound. One past the page, one behind such an outlier step,
+and one that meets no batch is admitted the same way by the call itself, beside the batch and possibly ahead of older
+waiting turns (P4). A turn's verdict still reads `admission: 'direct'`. A control whose every in-call commit lost to this owner's
 own writes reads `pending-control` and is retained as `admit-control` work, which `expedite()` puts ahead of the
 running batch's remaining claims, behind the controls parked before it: expedited replays run oldest first, and one
 that answers `retry` with runs left runs again in its own place. Its verdict on arrival reads `admission: 'direct'`,

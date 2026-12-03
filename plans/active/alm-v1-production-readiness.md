@@ -3184,7 +3184,15 @@ and added one row to the matrix.
     failed on the slow runners: the direct admission's wait behind the durable batch on the shared
     database is not changed by #1003, so the cells stay open in the flake ledger. Ruled 2026-12-02,
     "Own PR, started now (Recommended)": P4's fix is designed, ruled and built in the next pull
-    request, and the relayed gap cells stay intermittent until it lands. Joined on 2026-12-02: a control whose commit conflicts, once its expedited runs lose, replays on the generic backoff of up to 16 s against a receipt budget of three 2 s windows (D670); #1003's probe read 7 to 15 s from arrival to commit on slow backends, a cause not traced to the backoff.
+    request, and the relayed gap cells stay intermittent until it lands. Joined on 2026-12-02: a
+    control whose commit conflicts, once its expedited runs lose, replays on the generic backoff of
+    up to 16 s against a receipt budget of three 2 s windows (D670); #1003's probe read 7 to 15 s
+    from arrival to commit on slow backends, a cause not traced to the backoff. #1025 built P4: while
+    a lane's batch runs, an arriving control is admitted by the batch between its claims, in
+    memory, a page at a time, each waiting at most 3 s behind one batch step. On three full-scope
+    lane runs parked controls fell to 1, 1 and 8 a run and no claim ran twice, but on the one slow
+    runner (70.06 ms/op) both relayed gap cells still failed at their gap-request waits, with a
+    27.1 s durable batch: the cells stay open in the flake ledger.
 19. **A review of the row lock on claimed queue rows (A10, question 5).** Done (#981). As the
     maintainer asked: "review that it is actually the right choice and not just an agent that did
     something without checking around". The review found the lock correct and kept it, recorded it
@@ -4453,6 +4461,28 @@ an item's note holds the detail, the line names the item.
     slice: #1003 stays in draft while P4 is designed, ruled and built in it. One pull request closes
     the lane intermittent, but the verified part waits for the design round." Ruled: "Own PR,
     started now (Recommended)" (queue item 18).
+  - Decided under the maintainer's overnight instruction of 2026-12-02, to be confirmed (R1b and P4,
+    queue item 18; each with its options and its cost if wrong in #1003, #1024 and #1025):
+    - #1003's one line of registry description moved to #1024, which waits for the maintainer:
+      "Move it to its own PR (Recommended)", over "Keep it in #1003".
+    - P4's design, the batch admits a control between claims: accepted.
+    - How the origin admits a control while its lane's batch runs: "The batch admits it between
+      claims (Recommended)", over "Park it at once" and "Separate the lanes' databases".
+    - Where it applies: "Every composition (Recommended)", over "The browser only".
+    - The bound: "A page of turns, then direct (Recommended)", over "No bound".
+    - The batch's end: "A batch runs the turns waiting when it reaches them; later ones go to the
+      next batch (Recommended)", over "The batch does not end while turns are queued".
+    - Where the turn queue lives: "Beside the handler, in `alm/work/` (Recommended)", over raising
+      `packages/shared/resilience`'s density disposition from 22 to 23.
+    - A batch's end with turns waiting: "Run them directly unless a commit is owed (Recommended)",
+      over "Start a follow-up batch for them".
+    - A turn's wait behind the claim in flight: "Bounded at 3 s per step, then direct
+      (Recommended)", over "Unbounded".
+    - The lane runs on #1025's branch: ordinary CI, dispatched one at a time, not the parked spend
+      on rented servers (the controller session's reading).
+    - #1025 goes ready with the relayed gap cells still red on a slow runner: "Ready, the cells stay
+      open in the ledger (Recommended)", over "Hold in draft for more lane runs". Cost if wrong: a
+      change that does not cure the cells lands; it is reverted in one pull request.
 - **AppInbox (A10), the evening of 2026-11-29: which record of questions 4, 7, 8, 9 and 10 is
   right.** Asked because the review and the doctrine on `main` (after the other session's #982 and
   #986) said questions 4, 7, 8, 9 and 10 are unanswered, while this session recorded answers.

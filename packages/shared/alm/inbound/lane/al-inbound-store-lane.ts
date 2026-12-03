@@ -5,6 +5,7 @@ import type { ALStoreDurability } from '../../../al-contracts/al-policy.ts';
 import { NonRetryableException } from '../../../queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
 import { EntityStatus, type ResourceEntry } from '../../../queuebox/ResourceEntry.ts';
 import { Either } from '../../../resilience/Either.ts';
+import { createDefaultBackgroundTimers } from '../../../resilience/timers.ts';
 import { AL_VOLATILE_STORE_EVICTION_INTERVAL_MS } from '../../ALStoreRetention.ts';
 import { ALStorageReadiness } from '../../storage/al-storage-readiness.ts';
 import type { ALStorageRecoveryReporter } from '../../storage/al-storage-recovery-reporter.ts';
@@ -670,6 +671,7 @@ export class ALInboundStoreLane {
     ): ALWorkHandler<ALInboundOrderedDelivery.Position> {
         const { input, dependencies } = this;
         return new ALWorkHandler<ALInboundOrderedDelivery.Position>({
+            timers: createDefaultBackgroundTimers(),
             workerId: input.workerId,
             port: workPort,
             queueEngine: dependencies.queueEngine,

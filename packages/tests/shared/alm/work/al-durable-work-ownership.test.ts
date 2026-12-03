@@ -25,6 +25,7 @@ import {
 import type { ALWorkCommittedRows } from '@shared/alm/work/al-work-readiness-memory.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 
+import { createManualTimers } from '../../resilience/manual-timers.ts';
 import {
     createInboundTestMessage,
     createInboundTestRuntime,
@@ -201,6 +202,7 @@ function createOwnedHandler<TOwnership extends ALDurableWorkOwnership>(ownership
     const diagnostics: ALWorkDiagnostics[] = [];
     const probes: ALWorkReadinessProbeDiagnostics[] = [];
     const handler = new ALWorkHandler({
+        timers: createManualTimers(0),
         workerId: 'owned-worker',
         port: fakePort({
             claims: ['w-1'],

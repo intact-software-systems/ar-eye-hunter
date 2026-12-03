@@ -41,6 +41,7 @@ import { EntityStatus, toResourceEntryWithKey, type ResourceEntry } from '@share
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 
 import { ALInboundAcknowledgementEvidence } from '@shared/alm/inbound/control/al-inbound-acknowledgement-evidence.ts';
+import { createManualTimers } from '../resilience/manual-timers.ts';
 import {
     createInboundTestMessage,
     createInboundTestRuntime,
@@ -165,6 +166,7 @@ describe('outbound work owner IndexedDB scan volume', () => {
         let nowMs = NOW_MS;
         const engine = new InboxOutboxEngine();
         const handler = new ALWorkHandler({
+            timers: createManualTimers(0),
             workerId: 'al-outbound:counts',
             port,
             queueEngine: engine,
@@ -198,6 +200,7 @@ describe('outbound work owner IndexedDB scan volume', () => {
         const claimed: string[] = [];
         const engine = new InboxOutboxEngine();
         const handler = new ALWorkHandler({
+            timers: createManualTimers(0),
             workerId: 'al-outbound:external-wake',
             port,
             queueEngine: engine,
@@ -588,6 +591,7 @@ async function readCompletedBatchReleaseOperations(claimCount: number): Promise<
         onBatchSettled = resolve;
     });
     const handler = new ALWorkHandler({
+        timers: createManualTimers(0),
         workerId: 'al-outbound:batched-release',
         port,
         queueEngine: engine,

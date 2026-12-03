@@ -30,6 +30,7 @@ import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 
+import { createManualTimers } from '../../resilience/manual-timers.ts';
 import {
     collectProbe,
     createEngine,
@@ -61,6 +62,7 @@ describe('ALWorkHandler', () => {
         });
         const engine = createEngine();
         const handler = new ALWorkHandler({
+            timers: createManualTimers(0),
             workerId: 'test-worker',
             port,
             queueEngine: engine,
@@ -87,6 +89,7 @@ describe('ALWorkHandler', () => {
         });
         const engine = createEngine();
         const handler = new ALWorkHandler({
+            timers: createManualTimers(0),
             workerId: 'test-worker',
             port,
             queueEngine: engine,
@@ -132,6 +135,7 @@ describe('ALWorkHandler', () => {
             onRelease: (claim, outcome) => released.push(`${claim.entry.key.contextId}:${outcome.status}`)
         });
         const handler = new ALWorkHandler({
+            timers: createManualTimers(0),
             workerId: 'test-worker',
             port,
             queueEngine: createEngine(),
@@ -174,6 +178,7 @@ describe('ALWorkHandler', () => {
             releaseClaim = resolve;
         });
         const handler = new ALWorkHandler({
+            timers: createManualTimers(0),
             workerId: 'test-worker',
             port,
             queueEngine: engine,
@@ -211,6 +216,7 @@ describe('ALWorkHandler', () => {
         });
         const engine = createEngine();
         const handler = new ALWorkHandler({
+            timers: createManualTimers(0),
             workerId: 'test-worker',
             port,
             queueEngine: engine,
@@ -251,6 +257,7 @@ describe('ALWorkHandler', () => {
             }
         };
         const handler = new ALWorkHandler({
+            timers: createManualTimers(0),
             workerId: 'phase-worker',
             port,
             queueEngine: createEngine(),
@@ -317,6 +324,7 @@ describe('ALWorkHandler', () => {
             }
         };
         const handler = new ALWorkHandler({
+            timers: createManualTimers(0),
             workerId: 'sweep-worker',
             port,
             queueEngine: createEngine(),
@@ -376,6 +384,7 @@ describe('ALWorkHandler', () => {
         };
         const engine = createEngine();
         const handler = new ALWorkHandler({
+            timers: createManualTimers(0),
             workerId: 'test-worker',
             port,
             queueEngine: engine,
@@ -430,6 +439,7 @@ describe('ALWorkHandler', () => {
             wakeAt(taskId, readyAtMs);
         });
         const handler = new ALWorkHandler({
+            timers: createManualTimers(0),
             workerId: 'probe-worker',
             port: probing,
             queueEngine: engine,
@@ -501,6 +511,7 @@ describe('ALWorkHandler', () => {
         };
         const engine = createEngine();
         const handler = new ALWorkHandler({
+            timers: createManualTimers(0),
             workerId: 'test-worker',
             port,
             queueEngine: engine,
@@ -549,6 +560,7 @@ describe('ALWorkHandler', () => {
         const flushes: ALWorkRelease[][] = [];
         const port = createRecordingPort(['flush-1', 'flush-2', 'flush-3'], flushes);
         const handler = new ALWorkHandler({
+            timers: createManualTimers(0),
             workerId: 'flush-worker',
             port,
             queueEngine: createEngine(),
@@ -587,6 +599,7 @@ describe('ALWorkHandler', () => {
         const finishClaim = Promise.withResolvers<void>();
         onTestFinished(() => finishClaim.resolve());
         const handler = new ALWorkHandler({
+            timers: createManualTimers(0),
             workerId: 'abort-worker',
             port,
             queueEngine: createEngine(),
@@ -621,6 +634,7 @@ describe('ALWorkHandler', () => {
     it('states a batch\'s start before its first claim runs, and its end as drained', async () => {
         const log: (string | ALWorkDiagnostics)[] = [];
         const handler = new ALWorkHandler({
+            timers: createManualTimers(0),
             workerId: 'start-worker',
             port: createRecordingPort(['start-1', 'start-2'], []),
             queueEngine: createEngine(),
@@ -658,6 +672,7 @@ describe('ALWorkHandler', () => {
         const finishClaim = Promise.withResolvers<void>();
         onTestFinished(() => finishClaim.resolve());
         const handler = new ALWorkHandler({
+            timers: createManualTimers(0),
             workerId: 'aborted-worker',
             port: createRecordingPort(['aborted-1', 'aborted-2'], []),
             queueEngine: createEngine(),
@@ -706,6 +721,7 @@ describe('ALWorkHandler', () => {
                 }
             };
             const handler = new ALWorkHandler({
+                timers: createManualTimers(0),
                 workerId: 'failed-worker',
                 port,
                 queueEngine: createEngine(),
@@ -743,6 +759,7 @@ describe('ALWorkHandler', () => {
             finalizeExhausted: async () => [toFakeALWorkClaim('stranded-finalization')]
         };
         const handler = new ALWorkHandler({
+            timers: createManualTimers(0),
             workerId: 'stranded-worker',
             port,
             queueEngine: createEngine(),
@@ -783,6 +800,7 @@ describe('ALWorkHandler', () => {
             }
         };
         const handler = new ALWorkHandler({
+            timers: createManualTimers(0),
             workerId: 'disposed-worker',
             port,
             queueEngine: createEngine(),
@@ -832,6 +850,7 @@ describe('ALWorkHandler', () => {
         });
         onTestFinished(() => engine.stop());
         const handler = new ALWorkHandler({
+            timers: createManualTimers(0),
             workerId: 'cas-worker',
             port,
             queueEngine: engine,
@@ -894,6 +913,7 @@ describe('ALWorkHandler', () => {
             wake();
         });
         const handler = new ALWorkHandler({
+            timers: createManualTimers(0),
             workerId: 'idle-worker',
             port: fakePort({ claims: [], onRelease: () => {} }),
             queueEngine: engine,
@@ -931,6 +951,7 @@ describe('ALWorkHandler', () => {
         let probeCount = 0;
         const engine = createEngine();
         const handler = new ALWorkHandler({
+            timers: createManualTimers(0),
             workerId: 'memory-worker',
             port: fakePort({ claims: [], onRelease: () => {} }),
             queueEngine: engine,
@@ -969,6 +990,7 @@ describe('ALWorkHandler', () => {
         };
         const engine = createEngine();
         const handler = new ALWorkHandler({
+            timers: createManualTimers(0),
             workerId: 'commit-memory-worker',
             port,
             queueEngine: engine,
@@ -1026,6 +1048,7 @@ describe('ALWorkHandler', () => {
         };
         const engine = createEngine();
         const handler = new ALWorkHandler({
+            timers: createManualTimers(0),
             workerId: 'probe-cause-worker',
             port,
             queueEngine: engine,
@@ -1090,6 +1113,7 @@ describe('ALWorkHandler', () => {
         };
         const engine = createEngine();
         const handler = new ALWorkHandler({
+            timers: createManualTimers(0),
             workerId: 'retained-worker',
             port,
             queueEngine: engine,
@@ -1142,6 +1166,7 @@ describe('ALWorkHandler', () => {
         });
         const engine = createEngine();
         const handler = new ALWorkHandler({
+            timers: createManualTimers(0),
             workerId: 'external-writer-worker',
             port,
             queueEngine: engine,
@@ -1179,6 +1204,7 @@ describe('ALWorkHandler', () => {
         const probeCounts = { inbound: 0, outbound: 0 };
         const handlers = (['inbound', 'outbound'] as const).map((role) =>
             new ALWorkHandler({
+                timers: createManualTimers(0),
                 workerId: `${role}-owner`,
                 port: fakePort({ claims: [], onRelease: () => {} }),
                 queueEngine: engine,
@@ -1227,6 +1253,7 @@ describe('ALWorkHandler', () => {
         };
         const engine = createEngine();
         const handler = new ALWorkHandler({
+            timers: createManualTimers(0),
             workerId: 'ready-at-worker',
             port,
             queueEngine: engine,
@@ -1266,6 +1293,7 @@ describe('ALWorkHandler', () => {
         let probeCount = 0;
         const engine = createEngine();
         const handler = new ALWorkHandler({
+            timers: createManualTimers(0),
             workerId: 'aging-worker',
             port: fakePort({ claims: [], onRelease: () => {} }),
             queueEngine: engine,
@@ -1304,6 +1332,7 @@ describe('ALWorkHandler', () => {
         const port = fakePort({ claims: [], onRelease: () => {} });
 
         const freshHandler = new ALWorkHandler({
+            timers: createManualTimers(0),
             workerId: 'bootstrap-worker',
             port,
             queueEngine: createEngine(),
@@ -1331,6 +1360,7 @@ describe('ALWorkHandler', () => {
             return toTestALWorkReadySelection(await p.claim({ maxCount: size, observedEntries: undefined }));
         };
         const handler = new ALWorkHandler({
+            timers: createManualTimers(0),
             workerId: 'committed-worker',
             port,
             queueEngine: createEngine(),
@@ -1375,6 +1405,7 @@ describe('ALWorkHandler', () => {
         });
         const events: ALStorageEvent[] = [];
         const handler = new ALWorkHandler({
+            timers: createManualTimers(0),
             workerId: 'storage-worker',
             port: createRecordingPort([], []),
             queueEngine: createEngine(),
@@ -1418,6 +1449,7 @@ describe('ALWorkHandler', () => {
         const storageHealth = new ALStorageHealth({ storeId: 'store-1', storage: (event) => events.push(event) });
         storageHealth.recordFailure({ cause: 'quota', detail: 'QuotaExceededError: full' });
         const handler = new ALWorkHandler({
+            timers: createManualTimers(0),
             workerId: 'storage-worker',
             port: createRecordingPort(['w-1'], []),
             queueEngine: createEngine(),
