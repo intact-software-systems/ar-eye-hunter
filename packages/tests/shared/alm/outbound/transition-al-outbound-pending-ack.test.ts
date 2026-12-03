@@ -4,6 +4,7 @@ import { isALHopCompletionAck, type ALAckPayload, type ALAckStatus } from '@shar
 import type { ALOutboundPendingAckSnapshot } from '@shared/alm/al-runtime-state-stores.ts';
 import type { ALOutboundAckTrackingPlan } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import {
+    isALOutboundReceiptRefused,
     toALOutboundReceiptClasses,
     toALOutboundStandingRefusals
 } from '@shared/alm/outbound/control/to-al-outbound-receipt-classes.ts';
@@ -11,7 +12,6 @@ import {
     acceptALOutboundOutsideAudienceNack,
     acceptALOutboundPendingAckSnapshot,
     isALOutboundReceiptComplete,
-    isALOutboundReceiptRefused,
     toALOutboundAckedPeerId,
     toALOutboundAcknowledgementFact,
     toALOutboundCompletedHopPeerIds,

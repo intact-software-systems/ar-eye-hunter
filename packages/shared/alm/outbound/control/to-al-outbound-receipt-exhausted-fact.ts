@@ -1,9 +1,9 @@
-import type { ALNackPayload } from '../../../al-contracts/al-control.ts';
+import type { ALPeerControlMessage } from '../../../al-contracts/al-control.ts';
 import type { ALOutboundPendingAckSnapshot } from '../../al-runtime-state-stores.ts';
-import type { ALDeliveryReceiptExhaustion } from '../../delivery/al-delivery-failure.ts';
+import type { ALDeliveryReceiptExhaustion, ALDeliveryReceiptRefusal } from '../../delivery/al-delivery-failure.ts';
 import type { ALOutboundSettlementFact } from '../al-outbound-message-runtime.ts';
-import type { ALControlHistory, ALOutboundControlSource } from '../compute-al-outbound-control-admission.ts';
-import { resolveALOutboundReceiptEndingRefusal, toALOutboundReceiptClasses } from './to-al-outbound-receipt-classes.ts';
+import type { ALOutboundControlSource } from '../compute-al-outbound-control-admission.ts';
+import { toALOutboundReceiptClasses, toALOutboundStandingRefusals } from './to-al-outbound-receipt-classes.ts';
 
 export interface ToALOutboundReceiptExhaustedFactInput {
     readonly receipt: Pick<
@@ -35,33 +35,34 @@ export function toALOutboundReceiptExhaustedFact(
     };
 }
 
-/** A receipt a hop's terminal NACK ended, naming that hop and its reason. */
+/** A receipt that ended refused, naming every refusal that ended it in the order admitted. */
 export function toALOutboundHopRefusedFact(
     receipt: ToALOutboundReceiptExhaustedFactInput['receipt'],
-    refusal: ALNackPayload,
+    refusals: readonly ALDeliveryReceiptRefusal[],
     traceId: string
 ): ALOutboundSettlementFact {
+    const last = refusals.at(-1)!;
     return toALOutboundReceiptExhaustedFact({
         receipt,
-        exhaustion: { cause: 'hop-refused', hopPeerId: refusal.fromPeerId, nackReason: refusal.reason },
-        detail: `Hop ${refusal.fromPeerId} refused the message: ${refusal.reason}.`,
+        exhaustion: { cause: 'hop-refused', hopPeerId: last.peerId, nackReason: last.reason },
+        detail: `Hop ${last.peerId} refused the message: ${last.reason}.`,
         traceId
     });
 }
 
 /**
- * The refusal a terminal NACK that removed an unconfirmed receipt names. The trusted server's names the server, since it
- * ends the whole send. A peer's names the receipt's ending refusal when its history, which holds that NACK, has one: a
- * NACK that refuses nobody (a confirmed recipient's, or one not in its recipient's own word) is never that refusal. With
- * none (every recipient outside the audience), it names the arriving NACK.
+ * The refusals a control that ended an unconfirmed receipt names. The trusted server's terminal NACK names the server,
+ * since it ends the whole send. Any other names every refusal the receipt holds, or, holding none (every recipient
+ * outside the audience), the terminal NACK that removed it.
  */
-export function resolveALOutboundRemovingRefusal(
-    arriving: Readonly<{ nack: ALNackPayload; source: ALOutboundControlSource; }>,
-    receipt: ToALOutboundReceiptExhaustedFactInput['receipt'],
-    history: ALControlHistory
-): ALNackPayload {
-    if (arriving.source === 'trusted-server' || history.kind !== 'nacks') {
-        return arriving.nack;
-    }
-    return resolveALOutboundReceiptEndingRefusal(receipt, history.values) ?? arriving.nack;
+export function toALOutboundEndingRefusals(
+    arriving: Readonly<{ control: ALPeerControlMessage; source: ALOutboundControlSource; }>,
+    receipt: ToALOutboundReceiptExhaustedFactInput['receipt']
+): readonly ALDeliveryReceiptRefusal[] {
+    const { control, source } = arriving;
+    const removing = control.type === 'nack'
+        ? [{ peerId: control.payload.fromPeerId, reason: control.payload.reason }]
+        : [];
+    const held = toALOutboundStandingRefusals(receipt);
+    return source === 'trusted-server' || held.length === 0 ? removing : held;
 }

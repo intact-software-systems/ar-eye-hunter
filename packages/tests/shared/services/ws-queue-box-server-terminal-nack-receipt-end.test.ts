@@ -40,7 +40,7 @@ interface RelayFixture {
 }
 
 describe('a session\'s terminal NACK of a relayed, outbox-fanned receiver room send', () => {
-    it('keeps the server\'s receipt row and the stored message when one session answers a terminal NACK addressed to the origin', async () => {
+    it('records the refusal in the server\'s receipt row and keeps the stored message when one session answers a terminal NACK addressed to the origin', async () => {
         const fixture = await createRelayFixture();
         await relayRoomMessage(fixture);
         const receipt = {
@@ -56,10 +56,12 @@ describe('a session\'s terminal NACK of a relayed, outbox-fanned receiver room s
         });
         await settleQueueEngine(fixture.engine);
 
-        expect(await readServerReceipt(fixture)).toMatchObject(receipt);
+        expect(await readServerReceipt(fixture)).toMatchObject({ ...receipt, refusedPeers: [{ peerId: 'b', reason: 'expired' }] });
         expect((await fixture.stores.admissionStore.readStoredMessage(MSG_ID))?.ended).toBe(false);
         expect(readControlAdmissions(fixture)).toEqual([['nack-b', 'committed', 'none']]);
-        expect(readReceiptFacts(fixture)).toEqual([]);
+        expect(readReceiptFacts(fixture)).toEqual([
+            expect.objectContaining({ kind: 'acknowledgement', unconfirmedRecipientPeerIds: ['c'], complete: false })
+        ]);
     });
 
     it('ends the server\'s receipt row hop-refused at the second session\'s terminal NACK when both refuse', async () => {
@@ -73,11 +75,13 @@ describe('a session\'s terminal NACK of a relayed, outbox-fanned receiver room s
         });
         await settleQueueEngine(fixture.engine);
 
-        expect(await readServerReceipt(fixture)).toBeUndefined();
+        expect(await readServerReceipt(fixture)).toMatchObject({
+            refusedPeers: [{ peerId: 'b', reason: 'expired' }, { peerId: 'c', reason: 'expired' }]
+        });
         expect((await fixture.stores.admissionStore.readStoredMessage(MSG_ID))?.ended).toBe(true);
         expect(readControlAdmissions(fixture)).toEqual([['nack-b', 'committed', 'none'], ['nack-c', 'committed', 'none']]);
         const common = { msgId: MSG_ID, traceId: TRACE_ID, carrier: 'ws', atMs: expect.any(Number), lane: 'durable' };
-        expect(readReceiptFacts(fixture)).toEqual([
+        expect(readReceiptFacts(fixture).slice(1)).toEqual([
             {
                 ...common,
                 kind: 'acknowledgement',
@@ -86,7 +90,7 @@ describe('a session\'s terminal NACK of a relayed, outbox-fanned receiver room s
                 unconfirmedHopPeerIds: [],
                 expectedRecipientPeerIds: ['b', 'c'],
                 confirmedRecipientPeerIds: [],
-                unconfirmedRecipientPeerIds: ['b', 'c'],
+                unconfirmedRecipientPeerIds: [],
                 outsideAudienceRecipientPeerIds: [],
                 complete: false
             },
@@ -95,7 +99,7 @@ describe('a session\'s terminal NACK of a relayed, outbox-fanned receiver room s
                 kind: 'receipt-exhausted',
                 mode: 'receiver',
                 confirmedPeerIds: [],
-                unconfirmedPeerIds: ['b', 'c'],
+                unconfirmedPeerIds: [],
                 outsideAudiencePeerIds: [],
                 cause: 'hop-refused',
                 hopPeerId: 'c',

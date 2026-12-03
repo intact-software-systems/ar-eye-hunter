@@ -8,7 +8,10 @@ import {
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { newALAckControlMessage, newALNackControlMessage, newALRepairControlMessage } from '@shared/al-contracts/al-control.ts';
+import { AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-resource-limits.ts';
+import { decodeALAdmissionControlValue } from '@shared/alm/al-admission-value-validation.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
+import { toALOutboundControlHistoryKey } from '@shared/alm/outbound/admission/al-outbound-admission-keys.ts';
 import type { ALOutboundPlanner } from '@shared/alm/outbound/admission/al-outbound-admission-store.ts';
 import type { ALOutboundAckTrackingPlan, ALOutboundMessageRuntime } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 
@@ -39,8 +42,13 @@ interface TerminalNackFixture {
 interface ExpectedReceiptEnd {
     readonly mode: ReceiptMode;
     readonly confirmedPeerIds: readonly string[];
-    readonly unconfirmedPeerIds: readonly string[];
-    readonly refuserPeerId: string;
+    readonly refusals: readonly Readonly<{ peerId: string; reason: 'expired' | 'stale'; }>[];
+}
+
+interface ExpectedClasses {
+    readonly confirmed: readonly string[];
+    readonly refused: readonly string[];
+    readonly unconfirmed: readonly string[];
 }
 
 const ACK_TIMEOUT_MS = 100;
@@ -53,16 +61,24 @@ describe('a terminal NACK from one of three expected recipients', () => {
     });
 
     it.each(['receiver', 'hop'] as const)(
-        'ends nothing when one of three refuses while the other two are owed (%s)',
+        'records the refusal in the receipt row and ends nothing when one of three refuses while the other two are owed (%s)',
         async (mode) => {
             const fixture = await createTerminalNackFixture(mode);
 
             expect(await fixture.runtime.acceptControlMessage(expiredNack(fixture.msg, 'a'), 'peer')).toEqual({ kind: 'committed' });
 
             const receipt = await readReceipt(fixture);
-            expect(receipt).toMatchObject({ mode, expectedPeerIds: ['a', 'b', 'c'], ackedPeerIds: [], outsideAudiencePeerIds: [] });
+            expect(receipt).toMatchObject({
+                mode,
+                expectedPeerIds: ['a', 'b', 'c'],
+                ackedPeerIds: [],
+                outsideAudiencePeerIds: [],
+                refusedPeers: [{ peerId: 'a', reason: 'expired' }]
+            });
             expect((await fixture.stores.admissionStore.readStoredMessage(fixture.msg.id.msgId))?.ended).toBe(false);
-            expect(readReceiptFacts(fixture)).toEqual([]);
+            expect(readReceiptFacts(fixture)).toEqual([
+                toExpectedAcknowledgement(fixture.msg, mode, { confirmed: [], refused: ['a'], unconfirmed: ['b', 'c'] })
+            ]);
             expect(await peekOutboundWorkReadyAt(fixture.stores.workQueue, fixture.stores.admissionStore.namespace))
                 .toBe(receipt?.deadlineAtMs);
         }
@@ -75,7 +91,7 @@ describe('a terminal NACK from one of three expected recipients', () => {
         expect(await fixture.runtime.acceptControlMessage(recipientAck(fixture.msg, 'b'), 'peer')).toEqual({ kind: 'committed' });
 
         expect((await readReceipt(fixture))?.ackedPeerIds).toEqual(['b']);
-        expect(readReceiptFacts(fixture).map((fact) => fact.kind)).toEqual(['acknowledgement']);
+        expect(readReceiptFacts(fixture).map((fact) => fact.kind)).toEqual(['acknowledgement', 'acknowledgement']);
     });
 
     it('retries the owed recipients at the ACK timeout when no recipient refused', async () => {
@@ -98,12 +114,12 @@ describe('a terminal NACK from one of three expected recipients', () => {
 
             expect(fixture.replannedFor).toEqual([['b', 'c']]);
             expect(fixture.sent).toHaveLength(2);
-            expect(readReceiptFacts(fixture)).toEqual([]);
+            expect(readReceiptFacts(fixture).map((fact) => fact.kind)).toEqual(['acknowledgement']);
         }
     );
 
     it.each(['receiver', 'hop'] as const)(
-        'ends the receipt at the next ACK timeout when the others confirm after one refused (%s)',
+        'ends the receipt at the last confirmation\'s commit when the others confirm after one refused (%s)',
         async (mode) => {
             const fixture = await createTerminalNackFixture(mode);
             await admitAll(fixture, [expiredNack(fixture.msg, 'a'), recipientAck(fixture.msg, 'b')]);
@@ -112,20 +128,47 @@ describe('a terminal NACK from one of three expected recipients', () => {
             expect(await fixture.runtime.acceptControlMessage(recipientAck(fixture.msg, 'c'), 'peer')).toEqual({ kind: 'committed' });
 
             expect(fixture.settlements.slice(settledBefore).filter(isReceiptFact)).toEqual([
-                expect.objectContaining({ kind: 'acknowledgement', confirmedRecipientPeerIds: ['b', 'c'], complete: false })
+                toExpectedAcknowledgement(fixture.msg, mode, { confirmed: ['b', 'c'], refused: ['a'], unconfirmed: [] }),
+                toExpectedExhaustion(fixture.msg, {
+                    mode,
+                    confirmedPeerIds: ['b', 'c'],
+                    refusals: [{ peerId: 'a', reason: 'expired' }]
+                })
             ]);
-            expect(await readReceipt(fixture)).toBeDefined();
-
-            await vi.advanceTimersByTimeAsync(ACK_TIMEOUT_MS + 2);
-
-            // The timeout's end keeps the row as the final snapshot of who confirmed, as a spent budget's end does.
-            expect((await readReceipt(fixture))?.ackedPeerIds).toEqual(['b', 'c']);
+            // The end keeps the row as the final snapshot of who confirmed and who refused, as a timeout's end does.
+            expect(await readReceipt(fixture)).toMatchObject({
+                ackedPeerIds: ['b', 'c'],
+                refusedPeers: [{ peerId: 'a', reason: 'expired' }]
+            });
             expect((await fixture.stores.admissionStore.readStoredMessage(fixture.msg.id.msgId))?.ended).toBe(true);
-            expect(fixture.settlements.filter((settlement) => settlement.kind === 'receipt-exhausted')).toEqual([
-                toExpectedExhaustion(fixture.msg, { mode, confirmedPeerIds: ['b', 'c'], unconfirmedPeerIds: ['a'], refuserPeerId: 'a' })
-            ]);
+            expect(await readRepairAttempt(fixture)).toBeUndefined();
+
+            await vi.advanceTimersByTimeAsync(ACK_TIMEOUT_MS * 4);
+
+            expect(fixture.settlements.filter((settlement) => settlement.kind === 'receipt-exhausted')).toHaveLength(1);
             expect(fixture.replannedFor).toEqual([]);
             expect(fixture.sent).toHaveLength(1);
+        }
+    );
+
+    it.each(['receiver', 'hop'] as const)(
+        'names both refusals in the order admitted when two refuse and the third confirms last (%s)',
+        async (mode) => {
+            const fixture = await createTerminalNackFixture(mode);
+            await admitAll(fixture, [staleNack(fixture.msg, 'c', 'c'), expiredNack(fixture.msg, 'a')]);
+            expect((await fixture.stores.admissionStore.readStoredMessage(fixture.msg.id.msgId))?.ended).toBe(false);
+            const settledBefore = fixture.settlements.length;
+
+            await admitAll(fixture, [recipientAck(fixture.msg, 'b')]);
+
+            expect(fixture.settlements.slice(settledBefore).filter(isReceiptFact)).toEqual([
+                toExpectedAcknowledgement(fixture.msg, mode, { confirmed: ['b'], refused: ['c', 'a'], unconfirmed: [] }),
+                toExpectedExhaustion(fixture.msg, {
+                    mode,
+                    confirmedPeerIds: ['b'],
+                    refusals: [{ peerId: 'c', reason: 'stale' }, { peerId: 'a', reason: 'expired' }]
+                })
+            ]);
         }
     );
 
@@ -134,65 +177,92 @@ describe('a terminal NACK from one of three expected recipients', () => {
         async (mode) => {
             const fixture = await createTerminalNackFixture(mode);
             await admitAll(fixture, [recipientAck(fixture.msg, 'b'), expiredNack(fixture.msg, 'a')]);
-            expect(await readReceipt(fixture)).toBeDefined();
+            expect((await fixture.stores.admissionStore.readStoredMessage(fixture.msg.id.msgId))?.ended).toBe(false);
             const settledBefore = fixture.settlements.length;
 
             expect(await fixture.runtime.acceptControlMessage(expiredNack(fixture.msg, 'c'), 'peer')).toEqual({ kind: 'committed' });
 
-            expect(await readReceipt(fixture)).toBeUndefined();
+            expect(await readReceipt(fixture)).toMatchObject({ refusedPeers: [{ peerId: 'a', reason: 'expired' }, { peerId: 'c', reason: 'expired' }] });
             expect((await fixture.stores.admissionStore.readStoredMessage(fixture.msg.id.msgId))?.ended).toBe(true);
             expect(fixture.settlements.slice(settledBefore).filter(isReceiptFact)).toEqual([
-                toExpectedAcknowledgement(fixture.msg, mode, ['b'], ['a', 'c']),
-                toExpectedExhaustion(fixture.msg, { mode, confirmedPeerIds: ['b'], unconfirmedPeerIds: ['a', 'c'], refuserPeerId: 'c' })
+                toExpectedAcknowledgement(fixture.msg, mode, { confirmed: ['b'], refused: ['a', 'c'], unconfirmed: [] }),
+                toExpectedExhaustion(fixture.msg, {
+                    mode,
+                    confirmedPeerIds: ['b'],
+                    refusals: [{ peerId: 'a', reason: 'expired' }, { peerId: 'c', reason: 'expired' }]
+                })
             ]);
         }
     );
 
-    it.each([
-        { name: 'its own', logicalRecipientPeerId: 'b' },
-        { name: 'one naming the refused recipient', logicalRecipientPeerId: 'a' }
-    ])(
-        'ends the receipt on a confirmed recipient\'s terminal NACK ($name) and names the refusal that ends it',
-        async ({ logicalRecipientPeerId }) => {
-            const fixture = await createTerminalNackFixture('receiver');
-            await admitAll(fixture, [expiredNack(fixture.msg, 'a'), recipientAck(fixture.msg, 'b'), recipientAck(fixture.msg, 'c')]);
-            const settledBefore = fixture.settlements.length;
+    it('refuses a confirmed recipient\'s later terminal NACK, which names a message whose receipt already ended', async () => {
+        const fixture = await createTerminalNackFixture('receiver');
+        await admitAll(fixture, [expiredNack(fixture.msg, 'a'), recipientAck(fixture.msg, 'b'), recipientAck(fixture.msg, 'c')]);
+        const settledBefore = fixture.settlements.length;
 
-            expect(await fixture.runtime.acceptControlMessage(staleNack(fixture.msg, 'b', logicalRecipientPeerId), 'peer'))
-                .toEqual({ kind: 'committed' });
+        expect((await fixture.runtime.acceptControlMessage(staleNack(fixture.msg, 'b', 'b'), 'peer')).kind).not.toBe('committed');
 
-            expect(await readReceipt(fixture)).toBeUndefined();
-            expect(fixture.settlements.slice(settledBefore).filter(isReceiptFact)).toEqual([
-                toExpectedAcknowledgement(fixture.msg, 'receiver', ['b', 'c'], ['a']),
-                toExpectedExhaustion(fixture.msg, { mode: 'receiver', confirmedPeerIds: ['b', 'c'], unconfirmedPeerIds: ['a'], refuserPeerId: 'a' })
-            ]);
-        }
-    );
+        expect(fixture.settlements.slice(settledBefore).filter(isReceiptFact)).toEqual([]);
+    });
 
     it('ends the receipt at the third refusal when all three refuse', async () => {
         const fixture = await createTerminalNackFixture('receiver');
         await admitAll(fixture, [expiredNack(fixture.msg, 'a'), expiredNack(fixture.msg, 'b')]);
-        expect(await readReceipt(fixture)).toBeDefined();
-        expect(readReceiptFacts(fixture)).toEqual([]);
+        expect((await fixture.stores.admissionStore.readStoredMessage(fixture.msg.id.msgId))?.ended).toBe(false);
+        const settledBefore = fixture.settlements.length;
 
         expect(await fixture.runtime.acceptControlMessage(expiredNack(fixture.msg, 'c'), 'peer')).toEqual({ kind: 'committed' });
 
-        expect(await readReceipt(fixture)).toBeUndefined();
-        expect(readReceiptFacts(fixture)).toEqual([
-            toExpectedAcknowledgement(fixture.msg, 'receiver', [], ['a', 'b', 'c']),
-            toExpectedExhaustion(fixture.msg, { mode: 'receiver', confirmedPeerIds: [], unconfirmedPeerIds: ['a', 'b', 'c'], refuserPeerId: 'c' })
+        expect((await fixture.stores.admissionStore.readStoredMessage(fixture.msg.id.msgId))?.ended).toBe(true);
+        expect(fixture.settlements.slice(settledBefore).filter(isReceiptFact)).toEqual([
+            toExpectedAcknowledgement(fixture.msg, 'receiver', { confirmed: [], refused: ['a', 'b', 'c'], unconfirmed: [] }),
+            toExpectedExhaustion(fixture.msg, {
+                mode: 'receiver',
+                confirmedPeerIds: [],
+                refusals: ['a', 'b', 'c'].map((peerId) => ({ peerId, reason: 'expired' }))
+            })
         ]);
     });
 
-    it('completes the receipt when the recipient that refused confirms afterwards, as the other two do', async () => {
+    it('keeps a refusal past the NACK history\'s bound: later NACKs of the same message never forget it', async () => {
         const fixture = await createTerminalNackFixture('receiver');
-        await admitAll(fixture, [
-            expiredNack(fixture.msg, 'a'),
-            recipientAck(fixture.msg, 'a'),
-            recipientAck(fixture.msg, 'b'),
-            recipientAck(fixture.msg, 'c')
-        ]);
+        await admitAll(fixture, [expiredNack(fixture.msg, 'a')]);
+        await admitAll(fixture, Array.from({ length: 300 }, (_, index) => gapNack(fixture.msg, 'b', index)));
+        expect(await readNackHistoryLength(fixture)).toBe(AL_MESSAGE_RESOURCE_LIMITS.collectionEntries);
+        expect(await readReceipt(fixture)).toMatchObject({ refusedPeers: [{ peerId: 'a', reason: 'expired' }] });
+        const settledBefore = fixture.settlements.length;
 
+        await admitAll(fixture, [recipientAck(fixture.msg, 'b'), recipientAck(fixture.msg, 'c')]);
+
+        expect(fixture.settlements.slice(settledBefore).filter((fact) => fact.kind === 'receipt-exhausted')).toEqual([
+            toExpectedExhaustion(fixture.msg, { mode: 'receiver', confirmedPeerIds: ['b', 'c'], refusals: [{ peerId: 'a', reason: 'expired' }] })
+        ]);
+    });
+
+    it('moves a refused recipient outside the audience on its later not-subscribed answer, and completes when the others confirm', async () => {
+        const fixture = await createTerminalNackFixture('receiver');
+        await admitAll(fixture, [expiredNack(fixture.msg, 'a'), notSubscribedNack(fixture.msg, 'a')]);
+
+        expect(await readReceipt(fixture)).toMatchObject({ outsideAudiencePeerIds: ['a'], refusedPeers: [] });
+
+        await admitAll(fixture, [recipientAck(fixture.msg, 'b'), recipientAck(fixture.msg, 'c')]);
+
+        expect(readReceiptFacts(fixture).at(-1)).toEqual(expect.objectContaining({
+            kind: 'acknowledgement',
+            confirmedRecipientPeerIds: ['b', 'c'],
+            outsideAudienceRecipientPeerIds: ['a'],
+            complete: true
+        }));
+        expect(fixture.settlements.filter((settlement) => settlement.kind === 'receipt-exhausted')).toEqual([]);
+    });
+
+    it('takes the refusal out when the recipient that refused confirms afterwards, and completes as the other two confirm', async () => {
+        const fixture = await createTerminalNackFixture('receiver');
+        await admitAll(fixture, [expiredNack(fixture.msg, 'a'), recipientAck(fixture.msg, 'a')]);
+
+        expect(await readReceipt(fixture)).toMatchObject({ ackedPeerIds: ['a'], refusedPeers: [] });
+
+        await admitAll(fixture, [recipientAck(fixture.msg, 'b'), recipientAck(fixture.msg, 'c')]);
         expect(readReceiptFacts(fixture).at(-1)).toEqual(expect.objectContaining({
             kind: 'acknowledgement',
             confirmedRecipientPeerIds: ['a', 'b', 'c'],
@@ -211,15 +281,19 @@ describe('a terminal NACK from one of three expected recipients', () => {
         expect(readReceiptFacts(fixture)).toEqual([]);
     });
 
-    it('keeps the repair-attempt row through a refusal that ends nothing', async () => {
+    it('keeps the repair-attempt row and the ACK timer through a refusal that ends nothing', async () => {
         const fixture = await createTerminalNackFixture('receiver');
         await admitAll(fixture, [retransmitRequest(fixture.msg, 'b')]);
         await vi.advanceTimersByTimeAsync(1);
-        expect(await readRepairAttempt(fixture)).toBeDefined();
+        const repairAttempt = await readRepairAttempt(fixture);
+        expect(repairAttempt).toBeDefined();
+        const deadlineAtMs = (await readReceipt(fixture))?.deadlineAtMs;
 
         await admitAll(fixture, [expiredNack(fixture.msg, 'a')]);
 
-        expect(await readRepairAttempt(fixture)).toBeDefined();
+        expect(await readRepairAttempt(fixture)).toEqual(repairAttempt);
+        expect((await readReceipt(fixture))?.deadlineAtMs).toBe(deadlineAtMs);
+        expect(await peekOutboundWorkReadyAt(fixture.stores.workQueue, fixture.stores.admissionStore.namespace)).toBe(deadlineAtMs);
     });
 });
 
@@ -276,6 +350,16 @@ async function readReceipt(fixture: TerminalNackFixture) {
     return await fixture.stores.admissionStore.readPendingAck({ originPeerId: 'self', msgId: fixture.msg.id.msgId });
 }
 
+/** The NACK history of the message, bounded: the refusal that opened it has left it. */
+async function readNackHistoryLength(fixture: TerminalNackFixture): Promise<number> {
+    const msgId = fixture.msg.id.msgId;
+    const history = await fixture.stores.backend.read(
+        toALOutboundControlHistoryKey(fixture.stores.admissionStore.namespace, 'nacks', msgId),
+        (value) => decodeALAdmissionControlValue(value, msgId, 'nacks')
+    );
+    return history?.values.length ?? 0;
+}
+
 async function readRepairAttempt(fixture: TerminalNackFixture) {
     const read = await fixture.stores.admissionStore.readOutgoingMessage({
         msg: fixture.msg,
@@ -300,41 +384,41 @@ function toCommonFields(msg: ALMessage) {
 }
 
 /**
- * The open acknowledgement a refusal that ends the receipt states first. Every expected peer is a next hop here, and a
- * recipient's ACK completes its hop, so the hop lists are the recipient lists under either mode.
+ * The open acknowledgement a refusal states. Every expected peer is a next hop here, and a recipient's ACK completes
+ * its hop, so under `receiver` the open hops are those neither confirmed nor completed, a refused one included, and
+ * under `hop` the hop lists are the classes.
  */
-function toExpectedAcknowledgement(
-    msg: ALMessage,
-    mode: ReceiptMode,
-    confirmedPeerIds: readonly string[],
-    unconfirmedPeerIds: readonly string[]
-): ALDeliverySettlement {
+function toExpectedAcknowledgement(msg: ALMessage, mode: ReceiptMode, classes: ExpectedClasses): ALDeliverySettlement {
     return {
         ...toCommonFields(msg),
         kind: 'acknowledgement',
         mode,
-        confirmedHopPeerIds: confirmedPeerIds,
-        unconfirmedHopPeerIds: unconfirmedPeerIds,
+        confirmedHopPeerIds: classes.confirmed,
+        unconfirmedHopPeerIds: mode === 'hop'
+            ? classes.unconfirmed
+            : ['a', 'b', 'c'].filter((peerId) => !classes.confirmed.includes(peerId)),
         expectedRecipientPeerIds: ['a', 'b', 'c'],
-        confirmedRecipientPeerIds: confirmedPeerIds,
-        unconfirmedRecipientPeerIds: unconfirmedPeerIds,
+        confirmedRecipientPeerIds: classes.confirmed,
+        unconfirmedRecipientPeerIds: classes.unconfirmed,
         outsideAudienceRecipientPeerIds: [],
         complete: false
     };
 }
 
+/** A receipt that owes nobody and that the refusals ended. */
 function toExpectedExhaustion(msg: ALMessage, receipt: ExpectedReceiptEnd): ALDeliverySettlement {
+    const last = receipt.refusals.at(-1)!;
     return {
         ...toCommonFields(msg),
         kind: 'receipt-exhausted',
         mode: receipt.mode,
         confirmedPeerIds: receipt.confirmedPeerIds,
-        unconfirmedPeerIds: receipt.unconfirmedPeerIds,
+        unconfirmedPeerIds: [],
         outsideAudiencePeerIds: [],
         cause: 'hop-refused',
-        hopPeerId: receipt.refuserPeerId,
-        nackReason: 'expired',
-        detail: `Hop ${receipt.refuserPeerId} refused the message: expired.`
+        hopPeerId: last.peerId,
+        nackReason: last.reason,
+        detail: `Hop ${last.peerId} refused the message: ${last.reason}.`
     };
 }
 
@@ -363,6 +447,37 @@ function staleNack(msg: ALMessage, fromPeerId: string, logicalRecipientPeerId: s
             toPeerId: 'self',
             logicalRecipientPeerId,
             reason: 'stale',
+            observedAtEpochMs: Date.now()
+        })
+    );
+}
+
+/** A gap report from `recipientPeerId`, one per number, each a new entry of the message's NACK history. */
+function gapNack(msg: ALMessage, recipientPeerId: string, index: number): ALMessage {
+    return newALNackControlMessage(
+        { v: 4, msgId: `gap-${recipientPeerId}-${index}`, ts: Date.now(), senderId: recipientPeerId, traceId: TRACE_ID },
+        toTestALNackPayload({
+            msgId: msg.id.msgId,
+            fromPeerId: recipientPeerId,
+            toPeerId: 'self',
+            logicalRecipientPeerId: recipientPeerId,
+            reason: 'gap',
+            gapRequestNumber: index + 1,
+            observedAtEpochMs: Date.now() + index
+        })
+    );
+}
+
+/** The recipient's own answer that it is outside the audience. */
+function notSubscribedNack(msg: ALMessage, recipientPeerId: string): ALMessage {
+    return newALNackControlMessage(
+        { v: 4, msgId: `not-subscribed-${recipientPeerId}`, ts: Date.now(), senderId: recipientPeerId, traceId: TRACE_ID },
+        toTestALNackPayload({
+            msgId: msg.id.msgId,
+            fromPeerId: recipientPeerId,
+            toPeerId: 'self',
+            logicalRecipientPeerId: recipientPeerId,
+            reason: 'not-subscribed',
             observedAtEpochMs: Date.now()
         })
     );

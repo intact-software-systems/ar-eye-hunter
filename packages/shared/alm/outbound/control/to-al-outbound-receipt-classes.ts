@@ -1,8 +1,5 @@
-import type { ALNackPayload } from '../../../al-contracts/al-control.ts';
-import { isALOwnWord } from '../../../al-contracts/receipt-proof/al-receipt-proof.ts';
 import type { ALOutboundPendingAckSnapshot } from '../../al-runtime-state-stores.ts';
 import type { ALDeliveryReceiptRefusal } from '../../delivery/al-delivery-failure.ts';
-import { isALTerminalNackReason } from '../../delivery/is-al-terminal-nack-reason.ts';
 
 /** Every expected peer of a receipt row in exactly one class; together they are its expected peers. */
 export interface ALOutboundReceiptClasses {
@@ -49,6 +46,12 @@ export function toALOutboundStandingRefusals(
     );
 }
 
+/** The receipt owes nobody and somebody refused it: it ends, unconfirmed, as `hop-refused`. */
+export function isALOutboundReceiptRefused(receipt: ALOutboundReceiptPeers): boolean {
+    const classes = toALOutboundReceiptClasses(receipt);
+    return classes.unconfirmedPeerIds.length === 0 && classes.refusedPeerIds.length > 0;
+}
+
 /** Whether two snapshots of one receipt row hold the same peers in each class but the owed one. */
 export function isSameALOutboundReceiptClasses(
     current: ALOutboundPendingAckSnapshot,
@@ -59,50 +62,6 @@ export function isSameALOutboundReceiptClasses(
     return isSamePeerList(before.confirmedPeerIds, after.confirmedPeerIds) &&
         isSamePeerList(before.refusedPeerIds, after.refusedPeerIds) &&
         isSamePeerList(before.outsideAudiencePeerIds, after.outsideAudiencePeerIds);
-}
-
-/**
- * The unconfirmed peers a terminal NACK of the message's history refused: only a recipient's own word refuses it, since
- * no relay carries a terminal NACK, so one sent for another recipient refuses neither that recipient nor its sender. A
- * confirmation outranks a refusal, and a peer outside the audience or one the receipt does not count has no part to
- * refuse.
- */
-export function toALOutboundRefusedPeerIds(
-    receipt: ALOutboundReceiptPeers,
-    nacks: readonly ALNackPayload[]
-): readonly string[] {
-    const refusing = new Set(nacks.filter(isRefusal).map((nack) => nack.fromPeerId));
-    return toALOutboundReceiptClasses(receipt).unconfirmedPeerIds.filter((peerId) => refusing.has(peerId));
-}
-
-/** The unconfirmed peers no terminal NACK refused: the peers the receipt still owes, and so the ones a retry targets. */
-export function toALOutboundOwedPeerIds(
-    receipt: ALOutboundReceiptPeers,
-    nacks: readonly ALNackPayload[]
-): readonly string[] {
-    const refused = toALOutboundRefusedPeerIds(receipt, nacks);
-    return toALOutboundReceiptClasses(receipt).unconfirmedPeerIds.filter((peerId) => !refused.includes(peerId));
-}
-
-/**
- * The refusal that ends a receipt owing nobody but peers that refused: the last terminal NACK of the history that
- * speaks for one of them. A receipt that owes anyone, or that no peer refused, ends on none.
- */
-export function resolveALOutboundReceiptEndingRefusal(
-    receipt: ALOutboundReceiptPeers,
-    nacks: readonly ALNackPayload[]
-): ALNackPayload | undefined {
-    const refused = toALOutboundRefusedPeerIds(receipt, nacks);
-    const owesAnyone = toALOutboundReceiptClasses(receipt).unconfirmedPeerIds.length > refused.length;
-    if (refused.length === 0 || owesAnyone) {
-        return undefined;
-    }
-    return nacks.findLast((nack) => isRefusal(nack) && refused.includes(nack.fromPeerId));
-}
-
-/** A terminal NACK in its recipient's own word. */
-function isRefusal(nack: ALNackPayload): boolean {
-    return isALTerminalNackReason(nack.reason) && isALOwnWord(nack);
 }
 
 function isSamePeerList(left: readonly string[], right: readonly string[]): boolean {

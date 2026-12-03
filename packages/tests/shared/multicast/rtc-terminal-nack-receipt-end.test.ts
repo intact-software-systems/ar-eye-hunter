@@ -55,22 +55,19 @@ describe('an RTC origin\'s receiver receipt over two direct recipients, one of w
         vi.useRealTimers();
     });
 
-    it('counts the other recipient\'s ACK after one recipient fences the sender, and ends the receipt hop-refused at the next ACK timeout', async () => {
+    it('ends the receipt hop-refused at the other recipient\'s ACK after one recipient fences the sender', async () => {
         const fixture = await createDirectRecipientsFixture();
         await fixture.b.receive(fixture.toB, 'a');
         await fixture.c.receive(fixture.toC, 'a');
         expect(toControlTuples(await fixture.b.readSentControls('a'))).toEqual([['ack', 'b', 'delivered']]);
         expect(toControlTuples(await fixture.c.readSentControls('a'))).toEqual([['nack', 'c', 'membership-fenced']]);
 
-        await deliverAll([...await fixture.c.readSent('a'), ...await fixture.b.readSent('a')], fixture.origin);
+        await deliverAll(await fixture.c.readSent('a'), fixture.origin);
         expect(readReceiptFacts(fixture).map((fact) => fact.kind)).toEqual(['acknowledgement']);
+        await deliverAll(await fixture.b.readSent('a'), fixture.origin);
 
-        await vi.advanceTimersByTimeAsync(ACK_TIMEOUT_MS + 2);
-
-        expect([fixture.b.delivered.length, fixture.c.delivered.length]).toEqual([1, 0]);
-        expect(fixture.sendCount()).toBe(1);
         const common = { msgId: fixture.toB.id.msgId, traceId: 'trace-feed-1', carrier: 'rtc', atMs: expect.any(Number), lane: 'durable' };
-        expect(readReceiptFacts(fixture)).toEqual([
+        expect(readReceiptFacts(fixture).slice(1)).toEqual([
             {
                 ...common,
                 kind: 'acknowledgement',
@@ -79,7 +76,7 @@ describe('an RTC origin\'s receiver receipt over two direct recipients, one of w
                 unconfirmedHopPeerIds: ['c'],
                 expectedRecipientPeerIds: ['b', 'c'],
                 confirmedRecipientPeerIds: ['b'],
-                unconfirmedRecipientPeerIds: ['c'],
+                unconfirmedRecipientPeerIds: [],
                 outsideAudienceRecipientPeerIds: [],
                 complete: false
             },
@@ -88,7 +85,7 @@ describe('an RTC origin\'s receiver receipt over two direct recipients, one of w
                 kind: 'receipt-exhausted',
                 mode: 'receiver',
                 confirmedPeerIds: ['b'],
-                unconfirmedPeerIds: ['c'],
+                unconfirmedPeerIds: [],
                 outsideAudiencePeerIds: [],
                 cause: 'hop-refused',
                 hopPeerId: 'c',
@@ -96,6 +93,12 @@ describe('an RTC origin\'s receiver receipt over two direct recipients, one of w
                 detail: 'Hop c refused the message: membership-fenced.'
             }
         ]);
+
+        await vi.advanceTimersByTimeAsync(ACK_TIMEOUT_MS + 2);
+
+        expect([fixture.b.delivered.length, fixture.c.delivered.length]).toEqual([1, 0]);
+        expect(fixture.sendCount()).toBe(1);
+        expect(readReceiptFacts(fixture)).toHaveLength(3);
     });
 
     it('retries the silent recipient at the ACK timeout when no recipient refused', async () => {
@@ -120,7 +123,9 @@ describe('an RTC origin\'s receiver receipt over two direct recipients, one of w
         expect(fixture.refusedAtRetry).toEqual([['c']]);
         expect(fixture.retriedCopiesTo).toEqual(['b']);
         expect(fixture.sendCount()).toBe(2);
-        expect(readReceiptFacts(fixture)).toEqual([]);
+        expect(readReceiptFacts(fixture)).toEqual([
+            expect.objectContaining({ kind: 'acknowledgement', unconfirmedRecipientPeerIds: ['b'], complete: false })
+        ]);
     });
 });
 

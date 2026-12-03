@@ -775,15 +775,17 @@ describe('outbound control admission identity', () => {
 
             expect(await control.admit(terminalNack(reason), 'peer')).toEqual({ kind: 'committed' });
 
+            // The row stays as the final snapshot of the refusal; the message ended with it.
             expect(await admissionStore.readPendingAck({ originPeerId: 'sender', msgId: 'message' }))
-                .toBeUndefined();
+                .toMatchObject({ refusedPeers: [{ peerId: 'receiver', reason }] });
+            expect((await admissionStore.readStoredMessage('message'))?.ended).toBe(true);
             expect(facts.map((fact) => fact.kind)).toEqual(['acknowledgement', 'receipt-exhausted']);
             expect(facts[1]).toEqual({
                 kind: 'receipt-exhausted',
                 msgId: 'message',
                 mode: 'hop',
                 confirmedPeerIds: [],
-                unconfirmedPeerIds: ['receiver'],
+                unconfirmedPeerIds: [],
                 outsideAudiencePeerIds: [],
                 cause: 'hop-refused',
                 hopPeerId: 'receiver',

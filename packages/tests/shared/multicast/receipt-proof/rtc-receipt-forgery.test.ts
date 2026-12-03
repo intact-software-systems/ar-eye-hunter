@@ -261,11 +261,12 @@ describe('a true receipt control at an RTC origin (S8-R5, S8-R7)', () => {
         expect((await held).kind).toBe('rejected');
 
         expect(readControlOutcomes(origin, fromC!)).toEqual(['rejected']);
-        expect(await readReceipt(origin, message)).toBeUndefined();
+        // The refusal's commit ended the message and kept the row as its final snapshot, which the late ACK cannot move.
+        expect(await readReceipt(origin, message)).toMatchObject({ ackedPeerIds: ['b'], refusedPeers: [{ peerId: 'c', reason: 'expired' }] });
         expect(origin.settlements.filter((settlement) => settlement.kind === 'receipt-exhausted')).toHaveLength(1);
     });
 
-    it('counts a control whose next attempt follows a refusal that ended only its refuser\'s part of the receipt', async () => {
+    it('counts a control whose next attempt follows a refusal that ended only its refuser\'s part of the receipt, and ends the receipt at its commit', async () => {
         const subtle = createCountingSubtleCrypto();
         const { chain, origin } = await createStarOrigin(subtle);
         const message = await sendReceipted(origin, 'fenced-race');
@@ -284,7 +285,10 @@ describe('a true receipt control at an RTC origin (S8-R5, S8-R7)', () => {
 
         expect(readControlOutcomes(origin, fromC!)).toEqual(['committed']);
         expect((await readReceipt(origin, message))?.ackedPeerIds).toEqual(['c']);
-        expect(origin.settlements.filter((settlement) => settlement.kind === 'receipt-exhausted')).toHaveLength(0);
+        // With `c` confirmed and `b` refused the receipt owes nobody, so the counted ACK's commit ends it.
+        expect(origin.settlements.filter((settlement) => settlement.kind === 'receipt-exhausted')).toEqual([
+            expect.objectContaining({ cause: 'hop-refused', confirmedPeerIds: ['c'], hopPeerId: 'b' })
+        ]);
         expect(subtle.counts.verify).toBe(2);
     });
 

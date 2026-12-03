@@ -1,8 +1,10 @@
 import {
     isALHopCompletionAck,
-    type ALAckPayload
+    type ALAckPayload,
+    type ALNackPayload
 } from '../../al-contracts/al-control.ts';
 import type { ALAckAlgo, ALReceiptMode } from '../../al-contracts/al-policy.ts';
+import { isALOwnWord } from '../../al-contracts/receipt-proof/al-receipt-proof.ts';
 import { isALLogicalReceiptMode } from '../../al-contracts/validate-al-ack-support.ts';
 import type { ALOutboundPendingAckSnapshot } from '../al-runtime-state-stores.ts';
 import { isALRecipientConfirmationAck } from '../delivery/is-al-recipient-confirmation-ack.ts';
@@ -10,6 +12,7 @@ import type {
     ALOutboundAckTrackingPlan,
     ALOutboundSettlementFact
 } from './al-outbound-message-runtime.ts';
+import type { ALPendingAckWrite } from './compute-al-outbound-control-admission.ts';
 import {
     toALOutboundReceiptClasses,
     toALOutboundStandingRefusals,
@@ -222,8 +225,19 @@ export function isALOutboundReceiptComplete(pending: ALOutboundReceiptPeers): bo
             classes.refusedPeerIds.length === 0);
 }
 
-/** The receipt owes nobody and somebody refused it: it ends, unconfirmed, as `hop-refused`. */
-export function isALOutboundReceiptRefused(pending: ALOutboundReceiptPeers): boolean {
-    const classes = toALOutboundReceiptClasses(pending);
-    return classes.unconfirmedPeerIds.length === 0 && classes.refusedPeerIds.length > 0;
+/**
+ * The receipt row a peer's terminal NACK leaves. One in its recipient's own word refuses that recipient while the
+ * receipt still owes it, recorded in the row; the first refusal stands. One that refuses nobody removes a receipt
+ * that owes nobody, which no confirmation can complete, and leaves any other as it is.
+ */
+export function computeALOutboundPeerRefusalWrite(
+    current: ALOutboundPendingAckSnapshot,
+    nack: ALNackPayload
+): ALPendingAckWrite {
+    const unconfirmedPeerIds = toALOutboundReceiptClasses(current).unconfirmedPeerIds;
+    if (isALOwnWord(nack) && unconfirmedPeerIds.includes(nack.fromPeerId)) {
+        const refusal = { peerId: nack.fromPeerId, reason: nack.reason };
+        return { kind: 'set', value: { ...current, refusedPeers: [...current.refusedPeers, refusal] } };
+    }
+    return unconfirmedPeerIds.length === 0 ? { kind: 'remove' } : { kind: 'unchanged' };
 }
