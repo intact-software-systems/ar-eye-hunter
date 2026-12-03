@@ -123,8 +123,9 @@ WS server and Node keep the always-owned default.
   own 60 s schedule; this is idempotent. After the volatile pair's ordinary expiry sweep,
   that same turn can also release a canonical envelope whose direct work has completed
   ([`evictTerminalVolatileInboundMessages`](./admission/evict-terminal-volatile-inbound-messages.ts)) and
-  which no buffered slot or owed child-forwarding receipt still needs. Its owner, dedup and
-  control facts keep their original retention. A pending or queued admission write prevents
+  which no buffered slot or owed child-forwarding receipt still needs, and the owner row of an
+  unreceipted message that no control fact names. Its dedup and control facts keep their
+  original retention, and so does its live-id marker (below). A pending or queued admission write prevents
   this early release; the durable and checkpoint pairs keep their existing policy.
 - **The age limit bounds counted admissions, not tracks.** Every pair keeps an ordering
   track's snapshot for `orderingTrackTtlMs`, the repository's 1 h, the volatile pair too
@@ -208,6 +209,24 @@ a receiver keeps the row: a replay after the cap and before a deadline further o
 that names no deadline keeps the window. `semantic-key` dedup keeps the window whatever the deadline, since held
 to the deadline it would drop new messages that share the key. Memory, IndexedDB and the WS server's PostgreSQL
 store write the row through the one mutation.
+
+A copy is also `duplicate` while the message-owner row of its id and sender lives, whatever dedup key it names: another
+`semanticKey`, `msg-id+sender` after `msg-id` or the reverse, or its own key past that key's window
+([`computeALInboundPlanningObservations`](./al-inbound-planner-snapshot.ts), ruled 2026-11-29 and 2026-12-02, S7). So
+a dedup window shorter than the owner row no longer readmits the same id and sender: the windows above decide only how
+long a copy under the same key with another id, or from another sender, is dropped. The owner row lives
+`msgOwnerTtlMs` on the durable lane and the receipt grace past the deadline on the volatile lane. There the sweep reclaims
+an unreceipted message's owner row early, so the admission also writes a live-id marker of its id and sender
+([`al-inbound-live-id-marker.ts`](./lane/al-inbound-live-id-marker.ts), ruled 2026-12-02, "Keep a small id marker"): a
+key and the one fact a later copy reads from the owner row, whether the first admission delivered the message here (a
+repeated own ACK), in the lane's memory, never in a database, and nothing the sweep decodes. It is kept until the
+deadline plus the 30 s receipt grace and at most `msgOwnerTtlMs`; the lane's expiry sweep removes it then, so the markers are bounded by their lifetime: a receiver holds
+about (deadline + 30 s) × rate of them, 90 per unreceipted message a second for a 60 s deadline and at most 3,600 (the
+hour cap) for one that names no deadline or a longer one. An entry costs about 200 bytes (its key, its row object and its
+map slot), not the few tens of bytes the ruling's option text said; the count bound stands. The planning reads the owner
+row and, on the volatile lane, the marker in the same read session as the dedup row, on every carrier, and the commit's
+guard reads the marker again. Such a copy writes the duplicate path's rows and gets its answers, as a same-key
+duplicate does.
 
 What is partitioned per carrier is which QueueBox work rows a runtime may
 claim. [`toALInboundWorkType`](./al-inbound-work-entry.ts) types a work row
@@ -453,8 +472,9 @@ held holds its own on the same carrier as the first, so each receipt is confirme
 slot holding `collectionEntries` (256) pairs, the most its decoder reads, records no further pair, whose copy then
 draws no answer at the release.
 
-No retried copy is delivered locally twice: a copy meets the dedup row. The one admitted message is handed to the
-application again only when its own work runs twice: an ordered delivery's completion that hands the work back (below,
+No retried copy is delivered locally twice: a copy meets the dedup row, or the owner row of its id and sender. The
+one admitted message is handed to the application again only when its own work runs twice: an ordered delivery's
+completion that hands the work back (below,
 "A delivery's completion"), a crash between dispatch and completion, or a second instance that claims the work after
 the first one's lease ran out. A next hop outside the frozen audience reads complete at the origin once
 its own terminal hop-end arrives, which confirms no recipient but completes its hop in the origin's hop view, so a

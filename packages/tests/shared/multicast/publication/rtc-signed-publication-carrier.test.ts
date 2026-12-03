@@ -282,6 +282,7 @@ describe('a granted publication\'s repair a relay asks for a recipient below it 
             requestedByPeerId: 'r',
             ...(logicalRecipientPeerId === undefined ? {} : { logicalRecipientPeerId }),
             failedPeerIds: [],
+            refusedPeerIds: [],
             completedHopPeerIds: [],
             orderingTrackKey: 'room.granted-feed:a:1',
             missingRanges: [{ from: 2, to: 2 }]
@@ -336,6 +337,7 @@ describe('the repair of a frame its origin marked granted, on a page that does n
             requestedByPeerId: 'r',
             logicalRecipientPeerId: input.logicalRecipientPeerId,
             failedPeerIds: [],
+            refusedPeerIds: [],
             completedHopPeerIds: [],
             orderingTrackKey: 'room.granted-feed:a:1',
             missingRanges: [{ from: 2, to: 2 }]

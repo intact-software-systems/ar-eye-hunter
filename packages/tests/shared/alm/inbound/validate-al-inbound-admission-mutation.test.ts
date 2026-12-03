@@ -27,7 +27,9 @@ function toBundle(): ALInboundCommitBundle {
         pendingAck: undefined,
         acks: [],
         nacks: [],
-        controlOwners: undefined
+        controlOwners: undefined,
+        storedMessage: undefined,
+        liveIdMarker: undefined
     };
     return {
         admissionExpiresAtMs: null,

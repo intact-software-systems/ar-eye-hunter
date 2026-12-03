@@ -166,11 +166,17 @@ function toProvenanceMutations(
             ...mutation,
             expireAtTimestamp: Math.max(mutation.expireAtTimestamp, ...ownedWorkExpiries)
         };
+        // The marker keeps the owner row's own lifetime, the deadline plus the receipt grace, within the owner TTL.
         return read.durability === 'volatile' && effective.ack.algo === 'none'
             ? [owner, {
                 kind: 'mark-terminal-volatile-msg-owner',
                 msgId: owner.value.msgId,
-                senderId: owner.value.senderId
+                senderId: owner.value.senderId,
+                liveIdMarker: { deliveredLocally: owner.value.deliveredLocally },
+                liveIdMarkerExpireAtTimestamp: Math.min(
+                    mutation.expireAtTimestamp,
+                    read.nowMs + read.retention.msgOwnerTtlMs
+                )
             }]
             : [owner];
     });

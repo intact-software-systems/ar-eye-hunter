@@ -259,7 +259,7 @@ function toRepair(lane: SenderFenceLane, msg: ALMessage, attemptIdentity: string
             intent: 'repair',
             phase: 'immediate',
             origin: 'repair',
-            options: { repairBudget: { requesterKey: 'peer-1', maxAttempts: 1 }, attemptIdentity }
+            options: { repairBudget: { requesterKey: 'peer-1', maxAttempts: 1, requestNumber: undefined }, attemptIdentity }
         },
         run: async () => {
             await retransmission.retransmitFromRepairHint(msg.id.msgId, hint, attemptIdentity);

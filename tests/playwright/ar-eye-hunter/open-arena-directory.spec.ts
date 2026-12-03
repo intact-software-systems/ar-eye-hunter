@@ -10,6 +10,7 @@ import type { AuthSession } from '../../../packages/shared/api/api-config.ts';
 import type { GroupDirectoryEntry } from '../../../packages/shared/api/group-directory/group-directory-types.ts';
 import { createClientSnapshotFixture } from '../../../packages/tests/shared-web/authoritative-group-fixtures.ts';
 import { NO_DECLARATIONS } from '../../../packages/tests/shared/api/ws-topic-policy/ws-topic-policy-messages.ts';
+import { appointArenaDirector } from '../room-player-journey.ts';
 
 const API_URL = 'http://127.0.0.1:8080';
 const DIRECTORY_PATH = '/api/state/apps/ar-eye-hunter/workspaces/default/group-directory';
@@ -83,12 +84,8 @@ test(
         const roomLink = operations.getByLabel('Room link', { exact: true });
         await expect(roomLink).toHaveValue(/#rallar-room\?/);
         const selectedRoomLink = await roomLink.inputValue();
-        const appoint = operations.getByRole('button', { name: 'Appoint this SPA', exact: true });
-        if (await appoint.isEnabled()) {
-            await appoint.click();
-        }
+        await appointArenaDirector(operations);
         const startMatch = operations.getByRole('button', { name: '1m', exact: true });
-        await expect(startMatch).toBeEnabled({ timeout: 20_000 });
         await expect(operations.getByText('Loading open arenas…')).toHaveCount(0);
         entries = [directoryArena('Arriving arena', false)];
         // Keep real time for the live API and presence heartbeat while the 30-second directory timer runs.

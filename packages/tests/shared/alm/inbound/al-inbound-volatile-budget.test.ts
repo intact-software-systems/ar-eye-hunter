@@ -86,7 +86,7 @@ describe('the session volatile bound at the inbound admission (D74, C6)', () => 
         await runtime.admitIncomingMessage(message, INBOUND_TEST_SOURCE);
         const copy = await runtime.admitIncomingMessage(message, INBOUND_TEST_SOURCE);
 
-        expect(copy.right).toEqual({ kind: 'duplicate' });
+        expect(copy.right).toEqual({ kind: 'duplicate', cause: 'dedup-row' });
         expect(budget.readReport(Date.now()).usage.admissions).toBe(1);
     });
 

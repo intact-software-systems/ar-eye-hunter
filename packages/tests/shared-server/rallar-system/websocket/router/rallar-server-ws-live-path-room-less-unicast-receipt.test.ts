@@ -133,7 +133,7 @@ describe('a `receiver` unicast that names no room is answered with a receipt of 
         await offerLiveRoomSends(fixture, [sent]);
         await confirmLiveRoomSends(fixture, [{ instance: b, recipient: 'r2', msgId: 'm-1' }]);
 
-        expect((await b.service.acceptIncomingMessage(sent, LIVE_ROOM_ORIGIN)).right).toEqual({ kind: 'duplicate' });
+        expect((await b.service.acceptIncomingMessage(sent, LIVE_ROOM_ORIGIN)).right).toEqual({ kind: 'duplicate', cause: 'dedup-row' });
         await settleLiveRoomCluster(fixture);
 
         expect(readReceiptSets(originOnB, 'm-1').map(({ phase }) => phase)).toContain('complete');

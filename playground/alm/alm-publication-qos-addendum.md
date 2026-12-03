@@ -1321,7 +1321,8 @@ which is what they count, and a hop could still exclude another hop with an
 unsigned outside-audience NACK, as before the slice (closed since by D706, under
 which a hop speaks only for itself); a signed terminal NACK from
 one counted recipient still ends everyone's receipt, now under its own
-signature; a page without SubtleCrypto (an insecure origin) cannot be a counted
+signature (narrowed since by #1027, under which it ends only its sender's
+part); a page without SubtleCrypto (an insecure origin) cannot be a counted
 recipient or the origin of receipted RTC, and the fallback takes such a leg; a
 logically receipted RTC unicast that names no room is refused `unsupported`,
 where before the slice it was admitted. A stored-stage `unsupported` refusal was

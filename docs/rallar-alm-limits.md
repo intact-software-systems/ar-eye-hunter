@@ -197,14 +197,22 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: `ws`; receipted room sends under database load.
   - Removed by: Nothing planned.
   - Source: [WS server README, limit 15](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path); #968. Ruled: "Keep 2 s, state the limit".
-- **Change ruled; not started.** A receiver can confirm `delivered` for a message it completed without handing it to the application, in four cases: a later message of its `supersedenceKey` replaced it while held; that later copy arrived over the other carrier; a retried copy arrived after the gap-closing copy was admitted and before a release that delivered nothing; a retried copy arrived after the deadline while the dedup row lives (up to about 30 s past a 60 s send's deadline at the defaults).
+- **Change ruled; not started.** A receiver can confirm `delivered` for a message it completed without handing it to the application, in three cases: a later message of its `supersedenceKey` replaced it while held; that later copy arrived over the other carrier; a retried copy arrived after the gap-closing copy was admitted and before a release that delivered nothing. A retried copy after the message's deadline is answered nothing: its admission finds it expired before it writes.
   - Applies to: Every carrier; hop-ordered tracks.
   - Removed by: Rewriting the owner row's `deliveredLocally` in the same direct transaction that completes the message without a delivery.
   - Source: [API reference, the **Limits:** paragraph](rallar-api-reference.md#ordering-repair-and-resynchronization); #965. Ruled 2026-11-29: "Fix it on the second path". [R20]
-- **Open: changed by #1018.** A second copy of a live message id is admitted again when it names another `semanticKey`, or `msg-id+sender` dedup after `msg-id`; it replaces the stored envelope and moves its expiry. Whether recipients are handed it twice is not checked. Do not reuse a message id under another dedup key. #1018, a draft, builds the refusal; on `main` the copy is still admitted.
-  - Applies to: `ws`; the WS server's inbound store.
-  - Removed by: #1018 (a draft that builds it): the server answers such a copy (the same id and sender) as a duplicate of the live id, whatever dedup key or window it names.
-  - Source: #964's review; #1018. Ruled 2026-11-29: "No: pin it, then refuse (Recommended)". [S7]
+- **Open: added by #1018.** A message id is refused for reuse while its owner row lives: a later copy of the same id and sender is a duplicate whatever dedup key or window it names, for up to an hour (`msgOwnerTtlMs`) on a durable lane and until the deadline plus 30 s on an in-memory lane. On the in-memory lane the hour cap holds for an unreceipted message's live-id marker only; a receipted message's owner row there lives to its deadline plus 30 s, however far that is. Give every new message a new id.
+  - Applies to: Every carrier and durability.
+  - Removed by: Nothing planned.
+  - Source: [inbound README, dedup retention](../packages/shared/alm/inbound/README.md#dedup-retention); #1018. Ruled 2026-11-29: "While owner row lives (Recommended)"; 2026-12-02: "Yes, the id governs (Recommended)", "Keep the row to deadline+30s (Recommended)", then "Keep a small id marker (Recommended)". [S7]
+- **Open: added by #1018.** A copy that names another durability than the first copy goes to the other lane's store, whose owner row it does not see, so it is admitted again there.
+  - Applies to: Every carrier; a copy whose durability differs from its first copy's.
+  - Removed by: Nothing planned.
+  - Source: [inbound README, dedup retention](../packages/shared/alm/inbound/README.md#dedup-retention); #1018's review. [S7]
+- **Open: added by #1018.** The in-memory lane's owner rows are per instance: a copy that reaches another API instance, or a page that reloaded, finds no owner row there and is admitted again. The WS server's PostgreSQL lane is shared by every instance.
+  - Applies to: `ws` and `rtc`; in-memory (volatile) lanes; a cluster, and a reloaded page.
+  - Removed by: Nothing planned.
+  - Source: [inbound README, dedup retention](../packages/shared/alm/inbound/README.md#dedup-retention); #1018's review. [S7]
 - **Open: changed by #1019.** A latest-wins row is keyed by its `supersedenceKey` alone, in a namespace every WS client shares, and a replacement row by message id alone. A room member that names another member's key, or its message id in `replacesMsgId`, supersedes that member's values at the WS server and in a receiving store.
   - Applies to: Every carrier; latest-wins and replacement supersedence.
   - Removed by: #1019 (open): both rows keyed by the proven sender, in the inbound and the outbound admission stores.
@@ -232,10 +240,18 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: Every carrier; receipted hop-ordered sends. The first-hop wait is the WS client's: `ws` and the WS leg of `rtc-with-ws-fallback`.
   - Removed by: Nothing ruled.
   - Source: [API reference](rallar-api-reference.md#ordering-repair-and-resynchronization) ("An in-window gap is repaired by the sender"). [R10]
-- **Change ruled; not started.** A receiver reported both directly and through a relay spends two attempts of its one repair budget per request. One counted recipient's terminal NACK ends the receipt for every recipient.
-  - Applies to: Every carrier; receipted sends.
-  - Removed by: An attempt identity keyed by the receiver alone, and a terminal NACK that ends only its sender's part of a receipt. Design first.
-  - Source: [API reference](rallar-api-reference.md#ordering-repair-and-resynchronization); `computeALOutboundControlAdmission` in [`compute-al-outbound-control-admission.ts`](../packages/shared/alm/outbound/compute-al-outbound-control-admission.ts). Ruled 2026-11-27: change both receipt rules, design first. [R10, decision 10]
+- **Stated; not ruled.** A repair budget is counted by the receiver's request number: a receiver's requests numbered 1 to `maxRepairs` are served, each charged once however many hops report it, and a higher number finds the budget spent. A request lost on its way counts as spent.
+  - Applies to: Every carrier; ordered sends with repair.
+  - Removed by: Nothing planned.
+  - Source: [API reference](rallar-api-reference.md#ordering-repair-and-resynchronization); `computeALOutboundRepairAttemptCharge` in [`compute-al-outbound-repair-attempt-charge.ts`](../packages/shared/alm/outbound/repair-budget/compute-al-outbound-repair-attempt-charge.ts); `packages/tests/shared/multicast/rtc-two-route-repair-charge.test.ts`. Ruled 2026-11-27: an attempt identity keyed by the receiver alone; how the charge is found was decided on 2026-12-02 while the maintainer was away, to be confirmed. [R10, decision 10]
+- **Stated; not ruled.** One recipient's terminal NACK ends only its own part of a receipt. When the others then confirm, the receipt ends `receipt-exhausted` with cause `hop-refused` at its next ACK timeout, not at the last confirmation. `hop-refused` names one refuser; nothing lists every refused recipient. A refusal that has left the message's stored NACK history (its last 256 NACKs, for the control-history retention) is retried and refused again. Over RTC a recipient reachable only through a hop that refused is not retried.
+  - Applies to: `rtc` and the RTC leg of `rtc-with-ws-fallback`, and the WS server's own receipt row; receipted sends with more than one recipient.
+  - Removed by: A refused class in the receipt row, a stored-row change put to the maintainer and not ruled.
+  - Source: [outbound README](../packages/shared/alm/outbound/README.md); `packages/tests/shared/alm/outbound/al-outbound-terminal-nack-receipt-end.test.ts`. Ruled 2026-11-27: a terminal NACK that ends only its sender's part of a receipt; built from the NACK history on 2026-12-02 while the maintainer was away, to be confirmed. [R10, decision 10]
+- **Stated; not ruled.** On `ws` an origin learns that a session refused its receipted send only as `timed-out` at the message deadline, with the refusing session unconfirmed.
+  - Applies to: `ws`; receipted room sends.
+  - Removed by: A refusal counted in the receipt record, a stored-row change put to the maintainer and not ruled.
+  - Source: `packages/tests/shared/services/ws-queue-box-server-terminal-nack-receipt-end.test.ts`; [receipt record README](../packages/shared/alm/receipt-record/README.md). [R10, decision 10]
 - **Stated limit for 1.0.** Over RTC a room member below a relay can send that relay any number of forged receipt statements about other recipients, and the relay stores and forwards each. The origin never counts a forgery, but a flood can push a recipient's true confirmation out of the relay's last 256, so that recipient can read as unconfirmed and the receipt can end `timed-out` for a message it received.
   - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`; receipted room sends through a relay (signed receipts through relays are a [preview capability](#preview-capabilities)).
   - Removed by: Nothing planned: verifying at the relay was declined.
@@ -581,8 +597,8 @@ Each line names the open pull request and the entries on this page it changes. N
 - #1003: the parked control's two gaps ([Receipts](#receipts)); the design, the pins and the build.
 - #1006: one lifecycle across the hand-over of `rtc-with-ws-fallback` ([Carriers](#carriers),
   three Blockers); a design, nothing built.
-- #1018: a second copy of a live message id ([Delivery and repeats](#delivery-and-repeats)); a
-  draft that builds the refusal.
+- #1018: a second copy of a live message id under another dedup key is answered as a duplicate of the live id on
+  every carrier, and three limits of that rule are added ([Delivery and repeats](#delivery-and-repeats), [S7]).
 - #1019: latest-wins and replacement supersedence keyed by the proven sender
   ([Delivery and repeats](#delivery-and-repeats)).
 

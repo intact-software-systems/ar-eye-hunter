@@ -213,10 +213,11 @@ and it has no status list.
   (`packages/shared-web/browser/state-read/rtc-group-snapshot-refresh.ts`).
 - Publication keys for native hosts (S3, D513): only a browser session
   registers a key, so a native host signs no granted RTC publication.
-- The terminal NACK's reach (S8-i, D590): a signed terminal NACK from one
-  counted recipient still ends everyone's receipt; Slice 8 proves who said it,
-  not that one recipient may speak for all. Narrowing it to its sender is a
-  receipt-semantics change with its own pins.
+- The terminal NACK's reach (S8-i, D590): since #1027 a terminal NACK ends
+  only its sender's part of a receipt, read from the stored NACK history. A
+  refused class in the receipt row, and a refusal counted in the receipt
+  record, are stored-row changes put to the maintainer (the ALM 1.0 plan,
+  section 8, "R10, 2026-12-02").
 - `toSafeAck` in
   `apps/rallar-black-box/scripts/to-safe-api-ws-receipt-observation.ts` is a
   hand-written ACK shape rule beside the codec's (S8-i). Since S9-i its status,
@@ -797,14 +798,9 @@ and it has no status list.
   settles `unauthorized` at no site; D677). Open decision: whether
   `unauthorized` at a re-plan is a refusal for good.
 - One requester's `repair-exhausted` ends the message for every receiver
-  (D686), so the other receivers lose the receipt's remaining retries. A gap a
-  receiver reports both directly and through a relay is two attempts per
-  request number on one budget (the attempt identity keeps the hop), so it ends
-  the message sooner than a budget of 4 suggests (D681). And a peer admitted as
-  a relay for a recipient the receipt still owes can report a gap for that
-  recipient without the recipient asking, which spends the recipient's own
-  budget (D692). Open decisions: an attempt identity keyed by the receiver
-  alone, and whether a relay may spend a recipient's budget.
+  (D686), so the other receivers lose the receipt's remaining retries. Since
+  #1027 a request is charged once however many hops report it, so a relay that
+  forwards a receiver's request spends nothing of its own (D681, D692).
 - A superseded `ack-timeout` row is left pending when a dispatch moves its
   receipt's deadline; it fires later, finds no receipt or a moved one, and
   completes, one no-op work item per moved deadline. Predates the slice; the

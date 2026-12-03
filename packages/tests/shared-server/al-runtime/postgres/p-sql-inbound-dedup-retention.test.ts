@@ -69,6 +69,6 @@ it('acknowledges a replay after the dedup window inside its deadline again witho
 
     // The replay's answer is read first, so the replay's own batch has settled before any verdict.
     await expect.poll(readAckedMsgIds).toEqual([copy.id.msgId, copy.id.msgId]);
-    expect(replay.right).toEqual({ kind: 'duplicate' });
+    expect(replay.right).toEqual({ kind: 'duplicate', cause: 'dedup-row' });
     expect(fixture.delivered).toEqual(['dispatched']);
 });

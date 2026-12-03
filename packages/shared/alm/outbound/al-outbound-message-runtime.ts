@@ -172,6 +172,11 @@ export interface ALOutboundRepairRequest {
     /** The recipient a relay asked the repair for, admitted in its place; absent, the requester is the recipient. */
     readonly logicalRecipientPeerId?: string;
     readonly failedPeerIds: readonly string[];
+    /**
+     * The peers whose terminal NACK refused the message for good: a retry sends them nothing and routes nothing
+     * through them. Empty for a repair no receipt timed out.
+     */
+    readonly refusedPeerIds: readonly string[];
     /** The next hops whose subtree the receipt saw complete; empty for a retry no receipt timed out. */
     readonly completedHopPeerIds: readonly string[];
     readonly orderingTrackKey?: string;

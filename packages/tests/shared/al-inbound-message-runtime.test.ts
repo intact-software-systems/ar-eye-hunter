@@ -37,7 +37,7 @@ import {
 } from '@shared/mod.ts';
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 
-import { loseInboundWritesFromNowOn } from './alm/inbound-runtime-test-fixture.ts';
+import { loseInboundWritesFromNowOn, toInboundTestCompetingCommit } from './alm/inbound-runtime-test-fixture.ts';
 import { readInboundTestAcknowledgements } from './alm/read-inbound-test-acknowledgements.ts';
 import { waitForSettledALInboundWork } from './wait-for-al-inbound-work.ts';
 
@@ -167,13 +167,7 @@ describe('ALInboundMessageRuntime', () => {
         const admission = stores.admissionStore;
         const commitBundle = admission.commitBundle.bind(admission);
         const conflict = vi.spyOn(admission, 'commitBundle').mockImplementationOnce(async (bundle) => {
-            expect(
-                await commitBundle({
-                    ...bundle,
-                    mutations: bundle.mutations.filter((mutation) => mutation.kind === 'set-msg-owner'),
-                    durableEffects: []
-                })
-            ).toBe('committed');
+            expect(await commitBundle(toInboundTestCompetingCommit(bundle))).toBe('committed');
             return await commitBundle(bundle);
         });
         // Were the owner to write a fourth time, that write would be lost too; the count below pins that it does not.
@@ -221,7 +215,7 @@ describe('ALInboundMessageRuntime', () => {
         await expect.poll(() => restarted.dispatchedTexts).toEqual(['one', 'two']);
         expect(restarted.forwardedIds).toEqual([seq2.id.msgId, seq1.id.msgId]);
         const duplicate = await restarted.runtime.admitIncomingMessage(seq2, source);
-        expect(duplicate.right).toEqual({ kind: 'duplicate' });
+        expect(duplicate.right).toEqual({ kind: 'duplicate', cause: 'dedup-row' });
         expect(restarted.dispatchedTexts).toEqual(['one', 'two']);
         expect(restarted.forwardedIds).toEqual([seq2.id.msgId, seq1.id.msgId]);
     });
