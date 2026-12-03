@@ -9,6 +9,7 @@ import {
 } from '../../app-inbox/handler/app-inbox-completion-computation.ts';
 import type { AppInboxMutationTransactionWriter } from '../../app-inbox/handler/app-inbox-transaction-writer.ts';
 import {
+    isWsSessionGenerationRecordedClosed,
     validateWsSessionConnectGuard,
     validateWsSessionGenerationClosed,
     type WsSessionGenerationCloseFacts,
@@ -122,15 +123,24 @@ export async function readAndComputeGroupPresenceConnect(
         connectionGenerationId: operation.input.connectionGenerationId,
         mutationReading
     });
+    const inactive: InactiveGroupPresenceResult = {
+        status: 'inactive',
+        sessionId: operation.sessionId,
+        generationId: operation.input.generationId
+    };
     if (lifecycle.isObservedAtClosed(observation, lifecycleRead)) {
-        return {
-            status: 'inactive',
-            sessionId: operation.sessionId,
-            generationId: operation.input.generationId
-        };
+        return inactive;
     }
     const read = requireSettledValue(mutationReading);
     const computed = input.mutationService.compute(input.command, read);
+    // Last, so every refusal above keeps its own answer: a connect they admit that names the socket generation the
+    // session's close row records as closed is inactive whatever its time.
+    if (
+        isAdmittedMutation(computed) &&
+        isWsSessionGenerationRecordedClosed(operation.input.connectionGenerationId, lifecycleRead)
+    ) {
+        return inactive;
+    }
     const lifecycleGuardFacts = {
         ...identity,
         generationId: operation.input.generationId,
@@ -143,8 +153,7 @@ export async function readAndComputeGroupPresenceConnect(
 
 /**
  * The presence's socket generation starts when the session's client-state row holding it says, the instant its close
- * is dated from. Without that row, or with a failed read, its start is unknown, and the close refuses the presence by
- * its time unless it asserts the closed generation, which the close refuses at any time.
+ * is dated from. Without that row, or with a failed read, its start is unknown and the close's time alone decides.
  */
 function toGroupPresenceObservation(input: ToGroupPresenceObservationInput): WsSessionObservation {
     const reading = input.mutationReading;
@@ -156,11 +165,14 @@ function toGroupPresenceObservation(input: ToGroupPresenceObservationInput): WsS
     return {
         ...input.identity,
         observedAtEpochMs: input.observedAtEpochMs,
-        connectionGenerationId: input.connectionGenerationId,
         generation: session === undefined
             ? null
             : { generationId: session.generationId, generationStartedAtEpochMs: session.connectedAtEpochMs }
     };
+}
+
+function isAdmittedMutation(computed: GroupMutationComputed): boolean {
+    return computed.outcome !== 'rejected' && computed.outcome !== 'idempotency-conflict';
 }
 
 function requireSettledValue<Value>(result: PromiseSettledResult<Value>): Value {

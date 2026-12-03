@@ -96,7 +96,8 @@ async function measureDisconnect(setupSql: PSqlSql, sql: PSqlSql, runId: string)
         sql: setupSql,
         namespace: CLIENT_STATE_SESSIONS_NAMESPACE,
         keyFragment: runId,
-        status: 'disconnected'
+        status: 'disconnected',
+        generationId: connection.generationId
     }));
 
     const transaction = requireDisconnectTransaction(log);

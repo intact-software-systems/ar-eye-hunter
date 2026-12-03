@@ -7,26 +7,31 @@ import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgre
 import type { GroupRef } from '@shared/api/group-types.ts';
 
 import { createPostgresTestRequestIdFactory } from './test-support/create-postgres-test-request-id-factory.ts';
+import { findSingleRetriedAppInboxAttemptSequence } from './test-support/postgres-app-inbox-attempt-observation.ts';
 import { unwrapAppInboxResult } from './test-support/postgres-group-app-inbox-mutation.ts';
-import { seedGroup, toPresenceConnectCommand } from './test-support/postgres-group-formation-fixture.ts';
+import {
+    seedGroup,
+    toPresenceConnectCommand,
+    type GroupFormationCommand
+} from './test-support/postgres-group-formation-fixture.ts';
 import { racePastHeldCommit } from './test-support/race-past-held-commit.ts';
 import {
+    CLOSE_BLOCKED_AFTER_MS,
+    connectWsCloseInterleavingSocket,
     toWsCloseInterleavingConnection,
     withWsCloseInterleavingRun,
     writeWsCloseInterleavingClientClose,
-    writeWsCloseInterleavingConnect,
     writeWsCloseInterleavingGroupCleanup,
     type WsCloseInterleavingRun
 } from './test-support/ws-close-interleaving-run.ts';
 
 const postgresIt = process.env.RALLAR_POSTGRES_INTEGRATION === '1' ? it : it.skip;
-/** Far longer than an uncontended close takes. */
-const CLOSE_BLOCKED_AFTER_MS = 10_000;
 /** The room presence arrives this long after the socket closed. */
 const PRESENCE_AFTER_CLOSE_MS = 50;
 const ROOM_ID = 'room-1';
 
-interface ClosedSocket {
+/** A socket of bob's session, open in his room, and the instant its close will be dated. */
+interface RoomSocket {
     readonly connection: ClientAuthorisedWsSessionConnectAppInboxPayload;
     readonly disconnectedAtEpochMs: number;
 }
@@ -38,18 +43,19 @@ interface PresenceConnect {
 
 describe('Postgres room presence connect and socket close interleaving', () => {
     postgresIt(
-        'leaves no room presence under a closed socket generation whose client disconnect commits between the presence connect\'s read and its commit, after the group cleanup',
+        'answers inactive, and leaves no room presence, under a closed socket generation whose client disconnect commits between the presence connect\'s read and its commit, after the group cleanup',
         async () => {
             await withWsCloseInterleavingRun(async (run) => {
                 const socket = await openSocketInRoom(run);
                 await writeWsCloseInterleavingGroupCleanup(run, socket.connection, socket.disconnectedAtEpochMs);
 
-                await connectPresencePastHeldCommit(
+                const result = await connectPresencePastHeldCommit(
                     run,
-                    toPresenceAfterClose(socket),
+                    toPresenceConnectCommandAfterClose(run, socket),
                     async () => await writeWsCloseInterleavingClientClose(run, socket.connection, socket.disconnectedAtEpochMs)
                 );
 
+                expect(result).toMatchObject({ status: 'inactive' });
                 expect(await readActivePresenceGenerations(run)).toEqual([]);
             });
         },
@@ -57,16 +63,23 @@ describe('Postgres room presence connect and socket close interleaving', () => {
     );
 
     postgresIt(
-        'leaves no room presence under a closed socket generation whose cleanup and client disconnect both commit between the presence connect\'s read and its commit',
+        'answers inactive on its retry, and leaves no room presence, under a closed socket generation whose cleanup and client disconnect both commit between the presence connect\'s read and its commit',
         async () => {
             await withWsCloseInterleavingRun(async (run) => {
                 const socket = await openSocketInRoom(run);
+                const command = toPresenceConnectCommandAfterClose(run, socket);
 
-                await connectPresencePastHeldCommit(run, toPresenceAfterClose(socket), async () => {
+                const result = await connectPresencePastHeldCommit(run, command, async () => {
                     await writeWsCloseInterleavingGroupCleanup(run, socket.connection, socket.disconnectedAtEpochMs);
                     await writeWsCloseInterleavingClientClose(run, socket.connection, socket.disconnectedAtEpochMs);
                 });
 
+                expect(result).toMatchObject({ status: 'inactive' });
+                // The cleanup's close row conflicts the first commit; the fresh attempt answers inactive.
+                expect(findSingleRetriedAppInboxAttemptSequence({
+                    traces: [run.connectingTrace],
+                    ownedResourceIds: [requireResourceId(command)]
+                })).toHaveLength(2);
                 expect(await readActivePresenceGenerations(run)).toEqual([]);
             });
         },
@@ -74,14 +87,15 @@ describe('Postgres room presence connect and socket close interleaving', () => {
     );
 
     postgresIt(
-        'leaves no room presence under a closed socket generation whose cleanup and client disconnect both committed before the presence connect\'s read',
+        'answers inactive, and leaves no room presence, under a closed socket generation whose cleanup and client disconnect both committed before the presence connect\'s read',
         async () => {
             await withWsCloseInterleavingRun(async (run) => {
                 const socket = await openSocketInRoom(run);
                 await closeSocket(run, socket);
 
-                await connectPresence(run, toPresenceAfterClose(socket));
+                const result = await connectPresence(run, toPresenceConnectCommandAfterClose(run, socket));
 
+                expect(result).toMatchObject({ status: 'inactive' });
                 expect(await readActivePresenceGenerations(run)).toEqual([]);
             });
         },
@@ -99,12 +113,38 @@ describe('Postgres room presence connect and socket close interleaving', () => {
                     `${run.runId}-reopened-socket`,
                     socket.disconnectedAtEpochMs + PRESENCE_AFTER_CLOSE_MS
                 );
-                await connectSocket(run, reopened);
+                await connectWsCloseInterleavingSocket(run, reopened);
 
-                await connectPresence(run, {
-                    connectionGenerationId: reopened.generationId,
-                    connectedAtEpochMs: reopened.generationStartedAtEpochMs + PRESENCE_AFTER_CLOSE_MS
-                });
+                await connectPresence(
+                    run,
+                    toRoomPresenceConnectCommand(run, {
+                        connectionGenerationId: reopened.generationId,
+                        connectedAtEpochMs: reopened.generationStartedAtEpochMs + PRESENCE_AFTER_CLOSE_MS
+                    })
+                );
+
+                expect(await readActivePresenceGenerations(run)).toEqual([toPresenceGenerationId(run)]);
+            });
+        },
+        60_000
+    );
+
+    // REST-only presence: the asserted generation holds no socket and no client-state row, and only the recorded close's
+    // own generation is refused at any time.
+    postgresIt(
+        'admits a room presence under another generation with no live client-state row, dated after the recorded close',
+        async () => {
+            await withWsCloseInterleavingRun(async (run) => {
+                const socket = await openSocketInRoom(run);
+                await closeSocket(run, socket);
+
+                await connectPresence(
+                    run,
+                    toRoomPresenceConnectCommand(run, {
+                        connectionGenerationId: `${run.runId}-socketless`,
+                        connectedAtEpochMs: socket.disconnectedAtEpochMs + PRESENCE_AFTER_CLOSE_MS
+                    })
+                );
 
                 expect(await readActivePresenceGenerations(run)).toEqual([toPresenceGenerationId(run)]);
             });
@@ -113,8 +153,8 @@ describe('Postgres room presence connect and socket close interleaving', () => {
     );
 });
 
-/** Bob's room, and his socket, connected by the closing server's worker and closed a moment later. */
-async function openSocketInRoom(run: WsCloseInterleavingRun): Promise<ClosedSocket> {
+/** Bob's room, and his socket, connected by the closing server's worker; its close is dated a moment later. */
+async function openSocketInRoom(run: WsCloseInterleavingRun): Promise<RoomSocket> {
     const connectedAtEpochMs = Date.now() - 1_000;
     await seedGroup({
         sql: run.setupSql,
@@ -125,54 +165,25 @@ async function openSocketInRoom(run: WsCloseInterleavingRun): Promise<ClosedSock
         requestIdFor: createPostgresTestRequestIdFactory(run.runId)
     });
     const connection = toWsCloseInterleavingConnection(run, `${run.runId}-socket`, connectedAtEpochMs);
-    await connectSocket(run, connection);
+    await connectWsCloseInterleavingSocket(run, connection);
     return { connection, disconnectedAtEpochMs: connectedAtEpochMs + 100 };
 }
 
-async function connectSocket(
-    run: WsCloseInterleavingRun,
-    connection: ClientAuthorisedWsSessionConnectAppInboxPayload
-): Promise<void> {
-    const status = await run.closing.runUntilCompletion(async () => await writeWsCloseInterleavingConnect(run.closing, run, connection));
-    expect(status).toBe('ok');
-}
-
 /** The socket's close in the server's order: the group cleanup, then the client disconnect. */
-async function closeSocket(run: WsCloseInterleavingRun, socket: ClosedSocket): Promise<void> {
+async function closeSocket(run: WsCloseInterleavingRun, socket: RoomSocket): Promise<void> {
     await writeWsCloseInterleavingGroupCleanup(run, socket.connection, socket.disconnectedAtEpochMs);
     await writeWsCloseInterleavingClientClose(run, socket.connection, socket.disconnectedAtEpochMs);
 }
 
-function toPresenceAfterClose(socket: ClosedSocket): PresenceConnect {
-    return {
+function toPresenceConnectCommandAfterClose(run: WsCloseInterleavingRun, socket: RoomSocket): GroupFormationCommand {
+    return toRoomPresenceConnectCommand(run, {
         connectionGenerationId: socket.connection.generationId,
         connectedAtEpochMs: socket.disconnectedAtEpochMs + PRESENCE_AFTER_CLOSE_MS
-    };
-}
-
-async function connectPresence(run: WsCloseInterleavingRun, presence: PresenceConnect): Promise<void> {
-    unwrapAppInboxResult(await runPresenceConnect(run, presence));
-}
-
-/** The presence connect reads and is held; the close commits on the other worker; then its transaction runs. */
-async function connectPresencePastHeldCommit(
-    run: WsCloseInterleavingRun,
-    presence: PresenceConnect,
-    close: () => Promise<void>
-): Promise<void> {
-    run.connecting.armBarrier();
-    const race = await racePastHeldCommit({
-        hold: run.hold,
-        startHeld: async () => await runPresenceConnect(run, presence),
-        startRaced: close,
-        blockedAfterMs: CLOSE_BLOCKED_AFTER_MS
     });
-    expect(race.raced).toBe('finished');
-    unwrapAppInboxResult(race.heldResult);
 }
 
-async function runPresenceConnect(run: WsCloseInterleavingRun, presence: PresenceConnect) {
-    const command = toPresenceConnectCommand({
+function toRoomPresenceConnectCommand(run: WsCloseInterleavingRun, presence: PresenceConnect): GroupFormationCommand {
+    return toPresenceConnectCommand({
         runtime: run.connecting,
         groupRef: toRoomRef(run),
         authority: run.authSession,
@@ -182,9 +193,40 @@ async function runPresenceConnect(run: WsCloseInterleavingRun, presence: Presenc
         expiresAtEpochMs: presence.connectedAtEpochMs + 60_000,
         requestId: createPostgresTestRequestIdFactory(run.runId)('presence-connect')
     });
+}
+
+async function connectPresence(run: WsCloseInterleavingRun, command: GroupFormationCommand) {
+    return unwrapAppInboxResult(await runPresenceConnect(run, command));
+}
+
+/** The presence connect reads and is held; the close commits on the other worker; then its transaction runs. */
+async function connectPresencePastHeldCommit(
+    run: WsCloseInterleavingRun,
+    command: GroupFormationCommand,
+    close: () => Promise<void>
+) {
+    run.connecting.armBarrier();
+    const race = await racePastHeldCommit({
+        hold: run.hold,
+        startHeld: async () => await runPresenceConnect(run, command),
+        startRaced: close,
+        blockedAfterMs: CLOSE_BLOCKED_AFTER_MS
+    });
+    expect(race.raced).toBe('finished');
+    return unwrapAppInboxResult(race.heldResult);
+}
+
+async function runPresenceConnect(run: WsCloseInterleavingRun, command: GroupFormationCommand) {
     return await run.connecting.runUntilCompletion(async () =>
         await run.connecting.group.processAuthenticatedGroupEntryUntilCompletion(command.enqueue, run.authSession)
     );
+}
+
+function requireResourceId(command: GroupFormationCommand): string {
+    if (command.enqueue.resourceId === undefined) {
+        throw new TypeError('The presence connect enqueue names no resource id');
+    }
+    return command.enqueue.resourceId;
 }
 
 function toPresenceGenerationId(run: WsCloseInterleavingRun): string {
