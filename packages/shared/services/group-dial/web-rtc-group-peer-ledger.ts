@@ -292,12 +292,15 @@ export class WebRtcGroupPeerLedger {
         return this.computeCapSpend(new Set(peers.knownPeerIds()), peerId, peers).inbound.verdict;
     }
 
-    /** Whether an accepted peer arriving now could take an early peer's slot. */
-    hasClosableEarlyPeer(peers: WebRtcConnectionService.AdmissionPeers): boolean {
-        return this.computeCapSpend(new Set(peers.knownPeerIds()), null, peers).closableEarlyPeerIds.length > 0;
+    /** Whether an accepted peer arriving now could take the slot of a peer the cap ranks closable. */
+    hasClosablePeer(peers: WebRtcConnectionService.AdmissionPeers): boolean {
+        return this.computeCapSpend(new Set(peers.knownPeerIds()), null, peers).closablePeerIds.length > 0;
     }
 
-    /** Answers an offer from a dial-allowed peer; at a full cap it first closes the early peers the ranking names. */
+    /**
+     * Answers an offer from a dial-allowed peer; at a full cap it first closes the peers the ranking names, ending the
+     * retention of a retained one.
+     */
     admitInboundPeer(
         peerId: PeerId,
         peers: WebRtcConnectionService.ClosableAdmissionPeers
@@ -311,7 +314,7 @@ export class WebRtcGroupPeerLedger {
         this.closePeersOverCap(this.computeCapSpend(knownPeerIds, null, peers).evictPeerIds, peers);
     }
 
-    /** A desired early peer closed here waits for a free slot like a deferred dial. */
+    /** A retained peer closed here ends its retention; a desired early peer waits for a free slot like a deferred dial. */
     private closePeersOverCap(peerIds: readonly PeerId[], peers: WebRtcConnectionService.ClosableAdmissionPeers): void {
         for (const peerId of peerIds) {
             try {
