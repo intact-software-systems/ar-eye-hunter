@@ -355,9 +355,12 @@ a missing proof, an invalid signature, an unbound target, a publisher without
 `publish` or no readable snapshot drop it `unauthorized` with no NACK and no
 forward, and an unknown key or a newer authority drop it `not-yet-in-sync`
 after one refresh. Relays need membership only; a session delivers only with
-`subscribe` and an active token (D515, D516). A topic is granted at a page when
-its typed channel declares it or its cached snapshot grants it, so a raw
-`messages.rtc.send` on it obeys the same rules (D517). A frozen recipient
+`subscribe` and an active token (D515, D516). A topic is granted at a page
+exactly when the server declares it granted: the page reads the server's topic
+policy in `/api/config` at each connect (A7, which replaces D517's two
+inferences), so a raw `messages.rtc.send` on it obeys the same rules, and a
+grant on a topic the server does not declare granted restricts nothing on
+either carrier. A frozen recipient
 without `subscribe` or an active token forwards, delivers nothing and answers a
 `not-subscribed` NACK for itself, which relays carry to the origin per logical
 recipient; the receipt records it outside the audience, neither confirmed nor
@@ -643,9 +646,11 @@ best-effort, latest-wins publication on a topic whose effective fanout is
 `outbox` (the topic's own, or a matching proxy rule's) at ingress with code
 `unsupported` and the NACK reason `unsupported`, terminal, and never enqueues
 it; a live handle keeps `transport-accepted` and names the refusal in
-`evidence.relayRejection` (D482). **Limit:** the browser cannot refuse that
-send earlier, since it does not know a topic's effective fanout. The ingress
-reads proxy rules from their declarations, so it under- or over-refuses when a
+`evidence.relayRejection` (D482). The page refuses that send earlier, at its
+origin and on every carrier, from the topic policy the server advertises in
+`/api/config` (A7): the handle ends `rejected`, `refused` `unsupported`, with
+no attempt, and the server's refusal answers a page that holds an older
+policy. The ingress and the page read proxy rules from their declarations, so it under- or over-refuses when a
 rule would skip at runtime; the product declares no proxy rule and no client
 topic with an `outbox` fanout, so neither case is reachable today.
 

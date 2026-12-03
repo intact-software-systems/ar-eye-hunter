@@ -273,7 +273,10 @@ Some carrier differences stay by design: `exclusive` over WS only; `world` refus
 the server peer refused on `rtc`; RTC unicast never relayed; over WS the server is the one gap
 requester; a room audience over 256 sessions refused on RTC (handed to WS under the fallback
 strategy); relays can read a payload on RTC, so a topic that needs subscriber-only bytes stays on
-`ws`; an unread revoke takes 20 to 60 s on RTC; RTC signs and WS trusts the server's channel. The
+`ws`; an unread revoke takes 20 to 60 s on RTC; RTC signs and WS trusts the server's channel; a
+topic the WS server does not carry is a peer-only topic that RTC still carries; a topic's fanout
+says what the WS server does with its own copy, so a fanout of `none` still reaches the room's
+peers over RTC. The
 [carrier matrix](../packages/shared-test/rallar-bb-test/docs/alm-carrier-matrix.md) states each
 with its proof. Ruled 2026-11-27: the by-design differences are confirmed as written, and a unit
 test or a documented limit may prove a cell the lane cannot stage.
@@ -314,6 +317,14 @@ test or a documented limit may prove a cell the lane cannot stage.
   - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`; `live` sends through a relay.
   - Removed by: A fix designed first; the reproduction and design are open in #1011.
   - Source: the membership-churn point of the publication workload family (#995); `packages/tests/shared/multicast/rtc-relay-leave-delivery.test.ts` in #1011. Ruled 2026-11-29: "Record it, queue a fix design (Recommended)". [P1, plan item 22]
+- **Stated; not ruled.** A topic the WS server does not carry (implicit topics off and no declaration, or a type a granted topic's declarations do not name) is carried over RTC and refused on a WS leg, at the origin: `rejected`, `refused` `unsupported`. Under `rtc-with-ws-fallback` such a send rides RTC and a hand-over to WS ends it `rejected`. Declare the topic on the server if both carriers must carry it.
+  - Applies to: Every carrier; servers with `allowImplicitUserTopics: false`, and granted topics declared per type.
+  - Removed by: Nothing planned; decided under the maintainer's overnight instruction of 2026-12-02, to be confirmed.
+  - Source: [API reference, Topic Policy](rallar-api-reference.md#topic-policy); matrix row `topic-ws-does-not-carry`; `packages/tests/shared-web/messages/publication/browser-topic-policy-dispatch.test.ts`. [A7]
+- **Stated; not ruled.** The page does not know a declared topic's `maxPayloadBytes`, its `scope`, or its `validate` and `authorize` callbacks. The WS server refuses by them after the send (`overloaded`, `unauthorized`, `no-route`), a receiptless handle then stays `transport-accepted`, and over RTC nothing checks them.
+  - Applies to: `ws` (after the send); `rtc` and the RTC leg of `rtc-with-ws-fallback` (never).
+  - Removed by: A ruling on whether a declared payload limit is advertised and binds RTC; the callbacks are server code and cannot be advertised.
+  - Source: [API reference, Topic Policy](rallar-api-reference.md#topic-policy); `resolveIngressRejection` in [`rallar-server-ws-router.ts`](../packages/shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts). [A7]
 - **Stated limit for 1.0.** A copy a relay handed over while it was an authorized neighbour is delivered after that relay left the room or was removed; for a send with no publisher proof that relay is the only witness of its content.
   - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`.
   - Removed by: Nothing planned.
@@ -344,6 +355,14 @@ window below has been run against a previous build.
   - Applies to: `ws`; a cluster during a rolling deploy.
   - Removed by: Nothing planned; the deploy rule avoids the window.
   - Source: `QueueBoxPubSubMessage.droppedSessionIds` in [`queue-box-pub-sub-contracts.ts`](../packages/shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-contracts.ts); roadmap row D722; `scripts/hosted-rallar/controller/README.md`.
+- **Stated; not ruled.** A page reads the server's topic policy (`wsTopicPolicy` in `/api/config`) when it connects. A page that stays connected across a deploy that changes a topic's declaration keeps the old policy until it connects again; until then it may send what the server now refuses, and the server's refusal answers after the send, as it did before the policy was advertised.
+  - Applies to: Every carrier; an open tab across a deploy that changes a topic declaration.
+  - Removed by: Telling an open tab to reload ([upgrade rule](rallar-alm-upgrade-rule.md#telling-an-open-tab-to-reload)), not built.
+  - Source: [API reference, Topic Policy](rallar-api-reference.md#topic-policy); decided under the maintainer's overnight instruction of 2026-12-02, to be confirmed. [A7]
+- **Stated; not ruled.** A page from a build that reads `wsTopicPolicy` cannot connect to an API that predates it: it refuses the `/api/config` response, as it refuses one without `serverPeerId` or `rtcReplacedLayoutOverlapMs`. A page from before it connects to a newer API and behaves as before. Deploy the API before or with the web app.
+  - Applies to: Every carrier; a new page against an older API.
+  - Removed by: Nothing planned; the deploy rule avoids the window.
+  - Source: `decodeApiConfigResponse` in [`decode-api-config-response.ts`](../packages/shared-web/browser/connection/decode-api-config-response.ts). [A7]
 - **Open: added by #984.** With #984, a process still on `main` ignores `live-notice-fragment` parts, so large server replies to sessions on that process are lost until it is replaced. Snapshots are unaffected.
   - Applies to: `ws`; a cluster during a rolling deploy.
   - Removed by: Deploying every API replica on one checkout.
@@ -435,6 +454,12 @@ who looks for it finds where it went.
   that holds the session (`rtc-signaling-cluster-delivery.test.ts`).
 - **Closed by #1004.** A crashed server's sessions stayed in room presence; the presence entry
   under [Delivery and repeats](#delivery-and-repeats) states what is left. [R3]
+- **Closed by #1026.** A page could not learn a topic's fanout or participation before it sent, so
+  the carriers answered one send differently: a member's send on a topic only the server declared
+  granted was carried to every member over RTC and refused by the server over WS, and a live
+  publication on an `outbox` topic was delivered over RTC and refused after the send over WS. The
+  server now advertises its topic policy in `/api/config` and the page refuses both at the origin
+  on every carrier ([API reference, Topic Policy](rallar-api-reference.md#topic-policy)). [A7]
 
 ## Changed by open pull requests
 

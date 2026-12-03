@@ -977,8 +977,9 @@ retained on a conflict has no receipt, and its replay's NACK is its only answer.
 A volatile best-effort latest-wins publication
 ([`isALVolatileBestEffortPublication`](../../al-contracts/publication/is-al-volatile-best-effort-publication.ts)) on a
 topic whose effective fanout is `outbox` -- the topic's own, or a matching proxy rule's -- is refused at the router's
-ingress with an `unsupported` NACK and never enqueued (D482): the browser cannot know a topic's fanout, so the server
-refuses. Proxy rules are read from their declarations, since running a rule's `authorize` at ingress would break the
+ingress with an `unsupported` NACK and never enqueued (D482). The page refuses the same publication at its origin, on
+every carrier, from the `wsTopicPolicy` it reads in `/api/config` (A7); the server's refusal answers a page that holds
+an older policy. Both ask `isRallarServerWsRefusedLivePublication`. Proxy rules are read from their declarations, since running a rule's `authorize` at ingress would break the
 pure pre-admission check: a suppressing rule whose `authorize` or `targets` skips it at runtime leaves the topic's
 `outbox` fanout published and the publication enqueued (under-refusal), and a rule that publishes to `outbox` refuses
 the publication even when it would itself have skipped (over-refusal). Neither is reachable in the product today, which

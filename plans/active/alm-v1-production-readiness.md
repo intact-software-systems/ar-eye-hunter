@@ -1423,7 +1423,7 @@ Notes on the rows that need them:
 | A4  | No consumer for anything delivered after Release 8                              | roadmap                            | Blocker |
 | A5  | No developer documentation outside `playground/`                                | #1001                              | Closed  |
 | A6  | Stale statements in current documents                                           | below, #950                        | Closed  |
-| A7  | A client cannot learn a topic's fanout or participation before it sends         | D482, D517                         | Blocker |
+| A7  | A client cannot learn a topic's fanout or participation before it sends         | D482, D517, #1026                  | Closed  |
 | A8  | Public surface leftovers                                                        | backlog                            | Should  |
 | A9  | Replies travel over WS only and do not survive a reload                         | D441 to D446                       | Later   |
 | A10 | Incoming database writes outside AppInbox: two exceptions, second path written  | D770, D779, #954, #959, #971, #986 | Decide  |
@@ -1488,9 +1488,25 @@ Notes on the rows that need them:
   holds the fault row and recovery rule the maintainer reworded (P1); the roadmap's D783 is still
   headed "decided on the maintainer's behalf" (decision 1); and no document printed R17's limit,
   which the WS server README prints as its limit 16 since #979.
-- **A7.** It is a Blocker because it is a parity defect as well as a convenience. The WS server
-  refuses a live publication on an `outbox` topic as `unsupported` while RTC infers a grant from
-  a channel declaration or a cached snapshot, so the same send gets a carrier-dependent answer.
+- **A7.** Closed by #1026. It was a Blocker because it was a parity defect as well as a
+  convenience: the WS server refused a live publication on an `outbox` topic as `unsupported` while
+  RTC delivered it, and RTC inferred a grant from a channel declaration or a cached snapshot, so a
+  member's send on a topic only the server declared granted was carried to every member over RTC
+  and refused over WS. The server now states its topic declarations as `wsTopicPolicy` in
+  `/api/config`, which the page reads at every connect, and the page asks them the questions the
+  server's ingress asks, with the same functions (`packages/shared/api/ws-topic-policy/`), before
+  each carrier leg. A topic is granted at a page exactly when the server declares it granted
+  (D517's two inferences are deleted); a live publication on an `outbox` topic, a send on a
+  granted topic without `publish`, and a granted channel on a topic the server does not declare
+  granted are refused at the origin on `ws`, `rtc` and `rtc-with-ws-fallback` alike; a topic the
+  WS server does not carry is refused on a WS leg at the origin. The server's refusals stay and
+  answer a page that holds an older policy. The matrix rows are
+  `granted-topic-send-without-grant-row`, `live-publication-on-outbox-topic` and
+  `topic-ws-does-not-carry`. Seven choices in it were made under the maintainer's overnight
+  instruction of 2026-12-02 and are to be confirmed (section 8). What it leaves, stated in the
+  limits page: a declared topic's `maxPayloadBytes`, its `scope` and its `validate` and
+  `authorize` callbacks are still answered by the server after the send, and whether a declared
+  payload limit should be advertised and bind RTC is a question for the maintainer (section 8).
 - **A8.** `createDefaultALInboundMessageRuntime` and its outbound sibling serve tests only while
   production calls the constructors; `validateALMessageInput` has no production caller;
   `BrowserPublicationStages.readLane` has no product consumer; `packages/shared/api/auth.ts` keeps
@@ -1681,6 +1697,8 @@ These stay by design:
 | Replies travel over WS only                   | Not scheduled for RTC; T3 made the wait that cannot be answered a refusal | D441 to D446, D787 |
 | No RTC receiver checks a room send's context  | Ruled 2026-11-27: the browser refuses at the call; a stated limit         | D788               |
 | `ws-then-rtc` falls back at admission only    | The strategy is outside the 1.0 modes of section 6                        | D64, D557          |
+| A topic WS does not carry rides RTC           | A peer-only topic; a WS leg on it is refused at the origin                | #1026              |
+| A fanout of `none` still reaches RTC peers    | A fanout says what the WS server does with its own copy                   | #1026              |
 
 What two of those rows cover, read from the matrix of #922:
 
@@ -1766,9 +1784,10 @@ These should be closed:
   1.0 (the table above). It is a public contract change: `RallarMessageReplyOutcome` has a fifth
   member. One edge #930 states: a reply envelope that server code builds by hand, naming such a
   request on another topic, is kept by the reply slot and read by no wait.
-- **T4.** Delivered by #922: `ALM_CARRIER_MATRIX` states 22 capabilities by three carriers, each
+- **T4.** Delivered by #922: `ALM_CARRIER_MATRIX` states 25 capabilities by three carriers, each
   cell a typed outcome with its proofs or a `not-applicable` with its reason. It merged with 20;
-  #930, #939 and #943 added one row each. The conformance catalogue reads its carriers and its
+  #930, #939 and #943 added one row each (the count read 22 before #1026), and #1026 added the
+  three topic-policy rows of A7, none with an `unproven` proof. The conformance catalogue reads its carriers and its
   carrier verdict facts from the matrix, and the lane fails an un-narrowed full run whose plan
   leaves out a cell the matrix names. It merged with 16 proofs marked `unproven`. What remains is 7,
   in 6 cells (checked in the matrix file at `5593e6a`, after #973, and at `ba2b97d`, which #952 last changed without moving the count; the lane work of #998 and #999 changes no proof). Each names what
@@ -2276,9 +2295,9 @@ and added one row to the matrix.
 5. **Sign every ordinary RTC room send (S1, S2)**, as decision 3 ruled, with a phone timing.
    Design first, after the caps design (item 10). Meets: `packages/shared/multicast/publication/`,
    where #939 changed the signed-publication carrier, and the bundle budgets.
-6. **Topic-policy advertisement (A7).** A client learns a topic's fanout and participation before
-   it sends, so both carriers give the same answer at the send. Unblocked by: nothing known. Its
-   files are not read for this reading.
+6. **Topic-policy advertisement (A7).** Done in #1026: the server advertises its topic
+   declarations in `/api/config` and the page asks them before each carrier leg, so the three
+   strategies give one answer at the send (A7). Its seven choices await confirmation (section 8).
 7. **The hosted fault step and the first rung (P1).** Unblocked by: the campaign's go-ahead,
    which decision 13 asks again with the run list and cost once the workload family runs hosted
    and the hosted fault step exists, and the hosted manifest of item 4. Its files are not read for
@@ -3225,3 +3244,49 @@ an item's note holds the detail, the line names the item.
   "My answers here stand (Recommended)". That option read: "Your answers from this session are the
   rulings. I'll record them in the review document and in the transport admission path's doctrine
   section, quoting your words, in a small docs PR." Both now record them (A10).
+
+### Decided under the maintainer's overnight instruction of 2026-12-02, to be confirmed: topic-policy advertisement (A7)
+
+The maintainer's words of 2026-12-02: "When there are questions, choose the recommended approach
+for me and continue. When there are approvals of design, accept them for me and continue". Each
+line is a question #1026 would have asked, every option, the option taken, and what it costs if it
+is wrong. None adds, moves or widens a database write.
+
+- **Where a client reads the topic policy.** Options: a field of `/api/config` (Recommended); with
+  the room snapshot; a frame the server sends when a socket opens; a new read route. Taken: a field
+  of `/api/config`, `wsTopicPolicy`. The policy is the deployment's and not a room's; the page reads
+  that response at every connect, before any carrier exists. Cost if wrong: one DTO field, one
+  decoder and two server compositions move.
+- **What is advertised.** Options: the server's declarations, so the page runs the server's own
+  functions (Recommended); one resolved answer per topic; only the granted and the outbox topic
+  ids. Taken: the declarations. A proxy rule may select by type alone, so the other two cannot
+  state every answer. Cost if wrong: the value's shape changes; the functions stay.
+- **What decides that a topic is granted at a page.** Options: the advertised policy alone, with
+  the channel declaration and the grant-row inference of D517 deleted and a channel that disagrees
+  refused (Recommended); the advertised policy beside the two inferences. Taken: the policy alone.
+  Cost if wrong: a page that relied on a grant row or its own declaration to make a topic granted
+  over RTC, with no server declaration, now sends it as `members` or is refused; the server never
+  treated such a topic as granted.
+- **A live publication on an `outbox` topic over RTC.** Options: refused on every carrier
+  (Recommended); delivered over RTC as a by-design difference. Taken: refused on every carrier.
+  Cost if wrong: an application that publishes live over RTC on an `outbox` topic is refused; no
+  product topic is one.
+- **Where the refusal surfaces.** Options: at the origin, on the handle, `rejected` with a
+  `refused` failure and no attempt, as a granted send without `publish` ends (Recommended); thrown
+  at the call. Taken: at the origin, with no hand-over to the other carrier. Cost if wrong: the
+  refusal moves to the call and three matrix rows change their `by`.
+- **A topic the WS server does not carry.** Options: refuse the WS leg at the origin and leave RTC
+  (Recommended); refuse on every carrier; leave it to the server. Taken: refuse the WS leg. Relic's
+  authority client sends on a peer-only topic its server could not carry. Cost if wrong: one
+  condition.
+- **How the policy stays current.** Options: read at every connect, the server's refusal answers a
+  page with an older policy, the skew is listed (Recommended); the registry refuses a declaration
+  after `install()`; a policy version on each NACK and a re-read; a push on a reserved topic.
+  Taken: read at every connect. Cost if wrong: a page that never reconnects after a deploy keeps
+  the refusal after the send for the topics that changed.
+
+Not decided, a question for the maintainer: should a declared topic's `maxPayloadBytes` be
+advertised and bind a send before it leaves the page, and on RTC as well as WS? It is neither
+fanout nor participation, and whether a WS ingress limit binds an RTC frame is a product choice.
+Until it is ruled the server's `overloaded` NACK answers after the send. A send that names no room
+on a topic declared `scope: 'room'` can ride the same answer.
