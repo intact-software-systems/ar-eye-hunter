@@ -468,6 +468,20 @@ describe('browser topic subscriptions', () => {
         expect(calls.map((call) => call.call)).toEqual(['subscribe', 'unsubscribe', 'subscribe']);
     });
 
+    it('a subscribe in flight for one topic does not delay a topic whose id extends it past a colon', async () => {
+        const feedAnswer = Promise.withResolvers<GroupTopicSubscriptionResult>();
+        answer = async (request) => request.body.topicId === 'room.feed' ? await feedAnswer.promise : { outcome: 'subscribed' };
+        const owner = createAttachedOwner();
+        const feed = owner.hold({ roomRef: ROOM_REF, topicId: 'room.feed' });
+        await vi.advanceTimersByTimeAsync(0);
+
+        const extended = owner.hold({ roomRef: ROOM_REF, topicId: 'room.feed:x' });
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect([feed.status(), extended.status()]).toEqual(['pending', 'active']);
+        expect(calls.map((call) => call.topicId)).toEqual(['room.feed', 'room.feed:x']);
+    });
+
     it('a connection-replaced close while a subscribe is in flight sends no stale-generation retry', async () => {
         const firstAnswer = Promise.withResolvers<GroupTopicSubscriptionResult>();
         answer = async () => await firstAnswer.promise;
