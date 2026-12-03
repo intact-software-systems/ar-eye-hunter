@@ -4386,6 +4386,22 @@ an item's note holds the detail, the line names the item.
   - Decided without asking: the rows written before the deploy are not migrated and expire by their
     5-minute TTL, by the maintainer's standing rule "no migration"; the sender-chosen stamps do not
     change, since once streams are per sender a sender can only harm its own stream.
+- **The caps (S7), #1019's registry change, 2026-12-03.** Asked: "#1019 (supersedence: own
+  streams only) changes docs/app-inbox-direct-write-registry.md as your 2026-12-02 ruling Q1 said it
+  would ("Re-key in approved stores (Recommended)": re-key the rows within the approved stores and
+  record the new key shapes in the registry entries). Do you accept the registry change as written
+  on head 3a001ab16? It adds two rowFamilies entries, `toALSupersedenceLatestKey` and
+  `toALSupersedenceReplacementKey` (transport-direct, stores alm-inbound-admission and
+  alm-outbound-admission); removes the outbound store's former pair
+  `toALOutboundSupersedenceLatestKey` and `toALOutboundSupersedenceReplacementKey`; and adds one
+  sentence to each store's `rows` text with the new shapes
+  `<ns>:supersedence:latest:<senderId>:<key>` and `<ns>:supersedence:replacement:<senderId>:<msgId>`.
+  No entry changes class; no store or exception changes state. The rows are re-keyed, not added, on
+  the same paths and commits. Stated risks: old rows are not migrated (your no-migration rule), so
+  for one 5-minute TTL after a deploy a stream's first value is judged against no latest row and one
+  stale copy can be delivered once; during a rolling deploy old and new instances guard only within
+  their own population." Options: "Accept as written (Recommended)"; "Accept, deploy all at once";
+  "Hold #1019". Answer: "Accept as written (Recommended)".
 - **The bundle budget, 2026-11-28.** The headless agent's budget rises from 441 to 442 KiB (#947,
   P9).
 - **The publication workload family (P1), 2026-11-27.** The campaign's fault leg 2 and its
