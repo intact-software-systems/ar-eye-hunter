@@ -241,12 +241,15 @@ The probe was a trigger on a scratch database, not kept in the tree.
   snapshot version 0, since no room was read; its deadline is the message's own, else its ACK timeout from now,
   never beyond the window. An empty audience is complete as admitted and opens nothing. After `open` commits, the view
   it returns may already be complete (ACKs counted ahead), and is ended at once.
-- **A re-sent copy that finds no head** opens it from the inbound admission row's audience (for a unicast that names no
-  room, the addressee its stored message names), frozen as a first admission freezes it, with the message's own
+- **A re-sent copy that finds no head** and is a duplicate by its own key's dedup row opens it from the inbound
+  admission row's audience (for a unicast that names no room, the addressee its stored message names), frozen as a first admission freezes it, with the message's own
   deadline, no never-sent recipient and the copy's snapshot version. It covers an admitting instance lost between its
   admission's commit and its `open`. An `open` that loses to another
   instance's is answered from `read`. The path cannot reopen an ended receipt: `read` comes first, `open` is fenced on
-  the head's absence, and an expired head whose deadline was the message's own is refused `receipt-expired`.
+  the head's absence, and an expired head whose deadline was the message's own is refused `receipt-expired`. A copy
+  that is a duplicate by its live id alone (cause `live-id`), or is kept for admission, opens nothing and is answered
+  nothing when it finds no head, since the id outlives its head; one that finds the head open and complete ends it
+  (ruled 2026-12-02, "Open nothing; end approved").
 - **A server publication** opens at its dequeue, first in the outbound runtime's `afterDequeueAdmission`, from the
   server's pending receipt row that the dequeue commit wrote: the row's expected recipients, snapshot version 0 and
   the message's trace, and no `admitted` receipt, since the server is the origin. Its deadline is the end of the row's
@@ -460,7 +463,11 @@ sends of those two bullets each state one, so they take the ordered inbound path
   ACK timeout to be confirmed: with `maxAttempts` 0 its head's deadline is `deadlineAtMs - floor(timeoutMs / 2)`. No
   production publisher of the server asks for no retry.
 - **A re-sent copy** opens nothing for a message that names no deadline, one whose deadline lies beyond the window,
-  one as old as the window by its own stamp, an admission row frozen to nobody, or a copy with no admission row. For a
+  one as old as the window by its own stamp, an admission row frozen to nobody, a copy with no admission row, a
+  duplicate by its live id alone, or a copy kept for admission. A copy of live id `a` that names a key whose dedup row
+  lives because of another message `b` is answered with cause `dedup-row`, so it can open a head for `a`. A late
+  same-key retry after a lost `open`, past a dedup window shorter than the id's life, is a live-id duplicate and now
+  gets no receipt. For a
   kept send whose replay left nobody to expect, the copy opens nothing and is answered nothing; this is reached only
   when the replay's instance also died before its `open`. Each leaves a send whose admission lost its `open` without
   a receipt. A copy's opening names its own snapshot version, since the version its audience was read at is not

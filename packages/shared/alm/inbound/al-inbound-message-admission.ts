@@ -15,11 +15,12 @@ import type { ALInboundAdmissionRead, ALInboundCommitBundle, ALInboundPlanner } 
 import { toALInboundMessageWithDeadline } from './al-inbound-message-deadline.ts';
 import type { ALInboundMessageRuntime } from './al-inbound-message-runtime.ts';
 import { toALInboundPendingAdmissionId, type ALInboundPendingAdmission } from './al-inbound-pending-admission.ts';
-import { computeALInboundPlanningObservations } from './al-inbound-planner-snapshot.ts';
+import { computeALInboundPlanningObservations, type ALInboundDuplicateCause } from './al-inbound-planner-snapshot.ts';
 import { toALInboundResyncCursor } from './al-inbound-resync-required.ts';
 import { isAuthorizedStoredWsClientDelivery, toALDeliveryCarrier } from './al-inbound-source-validation.ts';
 import { computeALInboundWorkEntry, decodeALInboundWorkEntry, toALInboundWorkKey } from './al-inbound-work-entry.ts';
 import { toALInboundGapRenewalsDueAt } from './gap-renewal/compute-al-inbound-gap-renewal.ts';
+import { toALInboundFirstAdmission } from './lane/al-inbound-live-id-marker.ts';
 import { readALInboundEffectFacts, type ALInboundEffectFacts } from './prepare-al-inbound-commit-bundle.ts';
 import { readALInboundMessageAuthorization, toALInboundReceiver } from './read-al-inbound-message-authorization.ts';
 import { resolveALInboundSignFailurePolicy } from './receipt-proof/is-al-inbound-recipient-receipt.ts';
@@ -134,6 +135,7 @@ interface ALInboundAttemptDecision {
     readonly read: ALInboundAdmissionRead;
     readonly plan: ALMessageHandlingPlan;
     readonly deadline: number;
+    readonly duplicateCause: ALInboundDuplicateCause | undefined;
 }
 
 interface ALInboundAttemptRouting {
@@ -180,13 +182,22 @@ export class ALInboundMessageAdmission {
         if (this.shutdown.signal.aborted) {
             return Either.ofRight({ kind: 'completed', acceptance: { kind: 'disposed' }, wroteWork: false });
         }
-        const plan = planner(admitted, source, computeALInboundPlanningObservations(read));
+        const observations = computeALInboundPlanningObservations(read);
+        const plan = planner(admitted, source, observations);
         const deadline = resolveALMessageExpireAtMs(admitted, plan.effective) ??
             nowMs + read.retention.durableEffectTtlMs;
         if (deadline <= this.dependencies.clock.nowMs()) {
             return Either.ofRight(ATTEMPT_EXPIRED);
         }
-        return await this.writeAttempt({ msg, source, preparation, read, plan, deadline });
+        return await this.writeAttempt({
+            msg,
+            source,
+            preparation,
+            read,
+            plan,
+            deadline,
+            duplicateCause: observations.duplicateCause
+        });
     }
 
     /** What an attempt holds before its store read: the message with its deadline, decoded, and its effect facts. */
@@ -260,7 +271,7 @@ export class ALInboundMessageAdmission {
         this.recordOrderingPosition(msg, source, plan);
         return Either.ofRight({
             kind: 'completed',
-            acceptance: toAdmissionAcceptance(plan),
+            acceptance: toAdmissionAcceptance(plan, decision.duplicateCause),
             wroteWork: signed.durableEffects.length > 0
         });
     }
@@ -491,12 +502,18 @@ function toPendingAdmission(
     return { kind: 'admit-message', msg: toALInboundMessageWithDeadline(msg, deadline), source };
 }
 
-function toAdmissionAcceptance(plan: ALMessageHandlingPlan): ALInboundMessageRuntime.Acceptance {
+function toAdmissionAcceptance(
+    plan: ALMessageHandlingPlan,
+    duplicateCause: ALInboundDuplicateCause | undefined
+): ALInboundMessageRuntime.Acceptance {
     if (plan.orderingRuntime.status === 'resync-required') {
         return { kind: 'resync-required' };
     }
     if (plan.dropReasonCode === 'duplicate') {
-        return { kind: 'duplicate' };
+        if (duplicateCause === undefined) {
+            throw new TypeError('An arrival planned as a duplicate names no duplicate cause');
+        }
+        return { kind: 'duplicate', cause: duplicateCause };
     }
     return plan.dropReason ? { kind: 'not-admitted', reason: plan.dropReason } : { kind: 'admitted' };
 }

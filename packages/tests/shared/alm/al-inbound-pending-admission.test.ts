@@ -40,6 +40,7 @@ import {
     restoreInboundWritesOnRetention,
     setNextInboundAdmissionParked,
     toInboundTestAdmissionOutcomes,
+    toInboundTestCompetingCommit,
     type CreateInboundTestRuntimeInput,
     type InboundTestRuntime
 } from './inbound-runtime-test-fixture.ts';
@@ -1013,9 +1014,7 @@ async function retainConflictedAdmission(stores: ALInboundRuntimeStores): Promis
     const commit = stores.admissionStore.commitBundle.bind(stores.admissionStore);
     vi.spyOn(stores.admissionStore, 'commitBundle').mockImplementationOnce(async (bundle) => {
         // A genuine prior observation changes at the existing conditional write boundary.
-        expect(await commit({ ...bundle, mutations: bundle.mutations.filter((mutation) => mutation.kind === 'set-msg-owner'), durableEffects: [] })).toBe(
-            'committed'
-        );
+        expect(await commit(toInboundTestCompetingCommit(bundle))).toBe('committed');
         const result = await commit(bundle);
         expect(result).toBe('conflict');
         return result;

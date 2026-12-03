@@ -38,7 +38,7 @@ import { ALWAYS_OWNED_AL_DURABLE_WORK } from '@shared/alm/work/al-durable-work-o
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 
-import { restoreInboundWritesOnRetention } from './inbound-runtime-test-fixture.ts';
+import { restoreInboundWritesOnRetention, toInboundTestCompetingCommit } from './inbound-runtime-test-fixture.ts';
 
 describe('inbound admission preparation boundary', () => {
     afterEach(() => {
@@ -505,8 +505,8 @@ describe('inbound admission preparation boundary', () => {
         const statuses: ('committed' | 'conflict' | 'expired')[] = [];
         const commitBundle = stores.admissionStore.commitBundle.bind(stores.admissionStore);
         let injectConflict = true;
-        // Until the arrival is retained, every attempt's write is lost: the first to a real competing commit of its
-        // provenance row, every later one without a write, so the arrival is retained however often it looks again.
+        // Until the arrival is retained, every attempt's write is lost: the first to a real competing commit, every
+        // later one without a write, so the arrival is retained however often it looks again.
         let arrivalWritesLost = true;
         let arrivalCandidates = 0;
         restoreInboundWritesOnRetention(stores, () => {
@@ -524,11 +524,7 @@ describe('inbound admission preparation boundary', () => {
             }
             if (admissionCandidate && injectConflict) {
                 injectConflict = false;
-                await commitBundle({
-                    ...bundle,
-                    mutations: bundle.mutations.filter((mutation) => mutation.kind === 'set-msg-owner'),
-                    durableEffects: []
-                });
+                await commitBundle(toInboundTestCompetingCommit(bundle));
             }
             const status = await commitBundle(bundle);
             if (admissionCandidate) {
