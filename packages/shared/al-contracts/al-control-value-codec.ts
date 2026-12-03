@@ -96,10 +96,6 @@ export function decodeALOrderingReportPayload(value: unknown): ALOrderingReportP
     if (droppedPeerIds.some((peerId) => !audiencePeerIds.includes(peerId))) {
         throw new TypeError('Ordering report names a dropped session outside its audience');
     }
-    const seq = decodeControlNumber(record.seq, 'ordering report sequence');
-    if (seq === 0) {
-        throw new TypeError('Ordering report sequence is invalid');
-    }
     return {
         msgId: decodeALReceiptIdentifier(record.msgId, 'ordering report message ID', 'message-id'),
         originPeerId: decodeALReceiptIdentifier(record.originPeerId, 'ordering report origin identity', 'peer-id'),
@@ -108,7 +104,7 @@ export function decodeALOrderingReportPayload(value: unknown): ALOrderingReportP
             'ordering report ordering key',
             AL_MESSAGE_RESOURCE_LIMITS.payloadBytes
         ),
-        seq,
+        seq: decodeControlNumberWithin(record.seq, 'ordering report sequence', POSITIVE_CONTROL_NUMBER_RANGE),
         audiencePeerIds,
         droppedPeerIds,
         observedAtEpochMs: decodeControlNumber(record.observedAtEpochMs, 'ordering report observation time')
@@ -159,7 +155,7 @@ export function decodeALNackPayload(value: unknown): ALNackPayload {
             key: 'gapRequestNumber',
             misplaced: 'NACK gap request number is required on a gap and refused on any other reason',
             label: 'NACK gap request number',
-            range: GAP_REQUEST_NUMBER_RANGE
+            range: POSITIVE_CONTROL_NUMBER_RANGE
         }),
         ...decodeGapOnlyNumber(record, reason === 'gap', {
             key: 'relayHopsLeft',
@@ -195,7 +191,7 @@ export function decodeALRepairPayload(value: unknown): ALRepairPayload {
             key: 'gapRequestNumber',
             misplaced: 'Repair gap request number is required on a missing-seq request and refused on any other reason',
             label: 'Repair gap request number',
-            range: GAP_REQUEST_NUMBER_RANGE
+            range: POSITIVE_CONTROL_NUMBER_RANGE
         })
     };
 }
@@ -285,8 +281,7 @@ function validateControlRecordFields(
             issues.add('Control value has unknown fields');
             continue;
         }
-        const descriptor = Object.getOwnPropertyDescriptor(record, key);
-        if (!descriptor?.enumerable || !Object.hasOwn(descriptor, 'value')) {
+        if (!isControlDataProperty(Object.getOwnPropertyDescriptor(record, key))) {
             issues.add('Control fields must be enumerable data properties');
         }
         keys.push(key);
@@ -295,6 +290,11 @@ function validateControlRecordFields(
         issues.add('Control value is missing mandatory fields');
     }
     return [...issues];
+}
+
+/** A field or entry a control value may hold: an own enumerable data property, never an accessor. */
+function isControlDataProperty(descriptor: PropertyDescriptor | undefined): descriptor is PropertyDescriptor {
+    return descriptor?.enumerable === true && Object.hasOwn(descriptor, 'value');
 }
 
 const CONTROL_PROOF_FIELDS: readonly string[] = ['alg', 'keyId', 'signature'];
@@ -388,11 +388,16 @@ interface GapOnlyNumberRule {
     readonly misplaced: string;
     /** The number's name in its `<label> is invalid` refusal. */
     readonly label: string;
-    readonly range: Readonly<{ minimum: number; maximum: number; }>;
+    readonly range: ControlNumberRange;
 }
 
-/** A request number is a safe integer of at least 1. */
-const GAP_REQUEST_NUMBER_RANGE = { minimum: 1, maximum: Number.MAX_SAFE_INTEGER } as const;
+interface ControlNumberRange {
+    readonly minimum: number;
+    readonly maximum: number;
+}
+
+/** A gap request number and a reported sequence are safe integers of at least 1. */
+const POSITIVE_CONTROL_NUMBER_RANGE: ControlNumberRange = { minimum: 1, maximum: Number.MAX_SAFE_INTEGER };
 
 /** The gap-only numbers a NACK and a repair request carry, each named by its own field. */
 type GapOnlyNumberField = Readonly<Partial<Pick<ALNackPayload, GapOnlyNumberRule['key']>>>;
@@ -405,11 +410,15 @@ function decodeGapOnlyNumber(record: ControlRecord, namesGap: boolean, rule: Gap
     if (!namesGap) {
         return {};
     }
-    const value = decodeControlNumber(record[rule.key], rule.label);
-    if (value < rule.range.minimum || value > rule.range.maximum) {
-        throw new TypeError(`${rule.label} is invalid`);
+    return { [rule.key]: decodeControlNumberWithin(record[rule.key], rule.label, rule.range) };
+}
+
+function decodeControlNumberWithin(value: unknown, label: string, range: ControlNumberRange): number {
+    const decoded = decodeControlNumber(value, label);
+    if (decoded < range.minimum || decoded > range.maximum) {
+        throw new TypeError(`${label} is invalid`);
     }
-    return { [rule.key]: value };
+    return decoded;
 }
 
 function decodeOptionalSeqRanges(
@@ -447,7 +456,7 @@ function readControlArrayEntries(value: unknown, limit: number, label: string): 
     }
     for (let index = 0; index < value.length; index++) {
         const descriptor = Object.getOwnPropertyDescriptor(value, index);
-        if (!descriptor?.enumerable || !Object.hasOwn(descriptor, 'value')) {
+        if (!isControlDataProperty(descriptor)) {
             throw new TypeError(`${label} must contain dense data entries`);
         }
         result.push(descriptor.value);
