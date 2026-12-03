@@ -5097,6 +5097,29 @@ Each gives every option, the one taken and what it costs if wrong. Built in #102
     the two rules; (c) hold #1027 for the maintainer. Taken: (a). Cost if wrong: the budget line is
     reverted and #1027 waits, or its code is cut to fit.
 
+Put to the maintainer before #1027 merges, by the controller session on 2026-12-03: decision 2.
+It is asked because it raises the number of send-row writes on the transport admission path that
+one receiver can cause. #1027 is not merged until it is answered.
+
+- **Question C, how many frames a receiver's repair budget allows.** At the defaults (`maxRepairs`
+  4), per receiver and per message. Before #1027 every served frame was charged, so a receiver drew
+  at most 4 frames, and each frame writes one send row. Two routes to one sender exist only over
+  RTC, where the sender's store is the page's own; on the WS server a session reports on one route.
+  The question, word for word: "Rule 1 charges a repair request once however many hops report it.
+  As built, the second route's report still draws its frame, uncharged, so a receiver's frames are
+  capped per route and no longer in all. Which do you choose?" Options: "Serve each route,
+  uncharged (Recommended)": as built; at most 4 frames per route, 8 send rows on two routes where
+  the cap was 4, the frames per request #1027 found on `main`; a request that carries no number
+  counts against the same budget, so a receiver that sends both kinds can draw 4 more, on the WS
+  server too (8 send rows where the cap was 4). "Serve only the first route": a request the count
+  already covers writes nothing; at most 4 frames and 4 send rows in all, the old cap; a frame lost
+  on the first route waits for the receiver's renewal (about 1 s, 3 s and 7 s), and a numbered
+  request that an earlier unnumbered one covered is skipped; code and tests change, and #1027
+  needs another gate. "Charge every frame, default budget 8": the charge of `main` with a doubled
+  default; at most 8 frames and 8 send rows in all whatever the routes, also for a receiver on one
+  route, which honest renewals do not reach; the public default of `maxRepairs` changes, and a
+  receiver on three routes exhausts at its third request. Answer: not asked yet.
+
 Not decided, and not built. Each is a stored-row change on an incoming path, for the maintainer.
 
 - **Question A, a refused class in the outbound receipt row.** This writes outside AppInbox. It
