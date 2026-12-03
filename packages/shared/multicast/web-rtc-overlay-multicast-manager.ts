@@ -65,6 +65,7 @@ import type { OverlayLayoutTransition } from '../repository/overlay-layout-trans
 import { CircuitBreaker } from '../resilience/circuit-breaker.ts';
 import { Either } from '../resilience/Either.ts';
 import type { RateLimiter } from '../resilience/rate-limiter.ts';
+import type { Timers } from '../resilience/timers.ts';
 import { QueueBoxUtilities } from '../services/queue-box-utilities.ts';
 import type { WebRtcConnectionService } from '../services/web-rtc-connection-service.ts';
 import type { PublicationCrypto } from '../signature/publication-crypto.ts';
@@ -190,7 +191,9 @@ export namespace WebRtcOverlayMulticastManager {
         readPeer(peerId: PeerId): Peer | undefined;
     }
 
-    export interface Dependencies extends ALOutboundOrderingReportWait.Input {
+    export interface Dependencies {
+        /** Bounds an own sequenced room send's wait for the WS leg's pending ordering reports. */
+        readonly timers: Timers;
         readonly creationNow: QueueBoxUtilities.CreationClock;
         /** Epoch-ms domain of the supplied limiter; seed custom limiters with RateLimiter.initWithTs. */
         readonly quotaNow: () => number;
@@ -266,7 +269,11 @@ export class WebRtcOverlayMulticastManager {
         this.circuitBreaker = dependencies.circuitBreaker;
         this.rateLimiter = dependencies.rateLimiter;
         this.quotaNow = dependencies.quotaNow;
-        this.orderingReports = new ALOutboundOrderingReportWait(dependencies);
+        this.orderingReports = new ALOutboundOrderingReportWait({
+            timers: dependencies.timers,
+            admissionStore: dependencies.outboundRuntime.admissionStore,
+            sessionId: dependencies.connectionService.input.sessionId
+        });
         this.qosProvider = dependencies.qosProvider;
         this.faultPort = dependencies.faultPort;
         this.#publications = new RtcSignedPublicationCarrier({
@@ -467,8 +474,10 @@ export class WebRtcOverlayMulticastManager {
         if (!this.rateLimiter.allowAt(this.quotaNow())) {
             return this.refuseHandoff(msgs, 'rate-limited');
         }
-        await this.orderingReports.waitFor(msgs);
-        return await this.enqueueThroughCircuitBreaker(msgs);
+        return await this.orderingReports.admitAfterReports(
+            msgs,
+            async () => await this.enqueueThroughCircuitBreaker(msgs)
+        );
     }
 
     private toUnsignedPublicationRefusal(msg: ALMessage): ALOutboundEnqueueResult | undefined {

@@ -227,6 +227,48 @@ describe('one ordering head per session track, whichever carrier mints on it', (
         expect(observeAtRecipient(third, 'd', 1).status).toBe('gap');
     });
 
+    it('keeps the call order of two RTC sends when the first waits for a report and the second finds none pending', async () => {
+        const { ws, origin } = createFallbackSession();
+        const pending = await enqueueMinted(ws, createRoomBroadcast('unreceipted-1', 'none'));
+
+        const first = origin.manager.enqueueLegIfAbsent(createRoomMulticast('rtc-a'), 'hand-over');
+        await new Promise((resolve) => setTimeout(resolve, 40));
+        await ws.acceptServerControl(createServerOrderingReport(pending, ['b', 'c']));
+        const second = origin.manager.enqueueLegIfAbsent(createRoomMulticast('rtc-b'), 'hand-over');
+
+        const [a, b] = await Promise.all([first, second]);
+        expect([a.message.ordering?.seq, b.message.ordering?.seq]).toEqual([2, 3]);
+    });
+
+    it('waits out a report that never lands once: the track\'s next RTC send stamps the floor at once (limit 3)', async () => {
+        const { ws, origin } = createFallbackSession();
+        await sendOnRtc(origin, 'rtc-1', 1);
+        await enqueueMinted(ws, createRoomBroadcast('unreceipted-2', 'none'));
+        await sendOnRtc(origin, 'rtc-3', 2, 3_000);
+        const startedAtMs = Date.now();
+
+        const fourth = await sendOnRtc(origin, 'rtc-4', 3);
+
+        expect(Date.now() - startedAtMs, 'sequence 2 was waited out once').toBeLessThan(AL_ORDERING_REPORT_WAIT_MS / 2);
+        expect(fourth.ordering?.priorSeqByRecipient).toEqual({});
+    });
+
+    it('waits again for a later pending report after one was waited out', async () => {
+        const { ws, origin } = createFallbackSession();
+        await sendOnRtc(origin, 'rtc-1', 1);
+        await enqueueMinted(ws, createRoomBroadcast('unreceipted-2', 'none'));
+        await sendOnRtc(origin, 'rtc-3', 2, 3_000);
+        const pending = await enqueueMinted(ws, createRoomBroadcast('unreceipted-4', 'none'));
+
+        const fifth = sendOnRtc(origin, 'rtc-5', 3, 3_000);
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        expect(origin.channels.b!.sent, 'the RTC send waits for the report of 4').toHaveLength(2);
+        await ws.acceptServerControl(createServerOrderingReport(pending, ['b', 'c']));
+
+        // 2 was waited out and still stamps the floor for everybody; 4 is reported, so d reads it as an omission.
+        expect((await fifth).ordering?.seq).toBe(5);
+    });
+
     it('does not hold an RTC send behind a WS send that skipped sequences and so asked for no report (ruling 11)', async () => {
         const { ws, origin } = createFallbackSession();
         await sendOnRtc(origin, 'rtc-1', 1);
