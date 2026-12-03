@@ -96,10 +96,13 @@ export class ALOutboundOrderingReportAdmission<TPrepared> {
         const { admissionStore, clock } = this.dependencies;
         const surface = await admissionStore.readOrderingReportAdmission(report);
         const read = { ...surface, report, nowMs: clock.nowMs() };
-        const mutations = toALOutboundOrderingReportMutations(read);
-        const issues = validateALOutboundOrderingReportAdmission(read, mutations);
+        const issues = validateALOutboundOrderingReportAdmission(read);
         if (issues.length > 0) {
             return { kind: 'rejected', reason: issues.map((issue) => issue.message).join('; ') };
+        }
+        const mutations = toALOutboundOrderingReportMutations(read);
+        if (mutations.length === 0) {
+            return { kind: 'duplicate', reason: 'AL ordering report moves no position of its track' };
         }
         const status = await admissionStore.commitBundle(toOrderingReportCommitBundle(read, mutations));
         if (status === 'committed') {

@@ -301,13 +301,16 @@ describe('one ordering head per session track, whichever carrier mints on it', (
         expect(third.ordering?.priorSeqByRecipient).toEqual({ d: 1 });
     });
 
-    it('refuses a report that moves nothing, a second copy of one already taken among them', async () => {
+    it('settles a second copy of a report already taken as a duplicate, and refuses one naming another sequence', async () => {
         const { ws } = createFallbackSession();
         const fallback = await enqueueMinted(ws, createRoomBroadcast('fallback-1'));
         const report = createServerOrderingReport(fallback, ['b']);
         expect(await ws.acceptServerControl(report)).toEqual({ kind: 'committed' });
 
-        expect(await ws.acceptServerControl(report)).toMatchObject({ kind: 'rejected' });
+        expect(await ws.acceptServerControl(report)).toEqual({
+            kind: 'duplicate',
+            reason: 'AL ordering report moves no position of its track'
+        });
         expect(
             await ws.acceptServerControl(createServerOrderingReport({
                 ...fallback,

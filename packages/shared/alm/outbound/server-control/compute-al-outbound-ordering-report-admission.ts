@@ -58,12 +58,12 @@ export function toALOutboundOrderingReportMutations(
 
 /**
  * Every reason this report may not move the origin's track: it names no message this origin sent, a sequence that
- * message does not hold, a message past its deadline, or nothing still to move. A report for a message a terminal
- * receipt already ended still moves it: the report does not depend on any receipt phase.
+ * message does not hold, or a message past its deadline. A report for a message a terminal receipt already ended still
+ * moves it: the report does not depend on any receipt phase. A valid report with nothing still to move is a repeat,
+ * which its admission settles as a duplicate.
  */
 export function validateALOutboundOrderingReportAdmission(
-    read: ALOutboundOrderingReportAdmissionRead,
-    mutations: readonly ALOutboundAdmissionMutation[]
+    read: ALOutboundOrderingReportAdmissionRead
 ): readonly ALMessageRejection[] {
     const { stored, report } = read;
     if (stored === undefined || stored.reference.senderId !== report.originPeerId) {
@@ -75,9 +75,6 @@ export function validateALOutboundOrderingReportAdmission(
     }
     if (stored.reference.expiresAtMs !== undefined && stored.reference.expiresAtMs <= read.nowMs) {
         issues.push(refuseReport('AL ordering report arrived after its message deadline'));
-    }
-    if (issues.length === 0 && mutations.length === 0) {
-        issues.push(refuseReport('AL ordering report moves no position of its track'));
     }
     return issues;
 }
