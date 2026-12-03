@@ -108,8 +108,50 @@ describe('inbound dedup retention', () => {
 
             // The replay's answer is read first, so the replay's own batch has settled before any verdict.
             await expect.poll(() => readAcks(runtime)).toEqual([ack, ack]);
-            expect(replay.right).toEqual({ kind: 'duplicate' });
+            expect(replay.right).toEqual({ kind: 'duplicate', cause: 'dedup-row' });
             expect(runtime.delivered).toEqual(['dispatched']);
+        }
+    );
+
+    // Ruled 2026-11-29 (caps S7): a copy of a live id and sender is a duplicate whatever dedup key it names.
+    it.each<InboundTestStorage>(['memory', 'indexeddb'])(
+        'answers a copy of a live id under another dedup key as its duplicate, acknowledged again and not delivered twice, over %s',
+        async (storage) => {
+            const runtime = createRuntime(storage);
+            const copy = createRetriedCopy('copied-under-another-key');
+            const underAnotherKey: ALMessage = {
+                ...copy,
+                qos: { ...copy.qos, dedup: { algo: 'semantic-key', opts: { semanticKey: 'another-key' } } }
+            };
+            const ack = { toPeerId: INBOUND_TEST_SENDER_PEER_ID, ackedMsgId: copy.id.msgId, status: 'delivered' };
+
+            await runtime.runtime.ready();
+            expect((await runtime.runtime.admitIncomingMessage(copy, SOURCE)).right).toEqual({ kind: 'admitted' });
+            await expect.poll(() => readAcks(runtime)).toEqual([ack]);
+            const second = await runtime.runtime.admitIncomingMessage(underAnotherKey, SOURCE);
+
+            await expect.poll(() => readAcks(runtime)).toEqual([ack, ack]);
+            expect(second.right).toEqual({ kind: 'duplicate', cause: 'live-id' });
+            expect(runtime.delivered).toEqual(['dispatched']);
+        }
+    );
+
+    // The realistic race: the competitor is the message's own admission, over another runtime of the same store.
+    it.each<InboundTestStorage>(['memory', 'indexeddb'])(
+        'answers a copy whose write loses to its own message\'s admission as a duplicate on its retry, delivered once, over %s',
+        async (storage) => {
+            const runtime = createRuntime(storage);
+            const copy = createRetriedCopy('lost-to-its-own-admission');
+            const { admissionStore } = runtime.stores;
+            const commitBundle = admissionStore.commitBundle.bind(admissionStore);
+            vi.spyOn(admissionStore, 'commitBundle').mockImplementationOnce(async (bundle) => {
+                expect(await commitBundle(bundle)).toBe('committed');
+                return await commitBundle(bundle);
+            });
+
+            await runtime.runtime.ready();
+            expect((await runtime.runtime.admitIncomingMessage(copy, SOURCE)).right).toEqual({ kind: 'duplicate', cause: 'dedup-row' });
+            await expect.poll(() => runtime.delivered).toEqual(['dispatched']);
         }
     );
 
@@ -140,7 +182,7 @@ describe('inbound dedup retention', () => {
 
             expect([first.right, insideTheWindow.right, pastTheWindow.right]).toEqual([
                 { kind: 'admitted' },
-                { kind: 'duplicate' },
+                { kind: 'duplicate', cause: 'dedup-row' },
                 { kind: 'admitted' }
             ]);
             await expect.poll(() => runtime.delivered).toEqual(['dispatched', 'dispatched']);

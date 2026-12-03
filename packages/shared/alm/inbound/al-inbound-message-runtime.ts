@@ -21,6 +21,7 @@ import type { ALVolatileSessionBudget } from '../volatile-budget/al-volatile-ses
 import type { ALDurableWorkOwnership } from '../work/al-durable-work-ownership.ts';
 import type { ALOrderingObserver } from './admission/resolve-al-ordering-observer-role.ts';
 import type { ALInboundAdmissionStore, ALInboundPlanner } from './al-inbound-admission-store.ts';
+import type { ALInboundDuplicateCause } from './al-inbound-planner-snapshot.ts';
 import type { ALInboundResyncRequired } from './al-inbound-resync-required.ts';
 import {
     recordALInboundAdmissionOutcome,
@@ -90,7 +91,9 @@ export namespace ALInboundMessageRuntime {
     }
 
     export type Acceptance =
-        | { readonly kind: 'admitted' | 'duplicate' | 'resync-required' | 'disposed' | 'pending-admission'; }
+        | { readonly kind: 'admitted' | 'resync-required' | 'disposed' | 'pending-admission'; }
+        /** `own-echo`: at a WS client, its own message the server echoed back, which it never plans. */
+        | { readonly kind: 'duplicate'; readonly cause: ALInboundDuplicateCause | 'own-echo'; }
         | { readonly kind: 'not-admitted'; readonly reason: string; }
         | { readonly kind: 'control'; readonly handled: boolean; };
 
