@@ -33,6 +33,7 @@ import { isJsonRecordValue } from '@shared-test/rallar-bb-test/schema/json-schem
 import { AL_CONTROL_ACK_TYPE_ID, AL_CONTROL_RECEIPT_TYPE_ID } from '@shared/al-contracts/al-control-type-ids.ts';
 import { AL_DELIVERY_ADMITTED_STATES } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { validateRallarWsUserTopicId } from '@shared/api/rallar-validation.ts';
+import { RALLAR_CRDT_ROOM_TOPIC_ID, RALLAR_CRDT_UPDATE_TYPE_ID } from '@shared/crdt/crdt-types.ts';
 
 import { CONFORMANCE_BARRIERED_SETTLE, toConformanceInput } from './alm-conformance-test-input.ts';
 import { isReshapeRequest } from './describe-declared-start-states.ts';
@@ -131,10 +132,20 @@ const GRANTED_RTC_TWO_AGENT_KEYS = [
 ] as const;
 
 /**
- * The topic-policy cells send on the granted topic from a members connect, on every carrier: the page refuses each
- * send at its origin. They run on the two-agent pages after the granted rtc two-agent cells.
+ * The topic-policy cells send from a members connect, on every carrier: the page refuses each send at its origin. They
+ * run on the two-agent pages after the granted rtc two-agent cells.
  */
-const TOPIC_POLICY_KEYS = ['granted-topic-send-without-grant', 'live-publication-on-outbox-topic'] as const;
+const TOPIC_POLICY_KEYS = [
+    'granted-topic-send-without-grant',
+    'live-publication-on-outbox-topic',
+    'payload-over-declared-topic-limit'
+] as const;
+
+/**
+ * The topic-policy cell whose refused send names the CRDT update topic and type, the one declaration with a payload
+ * limit the lane's server installs.
+ */
+const DECLARED_LIMIT_KEY = 'payload-over-declared-topic-limit';
 
 /** The granted three-agent cells that keep the room's default topology. */
 const GRANTED_RTC_ROOM_KEYS = [
@@ -248,11 +259,13 @@ function toAdmissionOutcomeTypeIds(contains: string | undefined): readonly strin
  * A cell's topics: the world cells' own app topic, the granted one of the subscription and granted rtc cells, or the
  * members one.
  */
-function toTopicCell(scenario: AlmConformanceScenario): 'world' | 'granted' | 'topic-policy' | 'members' {
+function toTopicCell(scenario: AlmConformanceScenario): 'world' | 'granted' | 'topic-policy' | 'declared-limit' | 'members' {
     return scenario.scenarioId === 'world-routing' || scenario.scenarioId === 'room-less-unicast-receipt'
         ? 'world'
         : scenario.scenarioId.startsWith('subscription-') || scenario.scenarioId.startsWith('granted-rtc-')
         ? 'granted'
+        : scenario.scenarioId === DECLARED_LIMIT_KEY
+        ? 'declared-limit'
         : TOPIC_POLICY_KEYS.some((key) => key === scenario.scenarioId)
         ? 'topic-policy'
         : 'members';
@@ -761,10 +774,12 @@ describe('alm-conformance recipe family', () => {
                     .flatMap((recipe) => recipe.commands.flatMap(toRoutedTypeIds));
 
                 const pairTypeId = `alm.conformance.${carrier}.${scenario.scenarioKey}`;
+                // The declared-limit cell's refused send names the CRDT update type, whose declaration states the limit.
+                const sentTypeIds = scenario.scenarioKey === DECLARED_LIMIT_KEY ? [RALLAR_CRDT_UPDATE_TYPE_ID] : [];
 
                 expect(routed.length).toBeGreaterThan(0);
                 // A cell's cues may travel on a type of their own, which is still the pair's.
-                expect(new Set(routed.filter((typeId) => typeId !== `${pairTypeId}-cues`))).toEqual(new Set([pairTypeId]));
+                expect(new Set(routed.filter((typeId) => typeId !== `${pairTypeId}-cues`))).toEqual(new Set([pairTypeId, ...sentTypeIds]));
             }
         }
     });
@@ -796,7 +811,7 @@ describe('alm-conformance recipe family', () => {
         }
     });
 
-    it('routes every carrier over one room WS topic the product admits, the world cell over its own app topic, the granted cells over the granted topic and the topic-policy cells from a members connect onto it', () => {
+    it('routes every carrier over one room WS topic the product admits, the world cell over its own app topic, the granted cells over the granted topic, the topic-policy cells from a members connect onto it, and the declared-limit cell onto the CRDT topic', () => {
         for (const carrier of ALM_CONFORMANCE_CARRIERS) {
             const scenarios = createAlmConformanceRecipes(toConformanceInput(carrier));
             const topicIdsOf = (cell: ReturnType<typeof toTopicCell>) =>
@@ -813,8 +828,10 @@ describe('alm-conformance recipe family', () => {
             expect(new Set(topicIdsOf('granted'))).toEqual(new Set([GRANTED_TOPIC_ID, CONFORMANCE_TOPIC_ID]));
             // A topic-policy cell's connect declares the members topic, and its refused send names the granted one.
             expect(new Set(topicIdsOf('topic-policy'))).toEqual(new Set([CONFORMANCE_TOPIC_ID, GRANTED_TOPIC_ID]));
+            // The declared-limit cell's connect declares the members topic, and its refused send names the CRDT one.
+            expect(new Set(topicIdsOf('declared-limit'))).toEqual(new Set([CONFORMANCE_TOPIC_ID, RALLAR_CRDT_ROOM_TOPIC_ID]));
         }
-        for (const topicId of [CONFORMANCE_TOPIC_ID, WORLD_TOPIC_ID, GRANTED_TOPIC_ID]) {
+        for (const topicId of [CONFORMANCE_TOPIC_ID, WORLD_TOPIC_ID, GRANTED_TOPIC_ID, RALLAR_CRDT_ROOM_TOPIC_ID]) {
             expect(validateRallarWsUserTopicId(topicId).errors).toEqual([]);
         }
     });

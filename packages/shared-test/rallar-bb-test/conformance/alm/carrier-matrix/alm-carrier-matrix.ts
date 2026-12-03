@@ -1341,17 +1341,26 @@ export const ALM_CARRIER_MATRIX = {
             ws: {
                 kind: 'stated',
                 outcome: { kind: 'refused', by: 'origin', reason: 'oversized' },
-                proofs: [PAYLOAD_OVER_DECLARED_TOPIC_LIMIT_DISPATCH]
+                proofs: [
+                    { kind: 'lane-cell', scenarioKey: 'payload-over-declared-topic-limit' },
+                    PAYLOAD_OVER_DECLARED_TOPIC_LIMIT_DISPATCH
+                ]
             },
             rtc: {
                 kind: 'stated',
                 outcome: { kind: 'refused', by: 'origin', reason: 'oversized' },
-                proofs: [PAYLOAD_OVER_DECLARED_TOPIC_LIMIT_DISPATCH]
+                proofs: [
+                    { kind: 'lane-cell', scenarioKey: 'payload-over-declared-topic-limit' },
+                    PAYLOAD_OVER_DECLARED_TOPIC_LIMIT_DISPATCH
+                ]
             },
             'rtc-with-ws-fallback': {
                 kind: 'stated',
                 outcome: { kind: 'refused', by: 'origin', reason: 'oversized' },
-                proofs: [PAYLOAD_OVER_DECLARED_TOPIC_LIMIT_DISPATCH]
+                proofs: [
+                    { kind: 'lane-cell', scenarioKey: 'payload-over-declared-topic-limit' },
+                    PAYLOAD_OVER_DECLARED_TOPIC_LIMIT_DISPATCH
+                ]
             }
         }
     },
