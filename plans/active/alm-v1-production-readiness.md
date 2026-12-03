@@ -2461,9 +2461,9 @@ RTC routing and overlap:
 | ------------------------------------------------------------------------------- | ------------ | -------------------------------------------------------------------- |
 | Layout-stamped hops (`backlog`)                                                 | read         | After 1.0                                                            |
 | A cold ordered track can lose its first frame in an overlap (`backlog`, D646)   | read         | Dropped: fixed by #868 (D710); the rest is stated in the limits page |
-| An incoming accepted offer at a full peer-connection cap is refused (`backlog`) | read         | Queued: item 32                                                      |
+| An incoming accepted offer at a full peer-connection cap is refused (`backlog`) | read         | Built in #1040 (D792)                                                |
 | A frozen multicast's double fault while forwarding (`backlog`)                  | not checked  | Limit: Delivery and repeats                                          |
-| A stale planned layout counts for up to 60 s (`backlog`)                        | read         | Queued: item 32                                                      |
+| A stale planned layout counts for up to 60 s (`backlog`)                        | read         | Built in #1040 (D792)                                                |
 | The layout-switch browser spec runs in no gate (`backlog`)                      | read         | Queued: item 4                                                       |
 | Admission work per prepared RTC copy is unmeasured (`backlog`)                  | read in part | Queued: item 7                                                       |
 
@@ -3418,7 +3418,14 @@ and added one row to the matrix.
     "Confirm, fix the two (Recommended)". An incoming accepted offer at a full cap closes
     replaced-layout edges oldest first, as an outgoing one does; and one predicate, "the planned
     layout dominates the accepted one", is read by the rule owner and the dial policy, so a planned
-    layout the accepted one has passed stops counting. Unblocked by: nothing. Meets:
+    layout the accepted one has passed stops counting. Built in #1040 (D792): the incoming offer
+    reads the one closing order the outgoing eviction reads and is refused only when that whole
+    order is too short; an offer from a peer no room names yet is held, where it was denied, when
+    only replaced edges could close; a planned layout counts only while it is ahead of the accepted
+    one, so one that is equal, behind or incomparable does not, and `connecting` still dials the
+    planned layout whatever the accepted slot holds. The two backlog entries are deleted.
+    `rallar.ts` measures 343.4 KiB against its budget below 344.0 KiB; no bundle budget line
+    changes. Unblocked by: nothing. Meets:
     `packages/shared/services/group-dial/`,
     `packages/shared/multicast/room-authority/resolve-rtc-room-routing-edges.ts` and the bundle
     budgets.
