@@ -4,7 +4,8 @@ import {
     resolveServerWsQBoxALInboundRuntimeStores,
     resolveServerWsQBoxALOutboundRuntimeStores,
     toServerWsQBoxALOutboundAdmissionNamespace,
-    toServerWsQBoxALRuntimeStoreId
+    toServerWsQBoxALRuntimeStoreId,
+    type CreateDefaultPSqlALRuntimeStoresInput
 } from '@shared-server/al-runtime/postgres/create-p-sql-al-runtime-stores.ts';
 import { decodeRoomOwnedAppDataBindings, type RoomOwnedAppData } from '@shared-server/app-data/room-owned-app-data.ts';
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
@@ -466,6 +467,31 @@ function startGroupMaintenance({ runtime, mutation, input }: StartGroupMaintenan
 /** The mutation runtime's stores and expiry workers start before middleware owns its queue. */
 function startMutationInfrastructure(input: StartMutationInfrastructureInput): void {
     const { runtime, mutation, startupGeneration } = input;
+    const { outboundReleaseTiming, capturedPolicyTiming } = createOutboundStoreTimings(runtime);
+    configureServerWsQBoxALRuntimeStores(runtime.wsRuntimeName, {
+        repository: mutation.runtimeStateRepository,
+        outboundReleaseTiming,
+        capturedPolicyTiming
+    });
+    runtime.backgroundTasks.register(startResourceInboxExpiryEviction({
+        entries: mutation.resourceInboxRepository.maintenance,
+        results: mutation.resourceInboxResultsRepository,
+        timers: createDefaultBackgroundTimers(),
+        intervalMs: RESOURCE_INBOX_EXPIRY_EVICTION_INTERVAL_MS,
+        onFailure: (error) => console.error('Resource inbox expiry eviction failed:', error)
+    }));
+    startRuntimeStateExpiry({
+        database: runtime.database,
+        nowEpochMs: runtime.nowEpochMs,
+        runtimeStateRepository: mutation.runtimeStateRepository,
+        startupGeneration
+    });
+}
+
+/** The outbound stage timings exist only when outbox stage timing is configured. */
+function createOutboundStoreTimings(
+    runtime: CreateApiV1RuntimeInput
+): Pick<CreateDefaultPSqlALRuntimeStoresInput, 'outboundReleaseTiming' | 'capturedPolicyTiming'> {
     const outboundReleaseTiming = runtime.outboxStageTiming === undefined ? undefined : createRallarPSqlReleaseTiming({
         timing: runtime.outboxStageTiming,
         serviceId: runtime.serviceId,
@@ -487,24 +513,7 @@ function startMutationInfrastructure(input: StartMutationInfrastructureInput): v
             readMonotonicMs: () => performance.now(),
             readEpochMs: runtime.nowEpochMs
         });
-    configureServerWsQBoxALRuntimeStores(runtime.wsRuntimeName, {
-        repository: mutation.runtimeStateRepository,
-        outboundReleaseTiming,
-        capturedPolicyTiming
-    });
-    runtime.backgroundTasks.register(startResourceInboxExpiryEviction({
-        entries: mutation.resourceInboxRepository.maintenance,
-        results: mutation.resourceInboxResultsRepository,
-        timers: createDefaultBackgroundTimers(),
-        intervalMs: RESOURCE_INBOX_EXPIRY_EVICTION_INTERVAL_MS,
-        onFailure: (error) => console.error('Resource inbox expiry eviction failed:', error)
-    }));
-    startRuntimeStateExpiry({
-        database: runtime.database,
-        nowEpochMs: runtime.nowEpochMs,
-        runtimeStateRepository: mutation.runtimeStateRepository,
-        startupGeneration
-    });
+    return { outboundReleaseTiming, capturedPolicyTiming };
 }
 
 function createRuntimeTopology(
@@ -597,22 +606,8 @@ function createSharedMiddleware(
             input.wsRuntimeName,
             mutation.runtimeStateRepository
         ),
-        wsDeliveryDiagnostics: mutation.groupFormationMetrics.wsDelivery,
-        wsOutboundDiagnostics: mutation.groupFormationMetrics.outboundWork,
-        wsOutboundSettlements: input.almReceiptDiagnostics.settlements,
-        wsReceiptObserver: input.wsReceiptObserver,
-        wsReceiptLosses: input.almReceiptLosses,
-        wsCapacityCounts: input.almCapacityCounts,
-        wsParkLosses: input.almParkLosses,
-        createGroupStateInboxService: mutation.createGroupStateInboxService,
-        createTopologyInboxService: ({ inboxQueueReader, wakeQueueEngine }) =>
-            createTopologyInboxService(input, inboxQueueReader, wakeQueueEngine),
-        createRtcRttInboxService: ({ inboxQueueReader, wakeQueueEngine }) =>
-            createRtcRttInboxService(input, inboxQueueReader, wakeQueueEngine),
-        createAppClientInboxService: mutation.createAppClientInboxService,
-        createAppAuthInboxService: mutation.createAppAuthInboxService,
-        createAppAdminInboxService: mutation.createAppAdminInboxService,
-        createAppCrdtInboxService: mutation.createAppCrdtInboxService,
+        ...createWsDeliveryObservers(input),
+        ...createMiddlewareInboxServiceFactories(input),
         resilience: mutation.resilience,
         clientsRepository: mutation.clientsRepository,
         groupsRepository: mutation.groupsRepository,
@@ -628,6 +623,56 @@ function createSharedMiddleware(
     });
     rtcTopology.topologyReplay.attach({ wsQueueBoxServerService: runtime.wsQBoxServerService });
     return runtime;
+}
+
+/** The WS lane reports delivery, outbound work, settlements, receipts, capacity and parked losses to these owners. */
+function createWsDeliveryObservers(
+    input: CreateSharedMiddlewareInput
+): Pick<
+    CreateRallarMiddlewareOptions,
+    | 'wsDeliveryDiagnostics'
+    | 'wsOutboundDiagnostics'
+    | 'wsOutboundSettlements'
+    | 'wsReceiptObserver'
+    | 'wsReceiptLosses'
+    | 'wsCapacityCounts'
+    | 'wsParkLosses'
+> {
+    return {
+        wsDeliveryDiagnostics: input.mutation.groupFormationMetrics.wsDelivery,
+        wsOutboundDiagnostics: input.mutation.groupFormationMetrics.outboundWork,
+        wsOutboundSettlements: input.almReceiptDiagnostics.settlements,
+        wsReceiptObserver: input.wsReceiptObserver,
+        wsReceiptLosses: input.almReceiptLosses,
+        wsCapacityCounts: input.almCapacityCounts,
+        wsParkLosses: input.almParkLosses
+    };
+}
+
+function createMiddlewareInboxServiceFactories(
+    input: CreateSharedMiddlewareInput
+): Pick<
+    CreateRallarMiddlewareOptions,
+    | 'createGroupStateInboxService'
+    | 'createTopologyInboxService'
+    | 'createRtcRttInboxService'
+    | 'createAppClientInboxService'
+    | 'createAppAuthInboxService'
+    | 'createAppAdminInboxService'
+    | 'createAppCrdtInboxService'
+> {
+    const { mutation } = input;
+    return {
+        createGroupStateInboxService: mutation.createGroupStateInboxService,
+        createTopologyInboxService: ({ inboxQueueReader, wakeQueueEngine }) =>
+            createTopologyInboxService(input, inboxQueueReader, wakeQueueEngine),
+        createRtcRttInboxService: ({ inboxQueueReader, wakeQueueEngine }) =>
+            createRtcRttInboxService(input, inboxQueueReader, wakeQueueEngine),
+        createAppClientInboxService: mutation.createAppClientInboxService,
+        createAppAuthInboxService: mutation.createAppAuthInboxService,
+        createAppAdminInboxService: mutation.createAppAdminInboxService,
+        createAppCrdtInboxService: mutation.createAppCrdtInboxService
+    };
 }
 
 /** The final WS boundary rechecks producer provenance and the current recipient authority. */
@@ -659,22 +704,29 @@ function createWsDeliveryAuthority(
         findGroupSnapshotByRef: (ref) => mutation.groupSnapshotCache.findByRef(ref),
         findClientSnapshotByRef: (ref) => findCurrentClientSnapshot(mutation.clientSnapshotCache, ref),
         grantedTopics: input.grantedTopics,
-        capturedRecipientEligibilityFilters: createApiV1CapturedRecipientEligibilityFilters({
-            socketServer: mutation.webSocketServer,
-            grantedTopics: input.grantedTopics,
-            serverPeerId: input.wsRuntimeName,
-            readPublicationAuthority: (ref, topicId) =>
-                mutation.groupStateService.readCurrentPublicationAuthority(ref, topicId),
-            readPrincipalSessions: (ref) =>
-                readPrincipalSessions(ref, {
-                    findPrincipal: (principalRef) => mutation.clientsRepository.findPrincipal(principalRef),
-                    listSessionsForPrincipal: (principalRef) =>
-                        mutation.clientsRepository.listSessionsForPrincipal(principalRef),
-                    nowEpochMs: input.nowEpochMs
-                }),
-            nowEpochMs: input.nowEpochMs
-        })
+        capturedRecipientEligibilityFilters: createCapturedRecipientEligibilityFilters(input)
     };
+}
+
+function createCapturedRecipientEligibilityFilters(
+    input: CreateSharedMiddlewareInput
+): CreateRallarMiddlewareOptions['capturedRecipientEligibilityFilters'] {
+    const { mutation } = input;
+    return createApiV1CapturedRecipientEligibilityFilters({
+        socketServer: mutation.webSocketServer,
+        grantedTopics: input.grantedTopics,
+        serverPeerId: input.wsRuntimeName,
+        readPublicationAuthority: (ref, topicId) =>
+            mutation.groupStateService.readCurrentPublicationAuthority(ref, topicId),
+        readPrincipalSessions: (ref) =>
+            readPrincipalSessions(ref, {
+                findPrincipal: (principalRef) => mutation.clientsRepository.findPrincipal(principalRef),
+                listSessionsForPrincipal: (principalRef) =>
+                    mutation.clientsRepository.listSessionsForPrincipal(principalRef),
+                nowEpochMs: input.nowEpochMs
+            }),
+        nowEpochMs: input.nowEpochMs
+    });
 }
 
 /** Composes the independently gated inbox and outbound dequeue process timings. */
