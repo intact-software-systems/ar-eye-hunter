@@ -605,9 +605,11 @@ beside a claim the batch runs one at a time. A batch's dequeue group (`runClaimG
 attempts start together when the batch starts and stay in flight beside the turns, so on a lane that admits dequeued
 rows -- the WS server's -- a control still races the grouped rows' commits for the message fence. Turns run oldest
 first among those waiting. One handed after the batch's last turns runs in the batch a commit owes, or at once when no
-commit is owed. At most a page (16) of arrivals wait per lane. A claim, the selection or the release flush that holds
-them past `AL_WORK_TURN_MAX_WAIT_MS` (3 s) starts every one waiting at once, and arrivals until the batch's next step go
-direct; a turn's wait behind other turns counts toward no bound. One past the page, one behind such an outlier step,
+commit is owed. At most a page (16) of arrivals wait per lane. The bound on their wait is per step of the batch, not
+in all: any one step -- a claim with its successor claim, an expedited claim, the finalize sweep and selection, or the release flush -- that holds them past
+`AL_WORK_TURN_MAX_WAIT_MS` (3 s) starts every one waiting at once, and arrivals until the batch's next step go direct.
+A chain of steps, expedited reruns or several expedited rows, can hold a turn for a multiple of 3 s; its wait behind
+other turns counts toward no bound. One past the page, one behind such an outlier step,
 and one that meets no batch is admitted the same way by the call itself, beside the batch and possibly ahead of older
 waiting turns (P4). A turn's verdict still reads `admission: 'direct'`. A control whose every in-call commit lost to this owner's
 own writes reads `pending-control` and is retained as `admit-control` work, which `expedite()` puts ahead of the

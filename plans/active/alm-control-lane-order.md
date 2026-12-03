@@ -149,8 +149,9 @@ if it is wrong.
 8. **A turn's wait behind the claim in flight.** Decided under the maintainer's overnight instruction of 2026-12-02, to
    be confirmed.
    - Options:
-     - "Bounded at 3 s per claim, then direct (Recommended)": `AL_WORK_TURN_MAX_WAIT_MS`, counted from the start of
-       each claim (and of the selection and the release flush), never over time spent running turns. The slowest
+     - "Bounded at 3 s per claim, then direct (Recommended)": `AL_WORK_TURN_MAX_WAIT_MS` bounds any one runner step --
+       a claim with its successor claim, an expedited claim, the finalize sweep and selection, or the release flush -- never time spent running turns, and not a turn's wait in all:
+       an expedited chain (reruns or several expedited rows) can hold a waiting turn for a multiple of 3 s. The slowest
        single claim measured on a slow runner, a 2.4 s repair-hint claim, finishes inside it.
      - "Unbounded": a turn waits for the claim in flight however long it takes.
    - Taken: "Bounded at 3 s per claim, then direct (Recommended)".
@@ -184,9 +185,12 @@ if it is wrong.
   offered while it is open wait, at most a bound of them, and its runner runs those waiting when it reaches them,
   oldest first, one after another; closing starts every waiting turn at once. The bound is per step of the runner
   (decision 8): `startStep()` arms `AL_WORK_TURN_MAX_WAIT_MS` (3 s) when a claim, the selection (`open()`) or the
-  release flush starts, and `runWaiting()` disarms it when the runner comes back to the queue, so time spent running
-  turns counts toward nothing. If it fires, every turn then waiting starts at once, each once, and the queue refuses
-  turns until the next step. Its timer is the background `Timers` of `resilience/timers.ts`. A first build bounded
+  release flush starts, and `runWaiting()` disarms it when the runner comes back to the queue and arms it again when
+  its turns end, so the expedited claim read after them is bounded too; time spent running turns counts toward
+  nothing. A turn waits at most 3 s behind any one step -- a claim with its successor claim, an expedited claim, the finalize sweep and selection, or the release flush -- not 3 s in all: an expedited chain can hold it for a multiple of 3 s. A closed queue arms nothing. The timer comes
+  in as the handler's required `timers` dependency; the lanes and the receipt-record worker pass
+  `createDefaultBackgroundTimers()`, and handler tests pass manual timers. If it fires, every turn then waiting starts at once, each once, and the queue refuses
+  turns until the next step. A first build bounded
   each turn's own wait; turns then timed out behind slower turns (below). `ALWorkHandler.runInTurn` offers to it,
   bounded at the owner's `pageSize` (16 for the outbound lane), and runs the task at once itself when the queue refuses
   it, so its callers hold no branch. A batch opens it when it starts. `shiftClaim` takes the expedited claims first;
@@ -202,6 +206,10 @@ if it is wrong.
   batch of its own, and could chain.
 - **The lane.** `ALOutboundStoreLane.acceptControlMessage` and `acceptReceipt` hand their admission, unchanged, to
   `runInTurn`. A turn's verdict still reads `admission: 'direct'`.
+- **Second review.** The bound is armed again when `runWaiting()` ends, so the expedited claim read after turns is
+  bounded; `startStep()` arms nothing on a closed queue; the queue's unused `hasWaiting()` is gone; `timers` is a
+  required handler dependency; the lane test waits on the 16 turns handed instead of a sleep. Queue tests pin the first
+  two.
 - **What a turn does not order.** Turns run between the claims a batch runs one at a time. A batch's dequeue group
   (`runClaimGroup`) starts its attempts together when the batch starts, and they stay in flight beside the turns, so on
   a lane that admits dequeued rows -- the WS server's -- a control still races the grouped rows' commits for the
