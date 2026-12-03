@@ -331,7 +331,8 @@ follows at the next work that plans the room, so the instant can lie in the past
 policy plans automatically, and until the next command in a `commanded` room.
 `pendingPresenceSummaryWorkCount` counts the group's presence-summary work rows the queue will still
 attempt (waiting, in a retry's backoff or executing), read after the snapshot `causalRevision` names:
-`0` means no summary delta of a write up to that revision is still queued. A row that exhausted its
+`0` means no presence-summary work of a write up to that revision is still queued, though the deltas
+that work wrote may still be in delivery. A row that exhausted its
 attempts or expired is not counted. Readiness
 for application traffic stays `rtc.waitForRoom(...)` and `realtime.room().wait()`, which follow
 the accepted layout only.

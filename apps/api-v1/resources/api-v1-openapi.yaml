@@ -9376,8 +9376,9 @@ components:
           minimum: 0
           description: >-
             How many of the group's presence-summary work rows the queue will still attempt (waiting, in a retry's
-            backoff or executing), counted at this read after the snapshot causalRevision names; 0 when no summary
-            delta is outstanding. A row that exhausted its attempts or expired is not counted.
+            backoff or executing), counted at this read after the snapshot causalRevision names; 0 means no
+            presence-summary work of a write up to that revision is still queued, though the deltas that work wrote
+            may still be in delivery. A row that exhausted its attempts or expired is not counted.
         groupRef:
           $ref: '#/components/schemas/GroupRef'
         lifecycleState:
