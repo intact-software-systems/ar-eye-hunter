@@ -124,7 +124,7 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - A connect the lost process accepted but never upgraded ends within 90 s plus the time to run one close.
   - Presence declared without a socket ends by the lease its client named, 24 h when it named none.
   - A pushed change whose queued work the lost process had claimed can lag by the outbox lease, five minutes.
-  - A delayed presence of a generation, stamped between a survivor's close at the lapse and a later-dated clean close of that generation, is not refused; presence expiry removes it.
+  - A delayed presence naming a socket generation the session's recorded room close names is refused whatever its stamp (D793). One naming an older generation than that close, or a generation whose recorded close has expired, while the session holds no live socket, and stamped after the close, is not refused; presence expiry removes it.
   - A renewal slower than the 30 s lease fences a live process; when the whole host sleeps or its virtual machine is paused, the process fences at its first refused renewal instead of at its own deadline.
   - Applies to: `ws`; a cluster on PostgreSQL, and a single server's restart.
   - Removed by: Nothing planned.

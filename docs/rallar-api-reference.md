@@ -1386,7 +1386,9 @@ write. A room the page is still a member of but has not selected keeps the
 closed presence until the page enters it again. While the session holds a live
 socket, a presence connect that names a connection generation none of its live
 sockets holds is refused `403 stale-generation`, which ends that socket's
-restore; the next reopen starts a new one.
+restore; the next reopen starts a new one. Once the session's latest socket
+close is recorded, a presence connect naming that socket's generation writes no
+presence, whatever instant it carries, and answers the room's current snapshot.
 REST errors become statuses and never throw.
 
 ```ts
