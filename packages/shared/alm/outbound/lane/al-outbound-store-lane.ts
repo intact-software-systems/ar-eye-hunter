@@ -401,7 +401,11 @@ export class ALOutboundStoreLane<TPrepared> {
         this.evictWhenDue();
         this.claimRuns = [];
         const startedAtMs = this.input.runtime.workClock.nowMs();
-        const claims = await port.claim({ maxCount: pageSize, observedEntries: undefined });
+        const claims = await port.claim({
+            maxCount: pageSize,
+            observedEntries: undefined,
+            heldTypes: this.getHeldDequeueTypes()
+        });
         const claimDurationMs = Math.max(0, this.input.runtime.workClock.nowMs() - startedAtMs);
         if (this.input.runtime.dequeueTiming !== undefined) {
             recordALOutboundDequeueTiming(this.input.runtime.dequeueTiming, {
@@ -443,7 +447,14 @@ export class ALOutboundStoreLane<TPrepared> {
         };
     }
 
-    /** An open dequeue circuit must not advertise its rows, or every batch claims and releases them. */
+    /** An open dequeue circuit holds its rows out of the claim, which could only release each as not ready. */
+    private getHeldDequeueTypes(): ReadonlySet<string> {
+        return this.input.runtime.dequeue.resilience.isNotAllowedThroughToDequeue()
+            ? this.input.dequeueTypes
+            : new Set();
+    }
+
+    /** An open dequeue circuit advertises none of its rows: no claim takes them until it allows. */
     private getDequeueDeferral(nowMs: number): ALOutboundDequeueDeferral {
         const { resilience } = this.input.runtime.dequeue;
         return {

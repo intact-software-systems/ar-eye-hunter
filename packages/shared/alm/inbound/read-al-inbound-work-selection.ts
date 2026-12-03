@@ -411,7 +411,7 @@ async function readALInboundClaimedSelection(
     const selectionStartedAtMs = nowMs();
     const selection = await page.takeSelection(port, pageSize);
     const claimStartedAtMs = nowMs();
-    const claims = await port.claim({ maxCount: pageSize, observedEntries: selection.claimable });
+    const claims = await port.claim({ maxCount: pageSize, observedEntries: selection.claimable, heldTypes: new Set() });
     const claimedAtMs = nowMs();
     const claimedKeys = new Set(claims.map((claim) => toKeyAsString(claim.entry.key)));
     const ordered = computeALInboundClaimOrder(

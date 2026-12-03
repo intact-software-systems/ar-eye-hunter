@@ -578,7 +578,7 @@ function createOutboundWork(stores: ALOutboundRuntimeStores<ALOutboundTransportM
     return {
         port,
         claim: async (maxCount: number) => {
-            const claims = await port.claim({ maxCount, observedEntries: undefined });
+            const claims = await port.claim({ maxCount, observedEntries: undefined, heldTypes: new Set() });
             return await Promise.all(claims.map(async (claim) => ({
                 claim,
                 work: await stores.admissionStore.readWorkSnapshot(claim.entry, undefined)

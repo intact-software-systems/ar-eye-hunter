@@ -156,7 +156,7 @@ describe('outbound work owner IndexedDB scan volume', () => {
             .toBe(NOW_MS + 60_000);
 
         // Claiming moves the row to RESERVED, which the scan still reads: it now answers at the lease end.
-        expect(await port.claim({ maxCount: AL_OUTBOUND_WORK_PAGE_SIZE, observedEntries: undefined })).toHaveLength(1);
+        expect(await port.claim({ maxCount: AL_OUTBOUND_WORK_PAGE_SIZE, observedEntries: undefined, heldTypes: new Set() })).toHaveLength(1);
         expect(await readALOutboundWorkReadyAt(port, NOW_MS, NO_DEFERRAL)).toBe(NOW_MS + AL_OUTBOUND_WORK_LEASE_MS);
     });
 
@@ -175,7 +175,8 @@ describe('outbound work owner IndexedDB scan volume', () => {
             pageSize: AL_OUTBOUND_WORK_PAGE_SIZE,
             readinessMemoryMs: AL_WORK_READINESS_MEMORY_MS,
             readNextReadyAtMs: (probed) => readALOutboundWorkReadyAt(probed, nowMs, NO_DEFERRAL),
-            selectReady: async (claimed, size) => toTestALWorkReadySelection(await claimed.claim({ maxCount: size, observedEntries: undefined })),
+            selectReady: async (claimed, size) =>
+                toTestALWorkReadySelection(await claimed.claim({ maxCount: size, observedEntries: undefined, heldTypes: new Set() })),
             claimSuccessor: undefined,
             runClaim: async () => ({ status: 'completed' }),
             diagnostics: undefined
@@ -209,7 +210,8 @@ describe('outbound work owner IndexedDB scan volume', () => {
             pageSize: AL_OUTBOUND_WORK_PAGE_SIZE,
             readinessMemoryMs: AL_WORK_READINESS_MEMORY_MS,
             readNextReadyAtMs: (probed) => readALOutboundWorkReadyAt(probed, NOW_MS, NO_DEFERRAL),
-            selectReady: async (claimable, size) => toTestALWorkReadySelection(await claimable.claim({ maxCount: size, observedEntries: undefined })),
+            selectReady: async (claimable, size) =>
+                toTestALWorkReadySelection(await claimable.claim({ maxCount: size, observedEntries: undefined, heldTypes: new Set() })),
             claimSuccessor: undefined,
             runClaim: async (claim) => {
                 claimed.push(claim.entry.key.contextId);
@@ -602,7 +604,7 @@ async function readCompletedBatchReleaseOperations(claimCount: number): Promise<
         readNextReadyAtMs: (probed) => readALOutboundWorkReadyAt(probed, NOW_MS, NO_DEFERRAL),
         selectReady: async (claimable, size) =>
             toTestALWorkReadySelection(
-                await claimable.claim({ maxCount: size, observedEntries: undefined })
+                await claimable.claim({ maxCount: size, observedEntries: undefined, heldTypes: new Set() })
             ),
         claimSuccessor: undefined,
         runClaim: async () => ({ status: 'completed' }),

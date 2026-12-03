@@ -330,7 +330,7 @@ describe('IndexedDB AL runtime stores', () => {
 
         const port = createTestALInboundWorkPort({ carrier: 'ws', ...stores, nowMs: Date.now });
         const page = await port.readPage({ status: EntityStatus.NEW, maxToRead: 10, cursor: null });
-        const claimed = (await port.claim({ maxCount: 10, observedEntries: page.entries }))
+        const claimed = (await port.claim({ maxCount: 10, observedEntries: page.entries, heldTypes: new Set() }))
             .map((claim) => decodeALInboundWorkEntry(claim.entry, stores.admissionStore.namespace));
         const delivery = claimed.find((effect) => effect.payload.kind === 'dispatch-local');
 

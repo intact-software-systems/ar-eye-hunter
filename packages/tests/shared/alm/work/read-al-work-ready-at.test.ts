@@ -86,7 +86,7 @@ describe('readALWorkReadyAt', () => {
     it('answers a reserved row\'s lease end only while the timeout sweep may run', async () => {
         const port = createTestPort();
         await retainRow(port, { effectId: 'claimed', readyAtMs: T });
-        await port.claim({ maxCount: 1, observedEntries: undefined });
+        await port.claim({ maxCount: 1, observedEntries: undefined, heldTypes: new Set() });
 
         expect(await readALWorkReadyAt(port, toReadInput())).toBe(T + 10_000);
         expect(

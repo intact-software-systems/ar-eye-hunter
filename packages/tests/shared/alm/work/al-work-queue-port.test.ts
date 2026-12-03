@@ -35,7 +35,7 @@ describe('ALWorkQueuePort', () => {
         });
         await port.retainIfAbsent(newWorkEntry('AL_TEST', 'w-1'));
 
-        const [claim] = await port.claim({ maxCount: 4, observedEntries: undefined });
+        const [claim] = await port.claim({ maxCount: 4, observedEntries: undefined, heldTypes: new Set() });
         expect(claim.attempts).toBe(1);
         expect(claim.leaseUntilMs).toBe(15_000);
 
@@ -45,7 +45,7 @@ describe('ALWorkQueuePort', () => {
         expect(notReady?.dequeueAudit.attempts).toBe(0);
 
         now += 2_000;
-        const [second] = await port.claim({ maxCount: 4, observedEntries: undefined });
+        const [second] = await port.claim({ maxCount: 4, observedEntries: undefined, heldTypes: new Set() });
         await port.releaseAll([{ claim: second, outcome: { status: 'retry' } }]);
         const retried = await port.readEntry(second.entry.key);
         expect(retried?.status).toBe(EntityStatus.RETRY);
@@ -71,7 +71,7 @@ describe('ALWorkQueuePort', () => {
             ...entry,
             audit: { ...entry.audit, expiryTs: Temporal.Instant.fromEpochMilliseconds(now + 1_250) }
         });
-        const [claim] = await port.claim({ maxCount: 1, observedEntries: undefined });
+        const [claim] = await port.claim({ maxCount: 1, observedEntries: undefined, heldTypes: new Set() });
 
         await port.releaseAll([{ claim: claim!, outcome: { status: 'not-ready', readyAtMs: now + readyAfterMs } }]);
 
@@ -95,7 +95,7 @@ describe('ALWorkQueuePort', () => {
         });
         await port.retainIfAbsent(newWorkEntry('AL_TEST', 'w-lease'));
 
-        const [claim] = await port.claim({ maxCount: 1, observedEntries: undefined });
+        const [claim] = await port.claim({ maxCount: 1, observedEntries: undefined, heldTypes: new Set() });
 
         const startTs = claim.entry.dequeueAudit.startTs;
         expect(startTs?.epochNanoseconds).toBe(9_998_500_000n);
@@ -121,7 +121,7 @@ describe('ALWorkQueuePort', () => {
         });
         await port.retainIfAbsent(newWorkEntry('AL_TEST', 'w-2'));
         await port.retainIfAbsent(newWorkEntry('AL_TEST', 'w-3'));
-        const claims = await port.claim({ maxCount: 4, observedEntries: undefined });
+        const claims = await port.claim({ maxCount: 4, observedEntries: undefined, heldTypes: new Set() });
 
         await port.releaseAll([{ claim: claims[0], outcome: { status: 'completed' } }]);
         await port.releaseAll([{ claim: claims[1], outcome: { status: 'non-retryable' } }]);
@@ -149,7 +149,7 @@ describe('ALWorkQueuePort', () => {
         for (const effectId of ['batch-first', 'batch-lost', 'batch-last']) {
             await port.retainIfAbsent(newWorkEntry('AL_TEST', effectId));
         }
-        const claims = await port.claim({ maxCount: 3, observedEntries: undefined });
+        const claims = await port.claim({ maxCount: 3, observedEntries: undefined, heldTypes: new Set() });
         const lost = claims[1];
         // Another owner recovers the middle reservation and finalizes it before this batch flushes.
         await queue.releaseEntries([{ entry: lost.entry, disposition: { status: EntityStatus.FAILED, delayMs: null } }]);
@@ -178,7 +178,7 @@ describe('ALWorkQueuePort', () => {
         for (const effectId of ['conflict-first', 'conflict-middle', 'conflict-last']) {
             await port.retainIfAbsent(newWorkEntry('AL_TEST', effectId));
         }
-        const claims = byEffectId(await port.claim({ maxCount: 3, observedEntries: undefined }));
+        const claims = byEffectId(await port.claim({ maxCount: 3, observedEntries: undefined, heldTypes: new Set() }));
         const releaseEntries = queue.releaseEntries.bind(queue);
         const conflict = new IndexedDbQueueWriteConflictError('Queue row changed under the release');
         // The middle row's conditional write loses, which fails the batched attempt as a whole and
@@ -225,7 +225,7 @@ describe('ALWorkQueuePort', () => {
             const entry = newWorkEntry('AL_TEST', effectId);
             await port.retainIfAbsent({ ...entry, dequeueAudit: { ...entry.dequeueAudit, attempts: 1 } });
         }
-        const claims = byEffectId(await port.claim({ maxCount: 3, observedEntries: undefined }));
+        const claims = byEffectId(await port.claim({ maxCount: 3, observedEntries: undefined, heldTypes: new Set() }));
         expect(claims.get('solo')!.attempts).toBe(2);
 
         await port.releaseAll([{ claim: claims.get('solo')!, outcome: { status: 'retry' } }]);
@@ -316,12 +316,12 @@ describe('ALWorkQueuePort lease recovery', () => {
         const queue = new InMemoryQueueBox(undefined, () => Temporal.Instant.fromEpochMilliseconds(now));
         const port = createLimitedTestPort(queue, () => now);
 
-        expect(await port.claim({ maxCount: 4, observedEntries: undefined })).toEqual([]);
+        expect(await port.claim({ maxCount: 4, observedEntries: undefined, heldTypes: new Set() })).toEqual([]);
         now += 4_999;
         await port.retainIfAbsent(newReservedWorkEntry('crashed', { startMs: now - 6_000, attempts: 1 }));
-        expect(await port.claim({ maxCount: 4, observedEntries: undefined })).toEqual([]);
+        expect(await port.claim({ maxCount: 4, observedEntries: undefined, heldTypes: new Set() })).toEqual([]);
         now += 1;
-        expect(toEffectIds(await port.claim({ maxCount: 4, observedEntries: undefined }))).toEqual(['crashed']);
+        expect(toEffectIds(await port.claim({ maxCount: 4, observedEntries: undefined, heldTypes: new Set() }))).toEqual(['crashed']);
     });
 
     it('spends no timeout allowance on a claim whose reservation filled the page', async () => {
@@ -331,9 +331,9 @@ describe('ALWorkQueuePort lease recovery', () => {
         await port.retainIfAbsent(newWorkEntry('AL_TEST', 'fills-the-page'));
         await port.retainIfAbsent(newReservedWorkEntry('crashed', { startMs: 0, attempts: 1 }));
 
-        expect(toEffectIds(await port.claim({ maxCount: 1, observedEntries: undefined }))).toEqual(['fills-the-page']);
+        expect(toEffectIds(await port.claim({ maxCount: 1, observedEntries: undefined, heldTypes: new Set() }))).toEqual(['fills-the-page']);
         // Still inside the first lease: only an allowance the first claim left unspent recovers the row.
-        expect(toEffectIds(await port.claim({ maxCount: 1, observedEntries: undefined }))).toEqual(['crashed']);
+        expect(toEffectIds(await port.claim({ maxCount: 1, observedEntries: undefined, heldTypes: new Set() }))).toEqual(['crashed']);
     });
 
     it('claims an observed row only as new or retrying work, and spends no timeout allowance when the row moved on', async () => {
@@ -341,12 +341,12 @@ describe('ALWorkQueuePort lease recovery', () => {
         const queue = new InMemoryQueueBox(undefined, () => Temporal.Instant.fromEpochMilliseconds(now));
         const port = createLimitedTestPort(queue, () => now);
         const observed = await port.retainIfAbsent(newWorkEntry('AL_TEST', 'promoted'));
-        expect(toEffectIds(await port.claim({ maxCount: 1, observedEntries: undefined }))).toEqual(['promoted']);
+        expect(toEffectIds(await port.claim({ maxCount: 1, observedEntries: undefined, heldTypes: new Set() }))).toEqual(['promoted']);
         await port.retainIfAbsent(newReservedWorkEntry('crashed', { startMs: 0, attempts: 1 }));
 
         expect(await port.claimObserved([observed])).toEqual([]);
         // Still inside the first lease: only an allowance the observed claim left unspent recovers the row.
-        expect(toEffectIds(await port.claim({ maxCount: 1, observedEntries: undefined }))).toEqual(['crashed']);
+        expect(toEffectIds(await port.claim({ maxCount: 1, observedEntries: undefined, heldTypes: new Set() }))).toEqual(['crashed']);
     });
 
     it('finalizes exhausted reservations on its first batch, then at most once per lease of its own clock', async () => {
@@ -374,12 +374,12 @@ describe('ALWorkQueuePort lease recovery', () => {
             await port.retainIfAbsent(newReservedWorkEntry(effectId, { startMs: 0, attempts: 1 }));
         }
 
-        expect(toEffectIds(await port.claim({ maxCount: 1, observedEntries: undefined }))).toEqual(['crashed-1']);
-        expect(toEffectIds(await port.claim({ maxCount: 1, observedEntries: undefined }))).toEqual(['crashed-2']);
+        expect(toEffectIds(await port.claim({ maxCount: 1, observedEntries: undefined, heldTypes: new Set() }))).toEqual(['crashed-1']);
+        expect(toEffectIds(await port.claim({ maxCount: 1, observedEntries: undefined, heldTypes: new Set() }))).toEqual(['crashed-2']);
         // This sweep comes back with room to spare, so it closes the window for the lease.
-        expect(await port.claim({ maxCount: 1, observedEntries: undefined })).toEqual([]);
+        expect(await port.claim({ maxCount: 1, observedEntries: undefined, heldTypes: new Set() })).toEqual([]);
         await port.retainIfAbsent(newReservedWorkEntry('crashed-3', { startMs: 0, attempts: 1 }));
-        expect(await port.claim({ maxCount: 1, observedEntries: undefined })).toEqual([]);
+        expect(await port.claim({ maxCount: 1, observedEntries: undefined, heldTypes: new Set() })).toEqual([]);
     });
 
     it('keeps finalizing exhausted reservations while each sweep fills its page', async () => {
@@ -410,7 +410,7 @@ describe('ALWorkQueuePort lease recovery', () => {
         await port.retainIfAbsent(newReservedWorkEntry('crashed', { startMs: 0, attempts: 1 }));
 
         expect(await port.finalizeExhausted(4)).toEqual([]);
-        expect(toEffectIds(await port.claim({ maxCount: 4, observedEntries: undefined }))).toEqual([
+        expect(toEffectIds(await port.claim({ maxCount: 4, observedEntries: undefined, heldTypes: new Set() }))).toEqual([
             'after-the-step',
             'crashed'
         ]);
@@ -432,10 +432,82 @@ describe('ALWorkQueuePort lease recovery', () => {
             await port.retainIfAbsent(newReservedWorkEntry(`exhausted-${batch}`, { startMs: 0, attempts: 20 }));
             await port.retainIfAbsent(newReservedWorkEntry(`crashed-${batch}`, { startMs: 0, attempts: 1 }));
             expect(toEffectIds(await port.finalizeExhausted(4))).toEqual([`exhausted-${batch}`]);
-            expect(toEffectIds(await port.claim({ maxCount: 4, observedEntries: undefined }))).toEqual([`crashed-${batch}`]);
+            expect(toEffectIds(await port.claim({ maxCount: 4, observedEntries: undefined, heldTypes: new Set() }))).toEqual([`crashed-${batch}`]);
         }
     });
 });
+
+describe('ALWorkQueuePort held work types', () => {
+    it('leaves a held type out of the claim and the timeout sweep while it claims the other type', async () => {
+        // Pins a gated type's rows being claimed with every batch that ran for other work: the owner could only
+        // release each as not ready, a claim and a release per gated row per batch. One due row and one lapsed lease
+        // of the held type sit beside a due row of the free type, so both the pending claim and the sweep are asked.
+        const now = 10_000;
+        const queue = new InMemoryQueueBox(undefined, () => Temporal.Instant.fromEpochMilliseconds(now));
+        const port = createHeldTypeTestPort(queue, () => now);
+        const heldDue = await port.retainIfAbsent(newWorkEntry(HELD_TYPE, 'held-due'));
+        const heldLapsed = await port.retainIfAbsent(newHeldReservedWorkEntry('held-lapsed'));
+        await port.retainIfAbsent(newWorkEntry('AL_TEST', 'free-due'));
+
+        const claims = await port.claim({ maxCount: 4, observedEntries: undefined, heldTypes: new Set([HELD_TYPE]) });
+
+        expect(toEffectIds(claims)).toEqual(['free-due']);
+        expect(await port.readEntry(heldDue.key)).toMatchObject({ status: EntityStatus.NEW, dequeueAudit: { attempts: 0 } });
+        expect(await port.readEntry(heldLapsed.key)).toMatchObject({
+            status: EntityStatus.RESERVED,
+            dequeueAudit: { attempts: 1 }
+        });
+    });
+
+    it('spends no timeout allowance on a sweep that left a held type out', async () => {
+        // Pins a held type's lapsed lease waiting a whole lease more once its gate opens: a sweep that could not read
+        // the held type comes back with room to spare, which would close the window. Both claims share one instant, so
+        // only an allowance the held sweep left unspent recovers the lease.
+        const now = 10_000;
+        const queue = new InMemoryQueueBox(undefined, () => Temporal.Instant.fromEpochMilliseconds(now));
+        const port = createHeldTypeTestPort(queue, () => now);
+        await port.retainIfAbsent(newHeldReservedWorkEntry('held-lapsed'));
+
+        expect(await port.claim({ maxCount: 4, observedEntries: undefined, heldTypes: new Set([HELD_TYPE]) })).toEqual([]);
+        expect(toEffectIds(await port.claim({ maxCount: 4, observedEntries: undefined, heldTypes: new Set() })))
+            .toEqual(['held-lapsed']);
+    });
+
+    it('asks the queue for nothing when every work type is held', async () => {
+        // Pins a claim over no type reaching the store: an empty type set is a round trip that can select nothing.
+        const now = 10_000;
+        const queue = new InMemoryQueueBox(undefined, () => Temporal.Instant.fromEpochMilliseconds(now));
+        const port = createHeldTypeTestPort(queue, () => now);
+        await port.retainIfAbsent(newWorkEntry(HELD_TYPE, 'held-due'));
+        const reserved = vi.spyOn(queue, 'reserveEntries');
+        const recovered = vi.spyOn(queue, 'reserveTimeoutEntries');
+
+        expect(await port.claim({ maxCount: 4, observedEntries: undefined, heldTypes: new Set(['AL_TEST', HELD_TYPE]) }))
+            .toEqual([]);
+
+        expect(reserved).not.toHaveBeenCalled();
+        expect(recovered).not.toHaveBeenCalled();
+    });
+});
+
+const HELD_TYPE = 'AL_TEST_HELD';
+
+/** An owner of two work types on limited lease recovery, as the outbound lane owns its own type and a gated one. */
+function createHeldTypeTestPort(queue: InMemoryQueueBox, nowMs: () => number) {
+    return createALWorkQueuePort({
+        queue,
+        workTypes: new Set(['AL_TEST', HELD_TYPE]),
+        leaseMs: 5_000,
+        nowMs,
+        random: () => 0.5,
+        leaseRecovery: createLimitedALWorkLeaseRecovery(5_000, nowMs())
+    });
+}
+
+/** A lease of the held type that ended long ago, after one attempt. */
+function newHeldReservedWorkEntry(effectId: string): ResourceEntry {
+    return { ...newReservedWorkEntry(effectId, { startMs: 0, attempts: 1 }), typeId: HELD_TYPE };
+}
 
 function createLimitedTestPort(queue: InMemoryQueueBox, nowMs: () => number) {
     return createALWorkQueuePort({

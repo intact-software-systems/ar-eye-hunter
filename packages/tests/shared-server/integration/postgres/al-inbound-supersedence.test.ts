@@ -200,7 +200,7 @@ function createMessage(senderId: string, version: number, supersedenceKey = 'sha
 async function claimWork(stores: ALInboundRuntimeStores) {
     const port = createTestALInboundWorkPort({ carrier: 'ws', ...stores, nowMs: Date.now });
     const page = await port.readPage({ status: EntityStatus.NEW, maxToRead: 10, cursor: null });
-    return (await port.claim({ maxCount: 10, observedEntries: page.entries }))
+    return (await port.claim({ maxCount: 10, observedEntries: page.entries, heldTypes: new Set() }))
         .map((claim) => decodeALInboundWorkEntry(claim.entry, stores.admissionStore.namespace));
 }
 
