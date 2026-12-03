@@ -3329,8 +3329,9 @@ and added one row to the matrix.
     - (b) Built in #1047: a held send whose audience was frozen before it was held is judged at the
       dequeue that first has its room and, when a recipient has no key, ends `rejected` with the
       answer and reason D597 gives one step earlier, through the same owner. The judgement reads the
-      stored frame, which carries no proof until the dispatch that judges it signs it, so a signed
-      row is left alone. No write changes.
+      stored frame, which carries no proof until a dispatch that has its room signs it, so a signed
+      row is left alone; a room that arrives between an admission's plan and its sign is the one
+      case signed unjudged. No write changes.
     - (c) A dequeue re-plan refused `unsupported` settles the handle only on a first dispatch, so a
       message already sent is not ended `rejected`. Meets
       `resolve-al-outbound-replan-refusal-settlement.ts`.

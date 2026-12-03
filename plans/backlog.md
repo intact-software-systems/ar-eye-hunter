@@ -272,6 +272,18 @@ and it has no status list.
   refuse one: the room limit since the audience freezes once, the keyless
   freeze since a sent row is signed and a signed row is not judged (#1047); no
   concrete trigger was found for the other five `unsupported` producers.
+- A held send frozen before it was held whose room arrives between its
+  admission's plan and its sign is signed unjudged (#1047, D585): the admission
+  plans before its store read and reuses that plan
+  (`al-outbound-dispatch-admission.ts`, `readObservedDispatchDecision`), but the
+  RTC signer reads the room cache again at sign time
+  (`rtc-signed-publication-carrier.ts`, `isSignableNow`), so a plan made without
+  the room is signed with it; its dequeue leaves the signed row alone and sends
+  it, and the keyless recipient's receipt reads `unknown-key`, the limit #1047
+  closed elsewhere. Not built in #1047: closing it needs the plan to carry the
+  room it saw to the sign, which reaches the RTC planner and the dispatch plan
+  contract beyond the admission and the signer; leaving a held plan unsigned
+  instead breaks the held signed-frame tests (D756, D762).
 - A same-statement dedupe at a relay still reads `unauthorized` (S8-ii): the
   origin's `control-admission` diagnostic reads `duplicate` for an honest
   repeat since the relay statement rules (D707, "Origin only"), but a relay's
