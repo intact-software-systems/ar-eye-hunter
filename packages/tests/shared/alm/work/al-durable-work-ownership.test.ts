@@ -150,8 +150,13 @@ describe('two outbound runtimes of one session store', () => {
 
         other.ownership.take();
 
-        await vi.waitFor(() => expect(other.sent).toEqual(['durable-1']));
-        sendGate.resolve();
+        try {
+            await vi.waitFor(() => expect(other.sent).toEqual(['durable-1']));
+        }
+        finally {
+            // A held batch never ends, so the runtime's disposal would wait on it past a failed wait.
+            sendGate.resolve();
+        }
         // The send lands mid-batch, and a running batch answers the engine's round without a probe: the round waits
         // for the bootstrap batch to end.
         await other.runtime.ready();
