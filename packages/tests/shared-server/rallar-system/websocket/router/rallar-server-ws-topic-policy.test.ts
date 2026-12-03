@@ -33,16 +33,16 @@ interface PolicyFixture {
     readonly grantedTopics: WsGrantedTopicSet;
 }
 
-describe('RallarServerWsRouter.readTopicPolicy', () => {
+describe('RallarServerWsRouter.getTopicPolicy', () => {
     it('states the router\'s defaults and no topic or proxy route before any declaration', () => {
-        expect(createPolicyFixture({}).router.readTopicPolicy()).toStrictEqual({
+        expect(createPolicyFixture({}).router.getTopicPolicy()).toStrictEqual({
             defaultFanout: 'live-only',
             allowImplicitUserTopics: true,
             topics: [],
             proxyRoutes: []
         });
         expect(
-            createPolicyFixture({ defaultFanout: 'outbox', allowImplicitUserTopics: false }).router.readTopicPolicy()
+            createPolicyFixture({ defaultFanout: 'outbox', allowImplicitUserTopics: false }).router.getTopicPolicy()
         ).toStrictEqual({ defaultFanout: 'outbox', allowImplicitUserTopics: false, topics: [], proxyRoutes: [] });
     });
 
@@ -76,7 +76,7 @@ describe('RallarServerWsRouter.readTopicPolicy', () => {
                 serverProducerIds: ['authority']
             });
 
-        expect(router.readTopicPolicy().topics).toStrictEqual([
+        expect(router.getTopicPolicy().topics).toStrictEqual([
             { topicId: 'app.chat', participation: 'members', fanout: 'none' },
             { topicId: 'app.stored', typeId: 'stored.v1', participation: 'members', fanout: 'outbox' },
             { topicId: 'room.feed', typeId: 'feed.v1', participation: 'granted', fanout: 'live-only' },
@@ -94,7 +94,7 @@ describe('RallarServerWsRouter.readTopicPolicy', () => {
         });
         router.proxy({ id: 'chat-relay', from: { topicId: 'app.chat' }, suppressDefaultFanout: true });
 
-        expect(router.readTopicPolicy().proxyRoutes).toStrictEqual([
+        expect(router.getTopicPolicy().proxyRoutes).toStrictEqual([
             { from: { typeId: 'move.v1' }, fanout: 'outbox', suppressDefaultFanout: false },
             { from: { topicId: 'app.chat' }, suppressDefaultFanout: true }
         ]);
@@ -110,7 +110,7 @@ describe('RallarServerWsRouter.readTopicPolicy', () => {
         expect(router.removeTopic({ topicId: 'app.stored' })).toBe(true);
         expect(disposeProxy()).toBe(true);
 
-        expect(router.readTopicPolicy()).toStrictEqual({
+        expect(router.getTopicPolicy()).toStrictEqual({
             defaultFanout: 'live-only',
             allowImplicitUserTopics: true,
             topics: [{ topicId: 'app.chat', participation: 'members', fanout: 'live-only' }],
@@ -134,7 +134,7 @@ describe('decodeRallarServerWsTopicPolicy over the router\'s advertised policy',
             });
         router.proxy({ id: 'moves', from: { typeId: 'move.v1' }, fanout: 'none', suppressDefaultFanout: true });
         router.proxy({ id: 'chat-relay', from: { topicId: 'app.chat' } });
-        const policy = router.readTopicPolicy();
+        const policy = router.getTopicPolicy();
 
         expect(decodeRallarServerWsTopicPolicy(JSON.parse(JSON.stringify(policy))).right).toStrictEqual(policy);
     });
@@ -143,7 +143,7 @@ describe('decodeRallarServerWsTopicPolicy over the router\'s advertised policy',
         const { router } = createPolicyFixture({});
         router.defineTopic({ topicId: 'app.chat', typeId: '', participation: 'members' });
         router.proxy({ id: 'empty-topic', from: { topicId: '', typeId: 'move.v1' }, fanout: 'outbox' });
-        const policy = router.readTopicPolicy();
+        const policy = router.getTopicPolicy();
 
         expect(decodeRallarServerWsTopicPolicy(JSON.parse(JSON.stringify(policy))).right).toStrictEqual(policy);
     });
@@ -173,7 +173,7 @@ describe('RallarServerWsRouter.removeTopic and the granted topic set', () => {
 
         expect(router.removeTopic({ topicId: 'room.feed', typeId: 'feed.v2' })).toBe(true);
         expect(grantedTopics.has('room.feed')).toBe(false);
-        expect(router.readTopicPolicy().topics).toStrictEqual([]);
+        expect(router.getTopicPolicy().topics).toStrictEqual([]);
     });
 });
 
@@ -199,7 +199,7 @@ describe('the WS ingress and the shared topic-policy rules over the advertised p
     it.each([true, false])('give one answer for every message, with implicit user topics %s', async (allowImplicitUserTopics) => {
         const fixture = createPolicyFixture({ allowImplicitUserTopics });
         declareTieTopics(fixture.router);
-        const policy = fixture.router.readTopicPolicy();
+        const policy = fixture.router.getTopicPolicy();
 
         const answers = new Set<IngressAnswer>();
         for (const [name, message] of messages) {
@@ -220,7 +220,7 @@ describe('the WS ingress and the shared topic-policy rules over the advertised p
         router.defineTopic({ topicId: 'app.later', participation: 'members', fanout: 'live-only' });
         expect(await answerLive('after-topic')).toBe('admitted');
         const disposeProxy = router.proxy({ id: 'later-to-outbox', from: { typeId: 'move.v1' }, fanout: 'outbox' });
-        expect(router.readTopicPolicy().proxyRoutes).toStrictEqual([
+        expect(router.getTopicPolicy().proxyRoutes).toStrictEqual([
             { from: { typeId: 'move.v1' }, fanout: 'outbox', suppressDefaultFanout: false }
         ]);
         expect(await answerLive('after-proxy', 'move.v1')).toBe('live-on-outbox');
@@ -228,7 +228,7 @@ describe('the WS ingress and the shared topic-policy rules over the advertised p
         expect(await answerLive('after-dispose', 'move.v1')).toBe('admitted');
         expect(router.removeTopic({ topicId: 'app.later' })).toBe(true);
         expect(await answerLive('after-removal')).toBe('unknown-topic');
-        expect(router.readTopicPolicy()).toMatchObject({ topics: [], proxyRoutes: [] });
+        expect(router.getTopicPolicy()).toMatchObject({ topics: [], proxyRoutes: [] });
     });
 });
 

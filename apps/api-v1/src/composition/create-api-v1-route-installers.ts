@@ -159,7 +159,7 @@ export interface CreateApiV1RouteInstallersInput<
 
 export interface ApiV1RouteInstallers {
     readonly webSocket: (app: Hono) => void;
-    readonly rest: readonly ((app: Hono, ws: Pick<RallarServerWsRouter, 'readTopicPolicy'>) => void)[];
+    readonly rest: readonly ((app: Hono, ws: Pick<RallarServerWsRouter, 'getTopicPolicy'>) => void)[];
 }
 
 export interface ApiV1RouteInstallerOperations<Runtime extends ApiV1RouteInstallerRuntime> {
@@ -209,7 +209,7 @@ export function constructApiV1RouteInstallers<
     operations: ApiV1RouteInstallerOperations<Runtime>
 ): ApiV1RouteInstallers {
     const construction = createApiV1RouteConstruction(input, operations);
-    function installApiV1RestRoutes(app: Hono, ws: Pick<RallarServerWsRouter, 'readTopicPolicy'>): void {
+    function installApiV1RestRoutes(app: Hono, ws: Pick<RallarServerWsRouter, 'getTopicPolicy'>): void {
         registerApiV1StateRoutes(app, construction, ws);
         registerViewWatchRoutes(app, {
             mutation: input.runtime.viewWatches.mutate,
@@ -337,7 +337,7 @@ function registerApiV1StateRoutes<
 >(
     app: Hono,
     construction: ApiV1RouteConstruction<Runtime, Topology>,
-    ws: Pick<RallarServerWsRouter, 'readTopicPolicy'>
+    ws: Pick<RallarServerWsRouter, 'getTopicPolicy'>
 ): void {
     const { input, requireSession, snapshots } = construction;
     const requireTransportSession = async (request: ApiV1RouteAuthRequest) =>
@@ -357,7 +357,7 @@ function registerApiV1StateRoutes<
         authentication: input.authentication,
         operatorToken: input.operatorToken,
         publicConfiguration: input.publicConfiguration,
-        readWsTopicPolicy: () => ws.readTopicPolicy()
+        getWsTopicPolicy: () => ws.getTopicPolicy()
     });
     iceRoutes.registerIceRoutes(app, {
         requireApiAuthSession: requireTransportSession,

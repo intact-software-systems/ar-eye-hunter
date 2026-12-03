@@ -50,7 +50,7 @@ export interface ConfigRouteDependencies {
     readonly operatorToken: ApiV1OperatorTokenConfiguration;
     readonly publicConfiguration: Omit<ApiConfigResponse, 'wsTopicPolicy'>;
     /** Read per request: a topic declared after the server was composed is part of the policy. */
-    readonly readWsTopicPolicy: () => RallarServerWsTopicPolicy;
+    readonly getWsTopicPolicy: () => RallarServerWsTopicPolicy;
 }
 
 export function registerConfigRoutes(
@@ -63,7 +63,7 @@ export function registerConfigRoutes(
             c.json(
                 {
                     ...dependencies.publicConfiguration,
-                    wsTopicPolicy: dependencies.readWsTopicPolicy()
+                    wsTopicPolicy: dependencies.getWsTopicPolicy()
                 } satisfies ApiConfigResponse
             )
     );

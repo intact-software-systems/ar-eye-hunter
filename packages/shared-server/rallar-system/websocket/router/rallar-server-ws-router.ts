@@ -247,7 +247,7 @@ export class RallarServerWsRouter {
     }
 
     /** The topic policy a client reads before it sends: the declarations and defaults in force at this call. */
-    readTopicPolicy(): RallarServerWsTopicPolicy {
+    getTopicPolicy(): RallarServerWsTopicPolicy {
         return toRallarServerWsTopicPolicy(this.topicDeclarations);
     }
 

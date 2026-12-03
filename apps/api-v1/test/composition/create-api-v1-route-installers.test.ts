@@ -33,7 +33,7 @@ test('route installers mount representative API and websocket behavior in order'
 
     installers.webSocket(app);
     for (const install of installers.rest) {
-        install(app, { readTopicPolicy: () => NO_DECLARATIONS });
+        install(app, { getTopicPolicy: () => NO_DECLARATIONS });
     }
 
     assert.equal((await app.request('/api/ws/session-1')).status, 426);
@@ -131,7 +131,7 @@ test('a guest self-read follows the current seat when another replica remembers 
     };
     const app = new Hono();
     for (const install of constructApiV1RouteInstallers({ ...input, runtime }, TEST_OPERATIONS).rest) {
-        install(app, { readTopicPolicy: () => NO_DECLARATIONS });
+        install(app, { getTopicPolicy: () => NO_DECLARATIONS });
     }
     const path = '/api/state/apps/' + room.applicationId + '/workspaces/' + room.workspaceId + '/clients/' + guest.clientId;
     const headers = { authorization: 'Bearer ' + guest.accessToken, 'x-client-id': guest.clientId };

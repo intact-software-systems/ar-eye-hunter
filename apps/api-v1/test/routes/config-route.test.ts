@@ -55,7 +55,7 @@ test('/api/config serves the configured replaced-layout overlap', async () => {
 
 test('/api/config reads the WS topic policy when it answers each request', async () => {
     let wsTopicPolicy: RallarServerWsTopicPolicy = NO_DECLARATIONS;
-    const app = createConfigRouteTestApp({ readWsTopicPolicy: () => wsTopicPolicy });
+    const app = createConfigRouteTestApp({ getWsTopicPolicy: () => wsTopicPolicy });
     assert.deepEqual((await (await app.request('/api/config')).json()).wsTopicPolicy, NO_DECLARATIONS);
 
     wsTopicPolicy = {
