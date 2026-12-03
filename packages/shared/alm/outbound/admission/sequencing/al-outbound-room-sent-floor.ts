@@ -26,8 +26,11 @@ export interface ALOutboundRoomSentFloorChange {
 }
 
 /**
- * How many reports a track's floor waits on at once; past it, the oldest wait goes. The priors read only the highest
- * live sequence, which every dropped one lies below, so dropping one loses nothing they read.
+ * How many reports a track's floor waits on at once; past it, the lowest sequence's wait goes. The priors read only the
+ * highest live sequence, so a dropped wait changes nothing they read while any kept one is live. Once every kept wait
+ * has been reported or has expired while the dropped sequence's report is still out, the priors read each recipient's
+ * recorded position: a recipient that sequence reached over WS, still in flight, may then take the next RTC send first
+ * and drop the late copy as stale.
  */
 export const AL_OUTBOUND_MAX_PENDING_REPORT_SEQS = 64;
 
