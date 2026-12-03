@@ -129,7 +129,7 @@ export class GroupStateInboxHandler {
         context: AppInboxMessageContext<GroupStateInboxDurableResult>,
         ingress: GroupMutationIngress
     ): Promise<GroupStateInboxDurableResult | InactiveGroupPresenceResult> {
-        const command = this.toAttemptCommand(context, ingress);
+        const command = toAttemptCommand(context, ingress, this.dependencies.nowEpochMs());
         if (command.command.operation === 'connectPresence') {
             return await this.writePresenceConnect(context, command);
         }
@@ -198,23 +198,6 @@ export class GroupStateInboxHandler {
             completion,
             lifecycleGuard: outcome.lifecycleGuard
         });
-    }
-
-    private toAttemptCommand(
-        context: AppInboxMessageContext<GroupStateInboxDurableResult>,
-        ingress: GroupMutationIngress
-    ): GroupStateMutationCommand {
-        return {
-            authorityProof: ingress.authorityProof,
-            descriptor: ingress.descriptor,
-            command: ingress.command,
-            facts: toGroupMutationAttemptFacts({
-                ingressFacts: ingress.facts,
-                attemptCount: context.entry.dequeueAudit.attempts,
-                laneNowEpochMs: this.dependencies.nowEpochMs(),
-                traceId: context.message.id.traceId
-            })
-        };
     }
 
     /** An inactive presence completes its AppInbox message and writes nothing else. */
@@ -378,6 +361,24 @@ class GroupStateInboxResultReadConflictError extends Error {
         super(conflict.message);
         this.name = 'GroupStateInboxResultReadConflictError';
     }
+}
+
+function toAttemptCommand(
+    context: AppInboxMessageContext<GroupStateInboxDurableResult>,
+    ingress: GroupMutationIngress,
+    laneNowEpochMs: number
+): GroupStateMutationCommand {
+    return {
+        authorityProof: ingress.authorityProof,
+        descriptor: ingress.descriptor,
+        command: ingress.command,
+        facts: toGroupMutationAttemptFacts({
+            ingressFacts: ingress.facts,
+            attemptCount: context.entry.dequeueAudit.attempts,
+            laneNowEpochMs,
+            traceId: context.message.id.traceId
+        })
+    };
 }
 
 function toPlannedLayoutPromotionAttempt(
