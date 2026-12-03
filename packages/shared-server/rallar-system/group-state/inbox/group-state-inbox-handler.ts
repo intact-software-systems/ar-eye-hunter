@@ -83,6 +83,13 @@ export interface GroupStateInboxHandlerDependencies {
     readonly nowEpochMs: () => number;
 }
 
+interface ToPlannedLayoutPromotionAttemptInput {
+    readonly command: GroupStateMutationCommand;
+    readonly read: GroupMutationRead;
+    readonly computed: GroupMutationComputed;
+    readonly startedAtMs: number;
+}
+
 interface CommitGroupStateMutationInput {
     readonly context: AppInboxMessageContext<GroupStateInboxDurableResult>;
     readonly command: GroupStateMutationCommand;
@@ -125,7 +132,12 @@ export class GroupStateInboxHandler {
         const startedAtMs = nowMs();
         const resultRead = await this.readResultFacts(command);
         const computed = this.dependencies.mutationService.compute(command, resultRead.mutationRead);
-        const promotion = toPlannedLayoutPromotionAttempt(command, resultRead.mutationRead, computed, startedAtMs);
+        const promotion = toPlannedLayoutPromotionAttempt({
+            command,
+            read: resultRead.mutationRead,
+            computed,
+            startedAtMs
+        });
         if (!isCommittableGroupMutation(computed)) {
             this.validateMutation(command, resultRead.mutationRead, computed);
             if (promotion !== undefined) {
@@ -365,13 +377,17 @@ class GroupStateInboxResultReadConflictError extends Error {
 }
 
 function toPlannedLayoutPromotionAttempt(
-    command: GroupStateMutationCommand,
-    read: GroupMutationRead,
-    computed: GroupMutationComputed,
-    startedAtMs: number
+    input: ToPlannedLayoutPromotionAttemptInput
 ): PlannedLayoutPromotionAttempt | undefined {
+    const command = input.command;
     return command.command.operation === 'applyPlannedLayout'
-        ? { command: command.command, read, computed, startedAtMs, traceId: command.facts.traceId }
+        ? {
+            command: command.command,
+            read: input.read,
+            computed: input.computed,
+            startedAtMs: input.startedAtMs,
+            traceId: command.facts.traceId
+        }
         : undefined;
 }
 
