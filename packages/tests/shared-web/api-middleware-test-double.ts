@@ -13,6 +13,7 @@ import type { RallarBrowserMiddleware } from '@shared-web/browser/rallar-connect
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { AL_PUBLICATION_STAGE_LIMITS } from '@shared/al-contracts/publication/al-publication-stage-limits.ts';
 import { resolveALDeliveryReceiptAlgo } from '@shared/alm/delivery/resolve-al-delivery-receipt-algo.ts';
+import { AL_ORDERED_TRACK_RATE_LIMITS } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { createPassThroughGroupStateSnapshotChangeSink } from '@shared/repository/group-state-snapshot-change-sink.ts';
 import { Either } from '@shared/resilience/Either.ts';
@@ -95,6 +96,7 @@ export function createDefaultApiMiddlewareTestDouble(
                     settlements: { ws: () => {}, rtc: () => {} }
                 }),
             publicationStageLimits: { ...AL_PUBLICATION_STAGE_LIMITS, ...middlewareOverrides.publicationStageLimits },
+            orderedTrackRateLimits: { ...AL_ORDERED_TRACK_RATE_LIMITS, ...middlewareOverrides.orderedTrackRateLimits },
             outboundDiagnostics: middlewareOverrides.outboundDiagnostics ?? createPassThroughALOutboundRuntimeDiagnosticsSink(),
             groupStateDiagnostics: middlewareOverrides.groupStateDiagnostics ?? createPassThroughGroupStateSnapshotChangeSink()
         }

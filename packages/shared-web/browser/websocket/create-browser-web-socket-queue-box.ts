@@ -13,6 +13,7 @@ import type {
 } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import type { ALInboundResyncRequired } from '@shared/alm/inbound/al-inbound-resync-required.ts';
 import type { ALInboundRuntimeDiagnosticsSink } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
+import type { ALOrderedTrackRate } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import type {
     ALCheckpointOutboundRuntimeStores,
     ALOutboundRuntimeDiagnosticsSink
@@ -54,6 +55,8 @@ export namespace CreateBrowserWebSocketQueueBox {
         /** The session's inbound memory pair, the same one the RTC receiver holds. */
         readonly inboundVolatileStores: ALVolatileInboundRuntimeStores;
         readonly volatileBudget: ALVolatileSessionBudget;
+        /** The session's ordered-track ledger, the same one the RTC overlay charges. */
+        readonly orderedTrackRate: ALOrderedTrackRate;
         /** The connect's checkpoint pair of the WS client, which its `local-checkpoint` admissions go to. */
         readonly checkpointStores: ALCheckpointOutboundRuntimeStores<ALOutboundTransportMessage>;
         /** The connect's claim on its session's durable work, which only the durable lanes take. */
@@ -130,6 +133,7 @@ function createBrowserWebSocketQueueBoxService(
             { nowMs: input.nowEpochMs, workNowMs: input.workNowEpochMs }
         ),
         outboundCheckpointStores: input.checkpointStores,
+        outboundOrderedTrackRate: input.orderedTrackRate,
         outboundDiagnostics: input.outboundDiagnostics,
         outboundSettlements: input.outboundSettlements,
         inboundDiagnostics: input.inboundDiagnostics,

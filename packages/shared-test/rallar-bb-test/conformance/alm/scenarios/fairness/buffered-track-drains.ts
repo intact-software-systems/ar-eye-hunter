@@ -17,6 +17,7 @@ import {
 } from '../../alm-conformance-scenario-definition.ts';
 import { toCommandId } from '../../alm-conformance-step-identities.ts';
 import { computeCommandsTimeoutMs } from '../../cell/compute-commands-timeout-ms.ts';
+import { RAISED_SENDER_ORDERED_TRACK_RATE } from '../../to-ordered-track-rate-commands.ts';
 import { toPauseCommand } from '../../to-pause-command.ts';
 import { toCueStep } from '../receipted-audience.ts';
 import {
@@ -70,6 +71,7 @@ export const bufferedTrackDrains: AlmConformanceScenarioDefinition = {
     carriers: ['ws', 'rtc'],
     roles: ['sender', 'receiver'],
     laneFamily: 'two-agent',
+    orderedTrackRate: RAISED_SENDER_ORDERED_TRACK_RATE,
     toRecipeRunExtensionMs: computeReleasedCueWaitMs,
     toSenderCommands: toBufferedSenderCommands,
     toRecipientCommands: (receiver) => [

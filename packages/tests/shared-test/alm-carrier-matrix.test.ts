@@ -352,7 +352,12 @@ const EXPECTED_OUTCOMES = {
         rtc: toRefusedBy('peer', 'resync-required'),
         'rtc-with-ws-fallback': toRefusedBy('peer', 'resync-required')
     },
-    'snapshot-floor-catch-up': { ws: DELIVERED, rtc: DELIVERED, 'rtc-with-ws-fallback': DELIVERED }
+    'snapshot-floor-catch-up': { ws: DELIVERED, rtc: DELIVERED, 'rtc-with-ws-fallback': DELIVERED },
+    'ordered-track-past-its-rate': {
+        ws: toRefusedBy('origin', 'capacity'),
+        rtc: toRefusedBy('origin', 'capacity'),
+        'rtc-with-ws-fallback': toRefusedBy('origin', 'capacity')
+    }
 } as const;
 
 const LEFT_SENDER_CELL =
@@ -493,7 +498,8 @@ const EXPECTED_CELL_CARRIERS: readonly (readonly [AlmCarrierMatrixScenarioKey, r
     ['reply-first-wins', ['ws']],
     ['fenced-rejection', ['ws']],
     ['ordering-resync', ['ws', 'rtc', 'rtc-with-ws-fallback']],
-    ['fenced-catch-up', ['ws', 'rtc']]
+    ['fenced-catch-up', ['ws', 'rtc']],
+    ['ordered-track-rate', ['ws', 'rtc', 'rtc-with-ws-fallback']]
 ];
 
 describe('resolveAlmCarrierMatrixCellCarriers', () => {

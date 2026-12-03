@@ -13,6 +13,7 @@ import type {
     BlackBoxBrowserMessagesDependency,
     BlackBoxBrowserRallarRuntimeDependency
 } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/browser-rallar-runtime-composition.ts';
+import { BlackBoxRallarOrderedTrackRate } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/connection/black-box-rallar-ordered-track-rate.ts';
 import { BlackBoxRallarPublicationLimits } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/connection/black-box-rallar-publication-limits.ts';
 import { BlackBoxRallarVolatileLimits } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/connection/black-box-rallar-volatile-limits.ts';
 import { requireBlackBoxRallarInput } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/decode-black-box-rallar-command-input.ts';
@@ -331,6 +332,7 @@ class ScaleActor {
             },
             volatileLimits: new BlackBoxRallarVolatileLimits(),
             publicationLimits: new BlackBoxRallarPublicationLimits(),
+            orderedTrackRate: new BlackBoxRallarOrderedTrackRate(),
             targetWindow: {},
             clock: { now: Date.now },
             readDocument: () => ({ timeOrigin: 1_000, origin: 'https://scale.example.test' }),

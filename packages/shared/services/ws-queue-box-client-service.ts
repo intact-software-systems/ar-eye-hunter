@@ -34,6 +34,7 @@ import {
     type ALInboundRuntimeDiagnosticsSink
 } from '../alm/inbound/al-inbound-runtime-diagnostics.ts';
 import { createDefaultALInboundRuntimeResources } from '../alm/inbound/create-default-al-inbound-message-runtime.ts';
+import type { ALOrderedTrackRate } from '../alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import { toALOutboundMintingPlan } from '../alm/outbound/admission/sequencing/to-al-outbound-minting-plan.ts';
 import {
     AL_SUBMISSION_NOT_READY_RETRY_MS,
@@ -155,6 +156,8 @@ export namespace WsQueueBoxClientService {
         readonly outboundVolatileStores?: ALVolatileOutboundRuntimeStores<ALOutboundTransportMessage>;
         /** The memory pair a `local-checkpoint` admission goes to; absent, this client has no checkpoint lane. */
         readonly outboundCheckpointStores?: ALCheckpointOutboundRuntimeStores<ALOutboundTransportMessage>;
+        /** The browser session's per-track rate this client's own ordered sends are charged to; absent, none is. */
+        readonly outboundOrderedTrackRate?: ALOrderedTrackRate;
         readonly outboundDiagnostics?: ALOutboundRuntimeDiagnosticsSink;
         readonly outboundSettlements?: ALDeliverySettlementSink;
         readonly inboundDiagnostics?: ALInboundRuntimeDiagnosticsSink;
@@ -832,6 +835,7 @@ export function createDefaultWsQueueBoxClientService(input: WsQueueBoxClientServ
             stores: input.outboundStores,
             volatileStores: input.outboundVolatileStores,
             checkpointStores: input.outboundCheckpointStores,
+            orderedTrackRate: input.outboundOrderedTrackRate,
             queueEngine: input.queueEngine,
             durableWorkOwnership: input.durableWorkOwnership
         }),
