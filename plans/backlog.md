@@ -269,8 +269,9 @@ and it has no status list.
   message that was already sent (a reload between the dispatch commit and the
   queue row's completion), and a re-plan refused `unsupported` there now ends
   the handle `rejected`. The keyless freeze and the room limit cannot newly
-  refuse one, since the audience and its keys freeze once; no concrete trigger
-  was found for the other five `unsupported` producers.
+  refuse one: the room limit since the audience freezes once, the keyless
+  freeze since a sent row is signed and a signed row is not judged (#1047); no
+  concrete trigger was found for the other five `unsupported` producers.
 - A same-statement dedupe at a relay still reads `unauthorized` (S8-ii): the
   origin's `control-admission` diagnostic reads `duplicate` for an honest
   repeat since the relay statement rules (D707, "Origin only"), but a relay's
