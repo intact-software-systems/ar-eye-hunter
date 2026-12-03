@@ -238,15 +238,7 @@ export function decodeWsSessionCloseHighWaterState(
         state.status === 'closed' ? [...HIGH_WATER_FIELDS, 'disconnectedAtEpochMs', 'reason'] : HIGH_WATER_FIELDS,
         'WebSocket session close high-water state'
     );
-    const scope = decodeWsSessionHighWaterScope(state.scope);
-    requireString(state.sessionId, 'WebSocket session id');
-    const decodedIdentity: WsSessionHighWaterIdentity = {
-        scope,
-        sessionId: state.sessionId
-    };
-    if (!sameIdentity(decodedIdentity, identity)) {
-        throw invalidHighWaterState();
-    }
+    const decodedIdentity = decodeHighWaterIdentity(state, identity);
     requireString(state.generationId, 'WebSocket generation id');
     const generationStartedAtEpochMs = decodeEpoch(
         state.generationStartedAtEpochMs,
@@ -265,7 +257,27 @@ export function decodeWsSessionCloseHighWaterState(
     if (state.status === 'closed') {
         return decodeClosedHighWater(state, generation, expireAtEpochMs);
     }
+    return decodeOpenHighWater(generation, expireAtEpochMs);
+}
 
+/** The row's own scope and session, which must be the identity it was read for. */
+function decodeHighWaterIdentity(
+    state: JsonWireObject,
+    identity: WsSessionHighWaterIdentity
+): WsSessionHighWaterIdentity {
+    const scope = decodeWsSessionHighWaterScope(state.scope);
+    requireString(state.sessionId, 'WebSocket session id');
+    const decodedIdentity: WsSessionHighWaterIdentity = {
+        scope,
+        sessionId: state.sessionId
+    };
+    if (!sameIdentity(decodedIdentity, identity)) {
+        throw invalidHighWaterState();
+    }
+    return decodedIdentity;
+}
+
+function decodeOpenHighWater(generation: WsSessionGenerationFacts, expireAtEpochMs: number): WsSessionOpenGuardState {
     const decoded: WsSessionOpenGuardState = {
         version: 3,
         status: 'open',

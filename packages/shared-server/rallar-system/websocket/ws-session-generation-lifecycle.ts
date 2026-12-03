@@ -63,36 +63,42 @@ export function createWsSessionGenerationLifecycleService(
         isGenerationRecordedClosed: isWsSessionGenerationRecordedClosed,
         computeClosed: computeWsSessionGenerationClosed,
         computeConnectGuard: computeWsSessionConnectGuard,
-        write: async (transaction, computed) => {
-            if (computed.row === null) {
-                return;
-            }
-            const { descriptor, expireAtIsoTimestamp } = computed.row;
-            const rows = descriptor.operation === 'insert'
-                ? await transaction<Array<{ revision: number | string; }>>`
-                    insert into runtime_state_store (store_namespace, store_key, store_value,
-                                                     expire_at_ts, updated_ts, revision)
-                    values (${descriptor.namespace}, ${descriptor.key},
-                            ${descriptor.value}, ${expireAtIsoTimestamp}, now(), 0)
-                    on conflict (store_namespace, store_key) do nothing
-                    returning revision
-                `
-                : await transaction<Array<{ revision: number | string; }>>`
-                    update runtime_state_store
-                    set store_value = ${descriptor.value},
-                        expire_at_ts = ${expireAtIsoTimestamp},
-                        updated_ts = now(),
-                        revision = revision + 1
-                    where store_namespace = ${descriptor.namespace}
-                      and store_key = ${descriptor.key}
-                      and revision = ${descriptor.expectedRevision}
-                    returning revision
-                `;
-            if (rows.length === 0) {
-                throw new RuntimeStateWriteConflictError();
-            }
-        }
+        write: writeWsSessionCloseHighWater
     };
+}
+
+/** The close high-water row's guarded insert or compare-and-set update, inside the caller's transaction. */
+async function writeWsSessionCloseHighWater(
+    transaction: PSqlSql,
+    computed: WsSessionGenerationLifecycleComputed
+): Promise<void> {
+    if (computed.row === null) {
+        return;
+    }
+    const { descriptor, expireAtIsoTimestamp } = computed.row;
+    const rows = descriptor.operation === 'insert'
+        ? await transaction<Array<{ revision: number | string; }>>`
+            insert into runtime_state_store (store_namespace, store_key, store_value,
+                                             expire_at_ts, updated_ts, revision)
+            values (${descriptor.namespace}, ${descriptor.key},
+                    ${descriptor.value}, ${expireAtIsoTimestamp}, now(), 0)
+            on conflict (store_namespace, store_key) do nothing
+            returning revision
+        `
+        : await transaction<Array<{ revision: number | string; }>>`
+            update runtime_state_store
+            set store_value = ${descriptor.value},
+                expire_at_ts = ${expireAtIsoTimestamp},
+                updated_ts = now(),
+                revision = revision + 1
+            where store_namespace = ${descriptor.namespace}
+              and store_key = ${descriptor.key}
+              and revision = ${descriptor.expectedRevision}
+            returning revision
+        `;
+    if (rows.length === 0) {
+        throw new RuntimeStateWriteConflictError();
+    }
 }
 
 /** The close high-water row of a session, expired or not, as the generation lifecycle reads it. */

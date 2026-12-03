@@ -1,5 +1,6 @@
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 import { resourceInboxRetryExpiryAtEpochMs } from '@shared/queuebox/ResourceInboxRetryPolicy.ts';
+import type { PSqlSql } from '../../../postgres/p-sql-sql.ts';
 import type { AppInboxEnqueue, AppInboxMessageContext } from '../../app-inbox/app-inbox-contracts.ts';
 import { AppInboxType } from '../../app-inbox/app-inbox-contracts.ts';
 import { encodeAppInboxCommand } from '../../app-inbox/app-inbox-registration-codecs.ts';
@@ -89,6 +90,25 @@ interface AssertGroupStateMutationValidInput {
 
 interface GroupSessionCleanupResult extends InactiveGroupPresenceResult {
     readonly affectedGroups: number;
+}
+
+interface WriteGroupSessionCleanupInput {
+    readonly facts: GroupPresenceSessionCleanupAppInboxPayload;
+    readonly attemptCount: number;
+    readonly laneNowEpochMs: number;
+    readonly context: AppInboxMessageContext<GroupSessionCleanupResult>;
+    readonly groupStateService: GroupStateService;
+    readonly transactionWriter: Pick<
+        AppInboxMutationTransactionWriter,
+        'readCompletionFacts' | 'writeComputedMutation'
+    >;
+    readonly wakeQueue?: () => void;
+}
+
+interface GroupSessionCleanupMutation {
+    readonly command: GroupStateMutationCommand;
+    readonly read: GroupMutationRead;
+    readonly computed: GroupMutationComputed;
 }
 
 /**
@@ -212,20 +232,36 @@ function requireSettledValue<Value>(result: PromiseSettledResult<Value>): Value 
 }
 
 export async function writeGroupSessionCleanup(
-    input: Readonly<{
-        facts: GroupPresenceSessionCleanupAppInboxPayload;
-        attemptCount: number;
-        laneNowEpochMs: number;
-        context: AppInboxMessageContext<GroupSessionCleanupResult>;
-        groupStateService: GroupStateService;
-        transactionWriter: Pick<AppInboxMutationTransactionWriter, 'readCompletionFacts' | 'writeComputedMutation'>;
-        wakeQueue?: () => void;
-    }>
+    input: WriteGroupSessionCleanupInput
 ): Promise<GroupSessionCleanupResult> {
     const closeFacts = toGroupCloseFacts(input.facts);
     const lifecycle = input.groupStateService.sessionGenerationLifecycle;
     const lifecycleRead = await lifecycle.read(closeFacts);
     const lifecycleComputed = lifecycle.computeClosed(closeFacts, lifecycleRead);
+    const mutations = await readAndComputeGroupSessionCleanupMutations(input);
+    const completionInput = toGroupSessionCleanupCompletionInput(input, mutations.length);
+    const completion = computeAppInboxCompletion(completionInput);
+    validateWsSessionGenerationClosed(closeFacts, lifecycleRead, lifecycleComputed);
+    assertGroupSessionCleanupMutationsValid(input.groupStateService, mutations);
+    const completionIssues = validateAppInboxCompletion(completionInput, completion);
+    if (completionIssues[0] !== undefined) {
+        throw completionIssues[0].cause;
+    }
+    const result = await input.transactionWriter.writeComputedMutation(
+        input.context,
+        completion,
+        async (transaction) => {
+            await lifecycle.write(transaction, lifecycleComputed);
+            await writeGroupSessionCleanupMutations(transaction, input.groupStateService, mutations);
+        }
+    );
+    input.wakeQueue?.();
+    return result;
+}
+
+async function readAndComputeGroupSessionCleanupMutations(
+    input: WriteGroupSessionCleanupInput
+): Promise<readonly GroupSessionCleanupMutation[]> {
     const ingresses = await input.groupStateService.captureSessionCleanupMutationIngresses({
         scope: input.facts.connection.scope,
         authSession: input.facts.connection.authSession,
@@ -234,7 +270,7 @@ export async function writeGroupSessionCleanup(
         disconnectedAtEpochMs: input.facts.disconnectedAtEpochMs,
         reason: input.facts.reason
     });
-    const mutations = await Promise.all(
+    return await Promise.all(
         ingresses.map(async (ingress) => {
             const command: GroupStateMutationCommand = {
                 authorityProof: ingress.authorityProof,
@@ -252,22 +288,29 @@ export async function writeGroupSessionCleanup(
             return { command, read, computed };
         })
     );
+}
+
+function toGroupSessionCleanupCompletionInput(input: WriteGroupSessionCleanupInput, affectedGroups: number) {
     const durableResult = {
         status: 'inactive',
         sessionId: input.facts.connection.authSession.sessionId,
         generationId: input.facts.connection.generationId,
-        affectedGroups: mutations.length
+        affectedGroups
     } as const;
-    const completionInput = {
+    return {
         ...input.transactionWriter.readCompletionFacts(input.context),
         durableResult,
         status: EntityStatus.COMPLETED
     } as const;
-    const completion = computeAppInboxCompletion(completionInput);
-    validateWsSessionGenerationClosed(closeFacts, lifecycleRead, lifecycleComputed);
+}
+
+function assertGroupSessionCleanupMutationsValid(
+    service: GroupStateMutationService,
+    mutations: readonly GroupSessionCleanupMutation[]
+): void {
     for (const mutation of mutations) {
         assertGroupStateMutationValid({
-            service: input.groupStateService,
+            service,
             command: mutation.command,
             read: mutation.read,
             computed: mutation.computed
@@ -280,24 +323,18 @@ export async function writeGroupSessionCleanup(
             );
         }
     }
-    const completionIssues = validateAppInboxCompletion(completionInput, completion);
-    if (completionIssues[0] !== undefined) {
-        throw completionIssues[0].cause;
-    }
-    const result = await input.transactionWriter.writeComputedMutation(
-        input.context,
-        completion,
-        async (transaction) => {
-            await lifecycle.write(transaction, lifecycleComputed);
-            for (const mutation of mutations) {
-                if (mutation.computed.outcome === 'write') {
-                    await input.groupStateService.write(transaction, mutation.computed);
-                }
-            }
+}
+
+async function writeGroupSessionCleanupMutations(
+    transaction: PSqlSql,
+    service: GroupStateMutationService,
+    mutations: readonly GroupSessionCleanupMutation[]
+): Promise<void> {
+    for (const mutation of mutations) {
+        if (mutation.computed.outcome === 'write') {
+            await service.write(transaction, mutation.computed);
         }
-    );
-    input.wakeQueue?.();
-    return result;
+    }
 }
 
 function assertGroupStateMutationValid(input: AssertGroupStateMutationValidInput): void {

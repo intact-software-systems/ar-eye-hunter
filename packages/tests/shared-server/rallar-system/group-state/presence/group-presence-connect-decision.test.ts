@@ -15,6 +15,7 @@ import {
     isWsSessionGenerationRecordedClosed,
     toWsSessionLifecycleKey,
     WS_SESSION_CLOSE_HIGH_WATER_NAMESPACE,
+    type WsSessionGenerationGuardFacts,
     type WsSessionGenerationLifecycleComputed,
     type WsSessionGenerationLifecycleRead,
     type WsSessionObservation
@@ -418,12 +419,7 @@ function createLifecycleServiceFixture(input: CreateDecisionDependenciesInput): 
             throw new Error('Connect does not compute a close lifecycle state');
         },
         computeConnectGuard: (facts, receivedRead) => {
-            expect(facts).toEqual({
-                ...lifecycleRead.identity,
-                generationId: 'generation-1',
-                generationStartedAtEpochMs: 1_000,
-                expireAtEpochMs: 422_240
-            });
+            expectConnectGuardFacts(facts, lifecycleRead);
             expect(receivedRead).toBe(lifecycleRead);
             input.phases.push('lifecycle-compute-guard');
             return lifecycleGuard;
@@ -433,6 +429,16 @@ function createLifecycleServiceFixture(input: CreateDecisionDependenciesInput): 
         }
     };
     return { lifecycleGuard, lifecycleRead, service };
+}
+
+/** The guard facts are the connect's own generation, its start, and the row expiry the connect asserts. */
+function expectConnectGuardFacts(facts: WsSessionGenerationGuardFacts, lifecycleRead: WsSessionGenerationLifecycleRead): void {
+    expect(facts).toEqual({
+        ...lifecycleRead.identity,
+        generationId: 'generation-1',
+        generationStartedAtEpochMs: 1_000,
+        expireAtEpochMs: 422_240
+    });
 }
 
 function lifecycleReadFixture(recordedClosedGenerationId: string | undefined): WsSessionGenerationLifecycleRead {
