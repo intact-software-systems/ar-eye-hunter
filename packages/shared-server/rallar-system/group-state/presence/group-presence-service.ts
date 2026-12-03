@@ -6,7 +6,8 @@ import { AppInboxType } from '../../app-inbox/app-inbox-contracts.ts';
 import { encodeAppInboxCommand } from '../../app-inbox/app-inbox-registration-codecs.ts';
 import {
     computeAppInboxCompletion,
-    validateAppInboxCompletion
+    validateAppInboxCompletion,
+    type AppInboxCompletionInput
 } from '../../app-inbox/handler/app-inbox-completion-computation.ts';
 import type { AppInboxMutationTransactionWriter } from '../../app-inbox/handler/app-inbox-transaction-writer.ts';
 import {
@@ -26,12 +27,12 @@ import type {
     GroupStateService
 } from '../group-state-service-contracts.ts';
 import { GroupMutationIdempotencyConflictError } from '../group-state-service.ts';
-import {
-    isCommittableGroupMutation,
-    type GroupMutationCommand,
-    type GroupMutationComputed,
-    type GroupMutationRead
+import type {
+    GroupMutationCommand,
+    GroupMutationComputed,
+    GroupMutationRead
 } from '../mutation/group-mutation-contracts.ts';
+import { isCommittableGroupMutation } from '../mutation/group-mutation-result.ts';
 import { toGroupMutationAttemptFacts } from '../mutation/to-group-mutation-attempt-facts.ts';
 import type { GroupPresenceSessionCleanupAppInboxPayload } from './group-presence-session-cleanup-app-inbox-payload.ts';
 
@@ -290,7 +291,10 @@ async function readAndComputeGroupSessionCleanupMutations(
     );
 }
 
-function toGroupSessionCleanupCompletionInput(input: WriteGroupSessionCleanupInput, affectedGroups: number) {
+function toGroupSessionCleanupCompletionInput(
+    input: WriteGroupSessionCleanupInput,
+    affectedGroups: number
+): AppInboxCompletionInput<GroupSessionCleanupResult> {
     const durableResult = {
         status: 'inactive',
         sessionId: input.facts.connection.authSession.sessionId,

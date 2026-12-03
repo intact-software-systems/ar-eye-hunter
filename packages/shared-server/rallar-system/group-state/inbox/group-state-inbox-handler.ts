@@ -25,13 +25,12 @@ import type {
     GroupStateMutationService
 } from '../group-state-service-contracts.ts';
 import { GroupMutationIdempotencyConflictError } from '../group-state-service.ts';
-import {
-    isCommittableGroupMutation,
-    type GroupMutationCommand,
-    type GroupMutationComputed,
-    type GroupMutationRead
+import type {
+    GroupMutationCommand,
+    GroupMutationComputed,
+    GroupMutationRead
 } from '../mutation/group-mutation-contracts.ts';
-import { toGroupMutationRejectionError } from '../mutation/group-mutation-result.ts';
+import { isCommittableGroupMutation, toGroupMutationRejectionError } from '../mutation/group-mutation-result.ts';
 import { toGroupMutationAttemptFacts } from '../mutation/to-group-mutation-attempt-facts.ts';
 import {
     readAndComputeGroupPresenceConnect,
