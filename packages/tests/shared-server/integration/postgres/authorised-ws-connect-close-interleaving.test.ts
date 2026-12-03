@@ -68,14 +68,17 @@ async function connectPastClose(run: WsCloseInterleavingRun, generationId: strin
         blockedAfterMs: CLOSE_BLOCKED_AFTER_MS
     });
     expect(race.raced).toBe('finished');
-    const connectResourceId = toAuthorisedWsClientConnectEnqueue({
+    const { resourceId: connectResourceId } = toAuthorisedWsClientConnectEnqueue({
         authSession: run.authSession,
         generationId,
         ticketDigest: '',
         holderId: run.runId,
         traceId: '',
         input: { ...run.scope, clientInstanceId: connection.clientInstanceId, connectedAtEpochMs: connection.generationStartedAtEpochMs }
-    }).resourceId;
+    });
+    if (connectResourceId === undefined) {
+        throw new TypeError('The connect enqueue names no resource id');
+    }
     expect(findSingleRetriedAppInboxAttemptSequence({
         traces: [run.connectingTrace],
         ownedResourceIds: toOwnedAppInboxResourceIds([connectResourceId])
