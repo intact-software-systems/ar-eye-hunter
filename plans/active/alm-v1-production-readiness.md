@@ -4399,7 +4399,24 @@ an item's note holds the detail, the line names the item.
   page state the memory figures above."; "State it as a limit": "Undo the change: the sweep reclaims
   an unreceipted message's owner row as before (within 60 s), and the limits page says the live-id
   rule ends there for an unreceipted in-memory message, after which a copy under another key is
-  admitted again." Answer: "Keep a small id marker (Recommended)" (S7, queue item 10).
+  admitted again." Answer: "Keep a small id marker (Recommended)" (S7, queue item 10). Correction
+  (2026-12-03, #1018): an entry costs about 200 bytes (its key, its row object and its map slot),
+  not "a few tens of bytes an entry" as the option text said; the count bound stands.
+- **The caps (S7), the live-id marker's registry entry, 2026-12-03.** Asked: "#1018 (caps slice 5,
+  live-id refusal) adds one entry to docs/app-inbox-direct-write-registry.md and its pins: the row
+  family `toALInboundLiveIdMarkerKey`, class browser-or-memory. It records the in-memory live-id
+  marker you ruled on 2026-12-02 ("Keep a small id marker (Recommended)": memory only, no database
+  write). Do you accept that registry entry? What I read on head 4092e3615: the marker is a key and
+  two booleans in the in-memory pair, written only after a call that throws for any transaction but
+  an in-memory one, with tests pinning that no durable lane writes it; `check:direct-writes` reports
+  that one entry. The database writes of this pull request you approved on 2026-12-02 in the rule's
+  words; this entry adds none. One correction to what you approved: the option text said "a few tens
+  of bytes an entry"; the description's risk section now says about 200 bytes each, up to 3,600
+  entries per unreceipted message a second at the hour cap (about 0.7 MB per message a second)."
+  Options: "Accept the entry (Recommended)"; "Accept, but shrink the marker"; "Hold #1018". Answer:
+  "Accept the entry (Recommended)" (S7, queue item 10). Since #1018 merged `main` with #1005, which
+  removed the owner row's `originAuthenticated`, the marker holds a key and one boolean,
+  `deliveredLocally`.
 - **The bundle budget, 2026-11-28.** The headless agent's budget rises from 441 to 442 KiB (#947,
   P9).
 - **The publication workload family (P1), 2026-11-27.** The campaign's fault leg 2 and its
