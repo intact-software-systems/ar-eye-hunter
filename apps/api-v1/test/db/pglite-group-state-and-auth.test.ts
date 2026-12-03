@@ -12,6 +12,7 @@ import {
 import { AppInboxType } from '@shared-server/rallar-system/app-inbox/app-inbox-contracts.ts';
 import { AppOutboxType } from '@shared-server/rallar-system/app-outbox/app-outbox-type.ts';
 import { AuthSessionRepository } from '@shared-server/rallar-system/auth/persistence/auth-session-repository.ts';
+import type { IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';
 import { requiresClientWrite } from '@shared-server/rallar-system/client-state/client-state-service-contracts.ts';
 import { createClientStateService } from '@shared-server/rallar-system/client-state/client-state-service.ts';
 import { toClientMutationIssuedSessionAuthority } from '@shared-server/rallar-system/client-state/mutation/client-mutation-authority.ts';
@@ -34,6 +35,7 @@ import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgre
 import { assertClientMutationMatchesRecompute } from '@shared-test/shared-server/assert-client-mutation-matches-recompute.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
+import type { StateScope } from '@shared/api/state-types.ts';
 import { decodeViewInvalidationMessage } from '@shared/api/views/view-invalidation.ts';
 import { GROUP_PRESENCE_SUMMARY_TOPIC } from '@shared/queuebox/GroupPresenceSummaryEntryContract.ts';
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
@@ -744,32 +746,7 @@ test(
                     expiresAtEpochMs: FUTURE_MS
                 } as const;
                 await authSessions.putSession(authority);
-                const input = toUpsertClientPrincipalMutationInput({
-                    scope,
-                    principalId,
-                    request: {
-                        username: principalId,
-                        displayName: principalId,
-                        actorPrincipalId: principalId,
-                        actorSessionId: authority.sessionId,
-                        requestId: commandId
-                    },
-                    defaultCommandId: commandId
-                });
-                const command = toClientMutationCommand(
-                    input,
-                    {
-                        traceId: 'trace-pglite-group-state-and-auth',
-                        nowEpochMs: 2_000,
-                        serviceId: 'pglite-client-service',
-                        wsOutboundAdmissionNamespace: API_V1_TEST_WS_OUTBOUND_ADMISSION_NAMESPACE,
-                        eventId: `${commandId}-event`,
-                        attemptCount: 1,
-                        expireAtEpochMs: FUTURE_MS,
-                        disconnectedSessionRetentionMs: TEST_DISCONNECTED_SESSION_RETENTION_MS
-                    },
-                    toClientMutationIssuedSessionAuthority(authority, scope, 'upsertPrincipal')
-                );
+                const command = toClientUpsertTestCommand(authority, scope, commandId);
                 const read = await service.read(command);
                 const computed = computeClientMutation({ command, read });
                 assertClientMutationMatchesRecompute({ command, read, computed });
@@ -819,3 +796,36 @@ test(
         });
     }
 );
+
+function toClientUpsertTestCommand(
+    authority: IssuedAuthSession,
+    scope: StateScope,
+    commandId: string
+): ReturnType<typeof toClientMutationCommand> {
+    const input = toUpsertClientPrincipalMutationInput({
+        scope,
+        principalId: authority.clientId,
+        request: {
+            username: authority.clientId,
+            displayName: authority.clientId,
+            actorPrincipalId: authority.clientId,
+            actorSessionId: authority.sessionId,
+            requestId: commandId
+        },
+        defaultCommandId: commandId
+    });
+    return toClientMutationCommand(
+        input,
+        {
+            traceId: 'trace-pglite-group-state-and-auth',
+            nowEpochMs: 2_000,
+            serviceId: 'pglite-client-service',
+            wsOutboundAdmissionNamespace: API_V1_TEST_WS_OUTBOUND_ADMISSION_NAMESPACE,
+            eventId: `${commandId}-event`,
+            attemptCount: 1,
+            expireAtEpochMs: FUTURE_MS,
+            disconnectedSessionRetentionMs: TEST_DISCONNECTED_SESSION_RETENTION_MS
+        },
+        toClientMutationIssuedSessionAuthority(authority, scope, 'upsertPrincipal')
+    );
+}
