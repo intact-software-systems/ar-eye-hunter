@@ -290,9 +290,15 @@ This is browser storage, not a server write. The resumed send's outcome surface 
    moment.
 3. **A lost report.** The report is live (Q2). An origin whose socket closes before it lands keeps that sequence on the
    floor until its message expires (each floor entry carries its own expiry), which is today's W2 for that one
-   sequence; each RTC send on the track meanwhile waits the full 1 s (limit 2) before it stamps the floor.
+   sequence. The cost is bounded: the first RTC send on the track to wait the sequence out waits the full 1 s (limit 2)
+   and remembers it, so later sends on the track wait only for a pending sequence above it. A lost report costs one
+   1 s wait per lost sequence, not one per RTC send, while the page holds the record (the last 256 tracks that waited
+   one out; past that a track's next send waits once more).
 4. **A frozen recipient that never connects** stays expected on both carriers. It is R3's presence question, not parity.
 5. **A resumed send outside the deadline** ends as today. D56's deadline rule applies after a reload too.
+6. **An audience past a control's entry limit.** A report carries its audience as a control collection, bounded at
+   `collectionEntries` (256). A row whose audience, its origin left out, is larger gets no report, and nothing fails:
+   the publication stands, and the origin's bounded wait (limits 2 and 3) covers the missing report.
 
 ## 6. The lane family: `hand-over`
 
@@ -540,6 +546,16 @@ Each question is recorded with the words it was asked in, the options offered, a
         until its message expires, so each RTC send on its track waits the full 1 s (P2) and stamps the floor.
       - "Keep `unreceiptedSeq` for sends that ask no report": keeps two floor rules; the W2 stall stays for them.
     - Taken: "Every WS-leg copy that states the origin's word", wider than ruling 1's wording.
+    - Measured cost at the origin (fix round, 2026-12-03): each report is one control admission and one sender-fenced
+      commit writing a position row per reached recipient. A focused benchmark of ordered plain `ws` sends (`ack:
+      'none'`, 4 tracks, a 14-recipient audience, the report 20 ms after each admission) found:
+      - memory store, 400 sends at about 400/s: 800 commits instead of 400, no conflict, send admission p50/p95 0.9/1.2
+        ms on slice 2 with reports against 0.9/1.3 ms on slice 1;
+      - IndexedDB (fake-indexeddb), 100 sends at 50/s: about 70 sender-fence conflicts per 100 sends (none without
+        reports), every report committed, send admission p50/p95/p99 3.2/6.4/17.3 ms against 3.1/4.8/17.2 ms on slice
+        1;
+      - IndexedDB at about 400/s saturates the fake store on either slice (about 17 of 400 sends admitted at once, the
+        rest retained); reports add about 3 % to its conflicts.
     - Cost if wrong: one live control per WS-leg sequenced room row outside the strategy; narrowing it later means a
       floor rule for sends that ask no report.
 14. 2026-12-03, decided under the maintainer's overnight instruction of 2026-12-02, to be confirmed. Question: "T1
@@ -560,6 +576,24 @@ Each question is recorded with the words it was asked in, the options offered, a
     - Taken: "One builder, `newALServerControlMessage(id, control)`".
     - Cost if wrong: a consumer outside this repository that imports `newALReceiptControlMessage` from `@shared/mod.ts`
       no longer finds it. Restoring it is one exported function, which takes the file back to 12 exports.
+
+15. 2026-12-03, decided under the maintainer's overnight instruction of 2026-12-02, to be confirmed. Question: "T1
+    slice 2 (#1030), fix round. The ordering report's commit is fenced on the sender, so it conflicts with every
+    concurrent admission of the same sender on any track: at 50 ordered sends a second on IndexedDB it adds about 70
+    sender-fence conflicts per 100 sends and 1.5 ms to the sends' p95 admission. Its position rows are blind
+    forward-only writes computed from a fenced read; only the floor and the head are compare-and-set rows. Should the
+    report's commit keep its sender fence?"
+    - Options:
+      - "Keep the sender fence (Recommended)": the positions stay forward-only because a conflicting commit re-reads;
+        the cost is the measured conflict rate, each a fresh read, and the sends themselves already fence the sender.
+      - "Guard each position row on its read value and drop the fence": a new `sent-position` guard in the admission
+        store's mutation vocabulary (browser and PostgreSQL stores alike), so only a report and a send that touch the
+        same recipient's row of the same track conflict.
+      - "Drop the fence alone": two reports, or a report and a recording admission, that read one recipient's row
+        before either commits can move it backwards, and a recipient then reads a sequence it was sent as a gap.
+    - Taken: "Keep the sender fence". The fence is needed while the position rows are blind writes; the guard is the
+      way to remove it, and is a store change beyond this fix round.
+    - Cost if wrong: the measured conflicts stay until a position guard is built; no correctness cost.
 
 ### The design after `main` moved (2026-12-02, `7ed657d10`)
 
@@ -720,23 +754,26 @@ dropped `stale` without an answer, and the sender's handle runs to `receipt-exha
   audience member the report does not name dropped to the sequence in the shared namespace, forward only, and removes
   the sequence from the floor, in one commit fenced on the sender; a conflict retries, then waits as pending-control
   work. It takes a report for a message a terminal receipt already ended (W3).
-- **The wait (P2, ruling 3).** `ALOutboundOrderingReportWait`, which `WebRtcOverlayMulticastManager` runs before an RTC
-  admission, reads the floor every 25 ms for an own unsequenced room send, up to `AL_ORDERING_REPORT_WAIT_MS` (1 s).
-  The manager takes `timers`.
+- **The wait (P2, ruling 3).** `ALOutboundOrderingReportWait`, which `WebRtcOverlayMulticastManager` runs around an RTC
+  admission, reads the floor every 25 ms for an own sequenced room send, up to `AL_ORDERING_REPORT_WAIT_MS` (1 s) from
+  its call. Since the fix round, a track's sends take turns through the wait and their admission, and a sequence is
+  waited out once. The manager takes `timers`.
 - **Ruling 8.** On `not-admitted` for a copy that asked for a report, the server reads its track snapshot
   (`ALInboundMessageRuntime.readOrderingSnapshot`); at or past the copy's sequence it answers live with
   `toWsQueueBoxServerStaleCopyAnswer`: a terminal `complete` receipt naming the ingress audience outside, for a
   receipted copy, and a report naming everybody dropped.
-- **The lane.** Two `three-agent` cells over `rtc-with-ws-fallback`, full scope, withheld from hosted manifests.
-  `hand-over-left-out` (W2 and W1's audience): sends 2 (`ack: 'none'`, handed over on an RTC hold) and 4 (receipted,
-  which RTC refused `unsupported` at admission as a list send before #1005, so it went to WS at once; since the merge
-  with slice 1 after #1005 it hands over on an RTC hold too) skip `recipient-b`
-  (`exceptPeers`); `recipient-b` reads 1, 3, 5 and the sender sees no gap NACK. The lane names `recipient-b` as the
-  session beside the room's leader, so `receiver` takes the director's chair for each cell.
-  `hand-over-late-joiner` (L): sends 1 and 2 skip `recipient-b` and hand over; it reads 3 with no gap NACK. The lane
-  admits no fresh page mid-cell, so L's joiner is a page fresh on the track, which is the case the floor broke. W1
-  proper, a dequeue re-check drop, is covered by unit tests only (`ws-queue-box-server-ordering-report.test.ts` and
-  `al-outbound-shared-ordering-head.test.ts`).
+- **The lane.** Two `three-agent` cells over `rtc-with-ws-fallback`, full scope, withheld from hosted manifests. As
+  first built their WS-leg sends were post-admission hand-overs, which mint nothing and never touch the floor, so both
+  cells passed on slice 1; the fix round made them fresh WS-leg admissions (below).
+  `hand-over-left-out` (W2 and W1's audience): sends 2 (`ack: 'none'`) and 4 (receipted) are best-effort sends RTC
+  refuses `congested` at admission while its leg is held at the watermark (D185), so each mints on WS, raises the floor
+  and asks for its report; both skip `recipient-b` (`exceptPeers`). `recipient-b` reads 1, 3, 5, the sender sees no
+  gap NACK, and the sender committed both reports. The lane names `recipient-b` as the session beside the room's
+  leader, so `receiver` takes the director's chair for each cell.
+  `hand-over-late-joiner` (L): sends 1 and 2 are the same fresh WS-leg admissions and skip `recipient-b`; it reads 3
+  with no gap NACK, and the sender committed both reports. The lane admits no fresh page mid-cell, so L's joiner is a
+  page fresh on the track, which is the case the floor broke. W1 proper, a dequeue re-check drop, is covered by unit
+  tests only (`ws-queue-box-server-ordering-report.test.ts` and `al-outbound-shared-ordering-head.test.ts`).
 
 Open item (not decided overnight): a dequeue drop of a _handed-over_ send. The RTC admission already recorded its
 frozen recipients at the send's sequence in the RTC pair's own namespace, and the report moves positions forward only,
