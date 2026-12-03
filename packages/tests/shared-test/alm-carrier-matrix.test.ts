@@ -508,7 +508,8 @@ const EXPECTED_CELL_CARRIERS: readonly (readonly [AlmCarrierMatrixScenarioKey, r
     ['reply-first-wins', ['ws']],
     ['fenced-rejection', ['ws']],
     ['ordering-resync', ['ws', 'rtc', 'rtc-with-ws-fallback']],
-    ['fenced-catch-up', ['ws', 'rtc']]
+    ['fenced-catch-up', ['ws', 'rtc']],
+    ['granted-topic-send-without-grant', ['ws', 'rtc', 'rtc-with-ws-fallback']]
 ];
 
 describe('resolveAlmCarrierMatrixCellCarriers', () => {

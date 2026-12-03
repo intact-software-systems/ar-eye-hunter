@@ -1209,17 +1209,26 @@ export const ALM_CARRIER_MATRIX = {
             ws: {
                 kind: 'stated',
                 outcome: { kind: 'refused', by: 'origin', reason: 'no-publish-grant' },
-                proofs: [GRANTED_TOPIC_SEND_REFUSED_AT_THE_ORIGIN]
+                proofs: [
+                    { kind: 'lane-cell', scenarioKey: 'granted-topic-send-without-grant' },
+                    GRANTED_TOPIC_SEND_REFUSED_AT_THE_ORIGIN
+                ]
             },
             rtc: {
                 kind: 'stated',
                 outcome: { kind: 'refused', by: 'origin', reason: 'no-publish-grant' },
-                proofs: [GRANTED_TOPIC_SEND_REFUSED_AT_THE_ORIGIN]
+                proofs: [
+                    { kind: 'lane-cell', scenarioKey: 'granted-topic-send-without-grant' },
+                    GRANTED_TOPIC_SEND_REFUSED_AT_THE_ORIGIN
+                ]
             },
             'rtc-with-ws-fallback': {
                 kind: 'stated',
                 outcome: { kind: 'refused', by: 'origin', reason: 'no-publish-grant' },
-                proofs: [GRANTED_TOPIC_SEND_REFUSED_AT_THE_ORIGIN]
+                proofs: [
+                    { kind: 'lane-cell', scenarioKey: 'granted-topic-send-without-grant' },
+                    GRANTED_TOPIC_SEND_REFUSED_AT_THE_ORIGIN
+                ]
             }
         }
     },

@@ -787,6 +787,16 @@ reliability. No hosted manifest carries them (D505).
   (`packages/tests/shared/multicast/rtc-relay-gap-repair.test.ts`) is the blocking proof of the relay's forward: it
   forwards the leaf's own signed gap NACK, which the origin verifies before it repairs the gap.
 
+The topic-policy conformance scenarios (`scenarios/topic-policy/`, two-agent, full scope, on every carrier the
+carrier matrix names) prove that the sender's page asks the topic policy the API server advertises in `/api/config`
+before any carrier takes a send on `room.alm-conformance-granted`. Their connects declare no granted selector, so each
+send's channel is a members one. No hosted manifest carries them.
+
+- `granted-topic-send-without-grant`: the receiver, which owns the room, revokes every permission of its own on the
+  topic, waits until its page applied the revoke, and sends once (`ack: 'none'`) over the cell's carrier. The page
+  refuses it at the origin: `rejected`, `failure: { kind: 'refused', reason: 'no-publish-grant' }`, `attempts` 0. The
+  sender page receives no copy.
+
 `receipted-relay-path` (`scenarios/relay-path/`, three-agent, `rtc`, full scope)
 sends a non-granted receipted multicast through the forced path. The receiver owns
 the room, so its start state PUTs the path config the granted path cells use

@@ -238,7 +238,8 @@ describe('ALM conformance hosted lane families', () => {
                 'granted-rtc-revoked-publisher',
                 'granted-rtc-unicast-delivered'
             ].map((key) => `alm-rtc-${key}`),
-            'alm-rtc-with-ws-fallback-granted-rtc-revoked-publisher'
+            'alm-rtc-with-ws-fallback-granted-rtc-revoked-publisher',
+            ...ALM_CONFORMANCE_CARRIERS.map((carrier) => `alm-${carrier}-granted-topic-send-without-grant`)
         ];
         const cells = toStartedCells(createAlmConformance2AgentEntry());
 

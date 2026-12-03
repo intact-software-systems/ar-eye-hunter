@@ -212,7 +212,8 @@ describe('the granted rtc cells', () => {
 
     it('creates a cell that names a principal only for a caller that names each of them, so a hosted manifest has none', () => {
         const namesPrincipal = ({ scenarioId }: AlmConformanceScenario) =>
-            scenarioId.startsWith('granted-rtc-') || scenarioId.startsWith('subscription-') || scenarioId === 'server-ordered-entry';
+            scenarioId.startsWith('granted-rtc-') || scenarioId.startsWith('subscription-') ||
+            scenarioId === 'server-ordered-entry' || scenarioId === 'granted-topic-send-without-grant';
         for (const carrier of ALM_CONFORMANCE_CARRIERS) {
             const unnamed = createAlmConformanceRecipes({ ...toConformanceInput(carrier), principalIdsByRole: {} });
             const named = createAlmConformanceRecipes(toConformanceInput(carrier));
@@ -232,6 +233,8 @@ describe('the granted rtc cells', () => {
             'granted-rtc-receipted-delivered',
             'granted-rtc-revoked-publisher',
             'granted-rtc-unicast-delivered',
+            // The topic-policy cell revokes its receiver's own permissions before it sends.
+            'granted-topic-send-without-grant',
             // The same-principal cell grants the sender's principal, which its sibling shares.
             'granted-rtc-principal-delivered'
         ]);
