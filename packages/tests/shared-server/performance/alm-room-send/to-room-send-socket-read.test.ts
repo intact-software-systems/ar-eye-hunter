@@ -4,6 +4,7 @@ import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import {
     newALAckControlMessage,
     newALNackControlMessage,
+    newALOrderingReportControlMessage,
     newALReceiptControlMessage,
     newALRepairControlMessage
 } from '@shared/al-contracts/al-control.ts';
@@ -168,6 +169,23 @@ describe('toRoomSendSocketRead', () => {
         expect(toRead(ack)).toEqual({
             kind: 'unclassified-control',
             unclassifiedControl: { typeId: 'al.control.ack.v3', atMs: 41.625 }
+        });
+    });
+
+    it('leaves an ordering report unclassified, under its payload type: the cell has no list for one', () => {
+        const report = newALOrderingReportControlMessage(CONTROL_ID, {
+            msgId: SEND_MSG_ID,
+            originPeerId: PUBLISHER,
+            orderingKey: 'room-track',
+            seq: 3,
+            audiencePeerIds: ['session-02-b'],
+            droppedPeerIds: [],
+            observedAtEpochMs: OBSERVED_AT_EPOCH_MS
+        });
+
+        expect(toRead(report)).toEqual({
+            kind: 'unclassified-control',
+            unclassifiedControl: { typeId: 'al.control.ordering-report.v1', atMs: 41.625 }
         });
     });
 
