@@ -6,7 +6,7 @@ import { EnqueuedType } from '../api/api-config.ts';
 import { validateAuthoritativeGroupEvent } from '../api/authoritative-state-validation.ts';
 import type { GroupEvent, GroupRef, GroupStateCausalRevision } from '../api/group-types.ts';
 
-import { toAppQueueCreatedBy, toAppQueueKey } from './AppQueueIdentity.ts';
+import { toAppQueueContextId, toAppQueueCreatedBy, toAppQueueKey } from './AppQueueIdentity.ts';
 import { EntityStatus, isKeysEqual, type ResourceEntry } from './ResourceEntry.ts';
 
 export const GROUP_PRESENCE_SUMMARY_EFFECT_KIND = 'group-presence-summary';
@@ -44,9 +44,9 @@ const WORK_KEYS = [
 ] as const;
 const RESOURCE_ENTRY_STATUSES = new Set<string>(Object.values(EntityStatus));
 
-/** The queue context every presence-summary work row of one group shares. */
-export function toGroupPresenceSummaryContextId(ref: GroupRef): string {
-    return JSON.stringify([ref.applicationId, ref.workspaceId, ref.groupId]);
+/** The stored queue context every presence-summary work row of one group shares. */
+export function toGroupPresenceSummaryQueueContextId(ref: GroupRef): string {
+    return toAppQueueContextId(toGroupPresenceSummaryContextId(ref));
 }
 
 export function computeGroupPresenceSummaryEntry(
@@ -365,4 +365,8 @@ function requireOptionalInstant(value: unknown): void {
     if (value !== undefined) {
         requireInstant(value);
     }
+}
+
+function toGroupPresenceSummaryContextId(ref: GroupRef): string {
+    return JSON.stringify([ref.applicationId, ref.workspaceId, ref.groupId]);
 }

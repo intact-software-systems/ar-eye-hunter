@@ -1,7 +1,7 @@
 import type { GroupRef } from '@shared/api/group-types.ts';
 import {
     GROUP_PRESENCE_SUMMARY_TOPIC,
-    toGroupPresenceSummaryContextId
+    toGroupPresenceSummaryQueueContextId
 } from '@shared/queuebox/GroupPresenceSummaryEntryContract.ts';
 
 export interface PendingGroupPresenceSummaryWorkReader {
@@ -19,6 +19,6 @@ export async function readPendingGroupPresenceSummaryWorkCount(
 ): Promise<number> {
     return await reader.countPendingByTopicAndContextId(
         GROUP_PRESENCE_SUMMARY_TOPIC,
-        toGroupPresenceSummaryContextId(groupRef)
+        toGroupPresenceSummaryQueueContextId(groupRef)
     );
 }

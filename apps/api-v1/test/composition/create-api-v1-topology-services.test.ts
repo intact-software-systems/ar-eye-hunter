@@ -14,7 +14,7 @@ import { RallarRtcTopologyService } from '@shared-server/rallar-system/topology/
 import type { GroupMember, GroupPresenceSession, GroupSnapshot } from '@shared/api/group-types.ts';
 import {
     GROUP_PRESENCE_SUMMARY_TOPIC,
-    toGroupPresenceSummaryContextId
+    toGroupPresenceSummaryQueueContextId
 } from '@shared/queuebox/GroupPresenceSummaryEntryContract.ts';
 
 import type { GroupFormationRttMutationEvent } from '@shared-server/rallar-system/observability/formation-metrics.ts';
@@ -86,7 +86,7 @@ test('the formation read counts the group\'s presence-summary work on its queue 
     assert.equal(await services.readPendingPresenceSummaryWorkCount(ref), 3);
     assert.deepEqual(counted, [{
         topicId: GROUP_PRESENCE_SUMMARY_TOPIC,
-        contextId: toGroupPresenceSummaryContextId(ref)
+        contextId: toGroupPresenceSummaryQueueContextId(ref)
     }]);
 });
 
