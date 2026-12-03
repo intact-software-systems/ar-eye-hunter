@@ -4955,21 +4955,6 @@ moved or changed test.
       }
     },
     {
-      "id": "alm-publication-stage-absorbs-submit-failure",
-      "domain": "ALM outbound publication stage failure ownership",
-      "owner": "Rallar shared maintainers",
-      "summary": "A submit port that rejects settles each value of that opportunity as an admission failure and is never rethrown into the session engine as a task failure.",
-      "semanticCoverage": "packages/tests/shared/alm/outbound/publication/al-outbound-publication-stage.test.ts#settles each selected value failed when submit throws and keeps the engine task healthy",
-      "coverageRelation": "The test stages one value against a submit that rejects, runs a real engine pass, reads the admission failed settlement of that value, and observes the engine's task failure reporter.",
-      "interactionRequirement": {
-        "interactionKind": "absence",
-        "ownedPort": "InboxOutboxEngine.Dependencies reportTaskFailure for the al-outbound-publication-stage task",
-        "observableEffect": "A rejected runnable is reported once as an owned task failure, which production logs as a failed queue task.",
-        "requiredConstraint": "No task failure is reported for an opportunity whose submit rejected, because the stage already settled each selected value.",
-        "failureRationale": "A stage that settled each value and then rethrew would still produce the expected admission failed settlement; only the absent reporter call shows the failure stayed with the stage."
-      }
-    },
-    {
       "id": "group-move-retains-memberships",
       "domain": "Move together browser activation",
       "owner": "Rallar realtime maintainers",
@@ -11799,17 +11784,6 @@ moved or changed test.
       "owner": "Rallar shared maintainers",
       "rationale": "With every lane idle the stage must clear its engine readiness with undefined, the D470 rule that an idle stage asks the engine for no pacing work.",
       "semanticCoverage": "packages/tests/shared/alm/outbound/publication/al-outbound-publication-stage.test.ts#wakes the engine at the earliest next opportunity and not at all once every lane is idle"
-    },
-    {
-      "id": "test-structure-coupling-43b0cad5b4b1283b",
-      "path": "packages/tests/shared/alm/outbound/publication/al-outbound-publication-stage.test.ts",
-      "kind": "mock-invocation-count-or-order",
-      "contract": "alm-publication-stage-absorbs-submit-failure",
-      "disposition": "durable-boundary",
-      "boundary": "interaction",
-      "owner": "Rallar shared maintainers",
-      "rationale": "The absent task failure report is the witness that the rejected submit stayed with the stage after it settled the value failed.",
-      "semanticCoverage": "packages/tests/shared/alm/outbound/publication/al-outbound-publication-stage.test.ts#settles each selected value failed when submit throws and keeps the engine task healthy"
     },
     {
       "id": "test-structure-coupling-ff2b94d5e880ebcb",
