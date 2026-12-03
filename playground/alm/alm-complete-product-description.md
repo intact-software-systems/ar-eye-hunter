@@ -879,11 +879,12 @@ per message and shared: the first receiver to NACK a sequence spends it, the
 others fall back to receipt retries when the publication keeps a receipt; exhausted repair settles
 `skipped`/`repair-exhausted` once (D141, D153). Sequences follow commit order,
 so under contention two publications of one track can commit out of publish
-order (a first-in-first-out mint per track is a follow-up), and since a
-receiver's ordering-track TTL defaults to the repository TTL (60 minutes), the
-lifetime of the server's head, a track silent for over an hour restarts at `seq`
-1 on both sides. One receiver's `resync-required` NACK settles the publication
-`relay-rejected` and removes its whole pending receipt (D155). The receiver's
+order (a first-in-first-out mint per track would remove it; none is
+planned), and since a receiver's ordering-track TTL defaults to the repository
+TTL (60 minutes), the lifetime of the server's head, a track silent for over an
+hour restarts at `seq` 1 on both sides. One receiver's `resync-required` NACK
+settles the publication `relay-rejected` and removes its whole pending receipt
+(D155). The receiver's
 recovery owner is the typed channel's, as for a browser sender. The WS server
 fixture, the shared-key schedule over memory, IndexedDB and pglite with the
 gated PostgreSQL two-connection case, and the api-v1 end-to-end test prove it.

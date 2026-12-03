@@ -270,12 +270,13 @@ and it has no status list.
   copy. A send with an open receipt row, which a dispatch that committed copies
   of it or the trusted server's receipt for it opens, is told apart since item
   26 (`dequeue-open-receipt`, silent): its receipt runs on, under its
-  `ack-timeout` work when the dispatch opened it, or with no local timer until
-  the server's terminal receipt or the message deadline when the server's
-  receipt opened it. With no row nothing the dequeue reads marks the send, and
-  its first-hop wait is not read there. The keyless freeze and the room limit cannot newly
-  refuse one, since the audience and its keys freeze once; no concrete trigger
-  was found for the other five `unsupported` producers.
+  `ack-timeout` work when the dispatch opened it, or, when the server's receipt
+  opened it, with no local timer: the server's terminal receipt ends it, or else
+  it lapses with the message's deadline. With no row nothing the dequeue reads
+  marks the send, and its first-hop wait is not read there. The keyless freeze
+  and the room limit cannot newly refuse one, since the audience and its keys
+  freeze once; no concrete trigger was found for the other five `unsupported`
+  producers.
 - A same-statement dedupe at a relay still reads `unauthorized` (S8-ii): the
   origin's `control-admission` diagnostic reads `duplicate` for an honest
   repeat since the relay statement rules (D707, "Origin only"), but a relay's

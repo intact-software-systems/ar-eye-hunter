@@ -41,7 +41,8 @@ export function resolveALOutboundDispatchReplanSite<TPrepared>(
  * carrier cannot take, as a keyless counted recipient or a room past the RTC room limit makes it, has no fallback to
  * wait for. Every other refusal, and an `unsupported` one met by a retransmit, a timeout retry or a dequeue of a
  * message whose receipt is open, keeps its silent drop: the receipt runs on, under its `ack-timeout` work when a
- * dispatch opened it, or, opened by the server's receipt, until the server's terminal receipt or the message deadline.
+ * dispatch opened it, or, opened by the server's receipt, with no local timer: the server's terminal receipt ends it,
+ * or else it lapses with the message's deadline.
  */
 export function resolveALOutboundReplanRefusalSettlement(
     msg: ALMessage,
