@@ -204,7 +204,10 @@ async function publishRallarServerWsFanout(
             if (result.status === 'no-recipients') {
                 console.warn(`Rallar server WS topic had no recipients: ${input.message.route.topicId}`);
             }
-            input.service.sendOrderingReport(input.message, recipientSessionIds, []);
+            input.service.sendOrderingReport(input.message, recipientSessionIds, [
+                ...result.failures.map((failure) => failure.peerId),
+                ...result.belowPositionPeerIds
+            ]);
             return toRallarServerWsLivePublishResult(input.message, input.fanout, result);
         }
     }

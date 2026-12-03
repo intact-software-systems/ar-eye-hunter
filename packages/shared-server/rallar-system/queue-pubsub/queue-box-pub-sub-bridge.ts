@@ -470,14 +470,14 @@ async function sendRemoteQueueBoxOutboxEntry(
             sentPositions: await options.wsQBoxServerService.readSentPositions(remoteMessage),
             judgedDrops: message.droppedSessionIds
         };
+        result = await sendToCapturedLocalTargets(local, options);
+        awaited = deferAwaitedCapturedRecipients(local, result, options);
         // The dequeuing instance rarely holds the origin's socket, so every instance offers the row's report.
         options.wsQBoxServerService.sendOrderingReport(
             remoteMessage,
             policy?.admittedAudience,
             message.droppedSessionIds
         );
-        result = await sendToCapturedLocalTargets(local, options);
-        awaited = deferAwaitedCapturedRecipients(local, result, options);
     }
     catch (error) {
         if (error instanceof ALAdmissionCorruptionError) {

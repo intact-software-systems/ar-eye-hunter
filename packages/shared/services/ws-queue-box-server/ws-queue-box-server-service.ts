@@ -584,34 +584,40 @@ export class WsQueueBoxServerService {
         finally {
             this.sessionViewObservers.acceptCommitted(message);
             const judgedDrops = toWsQueueBoxServerJudgedDrops(admission.committedPolicy, admission.dequeueAuthority);
-            this.sendOrderingReport(message, admission.committedPolicy?.admittedAudience, judgedDrops);
             await this.clusterPublication.writeDequeuedRow(message, entry, {
                 committedPolicy: admission.committedPolicy,
                 judgedDrops
             });
+            this.sendOrderingReport(message, admission.committedPolicy?.admittedAudience, judgedDrops);
             await this.deferUnpublishedRowToAwaitedRecipients(message, entry, admission.committedPolicy);
         }
     }
 
     /**
      * The ordering report a WS-leg row asked for, sent live to its origin's socket here and never written (ruling 2):
-     * at the row's dequeue, at a live-only room publication, and from a cluster notice on an instance that holds the
-     * origin's socket.
+     * after the row's dequeue published it, after a live-only room publication, and from a cluster notice on an
+     * instance that holds the origin's socket. It never throws: a report that cannot be built or sent is lost, which the
+     * origin's bounded wait covers, and the publication it follows stands.
      */
     sendOrderingReport(
         message: ALMessage,
         audiencePeerIds: readonly string[] | undefined,
         judgedDrops: readonly string[] | undefined
     ): void {
-        const report = toWsQueueBoxServerOrderingReport({
-            message,
-            audiencePeerIds,
-            droppedPeerIds: judgedDrops ?? [],
-            serverPeerId: this.name,
-            nowMs: this.clock.nowMs()
-        });
-        if (report !== undefined) {
-            this.liveDelivery.sendToResolvedPeer({ peerId: message.id.senderId, message: report });
+        try {
+            const report = toWsQueueBoxServerOrderingReport({
+                message,
+                audiencePeerIds,
+                droppedPeerIds: judgedDrops ?? [],
+                serverPeerId: this.name,
+                nowMs: this.clock.nowMs()
+            });
+            if (report !== undefined) {
+                this.liveDelivery.sendToResolvedPeer({ peerId: message.id.senderId, message: report });
+            }
+        }
+        catch (error) {
+            console.warn(`The ordering report of ${message.id.msgId} was not sent: ${String(error)}`);
         }
     }
 

@@ -572,17 +572,19 @@ describe('QueueBoxPubSubBridge', () => {
         expect(addressed).toEqual([['subscriber'], ['subscriber']]);
     });
 
-    it('has the remote instance send the ordering report from the notice\'s judgement, the origin\'s socket being anywhere', async () => {
+    it('has the remote instance send the ordering report from the notice\'s judgement after its local copies, the origin\'s socket being anywhere', async () => {
         const bridge = createBridge();
         const entry = createCanonicalRoomOutboxEntry(Date.now());
         const outbox = new InMemoryQueueBox();
         await persistCanonicalEntry(outbox, entry);
         const orderingReports: OrderingReportSend[] = [];
+        const sends: WsServerLiveSendInputDto[] = [];
         await installQueueBoxPubSubBridge({
             wsQBoxServerService: createTestQueueBoxPubSubWsService({
                 outbox,
                 readAudience: async () => ['subscriber', 'revoked'],
-                orderingReports
+                orderingReports,
+                sends
             }),
             bridge,
             channel: 'queuebox-events',
@@ -596,7 +598,8 @@ describe('QueueBoxPubSubBridge', () => {
         expect(orderingReports).toEqual([{
             msgId: decodePersistedALMessage(entry.resource).id.msgId,
             audiencePeerIds: ['subscriber', 'revoked'],
-            judgedDrops: ['revoked']
+            judgedDrops: ['revoked'],
+            localSendsBefore: 1
         }]);
     });
 
@@ -1909,6 +1912,8 @@ interface OrderingReportSend {
     readonly msgId: string;
     readonly audiencePeerIds: readonly string[] | undefined;
     readonly judgedDrops: readonly string[] | undefined;
+    /** How many local sends the instance had made when it offered the report: the report follows the row's copies. */
+    readonly localSendsBefore: number | undefined;
 }
 
 function createTestQueueBoxPubSubWsService(
@@ -1928,7 +1933,12 @@ function createTestQueueBoxPubSubWsService(
             return Promise.resolve();
         },
         sendOrderingReport(message, audiencePeerIds, judgedDrops) {
-            input.orderingReports?.push({ msgId: message.id.msgId, audiencePeerIds, judgedDrops });
+            input.orderingReports?.push({
+                msgId: message.id.msgId,
+                audiencePeerIds,
+                judgedDrops,
+                localSendsBefore: input.sends?.length
+            });
         },
         sendToTargetsWithResult(send) {
             input.sends?.push(send);

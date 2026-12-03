@@ -82,6 +82,34 @@ describe('WS server ordering report', () => {
         })).toBeUndefined();
     });
 
+    it('reports nothing for an audience past the control\'s entry limit, and does not throw', () => {
+        expect(toWsQueueBoxServerOrderingReport({
+            message: createOrderedRoomSend({ reportAudience: true }),
+            audiencePeerIds: Array.from({ length: 300 }, (_, index) => `session-${index}`),
+            droppedPeerIds: [],
+            serverPeerId: 'server',
+            nowMs: NOW_MS
+        })).toBeUndefined();
+    });
+
+    it('publishes and completes a dequeued row whose audience is past the report\'s limit, with no report', async () => {
+        // The sessions away from the room are the dequeue's drops, so the row awaits nobody.
+        const fixture = createFixture(async (input) => input.candidateSessionIds.filter((sessionId) => !sessionId.startsWith('away-')));
+        const message = createOrderedRoomSend({ reportAudience: true, ts: Date.now() });
+        const admitted = await fixture.service.enqueueOutboxIfAbsent(message, {
+            admittedAudience: ['origin', 'peer', ...Array.from({ length: 298 }, (_, index) => `away-${index}`)],
+            admittedConnectionGenerationIds: undefined,
+            recipientScope: undefined
+        });
+
+        await fixture.engine.executeOnce();
+        await expect.poll(async () => (await fixture.stores.workQueue.getItem(admitted.entries[0]!.key))?.status)
+            .toBe(EntityStatus.COMPLETED);
+
+        expect(fixture.peer.sent.map(decodeSent).map((sent) => sent.id.msgId)).toEqual([message.id.msgId]);
+        expect(fixture.origin.sent.map(decodeSent).map((sent) => sent.payload.typeId)).not.toContain('al.control.ordering-report.v1');
+    });
+
     it('sends the origin the report of a dequeued row that asked for it, naming the dequeue\'s drop, and writes nothing for it', async () => {
         const fixture = createFixture(async (input) => input.candidateSessionIds.filter((sessionId) => sessionId !== 'gone'));
         const message = createOrderedRoomSend({ reportAudience: true, ts: Date.now() });
