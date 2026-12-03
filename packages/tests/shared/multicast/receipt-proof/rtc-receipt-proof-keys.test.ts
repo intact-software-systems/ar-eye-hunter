@@ -423,6 +423,22 @@ describe('an RTC origin\'s receipted leg over a keyless recipient', () => {
         expect((await fixture.resources.admissionStore.readSentMessage(message.id.msgId))?.msg.proof).toBeDefined();
     });
 
+    it('a sent held already-frozen send is re-sent by its ack-timeout re-plan after a counted recipient loses its key', async () => {
+        const keys = await createPageKeys(['b', 'c']);
+        const { fixture, message, toArrivingRoom } = await holdWithoutRoomSnapshot('held-frozen-sent-rekeyed', ['b', 'c']);
+        fixture.groups.accept('room', toArrivingRoom(keys));
+        await advanceUntilSent(fixture.channels.c!);
+        const sentBefore = fixture.channels.c!.sent.length;
+
+        fixture.groups.accept('room', toArrivingRoom({ b: keys.b! }));
+        await vi.advanceTimersByTimeAsync(5_000);
+
+        expect(fixture.channels.c!.sent.length).toBeGreaterThan(sentBefore);
+        expect(fixture.settlements.filter((settlement) => settlement.kind === 'admission')).toEqual([]);
+        expect((await fixture.resources.admissionStore.readStoredMessage(message.id.msgId))?.policy.receiptProofKeys)
+            .toEqual(keys);
+    });
+
     it('a held already-frozen send is settled rejected at the dequeue that first keys its room if a counted recipient is keyless', async () => {
         const { fixture, message, held, toArrivingRoom } = await holdWithoutRoomSnapshot('held-frozen-keyless', ['b', 'c']);
 
