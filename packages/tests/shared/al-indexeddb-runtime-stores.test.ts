@@ -583,7 +583,7 @@ describe('IndexedDB AL runtime stores', () => {
         });
         expect(beforeExpiry.sentSnapshot).toBeDefined();
         expect(beforeExpiry.repairAttempt?.attemptsByRequester).toEqual({ 'peer-1': 1 });
-        expect(beforeExpiry.nacks).toHaveLength(1);
+        expect((await admissionStore.readRepairMessage(msg.id.msgId, planner)).nacks).toHaveLength(1);
 
         await vi.advanceTimersByTimeAsync(21);
 
@@ -596,7 +596,7 @@ describe('IndexedDB AL runtime stores', () => {
         });
         expect(afterExpiry.sentSnapshot).toBeDefined();
         expect(afterExpiry.repairAttempt).toBeUndefined();
-        expect(afterExpiry.nacks).toEqual([]);
+        expect((await admissionStore.readRepairMessage(msg.id.msgId, planner)).nacks).toEqual([]);
     });
 
     it('retransmits cached ordered outbound messages after restart', async () => {

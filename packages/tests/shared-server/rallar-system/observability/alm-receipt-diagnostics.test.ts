@@ -151,7 +151,7 @@ function acknowledgement(
     msgId: string,
     confirmed: readonly string[],
     unconfirmed: readonly string[]
-): ALDeliverySettlement {
+): Extract<ALDeliverySettlement, Readonly<{ kind: 'acknowledgement'; }>> {
     return {
         kind: 'acknowledgement',
         msgId,
