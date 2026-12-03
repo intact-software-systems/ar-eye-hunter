@@ -211,6 +211,30 @@ describe('the WS ingress and the shared topic-policy rules over the advertised p
         expect([...answers].toSorted()).toEqual(['admitted', 'live-on-outbox', 'unknown-topic']);
     });
 
+    it.each([true, false])(
+        'leave to the server alone, which owns them, a reserved topic and a granted publication that names no room, with implicit user topics %s',
+        async (allowImplicitUserTopics) => {
+            // The shared rules do not ask either: no client ingress reaches a reserved topic, and the page's dispatch
+            // refuses a granted send that names no room by its own check.
+            const fixture = createPolicyFixture({ allowImplicitUserTopics });
+            declareTieTopics(fixture.router);
+            const serverOwned: readonly (readonly [string, ALMessage, string])[] = [
+                ['a command on the server topic', createCommand('server-command', 'rallar.room.authority', 'a.v1'), 'unauthorized'],
+                [
+                    'a live publication on the server topic',
+                    createLivePublication('server-live', 'rallar.room.authority', 'a.v1'),
+                    'unauthorized'
+                ],
+                ['a command on an undeclared reserved topic', createCommand('reserved', 'rallar.room.other', 'a.v1'), 'unauthorized'],
+                ['a granted topic\'s command that names no room', createCommand('granted-world', 'app.granted', 'a.v1'), 'unsupported']
+            ];
+
+            for (const [name, message, reason] of serverOwned) {
+                expect({ name, reason: await readIngressNackReason(fixture, message) }).toEqual({ name, reason });
+            }
+        }
+    );
+
     it('answer each message by the declarations in force when it arrives, and the policy states the same', async () => {
         const fixture = createPolicyFixture({ allowImplicitUserTopics: false });
         const { router } = fixture;
@@ -242,6 +266,14 @@ function declareTieTopics(router: RallarServerWsRouter): void {
             participation: 'granted',
             scope: 'room',
             serverProducerIds: []
+        })
+        .defineTopic({ topicId: 'app.granted', participation: 'granted', scope: 'room', serverProducerIds: [] })
+        .defineTopic({
+            topicId: 'rallar.room.authority',
+            participation: 'server',
+            scope: 'room',
+            fanout: 'live-only',
+            serverProducerIds: ['authority']
         });
     router.proxy({ id: 'moves-to-outbox', from: { typeId: 'move.v1' }, fanout: 'outbox' });
     router.proxy({
@@ -266,13 +298,21 @@ function computeAdvertisedAnswer(
 
 /** The server's answer: admitted, or the NACK reason its refusal names (`no-route` for an unknown topic). */
 async function readIngressAnswer(fixture: PolicyFixture, message: ALMessage): Promise<IngressAnswer> {
-    const accepted = await fixture.service.acceptIncomingMessage(message, 'origin');
-    if (accepted.right) {
+    const reason = await readIngressNackReason(fixture, message);
+    if (reason === undefined) {
         return 'admitted';
     }
-    await expect.poll(() => readNackReason(fixture.origin, message.id.msgId)).toBeDefined();
-    const reason = readNackReason(fixture.origin, message.id.msgId);
     return reason === 'unsupported' ? 'live-on-outbox' : reason === 'no-route' ? 'unknown-topic' : `nack ${reason}`;
+}
+
+/** The NACK reason of the server's refusal; `undefined` when it admits the message. */
+async function readIngressNackReason(fixture: PolicyFixture, message: ALMessage): Promise<string | undefined> {
+    const accepted = await fixture.service.acceptIncomingMessage(message, 'origin');
+    if (accepted.right) {
+        return undefined;
+    }
+    await expect.poll(() => readNackReason(fixture.origin, message.id.msgId)).toBeDefined();
+    return readNackReason(fixture.origin, message.id.msgId);
 }
 
 function readNackReason(socket: TestWebSocket, msgId: string): string | undefined {
