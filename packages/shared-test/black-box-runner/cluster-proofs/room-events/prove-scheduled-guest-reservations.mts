@@ -8,6 +8,7 @@ import { requestJson, type ProofSession } from '../../topology-replay/api-v1-rtc
 /** The guest and registered player race different api-v1 writers sharing the same Postgres seat. */
 export async function proveScheduledGuestReservations(owner: ProofSession, player: ProofSession): Promise<void> {
     const groups = '/api/state/apps/ar-eye-hunter/workspaces/' + crypto.randomUUID() + '/groups';
+    await proveStandbySeatSwitch(owner, player, groups);
     const session = groups + '/pickup/session';
     const guest = session + '/guest';
     const guestSecret = randomBytes(32).toString('hex');
@@ -126,4 +127,57 @@ async function proveScheduledGuestTransfer({ owner, player, groups, place }: Sch
     const admitted = await requestJson(player.apiBaseUrl, command(guest), { method: 'POST',
         body: { guestSecret: winner.body.guestSecret, action: 'claim', expectedScheduleRevision: 1 } });
     assert.ok(admitted.sessionId);
+}
+
+/** Moving a walk-in to another court must offer the source seat to its oldest standby guest immediately. */
+async function proveStandbySeatSwitch(owner: ProofSession, player: ProofSession, groups: string): Promise<void> {
+    const source = groups + '/standby-source';
+    const target = groups + '/standby-target';
+    const command = (path: string) => toApiMutationRequestPath(path, crypto.randomUUID());
+    const scheduledStartAtEpochMs = Date.now() + 120_000;
+    for (const groupId of ['standby-source', 'standby-target']) {
+        await requestJson(owner.apiBaseUrl, command(groups), {
+            method: 'POST', session: owner, expectedStatus: 201,
+            body: {
+                groupId, displayName: groupId, kind: 'room', joinMode: 'open', maxMembers: 2,
+                retention: { mode: 'temporary' }, createdByPrincipalId: owner.clientId,
+                scheduledStartAtEpochMs, liveStandby: true, guestBooking: true,
+                ...(groupId === 'standby-source' && { roomLobby: { returnWindowMs: 120_000, claimWindowMs: 60_000 } })
+            }
+        });
+    }
+    await requestJson(owner.apiBaseUrl, command(source + '/join'), {
+        method: 'POST', session: player, body: { actorPrincipalId: player.clientId }
+    });
+    const guestPath = source + '/session/guest';
+    const preview = async (origin: string, guestSecret: string) => decodeGroupSessionPreview(
+        await requestJson(origin, guestPath + '/preview', { method: 'POST', body: { guestSecret } })
+    );
+    const oldest = randomBytes(32).toString('hex');
+    const next = randomBytes(32).toString('hex');
+    for (const guestSecret of [oldest, next]) {
+        await requestJson(owner.apiBaseUrl, command(guestPath), {
+            method: 'POST', body: { guestSecret, action: 'confirm-standby', expectedScheduleRevision: 1 }
+        });
+        assert.equal((await preview(player.apiBaseUrl, guestSecret)).participation, 'standby-waiting');
+    }
+
+    const targetSession = target + '/session';
+    const confirm = { expectedScheduleRevision: 1, startsAtEpochMs: null, action: 'confirm-standby' };
+    await requestJson(owner.apiBaseUrl, command(targetSession), { method: 'POST', session: player, body: confirm });
+    const view = decodeGroupSessionPreview(await requestJson(player.apiBaseUrl, targetSession, { method: 'GET', session: player }));
+    assert.ok(view.offer);
+    assert.equal(view.previousSeatRoom?.groupId, 'standby-source');
+    const accept = { action: 'accept-standby', expectedScheduleRevision: 1, startsAtEpochMs: null,
+        offerRevision: view.offer.revision, previousSeatRoom: view.previousSeatRoom };
+    await requestJson(player.apiBaseUrl, command(targetSession), { method: 'POST', session: player, body: accept });
+
+    for (const origin of [owner.apiBaseUrl, player.apiBaseUrl]) {
+        const promoted = await preview(origin, oldest);
+        assert.equal(promoted.participation, 'standby-offered', 'The seat switch must promote the oldest source waiter');
+        assert.ok(promoted.offer);
+        const waiting = await preview(origin, next);
+        assert.equal(waiting.participation, 'standby-waiting');
+        assert.equal(waiting.availableSeats, 0);
+    }
 }
