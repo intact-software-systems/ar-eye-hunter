@@ -1213,6 +1213,13 @@ and it has no status list.
   against 8 ms. Option: a due-ordered read in
   `in-memory-queue-work-index.ts`, its own change (the store file sits at 108
   of 110 cognitive load).
+- `okRallarValidation` (`packages/shared/api/rallar-validation.ts`) is still
+  exported, and re-exported by `packages/shared/mod.ts`, but nothing outside
+  its file calls it since item 26 deleted its one outside caller,
+  `validateALMessageInput` (`al-validation.ts`). It was not unexported there:
+  any edit to that file wakes its 20 sleeping `boundary.unknown` findings in
+  the changed-range style gate, whose fix renames public validators. Unexport
+  it with that rewrite.
 - `packages/tests/shared/alm/work/al-durable-work-ownership.test.ts` ("takes
   over … reports restored") races a running batch: it waits only for the
   send, which happens mid-batch, and `hasReadyWork` answers false without a
