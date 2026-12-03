@@ -526,14 +526,10 @@ and it has no status list.
 - The reopened socket's presence limits (S4-ii, D531): the page restores
   presence only in its current, explicitly selected room (#785's
   `SelectedRoomRecovery`), so a retained room it has not selected keeps the
-  closed presence after a reconnect until the page enters it again; the server
-  compares the connection generation only while the session holds a live
+  closed presence after a reconnect until the page enters it again; and the
+  server compares the connection generation only while the session holds a live
   client-state row, so a dead-generation connect with no socket open is accepted
-  and cleaned by lease expiry; and the generation decision is read in the
-  AppInbox read and not fenced at commit, so a connect read before its socket
-  closed and committed after that socket's cleanup stays active under the dead
-  generation until lease expiry (an observation of the client-state row at
-  commit, as view-watch makes, would close it).
+  and cleaned by lease expiry.
 - The measured pub/sub operating envelope: subscription and permission churn,
   and slow consumers.
 - The page snapshot read lists each group's publication grants after its three
