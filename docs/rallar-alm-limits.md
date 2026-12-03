@@ -343,14 +343,14 @@ test or a documented limit may prove a cell the lane cannot stage.
   - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`.
   - Removed by: Nothing planned.
   - Source: [API reference](rallar-api-reference.md#ws-and-rtc-messages); #937; #943; matrix row `room-send-naming-another-room`. Ruled 2026-11-27: the browser refuses at the call; no check is added at an RTC receiver. [S3]
-- **Blocker for 1.0; fix in #1005.** A room send over RTC that asks no logical receipt (`ack: 'none'`, `hop`, `subtree`) carries no publisher proof, so a room member can hand an application content under another session's id, and a forged copy that takes an ordered send's sequence makes the true send end `receipt-exhausted`. Do not trust the sender id of an unreceipted RTC room send for authority.
-  - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`; unreceipted room sends.
-  - Removed by: Signing every ordinary RTC room send, in a slice of its own with a phone timing; built in #1005 (open).
-  - Source: `isRtcPublisherProofRequired` in [`is-rtc-publisher-proof-required.ts`](../packages/shared/multicast/publication/is-rtc-publisher-proof-required.ts); [outbound README](../packages/shared/alm/outbound/README.md); roadmap row D759. Ruled 2026-11-27: every ordinary RTC room send is signed for 1.0. [S1, S2, decision 3]
-- **Open: changed by #1005.** A page that cannot sign (no WebCrypto, or its key could not be created) sends its gap request for an `ack: 'none'` RTC room send unsigned: the origin admits it directly, but a relay refuses to forward it (`missing-proof`), so such a page behind a relay gets no repair and recovers by resync or the track's expiry. A relayed request for a recipient the room no longer keys is refused `unknown-key`.
+- **Stated limit for 1.0.** A page whose publication key could not be created sends its gap request for an `ack: 'none'` RTC room send unsigned: the origin admits it directly, but a relay refuses to forward it (`missing-proof`), so such a page behind a relay gets no repair and recovers by resync or the track's expiry. A relayed request for a recipient the room no longer keys is refused `unknown-key`.
   - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`; `ack: 'none'` hop-ordered room sends through a relay.
-  - Removed by: Nothing planned for a page whose key could not be created. #1005 (open) changes the rest: a page without WebCrypto then receives no RTC room send at all.
-  - Source: `RtcReceiptProofSigner` in [`rtc-receipt-proof-signer.ts`](../packages/shared/multicast/receipt-proof/rtc-receipt-proof-signer.ts); [`read-or-create-publication-crypto.ts`](../packages/shared/signature/read-or-create-publication-crypto.ts); the relayed cases pinned in [`rtc-relay-gap-repair.test.ts`](../packages/tests/shared/multicast/rtc-relay-gap-repair.test.ts); roadmap row D728.
+  - Removed by: Nothing planned.
+  - Source: `RtcReceiptProofSigner` in [`rtc-receipt-proof-signer.ts`](../packages/shared/multicast/receipt-proof/rtc-receipt-proof-signer.ts); [`read-or-create-publication-crypto.ts`](../packages/shared/signature/read-or-create-publication-crypto.ts); the relayed cases pinned in [`rtc-relay-gap-repair.test.ts`](../packages/tests/shared/multicast/rtc-relay-gap-repair.test.ts); roadmap rows D728 and D791; #1005.
+- **Stated limit for 1.0.** A page without WebCrypto (outside a secure context, such as plain `http` on a LAN address) can neither send nor receive an RTC room send: every room send over RTC carries its origin's signature, which such a page can neither make nor check. Its own room sends are refused `unsupported` over RTC, so `rtc-with-ws-fallback` sends them over WS and `rtc` alone ends `rejected`. A room send addressed to it over RTC is refused there: a receipted one's receipt runs out and `rtc-with-ws-fallback` then hands it to WS, which delivers it; an unreceipted one is lost to that page. Serve the application over `https`.
+  - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`; room sends.
+  - Removed by: Nothing planned.
+  - Source: `isRtcPublisherProofRequired` in [`is-rtc-publisher-proof-required.ts`](../packages/shared/multicast/publication/is-rtc-publisher-proof-required.ts); the sender's refusal in [`rtc-signed-publication-carrier.test.ts`](../packages/tests/shared/multicast/publication/rtc-signed-publication-carrier.test.ts) and the WS hand-over of that refusal in [`browser-room-send-signing.test.ts`](../packages/tests/shared-web/messages/browser-room-send-signing.test.ts) (shown for a key not yet registered); the receiver's in [`rtc-publication-proof-verifier.test.ts`](../packages/tests/shared/multicast/publication/rtc-publication-proof-verifier.test.ts); [API reference](rallar-api-reference.md#ws-and-rtc-messages); roadmap row D791; #1005. [S1, S2]
 - **Change ruled; not started.** A peer-addressed send to the server under `rtc-with-ws-fallback` is refused at the call (`$.peerId`, `unsupported`). Send it with `strategy: 'ws'` until it is routed.
   - Applies to: `rtc-with-ws-fallback`.
   - Removed by: Routing the send over WS under that strategy; the refusal stays under `rtc`.
@@ -383,10 +383,10 @@ test or a documented limit may prove a cell the lane cannot stage.
   - Applies to: `rtc`; a relay that leaves while its room connects or reconnects.
   - Removed by: Nothing planned.
   - Source: `resolveGroupTopologyWorkDisposition` in [`resolve-group-topology-work-disposition.ts`](../packages/shared/api/group-lifecycle/resolve-group-topology-work-disposition.ts); `RELAY_DRAIN_PROMOTION_CAP_MS` in [`leave-room.ts`](../packages/shared-web/browser/rooms/leave-room.ts); #1011. [plan item 22]
-- **Stated limit for 1.0.** A copy a relay handed over while it was an authorized neighbour is delivered after that relay left the room or was removed; for a send with no publisher proof that relay is the only witness of its content.
+- **Stated limit for 1.0.** A copy a relay handed over while it was an authorized neighbour is delivered after that relay left the room or was removed. The copy carries its origin's signature, so the relay vouches only for when it handed it over.
   - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`.
   - Removed by: Nothing planned.
-  - Source: [API reference, the **Limits:** paragraph](rallar-api-reference.md#ordering-repair-and-resynchronization); #965.
+  - Source: [API reference, the **Limits:** paragraph](rallar-api-reference.md#ordering-repair-and-resynchronization); #965; #1005.
 
 ## Upgrade skew
 
@@ -401,10 +401,10 @@ window below has been run against a previous build.
   - Applies to: Every carrier; an open tab across a deploy.
   - Removed by: Telling an open tab to reload ([upgrade rule](rallar-alm-upgrade-rule.md#telling-an-open-tab-to-reload)), not built.
   - Source: `AL_CONTROL_NACK_TYPE_ID` and `isALControlTypeId` in [`al-control-type-ids.ts`](../packages/shared/al-contracts/al-control-type-ids.ts); roadmap row D734.
-- **Stated limit for 1.0.** Over RTC an older hop drops a signed receipted frame silently and a newer hop drops an older origin's unsigned one. The receipt runs out after about three 2 s windows (about 6 s), and `rtc-with-ws-fallback` then hands the send to WS. An older tab on the same IndexedDB cannot decode an owner row that carries the mark.
-  - Applies to: `rtc`, `rtc-with-ws-fallback`; receipted room sends.
+- **Stated limit for 1.0.** Over RTC an older hop refuses a signed unreceipted room send (`proof-not-required`), and a newer hop refuses an older origin's unsigned one; a receipted send also loses its receipt, which runs out after about three 2 s windows (about 6 s), and `rtc-with-ws-fallback` then hands it to WS. An unreceipted send is not handed over, so a room of mixed tabs loses its unreceipted RTC room sends between them until the older tabs reload. An older build marked most inbound owner rows origin-authenticated, every WS-delivered copy's among them; a newer tab on the same IndexedDB cannot decode such a row until the message's retention ends.
+  - Applies to: `rtc`, `rtc-with-ws-fallback`; room sends.
   - Removed by: Telling an open tab to reload, not built.
-  - Source: `isRtcPublisherProofRequired` in [`is-rtc-publisher-proof-required.ts`](../packages/shared/multicast/publication/is-rtc-publisher-proof-required.ts); roadmap row D759, limit 4. The older build's side is not verified for this page.
+  - Source: `isRtcPublisherProofRequired` in [`is-rtc-publisher-proof-required.ts`](../packages/shared/multicast/publication/is-rtc-publisher-proof-required.ts); roadmap rows D759 (limit 4) and D791; #1005. The older build's side is not verified for this page.
 - **Stated limit for 1.0.** A buffered ordering slot that the previous build wrote fails strict decoding until the expiry sweep removes it (the message's lifetime, or 60 minutes), and until then every admission on that one ordered track stalls. It holds in the browser and on the server.
   - Applies to: Every carrier; hop-ordered tracks with buffered messages at the deploy.
   - Removed by: Nothing planned.
@@ -509,6 +509,12 @@ an application is in the [developer guide](rallar-alm-guide.md#preview-capabilit
 Limits a merged pull request removed since this page was first written. Each stays here so a reader
 who looks for it finds where it went.
 
+- **Closed by #1005.** A room send over RTC that asked no logical receipt (`ack: 'none'`, `hop`,
+  `subtree`) carried no publisher proof, so a room member could hand an application content under
+  another session's id, and a forged copy that took an ordered send's sequence made the true send end
+  `receipt-exhausted`. Every RTC room send now carries its origin's signature, which every hop checks
+  before it forwards or delivers, and an RTC copy that is no room send must come from its sender's own
+  channel. The sender id of an RTC room send can be trusted. [S1, S2]
 - **Closed by #984.** A room unicast of 8,000 bytes or more reached no addressee on an API with a
   live publication, while its sender read `admitted`. It now travels as the key of its stored row,
   and the receiving process writes it to its addressee alone. A server or handler publication of
@@ -548,15 +554,6 @@ Each line names the open pull request and the entries on this page it changes. N
 `main`.
 
 - #1003: the parked control's two gaps ([Receipts](#receipts)); the design, the pins and the build.
-- #1005: signing every ordinary RTC room send ([Carriers](#carriers), fix of the S1, S2 Blocker):
-  every RTC room send carries its origin's proof and a granted one a signed mark; an RTC copy that
-  is not a room send, a peer send included, must come from its sender's channel; the relay entry under
-  [Carriers](#carriers) loses its "no publisher proof" clause; the mixed-build entry under
-  [Upgrade skew](#upgrade-skew) widens to unreceipted room sends, its IndexedDB sentence turns
-  round (an older build marked most owner rows origin-authenticated, every WS-delivered copy's
-  among them, and a newer tab cannot decode such a row until the message's retention ends), and a page outside a secure context can neither send nor receive an RTC
-  room send. It also changes the unsigned gap request of a page that cannot sign
-  ([Carriers](#carriers)).
 - #1006: one lifecycle across the hand-over of `rtc-with-ws-fallback` ([Carriers](#carriers),
   three Blockers); a design, nothing built.
 - #1018: a second copy of a live message id ([Delivery and repeats](#delivery-and-repeats)); a
