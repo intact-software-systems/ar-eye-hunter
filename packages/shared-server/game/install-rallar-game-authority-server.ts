@@ -1,4 +1,8 @@
 import type { GroupRef } from '@shared/api/group-types.ts';
+import type {
+    RallarServerWsFanout,
+    RallarServerWsSelector
+} from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import {
     createRallarGameAuthoritySequenceTracker,
     isRallarGameAuthorityEnvelope,
@@ -11,14 +15,12 @@ import {
 } from '@shared/rallar-game/mod.ts';
 import type { JsonWireValue } from '../rallar-system/protocol/json-wire-identity.ts';
 import type {
-    RallarServerWsFanout,
     RallarServerWsHandler,
     RallarServerWsMessage,
     RallarServerWsMessageContext,
     RallarServerWsPayload,
     RallarServerWsPublishInputDto,
     RallarServerWsPublishResult,
-    RallarServerWsSelector,
     RallarServerWsTopicDefinition
 } from '../rallar-system/websocket/router/rallar-server-ws-router-contracts.ts';
 import { toRallarGameAuthorityServerPublication } from './to-rallar-game-authority-server-publication.ts';

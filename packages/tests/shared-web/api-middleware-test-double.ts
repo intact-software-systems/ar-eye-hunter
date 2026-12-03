@@ -23,6 +23,7 @@ import {
     type WebRtcConnectionService
 } from '@shared/services/web-rtc-connection-service.ts';
 
+import { NO_DECLARATIONS } from '../shared/api/ws-topic-policy/ws-topic-policy-messages.ts';
 import { createDefaultVolatileSessionBudget } from './default-volatile-session-budget.ts';
 
 /** The volatile ledger, the ordering counters and the diagnostics sinks are replaced whole: none has a meaningful partial. */
@@ -97,6 +98,7 @@ export function createDefaultApiMiddlewareTestDouble(
                 }),
             publicationStageLimits: { ...AL_PUBLICATION_STAGE_LIMITS, ...middlewareOverrides.publicationStageLimits },
             orderedTrackRateLimits: { ...AL_ORDERED_TRACK_RATE_LIMITS, ...middlewareOverrides.orderedTrackRateLimits },
+            wsTopicPolicy: { ...NO_DECLARATIONS, ...middlewareOverrides.wsTopicPolicy },
             outboundDiagnostics: middlewareOverrides.outboundDiagnostics ?? createPassThroughALOutboundRuntimeDiagnosticsSink(),
             groupStateDiagnostics: middlewareOverrides.groupStateDiagnostics ?? createPassThroughGroupStateSnapshotChangeSink()
         }

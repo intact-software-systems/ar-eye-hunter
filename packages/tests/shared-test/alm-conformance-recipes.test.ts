@@ -130,6 +130,12 @@ const GRANTED_RTC_TWO_AGENT_KEYS = [
     'granted-rtc-unicast-delivered'
 ] as const;
 
+/**
+ * The topic-policy cells send on the granted topic from a members connect, on every carrier: the page refuses each
+ * send at its origin. They run on the two-agent pages after the granted rtc two-agent cells.
+ */
+const TOPIC_POLICY_KEYS = ['granted-topic-send-without-grant', 'live-publication-on-outbox-topic'] as const;
+
 /** The granted three-agent cells that keep the room's default topology. */
 const GRANTED_RTC_ROOM_KEYS = [
     'granted-rtc-forged-sender',
@@ -242,11 +248,13 @@ function toAdmissionOutcomeTypeIds(contains: string | undefined): readonly strin
  * A cell's topics: the world cells' own app topic, the granted one of the subscription and granted rtc cells, or the
  * members one.
  */
-function toTopicCell(scenario: AlmConformanceScenario): 'world' | 'granted' | 'members' {
+function toTopicCell(scenario: AlmConformanceScenario): 'world' | 'granted' | 'topic-policy' | 'members' {
     return scenario.scenarioId === 'world-routing' || scenario.scenarioId === 'room-less-unicast-receipt'
         ? 'world'
         : scenario.scenarioId.startsWith('subscription-') || scenario.scenarioId.startsWith('granted-rtc-')
         ? 'granted'
+        : TOPIC_POLICY_KEYS.some((key) => key === scenario.scenarioId)
+        ? 'topic-policy'
         : 'members';
 }
 
@@ -334,6 +342,7 @@ const SCENARIO_KEYS_BY_CARRIER = {
         'paced-cancel',
         'paced-isolation-resources',
         'paced-isolation-lists',
+        ...TOPIC_POLICY_KEYS,
         'backpressure-deferred',
         'own-share-under-inbound',
         'buffered-track-drains'
@@ -378,6 +387,7 @@ const SCENARIO_KEYS_BY_CARRIER = {
         'paced-isolation-resources',
         'paced-isolation-lists',
         ...GRANTED_RTC_TWO_AGENT_KEYS,
+        ...TOPIC_POLICY_KEYS,
         'backpressure-refused',
         'backpressure-deferred',
         'own-share-under-inbound',
@@ -425,6 +435,7 @@ const SCENARIO_KEYS_BY_CARRIER = {
         'paced-isolation-resources',
         'paced-isolation-lists',
         'granted-rtc-revoked-publisher',
+        ...TOPIC_POLICY_KEYS,
         'backpressure-hands-over'
     ]
 } as const;
@@ -785,10 +796,10 @@ describe('alm-conformance recipe family', () => {
         }
     });
 
-    it('routes every carrier over one room WS topic the product admits, the world cell over its own app topic and the granted cells over the granted topic', () => {
+    it('routes every carrier over one room WS topic the product admits, the world cell over its own app topic, the granted cells over the granted topic and the topic-policy cells from a members connect onto it', () => {
         for (const carrier of ALM_CONFORMANCE_CARRIERS) {
             const scenarios = createAlmConformanceRecipes(toConformanceInput(carrier));
-            const topicIdsOf = (cell: 'world' | 'granted' | 'members') =>
+            const topicIdsOf = (cell: ReturnType<typeof toTopicCell>) =>
                 toAllRoleRecipes(scenarios.filter((scenario) => toTopicCell(scenario) === cell))
                     .flatMap((recipe) => recipe.commands.filter((command) => !isWorldSend(command)).flatMap(toRoutedTopicIds));
             const worldSends = toAllRoleRecipes(scenarios).flatMap((recipe) => recipe.commands.filter(isWorldSend));
@@ -800,6 +811,8 @@ describe('alm-conformance recipe family', () => {
             expect(new Set(worldSends.flatMap(toRoutedTopicIds))).toEqual(new Set([WORLD_TOPIC_ID]));
             // A cell's cues travel on the members topic, beside its granted publications.
             expect(new Set(topicIdsOf('granted'))).toEqual(new Set([GRANTED_TOPIC_ID, CONFORMANCE_TOPIC_ID]));
+            // A topic-policy cell's connect declares the members topic, and its refused send names the granted one.
+            expect(new Set(topicIdsOf('topic-policy'))).toEqual(new Set([CONFORMANCE_TOPIC_ID, GRANTED_TOPIC_ID]));
         }
         for (const topicId of [CONFORMANCE_TOPIC_ID, WORLD_TOPIC_ID, GRANTED_TOPIC_ID]) {
             expect(validateRallarWsUserTopicId(topicId).errors).toEqual([]);
@@ -950,6 +963,7 @@ describe('alm-conformance recipe family', () => {
             'ordered-track-rate',
             ...REPLY_ADDRESSED_KEYS_BY_CARRIER['rtc-with-ws-fallback'],
             'granted-rtc-revoked-publisher',
+            ...TOPIC_POLICY_KEYS,
             'backpressure-hands-over',
             'receipted-audience',
             'receipted-audience',
@@ -1031,6 +1045,8 @@ describe('alm-conformance recipe family', () => {
             ['full'],
             // The granted rtc cells.
             ...[...GRANTED_RTC_TWO_AGENT_KEYS, GRANTED_RTC_PRINCIPAL_KEY, ...GRANTED_RTC_THREE_AGENT_KEYS].map(() => ['full']),
+            // The topic-policy cells.
+            ...TOPIC_POLICY_KEYS.map(() => ['full']),
             // The topic subscription cells, now that a receipted granted send rides rtc.
             ...FOUR_ROLE_KEYS.map(() => ['full']),
             // The room frame proof cells, after the granted cells that keep the room's topology.

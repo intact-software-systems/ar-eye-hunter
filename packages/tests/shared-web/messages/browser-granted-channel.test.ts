@@ -17,6 +17,7 @@ import type {
     GroupPublicationTopicPermissions
 } from '@shared/api/group-publication/group-publication-grants.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
+import type { RallarServerWsTopicPolicy } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import type { RtcCarrierGapAdmission } from '@shared/multicast/compute-rtc-outbound-carrier-availability.ts';
 import type { PublicationCrypto } from '@shared/signature/publication-crypto.ts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -70,6 +71,14 @@ const PUBLISHER: GroupPublicationTopicPermissions = { publish: true, subscribe: 
 const SUBSCRIBER: GroupPublicationTopicPermissions = { publish: false, subscribe: true };
 const PUBLISHER_AND_SUBSCRIBER: GroupPublicationTopicPermissions = { publish: true, subscribe: true };
 
+/** The server declares the room topic and one world topic granted; only that makes either granted at the page. */
+const GRANTED_TOPICS: Partial<RallarServerWsTopicPolicy> = {
+    topics: [
+        { topicId: GRANTED_TOPIC_ID, participation: 'granted', fanout: 'outbox' },
+        { topicId: 'app.granted-feed', participation: 'granted', fanout: 'outbox' }
+    ]
+};
+
 /**
  * The addressees RTC cannot reach with a receipted granted unicast, and the cached room that says so: `c` with its grant
  * row dropped; the sender's own session, which here holds `subscribe` so only the self check can refuse it; and `c`
@@ -90,7 +99,10 @@ describe('a granted typed channel', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         resetRallarFacadeTestRuntime();
-        mocks.apiMiddleware = createDefaultApiMiddlewareTestDouble({ session: { sessionId: SESSION_ID, clientId: SESSION_ID } });
+        mocks.apiMiddleware = createDefaultApiMiddlewareTestDouble({
+            session: { sessionId: SESSION_ID, clientId: SESSION_ID },
+            middleware: { wsTopicPolicy: GRANTED_TOPICS }
+        });
         admissions = recordCarrierAdmissions();
     });
 
@@ -388,7 +400,7 @@ describe('a granted typed channel', () => {
         expect(admissions.map(({ carrier, verdict }) => [carrier, verdict])).toEqual([['rtc', 'refused']]);
     });
 
-    it('messages.rtc.send on a topic the snapshot grants, without publish, settles rejected with refused/no-publish-grant', async () => {
+    it('messages.rtc.send on a topic the server declares granted, without a cached publish, settles rejected with refused/no-publish-grant', async () => {
         setRallarFacadeRoomSnapshots([createRoomSnapshot({ publish: false, subscribe: true }, undefined)]);
 
         const handle = await createRallarTestFacade().messages.rtc.send(toLaneSend('none'));
@@ -400,7 +412,7 @@ describe('a granted typed channel', () => {
         expect(admissions).toEqual([]);
     });
 
-    it('messages.rtc.send on a topic the snapshot grants, asking a receipt, is admitted on RTC carrying its origin\'s proof', async () => {
+    it('messages.rtc.send on a topic the server declares granted, with a cached publish, asking a receipt, is admitted on RTC carrying its origin\'s proof', async () => {
         const crypto = await createAvailablePublicationCryptoFixture();
         wireRtcOverlay(crypto, createRoomSnapshot(PUBLISHER, crypto));
 
@@ -414,11 +426,8 @@ describe('a granted typed channel', () => {
         }]);
     });
 
-    it('messages.rtc.send on a topic a granted channel declared, asking a receipt, reaches the RTC carrier', async () => {
-        const facade = createRallarTestFacade();
-        facade.messages.room<FeedItem>(toGrantedDefinition());
-
-        const handle = await facade.messages.rtc.send(toLaneSend('receiver'));
+    it('messages.rtc.send on a topic the server declares granted, with no room cached, asking a receipt, reaches the RTC carrier', async () => {
+        const handle = await createRallarTestFacade().messages.rtc.send(toLaneSend('receiver'));
 
         expect((await handle.wait({ until: AL_DELIVERY_ADMITTED_STATES })).lifecycle.state).toBe('queued');
         expect(admissions.map(({ carrier, message }) => [carrier, message.delivery?.ack])).toEqual([['rtc', 'receiver']]);
@@ -465,10 +474,9 @@ describe('a granted typed channel', () => {
         expect(admissions).toEqual([]);
     });
 
-    it('a raw WS send and a members channel\'s WS send on a declared granted topic naming no room are refused unsupported before any leg', async () => {
+    it('a raw WS send and a members channel\'s WS send on a topic the server declares granted naming no room are refused unsupported before any leg', async () => {
         const facade = createRallarTestFacade();
         const { roomRef: _roomRef, ...definition } = { ...toGrantedDefinition(), topicId: 'app.granted-feed' };
-        facade.messages.channel<FeedItem>(definition);
 
         const handles = [
             await facade.messages.ws.send({

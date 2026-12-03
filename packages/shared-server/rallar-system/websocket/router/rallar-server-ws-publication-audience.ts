@@ -1,4 +1,5 @@
 import { readALTargetGroupRef, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import type { RallarServerWsFanout } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { isGroupSnapshotSessionLive } from '../../presence/snapshot-presence.ts';
 import type { JsonWireValue } from '../../protocol/json-wire-identity.ts';
@@ -9,7 +10,6 @@ import {
 } from '../room-publication/compute-room-publication-admission.ts';
 import { authorizeRallarServerWsIngress } from './decode-rallar-server-ws-ingress.ts';
 import type {
-    RallarServerWsFanout,
     RallarServerWsRoomAudience,
     RallarServerWsRouterOptions,
     RallarServerWsTopicAccess,

@@ -10,7 +10,6 @@ import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { configureOverlayRepositories } from '@shared/repository/overlays-repository.ts';
 
-import { NO_RTC_GRANTED_TOPICS } from '../../shared/multicast/rtc-granted-topic-reader-fixtures.ts';
 import { KEYLESS_PUBLICATION_VERIFIER } from '../../shared/multicast/rtc-publication-proof-verifier-fixtures.ts';
 import { NO_RTC_TOPIC_SUBSCRIPTIONS } from '../../shared/multicast/rtc-topic-subscription-reader-fixtures.ts';
 import { InMemoryPublicationKeyStore } from '../../shared/signature/publication-key-store-fixtures.ts';
@@ -161,15 +160,6 @@ describe('implicit product acquisition of the owned connection', () => {
         });
     });
 
-    it('hands the connect the session\'s granted topics, which its RTC overlay reads', async () => {
-        const session = await createOwnedSession();
-        onTestFinished(() => session.disconnect());
-
-        await session.acquireConnection();
-
-        expect(mocks.initialiseMiddleware.mock.calls[0]?.[2].grantedTopics).toBe(NO_RTC_GRANTED_TOPICS);
-    });
-
     it('hands the connect the page\'s one verifier and the tab\'s held tokens, which its RTC overlay reads', async () => {
         const session = await createOwnedSession();
         onTestFinished(() => session.disconnect());
@@ -209,7 +199,6 @@ async function createOwnedSession(): Promise<RallarSessionController> {
         subtle: foundation.subtle,
         publicationKeyStore: foundation.publicationKeyStore,
         publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
-        grantedTopics: NO_RTC_GRANTED_TOPICS,
         topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
         connectionRuntime: foundation.connectionRuntime,
         transportRuntime: foundation.transportRuntime,

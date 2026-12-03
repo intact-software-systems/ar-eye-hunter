@@ -6,7 +6,6 @@ import {
     validateEdgeOrderSend,
     type EdgeOrderSendOptions
 } from '@shared-web/browser/messages/edge-order/validate-edge-order-send.ts';
-import type { BrowserGrantedTopics } from '@shared-web/browser/messages/publication/browser-granted-topics.ts';
 import {
     validateBrowserLiveSend,
     type BrowserLiveSendOptions
@@ -38,8 +37,6 @@ export namespace BrowserTypedMessageChannels {
         readonly ws: Pick<RallarMessagesOperations['ws'], 'onMessage'>;
         readonly recoveryOwners: BrowserChannelRecoveryOwners;
         readonly topicSubscriptions: Pick<BrowserTopicSubscriptions, 'hold'>;
-        /** Where a granted channel declares its topic, so every send on it is a granted delivery. */
-        readonly grantedTopics: Pick<BrowserGrantedTopics, 'declareGrantedTopic'>;
         /** Where an edge-ordered channel declares its topic and type, so its arrivals are sorted before a handler. */
         readonly edgeOrder: Pick<BrowserRallarMessageSubscriptions, 'declareEdgeOrder'>;
     }
@@ -69,9 +66,6 @@ export class BrowserTypedMessageChannels {
         const route = { topicId: definition.topicId, typeId: definition.typeId };
         if (definition.recovery !== undefined) {
             this.input.recoveryOwners.setOwner(route, definition.recovery);
-        }
-        if (definition.access === 'granted' && definition.topicId !== undefined) {
-            this.input.grantedTopics.declareGrantedTopic(definition.topicId);
         }
         if (definition.order === 'edge') {
             this.input.edgeOrder.declareEdgeOrder(route, definition);

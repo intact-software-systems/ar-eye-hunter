@@ -2,10 +2,10 @@ import { readALTargetGroupRef, type ALMessage } from '@shared/al-contracts/al-co
 import { newALReplyMessage } from '@shared/al-contracts/reply/new-al-reply-message.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
+import type { RallarServerWsFanout } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import { assertRallarAiAuthorized, type RallarAiAuthorize } from '@shared/rallar-ai/mod.ts';
 import type { JsonWireValue } from '../rallar-system/protocol/json-wire-identity.ts';
 import type {
-    RallarServerWsFanout,
     RallarServerWsPublishInputDto,
     RallarServerWsPublishResult,
     RallarServerWsTopicScope

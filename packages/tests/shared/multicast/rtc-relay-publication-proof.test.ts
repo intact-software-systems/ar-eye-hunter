@@ -52,7 +52,7 @@ interface RelayHopInput {
     readonly crypto?: PublicationCrypto;
     readonly subscribed?: boolean;
     readonly groupCacheTtlMs?: number;
-    /** The topic the relay's page declared granted; absent, the room feed topic. */
+    /** The topic the relay's page reads as granted; absent, the room feed topic. */
     readonly grantedTopicId?: string;
     /** The receiver session's QoS provider; absent, the carrier's capabilities alone. */
     readonly qosProvider?: ALQosInputProvider;
