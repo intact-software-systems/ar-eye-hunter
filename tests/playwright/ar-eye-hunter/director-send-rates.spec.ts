@@ -19,7 +19,7 @@ const DIRECTOR_TOPIC_ID = 'room.ar-eye-hunter.director';
 const POSE_LANE = 'rtc-game-input:input';
 const WINDOW_MS = 60_000;
 const ARRIVAL_GRACE_MS = 2_000;
-const ROOM_SIZES = [2, 4, 6, 8];
+const ROOM_SIZES = [2, 3, 4, 6, 8];
 const ISOLATED_ROLES: readonly IsolatedRoomPageRole[] = [
     'guest',
     'third',
