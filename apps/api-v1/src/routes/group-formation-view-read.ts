@@ -56,8 +56,8 @@ export async function readGroupFormationView(
     snapshot: GroupSnapshot,
     deps: ReadGroupFormationViewDependencies
 ): Promise<GroupFormationView> {
-    const inputs = await readFormationViewInputs(groupRef, snapshot, deps);
-    const { authority, view, policy, layoutStale, reshapeGate } = inputs;
+    const { authority, view, policy, layoutStale, reshapeGate, pendingPresenceSummaryWorkCount } =
+        await readFormationViewInputs(groupRef, snapshot, deps);
     const group = authority.group.group;
     const status = computeActivationStatus({
         group,
@@ -84,7 +84,7 @@ export async function readGroupFormationView(
             state: reshapeGate,
             bounds: authority.reshapeBounds
         }),
-        pendingPresenceSummaryWorkCount: inputs.pendingPresenceSummaryWorkCount,
+        pendingPresenceSummaryWorkCount,
         maxFormationAttempts: policy === null ? null : policy.activation.maxFormationAttempts,
         condition: status.condition,
         remediation: status.remediation,
