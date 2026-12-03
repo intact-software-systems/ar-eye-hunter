@@ -707,13 +707,59 @@ Open item (not decided overnight): a dequeue drop of a _handed-over_ send. The R
 frozen recipients at the send's sequence in the RTC pair's own namespace, and the report moves positions forward only,
 so a recipient the WS dequeue drops still reads a gap on the next RTC send. Slice 3's narrowing meets the same rows.
 
+Second round (2026-12-03, on slice 2 merged with slice 1 `a06b15bc2` and `main` bd0b69b55):
+
+- **A WS-leg send that asks for no report leaves nothing on the floor.** A send that skips sequences states no word
+  (ruling 11) and so asks for no report, yet its first admission still added its sequence to the floor, which only a
+  report takes off: every later RTC send on the track waited the full 1 s and stamped the floor until the message
+  expired. On the WS leg (the pair with a recording carrier), the floor now takes a sequence only when the copy asked
+  for its report (`toALOutboundReportedOrderingHead`). The RTC pair, which never asks, keeps its rule. The test in
+  `al-outbound-shared-ordering-head.test.ts` waited 1 075 ms before the fix.
+- **Slice 1's gap-span walk meets no report-driven position.** `computeALOrderingMissingSpan` walks the server's
+  buffered copies and the carrier priors they name. The report moves only the origin's shared positions, which feed the
+  RTC priors and the origin's record, never `carrierPriorSeq`. Nothing changed.
+- **Ruling 8 is proven through the real ingress.** A WS-leg copy of 1 sent after 1 and 2 is refused `not-admitted` by
+  the real inbound admission. The socket ingress then answers the origin live with a `complete` receipt naming the
+  audience outside and a report naming everybody dropped, and forwards the copy to nobody
+  (`ws-queue-box-server-ordering-report.test.ts`). Without the wiring, the origin is sent neither control.
+- **What the merge broke.**
+  - The room-send cell's socket-read switch (`apps/api-v1/scripts/perf/alm-room-send/to-room-send-socket-read.ts`)
+    had no `ordering-report` case, which failed the tests typecheck. A report now stays unclassified, like an ACK.
+  - The re-settle pin (`alm-cell-resettle.test.ts`) now lists `hand-over-left-out` and `hand-over-late-joiner`, which
+    take the director's chair mid-cell.
+- **Bundles.** The facade measured 343.5 KiB and the headless agent 446.2 KiB, so the budgets rose to 344 and 447.
+- **Lanes** (PostgreSQL API, database `alm_s2_r2`, ports 18695, 5695 and 5696, load 3 to 5): all green.
+  - The five hand-over cells over the strategy passed.
+  - Over ws, `ordering-resync`, `ordering-gap-repair`, `seeded-loss-unreceipted-stream`, `lost-stream-start` and
+    `buffered-track-drains` passed.
+  - The four fallback cells over the strategy passed.
+  - `ordering-resync` and `ordering-gap-repair` passed over rtc.
+
+Open item, not decided overnight: the changed-style gate still reports four findings, and no placement clears them
+without an exemption, a reviewed disposition, or moving existing helpers.
+
+- `al-control-value-codec.ts` has cognitive load 51 and 12 runtime value exports.
+  - The report's decoder needs the codec's private field decoders (`decodeControlRecord`,
+    `decodeControlIdentifierArray`, `decodeControlNumber`, `decodeControlIdentifier`).
+  - Exporting them adds exports. Moving them loses the boundary dispositions of `readControlArrayEntries` and of the
+    module. Rewriting them in a new folder duplicates the dense-array and closed-record checks.
+- `al-control.ts` has 12 runtime value exports.
+  - `newALOrderingReportControlMessage` needs the private `newALControlMessage`.
+  - Exporting that keeps the count at 12. A generic `newALServerControlMessage` in place of
+    `newALReceiptControlMessage` touches 21 files, each of which wakes its sleeping `boundary.unknown` findings.
+- `web-rtc-overlay-multicast-manager.ts` has 1 203 lines after the discount.
+  - `main` sits at 1 199 of 1 200 since #1011, and the report wait adds 4 lines.
+  - Every other owner of the wait adds as many lines or more.
+
 ## 8. Slices, in order, and the files each meets
 
 Every slice works test first, in a draft pull request, with Opus subagents for building and review. Every slice that
 changes browser code measures both bundle budgets after merging `main`:
 
-- the facade `browser/rallar.ts` measured 342.4 of 343 KiB on slice 1 merged with `main` bd0b69b55 (main's budget is 341);
-- the headless agent measured 445.1 of 446 KiB on the same tree (main's budget is 444).
+- the facade `browser/rallar.ts` measured 342.4 of 343 KiB on slice 1 merged with `main` bd0b69b55 (main's budget is 341),
+  and 343.6 of 344 KiB on slice 2 merged with slice 1;
+- the headless agent measured 445.1 of 446 KiB on the same tree (main's budget is 444), and 446.2 of 447 KiB on slice 2
+  merged with slice 1.
 
 A slice that crosses a budget raises it to the smallest whole KiB above its measurement, as D714 did.
 
