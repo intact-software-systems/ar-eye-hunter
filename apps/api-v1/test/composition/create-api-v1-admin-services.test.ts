@@ -132,6 +132,7 @@ function createInput(
         readAlmCapacity: () => createDefaultWsQueueBoxServerCapacityCounts().getCounts(),
         readAlmInboundLosses: () => ({ lostParks: 0, droppedIdentityConflictNacks: 0 }),
         readCacheSizes: () => ({ groupAudienceSnapshots: 3, groupAudienceMemberships: 5 }),
+        readAppOutboxExhaustedRows: () => ({}),
         readAlmDeliveredMarkers: () => Promise.resolve(0),
         crdtAdminRepository: new InMemoryRallarCrdtLogRepository({
             now: () => NOW_EPOCH_MS

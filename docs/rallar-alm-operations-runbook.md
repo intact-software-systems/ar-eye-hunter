@@ -31,6 +31,13 @@ session: a bearer token and the `x-client-id` header of a client named in `AUTH_
 - `groupFormation.metrics.wsLiveResend`: what the live resend did ([Live resends](#live-resends)).
 - `almCapacity.counts`: what each capacity limit would refuse, counted and not enforced
   ([Capacity counters](#capacity-counters)).
+- `appOutbox.exhaustedRowsByType`: the outbox rows whose last attempt (of 20) failed, by the type of work they
+  carry, such as `GROUP_PRESENCE_SUMMARY`; each is also logged once as `Outbox row exhausted its attempts` with its
+  type, queue and attempt count. A counted row's work is not done and nothing retries it: for a presence summary,
+  members keep their summary until the room's next presence or membership change. The count is held in memory, so
+  a restart resets it and each instance counts only the rows it ran; a row whose lease ran out on its last attempt
+  is not counted. A count that rises means that work fails on every attempt: read the logged failures of that
+  type, then check database availability and the instance's load.
 - `alm.deliveredMarkers`: the unexpired delivered markers in the shared inbound store. This one is
   read from the database, so it is the same on every instance.
 

@@ -333,6 +333,7 @@ function createDefaultApiV1AdminServices(
             groupAudienceMemberships: runtime.groupMembershipCache.size()
         }),
         readAlmDeliveredMarkers: runtime.readAlmDeliveredMarkers,
+        readAppOutboxExhaustedRows: () => runtime.outboxQueueReader.getExhaustedRowCounts(),
         crdtAdminRepository: crdtLogRepository,
         topologyQuery: topology.topologyQuery,
         clientStateService: runtime.clientStateService,

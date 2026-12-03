@@ -579,12 +579,6 @@ and it has no status list.
   not cover its snapshot costs a pull on every page behind it and a redundant one
   on every page already level; the rate under a formation burst is unmeasured.
   Waits on a pull counter in a lane and one in-flight pull per group.
-- A presence-summary work row that exhausts its 20 attempts
-  (`ResourceInboxRetryPolicy.ts` `DEFAULT_RESOURCE_INBOX_RETRY_POLICY`) goes
-  `FAILED` (`create-default-resource-inbox-dequeuer.ts`
-  `computeResourceInboxFailureDecision`): the outbox reader sets no exhaustion
-  finalizer (`outbox-queue-reader.ts`), so its delta is never sent and nothing
-  reports it. Waits on a finalizer or a counted terminal outcome for outbox work.
 - The presence-summary delta stamp relies on each event-bearing group write
   advancing `snapshotVersion` by exactly one, and on presence writes keeping the
   revision they read. The event-log pin in `group-mutation-result.test.ts`

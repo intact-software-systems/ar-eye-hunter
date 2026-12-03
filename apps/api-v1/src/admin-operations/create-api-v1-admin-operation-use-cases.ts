@@ -40,6 +40,7 @@ export interface CreateApiV1AdminOperationUseCasesInput {
     readonly readAlmCapacity: ReadAdminRealtime.Options['readAlmCapacity'];
     readonly readAlmInboundLosses: ReadAdminRealtime.Options['readAlmInboundLosses'];
     readonly readCacheSizes: ReadAdminRealtime.Options['readCacheSizes'];
+    readonly readAppOutboxExhaustedRows: ReadAdminRealtime.Options['readAppOutboxExhaustedRows'];
     readonly readAlmDeliveredMarkers: ReadAdminRealtime.Options['readAlmDeliveredMarkers'];
     readonly crdtAdminRepository: RallarCrdtAdminReadRepository;
     readonly appAdminInboxService: PruneApiAdminExpiredData.Options['appAdminInbox'];
@@ -73,6 +74,7 @@ export function createApiV1AdminOperationUseCases(
         readAlmCapacity: input.readAlmCapacity,
         readAlmInboundLosses: input.readAlmInboundLosses,
         readCacheSizes: input.readCacheSizes,
+        readAppOutboxExhaustedRows: input.readAppOutboxExhaustedRows,
         readAlmDeliveredMarkers: input.readAlmDeliveredMarkers
     });
     const operations: AdminOperationUseCases = {
