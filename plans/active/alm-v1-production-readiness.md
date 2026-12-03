@@ -5169,7 +5169,7 @@ here; the controller session relayed the answers. Each is a stored-row change on
   refused lists on the acknowledgement fact and the receipt evidence, `hop-refused` naming every
   refusal, and the registry entry's row list restated. Any other stored change the build needs (a
   new row, another path, another store) is asked before it is written. Built in #1035, which needed
-  no other stored change. Two points of that build were put to the maintainer on 2026-12-03, each
+  no other stored change. Three points of that build were put to the maintainer on 2026-12-03, each
   alone, and the controller session relayed the answers. The form of the registry record, shown as
   built (the exception `alm-outbound-admission/pending-ack-refused-list` with question A, its one
   write, its paths and R1, R2 and R3 in full): options "Keep the exception (Recommended)" and "Row
@@ -5179,9 +5179,21 @@ here; the controller session relayed the answers. Each is a stored-row change on
   receipt settling the row is named); #1035's description quotes both before and after. The public
   failure shape: options "Replace with `refusals` (Recommended)" and "Keep both"; answer "Replace
   with `refusals` (Recommended)": `{ cause: 'hop-refused', hopPeerId, nackReason }` becomes `{
-  cause: 'hop-refused', refusals: [{ peerId, reason }] }`. Not asked, as they follow standing rules:
-  a `pending-ack` row of another build is a corrupt record (no legacy, no migration), and both
-  bundle budgets move to the smallest whole KiB above the measure.
+  cause: 'hop-refused', refusals: [{ peerId, reason }] }`. The scope of the approval, a question
+  from the final review, put in the rule's words: "#1035 (R10 question A), a scope question from its
+  final review. This writes outside AppInbox. It departs from the rule \"AppInbox is mandatory for
+  every incoming database mutation\". Your approval of question A named one write: an incoming NACK
+  adds a refused peer to the `refusedPeers` field of the `pending-ack` row in the WS server's
+  alm-outbound-admission store. As built, other commits through the same control admission also
+  rewrite that field on the same row: an ACK or an outside-audience NACK from a refused peer takes
+  its entry out, and the server-receipt settlement rewrites the row. Those commits already wrote
+  that row before this change; they now also carry or shrink the list, and never add to it. What
+  AppInbox would cost instead: not measured. Is removing or carrying an entry on those paths covered
+  by your approval?" Options: "Yes, covered (Recommended)" and "No: only the NACK may write it";
+  answer "Yes, covered (Recommended)". So the field is added to by the incoming NACK alone, and
+  carried or shrunk by the commits that already wrote that row. Not asked, as they follow standing
+  rules: a `pending-ack` row of another build is a corrupt record (no legacy, no migration), and
+  both bundle budgets move to the smallest whole KiB above the measure.
 - **Question B, a refusal counted in the receipt record.** This writes outside AppInbox. It departs
   from the rule "AppInbox is mandatory for every incoming database mutation". Rows: the
   confirmation row of the receipt record (`alm-receipt-record`, under review; its one exception
