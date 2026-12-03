@@ -38,7 +38,13 @@ interface StageFixture {
     /** Called in order after the fixture records each settlement, synchronously inside the call that settled it. */
     readonly settlementListeners: ((settlement: ALDeliverySettlement) => void)[];
     readonly diagnostics: ALOutboundRuntimeDiagnosticsEvent[];
-    readonly reportTaskFailure: ReturnType<typeof vi.fn>;
+    /** Each failure the engine reported for a task, in report order. */
+    readonly taskFailures: TaskFailure[];
+}
+
+interface TaskFailure {
+    readonly taskId: string;
+    readonly message: string;
 }
 
 type OpportunityDiagnostic = Extract<ALOutboundRuntimeDiagnosticsEvent, { kind: 'publication-opportunity'; }>;
@@ -51,8 +57,15 @@ interface StageFixtureOptions {
 
 function createStageFixture(options?: StageFixtureOptions): StageFixture {
     const clock = { atMs: START_MS };
-    const reportTaskFailure = vi.fn(() => undefined);
-    const engine = new InboxOutboxEngine({ nowEpochMs: () => clock.atMs, random: () => 0.5, reportTaskFailure });
+    const taskFailures: TaskFailure[] = [];
+    const engine = new InboxOutboxEngine({
+        nowEpochMs: () => clock.atMs,
+        random: () => 0.5,
+        reportTaskFailure: (taskId, error) => {
+            taskFailures.push({ taskId, message: error.message });
+            return undefined;
+        }
+    });
     const submitted: string[][] = [];
     const settlements: ALDeliverySettlement[] = [];
     const settlementListeners: ((settlement: ALDeliverySettlement) => void)[] = [];
@@ -71,7 +84,7 @@ function createStageFixture(options?: StageFixtureOptions): StageFixture {
         },
         diagnostics: (event) => diagnostics.push(event)
     });
-    return { clock, engine, stage, submitted, settlements, settlementListeners, diagnostics, reportTaskFailure };
+    return { clock, engine, stage, submitted, settlements, settlementListeners, diagnostics, taskFailures };
 }
 
 function createLiveMessage(topicId: string, resourceId: string, expiresAtMs: number): ALMessage {
@@ -347,21 +360,18 @@ describe('ALOutboundPublicationStage', () => {
                 throw new Error('settlement sink failed');
             }
         });
-        let failedPasses = 0;
-        fixture.reportTaskFailure.mockImplementation(() => {
-            failedPasses += 1;
-        });
         stageValue(fixture, 'fast-1', { topicId: 'fast' });
         stageValue(fixture, 'slow-1', { topicId: 'slow' });
 
         await vi.waitFor(() => expect(submitted).toEqual(['fast-1', 'slow-1']));
         await vi.waitFor(() => expect(fixture.settlements.filter((settlement) => settlement.kind === 'admission')).toHaveLength(1));
         await new Promise((resolve) => setTimeout(resolve, 0));
-        const failedWhileSlowHeld = failedPasses;
+        const failuresWhileSlowHeld = [...fixture.taskFailures];
         slowSubmit.resolve();
-        await vi.waitFor(() => expect(failedPasses).toBe(1));
+        await vi.waitFor(() => expect(fixture.taskFailures).not.toEqual([]));
 
-        expect(failedWhileSlowHeld).toBe(0);
+        expect(failuresWhileSlowHeld).toEqual([]);
+        expect(fixture.taskFailures).toEqual([{ taskId: TASK_ID, message: 'settlement sink failed' }]);
     });
 
     it('wakes the engine at the earliest next opportunity and not at all once every lane is idle', async () => {
@@ -604,7 +614,7 @@ describe('ALOutboundPublicationStage', () => {
             stagedBytes: 0,
             counters: { admitted: 1 }
         });
-        expect(fixture.reportTaskFailure).not.toHaveBeenCalled();
+        expect(fixture.taskFailures).toEqual([]);
     });
 
     it('writes no opportunity report for a submit that resolves after dispose', async () => {
