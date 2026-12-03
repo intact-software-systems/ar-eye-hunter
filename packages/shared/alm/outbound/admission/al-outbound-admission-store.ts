@@ -250,9 +250,10 @@ export interface ALOutboundOrderingHead {
     readonly seq: number;
     readonly observedSeq: number | undefined;
     /**
-     * The session's carriers share the head and this admission records none of its recipients: the commit also adds
-     * `seq` to the track's room-wide sent position, so a carrier that records never states a recipient behind it
-     * until a receipt names who it reached. Undefined for an admission that moves no floor.
+     * The session's carriers share the head and this admission records none of its recipients but asks for the
+     * ordering report: the commit also adds `seq` to the track's room-wide sent position, so a carrier that records
+     * never states a recipient behind it until the report names whom it reached. Undefined for an admission that
+     * moves no floor.
      */
     readonly roomSentFloor: ALOutboundRoomSentFloorChange | undefined;
 }

@@ -1,3 +1,4 @@
+import type { ALMessage } from '../../../../al-contracts/al-contract.ts';
 import { resolveALMessageExpireAtMs } from '../../../../al-contracts/al-policy.ts';
 import type { ALOutboundDispatchPlan } from '../../al-outbound-message-runtime.ts';
 import type { ALOutboundMessageReadDto, ALOutboundOrderingHead } from '../al-outbound-admission-store.ts';
@@ -50,6 +51,20 @@ export function computeALOutboundSequenceMint<TPrepared>(
         },
         orderingHead: undefined
     };
+}
+
+/**
+ * A sequence waits on the floor only while its copy asked for the report that takes it off: a copy that states no
+ * origin word (a send that skips sequences, ruling 11) asks none, and would hold every later RTC send on the track for
+ * the full wait until its message expired.
+ */
+export function toALOutboundReportedOrderingHead(
+    head: ALOutboundOrderingHead | undefined,
+    msg: ALMessage
+): ALOutboundOrderingHead | undefined {
+    return head?.roomSentFloor === undefined || msg.ordering?.reportAudience === true
+        ? head
+        : { ...head, roomSentFloor: undefined };
 }
 
 /**

@@ -107,7 +107,10 @@ import {
     toALOutboundLivePendingReportSeqs,
     type ALOutboundRoomSentFloorRow
 } from './sequencing/al-outbound-room-sent-floor.ts';
-import { computeALOutboundSequenceMint } from './sequencing/compute-al-outbound-sequence-mint.ts';
+import {
+    computeALOutboundSequenceMint,
+    toALOutboundReportedOrderingHead
+} from './sequencing/compute-al-outbound-sequence-mint.ts';
 import { isALOutboundSequencedRoomSend } from './sequencing/to-al-outbound-minting-plan.ts';
 import {
     AL_OUTBOUND_CARRIER_PRIOR_WALK_LIMIT,
@@ -287,7 +290,7 @@ export class ALOutboundAdmissionReads<TPrepared> {
             clientRecord,
             messageVersion,
             plan,
-            orderingHead: minted.orderingHead,
+            orderingHead: toALOutboundReportedOrderingHead(minted.orderingHead, plan.msg),
             sentPositions,
             sentSnapshot: stored && canonical ? this.toLiveSentSnapshot(stored, canonical, this.nowMs()) : undefined,
             ...control,

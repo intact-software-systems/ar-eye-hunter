@@ -227,6 +227,21 @@ describe('one ordering head per session track, whichever carrier mints on it', (
         expect(observeAtRecipient(third, 'd', 1).status).toBe('gap');
     });
 
+    it('does not hold an RTC send behind a WS send that skipped sequences and so asked for no report (ruling 11)', async () => {
+        const { ws, origin } = createFallbackSession();
+        await sendOnRtc(origin, 'rtc-1', 1);
+        const jump = await enqueueMinted(ws, createRoomBroadcast('jump-300', 'none', 300));
+        expect([jump.ordering?.seq, jump.ordering?.reportAudience]).toEqual([300, undefined]);
+        const startedAtMs = Date.now();
+
+        const next = await sendOnRtc(origin, 'rtc-301', 2);
+
+        expect(next.ordering?.seq).toBe(301);
+        expect(Date.now() - startedAtMs, 'no report is pending for 300').toBeLessThan(AL_ORDERING_REPORT_WAIT_MS / 2);
+        // 300 is the server's to refuse or pass: d, which holds 1, reads 301 past it rather than waiting for it.
+        expect(observeAtRecipient(next, 'd', 1).status).toBe('omitted');
+    });
+
     it('takes the report of a send a terminal receipt already ended (W3)', async () => {
         const { ws, origin } = createFallbackSession();
         await sendOnRtc(origin, 'rtc-1', 1);
@@ -390,8 +405,8 @@ function observeAtRecipient(message: ALMessage, selfPeerId: string, lastContiguo
     }).observation;
 }
 
-/** A WS room broadcast of the session on the ordering key `chat`, asking its outbound for the sequence. */
-function createRoomBroadcast(name: string, ack?: ALAckMode): ALMessage {
+/** A WS room broadcast of the session on the ordering key `chat`, asking its outbound for the sequence unless it states one. */
+function createRoomBroadcast(name: string, ack?: ALAckMode, seq?: number): ALMessage {
     return newALBroadcastMessage(
         {
             createdAtEpochMs: Date.now(),
@@ -400,7 +415,7 @@ function createRoomBroadcast(name: string, ack?: ALAckMode): ALMessage {
             scope: 'room',
             typeId: 'chat.message.v1',
             resource: { name },
-            options: { groupRef: ORIGIN_ROOM, ttlMs: 30_000, ack, ordering: { orderingKey: 'chat' } }
+            options: { groupRef: ORIGIN_ROOM, ttlMs: 30_000, ack, ordering: { orderingKey: 'chat', seq } }
         }
     );
 }
