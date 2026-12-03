@@ -489,8 +489,8 @@ Each question is recorded with the words it was asked in, the options offered, a
     - Both carriers' volatile pairs of one session use one memory backend, so the latest-value row is shared on the
       volatile lane as it is on the durable one. Slice 1 builds it.
 
-11. 2026-12-03, a question from slice 1's sixth fix round, decided under the maintainer's overnight instruction of
-    2026-12-02, to be confirmed. Asked: "Fallback continuity slice 1 (#1006), fix round 6. Every WS-leg send now states
+11. 2026-12-03, a question from slice 1's sixth fix round, first decided under the maintainer's overnight instruction
+    of 2026-12-02 and confirmed by the maintainer on 2026-12-03. Asked: "Fallback continuity slice 1 (#1006), fix round 6. Every WS-leg send now states
     the origin's word, plain `ws` sends included. A send whose sequence the application set past the track's head (1,
     then 300) reaches the server with a carrier prior, which reads 2 to 299 as sent over RTC and passes 300 as an
     omission; the receiver, which the server's copy gives no record, reads a gap past the repair window and invokes its
@@ -511,6 +511,8 @@ Each question is recorded with the words it was asked in, the options offered, a
         receiver, which changes the matrix row a gate asserts; not decided overnight.
     - Taken: "A skipping send states no word". A hand-over mints nothing and keeps the word its RTC admission gave its
       sequence.
+    - Answer: "Skipping send: no word (Recommended)".
+    - That is the option recorded above as "A skipping send states no word (Recommended)", as built.
 12. 2026-12-03, the registry entry of slice 1 (#1006), put by the controller session to the maintainer. Numbered 16
     because slice 2's branch already holds 12 to 15. Asked: "#1006 (T1 slice 1, fallback continuity) adds one entry to
     docs/app-inbox-direct-write-registry.md and its pins: the row family `toALOutboundSentPositionTrackPrefix`, class
@@ -656,6 +658,31 @@ Merge with #1005 (every ordinary RTC room send signed, `main` 9fb620a18, 2026-12
   readmission and the owner row's `originAuthenticated` mark but did not touch the comparison; a re-send from the
   stored row carries the same stored proof.
 
+Merge with main 02e623473 (A7, R10, P4, 2026-12-03):
+
+- **An origin refusal takes no track turn and mints nothing (A7).** The dispatch reads the advertised topic policy and
+  the cached publish grant before any leg; a refused send settles at once, outside its track's order, and the
+  outbound runtime, which mints at admission, never sees it. So a refused lower send holds no track run and leaves no
+  sequence the WS server waits on: the next WS send takes the next sequence. A handed-over leg whose WS re-admission
+  the origin then refuses (its grant revoked meanwhile) ends alone, `rejected`; its WS leg wrote no sent row, so the
+  next WS send's carrier prior names no WS sequence below it. Pinned in `browser-message-track-hand-over.test.ts`,
+  each red when the refused leg takes its track's turn or the re-admission ignores the refusal.
+- **A terminal NACK on a handed-over send ends that send alone (R10 rule 2).** Over WS the trusted server's terminal
+  NACK ends the whole send it names, as on `main`; the lower legs taken with it (`track-order`) and later sends of the
+  track keep their receipt rows. A recipient's late RTC terminal NACK of a handed-over send is refused on RTC, where the
+  message ended at its hand-over, and ends nothing of its WS leg. Pinned in `al-outbound-ws-leg-origin-record.test.ts`;
+  the late NACK's pin is red without the ended-message control check. Settlements are keyed by msgId throughout, so
+  no code path joins the legs of a track at control admission.
+- **P4's control turn shares no path with the track turn.** P4 admits only a control or a receipt in the WS or RTC
+  lane batch's turn (`ALWorkHandler.runInTurn`); the track turn (`KeyedSerialRuns`, 10.5 s) wraps only the dispatch's
+  WS first admissions and hand-overs, whose awaits (the RTC admission, the RTC hand-over, the WS enqueue) never go
+  through `runInTurn`. A control's settlement reaches the registry synchronously and starts a hand-over with `void`,
+  so no control turn waits on a track turn and no track turn waits on a control turn: no deadlock and no double hold,
+  each bound runs on its own timer. A receipt P4 defers by up to one batch step (3 s) only makes the carrier-prior
+  walk name a lower WS send the server already answered, which a server that kept the track passes and one that lost
+  it asks for once: conservative, never a reordering. Not pinned by a test, since no shared path exists.
+- The bundles crossed both budgets: 345.0 and 448.1 KiB, raised to 346 and 449.
+
 Open item, folded into slice 2 by ruling 8: a WS-leg copy that reaches the server after its bounded hold has ended is
 dropped `stale` without an answer, and the sender's handle runs to `receipt-exhausted`.
 
@@ -664,9 +691,10 @@ dropped `stale` without an answer, and the sender's handle runs to `receipt-exha
 Every slice works test first, in a draft pull request, with Opus subagents for building and review. Every slice that
 changes browser code measures both bundle budgets after merging `main`:
 
-- the facade `browser/rallar.ts` measured 343.9 of 345 KiB on slice 1 merged with `main` 9fb620a18 (main's budget is
-  343; 344.1 merged with c1f7ff893);
-- the headless agent measured 446.9 of 448 KiB on the same tree (main's budget is 445; 447.2 merged with c1f7ff893).
+- the facade `browser/rallar.ts` measured 345.0 of 346 KiB on slice 1 merged with `main` 02e623473 (main's budget is
+  343, where `main` measures 343.0; 343.9 merged with 9fb620a18, 344.1 with c1f7ff893);
+- the headless agent measured 448.1 of 449 KiB on the same tree (main's budget is 446; 446.9 merged with 9fb620a18,
+  447.2 with c1f7ff893).
 
 A slice that crosses a budget raises it to the smallest whole KiB above its measurement, as D714 did.
 
