@@ -273,15 +273,7 @@ function createMutationServiceFixture(
         ...({} as GroupMutationRead),
         targetClientSessions: input.clientSessions.map((session) => toClientSessionEntry(session))
     };
-    // The generation policy is the real one; the rest of the compute is a no-op.
-    const generationDecision = canConnectGroupPresenceAtGeneration({
-        clientSessions: input.clientSessions.map((session) => toClientSessionEntry(session).value),
-        connectionGenerationId: 'ws-generation-1',
-        nowEpochMs: 2_000
-    });
-    const computed = (generationDecision.allowed
-        ? { outcome: 'no-op', receipt: {} }
-        : { outcome: 'rejected', policyDenial: generationDecision }) as GroupMutationComputed;
+    const computed = computeGenerationPolicyOutcome(input.clientSessions);
     const service: GroupStateMutationService = {
         read: async (receivedCommand) => {
             expect(receivedCommand).toBe(command);
@@ -300,18 +292,28 @@ function createMutationServiceFixture(
             phases.push('mutation-compute');
             return computed;
         },
-        validate: (receivedCommand, receivedRead, receivedComputed) => {
-            expect(receivedCommand).toBe(command);
-            expect(receivedRead).toBe(read);
-            expect(receivedComputed).toBe(computed);
-            phases.push('mutation-validate');
-            return [];
+        validate: () => {
+            throw new Error('The presence decision leaves validation to the handler');
         },
         write: async () => {
             throw new Error('The presence decision must not own the transaction write');
         }
     };
     return { computed, read, service };
+}
+
+/** The real generation policy over the session's rows; the rest of the compute is a no-op. */
+function computeGenerationPolicyOutcome(
+    clientSessions: CreateDecisionDependenciesInput['clientSessions']
+): GroupMutationComputed {
+    const generationDecision = canConnectGroupPresenceAtGeneration({
+        clientSessions: clientSessions.map((session) => toClientSessionEntry(session).value),
+        connectionGenerationId: 'ws-generation-1',
+        nowEpochMs: 2_000
+    });
+    return (generationDecision.allowed
+        ? { outcome: 'no-op', receipt: {} }
+        : { outcome: 'rejected', policyDenial: generationDecision }) as GroupMutationComputed;
 }
 
 function toClientSessionEntry(

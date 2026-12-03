@@ -21,7 +21,8 @@ import {
     createRuntimeStatePostgresSql,
     requirePostgresClient,
     requirePostgresDatabaseUrl,
-    withPostgresClients
+    withPostgresClients,
+    type PostgresSql
 } from '../../../runtime-state/postgres/postgres-runtime-state-client-fixtures.ts';
 import { deletePostgresRunRows, NO_POSTGRES_RUN_ROWS, readPostgresRunRowCounts } from './delete-postgres-run-rows.ts';
 import {
@@ -63,40 +64,44 @@ export async function withWsCloseInterleavingRun(test: (run: WsCloseInterleaving
         clientCount: 3,
         createClient: async () => await createRuntimeStatePostgresSql(requirePostgresDatabaseUrl(), 4)
     }, async (clients) => {
-        const setupSql = requirePostgresClient(clients, 0);
-        const runId = crypto.randomUUID();
-        const hold = createWorkerHold();
-        const connectingTrace = createPostgresAppInboxWorkerTrace();
+        const run = createWsCloseInterleavingRun(clients);
         try {
-            const run: WsCloseInterleavingRun = {
-                setupSql,
-                runId,
-                scope: { applicationId: 'ws-close-interleaving-test', workspaceId: runId },
-                authSession: toPostgresRunAuthSession('bob', runId, Date.now()),
-                connecting: createWorkerRuntime({
-                    sql: requirePostgresClient(clients, 1),
-                    serviceId: 'ws-close-interleaving-held',
-                    hold,
-                    trace: connectingTrace
-                }),
-                connectingTrace,
-                hold,
-                closing: createWorkerRuntime({
-                    sql: requirePostgresClient(clients, 2),
-                    serviceId: 'ws-close-interleaving-close',
-                    hold: null,
-                    trace: createPostgresAppInboxWorkerTrace()
-                })
-            };
             await run.connecting.authSessions.putSession(run.authSession);
             await test(run);
         }
         finally {
-            hold.release();
-            await deletePostgresRunRows(setupSql, runId);
+            run.hold.release();
+            await deletePostgresRunRows(run.setupSql, run.runId);
         }
-        expect(await readPostgresRunRowCounts(setupSql, runId)).toEqual(NO_POSTGRES_RUN_ROWS);
+        expect(await readPostgresRunRowCounts(run.setupSql, run.runId)).toEqual(NO_POSTGRES_RUN_ROWS);
     });
+}
+
+/** The run over three clients: setup, the held server's worker, and the closing server's worker. */
+function createWsCloseInterleavingRun(clients: readonly PostgresSql[]): WsCloseInterleavingRun {
+    const runId = crypto.randomUUID();
+    const hold = createWorkerHold();
+    const connectingTrace = createPostgresAppInboxWorkerTrace();
+    return {
+        setupSql: requirePostgresClient(clients, 0),
+        runId,
+        scope: { applicationId: 'ws-close-interleaving-test', workspaceId: runId },
+        authSession: toPostgresRunAuthSession('bob', runId, Date.now()),
+        connecting: createWorkerRuntime({
+            sql: requirePostgresClient(clients, 1),
+            serviceId: 'ws-close-interleaving-held',
+            hold,
+            trace: connectingTrace
+        }),
+        connectingTrace,
+        hold,
+        closing: createWorkerRuntime({
+            sql: requirePostgresClient(clients, 2),
+            serviceId: 'ws-close-interleaving-close',
+            hold: null,
+            trace: createPostgresAppInboxWorkerTrace()
+        })
+    };
 }
 
 export function toWsCloseInterleavingConnection(

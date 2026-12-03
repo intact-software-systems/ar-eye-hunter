@@ -133,11 +133,7 @@ async function measureCoMemberConnect({ setupSql, sql, runId }: ConnectStatement
     const connectTransaction = requireConnectTransaction(log);
     const beforeTransaction = log.statements.slice(0, log.statements.indexOf(connectTransaction[0]!));
     const reads = beforeTransaction.filter((statement) => statement.transaction === null && statement.text.includes('runtime_state_store'));
-    const leaseReads = log.statements.filter(({ text }) => text.includes('rtc_topology_delivery_stream'));
-    // The holder's lease is one primary-key read of the stream table, in the read phase and never in the transaction.
-    expect(leaseReads).toHaveLength(1);
-    expect(leaseReads[0]!.transaction).toBeNull();
-    expect(beforeTransaction).toContain(leaseReads[0]);
+    expectOneHolderLeaseRead(log, beforeTransaction);
     // Runtime-state statements only, under the worker runtime's cache-less group read (no current-snapshot cache).
     expect(reads.length, reads.map(({ text }) => text.slice(0, 80)).join('\n')).toBeLessThanOrEqual(7);
     expect(countValueOccurrences(reads, AUTH_SESSIONS_BY_SESSION_NAMESPACE)).toBe(1);
@@ -152,6 +148,17 @@ async function measureCoMemberConnect({ setupSql, sql, runId }: ConnectStatement
         `${toPostgresRunAuthSession('alice', runId, atEpochMs).sessionId}-generation`,
         `${bob.sessionId}-generation`
     ].toSorted());
+}
+
+/** The holder's lease is one primary-key read of the stream table, in the read phase and never in the transaction. */
+function expectOneHolderLeaseRead(
+    log: PostgresStatementLog,
+    beforeTransaction: readonly RecordedPostgresStatement[]
+): void {
+    const leaseReads = log.statements.filter(({ text }) => text.includes('rtc_topology_delivery_stream'));
+    expect(leaseReads).toHaveLength(1);
+    expect(leaseReads[0]!.transaction).toBeNull();
+    expect(beforeTransaction).toContain(leaseReads[0]);
 }
 
 /** A worker runtime whose connects read the holder's lease with the production function over its own client. */

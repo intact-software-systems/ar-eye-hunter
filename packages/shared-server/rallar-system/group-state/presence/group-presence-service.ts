@@ -26,7 +26,7 @@ import type {
     GroupStateService
 } from '../group-state-service-contracts.ts';
 import { GroupMutationIdempotencyConflictError } from '../group-state-service.ts';
-import type { GroupMutationComputed } from '../mutation/group-mutation-contracts.ts';
+import type { GroupMutationCommand, GroupMutationComputed } from '../mutation/group-mutation-contracts.ts';
 import type { GroupMutationRead } from '../mutation/group-mutation-contracts.ts';
 import { toGroupMutationAttemptFacts } from '../mutation/to-group-mutation-attempt-facts.ts';
 import type { GroupPresenceSessionCleanupAppInboxPayload } from './group-presence-session-cleanup-app-inbox-payload.ts';
@@ -52,6 +52,15 @@ interface ReadAndComputeGroupPresenceConnectInput {
     readonly command: GroupStateMutationCommand;
     readonly mutationService: GroupStateMutationService;
     readonly sessionGenerationLifecycle: WsSessionGenerationLifecycleService;
+}
+
+type ConnectPresenceOperation = Extract<GroupMutationCommand, { operation: 'connectPresence'; }>;
+
+interface ResolveGroupPresenceConnectInput extends ReadAndComputeGroupPresenceConnectInput {
+    readonly operation: ConnectPresenceOperation;
+    readonly identity: WsSessionHighWaterIdentity;
+    readonly lifecycleRead: WsSessionGenerationLifecycleRead;
+    readonly mutationReading: PromiseSettledResult<GroupMutationRead>;
 }
 
 interface ToGroupPresenceObservationInput {
@@ -104,51 +113,63 @@ export async function readAndComputeGroupPresenceConnect(
     if (operation.operation !== 'connectPresence') {
         throw new TypeError('Group presence connect command is invalid');
     }
-    const observedAtEpochMs = operation.input.connectedAtEpochMs ?? input.command.facts.nowEpochMs;
     const identity = toGroupHighWaterIdentity({
         scope: operation.aggregateRef,
         principalId: operation.input.principalId,
         sessionId: operation.sessionId
     });
-    const lifecycle = input.sessionGenerationLifecycle;
     // Settled rather than all: a closed session is inactive whatever its discarded mutation read did.
     const [lifecycleReading, mutationReading] = await Promise.allSettled([
-        lifecycle.read(identity),
+        input.sessionGenerationLifecycle.read(identity),
         input.mutationService.read(input.command)
     ]);
-    const lifecycleRead = requireSettledValue(lifecycleReading);
-    const observation = toGroupPresenceObservation({
+    return resolveGroupPresenceConnect({
+        ...input,
+        operation,
         identity,
-        observedAtEpochMs,
-        connectionGenerationId: operation.input.connectionGenerationId,
+        lifecycleRead: requireSettledValue(lifecycleReading),
         mutationReading
     });
-    const inactive: InactiveGroupPresenceResult = {
-        status: 'inactive',
-        sessionId: operation.sessionId,
-        generationId: operation.input.generationId
-    };
+}
+
+/**
+ * The connect's three checks, in order, so each earlier refusal keeps its own answer: the close's time rule, then the
+ * mutation compute with its generation policy, and last, for a connect both admit, the recorded close of the asserted
+ * socket generation, which is inactive whatever its time.
+ */
+function resolveGroupPresenceConnect(decision: ResolveGroupPresenceConnectInput): GroupPresenceConnectOutcome {
+    const { operation, lifecycleRead } = decision;
+    const lifecycle = decision.sessionGenerationLifecycle;
+    const observedAtEpochMs = operation.input.connectedAtEpochMs ?? decision.command.facts.nowEpochMs;
+    const observation = toGroupPresenceObservation({
+        identity: decision.identity,
+        observedAtEpochMs,
+        connectionGenerationId: operation.input.connectionGenerationId,
+        mutationReading: decision.mutationReading
+    });
     if (lifecycle.isObservedAtClosed(observation, lifecycleRead)) {
-        return inactive;
+        return toInactiveGroupPresence(operation);
     }
-    const read = requireSettledValue(mutationReading);
-    const computed = input.mutationService.compute(input.command, read);
-    // Last, so every refusal above keeps its own answer: a connect they admit that names the socket generation the
-    // session's close row records as closed is inactive whatever its time.
+    const read = requireSettledValue(decision.mutationReading);
+    const computed = decision.mutationService.compute(decision.command, read);
     if (
         isAdmittedMutation(computed) &&
         isWsSessionGenerationRecordedClosed(operation.input.connectionGenerationId, lifecycleRead)
     ) {
-        return inactive;
+        return toInactiveGroupPresence(operation);
     }
     const lifecycleGuardFacts = {
-        ...identity,
+        ...decision.identity,
         generationId: operation.input.generationId,
         generationStartedAtEpochMs: observedAtEpochMs,
         expireAtEpochMs: resourceInboxRetryExpiryAtEpochMs(observedAtEpochMs)
     };
     const lifecycleGuard = lifecycle.computeConnectGuard(lifecycleGuardFacts, lifecycleRead);
     return { status: 'ready-to-commit', computed, read, lifecycleGuardFacts, lifecycleRead, lifecycleGuard };
+}
+
+function toInactiveGroupPresence(operation: ConnectPresenceOperation): InactiveGroupPresenceResult {
+    return { status: 'inactive', sessionId: operation.sessionId, generationId: operation.input.generationId };
 }
 
 /**

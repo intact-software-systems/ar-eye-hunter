@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
+import type { ClientAuthorisedWsSessionConnectAppInboxPayload } from '@shared-server/rallar-system/client-state/inbox/app-client-inbox-contracts.ts';
 import { toAuthorisedWsClientConnection } from '@shared-server/rallar-system/client-state/inbox/authorised-ws-client-app-inbox.ts';
 import {
     CLIENT_STATE_SESSIONS_NAMESPACE,
@@ -23,7 +24,8 @@ import {
 } from './test-support/delete-postgres-run-rows.ts';
 import {
     createPostgresAppInboxWorkerRuntime,
-    createPostgresAppInboxWorkerTrace
+    createPostgresAppInboxWorkerTrace,
+    type PostgresAppInboxWorkerRuntime
 } from './test-support/postgres-app-inbox-worker-runtime.ts';
 import { readPostgresHeldGenerations } from './test-support/read-postgres-held-generations.ts';
 import {
@@ -69,21 +71,7 @@ async function measureDisconnect(setupSql: PSqlSql, sql: PSqlSql, runId: string)
         atEpochMs: Date.now(),
         trace: createPostgresAppInboxWorkerTrace()
     });
-    const authSession = toPostgresRunAuthSession('bob', runId, Date.now());
-    await runtime.authSessions.putSession(authSession);
-    const input = { ...scope, clientInstanceId: 'browser', connectedAtEpochMs: Date.now() };
-    const connection = toAuthorisedWsClientConnection({ authSession, generationId: `${runId}-generation`, input });
-    const connected = await runtime.runUntilCompletion(async () =>
-        await runtime.client.writeAuthorisedWsClientConnect({
-            authSession,
-            generationId: connection.generationId,
-            ticketDigest: await putAuthorisedWsTestTicket(runtime.authSessions, authSession),
-            holderId: runId,
-            traceId: 'trace-authorised-ws-disconnect-statements',
-            input
-        })
-    );
-    expect(connected.right?.status).toBe('ok');
+    const connection = await connectMeasuredSocket(runtime, scope, runId);
     expect(await readPostgresHeldGenerations(setupSql, runId)).toEqual([connection.generationId]);
     log.statements.length = 0;
 
@@ -110,6 +98,30 @@ async function measureDisconnect(setupSql: PSqlSql, sql: PSqlSql, runId: string)
     expect(reads.length).toBe(UNRECORDED_DISCONNECT_RUNTIME_STATE_READS + 1);
     expect(transaction.length).toBe(UNRECORDED_DISCONNECT_TRANSACTION_STATEMENTS + 1);
     expect(await readPostgresHeldGenerations(setupSql, runId)).toEqual([]);
+}
+
+/** Bob's socket, connected through the runtime's worker before the measured disconnect. */
+async function connectMeasuredSocket(
+    runtime: PostgresAppInboxWorkerRuntime,
+    scope: StateScope,
+    runId: string
+): Promise<ClientAuthorisedWsSessionConnectAppInboxPayload> {
+    const authSession = toPostgresRunAuthSession('bob', runId, Date.now());
+    await runtime.authSessions.putSession(authSession);
+    const input = { ...scope, clientInstanceId: 'browser', connectedAtEpochMs: Date.now() };
+    const connection = toAuthorisedWsClientConnection({ authSession, generationId: `${runId}-generation`, input });
+    const connected = await runtime.runUntilCompletion(async () =>
+        await runtime.client.writeAuthorisedWsClientConnect({
+            authSession,
+            generationId: connection.generationId,
+            ticketDigest: await putAuthorisedWsTestTicket(runtime.authSessions, authSession),
+            holderId: runId,
+            traceId: 'trace-authorised-ws-disconnect-statements',
+            input
+        })
+    );
+    expect(connected.right?.status).toBe('ok');
+    return connection;
 }
 
 /** The disconnect's transaction is the one that writes the generation's close high-water row. */
