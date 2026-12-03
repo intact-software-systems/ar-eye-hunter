@@ -75,7 +75,8 @@ is cached, at the dequeue that first has it otherwise), and the sent policy adop
 [`computeRtcReceiptKeyRefusal`](../../multicast/receipt-proof/compute-rtc-receipt-key-refusal.ts) refuses that
 plan's leg `unsupported`, so a fallback carrier takes it, when the page holds no WebCrypto, a counted session the
 snapshot names live registered no publication key, or a unicast names no room; a send that counts nobody is not
-judged.
+judged. A held send whose audience was frozen before it was held is judged the same way at the dequeue that first has
+its room: its stored frame carries no proof until a dispatch sends it, so a later dequeue of a sent row is left alone.
 A hint names what is missing as inclusive `ALSeqRange` `{ from, to }` ranges (`missingRanges`, at
 most `AL_MESSAGE_RESOURCE_LIMITS.repairRanges` = 128, the most a 256 window can hold), as the
 `al.control.nack.v5` and `al.control.repair.v3` payloads and the planner's NACK plan do;
@@ -1829,7 +1830,8 @@ it inside the dispatch's own commit, a conflicting commit decides again from a f
 own planning decides, as for any stored send. A dequeue also ends an `unsupported` re-plan, as it ends `no-publish-grant`
 (S8ii-R2): a held send its carrier cannot take at its freezing dequeue (a keyless counted recipient, a room past the RTC
 room limit, or any other `unsupported` refusal met there) settles `rejected`, its receipt deleted in the dequeue's own
-commit, and the fallback does not take it, since no fallback-capable leg is ever held. The site is the re-plan's own
+commit, and the fallback does not take it, since no fallback-capable leg is ever held. A held send frozen before it was
+held ends so too when the dequeue that first has its room meets a keyless counted recipient. The site is the re-plan's own
 (`ALOutboundReplanSite`): the retransmit and the ack-timeout retry keep their silent drop of an `unsupported` re-plan,
 so the receipt still runs on to `receipt-exhausted`, which the fallback takes, and an `unauthorized` re-plan keeps its
 silent drop at every site.

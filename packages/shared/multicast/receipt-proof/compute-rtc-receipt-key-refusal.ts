@@ -28,9 +28,10 @@ export interface ComputeRtcReceiptKeyRefusalInput {
  * cached snapshot yet is not judged, nor one that counts nobody, which is complete at admission.
  *
  * Only a message's first dispatch is judged, as only it states the keys its sent row keeps: a first admission or a
- * hand-over (a non-stored stage) of any target mode, and the stored plan that freezes a multicast's audience, which
- * names its counted recipients for the first time. A stored plan of an audience frozen before, or of a unicast, is
- * left alone.
+ * hand-over (a non-stored stage) of any target mode, and the stored plan of a frozen multicast that was never sent --
+ * one that freezes its audience now, or one frozen before it was held whose stored frame carries no proof yet, since
+ * the dispatch that first sends a room send signs it and stores that proof (D756). A stored plan of a signed frame, or
+ * of a unicast, is left alone.
  */
 export function computeRtcReceiptKeyRefusal(
     input: ComputeRtcReceiptKeyRefusalInput
@@ -49,8 +50,9 @@ export function computeRtcReceiptKeyRefusal(
 }
 
 function isRtcFirstDispatch(input: ComputeRtcReceiptKeyRefusalInput): boolean {
-    return !input.storedSend || (resolveALFrozenMulticastAudience(input.original.targets) === undefined &&
-        resolveALFrozenMulticastAudience(input.msg.targets) !== undefined);
+    const { original, msg } = input;
+    return !input.storedSend || (resolveALFrozenMulticastAudience(msg.targets) !== undefined &&
+        (resolveALFrozenMulticastAudience(original.targets) === undefined || original.proof === undefined));
 }
 
 function resolveRtcReceiptKeyRefusalReason(

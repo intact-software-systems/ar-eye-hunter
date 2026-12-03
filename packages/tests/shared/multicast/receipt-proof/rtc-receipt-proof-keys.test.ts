@@ -32,7 +32,8 @@ import {
     createRtcOriginOverlayFixture,
     ORIGIN_ROOM,
     toOriginFrozenTargets,
-    type CapturedChannel
+    type CapturedChannel,
+    type RtcOriginOverlayFixture
 } from '../rtc-origin-overlay-fixture.ts';
 
 import { signTestALReceiptControl, toTestALAckPayload } from '../../../al-control-test-payloads.ts';
@@ -235,7 +236,7 @@ describe('the keys an RTC origin freezes for the recipients its receipt counts',
     });
 
     it('passes a stored send whose recipient left', async () => {
-        const message = createFrozenMulticast(['b', 'c']);
+        const message = createSentFrozenMulticast(['b', 'c']);
         const left = createOriginSnapshot(['a', 'b'], 5);
 
         const refusal = computeRtcReceiptKeyRefusal({
@@ -267,7 +268,7 @@ describe('the keys an RTC origin freezes for the recipients its receipt counts',
 
     it('leaves a replan of an already frozen stored send alone when a recipient has since lost its key', async () => {
         const keys = await createPageKeys(['b', 'c']);
-        const message = createFrozenMulticast(['b', 'c']);
+        const message = createSentFrozenMulticast(['b', 'c']);
         const room = createKeyedRoom({ b: keys.b! });
         const stored = captureALOutboundPolicy({ ...createFrozenPlan('receiver'), receiptProofKeys: keys });
 
@@ -284,6 +285,24 @@ describe('the keys an RTC origin freezes for the recipients its receipt counts',
 
         expect(refusal.right).toBe(message);
         expect(toALOutboundSentPolicy(stored, replanned).receiptProofKeys).toEqual(keys);
+    });
+
+    it('judges a stored plan of a send frozen before it was held while its frame carries no proof', async () => {
+        const unsent = createFrozenMulticast(['b', 'c']);
+        const room = createKeyedRoom(await createPageKeys(['b']));
+        const judge = (message: ALMessage) =>
+            computeRtcReceiptKeyRefusal({
+                msg: message,
+                original: message,
+                effective: createEffectivePolicy(message, 'receiver'),
+                room,
+                canVerify: true,
+                storedSend: true,
+                nowMs: Date.now()
+            });
+
+        expect(judge(unsent).left?.dropReason).toBe(KEYLESS_DETAIL);
+        expect(judge(createSentFrozenMulticast(['b', 'c'])).right).toBeDefined();
     });
 
     it('refuses a captured key record with an empty session id', async () => {
@@ -385,19 +404,8 @@ describe('an RTC origin\'s receipted leg over a keyless recipient', () => {
         fixture.groups.accept('room', toArrivingRoom(await createPageKeys(['b'])));
         await vi.advanceTimersByTimeAsync(5_000);
 
-        const keys = (await fixture.resources.admissionStore.readStoredMessage(message.id.msgId))?.policy.receiptProofKeys;
-        await vi.advanceTimersByTimeAsync(60_000);
-
         expect(held.verdict).toMatchObject({ kind: 'admitted', queuedAttempts: 0 });
-        expect(keys).toBeUndefined();
-        expect([...fixture.channels.b!.sent, ...fixture.channels.c!.sent, ...fixture.channels.d!.sent]).toEqual([]);
-        expect(fixture.settlements.map((settlement) => settlement.kind)).toEqual(['attempt-settled', 'admission']);
-        expect(fixture.settlements[1]).toMatchObject({
-            kind: 'admission',
-            verdict: { kind: 'refused', reason: 'unsupported', detail: expect.stringContaining('registered no publication key') }
-        });
-        expect(await fixture.resources.admissionStore.readPendingAck({ originPeerId: 'a', msgId: message.id.msgId }))
-            .toBeUndefined();
+        await expectRejectedAtFreezingDequeue(fixture, message, KEYLESS_DETAIL);
     });
 
     it('a held already-frozen send states its keys at the dequeue that first sees its room', async () => {
@@ -411,31 +419,18 @@ describe('an RTC origin\'s receipted leg over a keyless recipient', () => {
         expect(fixture.channels.b!.sent.length).toBeGreaterThan(0);
         expect((await fixture.resources.admissionStore.readStoredMessage(message.id.msgId))?.policy.receiptProofKeys)
             .toEqual(keys);
+        // The proof its first dispatch stored is what tells every later dequeue of the row that it was sent.
+        expect((await fixture.resources.admissionStore.readSentMessage(message.id.msgId))?.msg.proof).toBeDefined();
     });
 
-    it('Limit: a held already-frozen send to a keyless recipient is sent and left to its receipt timeout', async () => {
-        // Limit (S8-i): the stored plan of a send frozen before its admission is never judged, so a fix would refuse it unsupported and send nothing.
-        const keys = await createPageKeys(['b']);
+    it('a held already-frozen send is settled rejected at the dequeue that first keys its room if a counted recipient is keyless', async () => {
         const { fixture, message, held, toArrivingRoom } = await holdWithoutRoomSnapshot('held-frozen-keyless', ['b', 'c']);
 
-        fixture.groups.accept('room', toArrivingRoom(keys));
-        await advanceUntilSent(fixture.channels.c!);
+        fixture.groups.accept('room', toArrivingRoom(await createPageKeys(['b'])));
+        await vi.advanceTimersByTimeAsync(5_000);
 
         expect(held.verdict).toMatchObject({ kind: 'admitted', queuedAttempts: 0 });
-        expect(fixture.channels.c!.sent.length).toBeGreaterThan(0);
-        expect((await fixture.resources.admissionStore.readStoredMessage(message.id.msgId))?.policy.receiptProofKeys)
-            .toEqual(keys);
-        expect(fixture.settlements.filter((settlement) => settlement.kind === 'admission')).toEqual([]);
-        // The Limit is per recipient: `b`'s key was frozen, `c` has none, so even `c`'s own signed ACK keys nobody.
-        const ownAck = await signTestALReceiptControl(await createAvailablePublicationCryptoFixture(), {
-            type: 'ack',
-            payload: toTestALAckPayload({ ackedMsgId: message.id.msgId, fromPeerId: 'c', toPeerId: 'a', observedAtEpochMs: Date.now() })
-        });
-        expect(
-            await fixture.manager.acceptControlMessage(
-                newALAckControlMessage({ v: 4, msgId: 'ack-c-own', senderId: 'c', ts: Date.now(), traceId: 'trace-limit' }, ownAck.payload)
-            )
-        ).toMatchObject({ kind: 'rejected', proofRefusal: { kind: 'unknown-key', claimedRecipientPeerId: 'c', channelPeerId: 'c' } });
+        await expectRejectedAtFreezingDequeue(fixture, message, KEYLESS_DETAIL);
     });
 
     it('counts the recipients its dequeue froze, so a counted recipient\'s own unsigned ACK there is missing-proof', async () => {
@@ -457,37 +452,17 @@ describe('an RTC origin\'s receipted leg over a keyless recipient', () => {
         });
     });
 
-    it('Limit: a send whose row froze no key reads unknown-key and runs to its retry', async () => {
-        // Limit (S8-i): a held already-frozen send whose room keys none of its counted recipients is sent unjudged and
-        // stores no key record, so even a recipient's own signed ACK keys nobody; its receipt retries, then times out.
+    it('a held already-frozen send whose room keys none of its counted recipients is settled rejected there', async () => {
         const { fixture, message, toArrivingRoom } = await holdWithoutRoomSnapshot('held-frozen-unkeyed', ['b', 'c']);
-        fixture.groups.accept('room', toArrivingRoom({}));
-        await advanceUntilSent(fixture.channels.c!);
-        const sentBefore = fixture.channels.c!.sent.length;
-        const c = await createAvailablePublicationCryptoFixture();
-        const ack = await signTestALReceiptControl(c, {
-            type: 'ack',
-            payload: toTestALAckPayload({
-                ackedMsgId: message.id.msgId,
-                fromPeerId: 'c',
-                toPeerId: 'a',
-                observedAtEpochMs: Date.now()
-            })
-        });
 
-        const admitted = await fixture.manager.acceptControlMessage(
-            newALAckControlMessage({ v: 4, msgId: 'ack-c', senderId: 'c', ts: Date.now(), traceId: 'trace-limit' }, ack.payload)
-        );
+        fixture.groups.accept('room', toArrivingRoom({}));
         await vi.advanceTimersByTimeAsync(5_000);
 
-        expect(sentBefore).toBeGreaterThan(0);
-        expect((await fixture.resources.admissionStore.readStoredMessage(message.id.msgId))?.policy.receiptProofKeys)
-            .toBeUndefined();
-        expect(admitted).toMatchObject({
-            kind: 'rejected',
-            proofRefusal: { kind: 'unknown-key', claimedRecipientPeerId: 'c', channelPeerId: 'c' }
-        });
-        expect(fixture.channels.c!.sent.length).toBeGreaterThan(sentBefore);
+        await expectRejectedAtFreezingDequeue(
+            fixture,
+            message,
+            'RTC receipt cannot be verified: 2 of 2 counted recipients registered no publication key'
+        );
     });
 
     it('defers a durable room unicast held without its room snapshot, storing nothing, and judges it when it is admitted again', async () => {
@@ -654,6 +629,25 @@ async function holdWithoutRoomSnapshot(resourceId: string, frozenPeerIds?: reado
     return { fixture, message, held, toArrivingRoom };
 }
 
+/** The held send ended `rejected` at its freezing dequeue (D597): nothing sent, no key record, no receipt row. */
+async function expectRejectedAtFreezingDequeue(
+    fixture: RtcOriginOverlayFixture,
+    message: ALMessage,
+    detail: string
+): Promise<void> {
+    const { admissionStore } = fixture.resources;
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect((await admissionStore.readStoredMessage(message.id.msgId))?.policy.receiptProofKeys).toBeUndefined();
+    expect([...fixture.channels.b!.sent, ...fixture.channels.c!.sent, ...fixture.channels.d!.sent]).toEqual([]);
+    expect(fixture.settlements.map((settlement) => settlement.kind)).toEqual(['attempt-settled', 'admission']);
+    expect(fixture.settlements[1]).toMatchObject({
+        kind: 'admission',
+        verdict: { kind: 'refused', reason: 'unsupported', detail }
+    });
+    expect(await admissionStore.readPendingAck({ originPeerId: 'a', msgId: message.id.msgId })).toBeUndefined();
+}
+
 /**
  * Moves fake time on, within the five seconds a held send's freezing dequeue has, until `channel` carried a send: that
  * dequeue signs it with real WebCrypto (D758), which fake time alone does not run.
@@ -672,6 +666,14 @@ function createFrozenMulticast(recipientPeerIds: readonly string[]): ALMessage {
         resource: {}
     });
     return { ...message, targets: toOriginFrozenTargets(recipientPeerIds, 4) };
+}
+
+/** A frozen multicast as its first dispatch stored it: signed, as every RTC room send is (D756). */
+function createSentFrozenMulticast(recipientPeerIds: readonly string[]): ALMessage {
+    return {
+        ...createFrozenMulticast(recipientPeerIds),
+        proof: { alg: 'ES256', keyId: 'k'.repeat(43), signature: 's'.repeat(86) }
+    };
 }
 
 function createEffectivePolicy(message: ALMessage, algo: ALAckAlgo): ALQosEffectivePolicy {

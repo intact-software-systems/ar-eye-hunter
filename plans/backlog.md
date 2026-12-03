@@ -243,10 +243,6 @@ and it has no status list.
   `unsupported`, since no presence row can key its addressee; before Slice 8
   it was admitted. No product caller sends one; one that did degrades to WS
   under the fallback or is refused under `rtc` alone.
-- A held send frozen before it was held (S8-i, D585) adopts its receipt keys
-  at the dequeue that first sees its room, for each counted recipient the room
-  keys; one the room does not key there is sent to, its control reads
-  `unknown-key`, and its receipt runs to the retry or the fallback.
 - A lost forwarded hop-end (S8-i, D587; pre-existing for the relay-authored
   NACK): a forwarded hop-end lost on the relay-to-origin hop while the relay's
   terminal ACK arrives leaves that recipient unconfirmed until the deadline.
