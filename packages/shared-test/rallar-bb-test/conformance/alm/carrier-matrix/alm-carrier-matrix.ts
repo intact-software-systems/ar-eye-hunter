@@ -281,6 +281,13 @@ const T2_STALE_CACHE_REFUSES_UNDER_RTC = {
     limit: 'Under `rtc` alone a cache older than the addressee\'s grant refuses a send the server would deliver'
 } as const satisfies AlmCarrierProof;
 
+/** R1: each browser session charges its own hop-ordered sends to their track's rate, whichever carrier it sends on. */
+const ORDERED_TRACK_PAST_ITS_RATE = {
+    kind: 'stated',
+    outcome: { kind: 'refused', by: 'origin', reason: 'capacity' },
+    proofs: [{ kind: 'lane-cell', scenarioKey: 'ordered-track-rate' }]
+} as const satisfies AlmCarrierMatrixCell;
+
 /**
  * Each capability whose outcome differs by carrier on purpose, or that a single carrier proves, and what proves each
  * cell. A scenario a cell names runs over exactly the carriers that name it: it takes them from here
@@ -1188,6 +1195,15 @@ export const ALM_CARRIER_MATRIX = {
                     closedBy: 'one lifecycle across the hand-over to WS, then `fenced-catch-up` over this carrier'
                 }]
             }
+        }
+    },
+    'ordered-track-past-its-rate': {
+        statement:
+            'A hop-ordered track past its rate is refused at the call: the session that sends it ends the send `rejected`, limit `ordered-track-rate`, before any carrier attempt, so no carrier, WS included, carries it.',
+        cells: {
+            ws: ORDERED_TRACK_PAST_ITS_RATE,
+            rtc: ORDERED_TRACK_PAST_ITS_RATE,
+            'rtc-with-ws-fallback': ORDERED_TRACK_PAST_ITS_RATE
         }
     }
 } as const satisfies AlmCarrierMatrix;
