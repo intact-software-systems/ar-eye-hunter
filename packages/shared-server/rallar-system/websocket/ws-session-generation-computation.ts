@@ -37,9 +37,13 @@ export interface WsSessionGenerationCloseFacts extends WsSessionGenerationFacts 
     readonly expireAtEpochMs: number;
 }
 
-/** A session observed at an instant, on a WebSocket generation whose start is known, or `null` when it is not. */
+/**
+ * A session observed at an instant on the WebSocket generation it asserts, with that generation's start when a live row
+ * records it, or `null` when none does.
+ */
 export interface WsSessionObservation extends WsSessionHighWaterIdentity {
     readonly observedAtEpochMs: number;
+    readonly connectionGenerationId: string;
     readonly generation: WsSessionGenerationStart | null;
 }
 
@@ -119,8 +123,10 @@ export function isWsSessionGenerationClosed(
 }
 
 /**
- * An observation of a generation that started after the closed one is not refused by its time: that generation never
- * closed. Without its start no generation is exempt, and an observation at or before the close is refused.
+ * An observation asserting the closed generation is refused whatever its time: its client-state row can still read
+ * live, or already read gone, when the close is recorded, so neither the row nor the time can exempt it. Any other
+ * observation is judged by its time: one of a generation that started after the closed one is not refused, as that
+ * generation never closed, and without its start no generation is exempt at or before the close.
  */
 export function isWsSessionObservedAtClosed(
     observation: WsSessionObservation,
@@ -128,9 +134,13 @@ export function isWsSessionObservedAtClosed(
 ): boolean {
     requireObservation(observation);
     requireLifecycleRead(observation, read);
-    return read.state?.status === 'closed' &&
+    if (read.state?.status !== 'closed') {
+        return false;
+    }
+    return observation.connectionGenerationId === read.state.generationId || (
         observation.observedAtEpochMs <= read.state.disconnectedAtEpochMs &&
-        (observation.generation === null || !isNewerGeneration(observation.generation, read.state));
+        (observation.generation === null || !isNewerGeneration(observation.generation, read.state))
+    );
 }
 
 /**
@@ -418,9 +428,12 @@ function requireGenerationFacts(facts: WsSessionGenerationFacts): void {
 function requireObservation(observation: WsSessionObservation): void {
     requireIdentity(observation);
     requireEpoch(observation.observedAtEpochMs, 'WebSocket session observation');
+    requireString(observation.connectionGenerationId, 'WebSocket generation id');
     if (observation.generation !== null) {
-        requireString(observation.generation.generationId, 'WebSocket generation id');
         requireEpoch(observation.generation.generationStartedAtEpochMs, 'WebSocket generation start');
+        if (observation.generation.generationId !== observation.connectionGenerationId) {
+            throw new TypeError('WebSocket session observation names two generations');
+        }
     }
 }
 

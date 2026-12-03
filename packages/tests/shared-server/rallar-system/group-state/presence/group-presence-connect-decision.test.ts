@@ -38,8 +38,8 @@ describe('group presence connect read and compute', () => {
 
         expect(JSON.stringify(outcome)).toBe('{"status":"inactive","sessionId":"session-1","generationId":"generation-1"}');
         expect(phases).toEqual(['lifecycle-read', 'mutation-read', 'lifecycle-closed-check']);
-        // A failed read names no socket generation start, so the close's time alone decides.
-        expect(observations).toEqual([{ ...OBSERVED_IDENTITY, observedAtEpochMs: 1_000, generation: null }]);
+        // A failed read names no socket generation start; the asserted generation is carried all the same.
+        expect(observations).toEqual([{ ...OBSERVED_IDENTITY, observedAtEpochMs: 1_000, connectionGenerationId: 'ws-generation-1', generation: null }]);
     });
 
     it('observes the presence\'s socket generation at the start its client-state row records', async () => {
@@ -63,6 +63,7 @@ describe('group presence connect read and compute', () => {
         expect(observations).toEqual([{
             ...OBSERVED_IDENTITY,
             observedAtEpochMs: 1_000,
+            connectionGenerationId: 'ws-generation-1',
             generation: { generationId: 'ws-generation-1', generationStartedAtEpochMs: 900 }
         }]);
     });
@@ -82,7 +83,7 @@ describe('group presence connect read and compute', () => {
             sessionGenerationLifecycle: dependencies.sessionGenerationLifecycle
         });
 
-        expect(observations).toEqual([{ ...OBSERVED_IDENTITY, observedAtEpochMs: 1_000, generation: null }]);
+        expect(observations).toEqual([{ ...OBSERVED_IDENTITY, observedAtEpochMs: 1_000, connectionGenerationId: 'ws-generation-1', generation: null }]);
     });
 
     it('fails with the mutation read once the session is live', async () => {

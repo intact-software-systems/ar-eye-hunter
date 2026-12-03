@@ -7,7 +7,8 @@ import { toAuthorisedWsClientConnection } from '@shared-server/rallar-system/cli
 import { CLIENT_STATE_SESSIONS_NAMESPACE } from '@shared-server/rallar-system/client-state/persistence/client-state-runtime-namespaces.ts';
 import {
     toWsSessionLifecycleKey,
-    WS_SESSION_CLOSE_HIGH_WATER_NAMESPACE
+    WS_SESSION_CLOSE_HIGH_WATER_NAMESPACE,
+    type WsSessionHighWaterScope
 } from '@shared-server/rallar-system/websocket/ws-session-generation-computation.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 
@@ -122,14 +123,25 @@ export async function writeWsCloseInterleavingClientClose(
     disconnectedAtEpochMs: number
 ): Promise<void> {
     await run.closing.client.enqueueAuthorisedWsClientDisconnect({ connection, disconnectedAtEpochMs, reason: 'socket-closed' });
-    await run.closing.dequeueUntilSettled(waitForPostgresRunRowStatus({
-        sql: run.setupSql,
-        namespace: WS_SESSION_CLOSE_HIGH_WATER_NAMESPACE,
-        keyFragment: toWsSessionLifecycleKey({
-            scope: { kind: 'client', ...run.scope, principalId: connection.principalId, clientInstanceId: connection.clientInstanceId },
-            sessionId: run.authSession.sessionId
-        }),
-        status: 'closed'
+    await run.closing.dequeueUntilSettled(waitForClosedHighWater(run, {
+        kind: 'client',
+        ...run.scope,
+        principalId: connection.principalId,
+        clientInstanceId: connection.clientInstanceId
+    }));
+}
+
+/** The socket's group presence cleanup, committed by the closing worker. */
+export async function writeWsCloseInterleavingGroupCleanup(
+    run: WsCloseInterleavingRun,
+    connection: ClientAuthorisedWsSessionConnectAppInboxPayload,
+    disconnectedAtEpochMs: number
+): Promise<void> {
+    await run.closing.group.enqueueGroupSessionCleanup({ connection, disconnectedAtEpochMs, reason: 'socket-closed' });
+    await run.closing.dequeueUntilSettled(waitForClosedHighWater(run, {
+        kind: 'group',
+        ...run.scope,
+        principalId: connection.principalId
     }));
 }
 
@@ -160,5 +172,14 @@ function createWorkerRuntime(input: CreateWorkerRuntimeInput): PostgresAppInboxW
         atEpochMs: Date.now(),
         beforeMutationTransaction: hold === null ? undefined : () => hold.arrive(),
         trace: input.trace
+    });
+}
+
+async function waitForClosedHighWater(run: WsCloseInterleavingRun, scope: WsSessionHighWaterScope): Promise<void> {
+    await waitForPostgresRunRowStatus({
+        sql: run.setupSql,
+        namespace: WS_SESSION_CLOSE_HIGH_WATER_NAMESPACE,
+        keyFragment: toWsSessionLifecycleKey({ scope, sessionId: run.authSession.sessionId }),
+        status: 'closed'
     });
 }

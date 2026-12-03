@@ -143,7 +143,8 @@ export async function readAndComputeGroupPresenceConnect(
 
 /**
  * The presence's socket generation starts when the session's client-state row holding it says, the instant its close
- * is dated from. Without that row, or with a failed read, its start is unknown and the close's time alone decides.
+ * is dated from. Without that row, or with a failed read, its start is unknown, and the close refuses the presence by
+ * its time unless it asserts the closed generation, which the close refuses at any time.
  */
 function toGroupPresenceObservation(input: ToGroupPresenceObservationInput): WsSessionObservation {
     const reading = input.mutationReading;
@@ -155,6 +156,7 @@ function toGroupPresenceObservation(input: ToGroupPresenceObservationInput): WsS
     return {
         ...input.identity,
         observedAtEpochMs: input.observedAtEpochMs,
+        connectionGenerationId: input.connectionGenerationId,
         generation: session === undefined
             ? null
             : { generationId: session.generationId, generationStartedAtEpochMs: session.connectedAtEpochMs }

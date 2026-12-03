@@ -84,41 +84,60 @@ describe('WebSocket session generation guard', () => {
     it('does not refuse an observation of a generation that started after the closed one', () => {
         const g2 = { generationId: 'ws-generation-2', generationStartedAtEpochMs: G2_STARTED_AT_EPOCH_MS };
 
-        expect(isWsSessionObservedAtClosed(observedAt(2_050, g2), G1_CLOSED)).toBe(false);
-        expect(isWsSessionObservedAtClosed(observedAt(G1_LOST_AT_EPOCH_MS, g2), G1_CLOSED)).toBe(false);
+        expect(isWsSessionObservedAtClosed(observedAt(2_050, g2.generationId, g2), G1_CLOSED)).toBe(false);
+        expect(isWsSessionObservedAtClosed(observedAt(G1_LOST_AT_EPOCH_MS, g2.generationId, g2), G1_CLOSED)).toBe(false);
     });
 
-    it('refuses an observation of the closed generation at or before its close, and not after it', () => {
-        const g1 = { generationId: 'ws-generation-1', generationStartedAtEpochMs: G1_STARTED_AT_EPOCH_MS };
+    it('refuses an observation asserting the closed generation before, at and after its close', () => {
+        const g1 = { generationId: G1_CLOSE.generationId, generationStartedAtEpochMs: G1_STARTED_AT_EPOCH_MS };
 
-        expect(isWsSessionObservedAtClosed(observedAt(1_050, g1), G1_CLOSED)).toBe(true);
-        expect(isWsSessionObservedAtClosed(observedAt(G1_LOST_AT_EPOCH_MS, g1), G1_CLOSED)).toBe(true);
-        expect(isWsSessionObservedAtClosed(observedAt(G1_LOST_AT_EPOCH_MS + 1, g1), G1_CLOSED)).toBe(false);
+        expect(isWsSessionObservedAtClosed(observedAt(1_050, g1.generationId, g1), G1_CLOSED)).toBe(true);
+        expect(isWsSessionObservedAtClosed(observedAt(G1_LOST_AT_EPOCH_MS, g1.generationId, g1), G1_CLOSED)).toBe(true);
+        expect(isWsSessionObservedAtClosed(observedAt(G1_LOST_AT_EPOCH_MS + 1, g1.generationId, g1), G1_CLOSED)).toBe(true);
+    });
+
+    // A presence connect read after its socket's client disconnect committed finds no live row, so no start.
+    it('refuses an observation asserting the closed generation after its close when no live row records its start', () => {
+        expect(isWsSessionObservedAtClosed(observedAt(G1_LOST_AT_EPOCH_MS + 1, G1_CLOSE.generationId, null), G1_CLOSED))
+            .toBe(true);
+    });
+
+    // REST-only presence: the asserted generation holds no socket, and the close's time alone decides.
+    it('does not refuse an observation asserting another generation with no live row after the close', () => {
+        expect(isWsSessionObservedAtClosed(observedAt(G1_LOST_AT_EPOCH_MS + 1, 'ws-generation-2', null), G1_CLOSED))
+            .toBe(false);
     });
 
     it('refuses an observation of a generation that started before the closed one', () => {
         const g0 = { generationId: 'ws-generation-0', generationStartedAtEpochMs: 500 };
 
-        expect(isWsSessionObservedAtClosed(observedAt(2_500, g0), G1_CLOSED)).toBe(true);
+        expect(isWsSessionObservedAtClosed(observedAt(2_500, g0.generationId, g0), G1_CLOSED)).toBe(true);
     });
 
-    it('refuses an observation whose generation start is unknown at or before the close', () => {
-        expect(isWsSessionObservedAtClosed(observedAt(2_050, null), G1_CLOSED)).toBe(true);
-        expect(isWsSessionObservedAtClosed(observedAt(G1_LOST_AT_EPOCH_MS + 1, null), G1_CLOSED)).toBe(false);
+    it('refuses an observation of another generation whose start is unknown at or before the close', () => {
+        expect(isWsSessionObservedAtClosed(observedAt(2_050, 'ws-generation-2', null), G1_CLOSED)).toBe(true);
+        expect(isWsSessionObservedAtClosed(observedAt(G1_LOST_AT_EPOCH_MS + 1, 'ws-generation-2', null), G1_CLOSED))
+            .toBe(false);
     });
 
     it('orders two generations that started at one instant by their ids', () => {
         const later = { generationId: 'ws-generation-2', generationStartedAtEpochMs: G1_STARTED_AT_EPOCH_MS };
         const earlier = { generationId: 'ws-generation-0', generationStartedAtEpochMs: G1_STARTED_AT_EPOCH_MS };
 
-        expect(isWsSessionObservedAtClosed(observedAt(2_050, later), G1_CLOSED)).toBe(false);
-        expect(isWsSessionObservedAtClosed(observedAt(2_050, earlier), G1_CLOSED)).toBe(true);
+        expect(isWsSessionObservedAtClosed(observedAt(2_050, later.generationId, later), G1_CLOSED)).toBe(false);
+        expect(isWsSessionObservedAtClosed(observedAt(2_050, earlier.generationId, earlier), G1_CLOSED)).toBe(true);
     });
 
     it('does not refuse an observation of a session whose guard is open', () => {
         const read = readOf(openGuard('ws-generation-1', G1_STARTED_AT_EPOCH_MS));
 
-        expect(isWsSessionObservedAtClosed(observedAt(1_050, null), read)).toBe(false);
+        expect(isWsSessionObservedAtClosed(observedAt(1_050, 'ws-generation-1', null), read)).toBe(false);
+    });
+
+    it('rejects an observation whose recorded generation is not the one it asserts', () => {
+        const g0 = { generationId: 'ws-generation-0', generationStartedAtEpochMs: 500 };
+
+        expect(() => isWsSessionObservedAtClosed(observedAt(2_050, 'ws-generation-2', g0), G1_CLOSED)).toThrow(TypeError);
     });
 
     it('keeps a closed guard closed when a newer generation connects', () => {
@@ -133,8 +152,12 @@ describe('WebSocket session generation guard', () => {
     });
 });
 
-function observedAt(observedAtEpochMs: number, generation: WsSessionGenerationStart | null): WsSessionObservation {
-    return { ...IDENTITY, observedAtEpochMs, generation };
+function observedAt(
+    observedAtEpochMs: number,
+    connectionGenerationId: string,
+    generation: WsSessionGenerationStart | null
+): WsSessionObservation {
+    return { ...IDENTITY, observedAtEpochMs, connectionGenerationId, generation };
 }
 
 function openGuard(generationId: string, generationStartedAtEpochMs: number): WsSessionCloseHighWaterState {
