@@ -47,9 +47,9 @@ import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-w
 import { recordPGliteStatements, type RecordedPGliteStatements } from '../../../../../apps/api-v1/test/db/record-p-glite-statements.ts';
 import { createOutboundTestDequeueDependencies } from '../../../shared/alm/create-outbound-test-dequeue-dependencies.ts';
 import {
+    createFirstServerReceipt,
     createOutboundMessage,
     createOutboundRuntimeWithWorkTask,
-    createServerReceipt,
     OUTBOUND_TEST_SEND_PLANNER,
     runOutboundWorkTask
 } from '../../../shared/alm/outbound-runtime-test-fixture.ts';
@@ -391,7 +391,7 @@ async function enqueueRows(
 /** The server's page: three receipt controls, each of its own message, among two frames each on a track of its own. */
 async function enqueueMixedServerRows(outbox: QueueBoxResourceEntryRepository): Promise<ResourceEntry[]> {
     const receipts = ['1', '2', '3'].map((index): ALMessage => ({
-        ...createServerReceipt({ message: createOutboundMessage(`subject-${index}`), phase: 'admitted', expectedRecipientPeerIds: ['peer-1'] }),
+        ...createFirstServerReceipt({ message: createOutboundMessage(`subject-${index}`), phase: 'admitted', expectedRecipientPeerIds: ['peer-1'] }),
         constraints: { expiresAtMs: Date.now() + 30_000 }
     }));
     const frames = ['1', '2'].map((index): ALMessage => {
