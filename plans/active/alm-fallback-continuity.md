@@ -299,7 +299,15 @@ This is browser storage, not a server write. The resumed send's outcome surface 
 5. **A resumed send outside the deadline** ends as today. D56's deadline rule applies after a reload too.
 6. **An audience past a control's entry limit.** A report carries its audience as a control collection, bounded at
    `collectionEntries` (256). A row whose audience, its origin left out, is larger gets no report, and nothing fails:
-   the publication stands, and the origin's bounded wait (limits 2 and 3) covers the missing report.
+   the publication stands, and the origin's bounded wait (limits 2 and 3) covers the missing report. The origin cannot
+   tell such a room from a lost report, so in a room over 256 every WS-leg sequence that an own RTC send on its track
+   follows costs that send the full 1 s wait once (limit 3), and the RTC record then stamps the floor (limit 2).
+7. **A congested fallback leg waits before RTC refuses it.** An own sequenced room send's RTC leg takes its track's turn
+   and the report wait (P2) before its admission plans it, and only that plan reads backpressure (D184). A leg the plan
+   then refuses as `congested` has waited up to `AL_ORDERING_REPORT_WAIT_MS` (1 s) behind a pending report first.
+   Judging congestion before the turn needs the plan's own next hops and its congestion policy (and spends a scripted
+   backpressure fault's count), so it would plan every such send twice; the wait applies only while a report is
+   pending on the track.
 
 ## 6. The lane family: `hand-over`
 
