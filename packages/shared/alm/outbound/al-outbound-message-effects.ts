@@ -128,7 +128,10 @@ export class ALOutboundMessageEffects<TPrepared> {
         this.writeRelayForwardEnd(msg, pending, result.computed.verdict);
     }
 
-    /** A relay's forward retained pending ends here, so its refusal is stated as the forward's own enqueue would be. */
+    /**
+     * A relay's forward retained pending ends here, so its refusal is stated as the forward's own enqueue would be. A
+     * runtime without `isRelayForward` (WS client and server) holds only its own sends.
+     */
     private writeRelayForwardEnd(
         msg: ALMessage,
         pending: ALOutboundPendingAdmission<TPrepared>,

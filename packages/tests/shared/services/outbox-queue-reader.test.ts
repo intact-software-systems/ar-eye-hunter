@@ -19,10 +19,10 @@ describe('OutboxQueueReader exhausted rows', () => {
                 throw new Error('Delivery temporarily unavailable');
             }
         }, ['app-outbox.test']);
-        const exhaustionLogs: unknown[][] = [];
-        const warn = vi.spyOn(console, 'warn').mockImplementation((...args: unknown[]) => {
-            if (args[0] === 'Outbox row exhausted its attempts') {
-                exhaustionLogs.push(args);
+        const exhaustionLogs: [string, object][] = [];
+        const warn = vi.spyOn(console, 'warn').mockImplementation((message: string, fields: object) => {
+            if (message === 'Outbox row exhausted its attempts') {
+                exhaustionLogs.push([message, fields]);
             }
         });
         onTestFinished(() => warn.mockRestore());
