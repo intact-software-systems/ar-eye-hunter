@@ -2,7 +2,6 @@ import { isRoomScopedALMessage, type ALMessage } from '../../al-contracts/al-con
 import { AL_MESSAGE_RESOURCE_LIMITS } from '../../al-contracts/al-message-resource-limits.ts';
 import { computeALSeqRangePage } from '../../al-contracts/al-seq-range.ts';
 import { RetryableConflictError } from '../../resilience/try-with-policy.ts';
-import type { ALOutboundPendingAckSnapshot } from '../al-runtime-state-stores.ts';
 import type {
     ALOutboundAdmissionStore,
     ALOutboundPlanner,
@@ -15,7 +14,7 @@ import type {
     ALOutboundRepairRequest,
     ALOutboundSettlementEmitter
 } from './al-outbound-message-runtime.ts';
-import { toALOutboundReceiptClasses } from './control/to-al-outbound-receipt-classes.ts';
+import { toALOutboundOwedPeerIds, toALOutboundRefusedPeerIds } from './control/to-al-outbound-receipt-classes.ts';
 import { isALOutboundOwnHopPeer } from './is-al-outbound-own-hop-peer.ts';
 import { toALOutboundReadCommitFences } from './message-end/to-al-outbound-message-end-bundle.ts';
 import {
@@ -38,6 +37,8 @@ interface ALOutboundCommitRepairInput<TPrepared> {
     /** The requester the attempt is charged to: `toALOutboundRepairRequesterKey` of its hint. */
     readonly requesterKey: string;
     readonly maxAttempts: number;
+    /** The hint's gap request number, which the requester's count is charged up to; `undefined` for an unnumbered hint. */
+    readonly requestNumber: number | undefined;
     readonly attemptIdentity: string;
 }
 
@@ -178,6 +179,7 @@ export class ALOutboundRepairRetransmission<TPrepared> {
             plan: repairedPlan,
             requesterKey: toALOutboundRepairRequesterKey(request),
             maxAttempts: repair.maxAttempts,
+            requestNumber: request.gapRequestNumber,
             attemptIdentity
         });
     }
@@ -239,6 +241,7 @@ export class ALOutboundRepairRetransmission<TPrepared> {
         }
         return await this.dependencies.planRepairMessage(msg, {
             ...request,
+            refusedPeerIds: [],
             completedHopPeerIds: [],
             repair,
             recipientScope: plan.recipientScope,
@@ -262,9 +265,10 @@ export class ALOutboundRepairRetransmission<TPrepared> {
         if (!pending || !msg || !plan || isALOutboundReceiptComplete(pending) || pending.maxAttempts <= 0) {
             return;
         }
+        const owedPeerIds = toALOutboundOwedPeerIds(pending, read.nacks);
         if (
             !this.dependencies.planRepairMessage && isRoomScopedALMessage(msg) &&
-            !isOwnHopRetry(plan, this.dependencies.hopPeerIds, pending)
+            !isOwnHopRetry(plan, this.dependencies.hopPeerIds, owedPeerIds)
         ) {
             return;
         }
@@ -278,7 +282,8 @@ export class ALOutboundRepairRetransmission<TPrepared> {
                 admittedAudience: plan.admittedAudience,
                 admittedConnectionGenerationIds: plan.admittedConnectionGenerationIds,
                 referenceKey: read.storedMessage?.reference.key,
-                failedPeerIds: toALOutboundReceiptClasses(pending).unconfirmedPeerIds,
+                failedPeerIds: owedPeerIds,
+                refusedPeerIds: toALOutboundRefusedPeerIds(pending, read.nacks),
                 completedHopPeerIds: toALOutboundCompletedHopPeerIds(read.acks),
                 repair: { enabled: true, algo: 'retransmit', maxAttempts: pending.maxAttempts }
             })
@@ -322,7 +327,11 @@ export class ALOutboundRepairRetransmission<TPrepared> {
             phase: 'immediate',
             origin: 'repair',
             options: {
-                repairBudget: { requesterKey: repair.requesterKey, maxAttempts: repair.maxAttempts },
+                repairBudget: {
+                    requesterKey: repair.requesterKey,
+                    maxAttempts: repair.maxAttempts,
+                    requestNumber: repair.requestNumber
+                },
                 attemptIdentity: repair.attemptIdentity
             }
         });
@@ -336,12 +345,7 @@ export class ALOutboundRepairRetransmission<TPrepared> {
 function isOwnHopRetry<TPrepared>(
     plan: ALOutboundDispatchPlan<TPrepared>,
     hopPeerIds: readonly string[] | undefined,
-    pending: ALOutboundPendingAckSnapshot | undefined
+    owedPeerIds: readonly string[]
 ): boolean {
-    if (pending === undefined) {
-        return false;
-    }
-    const failedPeerIds = toALOutboundReceiptClasses(pending).unconfirmedPeerIds;
-    return failedPeerIds.length > 0 &&
-        failedPeerIds.every((peerId) => isALOutboundOwnHopPeer(plan, hopPeerIds, peerId));
+    return owedPeerIds.length > 0 && owedPeerIds.every((peerId) => isALOutboundOwnHopPeer(plan, hopPeerIds, peerId));
 }

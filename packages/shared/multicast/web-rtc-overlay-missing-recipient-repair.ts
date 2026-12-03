@@ -161,12 +161,14 @@ function toMissingRecipientRepairPlan(
     const failed = new Set(
         request.failedPeerIds.filter((peerId) => input.isRepairTargetAdmitted(peerId, input.ackTracking.mode))
     );
+    // A refused hop never gets a copy, as a completed one does not: closing it also routes nothing through it.
+    const closedHopPeerIds = [...request.completedHopPeerIds, ...request.refusedPeerIds];
     const repair = computeMissingRecipientRepair({
         frozen: frozen.recipientPeerIds,
         confirmed: frozen.recipientPeerIds.filter((peerId) => !failed.has(peerId)),
         tree: {
             nextHopPeerIds: outgoing.preparedMessages.flatMap((prepared) => prepared.forwarding?.nextHopPeerIds ?? []),
-            completedHopPeerIds: request.completedHopPeerIds
+            completedHopPeerIds: closedHopPeerIds
         },
         adjacency: input.adjacency
     });
@@ -187,7 +189,11 @@ function planRtcAlternateParentRepair(
     if (!msg.targets || msg.targets.mode === 'unicast') {
         return undefined;
     }
-    const excludedPeerIds = new Set([...(msg.diagnostics?.visitedPeerIds ?? []), ...request.failedPeerIds]);
+    const excludedPeerIds = new Set([
+        ...(msg.diagnostics?.visitedPeerIds ?? []),
+        ...request.failedPeerIds,
+        ...request.refusedPeerIds
+    ]);
     const dispatchPlan = input.planOutgoingMessage({
         ...msg,
         diagnostics: { ...msg.diagnostics, visitedPeerIds: [...excludedPeerIds] }

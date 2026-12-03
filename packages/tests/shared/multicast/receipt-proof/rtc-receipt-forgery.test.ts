@@ -242,7 +242,30 @@ describe('a true receipt control at an RTC origin (S8-R5, S8-R7)', () => {
         expect(subtle.counts.verify).toBe(2);
     });
 
-    it('the fence decides the race', async () => {
+    it('refuses a control whose next attempt finds the message ended by the refusal of the last peer the receipt owed', async () => {
+        const subtle = createCountingSubtleCrypto();
+        const { chain, origin } = await createStarOrigin(subtle);
+        const message = await sendReceipted(origin, 'ended-race');
+        const [fromB, fromC] = await signOwnAcks(chain, message, ['b', 'c']);
+        expect(await origin.manager.acceptControlMessage(fromB!)).toEqual({ kind: 'committed' });
+        const terminal = await signTestALReceiptControl(
+            chain.keys.c!,
+            toNackControl({ msgId: message.id.msgId, fromPeerId: 'c', logicalRecipientPeerId: 'c', reason: 'expired' })
+        );
+
+        const release = subtle.holdNextVerify();
+        const held = origin.manager.acceptControlMessage(fromC!);
+        await drainUntil(() => subtle.counts.verify === 2);
+        expect(await origin.manager.acceptControlMessage(toControlMessage(terminal, 'terminal'))).toEqual({ kind: 'committed' });
+        release();
+        expect((await held).kind).toBe('rejected');
+
+        expect(readControlOutcomes(origin, fromC!)).toEqual(['rejected']);
+        expect(await readReceipt(origin, message)).toBeUndefined();
+        expect(origin.settlements.filter((settlement) => settlement.kind === 'receipt-exhausted')).toHaveLength(1);
+    });
+
+    it('counts a control whose next attempt follows a refusal that ended only its refuser\'s part of the receipt', async () => {
         const subtle = createCountingSubtleCrypto();
         const { chain, origin } = await createStarOrigin(subtle);
         const message = await sendReceipted(origin, 'fenced-race');
@@ -257,12 +280,11 @@ describe('a true receipt control at an RTC origin (S8-R5, S8-R7)', () => {
         await drainUntil(() => subtle.counts.verify === 1);
         expect(await origin.manager.acceptControlMessage(toControlMessage(terminal, 'terminal'))).toEqual({ kind: 'committed' });
         release();
-        // The held ACK's next attempt reads the receipt the terminal NACK ended, and refuses it.
-        expect((await held).kind).toBe('rejected');
+        expect(await held).toEqual({ kind: 'committed' });
 
-        expect(readControlOutcomes(origin, fromC!)).toEqual(['rejected']);
-        expect(await readReceipt(origin, message)).toBeUndefined();
-        expect(origin.settlements.filter((settlement) => settlement.kind === 'receipt-exhausted')).toHaveLength(1);
+        expect(readControlOutcomes(origin, fromC!)).toEqual(['committed']);
+        expect((await readReceipt(origin, message))?.ackedPeerIds).toEqual(['c']);
+        expect(origin.settlements.filter((settlement) => settlement.kind === 'receipt-exhausted')).toHaveLength(0);
         expect(subtle.counts.verify).toBe(2);
     });
 

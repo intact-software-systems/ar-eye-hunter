@@ -232,10 +232,18 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: Every carrier; receipted hop-ordered sends. The first-hop wait is the WS client's: `ws` and the WS leg of `rtc-with-ws-fallback`.
   - Removed by: Nothing ruled.
   - Source: [API reference](rallar-api-reference.md#ordering-repair-and-resynchronization) ("An in-window gap is repaired by the sender"). [R10]
-- **Change ruled; not started.** A receiver reported both directly and through a relay spends two attempts of its one repair budget per request. One counted recipient's terminal NACK ends the receipt for every recipient.
-  - Applies to: Every carrier; receipted sends.
-  - Removed by: An attempt identity keyed by the receiver alone, and a terminal NACK that ends only its sender's part of a receipt. Design first.
-  - Source: [API reference](rallar-api-reference.md#ordering-repair-and-resynchronization); `computeALOutboundControlAdmission` in [`compute-al-outbound-control-admission.ts`](../packages/shared/alm/outbound/compute-al-outbound-control-admission.ts). Ruled 2026-11-27: change both receipt rules, design first. [R10, decision 10]
+- **Stated; not ruled.** A repair budget is counted by the receiver's request number: a receiver's requests numbered 1 to `maxRepairs` are served, each charged once however many hops report it, and a higher number finds the budget spent. A request lost on its way counts as spent.
+  - Applies to: Every carrier; ordered sends with repair.
+  - Removed by: Nothing planned.
+  - Source: [API reference](rallar-api-reference.md#ordering-repair-and-resynchronization); `computeALOutboundRepairAttemptCharge` in [`compute-al-outbound-repair-attempt-charge.ts`](../packages/shared/alm/outbound/repair-budget/compute-al-outbound-repair-attempt-charge.ts); `packages/tests/shared/multicast/rtc-two-route-repair-charge.test.ts`. Ruled 2026-11-27: an attempt identity keyed by the receiver alone; how the charge is found was decided on 2026-12-02 while the maintainer was away, to be confirmed. [R10, decision 10]
+- **Stated; not ruled.** One recipient's terminal NACK ends only its own part of a receipt. When the others then confirm, the receipt ends `receipt-exhausted` with cause `hop-refused` at its next ACK timeout, not at the last confirmation. `hop-refused` names one refuser; nothing lists every refused recipient. A refusal that has left the message's stored NACK history (its last 256 NACKs, for the control-history retention) is retried and refused again. Over RTC a recipient reachable only through a hop that refused is not retried.
+  - Applies to: `rtc` and the RTC leg of `rtc-with-ws-fallback`, and the WS server's own receipt row; receipted sends with more than one recipient.
+  - Removed by: A refused class in the receipt row, a stored-row change put to the maintainer and not ruled.
+  - Source: [outbound README](../packages/shared/alm/outbound/README.md); `packages/tests/shared/alm/outbound/al-outbound-terminal-nack-receipt-end.test.ts`. Ruled 2026-11-27: a terminal NACK that ends only its sender's part of a receipt; built from the NACK history on 2026-12-02 while the maintainer was away, to be confirmed. [R10, decision 10]
+- **Stated; not ruled.** On `ws` an origin learns that a session refused its receipted send only as `timed-out` at the message deadline, with the refusing session unconfirmed.
+  - Applies to: `ws`; receipted room sends.
+  - Removed by: A refusal counted in the receipt record, a stored-row change put to the maintainer and not ruled.
+  - Source: `packages/tests/shared/services/ws-queue-box-server-terminal-nack-receipt-end.test.ts`; [receipt record README](../packages/shared/alm/receipt-record/README.md). [R10, decision 10]
 - **Stated limit for 1.0.** Over RTC a room member below a relay can send that relay any number of forged receipt statements about other recipients, and the relay stores and forwards each. The origin never counts a forgery, but a flood can push a recipient's true confirmation out of the relay's last 256, so that recipient can read as unconfirmed and the receipt can end `timed-out` for a message it received.
   - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`; receipted room sends through a relay (signed receipts through relays are a [preview capability](#preview-capabilities)).
   - Removed by: Nothing planned: verifying at the relay was declined.
