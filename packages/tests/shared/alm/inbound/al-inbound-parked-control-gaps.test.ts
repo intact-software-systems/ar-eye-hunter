@@ -384,7 +384,7 @@ async function seedRelayRow(admissionStore: ALInboundAdmissionStore): Promise<vo
             observations: read.observations,
             mutations: [{
                 kind: 'set-msg-owner',
-                value: { msgId, senderId, source, supersedenceKey: null, deliveredLocally: true, originAuthenticated: false },
+                value: { msgId, senderId, source, supersedenceKey: null, deliveredLocally: true },
                 expireAtTimestamp
             }, {
                 kind: 'set-control-pending',
