@@ -92,7 +92,35 @@ export function createSessionOutboundTestRuntime<TOwnership extends ALDurableWor
         storageHealth: new ALStorageHealth({ storeId: session.namespace, storage: (event) => session.storage.push(event) })
     });
     const checkpointStores = createSessionCheckpointTestStores(session, ownership);
-    const runtime = createOutboundRuntimeWithWorkTask(() =>
+    const runtime = createSessionRuntime({ engine, stores, checkpointStores, ownership, sendGate, sent, diagnostics });
+    stopOnTestFinished(runtime, engine);
+    return {
+        runtime,
+        engine,
+        ownership,
+        checkpointStores,
+        stores,
+        sent,
+        namespace: stores.admissionStore.namespace,
+        readDurableProbes: () => diagnostics.filter((event) => event.kind === 'readiness-probe' && event.lane === 'durable'),
+        readDiagnostics: () => [...diagnostics]
+    };
+}
+
+/** What one session runtime is built from: its engine, its stores and the lists its carrier and diagnostics fill. */
+interface SessionRuntimeInput {
+    readonly engine: InboxOutboxEngine;
+    readonly stores: ALOutboundRuntimeStores<OutboundTestPayload>;
+    readonly checkpointStores: ALCheckpointOutboundRuntimeStores<OutboundTestPayload>;
+    readonly ownership: ALDurableWorkOwnership;
+    readonly sendGate: Promise<void>;
+    readonly sent: string[];
+    readonly diagnostics: ALOutboundRuntimeDiagnosticsEvent[];
+}
+
+function createSessionRuntime(input: SessionRuntimeInput): ALOutboundMessageRuntime<OutboundTestPayload> {
+    const { engine, stores, checkpointStores, ownership, sendGate, sent, diagnostics } = input;
+    return createOutboundRuntimeWithWorkTask(() =>
         createDefaultALOutboundMessageRuntime<OutboundTestPayload>({
             decodePreparedMessage: decodeOutboundTestPayload,
             queueEngine: engine,
@@ -119,6 +147,9 @@ export function createSessionOutboundTestRuntime<TOwnership extends ALDurableWor
             diagnostics: (event) => diagnostics.push(event)
         })
     );
+}
+
+function stopOnTestFinished(runtime: ALOutboundMessageRuntime<OutboundTestPayload>, engine: InboxOutboxEngine): void {
     onTestFinished(async () => {
         const outcomes = await Promise.allSettled([runtime.dispose(), engine.stop()]);
         const failure = outcomes.find((outcome) => outcome.status === 'rejected');
@@ -126,17 +157,6 @@ export function createSessionOutboundTestRuntime<TOwnership extends ALDurableWor
             throw failure.reason;
         }
     });
-    return {
-        runtime,
-        engine,
-        ownership,
-        checkpointStores,
-        stores,
-        sent,
-        namespace: stores.admissionStore.namespace,
-        readDurableProbes: () => diagnostics.filter((event) => event.kind === 'readiness-probe' && event.lane === 'durable'),
-        readDiagnostics: () => [...diagnostics]
-    };
 }
 
 /** A session's work ownership a test hands over and whose announced commits it relays itself. */
