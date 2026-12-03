@@ -1437,7 +1437,7 @@ Notes on the rows that need them:
 | P9  | The `browser/rallar.ts` budget rose from 276 to 339 KiB; the headless one is 442 | D110, D758, #929, #947, #988 | Closed  |
 | P10 | Nothing is measured on a phone or a second browser engine                        | QoS plan, decision 12        | Should  |
 | P11 | One PostgreSQL with no failover; no TURN                                         | D643, decision 14            | Should  |
-| P12 | A publication boundary follows the previous opportunity, so lateness accumulates | #933, #1031                  | Decide  |
+| P12 | A publication boundary follows the previous opportunity, so lateness accumulates | #933, #1031                  | Closed  |
 | P13 | The RTC carrier hands on 20 of a session's own sends a second                    | #1031                        | Decide  |
 
 - **P1.** The campaign document lists thirteen prerequisites. Read against `main` today:
@@ -1647,8 +1647,10 @@ Notes on the rows that need them:
   on; beside the same point without them no cost showed. The figures and their limits are in
   `packages/shared-test/rallar-bb-test/docs/alm-publication-workload.md`. The points gate what
   does not depend on lateness: every offered frame staged, every staged value settled, no boundary
-  early, and each subscriber getting the family's band of what the stage measured admitted. The
-  question to decide again, now with the figure, is put in section 8 and not decided.
+  early, and each subscriber getting the family's band of what the stage measured admitted.
+  Ruled on 2026-12-03, with the figure: "Drift is the contract (Recommended)". The drift stays the
+  contract, a point at or above the cadence is gated on what its stage measured admitted, and no
+  product code changes. That closes P12 (section 8).
 - **P13.** [Run by #1031, six runs; the limit read in the code and in
   `docs/rallar-api-reference.md`.] The RTC carrier hands on 20 of a session's own sends a second
   (`toRateLimiter`, `packages/shared/resilience/rate-limiter.ts`, given to the carrier in
@@ -1663,7 +1665,11 @@ Notes on the rows that need them:
   director does republish every accepted pose as its own ALM send, 20 a second for every moving
   player, its own included, on `rtc-with-ws-fallback`: 160 a second in a room of eight. By this
   limit all but 20 a second of them would go to WS,
-  which was not read further or run. What to do with it is put in section 8 and not decided.
+  which was not read further or run. Ruled on 2026-12-03: "Read the director first (Recommended)".
+  The limit is stated in the limits page, and a slice reads and runs what AR Eye's director sends
+  through the RTC limiter and the WS send rate, with the caps' enforcement on, and comes back with
+  a proposal to raise or scope the limit; the caps' enforcement (#1029) does not merge before that
+  result (queue item 36, section 8). The class stays Decide until that proposal is ruled.
 
 ### 5.4 Conformance, gates and test evidence
 
@@ -2565,7 +2571,7 @@ triage, with its class now and where it ends:
 | P9  | Closed | Closed by the ruling "Accept 340 KiB (Recommended)"                                                          |
 | P10 | Should | Limit: Outside 1.0 (decision 12); read in item 7                                                             |
 | P11 | Should | Limit: Outside 1.0 (decision 14)                                                                             |
-| P12 | Decide | Queued: items 4 and 26 (a) (ruled: the drift is the contract for now)                                        |
+| P12 | Closed | Closed by the ruling "Drift is the contract (Recommended)" (2026-12-03); item 26 (a) stays queued            |
 | G3  | Should | #797 and #799 closed on 2026-12-02; queued: item 1 for #745 and #896                                         |
 | G4  | Should | Queued: item 4                                                                                               |
 | G5  | Should | Queued: item 8                                                                                               |
@@ -2581,9 +2587,10 @@ triage, with its class now and where it ends:
 | T5  | Should | Queued: items 3 and 12 (decision 16)                                                                         |
 | T6  | Should | Queued: item 3                                                                                               |
 
-Of these 40: 5 closed, 10 ending as limits, 23 queued, and 2 that end in two ways or by a ruled
-deferral (P5, G3). After the triage #1031 measured P12 and puts it again, and added P13, a Decide
-that ends nowhere yet: both are put in section 8, "Put by #1031, not decided". The Blockers of 5.1 and 5.7 still open are R1 (item 21), T1 (item 2) and T4
+Of these 40: 6 closed, 10 ending as limits, 22 queued, and 2 that end in two ways or by a ruled
+deferral (P5, G3). P12 is the sixth closed: #1031 measured it and the maintainer ruled it on
+2026-12-03. P13, a Decide that #1031 added after the triage, is ruled a slice of its own and
+queued as item 36; its decision comes with that slice's figures. The Blockers of 5.1 and 5.7 still open are R1 (item 21), T1 (item 2) and T4
 (items 1 and 2); R5 goes with T1 and R18 with R1.
 
 ## 6. What 1.0 means
@@ -3437,6 +3444,18 @@ and added one row to the matrix.
     revocation contract, the requirement-to-evidence matrix for the advertised modes, and the
     measured capacity, the last after the first rung (item 7). Unblocked by: nothing; decision 2's
     measurement for D770. Meets: no code.
+36. **What AR Eye's director sends through the RTC limiter and the caps (P13).** Ruled on
+    2026-12-03: "Read the director first (Recommended)". By reading: what the director sends for
+    each accepted pose (topic, strategy, receipt, order, size), at what rate a moving player, and
+    which limiter each send meets: the RTC carrier's 20 a second, and on WS the caps' send bucket
+    of 20 a second with a burst of 40, the frame gate, and the live-message and byte limits. By
+    running, locally: AR Eye rooms of 2, 4 and 8 moving players, once on `main` and once with
+    #1029's enforcement, counting a second what the director offers, what RTC takes and refuses,
+    what goes to WS, what the server refuses `capacity`, and what each player's page receives. It
+    ends in a question with options for the maintainer and decides nothing; no product change.
+    #1029 does not merge before its result. Unblocked by: nothing; a build of #1029 from the caps
+    session. Meets: the AR Eye browser lanes under `tests/playwright/ar-eye-hunter/` and
+    `docs/rallar-alm-limits.md`.
 
 ### Notes for the maintainer, not queued
 
@@ -3468,9 +3487,10 @@ Each was put with a recommendation; this document takes none. On 2026-11-27 the 
 eighteen but 2 and 18, each as recommended unless the decision says otherwise; all of 2 but the
 receipt record's `end` is ruled since, and 18 was ruled on 2026-11-29. Two answers are still to
 come: the record's `end` (decision 2), after its measurement, and the campaign's go-ahead (decision
-13), asked again when the workload family runs hosted. Two questions #1031 found are put under
-"Put by #1031, not decided" below, and what that pull request decided under the overnight
-instruction of 2026-12-02 is listed there to be confirmed. The record the session kept of those rulings
+13), asked again when the workload family runs hosted. The two questions #1031 put were ruled on
+2026-12-03, and the thirteen decisions that pull request took under the overnight instruction of
+2026-12-02 were confirmed the same day, each as built; both are recorded below. P13's own
+decision, what to do with the limit, comes with queue item 36. The record the session kept of those rulings
 of 2026-11-27 states each answer in a line, not in the words of the option chosen, so this plan
 states them as ruled and quotes none of them. The rulings of 2026-11-28 and 2026-11-29, which that
 record keeps word for word, are quoted. Four of 2026-11-29 were asked by the maintainer's other
@@ -3614,28 +3634,33 @@ reference set is not rerun on #885's later heads or on `main` as merged (R1).
     `apps/relic-hunters-v1/src/game/subscribe-relic-round-transitions.ts`, which reads a resync
     cursor, and in no game send.
 
-### Put by #1031, not decided
+### Put by #1031, ruled on 2026-12-03
+
+Asked by the controlling session on 2026-12-03, each alone, with its options as below.
 
 - **P12 again, with its figure.** A busy lane's boundary runs about 2 ms late on a loaded 4-CPU
   machine, which costs 2 % of a grid's opportunities at a 100 ms cadence, 4 % at 50 ms and 5 to
-  6 % at 33 ms (P12). Options: keep the drift as the contract and gate a point at or above the
-  cadence on what its stage measured admitted, as #1031's test does (the recommendation); put the
-  boundary on a grid, a change to `scheduleLane`, so a publisher is handed a cadence's worth of
-  opportunities whatever each one's lateness; or gate a share of the grid that depends on the
-  cadence.
-- **P13, the 20 a second hand-off limit.** Options: state it in the limits page and say that a
-  live publication cadence under 50 ms needs `rtc-with-ws-fallback` (the recommendation, a
-  document change; its cost is that the WS server's ruled default, counted and not yet enforced,
-  is also 20 sends a second with a burst of 40, so once enforced the two carriers together carry
-  about 40 a second a session); refuse at the send a publication policy whose cadence the carrier cannot
-  carry over `rtc` alone; or raise or scope the limit, after reading what AR Eye's director sends
-  through it.
+  6 % at 33 ms (P12). Options: "Drift is the contract (Recommended)": keep the drift as the
+  contract and gate a point at or above the cadence on what its stage measured admitted, as
+  #1031's test does; "Put the boundary on a grid"; "Gate a cadence-dependent share". Answer:
+  "Drift is the contract (Recommended)". No product change; P12 is closed.
+- **P13, the 20 a second hand-off limit.** Options: "Read the director first (Recommended)": "A
+  slice now: state the 20-a-second limit in the limits page, then read and run what AR Eye's
+  director sends through the RTC limiter and the WS send rate, with caps enforcement on, and come
+  back with a proposal to raise or scope the limit. #1029 (caps enforcement) does not merge before
+  that result."; "State it in the limits page"; "Refuse at the send". Answer: "Read the director
+  first (Recommended)". The controlling session recommended it against #1031's own
+  recommendation, the limits page alone, and said so when it asked, because of how the limit
+  meets the caps' enforcement: the WS server's send bucket is also 20 a second, with a burst of
+  40 (queue item 36).
 
-### Decided under the maintainer's overnight instruction of 2026-12-02, to be confirmed
+### #1031's decisions under the overnight instruction of 2026-12-02, confirmed on 2026-12-03
 
 The maintainer's words that evening: "When there are questions, choose the recommended approach for
 me and continue." Each entry is a question #1031 would have asked, every option, the option taken
-and what it costs if wrong. None dispatches a hosted run, weakens a gate or writes outside
+and what it costs if wrong. On 2026-12-03 the maintainer went through all thirteen, each asked
+alone with its options, and confirmed each as built; the answer is quoted at the end of its
+entry. None dispatches a hosted run, weakens a gate or writes outside
 AppInbox. Merging #1031 selects the supported-manifests run on the `main` push, as every change
 under `packages/shared-test/rallar-bb-test` does; that run will be the changed materialiser's
 first hosted use, on five manifests that name no principal and that it materialises byte for byte
@@ -3645,33 +3670,33 @@ as before (pinned by its tests).
   parameter, `not-measured` or `measured`, which turns diagnostics on on the publishers' pages
   (taken); measure whenever the interval is under the cadence, with no parameter; read the
   boundaries from the subscribers' arrival times, with no diagnostics. If wrong: one parameter and
-  its validator are renamed or removed; the figures stay.
+  its validator are renamed or removed; the figures stay. Confirmed: "A required `lateness` parameter (Recommended)".
 - **Where the regime starts (P12).** Options: at a send interval not longer than the cadence,
   P12's "at or above the cadence" (taken), which also refuses the unmeasured point at exactly the
   cadence that `main` admitted; only under the cadence. A point at or above it retains one value
-  and has no loss and no churn, each refused. If wrong: one comparison and three refusals change.
+  and has no loss and no churn, each refused. If wrong: one comparison and three refusals change. Confirmed: "At or above the cadence (Recommended)".
 - **What such a point gates (P12).** Options: nothing that depends on lateness: every offered
   frame staged, every staged value settled, no boundary less than a cadence after the one before,
   and each subscriber getting `minReceiveRatio` of what its room's stages measured admitted
   (taken); a share of the grid's admissions, which the ruling rules out; report only, which a
-  broken run would pass. If wrong: the test's gates are replaced once P12 is decided again.
+  broken run would pass. If wrong: the test's gates are replaced once P12 is decided again. Confirmed: "Nothing lateness-dependent (Recommended)".
 - **The lateness points (P1).** Options: `one-room` with its lateness measured at 500, 100 and
   50 ms, three runs each (taken); the point above the cadence alone. If wrong: two points are
-  removed.
+  removed. Confirmed: "500, 100 and 50 ms (Recommended)".
 - **How the games' frames are measured (P1).** Options: from the games' own builders and the
   product's sender in vitest, pinned exactly (taken); captured from a running two-player match in
-  a browser; both. If wrong: the capture is added; the pins stay as its cross-check.
+  a browser; both. If wrong: the capture is added; the pins stay as its cross-check. Confirmed: "From the games' builders (Recommended)".
 - **Which sizes the points send, and how (P1).** Options: an AR Eye pose as its director
   republishes it (1,867 bytes) and a Relic motion frame (464 bytes) with the game's rate as the
   cadence, offered above it so the lane stays busy, and the eight-player arena snapshot (21,084
   bytes) once a second (taken); the same sizes all at the family's 500 ms; every measured kind.
-  If wrong: three points' parameters change.
+  If wrong: three points' parameters change. Confirmed: "Three sizes at game rates (Recommended)".
 - **The motion point's carrier, after it failed over `rtc` (P13).** Asked as: "The motion point
   failed its delivery gate in three runs of three: the RTC carrier refused 266 to 269 of about 950
   admitted frames, `rate-limited`. What should the point do?" Options: run it on
   `rtc-with-ws-fallback`, keep the gate, and record the `rtc` result as a finding (taken); keep it
   on `rtc`, red, as the witness; take the refused hand-offs out of the gate. If wrong: one word of
-  the point changes.
+  the point changes. Confirmed: "Run on rtc-with-ws-fallback (Recommended)".
 - **Where a hosted manifest's principals are resolved (P1, G4).** Asked as: "A recipe cannot carry
   a principal it learns during the run into a grant's path. How do a hosted manifest's roles get
   their principals?" Options: when the run is materialised, the manifest naming each grantee by
@@ -3679,25 +3704,25 @@ as before (pinned by its tests).
   recipes, each member announcing its principal and the owner granting from what it heard, which
   needs a harness-runtime change that ships in the headless agent's bundle; not now, only a
   room-topic manifest. If wrong: the materialiser's input and one resolver module are removed; the
-  manifest and its tests stay.
+  manifest and its tests stay. Confirmed: "When the run is materialised (Recommended)".
 - **Which point the manifest runs (P1).** Options: `granted-one-room`, five agents for 30 s, the
   smallest point that needs a principal (taken); the first rung's room of 15, which needs none.
-  If wrong: one more entry is added.
+  If wrong: one more entry is added. Confirmed: "granted-one-room, 5 agents (Recommended)".
 - **The materialiser refuses any manifest that still names a principal (P1).** Options: refuse
   every materialised manifest whose text holds `{principal:`, and one that names principals when
   no file is given (taken); pass an unresolved manifest on and let its first grant fail in the
-  run. If wrong: two refusals are removed.
+  run. If wrong: two refusals are removed. Confirmed: "Refuse it (Recommended)".
 - **The lane's resolver admits a principal that is itself a placeholder (G4).** Options: check for
   a malformed placeholder before substituting, so `{principal:agent-2}` can be re-keyed to
   `{principal:controller-02}` with the one resolver (taken); a second function for re-keying. If
-  wrong: one hunk is reverted and the re-keying gets its own function.
+  wrong: one hunk is reverted and the re-keying gets its own function. Confirmed: "One resolver, check first (Recommended)".
 - **The family's subscribe command id (P1).** The hosted manifests' test refuses any manifest
   string that holds "token". Options: rename the family's `-subscribe-token` command to
   `-subscribe-election` (taken); exempt the family's manifest from that check, which would weaken
-  it. If wrong: the id is renamed back and the hit is classified in that test.
+  it. If wrong: the id is renamed back and the hit is classified in that test. Confirmed: "Rename the command (Recommended)".
 - **No change to the hosted runner tonight (P1).** Options: leave the step that reads each
   agent's principal unbuilt, since only a hosted run can prove it, and have the materialiser
-  refuse the manifest until it exists (taken); write the step unrun. If wrong: nothing to undo.
+  refuse the manifest until it exists (taken); write the step unrun. If wrong: nothing to undo. Confirmed: "Left unbuilt (Recommended)".
 
 ### Rulings of 2026-11-27 to 2026-12-02 on the work in progress
 

@@ -291,6 +291,10 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: Browser sessions; best-effort RTC room sends.
   - Removed by: Nothing planned.
   - Source: [API reference](rallar-api-reference.md#ws-and-rtc-messages).
+- **Decision deferred.** The RTC carrier hands on at most 20 of a session's own sends a second, with a burst of 20. A send past that is refused `rate-limited` before any attempt. Under `rtc-with-ws-fallback` it is handed to WS at admission. On `rtc` alone it ends there, and a live frame is not sent again; the publication stage has already counted it `admitted`. So a live publication with a cadence under 50 ms needs `rtc-with-ws-fallback`: nothing refuses the cadence, the stage paces to it, and the carrier refuses what is over 20 a second. Control and ACK hand-offs, relay forwards and retransmissions do not count against the limit.
+  - Applies to: Browser sessions; a session's own sends on `rtc` and `rtc-with-ws-fallback`.
+  - Removed by: A ruling due after the read of what AR Eye's director sends through the limit, which is to propose raising it, scoping it or keeping it. Nothing is built meanwhile.
+  - Source: `toRateLimiter` in [`rate-limiter.ts`](../packages/shared/resilience/rate-limiter.ts), given to the carrier in [`initialise-browser-rtc-runtime.ts`](../packages/shared-web/browser/rtc/initialise-browser-rtc-runtime.ts); [API reference](rallar-api-reference.md#ws-and-rtc-messages); measured in ["A rate above 20 a second on `rtc`"](../packages/shared-test/rallar-bb-test/docs/alm-publication-workload.md#a-rate-above-20-a-second-on-rtc) (#1031). Ruled 2026-12-03: "Read the director first (Recommended)". [P13]
 - **Stated limit for 1.0.** A page's live publications of one topic and message type share one lane, one cadence and one stage budget across every room it publishes them in. A page that publishes the same channel in two rooms has them paced together; the streams inside the lane are per room.
   - Applies to: Browser sessions; live publications on both carriers.
   - Removed by: Nothing planned for 1.0. A lane per room is decided with RallarActor, after 1.0.
