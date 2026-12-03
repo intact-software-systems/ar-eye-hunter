@@ -34,15 +34,22 @@ const POINT: PublicationWorkloadParameters = {
     minSendSuccessRatio: 0.99,
     readyTimeoutMs: 45_000,
     loss: { kind: 'none' },
-    churn: { kind: 'none' }
+    churn: { kind: 'none' },
+    topic: { kind: 'room' },
+    lateness: { kind: 'not-measured' }
 };
 
 const UNKNOWN_CARRIER: string = 'sctp';
 const UNKNOWN_LOSS_KIND: string = 'scripted';
 const UNKNOWN_CHURN_KIND: string = 'flapping';
+const UNKNOWN_TOPIC_KIND: string = 'world';
+const UNKNOWN_CHURN_OF: string = 'presence';
 
 /** Two subscribers of each room leave after 6 s and rejoin 3 s later, twice: 2 x 9,000 ms, inside every window here. */
-const TWO_CYCLES = { kind: 'cycles', churnersPerRoom: 2, cycleCount: 2, presentMs: 6_000, absentMs: 3_000 } as const;
+const TWO_CYCLES = { kind: 'cycles', of: 'membership', churnersPerRoom: 2, cycleCount: 2, presentMs: 6_000, absentMs: 3_000 } as const;
+
+/** One member of each room holds `subscribe` and never subscribes, and one holds no grant. */
+const GRANTED_TOPIC = { kind: 'granted', unsubscribedHolderCount: 1, nonHolderCount: 1 } as const;
 
 /** The conformance lane's seeded loss: a quarter of the frames, from seed 7. */
 const QUARTER_LOSS = { kind: 'seeded', ratio: 0.25, seed: 7 } as const;
@@ -257,6 +264,65 @@ const BROKEN_BOUNDS: readonly BrokenBound[] = [
         issue: { path: '$.windowMs', code: 'window-not-multiple-of-publish-interval' }
     },
     {
+        bound: 'a topic of neither kind',
+        change: { topic: { kind: UNKNOWN_TOPIC_KIND } as PublicationWorkloadParameters['topic'] },
+        issue: { path: '$.topic', code: 'invalid-topic' }
+    },
+    {
+        bound: 'a negative count of unsubscribed holders',
+        change: { topic: { ...GRANTED_TOPIC, unsubscribedHolderCount: -1 } },
+        issue: { path: '$.topic.unsubscribedHolderCount', code: 'invalid-unsubscribed-holder-count' }
+    },
+    {
+        bound: 'half a non-holder',
+        change: { topic: { ...GRANTED_TOPIC, nonHolderCount: 0.5 } },
+        issue: { path: '$.topic.nonHolderCount', code: 'invalid-non-holder-count' }
+    },
+    {
+        // 15 agents less 1 publisher, 7 unsubscribed holders and 7 non-holders leave no member that subscribes.
+        bound: 'a granted topic whose holders and non-holders leave no subscriber',
+        change: { topic: { kind: 'granted', unsubscribedHolderCount: 7, nonHolderCount: 7 } },
+        issue: { path: '$.topic', code: 'topic-leaves-no-subscriber' }
+    },
+    {
+        // The excluded members are more than the room, and the agents are the wrong value: a room has at least 2.
+        bound: 'one agent, which the topic is then not held to',
+        change: { participantCount: 1, topic: { kind: 'granted', unsubscribedHolderCount: 7, nonHolderCount: 7 } },
+        issue: { path: '$.participantCount', code: 'invalid-participant-count' }
+    },
+    {
+        // A churner's election ends with the connection it leaves, so its rejoin would need one of its own.
+        bound: 'a granted topic under membership churn',
+        change: { topic: GRANTED_TOPIC, churn: TWO_CYCLES },
+        issue: { path: '$.topic', code: 'granted-topic-with-membership-churn' }
+    },
+    {
+        // 15 agents less 1 publisher are 14, all excluded: no subscriber, so the churners are held to no bound of them.
+        bound: 'a granted topic that excludes every member that does not publish, under subscription churn',
+        change: {
+            topic: { kind: 'granted', unsubscribedHolderCount: 7, nonHolderCount: 7 },
+            churn: { ...TWO_CYCLES, of: 'subscription' }
+        },
+        issue: { path: '$.topic', code: 'topic-leaves-no-subscriber' }
+    },
+    {
+        bound: 'a churn of neither membership nor subscription',
+        change: { churn: { ...TWO_CYCLES, of: UNKNOWN_CHURN_OF } as PublicationWorkloadParameters['churn'] },
+        issue: { path: '$.churn.of', code: 'invalid-churn-of' }
+    },
+    {
+        // The room topic holds no election to end.
+        bound: 'subscription churn on the room topic',
+        change: { churn: { ...TWO_CYCLES, of: 'subscription' } },
+        issue: { path: '$.churn.of', code: 'subscription-churn-needs-granted-topic' }
+    },
+    {
+        // 15 agents less 1 publisher and the 2 excluded members are 12 subscribers; 12 churners leave none stable.
+        bound: 'as many churners as a granted room has subscribers',
+        change: { topic: GRANTED_TOPIC, churn: { ...TWO_CYCLES, of: 'subscription', churnersPerRoom: 12 } },
+        issue: { path: '$.churn.churnersPerRoom', code: 'churners-leave-no-stable-subscriber' }
+    },
+    {
         bound: 'a churn of neither kind',
         change: { churn: { kind: UNKNOWN_CHURN_KIND } as PublicationWorkloadParameters['churn'] },
         issue: { path: '$.churn', code: 'invalid-churn' }
@@ -389,8 +455,11 @@ describe('publication workload parameters', () => {
     });
 
     it('returns no issue at the last valid value of each bound', () => {
+        // One send every 100 ms at a cadence of 100 ms offers at the cadence, which a point may only with its
+        // lateness measured.
         const atBounds: PublicationWorkloadParameters = {
             ...POINT,
+            lateness: { kind: 'measured' },
             participantCount: 2,
             publishIntervalMs: 100,
             windowMs: 200_000,
@@ -427,7 +496,7 @@ describe('publication workload parameters', () => {
     it('returns every issue of a churn whose fields all break their bounds, each under its own path', () => {
         expect(toPathsAndCodes({
             ...POINT,
-            churn: { kind: 'cycles', churnersPerRoom: 0, cycleCount: -1, presentMs: 1.5, absentMs: Number.NaN }
+            churn: { kind: 'cycles', of: 'membership', churnersPerRoom: 0, cycleCount: -1, presentMs: 1.5, absentMs: Number.NaN }
         })).toEqual([
             { path: '$.churn.churnersPerRoom', code: 'invalid-churners-per-room' },
             { path: '$.churn.cycleCount', code: 'invalid-cycle-count' },
@@ -455,8 +524,57 @@ describe('publication workload parameters', () => {
         })).toEqual([]);
         expect(validatePublicationWorkloadParameters({
             ...POINT,
-            churn: { kind: 'cycles', churnersPerRoom: 1, cycleCount: 1, presentMs: 1, absentMs: 1 }
+            churn: { kind: 'cycles', of: 'membership', churnersPerRoom: 1, cycleCount: 1, presentMs: 1, absentMs: 1 }
         })).toEqual([]);
+    });
+
+    it('returns no issue for a granted topic on each carrier, under a seeded loss in a room of five, with no excluded member, and at the last valid count of excluded members, which leaves one subscriber', () => {
+        for (const carrier of ['ws', 'rtc', 'rtc-with-ws-fallback'] as const) {
+            expect(validatePublicationWorkloadParameters({ ...POINT, carrier, topic: GRANTED_TOPIC })).toEqual([]);
+            expect(validatePublicationWorkloadParameters({ ...WS_LOSS_POINT, participantCount: 5, carrier, topic: GRANTED_TOPIC }))
+                .toEqual([]);
+        }
+        expect(validatePublicationWorkloadParameters({
+            ...POINT,
+            topic: { kind: 'granted', unsubscribedHolderCount: 0, nonHolderCount: 0 }
+        })).toEqual([]);
+        expect(validatePublicationWorkloadParameters({
+            ...POINT,
+            topic: { kind: 'granted', unsubscribedHolderCount: 6, nonHolderCount: 7 }
+        })).toEqual([]);
+    });
+
+    it('returns every issue of a granted topic whose counts both break their bounds, and holds it to no room rule', () => {
+        expect(toPathsAndCodes({ ...POINT, topic: { kind: 'granted', unsubscribedHolderCount: 1.5, nonHolderCount: -2 } }))
+            .toEqual([
+                { path: '$.topic.unsubscribedHolderCount', code: 'invalid-unsubscribed-holder-count' },
+                { path: '$.topic.nonHolderCount', code: 'invalid-non-holder-count' }
+            ]);
+    });
+
+    it('returns no issue for subscription churn on a granted topic on each carrier, at the most churners that leave one subscriber stable', () => {
+        for (const carrier of ['ws', 'rtc', 'rtc-with-ws-fallback'] as const) {
+            expect(validatePublicationWorkloadParameters({
+                ...POINT,
+                carrier,
+                topic: GRANTED_TOPIC,
+                churn: { ...TWO_CYCLES, of: 'subscription', churnersPerRoom: 11 }
+            })).toEqual([]);
+        }
+    });
+
+    it('splits the 14 members of a granted room that do not publish into 12 that subscribe, 1 unsubscribed holder and 1 non-holder, whose frames reach only the 12', () => {
+        const plan = computePublicationWorkloadPlan({ ...POINT, topic: GRANTED_TOPIC });
+
+        // 600 frames to the 12 subscribed members: 7,200 fan-out messages, where a room topic reaches all 14 others.
+        expect(plan).toEqual({
+            ...computePublicationWorkloadPlan(POINT),
+            subscriberCount: 12,
+            stableSubscriberCount: 12,
+            unsubscribedHolderCount: 1,
+            nonHolderCount: 1,
+            logicalFanoutMessages: 7_200
+        });
     });
 
     it('splits the 14 subscribers of a churning room into 12 that stay and 2 that churn, and derives every other number as without churn', () => {
@@ -474,6 +592,7 @@ describe('publication workload parameters', () => {
         // 300,000 / 500 = 600 frames, each an expected admission; 1,000 / 500 = 2 Hz; 15 - 1 = 14 subscribers; 570 of
         // 600 is 0.95 and 594 of 600 is 0.99; 600 x 14 = 8,400 fan-out messages.
         expect(computePublicationWorkloadPlan(POINT)).toEqual({
+            offer: 'below-cadence',
             frameCount: 600,
             configuredRateHz: 2,
             roomCount: 1,
@@ -481,11 +600,15 @@ describe('publication workload parameters', () => {
             subscriberCount: 14,
             stableSubscriberCount: 14,
             churningSubscriberCount: 0,
+            unsubscribedHolderCount: 0,
+            nonHolderCount: 0,
             expectedAdmissions: 600,
             expectedLostFrames: 0,
             expectedInboundMessages: 600,
             minExpectedInboundMessages: 570,
             minAcceptedSends: 594,
+            minStagedSends: 594,
+            maxInboundMessages: 600,
             logicalFanoutMessages: 8_400
         });
     });
@@ -495,6 +618,7 @@ describe('publication workload parameters', () => {
         // A subscriber hears all five publishers: 600 x 5 = 3,000 messages, 2,700 of them at 0.9. Every publisher's
         // frames go to the 14 other members of the room: 600 x 5 x 14 = 42,000 fan-out messages.
         expect(computePublicationWorkloadPlan({ ...POINT, publisherCount: 5, minReceiveRatio: 0.9 })).toEqual({
+            offer: 'below-cadence',
             frameCount: 600,
             configuredRateHz: 2,
             roomCount: 1,
@@ -502,11 +626,15 @@ describe('publication workload parameters', () => {
             subscriberCount: 10,
             stableSubscriberCount: 10,
             churningSubscriberCount: 0,
+            unsubscribedHolderCount: 0,
+            nonHolderCount: 0,
             expectedAdmissions: 600,
             expectedLostFrames: 0,
             expectedInboundMessages: 3_000,
             minExpectedInboundMessages: 2_700,
             minAcceptedSends: 594,
+            minStagedSends: 594,
+            maxInboundMessages: 3_000,
             logicalFanoutMessages: 42_000
         });
     });
@@ -518,6 +646,7 @@ describe('publication workload parameters', () => {
         // of the 5 rooms the publisher's frames go to the 9 other members: 600 x 9 x 5 = 27,000, which over the 300 s
         // window is 90 a second.
         expect(computePublicationWorkloadPlan({ ...POINT, groups, participantCount: 10 })).toEqual({
+            offer: 'below-cadence',
             frameCount: 600,
             configuredRateHz: 2,
             roomCount: 5,
@@ -525,11 +654,15 @@ describe('publication workload parameters', () => {
             subscriberCount: 9,
             stableSubscriberCount: 9,
             churningSubscriberCount: 0,
+            unsubscribedHolderCount: 0,
+            nonHolderCount: 0,
             expectedAdmissions: 600,
             expectedLostFrames: 0,
             expectedInboundMessages: 600,
             minExpectedInboundMessages: 570,
             minAcceptedSends: 594,
+            minStagedSends: 594,
+            maxInboundMessages: 600,
             logicalFanoutMessages: 27_000
         });
     });
@@ -540,6 +673,7 @@ describe('publication workload parameters', () => {
         // unretried-loss cell pins. 60 - 18 = 42 frames reach each subscriber; 40 of 42 is 0.952; 57 of 60 is 0.95 for
         // the stage, which hands on every frame the loss later drops; 42 x 2 other members = 84 fan-out messages.
         expect(computePublicationWorkloadPlan(WS_LOSS_POINT)).toEqual({
+            offer: 'below-cadence',
             frameCount: 60,
             configuredRateHz: 2,
             roomCount: 1,
@@ -547,11 +681,15 @@ describe('publication workload parameters', () => {
             subscriberCount: 2,
             stableSubscriberCount: 2,
             churningSubscriberCount: 0,
+            unsubscribedHolderCount: 0,
+            nonHolderCount: 0,
             expectedAdmissions: 60,
             expectedLostFrames: 18,
             expectedInboundMessages: 42,
             minExpectedInboundMessages: 40,
             minAcceptedSends: 57,
+            minStagedSends: 57,
+            maxInboundMessages: 42,
             logicalFanoutMessages: 84
         });
         expect(validatePublicationWorkloadParameters(WS_LOSS_POINT)).toEqual([]);

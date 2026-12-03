@@ -2,7 +2,7 @@ import { eventRecoveryPriority } from '@shared/api/room-events/event-recovery-pr
 import type { EventOrganizerRecovery } from '@shared/api/room-events/event-organizer-recovery.ts';
 import type { RuntimeStateGuardedBatchEffect } from '../../../runtime-state/guarded-batch/runtime-state-guarded-batch.ts';
 import { computeSha256CanonicalJson } from '../../protocol/compute-sha256-canonical-json.ts';
-import { readEventStaffPresence, type RecoveryRead } from './read-event-staff-presence.ts';
+import { readEventOrganizerPresence, type RecoveryRead } from './read-event-organizer-presence.ts';
 
 export interface OrganizerRecoveryObservation {
     readonly loss: EventOrganizerRecovery.Loss | null;
@@ -13,13 +13,13 @@ export interface OrganizerRecoveryObservation {
 
 export async function readOrganizerRecovery(input: RecoveryRead): Promise<OrganizerRecoveryObservation> {
     const { event, policy, actor, now } = input;
-    const { presence, fences } = await readEventStaffPresence(input);
+    const { presence, fences } = await readEventOrganizerPresence(input);
     const organizer = presence.get(event.organizerId)!;
     if (organizer.live.size) return { loss: null, claim: null, nextWake: Math.max(...organizer.live.values()), fences };
 
     const absentSince = Math.max(organizer.endedAt, policy.loss?.absentSince ?? event.createdAt);
     const lossId = policy.loss && (organizer.lastGeneration === '' || organizer.endedAt < policy.loss.absentSince) ? policy.loss.lossId :
-        computeSha256CanonicalJson({ organizer: event.organizerId, absentSince, generation: organizer.lastGeneration });
+        computeSha256CanonicalJson({ organizer: event.organizerId, policyRevision: policy.policyRevision, absentSince, generation: organizer.lastGeneration });
     const previous = policy.loss?.lossId === lossId ? policy.loss : null;
     const replacement = policy.replacementId ? presence.get(policy.replacementId) : undefined;
     const deputy = policy.deputyId ? presence.get(policy.deputyId) : undefined;

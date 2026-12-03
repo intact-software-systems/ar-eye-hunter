@@ -51,7 +51,7 @@ const A_TRACK_KEY = 'game-1:a:1';
 /** `a` and `b` were in the room when the events were published; `c` joined afterwards. */
 const ADMITTED_AUDIENCE = ['a', 'b'];
 /**
- * A ranged retransmit's attempt id names its gap: the requester, the track (still encoded once the send id is decoded)
+ * A ranged retransmit's attempt id names its gap: the receiver, the track (still encoded once the send id is decoded)
  * and the sequence.
  */
 const REPAIR_GAP_ATTEMPT = /:repair-gap:([^:]+):[^:]+:([0-9]+):/;

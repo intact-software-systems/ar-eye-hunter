@@ -46,6 +46,8 @@ import type {
 import type { ALOutboundCapturedPolicy } from './admission/al-outbound-admission-validation.ts';
 import type { ALAccountViewAuthority } from './admission/al-outbound-scope-authority.ts';
 import type { ALSessionInvalidationAuthority } from './admission/al-session-invalidation-authority.ts';
+import { admitALOutboundOrderedTrackRate } from './admission/sequencing/admit-al-outbound-ordered-track-rate.ts';
+import type { ALOrderedTrackRate, ALOrderedTrackRateLimit } from './admission/sequencing/al-ordered-track-rate.ts';
 import type { ALOutboundDispatchAdmission } from './al-outbound-dispatch-admission.ts';
 import { controlTargetMsgId, type ALOutboundControlSource } from './compute-al-outbound-control-admission.ts';
 import type { ALOutboundComputedDto } from './compute-al-outbound-dispatch.ts';
@@ -59,7 +61,11 @@ import {
 } from './lane/al-outbound-canonical-handoff.ts';
 import type { ALOutboundDequeuedAdmission } from './lane/al-outbound-dequeued-admission.ts';
 import type { ALOutboundReceiptWorkEvidence } from './lane/al-outbound-receipt-observation.ts';
-import { ALOutboundSendControls, type ALOutboundCancelOutcome } from './lane/al-outbound-send-controls.ts';
+import {
+    ALOutboundSendControls,
+    type ALOutboundCancelOutcome,
+    type ALOutboundEndedReason
+} from './lane/al-outbound-send-controls.ts';
 import { ALOutboundStoreLane } from './lane/al-outbound-store-lane.ts';
 import type { ALOrderingBatchSequences } from './lane/compute-al-outbound-group-sent-positions.ts';
 import type { ALOutboundClaimRun } from './lane/settle-al-outbound-claim.ts';
@@ -166,6 +172,11 @@ export interface ALOutboundRepairRequest {
     /** The recipient a relay asked the repair for, admitted in its place; absent, the requester is the recipient. */
     readonly logicalRecipientPeerId?: string;
     readonly failedPeerIds: readonly string[];
+    /**
+     * The peers whose terminal NACK refused the message for good: a retry sends them nothing and routes nothing
+     * through them. Empty for a repair no receipt timed out.
+     */
+    readonly refusedPeerIds: readonly string[];
     /** The next hops whose subtree the receipt saw complete; empty for a retry no receipt timed out. */
     readonly completedHopPeerIds: readonly string[];
     readonly orderingTrackKey?: string;
@@ -192,8 +203,11 @@ export interface ALOutboundDispatchPlan<TPrepared> {
     readonly dropReason?: string;
     /** Required so every planner states its drop code; `undefined` means the plan is not dropping the message. */
     readonly dropReasonCode: ALOutboundDropReasonCode | undefined;
-    /** The session volatile bound a `capacity` drop passed; absent on a congestion drop the planner made. */
-    readonly capacityLimit?: ALVolatileSessionLimit;
+    /**
+     * The session volatile bound or the ordered track's rate a `capacity` drop passed; absent on a congestion drop the
+     * planner made.
+     */
+    readonly capacityLimit?: ALVolatileSessionLimit | ALOrderedTrackRateLimit;
     /** The congestion decision behind a `capacity` or `congested` drop the planner made; absent on every other plan. */
     readonly congestionDrop?: ALOutboundCongestionDrop;
     /** The store lane the admission runs in: the message's durability, or `volatile` for a dropping plan. */
@@ -220,6 +234,12 @@ export interface ALOutboundDispatchPlan<TPrepared> {
      * send that names a key (`toALOutboundMintingPlan`). Absent, a keyed message without a sequence stays unsequenced.
      */
     readonly mintsSequence?: true;
+    /**
+     * A browser carrier's first admission of its own send that names an ordering key (`toALOutboundMintingPlan`): its
+     * outbound charges the send to the track's rate before it commits (`admitALOutboundOrderedTrackRate`). Read only
+     * there; absent, nothing is charged.
+     */
+    readonly chargesOrderedTrackRate?: true;
     /**
      * The recipients whose sent positions this admission records on the message's track: a first admission reads
      * each one's prior sequence, stamps the copy's `ordering.priorSeqByRecipient` and moves each to the copy's
@@ -353,7 +373,7 @@ export interface ALOutboundRelayForwardDiagnostic extends ALMessageTrace {
     /** The verdict's reason code, or `none` for a verdict that names none. */
     readonly reason: string;
     /** The limit a capacity refusal passed; present exactly when the verdict names one. */
-    readonly limit?: ALVolatileSessionLimit | ALPublicationStageLimit;
+    readonly limit?: ALVolatileSessionLimit | ALPublicationStageLimit | ALOrderedTrackRateLimit;
 }
 
 /** A new high of the bytes an RTC data channel of the session held queued when a submission read it. */
@@ -521,7 +541,26 @@ export type ALOutboundRuntimeDiagnosticsEvent =
         }>
         & ALMessageTrace
     )
+    | Readonly<{
+        /**
+         * A cancel's or hand-over's end of one message is stored in the durable lane, the lane the runtime composes as
+         * durable (IndexedDB in the browser; a runtime composed without stores gets a memory-backed one, which states
+         * it too); a memory pair's end does not outlive the page and states nothing. `committed`: its own commit
+         * landed, the stored row marked ended, the retained admission completed, or a hand-over's delete of an
+         * already-ended row's receipt. `retained`: the `end-message` row it retained is pending, due before every
+         * other row, so any batch ends the message before it claims a copy. An end that found nothing to end, or only
+         * an earlier settled `end-message` row, states nothing: every carrier's owner ends a cancelled message, held or
+         * not.
+         */
+        kind: 'message-end-stored';
+        msgId: string;
+        endedReason: ALOutboundEndedReason;
+        landing: ALOutboundStoredEndLanding;
+    }>
     | ALOutboundCongestionDiagnostic;
+
+/** How a stored message end landed: its own commit, or its retained `end-message` row. */
+export type ALOutboundStoredEndLanding = 'committed' | 'retained';
 
 export type ALOutboundRuntimeDiagnosticsSink = (
     event: ALOutboundRuntimeDiagnosticsEvent
@@ -606,6 +645,8 @@ export namespace ALOutboundMessageRuntime {
         readonly volatileStores: ALVolatileOutboundRuntimeStores<TPrepared> | undefined;
         /** The memory pair a checkpointed admission goes to; `undefined` sends it to the volatile pair. */
         readonly checkpointStores: ALCheckpointOutboundRuntimeStores<TPrepared> | undefined;
+        /** The browser session's per-track rate its carriers share; `undefined` charges nothing (WS server, relays). */
+        readonly orderedTrackRate: ALOrderedTrackRate | undefined;
         readonly effectWorkerId: string;
         readonly clock: Clock;
         /** Queue scheduling, measurements and mandatory releases remain available during retirement. */
@@ -751,7 +792,8 @@ export class ALOutboundMessageRuntime<TPrepared> {
             }),
             runtime: dependencies,
             sendControls: this.sendControls,
-            settlements: (fact) => this.emitSettlement(fact, 'durable')
+            settlements: (fact) => this.emitSettlement(fact, 'durable'),
+            storedEndDiagnostics: dependencies.diagnostics
         });
         this.volatile = dependencies.volatileStores === undefined ? undefined : new ALOutboundStoreLane({
             lane: 'volatile',
@@ -764,7 +806,8 @@ export class ALOutboundMessageRuntime<TPrepared> {
             canonicalHandoff: undefined,
             runtime: dependencies,
             sendControls: this.sendControls,
-            settlements: (fact) => this.emitSettlement(fact, 'volatile')
+            settlements: (fact) => this.emitSettlement(fact, 'volatile'),
+            storedEndDiagnostics: undefined
         });
         this.checkpoint = dependencies.checkpointStores === undefined
             ? undefined
@@ -961,9 +1004,9 @@ export class ALOutboundMessageRuntime<TPrepared> {
     }
 
     /**
-     * Plans the message once, for the lane its plan names, and states a congestion drop of that plan. A planner
-     * that throws is left to the durable lane's admission, which plans it again and states that failure where a
-     * single send always has.
+     * Plans the message once, charges it to its ordered track's rate before the lane is chosen, so a refused send
+     * commits nowhere, and states a congestion drop of that plan. A planner that throws is left to the durable lane's
+     * admission, which plans it again and states that failure where a single send always has.
      */
     private planAdmission(msg: ALMessage): ALOutboundPlannedAdmission<TPrepared> {
         const planOutgoingMessage = this.dependencies.planOutgoingMessage;
@@ -986,14 +1029,19 @@ export class ALOutboundMessageRuntime<TPrepared> {
                 ...toALMessageTrace(msg)
             });
         }
-        const lane = this.resolveLaneForPlan(plan);
+        const charged = admitALOutboundOrderedTrackRate({
+            plan,
+            orderedTrackRate: this.dependencies.orderedTrackRate,
+            nowMs: this.dependencies.clock.nowMs()
+        });
+        const lane = this.resolveLaneForPlan(charged);
         const bounded = lane === this.volatile
             ? admitALOutboundVolatileBudget({
-                plan,
+                plan: charged,
                 budget: this.dependencies.volatileStores?.budget,
                 nowMs: this.dependencies.clock.nowMs()
             })
-            : plan;
+            : charged;
         return { lane, planner: toPlannedOnce(msg, bounded, planOutgoingMessage) };
     }
 
@@ -1043,7 +1091,8 @@ export class ALOutboundMessageRuntime<TPrepared> {
             canonicalHandoff: undefined,
             runtime: dependencies,
             sendControls: this.sendControls,
-            settlements: (fact) => this.emitSettlement(fact, 'checkpoint')
+            settlements: (fact) => this.emitSettlement(fact, 'checkpoint'),
+            storedEndDiagnostics: undefined
         });
     }
 

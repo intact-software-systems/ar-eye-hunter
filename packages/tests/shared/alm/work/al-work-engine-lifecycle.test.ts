@@ -8,6 +8,7 @@ import {
 import { ALWorkHandler, type ALWorkHandlerDependencies } from '@shared/alm/work/al-work-handler.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 
+import { createManualTimers } from '../../resilience/manual-timers.ts';
 import { fakePort, toTestALWorkReadySelection } from './al-work-test-entries.ts';
 
 afterEach(() => {
@@ -22,6 +23,7 @@ interface EngineLifecycleHandlerInput {
 
 function createEngineLifecycleHandler(input: EngineLifecycleHandlerInput): ALWorkHandler {
     return new ALWorkHandler({
+        timers: createManualTimers(0),
         workerId: 'engine-lifecycle-work',
         port: fakePort({ claims: [], onRelease: () => {} }),
         queueEngine: input.engine,

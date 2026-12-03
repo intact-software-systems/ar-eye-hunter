@@ -1,10 +1,10 @@
 import { toRallarRtcCaptureContext } from '@shared-web/browser/rallar-operation-options.ts';
-import {
-    decodeALPublicationStageLimits,
-    type ALPublicationStageLimits
-} from '@shared/al-contracts/publication/al-publication-stage-limits.ts';
+import { decodeALPublicationStageLimits } from '@shared/al-contracts/publication/al-publication-stage-limits.ts';
+import { decodeALOrderedTrackRateLimits } from '@shared/alm/outbound/admission/sequencing/decode-al-ordered-track-rate-limits.ts';
 import type { ALVolatileSessionLimits } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
 import { decodeALVolatileSessionLimits } from '@shared/alm/volatile-budget/decode-al-volatile-session-limits.ts';
+import type { RallarValidationIssue } from '@shared/api/rallar-validation.ts';
+import type { Either } from '@shared/resilience/Either.ts';
 import type { RtcDataChannelLaneConfig } from '@shared/services/web-rtc-connection-service.ts';
 import type { RtcDataChannelFlowControlPolicy } from '@shared/webrtc/qrtc-data-channel.ts';
 import { parseRtcCaptureMode } from '@shared/webrtc/rtc-capture-configuration.ts';
@@ -70,7 +70,16 @@ export function decodeBlackBoxRallarConfigFields(value: unknown): Partial<BlackB
         leaveRoomOnClose: optionalBoolean(record.leaveRoomOnClose),
         logoutOnClose: optionalBoolean(record.logoutOnClose),
         almVolatileLimits: decodeAlmVolatileLimits(record.almVolatileLimits),
-        almPublicationLimits: decodeAlmPublicationLimits(record.almPublicationLimits),
+        almPublicationLimits: decodeAlmLimitsField(
+            record.almPublicationLimits,
+            '$.almPublicationLimits',
+            decodeALPublicationStageLimits
+        ),
+        almOrderedTrackRate: decodeAlmLimitsField(
+            record.almOrderedTrackRate,
+            '$.almOrderedTrackRate',
+            decodeALOrderedTrackRateLimits
+        ),
         recoveryOwner: optionalChoice(record.recoveryOwner, ['record']),
         channelOrder: optionalChoice(record.channelOrder, ['edge'])
     };
@@ -245,12 +254,19 @@ function decodeAlmVolatileLimits(value: unknown): ALVolatileSessionLimits | unde
     );
 }
 
-/** Every issue the decoder names fails the connect, each as `path: message`; an absent field decodes as absent. */
-function decodeAlmPublicationLimits(value: unknown): ALPublicationStageLimits | undefined {
+/**
+ * A lane-only limits field the page reads with `decode`: every issue the decoder names fails the connect, each as
+ * `path: message`; an absent field decodes as absent.
+ */
+function decodeAlmLimitsField<TLimits>(
+    value: unknown,
+    path: string,
+    decode: (value: unknown, path: string) => Either<readonly RallarValidationIssue[], TLimits>
+): TLimits | undefined {
     if (value === undefined) {
         return undefined;
     }
-    return decodeALPublicationStageLimits(value, '$.almPublicationLimits').fold(
+    return decode(value, path).fold(
         (issues) => {
             throw new TypeError(issues.map((issue) => `${issue.path}: ${issue.message}`).join(' '));
         },

@@ -315,6 +315,59 @@ the reshaped layout, so its relay and ordering claims hold only by timing. No ru
 hosted manifests withhold `receipted-relay-path` and create no granted relay cell, and the lane
 plans from unsettled cells but runs barriered ones.
 
+**The mid-cell re-settle.** The start settle orders a cell's first sends; a body that changes the
+room itself needs the same order at that point. A group write (an appointment, a grant), a
+reconnect, product-socket reopen or reload, or a page's departure lands on one page first, and that
+page's next send names its own held `groupRevision` as the frame's floor. Over RTC a page whose snapshot
+is behind that floor refuses the frame `not-yet-in-sync` and admits it only after its refresh
+(maintainer decision 8, 2026-11-27): no cell's claim may rest on that refresh. A definition
+therefore declares `resettles` (`AlmCellResettle` in `alm-conformance-scenario-definition.ts`),
+each a `name`, a `change` and, per role, the step its arrival follows: the change itself, or the
+poll that proves it, for the role that makes it, and the step the change waits for for another
+role; a role it names nothing for arrives right after its previous barrier. A `change` is
+`replan` when it changes an input of the room's RTC plan (its input fingerprint: the active
+sessions, which a reconnect, reopen, reload or departure changes, and the leader, which an
+appointment changes) and `write` otherwise (a grant). A re-settle may name one `departed` role:
+the page that left the room with the change, such as a sibling whose product socket closed, which
+applies nothing the room moves on to. It meets at none of the re-settle's barriers and runs none
+of its commands, and the barriers' participants and timeouts are the other settle roles' alone; recipe creation throws when the departed role is not a settle role of the cell, is
+the `receiver`, or names an arrival step. In a barriered cell (`toAlmCellResettledRest`) every
+settle role then meets at `<name>-changed`; after a `replan` the `receiver` runs the formation poll
+(`<name>-formation-poll`, as above) and every role meets at `<name>-settled`; every page reads the
+room's head (`<name>-head-read`) and waits until it applied it (`<name>-head-applied`, the floor
+wait above, but from its own cell's history); every role meets at `<name>-applied` and only then
+runs its next step.
+
+The changing role arrives only once the server's snapshot holds its change, so the formation poll
+judges the room the change left and every head read after it is at or past the change, never the
+head the start settle's wait already matched. A write's command returns once its AppInbox entry
+committed, and an appointment or a grant advances the group's revision in that commit. A lane
+connect, a reload's restored reconnect included, joins the cell's room and returns only once the
+room's snapshot lists the page's new presence (`readConfirmedRoomArrival`): a presence commits
+before its summary, which is what advances `presenceRevision` and mints the re-plan. A product
+socket's reopen re-asserts the presence only after it returned, so its role first polls until the
+room's snapshot names the new socket's generation. A departure re-settle's remaining producers
+arrive once a poll of the room's snapshot no longer names the departed page's session, read from
+the sender of that page's leaving cue, which every page acknowledged before the socket closed. A
+subscription writes its row and no revision of the room.
+
+Each barrier's timeout is the longest sum of the other roles' command timeouts since the barrier
+before it, plus `RALLAR_BLACK_BOX_BARRIER_RESOLUTION_GRACE_MS`, as for the start settle. Every
+command the re-settle adds carries `metadata.cellSettle: 'lane'`, so a role's authored commands and
+the hosted combined recipe, which is created without a settle, leave all of it out. Names are the
+cell's own: recipe creation throws when a re-settle's barrier or command id is one the role's
+recipe already holds, its start settle's (`formation` makes `formation-settled`), its body's (a
+`reentered` re-settle would make `subscription-ordered-reconnect`'s `reentered-head-read`) or
+another re-settle's. `computeAlmCellResettleBudgetMs` is the longest
+a re-settle holds the role that arrives last at `<name>-changed`. Recipe creation adds it, once per
+re-settle, to the run budget of every role recipe of a barriered cell
+(`computeAlmCellResettlesBudgetMs`), a departed role's included: its recipe can go on after its
+departure, as a sibling whose socket reopens does, and then waits through the re-settle too. A cell whose timing must outlast the re-settle adds it too:
+`edge-order-reload` lengthens its held send's lifetime by it, and with it every role's run budget,
+whether or not the cell re-settles; `edge-order-late-join` its open send's, which it cancels, so
+no run grows for it; and `subscription-revoke-disconnected` its sibling's `rows-revoked` phase by
+the `left` re-settle's budget and the leave's proof.
+
 **The two wait selectors.** Both are fields of a wait's `match`:
 
 - `sinceCommandIdPrefix` is the cell's history mark. Every wait of a cell's body or continuation
@@ -384,15 +437,31 @@ every session the page opens. The event's `data` is the event itself:
 
 - `kind`: `commit-phases`, `effect-drain-started`, `effect-drain`, `readiness-probe`, `control-admission`,
   `relay-forward-not-enqueued`, `receipt-confirmation`, `congestion`, `rtc-ack-submission`,
-  `rtc-handoff-refusal`, `rtc-queued-bytes-high-water`, `track-index-end`,
+  `rtc-handoff-refusal`, `rtc-queued-bytes-high-water`, `track-index-end`, `message-end-stored`,
   `publication-staging` or `publication-opportunity` (the last two are described under
   **Publication stage diagnostics** below). `track-index-end` is the WS server's: the
   index end of a tracked row that ended unrecorded answered other than `deleted`. It
   carries `msgId`, `trackKey`, `seq` and `outcome` — `absent`, `other-message`,
   `conflict` (reported once, not retried) or `failed` (the end threw) — and no payload;
-  the row keeps the outcome it had
+  the row keeps the outcome it had. `message-end-stored` is a cancel's or a hand-over's
+  end of one message, stated once it is stored in the durable lane. It carries `msgId`,
+  `endedReason` (`cancelled` or `handed-over`) and `landing` — `committed` (its own
+  commit marked the stored row ended, completed the retained admission, or, for a
+  hand-over of a row an earlier end already marked, deleted that row's receipt) or
+  `retained` (the `end-message` row it retained is pending, due before every other row,
+  so any later batch ends the message before it claims a copy; an earlier row a run
+  already settled is not written again and states nothing) — and no payload. An end that found
+  nothing to end states nothing: every carrier's owner of the page ends a cancelled
+  message, whether it held it or not, so only the holder states it. A memory pair's
+  end (the volatile or checkpoint lane) does not outlive the page and states nothing.
+  A retained end's later run states `committed` once it lands, and nothing when it finds
+  the row already ended or gone with no admission to complete (as when a replay that
+  `runAdmissionUnlessEnding` skipped never stored it); a run that conflicts states
+  nothing. "The durable lane" is the lane the runtime composes as durable, IndexedDB in
+  the browser; a runtime composed without stores gets a memory-backed durable lane, which
+  states the event for an end that does not outlive the runtime
 - `durationMs`: how long that phase took, on every kind but `commit-phases`, `effect-drain-started`,
-  `control-admission`, `relay-forward-not-enqueued`, `receipt-confirmation`, `congestion`, the three `rtc-*` kinds, `track-index-end` and the two
+  `control-admission`, `relay-forward-not-enqueued`, `receipt-confirmation`, `congestion`, the three `rtc-*` kinds, `track-index-end`, `message-end-stored` and the two
   `publication-*` kinds, which are outcomes, not phases: `commit-phases` splits its own into the two halves
   below, and `control-admission` is a verdict, not a phase. On
   `readiness-probe` it is not a phase of a commit at all but what that owner's
@@ -417,7 +486,8 @@ every session the page opens. The event's `data` is the event itself:
   `receipt-confirmation` and `rtc-ack-submission` the pair is the control's
   own, and a control travels under the trace of the message it answers. The
   batch-scoped kinds (`effect-drain-started`, `effect-drain`, `readiness-probe`,
-  `rtc-handoff-refusal` and `rtc-queued-bytes-high-water`) carry neither.
+  `rtc-handoff-refusal` and `rtc-queued-bytes-high-water`) carry neither, nor does
+  `message-end-stored`, which the end states from its msgId alone.
   Because the pair is appended after every other field, a wait that matches
   earlier fields in their emitted order still matches; match the trace itself
   with a `payloadFields` entry on `data.traceId`, not a `contains` across it:

@@ -155,9 +155,12 @@ describe('ordering-gap-repair', () => {
         (carrier) => {
             const { sender, receiver } = findScenario(toConformanceInput(carrier), 'ordering-gap-repair');
 
+            // The three sends leave at once on one key, past the shipped ordered track rate, so the sender's prologue
+            // connects at a raised one.
             expect(toCommandNames(sender)).toEqual([
                 'ensure-group',
                 'ensure-member',
+                'close-before-ordered-track-rate',
                 'connect',
                 'storage-counters-connected',
                 ...toHeldSecondSendNames(carrier),
@@ -327,6 +330,7 @@ describe('repair-exhausted', () => {
         expect(toCommandNames(sender)).toEqual([
             'ensure-group',
             'ensure-member',
+            'close-before-ordered-track-rate',
             'connect',
             `${cue}-listen`,
             `${cue}-listen-sent`,
@@ -592,6 +596,8 @@ describe('ordering-resync authors a real gap over the RTC carriers', () => {
                 'assert-admitted-1',
                 'observe-acknowledged-1',
                 'assert-acknowledged-1',
+                // Seq 299 and seq 300 follow a refill of the track's bucket at the shipped ordered track rate (ruling 7).
+                'ordered-track-refill-held-gap',
                 ...toHoldNames(carrier, 'hold'),
                 'send-299',
                 'observe-admitted-299',

@@ -1,9 +1,15 @@
 import type { GroupSessionSchedule } from '@shared/api/group-sessions/group-session-schedule.ts';
 import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
 import type { RuntimeStateGuardedBatchEffect } from '../../../runtime-state/guarded-batch/runtime-state-guarded-batch.ts';
-import type { GroupMutationCommand, GroupMutationComputed, GroupMutationFacts, GroupMutationRead } from '../mutation/group-mutation-contracts.ts';
+import type {
+    GroupMutationCommand,
+    GroupMutationComputed,
+    GroupMutationFacts,
+    GroupMutationRead
+} from '../mutation/group-mutation-contracts.ts';
 import { auditStamp, computeGroupMutationWriteResult } from '../mutation/group-mutation-result.ts';
 import { GROUP_SESSION_INTENTS_NAMESPACE, groupSessionIntentKey } from './group-session-intent-storage.ts';
+import { withScheduledDeviceConsents } from './reservations/group-session-reservation-storage.ts';
 
 export interface GroupSessionMutation {
     readonly command: Extract<GroupMutationCommand, { operation: 'changeGroupSession'; }>;
@@ -36,7 +42,10 @@ export function computeSessionInterestEffect(mutation: GroupSessionMutation): Ru
             expectedRevision: intent.entry.revision
         };
     }
-    if ((command.input.action !== 'reserve' && command.input.action !== 'redeem-transfer') || (intent?.value.reviewedScheduleRevision === schedule.revision && !intent.value.transferred)) {
+    if (
+        !['reserve', 'wait', 'accept-offer', 'reconfirm', 'redeem-transfer'].includes(command.input.action) ||
+        (intent?.value.reviewedScheduleRevision === schedule.revision && !intent.value.transferred)
+    ) {
         return null;
     }
     const common = {
@@ -51,8 +60,14 @@ export function computeSessionInterestEffect(mutation: GroupSessionMutation): Ru
         : { ...common, operation: 'update', expectedRevision: intent.entry.revision };
 }
 
-export function computeSessionWrite(mutation: GroupSessionMutation, changes: GroupSessionChanges): GroupMutationComputed {
-    const { command, read, facts, stored, principalId } = mutation;
+export function computeSessionWrite(
+    mutation: Pick<GroupSessionMutation, 'command' | 'read' | 'facts' | 'stored' | 'reservations'>,
+    changes: GroupSessionChanges
+): GroupMutationComputed {
+    const { command, read, facts, stored } = mutation;
+    const consentChanged = command.input.action === 'enable-seat-alerts' ||
+        command.input.action === 'disable-seat-alerts' || command.input.action === 'redeem-transfer';
+    const devices = (consentChanged ? changes.reservations.alerts : mutation.reservations.value.alerts) ?? [];
     return computeGroupMutationWriteResult({
         command,
         read,
@@ -66,12 +81,14 @@ export function computeSessionWrite(mutation: GroupSessionMutation, changes: Gro
                 metadata: { ...stored.value.metadata, rallarSessionSchedule: { ...changes.schedule } },
                 snapshotVersion: stored.value.snapshotVersion + 1,
                 metadataVersion: stored.value.metadataVersion + (changes.editsSchedule ? 1 : 0),
-                updated: changes.editsSchedule ? auditStamp(command, facts, principalId) : stored.value.updated
+                updated: changes.editsSchedule
+                    ? auditStamp(command, facts, command.input.actorPrincipalId ?? undefined)
+                    : stored.value.updated
             }
         },
         sessionIntentEffects: changes.intentEffects,
         sessionReservationWrite: {
-            value: changes.reservations,
+            value: withScheduledDeviceConsents(changes.reservations, devices),
             expectedRevision: mutation.reservations.entry.revision
         },
         members: [],

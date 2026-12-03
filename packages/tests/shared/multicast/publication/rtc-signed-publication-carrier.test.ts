@@ -68,6 +68,8 @@ const GRANTED_LIST = newALBroadcastMessage({
 
 const MEMBERS: ALMessage = { ...GRANTED, route: { ...GRANTED.route, topicId: 'room.chat' } };
 
+const MEMBERS_UNICAST: ALMessage = { ...GRANTED_UNICAST, route: MEMBERS.route };
+
 describe('RtcSignedPublicationCarrier', () => {
     it('admits a granted unicast and a granted list leg for the shape its sender gave', async () => {
         const carrier = createKeyedCarrier(await createAvailablePublicationCryptoFixture());
@@ -156,10 +158,12 @@ describe('RtcSignedPublicationCarrier', () => {
         expect(admitted.left).toEqual({ reason: 'unsupported', detail: expect.stringMatching(/^signing-unavailable: /) });
     });
 
-    it('passes a frame of a topic that is not granted through its admission signing unchanged', async () => {
-        const signed = await createKeylessCarrier().signAdmitted(MEMBERS);
+    it('passes a room unicast of a topic that is not granted, which needs no proof, through its admission signing unchanged', async () => {
+        const crypto = await createAvailablePublicationCryptoFixture();
 
-        expect(signed.right).toBe(MEMBERS);
+        const signed = await createKeyedCarrier(crypto).signAdmitted(MEMBERS_UNICAST);
+
+        expect(signed.right).toBe(MEMBERS_UNICAST);
     });
 
     it('passes a granted frame another session originated through its admission signing with the origin\'s proof', async () => {
@@ -176,41 +180,52 @@ describe('RtcSignedPublicationCarrier', () => {
         expect(signed.left).toMatch(/^signing-unavailable: /);
     });
 
-    it('requires a proof of a granted frame and of a receipted members room send, and of no other members frame', () => {
+    it('requires a proof of a granted frame and of every members room send whatever its receipt, and of no members unicast', () => {
         const carrier = createKeylessCarrier();
         const receipted: ALMessage = { ...MEMBERS, delivery: { reliability: 'at-least-once', ack: 'receiver' } };
 
-        expect([GRANTED, receipted, MEMBERS].map((message) => carrier.isProofRequired(message))).toEqual([true, true, false]);
+        expect([GRANTED, receipted, MEMBERS, MEMBERS_UNICAST].map((message) => carrier.isProofRequired(message))).toEqual([
+            true,
+            true,
+            true,
+            false
+        ]);
         expect([GRANTED, receipted].map((message) => carrier.isGrantedPublication(message))).toEqual([true, false]);
     });
 
-    it('signs a frozen receipted members room send of its own once, and refuses one it cannot sign named by its kind', async () => {
+    it('signs a frozen members room send of its own once, though it asks no receipt, and refuses one it cannot sign named by its kind', async () => {
         const crypto = await createAvailablePublicationCryptoFixture();
-        const receipted: ALMessage = { ...MEMBERS, delivery: { reliability: 'at-least-once', ack: 'receiver' } };
 
-        const signed = await createKeyedCarrier(crypto).signAdmitted(receipted);
-        const unsigned = await createKeylessCarrier(createKeyedSnapshot(crypto)).signAdmitted(receipted);
+        const signed = await createKeyedCarrier(crypto).signAdmitted(MEMBERS);
+        const unsigned = await createKeylessCarrier(createKeyedSnapshot(crypto)).signAdmitted(MEMBERS);
 
         expect(signed.right?.proof).toMatchObject({ alg: 'ES256', keyId: crypto.keyPair.keyId });
         expect(unsigned.left).toMatch(/^signing-unavailable: /);
         expect((await createKeyedCarrier(crypto).signAdmitted(signed.right!)).right).toBe(signed.right);
-        expect((await createKeylessCarrier().signAdmitted(MEMBERS)).right).toBe(MEMBERS);
     });
 
-    it('passes a receipted room send it cannot sign yet unsigned: one held without its room snapshot or its frozen audience', async () => {
+    it('refuses a members room send of its own while its room snapshot does not yet name its key, named by its kind', async () => {
         const crypto = await createAvailablePublicationCryptoFixture();
-        const receipted: ALMessage = { ...MEMBERS, delivery: { reliability: 'at-least-once', ack: 'receiver' } };
-        const unfrozen: ALMessage = { ...receipted, targets: { mode: 'multicast', groupRef: ORIGIN_ROOM } };
+        const keyless = createPublicationRoomSnapshot({ sessionIds: ['a', 'b', 'c'], snapshotVersion: 3, keys: {}, grants: {} });
 
-        const withoutSnapshot = await createCarrier(crypto, undefined).signAdmitted(receipted);
+        const signed = await createCarrier(crypto, keyless).signAdmitted(MEMBERS);
+
+        expect(signed.left).toMatch(/^key-not-registered: /);
+    });
+
+    it('passes a room send it cannot sign yet unsigned: one held without its room snapshot or its frozen audience', async () => {
+        const crypto = await createAvailablePublicationCryptoFixture();
+        const unfrozen: ALMessage = { ...MEMBERS, targets: { mode: 'multicast', groupRef: ORIGIN_ROOM } };
+
+        const withoutSnapshot = await createCarrier(crypto, undefined).signAdmitted(MEMBERS);
         const heldUnfrozen = await createKeyedCarrier(crypto).signAdmitted(unfrozen);
 
-        expect([withoutSnapshot.right, heldUnfrozen.right]).toEqual([receipted, unfrozen]);
+        expect([withoutSnapshot.right, heldUnfrozen.right]).toEqual([MEMBERS, unfrozen]);
     });
 
-    it('keeps the room\'s not-yet-in-sync plan for an ungranted proof while the room it names is still pending', () => {
-        const ungrantedProof = { ...MEMBERS, proof: PROOF };
-        const plan = planALMessageHandling(ungrantedProof, {
+    it('keeps the room\'s not-yet-in-sync plan for a signed members room send while the room it names is still pending', () => {
+        const signedMembers = { ...MEMBERS, proof: PROOF };
+        const plan = planALMessageHandling(signedMembers, {
             nowMs: Date.now(),
             selfPeerId: 'b',
             fromPeerId: 'a',
@@ -222,7 +237,7 @@ describe('RtcSignedPublicationCarrier', () => {
         const snapshot = createPublicationRoomSnapshot({ sessionIds: ['a', 'b'], snapshotVersion: 3, keys: {}, grants: {} });
 
         const planned = createKeylessCarrier().planIncomingPublication({
-            msg: ungrantedProof,
+            msg: signedMembers,
             fromPeerId: 'a',
             snapshot,
             admission: { kind: 'pending', reason: 'Awaiting room session authority' },
@@ -260,18 +275,19 @@ describe('a granted publication\'s repair a relay asks for a recipient below it 
         ackTracking: { enabled: true, timeoutMs: 1_000, maxAttempts: 1, expectedPeerIds: ['leaf'], nextHopPeerIds: ['r'], mode: 'receiver' }
     };
 
-    function planRelayRepair(logicalRecipientPeerId: string | undefined) {
+    function planRelayRepair(logicalRecipientPeerId: string | undefined, carrier = createKeylessCarrier(ROOM)) {
         const request: ALOutboundRepairRequest = {
             trigger: 'nack',
             repair: { enabled: true, algo: 'retransmit', maxAttempts: 1 },
             requestedByPeerId: 'r',
             ...(logicalRecipientPeerId === undefined ? {} : { logicalRecipientPeerId }),
             failedPeerIds: [],
+            refusedPeerIds: [],
             completedHopPeerIds: [],
             orderingTrackKey: 'room.granted-feed:a:1',
             missingRanges: [{ from: 2, to: 2 }]
         };
-        return createKeylessCarrier(ROOM).planRepair(REPAIRED, request, () => PLANNED);
+        return carrier.planRepair(REPAIRED, request, () => PLANNED);
     }
 
     it('sends the copy to the relay for a recipient the origin froze into the message', () => {
@@ -284,6 +300,65 @@ describe('a granted publication\'s repair a relay asks for a recipient below it 
 
     it('admits a requester that names no other recipient on itself, as before: a relay outside the audience gets no copy', () => {
         expect(planRelayRepair(undefined)).toBeUndefined();
+    });
+});
+
+/**
+ * Q5 at a repair responder: a frame its origin marked granted is repaired under the granted rules though the responder's
+ * own reader does not grant the topic yet, so the mark the receiver honours binds every page that re-sends the frame.
+ */
+describe('the repair of a frame its origin marked granted, on a page that does not grant its topic yet', () => {
+    const MARKED = createFrozenGrantedMulticast({
+        senderId: 'a',
+        resourceId: 'feed-marked',
+        recipientPeerIds: ['a', 'leaf'],
+        snapshotVersion: 3,
+        ack: 'receiver',
+        granted: true
+    });
+    const ROOM = createPublicationRoomSnapshot({
+        sessionIds: ['a', 'r', 'leaf', 'late'],
+        snapshotVersion: 3,
+        keys: {},
+        grants: { a: PUBLISH_AND_SUBSCRIBE, r: PUBLISH_ONLY, leaf: SUBSCRIBE_ONLY, late: SUBSCRIBE_ONLY }
+    });
+    const PLANNED: ALOutboundDispatchPlan<ALOutboundTransportMessage> = {
+        msg: MARKED,
+        dropReasonCode: undefined,
+        lane: 'volatile',
+        preparedMessages: [],
+        ackTracking: { enabled: true, timeoutMs: 1_000, maxAttempts: 1, expectedPeerIds: ['leaf'], nextHopPeerIds: ['r'], mode: 'receiver' }
+    };
+
+    function planRepair(input: Readonly<{ snapshot: GroupSnapshot; logicalRecipientPeerId: string; }>) {
+        const request: ALOutboundRepairRequest = {
+            trigger: 'nack',
+            repair: { enabled: true, algo: 'retransmit', maxAttempts: 1 },
+            requestedByPeerId: 'r',
+            logicalRecipientPeerId: input.logicalRecipientPeerId,
+            failedPeerIds: [],
+            refusedPeerIds: [],
+            completedHopPeerIds: [],
+            orderingTrackKey: 'room.granted-feed:a:1',
+            missingRanges: [{ from: 2, to: 2 }]
+        };
+        return createCarrier(UNAVAILABLE_PUBLICATION_CRYPTO, input.snapshot, NO_GRANTED_TOPICS).planRepair(MARKED, request, () => PLANNED);
+    }
+
+    it('serves a recipient the origin froze into the frame, and sends no copy for one outside its frozen audience', () => {
+        expect(planRepair({ snapshot: ROOM, logicalRecipientPeerId: 'leaf' })).toBe(PLANNED);
+        expect(planRepair({ snapshot: ROOM, logicalRecipientPeerId: 'late' })).toBeUndefined();
+    });
+
+    it('refuses the origin\'s own re-send once its snapshot no longer grants it publish', () => {
+        const revoked = createPublicationRoomSnapshot({
+            sessionIds: ['a', 'r', 'leaf'],
+            snapshotVersion: 4,
+            keys: {},
+            grants: { a: SUBSCRIBE_ONLY, r: PUBLISH_ONLY, leaf: SUBSCRIBE_ONLY }
+        });
+
+        expect(planRepair({ snapshot: revoked, logicalRecipientPeerId: 'leaf' })).toMatchObject({ dropReasonCode: 'no-publish-grant' });
     });
 });
 
@@ -305,14 +380,20 @@ function createKeyedSnapshot(crypto: AvailablePublicationCrypto): GroupSnapshot 
     });
 }
 
-function createCarrier(publicationCrypto: PublicationCrypto, snapshot: GroupSnapshot | undefined): RtcSignedPublicationCarrier {
+const NO_GRANTED_TOPICS = createRtcGrantedTopicsFixture([]);
+
+function createCarrier(
+    publicationCrypto: PublicationCrypto,
+    snapshot: GroupSnapshot | undefined,
+    grantedTopics = createRtcGrantedTopicsFixture([PUBLICATION_TOPIC_ID])
+): RtcSignedPublicationCarrier {
     const groupCache = new LatestRepository<string, GroupSnapshot>();
     if (snapshot !== undefined) {
         groupCache.accept(snapshot.group.groupId, snapshot);
     }
     return new RtcSignedPublicationCarrier({
         groupCache,
-        grantedTopics: createRtcGrantedTopicsFixture([PUBLICATION_TOPIC_ID]),
+        grantedTopics,
         publicationCrypto,
         publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
         topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,

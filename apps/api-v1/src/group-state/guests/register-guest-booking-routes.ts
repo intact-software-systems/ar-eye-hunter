@@ -1,5 +1,6 @@
+import { decodeEventPushSubscription } from '@shared/api/room-events/room-event-alerts.ts';
 import { readGuestTransferCommand } from './read-guest-transfer-command.ts';
-import type { GuestBookingCommand } from '@shared-server/rallar-system/group-state/schedule/guest-booking-command.ts';
+import type { GuestBookingCommand } from '@shared-server/rallar-system/group-state/schedule/reservations/guest-booking-command.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
 import { authorizationDenied } from '@shared-server/http/request-auth-service.ts';
@@ -14,7 +15,7 @@ import { toGroupMutationErrorResponse } from '../group-state-route-errors.ts';
 import { readGroupStateRouteRequest } from '../read-group-state-route-request.ts';
 import { readAdmittedGuestAccess } from './read-admitted-guest-access.ts';
 
-export function requireGuestBookingApplication(dependencies: GroupStateRouteDependencies, app: string, requested = true): void {
+export function requireGuestBookingApplication(dependencies: Pick<GroupStateRouteDependencies, 'guestBookingByApplication'>, app: string, requested = true): void {
     if (requested && (!Object.hasOwn(dependencies.guestBookingByApplication, app) || dependencies.guestBookingByApplication[app] !== true)) {
         throw authorizationDenied('Guest booking is disabled for this application.');
     }
@@ -61,14 +62,19 @@ async function readGuestBookingMutation(
     roomRef: GroupRef, body: ApiJsonObject & { requestId: string },
     dependencies: Pick<GroupStateRouteDependencies, 'guestTransferWindowMsByApplication' | 'groupAdmissionQuota'>
 ): Promise<GuestBookingMutation> {
-    const action = requireOneOf(body.action, ['reserve', 'withdraw', 'claim', 'issue-transfer', 'redeem-transfer', 'cancel-transfer'] as const, 'Guest booking action');
+    const action = requireOneOf(body.action, ['enable-seat-alerts', 'disable-seat-alerts', 'reserve', 'withdraw', 'wait', 'reconfirm', 'accept-offer', 'claim', 'issue-transfer', 'redeem-transfer', 'cancel-transfer'] as const, 'Guest booking action');
     const usesCode = action === 'issue-transfer' || action === 'redeem-transfer';
-    requireExactKeys(body, ['requestId', 'action', 'expectedScheduleRevision', 'guestSecret', ...(usesCode ? ['transferCode'] : [])], 'Guest booking request');
+    requireExactKeys(body, ['requestId', 'action', 'expectedScheduleRevision', 'guestSecret', ...(action === 'enable-seat-alerts' ? ['subscription'] : []), ...(usesCode ? ['transferCode'] : []), ...(action === 'accept-offer' ? ['offerRevision'] : [])], 'Guest booking request');
     requireString(body.guestSecret, 'Guest secret');
     requirePositiveInteger(body.expectedScheduleRevision, 'Expected schedule revision');
     const credential = await toRoomGuestCredential(roomRef, body.guestSecret);
     dependencies.groupAdmissionQuota.require({ family: 'join-admission', groupRef: roomRef, principalId: credential.clientId });
     const booking = { roomRef, principalId: credential.clientId, requestId: body.requestId, expectedScheduleRevision: Number(body.expectedScheduleRevision) };
+    if (action === 'enable-seat-alerts') return { credential, command: { ...booking, action, subscription: decodeEventPushSubscription(body.subscription) } };
+    if (action === 'accept-offer') {
+        requirePositiveInteger(body.offerRevision, 'Expected seat offer revision');
+        return { credential, command: { ...booking, action, offerRevision: Number(body.offerRevision) } };
+    }
     if (action === 'claim') {
         return { credential, command: { ...booking, action, guestTransport: {
             sessionId: credential.sessionId, accessTokenDigest: await hashAuthSecret(credential.accessToken)

@@ -325,7 +325,7 @@ async function seedPendingAcknowledgement(store: ALInboundAdmissionStore, messag
         observations: (await readInboundTestDecisionSurface(store, message)).observations,
         mutations: [{
             kind: 'set-msg-owner',
-            value: { msgId, senderId, source: INBOUND_TEST_SOURCE, supersedenceKey: null, deliveredLocally: true, originAuthenticated: false },
+            value: { msgId, senderId, source: INBOUND_TEST_SOURCE, supersedenceKey: null, deliveredLocally: true },
             expireAtTimestamp
         }, {
             kind: 'set-control-pending',

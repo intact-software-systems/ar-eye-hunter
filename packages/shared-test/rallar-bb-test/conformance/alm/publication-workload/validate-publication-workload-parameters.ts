@@ -18,12 +18,24 @@ import {
     computePublicationWorkloadFrameCount,
     computePublicationWorkloadMinimumCount
 } from './compute-publication-workload-plan.ts';
+import {
+    computePublicationWorkloadOffer,
+    validatePublicationWorkloadLateness,
+    type PublicationWorkloadLateness,
+    type PublicationWorkloadOffer
+} from './lateness/validate-publication-workload-lateness.ts';
+import { toPublicationWorkloadIssue } from './to-publication-workload-issue.ts';
 import { computePublicationWorkloadMinimumPayloadBytes } from './to-publication-workload-payload.ts';
 import {
     validatePublicationWorkloadChurn,
     type PublicationWorkloadChurn
 } from './validate-publication-workload-churn.ts';
 import { validatePublicationWorkloadLoss, type PublicationWorkloadLoss } from './validate-publication-workload-loss.ts';
+import {
+    resolvePublicationWorkloadExcludedCount,
+    validatePublicationWorkloadTopic,
+    type PublicationWorkloadTopic
+} from './validate-publication-workload-topic.ts';
 
 /** One point of the publication workload family. The family has no default for any field. */
 export interface PublicationWorkloadParameters {
@@ -32,9 +44,12 @@ export interface PublicationWorkloadParameters {
      * group's application and workspace, because a run signs every one of its agents into one.
      */
     readonly groups: readonly RallarBlackBoxDistributedGroupRef[];
-    /** The agents of each room: its publishers and its subscribers. */
+    /** The agents of each room: its publishers, its subscribers and, on a granted topic, the members it excludes. */
     readonly participantCount: number;
-    /** The agents of each room that publish. Every other agent only subscribes, and at least one does. */
+    /**
+     * The agents of each room that publish. Every other agent only subscribes, but for the members a granted topic
+     * excludes, and at least one does.
+     */
     readonly publisherCount: number;
     readonly carrier: AlmConformanceCarrier;
     readonly publishIntervalMs: number;
@@ -52,6 +67,8 @@ export interface PublicationWorkloadParameters {
     readonly readyTimeoutMs: number;
     readonly loss: PublicationWorkloadLoss;
     readonly churn: PublicationWorkloadChurn;
+    readonly topic: PublicationWorkloadTopic;
+    readonly lateness: PublicationWorkloadLateness;
 }
 
 const PUBLICATION_WORKLOAD_LIMITS = {
@@ -71,8 +88,8 @@ const PUBLICATION_WORKLOAD_LIMITS = {
 const SMALLEST_FRAME_COUNT = 1;
 
 /**
- * A field contributes the first bound it breaks; each group, `publication`, `loss` and `churn` contribute every issue of
- * their own validators. A bound stated against another field is checked only when that other field holds its own bound.
+ * A field contributes the first bound it breaks; each group, `publication`, `loss`, `churn`, `topic` and `lateness`
+ * contribute every issue of their own validators. A bound stated against another field is checked only when that other field holds its own bound.
  */
 export function validatePublicationWorkloadParameters(
     parameters: PublicationWorkloadParameters
@@ -84,12 +101,15 @@ export function validatePublicationWorkloadParameters(
     const frameCount = windowIssue === undefined ? wholeFrameCount : undefined;
     const participantIssue = validateParticipantCount(parameters.participantCount);
     const publisherIssue = validatePublisherCount(parameters);
+    const nonPublisherCount = participantIssue === undefined && publisherIssue === undefined
+        ? parameters.participantCount - parameters.publisherCount
+        : undefined;
     return [
         ...validateGroups(parameters),
         participantIssue,
         publisherIssue,
         validateCarrier(parameters.carrier),
-        validatePublishIntervalMs(parameters, publicationIssues),
+        validatePositiveMilliseconds(parameters, 'publishIntervalMs', 'invalid-publish-interval-ms'),
         windowIssue,
         ...publicationIssues,
         validatePayloadBytes(parameters, wholeFrameCount, publicationIssues),
@@ -104,26 +124,56 @@ export function validatePublicationWorkloadParameters(
                 : computePublicationWorkloadMinimumCount(frameCount, parameters.minSendSuccessRatio)
         }),
         ...validatePublicationWorkloadChurn(parameters.churn, {
-            subscriberCount: participantIssue === undefined && publisherIssue === undefined
-                ? parameters.participantCount - parameters.publisherCount
-                : undefined,
-            windowMs: decodePositiveInteger(parameters.windowMs)
+            subscriberCount: computeSubscriberCount(nonPublisherCount, parameters.topic),
+            windowMs: decodePositiveInteger(parameters.windowMs),
+            grantedTopic: parameters.topic.kind === 'granted'
+        }),
+        ...validatePublicationWorkloadTopic(parameters.topic, {
+            nonPublisherCount,
+            churnOf: parameters.churn.kind === 'cycles' ? parameters.churn.of : undefined
+        }),
+        ...validatePublicationWorkloadLateness(parameters, {
+            offer: resolveOffer(parameters, publicationIssues),
+            retainNewest: hasNoIssueAt(publicationIssues, '$.publication.retainNewest')
+                ? parameters.publication.retainNewest
+                : undefined
         })
     ].filter((issue) => issue !== undefined);
+}
+
+/**
+ * One room's subscribers, where the room's counts and the topic's hold their own bounds and leave a subscriber: a room
+ * with none breaks the topic's own bound, so no bound stated against its subscribers is checked.
+ */
+function computeSubscriberCount(
+    nonPublisherCount: number | undefined,
+    topic: PublicationWorkloadTopic
+): number | undefined {
+    const excludedCount = resolvePublicationWorkloadExcludedCount(topic);
+    const subscriberCount = nonPublisherCount === undefined || excludedCount === undefined
+        ? undefined
+        : nonPublisherCount - excludedCount;
+    return subscriberCount !== undefined && subscriberCount > 0 ? subscriberCount : undefined;
 }
 
 function validateGroups(parameters: PublicationWorkloadParameters): readonly RallarValidationIssue[] {
     const { groups, participantCount } = parameters;
     const { maxAgentCount } = PUBLICATION_WORKLOAD_LIMITS;
     if (groups.length === 0) {
-        return [toIssue('groups', 'invalid-groups', 'Expected at least one group: a point has one room or more.')];
+        return [
+            toPublicationWorkloadIssue(
+                '$.groups',
+                'invalid-groups',
+                'Expected at least one group: a point has one room or more.'
+            )
+        ];
     }
     const agentCount = groups.length * participantCount;
     return [
         ...groups.flatMap((_group, index) => validateGroup(groups, index)),
         ...(validateParticipantCount(participantCount) === undefined && agentCount > maxAgentCount
-            ? [toIssue(
-                'groups',
+            ? [toPublicationWorkloadIssue(
+                '$.groups',
                 'agent-count-above-limit',
                 `Expected at most ${maxAgentCount} agents; ${groups.length} rooms of ${participantCount} are ${agentCount}.`
             )]
@@ -172,8 +222,8 @@ function validateParticipantCount(participantCount: number): RallarValidationIss
             participantCount >= minParticipantCount &&
             participantCount <= maxParticipantCount
         ? undefined
-        : toIssue(
-            'participantCount',
+        : toPublicationWorkloadIssue(
+            '$.participantCount',
             'invalid-participant-count',
             `Expected an integer from ${minParticipantCount} to ${maxParticipantCount}: a room's publishers and subscribers.`
         );
@@ -183,11 +233,15 @@ function validateParticipantCount(participantCount: number): RallarValidationIss
 function validatePublisherCount(parameters: PublicationWorkloadParameters): RallarValidationIssue | undefined {
     const { participantCount, publisherCount } = parameters;
     if (decodePositiveInteger(publisherCount) === undefined) {
-        return toIssue('publisherCount', 'invalid-publisher-count', 'Expected an integer of at least 1.');
+        return toPublicationWorkloadIssue(
+            '$.publisherCount',
+            'invalid-publisher-count',
+            'Expected an integer of at least 1.'
+        );
     }
     return validateParticipantCount(participantCount) === undefined && publisherCount >= participantCount
-        ? toIssue(
-            'publisherCount',
+        ? toPublicationWorkloadIssue(
+            '$.publisherCount',
             'publisher-count-leaves-no-subscriber',
             `Expected at most ${participantCount - 1}, so that one of the ${participantCount} agents subscribes.`
         )
@@ -197,24 +251,21 @@ function validatePublisherCount(parameters: PublicationWorkloadParameters): Rall
 function validateCarrier(carrier: AlmConformanceCarrier): RallarValidationIssue | undefined {
     return ALM_CONFORMANCE_CARRIERS.includes(carrier)
         ? undefined
-        : toIssue('carrier', 'invalid-carrier', `Expected one of ${ALM_CONFORMANCE_CARRIERS.join(', ')}.`);
+        : toPublicationWorkloadIssue(
+            '$.carrier',
+            'invalid-carrier',
+            `Expected one of ${ALM_CONFORMANCE_CARRIERS.join(', ')}.`
+        );
 }
 
-function validatePublishIntervalMs(
+/** The point's offer, where its interval and its cadence hold their own bounds. */
+function resolveOffer(
     parameters: PublicationWorkloadParameters,
     publicationIssues: readonly RallarValidationIssue[]
-): RallarValidationIssue | undefined {
-    const { publishIntervalMs, publication } = parameters;
-    const ownIssue = validatePositiveMilliseconds(parameters, 'publishIntervalMs', 'invalid-publish-interval-ms');
-    if (ownIssue !== undefined) {
-        return ownIssue;
-    }
-    return hasNoIssueAt(publicationIssues, '$.publication.cadenceMs') && publishIntervalMs < publication.cadenceMs
-        ? toIssue(
-            'publishIntervalMs',
-            'publish-interval-below-cadence',
-            `Expected at least the publication cadence of ${publication.cadenceMs} ms.`
-        )
+): PublicationWorkloadOffer | undefined {
+    return decodePositiveInteger(parameters.publishIntervalMs) !== undefined &&
+            hasNoIssueAt(publicationIssues, '$.publication.cadenceMs')
+        ? computePublicationWorkloadOffer(parameters)
         : undefined;
 }
 
@@ -232,15 +283,15 @@ function validateWindowMs(
         return undefined;
     }
     if (wholeFrameCount === undefined) {
-        return toIssue(
-            'windowMs',
+        return toPublicationWorkloadIssue(
+            '$.windowMs',
             'window-not-multiple-of-publish-interval',
             `Expected a multiple of the publish interval of ${publishIntervalMs} ms.`
         );
     }
     return wholeFrameCount > maxFrameCount
-        ? toIssue(
-            'windowMs',
+        ? toPublicationWorkloadIssue(
+            '$.windowMs',
             'frame-count-above-limit',
             `Expected at most ${maxFrameCount} frames; the window holds ${wholeFrameCount}.`
         )
@@ -254,7 +305,7 @@ function validatePayloadBytes(
 ): RallarValidationIssue | undefined {
     const { payloadBytes } = parameters;
     if (!Number.isInteger(payloadBytes)) {
-        return toIssue('payloadBytes', 'invalid-payload-bytes', 'Expected an integer of bytes.');
+        return toPublicationWorkloadIssue('$.payloadBytes', 'invalid-payload-bytes', 'Expected an integer of bytes.');
     }
     const sizedFrameCount =
         wholeFrameCount !== undefined && wholeFrameCount <= PUBLICATION_WORKLOAD_LIMITS.maxFrameCount
@@ -262,8 +313,8 @@ function validatePayloadBytes(
             : SMALLEST_FRAME_COUNT;
     const minimumBytes = computePublicationWorkloadMinimumPayloadBytes(sizedFrameCount);
     return payloadBytes < minimumBytes
-        ? toIssue(
-            'payloadBytes',
+        ? toPublicationWorkloadIssue(
+            '$.payloadBytes',
             'payload-bytes-below-template-minimum',
             `Expected at least ${minimumBytes} bytes, the payload with no filler at the widest sequence number.`
         )
@@ -276,15 +327,15 @@ function validatePayloadBytesCeiling(
 ): RallarValidationIssue | undefined {
     const { payloadBytes, publication } = parameters;
     if (payloadBytes > PUBLICATION_WORKLOAD_LIMITS.maxPayloadBytes) {
-        return toIssue(
-            'payloadBytes',
+        return toPublicationWorkloadIssue(
+            '$.payloadBytes',
             'payload-bytes-above-message-limit',
             `Expected at most the message payload limit of ${PUBLICATION_WORKLOAD_LIMITS.maxPayloadBytes} bytes.`
         );
     }
     return hasNoIssueAt(publicationIssues, '$.publication.drain.bytes') && payloadBytes > publication.drain.bytes
-        ? toIssue(
-            'payloadBytes',
+        ? toPublicationWorkloadIssue(
+            '$.payloadBytes',
             'payload-bytes-above-drain-bytes',
             `Expected at most the publication drain budget of ${publication.drain.bytes} bytes.`
         )
@@ -297,7 +348,7 @@ function validatePositiveMilliseconds(
     code: string
 ): RallarValidationIssue | undefined {
     return decodePositiveInteger(parameters[field]) === undefined
-        ? toIssue(field, code, 'Expected a positive integer of milliseconds.')
+        ? toPublicationWorkloadIssue(`$.${field}`, code, 'Expected a positive integer of milliseconds.')
         : undefined;
 }
 
@@ -307,7 +358,9 @@ function validateShare(
     code: string
 ): RallarValidationIssue | undefined {
     const share = parameters[field];
-    return share > 0 && share <= 1 ? undefined : toIssue(field, code, 'Expected a share above 0 and at most 1.');
+    return share > 0 && share <= 1
+        ? undefined
+        : toPublicationWorkloadIssue(`$.${field}`, code, 'Expected a share above 0 and at most 1.');
 }
 
 /** Whole frames of a positive whole interval: the window is then that many intervals, so it holds its own bound too. */
@@ -319,12 +372,4 @@ function resolveWholeFrameCount(parameters: PublicationWorkloadParameters): numb
 
 function hasNoIssueAt(issues: readonly RallarValidationIssue[], path: string): boolean {
     return issues.every((issue) => issue.path !== path);
-}
-
-function toIssue(
-    field: keyof PublicationWorkloadParameters,
-    code: string,
-    message: string
-): RallarValidationIssue {
-    return { path: `$.${field}`, code, message };
 }

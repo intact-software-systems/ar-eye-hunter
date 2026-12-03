@@ -15,12 +15,18 @@ describe('decodeAlmFaultRewrite', () => {
         expect(decodeAlmFaultRewrite({ carrier: 'rtc', action: { rewrite: 'strip-proof' } }).right).toBe('strip-proof');
         expect(decodeAlmFaultRewrite({ carrier: 'rtc', action: { rewrite: { forgeSender: { principal: 'p' } } } }).right)
             .toEqual({ forgeSender: { principal: 'p' } });
+        expect(decodeAlmFaultRewrite({ carrier: 'rtc', action: { rewrite: { forgeUnsignedSender: { principal: 'p' } } } }).right)
+            .toEqual({ forgeUnsignedSender: { principal: 'p' } });
     });
 
     it('refuses a rewrite off the rtc carrier and a rewrite of any other shape', () => {
         expect(decodeAlmFaultRewrite({ carrier: 'ws', action: { rewrite: 'strip-proof' } }).left)
             .toBe('fault.inject.action.rewrite is offered on the rtc carrier only.');
         expect(decodeAlmFaultRewrite({ carrier: 'rtc', action: { rewrite: { forgeSender: {} } } }).left)
+            .toMatch(/^fault\.inject\.action\.rewrite must be/);
+        expect(
+            decodeAlmFaultRewrite({ carrier: 'rtc', action: { rewrite: { forgeSender: { principal: 'p' }, forgeUnsignedSender: { principal: 'p' } } } }).left
+        )
             .toMatch(/^fault\.inject\.action\.rewrite must be/);
     });
 });

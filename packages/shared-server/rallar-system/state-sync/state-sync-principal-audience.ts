@@ -1,6 +1,6 @@
 import type { ClientPrincipalRef, ClientSession } from '@shared/api/client-types.ts';
-import type { GroupSnapshot } from '@shared/api/group-types.ts';
-import { readGroupVisibility } from '../group-state/policy/group-snapshot-visibility-policy.ts';
+import type { GroupStateMembership } from '../group-state/persistence/membership/group-state-membership.ts';
+import { readGroupMemberVisibility } from '../group-state/policy/group-snapshot-visibility-policy.ts';
 import { isClientSnapshotSessionLive } from '../presence/snapshot-presence.ts';
 import { sameScope } from './state-sync-payload.ts';
 
@@ -22,39 +22,39 @@ export interface PrincipalStateSyncAudienceInput {
     readonly principalRef: ClientPrincipalRef;
     readonly ownSessions: PrincipalAudienceSessions;
     readonly coMemberSessions: readonly PrincipalAudienceSessions[];
-    readonly groupSnapshots: readonly GroupSnapshot[];
+    readonly groupMemberships: readonly GroupStateMembership[];
     readonly nowEpochMs: number;
+}
+
+export interface AudiencePrincipalIdsInput {
+    readonly principalRef: ClientPrincipalRef;
+    readonly memberships: readonly GroupStateMembership[];
+    readonly nowEpochMs: number;
+}
+
+/** The principal plus every active member of each in-scope group the principal is an active member of. */
+export function computeAudiencePrincipalIds(input: AudiencePrincipalIdsInput): ReadonlySet<string> {
+    const { principalRef, memberships, nowEpochMs } = input;
+    const principalIds = new Set<string>([principalRef.principalId]);
+    for (const { group, members } of memberships) {
+        const fullMemberIds = sameScope(group, principalRef)
+            ? members
+                .filter((member) => readGroupMemberVisibility(group, member, nowEpochMs) === 'full')
+                .map((member) => member.principalId)
+            : [];
+        if (fullMemberIds.includes(principalRef.principalId)) {
+            fullMemberIds.forEach((principalId) => principalIds.add(principalId));
+        }
+    }
+    return principalIds;
 }
 
 /** Computes the full principal audience before publication; callers own the durable read. */
 export function computePrincipalStateSyncAudience(
     input: PrincipalStateSyncAudienceInput
 ): readonly string[] {
-    const { principalRef, ownSessions, coMemberSessions, groupSnapshots, nowEpochMs } = input;
-    const principalIds = new Set<string>([principalRef.principalId]);
-    for (const groupSnapshot of groupSnapshots) {
-        if (
-            !sameScope(groupSnapshot.group, principalRef) ||
-            readGroupVisibility({
-                    snapshot: groupSnapshot,
-                    actor: { principalId: principalRef.principalId },
-                    nowEpochMs
-                }) !== 'full'
-        ) {
-            continue;
-        }
-        for (const member of groupSnapshot.members) {
-            if (
-                readGroupVisibility({
-                    snapshot: groupSnapshot,
-                    actor: { principalId: member.principalId },
-                    nowEpochMs
-                }) === 'full'
-            ) {
-                principalIds.add(member.principalId);
-            }
-        }
-    }
+    const { principalRef, ownSessions, coMemberSessions, groupMemberships, nowEpochMs } = input;
+    const principalIds = computeAudiencePrincipalIds({ principalRef, memberships: groupMemberships, nowEpochMs });
     const audience = new Set<string>();
     for (const sessions of [ownSessions, ...coMemberSessions]) {
         if (

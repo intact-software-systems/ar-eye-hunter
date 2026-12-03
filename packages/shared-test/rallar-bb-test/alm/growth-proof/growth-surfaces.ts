@@ -328,7 +328,7 @@ export const GROWTH_SURFACES: readonly GrowthSurface[] = [
     },
     {
         id: 20,
-        name: 'group-audience cache (GroupStateCurrentSnapshotCache)',
+        name: 'group current-snapshot cache (GroupStateCurrentSnapshotCache)',
         owner: 'packages/shared-server/rallar-system/group-state/snapshot/group-state-current-snapshot-cache.ts',
         classification: { growthClass: 'count-capped', cap: { source: 'workload-group-current-snapshot-cache' } },
         readers: [toRealtimeReading('caches', 'groupAudienceSnapshots')]
@@ -336,10 +336,13 @@ export const GROWTH_SURFACES: readonly GrowthSurface[] = [
     {
         id: 21,
         name:
-            'VersionProbedReadThroughCache entries (the process has one, the group-audience cache, so row 20 reads it)',
+            'VersionProbedReadThroughCache entries (the process has two, the caches rows 20 and 92 read, each capped)',
         owner: 'packages/shared/cache/store-backed/version-probed-read-through-cache.ts',
         classification: { growthClass: 'count-capped', cap: { source: 'workload-group-current-snapshot-cache' } },
-        readers: [toRealtimeReading('caches', 'groupAudienceSnapshots')]
+        readers: [
+            toRealtimeReading('caches', 'groupAudienceSnapshots'),
+            toRealtimeReading('caches', 'groupAudienceMemberships')
+        ]
     },
     toServerHeapSurface(
         22,
@@ -762,5 +765,13 @@ export const GROWTH_SURFACES: readonly GrowthSurface[] = [
         // A disconnect deletes its record; the record of a process lost without closing waits for its generation's expiry.
         classification: { growthClass: 'ttl-beyond-run', ttlMs: 30 * DAY_MS },
         readers: [toNamespaceCount('client-state:ws-connection-holders')]
+    },
+    {
+        id: 92,
+        name: 'group membership cache (GroupStateMembershipCache) (not in the survey)',
+        owner: 'packages/shared-server/rallar-system/group-state/snapshot/group-state-membership-cache.ts',
+        // The group current-snapshot cache's entry cap sizes this cache too.
+        classification: { growthClass: 'count-capped', cap: { source: 'workload-group-current-snapshot-cache' } },
+        readers: [toRealtimeReading('caches', 'groupAudienceMemberships')]
     }
 ];

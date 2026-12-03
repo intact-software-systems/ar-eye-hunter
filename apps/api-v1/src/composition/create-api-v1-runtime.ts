@@ -41,6 +41,7 @@ import {
     GROUP_GUEST_SEAT_DEADLINE_TOPIC,
     groupGuestSeatDeadlineRoute
 } from '@shared-server/rallar-system/group-state/schedule/group-guest-seat-deadline.ts';
+import { toSessionSeatSettlement } from '@shared-server/rallar-system/group-state/schedule/group-session-deadline.ts';
 import { GroupSessionDeadlineService } from '@shared-server/rallar-system/group-state/schedule/group-session-deadline-service.ts';
 import { GroupSessionViewWatch } from '@shared-server/rallar-system/group-state/schedule/group-session-view-watch.ts';
 import {
@@ -332,6 +333,7 @@ export function createApiV1Runtime(input: CreateApiV1RuntimeInput): ApiV1Runtime
         almParkLosses,
         readAlmDeliveredMarkers: () => inboundStores.admissionStore.readDeliveredMarkerCount(input.nowEpochMs()),
         groupCurrentSnapshotCache: mutation.groupCurrentSnapshotCache,
+        groupMembershipCache: mutation.groupMembershipCache,
         topologyServices: topology,
         backgroundTasks: input.backgroundTasks
     });
@@ -792,6 +794,9 @@ function startSessionDeadlines({ appInbox, runtime, mutation, input }: StartSess
         outboxQueueReader: runtime.outboxQueueReader,
         nowEpochMs: input.nowEpochMs,
         enqueue: async (command, traceId) => {
+            if (command.kind === 'seat-settlement') return await runtime.groupStateInboxService.enqueueSessionSeatSettlement({
+                command: toSessionSeatSettlement(command), atEpochMs: input.nowEpochMs(), traceId
+            });
             const admitted = await service.wake.enqueue({ command, traceId });
             if (admitted.left !== undefined) {
                 throw new Error(admitted.left.message);

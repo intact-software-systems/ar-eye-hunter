@@ -296,6 +296,9 @@ async function createOwnedRuntime(): Promise<BlackBoxBrowserRallarRuntimeDepende
     const { BlackBoxRallarPublicationLimits } = await import(
         '@shared-test/black-box-runner/browser/rallar-browser-runtime/connection/black-box-rallar-publication-limits.ts'
     );
+    const { BlackBoxRallarOrderedTrackRate } = await import(
+        '@shared-test/black-box-runner/browser/rallar-browser-runtime/connection/black-box-rallar-ordered-track-rate.ts'
+    );
     const context = createDefaultApiMiddlewareTestDouble({
         session: authSession,
         middleware: { webRtcGroupManager: createWebRtcGroupManager() }
@@ -316,7 +319,8 @@ async function createOwnedRuntime(): Promise<BlackBoxBrowserRallarRuntimeDepende
     configureApiClient({ apiBaseUrl: 'https://api.example.test' });
     const runtime = createBlackBoxBrowserRallarRuntimeDependency({
         readVolatileSessionLimits: new BlackBoxRallarVolatileLimits().get,
-        readPublicationStageLimits: new BlackBoxRallarPublicationLimits().get
+        readPublicationStageLimits: new BlackBoxRallarPublicationLimits().get,
+        readOrderedTrackRateLimits: new BlackBoxRallarOrderedTrackRate().get
     });
     runtime.setDefaults({ ...scope, diagnosticsPorts: { signalingDiagnostics: () => {} } });
     return runtime;

@@ -141,22 +141,26 @@ export interface AdminOperationsAlmReceiptLosses {
     readonly abandonedEndedReceipts: number;
 }
 
-/** The pending admissions the WS server's inbound runtime lost in this process since it started. */
+/** What the WS server's inbound runtime lost in this process since it started. */
 export interface AdminOperationsAlmInboundLosses {
     /**
      * Parks whose work-row write failed, on either path that parks: can over-count, since a write that fails after its
      * row committed is counted, and a park a later call saves was counted once per failed call before it.
      */
     readonly lostParks: number;
+    /** `identity-conflict` NACKs dropped because the refused control's socket was not on this instance. */
+    readonly droppedIdentityConflictNacks: number;
 }
 
 /** Entries this process's in-memory caches hold, counted when read. */
 export interface AdminOperationsCacheSizes {
-    /**
-     * Groups whose current snapshot the group audience cache keeps, each absent group's null among them; that cache
-     * holds the process's only version-probed read-through cache today.
-     */
+    /** Groups whose current snapshot the group current-snapshot cache keeps, each absent group's null among them. */
     readonly groupAudienceSnapshots: number;
+    /**
+     * Groups whose group and member rows the group membership cache keeps for client audience reads, each absent
+     * group's null among them. These two keys count the process's two version-probed read-through caches.
+     */
+    readonly groupAudienceMemberships: number;
 }
 
 export type AdminOperationsRealtimeResponse =

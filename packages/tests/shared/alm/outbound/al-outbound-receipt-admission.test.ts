@@ -1,6 +1,8 @@
 import { Temporal } from '@js-temporal/polyfill';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { createTestALOutboundReceiptAdmission } from '@shared-test/shared/create-test-al-outbound-work-port.ts';
+
 import {
     newALBroadcastMessage,
     newALRoute,
@@ -124,8 +126,15 @@ describe('the WS leg\'s receipt admission on a head both carriers share', () => 
         await sendRoomBroadcasts(fixture, ['unreceipted'], 'none');
         const trackKey = toALOrderingTrackKey(sends[0]!)!;
         expect(await readRoomFloor(fixture, trackKey)).toEqual({ unreceiptedSeq: 3, pendingReceiptSeqs: [] });
+        // The later receipt is admitted by another runtime of the store: this runtime's own arrivals take turns.
+        const otherRuntime = createTestALOutboundReceiptAdmission({
+            ...fixture.stores.ws,
+            nowMs: Date.now,
+            carrier: 'ws',
+            recipientAuthentication: { kind: 'carrier' }
+        });
         fixture.beforeNextCommit.push(async () => {
-            expect(await fixture.ws.acceptReceipt(createServerReceipt(sends[1]!, 'admitted', ['a'])))
+            expect(await otherRuntime.admit(createServerReceipt(sends[1]!, 'admitted', ['a'])))
                 .toEqual({ kind: 'committed' });
         });
 

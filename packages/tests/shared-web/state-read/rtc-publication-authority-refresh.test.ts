@@ -7,14 +7,16 @@ import {
     vi
 } from 'vitest';
 
-import { BrowserGrantedTopics } from '@shared-web/browser/messages/publication/browser-granted-topics.ts';
 import { RtcGroupSnapshotRefresh } from '@shared-web/browser/state-read/rtc-group-snapshot-refresh.ts';
 import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { toGroupPresencePublicationKey } from '@shared/api/group-presence/to-group-presence-publication-key.ts';
 import type { GroupPublicationTopicPermissions } from '@shared/api/group-publication/group-publication-grants.ts';
 import type { GroupPresencePublicationKey, GroupSnapshot } from '@shared/api/group-types.ts';
 
-import { createRtcGrantedTopicsFixture } from '../../shared/multicast/rtc-granted-topic-reader-fixtures.ts';
+import {
+    createRtcGrantedTopicsFixture,
+    NO_RTC_GRANTED_TOPICS
+} from '../../shared/multicast/rtc-granted-topic-reader-fixtures.ts';
 import { createRtcOriginOverlayFixture, ORIGIN_ROOM } from '../../shared/multicast/rtc-origin-overlay-fixture.ts';
 import {
     createPublicationRoomSnapshot,
@@ -41,7 +43,7 @@ type RoomGrants = Readonly<Record<string, GroupPublicationTopicPermissions>>;
 
 const GRANTS: RoomGrants = { a: PUBLISH_AND_SUBSCRIBE, c: SUBSCRIBE_ONLY };
 
-/** A room whose snapshot grants no topic: a page that declared no granted channel classifies none as granted. */
+/** A room whose snapshot holds no grant row. */
 const NO_GRANTS: RoomGrants = {};
 
 describe('a granted RTC publication whose key the receiver has not yet observed', () => {
@@ -75,7 +77,7 @@ describe('a granted RTC publication whose key the receiver has not yet observed'
     });
 });
 
-describe('a signed RTC frame on a topic the receiver\'s snapshot does not grant', () => {
+describe('a granted RTC frame its origin marked, on a topic the receiver\'s advertised policy does not declare granted (A7, Q5)', () => {
     beforeEach(() => {
         vi.useFakeTimers();
         vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
@@ -86,11 +88,12 @@ describe('a signed RTC frame on a topic the receiver\'s snapshot does not grant'
         vi.useRealTimers();
     });
 
-    it('holds it not-yet-in-sync while its snapshot is older than the frame, and admits it once the refresh grants the topic', async () => {
+    it('holds it not-yet-in-sync while its snapshot is older than the frame, and admits it once the refreshed snapshot grants its publisher', async () => {
         const keys = await createPublicationKeys();
         const { receiver, refreshedRooms } = createUngrantedReceiver(keys, 3);
         const signed = await publishFromOrigin(keys, 4);
 
+        expect(signed.targets).toMatchObject({ mode: 'multicast', snapshotVersion: 4, granted: true });
         await receiver.receive(signed, 'a');
 
         expect(refreshedRooms).toEqual([ORIGIN_ROOM.groupId]);
@@ -105,8 +108,9 @@ describe('a signed RTC frame on a topic the receiver\'s snapshot does not grant'
 
         await receiver.receive(signed, 'a');
 
+        expect(signed.targets).toMatchObject({ mode: 'multicast', snapshotVersion: 4, granted: true });
         expect(refreshedRooms).toEqual([]);
-        expect(readAdmissionReasons(receiver)).toEqual(['unauthorized: proof-not-required']);
+        expect(readAdmissionReasons(receiver)).toEqual(['unauthorized: no-publish-grant']);
         expect([receiver.delivered, await receiver.readSent('a')]).toEqual([[], []]);
     });
 });
@@ -142,24 +146,22 @@ function createRefreshedReceiver(keys: PublicationKeys, refreshNamesKey: boolean
 }
 
 /**
- * The receiver `c` declared no granted channel and observed the room at `snapshotVersion` with no grant row, so it
- * classifies the topic by its snapshot alone; its one refresh reads the room at version 4, which grants the topic.
+ * The receiver `c`, whose advertised policy does not declare the topic granted, observed the room at
+ * `snapshotVersion` with no grant row; its one refresh reads the room at version 4, whose grant rows name the topic.
  */
 function createUngrantedReceiver(keys: PublicationKeys, snapshotVersion: number): RefreshedReceiver {
     const refreshedRooms: string[] = [];
-    let current = toRoomSnapshot(snapshotVersion, toRegisteredKeys(keys), NO_GRANTS);
     const receiver = createRtcRelayOverlayFixture({
         selfPeerId: 'c',
-        snapshot: current,
+        snapshot: toRoomSnapshot(snapshotVersion, toRegisteredKeys(keys), NO_GRANTS),
         neighbourPeerIds: ['a'],
-        grantedTopics: new BrowserGrantedTopics({ findGroupSnapshot: () => current }),
+        grantedTopics: NO_RTC_GRANTED_TOPICS,
         publicationCrypto: keys.c,
         topicSubscriptions: createRtcTopicSubscriptionsFixture([PUBLICATION_TOPIC_ID]),
         roomAuthorityRefresh: new RtcGroupSnapshotRefresh({
             refreshGroupSnapshot: async (roomRef) => {
                 refreshedRooms.push(roomRef.groupId);
-                current = toRoomSnapshot(4, toRegisteredKeys(keys), GRANTS);
-                receiver.acceptSnapshot(current);
+                receiver.acceptSnapshot(toRoomSnapshot(4, toRegisteredKeys(keys), GRANTS));
             }
         })
     });

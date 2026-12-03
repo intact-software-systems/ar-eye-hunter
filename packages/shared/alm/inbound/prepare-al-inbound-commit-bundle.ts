@@ -172,10 +172,7 @@ function toProvenanceMutations(
                 kind: 'mark-terminal-volatile-msg-owner',
                 msgId: owner.value.msgId,
                 senderId: owner.value.senderId,
-                liveIdMarker: {
-                    originAuthenticated: owner.value.originAuthenticated,
-                    deliveredLocally: owner.value.deliveredLocally
-                },
+                liveIdMarker: { deliveredLocally: owner.value.deliveredLocally },
                 liveIdMarkerExpireAtTimestamp: Math.min(
                     mutation.expireAtTimestamp,
                     read.nowMs + read.retention.msgOwnerTtlMs

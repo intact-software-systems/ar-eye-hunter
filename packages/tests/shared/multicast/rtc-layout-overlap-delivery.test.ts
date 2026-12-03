@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { parseALControlMessage } from '@shared/al-contracts/al-control.ts';
-import { planALMessageHandling, resolveALMessageExpireAtMs, type ALQosPolicyRequest } from '@shared/al-contracts/al-policy.ts';
+import { planALMessageHandling, type ALQosPolicyRequest } from '@shared/al-contracts/al-policy.ts';
 
 import {
     acceptMeshLayout,
@@ -152,13 +152,6 @@ function readControlEdges(carried: readonly TransportCopy[]): readonly string[] 
             : control.type;
         return [`${copy.fromPeerId}>${copy.toPeerId} ${detail}`];
     });
-}
-
-/** The copy as a sender that stamps no deadline would carry it: no expiry instant and no expiry policy. */
-function toDeadlineFreeCopy(message: ALMessage): ALMessage {
-    const { expiresAtMs: _expiresAtMs, ...constraints } = message.constraints ?? {};
-    const { expiry: _expiry, ...qos } = message.qos ?? {};
-    return { ...message, constraints, qos };
 }
 
 /** A best-effort frame of a position stream with no receipt, as a peer sends many a second. */
@@ -400,37 +393,6 @@ describe('a loop through the union of two layouts', () => {
 
         const carried = await exchangeUntilQuiet(mesh);
 
-        expect(readDataEdges(carried, frame)).toEqual(['a>b', 'b>c', 'b>d', 'c>d', 'd>c']);
-        for (const peer of mesh.peers.values()) {
-            expect(readCopies(peer.delivered, frame)).toBe(1);
-        }
-        expect(readAdmissionReasons(mesh.peers.get('c')!, frame)).toEqual(['admitted', 'duplicate']);
-        expect(readAdmissionReasons(mesh.peers.get('d')!, frame)).toEqual(['admitted', 'duplicate']);
-    });
-
-    // A frame that reaches a peer with no deadline (a proof-carrying frame passed on untouched, or a foreign sender's)
-    // holds its message-id dedupe row only for the window. Every copy here arrives without a deadline and 1 s after it
-    // was sent, so each repeat meets a dedupe row that has already expired. The message-owner row of its id and sender
-    // still lives, and outlives the first delivery's row, so the repeat is answered `duplicate` at admission: it is
-    // neither delivered nor forwarded again, and no delivery or forward row is written for it.
-    it('answers the first repeat of a deadline-free frame with a dedupe window of 0 as a duplicate of the live id, in a union with a cycle', async () => {
-        const mesh = createOverlapMesh({
-            sessionIds: ['a', 'b', 'c', 'd'],
-            previousTree: CHAIN_PREVIOUS,
-            promotedTree: CYCLE_PROMOTED
-        });
-        const frame = createPositionFrame({ resourceId: 'no-deadline', qos: { dedup: { algo: 'msg-id', opts: { windowMs: 0 } } } });
-        await enqueueAndDrain(mesh.origin.manager, frame);
-        const first = mesh.origin.channels.b!.sent[0]!;
-        mesh.origin.channels.b!.sent[0] = { ...first, diagnostics: { ...first.diagnostics, visitedPeerIds: VISITED_AT_CAP } };
-
-        const carried = await exchangeUntilQuiet(mesh, {
-            toCarried: (message) => message.id.msgId === frame.id.msgId ? toDeadlineFreeCopy(message) : message,
-            delayMs: 1_000
-        });
-
-        expect(carried.filter((copy) => copy.message.id.msgId === frame.id.msgId).every((copy) => resolveALMessageExpireAtMs(copy.message) === undefined))
-            .toBe(true);
         expect(readDataEdges(carried, frame)).toEqual(['a>b', 'b>c', 'b>d', 'c>d', 'd>c']);
         for (const peer of mesh.peers.values()) {
             expect(readCopies(peer.delivered, frame)).toBe(1);

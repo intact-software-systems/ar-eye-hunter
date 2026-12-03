@@ -100,14 +100,12 @@ export interface ALInboundArrivalPlanningObservations extends ALInboundPlanningO
 
 /**
  * A copy is a duplicate while its dedup row lives, or while the owner row or the live-id marker of its id and sender
- * lives, whatever dedup key it names; unless it is an origin-authenticated readmission over a first admission that was not
- * (`isALInboundOriginAuthenticatedReadmission`).
+ * lives, whatever dedup key it names.
  */
 export function computeALInboundPlanningObservations(
-    read: ALInboundPlannerSnapshot,
-    readmission: boolean
+    read: ALInboundPlannerSnapshot
 ): ALInboundArrivalPlanningObservations {
-    const duplicateCause = readmission ? undefined : resolveALInboundDuplicateCause(read);
+    const duplicateCause = resolveALInboundDuplicateCause(read);
     return {
         nowMs: read.nowMs,
         copy: 'arriving',

@@ -21,10 +21,19 @@ export interface OwnedHeadlessWorkerServices {
 export interface OwnedHeadlessWorkerLaunch {
     readonly services: OwnedHeadlessWorkerServices;
     readonly manifest: Pick<RallarBlackBoxDistributedRunManifest, 'controlRunId' | 'distributedRunId' | 'group'>;
-    /** The worker runs the agents `controller-01` onward, the ids a role-map manifest targets. */
-    readonly agentCount: number;
+    /**
+     * One per agent: the worker runs the agents `controller-01` onward, the ids a role-map manifest targets, each signed
+     * in as the user its credential names.
+     */
+    readonly credentials: readonly OwnedHeadlessWorkerCredential[];
     /** The worker ends itself when its run has reached no terminal state after this long. */
     readonly idleExitMs: number;
+}
+
+/** The user an agent registers, or signs in as when a caller registered it first, named as its agent id. */
+export interface OwnedHeadlessWorkerCredential {
+    readonly username: string;
+    readonly password: string;
 }
 
 export type OwnedHeadlessWorkerCleanup = 'not-started' | 'reaped' | 'unreaped';
@@ -36,15 +45,26 @@ const WORKER_EXIT_WAIT_MS = 20_000;
 const WORKER_KILL_AFTER_MS = 10_000;
 
 /**
- * The worker runs in its own process group, so stopping the group also stops its browser. Each agent registers a new
- * user named as its agent id, under a password of this launch: the API must not know the user yet.
+ * A user per agent, named as its agent id, under a password of this launch: the API must not know the user yet, unless
+ * the caller registered it under the same password, whose principal it then knows before the run.
+ */
+export function createOwnedHeadlessWorkerCredentials(agentCount: number): readonly OwnedHeadlessWorkerCredential[] {
+    return toControllerAgentIds(agentCount).map((username) => ({
+        username,
+        password: randomBytes(24).toString('hex')
+    }));
+}
+
+/**
+ * The worker runs in its own process group, so stopping the group also stops its browser. Each agent registers its
+ * credential's user, or signs in as it when the user exists.
  */
 export function startOwnedHeadlessWorker(launch: OwnedHeadlessWorkerLaunch): ChildProcess {
     const { services, manifest } = launch;
     const credentials = Object.fromEntries(
-        toControllerAgentIds(launch.agentCount).flatMap((agentId, index) => [
-            [`RALLAR_BLACK_BOX_AGENT_${index + 1}_USERNAME`, agentId],
-            [`RALLAR_BLACK_BOX_AGENT_${index + 1}_PASSWORD`, randomBytes(24).toString('hex')]
+        launch.credentials.flatMap(({ username, password }, index) => [
+            [`RALLAR_BLACK_BOX_AGENT_${index + 1}_USERNAME`, username],
+            [`RALLAR_BLACK_BOX_AGENT_${index + 1}_PASSWORD`, password]
         ])
     );
     return spawn(process.execPath, ['--import', 'tsx', 'apps/rallar-black-box/scripts/headless-worker.ts'], {
@@ -59,7 +79,7 @@ export function startOwnedHeadlessWorker(launch: OwnedHeadlessWorkerLaunch): Chi
             RALLAR_API_BASE_URL: services.apiBaseUrl,
             RALLAR_BLACK_BOX_RUN_ID: manifest.controlRunId,
             RALLAR_BLACK_BOX_TARGET_DISTRIBUTED_RUN_ID: manifest.distributedRunId,
-            RALLAR_BLACK_BOX_AGENT_COUNT: String(launch.agentCount),
+            RALLAR_BLACK_BOX_AGENT_COUNT: String(launch.credentials.length),
             RALLAR_BLACK_BOX_AGENT_START_INDEX: '1',
             RALLAR_BLACK_BOX_AGENT_PREFIX: 'controller',
             RALLAR_BLACK_BOX_APPLICATION_ID: manifest.group.applicationId,
@@ -88,7 +108,7 @@ export async function waitForOwnedWorkerAgents(
         return (snapshot?.agents ?? []).filter((agent) => agent.connected && agent.registeredAtEpochMs !== undefined)
             .map((agent) => agent.agentId).sort();
     }, { timeout: ALL_LOCAL_ALM_REGISTRATION_TIMEOUT_MS, intervals: [1_000] }).toEqual(
-        toControllerAgentIds(launch.agentCount)
+        launch.credentials.map(({ username }) => username)
     );
 }
 

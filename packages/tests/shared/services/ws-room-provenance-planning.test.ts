@@ -67,6 +67,7 @@ describe('room publication identity at WS planning', () => {
             trigger: 'ack-timeout',
             repair: { enabled: true, algo: 'retransmit', maxAttempts: 2 },
             failedPeerIds: ['frozen', 'late'],
+            refusedPeerIds: [],
             completedHopPeerIds: [],
             missingRanges: [],
             admittedAudience: ['frozen'],

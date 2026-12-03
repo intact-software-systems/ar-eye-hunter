@@ -1,35 +1,37 @@
 import type { RallarBlackBoxTestRecipe } from '../../rallar-black-box-test-contracts.ts';
 
-import { isAlmConformanceRole, type AlmConformanceRole } from './alm-conformance-roles.ts';
+const PRINCIPAL_PLACEHOLDER_PATTERN = /\{principal:([a-z0-9-]+)\}/g;
 
-const PRINCIPAL_PLACEHOLDER_PATTERN = /\{principal:([a-z-]+)\}/g;
-
-/** The placeholder a step writes where a role's principal id belongs; recipe creation substitutes it. */
-export function toPrincipalPlaceholder(role: AlmConformanceRole): string {
-    return `{principal:${role}}`;
+/**
+ * The placeholder a recipe writes where a principal id belongs, before any page has signed in: the lane names a cell's
+ * role, the publication workload an agent's place in its room. Recipe creation substitutes it.
+ */
+export function toPrincipalPlaceholder(key: string): string {
+    return `{principal:${key}}`;
 }
 
 /**
- * Substitutes every `{principal:<role>}` in the recipe. A placeholder naming a role the map lacks, or no role, throws:
- * the caller asked for a cell whose principals it cannot name.
+ * Substitutes every `{principal:<key>}` in the recipe. A placeholder naming a key the map lacks, or no key, throws:
+ * the caller asked for a recipe whose principals it cannot name.
  */
 export function resolveAlmConformancePrincipals(
     recipe: RallarBlackBoxTestRecipe,
-    principalIdsByRole: Readonly<Partial<Record<AlmConformanceRole, string>>>
+    principalIdsByKey: Readonly<Partial<Record<string, string>>>
 ): RallarBlackBoxTestRecipe {
     const text = JSON.stringify(recipe);
     if (!text.includes('{principal:')) {
         return recipe;
     }
-    const resolved = text.replace(PRINCIPAL_PLACEHOLDER_PATTERN, (placeholder, role: string) => {
-        const principalId = isAlmConformanceRole(role) ? principalIdsByRole[role] : undefined;
+    // Read before substitution: a principal may itself be a placeholder, as a hosted manifest names each agent's.
+    if (text.replace(PRINCIPAL_PLACEHOLDER_PATTERN, '').includes('{principal:')) {
+        throw new Error(`${recipe.recipeId} names a principal placeholder that is not {principal:<key>}.`);
+    }
+    const resolved = text.replace(PRINCIPAL_PLACEHOLDER_PATTERN, (placeholder, key: string) => {
+        const principalId = Object.hasOwn(principalIdsByKey, key) ? principalIdsByKey[key] : undefined;
         if (principalId === undefined) {
-            throw new Error(`${recipe.recipeId} names ${placeholder}, which principalIdsByRole does not resolve.`);
+            throw new Error(`${recipe.recipeId} names ${placeholder}, which principalIdsByKey does not resolve.`);
         }
         return principalId;
     });
-    if (resolved.includes('{principal:')) {
-        throw new Error(`${recipe.recipeId} names a principal placeholder that is not {principal:<role>}.`);
-    }
     return JSON.parse(resolved) as RallarBlackBoxTestRecipe;
 }

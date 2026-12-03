@@ -7,6 +7,13 @@ import { Either, EitherCollectors } from '@shared/resilience/Either.ts';
 
 import type { RallarBlackBoxDistributedGroupRef } from '../../../distributed-run.ts';
 
+import {
+    computePublicationWorkloadExcludedFigures,
+    PUBLICATION_WORKLOAD_EXCLUDED_ROLES,
+    type PublicationWorkloadExcludedFigures,
+    type PublicationWorkloadExcludedResults,
+    type PublicationWorkloadExcludedRole
+} from './compute-publication-workload-excluded-figures.ts';
 import { computePublicationWorkloadLostSequenceNumbers } from './compute-publication-workload-lost-frame-count.ts';
 import { computePublicationWorkloadPlan, type PublicationWorkloadPlan } from './compute-publication-workload-plan.ts';
 import {
@@ -45,9 +52,10 @@ export interface PublicationWorkloadRun {
 }
 
 /**
- * The results of one room's agents, by role: one result per publisher, per stable subscriber and per churning
- * subscriber of the room. The point's `publisherCount` and its plan's `stableSubscriberCount` and
- * `churningSubscriberCount` state how many those are, and no two results of a run are one agent's.
+ * The results of one room's agents, by role: one result per publisher, per stable subscriber, per churning subscriber
+ * and per member a granted topic excludes. The point's `publisherCount` and its plan's `stableSubscriberCount`,
+ * `churningSubscriberCount`, `unsubscribedHolderCount` and `nonHolderCount` state how many those are, and no two results
+ * of a run are one agent's.
  */
 export interface PublicationWorkloadRoomResults {
     /** The group whose agents left the results, as the caller that gathered them states it. */
@@ -57,6 +65,8 @@ export interface PublicationWorkloadRoomResults {
     readonly subscribers: readonly PublicationWorkloadSubscriberResults[];
     /** The subscribers that churned; none for a point with no churn. */
     readonly churners: readonly PublicationWorkloadChurnerResults[];
+    /** The members a granted topic excludes; none on the room topic. */
+    readonly excluded: readonly PublicationWorkloadExcludedResults[];
 }
 
 /**
@@ -91,6 +101,8 @@ export interface PublicationWorkloadRoomFigures {
     readonly subscribers: readonly PublicationWorkloadSubscriberFigures[];
     /** One entry per churning subscriber of the room, in the order of the run's results. */
     readonly churners: readonly PublicationWorkloadChurnerFigures[];
+    /** One entry per member a granted topic excludes, in the order of the run's results. */
+    readonly excluded: readonly PublicationWorkloadExcludedFigures[];
     /** The room's publisher results together. */
     readonly published: PublicationWorkloadPublishedFigures;
     /** The room's stable subscriber results together: a churner's are not of the same window. */
@@ -128,6 +140,7 @@ interface DecodedRoom {
     readonly publishers: readonly PublicationWorkloadPublisherFigures[];
     readonly subscribers: readonly DecodedPublicationWorkloadSubscriber[];
     readonly churners: readonly DecodedPublicationWorkloadChurner[];
+    readonly excluded: readonly PublicationWorkloadExcludedFigures[];
     readonly published: PublicationWorkloadPublishedFigures;
     readonly delivered: PublicationWorkloadDeliveredFigures;
 }
@@ -168,6 +181,7 @@ export function toPublicationWorkloadFigures(
                 publishers: room.publishers,
                 subscribers: room.subscribers.map((subscriber) => subscriber.figures),
                 churners: room.churners.map((churner) => churner.figures),
+                excluded: room.excluded,
                 published: room.published,
                 delivered: room.delivered
             })),
@@ -198,7 +212,8 @@ function validateRunRooms(run: PublicationWorkloadRun, plan: PublicationWorkload
                     : [`${path}.group must be the point's group at that place, ${JSON.stringify(groups[index])}`]),
                 ...validateRoleResultCount(room.publishers.length, expectedPublisherCount, `${path}.publishers`),
                 ...validateRoleResultCount(room.subscribers.length, plan?.stableSubscriberCount, `${path}.subscribers`),
-                ...validateRoleResultCount(room.churners.length, plan?.churningSubscriberCount, `${path}.churners`)
+                ...validateRoleResultCount(room.churners.length, plan?.churningSubscriberCount, `${path}.churners`),
+                ...validateExcludedResultCounts(room, plan, `${path}.excluded`)
             ];
         })
     ];
@@ -214,6 +229,25 @@ function validateRoleResultCount(
         : [`${path} must hold ${expectedCount} results, one per agent of the role; it holds ${resultCount}`];
 }
 
+/** Each kind of excluded member is checked apart, since one result list holds both. */
+function validateExcludedResultCounts(
+    room: PublicationWorkloadRoomResults,
+    plan: PublicationWorkloadPlan | undefined,
+    path: string
+): readonly string[] {
+    const expectedCounts: Readonly<Record<PublicationWorkloadExcludedRole, number | undefined>> = {
+        'unsubscribed-holder': plan?.unsubscribedHolderCount,
+        'non-holder': plan?.nonHolderCount
+    };
+    return PUBLICATION_WORKLOAD_EXCLUDED_ROLES.flatMap((role) => {
+        const resultCount = room.excluded.filter((excluded) => excluded.role === role).length;
+        const expectedCount = expectedCounts[role];
+        return expectedCount === undefined || resultCount === expectedCount
+            ? []
+            : [`${path} must hold ${expectedCount} ${role} results, one per agent of the role; it holds ${resultCount}`];
+    });
+}
+
 /**
  * A run names an agent once, whatever the room and the role: an agent runs one recipe in one room. A second result
  * under its id is the same result again, which would count its messages twice in a figure of the room or of the point,
@@ -221,7 +255,7 @@ function validateRoleResultCount(
  */
 function validateRunAgents(rooms: readonly PublicationWorkloadRoomResults[]): readonly string[] {
     const named = rooms.flatMap((room, index) =>
-        (['publishers', 'subscribers', 'churners'] as const).flatMap((role) =>
+        (['publishers', 'subscribers', 'churners', 'excluded'] as const).flatMap((role) =>
             room[role].map(({ agentId }, place) => ({ agentId, path: `$.rooms[${index}].${role}[${place}]` }))
         )
     );
@@ -247,7 +281,7 @@ function decodeRoom(
     const { parameters } = point;
     const publishers = room.publishers
         .map((publisher, index) =>
-            decodePublicationWorkloadPublisherFigures(publisher, `${path}.publishers[${index}]`, parameters.loss)
+            decodePublicationWorkloadPublisherFigures(publisher, `${path}.publishers[${index}]`, parameters)
         );
     const subscribers = room.subscribers
         .map((subscriber, index) => decodePublicationWorkloadSubscriber(subscriber, `${path}.subscribers[${index}]`));
@@ -269,6 +303,7 @@ function decodeRoom(
         publishers: decodedPublishers,
         subscribers: decodedSubscribers,
         churners: churners.right,
+        excluded: room.excluded.map(computePublicationWorkloadExcludedFigures),
         published: computePublishedFigures(decodedPublishers),
         delivered: delivered.right
     });

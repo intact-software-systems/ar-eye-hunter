@@ -52,7 +52,7 @@ interface RelayHopInput {
     readonly crypto?: PublicationCrypto;
     readonly subscribed?: boolean;
     readonly groupCacheTtlMs?: number;
-    /** The topic the relay's page declared granted; absent, the room feed topic. */
+    /** The topic the relay's page reads as granted; absent, the room feed topic. */
     readonly grantedTopicId?: string;
     /** The receiver session's QoS provider; absent, the carrier's capabilities alone. */
     readonly qosProvider?: ALQosInputProvider;
@@ -334,18 +334,28 @@ describe('a granted RTC publication at its relays and receivers', () => {
         ]);
     });
 
-    it('delivers a members-topic frame without a proof as before: only granted topics are judged by proof', async () => {
+    it('delivers and forwards a members-topic frame its origin signed, reading no grant and no token of the relay', async () => {
         const chain = await createOriginRelayChain(GRANTS_WITH_UNSUBSCRIBED_RELAY);
         const relay = createRelayHop(chain, { selfPeerId: 'r', subscribed: false });
-        const members = createMembersTransportCopy();
+        const members = await signPublication(chain.keys.a!, createMembersTransportCopy());
 
         await relay.receive(members, 'a');
 
         expect(relay.delivered.map((message) => message.id.msgId)).toEqual([members.id.msgId]);
-        expect(await relay.readSent('c')).toHaveLength(1);
+        expect((await relay.readSent('c')).map((message) => message.proof)).toEqual([members.proof]);
     });
 
-    it('drops a members-topic frame carrying a proof at the first hop, unauthorized: it never forwards or answers it', async () => {
+    it('drops a members-topic frame without a proof at the first hop, unauthorized: every room send is judged by proof', async () => {
+        const chain = await createOriginRelayChain(GRANTS_WITH_UNSUBSCRIBED_RELAY);
+        const relay = createRelayHop(chain, { selfPeerId: 'r', subscribed: false });
+
+        await relay.receive(createMembersTransportCopy(), 'a');
+
+        expect([relay.delivered, await relay.readSent('c'), await relay.readSent('a')]).toEqual([[], [], []]);
+        expect(readAdmissionReasons(relay, MEMBERS_TYPE_ID)).toEqual(['unauthorized: missing-proof']);
+    });
+
+    it('drops a members-topic frame carrying another frame\'s proof at the first hop, unauthorized: it never forwards or answers it', async () => {
         const chain = await createOriginRelayChain(GRANTS_WITH_UNSUBSCRIBED_RELAY);
         const relay = createRelayHop(chain, { selfPeerId: 'r', subscribed: false });
         const signed = await publishFromOrigin(chain, 'feed-1');
@@ -353,7 +363,7 @@ describe('a granted RTC publication at its relays and receivers', () => {
         await relay.receive({ ...createMembersTransportCopy(), proof: signed.proof }, 'a');
 
         expect([relay.delivered, await relay.readSent('c'), await relay.readSent('a')]).toEqual([[], [], []]);
-        expect(readAdmissionReasons(relay, MEMBERS_TYPE_ID)).toEqual(['unauthorized: proof-not-required']);
+        expect(readAdmissionReasons(relay, MEMBERS_TYPE_ID)).toEqual(['unauthorized: invalid-signature']);
     });
 
     it('keeps a snapshot readable for its cache TTL: delivered a second before it lapses, dropped no-authority a second after', async () => {

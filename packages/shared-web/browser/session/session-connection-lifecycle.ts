@@ -25,12 +25,12 @@ import type { SessionPublicationCrypto } from '@shared-web/browser/session/sessi
 import type { ALQosInputProvider } from '@shared/al-contracts/al-policy.ts';
 import type { ALPublicationStageLimits } from '@shared/al-contracts/publication/al-publication-stage-limits.ts';
 import type { ALInboundResyncRequired } from '@shared/alm/inbound/al-inbound-resync-required.ts';
+import type { ALOrderedTrackRateLimits } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import type { ALStorageEventSink } from '@shared/alm/storage/al-storage-event.ts';
 import type { ALVolatileSessionLimits } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import { Command, CommandCancelledError } from '@shared/cache/Command.ts';
-import type { RtcGrantedTopicReader } from '@shared/multicast/publication/rtc-granted-topic-reader.ts';
 import type { RtcPublicationProofVerifierPort } from '@shared/multicast/publication/rtc-publication-proof-verifier-port.ts';
 import type { RtcTopicSubscriptionReader } from '@shared/multicast/publication/rtc-topic-subscription-reader.ts';
 import { toError } from '@shared/resilience/to-error.ts';
@@ -65,6 +65,7 @@ export namespace BrowserSessionConnectionLifecycle {
         readonly qosProvider: ALQosInputProvider;
         readonly readVolatileSessionLimits: () => ALVolatileSessionLimits;
         readonly readPublicationStageLimits: () => ALPublicationStageLimits;
+        readonly readOrderedTrackRateLimits: () => ALOrderedTrackRateLimits;
         readonly sessionDeliveries: BrowserSessionDeliveries;
         readonly onResyncRequired: (resync: ALInboundResyncRequired, storage: ALStorageEventSink) => void;
         readonly connectionRuntime: RallarConnectionRuntimePort;
@@ -73,7 +74,6 @@ export namespace BrowserSessionConnectionLifecycle {
         /** Read for the session each connect connects, which awaits it beside its other per-session inputs. */
         readonly publicationCrypto: Pick<SessionPublicationCrypto, 'read'>;
         readonly publicationVerifier: RtcPublicationProofVerifierPort;
-        readonly grantedTopics: RtcGrantedTopicReader;
         readonly topicSubscriptions: RtcTopicSubscriptionReader;
         readonly clearCurrentRoom: () => void;
     }
@@ -146,10 +146,10 @@ export class BrowserSessionConnectionLifecycle implements RallarSessionConnectio
             qosProvider: this.input.qosProvider,
             readVolatileSessionLimits: this.input.readVolatileSessionLimits,
             readPublicationStageLimits: this.input.readPublicationStageLimits,
+            readOrderedTrackRateLimits: this.input.readOrderedTrackRateLimits,
             deliverySettlements: this.input.sessionDeliveries.observers,
             publicationCrypto: this.input.publicationCrypto.read(input.session.sessionId),
             publicationVerifier: this.input.publicationVerifier,
-            grantedTopics: this.input.grantedTopics,
             topicSubscriptions: this.input.topicSubscriptions,
             onResyncRequired: (resync: ALInboundResyncRequired) => this.input.onResyncRequired(resync, storage)
         };
@@ -314,10 +314,10 @@ function toMiddlewareOptions(
     | 'qosProvider'
     | 'readVolatileSessionLimits'
     | 'readPublicationStageLimits'
+    | 'readOrderedTrackRateLimits'
     | 'onResyncRequired'
     | 'publicationCrypto'
     | 'publicationVerifier'
-    | 'grantedTopics'
     | 'topicSubscriptions'
 > {
     return {

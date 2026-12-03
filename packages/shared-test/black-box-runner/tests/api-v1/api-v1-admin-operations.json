@@ -370,12 +370,14 @@
           "almInbound": {
             "processLocal": true,
             "losses": {
-              "lostParks": "integer"
+              "lostParks": "integer",
+              "droppedIdentityConflictNacks": "integer"
             }
           },
           "caches": {
             "processLocal": true,
-            "groupAudienceSnapshots": "integer"
+            "groupAudienceSnapshots": "integer",
+            "groupAudienceMemberships": "integer"
           },
           "alm": {
             "processLocal": false,

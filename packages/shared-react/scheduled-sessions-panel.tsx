@@ -1,3 +1,4 @@
+import { ScheduledBookingActions } from './scheduled-booking-actions.tsx';
 import { toRoomEntryUrl } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
 import type { RallarScheduledSessions } from '@shared-web/browser/rooms/sessions/rallar-scheduled-sessions.ts';
 import type { GroupSessionPreview } from '@shared/api/group-sessions/group-session-schedule.ts';
@@ -15,6 +16,7 @@ export interface ScheduledSessionsPanelProps {
         | 'select'
         | 'create'
         | 'act'
+        | 'setAlerts'
         | 'retry'
         | 'enterLobby'
     >;
@@ -177,24 +179,7 @@ function SessionCard({ session, owner, disabled }: SessionCardProps) {
             <p>{session.availableSeats} of {session.maxPlayers} player seats available.</p>
             <p role="status">{sessionStatus(session)}</p>
             <SessionShareLink roomRef={session.roomRef} />
-            {(session.participation === 'none' || session.participation === 'needs-confirmation') && (
-                <button
-                    type="button"
-                    disabled={disabled || !session.canReserve}
-                    onClick={() => void owner.act('reserve')}
-                >
-                    {session.participation === 'needs-confirmation' ? 'Confirm new time' : 'Reserve a seat'}
-                </button>
-            )}
-            {(session.participation === 'reserved' || session.participation === 'needs-confirmation') && (
-                <button
-                    type="button"
-                    disabled={disabled}
-                    onClick={() => void owner.act('withdraw')}
-                >
-                    Cancel reservation
-                </button>
-            )}
+            <ScheduledBookingActions setAlerts={subscription => owner.setAlerts(subscription)} session={session} busy={disabled} decide={action => void owner.act(action)} />
             <button type="button" disabled={disabled || !session.canEnter} onClick={() => void owner.enterLobby()}>
                 Enter lobby
             </button>

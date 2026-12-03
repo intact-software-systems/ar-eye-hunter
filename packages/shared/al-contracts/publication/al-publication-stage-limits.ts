@@ -1,6 +1,9 @@
-import { getOwnNumber } from '../../api/exact-object-decoding.ts';
+import {
+    decodePositiveIntegerLimits,
+    type PositiveIntegerLimitsDecoding
+} from '../../api/decode-positive-integer-limits.ts';
 import type { RallarValidationIssue } from '../../api/rallar-validation.ts';
-import { Either } from '../../resilience/Either.ts';
+import type { Either } from '../../resilience/Either.ts';
 
 export type ALPublicationStageLimit = 'streams' | 'staged-values' | 'staged-bytes';
 
@@ -18,58 +21,20 @@ export const AL_PUBLICATION_STAGE_LIMITS: ALPublicationStageLimits = Object.free
     maxStagedBytes: 4 * 1024 * 1024
 });
 
-const LIMIT_FIELDS = ['maxStreams', 'maxStagedValues', 'maxStagedBytes'] as const;
-
-const LIMIT_FIELD_CODES: Readonly<Record<keyof ALPublicationStageLimits, string>> = {
-    maxStreams: 'invalid-max-streams',
-    maxStagedValues: 'invalid-max-staged-values',
-    maxStagedBytes: 'invalid-max-staged-bytes'
+const PUBLICATION_STAGE_LIMITS_DECODING: PositiveIntegerLimitsDecoding<ALPublicationStageLimits> = {
+    fields: {
+        maxStreams: { code: 'invalid-max-streams', absent: Number.NaN },
+        maxStagedValues: { code: 'invalid-max-staged-values', absent: Number.NaN },
+        maxStagedBytes: { code: 'invalid-max-staged-bytes', absent: Number.NaN }
+    },
+    notAnObject: { code: 'invalid-publication-limits', message: 'Expected a publication stage limits object.' },
+    unknownFieldMessage: 'Expected only maxStreams, maxStagedValues and maxStagedBytes.'
 };
 
-/**
- * Every issue names its field under `path`, the place the caller read the limits from; a missing or non-number
- * field becomes NaN, which `validateLimitFields` reports at that field's path.
- */
+/** Every issue names its field under `path`, the place the caller read the limits from; every field is required. */
 export function decodeALPublicationStageLimits(
     value: unknown,
     path: string
 ): Either<readonly RallarValidationIssue[], ALPublicationStageLimits> {
-    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-        return Either.ofLeft([{
-            path,
-            code: 'invalid-publication-limits',
-            message: 'Expected a publication stage limits object.'
-        }]);
-    }
-    const limits: ALPublicationStageLimits = {
-        maxStreams: getOwnNumber(value, ['maxStreams'], Number.NaN),
-        maxStagedValues: getOwnNumber(value, ['maxStagedValues'], Number.NaN),
-        maxStagedBytes: getOwnNumber(value, ['maxStagedBytes'], Number.NaN)
-    };
-    const issues = [...validateLimitFields(limits, path), ...validateKnownFields(value, path)];
-    return issues.length > 0 ? Either.ofLeft(issues) : Either.ofRight(limits);
-}
-
-function validateLimitFields(limits: ALPublicationStageLimits, path: string): readonly RallarValidationIssue[] {
-    return LIMIT_FIELDS.flatMap((field) =>
-        isPositiveSafeInteger(limits[field])
-            ? []
-            : [{
-                path: `${path}.${field}`,
-                code: LIMIT_FIELD_CODES[field],
-                message: 'Expected a positive safe integer.'
-            }]
-    );
-}
-
-function validateKnownFields(value: object, path: string): readonly RallarValidationIssue[] {
-    return Object.keys(value).filter((field) => !Object.hasOwn(LIMIT_FIELD_CODES, field)).map((field) => ({
-        path: `${path}.${field}`,
-        code: 'unknown-field',
-        message: 'Expected only maxStreams, maxStagedValues and maxStagedBytes.'
-    }));
-}
-
-function isPositiveSafeInteger(value: number): boolean {
-    return Number.isSafeInteger(value) && value >= 1;
+    return decodePositiveIntegerLimits(value, path, PUBLICATION_STAGE_LIMITS_DECODING);
 }

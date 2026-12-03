@@ -171,8 +171,7 @@ describe('the work that keeps the message it names retained', () => {
                 senderId: 'sender',
                 source: { kind: 'rtc-peer', peerId: 'sender' },
                 supersedenceKey: null,
-                deliveredLocally: false,
-                originAuthenticated: false
+                deliveredLocally: false
             },
             expireAtTimestamp: 1_000
         }],

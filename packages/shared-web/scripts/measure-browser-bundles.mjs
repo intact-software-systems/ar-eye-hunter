@@ -36,6 +36,18 @@ const entries = [
         brotliBudgetKiB: budgetsKiB['browser/rooms/events/guest-event-transfer.ts']
     },
     {
+        label: 'browser/rooms/sessions/rallar-session-series.ts',
+        entry: 'packages/shared-web/browser/rooms/sessions/rallar-session-series.ts',
+        output: 'rallar-session-series.min.js',
+        brotliBudgetKiB: budgetsKiB['browser/rooms/sessions/rallar-session-series.ts']
+    },
+    {
+        label: 'browser/rooms/sessions/seat-alert-notification.ts',
+        entry: 'packages/shared-web/browser/rooms/sessions/seat-alert-notification.ts',
+        output: 'seat-alert-notification.min.js',
+        brotliBudgetKiB: budgetsKiB['browser/rooms/sessions/seat-alert-notification.ts']
+    },
+    {
         label: 'browser/rooms/sessions/guest-session-booking.ts',
         entry: 'packages/shared-web/browser/rooms/sessions/guest-session-booking.ts',
         output: 'guest-session-booking.min.js',

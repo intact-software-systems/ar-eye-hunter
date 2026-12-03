@@ -356,7 +356,7 @@ function toTrackDeliveries(messages: readonly ALMessage[]): ReadonlyMap<string, 
     return new Map(messages.flatMap((msg) => {
         const delivery: TrackDelivery = { track: toALOrderingTrackKey(msg)!, seq: msg.ordering!.seq! };
         return [
-            [toALInboundLocalDeliveryEffectId(msg, false), delivery],
+            [toALInboundLocalDeliveryEffectId(msg), delivery],
             [toALInboundReleaseEffectId(delivery.track, delivery.seq), delivery]
         ] as const;
     }));

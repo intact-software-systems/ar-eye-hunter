@@ -6,6 +6,7 @@ import {
 
 import {
     ALM_CONFORMANCE_CARRIERS,
+    ALM_CONFORMANCE_RTC_CARRIERS,
     ALM_CONFORMANCE_SINGLE_HOP_CARRIERS
 } from '@shared-test/rallar-bb-test/conformance/alm/alm-conformance-carriers.ts';
 import {
@@ -195,6 +196,8 @@ describe('ALM conformance hosted lane families', () => {
             ...ALM_CONFORMANCE_CARRIERS.flatMap((carrier) => withheldEverywhere.map((key) => `alm-${carrier}-${key}`)),
             'alm-ws-capacity-tracks',
             'alm-rtc-with-ws-fallback-capacity-tracks',
+            // The ordered track rate's evidence is the local full lane's, as the other ordering cells' is.
+            ...ALM_CONFORMANCE_CARRIERS.map((carrier) => `alm-${carrier}-ordered-track-rate`),
             ...ALM_CONFORMANCE_SINGLE_HOP_CARRIERS.map((carrier) => `alm-${carrier}-ordering-gap-repair`),
             // The fault stream cells' evidence is the local full lane's: no hosted manifest is changed for them.
             ...ALM_CONFORMANCE_SINGLE_HOP_CARRIERS.map((carrier) => `alm-${carrier}-seeded-loss-stream`),
@@ -229,6 +232,8 @@ describe('ALM conformance hosted lane families', () => {
             // The call refusal cells' evidence is the local full lane's.
             'alm-rtc-server-command-refused-at-call',
             'alm-rtc-with-ws-fallback-server-command-refused-at-call',
+            // The topic-policy cells' evidence is the local full lane's.
+            ...ALM_CONFORMANCE_CARRIERS.map((carrier) => `alm-${carrier}-live-publication-on-outbox-topic`),
             // A granted cell's grants name principals, which a hosted manifest's agents are not known by (D505).
             ...[
                 'granted-rtc-delivered',
@@ -238,7 +243,8 @@ describe('ALM conformance hosted lane families', () => {
                 'granted-rtc-revoked-publisher',
                 'granted-rtc-unicast-delivered'
             ].map((key) => `alm-rtc-${key}`),
-            'alm-rtc-with-ws-fallback-granted-rtc-revoked-publisher'
+            'alm-rtc-with-ws-fallback-granted-rtc-revoked-publisher',
+            ...ALM_CONFORMANCE_CARRIERS.map((carrier) => `alm-${carrier}-granted-topic-send-without-grant`)
         ];
         const cells = toStartedCells(createAlmConformance2AgentEntry());
 
@@ -274,7 +280,10 @@ describe('ALM conformance hosted lane families', () => {
             'alm-rtc-forged-recipient-ack',
             'alm-rtc-receipted-relay-path',
             'alm-rtc-relayed-gap-renewal',
-            'alm-rtc-relayed-unreceipted-gap-renewal'
+            'alm-rtc-relayed-unreceipted-gap-renewal',
+            // The room frame proof cells' evidence is the local full lane's; the forged sender and the forged ordered
+            // sequence name recipient-b's principal, which no caller here names, so only the missing proof is defined.
+            ...ALM_CONFORMANCE_RTC_CARRIERS.map((carrier) => `alm-${carrier}-room-rtc-missing-proof`)
         ];
         const defined = toFamilyCells(['three-agent']);
 
@@ -297,8 +306,25 @@ describe('ALM conformance hosted lane families', () => {
             }).filter((scenario) => scenario.sender.commands.some((command) => command.kind === 'close'))
                 .map((scenario) => scenario.scenarioKey)
         ));
-        // A cell that gains a sender close joins this list and the ordering below.
-        expect([...closingSenders]).toEqual(['capacity', 'capacity-tracks', 'paced-capacity', 'churn-bounded-tracks']);
+        // A cell that gains a sender close joins this list and the ordering below. A cell whose sender connects at an
+        // ordered track rate closes its page in its prologue first; every such cell is withheld from every hosted entry.
+        expect([...closingSenders]).toEqual([
+            'ordering-gap-repair',
+            'repair-exhausted',
+            'seeded-loss-stream',
+            'seeded-loss-unreceipted-stream',
+            'lost-stream-start',
+            'seeded-jitter-stream',
+            'capacity',
+            'capacity-tracks',
+            'ordered-track-rate',
+            'paced-capacity',
+            'buffered-track-drains',
+            'lost-stream-start-bounded',
+            'churn-bounded-tracks',
+            'relayed-gap-renewal',
+            'relayed-unreceipted-gap-renewal'
+        ]);
 
         const cells = toStartedCells(createAlmConformance2AgentEntry());
         const isClosing = (cell: string) => [...closingSenders].some((key) => cell.endsWith(`-${key}`));

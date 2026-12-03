@@ -2182,7 +2182,7 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
     {
       "id": "packages/shared/alm/inbound/lane/al-inbound-live-id-marker.ts#toALInboundLiveIdMarkerKey",
       "class": "browser-or-memory",
-      "basis": "The volatile lane's live-id marker of an unreceipted message, a key and two booleans in the in-memory pair. packages/shared/alm/inbound/lane/al-inbound-live-id-marker.ts#markALInboundVolatileOwnerTerminal writes it only after packages/shared/alm/storage/in-memory-admission-work-write-buffer.ts#markTerminalVolatileAdmissionRow, which throws for any transaction but an in-memory one, so no database holds it; a durable lane never writes it. Tests pin both (ruled 2026-12-02, \"Keep a small id marker (Recommended)\": \"Memory only, no database write\")."
+      "basis": "The volatile lane's live-id marker of an unreceipted message, a key and one boolean in the in-memory pair. packages/shared/alm/inbound/lane/al-inbound-live-id-marker.ts#markALInboundVolatileOwnerTerminal writes it only after packages/shared/alm/storage/in-memory-admission-work-write-buffer.ts#markTerminalVolatileAdmissionRow, which throws for any transaction but an in-memory one, so no database holds it; a durable lane never writes it. Tests pin both (ruled 2026-12-02, \"Keep a small id marker (Recommended)\": \"Memory only, no database write\")."
     },
     {
       "id": "packages/shared/alm/inbound/al-inbound-source-validation.ts#toALInboundMessageOwnerKey",

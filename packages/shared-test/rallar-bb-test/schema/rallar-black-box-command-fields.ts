@@ -289,6 +289,7 @@ export const RALLAR_BLACK_BOX_COMMAND_OBJECT_FIELDS = {
     faultJitter: { required: ['minDelayMs', 'maxDelayMs', 'seed'], optional: [] },
     faultRewriteAction: { required: ['rewrite'], optional: [] },
     faultForgedSender: { required: ['forgeSender'], optional: [] },
+    faultForgedUnsignedSender: { required: ['forgeUnsignedSender'], optional: [] },
     faultForgedPrincipal: { required: ['principal'], optional: [] },
     storageFaultMatch: { required: ['owner'], optional: ['kind'] },
     messagesReplay: { required: ['handleId', 'carrier'], optional: [] },

@@ -165,25 +165,32 @@ describe('the gap attempt identity', () => {
         failedPeerIds: []
     };
 
-    it('names the requester, the track and the sequence', () => {
+    it('names the receiver, the track and the sequence', () => {
         expect(toALOutboundRepairGapAttemptIdentity(request, 'feed:origin:1', 2))
             .toBe(toALOutboundEffectId(['repair-gap', 'leaf', 'feed:origin:1', 2]));
     });
 
-    it('names a relay\'s recipient apart in the gap attempt identity', () => {
-        const relayed = toALOutboundRepairGapAttemptIdentity({ ...request, logicalRecipientPeerId: 'member' }, 'feed:origin:1', 2);
+    it('names one attempt for a receiver\'s request whether it reports the gap directly or a relay reports it', () => {
+        const relayed = { ...request, requestedByPeerId: 'relay', logicalRecipientPeerId: 'leaf', gapRequestNumber: 1 };
 
-        expect(relayed).toBe(toALOutboundEffectId(['repair-gap', 'leaf', 'feed:origin:1', 2, 'member']));
-        expect(relayed).not.toBe(toALOutboundRepairGapAttemptIdentity(request, 'feed:origin:1', 2));
+        expect(toALOutboundRepairGapAttemptIdentity(relayed, 'feed:origin:1', 2))
+            .toBe(toALOutboundRepairGapAttemptIdentity({ ...request, gapRequestNumber: 1 }, 'feed:origin:1', 2));
+    });
+
+    it('names another attempt for another recipient behind the same relay', () => {
+        const relayed = { ...request, requestedByPeerId: 'relay', logicalRecipientPeerId: 'leaf' };
+
+        expect(toALOutboundRepairGapAttemptIdentity({ ...relayed, logicalRecipientPeerId: 'member' }, 'feed:origin:1', 2))
+            .not.toBe(toALOutboundRepairGapAttemptIdentity(relayed, 'feed:origin:1', 2));
     });
 
     it('names the request number last, so a request with the same number finds its attempt and the next number is a new one', () => {
-        const numbered = { ...request, logicalRecipientPeerId: 'member', gapRequestNumber: 1 };
+        const numbered = { ...request, requestedByPeerId: 'relay', logicalRecipientPeerId: 'member', gapRequestNumber: 1 };
 
         expect(toALOutboundRepairGapAttemptIdentity(numbered, 'feed:origin:1', 2))
-            .toBe(toALOutboundEffectId(['repair-gap', 'leaf', 'feed:origin:1', 2, 'member', 1]));
+            .toBe(toALOutboundEffectId(['repair-gap', 'member', 'feed:origin:1', 2, 1]));
         expect(toALOutboundRepairGapAttemptIdentity({ ...numbered, gapRequestNumber: 2 }, 'feed:origin:1', 2))
-            .toBe(toALOutboundEffectId(['repair-gap', 'leaf', 'feed:origin:1', 2, 'member', 2]));
+            .toBe(toALOutboundEffectId(['repair-gap', 'member', 'feed:origin:1', 2, 2]));
     });
 });
 

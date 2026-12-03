@@ -18,6 +18,8 @@ function toUnfrozenMulticastMessage(msg: ALMessage): ALMessage {
     if (msg.targets?.mode !== 'multicast') {
         return msg;
     }
-    const { recipientPeerIds, snapshotVersion, ...targets } = msg.targets;
-    return recipientPeerIds === undefined && snapshotVersion === undefined ? msg : { ...msg, targets };
+    const { recipientPeerIds, snapshotVersion, granted, ...targets } = msg.targets;
+    return recipientPeerIds === undefined && snapshotVersion === undefined && granted === undefined
+        ? msg
+        : { ...msg, targets };
 }

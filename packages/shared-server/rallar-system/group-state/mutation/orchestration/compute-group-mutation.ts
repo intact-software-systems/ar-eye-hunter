@@ -35,6 +35,7 @@ import {
 } from '../membership/compute-group-membership-mutation.ts';
 import { computeConnectGroupPresence } from '../presence/compute-connect-group-presence.ts';
 import { computeDisconnectGroupPresence } from '../presence/compute-disconnect-group-presence.ts';
+import { computeDrainGroupPresence } from '../presence/compute-drain-group-presence.ts';
 import { computeHeartbeatGroupPresence } from '../presence/compute-heartbeat-group-presence.ts';
 import { computeGroupPublicationGrantMutation } from '../publication/compute-group-publication-grant-mutation.ts';
 import { assertGroupMutationFacts } from '../state-validation/assert-group-mutation-facts.ts';
@@ -92,7 +93,7 @@ function computeFreshGroupMutation(
         case 'settleTimeline':
             return computeGroupTimelineSettlement(command, read, facts);
         case 'changeGroupSession':
-            return computeGroupSessionMutation(command, read, facts);
+            return computeGroupSessionMutation({command, read, facts});
         case 'createGroup':
             return computeCreate({ command, read, facts });
         case 'updateGroup':
@@ -143,6 +144,8 @@ function computeFreshGroupMutation(
             return computeConnectGroupPresence(command, read, facts);
         case 'heartbeatPresence':
             return computeHeartbeatGroupPresence(command, read, facts);
+        case 'drainPresence':
+            return computeDrainGroupPresence(command, read, facts);
         case 'disconnectPresence':
             return computeDisconnectGroupPresence(command, read, facts);
         case 'subscribeGroupTopic':

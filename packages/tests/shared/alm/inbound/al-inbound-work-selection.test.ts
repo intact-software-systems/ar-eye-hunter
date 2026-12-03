@@ -54,6 +54,7 @@ import {
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 
 import type { ALInboundAdmissionStore, ALInboundDurableEffect } from '@shared/alm/inbound/al-inbound-admission-store.ts';
+import { createManualTimers } from '../../resilience/manual-timers.ts';
 import { createInboundTestDispatch, readInboundTestDispatchEffect } from '../create-inbound-test-dispatch.ts';
 import {
     createInboundTestBackendStores,
@@ -136,6 +137,7 @@ describe('ALInboundWorkSelector readiness', () => {
         const engine = new InboxOutboxEngine();
         const probes: ALWorkReadinessProbeDiagnostics[] = [];
         const handler = new ALWorkHandler({
+            timers: createManualTimers(0),
             workerId: 'advancing-clock-worker',
             port: fixture.port,
             queueEngine: engine,
@@ -524,6 +526,7 @@ describe('ALInboundWorkSelector phase measurement', () => {
             const runIds: string[] = [];
             const batches: ALWorkBatchDiagnostics[] = [];
             const handler = new ALWorkHandler({
+                timers: createManualTimers(0),
                 workerId: 'cost-boundary-worker',
                 port: fixture.port,
                 queueEngine: new InboxOutboxEngine(),

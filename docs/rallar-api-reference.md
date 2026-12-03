@@ -340,6 +340,30 @@ revocation or inventing a snapshot. Other failures still reject. A successful de
 not reported as failed merely because the previous room preserved its ban. Explicit departure also
 prevents stale cached presence from reselecting that room; a new successful entry selects it anew.
 
+A session that relays for others in its accepted RTC layout (two of its neighbours are not neighbours of each other, so
+frames between them pass it; a full mesh member relays nothing) drains before it leaves: it
+writes the drain, waits until its room snapshot shows it draining and then names an accepted layout planned after the
+drain (from a presence revision at or past the first one that showed the mark), keeps relaying for the forwarding half
+of the replaced-layout overlap, and only then writes its departure, so `rooms.leave` resolves about half the overlap
+after the room's re-plan. The drain's own answer can precede the presence summary that shows the mark, so the room's
+later snapshot may be the first to show it. A refused or failed drain leaves at once, and so does an answer without the
+mark that names an accepted layout other than the one the session holds: the server judged the drain by that newer
+layout, in which the session relays nothing. A mark or promotion not seen within 5 s of the drain's answer
+(`RELAY_DRAIN_PROMOTION_CAP_MS`) leaves then. A session the layout forwards nothing through leaves at once.
+
+An abort of the operation ends the drain, not the leave: the departure (the presence disconnect, then the membership
+leave) is still written, outside the aborted signal and with the operation's own retry and timeout, the room is
+forgotten locally, and `rooms.leave` then rejects with the abort's reason. A departure that fails after a drain (a 5xx
+or a network failure) rejects the leave and leaves the session marked draining, so the room keeps it out of its
+layouts, until the app retries the leave, the page reconnects with a new presence generation, or the presence lease
+ends.
+
+A room switch waits for that drain. `rooms.join(...)` and `rooms.create(...)` enter the new room first and then leave
+the current one, so for a relay they resolve only once its drain and departure have finished, about 6 to 9 s at the
+default overlap, and the room-change queue waits with them. A switch aborted during that drain still departs the
+previous room and then rejects with the abort's reason; only a leave that failed rejects with
+`RallarRoomSwitchPartialFailureError` naming the previous room.
+
 A bound room session's `refresh()` also clears the matching active selection when the server explicitly
 reports `member-banned` or `member-removed`, then rejects with that policy error. It evicts only the
 snapshot observed when that read began; a newer observation or replacement authentication session
@@ -638,6 +662,28 @@ it; the key leaves the snapshot with its session. A change of keys alone advance
 server checks the shape only: a receiver recomputes the key's thumbprint before it
 trusts `keyId`. The browser keeps one key per session, shared by the session's
 pages through IndexedDB, and sends it itself.
+
+A room session that relays for others asks to drain before it leaves.
+`POST .../groups/{groupId}/sessions/{sessionId}/drain/requests/{requestId}` takes
+`{ generationId, principalId?, reason? }` for the authenticated session only and sets the
+session's `drainingAtEpochMs` to the server's time once; a repeat keeps that
+instant and writes nothing, as does a drain naming another generation or a
+session that is no longer active. Only a relay may drain: the server marks the
+session only when the room's accepted layout forwards through it, two of its
+neighbours not being neighbours of each other, the same rule the browser applies.
+Any other drain, a leaf's, a full mesh member's or one in a room with no
+accepted layout, is a no-op that writes no mark and no event and queues no
+re-plan, so it never passes a `commanded` room's hold. The session stays `active`: it is a live member
+that relays and delivers. `GroupSnapshot.activeSessions[].drainingAtEpochMs` and
+the group-state delta carry the mark, which is `null` until the drain and is
+cleared only by a connect of a new presence generation; a re-PUT of the same
+generation, as a socket change sends, keeps it. The drain writes one `session-draining`
+group event, whose payload is `{ topologyReplanOrigin: 'commanded' }`, and
+advances `presenceRevision`. The next RTC layout leaves a draining session out,
+and its re-plan is due at once rather than after the debounce window. It is
+commanded work, so it also passes the hold of a room whose replanning policy is
+`commanded` (the `match` preset); the departure that follows is held there as
+any automatic re-plan is.
 
 Join-code rotation is currently exposed through lower-level API integration and
 workflow helpers. The plaintext code is returned only by the rotation response;
@@ -979,7 +1025,10 @@ A send that would pass a limit is refused before any carrier attempt: the
 handle ends `rejected` with `evidence.failure`
 `{ kind: 'refused', reason: 'capacity', limit }`, where `limit` names the
 limit it would pass (`'admissions'`, `'bytes'`, `'age'` or `'tracks'`), and no
-fallback is tried, because both carriers share the bound. A send passes the
+fallback is tried, because both carriers share the bound. `failure.limit` has
+two more sets of values: a publication stage limit (the `live` channel below)
+and `'ordered-track-rate'`, the rate of one hop-ordered track (Ordering,
+Repair And Resynchronization below). A send passes the
 count or the byte limit only when it would take both the total past the limit
 and the own pool past its share, so received messages alone never refuse the
 session's own sends: whatever the inbound rate, the session keeps its share,
@@ -1014,7 +1063,9 @@ ledger it states `repliesHeld`, the retained deliveries that hold a matched repl
 `beforeEntry`), the `ordering-position` events the connect's inbound admissions
 stated on either carrier, cumulative over the connect (see Ordering below). It
 counts events, not distinct copies: a repeated `before-entry` refusal or a
-duplicate `witnessed` counts again.
+duplicate `witnessed` counts again. `orderedTrackRate` (`{ sendsPerSecond,
+burst }`) states the rate one hop-ordered track is admitted at, so a page can
+pace itself without sending to learn it (see Ordering below).
 
 ```ts
 if (rallar.isConnected()) {
@@ -1215,7 +1266,13 @@ server's topic must be declared `participation: 'granted'`. API-v1 defines no
 app topics: it installs its granted topics, with `scope: 'room'`, from the
 `grantedWsTopics` configuration or `RALLAR_GRANTED_WS_TOPICS_JSON`, each entry
 exactly `{ topicId, typeId?, fanout, serverProducerIds }` (see
-`docs/environment-variables.md`). A
+`docs/environment-variables.md`). The server's declaration alone decides
+whether a topic is granted, on every carrier: the page reads it at each connect
+(see Topic Policy below), so a send on a declared granted topic needs `publish`
+whether it leaves a granted channel, a `members` channel or a raw lane, and a
+grant on a topic the server does not declare granted restricts nothing. A send
+on a channel declared `granted` whose topic the server does not declare granted
+ends `rejected` at the origin, `refused` `unsupported`, with no attempt. A
 `room.message<T>('name')` binding fills `members`. Any other value is refused
 `$.access` `invalid-access`, and a granted channel without a `topicId`
 `$.topicId` `missing-topic-id`. A granted channel's room multicast, listed or
@@ -1245,11 +1302,21 @@ authority than it, is dropped `not-yet-in-sync` and the hop refreshes its
 snapshot once. A frame is delivered only to a session holding `subscribe` and an
 `active` subscription; a relay needs only membership to forward it. The proof
 authenticates the publisher, never the payload's confidentiality: relays read the
-payload bytes. An ordinary room send that asks a `receiver` or `leader` receipt
-is signed and verified the same way and needs no grant: a recipient neither
-delivers nor acknowledges one whose signature does not verify, a page that
-cannot sign yet has that send refused `unsupported` over RTC, and a send that
-asks no receipt stays unsigned. Every other granted RTC send (an exclusions-only, `world` or
+payload bytes. A granted frame carries a signed `granted` mark, so a hop whose
+snapshot does not yet grant its topic still holds it `not-yet-in-sync` and
+refreshes once, and refuses it `no-publish-grant` once its snapshot is as new
+as the frame. Every ordinary room send over RTC, whatever receipt it asks, is
+signed and verified the same way and needs no grant: the sending page freezes it
+to the room's authorized sessions (less its exclusions, for a room broadcast
+that names only those), signs it once, and a relay or recipient neither
+forwards, delivers nor acknowledges one whose signature does not verify. It is
+judged by its sender's key in the hop's snapshot alone, so a hop whose snapshot
+is older than the frame still delivers it. A page that cannot sign yet (no
+WebCrypto, or its key not yet in its snapshot) has the send refused
+`unsupported` over RTC, so `rtc-with-ws-fallback` sends it over WS and `rtc`
+alone ends `rejected`; a page without WebCrypto verifies nothing either, so no
+RTC room send reaches it. Over RTC a copy that is not a room send, a peer send included, must come from
+its sender's own channel; any other is dropped `unauthorized`. Every other granted RTC send (an exclusions-only, `world` or
 exclusive send, a `group-leader` send whose director holds no `subscribe` on the
 topic, one whose frozen audience passes the RTC room limit of 256 sessions, or
 one from a page whose key is absent or not yet in its snapshot) is refused
@@ -1487,16 +1554,18 @@ displaced ending `superseded`; a staged value heavier than the new
 earlier of the scheduled one and one new cadence after the last, never a
 second admission at once. No staged value's deadline is renewed.
 
-The WS server refuses a volatile, best-effort, latest-wins publication, which
-every live send is, on a topic whose effective fanout is `outbox` (the topic's
-own, or a matching proxy rule's) at ingress: the rejection code is
-`unsupported`, the NACK reason is `unsupported`, and the refusal is terminal;
-the server enqueues nothing. A live handle asks no receipt, so it keeps
-`transport-accepted` and the refusal is evidence only:
-`evidence.relayRejection` reads `{ relay: 'trusted-server', reason: 'unsupported' }`.
-The refusal hands nothing to a fallback carrier. The browser cannot refuse
-earlier, since it does not know a topic's fanout; no product topic a client
-sends on has an `outbox` fanout.
+A volatile, best-effort, latest-wins publication, which every live send is, is
+refused on a topic whose effective fanout is `outbox` (the topic's own, or a
+matching proxy rule's). The page refuses it at the origin, on `ws`, `rtc` and
+`rtc-with-ws-fallback` alike: the handle ends `rejected` with a `refused`
+failure, reason `unsupported`, no attempt and no hand-over (see Topic Policy
+below). The WS server refuses the same send at ingress, for a page that holds
+an older policy: the rejection code is `unsupported`, the NACK reason is
+`unsupported`, the refusal is terminal and the server enqueues nothing. A live
+handle asks no receipt, so on that path it keeps `transport-accepted` and the
+refusal is evidence only: `evidence.relayRejection` reads
+`{ relay: 'trusted-server', reason: 'unsupported' }`, and nothing is handed to
+a fallback carrier. No product topic a client sends on has an `outbox` fanout.
 
 `rallar.messages.readUsage().publication` reads the session's stage: `lanes`
 (its live channels), `streams`, `staged` and `stagedBytes` held now, `limits`
@@ -1690,6 +1759,61 @@ then reports whether the resolved state is `accepted`, `queued`,
 live send, which is pending, not degraded: a live caller waits for its own
 terminal state instead. Surface every other outcome to the product as degraded
 or failed delivery.
+
+### Topic Policy
+
+A topic's fanout and participation are declared on the WS server
+(`ws.defineTopic`, the router's `defaultFanout` and `allowImplicitUserTopics`,
+and proxy rules; see Server Application). The server states those declarations
+as `wsTopicPolicy` in the `/api/config` response: `defaultFanout`,
+`allowImplicitUserTopics`, `topics` (each `topicId`, `typeId` where the
+declaration names one, `participation` and its resolved `fanout`) and
+`proxyRoutes` (each a selector `from`, its own `fanout` where it names one, and
+`suppressDefaultFanout`). No callback, producer list, payload limit or scope is
+stated. The page reads the response at every connect and refuses a response
+without a valid `wsTopicPolicy`.
+
+Before each carrier leg the page asks that policy the questions the server's
+ingress asks, with the same functions (`packages/shared/api/ws-topic-policy/`),
+so `ws`, `rtc` and `rtc-with-ws-fallback` give one answer. A refusal settles
+the handle `rejected` with a `refused` failure and no attempt, and is not
+handed to the other carrier:
+
+- a live publication on a topic whose effective fanout is `outbox`:
+  `unsupported`, on every carrier;
+- a send on a topic the policy declares `granted` without `publish` in the
+  page's cached room: `no-publish-grant`, on every carrier, whatever the channel
+  or lane declared; one that names no room: `unsupported`;
+- a send on a channel declared `granted` whose topic the policy does not
+  declare `granted`: `unsupported`, on every carrier;
+- a WS leg on a topic the server does not carry (implicit topics off and no
+  declaration, or a type a granted topic's declarations do not name):
+  `unsupported`. An RTC leg carries such a topic: it is a peer-only topic, and
+  no fanout rule binds it, since the server holds no copy of it. Under
+  `rtc-with-ws-fallback` the send rides RTC, and a hand-over to WS ends it
+  `rejected` at the origin; under `ws-then-rtc` the refused WS leg is handed to
+  RTC, the one refusal here that is.
+
+Two differences stay by design. A fanout says what the WS server does with its
+own copy, so a send on a topic whose fanout is `none` still reaches the room's
+peers over RTC. And the page does not know a topic's `validate` or `authorize`
+callback, its `maxPayloadBytes` or its `scope`: the server answers those after
+the send, as before.
+
+**Limits:** the policy is the one the page read at its last connect.
+Declarations change only when the server is deployed; a page that stays
+connected across a deploy keeps the old policy until it connects again, and
+until then the server's refusal answers after the send. Over RTC no server
+answers: between two pages that hold different policies, a frame on a topic one
+reads as granted and the other does not is judged by the grants of the
+receiver's snapshot, whether its origin marked it granted or the receiver reads
+its topic as granted. It is delivered only from a sender that holds `publish`
+there to a subscribed session, and is otherwise dropped or only forwarded, with
+no answer (`no-publish-grant`). A page that only receives on
+a channel declared `granted` whose topic the server does not declare granted
+gets no signal: it receives the topic as a `members` topic, on both carriers. A
+page from this build cannot connect to a server that predates `wsTopicPolicy`:
+it refuses the `/api/config` response.
 
 ### Replies
 
@@ -2293,6 +2417,7 @@ forwards without ordering.
 | Late joiner             | gets what arrives       | starts at the first message it gets                             | enters at a recorded position                                     |
 | Server work per message | the unordered path      | the unordered path, unchanged                                   | plus a per-track record of what the WS server sent each recipient |
 | Sender storage          | memory                  | memory                                                          | IndexedDB, forced                                                 |
+| Rate of one track       | not rated per track     | not rated per track                                             | 2 sends a second, burst 2; a faster send is refused at the call   |
 
 Use edge order for a stream where "what this sender did, in order" matters and
 the receivers are pages: chat, one player's moves and commands, collaborative
@@ -2367,6 +2492,29 @@ fixed. An RTC room send that states `seq` without a key orders on the room's
 default key; a WS send states its key beside a `seq` (`missing-ordering-key`),
 and a WS send outside a room, which no outbound sequences, states both or
 neither (`missing-seq`).
+
+**Rate of one track.** A browser session admits a hop-ordered track at 2
+sends a second, with a burst of 2 (`AL_ORDERED_TRACK_RATE_LIMITS`). A track
+is the sending session, the room the send names (none for a world broadcast)
+and its `orderingKey`; an RTC room send that states `seq` alone is on the
+room's default key. A session's own data send that names a key is charged to
+its track at its first admission, on every carrier: `ws`, `rtc`,
+`rtc-with-ws-fallback` and `ws-then-rtc`. A send the track cannot take ends
+`rejected` with `evidence.failure`
+`{ kind: 'refused', reason: 'capacity', limit: 'ordered-track-rate' }`, and
+`evidence.reason` states the figures and the wait until the next send. No
+carrier is attempted and no fallback is tried, because both carriers share
+the session's ledger. The refused send took no sequence: the track's next
+admitted send takes the one it would have. The refusal is retryable: offer
+the same send again once the track has refilled. A send that named no `seq`
+takes the next sequence then; a send that stated `seq` is sent again with the
+same `seq`. A send is charged once per message id, so a copy handed over to WS
+after its RTC admission, and the WS leg that follows an RTC leg refused at
+admission, spend nothing. Unordered sends, edge-ordered sends and controls are
+never charged. `readUsage().orderedTrackRate` states the figures. The figures
+are configuration, not a connect option. For a faster ordered stream, use edge
+order (`order: 'edge'`). The ceiling the figures rest on is in
+[ALM Limits, Ordering](./rallar-alm-limits.md#ordering).
 
 The receiver delivers a track's messages in sequence from the last contiguous
 one and buffers what arrives early. Three limits bound the buffer
@@ -2522,8 +2670,7 @@ delivers nothing (a retried copy that arrives after the message's deadline is
 answered nothing: its admission finds it expired before it writes); a copy a
 relay handed over while
 it was an authorized neighbour is delivered after that relay left the room or
-was removed or expelled, and for a send with no publisher proof that relay is
-the only witness of its content. A server record that counts the RTC origin's
+was removed or expelled, carrying its origin's proof. A server record that counts the RTC origin's
 sends is a later outcome.
 
 The missing sequence releases the buffered ones in order. Each release runs
@@ -2564,7 +2711,7 @@ sender, one relay hop lower each time within the hops the receiver granted it
 repair, so a repair request needs no forward. Over RTC a relayed gap NACK for
 an `ack: 'none'` send must carry the receiver's signature, checked against the
 key its room registers for it now. Each receiver
-that misses a sequence may draw `maxRepairs` retransmits of it (4 by default:
+that misses a sequence has a budget of `maxRepairs` requests for it (4 by default:
 its first report and three renewals; `qos: { repair: { algo: 'retransmit',
 opts: { maxRepairs } } }` sets it); on a receipted WS send whose wait for its
 server ran out (about 8 s at the defaults), a later renewal finds the message
@@ -2573,9 +2720,12 @@ settles the message `skipped` with reason `repair-exhausted`, once, so its
 handle reads `failed` with `failure: { kind: 'skipped', reason:
 'repair-exhausted' }`, and ends the message for every receiver: nothing is
 sent for it afterwards, so its other receivers also lose its remaining receipt
-retries. At the defaults no request on one route is past a budget; a receiver
-reported both directly and through a relay spends two attempts of its one
-budget per request. The
+retries. A request is charged once however many hops report it, so the
+defaults cover a receiver's first report and three renewals on any number of
+routes: a receiver's requests numbered 1 to `maxRepairs` are served, once
+per route that reports them, and a higher number finds the budget spent. A
+repair request that carries no number counts one each against the same
+budget. The
 receiver's later
 sequences stay buffered behind the missing one until the
 track expires or the sender's next epoch opens a new track. Repair never serves
@@ -2740,7 +2890,23 @@ A receiver judges a room send against the room snapshot it holds:
   and the handle reads `failed` with `failure: { kind: 'receipt-exhausted',
   cause: 'hop-refused', hopPeerId, nackReason: 'membership-fenced' }`, as any
   receipted send does when a hop refuses it; a room send with `ack: 'none'`
-  never hears it.
+  never hears it. With several recipients the fence ends only the fencing
+  recipient's part: the others keep their retries and their confirmations
+  count. Only a recipient's own NACK refuses it; one sent for another
+  recipient refuses nobody. Over RTC the sender sends a refusing recipient
+  no retry and routes none through it, so its retry reaches no recipient
+  reachable only through it; a copy another recipient forwards under the
+  unchanged frozen audience can still reach the refusing one. A later confirmation or `not-subscribed` answer of a refusing
+  recipient outranks its refusal; after `not-subscribed` it is outside the
+  audience and the receipt can complete. The receipt ends `receipt-exhausted`
+  with `cause: 'hop-refused'` when it owes nobody but recipients that refused,
+  naming the last refusal: at that refusal, or at the next ACK timeout when
+  the last answer was not a refusal (a confirmation or an outside-audience
+  answer), or earlier at a terminal NACK that refuses nobody, which still
+  names that last refusal. The server's own terminal NACK ends the whole send
+  and names the server. A refusal is forgotten once it leaves the message's NACK history,
+  by its bound of 256 or by the control-history retention, whichever comes
+  first, and the recipient is then retried again.
 - On RTC a sender whose session is absent while its member is present waits as
   `not-yet-in-sync` at its own roster (presence is not the roster) and is fenced
   in a roster beyond its stamp; the WS server, whose presence is its own
@@ -3516,10 +3682,11 @@ Read routes:
 - `GET /api/admin/operations/queues` returns QueueBox and app-inbox result row
   counts by type/status plus expiry pressure.
 - `GET /api/admin/operations/realtime` returns process-local WebSocket status,
-  RTC topology metrics, group-formation metrics, the ALM receipt diagnostics (`almReceipts`), and the
-  group audience cache size (`caches.groupAudienceSnapshots`, the groups whose current snapshot that cache
-  keeps; it holds the process's only version-probed read-through cache today). Responses include a warning
-  because these metrics are process-local in multi-server deployments. Each `almReceipts.diagnostics.messages`
+  RTC topology metrics, group-formation metrics, the ALM receipt diagnostics (`almReceipts`), and the sizes
+  of the process's two version-probed read-through caches: `caches.groupAudienceSnapshots`, the groups whose
+  current snapshot the group current-snapshot cache keeps, and `caches.groupAudienceMemberships`, the groups
+  whose group and member rows the group membership cache keeps for client audience reads. Responses include a
+  warning because these metrics are process-local in multi-server deployments. Each `almReceipts.diagnostics.messages`
   entry carries a required `traceId`, the trace of the message's latest receipt fact. `alm.deliveredMarkers` counts
   the unexpired delivered markers in the shared Postgres store; when that read fails, the whole response fails.
 - `GET /api/admin/operations/state` and
@@ -3713,7 +3880,13 @@ The server application exposes:
   members, each only on the connection generation its room presence records
   while that generation is still an active client connection. Defining
   one `topicId` with two participations, a granted topic without a room scope,
-  or a server topic that is not a reserved live room topic, throws.
+  or a server topic that is not a reserved live room topic, throws. Declare
+  topics while the server is composed: `/api/config` states the declarations in
+  force when it answers, and a page reads them only when it connects (see Topic
+  Policy under WS And RTC Messages).
+- `ws.getTopicPolicy()`: the declarations and defaults in force at the call,
+  as the plain `wsTopicPolicy` value `/api/config` serves; a server that serves
+  its own `/api/config` states it there.
 - `ws.removeTopic(selector)`
 - `ws.on(selector, handler)`
 - `ws.proxy(rule)`

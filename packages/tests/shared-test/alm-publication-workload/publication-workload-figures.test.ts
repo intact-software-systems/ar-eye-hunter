@@ -40,7 +40,9 @@ const POINT: PublicationWorkloadParameters = {
     minSendSuccessRatio: 0.95,
     readyTimeoutMs: 45_000,
     loss: { kind: 'none' },
-    churn: { kind: 'none' }
+    churn: { kind: 'none' },
+    topic: { kind: 'room' },
+    lateness: { kind: 'not-measured' }
 };
 
 /**
@@ -199,7 +201,8 @@ const PUBLISHER: PublicationWorkloadPublisherResults = {
     connect: CONNECT_RESULT,
     loop: LOOP_RESULT,
     stats: STATS_RESULT,
-    lossRelease: undefined
+    lossRelease: undefined,
+    eventRows: undefined
 };
 
 /** The conformance lane's seeded loss: a quarter of the frames, from seed 7, which drops 18 of 60 frames on ws. */
@@ -224,7 +227,8 @@ function toLossPublisher(agentId: string, admitted: number, drop: number): Publi
         connect: CONNECT_RESULT,
         loop: { ...LOOP_RESULT, passed: 60, failed: 0 },
         stats: { rallar: { alm: { publication: { ...PUBLICATION_STAGE, counters } } } },
-        lossRelease: toLossReleaseResult(drop)
+        lossRelease: toLossReleaseResult(drop),
+        eventRows: undefined
     };
 }
 
@@ -248,7 +252,8 @@ const LOSS_ROOM: PublicationWorkloadRoomResults = {
     group: GROUP,
     publishers: [toLossPublisher('agent-1', 60, 17)],
     subscribers: [toLossSubscriber('agent-2', 43), toLossSubscriber('agent-3', 43)],
-    churners: []
+    churners: [],
+    excluded: []
 };
 
 const ROOM: PublicationWorkloadRoomResults = {
@@ -258,7 +263,8 @@ const ROOM: PublicationWorkloadRoomResults = {
         toSubscriber('agent-2', toReceivedResult(60, FIRST_AGE_MS, 0)),
         toSubscriber('agent-3', toReceivedResult(58, SECOND_AGE_MS, 1))
     ],
-    churners: []
+    churners: [],
+    excluded: []
 };
 
 const RUN: PublicationWorkloadRun = { parameters: POINT, rooms: [ROOM] };
@@ -276,7 +282,8 @@ const SECOND_ROOM: PublicationWorkloadRoomResults = {
         toSubscriber('agent-5', toReceivedResult(13, AGES_UP_TO_10_MS, 1)),
         toSubscriber('agent-6', toReceivedResult(8, AGES_ABOVE_50_MS, 0))
     ],
-    churners: []
+    churners: [],
+    excluded: []
 };
 
 /** A run of the point whose one room left these results. */
@@ -305,7 +312,7 @@ const CHURN_LOOP = {
 
 const CHURN_PUBLISHER: PublicationWorkloadPublisherResults = { ...PUBLISHER, loop: CHURN_LOOP };
 
-const ONE_CHURNER = { kind: 'cycles', churnersPerRoom: 1, cycleCount: 2, presentMs: 6_000, absentMs: 3_000 } as const;
+const ONE_CHURNER = { kind: 'cycles', of: 'membership', churnersPerRoom: 1, cycleCount: 2, presentMs: 6_000, absentMs: 3_000 } as const;
 
 /** The point's room of three: one publisher, one subscriber that stays and one that churns twice. */
 const CHURN_POINT: PublicationWorkloadParameters = { ...POINT, churn: ONE_CHURNER };
@@ -332,7 +339,7 @@ function toCycleResults(index: number, offsetsMs: readonly [number, number, numb
             startedAtEpochMs: rejoinStarted,
             endedAtEpochMs: rejoinStarted + 800
         },
-        layoutAccepted: { commandId: `${prefix}-layout-accepted`, kind: 'loop', status: 'ok', ok: true, startedAtEpochMs: ready - 10, endedAtEpochMs: ready }
+        ready: { commandId: `${prefix}-layout-accepted`, kind: 'loop', status: 'ok', ok: true, startedAtEpochMs: ready - 10, endedAtEpochMs: ready }
     };
 }
 
@@ -362,7 +369,8 @@ const CHURN_ROOM: PublicationWorkloadRoomResults = {
     group: GROUP,
     publishers: [CHURN_PUBLISHER],
     subscribers: [toSubscriber('agent-2', toReceivedResult(60, FIRST_AGE_MS, 0))],
-    churners: [CHURNER]
+    churners: [CHURNER],
+    excluded: []
 };
 
 function toChurnRun(room: PublicationWorkloadRoomResults): PublicationWorkloadRun {
@@ -479,7 +487,8 @@ const UNREADABLE_RUNS: readonly UnreadableRun[] = [
                 connect: CONNECT_RESULT,
                 loop: { ...LOOP_RESULT, passed: '59', pacing: { ...LOOP_RESULT.pacing, achievedRateHz: 'paced' } },
                 stats: {},
-                lossRelease: undefined
+                lossRelease: undefined,
+                eventRows: undefined
             }],
             subscribers: [ROOM.subscribers[0], toSubscriber('agent-3', { observed: 58 })]
         }),
@@ -679,12 +688,12 @@ const UNREADABLE_RUNS: readonly UnreadableRun[] = [
         unreadable: 'a cycle whose leave and gate left no times',
         run: toChurnRun({
             ...CHURN_ROOM,
-            churners: [{ ...CHURNER, cycles: [CHURNER.cycles[0], { ...CHURNER.cycles[1], leave: { ok: true }, layoutAccepted: undefined }] }]
+            churners: [{ ...CHURNER, cycles: [CHURNER.cycles[0], { ...CHURNER.cycles[1], leave: { ok: true }, ready: undefined }] }]
         }),
         paths: [
             '$.rooms[0].churners[0].cycles[1].leave.startedAtEpochMs',
             '$.rooms[0].churners[0].cycles[1].leave.endedAtEpochMs',
-            '$.rooms[0].churners[0].cycles[1].layoutAccepted.endedAtEpochMs'
+            '$.rooms[0].churners[0].cycles[1].ready.endedAtEpochMs'
         ]
     },
     {
@@ -766,6 +775,7 @@ describe('toPublicationWorkloadFigures', () => {
                 // 1,000 / 500 = 2 Hz; one room of 3 agents; 3 - 1 = 2 subscribers; 57 of 60 is 0.95; 60 x 2 = 120 fan-out
                 // messages.
                 plan: {
+                    offer: 'below-cadence',
                     frameCount: 60,
                     configuredRateHz: 2,
                     roomCount: 1,
@@ -773,11 +783,15 @@ describe('toPublicationWorkloadFigures', () => {
                     subscriberCount: 2,
                     stableSubscriberCount: 2,
                     churningSubscriberCount: 0,
+                    unsubscribedHolderCount: 0,
+                    nonHolderCount: 0,
                     expectedAdmissions: 60,
                     expectedLostFrames: 0,
                     expectedInboundMessages: 60,
                     minExpectedInboundMessages: 57,
                     minAcceptedSends: 57,
+                    minStagedSends: 57,
+                    maxInboundMessages: 60,
                     logicalFanoutMessages: 120
                 }
             },
@@ -791,10 +805,12 @@ describe('toPublicationWorkloadFigures', () => {
                         elapsedMs: 30_260,
                         achievedIterationRateHz: 1.9498,
                         publicationStage: PUBLICATION_STAGE,
-                        droppedSends: null
+                        droppedSends: null,
+                        boundaries: null
                     }],
                     published,
                     churners: [],
+                    excluded: [],
                     subscribers: [
                         {
                             agentId: 'agent-2',
@@ -860,13 +876,15 @@ describe('toPublicationWorkloadFigures', () => {
                     group: GROUP,
                     publishers: [toLossPublisher('agent-1', 60, 37), toLossPublisher('agent-2', 59, 20)],
                     subscribers: [toLossSubscriber('agent-3', 120)],
-                    churners: []
+                    churners: [],
+                    excluded: []
                 },
                 {
                     group: SECOND_GROUP,
                     publishers: [toLossPublisher('agent-4', 58, 1), toLossPublisher('agent-5', 60, 0)],
                     subscribers: [toLossSubscriber('agent-6', 118)],
-                    churners: []
+                    churners: [],
+                    excluded: []
                 }
             ]
         });
@@ -961,7 +979,8 @@ describe('toPublicationWorkloadFigures', () => {
             elapsedMs: 12,
             achievedIterationRateHz: null,
             publicationStage: PUBLICATION_STAGE,
-            droppedSends: null
+            droppedSends: null,
+            boundaries: null
         }]);
     });
 
@@ -1066,7 +1085,7 @@ describe('toPublicationWorkloadFigures for a point whose subscribers churn', () 
                 owedFrames: 40,
                 owedDelivered: 40,
                 // Frame 20 was logged after the first rejoin started: before the ready point, not while away.
-                deliveredWhileAbsent: 0,
+                copiesWhileAway: 0,
                 cycles: [
                     {
                         leftAtEpochMs: WINDOW_STARTED_AT_EPOCH_MS + 6_000,
@@ -1185,5 +1204,92 @@ describe('toPublicationWorkloadFigures for a point whose subscribers churn', () 
             rejoinToFirstFrameMs: 50,
             deliveredBeforeReady: 2
         });
+    });
+});
+
+describe('toPublicationWorkloadFigures for a point on the granted topic', () => {
+    /** A room of five: the point's publisher and two subscribers, and an unsubscribed holder and a non-holder. */
+    const GRANTED_POINT: PublicationWorkloadParameters = {
+        ...POINT,
+        participantCount: 5,
+        topic: { kind: 'granted', unsubscribedHolderCount: 1, nonHolderCount: 1 }
+    };
+
+    /** The recorder's row of one ALM inbound diagnostic of `agentId`'s page about frame `msgId`. */
+    function toDiagnosticRow(agentId: string, data: ApiJsonObject): ApiJsonValue {
+        return {
+            agentId,
+            atEpochMs: WINDOW_STARTED_AT_EPOCH_MS,
+            value: {
+                kind: 'diagnostic',
+                topic: 'rallar.browser.alm.inbound_diagnostics',
+                payload: { data: { typeId: 'room.publication-workload.frame.v1', ...data } }
+            }
+        };
+    }
+
+    /** The holder's page admitted all 60 frames and forwarded them; the non-holder's admitted none. */
+    const EVENT_ROWS = Array.from({ length: 60 }, (_, index) => [
+        toDiagnosticRow('agent-4', { kind: 'admission-outcome', msgId: `m-${index}`, outcome: 'committed' }),
+        toDiagnosticRow('agent-4', { kind: 'dispatch-decision', msgId: `m-${index}`, disposition: 'local-disabled' })
+    ]).flat();
+
+    const GRANTED_ROOM: PublicationWorkloadRoomResults = {
+        ...ROOM,
+        excluded: [
+            { agentId: 'agent-4', role: 'unsubscribed-holder', eventRows: EVENT_ROWS },
+            { agentId: 'agent-5', role: 'non-holder', eventRows: EVENT_ROWS }
+        ]
+    };
+
+    it('reports each excluded member apart from the subscribers: what its page admitted and did not deliver, and no copy', () => {
+        const figures = toPublicationWorkloadFigures({ parameters: GRANTED_POINT, rooms: [GRANTED_ROOM] });
+
+        expect(figures.left).toBeUndefined();
+        expect(figures.right?.measured.rooms[0].excluded).toEqual([
+            {
+                agentId: 'agent-4',
+                role: 'unsubscribed-holder',
+                recordedCopies: 0,
+                receivedFrames: 60,
+                deliveredFrames: 0,
+                undeliveredFrames: 60
+            },
+            {
+                agentId: 'agent-5',
+                role: 'non-holder',
+                recordedCopies: 0,
+                receivedFrames: 0,
+                deliveredFrames: 0,
+                undeliveredFrames: 0
+            }
+        ]);
+        expect(figures.right?.measured.rooms[0].subscribers.map(({ agentId }) => agentId)).toEqual(['agent-2', 'agent-3']);
+    });
+
+    it('holds a run to one excluded result per agent of each kind the point excludes, and to agents no other result names', () => {
+        const twoHolders = toPublicationWorkloadFigures({
+            parameters: GRANTED_POINT,
+            rooms: [{ ...GRANTED_ROOM, excluded: [GRANTED_ROOM.excluded[0], { ...GRANTED_ROOM.excluded[0], agentId: 'agent-6' }] }]
+        });
+        const twice = toPublicationWorkloadFigures({
+            parameters: GRANTED_POINT,
+            rooms: [{ ...GRANTED_ROOM, excluded: [GRANTED_ROOM.excluded[0], { ...GRANTED_ROOM.excluded[1], agentId: 'agent-2' }] }]
+        });
+
+        expect(twoHolders.left).toEqual([
+            '$.rooms[0].excluded must hold 1 unsubscribed-holder results, one per agent of the role; it holds 2',
+            '$.rooms[0].excluded must hold 1 non-holder results, one per agent of the role; it holds 0'
+        ]);
+        expect(twice.left).toEqual([
+            '$.rooms[0].excluded[1].agentId must name another agent than $.rooms[0].subscribers[0].agentId, agent-2'
+        ]);
+    });
+
+    it('holds a point on the room topic to no excluded result', () => {
+        expect(toPublicationWorkloadFigures({ parameters: POINT, rooms: [GRANTED_ROOM] }).left).toEqual([
+            '$.rooms[0].excluded must hold 0 unsubscribed-holder results, one per agent of the role; it holds 1',
+            '$.rooms[0].excluded must hold 0 non-holder results, one per agent of the role; it holds 1'
+        ]);
     });
 });

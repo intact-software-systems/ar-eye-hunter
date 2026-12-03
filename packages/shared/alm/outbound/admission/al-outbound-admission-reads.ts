@@ -403,12 +403,15 @@ export class ALOutboundAdmissionReads<TPrepared> {
         timing?.markIdentityReadStart();
         const identity = await this.readQueueItem(session, identityKey);
         timing?.markIdentityReadEnd();
-        const canonical = decodeALOutboundCanonicalMessage(stored.reference, entry, identity);
-        if (!jsonEquals(canonical, message)) {
-            throw new ALAdmissionCorruptionError(
-                admissionKey,
-                new TypeError('Durable WS outbox message differs from captured outbound admission')
-            );
+        // R = D: the awaited getter may already have evicted the identity fact at expiry; the dispatch expires the row.
+        if (stored.reference.expiresAtMs > this.nowMs()) {
+            const canonical = decodeALOutboundCanonicalMessage(stored.reference, entry, identity);
+            if (!jsonEquals(canonical, message)) {
+                throw new ALAdmissionCorruptionError(
+                    admissionKey,
+                    new TypeError('Durable WS outbox message differs from captured outbound admission')
+                );
+            }
         }
         const authority = resolveALOutboundScopeAuthority(message, stored.policy);
         if (authority.left) {

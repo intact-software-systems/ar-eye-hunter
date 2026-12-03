@@ -12,6 +12,7 @@ import { createInitialALDeliveryLifecycle } from '@shared/alm/delivery/al-delive
 import { isApiJsonObject } from '@shared/api/api-json-value.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { createGroupSnapshotFixture } from '../../../packages/tests/shared-web/authoritative-group-fixtures.ts';
+import { NO_DECLARATIONS } from '../../../packages/tests/shared/api/ws-topic-policy/ws-topic-policy-messages.ts';
 import { createTuneArtifactEnvelope } from './recipe-console-tune-artifacts.ts';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -374,7 +375,8 @@ test('opens fresh same-user agent tabs through the visible UI', async ({ page })
                     createWs: '/api/ws/{auth.sessionId}'
                 },
                 serverPeerId: 'server',
-                rtcReplacedLayoutOverlapMs: 15_000
+                rtcReplacedLayoutOverlapMs: 15_000,
+                wsTopicPolicy: NO_DECLARATIONS
             })
         });
     });
@@ -619,7 +621,8 @@ test('warns when ICE returns no TURN servers without blocking recipe actions', a
                     createWs: '/api/ws/:id'
                 },
                 serverPeerId: 'server',
-                rtcReplacedLayoutOverlapMs: 15_000
+                rtcReplacedLayoutOverlapMs: 15_000,
+                wsTopicPolicy: NO_DECLARATIONS
             })
         });
     });

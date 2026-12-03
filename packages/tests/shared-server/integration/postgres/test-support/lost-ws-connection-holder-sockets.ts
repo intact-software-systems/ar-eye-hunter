@@ -73,7 +73,9 @@ export async function connectThrough(
         const batch = sockets.slice(start, start + CONNECT_BATCH_SIZE);
         const connects = await Promise.all(batch.map(async (socket) => await writeSocketConnectTicket(run, instance, socket)));
         const results = await instance.runtime.runUntilAllCompletion(connects);
-        expect(results.map((result) => result.right?.status)).toEqual(batch.map(() => 'ok'));
+        expect(results.map((result) => ({ left: result.left, status: result.right?.status }))).toEqual(
+            batch.map(() => ({ left: undefined, status: 'ok' }))
+        );
         // One room at a time: a session's presence in two rooms shares its principal's rows, so they would conflict.
         for (const groupId of ROOM_IDS) {
             const presences = batch.map((socket) => toPresenceConnect(run, instance, { socket, groupId }));

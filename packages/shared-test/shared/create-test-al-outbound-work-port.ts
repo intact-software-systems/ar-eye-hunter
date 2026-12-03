@@ -8,6 +8,7 @@ import {
     toALOutboundWorkType
 } from '@shared/alm/outbound/al-outbound-work-entry.ts';
 import type { ALOutboundControlAdmission } from '@shared/alm/outbound/control/al-outbound-control-admission.ts';
+import { ALOutboundReceiptAdmission } from '@shared/alm/outbound/control/al-outbound-receipt-admission.ts';
 import type { ALOutboundRecipientAuthentication } from '@shared/alm/outbound/control/read-al-outbound-recipient-proof.ts';
 import { createLimitedALWorkLeaseRecovery } from '@shared/alm/work/al-work-lease-recovery.ts';
 import { createALWorkQueuePort, type ALWorkQueuePort } from '@shared/alm/work/al-work-queue-port.ts';
@@ -62,5 +63,22 @@ export function createTestALOutboundControlAdmission<TPrepared>(
         carrier: input.carrier,
         recipientAuthentication: input.recipientAuthentication,
         hopPeerIds: undefined
+    });
+}
+
+/**
+ * Server receipts admitted over the store as another runtime of it admits them -- another tab of the session, or
+ * another server instance -- beside the batch of the runtime a test drives, which admits its own arrivals in that
+ * batch's turns.
+ */
+export function createTestALOutboundReceiptAdmission<TPrepared>(
+    input: TestALOutboundControlAdmissionInput<TPrepared>
+): ALOutboundReceiptAdmission<TPrepared> {
+    return new ALOutboundReceiptAdmission({
+        admissionStore: input.admissionStore,
+        clock: { nowMs: input.nowMs },
+        settlements: input.settlements ?? (() => {}),
+        diagnostics: undefined,
+        pendingControls: createTestALOutboundControlAdmission(input)
     });
 }

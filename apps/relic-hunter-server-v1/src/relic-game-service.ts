@@ -15,10 +15,10 @@ import type { IssuedAuthSession } from '@shared-server/rallar-system/auth/persis
 import type {
     RallarServerWsMessage,
     RallarServerWsMessageContext,
-    RallarServerWsSelector,
     RallarServerWsTopicDefinition
 } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router-contracts.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
+import type { RallarServerWsSelector } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import type { RelicInitialStateFactory } from './relic-expedition-ai.ts';
 
 export interface RelicHunterServer {

@@ -93,8 +93,9 @@ export class ClientStateSnapshotRepository extends ClientStateRepositoryReads {
     }
 
     /**
-     * Every co-member's principal and connected sessions from one statement, so each principal agrees with its
-     * sessions; the disconnected sessions a principal retains stay in the store.
+     * Every co-member's connected sessions from one statement, one selector per co-member; the disconnected sessions a
+     * co-member retains stay in the store. No principal row is read: a session row is only ever written with its
+     * principal, and a principal row never expires and no production path deletes it.
      */
     async readAudienceSessionsForPrincipals(
         refs: readonly ClientPrincipalRef[]
@@ -103,18 +104,12 @@ export class ClientStateSnapshotRepository extends ClientStateRepositoryReads {
         if (uniqueRefs.length === 0) {
             return [];
         }
-        const selections = await this.readLiveSelections(uniqueRefs.flatMap((ref, index) => [
-            this.toPrincipalSelector(ref, `principal:${index}`),
-            this.toConnectedSessionsSelector(ref, `sessions:${index}`)
-        ]));
-        return uniqueRefs.flatMap((ref, index) => {
-            const [stored] = selections[index * 2].entries;
-            if (!stored) {
-                return [];
-            }
-            const principal = this.findPrincipalEntryValue(stored, ref).value;
-            const sessions = selections[index * 2 + 1].entries.map((entry) => this.toSessionEntry(entry, ref).value);
-            return [toPrincipalAudienceSessions(principal, toActiveClientSessions(sessions))];
+        const selections = await this.readLiveSelections(
+            uniqueRefs.map((ref, index) => this.toConnectedSessionsSelector(ref, `sessions:${index}`))
+        );
+        return uniqueRefs.map((ref, index) => {
+            const sessions = selections[index].entries.map((entry) => this.toSessionEntry(entry, ref).value);
+            return toPrincipalAudienceSessions(ref, toActiveClientSessions(sessions));
         });
     }
 

@@ -523,3 +523,41 @@ for (const oldBrowser of ['open', 'closed', 'open with an idle recipient']) {
         } finally { await Promise.all([source.close(), receiving.close()]); }
     });
 }
+
+test('signed-out visitors create a pickup event and play on two independently released courts', async ({ page, browser, baseURL }) => {
+    test.skip(!config.enabled, config.skipReason);
+    const scope = { applicationId: 'pickup-event', workspaceId: crypto.randomUUID() };
+    const visitor = await browser.newPage({ baseURL });
+    const exampleUrl = '/@fs' + fileURLToPath(new URL('../../../examples/pickup-event/index.html', import.meta.url));
+    try {
+        for (const player of [page, visitor]) {
+            await player.route('**/event.json', route => route.fulfill({ json: { scope, apiBaseUrl: config.apiBaseUrl } }));
+        }
+        await page.goto(exampleUrl);
+        await page.getByLabel('Seats per court').fill('1');
+        await page.getByRole('button', { name: 'Create pickup event' }).click();
+        const share = page.getByLabel('Participant invitation');
+        await expect(share).toBeVisible();
+        const invitation = await share.inputValue();
+        await visitor.goto(invitation);
+        await visitor.getByRole('button', { name: 'Join event' }).click();
+        await visitor.getByRole('button', { name: 'Join queue' }).click();
+        await visitor.getByRole('button', { name: /^Enter / }).click();
+        await expect(visitor.getByRole('status')).toContainText('Court assigned: ');
+        const visitorCourt = (await visitor.getByRole('status').innerText()).split('Court assigned: ')[1];
+        await page.getByRole('button', { name: 'Join queue' }).click();
+        await page.getByRole('button', { name: /^Enter / }).click();
+        await expect(page.getByRole('status')).toContainText('Court assigned: ');
+        const hostCourt = (await page.getByRole('status').innerText()).split('Court assigned: ')[1];
+        expect(hostCourt).not.toBe(visitorCourt);
+        await page.getByRole('button', { name: /^Offer hosting to / }).click();
+        await visitor.getByRole('button', { name: 'Accept hosting' }).click();
+        await expect(page.getByRole('button', { name: /^Release / })).toHaveCount(0);
+        await visitor.getByRole('button', { name: 'Release ' + hostCourt, exact: true }).click();
+        await expect(visitor.getByRole('button', { name: 'Release ' + hostCourt, exact: true })).toHaveCount(0);
+        await expect(page.getByRole('status')).toHaveText('Ready to join the queue.');
+        await expect(visitor.getByRole('status')).toHaveText('Court assigned: ' + visitorCourt);
+    } finally {
+        await visitor.close();
+    }
+});
