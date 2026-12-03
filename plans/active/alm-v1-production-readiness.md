@@ -5289,8 +5289,41 @@ here; the controller session relayed the answers. Each is a stored-row change on
   carried or shrunk by the commits that already wrote that row. Not asked, as it follows a standing
   rule: a `pending-ack` row of another build is a corrupt record (no legacy, no migration). What
   that costs across a deploy and between two tabs of one session is in the limits page, "Upgrade
-  skew". Open with the maintainer, not answered: whether the cross-tab channel's envelope moves to
-  `version: 2`, and whether `AL_ADMISSION_SCHEMA_ID` is bumped for the widened row. Neither budget
+  skew". Two more points of the build were put to the maintainer on 2026-12-03, each alone, and
+  the controller session relayed the answers. The cross-tab channel, the question word for word:
+  "#1035, first of two: the cross-tab channel. Tabs of one browser session relay message
+  settlements to each other over a BroadcastChannel whose envelope says `version: 1`. #1035
+  changes what those settlements carry. If a tab on the old build and a tab on the new build are
+  open together, a new tab throws a TypeError on an old tab's acknowledgement, and an old tab
+  reads a new refusal without its peer id. Should #1035 bump the envelope to `version: 2`, so tabs
+  on different builds ignore each other's channel messages?" Options: "Bump to version 2
+  (Recommended)": A small change in #1035. Old and new tabs ignore each other's relayed
+  settlements instead of misreading them; a send whose owner tab is on the other build ends by its
+  own timeout rather than by a relayed result. No migration code. The session's recommendation and
+  mine; it fits your earlier answer that there is no production data or legacy to keep; "Leave it;
+  state the limit": No code change. The limits page says old and new tabs must not be open
+  together during a deploy, and what goes wrong if they are (the TypeError, the missing peer id).
+  Answer: "Bump to version 2 (Recommended)". Built in #1035: the envelope is version 2, and a tab
+  ignores a message of any other version. The browser store's schema id, the question word for
+  word: "#1035, second of two: the browser store's schema id. Your written rule
+  (docs/rallar-alm-upgrade-rule.md) says the id "is bumped on any change of a stored row's shape
+  or an index". #1035 changes a stored row's shape (the `pending-ack` row gains `refusedPeers`)
+  and does not bump the id, which is `rallar-alm-2026-10-roster-fence`. With a bump, a new build
+  refuses the whole older database and leaves it in place; the code that would then clear it (C2,
+  a 1.0 Blocker) is not built, so a browser holding the older database has no usable durable ALM
+  store in that application and workspace until it is cleared by hand. Without a bump the database
+  opens, and each receipt row written by the other build reads as a corrupt record for its one
+  message. Merged slices since October changed row shapes without a bump (#1005 removed a stored
+  field). Which do you want?" Options: "No bump; amend the rule (Recommended)": As built. The
+  upgrade rule gains one sentence: a field-level change of a row is refused per row, not per
+  database, and the id is bumped for an index or store change. The limits page states the per-row
+  effect. The session's recommendation and mine; "Bump it, as the rule says": The id is bumped in
+  #1035. Nothing is read in a shape its reader does not know, but every browser with the older
+  database, including development and test browsers, must clear it by hand until C2 is built. You
+  said earlier there is no production data to keep, so the cost falls on existing browsers only;
+  "Build the reclaim first": Hold #1035 until C2 (clearing an unreadable browser store) is built
+  as its own slice, then bump. #1035 waits. Answer: "No bump; amend the rule (Recommended)". The
+  upgrade rule and the comment on `AL_ADMISSION_SCHEMA_ID` are amended in #1035. Neither budget
   line moves (P9's note).
 - **Question B, a refusal counted in the receipt record.** This writes outside AppInbox. It departs
   from the rule "AppInbox is mandatory for every incoming database mutation". Rows: the
