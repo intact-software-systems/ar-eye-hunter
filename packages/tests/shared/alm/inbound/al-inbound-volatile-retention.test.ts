@@ -8,8 +8,10 @@ import { planALMessageHandling, type ALMessageHandlingPlan } from '@shared/al-co
 import {
     createInMemoryALAdmissionState,
     InMemoryAdmissionBackend,
-    type ALAdmissionMemoryState
+    type ALAdmissionMemoryState,
+    type ALAdmissionWriteContext
 } from '@shared/alm/al-admission-backend.ts';
+import { createVolatileALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import {
     normalizeALRuntimeStoreRetention
 } from '@shared/alm/ALStoreRetention.ts';
@@ -21,8 +23,10 @@ import {
     type CreateALInboundAdmissionStoreInput
 } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import { toALInboundMessageKey } from '@shared/alm/inbound/al-inbound-canonical-message.ts';
+import type { ALVolatileInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { toALInboundMessageOwnerKey } from '@shared/alm/inbound/al-inbound-source-validation.ts';
 import { toALInboundControlAcksKey, toALInboundControlNacksKey } from '@shared/alm/inbound/control/al-inbound-control-rows.ts';
+import { markALInboundVolatileOwnerTerminal } from '@shared/alm/inbound/lane/al-inbound-live-id-marker.ts';
 import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 
@@ -32,7 +36,9 @@ import {
     INBOUND_TEST_SELF_PEER_ID,
     INBOUND_TEST_SENDER_PEER_ID,
     INBOUND_TEST_SOURCE,
+    readInboundTestAdmission,
     readInboundTestDecisionSurface,
+    runInboundWorkDueNow,
     type InboundTestRuntime
 } from '../inbound-runtime-test-fixture.ts';
 
@@ -104,7 +110,7 @@ describe('the owner row a volatile inbound message keeps (D74)', () => {
                 kind: 'rtc-peer',
                 peerId: INBOUND_TEST_SENDER_PEER_ID
             })).right
-        ).toEqual({ kind: 'duplicate' });
+        ).toEqual({ kind: 'duplicate', cause: 'dedup-row' });
         await expect.poll(() => rtc.controlSends.flat().length).toBe(1);
     });
 
@@ -130,7 +136,7 @@ describe('the owner row a volatile inbound message keeps (D74)', () => {
         expect(pairs.fixture.delivered).toEqual([]);
         vi.setSystemTime(admittedAtMs + 60 * 60_000 - 1);
         expect((await pairs.fixture.runtime.admitIncomingMessage(message, INBOUND_TEST_SOURCE)).right)
-            .toEqual({ kind: 'duplicate' });
+            .toEqual({ kind: 'duplicate', cause: 'dedup-row' });
     });
 
     it('keeps reclaimable provenance while a nacks history row names its message', async () => {
@@ -217,7 +223,7 @@ describe('the owner row a volatile inbound message keeps (D74)', () => {
             { owner: undefined, canonicalMessage: undefined }
         ]);
         vi.setSystemTime(admittedAtMs + 60 * 60_000 - 1);
-        expect((await admit()).right).toMatchObject({ kind: 'duplicate' });
+        expect((await admit()).right).toMatchObject({ kind: 'duplicate', cause: 'dedup-row' });
 
         vi.setSystemTime(admittedAtMs + 60 * 60_000);
         backend.evictExpired();
@@ -254,12 +260,12 @@ describe('the owner row a volatile inbound message keeps (D74)', () => {
             .toBe(readDeadlineMs(message) + AL_RECEIPT_DEADLINE_GRACE_MS);
     });
 
-    it('plateaus across three retention horizons while fresh dedup identities remain protected', async () => {
+    it('plateaus across three retention horizons while fresh dedup identities and live-id markers remain protected', async () => {
         useFakeDate();
         const pairs = await createReadyObservedPairs();
         const backend = new InMemoryAdmissionBackend(pairs.volatile, Date.now);
         const startedAtMs = Date.now();
-        const counts: number[] = [];
+        const counts: (readonly number[])[] = [];
         for (let minute = 0; minute < 180; minute += 1) {
             vi.setSystemTime(startedAtMs + minute * 60_000);
             const message = createPermanentMessage(`state-${minute}`);
@@ -270,10 +276,11 @@ describe('the owner row a volatile inbound message keeps (D74)', () => {
             evictTerminalVolatileInboundMessages(backend, NAMESPACE);
             expect([...pairs.volatile.data.keys()].filter((key) => key.includes(':msg-owner:'))).toEqual([]);
             if ((minute + 1) % 60 === 0) {
-                counts.push([...pairs.volatile.data.keys()].filter((key) => key.includes(':dedup:')).length);
+                counts.push([':dedup:', ':live-id:'].map((part) => [...pairs.volatile.data.keys()].filter((key) => key.includes(part)).length));
             }
         }
-        expect(counts).toEqual([60, 60, 60]);
+        // A message that names no deadline keeps its marker for the owner TTL, an hour: 60 at one message a minute.
+        expect(counts).toEqual([[60, 60], [60, 60], [60, 60]]);
     });
 
     it('keeps it for the message deadline plus the receipt grace, past the work the message owns', async () => {
@@ -336,6 +343,153 @@ describe('the owner row a volatile inbound message keeps (D74)', () => {
             .toBe(admittedAtMs + 30 * 60_000 + AL_RECEIPT_DEADLINE_GRACE_MS);
     });
 });
+
+// Ruled 2026-12-02, "Keep a small id marker (Recommended)": the in-memory lane's sweep reclaims an unreceipted message's
+// owner row as before, and a marker of its id and sender keeps a copy under another dedup key a duplicate until the
+// deadline plus the receipt grace, at most the owner TTL.
+describe('the live-id marker of an unreceipted message on the volatile lane', () => {
+    it('keeps a copy under another dedup key a duplicate after the lane\'s sweep, delivered once', async () => {
+        useFakeDate();
+        const receiver = await createSweepingReceiver();
+
+        expect((await receiver.fixture.runtime.admitIncomingMessage(toUnreceiptedCopy('K1'), INBOUND_TEST_SOURCE)).right)
+            .toEqual({ kind: 'admitted' });
+        await expect.poll(() => receiver.fixture.delivered.length).toBe(1);
+        receiver.volatileStores.evictExpired();
+
+        expect((await receiver.fixture.runtime.admitIncomingMessage(toUnreceiptedCopy('K2'), INBOUND_TEST_SOURCE)).right)
+            .toEqual({ kind: 'duplicate', cause: 'live-id' });
+        await runInboundWorkDueNow({ queueEngine: receiver.fixture.queueEngine, stores: receiver.volatileStores });
+        expect(receiver.fixture.delivered).toEqual(['dispatched']);
+    });
+
+    it('survives the sweep\'s reclaim of the owner row', async () => {
+        useFakeDate();
+        const receiver = await createSweepingReceiver();
+        const first = toUnreceiptedCopy('K1');
+        expect((await receiver.fixture.runtime.admitIncomingMessage(first, INBOUND_TEST_SOURCE)).right)
+            .toEqual({ kind: 'admitted' });
+        await expect.poll(() => receiver.fixture.delivered.length).toBe(1);
+
+        receiver.volatileStores.evictExpired();
+
+        const read = await readInboundTestDecisionSurface(receiver.volatileStores.admissionStore, toUnreceiptedCopy('K2'));
+        expect(read.observations.messageOwner).toBeUndefined();
+        expect(read.observations.liveIdMarker).toEqual({ held: { deliveredLocally: true } });
+    });
+
+    it('lives until the deadline plus the receipt grace, and not a millisecond longer', async () => {
+        useFakeDate();
+        const receiver = await createSweepingReceiver();
+        const first = toUnreceiptedCopy('K1');
+        expect((await receiver.fixture.runtime.admitIncomingMessage(first, INBOUND_TEST_SOURCE)).right)
+            .toEqual({ kind: 'admitted' });
+        await expect.poll(() => receiver.fixture.delivered.length).toBe(1);
+        const markerEndsAtMs = readDeadlineMs(first) + AL_RECEIPT_DEADLINE_GRACE_MS;
+        const readMarked = async () =>
+            (await readInboundTestDecisionSurface(receiver.volatileStores.admissionStore, toUnreceiptedCopy('K2'))).observations.liveIdMarker?.held !==
+                undefined;
+
+        vi.setSystemTime(markerEndsAtMs - 1);
+        receiver.volatileStores.evictExpired();
+        expect(await readMarked()).toBe(true);
+        vi.setSystemTime(markerEndsAtMs);
+        receiver.volatileStores.evictExpired();
+        expect(await readMarked()).toBe(false);
+    });
+});
+
+describe('the live-id marker as a fenced observation', () => {
+    // B reads with no owner row and no marker; A commits; the sweep reclaims A's owner row, leaving its marker. B's
+    // decision is stale, and its commit's guard, which reads the marker again, refuses it.
+    it('conflicts a commit read before the marker appeared, once the sweep reclaimed the owner row', async () => {
+        useFakeDate();
+        const volatile = createVolatileALInboundRuntimeStores({ namespace: NAMESPACE }, undefined);
+        const ownerOnly = (semanticKey: string): ALMessage => ({
+            ...toUnreceiptedCopy(semanticKey),
+            targets: { mode: 'unicast', toPeerId: 'another-peer' }
+        });
+        const staleB = await readInboundTestAdmission(volatile.admissionStore, ownerOnly('K2'));
+
+        expect(await volatile.admissionStore.commitBundle(await readInboundTestAdmission(volatile.admissionStore, ownerOnly('K1'))))
+            .toBe('committed');
+        volatile.evictExpired();
+        expect((await readInboundTestDecisionSurface(volatile.admissionStore, ownerOnly('K2'))).observations)
+            .toMatchObject({ messageOwner: undefined, liveIdMarker: { held: { deliveredLocally: false } } });
+
+        expect(await volatile.admissionStore.commitBundle(staleB)).toBe('conflict');
+    });
+});
+
+// The registry classes the marker's key builder `browser-or-memory`: these pin the two facts that class rests on.
+describe('the live-id marker stays in memory', () => {
+    it('is not written by a durable lane on an in-memory backend', async () => {
+        useFakeDate();
+        const pairs = await createReadyObservedPairs();
+        const durable: ALMessage = {
+            ...createInboundTestMessage({ msgId: 'durable-unreceipted', durability: 'local-inbox' }),
+            targets: { mode: 'unicast', toPeerId: 'another-peer' }
+        };
+
+        expect((await pairs.fixture.runtime.admitIncomingMessage(durable, INBOUND_TEST_SOURCE)).right).toEqual({ kind: 'admitted' });
+
+        expect(readOwnerKeys(pairs.durable)).toHaveLength(1);
+        expect([...pairs.durable.data.keys(), ...pairs.volatile.data.keys()].filter((key) => key.includes(':live-id:'))).toEqual([]);
+    });
+
+    it('is refused, with the owner row\'s terminal mark, by a transaction that is not in memory', async () => {
+        const writes: string[] = [];
+        const persisted: ALAdmissionWriteContext = {
+            read: async () => undefined,
+            list: async () => [],
+            set: async (key) => {
+                writes.push(key);
+            },
+            remove: async () => undefined
+        };
+
+        await expect(markALInboundVolatileOwnerTerminal(persisted, NAMESPACE, {
+            kind: 'mark-terminal-volatile-msg-owner',
+            msgId: 'persisted',
+            senderId: INBOUND_TEST_SENDER_PEER_ID,
+            liveIdMarker: { deliveredLocally: true },
+            liveIdMarkerExpireAtTimestamp: Date.now() + 60_000
+        })).rejects.toThrow(TypeError);
+        expect(writes).toEqual([]);
+    });
+});
+
+function readOwnerKeys(state: ALAdmissionMemoryState): readonly string[] {
+    return [...state.data.keys()].filter((key) => key.includes(':msg-owner:'));
+}
+
+interface SweepingReceiver {
+    readonly fixture: InboundTestRuntime;
+    readonly volatileStores: ALVolatileInboundRuntimeStores;
+}
+
+/** A receiver whose volatile lane is the session's production memory pair, with its sweep. */
+async function createSweepingReceiver(): Promise<SweepingReceiver> {
+    const durable = createObservedBackend();
+    const volatileStores = createVolatileALInboundRuntimeStores({ namespace: NAMESPACE }, undefined);
+    const fixture = createInboundTestRuntime({
+        carrier: 'ws',
+        stores: {
+            admissionStore: createALInboundAdmissionStore(toStoreInput(durable.backend)),
+            workQueue: durable.backend.workQueue
+        },
+        volatileStores,
+        effectWorkerId: 'al-inbound:volatile-live-id'
+    });
+    await fixture.runtime.ready();
+    return { fixture, volatileStores };
+}
+
+/** An unreceipted volatile copy of one id and sender, under the semantic key it names. */
+function toUnreceiptedCopy(semanticKey: string): ALMessage {
+    const message = createInboundTestMessage({ msgId: 'volatile-live-id', durability: 'volatile' });
+    return { ...message, qos: { ...message.qos, dedup: { algo: 'semantic-key', opts: { windowMs: 60_000, semanticKey } } } };
+}
 
 function createPermanentMessage(resourceId: string): ALMessage {
     return {

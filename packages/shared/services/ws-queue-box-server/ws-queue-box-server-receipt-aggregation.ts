@@ -301,7 +301,8 @@ export class WsQueueBoxServerReceiptAggregation {
      * A message the server admitted opens its receipt here, once; one it keeps for admission opens none until its
      * replay admits it. A copy its sender sent again that ingress accepts as a duplicate or a pending admission is
      * answered from the record, to that sender alone, so a lost receipt does not leave the sender resending into
-     * silence; a copy that finds no head opens the record its admission never opened.
+     * silence; of the copies that find no head, only a duplicate by its own key's dedup row opens the record its
+     * admission never opened.
      */
     async writeAdmittedReceipt(admitted: WsQueueBoxServerReceiptAggregation.AdmittedMessage): Promise<void> {
         const { message, originPeerId, neverSentRecipientPeerIds, acceptance } = admitted;
@@ -657,8 +658,15 @@ export class WsQueueBoxServerReceiptAggregation {
         }
     }
 
+    /**
+     * Only a duplicate by its own key's dedup row opens the head its admission never opened. A duplicate by its live id
+     * alone, whose head is gone, opens nothing and is answered nothing: the id outlives its head, and a new head would
+     * wait for confirmations no delivery owes (ruled 2026-12-02, "Open nothing; end approved"). A copy kept for
+     * admission may be one, so it never opens a head: with no owner row there is no audience to open with anyway.
+     */
     private async answerCopy(
-        { message, originPeerId, neverSentRecipientPeerIds }: WsQueueBoxServerReceiptAggregation.AdmittedMessage,
+        { message, originPeerId, neverSentRecipientPeerIds, acceptance }:
+            WsQueueBoxServerReceiptAggregation.AdmittedMessage,
         audience: WsQueueBoxServerReceiptAudience,
         terms: WsQueueBoxServerReceiptTerms
     ): Promise<void> {
@@ -666,6 +674,9 @@ export class WsQueueBoxServerReceiptAggregation {
         const read = await this.#record.read(ref);
         if (read.right !== undefined) {
             await this.answerFromView(read.right);
+            return;
+        }
+        if (acceptance?.kind !== 'duplicate' || acceptance.cause !== 'dedup-row') {
             return;
         }
         const ingress = await this.#dependencies.readIngressAdmission(ref.msgId, ref.originPeerId);

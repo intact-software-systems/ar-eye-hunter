@@ -6,7 +6,6 @@ import {
 } from '../../../al-contracts/al-message-resource-limits.ts';
 import type { ALQosEffectivePolicy } from '../../../al-contracts/al-policy.ts';
 import { toALOrderingTrackKey } from '../../../al-contracts/al-runtime.ts';
-import { toALDedupKey } from '../../../al-contracts/normalize-al-qos-policy.ts';
 import { Either } from '../../../resilience/Either.ts';
 import type { RateLimiter } from '../../../resilience/rate-limiter.ts';
 import { resolveWsQueueBoxServerMessageDeadline } from './resolve-ws-queue-box-server-message-deadline.ts';
@@ -46,17 +45,6 @@ export type WsQueueBoxServerSendAdmission =
     | { readonly kind: 'exempt-signal'; readonly deadlineAtMs: number; }
     | {
         readonly kind: 'data';
-        /**
-         * The copy the ledger counts once. Under identity dedup: the id, the dedup key, the resolved deadline and the
-         * envelope bytes. The admission may store a later copy of the id again, after a dedup window that a missing
-         * deadline left short, or after a check past the gate refused the charged copy, and it replaces that id's
-         * rows. A copy with the same four stores no more bytes than the charge covers, and with a named deadline for
-         * no longer; any other is charged as new. A copy that names no deadline resolves a later one each time, and
-         * its rows may outlive its charge by the bounded gap `resolveWsQueueBoxServerMessageDeadline` states.
-         * `undefined` under `semantic-key` dedup, whose dedup row lives only the sender's window, after which the
-         * admission takes any copy as a new message: each is charged.
-         */
-        readonly ledgerKey: string | undefined;
         readonly envelopeBytes: number;
         readonly deadlineAtMs: number;
         /** The track the message opens or continues; `undefined` for a message that names no ordered sequence. */
@@ -107,9 +95,6 @@ function computeDataAdmission(
     const { message, reading, nowEpochMs } = input;
     const envelopeBytes = computeALMessageEnvelopeBytes(message).right ?? AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes;
     const proven = { ...message, id: { ...message.id, senderId: input.connectionPeerId } };
-    const ledgerKey = input.effective.dedup.algo === 'semantic-key'
-        ? undefined
-        : JSON.stringify([message.id.msgId, toALDedupKey(proven, input.effective), deadlineAtMs, envelopeBytes]);
     const trackKey = toALOrderingTrackKey(proven);
     const refusal =
         computeWsQueueBoxServerRateRefusal({ limit: 'send-rate', bucket: reading.sendRate, tokens: 1, nowEpochMs }) ??
@@ -121,7 +106,7 @@ function computeDataAdmission(
             }) ??
             computeTrackRefusal(input, trackKey);
     return refusal === undefined
-        ? Either.ofRight({ kind: 'data', ledgerKey, envelopeBytes, deadlineAtMs, trackKey })
+        ? Either.ofRight({ kind: 'data', envelopeBytes, deadlineAtMs, trackKey })
         : Either.ofLeft(refusal);
 }
 

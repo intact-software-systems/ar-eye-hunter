@@ -460,7 +460,27 @@ export function createInboundTestOrderedDelivery(
 }
 
 /**
- * Lands the message's own provenance row between the next admission's read and its conditional
+ * A competing commit of a row `bundle` observed that leaves its message unadmitted: another sender's message under the
+ * same id names its acknowledging peer in the id's control owner index. Not the message's own provenance row: while
+ * that lives, every copy of the message is a duplicate.
+ */
+export function toInboundTestCompetingCommit(bundle: ALInboundCommitBundle): ALInboundCommitBundle {
+    const observed = bundle.observations.controlOwners?.values ?? [];
+    const competing = { peerId: `competing-peer-${observed.length}`, senderId: 'competing-sender' };
+    return {
+        ...bundle,
+        mutations: [{
+            kind: 'set-control-owners',
+            msgId: bundle.observations.msgId,
+            value: { ambiguous: bundle.observations.controlOwners?.ambiguous ?? false, values: [...observed, competing] },
+            expireAtTimestamp: Date.now() + 60_000
+        }],
+        durableEffects: []
+    };
+}
+
+/**
+ * Lands a competing commit (`toInboundTestCompetingCommit`) between the next admission's read and its conditional
  * write, so the conflict that follows is the store's own fence rejecting a stale decision. Only the
  * interleaving belongs to the caller: both commits are the store's own, and the suite's
  * `vi.restoreAllMocks()` removes the seam.
@@ -468,15 +488,15 @@ export function createInboundTestOrderedDelivery(
 export function setNextInboundCommitConflicted(admissionStore: ALInboundAdmissionStore): void {
     const commitBundle = admissionStore.commitBundle.bind(admissionStore);
     vi.spyOn(admissionStore, 'commitBundle').mockImplementationOnce(async (bundle) => {
-        const competing = await commitBundle({
-            ...bundle,
-            mutations: bundle.mutations.filter((mutation) => mutation.kind === 'set-msg-owner'),
-            durableEffects: []
-        });
+        const competing = await commitBundle(toInboundTestCompetingCommit(bundle));
         if (competing !== 'committed') {
             throw new Error(`The competing writer left the surface unmoved: ${competing}`);
         }
-        return await commitBundle(bundle);
+        const status = await commitBundle(bundle);
+        if (status !== 'conflict') {
+            throw new Error(`The store's fence let the stale decision through: ${status}`);
+        }
+        return status;
     });
 }
 
@@ -551,7 +571,7 @@ export function toInboundTestAdmissionOutcomes(diagnostics: readonly ALInboundRu
 }
 
 /**
- * The next admission is parked: its first write loses to a real competing commit of its own provenance row
+ * The next admission is parked: its first write loses to a real competing commit
  * (`setNextInboundCommitConflicted`), and every later one is answered `conflict` without a write. Answers the restore
  * function. The competing commit is the store's commit as it stands, so a seam still armed on it must be restored first.
  */

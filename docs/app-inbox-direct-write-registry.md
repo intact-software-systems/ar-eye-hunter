@@ -302,7 +302,7 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
             "An admitted data frame whose three in-call attempts all lost their write, or that waits for its first delivery: packages/shared/alm/inbound/lane/al-inbound-store-lane.ts#ALInboundStoreLane.admitDataInStore -> ALInboundMessageAdmission.retainPending."
           ],
           "excludedPaths": [
-            "The parked control, admit-control, inbound and outbound (packages/shared/alm/inbound/control/al-inbound-control-admission.ts, packages/shared/alm/outbound/control/al-outbound-control-admission.ts#ALOutboundControlAdmission): ruled R1b, no exception; its two gaps are findings under question 1 of the AppInbox review, and the approvals of alm-inbound-admission and alm-outbound-admission of 2026-11-29 cover it.",
+            "The parked control, admit-control, inbound and outbound (packages/shared/alm/inbound/control/al-inbound-control-admission.ts, packages/shared/alm/outbound/control/al-outbound-control-admission.ts#ALOutboundControlAdmission): ruled R1b, no exception, and the approvals of alm-inbound-admission and alm-outbound-admission of 2026-11-29 cover it. Its two gaps are fixed without a new write: a control of other content under a parked control's key is refused and writes nothing, its sender answered by an identity-conflict NACK sent live only (on the WS server, dropped and counted in memory when the sender's socket is not on the instance); and each replay reads the outbound repair authority, or the inbound receiver's audience checks, again.",
             "The outbound dispatch's pending admission (packages/shared/alm/outbound/al-outbound-pending-admission.ts#retainALOutboundPendingAdmission): it writes more rows, and is not covered.",
             "Gap renewal's retained work (packages/shared/alm/inbound/gap-renewal/al-inbound-gap-renewal.ts): not covered.",
             "The replaced retained delivery (packages/shared/alm/inbound/lane/al-inbound-store-lane.ts#ALInboundStoreLane.writeRetainedDeliveryDueNow, workQueue.replaceIfObserved): not covered.",
@@ -2178,6 +2178,11 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
         "alm-inbound-admission"
       ],
       "basis": "An exported key builder of the inbound admission store: the prefix of the buffered ordering slot rows of one track in runtime_state_store."
+    },
+    {
+      "id": "packages/shared/alm/inbound/lane/al-inbound-live-id-marker.ts#toALInboundLiveIdMarkerKey",
+      "class": "browser-or-memory",
+      "basis": "The volatile lane's live-id marker of an unreceipted message, a key and one boolean in the in-memory pair. packages/shared/alm/inbound/lane/al-inbound-live-id-marker.ts#markALInboundVolatileOwnerTerminal writes it only after packages/shared/alm/storage/in-memory-admission-work-write-buffer.ts#markTerminalVolatileAdmissionRow, which throws for any transaction but an in-memory one, so no database holds it; a durable lane never writes it. Tests pin both (ruled 2026-12-02, \"Keep a small id marker (Recommended)\": \"Memory only, no database write\")."
     },
     {
       "id": "packages/shared/alm/inbound/al-inbound-source-validation.ts#toALInboundMessageOwnerKey",
