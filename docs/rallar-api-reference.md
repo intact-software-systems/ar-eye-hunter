@@ -1812,9 +1812,11 @@ A declared limit binds a peer-to-peer send that no server would have carried.
 The CRDT topics declare one (16 KiB for an update, 64 KiB for a sync frame), so
 a CRDT update over 16 KiB, which peers used to receive over RTC while the
 server refused it, is now refused at the origin on both carriers and stays
-pending on the page that made it. `applyLocal` returns as before, and the
-application learns of it only from the document's sync error in diagnostics,
-until CRDT states the refusal to its caller (ruled 2026-12-03, not built).
+pending on the page that made it. `applyLocal` returns the update as before,
+and the application learns of it only from the document's `health()`
+(`lastLiveSendStatus: 'failed'`, the refusal in `lastSyncError`), until CRDT
+states the refusal to its caller (ruled 2026-12-03, not built). A peer that
+asks for a sync still receives the update inside a sync response.
 
 **Limits:** the policy is the one the page read at its last connect.
 Declarations change only when the server is deployed; a page that stays
