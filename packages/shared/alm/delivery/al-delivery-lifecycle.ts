@@ -274,6 +274,10 @@ type ALDeliverySettlementStatement =
     /** A live send entered its publication stage: the first verdict, before the stage selects it for admission. */
     | Readonly<{ kind: 'staged'; msgId: string; carrier: ALDeliveryCarrier; atMs: number; }>;
 
+/**
+ * A browser relays this to the session's other tabs undecoded: a change of its shape bumps the envelope version in
+ * `packages/shared-web/browser/al-runtime/browser-al-session-channel.ts`.
+ */
 export type ALDeliverySettlement =
     & ALDeliverySettlementStatement
     & Readonly<{

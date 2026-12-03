@@ -1637,11 +1637,12 @@ its own, and any tab that admits the acknowledgement relays that. A handle's
 `cancel()` and the RTC→WS fallback hand-over reach only the tab that issued
 them: the owner's live RTC attempt is not aborted, and the receiver
 deduplicates by msgId. Without `BroadcastChannel` the owner finds the waiting
-tab's message on its idle cadence. Two tabs on different builds of the page
-ignore each other's channel messages, so they behave as tabs without
-`BroadcastChannel` do and a waiting tab's handle reads no relayed settlement;
-see [Upgrade skew](rallar-alm-limits.md#upgrade-skew). Without the Locks API
-every tab sends its own, as before.
+tab's message on its idle cadence. Two tabs whose builds differ in the
+channel's envelope version, as a build from before the receipt's refused lists
+and one from after do, ignore each other's channel messages: they behave as
+tabs without `BroadcastChannel` do, and a waiting tab's handle reads no relayed
+settlement; see [Upgrade skew](rallar-alm-limits.md#upgrade-skew). Without the
+Locks API every tab sends its own, as before.
 
 A browser without IndexedDB has no durable storage and no memory stand-in:
 each connect decides that once, and its durable sends follow the same rule

@@ -131,7 +131,7 @@ maintainer's ruling first, put as "This writes outside AppInbox"; an earlier exc
 | ------------------------------------------------- | ---------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `alm-receipt-record/confirmation-row`             | `approved` | none            | "A, a written exception (Recommended)"; scope "Yes, cover all three paths (Recommended)"; question 3 of the review "State it as a limit, always count it (Recommended)" |
 | `alm-inbound-admission/parked-message`            | `approved` | none            | "Written exception, fix the order (Recommended)"; scope "Yes, cover both paths (Recommended)"; on 2026-11-29, "Keep it under the approved store (Recommended)"          |
-| `alm-outbound-admission/pending-ack-refused-list` | `approved` | none            | on 2026-12-03, question A of R10, "Widen the row (Recommended)"                                                                                                         |
+| `alm-outbound-admission/pending-ack-refused-list` | `approved` | none            | on 2026-12-03, question A of R10, "Widen the row (Recommended)"; scope "Yes, covered (Recommended)"                                                                     |
 
 The parked message's question was asked twice. The second asking, which names both paths and offers "Move it into
 AppInbox", supersedes the first answer and is the exception's approval. Its scope ruling ("Park scope") was asked
