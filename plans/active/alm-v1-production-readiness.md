@@ -2002,10 +2002,14 @@ Notes on the rows that need them:
   answer a page that holds an older policy. The matrix rows are
   `granted-topic-send-without-grant-row`, `live-publication-on-outbox-topic` and
   `topic-ws-does-not-carry`. Nine choices in it were made under the maintainer's overnight
-  instruction of 2026-12-02; the maintainer confirmed all nine on 2026-12-03 (section 8). What it leaves, stated in the
-  limits page: a declared topic's `maxPayloadBytes`, its `scope` and its `validate` and
-  `authorize` callbacks are still answered by the server after the send, and whether a declared
-  payload limit should be advertised and bind RTC is a question for the maintainer (section 8).
+  instruction of 2026-12-02; the maintainer confirmed all nine on 2026-12-03 (section 8). The question it left, a declared
+  topic's `maxPayloadBytes`, was ruled on 2026-12-03, "Bind on every carrier (Recommended)", and
+  is built in #1034: the policy states the figure where a declaration names one, the page counts
+  the bytes the server's ingress counts with the same function, and a send over the limit is
+  refused `oversized` at the origin on every carrier (matrix row
+  `payload-over-declared-topic-limit`). What is still answered by the server after the send,
+  stated in the limits page: a topic's `scope`, its `validate` and `authorize` callbacks, and the
+  router's own payload limit for a topic that declares none.
   Since #1005 an RTC receiver also judges as granted a frame its origin marked granted, so two
   pages that hold different policies judge such a frame by the receiver's grants and lose nothing
   silently to a missing or surplus proof. One leftover: `RtcGrantedTopicReader.isGrantedTopic` keeps
@@ -5026,6 +5030,27 @@ rtc and rtc-with-ws-fallback answer one send the same way." Options: "Bind on ev
 decision 4, at the cost that a peer-to-peer send larger than a topic's declared figure is refused
 although no server would carry it; "Bind the WS leg only"; "Leave it a stated limit". Answer, word
 for word as relayed: "Bind on every carrier (Recommended)".
+
+**Ruled on 2026-12-03, what that ruling means for CRDT.** Found while building it (#1034): the
+CRDT topics declare a limit (16 KiB for an update, 64 KiB for a sync frame), and the browser's
+CRDT sends each update over both carriers and checks no size. Before, an update between 16 and
+64 KiB reached peers over RTC while the server refused it `overloaded`, unseen by CRDT; with the
+limit bound on every carrier both legs are refused at the origin and the update stays pending on
+the page that made it. The question as the controller session put it, with those facts and the
+note that real update sizes are not known, had four options: "Refuse, and CRDT tells the app
+(Recommended)": as ruled, and CRDT states the refusal to the application, so `applyLocal`'s
+caller learns that the edit did not propagate, a CRDT change in its own slice, #1034 landing
+first with the limit stated; "Refuse, state it as a limit"; "Raise CRDT update to 64 KiB"; "Bind
+the WS leg only". Answer, word for word as relayed: "Refuse, and CRDT tells the app
+(Recommended)". The follow-up starts with a design note put to the maintainer, since it changes
+what the public CRDT surface returns or reports; until it lands the application learns of a
+refused update only from the document's sync error in diagnostics, and a test in #1034 pins that.
+
+Not decided, two questions #1034 leaves: whether the router's own payload limit, which covers a
+topic that declares none, is advertised and bound as a declared one is (the ruling's words are "a
+declared topic's"; no composition sets that limit, so it equals the page's own 64 KiB today); and
+what a send that names no room on a topic declared `scope: 'room'` gets before it leaves the page
+(today the server answers `unauthorized` after the send, over WS only).
 
 ### R10, 2026-12-02: decisions taken overnight, and two questions not asked yet
 

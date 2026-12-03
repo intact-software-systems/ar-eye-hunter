@@ -1767,11 +1767,13 @@ A topic's fanout and participation are declared on the WS server
 and proxy rules; see Server Application). The server states those declarations
 as `wsTopicPolicy` in the `/api/config` response: `defaultFanout`,
 `allowImplicitUserTopics`, `topics` (each `topicId`, `typeId` where the
-declaration names one, `participation` and its resolved `fanout`) and
-`proxyRoutes` (each a selector `from`, its own `fanout` where it names one, and
-`suppressDefaultFanout`). No callback, producer list, payload limit or scope is
-stated. The page reads the response at every connect and refuses a response
-without a valid `wsTopicPolicy`.
+declaration names one, `participation`, its resolved `fanout`, and
+`maxPayloadBytes` where the declaration names one) and `proxyRoutes` (each a
+selector `from`, its own `fanout` where it names one, and
+`suppressDefaultFanout`). No callback, producer list or scope is stated, nor
+the router's own payload limit for a topic that declares none. The page reads
+the response at every connect and refuses a response without a valid
+`wsTopicPolicy`.
 
 Before each carrier leg the page asks that policy the questions the server's
 ingress asks, with the same functions (`packages/shared/api/ws-topic-policy/`),
@@ -1779,6 +1781,12 @@ so `ws`, `rtc` and `rtc-with-ws-fallback` give one answer. A refusal settles
 the handle `rejected` with a `refused` failure and no attempt, and is not
 handed to the other carrier:
 
+- a send whose payload is over the `maxPayloadBytes` its topic's declaration
+  states: `oversized`, on every carrier. The page counts what the server's
+  ingress counts, the UTF-8 bytes of the payload resource, with the same
+  function. A declaration that names a type binds that type only; a topic that
+  declares no limit, and a topic the server does not carry, are bound by the
+  page's own payload limit alone;
 - a live publication on a topic whose effective fanout is `outbox`:
   `unsupported`, on every carrier;
 - a send on a topic the policy declares `granted` without `publish` in the
@@ -1797,8 +1805,16 @@ handed to the other carrier:
 Two differences stay by design. A fanout says what the WS server does with its
 own copy, so a send on a topic whose fanout is `none` still reaches the room's
 peers over RTC. And the page does not know a topic's `validate` or `authorize`
-callback, its `maxPayloadBytes` or its `scope`: the server answers those after
-the send, as before.
+callback, its `scope`, or the router's own payload limit for a topic that
+declares none: the server answers those after the send, as before.
+
+A declared limit binds a peer-to-peer send that no server would have carried.
+The CRDT topics declare one (16 KiB for an update, 64 KiB for a sync frame), so
+a CRDT update over 16 KiB, which peers used to receive over RTC while the
+server refused it, is now refused at the origin on both carriers and stays
+pending on the page that made it. `applyLocal` returns as before, and the
+application learns of it only from the document's sync error in diagnostics,
+until CRDT states the refusal to its caller (ruled 2026-12-03, not built).
 
 **Limits:** the policy is the one the page read at its last connect.
 Declarations change only when the server is deployed; a page that stays
@@ -1813,7 +1829,9 @@ no answer (`no-publish-grant`). A page that only receives on
 a channel declared `granted` whose topic the server does not declare granted
 gets no signal: it receives the topic as a `members` topic, on both carriers. A
 page from this build cannot connect to a server that predates `wsTopicPolicy`:
-it refuses the `/api/config` response.
+it refuses the `/api/config` response. A policy that states no
+`maxPayloadBytes`, as a server from before the field does, binds no payload:
+the server's `overloaded` NACK answers after the send, as before.
 
 ### Replies
 
