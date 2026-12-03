@@ -1700,6 +1700,12 @@ Notes on the rows that need them:
   it. #1028 retries both on a short backoff, bounds unchanged. That lowers the chance of a close;
   it does not reopen a connection once closed, and the renewal's failure code was not recorded, so
   the entry stays open until slow-regime runs read it green.
+  The same cell failed once more at a normal pace (#1028's observation run 47003281564, 1.82 ms/op),
+  with another cause: Chromium refused the receiver's own offer to the sibling at
+  `setLocalDescription` ("Fingerprint provided but no identity available"), the peer stayed
+  `new`/`stable`, and nothing renegotiates a peer whose negotiation failed, so the room never
+  reached its ready peers. No queue item covers RTC negotiation repair; a slice for it, beside
+  `checkpoint-recovery`'s refused answer, is proposed.
 - **G3.** #797 says the Postgres integration suite had eight failures on ALM receipt and
   presence-lease paths; #799 covers `native-receiver-receipts`, which the backlog still records
   timing out at 5 s. Both predate the last three weeks of work. Triage them first: close, or fix.
