@@ -1,3 +1,4 @@
+import type { GroupStateServiceDependencies } from '@shared-server/rallar-system/group-state/group-state-service-contracts.ts';
 import { GroupStateRepository } from '@shared-server/rallar-system/group-state/persistence/group-state-repository.ts';
 import {
     computeGroupPresenceSummaryState,
@@ -11,8 +12,11 @@ import type { RallarTimingEvent } from '@shared-server/rallar-system/observabili
 import { decodeJsonWireValue, type JsonWireObject, type JsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
 import { requireConditionalWrite } from '@shared-server/runtime-state/optimistic-runtime-state-write.ts';
 import { createTestGroupStateRepository } from '@shared-test/shared-server/create-test-state-repositories.ts';
+import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
+import { validateGroupStateDeltaEnvelope, type GroupStateDeltaEnvelope } from '@shared/api/group-state-delta.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { GroupPresenceSummaryWorkData } from '@shared/queuebox/GroupPresenceSummaryEntryContract.ts';
+import type { ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import { GroupBarrierRepository } from '../group-barrier-repository.ts';
 import { createTestGroupStateRuntime, createTestGroupStateService, type GroupStateTestService } from '../group-state-test-runtime.ts';
 import { groupRef, SCOPE } from '../mutation/group-mutation-test-runtime.ts';
@@ -26,10 +30,12 @@ interface CreatePresenceTestServiceInput {
     readonly attemptCount: number;
     readonly injectedRandomId: (() => string) | undefined;
     readonly timing: ((event: RallarTimingEvent) => void) | undefined;
+    /** The room's accepted layout a drain reads; absent, no room has one. */
+    readonly readAcceptedLayoutRow?: GroupStateServiceDependencies['readAcceptedLayoutRow'];
 }
 
 export function createService(
-    { runtimeRepository, nowEpochMs, attemptCount, injectedRandomId, timing }: CreatePresenceTestServiceInput
+    { runtimeRepository, nowEpochMs, attemptCount, injectedRandomId, timing, readAcceptedLayoutRow }: CreatePresenceTestServiceInput
 ): GroupStateTestService {
     let id = 0;
     const currentNow = () => (typeof nowEpochMs === 'function' ? nowEpochMs() : nowEpochMs);
@@ -39,7 +45,8 @@ export function createService(
         randomId: injectedRandomId ?? (() => `id-${currentNow()}-${++id}`),
         attemptCount,
         serviceId: 'group-service',
-        timing
+        timing,
+        readAcceptedLayoutRow
     });
 }
 
@@ -158,6 +165,19 @@ export async function readSummaryWork(
         throw new Error(`Expected one presence summary read for ${command.commandId}`);
     }
     return read;
+}
+
+/** The delta envelope an emitted group-state event row carries, validated as its receivers validate it. */
+export function decodeGroupStateDeltaRow(entry: ResourceEntry | undefined): GroupStateDeltaEnvelope {
+    if (entry === undefined) {
+        throw new Error('Expected emitted group state event row');
+    }
+    return decodeGroupStateDeltaEnvelope(JSON.parse(decodePersistedALMessage(entry.resource).payload.resource));
+}
+
+function decodeGroupStateDeltaEnvelope(value: unknown): GroupStateDeltaEnvelope {
+    validateGroupStateDeltaEnvelope(value);
+    return value;
 }
 
 export function summaryReservationRead(commandId: string): GroupPresenceSummaryReservationRead {

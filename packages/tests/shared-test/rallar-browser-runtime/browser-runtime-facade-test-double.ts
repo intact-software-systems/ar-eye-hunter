@@ -634,6 +634,7 @@ export function toRoomRosterSession(
         generationId: `${sessionId}-generation`,
         connectionGenerationId: `${sessionId}-ws-generation`,
         publicationKey: null,
+        drainingAtEpochMs: null,
         generationVersion: 1,
         connectedAtEpochMs: nowMs - 5_000,
         lastHeartbeatAtEpochMs: nowMs - 1_000,

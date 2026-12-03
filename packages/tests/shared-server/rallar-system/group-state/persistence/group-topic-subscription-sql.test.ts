@@ -398,6 +398,7 @@ function withBobPresence(snapshot: GroupSnapshot, fixture: SubscriptionSqlFixtur
         generationVersion: 1,
         connectionGenerationId: GENERATION,
         publicationKey: null,
+        drainingAtEpochMs: null,
         connectedAtEpochMs: fixture.nowEpochMs,
         lastHeartbeatAtEpochMs: fixture.nowEpochMs,
         expiresAtEpochMs: fixture.nowEpochMs + 60_000,

@@ -351,6 +351,7 @@ export function canonicalSessionRuntimeValue(
         generationVersion: connectedAtEpochMs,
         connectionGenerationId: `${identity.sessionId}-ws-generation`,
         publicationKey: null,
+        drainingAtEpochMs: null,
         status: 'active',
         connectedAtEpochMs,
         lastHeartbeatAtEpochMs: connectedAtEpochMs,

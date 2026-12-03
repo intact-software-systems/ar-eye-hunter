@@ -11,8 +11,8 @@ import type { OverlayInfo } from '../api/api-config.ts';
 import { readGroupMemberSessionIds } from '../api/group-client-views.ts';
 import type { GroupSnapshot } from '../api/group-types.ts';
 import type { ReadableKeyedValues } from '../cache/RepositoryInterfaces.ts';
-import { isAcceptedRoomLayoutOverlay } from '../repository/is-accepted-room-layout-overlay.ts';
-import { toAcceptedOverlayContext } from './compute-rtc-outbound-carrier-availability.ts';
+import { isRoutedRoomLayoutOverlay } from '../repository/is-accepted-room-layout-overlay.ts';
+import { toRoutedOverlayContext } from './compute-rtc-outbound-carrier-availability.ts';
 import { readRtcGroupSnapshotByRef, type RtcOutboundObservation } from './read-rtc-outbound-observation.ts';
 import { resolveRtcRoomRoutingEdges } from './room-authority/resolve-rtc-room-routing-edges.ts';
 
@@ -45,7 +45,10 @@ export function toRtcAcceptedOverlayAdjacency(
     observation: RtcOutboundObservation,
     selfPeerId: string
 ): ALOverlayAdjacency | undefined {
-    return toALOverlayAdjacency(selfPeerId, toAcceptedOverlayContext(observation)?.overlay.nextHopsBySessionId);
+    return toALOverlayAdjacency(
+        selfPeerId,
+        toRoutedOverlayContext(observation, selfPeerId)?.overlay.nextHopsBySessionId
+    );
 }
 
 /** The one connected neighbour toward `originPeerId` in the accepted layout; none when that layout places none. */
@@ -82,8 +85,8 @@ export function isRtcLayoutChildPeer(
  * Whether `peerId` is a connected neighbour of the layout this session replaced, while a sender or relay still forwards
  * over that one: the old relay a reshape's overlap still routes through.
  */
-export function isRtcRoutedPeerReady(observation: RtcOutboundObservation, peerId: string): boolean {
-    const context = toAcceptedOverlayContext(observation);
+export function isRtcRoutedPeerReady(observation: RtcOutboundObservation, selfPeerId: string, peerId: string): boolean {
+    const context = toRoutedOverlayContext(observation, selfPeerId);
     if (context === undefined || !observation.connectedPeerIds.includes(peerId)) {
         return false;
     }
@@ -116,7 +119,7 @@ export function resolveRtcRelayParent(
 ): RtcRelayParent | undefined {
     const parents = routes.acceptedOverlays.readAllValues().flatMap((overlay) => {
         const room = readRtcGroupSnapshotByRef(routes.rooms, overlay.groupRef);
-        const adjacency = room !== undefined && isAcceptedRoomLayoutOverlay(overlay, room.group)
+        const adjacency = room !== undefined && isRoutedRoomLayoutOverlay(overlay, room, routes.selfPeerId)
             ? toALOverlayAdjacency(routes.selfPeerId, overlay.nextHopsBySessionId)
             : undefined;
         const peerId = resolveALUpstreamPeerId(adjacency, originPeerId, routes.connectedPeerIds);
@@ -157,7 +160,7 @@ export function createRtcInboundRoutes(
         readUpstreamPeerId: (msg) => resolveRtcUpstreamPeerId(readObservation(msg), selfPeerId, msg.id.senderId),
         readGapNackRelayHops: (msg, pathPeerIds) =>
             resolveRtcGapNackRelayHops(readObservation(msg).room, [selfPeerId, msg.id.senderId, ...pathPeerIds]),
-        isRoutedPeerReady: (msg, peerId) => isRtcRoutedPeerReady(readObservation(msg), peerId),
+        isRoutedPeerReady: (msg, peerId) => isRtcRoutedPeerReady(readObservation(msg), selfPeerId, peerId),
         isLayoutChildPeer: (msg, peerId) =>
             isRtcLayoutChildPeer(
                 toRtcAcceptedOverlayAdjacency(readObservation(msg), selfPeerId),

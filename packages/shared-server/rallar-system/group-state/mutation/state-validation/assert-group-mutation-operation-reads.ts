@@ -4,10 +4,11 @@ import { requireNonEmptyString, requireOneOf } from '../../group-state-validatio
 import { validateStoredMember } from '../../persistence/validate-persisted-group.ts';
 import type { GroupMutationCommand, GroupMutationRead } from '../group-mutation-contracts.ts';
 import {
+    readsAcceptedLayoutRow,
     readsGroupActiveMemberPrincipalIds,
     readsGroupActiveMembers,
-    readsGroupLayoutRows,
-    readsGroupLifecyclePolicy
+    readsGroupLifecyclePolicy,
+    readsPlannedLayoutRow
 } from '../read/group-mutation-read-scope.ts';
 
 export function assertGroupMutationOperationReads(
@@ -22,22 +23,18 @@ export function assertGroupMutationOperationReads(
 }
 
 /**
- * The layout rows are read exactly for the promotion-capable and
- * layout-fenced commands; null stays legal there because the reader may find
- * no stored row.
+ * Each layout row is read exactly for the commands its read-scope rule names; null stays legal there because the reader
+ * may find no stored row.
  */
 function assertPlannedLayoutIdentityRead(
     read: GroupMutationRead,
     command: GroupMutationCommand
 ): void {
-    if (readsGroupLayoutRows(command)) {
-        return;
+    if (!readsPlannedLayoutRow(command) && read.plannedLayoutRow !== null) {
+        throw new TypeError('Group mutation read carries a planned layout for a command that does not read it');
     }
-    if (read.plannedLayoutRow !== null) {
-        throw new TypeError('Group mutation read carries a planned layout for an unfenced command');
-    }
-    if (read.acceptedLayoutRow !== null) {
-        throw new TypeError('Group mutation read carries an accepted layout for an unfenced command');
+    if (!readsAcceptedLayoutRow(command) && read.acceptedLayoutRow !== null) {
+        throw new TypeError('Group mutation read carries an accepted layout for a command that does not read it');
     }
 }
 

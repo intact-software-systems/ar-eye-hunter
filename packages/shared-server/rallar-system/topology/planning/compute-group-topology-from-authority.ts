@@ -10,6 +10,7 @@ import { filterRtcRttMeasurementsForGroup } from '../../rtc-rtt/policy/rtc-rtt-m
 import { compareRtcTopologyIdentifiers } from '../persistence/rtc-topology-identifiers.ts';
 import { rtcTopologySemanticEqual } from '../persistence/rtc-topology-semantic-equal.ts';
 import type { RtcTopologyPlanningIntent } from '../runtime/rallar-rtc-topology-service.ts';
+import { toTopologyPlanningGroup } from './canonical-topology-planning-input.ts';
 import type { GroupTopologyPlanningAuthority } from './group-topology-planning-authority.ts';
 import type { ReconcileGroupTopologyResult } from './group-topology-planning-contracts.ts';
 import {
@@ -45,6 +46,7 @@ export function computeGroupTopologyFromAuthority(
     if (action === 'freeze') {
         return { action: 'frozen', current: requireFrozenTopology(previous) };
     }
+    const group = toTopologyPlanningGroup(authority.group);
     const result = computeRtcTopologyPlan(
         {
             ...authority.config.effective,
@@ -52,9 +54,9 @@ export function computeGroupTopologyFromAuthority(
             rttReportingDegreeLimit: authority.rttReportingDegreeLimit
         },
         {
-            group: authority.group,
+            group,
             rttMeasurements: filterRtcRttMeasurementsForGroup({
-                group: authority.group,
+                group,
                 rttMeasurements: authority.rttMeasurements,
                 overlaySnapshot: previous,
                 degreeLimit: authority.rttReportingDegreeLimit
