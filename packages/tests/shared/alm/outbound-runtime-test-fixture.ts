@@ -504,7 +504,7 @@ export function createWsClientMintingPlanner(sessionId: string): ALOutboundPlann
         );
 }
 
-/** A later answer of the server for one message: a control of its own, naming whom the server has counted. */
+/** The control id a WS server receipt is sent under, and the recipients it confirms. */
 interface ServerReceiptAnswer {
     readonly controlMsgId: string;
     readonly confirmedRecipientPeerIds: readonly string[];
@@ -517,7 +517,7 @@ interface CreateServerReceiptInput {
     readonly answer: ServerReceiptAnswer;
 }
 
-/** The WS server's first receipt to the origin of `message`: the control `receipt-<phase>-<msgId>`, confirming nobody. */
+/** The WS server's receipt to the origin of `message` under its phase's own control id `receipt-<phase>-<msgId>`, confirming nobody. */
 export function createFirstServerReceipt(input: Omit<CreateServerReceiptInput, 'answer'>): ALMessage {
     return createServerReceipt({
         ...input,
@@ -525,7 +525,7 @@ export function createFirstServerReceipt(input: Omit<CreateServerReceiptInput, '
     });
 }
 
-/** A later receipt of the WS server to the origin of `message`, naming the audience it routed and whom it counted. */
+/** The WS server's receipt to the origin of `message` under a stated control id, naming the audience it routed and whom it counted. */
 export function createServerReceipt(input: CreateServerReceiptInput): ALMessage {
     const { message, phase, expectedRecipientPeerIds, answer } = input;
     return newALReceiptControlMessage(

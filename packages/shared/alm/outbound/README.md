@@ -1131,9 +1131,8 @@ answers with the stored message. The head row keeps the receivers' track retenti
 `max(deadline, repositoryTtlMs, controlHistoryTtlMs)` past the mint, and a receiver's ordering-track TTL defaults to
 the repository TTL (60 minutes), so a receiver remembers a track as long as its sender keeps the head. Two limits
 remain: sequences follow commit order, so under contention two publications of one track can commit out of publish order
-(a first-in-first-out mint per track would remove it; none is planned), and a track silent for over an hour restarts
-at 1 on both sides.
-Each browser carrier marks the first admission of its own room send that names an ordering key
+(a first-in-first-out mint per track would remove it; none is planned), and a track silent for over an hour restarts at
+1 on both sides. Each browser carrier marks the first admission of its own room send that names an ordering key
 (`toALOutboundMintingPlan`): a key alone takes the next sequence, and a stated `seq` at or below the head is refused
 `unsupported` while one above it moves the head (`computeALOutboundSequenceMint`). Both carriers' durable pairs of one
 session keep one head per track under the pair input `orderingHeadNamespace` (the session's

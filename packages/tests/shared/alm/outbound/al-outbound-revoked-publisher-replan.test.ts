@@ -211,6 +211,22 @@ describe('a re-plan of a stored own message its sender may no longer publish', (
         expect(outcome.ended).toBe(false);
         expect(outcome.receipt).toBeDefined();
     });
+
+    it('a held receiver send the server has not yet receipted, re-claimed after its completion was lost, still ends rejected on an unsupported re-plan', async () => {
+        // The stated residual, as for an untracked send: no row marks the earlier dispatch until the server's first receipt.
+        const outcome = await runResentHeldSend({
+            name: 'held-unreceipted-then-unsupported',
+            ackTracking: SERVER_OPENED_TRACKING,
+            serverReceipt: false
+        });
+
+        expect(outcome.sent).toEqual([outcome.message.id.msgId]);
+        expect(outcome.receiptsAtLoss).toEqual([undefined]);
+        expect(outcome.admissionSettlements).toEqual([
+            expect.objectContaining(toRefusedFact(outcome.message, 'unsupported'))
+        ]);
+        expect(outcome.ended).toBe(true);
+    });
 });
 
 const RECEIVER_TRACKING = {
@@ -222,8 +238,11 @@ const RECEIVER_TRACKING = {
     mode: 'receiver' as const
 };
 
-/** A `receiver` receipt that expects nobody yet: its dispatch opens no row, and the WS server's receipt opens it. */
-const SERVER_OPENED_TRACKING: typeof RECEIVER_TRACKING = { ...RECEIVER_TRACKING, expectedPeerIds: [] };
+/**
+ * A WS client's `receiver` receipt before the server's first receipt: it expects nobody and names no next hop yet, so
+ * its dispatch opens no row, and only the WS server's receipt opens it.
+ */
+const SERVER_OPENED_TRACKING: typeof RECEIVER_TRACKING = { ...RECEIVER_TRACKING, expectedPeerIds: [], nextHopPeerIds: [] };
 
 interface ResentHeldSendInput {
     readonly name: string;
