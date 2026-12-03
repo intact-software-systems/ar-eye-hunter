@@ -15,7 +15,7 @@ import type {
 import { ALAdmissionBackendConflictError } from '../../ALAdmissionBackendConflictError.ts';
 import { toExpireAtTimestampFromNow, type NormalizedALRuntimeStoreRetentionConfig } from '../../ALStoreRetention.ts';
 import { computeALVolatileControlRowExpiryMs } from '../../delivery/compute-al-volatile-control-row-expiry-ms.ts';
-import type { ALWorkOutcome, ALWorkQueuePort } from '../../work/al-work-queue-port.ts';
+import type { ALWorkQueuePort } from '../../work/al-work-queue-port.ts';
 import type {
     ALOutboundAdmissionEffectStore,
     ALOutboundEffectCandidate
@@ -62,6 +62,7 @@ import {
     readsALOutboundCanonicalRepairFacts,
     toALOutboundCanonicalRepairFacts
 } from './is-al-outbound-expected-repair-peer.ts';
+import { readALOutboundParkedControlAnswer } from './read-al-outbound-parked-control-answer.ts';
 import {
     readALOutboundRecipientProof,
     toALOutboundRefusedControlAdmission,
@@ -73,18 +74,9 @@ import { writeALOutboundTimeoutCompletions } from './write-al-outbound-timeout-c
 export interface ALOutboundPendingControl {
     readonly kind: 'admit-control';
     readonly msg: ALMessage;
-    /** Kept with the retained control, so its replay trusts exactly what its first admission trusted. */
+    /** Who spoke the retained control, not what they may do: each replay reads the sender's authority again. */
     readonly source: ALOutboundControlSource;
     readonly expiresAtMs: number;
-}
-
-/**
- * A replay that commits owes its caller the same post-commit follow-up the inline admission ran, and its verdict the
- * statement the inline admission made; `null` when the deadline passed before any admission ran.
- */
-export interface ALOutboundControlReplayResult {
-    readonly outcome: ALWorkOutcome;
-    readonly admitted: ALOutboundControlAdmissionResult | null;
 }
 
 export interface CreateALOutboundControlAdmissionInput<TPrepared> {
@@ -109,13 +101,13 @@ export interface CreateALOutboundControlAdmissionInput<TPrepared> {
 
 /**
  * Three bounds of one count: the commit attempts a dispatch makes before it retains its request, the commit attempts a
- * receipt's admission makes in one run, and the runs a batch gives a parked control it claims ahead of its next claim.
- * A receipt's every run makes its own attempts, so a batch bounds a parked receipt at nine commits, three runs of three;
- * a peer control's run makes one, so three.
+ * receipt's or a peer control's admission makes in one call or run, and the runs a batch gives a parked control it
+ * claims ahead of its next claim. Every run makes its own attempts, so a batch bounds a parked control at nine commits,
+ * three runs of three. A call's attempts share the authorization its arrival read (ruled 2026-11-29).
  */
 export const AL_OUTBOUND_COMMIT_ATTEMPTS = 3;
 
-/** One conditional control admission per call; a conflict becomes retained work the outbound worker replays. */
+/** Up to three conditional control admissions per call; a control whose every one lost becomes retained work. */
 export class ALOutboundControlAdmission<TPrepared> {
     private readonly clock: ALOutboundMessageRuntime.Clock;
     private readonly backend: ALAdmissionWorkBackend;
@@ -147,26 +139,49 @@ export class ALOutboundControlAdmission<TPrepared> {
         this.recipientAuthentication = input.recipientAuthentication;
     }
 
+    /**
+     * Up to `AL_OUTBOUND_COMMIT_ATTEMPTS` attempts, each a fresh read, compute, validate and conditional write; the
+     * recipient proof is read once, for the arrival. The control parks only once every attempt lost its commit.
+     */
     async admit(msg: ALMessage, source: ALOutboundControlSource): Promise<ALOutboundControlAdmissionResult> {
         const decoded = decodeALPeerControlMessage(msg);
         if (decoded.left) {
             return { kind: 'not-handled' };
         }
-        const nowMs = this.clock.nowMs();
-        const surface = await this.readControlAdmission({ parsed: decoded.right!, source, nowMs });
-        const read: ALControlAdmissionRead = {
-            ...surface,
-            recipientProof: await readALOutboundRecipientProof({
-                parsed: surface.parsed,
-                sent: surface.sent,
-                unreceiptedRepairAudience: surface.unreceiptedRepairAudience,
-                recipientAuthentication: this.recipientAuthentication,
-                readSentMessage: async () =>
-                    (await this.backend.readWithin((session) =>
-                        this.reads.readSentMessage(session, surface.targetMsgId)
-                    ))?.msg
-            })
-        };
+        const arrival = { parsed: decoded.right!, source };
+        let surface = await this.readControlAdmission({ ...arrival, nowMs: this.clock.nowMs() });
+        const recipientProof = await this.readRecipientProof(surface);
+        for (let attempt = 1; attempt < AL_OUTBOUND_COMMIT_ATTEMPTS; attempt += 1) {
+            const admitted = await this.admitAttempt(msg, { ...surface, recipientProof });
+            if (admitted !== 'conflict') {
+                return admitted;
+            }
+            surface = await this.readControlAdmission({ ...arrival, nowMs: this.clock.nowMs() });
+        }
+        const admitted = await this.admitAttempt(msg, { ...surface, recipientProof });
+        return admitted === 'conflict' ? await this.retainPendingControl(msg, source, surface.nowMs) : admitted;
+    }
+
+    /** Who spoke a recipient's control, read once for an arrival: its in-call attempts share that authorization. */
+    private async readRecipientProof(
+        surface: Omit<ALControlAdmissionRead, 'recipientProof'>
+    ): Promise<ALControlAdmissionRead['recipientProof']> {
+        return await readALOutboundRecipientProof({
+            parsed: surface.parsed,
+            sent: surface.sent,
+            unreceiptedRepairAudience: surface.unreceiptedRepairAudience,
+            recipientAuthentication: this.recipientAuthentication,
+            readSentMessage: async () =>
+                (await this.backend.readWithin((session) => this.reads.readSentMessage(session, surface.targetMsgId)))
+                    ?.msg
+        });
+    }
+
+    /** One read, compute, validate and conditional write; `conflict` when the commit lost and wrote nothing. */
+    private async admitAttempt(
+        msg: ALMessage,
+        read: ALControlAdmissionRead
+    ): Promise<ALOutboundControlAdmissionResult | 'conflict'> {
         const computed = computeALOutboundControlAdmission(read, this.retention);
         const issues = validateALOutboundControlAdmission(computed);
         if (issues.length > 0) {
@@ -176,20 +191,19 @@ export class ALOutboundControlAdmission<TPrepared> {
             await this.backend.readWithin((session) =>
                 this.effectStore.readEffects(session, computed.repairEffect ? [computed.repairEffect] : [])
             ),
-            nowMs
+            read.nowMs
         );
         const workIssues = this.effectStore.validateEffects(effects);
         if (workIssues.length > 0) {
             return { kind: 'rejected', reason: workIssues.map((issue) => issue.message).join('; ') };
         }
-        if (await this.writeControlAdmission(computed, effects)) {
-            for (const settlement of toALOutboundControlSettlements(computed, msg.id.traceId)) {
-                this.settlements(settlement);
-            }
-            return { kind: 'committed' };
+        if (!await this.writeControlAdmission(computed, effects)) {
+            return 'conflict';
         }
-        await this.retainPendingControl(msg, source, nowMs);
-        return { kind: 'pending-control' };
+        for (const settlement of toALOutboundControlSettlements(computed, msg.id.traceId)) {
+            this.settlements(settlement);
+        }
+        return { kind: 'committed' };
     }
 
     /** The accepted control and the repair it forwards commit together; a conflict writes nothing. */
@@ -216,15 +230,6 @@ export class ALOutboundControlAdmission<TPrepared> {
             }
             throw error;
         }
-    }
-
-    /** A retained control admission is replayed until it commits or its deadline passes. */
-    async replay(payload: ALOutboundPendingControl): Promise<ALOutboundControlReplayResult> {
-        if (payload.expiresAtMs <= this.clock.nowMs()) {
-            return { outcome: { status: 'completed' }, admitted: null };
-        }
-        const admitted = await this.admit(payload.msg, payload.source);
-        return { outcome: { status: admitted.kind === 'pending-control' ? 'retry' : 'completed' }, admitted };
     }
 
     async scheduleNotYetInSyncRetry(
@@ -472,16 +477,30 @@ export class ALOutboundControlAdmission<TPrepared> {
         }
     }
 
-    /** Keeps a control its conditional commit lost as work the outbound worker replays until its deadline. */
-    async retainPendingControl(msg: ALMessage, source: ALOutboundControlSource, nowMs: number): Promise<void> {
-        const expiresAtMs = toExpireAtTimestampFromNow(this.retention.durableEffectTtlMs, nowMs);
-        await this.port.retainIfAbsent(computeALOutboundWorkEntry({
+    /**
+     * Keeps a control its conditional commit lost as work the outbound worker replays until its deadline. The slot
+     * holds one control: a repeat of the parked one waits on it, and a control of other content under its identity is
+     * refused, writing nothing.
+     */
+    async retainPendingControl(
+        msg: ALMessage,
+        source: ALOutboundControlSource,
+        nowMs: number
+    ): Promise<ALOutboundControlAdmissionResult> {
+        const pending: ALOutboundPendingControl = {
+            kind: 'admit-control',
+            msg,
+            source,
+            expiresAtMs: toExpireAtTimestampFromNow(this.retention.durableEffectTtlMs, nowMs)
+        };
+        const retained = await this.port.retainIfAbsent(computeALOutboundWorkEntry({
             namespace: this.namespace,
             effectId: toALOutboundPendingControlId(msg),
-            payload: { kind: 'admit-control', msg, source, expiresAtMs },
+            payload: pending,
             observedAtMs: nowMs,
             retryAtMs: nowMs,
-            expireAtTimestamp: expiresAtMs
+            expireAtTimestamp: pending.expiresAtMs
         }));
+        return await readALOutboundParkedControlAnswer(this.effectStore, retained, pending);
     }
 }

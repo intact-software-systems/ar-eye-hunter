@@ -30,12 +30,16 @@ export function toSiblingLeavingCueCommands(sibling: AlmConformanceStepInput): r
  * snapshot with one session fewer than the cell's roles, before it probes.
  */
 export function toSiblingLeftCommands(producer: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
+    return [...toSiblingSessionGoneCommands(producer), toSiblingLeftWait(producer)];
+}
+
+/**
+ * The sibling's own session left the room: the producer reads it from the sender of the sibling's leaving cue and
+ * re-reads the room until no presence names it. The room's presence summary then holds the departure.
+ */
+export function toSiblingSessionGoneCommands(producer: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
     const cue = toCueWait(producer, LEAVING_CUE);
-    return [
-        cue,
-        toSessionGonePollCommand(producer, `{resultCache.${cue.commandId}.value.event.payload.senderId}`),
-        toSiblingLeftWait(producer)
-    ];
+    return [cue, toSessionGonePollCommand(producer, `{resultCache.${cue.commandId}.value.event.payload.senderId}`)];
 }
 
 /**

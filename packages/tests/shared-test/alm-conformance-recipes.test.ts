@@ -130,6 +130,12 @@ const GRANTED_RTC_TWO_AGENT_KEYS = [
     'granted-rtc-unicast-delivered'
 ] as const;
 
+/**
+ * The topic-policy cells send on the granted topic from a members connect, on every carrier: the page refuses each
+ * send at its origin. They run on the two-agent pages after the granted rtc two-agent cells.
+ */
+const TOPIC_POLICY_KEYS = ['granted-topic-send-without-grant', 'live-publication-on-outbox-topic'] as const;
+
 /** The granted three-agent cells that keep the room's default topology. */
 const GRANTED_RTC_ROOM_KEYS = [
     'granted-rtc-forged-sender',
@@ -144,6 +150,12 @@ const GRANTED_RTC_RELAY_KEYS = ['granted-rtc-relay-only', 'granted-rtc-ordered-r
 
 const GRANTED_RTC_THREE_AGENT_KEYS = [...GRANTED_RTC_ROOM_KEYS, ...GRANTED_RTC_RELAY_KEYS] as const;
 
+/**
+ * An ordinary room frame's proof is judged by each page it reaches: these three-agent cells run over both carriers that
+ * lead with RTC, after the granted cells that keep the room's default topology.
+ */
+const ROOM_RTC_KEYS = ['room-rtc-missing-proof', 'room-rtc-forged-sender', 'room-rtc-forged-ordered-sequence'] as const;
+
 /** The relay-path cells that hold a gap open until a renewal crossed the relay, in catalog order. */
 const RELAYED_GAP_RENEWAL_KEYS = ['relayed-gap-renewal', 'relayed-unreceipted-gap-renewal'] as const;
 
@@ -153,6 +165,7 @@ const RELAYED_GAP_RENEWAL_KEYS = ['relayed-gap-renewal', 'relayed-unreceipted-ga
  */
 const RTC_THREE_AGENT_KEYS_IN_ORDER = [
     ...GRANTED_RTC_ROOM_KEYS,
+    ...ROOM_RTC_KEYS,
     'receipted-relay-path',
     ...GRANTED_RTC_RELAY_KEYS,
     ...RELAYED_GAP_RENEWAL_KEYS
@@ -235,11 +248,13 @@ function toAdmissionOutcomeTypeIds(contains: string | undefined): readonly strin
  * A cell's topics: the world cells' own app topic, the granted one of the subscription and granted rtc cells, or the
  * members one.
  */
-function toTopicCell(scenario: AlmConformanceScenario): 'world' | 'granted' | 'members' {
+function toTopicCell(scenario: AlmConformanceScenario): 'world' | 'granted' | 'topic-policy' | 'members' {
     return scenario.scenarioId === 'world-routing' || scenario.scenarioId === 'room-less-unicast-receipt'
         ? 'world'
         : scenario.scenarioId.startsWith('subscription-') || scenario.scenarioId.startsWith('granted-rtc-')
         ? 'granted'
+        : TOPIC_POLICY_KEYS.some((key) => key === scenario.scenarioId)
+        ? 'topic-policy'
         : 'members';
 }
 
@@ -317,6 +332,7 @@ const SCENARIO_KEYS_BY_CARRIER = {
         'capacity',
         'capacity-age',
         'capacity-tracks',
+        'ordered-track-rate',
         ...REPLY_ADDRESSED_KEYS_BY_CARRIER.ws,
         'paced-latest',
         'paced-newest-n',
@@ -326,6 +342,7 @@ const SCENARIO_KEYS_BY_CARRIER = {
         'paced-cancel',
         'paced-isolation-resources',
         'paced-isolation-lists',
+        ...TOPIC_POLICY_KEYS,
         'backpressure-deferred',
         'own-share-under-inbound',
         'buffered-track-drains'
@@ -359,6 +376,7 @@ const SCENARIO_KEYS_BY_CARRIER = {
         'server-command-refused-at-call',
         'capacity',
         'capacity-age',
+        'ordered-track-rate',
         ...REPLY_ADDRESSED_KEYS_BY_CARRIER.rtc,
         'paced-latest',
         'paced-newest-n',
@@ -369,6 +387,7 @@ const SCENARIO_KEYS_BY_CARRIER = {
         'paced-isolation-resources',
         'paced-isolation-lists',
         ...GRANTED_RTC_TWO_AGENT_KEYS,
+        ...TOPIC_POLICY_KEYS,
         'backpressure-refused',
         'backpressure-deferred',
         'own-share-under-inbound',
@@ -405,6 +424,7 @@ const SCENARIO_KEYS_BY_CARRIER = {
         'capacity',
         'capacity-age',
         'capacity-tracks',
+        'ordered-track-rate',
         ...REPLY_ADDRESSED_KEYS_BY_CARRIER['rtc-with-ws-fallback'],
         'paced-latest',
         'paced-newest-n',
@@ -415,6 +435,7 @@ const SCENARIO_KEYS_BY_CARRIER = {
         'paced-isolation-resources',
         'paced-isolation-lists',
         'granted-rtc-revoked-publisher',
+        ...TOPIC_POLICY_KEYS,
         'backpressure-hands-over'
     ]
 } as const;
@@ -558,7 +579,7 @@ describe('alm-conformance recipe family', () => {
                         ? ['sender', 'receiver', 'successor'].map((role) => `alm-${carrier}-subscription-successor-${role}`)
                         : []),
                     // The path cells close the list: each reshapes the room's topology until its own last step.
-                    ...(carrier === 'rtc' ? RTC_THREE_AGENT_KEYS_IN_ORDER : []).flatMap((key) =>
+                    ...(carrier === 'rtc' ? RTC_THREE_AGENT_KEYS_IN_ORDER : carrier === 'rtc-with-ws-fallback' ? ROOM_RTC_KEYS : []).flatMap((key) =>
                         ['sender', 'receiver', 'recipient-b'].map((role) => `alm-${carrier}-${key}-${role}`)
                     )
                 ]);
@@ -581,6 +602,7 @@ describe('alm-conformance recipe family', () => {
             'paced-isolation-lists',
             'repair-exhausted',
             ...GRANTED_RTC_THREE_AGENT_KEYS,
+            ...ROOM_RTC_KEYS,
             'receipted-relay-path',
             ...RELAYED_GAP_RENEWAL_KEYS
         ];
@@ -774,10 +796,10 @@ describe('alm-conformance recipe family', () => {
         }
     });
 
-    it('routes every carrier over one room WS topic the product admits, the world cell over its own app topic and the granted cells over the granted topic', () => {
+    it('routes every carrier over one room WS topic the product admits, the world cell over its own app topic, the granted cells over the granted topic and the topic-policy cells from a members connect onto it', () => {
         for (const carrier of ALM_CONFORMANCE_CARRIERS) {
             const scenarios = createAlmConformanceRecipes(toConformanceInput(carrier));
-            const topicIdsOf = (cell: 'world' | 'granted' | 'members') =>
+            const topicIdsOf = (cell: ReturnType<typeof toTopicCell>) =>
                 toAllRoleRecipes(scenarios.filter((scenario) => toTopicCell(scenario) === cell))
                     .flatMap((recipe) => recipe.commands.filter((command) => !isWorldSend(command)).flatMap(toRoutedTopicIds));
             const worldSends = toAllRoleRecipes(scenarios).flatMap((recipe) => recipe.commands.filter(isWorldSend));
@@ -789,6 +811,8 @@ describe('alm-conformance recipe family', () => {
             expect(new Set(worldSends.flatMap(toRoutedTopicIds))).toEqual(new Set([WORLD_TOPIC_ID]));
             // A cell's cues travel on the members topic, beside its granted publications.
             expect(new Set(topicIdsOf('granted'))).toEqual(new Set([GRANTED_TOPIC_ID, CONFORMANCE_TOPIC_ID]));
+            // A topic-policy cell's connect declares the members topic, and its refused send names the granted one.
+            expect(new Set(topicIdsOf('topic-policy'))).toEqual(new Set([CONFORMANCE_TOPIC_ID, GRANTED_TOPIC_ID]));
         }
         for (const topicId of [CONFORMANCE_TOPIC_ID, WORLD_TOPIC_ID, GRANTED_TOPIC_ID]) {
             expect(validateRallarWsUserTopicId(topicId).errors).toEqual([]);
@@ -819,7 +843,10 @@ describe('alm-conformance recipe family', () => {
                 // alm-conformance-edge-order.
                 const pacedWindow = /-(paced-[a-z-]+|edge-order-live-stream)-receiver-received-\d+$/
                     .test(command.commandId ?? '');
-                if (durableOptInReceived1 || capacityReceived1 || fairnessWindow || pacedWindow) {
+                // edge-order-reload's arrivals wait out its held send, which outlives the reload's re-settle; pinned in
+                // alm-cell-resettle.
+                const reloadResettleWindow = /-edge-order-reload-receiver-received-7$/.test(command.commandId ?? '');
+                if (durableOptInReceived1 || capacityReceived1 || fairnessWindow || pacedWindow || reloadResettleWindow) {
                     continue;
                 }
                 expect({ windowMs: command.windowMs, timeoutMs: command.timeoutMs })
@@ -933,8 +960,10 @@ describe('alm-conformance recipe family', () => {
             'unicast-fallback',
             'server-command-refused-at-call',
             ...VOLATILE_BOUND_KEYS,
+            'ordered-track-rate',
             ...REPLY_ADDRESSED_KEYS_BY_CARRIER['rtc-with-ws-fallback'],
             'granted-rtc-revoked-publisher',
+            ...TOPIC_POLICY_KEYS,
             'backpressure-hands-over',
             'receipted-audience',
             'receipted-audience',
@@ -945,7 +974,8 @@ describe('alm-conformance recipe family', () => {
             ...LEADER_ACK_KEYS_BY_CARRIER['rtc-with-ws-fallback'],
             ...CLAIM_KEYS_BY_CARRIER['rtc-with-ws-fallback'],
             'durable-takeover',
-            ...FOUR_ROLE_KEYS
+            ...FOUR_ROLE_KEYS,
+            ...ROOM_RTC_KEYS
         ]);
         expect(
             createAlmConformanceRecipes(toConformanceInput('rtc')).map((scenario) => scenario.tags)
@@ -977,6 +1007,7 @@ describe('alm-conformance recipe family', () => {
             ['full'],
             ['full'],
             // The server command refused at its call, after the WS unicast receipt.
+            ['full'],
             ['full'],
             ['full'],
             ['full'],
@@ -1014,8 +1045,12 @@ describe('alm-conformance recipe family', () => {
             ['full'],
             // The granted rtc cells.
             ...[...GRANTED_RTC_TWO_AGENT_KEYS, GRANTED_RTC_PRINCIPAL_KEY, ...GRANTED_RTC_THREE_AGENT_KEYS].map(() => ['full']),
+            // The topic-policy cells.
+            ...TOPIC_POLICY_KEYS.map(() => ['full']),
             // The topic subscription cells, now that a receipted granted send rides rtc.
             ...FOUR_ROLE_KEYS.map(() => ['full']),
+            // The room frame proof cells, after the granted cells that keep the room's topology.
+            ...ROOM_RTC_KEYS.map(() => ['full']),
             // The receipted relay-path cell, after the granted relay cells.
             ['full'],
             // The gap renewal cells, after the granted relay cells.
@@ -1100,7 +1135,11 @@ describe('alm-conformance recipe family', () => {
             { kind: 'messages.received', count: 2, absent: true }
         ]);
         for (const carrier of ['rtc', 'rtc-with-ws-fallback'] as const) {
-            expect(orderingOf(carrier)?.sender.commands.some((command) => command.kind === 'wait'), carrier).toBe(false);
+            // The sender waits for no verdict: its one wait is the refill of the track's bucket before the gap.
+            expect(
+                orderingOf(carrier)?.sender.commands.filter((command) => command.kind === 'wait').map(({ commandId }) => commandId),
+                carrier
+            ).toEqual([`alm-${carrier}-ordering-resync-sender-ordered-track-refill-held-gap`]);
             expect(receiverTail(carrier), carrier).toMatchObject([
                 { kind: 'messages.received', count: 1, absent: false },
                 {

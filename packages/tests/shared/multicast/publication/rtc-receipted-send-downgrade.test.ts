@@ -16,9 +16,6 @@ import type { RtcRelayOverlayFixture } from '../rtc-relay-overlay-fixture.ts';
 
 const FORGED_RESOURCE = JSON.stringify({ text: 'forged by b' });
 
-/** The receipt window of an `at-least-once` send, after which its origin retries what is unconfirmed. */
-const ACK_TIMEOUT_MS = 2_000;
-
 /** The origin `a`, the forger `b` and the recipient `c`, each with its own registered key. */
 interface DowngradeRoom {
     readonly chain: RelayChain;
@@ -27,41 +24,36 @@ interface DowngradeRoom {
 }
 
 /**
- * Ruling 1 (D756): an origin-authenticated copy that asks a `receiver` or `leader` receipt is never a duplicate of an
- * admission that was not origin-authenticated. A forger's unsigned copy that asks no receipt can no longer turn the
- * origin's signed copy into a confirmed duplicate: the origin's copy is admitted as new, and answered for what the
- * recipient's application actually got.
+ * S1 and S2 (D759): every RTC room copy must carry its origin's proof, whatever receipt it asks. A forger's copy that
+ * takes a receipted send's id and asks no receipt is unsigned, so the first hop refuses it `missing-proof`: it admits
+ * nothing under the id, takes no sequence or supersedence key, and the origin's signed copy that follows is delivered
+ * and answered as a first copy.
  */
-describe('a forged unreceipted copy before the origin\'s receipted one (ruling 1)', () => {
+describe('a forged unreceipted copy before the origin\'s receipted one (S1, S2)', () => {
     useFakeClock();
 
-    it('answers no delivered for the origin\'s ordered copy whose sequence the forged copy already released', async () => {
+    it('refuses the forged copy that took an ordered send\'s sequence, and delivers the origin\'s copy in order, acknowledged', async () => {
         const room = await createDowngradeRoom();
         const originCopy = await sendFromOrigin(room, 'ordered', {}, { orderingKey: 'chat', seq: 1 });
 
         await room.recipient.receive(toDowngradedCopy(originCopy), 'b');
         await room.recipient.receive(originCopy, 'a');
         await acceptEach(room.origin, await room.recipient.readSent('a'));
-
-        for (let retry = 1; retry <= 3; retry++) {
-            await vi.advanceTimersByTimeAsync(ACK_TIMEOUT_MS * 2 ** retry);
-            for (const copy of room.origin.channels.c!.sent.slice(1)) {
-                await room.recipient.receive(structuredClone(copy), 'a');
-            }
-        }
         await vi.advanceTimersByTimeAsync(30_000);
 
-        // The ordering layer released that sequence for the forged copy: the origin's copy is dropped unanswered, so
-        // its receipt runs out with the recipient unconfirmed.
-        expect(readDeliveredResources(room.recipient)).toEqual([FORGED_RESOURCE]);
-        expect(await room.recipient.readSentControls('a')).toEqual([]);
-        expect(readConfirmed(room.origin, originCopy)).toBe(false);
+        expect(readAdmissionReasons(room.recipient)).toEqual(['unauthorized: missing-proof', 'admitted']);
+        expect(readDeliveredResources(room.recipient)).toEqual([originCopy.payload.resource]);
+        expect(room.recipient.delivered.map((message) => message.ordering?.seq)).toEqual([1]);
+        expect(toControlTuples(await room.recipient.readSentControls('b'))).toEqual([]);
+        expect(toControlTuples(await room.recipient.readSentControls('a'))).toEqual([['ack', 'c', 'delivered']]);
+        expect(readConfirmed(room.origin, originCopy)).toBe(true);
+        // Only the forger `b`, which the origin froze into the audience too, never answers: `c` stays confirmed.
         expect(room.origin.settlements.filter((settlement) => settlement.kind === 'receipt-exhausted')).toMatchObject([
-            { msgId: originCopy.id.msgId, confirmedPeerIds: [], unconfirmedPeerIds: expect.arrayContaining(['c']) }
+            { msgId: originCopy.id.msgId, confirmedPeerIds: ['c'], unconfirmedPeerIds: ['b'] }
         ]);
     });
 
-    it('answers no delivered for the origin\'s superseding copy whose key the forged copy already holds', async () => {
+    it('refuses the forged copy that took a superseding send\'s key, and delivers and confirms the origin\'s copy', async () => {
         const room = await createDowngradeRoom();
         const originCopy = await sendFromOrigin(room, 'superseding', {
             supersedence: { algo: 'latest-wins', opts: { supersedenceKey: 'board' } }
@@ -71,16 +63,11 @@ describe('a forged unreceipted copy before the origin\'s receipted one (ruling 1
         await room.recipient.receive(originCopy, 'a');
         await acceptEach(room.origin, await room.recipient.readSent('a'));
 
-        const delivered = readDeliveredResources(room.recipient);
-        const confirmed = readConfirmed(room.origin, originCopy);
-        // Confirmed only when the origin's content reached the application.
-        // The forged copy names the key's latest message by the same id, so the origin's copy is current and delivered.
-        expect(confirmed).toBe(delivered.includes(originCopy.payload.resource));
-        expect(delivered).toEqual([FORGED_RESOURCE, originCopy.payload.resource]);
-        expect(delivered[0]).toBe(FORGED_RESOURCE);
+        expect(readDeliveredResources(room.recipient)).toEqual([originCopy.payload.resource]);
+        expect(readConfirmed(room.origin, originCopy)).toBe(true);
     });
 
-    it('keeps a forged unreceipted copy that arrives after the origin\'s copy a duplicate: neither delivered nor answered', async () => {
+    it('refuses a forged unreceipted copy that arrives after the origin\'s copy: neither delivered nor answered', async () => {
         const room = await createDowngradeRoom();
         const originCopy = await sendFromOrigin(room, 'reverse', {});
 
@@ -92,28 +79,25 @@ describe('a forged unreceipted copy before the origin\'s receipted one (ruling 1
         expect(toControlTuples(await room.recipient.readSentControls('a'))).toEqual([['ack', 'c', 'delivered']]);
     });
 
-    it.each(['hop', 'subtree'] as const)('never upgrades a %s receipted copy: it stays a duplicate of the forged admission', async (algo) => {
+    it.each(['hop', 'subtree'] as const)('refuses a forged copy before a signed %s receipted copy, which it then delivers', async (algo) => {
         const room = await createDowngradeRoom();
-        const originCopy = await sendFromOrigin(room, `never-${algo}`, { ack: { algo } });
-        expect(originCopy.proof).toBeUndefined();
+        const originCopy = await sendFromOrigin(room, `signed-${algo}`, { ack: { algo } });
 
         await room.recipient.receive(toDowngradedCopy(originCopy), 'b');
         await room.recipient.receive(originCopy, 'a');
 
-        expect(readDeliveredResources(room.recipient)).toEqual([FORGED_RESOURCE]);
+        expect(originCopy.proof).toBeDefined();
+        expect(readAdmissionReasons(room.recipient)).toEqual(['unauthorized: missing-proof', 'admitted']);
+        expect(readDeliveredResources(room.recipient)).toEqual([originCopy.payload.resource]);
     });
 });
 
-describe('a relay that admitted a forged unreceipted copy (ruling 1)', () => {
+describe('a relay that receives a forged unreceipted copy first (D759 limit 3)', () => {
     useFakeClock();
 
-    // Limit: a stored canonical row is an immutable fact, so the relay never replaces the forged copy it forwarded with
-    // other content under the same id. It readmits the origin's copy for itself only: it delivers it, answers for
-    // itself, and forwards nothing more. Its leaf keeps only the forged content and is never confirmed over RTC; under
-    // `rtc-with-ws-fallback` the exhausted receipt hands the send to WS, whose copy the leaf readmits, authenticated by
-    // the server, and confirms (`al-inbound-origin-authenticated-readmission.test.ts`, the WS copy over a forged RTC
-    // copy).
-    it('readmits the origin\'s signed copy for itself only: its leaf holds the forged content alone and is not confirmed', async () => {
+    // The relay refuses the forged copy and stores nothing under the id, so the origin's signed copy that follows is its
+    // first admission: it delivers it, forwards it to its leaf with the origin's proof, and the leaf confirms it.
+    it('forwards the origin\'s later signed copy to its leaf, which delivers and confirms it', async () => {
         const chain = await createRelayChain(['a', 'b', 'r', 'c'], {});
         const origin = createRtcOriginOverlayFixture({
             snapshot: chain.snapshot,
@@ -136,14 +120,14 @@ describe('a relay that admitted a forged unreceipted copy (ruling 1)', () => {
         }
         await acceptEach(origin, await relay.readSent('a'));
 
-        expect(readDeliveredResources(relay)).toEqual([FORGED_RESOURCE, originCopy.payload.resource]);
-        expect((await relay.readSent('c')).map((copy) => copy.payload.resource)).toEqual([FORGED_RESOURCE]);
-        expect(readDeliveredResources(leaf)).toEqual([FORGED_RESOURCE]);
-        expect(toControlTuples(await leaf.readSentControls('r'))).toEqual([]);
-        expect(toControlTuples(await relay.readSentControls('a'))).toEqual([['ack', 'r', 'delivered']]);
+        expect(readAdmissionReasons(relay)).toEqual(['unauthorized: missing-proof', 'admitted']);
+        expect(readDeliveredResources(relay)).toEqual([originCopy.payload.resource]);
+        expect((await relay.readSent('c')).map((copy) => copy.proof)).toEqual([originCopy.proof]);
+        expect(readDeliveredResources(leaf)).toEqual([originCopy.payload.resource]);
+        expect(toControlTuples(await leaf.readSentControls('r'))).toEqual([['ack', 'c', 'delivered']]);
         expect(origin.settlements.filter((settlement) => settlement.kind === 'acknowledgement').at(-1)).toMatchObject({
-            confirmedRecipientPeerIds: ['r'],
-            complete: false
+            confirmedRecipientPeerIds: expect.arrayContaining(['r', 'c']),
+            complete: true
         });
     });
 });
@@ -200,4 +184,9 @@ function readConfirmed(origin: RtcOriginOverlayFixture, message: ALMessage): boo
 /** Each payload the session's application received, as the JSON string its envelope carries. */
 function readDeliveredResources(fixture: RtcRelayOverlayFixture): readonly string[] {
     return fixture.delivered.map((message) => message.payload.resource);
+}
+
+/** The admission outcome of each data frame the session received, in arrival order. */
+function readAdmissionReasons(fixture: RtcRelayOverlayFixture): readonly string[] {
+    return fixture.diagnostics.flatMap((event) => event.kind === 'admission-outcome' && !event.typeId.startsWith('al.control.') ? [event.reason] : []);
 }

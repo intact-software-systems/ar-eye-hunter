@@ -36,6 +36,14 @@ import { writeAlmCellStartEvents } from './write-alm-cell-start-events.ts';
 const ORDINARY_RUN_MS = 5_000;
 const FAIRNESS_SCENARIO_IDS = ['own-share-under-inbound', 'buffered-track-drains', 'churn-bounded-tracks'] as const;
 const SENDER_PROLOGUE = ['ensure-group', 'ensure-member', 'connect', 'storage-counters-connected'] as const;
+/** The buffered track's 66 sends on one key pass the shipped ordered track rate, so its sender connects at a raised one. */
+const RAISED_SENDER_PROLOGUE = [
+    'ensure-group',
+    'ensure-member',
+    'close-before-ordered-track-rate',
+    'connect',
+    'storage-counters-connected'
+] as const;
 const RECEIVER_PROLOGUE = ['ensure-group', 'ensure-member', 'connect'] as const;
 
 type FairnessScenarioId = (typeof FAIRNESS_SCENARIO_IDS)[number];
@@ -272,7 +280,7 @@ describe('buffered-track-drains', () => {
             // Seq 1 opens the receiver's track; seq 2 is held by its message id once its send returned it, so the
             // track's head stays monotonic while its arrival comes after seq 3 to 66.
             expect(toCommandNames(scenario.sender)).toEqual([
-                ...SENDER_PROLOGUE,
+                ...RAISED_SENDER_PROLOGUE,
                 'send-1',
                 'observe-transport-accepted-1',
                 'assert-sent-1',
@@ -361,7 +369,7 @@ describe('buffered-track-drains', () => {
         // The cue wait opens with the sender's body and covers every one of its commands before the cue, its storage
         // baseline first and the loop by its budget; it is the cell's longest step, so each role's recipe runs that
         // much past the ordinary budget.
-        const senderBodyMs = scenario.sender.commands.slice(SENDER_PROLOGUE.indexOf('storage-counters-connected'), cueSend + 2)
+        const senderBodyMs = scenario.sender.commands.slice(RAISED_SENDER_PROLOGUE.indexOf('storage-counters-connected'), cueSend + 2)
             .reduce((sum, command) => sum + (command.timeoutMs ?? 0), 0);
         expect(scenario.receiver.commands[cueWait]?.timeoutMs).toBe(senderBodyMs);
         expect(senderBodyMs).toBeGreaterThan(128_000);

@@ -272,6 +272,44 @@ const T2_STALE_CACHE_REFUSES_UNDER_RTC = {
     limit: 'Under `rtc` alone a cache older than the addressee\'s grant refuses a send the server would deliver'
 } as const satisfies AlmCarrierProof;
 
+/** R1: each browser session charges its own hop-ordered sends to their track's rate, whichever carrier it sends on. */
+const ORDERED_TRACK_PAST_ITS_RATE = {
+    kind: 'stated',
+    outcome: { kind: 'refused', by: 'origin', reason: 'capacity' },
+    proofs: [{ kind: 'lane-cell', scenarioKey: 'ordered-track-rate' }]
+} as const satisfies AlmCarrierMatrixCell;
+
+const BROWSER_TOPIC_POLICY_DISPATCH_TEST =
+    'packages/tests/shared-web/messages/publication/browser-topic-policy-dispatch.test.ts';
+
+/** A7 row 1: the page refuses a send on a server-declared granted topic whose sender holds no `publish`. */
+const GRANTED_TOPIC_SEND_REFUSED_AT_THE_ORIGIN = {
+    kind: 'unit-test',
+    testFile: BROWSER_TOPIC_POLICY_DISPATCH_TEST,
+    testName:
+        'row 1: refuses a lane send on a topic the server declares granted, as no-publish-grant from the cached room',
+    because:
+        'A members lane send on a topic the advertised policy declares granted, from a principal its cached room grants no `publish`, ends `rejected` `no-publish-grant` with no attempt and admits on neither carrier, whichever carrier it starts on.'
+} as const satisfies AlmCarrierProof;
+
+/** A7 row 2: the page refuses a live publication on a topic whose effective fanout is `outbox`. */
+const LIVE_PUBLICATION_ON_OUTBOX_TOPIC_REFUSED_AT_THE_ORIGIN = {
+    kind: 'unit-test',
+    testFile: BROWSER_TOPIC_POLICY_DISPATCH_TEST,
+    testName: 'row 2: refuses a live publication on a topic whose server fanout is outbox',
+    because:
+        'A live publication on a topic the advertised policy fans out to `outbox` ends `rejected` `unsupported` with no attempt and admits on neither carrier, whichever carrier it starts on.'
+} as const satisfies AlmCarrierProof;
+
+/** A7 row 5: the page refuses a WS leg on a topic the WS server does not carry, and an RTC leg carries it. */
+const TOPIC_WS_DOES_NOT_CARRY_DISPATCH = {
+    kind: 'unit-test',
+    testFile: BROWSER_TOPIC_POLICY_DISPATCH_TEST,
+    testName: 'row 5: refuses a WS leg on a topic the server does not carry, and an RTC leg carries it',
+    because:
+        'Under a policy without implicit topics, a send on an undeclared topic ends `rejected` `unsupported` with no attempt on a WS leg, and an RTC leg admits it; the dispatch can show no more of delivery than the RTC admission.'
+} as const satisfies AlmCarrierProof;
+
 /**
  * Each capability whose outcome differs by carrier on purpose, or that a single carrier proves, and what proves each
  * cell. A scenario a cell names runs over exactly the carriers that name it: it takes them from here
@@ -940,7 +978,8 @@ export const ALM_CARRIER_MATRIX = {
         }
     },
     'frame-without-proof': {
-        statement: 'A granted frame that carries no proof of its origin is refused by the page it reaches.',
+        statement:
+            'A room frame, granted or not, that carries no proof of its origin is refused by each page it reaches.',
         cells: {
             ws: {
                 kind: 'not-applicable',
@@ -949,12 +988,15 @@ export const ALM_CARRIER_MATRIX = {
             rtc: {
                 kind: 'stated',
                 outcome: { kind: 'refused', by: 'receiver', of: 'frame', code: 'missing-proof' },
-                proofs: [{ kind: 'lane-cell', scenarioKey: 'granted-rtc-missing-proof' }]
+                proofs: [
+                    { kind: 'lane-cell', scenarioKey: 'granted-rtc-missing-proof' },
+                    { kind: 'lane-cell', scenarioKey: 'room-rtc-missing-proof' }
+                ]
             },
             'rtc-with-ws-fallback': {
                 kind: 'stated',
                 outcome: { kind: 'refused', by: 'receiver', of: 'frame', code: 'missing-proof' },
-                proofs: [{
+                proofs: [{ kind: 'lane-cell', scenarioKey: 'room-rtc-missing-proof' }, {
                     kind: 'unit-test',
                     testFile: RTC_RELAY_PUBLICATION_PROOF_TEST,
                     testName: 'drops a frame without a proof at the first hop',
@@ -966,7 +1008,7 @@ export const ALM_CARRIER_MATRIX = {
     },
     'frame-with-forged-sender': {
         statement:
-            'A granted frame rewritten to name another member as its sender, under that member\'s registered key id, is refused by each page it reaches.',
+            'A room frame, granted or not, rewritten to name another member as its sender, under that member\'s registered key id, is refused by each page it reaches.',
         cells: {
             ws: {
                 kind: 'not-applicable',
@@ -975,12 +1017,16 @@ export const ALM_CARRIER_MATRIX = {
             rtc: {
                 kind: 'stated',
                 outcome: { kind: 'refused', by: 'receiver', of: 'frame', code: 'invalid-signature' },
-                proofs: [{ kind: 'lane-cell', scenarioKey: 'granted-rtc-forged-sender' }]
+                proofs: [
+                    { kind: 'lane-cell', scenarioKey: 'granted-rtc-forged-sender' },
+                    { kind: 'lane-cell', scenarioKey: 'room-rtc-forged-sender' }
+                ]
             },
             'rtc-with-ws-fallback': {
                 kind: 'stated',
                 outcome: { kind: 'refused', by: 'receiver', of: 'frame', code: 'invalid-signature' },
                 proofs: [
+                    { kind: 'lane-cell', scenarioKey: 'room-rtc-forged-sender' },
                     {
                         kind: 'unit-test',
                         testFile: 'packages/tests/shared/al-contracts/publication-proof/al-publication-proof.test.ts',
@@ -1005,6 +1051,26 @@ export const ALM_CARRIER_MATRIX = {
                             'A hop that finds the named member\'s key drops the frame `unauthorized: invalid-signature` and forwards nothing; its admission is given the frame and its channel peer, not the strategy that sent it.'
                     }
                 ]
+            }
+        }
+    },
+    'forged-ordered-sequence': {
+        statement:
+            'An ordered room send whose sequence a member\'s unsigned forged copy under the origin\'s id took first (D759) is still delivered in order: the recipient refuses the forged copy for its missing proof, so its track enters at the origin\'s own copy.',
+        cells: {
+            ws: {
+                kind: 'not-applicable',
+                because: WS_SEND_CARRIES_NO_PROOF
+            },
+            rtc: {
+                kind: 'stated',
+                outcome: { kind: 'delivered' },
+                proofs: [{ kind: 'lane-cell', scenarioKey: 'room-rtc-forged-ordered-sequence' }]
+            },
+            'rtc-with-ws-fallback': {
+                kind: 'stated',
+                outcome: { kind: 'delivered' },
+                proofs: [{ kind: 'lane-cell', scenarioKey: 'room-rtc-forged-ordered-sequence' }]
             }
         }
     },
@@ -1167,6 +1233,100 @@ export const ALM_CARRIER_MATRIX = {
                 proofs: [{
                     kind: 'unproven',
                     closedBy: 'one lifecycle across the hand-over to WS, then `fenced-catch-up` over this carrier'
+                }]
+            }
+        }
+    },
+    'ordered-track-past-its-rate': {
+        statement:
+            'A hop-ordered track past its rate is refused at the call: the session that sends it ends the send `rejected`, limit `ordered-track-rate`, before any carrier attempt, so no carrier, WS included, carries it.',
+        cells: {
+            ws: ORDERED_TRACK_PAST_ITS_RATE,
+            rtc: ORDERED_TRACK_PAST_ITS_RATE,
+            'rtc-with-ws-fallback': ORDERED_TRACK_PAST_ITS_RATE
+        }
+    },
+    'granted-topic-send-without-grant-row': {
+        statement:
+            'A member\'s send on a topic the WS server declares granted, which no channel of its page declares granted and whose sender holds no `publish`, is refused by the sender\'s page before any carrier takes it.',
+        cells: {
+            ws: {
+                kind: 'stated',
+                outcome: { kind: 'refused', by: 'origin', reason: 'no-publish-grant' },
+                proofs: [
+                    { kind: 'lane-cell', scenarioKey: 'granted-topic-send-without-grant' },
+                    GRANTED_TOPIC_SEND_REFUSED_AT_THE_ORIGIN
+                ]
+            },
+            rtc: {
+                kind: 'stated',
+                outcome: { kind: 'refused', by: 'origin', reason: 'no-publish-grant' },
+                proofs: [
+                    { kind: 'lane-cell', scenarioKey: 'granted-topic-send-without-grant' },
+                    GRANTED_TOPIC_SEND_REFUSED_AT_THE_ORIGIN
+                ]
+            },
+            'rtc-with-ws-fallback': {
+                kind: 'stated',
+                outcome: { kind: 'refused', by: 'origin', reason: 'no-publish-grant' },
+                proofs: [
+                    { kind: 'lane-cell', scenarioKey: 'granted-topic-send-without-grant' },
+                    GRANTED_TOPIC_SEND_REFUSED_AT_THE_ORIGIN
+                ]
+            }
+        }
+    },
+    'live-publication-on-outbox-topic': {
+        statement:
+            'A live publication on a topic whose fanout on the WS server is `outbox` is refused by the sender\'s page before any carrier takes it.',
+        cells: {
+            ws: {
+                kind: 'stated',
+                outcome: { kind: 'refused', by: 'origin', reason: 'unsupported' },
+                proofs: [
+                    { kind: 'lane-cell', scenarioKey: 'live-publication-on-outbox-topic' },
+                    LIVE_PUBLICATION_ON_OUTBOX_TOPIC_REFUSED_AT_THE_ORIGIN
+                ]
+            },
+            rtc: {
+                kind: 'stated',
+                outcome: { kind: 'refused', by: 'origin', reason: 'unsupported' },
+                proofs: [
+                    { kind: 'lane-cell', scenarioKey: 'live-publication-on-outbox-topic' },
+                    LIVE_PUBLICATION_ON_OUTBOX_TOPIC_REFUSED_AT_THE_ORIGIN
+                ]
+            },
+            'rtc-with-ws-fallback': {
+                kind: 'stated',
+                outcome: { kind: 'refused', by: 'origin', reason: 'unsupported' },
+                proofs: [
+                    { kind: 'lane-cell', scenarioKey: 'live-publication-on-outbox-topic' },
+                    LIVE_PUBLICATION_ON_OUTBOX_TOPIC_REFUSED_AT_THE_ORIGIN
+                ]
+            }
+        }
+    },
+    'topic-ws-does-not-carry': {
+        statement:
+            'A send on a topic the WS server does not carry is a peer-only send: the sender\'s page refuses a WS leg before WS takes it, and RTC carries it; a hand-over to WS ends it refused at the origin.',
+        cells: {
+            ws: {
+                kind: 'stated',
+                outcome: { kind: 'refused', by: 'origin', reason: 'unsupported' },
+                proofs: [TOPIC_WS_DOES_NOT_CARRY_DISPATCH]
+            },
+            rtc: {
+                kind: 'stated',
+                outcome: { kind: 'delivered' },
+                proofs: [TOPIC_WS_DOES_NOT_CARRY_DISPATCH]
+            },
+            'rtc-with-ws-fallback': {
+                kind: 'stated',
+                outcome: { kind: 'delivered' },
+                proofs: [{
+                    ...TOPIC_WS_DOES_NOT_CARRY_DISPATCH,
+                    because:
+                        'The send starts on RTC, which admits it; a leg handed to WS is a WS leg, which the same test shows refused `unsupported` with no attempt. The lane cannot stage the topic: its server allows implicit topics.'
                 }]
             }
         }

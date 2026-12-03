@@ -221,6 +221,12 @@ export interface CreateInboundTestRuntimeInput {
     readonly isRoutedPeerReady?: ALInboundMessageRuntime.Dependencies['isRoutedPeerReady'];
     /** Absent, every gap NACK is granted the wire limit, as on a runtime with no overlay. */
     readonly readGapNackRelayHops?: ALInboundMessageRuntime.Dependencies['readGapNackRelayHops'];
+    /** Absent, the runtime relays no origin-addressed ACK, as a browser session does. */
+    readonly readRelayedAckRejection?: ALInboundMessageRuntime.Dependencies['readRelayedAckRejection'];
+    /** Absent, the runtime relays no session's NACK or repair, as a browser session does. */
+    readonly readRelayedRepairRequestRejection?: ALInboundMessageRuntime.Dependencies['readRelayedRepairRequestRejection'];
+    /** Absent hands no control over, as a runtime without an outbound owner does. */
+    readonly onControlMessage?: ALInboundMessageRuntime.Dependencies['onControlMessage'];
 }
 
 /** The runtime never owns its engine here: a test drives every round it runs beyond a commit's own. */
@@ -260,6 +266,9 @@ export function createInboundTestRuntime(input: CreateInboundTestRuntimeInput): 
         isLayoutChildPeer: () => false,
         isRoutedPeerReady: input.isRoutedPeerReady ?? (() => false),
         readPendingAdmissionAuthority: input.readPendingAdmissionAuthority,
+        readRelayedAckRejection: input.readRelayedAckRejection,
+        readRelayedRepairRequestRejection: input.readRelayedRepairRequestRejection,
+        onControlMessage: input.onControlMessage,
         onReplayAdmitted: input.onReplayAdmitted,
         dispatchInboxEntry: async (entry) => {
             const msg = decodePersistedALMessage(entry.resource);
@@ -388,11 +397,9 @@ export async function readInboundTestAdmission(
 ): Promise<ALInboundCommitBundle> {
     const nowMs = Date.now();
     const read = await readInboundTestDecisionSurface(admissionStore, msg, nowMs);
-    const plan = planInboundTestMessage(msg, INBOUND_TEST_SOURCE, computeALInboundPlanningObservations(read, false));
+    const plan = planInboundTestMessage(msg, INBOUND_TEST_SOURCE, computeALInboundPlanningObservations(read));
     const facts = readALInboundEffectFacts(nowMs, INBOUND_TEST_EFFECT_PREPARATION, () => AL_GAP_NACK_RELAY_HOP_LIMIT);
     return computeALInboundAdmission({
-        originAuthenticated: false,
-        readmission: false,
         read,
         plan,
         facts,

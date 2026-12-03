@@ -36,6 +36,7 @@ import type {
     ALDeliveryRefusalReason,
     ALDeliveryState
 } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
+import type { ALOrderedTrackRateLimits } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import type { ALVolatileSessionLimits } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type { GroupActivationCondition } from '@shared/api/group-lifecycle/activation-status/compute-group-activation-condition.ts';
@@ -145,6 +146,8 @@ export interface BlackBoxRallarConfig extends Pick<RallarOperationOptions, 'rtcC
     readonly almVolatileLimits?: ALVolatileSessionLimits;
     /** Harness-only: lowers the publication stage limits of the session this connect initialises (D477). */
     readonly almPublicationLimits?: ALPublicationStageLimits;
+    /** Harness-only: raises or lowers the ordered track rate of the session this connect initialises. */
+    readonly almOrderedTrackRate?: ALOrderedTrackRateLimits;
     /** Harness recording only; omission records ALM events. */
     readonly almDiagnostics?: boolean;
     /**

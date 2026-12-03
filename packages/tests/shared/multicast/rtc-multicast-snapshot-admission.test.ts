@@ -10,6 +10,7 @@ import { AL_RTC_OVERLAY_CAPABILITIES, toALCarrierQosInputProvider } from '@share
 import {
     newALBroadcastMessage,
     newALMulticastMessage,
+    newALUnicastMessage,
     type ALMessage
 } from '@shared/al-contracts/al-contract.ts';
 import { decodeALOutboundTransportMessage } from '@shared/alm/outbound/al-outbound-transport-message.ts';
@@ -26,9 +27,10 @@ import { toRateLimiter } from '@shared/resilience/rate-limiter.ts';
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 
 import { createGroupSnapshotFixture } from '../../shared-web/authoritative-group-fixtures.ts';
-import { UNAVAILABLE_PUBLICATION_CRYPTO } from '../signature/publication-crypto-fixtures.ts';
+import { ROOM_PUBLICATION_CRYPTO, ROOM_PUBLICATION_KEY } from '../signature/publication-crypto-fixtures.ts';
 import { NO_RTC_GRANTED_TOPICS } from './rtc-granted-topic-reader-fixtures.ts';
-import { KEYLESS_PUBLICATION_VERIFIER } from './rtc-publication-proof-verifier-fixtures.ts';
+import { signPublication } from './rtc-publication-proof-fixtures.ts';
+import { createRoomPublicationVerifier } from './rtc-publication-proof-verifier-fixtures.ts';
 import { NO_RTC_TOPIC_SUBSCRIPTIONS } from './rtc-topic-subscription-reader-fixtures.ts';
 
 const roomRef = { applicationId: 'app-1', workspaceId: 'workspace-1', groupId: 'room-1' };
@@ -51,35 +53,31 @@ describe('RTC multicast snapshot admission at the cache boundary', () => {
         expect(plan.nack).toMatchObject({ enabled: true, toPeerId: 'peer-1', reason: 'not-yet-in-sync' });
     });
 
-    it('replans the same inbound message after the exact snapshot catches up', () => {
+    it('replans the same inbound message after the exact snapshot catches up', async () => {
         const groupCache = new LatestRepository<string, GroupSnapshot>();
         const manager = createDefaultSnapshotAdmissionManager(groupCache);
-        const message = createRoomMessage('multicast');
+        const message = await createSignedRoomMessage();
         const stale = createSnapshot();
         groupCache.accept('room-1', { ...stale, group: { ...stale.group, snapshotVersion: 1 } });
 
-        expect(manager.planIncomingMessage(message, { kind: 'rtc-peer', peerId: 'peer-1' }, ARRIVING).dropReason).toBe(
+        expect((await planVerified(manager, message, { kind: 'rtc-peer', peerId: 'peer-1' }, ARRIVING)).dropReason).toBe(
             'not-yet-in-sync: Awaiting the required room snapshot version'
         );
         groupCache.accept('room-1', createSnapshot());
 
-        const admitted = manager.planIncomingMessage(message, { kind: 'rtc-peer', peerId: 'peer-1' }, ARRIVING);
+        const admitted = await planVerified(manager, message, { kind: 'rtc-peer', peerId: 'peer-1' }, ARRIVING);
         expect(admitted.dropReason).toBeUndefined();
         expect(admitted.localDelivery.enabled).toBe(true);
         expect(admitted.nack.enabled).toBe(false);
     });
 
-    it.each(
-        [
-            { mode: 'multicast', deliversToNonmember: false },
-            { mode: 'broadcast', deliversToNonmember: false }
-        ] as const
-    )('uses a current scoped snapshot without an overlay for $mode', ({ mode, deliversToNonmember }) => {
+    it('uses a current scoped snapshot without an overlay for a signed room multicast', async () => {
         const groupCache = new LatestRepository<string, GroupSnapshot>();
         groupCache.accept('not-an-overlay-key', createSnapshot());
         const manager = createDefaultSnapshotAdmissionManager(groupCache);
+        const message = await createSignedRoomMessage();
 
-        const plan = manager.planIncomingMessage(createRoomMessage(mode), { kind: 'rtc-peer', peerId: 'peer-1' }, ARRIVING);
+        const plan = await planVerified(manager, message, { kind: 'rtc-peer', peerId: 'peer-1' }, ARRIVING);
 
         expect(plan.dropReason).toBeUndefined();
         expect(plan.localDelivery.enabled).toBe(true);
@@ -89,9 +87,20 @@ describe('RTC multicast snapshot admission at the cache boundary', () => {
             activeSessions: snapshot.activeSessions.filter((session) => session.sessionId !== 'self'),
             onlineMemberCount: 2
         });
-        expect(manager.planIncomingMessage(createRoomMessage(mode), { kind: 'rtc-peer', peerId: 'peer-1' }, ARRIVING).localDelivery.enabled).toBe(
-            deliversToNonmember
-        );
+        expect((await planVerified(manager, message, { kind: 'rtc-peer', peerId: 'peer-1' }, ARRIVING)).localDelivery.enabled).toBe(false);
+    });
+
+    it('refuses a room broadcast its room authorizes as unauthorized: every origin freezes one, so none arrives unfrozen', () => {
+        const groupCache = new LatestRepository<string, GroupSnapshot>();
+        groupCache.accept('room-1', createSnapshot());
+        const manager = createDefaultSnapshotAdmissionManager(groupCache);
+
+        const plan = manager.planIncomingMessage(createRoomMessage('broadcast'), { kind: 'rtc-peer', peerId: 'peer-1' }, ARRIVING);
+
+        expect(plan.dropReason).toBe('unauthorized: missing-proof');
+        expect(plan.localDelivery.enabled).toBe(false);
+        expect(plan.forwarding).toMatchObject({ enabled: false, nextHopPeerIds: [] });
+        expect(plan.nack.enabled).toBe(false);
     });
 
     it('does not substitute another workspace snapshot sharing the room id', () => {
@@ -155,13 +164,15 @@ describe('RTC multicast snapshot admission at the cache boundary', () => {
         { expiresAtEpochMs: 1_001, dropReason: undefined },
         { expiresAtEpochMs: 1_000, dropReason: 'unauthorized' },
         { expiresAtEpochMs: 999, dropReason: 'unauthorized' }
-    ])('uses the outbound clock for snapshot expiry at $expiresAtEpochMs', ({ expiresAtEpochMs, dropReason }) => {
+    ])('uses the outbound clock for snapshot expiry at $expiresAtEpochMs', async ({ expiresAtEpochMs, dropReason }) => {
         const groupCache = new LatestRepository<string, GroupSnapshot>();
         const snapshot = createSnapshot();
         groupCache.accept('room-1', { ...snapshot, group: { ...snapshot.group, expiresAtEpochMs } });
         const manager = createDefaultSnapshotAdmissionManager(groupCache);
 
-        expect(manager.planIncomingMessage(createRoomMessage('multicast'), { kind: 'rtc-peer', peerId: 'peer-1' }, ARRIVING).dropReason).toBe(dropReason);
+        const plan = await planVerified(manager, await createSignedRoomMessage(), { kind: 'rtc-peer', peerId: 'peer-1' }, ARRIVING);
+
+        expect(plan.dropReason).toBe(dropReason);
     });
 
     it.each([
@@ -211,12 +222,12 @@ describe('RTC multicast snapshot admission at the cache boundary', () => {
         expect(plan.nack).toMatchObject({ enabled: true, toPeerId: fromPeerId, reason: 'not-yet-in-sync' });
     });
 
-    it('drops a frame carrying a proof on a topic its current snapshot does not grant', () => {
+    it('drops a room unicast carrying a proof, which no frame that needs none may carry', () => {
         const groupCache = new LatestRepository<string, GroupSnapshot>();
         groupCache.accept('room-1', createSnapshot());
         const manager = createDefaultSnapshotAdmissionManager(groupCache);
         const proven: ALMessage = {
-            ...createRoomMessage('multicast'),
+            ...createRoomUnicast(),
             proof: { alg: 'ES256', keyId: 'k'.repeat(43), signature: 's'.repeat(86) }
         };
 
@@ -230,16 +241,12 @@ describe('RTC multicast snapshot admission at the cache boundary', () => {
         expect(plan.nack.enabled).toBe(false);
     });
 
-    it('holds a frame carrying a proof on a topic it cannot judge yet not-yet-in-sync: no snapshot of its room is readable', () => {
+    it('holds a signed room send not-yet-in-sync while no snapshot of its room is readable to judge its key', async () => {
         const manager = createDefaultSnapshotAdmissionManager(new LatestRepository<string, GroupSnapshot>());
-        const proven: ALMessage = {
-            ...createRoomMessage('multicast'),
-            proof: { alg: 'ES256', keyId: 'k'.repeat(43), signature: 's'.repeat(86) }
-        };
 
-        const plan = manager.planIncomingMessage(proven, { kind: 'rtc-peer', peerId: 'peer-1' }, ARRIVING);
+        const plan = await planVerified(manager, await createSignedRoomMessage(), { kind: 'rtc-peer', peerId: 'peer-1' }, ARRIVING);
 
-        expect(plan.dropReason).toBe('not-yet-in-sync: authority-ahead');
+        expect(plan.dropReason).toBe('not-yet-in-sync: Awaiting a room authority observation');
         expect(plan.localDelivery.enabled).toBe(false);
         expect(plan.forwarding).toMatchObject({ enabled: false, nextHopPeerIds: [] });
     });
@@ -311,12 +318,12 @@ describe('a copy this session admitted before, planned again at the cache bounda
     it.each([
         { relayState: 'the receiver holds no server topology yet', toSnapshot: () => createSnapshot() },
         { relayState: 'its relay has left the room', toSnapshot: () => withoutMember(withoutSession(createSnapshot(), 'peer-2'), 'peer-2') }
-    ])('delivers it though $relayState', ({ toSnapshot }) => {
+    ])('delivers it though $relayState', async ({ toSnapshot }) => {
         const groupCache = new LatestRepository<string, GroupSnapshot>();
         groupCache.accept('room-1', toSnapshot());
         const manager = createDefaultSnapshotAdmissionManager(groupCache);
 
-        const plan = manager.planIncomingMessage(createRoomMessage('multicast'), relay, ADMITTED);
+        const plan = await planVerified(manager, await createSignedRoomMessage(), relay, ADMITTED);
 
         expect(plan.dropReason).toBeUndefined();
         expect(plan.localDelivery.enabled).toBe(true);
@@ -352,8 +359,8 @@ function createDefaultSnapshotAdmissionManager(
         faultPort: createPassThroughTransportFaultPort(),
         dequeueResilience: createDefaultALOutboundDequeueResilience(),
         grantedTopics: NO_RTC_GRANTED_TOPICS,
-        publicationCrypto: UNAVAILABLE_PUBLICATION_CRYPTO,
-        publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
+        publicationCrypto: ROOM_PUBLICATION_CRYPTO,
+        publicationVerifier: createRoomPublicationVerifier(groupCache),
         topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
         selfPrincipalId: 'self'
     });
@@ -388,6 +395,38 @@ function createRoomMessage(mode: 'multicast' | 'broadcast'): ALMessage {
     });
 }
 
+/** `peer-1`'s room multicast as its origin sends it: frozen to `self` and `peer-2` at snapshot 2, and signed. */
+async function createSignedRoomMessage(): Promise<ALMessage> {
+    const message = createRoomMessage('multicast');
+    return await signPublication(ROOM_PUBLICATION_CRYPTO, {
+        ...message,
+        targets: { mode: 'multicast', groupRef: roomRef, minSnapshotVersion: 2, recipientPeerIds: ['self', 'peer-2'], snapshotVersion: 2 }
+    });
+}
+
+function createRoomUnicast(): ALMessage {
+    return newALUnicastMessage({
+        createdAtEpochMs: Date.now(),
+        senderId: 'peer-1',
+        route: { topicId: 'chat', contextId: 'room-1', resourceId: 'rtc-message' },
+        toPeerId: 'self',
+        typeId: 'chat.message',
+        resource: { text: 'hello' },
+        options: { groupRef: roomRef }
+    });
+}
+
+/** A frame is planned only after this page's verifier judged its proof, as the inbound runtime awaits it. */
+async function planVerified(
+    manager: WebRtcOverlayMulticastManager,
+    message: ALMessage,
+    source: Parameters<WebRtcOverlayMulticastManager['planIncomingMessage']>[1],
+    plan: Parameters<WebRtcOverlayMulticastManager['planIncomingMessage']>[2]
+) {
+    await manager.verifyPublicationProof(message);
+    return manager.planIncomingMessage(message, source, plan);
+}
+
 /** A room message from `peer-1` stamped with the roster version its origin froze it at. */
 function createRosterStampedRoomMessage(rosterVersion: number): ALMessage {
     return newALMulticastMessage({
@@ -401,9 +440,14 @@ function createRosterStampedRoomMessage(rosterVersion: number): ALMessage {
     });
 }
 
+/** The room of `self`, `peer-1` and `peer-2`, each session registering the room key. */
 function createSnapshot(): GroupSnapshot {
     const snapshot = createGroupSnapshotFixture({ ...roomRef, sessionIds: ['self', 'peer-1', 'peer-2'] });
-    return { ...snapshot, group: { ...snapshot.group, snapshotVersion: 2 } };
+    return {
+        ...snapshot,
+        group: { ...snapshot.group, snapshotVersion: 2 },
+        activeSessions: snapshot.activeSessions.map((session) => ({ ...session, publicationKey: ROOM_PUBLICATION_KEY }))
+    };
 }
 
 function withoutSession(snapshot: GroupSnapshot, sessionId: string): GroupSnapshot {

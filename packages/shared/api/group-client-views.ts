@@ -152,3 +152,10 @@ export function isSessionInGroup(
 ): boolean {
     return readGroupMemberSessionIds(snapshot).includes(sessionId);
 }
+
+/** Whether the room names `sessionId` an active session that has asked to drain before it leaves. */
+export function isGroupSessionDraining(snapshot: AnyGroupPresence, sessionId: string): boolean {
+    return snapshot.activeSessions.some((session) =>
+        session.sessionId === sessionId && session.drainingAtEpochMs !== null
+    );
+}

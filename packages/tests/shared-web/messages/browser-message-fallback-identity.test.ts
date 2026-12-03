@@ -10,6 +10,7 @@ import {
     newALUnicastMessage
 } from '@shared/al-contracts/al-contract.ts';
 import { toALFrozenMulticastMessage } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
+import { decodeALMessageValue } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { signALPublicationProof, verifyALPublicationProof } from '@shared/al-contracts/publication-proof/al-publication-proof.ts';
 import { computeRtcFrozenAudienceRefusal } from '@shared/multicast/web-rtc-overlay-frozen-audience.ts';
 import {
@@ -35,7 +36,6 @@ import { BrowserRallarMessageSender } from '@shared-web/browser/messages/browser
 import { BrowserSessionDeliveries } from '@shared-web/browser/messages/browser-session-deliveries.ts';
 import { BrowserTypedMessageChannels } from '@shared-web/browser/messages/browser-typed-message-channels.ts';
 import { EdgeOrderSendStreams } from '@shared-web/browser/messages/edge-order/edge-order-send-streams.ts';
-import { BrowserGrantedTopics } from '@shared-web/browser/messages/publication/browser-granted-topics.ts';
 import { BrowserPublicationStages } from '@shared-web/browser/messages/publication/browser-publication-stages.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALDurabilityAlgo } from '@shared/al-contracts/al-policy.ts';
@@ -44,7 +44,6 @@ import { resolveALDeliveryReceiptAlgo } from '@shared/alm/delivery/resolve-al-de
 import type { ALOutboundDispatchPlan, ALOutboundEnqueueResult, ALOutboundMessageRuntime } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { Either } from '@shared/resilience/Either.ts';
-import { NO_RTC_GRANTED_TOPICS } from '../../shared/multicast/rtc-granted-topic-reader-fixtures.ts';
 import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
 
 beforeEach(() => {
@@ -93,6 +92,44 @@ describe('typed message fallback identity', () => {
         expect((await verifyALPublicationProof({ subtle, publicKey, message: copy })).right).toBe(copy);
         serverNowMs = 101_000;
         expect(handle.lifecycle().state).toBe('expired');
+    });
+
+    it('hands WS the granted frame its RTC admission froze, marked and signed, which the WS server ingress decodes (Q5)', async () => {
+        const { subtle, keyPair } = ROOM_PUBLICATION_CRYPTO;
+        const fixture = createChannel({
+            firstVerdict: ADMITTED_VERDICT,
+            firstPlanner: (msg) => ({
+                msg: toGrantedFrozenMessage(msg),
+                lane: 'volatile',
+                preparedMessages: [],
+                dropReasonCode: undefined,
+                recordsSentPositions: ['b']
+            }),
+            firstSigner: async (message) =>
+                (await signALPublicationProof({ subtle, keyPair, message })).mapBoth((failure) => failure.message, (signed) => signed)
+        });
+        const handle = await fixture.channel.send({ action: 'ready' }, { ack: 'receiver' });
+        await handle.wait({ until: AL_DELIVERY_ADMITTED_STATES });
+        fixture.settlements.rtc({
+            kind: 'receipt-exhausted',
+            msgId: handle.msgId,
+            carrier: 'rtc',
+            atMs: Date.now(),
+            mode: 'receiver',
+            confirmedPeerIds: [],
+            unconfirmedPeerIds: ['b'],
+            outsideAudiencePeerIds: [],
+            cause: 'budget',
+            detail: 'Receipt budget elapsed.',
+            traceId: handle.traceId
+        });
+        await vi.waitFor(() => expect(fixture.attempts.map((attempt) => attempt.carrier)).toEqual(['rtc', 'ws']));
+
+        const copy = fixture.attempts[1]!.message;
+        expect(copy.targets).toMatchObject({ mode: 'multicast', recipientPeerIds: ['b'], snapshotVersion: 4, granted: true });
+        const publicKey = await subtle.importKey('jwk', keyPair.publicJwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+        expect((await verifyALPublicationProof({ subtle, publicKey, message: copy })).right).toBe(copy);
+        expect(decodeALMessageValue(JSON.parse(JSON.stringify(copy))).left).toBeUndefined();
     });
 
     it.each(['rtc-with-ws-fallback', 'ws-then-rtc'] as const)(
@@ -675,8 +712,7 @@ function createChannel(input: ChannelInput): ChannelFixture {
             deliveries,
             sessionDeliveries,
             publicationStages: new BrowserPublicationStages(),
-            readPublicationPermissions: () => undefined,
-            grantedTopics: NO_RTC_GRANTED_TOPICS
+            readPublicationPermissions: () => undefined
         }),
         inputValidator,
         connect: async () => context,
@@ -698,7 +734,6 @@ function createChannel(input: ChannelInput): ChannelFixture {
                 throw new Error('No channel in this test subscribes.');
             }
         },
-        grantedTopics: new BrowserGrantedTopics({ findGroupSnapshot: () => undefined }),
         edgeOrder: { declareEdgeOrder: () => {} }
     });
     return {
@@ -729,6 +764,13 @@ function freezeMessage(message: ALMessage): void {
     }
     Object.freeze(message.targets);
     Object.freeze(message);
+}
+
+/** The room multicast an RTC origin froze as a granted publication: one recipient, and the mark its proof signs. */
+function toGrantedFrozenMessage(msg: ALMessage): ALMessage {
+    return msg.targets?.mode === 'multicast'
+        ? { ...msg, targets: { ...msg.targets, recipientPeerIds: ['b'], snapshotVersion: 4, granted: true } }
+        : msg;
 }
 
 class ChannelAdmission {

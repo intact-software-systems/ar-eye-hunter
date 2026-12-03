@@ -395,6 +395,7 @@ describe('spectator admission and promotion', () => {
                 generationVersion: 1,
                 connectionGenerationId: 'connection',
                 publicationKey: null,
+                drainingAtEpochMs: null,
                 status: 'active' as const,
                 connectedAtEpochMs: 1_000,
                 lastHeartbeatAtEpochMs: 1_000,

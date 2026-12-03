@@ -3,6 +3,7 @@ import type { RallarBlackBoxTestCommand } from '../../../../rallar-black-box-tes
 import { ALM_CONFORMANCE_THREE_AGENT_ROLES } from '../../alm-conformance-roles.ts';
 import {
     FULL_TAGS,
+    type AlmCellResettle,
     type AlmConformanceScenarioDefinition,
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
@@ -22,9 +23,22 @@ import {
     toCueListenCommands,
     toPublishUntilConfirmedCommands
 } from '../topic-subscription/topic-subscription-publications.ts';
-import { GRANTED_RTC_CARRIERS, toRtcArrivalWait } from './granted-rtc-commands.ts';
+import { GRANTED_RTC_CARRIERS } from './granted-rtc-commands.ts';
 import { LISTENER_AND_PUBLISHER_START_GRANTS } from './granted-rtc-start-grants.ts';
+import { toRtcArrivalWait } from './rtc-publication-commands.ts';
 import { toConfirmingOwnerCommands } from './to-confirming-owner-commands.ts';
+
+/**
+ * The receiver's appointment is a group write the sender's page may hold before a recipient does, and the leader is an
+ * input of the room's RTC plan, so it can re-plan the room's layout: in the lane the receiver polls until the room
+ * settled and every page applies the room's head before the publication. Each recipient arrives once it subscribed,
+ * which writes its subscription row but no revision of the room, so the publication finds both subscribed.
+ */
+const ELECTED_LEADER_RESETTLE: AlmCellResettle = {
+    name: 'appoint',
+    change: 'replan',
+    after: { receiver: 'subscribe-receiver', 'recipient-b': 'subscribe-recipient-b' }
+};
 
 /**
  * The sender lists its two recipients by lane role. The receiver directs the room, so the page resolves the list
@@ -44,6 +58,7 @@ export const grantedRtcListLaneRoles: AlmConformanceScenarioDefinition = {
     principalRoles: ['receiver', 'recipient-b', 'sender'],
     messageSelector: TOPIC_SUBSCRIPTION_SELECTOR,
     startGrants: [...LISTENER_AND_PUBLISHER_START_GRANTS, { grantee: 'recipient-b', publish: false, subscribe: true }],
+    resettles: [ELECTED_LEADER_RESETTLE],
     toSenderCommands: (sender) => [
         toLeaderActivityWait(sender, true),
         ...toPublishUntilConfirmedCommands({

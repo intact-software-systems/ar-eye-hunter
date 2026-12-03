@@ -1,5 +1,6 @@
 import { NonRetryableException } from '../../queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
 import { toKeyAsString, type Key } from '../../queuebox/ResourceEntry.ts';
+import type { Timers } from '../../resilience/timers.ts';
 import { toError } from '../../resilience/to-error.ts';
 import { INBOX_OUTBOX_ENGINE_MAX_IDLE_MS, type InboxOutboxEngine } from '../../services/inbox-outbox-engine.ts';
 import { ALAdmissionCorruptionError } from '../al-admission-decoder.ts';
@@ -21,6 +22,7 @@ import {
     type ALWorkReadinessAnswer,
     type ALWorkReadinessProbeCause
 } from './al-work-readiness-memory.ts';
+import { AL_WORK_TURN_MAX_WAIT_MS, ALWorkTurnQueue } from './al-work-turn-queue.ts';
 
 /**
  * A completed claim that also names its succession: the value its owner's successor claim reads to find the row that
@@ -95,6 +97,8 @@ export interface ALWorkHandlerDependencies<TSuccession = never> {
     readonly queueEngine: InboxOutboxEngine;
     readonly ownsQueueEngine: boolean;
     readonly clock: { nowMs(): number; };
+    /** Runs the bound on how long one step of a batch holds the turns waiting (`AL_WORK_TURN_MAX_WAIT_MS`). */
+    readonly timers: Pick<Timers, 'schedule'>;
     readonly pageSize: number;
     /**
      * Decides when the engine should run a batch. A non-negative safe integer (epoch ms) at or before
@@ -251,6 +255,12 @@ export interface ALWorkClaimRun {
     readonly run: number;
 }
 
+/** A batch's claims in run order: the expedited ones in the order they were named, then the selection and successors. */
+interface ALWorkBatchQueue {
+    readonly expedited: ALWorkClaim[];
+    readonly selected: ALWorkClaim[];
+}
+
 /** A row `expedite()` named, and how many runs the batch that claims it gives it. */
 interface ALWorkExpeditedRow {
     readonly key: Key;
@@ -311,12 +321,19 @@ export class ALWorkHandler<TSuccession = never> {
     private readonly expeditedRunsLeft = new Map<string, number>();
     /** The running batch's expedited claims, by queue key: the runs each has started. */
     private readonly expeditedRunsStarted = new Map<string, number>();
+    /** Tasks handed to the running batch, which it runs between two of its claims; open only while a batch runs. */
+    private readonly turns: ALWorkTurnQueue;
     private readonly shutdown = new AbortController();
     private readonly engine: ALWorkEngineMembership;
 
     constructor(dependencies: ALWorkHandlerDependencies<TSuccession>) {
         this.dependencies = dependencies;
         this.readiness = new ALWorkReadinessMemory(dependencies.readinessMemoryMs);
+        this.turns = new ALWorkTurnQueue({
+            maxWaiting: dependencies.pageSize,
+            maxWaitMs: AL_WORK_TURN_MAX_WAIT_MS,
+            timers: dependencies.timers
+        });
         this.engine = new ALWorkEngineMembership({
             queueEngine: dependencies.queueEngine,
             ownsQueueEngine: dependencies.ownsQueueEngine,
@@ -349,6 +366,7 @@ export class ALWorkHandler<TSuccession = never> {
     /** Cancels synchronously; completion joins the owned engine, running batch and retained releases. */
     async dispose(): Promise<void> {
         this.shutdown.abort();
+        this.turns.close();
         this.engine.dispose();
         const retained = [...this.retainedReleases];
         const stoppingEngine = this.engine.stopOwnedEngine();
@@ -385,9 +403,10 @@ export class ALWorkHandler<TSuccession = never> {
 
     /**
      * Called before `committed()` for rows of that commit that must not wait for the running batch's remaining claims:
-     * the batch claims each one still pending before its next claim, so such a row waits for the claim in flight at
-     * most, and runs it again at once while it answers `retry`, `maxRuns` runs in all; past them its retry waits for
-     * the batch's release as any claim's does. With no batch running, the batch `committed()` starts claims them as it
+     * the batch claims each one still pending before its next claim and runs the expedited rows oldest first, so such
+     * a row waits at most for the claim in flight and the expedited rows named before it. It runs again in its place
+     * while it answers `retry`, `maxRuns` runs in all; past them its retry waits for the batch's release as any claim's
+     * does. With no batch running, the batch `committed()` starts claims them as it
      * claims any due row. A row named again before the batch read it is read once.
      */
     expedite(keys: readonly Key[], maxRuns: number): void {
@@ -395,6 +414,20 @@ export class ALWorkHandler<TSuccession = never> {
         if (this.batch !== undefined) {
             keys.forEach((key) => this.expedited.set(toKeyAsString(key), { key, maxRuns }));
         }
+    }
+
+    /**
+     * Runs the task in the running batch's turn, between two of its claims: after the claim in flight and the expedited
+     * claims it took, before its next claim, oldest first among the turns waiting. One handed after the batch's last
+     * turns runs in the batch a commit owes, or at once when none is owed. The task runs at once, possibly ahead of
+     * older waiting turns, when no batch takes it -- none runs, a page of turns already waits, or the handler is
+     * disposed -- and when any one step of the batch (a claim with its successor, an expedited claim, the finalize sweep
+     * and selection, or the release flush) holds it past `AL_WORK_TURN_MAX_WAIT_MS`. The bound is per step: a chain of
+     * steps can hold a turn longer, and its wait behind other turns counts toward no bound. Neither a claim nor a turn may wait for a turn it hands: the
+     * batch reaches that turn only once they settled.
+     */
+    async runInTurn<T>(task: () => Promise<T>): Promise<T> {
+        return await (this.turns.offer(task) ?? task());
     }
 
     /**
@@ -482,6 +515,7 @@ export class ALWorkHandler<TSuccession = never> {
             ? undefined
             : observations?.defer ?? this.dependencies.batchObservations.discard;
         const report = new ALWorkBatchReport(this.dependencies);
+        this.turns.open();
         this.batch = this.runSelectedWork(deferObservation, report)
             .then((ended) => this.endBatch(ended))
             .catch((error) => this.failBatch(toError(error), report))
@@ -504,10 +538,14 @@ export class ALWorkHandler<TSuccession = never> {
         this.expeditedRunsStarted.clear();
         let following: Promise<void> | undefined;
         try {
-            following = this.runPendingCommit();
+            following = this.runOwedBatch();
         }
         catch (failure) {
             primaryFailure ??= toError(failure);
+        }
+        if (this.batch === undefined) {
+            // No batch takes the turns still waiting: their callers' tasks start now.
+            this.turns.close();
         }
         try {
             observations?.publish();
@@ -538,6 +576,8 @@ export class ALWorkHandler<TSuccession = never> {
     private failBatch(error: Error, report: ALWorkBatchReport): void {
         this.readiness.settle(undefined);
         report.end('failed');
+        // Handed to the batch that follows, the waiting turns would start batch after failing batch.
+        this.turns.close();
         if (error instanceof ALAdmissionCorruptionError) {
             throw error;
         }
@@ -554,8 +594,12 @@ export class ALWorkHandler<TSuccession = never> {
         }
     }
 
-    /** A commit that landed behind the batch earns the immediate re-run the page read missed. */
-    private runPendingCommit(): Promise<void> | undefined {
+    /**
+     * A commit that landed behind the batch earns the immediate re-run the page read missed, which also runs the turns
+     * handed after the batch's last turns. With no commit owed, those turns run at once: a batch of their own would
+     * cost a selection and could chain.
+     */
+    private runOwedBatch(): Promise<void> | undefined {
         if (!this.commitPending || this.shutdown.signal.aborted) {
             return;
         }
@@ -600,6 +644,7 @@ export class ALWorkHandler<TSuccession = never> {
         finally {
             // The sweep's finalizations are reserved rows already: a selection or a claim that
             // throws must not leave them waiting for their leases to expire.
+            this.turns.startStep();
             await this.flushReleases(releases, progress);
         }
         report.end(run === undefined ? 'aborted' : 'drained');
@@ -615,14 +660,14 @@ export class ALWorkHandler<TSuccession = never> {
         const { releases, progress, deferObservation, batchStartedAtMs } = input;
         const { clock, port, pageSize, selectReady } = this.dependencies;
         const selection = await selectReady(port, pageSize, batchStartedAtMs);
-        const queued = [...selection.claims];
-        progress.claimedCount = queued.length;
+        const queued: ALWorkBatchQueue = { expedited: [], selected: [...selection.claims] };
+        progress.claimedCount = queued.selected.length;
         const runStartedAtMs = clock.nowMs();
         const run = { selection, runStartedAtMs, deferObservation };
         input.report.start({ batchStartedAtMs, selection, runStartedAtMs, progress });
         const grouped = this.shutdown.signal.aborted
             ? undefined
-            : this.dependencies.runClaimGroup?.(queued, runStartedAtMs, deferObservation);
+            : this.dependencies.runClaimGroup?.(queued.selected, runStartedAtMs, deferObservation);
         // Groups start together; a later rejection must be observed while an earlier attempt settles.
         grouped?.forEach((attempt) => void attempt.catch(() => undefined));
         for (
@@ -651,7 +696,7 @@ export class ALWorkHandler<TSuccession = never> {
     /** Queues the successor a completed claim hands its place to behind every claim the batch holds, unless disposed. */
     private async queueSuccessors(
         ran: ALWorkSettledRun<TSuccession>,
-        queued: ALWorkClaim[],
+        queued: ALWorkBatchQueue,
         input: ALWorkClaimedRunInput
     ): Promise<void> {
         const { progress, batchStartedAtMs } = input;
@@ -659,26 +704,41 @@ export class ALWorkHandler<TSuccession = never> {
             return;
         }
         const successors = await this.claimSuccessors(ran.handOn, progress.claimedCount, batchStartedAtMs);
-        queued.push(...successors);
+        queued.selected.push(...successors);
         progress.claimedCount += successors.length;
     }
 
-    /** The batch's next claim: an expedited row still pending goes before every claim the batch already holds. */
+    /**
+     * The batch's next claim: an expedited row still pending goes before every claim the batch selected, behind the
+     * expedited rows named before it, so expedited rows run oldest first. With no expedited claim held, the turns
+     * waiting run first, and a row one of them named is claimed ahead of the selection. The turns run are those
+     * waiting when the batch reached them, so a stream of arrivals never holds the batch's own claims back.
+     */
     private async shiftClaim(
-        queued: ALWorkClaim[],
+        queued: ALWorkBatchQueue,
         progress: ALWorkBatchReport.Progress
     ): Promise<ALWorkClaim | undefined> {
+        await this.queueExpedited(queued, progress);
+        if (queued.expedited.length === 0 && await this.turns.runWaiting()) {
+            await this.queueExpedited(queued, progress);
+        }
+        return queued.expedited.shift() ?? queued.selected.shift();
+    }
+
+    private async queueExpedited(queued: ALWorkBatchQueue, progress: ALWorkBatchReport.Progress): Promise<void> {
         const expedited = await this.claimExpedited();
         progress.claimedCount += expedited.length;
         progress.expeditedCount += expedited.length;
-        queued.unshift(...expedited);
-        return queued.shift();
+        queued.expedited.push(...expedited);
     }
 
-    /** An expedited claim that answered `retry` with runs left goes first again instead of to the release. */
+    /**
+     * An expedited claim that answered `retry` with runs left runs again in its own place instead of going to the
+     * release: it was the oldest expedited claim, so it stays ahead of every row named after it.
+     */
     private rerunsExpedited(
         release: ALWorkRelease,
-        queued: ALWorkClaim[],
+        queued: ALWorkBatchQueue,
         progress: ALWorkBatchReport.Progress
     ): boolean {
         const key = toKeyAsString(release.claim.entry.key);
@@ -688,7 +748,7 @@ export class ALWorkHandler<TSuccession = never> {
         }
         this.expeditedRunsLeft.set(key, runsLeft - 1);
         progress.rescheduledCount -= 1;
-        queued.unshift(release.claim);
+        queued.expedited.unshift(release.claim);
         return true;
     }
 
@@ -771,6 +831,7 @@ export class ALWorkHandler<TSuccession = never> {
         const { clock, runClaim } = this.dependencies;
         const runStartedAtMs = clock.nowMs();
         this.countExpeditedRun(claim);
+        this.turns.startStep();
         let result: ALWorkAttemptResult<TSuccession>;
         try {
             result = await (turn.attempt ?? runClaim(claim, turn.runStartedAtMs, turn.deferObservation));

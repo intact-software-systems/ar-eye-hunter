@@ -75,6 +75,7 @@ export function validatePresenceSession(
     }
     requirePositiveSafeInteger(value.lastHeartbeatAtEpochMs, `${label} lastHeartbeatAtEpochMs`);
     requirePositiveSafeInteger(value.expiresAtEpochMs, `${label} expiresAtEpochMs`);
+    nullablePositiveSafeInteger(value.drainingAtEpochMs, `${label} drainingAtEpochMs`);
     if (
         value.lastHeartbeatAtEpochMs < value.connectedAtEpochMs ||
         value.expiresAtEpochMs < value.lastHeartbeatAtEpochMs

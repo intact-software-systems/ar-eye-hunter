@@ -1,14 +1,15 @@
-import { replyToSocketClockRequest } from '@shared/websocket/socket-clock.ts';
 import {
     expect,
     test,
     type Page,
     type Route
 } from '@playwright/test';
+import { replyToSocketClockRequest } from '@shared/websocket/socket-clock.ts';
 
 import type { AuthSession } from '../../../packages/shared/api/api-config.ts';
 import type { GroupDirectoryEntry } from '../../../packages/shared/api/group-directory/group-directory-types.ts';
 import { createClientSnapshotFixture } from '../../../packages/tests/shared-web/authoritative-group-fixtures.ts';
+import { NO_DECLARATIONS } from '../../../packages/tests/shared/api/ws-topic-policy/ws-topic-policy-messages.ts';
 
 const API_URL = 'http://127.0.0.1:8080';
 const DIRECTORY_PATH = '/api/state/apps/ar-eye-hunter/workspaces/default/group-directory';
@@ -202,9 +203,11 @@ async function installDirectoryFixture(page: Page, directory: (route: Route) => 
         workspaceId: 'default',
         principalId: session.clientId
     });
-    await page.routeWebSocket(/\/api\/ws\//, socket => {
-        socket.onMessage(frame => {
-            const reply = typeof frame === 'string' ? replyToSocketClockRequest(frame, 'directory-test-server', Date.now) : undefined;
+    await page.routeWebSocket(/\/api\/ws\//, (socket) => {
+        socket.onMessage((frame) => {
+            const reply = typeof frame === 'string'
+                ? replyToSocketClockRequest(frame, 'directory-test-server', Date.now)
+                : undefined;
             if (reply !== undefined) {
                 socket.send(reply);
             }
@@ -222,7 +225,8 @@ async function installDirectoryFixture(page: Page, directory: (route: Route) => 
                     wsBaseUrl: 'ws://127.0.0.1:8080',
                     endpoints: { createWs: '/api/ws/:id' },
                     serverPeerId: 'directory-test-server',
-                    rtcReplacedLayoutOverlapMs: 15_000
+                    rtcReplacedLayoutOverlapMs: 15_000,
+                    wsTopicPolicy: NO_DECLARATIONS
                 }
             });
         }

@@ -6,6 +6,7 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 
 import { createDefaultRallarServer } from '../../src/composition/create-default-rallar-server.ts';
 import { decodeApiV1Configuration } from '../../src/configuration/decode-api-v1-configuration.ts';
+import { readApiV1ConfigurationEnvironment } from '../../src/configuration/read-api-v1-configuration-environment.ts';
 import type { PGliteSql } from '../../src/db/pglite-sql-adapter.ts';
 import { validDecodeApiV1ConfigurationInput } from '../configuration/api-v1-configuration-test-fixture.ts';
 import { createApiV1TestPGliteDatabaseLifecycle } from '../db/api-v1-test-pglite-database.ts';
@@ -46,6 +47,31 @@ test('default server constructs the complete runtime from explicit operational c
     }
     finally {
         await databaseLifecycle.close();
+    }
+});
+
+test('/api/config states the WS topic policy as declared when the request is answered, not when the server was composed', async () => {
+    const server = await createPGliteTracedRallarServer(
+        readApiV1ConfigurationEnvironment({
+            RALLAR_GRANTED_WS_TOPICS_JSON: '[{"topicId":"room.bb-granted-feed","fanout":"outbox","serverProducerIds":[]}]'
+        }).environmentSource
+    );
+    try {
+        server.rallar.ws.defineTopic({ topicId: 'app.declared-late', participation: 'members', fanout: 'none' });
+
+        const { wsTopicPolicy } = await (await server.app.request('/api/config')).json();
+
+        assert.deepEqual(wsTopicPolicy, server.rallar.ws.getTopicPolicy());
+        assert.deepEqual(
+            wsTopicPolicy.topics.filter((topic: { topicId: string; }) => !topic.topicId.endsWith('.crdt')),
+            [
+                { topicId: 'room.bb-granted-feed', participation: 'granted', fanout: 'outbox' },
+                { topicId: 'app.declared-late', participation: 'members', fanout: 'none' }
+            ]
+        );
+    }
+    finally {
+        await server.stop();
     }
 });
 

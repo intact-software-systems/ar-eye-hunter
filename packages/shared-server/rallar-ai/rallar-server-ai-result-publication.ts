@@ -1,6 +1,7 @@
 import { newALBroadcastMessage, newALRoute, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
+import type { RallarServerWsFanout } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import {
     assertRallarAiAuthorized,
     createRallarAiDiagnosticEvent,
@@ -12,7 +13,6 @@ import {
     type RallarAiJsonValue
 } from '@shared/rallar-ai/mod.ts';
 import type {
-    RallarServerWsFanout,
     RallarServerWsPublishInputDto,
     RallarServerWsPublishResult
 } from '../rallar-system/websocket/router/rallar-server-ws-router-contracts.ts';

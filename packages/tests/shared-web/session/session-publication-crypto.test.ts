@@ -4,7 +4,6 @@ import { configureApiClient } from '@shared-web/browser/api-client-config.ts';
 import type { RallarSessionController } from '@shared-web/browser/session/rallar-session-controller.ts';
 import { toGroupPresencePublicationKey } from '@shared/api/group-presence/to-group-presence-publication-key.ts';
 
-import { NO_RTC_GRANTED_TOPICS } from '../../shared/multicast/rtc-granted-topic-reader-fixtures.ts';
 import { KEYLESS_PUBLICATION_VERIFIER } from '../../shared/multicast/rtc-publication-proof-verifier-fixtures.ts';
 import { NO_RTC_TOPIC_SUBSCRIPTIONS } from '../../shared/multicast/rtc-topic-subscription-reader-fixtures.ts';
 import { InMemoryPublicationKeyStore } from '../../shared/signature/publication-key-store-fixtures.ts';
@@ -81,7 +80,6 @@ async function createSessionController(store: InMemoryPublicationKeyStore): Prom
         subtle: foundation.subtle,
         publicationKeyStore: foundation.publicationKeyStore,
         publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
-        grantedTopics: NO_RTC_GRANTED_TOPICS,
         topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
         connectionRuntime: foundation.connectionRuntime,
         transportRuntime: foundation.transportRuntime,

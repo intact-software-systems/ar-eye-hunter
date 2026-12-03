@@ -2,6 +2,11 @@ import type { RallarBlackBoxTestCommand } from '../../../rallar-black-box-test-c
 
 import { CONNECT_TIMEOUT_MS, NON_EXPIRING_SEND_TIMEOUT_MS } from '../alm-conformance-budgets.ts';
 import { ALM_CONFORMANCE_CARRIERS } from '../alm-conformance-carriers.ts';
+import {
+    ALM_OUTBOUND_DIAGNOSTICS_TOPIC,
+    toDiagnosticWait,
+    toSentMsgIdReference
+} from '../alm-conformance-diagnostic-waits.ts';
 import { toHeldFaultCommands } from '../alm-conformance-fault-commands.ts';
 import {
     toCancelCommand,
@@ -13,6 +18,7 @@ import {
 import { toPayloadWait, toReceivedCommand } from '../alm-conformance-receiver-commands.ts';
 import {
     FULL_TAGS,
+    type AlmConformanceMessageStepInput,
     type AlmConformanceScenarioDefinition,
     type AlmConformanceStepInput
 } from '../alm-conformance-scenario-definition.ts';
@@ -22,15 +28,14 @@ import {
     toStoreRecoveryWait
 } from '../alm-conformance-session-commands.ts';
 import { toCommandId } from '../alm-conformance-step-identities.ts';
-import { toPauseCommand } from '../to-pause-command.ts';
 
 const HAND_OVER_POLL_INTERVAL_MS = 200;
 /**
- * How long the owner keeps its page after the cancel, so the cancel reaches storage before the page dies: `cancel()`
- * returns before its end is stored (D754), and a hosted runner closed the page 65 ms after it with nothing stored
- * (D763). The page still closes inside the message's 2 s receipt timer, which the proof needs.
+ * How long the owner waits after the cancel for its end to be stored: `cancel()` returns before its end is stored
+ * (D754), and a hosted runner closed the page 65 ms after it with nothing stored (D763). Bounded as the fixed pause it
+ * replaced was, so the page still closes inside the message's 2 s receipt timer, which the proof needs.
  */
-const CANCEL_STORAGE_WINDOW_MS = 750;
+const CANCEL_STORED_TIMEOUT_MS = 750;
 const ORIGINAL_MARKER = 'durable-takeover';
 const CANCELLED_MARKER = 'durable-takeover-cancelled';
 
@@ -70,10 +75,12 @@ function toOwnerCommands(owner: AlmConformanceStepInput): readonly RallarBlackBo
 }
 
 /**
- * The cancel is the owner's last message command. Its page stays for `CANCEL_STORAGE_WINDOW_MS` and closes a few
- * hundred milliseconds later, before the message's 2 s receipt timer (`first-hop-timeout` over WS, `ack-timeout` over
- * RTC) comes due. Only a stored end keeps that timer row from the successor: it would find the cancelled send's row
- * gone, charge the attempt and send it again.
+ * The cancel is the owner's last message command. Its page stays until the page states the cancel's end stored
+ * (`message-end-stored`, committed or retained), at most `CANCEL_STORED_TIMEOUT_MS`, and closes a few hundred
+ * milliseconds later, before the message's 2 s receipt timer (`first-hop-timeout` over WS, `ack-timeout` over RTC)
+ * comes due. Only a stored end keeps that timer row from the successor: it would find the cancelled send's row gone,
+ * charge the attempt and send it again. An end not stored in time fails the owner at `cancel-stored-2`, named, rather
+ * than the receiver at `absent-cancelled`.
  */
 function toCancelledBeforeCloseCommands(owner: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
     return [
@@ -88,8 +95,26 @@ function toCancelledBeforeCloseCommands(owner: AlmConformanceStepInput): readonl
             operator: 'equals',
             expected: 'cancelled'
         }),
-        toPauseCommand(owner, 'cancel-reaches-storage', CANCEL_STORAGE_WINDOW_MS)
+        toCancelStoredWait({ ...owner, index: 2 })
     ];
+}
+
+/**
+ * The cancelled send's stored end. The page's owner of every other carrier ends the message too and, holding nothing,
+ * states nothing. The end can be stored before the wait starts, so it reads the cell's history.
+ */
+function toCancelStoredWait(cancelled: AlmConformanceMessageStepInput): RallarBlackBoxTestCommand {
+    return {
+        ...toDiagnosticWait({
+            step: cancelled,
+            name: `cancel-stored-${cancelled.index}`,
+            topic: ALM_OUTBOUND_DIAGNOSTICS_TOPIC,
+            historyFrom: 'cell',
+            contains: `"msgId":"${toSentMsgIdReference(cancelled)}"`,
+            payloadFields: { 'data.kind': 'message-end-stored', 'data.endedReason': 'cancelled' }
+        }),
+        timeoutMs: CANCEL_STORED_TIMEOUT_MS
+    };
 }
 
 function toDurableSend(

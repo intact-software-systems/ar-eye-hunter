@@ -243,6 +243,12 @@ export interface HeartbeatGroupPresenceSessionRequest extends MutationActorInput
     readonly expiresAtEpochMs?: number;
 }
 
+/** Marks the caller's own active session draining, once: the room re-plans without it before it leaves. */
+export interface DrainGroupPresenceSessionRequest extends MutationActorInput {
+    readonly generationId: string;
+    readonly principalId?: string;
+}
+
 export interface DisconnectGroupPresenceSessionRequest extends MutationActorInput {
     readonly generationId: string;
     readonly principalId?: string;

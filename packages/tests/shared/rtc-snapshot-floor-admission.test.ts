@@ -16,7 +16,9 @@ import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
+import { signPublication } from './multicast/rtc-publication-proof-fixtures.ts';
 import { room, RtcEndpointFixture } from './rtc-endpoint-fixture.ts';
+import { ROOM_PUBLICATION_CRYPTO } from './signature/publication-crypto-fixtures.ts';
 
 const endpoints: RtcEndpointFixture[] = [];
 
@@ -93,7 +95,7 @@ describe('RTC scoped snapshot-floor admission', () => {
         if (version !== undefined) {
             receiver.observe(version);
         }
-        const message = roomMessage(2);
+        const message = await signedRoomMessage(2);
 
         await sender.sendAndWaitForDelivery(message);
 
@@ -122,7 +124,7 @@ describe('RTC scoped snapshot-floor admission', () => {
         receiver.observe(99, { ...room, workspaceId: 'elsewhere' });
         receiver.observe(1);
         receiver.observeOverlay(99);
-        const message = roomMessage(2);
+        const message = await signedRoomMessage(2);
 
         await sender.sendAndWaitForDelivery(message);
 
@@ -137,7 +139,7 @@ describe('RTC scoped snapshot-floor admission', () => {
         sender.connect(receiver);
         receiver.connect(sender);
         receiver.observe(1);
-        const message = roomMessage(2);
+        const message = await signedRoomMessage(2);
         await sender.sendAndWaitForDelivery(message);
         expect(receiver.delivered).toEqual([]);
 
@@ -149,7 +151,7 @@ describe('RTC scoped snapshot-floor admission', () => {
         await expect.poll(() => sender.nacks(message)).toEqual([expect.objectContaining({ reason: 'not-yet-in-sync' })]);
     });
 
-    it('rejects a room broadcast below its floor and accepts it when the exact scope advances', async () => {
+    it('holds a room broadcast below its floor, and refuses it once the exact scope advances: no origin sends one unfrozen', async () => {
         const sender = new RtcEndpointFixture('sender', 'receiver');
         const receiver = new RtcEndpointFixture('receiver', 'sender');
         endpoints.push(sender, receiver);
@@ -174,7 +176,8 @@ describe('RTC scoped snapshot-floor admission', () => {
         await expect.poll(() => sender.nacks(message)).toEqual([expect.objectContaining({ fromPeerId: 'receiver', msgId: message.id.msgId })]);
         receiver.observe(2);
         await sender.sendAndWaitForDelivery(message);
-        expect(receiver.delivered.map((entry) => entry.id.msgId)).toEqual([message.id.msgId]);
+        expect(receiver.delivered).toEqual([]);
+        expect(await sender.nacks(message)).toHaveLength(1);
     });
 
     it('correlates rejection to the immediate forwarding peer while preserving original message identity', async () => {
@@ -183,7 +186,7 @@ describe('RTC scoped snapshot-floor admission', () => {
         endpoints.push(forwarder, receiver);
         forwarder.connect(receiver);
         receiver.connect(forwarder);
-        const message = roomMessage(2);
+        const message = await signedRoomMessage(2);
         await forwarder.sendAndWaitForDelivery(message);
         expect(receiver.delivered).toEqual([]);
         await expect.poll(() => forwarder.nacks(message)).toEqual([expect.objectContaining({
@@ -201,7 +204,7 @@ describe('RTC scoped snapshot-floor admission', () => {
         endpoints.push(sender, receiver);
         sender.connect(receiver);
         receiver.connect(sender);
-        const message = roomMessage(undefined);
+        const message = await signedRoomMessage(undefined);
         await sender.sendAndWaitForDelivery(message);
         expect(receiver.delivered).toEqual([]);
         receiver.observe(1);
@@ -255,7 +258,7 @@ describe('RTC scoped snapshot-floor admission', () => {
                 const overlay = receiver.overlays.readAllValues()[0];
                 receiver.overlays.set(overlay.overlayId, { ...overlay, groupRef: { ...room, workspaceId: 'elsewhere' } });
             }
-            await sender.sendAndWaitForDelivery(roomMessage(undefined));
+            await sender.sendAndWaitForDelivery(await signedRoomMessage(undefined));
             expect(receiver.delivered).toEqual([]);
             expect(receiver.sent).toEqual([]);
         }
@@ -264,7 +267,7 @@ describe('RTC scoped snapshot-floor admission', () => {
     it('holds a copy behind the roster it was stamped with, then delivers it once the receiver reaches that roster', async () => {
         const { sender, receiver } = connectSenderAndReceiver();
         receiver.observe(1);
-        const message = roomMessage(1, 2);
+        const message = await signedRoomMessage(1, 2);
 
         await sender.sendAndWaitForDelivery(message);
         expect(receiver.delivered).toEqual([]);
@@ -292,7 +295,7 @@ describe('RTC scoped snapshot-floor admission', () => {
     ])('NACKs a fenced sender $label and delivers nothing', async ({ held, toSnapshot }) => {
         const { sender, receiver } = connectSenderAndReceiver();
         observeRoster(receiver, held, toSnapshot);
-        const message = roomMessage(2, 2);
+        const message = await signedRoomMessage(2, 2);
 
         await sender.sendAndWaitForDelivery(message);
 
@@ -316,7 +319,7 @@ describe('RTC scoped snapshot-floor admission', () => {
         receiver.observeOverlay(1);
         const current = receiver.overlays.readAllValues()[0];
         receiver.overlays.set(current.overlayId, { ...current, nextHopSessionIds: ['sender'], overlayVersion: 2 });
-        const message = { ...roomMessage(undefined), diagnostics: { visitedPeerIds: ['sender', 'relay'] } };
+        const message = await signPublication(ROOM_PUBLICATION_CRYPTO, { ...roomMessage(undefined), diagnostics: { visitedPeerIds: ['sender', 'relay'] } });
         await relay.sendAndWaitForDelivery(message);
         expect(receiver.delivered).toEqual([]);
         expect(receiver.sent).toEqual([]);
@@ -355,6 +358,11 @@ function withSenderRemoved(snapshot: GroupSnapshot): GroupSnapshot {
 }
 
 /** An origin's room multicast as its RTC copies carry it: with the audience it froze at admission. */
+/** The origin's room multicast as its RTC copies carry it: frozen at admission, bound to its expiry and signed. */
+async function signedRoomMessage(minSnapshotVersion: number | undefined, rosterVersion?: number): Promise<ALMessage> {
+    return await signPublication(ROOM_PUBLICATION_CRYPTO, roomMessage(minSnapshotVersion, rosterVersion));
+}
+
 function roomMessage(minSnapshotVersion: number | undefined, rosterVersion?: number): ALMessage {
     const message = newALMulticastMessage({
         createdAtEpochMs: Date.now(),
@@ -369,5 +377,8 @@ function roomMessage(minSnapshotVersion: number | undefined, rosterVersion?: num
             qos: { durability: { algo: 'volatile' } }
         }
     });
-    return toALFrozenMulticastMessage(message, { recipientPeerIds: ['relay', 'receiver'], snapshotVersion: 1 });
+    return toALFrozenMulticastMessage(
+        { ...message, constraints: { ...message.constraints, expiresAtMs: message.id.ts + 30_000 } },
+        { recipientPeerIds: ['relay', 'receiver'], snapshotVersion: 1 }
+    );
 }

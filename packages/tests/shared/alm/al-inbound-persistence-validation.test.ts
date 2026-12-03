@@ -222,8 +222,7 @@ function createPendingAdmissionBundle(input: PendingAdmissionBundleInput): ALInb
                 senderId: input.senderId,
                 source: { kind: 'ws-client', peerId: input.senderId, authenticatedScope: { applicationId: 'app', workspaceId: 'workspace' } },
                 supersedenceKey: null,
-                deliveredLocally: true,
-                originAuthenticated: false
+                deliveredLocally: true
             },
             expireAtTimestamp: input.expireAtTimestamp
         }, {
@@ -293,6 +292,22 @@ describe('inbound admission persisted values', () => {
         await (expected === 'corrupt'
             ? expect(read).rejects.toBeInstanceOf(ALAdmissionCorruptionError)
             : expect(read).resolves.toMatchObject({ deliveredLocally: expected }));
+    });
+
+    it('refuses a message owner row that carries the origin-authentication mark an older build wrote', async () => {
+        const { backend, store } = createFixture();
+        await backend.write(async (transaction) => {
+            await transaction.set('inbound:msg-owner:message:sender%3Awith%3Adelimiter', {
+                msgId: message.id.msgId,
+                senderId: message.id.senderId,
+                source: { kind: 'trusted-server' },
+                supersedenceKey: null,
+                deliveredLocally: true,
+                originAuthenticated: true
+            });
+        });
+
+        await expect(readOwner(backend, store.namespace)).rejects.toBeInstanceOf(ALAdmissionCorruptionError);
     });
 
     it.each([
@@ -440,8 +455,7 @@ describe('inbound admission persisted values', () => {
                             groupRecipientPeerIds
                         },
                         supersedenceKey: null,
-                        deliveredLocally: true,
-                        originAuthenticated: false
+                        deliveredLocally: true
                     },
                     expireAtTimestamp
                 }],
@@ -933,8 +947,7 @@ describe('inbound admission persisted values', () => {
                     senderId: message.id.senderId,
                     source: { kind: 'ws-client', peerId: message.id.senderId, authenticatedScope: { applicationId: 'app', workspaceId: 'workspace' } },
                     supersedenceKey: null,
-                    deliveredLocally: true,
-                    originAuthenticated: false
+                    deliveredLocally: true
                 },
                 expireAtTimestamp: work.expireAtTimestamp
             }],
@@ -983,8 +996,7 @@ describe('inbound admission persisted values', () => {
                     senderId: message.id.senderId,
                     source: { kind: 'ws-client', peerId: message.id.senderId, authenticatedScope: { applicationId: 'app', workspaceId: 'workspace' } },
                     supersedenceKey: null,
-                    deliveredLocally: true,
-                    originAuthenticated: false
+                    deliveredLocally: true
                 },
                 expireAtTimestamp: Date.now() + 60_000
             }],
@@ -1006,8 +1018,7 @@ describe('inbound admission persisted values', () => {
                             authenticatedScope: { applicationId: 'app', workspaceId: 'workspace' }
                         },
                         supersedenceKey: null,
-                        deliveredLocally: true,
-                        originAuthenticated: false
+                        deliveredLocally: true
                     },
                     expireAtTimestamp: Date.now() + 60_000
                 }],
@@ -1227,8 +1238,7 @@ async function seedPendingAcknowledgement(
                     senderId: message.id.senderId,
                     source: { kind: 'ws-client', peerId: message.id.senderId, authenticatedScope: { applicationId: 'app', workspaceId: 'workspace' } },
                     supersedenceKey: null,
-                    deliveredLocally: true,
-                    originAuthenticated: false
+                    deliveredLocally: true
                 },
                 expireAtTimestamp
             }, {

@@ -206,8 +206,11 @@ export type {
 } from './rallar-system/topology/runtime/rallar-rtc-topology-service.ts';
 
 export type {
-    RallarServerWsAuthorizer,
     RallarServerWsFanout,
+    RallarServerWsSelector
+} from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
+export type {
+    RallarServerWsAuthorizer,
     RallarServerWsHandler,
     RallarServerWsMessage,
     RallarServerWsMessageContext,
@@ -221,7 +224,6 @@ export type {
     RallarServerWsRoomAuthorizationInput,
     RallarServerWsRoomAuthorizer,
     RallarServerWsRouterOptions,
-    RallarServerWsSelector,
     RallarServerWsTopicDefinition,
     RallarServerWsTopicMetadata,
     RallarServerWsTopicScope,

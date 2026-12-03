@@ -3,6 +3,7 @@ import { GROUP_LAYOUT_IDENTITY_KEYS } from '@shared/api/group-lifecycle/group-la
 import type { RallarBlackBoxTestCommand } from '../../../rallar-black-box-test-contracts.ts';
 
 import { CONNECT_READINESS_TIMEOUT_MS, MESSAGE_CONTROL_TIMEOUT_MS } from '../alm-conformance-budgets.ts';
+import type { AlmConformanceRole } from '../alm-conformance-roles.ts';
 import type {
     AlmCellBarrieredSettle,
     AlmConformanceRoomTopology,
@@ -31,6 +32,11 @@ export interface AlmCellSettle {
      * forwarding-window wait.
      */
     readonly head: readonly RallarBlackBoxTestCommand[];
+}
+
+/** Every role of a cell settles but the same-context successor, which connects as a step of the cell. */
+export function isAlmCellSettleRole(role: AlmConformanceRole): boolean {
+    return role !== 'successor';
 }
 
 /** A settle role's step, with what its cell does to the room's topology. */

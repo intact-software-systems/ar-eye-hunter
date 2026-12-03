@@ -688,6 +688,7 @@ function makeGroupSnapshot(input: MakeGroupSnapshotInput): GroupSnapshot {
             generationVersion: 1,
             connectionGenerationId: `generation-${Math.floor(index / sessionsPerClient)}-${index % sessionsPerClient}`,
             publicationKey: null,
+            drainingAtEpochMs: null,
             status: 'active',
             disconnectedAtEpochMs: null,
             disconnectReason: null,

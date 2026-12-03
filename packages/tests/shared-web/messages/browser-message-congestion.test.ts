@@ -36,7 +36,6 @@ import {
 } from '@shared/transport-faults/transport-fault-port.ts';
 import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
 
-import { NO_RTC_GRANTED_TOPICS } from '../../shared/multicast/rtc-granted-topic-reader-fixtures.ts';
 import {
     createOriginSnapshot,
     createRtcOriginOverlayFixture,
@@ -141,8 +140,7 @@ async function openCongestionFixture(): Promise<CongestionFixture> {
         deliveries,
         sessionDeliveries,
         publicationStages: new BrowserPublicationStages(),
-        readPublicationPermissions: () => undefined,
-        grantedTopics: NO_RTC_GRANTED_TOPICS
+        readPublicationPermissions: () => undefined
     });
     let sequence = 0;
     return {
@@ -182,7 +180,7 @@ function createCongestionMessage(sequence: number, reliability: 'best-effort' | 
         {
             createdAtEpochMs: Date.now(),
             senderId: 'a',
-            route: { topicId: 'chat', resourceId: `congested-${sequence}`, contextId: 'room' },
+            route: { topicId: 'room.chat', resourceId: `congested-${sequence}`, contextId: 'room' },
             groupRef: ORIGIN_ROOM,
             typeId: TYPE_ID,
             resource: { sequence },

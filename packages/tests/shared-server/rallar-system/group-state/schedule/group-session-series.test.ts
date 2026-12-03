@@ -79,7 +79,7 @@ it('publishes real bookable rooms atomically through AppInbox and applies a prev
         const session = { sessionId: guest.sessionId, generationId: 'visit', generationVersion: f.nowEpochMs, connectedAtEpochMs: f.nowEpochMs };
         await f.repository.insertPresenceAdmission({ ...date.roomRef, principalId: guest.principalId, updatedAtEpochMs: f.nowEpochMs, admittedSessions: [session] });
         await f.repository.putPresenceSession({ ...date.roomRef, principalId: guest.principalId, ...session, connectionGenerationId: 'visit', publicationKey: null,
-            lastHeartbeatAtEpochMs: f.nowEpochMs, expiresAtEpochMs: f.nowEpochMs + 15_000, disconnectedAtEpochMs: null, disconnectReason: null, status: 'active' });
+            lastHeartbeatAtEpochMs: f.nowEpochMs, expiresAtEpochMs: f.nowEpochMs + 15_000, disconnectedAtEpochMs: null, disconnectReason: null, drainingAtEpochMs: null, status: 'active' });
         expect((await send('offer-host', { action: 'offer-host', ordinal: 1, recipientId: guest.principalId })).right).toBeDefined();
         const notices = await f.storage.sql<{ ri_resource: string }[]>`select ri_resource from resource_inbox where ri_topic_id = 'view.invalidated'`;
         const offerNotices = notices.map(row => JSON.parse(row.ri_resource)).filter(row => row.id.traceId === 'offer-host').map(row => JSON.parse(row.payload.resource));
