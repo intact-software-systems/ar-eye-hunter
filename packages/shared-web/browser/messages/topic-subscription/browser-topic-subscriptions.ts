@@ -56,7 +56,8 @@ const SOCKET_CALLBACK_ID = 'rallar:topic-subscriptions';
 
 /**
  * The tab's elections to receive granted topics: tokens count per (GroupRef, topicId); the first token subscribes,
- * the last one releases, and the held keys renew on the heartbeat cadence and re-assert on every socket reopen.
+ * each later one asserts the key again, the last one releases, and the held keys renew on the heartbeat cadence and
+ * re-assert on every socket reopen.
  */
 export class BrowserTopicSubscriptions implements RallarLifecycleParticipant, RtcTopicSubscriptionReader {
     public readonly id = 'topic-subscriptions';
@@ -76,9 +77,17 @@ export class BrowserTopicSubscriptions implements RallarLifecycleParticipant, Rt
         this.#input = input;
     }
 
+    /**
+     * A token that joins a held key asserts it again: the page may still read `active` an election the server dropped
+     * with a revoked grant, and a grant given back resumes delivery only once the session subscribes again.
+     */
     public hold(hold: BrowserTopicSubscriptions.Hold): RallarTopicSubscription {
         const key = toHeldTopicKey(hold.roomRef, hold.topicId);
-        const held = this.#held.get(key) ?? this.#startHolding(key, hold);
+        const joined = this.#held.get(key);
+        const held = joined ?? this.#startHolding(key, hold);
+        if (joined !== undefined) {
+            this.#queueAssert(joined);
+        }
         const token = new BrowserTopicSubscriptionToken((released) => this.#release(held, released));
         held.tokens.add(token);
         token.settle(held.status);

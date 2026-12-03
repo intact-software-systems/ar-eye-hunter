@@ -96,16 +96,52 @@ describe('browser topic subscriptions', () => {
         expect(calls).toEqual([subscribeCall('room.feed', 'generation-1', 'request-1')]);
     });
 
-    it('two tokens on one key send one subscribe and the first unsubscribe sends nothing', async () => {
+    it('two tokens on one key each assert it and the first unsubscribe sends nothing', async () => {
         const owner = createAttachedOwner();
         const first = owner.hold({ roomRef: ROOM_REF, topicId: 'room.feed' });
         const second = owner.hold({ roomRef: ROOM_REF, topicId: 'room.feed' });
         await Promise.all([first.wait(), second.wait()]);
+        await vi.advanceTimersByTimeAsync(0);
 
         await first.unsubscribe();
+        await vi.advanceTimersByTimeAsync(0);
 
-        expect(calls).toEqual([subscribeCall('room.feed', 'generation-1', 'request-1')]);
+        expect(calls).toEqual([
+            subscribeCall('room.feed', 'generation-1', 'request-1'),
+            subscribeCall('room.feed', 'generation-1', 'request-2')
+        ]);
         expect([first.status(), second.status()]).toEqual(['lapsed', 'active']);
+    });
+
+    it('a token joining a held key asserts it at once, before the next renewal', async () => {
+        const owner = createAttachedOwner();
+        const first = owner.hold({ roomRef: ROOM_REF, topicId: 'room.feed' });
+        await first.wait();
+
+        const second = owner.hold({ roomRef: ROOM_REF, topicId: 'room.feed' });
+        const statusAtJoin = second.status();
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect([statusAtJoin, first.status(), second.status()]).toEqual(['active', 'active', 'active']);
+        expect(calls).toEqual([
+            subscribeCall('room.feed', 'generation-1', 'request-1'),
+            subscribeCall('room.feed', 'generation-1', 'request-2')
+        ]);
+    });
+
+    it('a joining token whose assert the server refuses ends every token of the key refused', async () => {
+        const owner = createAttachedOwner();
+        const first = owner.hold({ roomRef: ROOM_REF, topicId: 'room.feed' });
+        await first.wait();
+        answer = async () => {
+            throw toPolicyDenial('no-subscribe-grant');
+        };
+
+        const second = owner.hold({ roomRef: ROOM_REF, topicId: 'room.feed' });
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect([first.status(), second.status()]).toEqual(['refused', 'refused']);
+        expect(owner.isSubscriptionActive(ROOM_REF, 'room.feed')).toBe(false);
     });
 
     it('the last unsubscribe releases with the current generation', async () => {

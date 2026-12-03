@@ -930,7 +930,8 @@ describe('Rallar typed message channel', () => {
 
         expect(received).toEqual(['second']);
         expect([first.status(), second.status()]).toEqual(['lapsed', 'active']);
-        expect(subscribeUrls).toHaveLength(1);
+        // The second token joined the held election and asserted it again.
+        expect(subscribeUrls).toHaveLength(2);
     });
 
     it('a granted subscribe handler receives the RTC copy too, and unsubscribe detaches it from both carriers', async () => {
