@@ -1,6 +1,8 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { createTestALOutboundControlAdmission } from '@shared-test/shared/create-test-al-outbound-work-port.ts';
+
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { newALNackControlMessage } from '@shared/al-contracts/al-control.ts';
 import type { ALOutboundPendingAckSnapshot } from '@shared/alm/al-runtime-state-stores.ts';
@@ -193,7 +195,7 @@ describe('a receipt waits for its first frame', () => {
             );
             if (keepsAttempts && !refused) {
                 refused = true;
-                expect(await refuseForGood(fixture)).toEqual({ kind: 'committed' });
+                expect(await refuseForGoodFromAnotherRuntime(fixture)).toEqual({ kind: 'committed' });
             }
             return await commitBundle(bundle, observation);
         });
@@ -295,22 +297,38 @@ async function readQueuedAttempt(fixture: HeldSendFixture): Promise<{ readonly a
     return { attemptIdentity: sends[0]!.attemptIdentity, phase: sends[0]!.phase };
 }
 
-/** An `expired` NACK from the one expected receiver: a refusal for good, which ends the message. */
 async function refuseForGood(fixture: HeldSendFixture): Promise<ALOutboundControlAdmissionResult> {
+    return await fixture.runtime.acceptControlMessage(toRefusalForGood(fixture), 'peer');
+}
+
+/**
+ * The refusal as another runtime of the store admits it, beside this runtime's running claim: this runtime's own
+ * arrivals wait for its batch's turn, after that claim.
+ */
+async function refuseForGoodFromAnotherRuntime(fixture: HeldSendFixture): Promise<ALOutboundControlAdmissionResult> {
+    const otherRuntime = createTestALOutboundControlAdmission({
+        ...fixture.stores,
+        nowMs: Date.now,
+        carrier: 'rtc',
+        recipientAuthentication: { kind: 'carrier' },
+        settlements: (fact) => fixture.settlements.push({ ...fact, carrier: 'rtc', atMs: Date.now() })
+    });
+    return await otherRuntime.admit(toRefusalForGood(fixture), 'peer');
+}
+
+/** An `expired` NACK from the one expected receiver: a refusal for good, which ends the message. */
+function toRefusalForGood(fixture: HeldSendFixture): ALMessage {
     const { msgId } = fixture.message.id;
-    return await fixture.runtime.acceptControlMessage(
-        newALNackControlMessage(
-            { v: 4, msgId: `peer-1-nack:${msgId}`, senderId: 'peer-1', ts: Date.now(), traceId: 'trace-receipt-first-attempt' },
-            toTestALNackPayload({
-                msgId,
-                fromPeerId: 'peer-1',
-                logicalRecipientPeerId: 'peer-1',
-                toPeerId: 'self',
-                reason: 'expired',
-                observedAtEpochMs: Date.now()
-            })
-        ),
-        'peer'
+    return newALNackControlMessage(
+        { v: 4, msgId: `peer-1-nack:${msgId}`, senderId: 'peer-1', ts: Date.now(), traceId: 'trace-receipt-first-attempt' },
+        toTestALNackPayload({
+            msgId,
+            fromPeerId: 'peer-1',
+            logicalRecipientPeerId: 'peer-1',
+            toPeerId: 'self',
+            reason: 'expired',
+            observedAtEpochMs: Date.now()
+        })
     );
 }
 

@@ -8,6 +8,7 @@ import {
 import type { ALWorkOutcome, ALWorkRelease } from '@shared/alm/work/al-work-queue-port.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 
+import { createManualTimers } from '../../resilience/manual-timers.ts';
 import { fakePort, toFakeALWorkClaim, toTestALWorkReadySelection } from './al-work-test-entries.ts';
 
 it.each(['selection', 'exhaustion'] as const)('releases claims returned after disposal during %s', async (phase) => {
@@ -164,6 +165,7 @@ function createHandler<TSuccession = never>(
     const engine = new InboxOutboxEngine();
     onTestFinished(() => engine.stop());
     const handler = new ALWorkHandler<TSuccession>({
+        timers: createManualTimers(0),
         workerId: 'disposal-worker',
         port: fakePort({ claims: [], onRelease: () => {} }),
         queueEngine: engine,
