@@ -60,7 +60,7 @@ function toScenarios(carrier: (typeof ALM_CONFORMANCE_CARRIERS)[number]) {
 }
 
 describe('ALM run on an agent per role', () => {
-    it('selects exactly the exhausted repair, paced list-isolation, receipted-audience, membership fence, leader, claim and reply-first-wins scenarios for the three-agent family on every carrier', () => {
+    it('selects exactly the exhausted repair, paced list-isolation, receipted-audience, membership fence, hand-over, leader, claim and reply-first-wins scenarios for the three-agent family on every carrier', () => {
         const rtcScenarioKeys = [
             'aggregated-receipt',
             'missing-recipient-retry',
@@ -103,6 +103,7 @@ describe('ALM run on an agent per role', () => {
             'rtc-with-ws-fallback': [
                 'paced-isolation-lists',
                 ...fallbackScenarioKeys,
+                'hand-over-mid-stream',
                 'leader-confirms',
                 'claim-first-wins'
             ]
