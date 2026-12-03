@@ -2568,7 +2568,7 @@ sender, one relay hop lower each time within the hops the receiver granted it
 repair, so a repair request needs no forward. Over RTC a relayed gap NACK for
 an `ack: 'none'` send must carry the receiver's signature, checked against the
 key its room registers for it now. Each receiver
-that misses a sequence may draw `maxRepairs` retransmits of it (4 by default:
+that misses a sequence has a budget of `maxRepairs` requests for it (4 by default:
 its first report and three renewals; `qos: { repair: { algo: 'retransmit',
 opts: { maxRepairs } } }` sets it); on a receipted WS send whose wait for its
 server ran out (about 8 s at the defaults), a later renewal finds the message
@@ -2579,8 +2579,10 @@ handle reads `failed` with `failure: { kind: 'skipped', reason:
 sent for it afterwards, so its other receivers also lose its remaining receipt
 retries. A request is charged once however many hops report it, so the
 defaults cover a receiver's first report and three renewals on any number of
-routes: a receiver's requests numbered 1 to `maxRepairs` are served, and a
-higher number finds the budget spent. The
+routes: a receiver's requests numbered 1 to `maxRepairs` are served, once
+per route that reports them, and a higher number finds the budget spent. A
+repair request that carries no number counts one each against the same
+budget. The
 receiver's later
 sequences stay buffered behind the missing one until the
 track expires or the sender's next epoch opens a new track. Repair never serves
@@ -2748,15 +2750,18 @@ A receiver judges a room send against the room snapshot it holds:
   never hears it. With several recipients the fence ends only the fencing
   recipient's part: the others keep their retries and their confirmations
   count. Only a recipient's own NACK refuses it; one sent for another
-  recipient refuses nobody. Over RTC a refusing recipient gets no retry and
-  no retry is routed through it, so a recipient reachable only through it is
-  not retried. A later confirmation or `not-subscribed` answer of a refusing
+  recipient refuses nobody. Over RTC the sender sends a refusing recipient
+  no retry and routes none through it, so its retry reaches no recipient
+  reachable only through it; a copy another recipient forwards under the
+  unchanged frozen audience can still reach the refusing one. A later confirmation or `not-subscribed` answer of a refusing
   recipient outranks its refusal; after `not-subscribed` it is outside the
   audience and the receipt can complete. The receipt ends `receipt-exhausted`
   with `cause: 'hop-refused'` when it owes nobody but recipients that refused,
   naming the last refusal: at that refusal, or at the next ACK timeout when
   the last answer was not a refusal (a confirmation or an outside-audience
-  answer). A refusal is forgotten once it leaves the message's NACK history,
+  answer), or earlier at a terminal NACK that refuses nobody, which still
+  names that last refusal. The server's own terminal NACK ends the whole send
+  and names the server. A refusal is forgotten once it leaves the message's NACK history,
   by its bound of 256 or by the control-history retention, whichever comes
   first, and the recipient is then retried again.
 - On RTC a sender whose session is absent while its member is present waits as

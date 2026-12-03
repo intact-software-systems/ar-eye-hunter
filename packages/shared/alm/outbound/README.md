@@ -52,7 +52,7 @@ to: a peer the receipt expects, or a session of the row's captured `admittedAudi
 later is never served (D43, D153). The same rule serves a WS session's gap NACK on a browser-origin track the server
 relayed, which names the track's origin: the server's inbound authorization admits it for a requester inside that
 row's `admittedAudience` and refuses one outside. The budget counts per requester: each receiver that misses a
-sequence may spend `maxRepairs` attempts on it, and the request past one requester's budget ends the message for every
+sequence may spend `maxRepairs` numbered requests on it (below), and the request past one requester's budget ends the message for every
 receiver (below). Only the `outbox` fan-out mints on the server; a keyed publish without a sequence at `live-only` or `none` is
 refused. Each browser carrier mints its own keyed room sends ("Server-minted sequences" below).
 Application consumers select an ordering key for each independent stream and advance its epoch when the stream restarts.
@@ -107,13 +107,15 @@ writes a frame; a hint without a track or ranges keeps its own identity. Each re
 message's one repair-attempt row (`attemptsByRequester`), keyed by
 [`toALOutboundRepairRequesterKey`](./to-al-outbound-effect-id.ts): the receiver that misses the sequence, which is the logical recipient a request names or else the requesting peer, so a relay that
 carries a request earns it no second budget. The charge is
-[`computeALOutboundRepairAttemptCharge`](./repair-budget/compute-al-outbound-repair-attempt-charge.ts); a message can
-cost its requesters times the budget in frames, and each resend goes to its requester alone. For a numbered request
+[`computeALOutboundRepairAttemptCharge`](./repair-budget/compute-al-outbound-repair-attempt-charge.ts), and each resend
+goes to its requester alone. For a numbered request
 a receiver's count is the highest request number charged, so a request is charged once whichever hop reported it: a
 receiver reported directly and through a relay spends one attempt per request number, while each route's report
 still draws its own frame on that route. A receiver's requests numbered 1 to `maxRepairs` are served, and a higher
 number finds the budget spent whatever the count, so a request numbered past the budget cannot raise the count and
-make every lower number free. At the defaults no gap request is past a budget on any number of routes; a
+make every lower number free. A request without a number adds one to the same count, and a numbered request the count
+covers is free, so per message a requester draws at most `maxRepairs` numbered attempts and at most `maxRepairs`
+unnumbered ones, each one frame per route that reports it. At the defaults no gap request is past a budget on any number of routes; a
 send that lowers `maxRepairs` meets one. When dispatch finds a requester's budget spent it answers
 `skipped`/`repair-exhausted`, and that commit ends the message: it marks the stored row ended and deletes the
 open receipt with its timer, the first-hop wait with its timer and the repair-attempt row
@@ -1798,13 +1800,18 @@ receipt row has no refused class and lists a refused peer as unconfirmed
 ([`to-al-outbound-receipt-classes.ts`](./control/to-al-outbound-receipt-classes.ts)). A peer's terminal NACK that
 leaves the receipt owing another peer is stored and ends nothing: the row, its timer, the repair-attempt row, the
 first-hop wait and the message stay, and nothing is stated. The ack-timeout retry targets only the peers still owed and
-names the refused ones to the planner (`refusedPeerIds`): over RTC a refused hop gets no retry and nothing is routed
-through it, so a recipient reachable only through it is not retried. A receipt that owes nobody but refused peers ends
-`receipt-exhausted` with `cause: 'hop-refused'`, naming the hop that sent the last refusal and its reason: at that
-refusal's own commit, as before, or, whenever its last answer is not a refusal (a confirmation or an outside-audience
-answer), at its next ACK timeout, since neither admission reads the NACK history for refusals. The trusted server's
-terminal NACK and a relay rejection end the whole send at once, whatever the receipt still owes, and a terminal NACK for
-a send with no receipt row is unchanged. A refusal is forgotten when it leaves the message's NACK history, by its bound
+names the refused ones to the planner (`refusedPeerIds`): over RTC the origin sends a refused hop no retry and routes
+none through it, so its own retry reaches no recipient reachable only through that hop, though a copy another hop
+forwards under the unchanged frozen audience can still reach the refused one. A receipt that owes nobody but refused
+peers ends `receipt-exhausted` with `cause: 'hop-refused'`, naming the hop that sent the last refusal of its history and
+that refusal's reason: at that refusal's own commit, as before, or, whenever its last answer is not a refusal (a
+confirmation or an outside-audience answer), at its next ACK timeout, since neither of those admissions reads the NACK
+history for refusals, or at an earlier terminal NACK that refuses nobody (a confirmed peer's, or one not in its
+recipient's own word), which still names that last refusal
+([`resolveALOutboundRemovingRefusal`](./control/to-al-outbound-receipt-exhausted-fact.ts)). The trusted server's
+terminal NACK and a relay rejection end the whole send at once, whatever the receipt still owes: the server's names the
+server, whatever refusals the history holds, and a relay rejection states `relay-rejected`. A terminal NACK for a send
+with no receipt row is unchanged. A refusal is forgotten when it leaves the message's NACK history, by its bound
 of the last 256 NACKs or by the control-history retention (`controlHistoryTtlMs`), whichever comes first; the peer is
 then owed again.
 

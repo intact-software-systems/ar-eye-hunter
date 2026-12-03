@@ -26,9 +26,10 @@ export interface ALOutboundRepairExhaustion {
  * count is the highest request number charged, so a number the count covers is the same request another hop
  * already reported and charges nothing, while its sends are still written; a higher number within the budget
  * sets the count to that number. The budget is the requester's requests numbered 1 to `maxAttempts`: a number
- * past it finds the budget spent whatever the count, so no count passes `maxAttempts` and no requester draws more
- * than `maxAttempts` repairs. A request without a number charges one attempt. Each requester has its own budget;
- * a new requester past the row's bound of requesters is refused.
+ * past it finds the budget spent whatever the count, so no count passes `maxAttempts`. A request without a number
+ * adds one to the same count, and a numbered request the count covers is free, so per message a requester draws at
+ * most `maxAttempts` numbered attempts and at most `maxAttempts` unnumbered ones, each one frame per route that
+ * reports it. Each requester has its own budget; a new requester past the row's bound of requesters is refused.
  */
 export function computeALOutboundRepairAttemptCharge<TPrepared>(
     read: ALOutboundMessageReadDto<TPrepared>,
