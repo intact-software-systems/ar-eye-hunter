@@ -155,7 +155,7 @@ describe('the receipt a re-plan completes at dispatch (S2c-ii carry)', () => {
                 endedTimeoutEffectIds: []
             },
             msg: MESSAGE,
-            read: toRead(HOP_REPLACING, HOP_ROW),
+            read: { ...toRead(HOP_REPLACING, HOP_ROW), canonicalEntry: undefined },
             intent: 'repair'
         });
 
@@ -176,7 +176,7 @@ describe('the receipt a re-plan completes at dispatch (S2c-ii carry)', () => {
                 endedTimeoutEffectIds: []
             },
             msg: MESSAGE,
-            read: toRead(HOP_REPLACING, HOP_ROW),
+            read: { ...toRead(HOP_REPLACING, HOP_ROW), canonicalEntry: undefined },
             intent: 'repair'
         });
 
