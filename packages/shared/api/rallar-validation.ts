@@ -54,7 +54,7 @@ export class RallarValidationError extends Error {
     }
 }
 
-export function okRallarValidation(): RallarValidationResult {
+function okRallarValidation(): RallarValidationResult {
     return {
         ok: true,
         errors: [],
