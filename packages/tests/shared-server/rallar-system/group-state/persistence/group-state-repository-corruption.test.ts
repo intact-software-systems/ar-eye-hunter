@@ -131,6 +131,7 @@ describe('GroupStateRepository persistence', () => {
                     generationId: 'generation-1',
                     connectionGenerationId: 'ws-generation-1',
                     publicationKey: null,
+                    drainingAtEpochMs: null,
                     generationVersion: 1,
                     connectedAtEpochMs: 1_000,
                     lastHeartbeatAtEpochMs: 1_000,

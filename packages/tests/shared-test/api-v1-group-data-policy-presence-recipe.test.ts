@@ -292,6 +292,7 @@ function toPresenceSnapshot(boundary: PresenceRecipeBoundary): GroupSnapshot {
             generationId: principalId === 'alice' ? 'generation-semantic' : boundary.bobGenerationId,
             connectionGenerationId: principalId === 'alice' ? 'generation-semantic' : boundary.bobGenerationId,
             publicationKey: null,
+            drainingAtEpochMs: null,
             generationVersion: 1,
             status: 'active',
             connectedAtEpochMs: 0,

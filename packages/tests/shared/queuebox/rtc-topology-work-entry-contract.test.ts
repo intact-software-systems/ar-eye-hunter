@@ -21,7 +21,8 @@ function createValidEntry(): ResourceEntry {
         timing: {
             window: { debounceMs: 0, maxWaitMs: 2_000 },
             replanNotBeforeEpochMs: null,
-            expectedMembersArrived: false
+            expectedMembersArrived: false,
+            sessionDrainStarted: false
         },
         senderId: 'server-1',
         origin: 'automatic',

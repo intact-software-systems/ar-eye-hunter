@@ -13,6 +13,7 @@ import type {
     CreateGroupInviteRequest,
     CreateGroupRequest,
     DisconnectGroupPresenceSessionRequest,
+    DrainGroupPresenceSessionRequest,
     GrantGroupPublicationRequest,
     GroupConnectRequest,
     HeartbeatClientSessionRequest,
@@ -56,6 +57,7 @@ export type TransferStateGroupOwnershipBody = Omit<TransferGroupOwnershipRequest
 export type UpsertStateGroupMemberBody = Omit<UpsertGroupMemberRequest, 'requestId'>;
 export type ConnectStateGroupPresenceSessionBody = Omit<ConnectGroupPresenceSessionRequest, 'requestId'>;
 export type HeartbeatStateGroupPresenceSessionBody = Omit<HeartbeatGroupPresenceSessionRequest, 'requestId'>;
+export type DrainStateGroupPresenceSessionBody = Omit<DrainGroupPresenceSessionRequest, 'requestId'>;
 export type DisconnectStateGroupPresenceSessionBody = Omit<DisconnectGroupPresenceSessionRequest, 'requestId'>;
 /**
  * The actor is the authenticated session the path names, so the body carries only the topic and its generation; the
