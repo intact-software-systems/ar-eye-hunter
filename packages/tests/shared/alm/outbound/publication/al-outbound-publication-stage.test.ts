@@ -329,6 +329,37 @@ describe('ALOutboundPublicationStage', () => {
         ]);
     });
 
+    it('ends a pass whose lane failed outside its submit only once every other lane of the pass has settled', async () => {
+        const slowSubmit = Promise.withResolvers<void>();
+        const submitted: string[] = [];
+        const fixture = createStageFixture({
+            submit: async (selected) => {
+                const context = selected[0]!.context;
+                submitted.push(context);
+                if (context === 'fast-1') {
+                    throw new Error('leg write failed');
+                }
+                await slowSubmit.promise;
+            }
+        });
+        fixture.settlementListeners.push((settlement) => {
+            if (settlement.kind === 'admission') {
+                throw new Error('settlement sink failed');
+            }
+        });
+        stageValue(fixture, 'fast-1', { topicId: 'fast' });
+        stageValue(fixture, 'slow-1', { topicId: 'slow' });
+
+        await vi.waitFor(() => expect(submitted).toEqual(['fast-1', 'slow-1']));
+        await vi.waitFor(() => expect(fixture.settlements.filter((settlement) => settlement.kind === 'admission')).toHaveLength(1));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        const reportedWhileSlowHeld = fixture.reportTaskFailure.mock.calls.length;
+        slowSubmit.resolve();
+        await vi.waitFor(() => expect(fixture.reportTaskFailure).toHaveBeenCalledTimes(1));
+
+        expect(reportedWhileSlowHeld).toBe(0);
+    });
+
     it('wakes the engine at the earliest next opportunity and not at all once every lane is idle', async () => {
         const fixture = createStageFixture();
         const wakeAt = vi.spyOn(fixture.engine, 'wakeAt');

@@ -171,6 +171,10 @@ and it has no status list.
   `writeCarrierOutboxAdmission` and skips the admission of a send already
   terminal, so a cancel that lands while the carrier is admitting the value
   stops that admission instead of reading `cancelled` while the carrier sends.
+- The publication stage's passes still run one at a time and a pass ends only
+  once every due lane's `submit` settled (`al-outbound-publication-stage.ts`),
+  so a submit held past a sibling lane's cadence delays that sibling's later
+  boundaries. The lanes of one pass submit concurrently since item 26 (P12).
 - The control server's ALM reload fixture records a hop-ACK diagnostic for
   every rtc send, including `ack: 'none'` and live sends
   (`apps/rallar-black-box-control-server/test/support/alm-reload-ports.ts`,

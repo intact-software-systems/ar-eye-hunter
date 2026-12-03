@@ -1519,7 +1519,9 @@ lane's boundary.
 
 The stage registers one task on the session's `InboxOutboxEngine`; its `isWork` is "a lane is due" on the injected
 `Clock`, and its passes run one at a time whichever path started them. Each due lane of a pass runs one opportunity,
-and the due lanes submit concurrently, so one lane's slow or failing `submit` holds no other lane's boundary (P12):
+and the due lanes submit concurrently, so one lane's slow or failing `submit` holds no other lane of the same pass
+(P12); the pass ends once every lane has settled, so a submit held past a sibling's cadence still delays that
+sibling's next pass:
 [`computeALPublicationSelection`](./publication/compute-al-publication-selection.ts) settles the values whose
 deadline passed `expired`, then takes the streams from the lane's cursor (`startIndex`), each oldest first, until the
 next value would pass `drain.messages` or `drain.bytes`; the rest wait, and the lane's cursor moves to the returned
