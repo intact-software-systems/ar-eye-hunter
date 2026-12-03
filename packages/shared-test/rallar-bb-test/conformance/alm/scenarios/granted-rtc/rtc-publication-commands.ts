@@ -8,6 +8,7 @@ import type {
 import { toRtcRewriteFaultCommand } from '../../alm-conformance-fault-commands.ts';
 import { toSendCommand } from '../../alm-conformance-message-commands.ts';
 import { toAdmissionOutcomeWait } from '../../alm-conformance-receiver-commands.ts';
+import type { AlmConformanceRole } from '../../alm-conformance-roles.ts';
 import type { AlmConformanceStepInput } from '../../alm-conformance-scenario-definition.ts';
 import { toCommandId, toLoopIterationSendHandleId } from '../../alm-conformance-step-identities.ts';
 import {
@@ -72,22 +73,32 @@ export function toRtcArrivalWait(receiver: AlmConformanceStepInput): RallarBlack
     return { ...wait, match: { ...wait.match, payloadFields: { 'data.transport': 'rtc' } } };
 }
 
+export interface RewritingPublisherInput {
+    /** Its role is among the scenario's `principalRoles`. */
+    readonly publisher: AlmConformanceStepInput;
+    readonly rewrite: AlmFaultRewrite;
+    readonly delivery: RtcPublicationDelivery;
+    /** Each member that claims the publication never reached its application, by `toUndeliveredCommands`. */
+    readonly watchers: readonly AlmConformanceRole[];
+}
+
 /**
- * The publisher signs each `delivery` publication once its snapshot names its own key; this page rewrites each signed
- * frame it writes until the cue, then releases the hold. The step's role is among the scenario's `principalRoles`.
+ * The publisher signs each `delivery` publication once its snapshot names its own key, and this page rewrites each
+ * signed frame it writes until the cue. A publication still queued when the cue arrives writes its frames after it,
+ * one per next hop, and its handle settles at the first; so the page keeps the hold until every watcher closed its
+ * absence window, and no frame a watcher could deliver inside it leaves the page unrewritten.
  */
 export function toRewritingPublisherCommands(
-    sender: AlmConformanceStepInput,
-    rewrite: AlmFaultRewrite,
-    delivery: RtcPublicationDelivery
+    { publisher, rewrite, delivery, watchers }: RewritingPublisherInput
 ): readonly RallarBlackBoxTestCommand[] {
     return [
-        ...toCueListenCommands(sender),
-        ...toOwnKeyGateCommands(sender),
+        ...toCueListenCommands(publisher),
+        ...toOwnKeyGateCommands(publisher),
         // A forged principal resolves only once the page's room snapshot names its live session and key.
-        toRewriteHoldCommand(sender, 'rewrite-hold', rewrite),
-        toPublishUntilCueCommand(sender, 'refused', delivery),
-        toRtcRewriteFaultCommand(sender, { name: 'rewrite-release', rewrite, remaining: 0 })
+        toRewriteHoldCommand(publisher, 'rewrite-hold', rewrite),
+        toPublishUntilCueCommand(publisher, 'refused', delivery),
+        ...watchers.map((watcher) => toCueWait(publisher, toUndeliveredCue(watcher))),
+        toRtcRewriteFaultCommand(publisher, { name: 'rewrite-release', rewrite, remaining: 0 })
     ];
 }
 
@@ -127,12 +138,22 @@ export function toRefusedFrameCommands(
     step: AlmConformanceStepInput,
     refusal: RtcInboundRefusal
 ): readonly RallarBlackBoxTestCommand[] {
-    return [toInboundRefusalWait(step, refusal), ...toCueSendCommands(step, 'refused'), toUndeliveredWait(step)];
+    return [toInboundRefusalWait(step, refusal), ...toCueSendCommands(step, 'refused'), ...toUndeliveredCommands(step)];
+}
+
+/** The cell's publication never reached this page's application, and a rewriting publisher hears the window closed. */
+export function toUndeliveredCommands(step: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
+    return [toUndeliveredWait(step), ...toCueSendCommands(step, toUndeliveredCue(step.role))];
 }
 
 /** The cell's publication never reached this page's application. */
 export function toUndeliveredWait(step: AlmConformanceStepInput): RallarBlackBoxTestWaitCommand {
     return toPublicationWait(step, RTC_CELL_PUBLICATION, true);
+}
+
+/** Names the watcher, since the cue's payload does not and a publisher may wait for two. */
+function toUndeliveredCue(watcher: AlmConformanceRole): string {
+    return `${watcher}-undelivered`;
 }
 
 /** This page dropped a rewritten frame `unauthorized` for `refusal`. */
