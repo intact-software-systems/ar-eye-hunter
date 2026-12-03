@@ -402,8 +402,9 @@ test(
                 ).length,
                 3
             );
-            // The raw context `["vertical-app","main","vertical-group"]` is 39 characters, so the queue stores these
-            // rows under its bounded hash; the formation read must count them there.
+            // The raw context `["vertical-app","main","vertical-group"]` is longer than the queue's 35-character
+            // context column, so the queue stores these rows under its bounded hash; the formation read must count
+            // them there.
             const pendingSummaryRowCount = beforeSummary.filter((row) =>
                 row.ri_topic_id === GROUP_PRESENCE_SUMMARY_TOPIC &&
                 row.ri_status === EntityStatus.NEW
