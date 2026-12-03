@@ -60,6 +60,8 @@ export interface CreateDefaultALOutboundMessageRuntimeDependencies<TPrepared>
                 | 'readDequeueAuthority'
                 | 'settlements'
                 | 'signAdmittedMessage'
+                | 'readPendingAdmissionAuthority'
+                | 'isRelayForward'
             >
         > {
     readonly outbox: QueueBoxResourceEntryRepository;

@@ -314,6 +314,8 @@ export class WebRtcOverlayMulticastManager {
                 readPendingAdmissionAuthority: async (message, prepared) =>
                     this.readPendingAdmissionAuthority(message, prepared),
                 readDequeuedAdmissionAuthority: async (message) => this.readPendingAdmissionAuthority(message, []),
+                // A forward's copies keep the hop it arrived from; the session's own sends name none.
+                isRelayForward: (prepared) => prepared.some((copy) => copy.ingressPeerId !== null),
                 sendPreparedMessage: async (prepared, _phase, lifecycle) =>
                     await this.sendPreparedMessage(
                         reconstructALOutboundTransportMessage(prepared, lifecycle.canonicalMessage),

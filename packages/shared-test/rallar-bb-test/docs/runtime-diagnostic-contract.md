@@ -788,11 +788,14 @@ every session the page opens. The event's `data` is the event itself:
   verdict is the send handle's. A browser proof counts a relay's `planner-drop`
   as events with `outcome` `skipped` and `reason` `planner-drop`. Nothing is
   retried or re-sent for it. A forward that is enqueued or already held states
-  nothing, so the event is rare, not one per relayed frame. One gap: a forward
-  that was retained as `pending` and is replayed later ends in the effect
-  worker, which holds the verdict but not whether its owner is a relay (the
-  runtime knows no own peer id), so a refusal there is stated as a delivery
-  settlement, which a relay has no send handle to show, and not as this event:
+  nothing, so the event is rare, not one per relayed frame. A forward that was
+  retained as `pending` states it when its replay in the effect worker ends it:
+  the verdict its commit reached, `refused` / `unauthorized` when the room
+  authority it reads first refuses it, or `expired` / `none` when the replay
+  finds its deadline passed. The worker knows the row is a relay's
+  forward because its prepared copies keep the hop it arrived from. A replay
+  that is deferred again states nothing, nor does a retained forward the work
+  queue sweeps at its deadline before any replay reads it:
   `{"kind":"relay-forward-not-enqueued","msgId":"frame-1","typeId":"chat.message.v1","outcome":"skipped","reason":"planner-drop","traceId":"trace-1","corrId":"frame-1"}`
 - `receipt-confirmation` is a separate closed observation for each receipt
   admission attempt that reaches a validation decision or actual commit

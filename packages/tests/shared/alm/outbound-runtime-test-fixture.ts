@@ -129,6 +129,10 @@ interface OutboundTestRuntimeInput<TPrepared> {
     readonly dequeueTiming?: ALOutboundMessageRuntime.Dependencies<TPrepared>['dequeueTiming'];
     /** The signer of a first admission's frame; absent, as for every carrier but RTC, the frame is committed as read. */
     readonly signAdmittedMessage?: ALOutboundMessageRuntime.Dependencies<TPrepared>['signAdmittedMessage'];
+    /** The authority a retained admission's replay reads; absent, every replay is authorized. */
+    readonly readPendingAdmissionAuthority?: ALOutboundMessageRuntime.Dependencies<TPrepared>['readPendingAdmissionAuthority'];
+    /** Which retained admissions are a relay's forwards; absent, as for every carrier but RTC, none is. */
+    readonly isRelayForward?: ALOutboundMessageRuntime.Dependencies<TPrepared>['isRelayForward'];
     readonly sendPreparedMessage: ALOutboundMessageRuntime.Dependencies<TPrepared>['sendPreparedMessage'];
 }
 
@@ -246,6 +250,8 @@ export function createOutboundTestRuntimeFor<TPrepared>(
             readDequeueAuthority: options.readDequeueAuthority,
             dequeueTiming: options.dequeueTiming,
             signAdmittedMessage: options.signAdmittedMessage,
+            readPendingAdmissionAuthority: options.readPendingAdmissionAuthority,
+            isRelayForward: options.isRelayForward,
             sendPreparedMessage: options.sendPreparedMessage
         })
     );

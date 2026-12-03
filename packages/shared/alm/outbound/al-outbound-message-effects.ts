@@ -2,6 +2,7 @@ import type { ALMessage } from '../../al-contracts/al-contract.ts';
 import { NonRetryableException } from '../../queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
 import { DEFAULT_RESOURCE_INBOX_RETRY_POLICY, retryAfterAttempt } from '../../queuebox/ResourceInboxRetryPolicy.ts';
 import { toError } from '../../resilience/to-error.ts';
+import type { ALDeliveryAdmissionVerdict } from '../delivery/al-delivery-lifecycle.ts';
 import type { ALWorkAttemptResult } from '../work/al-work-handler.ts';
 import type { ALWorkOutcome } from '../work/al-work-queue-port.ts';
 import type {
@@ -23,6 +24,7 @@ import type {
 } from './al-outbound-message-runtime.ts';
 import type { ALOutboundPendingAdmission } from './al-outbound-pending-admission.ts';
 import type { ALOutboundReceiptWorkEvidence } from './lane/al-outbound-receipt-observation.ts';
+import { writeALOutboundRelayForwardDiagnostic } from './lane/write-al-outbound-relay-forward-diagnostic.ts';
 import { isALOutboundReceiptComplete } from './transition-al-outbound-pending-ack.ts';
 
 export namespace ALOutboundMessageEffects {
@@ -62,10 +64,10 @@ export class ALOutboundMessageEffects<TPrepared> {
         if (pending.kind !== 'admit-message' || !msg) {
             throw new NonRetryableException('Pending work has no canonical admission');
         }
-        const runtime = this.dependencies.runtime;
         evidence?.recordStage('pending-authority');
-        const authority = await runtime.readPendingAdmissionAuthority?.(msg, pending.preparedMessages) ??
-            { status: 'authorized' };
+        const authority =
+            await this.dependencies.runtime.readPendingAdmissionAuthority?.(msg, pending.preparedMessages) ??
+                { status: 'authorized' };
         const nowMs = this.readNowMs();
         evidence?.recordAuthority(authority.status, nowMs);
         const skip = computeALOutboundRetainedAdmissionSkip({
@@ -77,11 +79,33 @@ export class ALOutboundMessageEffects<TPrepared> {
             authority
         });
         if (skip) {
-            if (skip.settlement) {
-                this.dependencies.settlements(skip.settlement);
-            }
+            this.settleSkippedAdmission(skip, msg, pending);
             return skip.outcome;
         }
+        await this.commitPendingMessage(effect.entry, { msg, pending }, evidence);
+        return { status: 'completed' };
+    }
+
+    private settleSkippedAdmission(
+        skip: ALOutboundRetainedAdmissionSkip,
+        msg: ALMessage,
+        pending: ALOutboundPendingAdmission<TPrepared>
+    ): void {
+        if (!skip.settlement) {
+            return;
+        }
+        this.dependencies.settlements(skip.settlement);
+        if (skip.outcome.status === 'completed') {
+            this.writeRelayForwardEnd(msg, pending, toALOutboundSkippedAdmissionVerdict(skip.settlement));
+        }
+    }
+
+    private async commitPendingMessage(
+        entry: ALOutboundEffectSnapshot<TPrepared>['entry'],
+        retained: Readonly<{ msg: ALMessage; pending: ALOutboundPendingAdmission<TPrepared>; }>,
+        evidence: ALOutboundReceiptWorkEvidence | undefined
+    ): Promise<void> {
+        const { msg, pending } = retained;
         evidence?.recordStage('pending-commit');
         const result = await this.dependencies.dispatchAdmission.commit({
             msg,
@@ -90,7 +114,7 @@ export class ALOutboundMessageEffects<TPrepared> {
             intent: 'enqueue',
             phase: 'immediate',
             origin: 'drain',
-            options: { pendingAdmission: effect.entry }
+            options: { pendingAdmission: entry }
         });
         evidence?.recordAdmission(result.computed.verdict.kind, result.committed);
         evidence?.recordStage('pending-settlement');
@@ -101,7 +125,19 @@ export class ALOutboundMessageEffects<TPrepared> {
             verdict: result.computed.verdict,
             trackedReceiptAlgo: result.computed.trackedReceiptAlgo
         });
-        return { status: 'completed' };
+        this.writeRelayForwardEnd(msg, pending, result.computed.verdict);
+    }
+
+    /** A relay's forward retained pending ends here, so its refusal is stated as the forward's own enqueue would be. */
+    private writeRelayForwardEnd(
+        msg: ALMessage,
+        pending: ALOutboundPendingAdmission<TPrepared>,
+        verdict: ALDeliveryAdmissionVerdict | undefined
+    ): void {
+        const runtime = this.dependencies.runtime;
+        if (verdict !== undefined && runtime.isRelayForward?.(pending.preparedMessages) === true) {
+            writeALOutboundRelayForwardDiagnostic(runtime.diagnostics, msg, verdict);
+        }
     }
 
     /**
@@ -344,6 +380,16 @@ function toALOutboundRetainedAdmissionSkipSettlement(
             trackedReceiptAlgo: 'none'
         }
         : undefined;
+}
+
+/** The verdict a skip's terminal settlement states; an expiry is stated as the expired verdict it amounts to. */
+function toALOutboundSkippedAdmissionVerdict(
+    settlement: ALOutboundSettlementFact
+): ALDeliveryAdmissionVerdict | undefined {
+    if (settlement.kind === 'admission') {
+        return settlement.verdict;
+    }
+    return settlement.kind === 'expired' ? { kind: 'expired', detail: settlement.detail } : undefined;
 }
 
 function toALOutboundRetainedDispatchPlan<TPrepared>(

@@ -685,6 +685,12 @@ export namespace ALOutboundMessageRuntime {
             msg: ALMessage,
             preparedMessages: readonly TPrepared[]
         ) => Promise<PendingAdmissionAuthority>;
+        /**
+         * Whether a retained admission's prepared copies are a relay's forward, whose replay that ends unsent states
+         * `relay-forward-not-enqueued` as the forward's own enqueue would have. Absent, as on the WS client and server,
+         * every retained admission is the owner's own send.
+         */
+        readonly isRelayForward?: (preparedMessages: readonly TPrepared[]) => boolean;
         /** Read before a dequeued message plans, with the sequences its batch claimed beside it. */
         readonly readDequeuedAdmissionAuthority?: (
             msg: ALMessage,
