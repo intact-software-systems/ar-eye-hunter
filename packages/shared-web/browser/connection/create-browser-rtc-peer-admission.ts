@@ -15,7 +15,7 @@ const BROWSER_RTC_EARLY_DIAL_CAPACITY_REASON = 'early-dial-capacity';
 /** The rooms' answers the browser's admission reads; the ledger's retention stays out of its reach. */
 type BrowserRtcPeerAdmissionLedger = Pick<
     WebRtcGroupPeerLedger,
-    'isPeerDialAllowedByAnyGroup' | 'resolveInboundPeer' | 'hasClosableEarlyPeer' | 'admitInboundPeer'
+    'isPeerDialAllowedByAnyGroup' | 'resolveInboundPeer' | 'hasClosablePeer' | 'admitInboundPeer'
 >;
 
 export function createBrowserRtcPeerAdmission(
@@ -38,8 +38,9 @@ export function createBrowserRtcPeerAdmission(
 }
 
 /**
- * A peer no room dials yet is held while an early peer could make room for it, so the adoption that names it releases
- * it; with no early peer it is refused. Nothing closes while it is held.
+ * A peer no room dials yet is held while a peer the cap ranks closable (an early peer, or an edge retained from a
+ * replaced layout) could make room for it, so the adoption that names it releases it; with none it is refused. Nothing
+ * closes while it is held.
  */
 function toPeerCapDecision(
     ledger: BrowserRtcPeerAdmissionLedger,
@@ -49,7 +50,7 @@ function toPeerCapDecision(
     if (ledger.isPeerDialAllowedByAnyGroup(peerId)) {
         return toInboundPeerCreationDecision(ledger.admitInboundPeer(peerId, peers));
     }
-    return ledger.hasClosableEarlyPeer(peers)
+    return ledger.hasClosablePeer(peers)
         ? { decision: 'retry', reason: BROWSER_RTC_STAGE_LAYOUT_MISMATCH_REASON }
         : { decision: 'deny', reason: BROWSER_RTC_STAGE_LAYOUT_MISMATCH_REASON };
 }
