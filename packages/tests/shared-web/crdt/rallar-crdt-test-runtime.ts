@@ -67,7 +67,7 @@ interface FakeCrdtTransportListener {
     handler(message: RallarCrdtTransportMessage<object>): void | Promise<void>;
 }
 
-interface CrdtTestDocument {
+export interface CrdtTestDocument {
     readonly [key: string]: string | number | boolean | null | object | undefined;
 }
 

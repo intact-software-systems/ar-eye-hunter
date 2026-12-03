@@ -24,7 +24,8 @@ import {
     requireRefusal,
     requireUpdate,
     testKeyring,
-    waitFor
+    waitFor,
+    type CrdtTestDocument
 } from './rallar-crdt-test-runtime.ts';
 
 const roomRef = {
@@ -49,7 +50,7 @@ describe('Rallar CRDT browser facade', () => {
             applicationId: 'rallar-test',
             workspaceId: 'main'
         });
-        const document = await facade.crdt.open<Record<string, unknown>>(
+        const document = await facade.crdt.open<CrdtTestDocument>(
             'mission-notes',
             {
                 persist: false,
@@ -83,7 +84,7 @@ describe('Rallar CRDT browser facade', () => {
                 manager: new RepositoryManager(),
                 resolveScopeKey: resolveTestDataScopeKey
             })
-        }).open<Record<string, unknown>>('room-checklist', {
+        }).open<CrdtTestDocument>('room-checklist', {
             applicationId: 'rallar-test',
             workspaceId: 'main',
             documentType: 'checklist',
@@ -187,7 +188,7 @@ describe('Rallar CRDT browser facade', () => {
                 manager: new RepositoryManager(),
                 resolveScopeKey: resolveTestDataScopeKey
             })
-        }).open<Record<string, unknown>>('room-metrics', {
+        }).open<CrdtTestDocument>('room-metrics', {
             applicationId: 'rallar-test',
             workspaceId: 'main',
             documentType: 'metrics',
@@ -245,7 +246,7 @@ describe('Rallar CRDT browser facade', () => {
                 workspaceId: 'main'
             })
         });
-        const first = await firstFacade.open<Record<string, unknown>>(
+        const first = await firstFacade.open<CrdtTestDocument>(
             'mission-notes',
             {
                 dbName,
@@ -289,7 +290,7 @@ describe('Rallar CRDT browser facade', () => {
                 workspaceId: 'main'
             })
         });
-        const second = await secondFacade.open<Record<string, unknown>>(
+        const second = await secondFacade.open<CrdtTestDocument>(
             'mission-notes',
             {
                 dbName,
@@ -331,7 +332,7 @@ describe('Rallar CRDT browser facade', () => {
                         onMessage: () => () => {}
                     }
                 })
-            }).open<Record<string, unknown>>('room-notes', {
+            }).open<CrdtTestDocument>('room-notes', {
                 applicationId: roomRef.applicationId,
                 workspaceId: roomRef.workspaceId,
                 documentId: roomRef.groupId,
@@ -376,7 +377,7 @@ describe('Rallar CRDT browser facade', () => {
             roomRef
         };
         const documentKey = toRallarCrdtDocumentKey(ref);
-        const snapshotStore = await data.open<unknown>(
+        const snapshotStore = await data.open<object>(
             RALLAR_CRDT_LOCAL_STORE_NAMES.snapshots,
             {
                 dbName: DEFAULT_RALLAR_CRDT_DB_NAME,
@@ -384,7 +385,7 @@ describe('Rallar CRDT browser facade', () => {
                 sync: false
             }
         );
-        const pendingStore = await data.open<unknown>(
+        const pendingStore = await data.open<object>(
             RALLAR_CRDT_LOCAL_STORE_NAMES.pendingUpdates,
             {
                 dbName: DEFAULT_RALLAR_CRDT_DB_NAME,
@@ -401,7 +402,7 @@ describe('Rallar CRDT browser facade', () => {
 
         const document = await createRallarCrdtFacade({
             data
-        }).open<Record<string, unknown>>('room-checklist', {
+        }).open<CrdtTestDocument>('room-checklist', {
             applicationId: ref.applicationId,
             workspaceId: ref.workspaceId,
             documentType: ref.documentType,
@@ -431,7 +432,7 @@ describe('Rallar CRDT browser facade', () => {
                 manager: new RepositoryManager(),
                 resolveScopeKey: resolveTestDataScopeKey
             })
-        }).open<Record<string, unknown>>('room-checklist', {
+        }).open<CrdtTestDocument>('room-checklist', {
             applicationId: 'rallar-test',
             workspaceId: 'main',
             documentType: 'checklist',
@@ -448,7 +449,7 @@ describe('Rallar CRDT browser facade', () => {
                 manager: new RepositoryManager(),
                 resolveScopeKey: resolveTestDataScopeKey
             })
-        }).open<Record<string, unknown>>('room-checklist', {
+        }).open<CrdtTestDocument>('room-checklist', {
             applicationId: 'rallar-test',
             workspaceId: 'main',
             documentType: 'checklist',
@@ -515,7 +516,7 @@ describe('Rallar CRDT browser facade', () => {
                 workspaceId: 'main'
             })
         });
-        const document = await facade.open<Record<string, unknown>>(
+        const document = await facade.open<CrdtTestDocument>(
             'mission-notes',
             {
                 persist: false,
@@ -825,7 +826,7 @@ describe('Rallar CRDT browser facade', () => {
                 manager: new RepositoryManager(),
                 resolveScopeKey: resolveTestDataScopeKey
             })
-        }).open<Record<string, unknown>>('room-checklist', {
+        }).open<CrdtTestDocument>('room-checklist', {
             applicationId: 'rallar-test',
             workspaceId: 'main',
             documentType: 'checklist',
