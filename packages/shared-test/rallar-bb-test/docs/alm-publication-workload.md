@@ -1051,7 +1051,7 @@ And with these limits:
 
 ## The games' frame sizes
 
-`publication-workload-game-frame-bytes.ts` holds the bytes of the frames AR Eye Hunter and Relic
+`game-frames/publication-workload-game-frame-bytes.ts` holds the bytes of the frames AR Eye Hunter and Relic
 Hunters send on their live paths, each built once from the game's own builders at a realistic
 mid-match state. `packages/tests/ar-eye-hunter-v1/arena-live-frame-bytes.test.ts` and
 `packages/tests/relic-hunters/relic-live-frame-bytes.test.ts` build every frame and pin its bytes

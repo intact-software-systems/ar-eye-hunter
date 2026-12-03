@@ -1,6 +1,6 @@
 import { computeRoomEnvelopeSize, RoomEnvelopeCapture } from '../shared-web/messages/room-envelope-capture.ts';
 // After the envelope capture: its facade mocks must be registered before the modules they replace load.
-import { PUBLICATION_WORKLOAD_GAME_FRAME_BYTES } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/publication-workload-game-frame-bytes.ts';
+import { PUBLICATION_WORKLOAD_GAME_FRAME_BYTES } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/game-frames/publication-workload-game-frame-bytes.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
 import { createRallarGameAuthorityEnvelope, resolveRallarGameAuthorityTypeIds } from '@shared/rallar-game/mod.ts';

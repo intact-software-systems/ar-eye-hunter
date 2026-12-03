@@ -26,7 +26,7 @@ import {
     type PublicationWorkloadRoomRecipes
 } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/create-publication-workload-recipes.ts';
 import { resolvePublicationWorkloadArrivalRows } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/decode-publication-workload-arrivals.ts';
-import { PUBLICATION_WORKLOAD_GAME_FRAME_BYTES } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/publication-workload-game-frame-bytes.ts';
+import { PUBLICATION_WORKLOAD_GAME_FRAME_BYTES } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/game-frames/publication-workload-game-frame-bytes.ts';
 import {
     toPublicationWorkloadFigures,
     type PublicationWorkloadFigures,
