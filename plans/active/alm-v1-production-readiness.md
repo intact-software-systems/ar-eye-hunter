@@ -85,9 +85,9 @@ it:
    first hosted
    campaign has not run, and no latency or memory level is set (D643). The last hosted 50-agent
    delivery runs failed, on a cause that is fixed in code and has no hosted read.
-5. **Security has open work, and its rulings are made.** Any room member can still deliver an
-   unreceipted RTC room send under another session's id (D759); every ordinary RTC room send is to
-   be signed for 1.0 (decision 3), and #1005, open, builds it. The WS server now refuses a room
+5. **Security has open work, and its rulings are made.** Every ordinary RTC room send is signed
+   (decision 3, #1005, merged 2026-12-03), so no room member can deliver an RTC room send under
+   another session's id or fail another's ordered receipted send (S1, S2, closed). The WS server now refuses a room
    send whose `route.contextId` names another room, whatever its audience (#937, D82). Since #943
    the browser refuses such a send at the call, on every carrier; no RTC receiver checks it, a
    stated limit (S3). The WS server's capacity limits are ruled; on `main` are their contract
@@ -690,7 +690,8 @@ early on 2026-12-03 (above).
   not the cause on their own (G2). "No new database write on any incoming path"; with no socket on
   the instance the NACK is live only, asked as "This writes outside AppInbox" and answered "Live
   only, no row (Recommended)"; one write is removed.
-- **#1005, every ordinary RTC room send signed (S1, S2, queue item 5, decision 3).** Ready. Every
+- **#1005, every ordinary RTC room send signed (S1, S2, queue item 5, decision 3).** Merged on
+  2026-12-03 as `9fb620a`. Every
   RTC room send carries its origin's publisher proof and every hop verifies it; an
   exclusions-only broadcast is frozen at its origin; an RTC copy that is not a room send must name
   its channel peer as sender; the D757 readmission is deleted. On an iPhone in Safari a sign takes
@@ -1309,8 +1310,8 @@ Notes on the rows that need them:
 
 | Id | Item                                                                         | Source                 | Class   |
 | -- | ---------------------------------------------------------------------------- | ---------------------- | ------- |
-| S1 | Unreceipted RTC room sends are unsigned and forgeable by any member          | D590, D759, decision 3 | Blocker |
-| S2 | A member can fail another member's ordered receipted send                    | D759, decision 3       | Blocker |
+| S1 | Unreceipted RTC room sends are unsigned and forgeable by any member          | D590, D759, decision 3 | Closed  |
+| S2 | A member can fail another member's ordered receipted send                    | D759, decision 3       | Closed  |
 | S3 | A room send routed in another room: refused by the WS server and at the call | D82, D788, #937, #943  | Closed  |
 | S4 | Forged receipt statements flood a relay and can evict true controls          | D600, D602, D705       | Closed  |
 | S5 | Granted payloads are readable by relays                                      | D520                   | Should  |
@@ -1326,8 +1327,10 @@ Notes on the rows that need them:
   Ruled on 2026-11-27 (decision 3): every ordinary RTC room send is signed for 1.0, in a slice of
   its own with a phone timing; so both rows are Blockers now. Asked on 2026-11-28 which of three
   designs comes first, the maintainer answered "Caps and a rate limit (Recommended)" (S7). Since
-  then the signing is built in #1005, open, with its rulings and a phone timing on an iPhone in
-  Safari (section 4); both rows stay Blockers until it is on `main`.
+  then the signing is built in #1005 with its rulings and a phone timing on an iPhone in Safari
+  (section 4), merged on 2026-12-03, which closes both rows (roadmap row D791). What it leaves is
+  stated on the limits page: a page without WebCrypto neither sends nor receives an RTC room send,
+  and mixed builds lose each other's unreceipted RTC room sends until the older tabs reload.
 - **S3.** The server half is done. The maintainer ruled on 2026-11-27: equality on the server, for
   every shape. `decode-rallar-server-ws-ingress.ts` now refuses `unauthorized` any room send whose
   `route.contextId` is not its room, a unicast, a multicast, a room broadcast or a principal
@@ -2625,8 +2628,8 @@ on `main`. Criterion 4 is met (#1004), and no other is met in full.
    ruled, and on `main` are its contract (#964), the socket ingress moved to its own owner (#978),
    the counting-only slice that refuses nothing (#994) and the live stream key as a digest
    (#1008); the live-id refusal (#1018) is a draft and own-stream supersedence (#1019) is ready,
-   and no limit is enforced. S1 and S2 are ruled (decision 3: sign every ordinary RTC room send for
-   1.0), and built in #1005, open.
+   and no limit is enforced. S1 and S2 are closed: every ordinary RTC room send is signed (decision
+   3, #1005).
 7. _There is an upgrade rule._ Open. Ruled (decision 5); written since #1001
    (`docs/rallar-alm-upgrade-rule.md`). The signal to an open tab, the reclaim (C2) and the
    rehearsal are not built.
@@ -2660,7 +2663,7 @@ all.
 | A. In flight         | #885 on `main`, as #923 and #927 are; documents state the truth               | R2, A6                          | Done: #885 is on `main`, R2 is closed and A6 is closed (#950).                                                                            |
 | B. Reliability       | No Blocker left in 5.1; each Decide ruled; one lifecycle across the hand-over | R1, R3 to R22, T1 to T3, T5, T6 | R3, R11, R15 to R17, R20 to R22, T2, T3 closed. R1, T1 in drafts.                                                                         |
 | C. A lane that gates | Full scope required on three carriers; no `unproven` proof in a 1.0 mode      | G1 to G3, G6, G9, T4            | Open. G9 closed. 7 of 16 `unproven` proofs left. Decisions 8, 9 on `main` (#998, #999); R1b open (#1003).                                 |
-| D. Trust             | Authorization debts closed; signing ruled; server limits enforced             | S1 to S8                        | S3, S4 closed. Signing open (#1005). Caps: slices 1 to 4 on `main`; #1018, #1019 open.                                                    |
+| D. Trust             | Authorization debts closed; signing ruled; server limits enforced             | S1 to S8                        | S1 to S4 closed; signing in #1005. Caps: slices 1 to 4 on `main`; #1018, #1019 open.                                                      |
 | E. Measured envelope | Workload family past its first point, probes, first rung, levels set          | P1 to P13, G4                   | Fifteen local points: loss, churn, a granted topic, lateness. Nothing hosted. #1011 merged. P9 closed.                                    |
 | F. Product           | Upgrade rule, runbook, guide, a consumer per mode, adoption                   | C1 to C6, A1 to A8, A10, G5     | Open. A2, A5, A6, C3 closed; rule written (#1001). A10: second path written (#986). A3: ten groups ruled 2026-12-02; the rest is item 35. |
 
@@ -3036,10 +3039,10 @@ and added one row to the matrix.
    since #844), and a browser-level reproduction of the re-plan loss is made.
 5. **Sign every ordinary RTC room send (S1, S2)**, as decision 3 ruled, with a phone timing.
    Design first, after the caps design (item 10). Meets: `packages/shared/multicast/publication/`,
-   where #939 changed the signed-publication carrier, and the bundle budgets. Built in #1005,
-   open, with its rulings and the phone timing; it raises no bundle budget. Joined on 2026-12-02:
+   where #939 changed the signed-publication carrier, and the bundle budgets. Done: #1005, merged
+   on 2026-12-03, with its rulings and the phone timing; it raises no bundle budget. Joined on 2026-12-02:
    P7's phone sign and verify timing is this item's; and the limit printed that day for a page that
-   cannot sign, which gets no RTC room send repaired through a relay, is restated when #1005 merges.
+   cannot sign, which gets no RTC room send repaired through a relay, is restated on the limits page.
 6. **Topic-policy advertisement (A7).** A client learns a topic's fanout and participation before
    it sends, so both carriers give the same answer at the send. Unblocked by: nothing known. Its
    files are not read for this reading.
