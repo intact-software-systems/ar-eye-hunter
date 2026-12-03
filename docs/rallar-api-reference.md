@@ -1714,9 +1714,9 @@ without a valid `wsTopicPolicy`.
 
 Before each carrier leg the page asks that policy the questions the server's
 ingress asks, with the same functions (`packages/shared/api/ws-topic-policy/`),
-so the three strategies give one answer. A refusal settles the handle
-`rejected` with a `refused` failure and no attempt, and is not handed to the
-other carrier:
+so `ws`, `rtc` and `rtc-with-ws-fallback` give one answer. A refusal settles
+the handle `rejected` with a `refused` failure and no attempt, and is not
+handed to the other carrier:
 
 - a live publication on a topic whose effective fanout is `outbox`:
   `unsupported`, on every carrier;
@@ -1727,9 +1727,11 @@ other carrier:
   declare `granted`: `unsupported`, on every carrier;
 - a WS leg on a topic the server does not carry (implicit topics off and no
   declaration, or a type a granted topic's declarations do not name):
-  `unsupported`. An RTC leg carries such a topic: it is a peer-only topic. Under
+  `unsupported`. An RTC leg carries such a topic: it is a peer-only topic, and
+  no fanout rule binds it, since the server holds no copy of it. Under
   `rtc-with-ws-fallback` the send rides RTC, and a hand-over to WS ends it
-  `rejected` at the origin.
+  `rejected` at the origin; under `ws-then-rtc` the refused WS leg is handed to
+  RTC, the one refusal here that is.
 
 Two differences stay by design. A fanout says what the WS server does with its
 own copy, so a send on a topic whose fanout is `none` still reaches the room's
@@ -1740,9 +1742,14 @@ the send, as before.
 **Limits:** the policy is the one the page read at its last connect.
 Declarations change only when the server is deployed; a page that stays
 connected across a deploy keeps the old policy until it connects again, and
-until then the server's refusal answers after the send. A page from this build
-cannot connect to a server that predates `wsTopicPolicy`: it refuses the
-`/api/config` response.
+until then the server's refusal answers after the send. Over RTC no server
+answers: between two pages that hold different policies, a frame on a topic one
+reads as granted and the other does not is dropped by the receiver with no
+answer (`missing-proof` or `proof-not-required`). A page that only receives on
+a channel declared `granted` whose topic the server does not declare granted
+gets no signal: it receives the topic as a `members` topic, on both carriers. A
+page from this build cannot connect to a server that predates `wsTopicPolicy`:
+it refuses the `/api/config` response.
 
 ### Replies
 
@@ -3775,7 +3782,7 @@ The server application exposes:
   topics while the server is composed: `/api/config` states the declarations in
   force when it answers, and a page reads them only when it connects (see Topic
   Policy under WS And RTC Messages).
-- `ws.readTopicPolicy()`: the declarations and defaults in force at the call,
+- `ws.getTopicPolicy()`: the declarations and defaults in force at the call,
   as the plain `wsTopicPolicy` value `/api/config` serves; a server that serves
   its own `/api/config` states it there.
 - `ws.removeTopic(selector)`

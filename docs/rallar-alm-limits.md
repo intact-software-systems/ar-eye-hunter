@@ -355,7 +355,7 @@ window below has been run against a previous build.
   - Applies to: `ws`; a cluster during a rolling deploy.
   - Removed by: Nothing planned; the deploy rule avoids the window.
   - Source: `QueueBoxPubSubMessage.droppedSessionIds` in [`queue-box-pub-sub-contracts.ts`](../packages/shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-contracts.ts); roadmap row D722; `scripts/hosted-rallar/controller/README.md`.
-- **Stated; not ruled.** A page reads the server's topic policy (`wsTopicPolicy` in `/api/config`) when it connects. A page that stays connected across a deploy that changes a topic's declaration keeps the old policy until it connects again; until then it may send what the server now refuses, and the server's refusal answers after the send, as it did before the policy was advertised.
+- **Stated; not ruled.** A page reads the server's topic policy (`wsTopicPolicy` in `/api/config`) when it connects. A page that stays connected across a deploy that changes a topic's declaration keeps the old policy until it connects again; until then it may send what the server now refuses, and the server's refusal answers after the send, as it did before the policy was advertised. Over RTC no server answers: between two pages that hold different policies, a frame on a topic one reads as granted and the other does not is dropped by the receiver with no answer.
   - Applies to: Every carrier; an open tab across a deploy that changes a topic declaration.
   - Removed by: Telling an open tab to reload ([upgrade rule](rallar-alm-upgrade-rule.md#telling-an-open-tab-to-reload)), not built.
   - Source: [API reference, Topic Policy](rallar-api-reference.md#topic-policy); decided under the maintainer's overnight instruction of 2026-12-02, to be confirmed. [A7]

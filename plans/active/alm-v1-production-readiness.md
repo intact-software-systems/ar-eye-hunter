@@ -1507,6 +1507,10 @@ Notes on the rows that need them:
   limits page: a declared topic's `maxPayloadBytes`, its `scope` and its `validate` and
   `authorize` callbacks are still answered by the server after the send, and whether a declared
   payload limit should be advertised and bind RTC is a question for the maintainer (section 8).
+  One leftover waits on #1005, which rewrites its file: an RTC receiver still holds a proofed frame
+  on a topic it does not read as granted as `authority-ahead` and refreshes its snapshot once
+  before it drops the frame `proof-not-required` (`isUngrantedProofAhead`), though no snapshot can
+  make a topic granted any more; #1005 deletes that hold.
 - **A8.** `createDefaultALInboundMessageRuntime` and its outbound sibling serve tests only while
   production calls the constructors; `validateALMessageInput` has no production caller;
   `BrowserPublicationStages.readLane` has no product consumer; `packages/shared/api/auth.ts` keeps
@@ -3284,6 +3288,15 @@ is wrong. None adds, moves or widens a database write.
   after `install()`; a policy version on each NACK and a re-read; a push on a reserved topic.
   Taken: read at every connect. Cost if wrong: a page that never reconnects after a deploy keeps
   the refusal after the send for the topics that changed.
+- **`removeTopic` of a granted topic.** On `main` the server's granted-topic set never forgot a
+  topic id, so after `removeTopic` the id stayed granted with no declaration: its publications were
+  refused as unknown and its stored rows kept their grant check. The advertised policy is read
+  from the declarations and could not state that. Options: `removeTopic` forgets the id once no
+  granted declaration names it, so the router, the recipient filters and the advertised policy
+  agree, and with implicit topics on the id becomes a `members` topic (Recommended); keep the id
+  granted for the life of the process and advertise removed ids as well. Taken: forget it. No
+  product code calls `removeTopic`. Cost if wrong: a server that removes a granted topic while it
+  runs exposes that topic's later publications, and rows already stored for it, to every member.
 
 Not decided, a question for the maintainer: should a declared topic's `maxPayloadBytes` be
 advertised and bind a send before it leaves the page, and on RTC as well as WS? It is neither
