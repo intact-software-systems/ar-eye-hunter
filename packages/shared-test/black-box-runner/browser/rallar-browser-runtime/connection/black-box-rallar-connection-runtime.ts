@@ -86,6 +86,7 @@ import { BlackBoxRallarConnectionState } from './black-box-rallar-connection-sta
 import { BlackBoxRallarConnectionSubscriptions } from './black-box-rallar-connection-subscriptions.ts';
 import { BlackBoxRallarCrdtLiveConnection } from './black-box-rallar-crdt-live-connection.ts';
 import { BlackBoxRallarHealthReader } from './black-box-rallar-health-reader.ts';
+import type { BlackBoxRallarOrderedTrackRate } from './black-box-rallar-ordered-track-rate.ts';
 import type { BlackBoxRallarPublicationLimits } from './black-box-rallar-publication-limits.ts';
 import type { BlackBoxRallarVolatileLimits } from './black-box-rallar-volatile-limits.ts';
 
@@ -94,6 +95,7 @@ export namespace BlackBoxRallarConnectionRuntime {
         readonly facade: BlackBoxBrowserRallarRuntimeDependency;
         readonly volatileLimits: BlackBoxRallarVolatileLimits;
         readonly publicationLimits: BlackBoxRallarPublicationLimits;
+        readonly orderedTrackRate: BlackBoxRallarOrderedTrackRate;
         readonly targetWindow: BlackBoxRallarRuntimeInstallationTarget;
         readonly clock: {
             now(): number;
@@ -133,6 +135,7 @@ export namespace BlackBoxRallarConnectionRuntime {
         readonly consoleDiagnostics: BlackBoxRallarConsoleDiagnostics<BlackBoxRallarConnectionConfig>;
         readonly volatileLimits: BlackBoxRallarVolatileLimits;
         readonly publicationLimits: BlackBoxRallarPublicationLimits;
+        readonly orderedTrackRate: BlackBoxRallarOrderedTrackRate;
     }
 
     export interface Controllers {
@@ -437,7 +440,8 @@ function createConnectionFoundation(
             }
         }),
         volatileLimits: input.volatileLimits,
-        publicationLimits: input.publicationLimits
+        publicationLimits: input.publicationLimits,
+        orderedTrackRate: input.orderedTrackRate
     };
 }
 

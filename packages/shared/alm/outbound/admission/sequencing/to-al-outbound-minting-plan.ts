@@ -1,4 +1,5 @@
 import type { ALMessage } from '../../../../al-contracts/al-contract.ts';
+import { isALControlTypeId } from '../../../../al-contracts/al-control-type-ids.ts';
 import type { ALOutboundDispatchPlan } from '../../al-outbound-message-runtime.ts';
 
 /**
@@ -14,19 +15,26 @@ export function isALOutboundSequencedRoomSend(msg: ALMessage): boolean {
 }
 
 /**
- * The browser carriers' first admission of their own sequenced room send: it asks the outbound for the track's
- * sequence and runs on the durable lane whatever the message's durability, so the head both carriers share and the
- * sent positions outlive a reload in the one store that holds them (the lanes share no atomic commit). A hand-over
- * carries the sequence another carrier's admission fixed, and any later plan keeps the policy its admission captured;
- * a dropping plan writes nothing.
+ * The browser carriers' first admission of their own send that names an ordering key: a data send is charged to the
+ * track's rate (`chargesOrderedTrackRate`), and a room send also asks the outbound for the track's sequence and runs
+ * on the durable lane whatever the message's durability, so the head both carriers share and the sent positions
+ * outlive a reload in the one store that holds them (the lanes share no atomic commit). A hand-over carries the
+ * sequence another carrier's admission fixed, and any later plan keeps the policy its admission captured; a dropping
+ * plan writes nothing and is never charged.
  */
 export function toALOutboundMintingPlan<TPrepared>(
     plan: ALOutboundDispatchPlan<TPrepared>,
     stage: 'admission' | 'replan' | 'dequeue' | 'hand-over',
     selfPeerId: string
 ): ALOutboundDispatchPlan<TPrepared> {
-    return stage !== 'admission' || plan.dropReasonCode !== undefined || plan.msg.id.senderId !== selfPeerId ||
-            !isALOutboundSequencedRoomSend(plan.msg)
+    if (
+        stage !== 'admission' || plan.dropReasonCode !== undefined || plan.msg.id.senderId !== selfPeerId ||
+        plan.msg.ordering?.orderingKey === undefined
+    ) {
+        return plan;
+    }
+    const charged = isALControlTypeId(plan.msg.payload.typeId)
         ? plan
-        : { ...plan, mintsSequence: true, lane: 'durable' };
+        : { ...plan, chargesOrderedTrackRate: true as const };
+    return isALOutboundSequencedRoomSend(plan.msg) ? { ...charged, mintsSequence: true, lane: 'durable' } : charged;
 }

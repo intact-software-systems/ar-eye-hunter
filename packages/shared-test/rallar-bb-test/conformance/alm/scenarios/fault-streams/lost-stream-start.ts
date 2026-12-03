@@ -15,6 +15,7 @@ import {
     type AlmConformanceScenarioDefinition,
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
+import { RAISED_SENDER_ORDERED_TRACK_RATE } from '../../to-ordered-track-rate-commands.ts';
 
 /**
  * The first send of a new ordered track is not lost when later sends reach the track's ordering hop before it: the hop
@@ -31,6 +32,7 @@ export const lostStreamStart: AlmConformanceScenarioDefinition = {
     carriers: ALM_CONFORMANCE_SINGLE_HOP_CARRIERS,
     roles: ['sender', 'receiver'],
     laneFamily: 'two-agent',
+    orderedTrackRate: RAISED_SENDER_ORDERED_TRACK_RATE,
     toSenderCommands: toLostStreamStartSenderCommands,
     toRecipientCommands: toLostStreamStartReceiverCommands
 };

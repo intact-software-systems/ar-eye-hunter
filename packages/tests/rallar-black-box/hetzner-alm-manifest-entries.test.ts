@@ -195,6 +195,8 @@ describe('ALM conformance hosted lane families', () => {
             ...ALM_CONFORMANCE_CARRIERS.flatMap((carrier) => withheldEverywhere.map((key) => `alm-${carrier}-${key}`)),
             'alm-ws-capacity-tracks',
             'alm-rtc-with-ws-fallback-capacity-tracks',
+            // The ordered track rate's evidence is the local full lane's, as the other ordering cells' is.
+            ...ALM_CONFORMANCE_CARRIERS.map((carrier) => `alm-${carrier}-ordered-track-rate`),
             ...ALM_CONFORMANCE_SINGLE_HOP_CARRIERS.map((carrier) => `alm-${carrier}-ordering-gap-repair`),
             // The fault stream cells' evidence is the local full lane's: no hosted manifest is changed for them.
             ...ALM_CONFORMANCE_SINGLE_HOP_CARRIERS.map((carrier) => `alm-${carrier}-seeded-loss-stream`),
@@ -297,8 +299,25 @@ describe('ALM conformance hosted lane families', () => {
             }).filter((scenario) => scenario.sender.commands.some((command) => command.kind === 'close'))
                 .map((scenario) => scenario.scenarioKey)
         ));
-        // A cell that gains a sender close joins this list and the ordering below.
-        expect([...closingSenders]).toEqual(['capacity', 'capacity-tracks', 'paced-capacity', 'churn-bounded-tracks']);
+        // A cell that gains a sender close joins this list and the ordering below. A cell whose sender connects at an
+        // ordered track rate closes its page in its prologue first; every such cell is withheld from every hosted entry.
+        expect([...closingSenders]).toEqual([
+            'ordering-gap-repair',
+            'repair-exhausted',
+            'seeded-loss-stream',
+            'seeded-loss-unreceipted-stream',
+            'lost-stream-start',
+            'seeded-jitter-stream',
+            'capacity',
+            'capacity-tracks',
+            'ordered-track-rate',
+            'paced-capacity',
+            'buffered-track-drains',
+            'lost-stream-start-bounded',
+            'churn-bounded-tracks',
+            'relayed-gap-renewal',
+            'relayed-unreceipted-gap-renewal'
+        ]);
 
         const cells = toStartedCells(createAlmConformance2AgentEntry());
         const isClosing = (cell: string) => [...closingSenders].some((key) => cell.endsWith(`-${key}`));

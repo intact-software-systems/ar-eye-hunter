@@ -23,16 +23,17 @@ export function readsGroupLifecyclePolicy(
     command: GroupMutationCommand
 ): boolean {
     const operation = command.operation;
-    return operation === 'createGroupInvite' || operation === 'revokeGroupInvite' || (command.operation === 'updateGroup' && command.input.roomLobby?.operation === 'wait') || (
-        isGroupLifecycleTransitionOperation(operation) ||
-        isGroupTransportOperation(operation) ||
-        isGroupAdmissionPolicyReadOperation(operation) ||
-        operation === 'setGroupMemberRole' || operation === 'transferGroupOwnership' ||
-        operation === 'applyPlannedLayout' ||
-        // The status write bands against the activation rates and reads the
-        // replanning mode for its remediation axis.
-        operation === 'updateGroupActivationStatus'
-    );
+    return operation === 'createGroupInvite' || operation === 'revokeGroupInvite' ||
+        (command.operation === 'updateGroup' && command.input.roomLobby?.operation === 'wait') || (
+            isGroupLifecycleTransitionOperation(operation) ||
+            isGroupTransportOperation(operation) ||
+            isGroupAdmissionPolicyReadOperation(operation) ||
+            operation === 'setGroupMemberRole' || operation === 'transferGroupOwnership' ||
+            operation === 'applyPlannedLayout' ||
+            // The status write bands against the activation rates and reads the
+            // replanning mode for its remediation axis.
+            operation === 'updateGroupActivationStatus'
+        );
 }
 
 /** Complete member rows support participation capacity as well as authority and electorate decisions. */
@@ -56,15 +57,15 @@ export function readsGroupActiveMemberPrincipalIds(
 }
 
 /**
- * True when the command's compute consults the stored layout rows: every
- * activation reads them for the promotion effect (operator activations
- * included), a layout-fenced command reads the planned row for its fence and
+ * True when the command's compute consults the stored planned layout row: every
+ * activation reads it for the promotion effect (operator activations
+ * included), a layout-fenced command reads it for its fence and
  * its commit-time re-assertion, and a `reconfigure` reads it to name the
  * candidate its connect latch supersedes (plan slice 11d). The reconfigure
  * takes no fence from it, so it adds a point read and no conflict surface —
  * and only on a commanded path that already reads the stored policy.
  */
-export function readsGroupLayoutRows(command: GroupMutationCommand): boolean {
+export function readsPlannedLayoutRow(command: GroupMutationCommand): boolean {
     return command.operation === 'activateGroup' ||
         command.operation === 'resetGroupFormation' ||
         command.operation === 'reconfigureGroup' ||
@@ -72,14 +73,16 @@ export function readsGroupLayoutRows(command: GroupMutationCommand): boolean {
 }
 
 /**
- * The accepted row is read only by the commands that can promote: a fenced
- * command that never promotes (connect, decision 42) consults the planned
- * row alone, so it does not pay for a slot it cannot consult.
+ * The accepted row is read by the commands that can promote, and by a presence drain, which marks only a session that
+ * relays in it (ruling 8 of 2026-12-02). A fenced command that never promotes (connect, decision 42) consults the
+ * planned row alone, so it does not pay for a slot it cannot consult. The drain takes no fence from the row: a promotion
+ * between its read and its write leaves at most a drain of a session that relayed a moment before.
  */
 export function readsAcceptedLayoutRow(command: GroupMutationCommand): boolean {
     return command.operation === 'activateGroup' ||
         command.operation === 'applyPlannedLayout' ||
-        command.operation === 'resetGroupFormation';
+        command.operation === 'resetGroupFormation' ||
+        command.operation === 'drainPresence';
 }
 
 /**

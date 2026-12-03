@@ -13,6 +13,7 @@ import type { GroupStateService } from '@shared-server/rallar-system/group-state
 import { createGroupStateService } from '@shared-server/rallar-system/group-state/group-state-service.ts';
 import { GroupStateInboxService } from '@shared-server/rallar-system/group-state/inbox/group-state-inbox-service.ts';
 import { GroupStateRepository } from '@shared-server/rallar-system/group-state/persistence/group-state-repository.ts';
+import { GroupStateMembershipCache } from '@shared-server/rallar-system/group-state/snapshot/group-state-membership-cache.ts';
 import type {
     RallarTimingEvent,
     RallarTimingSink
@@ -81,6 +82,7 @@ interface StateWriteDomainServiceInput {
     readonly database: PSqlSql;
     readonly serviceId: string;
     readonly timing: RallarTimingSink;
+    readonly nowEpochMs: () => number;
 }
 
 interface StateWriteDomainServices {
@@ -91,7 +93,6 @@ interface StateWriteDomainServices {
 }
 
 interface StateWriteTopologyServiceInput extends StateWriteDomainServiceInput {
-    readonly nowEpochMs: () => number;
     readonly runtimeRepository: PSqlRuntimeStateRepository;
     readonly groupState: GroupStateService;
     readonly groupStateRepository: GroupStateRepository;
@@ -125,7 +126,8 @@ export function createStateWriteServiceRuntime(input: CreateStateWriteServiceRun
     const { runtimeRepository, clientState, groupStateRepository, groupState } = createStateWriteDomainServices({
         database: instrumentedSql,
         serviceId,
-        timing
+        timing,
+        nowEpochMs
     });
     const appInboxDependencies = createStateWriteInboxRuntime({
         database: instrumentedSql,
@@ -196,7 +198,7 @@ function createStateWriteInboxRuntime(
 }
 
 function createStateWriteDomainServices(
-    { database, serviceId, timing }: StateWriteDomainServiceInput
+    { database, serviceId, timing, nowEpochMs }: StateWriteDomainServiceInput
 ): StateWriteDomainServices {
     const runtimeRepository = new PSqlRuntimeStateRepository(database);
     const clientStateEventStore = new PSqlClientStateEventRepository(database);
@@ -211,7 +213,18 @@ function createStateWriteDomainServices(
         readPlannedLayoutRow: async () => null,
         readAcceptedLayoutRow: async () => null
     });
-    const clientState = createClientStateService({ runtimeRepository, clientStateEventStore, serviceId, timing });
+    const clientState = createClientStateService({
+        runtimeRepository,
+        clientStateEventStore,
+        serviceId,
+        timing,
+        nowMs: nowEpochMs,
+        groupMemberships: new GroupStateMembershipCache({
+            versionReader: runtimeRepository,
+            nowEpochMs,
+            maxEntries: defaults.group.currentSnapshotCacheMaxEntries
+        })
+    });
     return { runtimeRepository, clientState, groupStateRepository, groupState };
 }
 

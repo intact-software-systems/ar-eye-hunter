@@ -77,6 +77,7 @@ describe('GroupStateService guarded presence batch', () => {
             generationVersion: nowEpochMs,
             connectionGenerationId: 'ws-generation-a',
             publicationKey: null,
+            drainingAtEpochMs: null,
             connectedAtEpochMs: nowEpochMs,
             lastHeartbeatAtEpochMs: nowEpochMs,
             expiresAtEpochMs: startedAtEpochMs + 20_000,

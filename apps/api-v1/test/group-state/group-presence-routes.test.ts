@@ -32,6 +32,7 @@ const AUTHENTICATED_HEADERS = {
 const PRESENCE_CONNECT_ROUTE = { path: API_BASE, method: 'PUT' } as const;
 const PRESENCE_HEARTBEAT_ROUTE = { path: `${API_BASE}/heartbeat`, method: 'POST' } as const;
 const PRESENCE_DISCONNECT_ROUTE = { path: `${API_BASE}/disconnect`, method: 'POST' } as const;
+const PRESENCE_DRAIN_ROUTE = { path: `${API_BASE}/drain`, method: 'POST' } as const;
 const EXPECTED_PRESENCE_COMMANDS = [
     {
         type: AppInboxType.GROUP_PRESENCE_CONNECT,
@@ -103,6 +104,26 @@ const EXPECTED_PRESENCE_COMMANDS = [
                 requestId: 'group-route-disconnect-request'
             }
         }
+    },
+    {
+        type: AppInboxType.GROUP_PRESENCE_DRAIN,
+        topicId: AppInboxType.GROUP_PRESENCE_DRAIN,
+        resourceId: 'group-route-drain-request',
+        contextId: 'application=app-1:workspace=workspace-1:group=room-1:caller=alice',
+        senderId: 'alice',
+        traceId: GROUP_ROUTE_TRACE_ID,
+        data: {
+            scope: { applicationId: 'app-1', workspaceId: 'workspace-1' },
+            groupId: 'room-1',
+            sessionId: 'alice-session',
+            request: {
+                generationId: 'generation-drain',
+                principalId: 'alice',
+                actorPrincipalId: 'alice',
+                actorSessionId: 'alice-session',
+                requestId: 'group-route-drain-request'
+            }
+        }
     }
 ] satisfies readonly AuthenticatedGroupMutationEnqueue[];
 
@@ -157,6 +178,15 @@ test('group presence commands retain validation and authenticated envelopes', ()
                 disconnectedAtEpochMs: 4,
                 expiresAtEpochMs: 5,
                 requestId: 'group-route-disconnect-request'
+            }
+        }),
+        toGroupStateCommand({
+            operation: 'drain-group-presence',
+            ...commandBase,
+            request: {
+                generationId: 'generation-drain',
+                ...forgedActor,
+                requestId: 'group-route-drain-request'
             }
         })
     ];
@@ -284,6 +314,13 @@ test(
                 disconnectedAtEpochMs: 4,
                 expiresAtEpochMs: 5,
                 requestId: 'group-route-disconnect-request'
+            }),
+            await requestPresenceMutation(runtime.app, PRESENCE_DRAIN_ROUTE, {
+                generationId: 'generation-drain',
+                principalId: 'forged-principal',
+                actorPrincipalId: 'forged-actor',
+                actorSessionId: 'forged-session',
+                requestId: 'group-route-drain-request'
             })
         ];
 
@@ -291,7 +328,7 @@ test(
             assert.equal(response.status, 200);
             assert.deepEqual(await response.json(), snapshot);
         }
-        assert.equal(currentSnapshotReads, 3);
+        assert.equal(currentSnapshotReads, 4);
         assert.deepEqual(enqueued, EXPECTED_PRESENCE_COMMANDS);
     }
 );
@@ -603,7 +640,7 @@ test('group REST presence lifecycle requires a valid generation before enqueue',
     await verifyMalformedPresenceRequests(app, sessionPath);
     assert.equal(processCalls.length, 0);
     await verifyValidPresenceRequests(app, sessionPath);
-    assert.equal(processCalls.length, 3);
+    assert.equal(processCalls.length, 4);
 });
 
 function createPresenceValidationRuntime(
@@ -655,6 +692,12 @@ async function verifyMalformedPresenceRequests(
                 lastHeartbeatAtEpochMs: 2,
                 disconnectedAtEpochMs: 1
             }
+        },
+        { method: 'POST', path: `${sessionPath}/drain`, body: {} },
+        {
+            method: 'POST',
+            path: `${sessionPath}/drain`,
+            body: { generationId: 'generation-1', publicationKey: null }
         }
     ] as const;
     for (const [index, testCase] of malformed.entries()) {
@@ -679,7 +722,8 @@ async function verifyValidPresenceRequests(
         const testCase of [
             { method: 'PUT', path: sessionPath },
             { method: 'POST', path: `${sessionPath}/heartbeat` },
-            { method: 'POST', path: `${sessionPath}/disconnect` }
+            { method: 'POST', path: `${sessionPath}/disconnect` },
+            { method: 'POST', path: `${sessionPath}/drain` }
         ] as const
     ) {
         const response = await app.request(
@@ -687,14 +731,16 @@ async function verifyValidPresenceRequests(
             {
                 method: testCase.method,
                 headers: AUTHENTICATED_HEADERS,
-                body: JSON.stringify({
-                    generationId: 'generation-1',
-                    lastHeartbeatAtEpochMs: 1,
-                    expiresAtEpochMs: 1,
-                    ...(testCase.method === 'PUT' ? { connectionGenerationId: 'ws-generation-1' } : {}),
-                    ...(testCase.path.endsWith('/disconnect') ? {} : { publicationKey: null }),
-                    ...(testCase.path.endsWith('/disconnect') ? { disconnectedAtEpochMs: 1 } : {})
-                })
+                body: JSON.stringify(
+                    testCase.path.endsWith('/drain') ? { generationId: 'generation-1' } : {
+                        generationId: 'generation-1',
+                        lastHeartbeatAtEpochMs: 1,
+                        expiresAtEpochMs: 1,
+                        ...(testCase.method === 'PUT' ? { connectionGenerationId: 'ws-generation-1' } : {}),
+                        ...(testCase.path.endsWith('/disconnect') ? {} : { publicationKey: null }),
+                        ...(testCase.path.endsWith('/disconnect') ? { disconnectedAtEpochMs: 1 } : {})
+                    }
+                )
             }
         );
         assert.equal(response.status, 200, testCase.path);

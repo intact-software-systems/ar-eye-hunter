@@ -299,6 +299,7 @@ export function toDescriptorCommand(
             return toTransportMutationCommand(descriptor.operation, descriptor, randomId);
         case 'connectPresence':
         case 'heartbeatPresence':
+        case 'drainPresence':
         case 'disconnectPresence':
             return toPresenceMutationCommand(descriptor, randomId);
         case 'grantGroupPublication':

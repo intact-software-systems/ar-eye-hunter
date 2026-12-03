@@ -80,6 +80,7 @@ export function createDeterministicRtcTopologyGroupSnapshot(
             generationId: `generation-${sessionId}`,
             connectionGenerationId: `ws-generation-${sessionId}`,
             publicationKey: null,
+            drainingAtEpochMs: null,
             generationVersion: membershipVersion,
             status: 'active',
             connectedAtEpochMs: 1,

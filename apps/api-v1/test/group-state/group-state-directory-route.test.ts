@@ -344,6 +344,7 @@ function onlinePeerRoom(groupId: string, principalId: string): GroupSnapshot {
             generationVersion: 1,
             connectionGenerationId: 'connection-1',
             publicationKey: null,
+            drainingAtEpochMs: null,
             connectedAtEpochMs: 1,
             lastHeartbeatAtEpochMs: 99_000,
             expiresAtEpochMs: 200_000,

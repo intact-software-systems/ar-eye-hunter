@@ -7,13 +7,20 @@ import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 import { validateAuthoritativeGroupSnapshot, validateAuthoritativeOverlayTopologySnapshot } from '@shared/api/authoritative-state-validation.ts';
 import { toGroupLayoutIdentity } from '@shared/api/group-lifecycle/group-layout-identity.ts';
 import type { GroupSnapshot, GroupStateCausalRevision } from '@shared/api/group-types.ts';
-import type { RallarOverlayTopologySnapshot } from '@shared/api/overlay-topology.ts';
+import { toOverlayInfoForSession, type RallarOverlayTopologySnapshot } from '@shared/api/overlay-topology.ts';
+import { RepositoryManager } from '@shared/cache/RepositoryManager.ts';
 import { computeRtcOutboundCarrierAvailability } from '@shared/multicast/compute-rtc-outbound-carrier-availability.ts';
 import { findGroupStateSnapshotByRef, setGroupStateSnapshot } from '@shared/repository/group-state-snapshots-repository.ts';
 import { findAcceptedOverlayById } from '@shared/repository/overlays-repository.ts';
-import { acceptGroupSnapshotUpdate, type GroupSnapshotRtcSyncPort } from '@shared/services/group-snapshot-rtc-sync.ts';
+import {
+    acceptGroupSnapshotUpdate,
+    reconcileGroupSnapshotAcceptedLayout,
+    type GroupSnapshotRtcSyncPort
+} from '@shared/services/group-snapshot-rtc-sync.ts';
 
 import { configureTestCacheRepositories } from '../../configure-test-cache-repositories.ts';
+import { toDrainingGroupSnapshot } from '../../shared-server/rallar-system/topology/rtc-topology-test-fixtures.ts';
+import { writeAcceptedServerOverlay } from '../../shared/multicast/rtc-origin-overlay-fixture.ts';
 import { createGroupSnapshotFixture } from '../authoritative-group-fixtures.ts';
 
 const roomRef = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' };
@@ -70,6 +77,64 @@ describe('RTC authority advancing past the layout received before reconnect', ()
         expect(findAcceptedOverlayById(overlayId)?.overlayVersion).toBe(9);
         expect(await publish(whileAway, deferredTopologies)).toMatchObject({ role: 'superseded', changed: false });
         expect(availability().kind).toBe('available');
+    });
+});
+
+describe('a draining session whose room moves past the layout it holds', () => {
+    // The layout planned without the draining session reaches only the sessions it names, so the session sees it only as
+    // its room's accepted identity; it keeps relaying over the layout it holds until it leaves.
+    it('keeps the layout it holds and stays available over it', async () => {
+        const deferredTopologies = new DeferredOverlayTopologies();
+        const held = topology({ groupRevision: 35, presenceRevision: 25 }, 7);
+        await acceptSnapshot(snapshot({ groupRevision: 36, presenceRevision: 25 }, held));
+        await publish(held, deferredTopologies);
+
+        const withoutSender = topology({ groupRevision: 36, presenceRevision: 26 }, 8, ['receiver']);
+        await acceptSnapshot(toDrainingGroupSnapshot(snapshot({ groupRevision: 36, presenceRevision: 26 }, withoutSender), 'sender', 1_000));
+
+        expect(findAcceptedOverlayById(overlayId)?.overlayVersion).toBe(7);
+        expect(availability().kind).toBe('available');
+    });
+
+    // A re-plan that still names the session, published before its drain was planned, is promoted as for any session.
+    it('still promotes a layout it holds planned that the room names accepted', async () => {
+        const deferredTopologies = new DeferredOverlayTopologies();
+        const held = topology({ groupRevision: 35, presenceRevision: 25 }, 7);
+        await acceptSnapshot(snapshot({ groupRevision: 36, presenceRevision: 25 }, held));
+        await publish(held, deferredTopologies);
+        const stillNamingSender = topology({ groupRevision: 36, presenceRevision: 25 }, 8);
+        await publish(stillNamingSender, deferredTopologies);
+
+        await acceptSnapshot(toDrainingGroupSnapshot(snapshot({ groupRevision: 36, presenceRevision: 26 }, stillNamingSender), 'sender', 1_000));
+
+        expect(findAcceptedOverlayById(overlayId)?.overlayVersion).toBe(8);
+        expect(availability().kind).toBe('available');
+    });
+});
+
+// Each simulated session of the relay mesh fixture holds its own repositories, so the reconcile takes them as an input.
+describe('a session reconciling the layout held in its own repositories', () => {
+    it.each(
+        [
+            ['keeps the layout it holds while it drains', true, 7],
+            ['drops the layout it holds when it does not drain', false, undefined]
+        ] as const
+    )('%s', (name, draining, heldVersion) => {
+        const repositories = new RepositoryManager();
+        configureTestCacheRepositories(repositories, () => Date.now());
+        const held = topology({ groupRevision: 35, presenceRevision: 25 }, 7);
+        writeAcceptedServerOverlay(overlayId, toOverlayInfoForSession(held, 'sender'), repositories);
+        const moved = snapshot({ groupRevision: 36, presenceRevision: 26 }, topology({ groupRevision: 36, presenceRevision: 26 }, 8, ['receiver']));
+
+        reconcileGroupSnapshotAcceptedLayout({
+            snapshot: draining ? toDrainingGroupSnapshot(moved, 'sender', 1_000) : moved,
+            localSessionId: 'sender',
+            overlayId,
+            repositories
+        });
+
+        expect(findAcceptedOverlayById(overlayId, repositories)?.overlayVersion, name).toBe(heldVersion);
+        expect(findAcceptedOverlayById(overlayId)).toBeUndefined();
     });
 });
 

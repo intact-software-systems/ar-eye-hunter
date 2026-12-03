@@ -24,6 +24,7 @@ import {
     toAlmConformanceRoleRecipe,
     type AlmConformanceScenario
 } from '@shared-test/rallar-bb-test/conformance/alm/create-alm-conformance-recipes.ts';
+import { UNREACHED_ORDERED_TRACK_RATE } from '@shared-test/rallar-bb-test/conformance/alm/to-ordered-track-rate-commands.ts';
 import { validateRallarBlackBoxTestCommand } from '@shared-test/rallar-bb-test/control/validate-rallar-black-box-test-command.ts';
 import type {
     RallarBlackBoxTestBarrierCommand,
@@ -42,6 +43,28 @@ import { toWaitCommands } from './to-wait-commands.ts';
 function toBarrieredInput(carrier: AlmConformanceCarrier): CreateAlmConformanceRecipesInput {
     return { ...toConformanceInput(carrier), cellSettle: CONFORMANCE_BARRIERED_SETTLE };
 }
+
+/**
+ * The cells whose producing roles connect at an ordered track rate in their prologue: those that send past the shipped
+ * rate on one key by design, raised (ruling 6), and the cell that proves the shipped rate.
+ */
+const ORDERED_TRACK_RATE_PROLOGUES: Readonly<Record<string, Readonly<{ figure: 'raised' | 'shipped'; roles: readonly AlmConformanceRole[]; }>>> = {
+    'buffered-track-drains': { figure: 'raised', roles: ['sender'] },
+    'lost-stream-start': { figure: 'raised', roles: ['sender'] },
+    'lost-stream-start-bounded': { figure: 'raised', roles: ['sender'] },
+    'seeded-jitter-stream': { figure: 'raised', roles: ['sender'] },
+    'seeded-loss-stream': { figure: 'raised', roles: ['sender'] },
+    'seeded-loss-unreceipted-stream': { figure: 'raised', roles: ['sender'] },
+    'ordering-gap-repair': { figure: 'raised', roles: ['sender'] },
+    'repair-exhausted': { figure: 'raised', roles: ['sender'] },
+    'granted-rtc-ordered-relay': { figure: 'raised', roles: ['sender'] },
+    'relayed-gap-renewal': { figure: 'raised', roles: ['sender', 'receiver'] },
+    'relayed-unreceipted-gap-renewal': { figure: 'raised', roles: ['sender', 'receiver'] },
+    'subscription-ordered-entry': { figure: 'raised', roles: ['sender', 'publisher-b'] },
+    'subscription-ordered-omission': { figure: 'raised', roles: ['sender', 'publisher-b'] },
+    'subscription-ordered-reconnect': { figure: 'raised', roles: ['sender', 'publisher-b'] },
+    'ordered-track-rate': { figure: 'shipped', roles: ['sender'] }
+};
 
 /** A reshaped cell's sender, whose settle waits out the replaced layout's forwarding window. */
 const RESHAPED_SENDER: AlmConformanceStepInput = {
@@ -175,12 +198,20 @@ describe('alm-conformance cell parts', () => {
                     const prefix = `alm-${carrier}-${scenario.scenarioKey}-${role}-`;
 
                     expect(recipe.commands).toEqual([...parts.prologue, ...toAlmCellPlacedBody(parts)]);
+                    // A role that connects at an ordered track rate closes its page first, so its next session reads it.
+                    const figure = ORDERED_TRACK_RATE_PROLOGUES[scenario.scenarioKey]?.roles.includes(role) === true
+                        ? ORDERED_TRACK_RATE_PROLOGUES[scenario.scenarioKey]!.figure
+                        : undefined;
                     expect(parts.prologue.map((command) => command.commandId!.slice(prefix.length))).toEqual([
                         'ensure-group',
                         'ensure-member',
                         ...(role === 'successor' ? ['owner-lease-lapses'] : []),
+                        ...(figure === undefined ? [] : ['close-before-ordered-track-rate']),
                         'connect'
                     ]);
+                    const connect = parts.prologue.at(-1);
+                    expect(connect?.kind === 'rtc.connect' ? connect.rallar?.almOrderedTrackRate : undefined, `${scenario.scenarioKey} ${role}`)
+                        .toEqual(figure === 'raised' ? UNREACHED_ORDERED_TRACK_RATE : undefined);
                     if (role === 'sender') {
                         // The baseline follows the sender's leading cue-subscription pair, or opens the body without one.
                         const leadsWithSubscription = parts.body[0]?.metadata?.cellArming === 'cue-subscription';

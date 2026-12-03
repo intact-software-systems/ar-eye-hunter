@@ -1136,6 +1136,29 @@ holds the value the admission read, and the conflict retries the admission from 
 after its RTC admission (D56) carries the sequence that admission fixed and enters through
 `enqueueHandedOverIfAbsent`, which plans it at stage `hand-over`: it is never guarded.
 
+**The ordered track rate (R1).** `toALOutboundMintingPlan` also marks a browser carrier's first admission of its own
+data send that names an ordering key, a room send or an ordered world broadcast, with `chargesOrderedTrackRate`; a
+control and a plan that already drops are never marked. `planAdmission` charges a marked plan to the session's ledger
+after planning and before it picks the lane ([`admitALOutboundOrderedTrackRate`](./admission/sequencing/admit-al-outbound-ordered-track-rate.ts)),
+so the charge runs only in `enqueueIfAbsent` and `enqueueAllIfAbsent` without an explicit `dispatchPlan`. The ledger,
+[`ALOrderedTrackRate`](./admission/sequencing/al-ordered-track-rate.ts), is one per browser connect, in memory, shared
+by the session's WS and RTC outbounds. It holds a `RateLimiter` per track: the sender session, the room's `GroupRef`
+key or none for a world broadcast, and the ordering key (`toALOrderedTrackRateTrackId`). Its figures are
+`AL_ORDERED_TRACK_RATE_LIMITS` (2 sends a second, burst 2), or what the composition seam `readOrderedTrackRateLimits`
+returns. A refused send becomes the `capacity` drop on the memory lane, `capacityLimit: 'ordered-track-rate'`, with
+nothing to send: it commits nothing and takes no sequence, so the track's next send takes the position it would have,
+and a refused send that stated `seq` can be offered again at that `seq`. The ledger charges one `msgId` once: each
+track it holds remembers the newest `2 × burst` msgIds it charged, and the track is dropped once its bucket has
+refilled. A second first admission of one `msgId` in that window spends nothing, as the WS leg after an RTC leg refused
+at admission does. A hand-over (stage `hand-over`), a replan, a dequeue, a commit retried on a moved head, a repair
+retransmission and an explicit `dispatchPlan` (relay forwards; the WS server, whose runtime holds no ledger) spend
+nothing. Three residuals are stated. On a track that never goes idle, a re-enqueue of an admitted `msgId` after more
+than `2 × burst` later charges is charged again; past the rate it reads `capacity`, not `duplicate`. The refusal is
+retryable. An ordered world broadcast that the volatile bound refuses after its track charge keeps the
+spent token: one token, refilled in 500 ms at the shipped figures, and a retry of the same `msgId` is free while its
+track is held. More generally, any send refused after its charge keeps the spent token, as a stated `seq` the
+head guard refuses `unsupported` does; a facade retry is a new `msgId` and is charged again.
+
 **Sent positions (S4-R1, S4-R2).** The authority that finalizes a copy's audience records, per track and recipient,
 the last sequence it sent that recipient. A plan names those recipients in `recordsSentPositions` (the RTC origin at
 its first admission of a frozen multicast on a track, granted topic or members topic alike); an admission of it that

@@ -77,6 +77,8 @@ export function toGroupStateCommand(
             return toConnectGroupPresenceCommand(input);
         case 'heartbeat-group-presence':
             return toHeartbeatGroupPresenceCommand(input);
+        case 'drain-group-presence':
+            return toDrainGroupPresenceCommand(input);
         case 'disconnect-group-presence':
             return toDisconnectGroupPresenceCommand(input);
         case 'subscribe-group-topic':
@@ -687,6 +689,26 @@ function toHeartbeatGroupPresenceCommand(
     return {
         type: AppInboxType.GROUP_PRESENCE_HEARTBEAT,
         topicId: AppInboxType.GROUP_PRESENCE_HEARTBEAT,
+        resourceId: request.requestId,
+        contextId: toGroupAppInboxContextId(input.scope, input.groupId, input.authSession),
+        senderId: input.authSession.clientId,
+        traceId: input.traceId,
+        data: { scope: input.scope, groupId: input.groupId, sessionId: input.sessionId, request }
+    };
+}
+
+function toDrainGroupPresenceCommand(
+    input: Extract<GroupStateRouteCommandInput, { operation: 'drain-group-presence'; }>
+): GroupStateCommand<typeof AppInboxType.GROUP_PRESENCE_DRAIN> {
+    const issues = validateGroupPresenceMutationRequest('drainPresence', input.request);
+    if (issues.length > 0) {
+        throw issues[0];
+    }
+    const request = withPresenceActor(input);
+
+    return {
+        type: AppInboxType.GROUP_PRESENCE_DRAIN,
+        topicId: AppInboxType.GROUP_PRESENCE_DRAIN,
         resourceId: request.requestId,
         contextId: toGroupAppInboxContextId(input.scope, input.groupId, input.authSession),
         senderId: input.authSession.clientId,

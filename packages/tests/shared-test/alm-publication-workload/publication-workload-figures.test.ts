@@ -41,7 +41,8 @@ const POINT: PublicationWorkloadParameters = {
     readyTimeoutMs: 45_000,
     loss: { kind: 'none' },
     churn: { kind: 'none' },
-    topic: { kind: 'room' }
+    topic: { kind: 'room' },
+    lateness: { kind: 'not-measured' }
 };
 
 /**
@@ -200,7 +201,8 @@ const PUBLISHER: PublicationWorkloadPublisherResults = {
     connect: CONNECT_RESULT,
     loop: LOOP_RESULT,
     stats: STATS_RESULT,
-    lossRelease: undefined
+    lossRelease: undefined,
+    eventRows: undefined
 };
 
 /** The conformance lane's seeded loss: a quarter of the frames, from seed 7, which drops 18 of 60 frames on ws. */
@@ -225,7 +227,8 @@ function toLossPublisher(agentId: string, admitted: number, drop: number): Publi
         connect: CONNECT_RESULT,
         loop: { ...LOOP_RESULT, passed: 60, failed: 0 },
         stats: { rallar: { alm: { publication: { ...PUBLICATION_STAGE, counters } } } },
-        lossRelease: toLossReleaseResult(drop)
+        lossRelease: toLossReleaseResult(drop),
+        eventRows: undefined
     };
 }
 
@@ -484,7 +487,8 @@ const UNREADABLE_RUNS: readonly UnreadableRun[] = [
                 connect: CONNECT_RESULT,
                 loop: { ...LOOP_RESULT, passed: '59', pacing: { ...LOOP_RESULT.pacing, achievedRateHz: 'paced' } },
                 stats: {},
-                lossRelease: undefined
+                lossRelease: undefined,
+                eventRows: undefined
             }],
             subscribers: [ROOM.subscribers[0], toSubscriber('agent-3', { observed: 58 })]
         }),
@@ -771,6 +775,7 @@ describe('toPublicationWorkloadFigures', () => {
                 // 1,000 / 500 = 2 Hz; one room of 3 agents; 3 - 1 = 2 subscribers; 57 of 60 is 0.95; 60 x 2 = 120 fan-out
                 // messages.
                 plan: {
+                    offer: 'below-cadence',
                     frameCount: 60,
                     configuredRateHz: 2,
                     roomCount: 1,
@@ -785,6 +790,8 @@ describe('toPublicationWorkloadFigures', () => {
                     expectedInboundMessages: 60,
                     minExpectedInboundMessages: 57,
                     minAcceptedSends: 57,
+                    minStagedSends: 57,
+                    maxInboundMessages: 60,
                     logicalFanoutMessages: 120
                 }
             },
@@ -798,7 +805,8 @@ describe('toPublicationWorkloadFigures', () => {
                         elapsedMs: 30_260,
                         achievedIterationRateHz: 1.9498,
                         publicationStage: PUBLICATION_STAGE,
-                        droppedSends: null
+                        droppedSends: null,
+                        boundaries: null
                     }],
                     published,
                     churners: [],
@@ -971,7 +979,8 @@ describe('toPublicationWorkloadFigures', () => {
             elapsedMs: 12,
             achievedIterationRateHz: null,
             publicationStage: PUBLICATION_STAGE,
-            droppedSends: null
+            droppedSends: null,
+            boundaries: null
         }]);
     });
 

@@ -518,6 +518,8 @@ export class WsQueueBoxServerService {
         return new ALOutboundMessageRuntime<WsQueueBoxServerPreparedMessage>({
             decodePreparedMessage: decodeWsQueueBoxServerPreparedMessage,
             ...dependencies.outboundRuntime,
+            // The server charges no ordered track: a browser refuses its own fast track before it sends (R1).
+            orderedTrackRate: undefined,
             carrier: 'ws',
             recipientAuthentication: { kind: 'carrier' },
             dequeue: {

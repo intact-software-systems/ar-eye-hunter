@@ -1,4 +1,4 @@
-import { vi } from 'vitest';
+import { onTestFinished, vi } from 'vitest';
 
 import type { BrowserConnectedMiddleware } from '@shared-web/browser/connection/initialise-browser-middleware.ts';
 import type * as RoomGroupStateMutationWorkflowsModule from '@shared-web/browser/rooms/room-group-state-mutation-workflows.ts';
@@ -6,9 +6,9 @@ import type * as RoomGroupStateWorkflowsModule from '@shared-web/browser/rooms/r
 import type * as RoomMembershipGroupStateWorkflowsModule from '@shared-web/browser/rooms/room-membership-group-state-workflows.ts';
 import type * as StateCacheLifecycleModule from '@shared-web/browser/state-cache/browser-state-cache-lifecycle.ts';
 import type { StateCacheChangeListener } from '@shared-web/browser/state-cache/browser-state-cache-lifecycle.ts';
-import type { AuthSession } from '@shared/api/api-config.ts';
-import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
-import type { GroupSnapshot } from '@shared/api/group-types.ts';
+import type { AuthSession, OverlayInfo } from '@shared/api/api-config.ts';
+import { isSameGroupRef, toScopedOverlayId } from '@shared/api/api-type-utils.ts';
+import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import {
     configureGroupStateSnapshotRepository,
     findGroupStateSnapshotByRef,
@@ -348,4 +348,37 @@ async function notifyCacheListeners(groups: readonly GroupSnapshot[]): Promise<v
             })
         )
     );
+}
+
+/** The session holds the room's accepted layout as the relay between two neighbours, until the test ends. */
+export async function holdRelayLayout(roomRef: GroupRef): Promise<void> {
+    // The rooms runtime mocks the overlay repository, so the spy is read once that mock is registered.
+    const { findAcceptedOverlayById } = await import('@shared/repository/overlays-repository.ts');
+    const readAccepted = vi.mocked(findAcceptedOverlayById);
+    const passThrough = readAccepted.getMockImplementation();
+    const relayLayout: OverlayInfo = {
+        overlayId: toScopedOverlayId(roomRef),
+        groupRef: roomRef,
+        provenance: 'server',
+        state: 'active',
+        topology: 'tree',
+        name: 'room',
+        sourceGroupStateCausalRevision: { groupRevision: 1, presenceRevision: 3 },
+        nextHopSessionIds: ['peer-a', 'peer-c'],
+        degreeLimit: 3,
+        overlayVersion: 1,
+        createdByClientId: 'server',
+        createdAtEpochMs: 1,
+        updatedAtEpochMs: 1,
+        nextHopsBySessionId: { 'session-1': ['peer-a', 'peer-c'], 'peer-a': ['session-1'], 'peer-c': ['session-1'] }
+    };
+    readAccepted.mockImplementation((overlayId, manager) => overlayId === relayLayout.overlayId ? relayLayout : passThrough?.(overlayId, manager));
+    onTestFinished(() => {
+        readAccepted.mockImplementation(passThrough ?? (() => undefined));
+    });
+}
+
+/** A request of a room's leave: the relay's drain, the presence disconnect, or the membership leave. */
+export function toRoomLeaveStep(url: string): 'drain' | 'disconnect' | 'leave' {
+    return url.includes('/drain/') ? 'drain' : url.includes('/disconnect/') ? 'disconnect' : 'leave';
 }
