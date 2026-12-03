@@ -292,6 +292,7 @@ export class ALOutboundAdmissionReads<TPrepared> {
             ? applyALOutboundCapturedPolicy(
                 planner(msg, {
                     admittedAudience: stored.policy.admittedAudience,
+                    audienceJudged: false,
                     admittedConnectionGenerationIds: stored.policy.admittedConnectionGenerationIds,
                     recipientScope: stored.policy.recipientScope,
                     principalTargetId: stored.policy.principalTargetId,
