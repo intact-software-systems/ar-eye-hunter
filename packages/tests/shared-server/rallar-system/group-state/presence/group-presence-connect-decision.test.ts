@@ -217,18 +217,21 @@ describe('group presence connect read and compute', () => {
         expect(outcome.status === 'ready-to-commit' ? outcome.computed : null).toBe(computed);
     });
 
-    it.each(['replay', 'no-op'] as const)(
-        'refuses a %s of the recorded closed generation as inactive',
-        async (committableOutcome) => {
-            const outcome = await readAndComputeAfterRecordedClose({
-                recordedClosedGenerationId: 'ws-generation-1',
-                clientSessions: [],
-                computedInPlaceOfPolicy: { outcome: committableOutcome, rejectionCode: null, receipt: {} as GroupMutationReceipt }
-            });
+    // The no-op row is the policy's own admission above, once no client-state row reads live.
+    it.each(
+        [
+            ['write', { outcome: 'write' } as GroupMutationComputed],
+            ['replay', { outcome: 'replay', rejectionCode: null, receipt: {} as GroupMutationReceipt } as GroupMutationComputed]
+        ] as const
+    )('refuses a %s of the recorded closed generation as inactive', async (_outcome, computed) => {
+        const outcome = await readAndComputeAfterRecordedClose({
+            recordedClosedGenerationId: 'ws-generation-1',
+            clientSessions: [],
+            computedInPlaceOfPolicy: computed
+        });
 
-            expect(outcome).toEqual({ status: 'inactive', sessionId: 'session-1', generationId: 'generation-1' });
-        }
-    );
+        expect(outcome).toEqual({ status: 'inactive', sessionId: 'session-1', generationId: 'generation-1' });
+    });
 });
 
 interface RecordedCloseDecisionInput {
@@ -353,7 +356,7 @@ function computeGenerationPolicyOutcome(
     const generationDecision = canConnectGroupPresenceAtGeneration({
         clientSessions: clientSessions.map((session) => toClientSessionEntry(session).value),
         connectionGenerationId: command.command.input.connectionGenerationId,
-        nowEpochMs: command.facts.nowEpochMs
+        nowEpochMs: command.facts.attemptAtEpochMs
     });
     return (generationDecision.allowed
         ? { outcome: 'no-op', receipt: {} }
