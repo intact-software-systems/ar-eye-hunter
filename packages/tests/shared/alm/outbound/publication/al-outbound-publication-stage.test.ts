@@ -297,6 +297,38 @@ describe('ALOutboundPublicationStage', () => {
         expect(fixture.stage.readLane('slow/slow.pose.v1')?.nextOpportunityAtMs).toBe(START_MS + 600);
     });
 
+    it('submits the due lanes of one pass concurrently, so a held or failing submit holds no other lane', async () => {
+        const fastSubmit = Promise.withResolvers<void>();
+        const submitted: string[][] = [];
+        const fixture = createStageFixture({
+            submit: async (selected) => {
+                submitted.push(selected.map((publication) => publication.context));
+                if (selected[0]?.context === 'fast-1') {
+                    await fastSubmit.promise;
+                }
+            }
+        });
+        const fast = stageValue(fixture, 'fast-1', { topicId: 'fast' });
+        const slow = stageValue(fixture, 'slow-1', { topicId: 'slow' });
+
+        await vi.waitFor(() => expect(submitted).toEqual([['fast-1'], ['slow-1']]));
+        await vi.waitFor(() =>
+            expect(opportunitiesOf(fixture.diagnostics)).toEqual([
+                expect.objectContaining({ laneKey: 'slow/slow.pose.v1', selected: 1 })
+            ])
+        );
+        fastSubmit.reject(new Error('leg write failed'));
+        await fixture.engine.stop();
+
+        const admissions = fixture.settlements.filter((settlement) => settlement.kind === 'admission');
+        expect(admissions).toEqual([expect.objectContaining({ msgId: fast.msgId, verdict: expect.objectContaining({ kind: 'failed' }) })]);
+        expect(admissions.map((settlement) => settlement.msgId)).not.toContain(slow.msgId);
+        expect(opportunitiesOf(fixture.diagnostics).map((event) => event.laneKey)).toEqual([
+            'slow/slow.pose.v1',
+            'fast/fast.pose.v1'
+        ]);
+    });
+
     it('wakes the engine at the earliest next opportunity and not at all once every lane is idle', async () => {
         const fixture = createStageFixture();
         const wakeAt = vi.spyOn(fixture.engine, 'wakeAt');

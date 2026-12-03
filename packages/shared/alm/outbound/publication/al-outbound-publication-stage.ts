@@ -141,7 +141,7 @@ export class ALOutboundPublicationStage<TContext> {
     private readonly lanes = new Map<string, ALOutboundPublicationLane<TContext>>();
     private readonly ledger: ALOutboundPublicationLedger;
     private disposed = false;
-    /** The opportunities run one at a time, whether the engine's task or a staging on an idle lane started them. */
+    /** The passes run one at a time, whether the engine's task or a staging on an idle lane started them. */
     private opportunities: Promise<void> = Promise.resolve();
 
     constructor(input: ALOutboundPublicationStage.Input<TContext>) {
@@ -364,14 +364,10 @@ export class ALOutboundPublicationStage<TContext> {
         return [...this.lanes.values()].some((lane) => isLaneDue(lane, nowMs));
     }
 
+    /** The due lanes submit concurrently (P12): one lane's slow or failing submit holds no other lane's boundary. */
     private async runDueOpportunities(): Promise<void> {
         const dueLanes = [...this.lanes.values()].filter((lane) => isLaneDue(lane, this.input.clock.nowMs()));
-        for (const lane of dueLanes) {
-            if (this.disposed) {
-                return;
-            }
-            await this.runOpportunity(lane);
-        }
+        await Promise.all(dueLanes.map((lane) => this.runOpportunity(lane)));
         if (this.disposed) {
             return;
         }
