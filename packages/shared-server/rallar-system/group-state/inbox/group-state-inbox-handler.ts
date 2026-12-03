@@ -122,16 +122,16 @@ export class GroupStateInboxHandler {
     async processGroupStateMutation(
         context: AppInboxMessageContext<GroupStateInboxDurableResult>
     ): Promise<GroupStateInboxDurableResult | InactiveGroupPresenceResult> {
-        return await this.processCapturedMutation(context, decodeGroupStateInboxAuthority(context.enqueue.authority));
+        return await this.writeCapturedMutation(context, decodeGroupStateInboxAuthority(context.enqueue.authority));
     }
 
-    private async processCapturedMutation(
+    private async writeCapturedMutation(
         context: AppInboxMessageContext<GroupStateInboxDurableResult>,
         ingress: GroupMutationIngress
     ): Promise<GroupStateInboxDurableResult | InactiveGroupPresenceResult> {
         const command = this.toAttemptCommand(context, ingress);
         if (command.command.operation === 'connectPresence') {
-            return await this.processPresenceConnect(context, command);
+            return await this.writePresenceConnect(context, command);
         }
         const startedAtMs = nowMs();
         const resultRead = await this.readResultFacts(command);
@@ -143,7 +143,7 @@ export class GroupStateInboxHandler {
             startedAtMs
         });
         if (!isCommittableGroupMutation(computed)) {
-            this.validateMutation(command, resultRead.mutationRead, computed);
+            this.assertMutationValid(command, resultRead.mutationRead, computed);
             if (promotion !== undefined) {
                 this.recordPlannedLayoutPromotion(promotion);
             }
@@ -160,13 +160,13 @@ export class GroupStateInboxHandler {
         const durableResult = requireGroupStateInboxResult(result).durableResult;
         const completionInput = this.readCompletionInput(context, durableResult);
         const completion = computeAppInboxCompletion(completionInput);
-        this.validateMutation(command, resultRead.mutationRead, computed);
-        this.validateInboxResult(resultInput, result);
-        this.validateCompletion(completionInput, completion);
+        this.assertMutationValid(command, resultRead.mutationRead, computed);
+        this.assertInboxResultValid(resultInput, result);
+        this.assertCompletionValid(completionInput, completion);
         return await this.commitMutation({ context, command, computed, durableResult, completion, promotion });
     }
 
-    private async processPresenceConnect(
+    private async writePresenceConnect(
         context: AppInboxMessageContext<GroupStateInboxDurableResult>,
         command: GroupStateMutationCommand
     ): Promise<GroupStateInboxDurableResult | InactiveGroupPresenceResult> {
@@ -179,17 +179,17 @@ export class GroupStateInboxHandler {
             return await this.writeInactivePresence(context, command, outcome);
         }
         if (!isCommittableGroupMutation(outcome.computed)) {
-            this.validateMutation(command, outcome.read, outcome.computed);
-            validatePresenceConnectGuard(outcome);
+            this.assertMutationValid(command, outcome.read, outcome.computed);
+            assertPresenceConnectGuardValid(outcome);
             throwNonCommittableMutation(command, outcome.computed);
         }
         const computed = outcome.computed;
         const durableResult = computed.receipt;
         const completionInput = this.readCompletionInput(context, durableResult);
         const completion = computeAppInboxCompletion(completionInput);
-        this.validateMutation(command, outcome.read, computed);
-        validatePresenceConnectGuard(outcome);
-        this.validateCompletion(completionInput, completion);
+        this.assertMutationValid(command, outcome.read, computed);
+        assertPresenceConnectGuardValid(outcome);
+        this.assertCompletionValid(completionInput, completion);
         return await this.commitMutation({
             context,
             command,
@@ -225,7 +225,7 @@ export class GroupStateInboxHandler {
     ): Promise<GroupStateInboxDurableResult | InactiveGroupPresenceResult> {
         const completionInput = this.readCompletionInput(context, outcome);
         const completion = computeAppInboxCompletion(completionInput);
-        this.validateCompletion(completionInput, completion);
+        this.assertCompletionValid(completionInput, completion);
         const durableResult = await this.dependencies.transactionWriter.writeComputedMutation(
             context,
             completion,
@@ -293,7 +293,7 @@ export class GroupStateInboxHandler {
         } as const;
     }
 
-    private validateCompletion<Result>(
+    private assertCompletionValid<Result>(
         input: AppInboxCompletionInput<Result>,
         computed: AppInboxCompletionComputed<Result>
     ): void {
@@ -303,7 +303,7 @@ export class GroupStateInboxHandler {
         }
     }
 
-    private validateMutation(
+    private assertMutationValid(
         command: GroupStateMutationCommand,
         read: GroupMutationRead,
         computed: GroupMutationComputed
@@ -314,7 +314,7 @@ export class GroupStateInboxHandler {
         }
     }
 
-    private validateInboxResult(
+    private assertInboxResultValid(
         input: ComputeGroupStateInboxResultInput,
         computed: GroupStateInboxResultComputation
     ): void {
@@ -404,7 +404,7 @@ function requireGroupStateInboxResult(result: GroupStateInboxResultComputation):
     );
 }
 
-function validatePresenceConnectGuard(
+function assertPresenceConnectGuardValid(
     outcome: Extract<GroupPresenceConnectOutcome, { status: 'ready-to-commit'; }>
 ): void {
     validateWsSessionConnectGuard(outcome.lifecycleGuardFacts, outcome.lifecycleRead, outcome.lifecycleGuard);
