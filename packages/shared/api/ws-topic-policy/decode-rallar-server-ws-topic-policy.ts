@@ -1,14 +1,12 @@
 import { Either } from '../../resilience/Either.ts';
 import { isApiJsonObject, type ApiJsonValue } from '../api-json-value.ts';
-import type {
-    RallarServerWsFanout,
-    RallarServerWsSelector,
-    RallarServerWsTopicParticipation,
-    RallarServerWsTopicPolicy
+import {
+    RALLAR_SERVER_WS_FANOUTS,
+    RALLAR_SERVER_WS_TOPIC_PARTICIPATIONS,
+    type RallarServerWsFanout,
+    type RallarServerWsSelector,
+    type RallarServerWsTopicPolicy
 } from './rallar-server-ws-topic-policy.ts';
-
-const FANOUTS: readonly RallarServerWsFanout[] = ['live-only', 'outbox', 'none'];
-const PARTICIPATIONS: readonly RallarServerWsTopicParticipation[] = ['members', 'granted', 'server'];
 
 /** The advertised policy rebuilt field by field: a field the policy does not state is left out, never carried. */
 export function decodeRallarServerWsTopicPolicy(value: ApiJsonValue): Either<string, RallarServerWsTopicPolicy> {
@@ -42,7 +40,7 @@ function decodeEach<T>(values: ApiJsonValue, decode: (value: ApiJsonValue) => T 
 function decodeTopic(value: ApiJsonValue): RallarServerWsTopicPolicy.Topic | undefined {
     const selector = decodeSelector(value);
     return isApiJsonObject(value) && !!selector?.topicId &&
-            isOneOf(PARTICIPATIONS, value.participation) && isFanout(value.fanout)
+            isOneOf(RALLAR_SERVER_WS_TOPIC_PARTICIPATIONS, value.participation) && isFanout(value.fanout)
         ? {
             ...selector,
             topicId: selector.topicId,
@@ -84,7 +82,7 @@ function isOptionalId(value: ApiJsonValue | undefined): value is string | undefi
 }
 
 function isFanout(value: ApiJsonValue | undefined): value is RallarServerWsFanout {
-    return isOneOf(FANOUTS, value);
+    return isOneOf(RALLAR_SERVER_WS_FANOUTS, value);
 }
 
 function isOneOf<T extends string>(values: readonly T[], value: ApiJsonValue | undefined): value is T {

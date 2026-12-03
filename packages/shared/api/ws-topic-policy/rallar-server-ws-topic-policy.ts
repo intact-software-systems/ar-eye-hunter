@@ -1,11 +1,19 @@
 /** What the WS server does with an admitted message's copy: deliver it live, store it in the outbox, or neither. */
 export type RallarServerWsFanout = 'live-only' | 'outbox' | 'none';
 
+export const RALLAR_SERVER_WS_FANOUTS: readonly RallarServerWsFanout[] = ['live-only', 'outbox', 'none'];
+
 /**
  * Who publishes and receives a topic's room publications: every member, only the holders of a publication grant, or
  * only the server's listed producers.
  */
 export type RallarServerWsTopicParticipation = 'members' | 'granted' | 'server';
+
+export const RALLAR_SERVER_WS_TOPIC_PARTICIPATIONS: readonly RallarServerWsTopicParticipation[] = [
+    'members',
+    'granted',
+    'server'
+];
 
 /** A topic id, a type id, or both; an absent field matches every value. */
 export interface RallarServerWsSelector {
