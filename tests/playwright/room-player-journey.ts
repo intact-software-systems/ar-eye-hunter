@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 export async function signInRoomPlayer(page: Page, username: string, game: 'arena' | 'relic'): Promise<void> {
     await page.goto(game === 'arena' ? 'http://127.0.0.1:5186' : 'http://127.0.0.1:5175');
@@ -17,15 +17,7 @@ export async function playTogetherInRoom(host: Page, guest: Page, game: 'arena' 
 
 export async function prepareRoomPlayers(host: Page, guest: Page, game: 'arena' | 'relic'): Promise<void> {
     if (game === 'arena') {
-        const appoint = host.getByRole('button', { name: 'Appoint this SPA', exact: true });
-        const start = host.getByRole('button', { name: '1m', exact: true });
-        // The host's own automatic appointment can land between the enabled check and the click.
-        await expect(async () => {
-            if (await appoint.isEnabled()) {
-                await appoint.click({ timeout: 1000 });
-            }
-            await expect(start).toBeEnabled({ timeout: 1000 });
-        }).toPass({ timeout: 30000 });
+        await appointArenaDirector(host);
     }
     else {
         await expect(host.locator('.lobby-party-row')).toHaveCount(0);
@@ -35,6 +27,24 @@ export async function prepareRoomPlayers(host: Page, guest: Page, game: 'arena' 
         }
         await expect(host.locator('.lobby-party-row')).toHaveCount(2);
     }
+}
+
+/**
+ * Settles on this page directing a fresh arena: its "1m" control is enabled.
+ * The page's own automatic appointment can land between any enabled check and a click, and a click
+ * on a button that has since been disabled waits for the whole test timeout. Each pass therefore
+ * clicks "Appoint this SPA" only while the page shows it enabled (not director, no attempt pending),
+ * bounds that click, and retries until the start control settles enabled.
+ */
+export async function appointArenaDirector(scope: Page | Locator): Promise<void> {
+    const appoint = scope.getByRole('button', { name: 'Appoint this SPA', exact: true });
+    const start = scope.getByRole('button', { name: '1m', exact: true });
+    await expect(async () => {
+        if (await appoint.isEnabled()) {
+            await appoint.click({ timeout: 1000 });
+        }
+        await expect(start).toBeEnabled({ timeout: 1000 });
+    }).toPass({ timeout: 30000 });
 }
 
 export async function startAndVerifyRoomPlay(host: Page, guest: Page, game: 'arena' | 'relic'): Promise<void> {
