@@ -36,11 +36,11 @@ type HeldReceipt = 'receiver' | 'leader' | 'none';
 type HeldStore = 'memory' | 'indexeddb';
 
 /**
- * D585 and D756: a durable room send admitted before its origin caches the room snapshot is held, as before, and the
- * dequeue that first reads the snapshot freezes its audience; a receipted one is signed there, once, so the stored
- * canonical row every retry resends already carries the proof.
+ * D585, D756 and S1: a durable room send admitted before its origin caches the room snapshot is held, as before, and
+ * the dequeue that first reads the snapshot freezes its audience and signs it there, once, whatever receipt it asks, so
+ * the stored canonical row every retry resends already carries the proof.
  */
-describe('a receipted RTC room send held without its room snapshot (D585, D756)', () => {
+describe('an RTC room send held without its room snapshot (D585, D756, S1)', () => {
     useFakeClock();
 
     it.each(['receiver', 'leader'] as const)(
@@ -192,7 +192,7 @@ describe('a receipted RTC room send held without its room snapshot (D585, D756)'
         expect(origin.channels.c!.sent).toEqual([]);
     });
 
-    it('freezes a held send that asks no receipt at its dequeue and sends it unsigned, signing nothing', async () => {
+    it('freezes and signs a held send that asks no receipt at its dequeue, once, as it does a receipted one', async () => {
         const chain = await createRelayChain(['a', 'c'], {});
         const counting = createCountingSubtleCrypto();
         const origin = createHeldOrigin(chain.snapshot, toCounted(chain, counting));
@@ -203,7 +203,8 @@ describe('a receipted RTC room send held without its room snapshot (D585, D756)'
 
         expect(held.verdict).toEqual({ kind: 'admitted', durable: true, queuedAttempts: 0 });
         expect(frozen!.targets).toMatchObject({ mode: 'multicast', recipientPeerIds: ['c'] });
-        expect([frozen!.proof, (await readCanonical(origin, held)).proof, counting.counts.sign]).toEqual([undefined, undefined, 0]);
+        expect(frozen!.proof).toMatchObject({ alg: 'ES256', keyId: chain.keys.a!.keyPair.keyId });
+        expect([(await readCanonical(origin, held)).proof, counting.counts.sign]).toEqual([frozen!.proof, 1]);
     });
 });
 

@@ -340,10 +340,8 @@ async function admitMessage(
         prePlan: planIncomingMessage(msg, source, { nowMs })
     });
     const bundle = computeALInboundAdmission({
-        originAuthenticated: false,
-        readmission: false,
         read,
-        plan: planIncomingMessage(msg, source, computeALInboundPlanningObservations(read, false)),
+        plan: planIncomingMessage(msg, source, computeALInboundPlanningObservations(read)),
         canForward: false,
         recordedParentPresent: true,
         retriedCopyNextHopPeerIds: [],

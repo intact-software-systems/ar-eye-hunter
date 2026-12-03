@@ -51,7 +51,7 @@ import { NO_RTC_GRANTED_TOPICS } from '../../shared/multicast/rtc-granted-topic-
 import { KEYLESS_PUBLICATION_VERIFIER } from '../../shared/multicast/rtc-publication-proof-verifier-fixtures.ts';
 import { NO_RTC_TOPIC_SUBSCRIPTIONS } from '../../shared/multicast/rtc-topic-subscription-reader-fixtures.ts';
 import { createNativeRtcConnectionFixture, installNativeRtcRuntime } from '../../shared/native-rtc-connection-fixture.ts';
-import { UNAVAILABLE_PUBLICATION_CRYPTO } from '../../shared/signature/publication-crypto-fixtures.ts';
+import { ROOM_PUBLICATION_CRYPTO, ROOM_PUBLICATION_KEY } from '../../shared/signature/publication-crypto-fixtures.ts';
 import { UNGATED_TEST_PEER_ADMISSION } from '../../shared/ungated-test-peer-admission.ts';
 import { TestWebSocket } from '../../shared/websocket/test-web-socket.ts';
 import { createAcceptedGroupSnapshotFixture, createAcceptedOverlayFixture } from '../authoritative-group-fixtures.ts';
@@ -240,7 +240,7 @@ export async function openRtcHoldSender(): Promise<HoldSender> {
     onTestFinished(() => void vi.useRealTimers());
     configureTestCacheRepositories();
     configureBrowserALRuntimeStores('self', { scope: defaultStateScope(), diagnosticsPorts: toRallarDiagnosticsPorts(undefined) });
-    const group = createAcceptedGroupSnapshotFixture(['self', 'receiver']);
+    const group = createKeyedRoomSnapshot(['self', 'receiver']);
     groupStateSnapshotsRepository.setGroupStateSnapshot(group);
     overlaysRepository.setAcceptedOverlayById(toScopedOverlayId(group.group), createAcceptedOverlayFixture(group, 1, ['receiver']));
     const runtime = createHoldSenderRuntime();
@@ -267,6 +267,15 @@ export async function openRtcHoldSender(): Promise<HoldSender> {
                 originPeerId: 'self',
                 msgId
             })
+    };
+}
+
+/** The sender's room, every session of it registering the room key, so the sender signs each room send it freezes. */
+function createKeyedRoomSnapshot(sessionIds: readonly string[]): GroupSnapshot {
+    const snapshot = createAcceptedGroupSnapshotFixture(sessionIds);
+    return {
+        ...snapshot,
+        activeSessions: snapshot.activeSessions.map((session) => ({ ...session, publicationKey: ROOM_PUBLICATION_KEY }))
     };
 }
 
@@ -344,7 +353,7 @@ function openRtcSenderOwners(runtime: HoldSenderRuntime, service: WebRtcConnecti
         webRtcConnectionService: service,
         qboxEngine: runtime.engine,
         grantedTopics: NO_RTC_GRANTED_TOPICS,
-        publicationCrypto: UNAVAILABLE_PUBLICATION_CRYPTO,
+        publicationCrypto: ROOM_PUBLICATION_CRYPTO,
         publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
         topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
         selfPrincipalId: service.input.sessionId
@@ -355,7 +364,7 @@ function openRtcSenderOwners(runtime: HoldSenderRuntime, service: WebRtcConnecti
         workNowEpochMs: Date.now,
         durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
         webRtcOverlayMulticastManager: manager,
-        publicationCrypto: UNAVAILABLE_PUBLICATION_CRYPTO,
+        publicationCrypto: ROOM_PUBLICATION_CRYPTO,
         qboxEngine: runtime.engine,
         clientData: { clientId: 'self', sessionId: 'self', isOnline: true },
         inboundStores: resolveBrowserSessionALInboundRuntimeStores('self'),

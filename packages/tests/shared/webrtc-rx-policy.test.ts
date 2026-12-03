@@ -330,8 +330,8 @@ describe('WebRtcRxStreamerService channel receive pipeline', () => {
                 delivered.push(message.id.msgId);
             }
         });
-        const first = createMulticast({ seq: 1, acknowledgeSubtree: false });
-        const second = createMulticast({ seq: 2, acknowledgeSubtree: false });
+        const first = await signAsOrigin(createMulticast({ seq: 1, acknowledgeSubtree: false }));
+        const second = await signAsOrigin(createMulticast({ seq: 2, acknowledgeSubtree: false }));
 
         await fixture.receive(second, 'peer-1');
 

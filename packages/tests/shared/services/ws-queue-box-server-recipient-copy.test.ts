@@ -1,8 +1,19 @@
 import { describe, expect, it } from 'vitest';
 
 import { newALMulticastMessage, newALRoute, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { toALOriginUnstatedMessage } from '@shared/al-contracts/al-runtime.ts';
 import { computeALOrderingObservation } from '@shared/alm/compute-al-ordering-observation.ts';
+import {
+    resolveALOutboundSentPriorSeqs,
+    toALOutboundOriginOrdering
+} from '@shared/alm/outbound/admission/sequencing/to-al-outbound-origin-ordering.ts';
+import { RtcPublicationProofVerifier } from '@shared/multicast/publication/rtc-publication-proof-verifier.ts';
 import { toWsQueueBoxServerRecipientCopy } from '@shared/services/ws-queue-box-server/scope/to-ws-queue-box-server-recipient-copy.ts';
+import { toPublicationVerificationCrypto } from '@shared/signature/publication-crypto.ts';
+
+import { createOriginSnapshot } from '../multicast/rtc-origin-overlay-fixture.ts';
+import { createFrozenGrantedMulticast, signPublication } from '../multicast/rtc-publication-proof-fixtures.ts';
+import { ROOM_PUBLICATION_CRYPTO } from '../signature/publication-crypto-fixtures.ts';
 
 const ROOM = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room-1' };
 const PROOF = { alg: 'ES256', keyId: 'k'.repeat(43), signature: 's'.repeat(86) } as const;
@@ -123,6 +134,15 @@ describe('the copy the WS server sends one recipient of a recorded track', () =>
         expect(copy.right?.ordering).toEqual({ orderingKey: 'game-1', epoch: 1, seq: 3 });
     });
 
+    it('sends a granted frame its origin marked without the mark its proof signed, which no server copy attests (Q5)', () => {
+        const frozen = { mode: 'multicast', groupRef: ROOM, recipientPeerIds: ['b', 'c'], snapshotVersion: 4 } as const;
+        const marked: ALMessage = { ...signedFrame(), targets: { ...frozen, granted: true } };
+
+        const copy = toWsQueueBoxServerRecipientCopy({ message: marked, recipientPeerId: 'c', sentPositions: { c: 4 } });
+
+        expect([copy.right?.targets, copy.right?.proof]).toEqual([frozen, undefined]);
+    });
+
     it('sends an untracked copy without its proof and otherwise as it is', () => {
         const { proof: _proof, ...unsigned } = { ...signedFrame(), ordering: undefined };
 
@@ -131,6 +151,65 @@ describe('the copy the WS server sends one recipient of a recorded track', () =>
         expect(copy.right).toEqual(unsigned);
     });
 });
+
+describe('a handed-over sequenced room send its origin signed (#1005)', () => {
+    it.each([['an ordinary send', undefined], ['a granted send', true]] as const)(
+        '%s reaches its recipient as the server\'s copy at the copy prior, and its signed RTC original still verifies there',
+        async (_kind, granted) => {
+            // `a` sent 1 over WS and 2 over RTC to both; its RTC admission of 3 stamped and signed the shared row.
+            const original = await signPublication(ROOM_PUBLICATION_CRYPTO, {
+                ...createFrozenGrantedMulticast({
+                    senderId: 'a',
+                    resourceId: 'event-3',
+                    recipientPeerIds: ['b', 'c'],
+                    snapshotVersion: 3,
+                    ack: 'receiver',
+                    granted
+                }),
+                ordering: { orderingKey: 'game-1', epoch: 1, seq: 3, priorSeqByRecipient: {} }
+            });
+            // The hand-over states the origin's word on that same row, and a later send restamps the carrier prior.
+            const handedOver: ALMessage = {
+                ...original,
+                ordering: toALOutboundOriginOrdering({
+                    msg: original,
+                    seq: 3,
+                    sentPriorSeqs: resolveALOutboundSentPriorSeqs(original, {}),
+                    recordingSeqs: [2],
+                    carrierSeqs: [1],
+                    carrierOriginRecords: {},
+                    carrierPriorWalk: { sends: [{ seq: 1, servable: true, confirmed: false }], capped: false }
+                })
+            };
+            const restamped: ALMessage = { ...handedOver, ordering: { ...handedOver.ordering!, carrierPriorSeq: 0 } };
+            const verifier = createReceiverVerifier();
+
+            const copy = toWsQueueBoxServerRecipientCopy({ message: restamped, recipientPeerId: 'b', sentPositions: { b: 1 } });
+
+            expect(handedOver.ordering).toMatchObject({ originPriorSeqByRecipient: { b: 2, c: 2 }, carrierPriorSeq: 1 });
+            expect(copy.right).toEqual({
+                ...original,
+                targets: { mode: 'multicast', groupRef: original.targets!.groupRef, recipientPeerIds: ['b', 'c'], snapshotVersion: 3 },
+                ordering: { orderingKey: 'game-1', epoch: 1, seq: 3, priorSeqByRecipient: {} },
+                proof: undefined
+            });
+            expect(observeAt('b', 1, copy.right!)).toMatchObject({ status: 'gap', missingRanges: [{ from: 2, to: 2 }] });
+            // The RTC copy the shared row still sends (N3) and the WS-leg envelope sign the same content as the original.
+            expect(await verifier.verifyPublicationProof(toALOriginUnstatedMessage(restamped), { nowMs: Date.now })).toBe(true);
+            expect(await verifier.verifyPublicationProof(handedOver, { nowMs: Date.now })).toBe(true);
+            expect(await verifier.verifyPublicationProof(restamped, { nowMs: Date.now })).toBe(true);
+        }
+    );
+});
+
+/** Recipient `b`'s verifier over its room snapshot, which registers the room fixtures' page key for origin `a`. */
+function createReceiverVerifier(): RtcPublicationProofVerifier {
+    const snapshot = createOriginSnapshot(['a', 'b', 'c'], 3);
+    return new RtcPublicationProofVerifier({
+        crypto: toPublicationVerificationCrypto(ROOM_PUBLICATION_CRYPTO.subtle),
+        findGroupSnapshot: () => snapshot
+    });
+}
 
 /** Origin `a`'s WS-leg envelope of `seq`, stating its own record and the last sequence it sent the track over WS. */
 function wsLegFrame(seq: number, originPriorSeqByRecipient: Readonly<Record<string, number>>): ALMessage {

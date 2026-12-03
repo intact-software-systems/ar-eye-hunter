@@ -37,9 +37,10 @@ import { WebRtcConnectionService } from '@shared/services/web-rtc-connection-ser
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 
 import { createGroupSnapshotFixture } from '../../shared-web/authoritative-group-fixtures.ts';
+import { advanceUntil } from '../advance-until.ts';
 import { commitCompetingOutboundMessageCommit, loseOutboundCommitAttempts } from '../alm/outbound-runtime-test-fixture.ts';
 import { installNativeRtcRuntime, type NativeRtcRuntime } from '../native-rtc-connection-fixture.ts';
-import { UNAVAILABLE_PUBLICATION_CRYPTO } from '../signature/publication-crypto-fixtures.ts';
+import { ROOM_PUBLICATION_CRYPTO, ROOM_PUBLICATION_KEY } from '../signature/publication-crypto-fixtures.ts';
 import { DeterministicRtcOfferIds } from '../webrtc/deterministic-rtc-offer-ids.ts';
 import { NO_RTC_GRANTED_TOPICS } from './rtc-granted-topic-reader-fixtures.ts';
 import { CHAIN_PREVIOUS, CHAIN_PROMOTED, toAcceptedLayout, toPromotedLayout } from './rtc-layout-mesh-fixture.ts';
@@ -512,13 +513,17 @@ describe('RTC durable accepted-overlay readiness', () => {
             fixture.groups.accept('room', { ...createSnapshot(), group: { ...createSnapshot().group, transportState: 'halted' } });
         });
         const message = createMessage('multicast');
-        const enqueued = fixture.manager.enqueueIfAbsent(message);
-        await vi.advanceTimersByTimeAsync(100);
+        let settled = false;
+        const enqueued = fixture.manager.enqueueIfAbsent(message).finally(() => {
+            settled = true;
+        });
+        // Admitting the room send signs it with real WebCrypto, which fake time alone does not wait for.
+        await advanceUntil(() => settled);
         expect((await enqueued).verdict.kind).toBe('pending');
         expect(await fixture.resources.admissionStore.readSentMessage(message.id.msgId)).toBeUndefined();
         fixture.groups.accept('room', createSnapshot());
         fixture.overlays.accept(overlayId, createOverlay(['peer-1']));
-        await vi.advanceTimersByTimeAsync(200);
+        await advanceUntil(() => native.createdConnections[0].channels[0].sent.length > 0);
         expect(await fixture.resources.admissionStore.readSentMessage(message.id.msgId)).toBeDefined();
         expect(native.createdConnections[0].channels[0].sent).toHaveLength(1);
     });
@@ -940,7 +945,7 @@ function createManager(fixture: Omit<OverlayFixture, 'manager'>): WebRtcOverlayM
         faultPort: createPassThroughTransportFaultPort(),
         dequeueResilience: createDefaultALOutboundDequeueResilience(),
         grantedTopics: NO_RTC_GRANTED_TOPICS,
-        publicationCrypto: UNAVAILABLE_PUBLICATION_CRYPTO,
+        publicationCrypto: ROOM_PUBLICATION_CRYPTO,
         publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
         topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
         selfPrincipalId: fixture.connection.input.sessionId
@@ -949,9 +954,14 @@ function createManager(fixture: Omit<OverlayFixture, 'manager'>): WebRtcOverlayM
     return manager;
 }
 
+/** The room of `self`, `peer-1` and `peer-2`, each session registering the room key the origin signs its room sends with. */
 function createSnapshot(): GroupSnapshot {
     const snapshot = createGroupSnapshotFixture({ ...roomRef, sessionIds: ['self', 'peer-1', 'peer-2'] });
-    return { ...snapshot, group: { ...snapshot.group, acceptedLayoutIdentity: { groupRevision: 1, presenceRevision: 3, version: 7, state: 'active' } } };
+    return {
+        ...snapshot,
+        group: { ...snapshot.group, acceptedLayoutIdentity: { groupRevision: 1, presenceRevision: 3, version: 7, state: 'active' } },
+        activeSessions: snapshot.activeSessions.map((session) => ({ ...session, publicationKey: ROOM_PUBLICATION_KEY }))
+    };
 }
 
 function createFlowingReconfiguration(): GroupSnapshot {

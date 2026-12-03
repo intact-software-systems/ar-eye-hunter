@@ -250,7 +250,7 @@ describe('alm-conformance cell parts', () => {
                 }
             }
         }
-        expect(Object.fromEntries(subscribedByCarrier)).toEqual({ ws: 20, rtc: 58, 'rtc-with-ws-fallback': 19 });
+        expect(Object.fromEntries(subscribedByCarrier)).toEqual({ ws: 20, rtc: 64, 'rtc-with-ws-fallback': 25 });
     });
 
     // A continuation carries no barrier and no arming run: it runs on the connection its role's first recipe opened,

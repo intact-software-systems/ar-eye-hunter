@@ -18,19 +18,20 @@ export interface ToWsQueueBoxServerRecipientCopyInput {
 }
 
 /**
- * The copy one recipient receives: never the origin's proof, since every server copy is the server's word (D519), nor
- * the origin's record and carrier prior, its word to the server alone. On a recorded track it carries the server's own
- * entry for that recipient in place of any record the frame came with, raised to the origin's stated prior: an RTC
- * frame the origin sent that recipient after the server's last copy is a gap it waits for, not an omission. A copy no
- * dequeue recorded (a live-only hand-over) carries no record at all, since without the server's position the origin's
- * prior alone could state a WS copy as omitted. A recipient whose position already passed the sequence is skipped;
- * one at the sequence is a retry, so it is sent again.
+ * The copy one recipient receives: never the origin's proof, nor the granted mark only that proof attests, since every
+ * server copy is the server's word (D519), nor the origin's record and carrier prior, its word to the server alone. On a
+ * recorded track it carries the server's own entry for that recipient in place of any record the frame came with,
+ * raised to the origin's stated prior: an RTC frame the origin sent that recipient after the server's last copy is a
+ * gap it waits for, not an omission. A copy no dequeue recorded (a live-only hand-over) carries no record at all, since
+ * without the server's position the origin's prior alone could state a WS copy as omitted. A recipient whose position
+ * already passed the sequence is skipped; one at the sequence is a retry, so it is sent again.
  */
 export function toWsQueueBoxServerRecipientCopy(
     input: ToWsQueueBoxServerRecipientCopyInput
 ): Either<WsQueueBoxServerCopySkip, ALMessage> {
     const { recipientPeerId, sentPositions } = input;
-    const { proof: _proof, ...message } = toALOriginUnstatedMessage(input.message);
+    const { proof: _proof, ...signed } = toALOriginUnstatedMessage(input.message);
+    const message = toWsQueueBoxServerUnmarkedCopy(signed);
     const trackKey = toALOrderingTrackKey(message);
     const seq = message.ordering?.seq;
     if (sentPositions === null || trackKey === undefined || seq === undefined) {
@@ -48,6 +49,14 @@ export function toWsQueueBoxServerRecipientCopy(
         priorSeqByRecipient: priorSeqs.length === 0 ? {} : { [recipientPeerId]: Math.max(...priorSeqs) }
     });
     return Either.ofRight({ ...message, ordering: { ...message.ordering, priorSeqByRecipient } });
+}
+
+function toWsQueueBoxServerUnmarkedCopy(message: ALMessage): ALMessage {
+    if (message.targets?.mode !== 'multicast' || message.targets.granted === undefined) {
+        return message;
+    }
+    const { granted: _granted, ...targets } = message.targets;
+    return { ...message, targets };
 }
 
 /** A copy the server recorded nothing for speaks for no entry, so it drops any record the frame came with. */

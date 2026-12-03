@@ -10,6 +10,7 @@ import {
 } from 'vitest';
 
 import { AL_RTC_OVERLAY_CAPABILITIES, toALCarrierQosInputProvider } from '@shared/al-contracts/al-carrier-capabilities.ts';
+import { toALFrozenMulticastMessage } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
 import {
     signALPublicationProof,
     verifyALPublicationProof
@@ -41,9 +42,10 @@ import {
 } from './alm/outbound-runtime-test-fixture.ts';
 import { decodeOutboundTestPayload } from './alm/outbound-test-payload.ts';
 import { NO_RTC_GRANTED_TOPICS } from './multicast/rtc-granted-topic-reader-fixtures.ts';
-import { KEYLESS_PUBLICATION_VERIFIER } from './multicast/rtc-publication-proof-verifier-fixtures.ts';
+import { signPublication } from './multicast/rtc-publication-proof-fixtures.ts';
+import { createRoomPublicationVerifier, KEYLESS_PUBLICATION_VERIFIER } from './multicast/rtc-publication-proof-verifier-fixtures.ts';
 import { NO_RTC_TOPIC_SUBSCRIPTIONS } from './multicast/rtc-topic-subscription-reader-fixtures.ts';
-import { UNAVAILABLE_PUBLICATION_CRYPTO } from './signature/publication-crypto-fixtures.ts';
+import { ROOM_PUBLICATION_CRYPTO, ROOM_PUBLICATION_KEY } from './signature/publication-crypto-fixtures.ts';
 import { UNGATED_TEST_PEER_ADMISSION } from './ungated-test-peer-admission.ts';
 import { DeterministicRtcOfferIds } from './webrtc/deterministic-rtc-offer-ids.ts';
 
@@ -95,14 +97,15 @@ describe('multicast QoS integration', () => {
                 faultPort: createPassThroughTransportFaultPort(),
                 dequeueResilience: createDefaultALOutboundDequeueResilience(),
                 grantedTopics: NO_RTC_GRANTED_TOPICS,
-                publicationCrypto: UNAVAILABLE_PUBLICATION_CRYPTO,
-                publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
+                publicationCrypto: ROOM_PUBLICATION_CRYPTO,
+                publicationVerifier: createRoomPublicationVerifier(groups),
                 topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
                 selfPrincipalId: connectionService.input.sessionId
             };
             const initial = new shared.WebRtcOverlayMulticastManager(dependencies);
             onTestFinished(() => initial.dispose());
-            const message = shared.newALMulticastMessage(
+            // Every room send reaches a relay frozen and signed by its origin, so the relay forwards only that frame.
+            const unfrozen = shared.newALMulticastMessage(
                 {
                     createdAtEpochMs: Date.now(),
                     senderId: 'origin',
@@ -112,6 +115,10 @@ describe('multicast QoS integration', () => {
                     resource: { text: 'forwarded' },
                     options: { ttlMs: 1_000, ttlHops: 3 }
                 }
+            );
+            const message = await signPublication(
+                ROOM_PUBLICATION_CRYPTO,
+                toALFrozenMulticastMessage(unfrozen, { recipientPeerIds: ['self', 'relay', 'peer-2', 'peer-3'], snapshotVersion: 1 })
             );
             expect(await initial.forwardIfRequired(message, 'relay')).toHaveLength(1);
             expect(await store.readSentMessage(message.id.msgId)).toBeUndefined();
@@ -184,7 +191,7 @@ describe('multicast QoS integration', () => {
             faultPort: createPassThroughTransportFaultPort(),
             dequeueResilience: resilience,
             grantedTopics: NO_RTC_GRANTED_TOPICS,
-            publicationCrypto: UNAVAILABLE_PUBLICATION_CRYPTO,
+            publicationCrypto: ROOM_PUBLICATION_CRYPTO,
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
             selfPrincipalId: connectionService.input.sessionId
@@ -374,7 +381,7 @@ describe('multicast QoS integration', () => {
                 faultPort: createPassThroughTransportFaultPort(),
                 dequeueResilience: createDefaultALOutboundDequeueResilience(),
                 grantedTopics: NO_RTC_GRANTED_TOPICS,
-                publicationCrypto: UNAVAILABLE_PUBLICATION_CRYPTO,
+                publicationCrypto: ROOM_PUBLICATION_CRYPTO,
                 publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
                 topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
                 selfPrincipalId: connectionService.input.sessionId
@@ -451,7 +458,7 @@ describe('multicast QoS integration', () => {
                 faultPort: createPassThroughTransportFaultPort(),
                 dequeueResilience: createDefaultALOutboundDequeueResilience(),
                 grantedTopics: NO_RTC_GRANTED_TOPICS,
-                publicationCrypto: UNAVAILABLE_PUBLICATION_CRYPTO,
+                publicationCrypto: ROOM_PUBLICATION_CRYPTO,
                 publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
                 topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
                 selfPrincipalId: connectionService.input.sessionId
@@ -525,7 +532,7 @@ describe('multicast QoS integration', () => {
                 faultPort: createPassThroughTransportFaultPort(),
                 dequeueResilience: createDefaultALOutboundDequeueResilience(),
                 grantedTopics: NO_RTC_GRANTED_TOPICS,
-                publicationCrypto: UNAVAILABLE_PUBLICATION_CRYPTO,
+                publicationCrypto: ROOM_PUBLICATION_CRYPTO,
                 publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
                 topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
                 selfPrincipalId: connectionService.input.sessionId
@@ -596,7 +603,7 @@ describe('multicast QoS integration', () => {
                 faultPort: createPassThroughTransportFaultPort(),
                 dequeueResilience: createDefaultALOutboundDequeueResilience(),
                 grantedTopics: NO_RTC_GRANTED_TOPICS,
-                publicationCrypto: UNAVAILABLE_PUBLICATION_CRYPTO,
+                publicationCrypto: ROOM_PUBLICATION_CRYPTO,
                 publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
                 topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
                 selfPrincipalId: connectionService.input.sessionId
@@ -701,7 +708,7 @@ describe('multicast QoS integration', () => {
                 faultPort: createPassThroughTransportFaultPort(),
                 dequeueResilience: createDefaultALOutboundDequeueResilience(),
                 grantedTopics: NO_RTC_GRANTED_TOPICS,
-                publicationCrypto: UNAVAILABLE_PUBLICATION_CRYPTO,
+                publicationCrypto: ROOM_PUBLICATION_CRYPTO,
                 publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
                 topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
                 selfPrincipalId: connectionService.input.sessionId
@@ -797,7 +804,7 @@ describe('multicast QoS integration', () => {
                 faultPort: createPassThroughTransportFaultPort(),
                 dequeueResilience: createDefaultALOutboundDequeueResilience(),
                 grantedTopics: NO_RTC_GRANTED_TOPICS,
-                publicationCrypto: UNAVAILABLE_PUBLICATION_CRYPTO,
+                publicationCrypto: ROOM_PUBLICATION_CRYPTO,
                 publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
                 topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
                 selfPrincipalId: connectionService.input.sessionId
@@ -865,7 +872,7 @@ describe('multicast QoS integration', () => {
                 faultPort: createPassThroughTransportFaultPort(),
                 dequeueResilience: createDefaultALOutboundDequeueResilience(),
                 grantedTopics: NO_RTC_GRANTED_TOPICS,
-                publicationCrypto: UNAVAILABLE_PUBLICATION_CRYPTO,
+                publicationCrypto: ROOM_PUBLICATION_CRYPTO,
                 publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
                 topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
                 selfPrincipalId: connectionService.input.sessionId
@@ -930,7 +937,7 @@ describe('multicast QoS integration', () => {
                 faultPort: createPassThroughTransportFaultPort(),
                 dequeueResilience: createDefaultALOutboundDequeueResilience(),
                 grantedTopics: NO_RTC_GRANTED_TOPICS,
-                publicationCrypto: UNAVAILABLE_PUBLICATION_CRYPTO,
+                publicationCrypto: ROOM_PUBLICATION_CRYPTO,
                 publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
                 topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
                 selfPrincipalId: connectionService.input.sessionId
@@ -1070,7 +1077,7 @@ function createGroupSnapshot(memberSessionIds: readonly string[]): GroupSnapshot
         ...snapshot,
         causalRevision,
         group: { ...snapshot.group, acceptedLayoutIdentity: { ...causalRevision, version: 1, state: 'active' } },
-        activeSessions: snapshot.activeSessions.map((session) => ({ ...session, expiresAtEpochMs: Date.now() + 60_000 }))
+        activeSessions: snapshot.activeSessions.map((session) => ({ ...session, expiresAtEpochMs: Date.now() + 60_000, publicationKey: ROOM_PUBLICATION_KEY }))
     };
 }
 

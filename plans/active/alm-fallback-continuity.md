@@ -675,6 +675,22 @@ Fix round 6 (the ready run's hosted ALM observation, run 46987143070 at `90f7cc5
   legs alone, and `hand-over-ws-leg-reorder` asserts only its highest send.
 - The facade measured 341.6 of 342 KiB and the headless agent 444.4 of 445 KiB after this round.
 
+Merge with #1005 (every ordinary RTC room send signed, `main` 9fb620a18, 2026-12-03):
+
+- **The proof never covers the origin's word.** `al-publication-proof.ts` keeps `originPriorSeqByRecipient` and
+  `carrierPriorSeq` excluded beside #1005's `signed-when-present` granted mark. The RTC origin signs its row in the
+  dispatch read, before any WS leg states the word; the RTC send strips the word (N3), and since signing excludes it,
+  the order does not matter. A per-send restamp of `carrierPriorSeq` leaves the proof valid.
+- **The server's recipient copy keeps both behaviours.** It drops the proof and the granted mark (#1005, D519) and
+  the origin's word (slice 1), and carries the copy prior, the maximum of the server's position and the origin's
+  stated prior. No server copy carries a proof, so a WS receiver verifies nothing; the receiver's verifier reads the
+  RTC original. A test pins it: the signed RTC original, its RTC copy from the shared row after the hand-over stated
+  the word, and the restamped WS-leg envelope all verify at the receiver, while the server's copy reaches it at the
+  copy prior as a gap.
+- **The parked inbound admission still compares re-sent copies without the origin's word.** #1005 deleted the
+  readmission and the owner row's `originAuthenticated` mark but did not touch the comparison; a re-send from the
+  stored row carries the same stored proof.
+
 Open item, folded into slice 2 by ruling 8: a WS-leg copy that reaches the server after its bounded hold has ended is
 dropped `stale` without an answer, and the sender's handle runs to `receipt-exhausted`.
 
@@ -837,7 +853,10 @@ changes browser code measures both bundle budgets after merging `main`:
 - the headless agent measured 445.1 of 446 KiB on the same tree (main's budget is 444), and 446.2 of 447 KiB on slice 2
   merged with slice 1;
 - on slice 2 merged with `main` 1990046cb the facade measured 345.2 of 346 KiB (main's budget is 343) and the headless
-  agent 448.2 of 449 KiB (main's budget is 445).
+  agent 448.2 of 449 KiB (main's budget is 445);
+- the facade measured 343.9 of 345 KiB on slice 1 merged with `main` 9fb620a18 (main's budget is 343; 344.1 merged with
+  c1f7ff893), and the headless agent 446.9 of 448 KiB on the same tree (main's budget is 445; 447.2 merged with
+  c1f7ff893);
 
 A slice that crosses a budget raises it to the smallest whole KiB above its measurement, as D714 did.
 

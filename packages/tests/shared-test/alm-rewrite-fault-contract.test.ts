@@ -13,10 +13,16 @@ const COMMAND = {
 } as const;
 
 const REWRITE_OFF_RTC_MESSAGE = 'fault.inject.action.rewrite is offered on the rtc carrier only.';
-const REWRITE_SHAPE_MESSAGE = 'fault.inject.action.rewrite must be "strip-proof" or an object naming forgeSender.principal.';
+const REWRITE_SHAPE_MESSAGE = 'fault.inject.action.rewrite must be "strip-proof" or an object naming forgeSender.principal or forgeUnsignedSender.principal.';
 
 describe('the fault.inject rewrite action', () => {
-    it.each([{ forgeSender: { principal: 'principal-charlie' } }, 'strip-proof'] as const)(
+    it.each(
+        [
+            { forgeSender: { principal: 'principal-charlie' } },
+            { forgeUnsignedSender: { principal: 'principal-charlie' } },
+            'strip-proof'
+        ] as const
+    )(
         'admits the rtc rewrite %j through schema, command validation and browser decoding',
         (rewrite) => {
             const command = { ...COMMAND, carrier: 'rtc', action: { rewrite } };
@@ -43,7 +49,13 @@ describe('the fault.inject rewrite action', () => {
         expect(decodeBlackBoxRallarFaultInput(command).left?.message).toBe(REWRITE_OFF_RTC_MESSAGE);
     });
 
-    it.each([{ forgeSender: {} }, { forgeSender: { principal: '' } }, 'forge-sender', { stripProof: true }])(
+    it.each([
+        { forgeSender: {} },
+        { forgeSender: { principal: '' } },
+        { forgeUnsignedSender: { principal: '' } },
+        'forge-sender',
+        { stripProof: true }
+    ])(
         'refuses the rewrite %j, which names neither a forged principal nor strip-proof',
         (rewrite) => {
             const command = { ...COMMAND, carrier: 'rtc', action: { rewrite } };
