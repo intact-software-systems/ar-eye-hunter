@@ -1015,6 +1015,48 @@ Fix round after the final review (2026-12-03, on `f9a85c3b7`):
   - Over the strategy, `fallback-within-deadline` and `receipt-exhausted-fallback` passed (`alm_s2_f_d`, 11:41 to 11:42,
     load 2.1 to 1.9).
 
+Final small round (2026-12-03, on `9319bb10d`):
+
+- **A wait remembers only what it waited the whole bound for (S1).** A wait that ran out remembered the highest
+  sequence it found pending at any read, so a sequence the WS leg minted 100 ms before the bound was taken as waited
+  out and the track's next RTC send admitted without waiting for its report. It now remembers the highest sequence of
+  its first read, and its bound runs from its turn rather than its call, so that first read always has the whole
+  bound. `accept` no longer writes the last read (N5). Red (the second send went out at once), then green, in
+  `al-outbound-shared-ordering-head.test.ts`.
+- **The report fences on the floor (S2, ruling 15).** Ruling 15's text is corrected and its option re-decided: a report
+  whose sequence the floor waits on commits over the floor alone; one whose sequence the floor dropped writes it back
+  unchanged and keeps the sender fence. The review's (a), the floor guard alone, is rejected: two dropped reports
+  would both pass it. Two pins, each red under the variant it rules out (a dropped report without the floor guard;
+  the floor guard alone), then green. A report also keeps the floor row's longest wait as its expiry, as a mint does.
+  At 50 ordered sends a second on IndexedDB, conflicts per 100 sends fell from 56 to 69 (reports) and 13 to 20 (sends)
+  to 0, and the send admission p95 from 6.1 to 6.7 ms to 4.9 to 5.0 ms. The benchmark is committed as
+  `al-outbound-ordering-report-cost.test.ts`, skipped unless `npm run perf:alm:ordering-report-cost` sets its variable.
+  The floor-fence rule lives in `al-outbound-room-sent-floor.ts`, so `al-outbound-admission-mutations.ts` stays at a
+  cognitive load of 46 (main 45; the first placement measured 52 and failed the changed-style gate).
+- **The WS client plans its tracking through the one module (N1).** Its ack plan is `toALOutboundAckTrackingPlan` over
+  its receipt audience, and a send with no repair algorithm plans no repair tracking instead of a disabled one; every
+  reader treats the two alike and the WS client has no repair planner. Red (`toStrictEqual`), then green.
+- **Limits 6 and 7 (N2, N4).** Limit 6 states the 1 s a room over 256 costs each WS-leg sequence an RTC send follows.
+  Limit 7 states that a congested fallback leg waits up to 1 s before its admission's plan refuses it: judging
+  congestion before the turn would plan each such send twice.
+- **The live-only report names every session it sent nothing (N3).** That fanout runs only without the live notice
+  transport, so no other instance sends the copy: an audience session with no socket here is now named dropped,
+  beside a failed write and a position past the sequence. With the transport the report still names no drops (limit
+  1). Red, then green, in `rallar-server-ws-publication-audience.test.ts`, whose earlier live-only test now feeds a
+  live send that reached its sessions (the fixture's own send resolved nobody).
+- **Bundles.** The facade measured 345.0 of 346 KiB and the headless agent 448.1 of 449 KiB; no budget changed.
+- **Validation** (heavy commands under the heavy-suite lock).
+  - `npm run typecheck`: pass, tests typecheck 0 errors (12:23, load 2.6 to 3.8).
+  - Focused Vitest outside the sandbox (alm, services, multicast, al-contracts and the `al-*` tests of shared,
+    shared-web messages, al-runtime and websocket, shared-server websocket and queue-pubsub, shared-test, both bundle
+    boundary tests): 923 files, 13 471 passed, 7 skipped, 0 failed (12:23 to 12:25, load 3.8 to 12.2).
+  - `test:bun:platform` outside the sandbox: 1 736 passed, 0 failed (12:27 to 12:29, load 2.9 to 4.2).
+  - `check:repo-style:changed -- origin/main HEAD`: one finding, `al-outbound-admission-mutations.ts` at cognitive load
+    52, fixed by moving the floor-fence rule (above); `check-test-structure-coupling.mjs --changed`,
+    `check:test-reachability` and `check:direct-writes`: pass (12:29 to 12:37, load 4.2 to 2.5).
+- **Lane** (PostgreSQL API, fresh database `alm_s2_final`, dropped after, ports 18695, 5695 and 5696): the five
+  hand-over cells over `rtc-with-ws-fallback` passed, 3 passed and 4 skipped (12:37 to 12:41, load 2.4 to 2.8).
+
 ## 8. Slices, in order, and the files each meets
 
 Every slice works test first, in a draft pull request, with Opus subagents for building and review. Every slice that
