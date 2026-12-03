@@ -439,7 +439,7 @@ async function readGroupMutationFences(
         ? await readGroupSessionViewAudience(runtime, command.aggregateRef, ingress.facts.attemptAtEpochMs)
         : null;
     const guestTransportRows = await readGroupGuestTransportRows(owners.authSessions, command, initialRead);
-    const standbyLobbySeats = await readStandbyLobbySeats(owners.repository, command, initialRead);
+    const standbyLobbySeats = await readStandbyLobbySeats({ repository: owners.repository, runtime, command, read: initialRead, now: ingress.facts.attemptAtEpochMs });
     const standbySwitch = await readStandbySwitch({ repository: owners.repository, runtime, command, read: initialRead, now: ingress.facts.attemptAtEpochMs });
     // Read after the group row so the fence's staleness window ends
     // close to compute; the write transaction re-asserts the planned

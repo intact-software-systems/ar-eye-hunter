@@ -24,9 +24,6 @@ export function computeGroupLobbyParticipation(
                 computeWaitRegistration(input, command.input.actorPrincipalId, command.input.roomLobby.joinCode)
             );
         }
-        if (command.input.roomLobby?.operation === 'release' && command.input.actorPrincipalId) {
-            changes.push({ kind: 'release', principalId: command.input.actorPrincipalId });
-        }
         if (!state.lobby) {
             for (const member of read.activeMembers ?? []) {
                 if (member.role !== 'spectator' && livePrincipals.has(member.principalId)) {

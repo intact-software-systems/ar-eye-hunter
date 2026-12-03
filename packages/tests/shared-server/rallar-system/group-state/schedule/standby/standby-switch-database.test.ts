@@ -1,3 +1,6 @@
+import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
+import { AppTopics } from '@shared/api/api-config.ts';
+import { decodeViewInvalidationMessage } from '@shared/api/views/view-invalidation.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { GuestTransferCommand } from '@shared/api/room-guests/guest-transfer-command.ts';
 import { mutationDescriptor } from '@shared-server/rallar-system/group-state/group-mutation-authority.ts';
@@ -126,6 +129,61 @@ it('protects a concurrently acquired managed-lobby seat until the player reviews
         await expect(prepareForAccount(fixture, player, rejoin)).rejects.toThrow('Release the existing lobby seat');
         expect((await fixture.repository.findLobbyCommitmentEntry(ref, player))?.value.seat?.roomRef).toEqual(ref);
     } finally { await fixture.storage.close(); }
+});
+
+it('offers the vacated managed seat to the waiting standby player in the source session', async () => {
+    const fixture = await createScheduledFixture(120_000, true, false, { liveStandby: true });
+    const destination = { ...ref, groupId: 'destination' };
+    const prepare = (room: GroupRef, player: string, action: 'confirm-standby' | 'accept-standby',
+        offerRevision?: number, previousSeatRoom?: GroupRef) =>
+        prepareForAccount(fixture, player, mutationDescriptor({
+            operation: 'changeGroupSession', scope: room, groupId: room.groupId, request: {
+                requestId: crypto.randomUUID(), actorPrincipalId: player, expectedScheduleRevision: 1,
+                startsAtEpochMs: null, action, offerRevision, previousSeatRoom
+            }
+        }));
+    const commit = async (prepared: Awaited<ReturnType<typeof prepare>>) =>
+        commitMutation(fixture, requireMutationWrite(prepared.computed));
+    const sessionNotices = async () => {
+        const rows = await fixture.storage.sql<{ ri_resource: string; }[]>`
+            select ri_resource from resource_inbox where ri_topic_id = ${AppTopics.viewInvalidated}
+        `;
+        return rows.map(row => decodeViewInvalidationMessage(decodePersistedALMessage(row.ri_resource)))
+            .filter(notice => notice.resource === 'sessions' && notice.principalId === 'bob');
+    };
+    try {
+        const created = await prepareMutation(fixture, mutationDescriptor({
+            operation: 'createGroup', scope: destination, groupId: destination.groupId, request: {
+                requestId: 'create-destination', groupId: destination.groupId, displayName: 'Destination',
+                createdByPrincipalId: 'owner', actorPrincipalId: 'owner', maxMembers: 2, joinMode: 'open',
+                kind: 'room', retention: { mode: 'temporary' }, scheduledStartAtEpochMs: fixture.nowEpochMs + 120_000,
+                liveStandby: true
+            }
+        }));
+        await commitMutation(fixture, requireMutationWrite(created.computed));
+        const joined = await prepareForAccount(fixture, 'alice', mutationDescriptor({
+            operation: 'joinGroup', scope: ref, groupId: ref.groupId, request: { requestId: 'join', actorPrincipalId: 'alice' }
+        }));
+        await commitMutation(fixture, requireMutationWrite(joined.computed));
+        await commit(await prepare(ref, 'bob', 'confirm-standby'));
+        expect((await fixture.mutations.sessionDirectory.read(ref, 'bob'))?.participation).toBe('standby-waiting');
+        await commit(await prepare(destination, 'alice', 'confirm-standby'));
+        const offered = await fixture.mutations.sessionDirectory.read(destination, 'alice');
+        if (!offered?.offer) throw new Error('Destination must offer Alice its free place.');
+        const acceptance = await prepare(destination, 'alice', 'accept-standby', offered.offer.revision, ref);
+        await commit(await prepare(ref, 'charlie', 'confirm-standby'));
+        const previousNotices = new Set((await sessionNotices()).map(notice => notice.changeId));
+        await expect(commit(acceptance)).rejects.toThrow(RuntimeStateWriteConflictError);
+        expect((await fixture.mutations.sessionDirectory.read(destination, 'alice'))?.participation).toBe('standby-offered');
+        await commitMutation(fixture, requireMutationWrite(await retryMutation(fixture, acceptance.ingress)));
+        expect((await fixture.repository.findGroupLobbyEntry(ref))?.value.seats.map(row => row.principalId)).not.toContain('alice');
+        expect((await fixture.mutations.sessionDirectory.read(ref, 'bob'))?.participation).toBe('standby-offered');
+        expect((await fixture.mutations.sessionDirectory.read(ref, 'charlie'))?.participation).toBe('standby-waiting');
+        expect((await sessionNotices()).some(notice => !previousNotices.has(notice.changeId))).toBe(true);
+        expect((await retryMutation(fixture, acceptance.ingress)).outcome).toBe('replay');
+    } finally {
+        await fixture.storage.close();
+    }
 });
 
 it('replaces a reviewed ordinary seat while settling an earlier standby seat whose worker is delayed', async () => {

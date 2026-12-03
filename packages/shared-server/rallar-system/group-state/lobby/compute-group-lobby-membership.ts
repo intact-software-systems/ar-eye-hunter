@@ -8,6 +8,9 @@ import type { GroupMutationWriteInput } from '../mutation/group-mutation-result.
 export function computeGroupLobbyMembership(input: GroupMutationWriteInput): RoomLobby.Command[] {
     const { command, read } = input;
     const changes: RoomLobby.Command[] = [];
+    if (command.operation === 'updateGroup' && command.input.roomLobby?.operation === 'release' && command.input.actorPrincipalId) {
+        changes.push({ kind: 'release', principalId: command.input.actorPrincipalId });
+    }
     for (const member of input.members) {
         const principalId = member.principalId;
         const invitationControlsAccess = read.group?.value.joinMode === 'invite-only' ||

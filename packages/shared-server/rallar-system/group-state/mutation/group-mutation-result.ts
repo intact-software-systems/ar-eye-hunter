@@ -210,7 +210,14 @@ export function computeGroupMutationWriteResult(
         publicationGrantEffects: input.publicationGrantEffects,
         subscriptionEffects: input.subscriptionEffects
     };
-    return { ...computed, ...standby.source, persistence: computeGroupMutationPersistence(computed, facts, read) };
+    return {
+        ...computed,
+        ...(standby.sourceRelease || standbyLobby.sourceRelease ? {
+            standbyReleases: [standby.sourceRelease, standbyLobby.sourceRelease].filter(release => release !== undefined)
+        } : {}),
+        retiredStandbyObservations: standby.retiredStandbyObservations,
+        persistence: computeGroupMutationPersistence(computed, facts, read)
+    };
 }
 
 function toGroupMutationIdempotency(

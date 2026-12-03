@@ -20,6 +20,7 @@ import { groupStateGroupStorageKey } from '../../persistence/aggregate/group-agg
 import type { GroupStateRepository } from '../../persistence/group-state-repository.ts';
 import { GROUPS_NAMESPACE } from '../../persistence/group-state-runtime-namespaces.ts';
 import { requireActiveGroup } from '../../policy/group-policy-primitives.ts';
+import { computeUpdate } from '../../mutation/aggregate/compute-group-aggregate-mutation.ts';
 import { computeGroupSessionMutation } from '../compute-group-session-mutation.ts';
 import { readGroupSessionViewAudience } from '../read-group-session-view-audience.ts';
 import {
@@ -189,19 +190,16 @@ export async function readStandbySwitch(
     };
 }
 
-export function computeStandbySourceRelease(switchRead: StandbySwitchRead, facts: GroupMutationFacts) {
-    if (!switchRead.release) {
-        return undefined;
-    }
-    const { command, read } = switchRead.release;
-    const hash = computeMutationCommandDigest(decodeJsonWireValue(command));
-    const result = computeGroupSessionMutation({
-        command,
-        read,
-        facts: { ...facts, commandHash: hash, eventId: toGroupMutationEventId(hash, facts.nowEpochMs) }
-    });
-    if (result.outcome !== 'write') {
-        throw new RuntimeStateWriteConflictError();
-    }
+export function computeStandbySourceRelease(
+    command: Extract<GroupMutationCommand, { operation: 'changeGroupSession' | 'updateGroup'; }>,
+    read: GroupMutationRead,
+    parentFacts: GroupMutationFacts
+) {
+    const commandHash = computeMutationCommandDigest(decodeJsonWireValue(command));
+    const facts = { ...parentFacts, commandHash, eventId: toGroupMutationEventId(commandHash, parentFacts.nowEpochMs) };
+    const result = command.operation === 'updateGroup'
+        ? computeUpdate(command, read, facts)
+        : computeGroupSessionMutation({ command, read, facts });
+    if (result.outcome !== 'write') throw new RuntimeStateWriteConflictError();
     return result;
 }

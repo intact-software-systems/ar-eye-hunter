@@ -14,7 +14,7 @@ import type {
 
 export async function writeGroupMutation(
     transaction: PSqlSql,
-    computed: Pick<GroupMutationComputedWrite, 'persistence' | 'outboxWrites' | 'receipt' | 'standbyRelease' | 'retiredStandbyObservations'>
+    computed: Pick<GroupMutationComputedWrite, 'persistence' | 'outboxWrites' | 'receipt' | 'standbyReleases' | 'retiredStandbyObservations'>
 ): Promise<GroupMutationReceipt> {
     await executeGuardedGroupMutationBatch(transaction, computed.persistence.guardedBatch);
     if (computed.persistence.lifecyclePolicyWrite) {
@@ -29,7 +29,7 @@ export async function writeGroupMutation(
     if (computed.retiredStandbyObservations && !await readRuntimeStateObservationsCurrent(transaction,computed.retiredStandbyObservations)) {
         throw new RuntimeStateWriteConflictError();
     }
-    if (computed.standbyRelease) await writeGroupMutation(transaction, computed.standbyRelease);
+    for (const release of computed.standbyReleases ?? []) await writeGroupMutation(transaction, release);
     return computed.receipt;
 }
 

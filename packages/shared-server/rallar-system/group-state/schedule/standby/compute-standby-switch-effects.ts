@@ -6,7 +6,8 @@ import { computeStandbySourceRelease } from './read-standby-switch.ts';
 
 interface StandbySwitchEffects {
     readonly effects: RuntimeStateGuardedBatchEffect[];
-    readonly source: Pick<GroupMutationComputedWrite, 'standbyRelease' | 'retiredStandbyObservations'>;
+    readonly sourceRelease?: GroupMutationComputedWrite;
+    readonly retiredStandbyObservations?: GroupMutationComputedWrite['retiredStandbyObservations'];
 }
 
 export function computeStandbySwitchEffects(
@@ -32,15 +33,13 @@ export function computeStandbySwitchEffects(
             releasingPrincipalId: switchRead.releasingPrincipalId
         })
         : [];
-    const standbyRelease = switchRead && standbyEffects.length
-        ? computeStandbySourceRelease(switchRead, facts)
+    const standbyRelease = switchRead?.release && standbyEffects.length
+        ? computeStandbySourceRelease(switchRead.release.command, switchRead.release.read, facts)
         : undefined;
     const retiredStandby = standbyEffects.length ? switchRead?.retiredSource : undefined;
     return {
         effects: [...standbyEffects, ...(retiredStandby?.releases ?? [])],
-        source: {
-            ...(standbyRelease && { standbyRelease }),
-            ...(retiredStandby && { retiredStandbyObservations: retiredStandby.observations })
-        }
+        sourceRelease: standbyRelease,
+        retiredStandbyObservations: retiredStandby?.observations
     };
 }

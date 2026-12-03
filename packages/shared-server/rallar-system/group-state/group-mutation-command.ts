@@ -63,7 +63,7 @@ export function toAggregateMutationCommand(
                 }
             };
         case 'updateGroup':
-            return toUpdateCommand(descriptor, randomId);
+            return toUpdateCommand(descriptor, toGroupMutationIdentity(descriptor.request.requestId, randomId));
         case 'appointDirector':
             return toDirectorCommand(descriptor, randomId);
         case 'rotateGroupJoinCode':
@@ -166,15 +166,15 @@ function toCreateGroupMetadata(request: CreateGroupRequest): Group['metadata'] {
     };
 }
 
-function toUpdateCommand(
-    descriptor: Extract<GroupMutationDescriptor, { operation: 'updateGroup'; }>,
-    randomId: () => string
-): GroupMutationCommand {
+export function toUpdateCommand(
+    descriptor: Pick<Extract<GroupMutationDescriptor, { operation: 'updateGroup'; }>, 'scope' | 'groupId' | 'request'>,
+    identity: GroupMutationIdentity
+): Extract<GroupMutationCommand, { operation: 'updateGroup'; }> {
     const request = descriptor.request;
     return {
         operation: 'updateGroup',
         aggregateRef: { ...descriptor.scope, groupId: descriptor.groupId },
-        ...toGroupMutationIdentity(request.requestId, randomId),
+        ...identity,
         input: {
             slug: request.slug ?? null,
             displayName: request.displayName ?? null,

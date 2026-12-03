@@ -4,7 +4,13 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 import type { RoomLobbyAccountView } from '@shared/api/room-lobbies/room-lobby.ts';
 import { RuntimeStateWriteConflictError } from '../../../../runtime-state/optimistic-runtime-state-write.ts';
 import type { RuntimeStateEntryValue } from '../../../../runtime-state/runtime-state-json-store.ts';
-import { readGroupLobbyCommitments } from '../../lobby/group-lobby-storage.ts';
+import type { RuntimeStateRepositoryLike } from '../../../../runtime-state/runtime-state-repository.ts';
+import { computeSha256CanonicalJson } from '../../../protocol/compute-sha256-canonical-json.ts';
+import { toUpdateCommand } from '../../group-mutation-command.ts';
+import { readGroupMutation } from '../../mutation/read/read-group-mutation.ts';
+import { readGroupSessionViewAudience } from '../read-group-session-view-audience.ts';
+import type { SessionWaiter } from '../reservations/group-session-waitlist.ts';
+import { readStandbySwitch } from './read-standby-switch.ts';
 import type { GroupMutationCommand, GroupMutationRead } from '../../mutation/group-mutation-contracts.ts';
 import type { GroupStateRepository } from '../../persistence/group-state-repository.ts';
 
@@ -16,8 +22,8 @@ interface PriorLobbyAccount {
 export interface StandbyLobbySeatsRead {
     readonly accounts: readonly PriorLobbyAccount[];
     readonly source: {
-        readonly groupCreatedAtEpochMs: number;
-        readonly roster: Awaited<ReturnType<typeof readGroupLobbyCommitments>>;
+        readonly command: Extract<GroupMutationCommand, { operation: 'updateGroup'; }>;
+        readonly read: GroupMutationRead;
     } | null;
 }
 
@@ -35,11 +41,17 @@ export function priorLobbySeatGroup(
     return seat.roomRef;
 }
 
+interface StandbyLobbySeatsInput {
+    readonly repository: GroupStateRepository;
+    readonly runtime: RuntimeStateRepositoryLike;
+    readonly command: GroupMutationCommand;
+    readonly read: GroupMutationRead;
+    readonly now: number;
+}
+
 /** Capture only account slots whose accepted seat can change in this mutation. */
 export async function readStandbyLobbySeats(
-    repository: GroupStateRepository,
-    command: GroupMutationCommand,
-    read: GroupMutationRead
+    { repository, runtime, command, read, now }: StandbyLobbySeatsInput
 ): Promise<StandbyLobbySeatsRead | undefined> {
     if (
         !read.group || read.idempotency || !read.sessionReservations ||
@@ -47,26 +59,11 @@ export async function readStandbyLobbySeats(
     ) {
         return;
     }
-    const principalIds = new Set(
-        (read.sessionReservations.value.waitlist ?? []).filter((row) => row.state === 'standby-accepted').map((row) =>
-            row.principalId
-        )
-    );
     const actor = command.input.actorPrincipalId;
     const accepting = command.operation === 'changeGroupSession' && command.input.action === 'accept-standby';
-    if (
-        actor &&
-        (accepting || (command.operation === 'changeGroupSession' && command.input.action === 'redeem-transfer'))
-    ) {
-        principalIds.add(actor);
-    }
-    if (!principalIds.size) {
-        return;
-    }
-    const accounts = await Promise.all([...principalIds].map(async (principalId) => ({
-        principalId,
-        stored: await repository.findLobbyCommitmentEntry(command.aggregateRef, principalId) ?? null
-    })));
+    const receiving = accepting || (command.operation === 'changeGroupSession' && command.input.action === 'redeem-transfer');
+    const accounts = await readAcceptedSeatAccounts(repository, command.aggregateRef, read.sessionReservations.value.waitlist, receiving ? actor : null);
+    if (!accounts.length) return;
     const actorSlot = accounts.find((account) => account.principalId === actor)?.stored;
     const seat = actorSlot?.value.seat;
     if (
@@ -75,16 +72,53 @@ export async function readStandbyLobbySeats(
     ) {
         return { accounts, source: null };
     }
-    const roster = await readGroupLobbyCommitments({ repository, roomRef: seat.roomRef, principalIds: [actor] });
-    const group = await repository.findGroupEntry(seat.roomRef);
-    const captured = roster.accounts.find((account) => account.principalId === actor)?.stored;
+    const prior = seat.roomRef;
+    const id = computeSha256CanonicalJson({ lobbyRelease: command.commandId, prior, target: command.aggregateRef, actor });
+    const release = toUpdateCommand({
+        scope: prior, groupId: prior.groupId,
+        request: { actorPrincipalId: actor, roomLobby: { operation: 'release' } }
+    }, { requestId: null, commandId: 'standby-lobby-release:' + id });
+    const { read: source } = await readGroupMutation({ repository, command: release, authSessionId: null });
+    const roster = source.lobbyState;
+    const captured = roster?.accounts.find((account) => account.principalId === actor)?.stored;
     if (
-        !roster.lobby || !group || !captured || captured.entry.revision !== actorSlot.entry.revision ||
+        !roster?.lobby || !source.group || !captured || captured.entry.revision !== actorSlot.entry.revision ||
         captured.entry.value !== actorSlot.entry.value ||
         !(roster.lobby.value.seats.some((row) => row.principalId === actor) ||
             roster.lobby.value.waiters.some((row) => row.principalId === actor))
     ) {
         throw new RuntimeStateWriteConflictError();
     }
-    return { accounts, source: { roster, groupCreatedAtEpochMs: group.value.created.atEpochMs } };
+    const [sourceAccounts, standbySwitch, sessionViewAudience] = await Promise.all([
+        readAcceptedSeatAccounts(repository, prior, source.sessionReservations?.value.waitlist, null),
+        readStandbySwitch({ repository, runtime, command: release, read: source, now }),
+        source.sessionReservations ? readGroupSessionViewAudience(runtime, prior, now) : null
+    ]);
+    return {
+        accounts,
+        source: {
+            command: release,
+            read: {
+                ...source,
+                lobbyState: { ...roster, exchangingPrincipalId: actor },
+                sessionViewAudience,
+                ...(sourceAccounts.length && { standbyLobbySeats: { accounts: sourceAccounts, source: null } }),
+                ...(standbySwitch && { standbySwitch })
+            }
+        }
+    };
+}
+
+async function readAcceptedSeatAccounts(
+    repository: GroupStateRepository,
+    room: GroupRef,
+    waitlist: readonly SessionWaiter[] | undefined,
+    receivingPrincipalId: string | null
+): Promise<PriorLobbyAccount[]> {
+    const principals = new Set((waitlist ?? []).filter(row => row.state === 'standby-accepted').map(row => row.principalId));
+    if (receivingPrincipalId) principals.add(receivingPrincipalId);
+    return Promise.all([...principals].map(async principalId => ({
+        principalId,
+        stored: await repository.findLobbyCommitmentEntry(room, principalId) ?? null
+    })));
 }

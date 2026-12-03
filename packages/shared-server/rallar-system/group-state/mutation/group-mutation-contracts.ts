@@ -777,7 +777,11 @@ export interface GroupMutationPersistence {
 
 export type GroupMutationComputedWrite =
     & GroupMutationDomainWrite
-    & Readonly<{ persistence: GroupMutationPersistence; standbyRelease?: GroupMutationComputedWrite; retiredStandbyObservations?: import('../../../runtime-state/observation/runtime-state-observation.ts').RuntimeStateObservations; }>;
+    & Readonly<{
+        persistence: GroupMutationPersistence;
+        standbyReleases?: readonly GroupMutationComputedWrite[];
+        retiredStandbyObservations?: import('../../../runtime-state/observation/runtime-state-observation.ts').RuntimeStateObservations;
+    }>;
 
 export type GroupMutationComputed =
     | Readonly<{
