@@ -20,7 +20,7 @@ export interface SelectGroupDialPeerIdsInput {
 export function selectGroupDialPeerIds(
     input: SelectGroupDialPeerIdsInput
 ): readonly PeerId[] {
-    const acceptedPeerIds = serverLayoutPeerIds(
+    const acceptedPeerIds = resolveServerLayoutPeerIds(
         input.accepted,
         input.localSessionId
     );
@@ -29,11 +29,11 @@ export function selectGroupDialPeerIds(
         case 'none':
             return [];
         case 'planned':
-            return serverLayoutPeerIds(input.planned, input.localSessionId);
+            return resolveServerLayoutPeerIds(input.planned, input.localSessionId);
         case 'accepted':
             return acceptedPeerIds;
         case 'accepted-and-planned':
-            return [...new Set([...acceptedPeerIds, ...aheadPlannedLayoutPeerIds(input)])];
+            return [...new Set([...acceptedPeerIds, ...resolveAheadPlannedLayoutPeerIds(input)])];
     }
 }
 
@@ -49,13 +49,13 @@ function selectGroupEarlyDialPeerIds(
     if (input.lifecycleState !== 'active' || resolveDialLayoutRoles(input.lifecycleState) !== 'accepted-and-planned') {
         return [];
     }
-    const acceptedPeerIds = new Set(serverLayoutPeerIds(input.accepted, input.localSessionId));
-    return aheadPlannedLayoutPeerIds(input).filter((peerId) => !acceptedPeerIds.has(peerId));
+    const acceptedPeerIds = new Set(resolveServerLayoutPeerIds(input.accepted, input.localSessionId));
+    return resolveAheadPlannedLayoutPeerIds(input).filter((peerId) => !acceptedPeerIds.has(peerId));
 }
 
-function aheadPlannedLayoutPeerIds(input: SelectGroupDialPeerIdsInput): readonly PeerId[] {
+function resolveAheadPlannedLayoutPeerIds(input: SelectGroupDialPeerIdsInput): readonly PeerId[] {
     return input.planned !== undefined && isPlannedLayoutAheadOfAccepted(input.planned, input.accepted)
-        ? serverLayoutPeerIds(input.planned, input.localSessionId)
+        ? resolveServerLayoutPeerIds(input.planned, input.localSessionId)
         : [];
 }
 
@@ -73,7 +73,7 @@ export function selectEarlyOnlyDialPeerIds(
     return new Set([...earlyPeerIds].filter((peerId) => !otherwiseDialledPeerIds.has(peerId)));
 }
 
-function serverLayoutPeerIds(
+function resolveServerLayoutPeerIds(
     overlay: OverlayInfo | undefined,
     localSessionId: PeerId
 ): readonly PeerId[] {

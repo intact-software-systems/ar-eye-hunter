@@ -590,8 +590,11 @@ durable collections.
 
 Group presence and client presence converge independently. A new RTC peer needs
 both a lifecycle-selected authoritative server layout and live presence in that
-same scoped group. `connecting` selects planned, `active` and `reconfiguring`
-select accepted, and `reconnecting` selects their union. Other lifecycle states
+same scoped group. `connecting` selects planned, whatever the accepted slot
+holds; `reconfiguring` selects accepted; `active` and `reconnecting` select
+accepted and, beside it, a planned layout only while it dominates the accepted
+one (one the accepted layout has reached or passed is neither dialled nor
+awaited). Other lifecycle states
 select none. A missing selected layout or a local bootstrap overlay grants no
 dial permission. An independent client cache cannot supply or veto that group
 permission. Existing connected or in-progress native connections remain usable

@@ -87,6 +87,28 @@ describe('selectGroupDialPeerIds', () => {
         }
     });
 
+    it('dials the planned layout while connecting even when the accepted slot holds a newer layout', () => {
+        expect(selectGroupDialPeerIds({
+            lifecycleState: 'connecting',
+            localSessionId,
+            planned: createOverlay({ provenance: 'server', overlayVersion: 1, nextHopSessionIds: ['session-planned'] }),
+            accepted: createOverlay({ provenance: 'server', overlayVersion: 2, nextHopSessionIds: ['session-accepted'] })
+        })).toEqual(['session-planned']);
+    });
+
+    it('dials no peer of a planned layout incomparable with the accepted one', () => {
+        expect(selectGroupDialPeerIds({
+            lifecycleState: 'active',
+            localSessionId,
+            planned: createOverlay({
+                provenance: 'server',
+                sourceGroupStateCausalRevision: { groupRevision: 5, presenceRevision: 1 },
+                nextHopSessionIds: ['session-planned']
+            }),
+            accepted: createOverlay({ provenance: 'server', nextHopSessionIds: ['session-accepted'] })
+        })).toEqual(['session-accepted']);
+    });
+
     // A retired layout is a tombstone, not a peer set.
     it('refuses a removed server layout', () => {
         expect(selectGroupDialPeerIds({

@@ -306,24 +306,28 @@ describe('browser RTC peer admission', () => {
         });
 
         it('an accepted peer\'s offer at a cap full of a replaced layout\'s retained edges closes the oldest one, ends its retention and is admitted at once', async () => {
-            const runtime = await createFullCapRuntimeOverReplacedLayout(accepted, early);
+            const replaced = ['a1', 'a2', 'a3', 'a4', 'a5'];
+            const current = ['b1', 'b2', 'b3', 'b4', 'b5'];
+            const runtime = await createFullCapRuntimeOverReplacedLayout(replaced, current);
             await hydrateSecondRoomWithoutReconcile(runtime, ['c1']);
 
             expect(await runtime.connection.receive(offer('c1'))).toBeUndefined();
 
             expect(runtime.connection.nativePeer('c1').remoteDescription?.type).toBe('offer');
-            expect(sortedKnownPeerIds(runtime)).toEqual(['a2', 'a3', 'a4', 'a5', ...early, 'c1']);
+            expect(sortedKnownPeerIds(runtime)).toEqual([...replaced.slice(1), ...current, 'c1']);
             expect(runtime.groupPeerLedger.retainedPeers.getRetainedPeerConnections().has('a1')).toBe(false);
             expect(runtime.manager.readDiagnostics()).toMatchObject({ retainedEvictionCount: 1, disconnectCount: 0 });
         });
 
         it('an offer from a peer of a layout this browser has not adopted yet is held while a replaced layout\'s retained edge could make room', async () => {
-            const runtime = await createFullCapRuntimeOverReplacedLayout(accepted, early);
+            const replaced = ['a1', 'a2', 'a3', 'a4', 'a5'];
+            const current = ['b1', 'b2', 'b3', 'b4', 'b5'];
+            const runtime = await createFullCapRuntimeOverReplacedLayout(replaced, current);
 
             expect(await runtime.connection.receive(offer('c1'))).toBe('retry');
 
             expect(runtime.connection.service.readPeer('c1')).toBeUndefined();
-            expect(sortedKnownPeerIds(runtime)).toEqual([...accepted, ...early]);
+            expect(sortedKnownPeerIds(runtime)).toEqual([...replaced, ...current]);
         });
 
         it('an early peer\'s offer at a full cap is held, never admitted by closing another peer', async () => {
@@ -472,18 +476,18 @@ async function createFullCapRuntime(layouts: FullCapLayouts): Promise<AdmissionR
 // The replaced layout's edges stay retained for their grace and fill the cap with the new layout's; no early peer is known.
 async function createFullCapRuntimeOverReplacedLayout(
     replaced: readonly string[],
-    accepted: readonly string[]
+    current: readonly string[]
 ): Promise<AdmissionRuntime> {
     const runtime = await createFullCapRuntime({ accepted: replaced, planned: replaced });
     for (const overlays of [runtime.acceptedOverlays, runtime.plannedOverlays]) {
         overlays.set(toScopedOverlayId(runtime.group.group), {
             ...acceptedOverlay(runtime.group),
             overlayVersion: 3,
-            nextHopSessionIds: accepted
+            nextHopSessionIds: current
         });
     }
     await runtime.manager.notifyOverlayTopologyChanged();
-    expect(sortedKnownPeerIds(runtime)).toEqual([...replaced, ...accepted]);
+    expect(sortedKnownPeerIds(runtime)).toEqual([...replaced, ...current]);
     expect(runtime.manager.readDiagnostics()).toMatchObject({ retainedCreatedCount: replaced.length });
     return runtime;
 }
