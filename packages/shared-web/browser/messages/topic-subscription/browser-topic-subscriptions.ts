@@ -43,6 +43,8 @@ interface HeldTopic {
     readonly tokens: Set<BrowserTopicSubscriptionToken>;
     status: 'pending' | 'active';
     lastActiveAtMs: number | undefined;
+    /** An assert of this key waits to start: a join, a tick or a reopen behind it adds none. */
+    assertQueued: boolean;
 }
 
 interface AttachedConnection {
@@ -57,7 +59,7 @@ const SOCKET_CALLBACK_ID = 'rallar:topic-subscriptions';
 /**
  * The tab's elections to receive granted topics: tokens count per (GroupRef, topicId); the first token subscribes,
  * each later one asserts the key again, the last one releases, and the held keys renew on the heartbeat cadence and
- * re-assert on every socket reopen.
+ * re-assert on every socket reopen. A key has at most one assert in flight and one waiting behind it.
  */
 export class BrowserTopicSubscriptions implements RallarLifecycleParticipant, RtcTopicSubscriptionReader {
     public readonly id = 'topic-subscriptions';
@@ -142,7 +144,14 @@ export class BrowserTopicSubscriptions implements RallarLifecycleParticipant, Rt
     }
 
     #startHolding(key: string, hold: BrowserTopicSubscriptions.Hold): HeldTopic {
-        const held: HeldTopic = { key, hold, tokens: new Set(), status: 'pending', lastActiveAtMs: undefined };
+        const held: HeldTopic = {
+            key,
+            hold,
+            tokens: new Set(),
+            status: 'pending',
+            lastActiveAtMs: undefined,
+            assertQueued: false
+        };
         this.#held.set(key, held);
         this.#queueAssert(held);
         return held;
@@ -171,9 +180,14 @@ export class BrowserTopicSubscriptions implements RallarLifecycleParticipant, Rt
 
     #queueAssert(held: HeldTopic): void {
         const connection = this.#connection;
-        if (connection !== undefined && !this.#remoteCallsStopped) {
-            void this.#queueRemoteCall(held.key, async () => await this.#assert(held, connection));
+        if (connection === undefined || this.#remoteCallsStopped || held.assertQueued) {
+            return;
         }
+        held.assertQueued = true;
+        void this.#queueRemoteCall(held.key, async () => {
+            held.assertQueued = false;
+            await this.#assert(held, connection);
+        });
     }
 
     /** A failed call is logged and the key's later calls still run. */

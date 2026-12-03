@@ -96,21 +96,81 @@ describe('browser topic subscriptions', () => {
         expect(calls).toEqual([subscribeCall('room.feed', 'generation-1', 'request-1')]);
     });
 
-    it('two tokens on one key each assert it and the first unsubscribe sends nothing', async () => {
+    it('tokens that hold one key in one tick share its one subscribe, and the first unsubscribe sends nothing', async () => {
         const owner = createAttachedOwner();
         const first = owner.hold({ roomRef: ROOM_REF, topicId: 'room.feed' });
         const second = owner.hold({ roomRef: ROOM_REF, topicId: 'room.feed' });
-        await Promise.all([first.wait(), second.wait()]);
+        const third = owner.hold({ roomRef: ROOM_REF, topicId: 'room.feed' });
+        await Promise.all([first.wait(), second.wait(), third.wait()]);
         await vi.advanceTimersByTimeAsync(0);
 
         await first.unsubscribe();
         await vi.advanceTimersByTimeAsync(0);
 
+        expect(calls).toEqual([subscribeCall('room.feed', 'generation-1', 'request-1')]);
+        expect([first.status(), second.status(), third.status()]).toEqual(['lapsed', 'active', 'active']);
+    });
+
+    it('tokens that join while a subscribe is in flight send one more subscribe after it, not one each', async () => {
+        const firstAnswer = Promise.withResolvers<GroupTopicSubscriptionResult>();
+        answer = async () => calls.length === 1 ? await firstAnswer.promise : { outcome: 'subscribed' };
+        const owner = createAttachedOwner();
+        const first = owner.hold({ roomRef: ROOM_REF, topicId: 'room.feed' });
+        await vi.advanceTimersByTimeAsync(0);
+
+        const joined = [1, 2, 3].map(() => owner.hold({ roomRef: ROOM_REF, topicId: 'room.feed' }));
+        await vi.advanceTimersByTimeAsync(0);
+        const callsWhileFirstPending = calls.length;
+        firstAnswer.resolve({ outcome: 'subscribed' });
+        await Promise.all([first.wait(), ...joined.map((token) => token.wait())]);
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(callsWhileFirstPending).toBe(1);
         expect(calls).toEqual([
             subscribeCall('room.feed', 'generation-1', 'request-1'),
             subscribeCall('room.feed', 'generation-1', 'request-2')
         ]);
-        expect([first.status(), second.status()]).toEqual(['lapsed', 'active']);
+    });
+
+    it('a token that joins while a subscribe is in flight ends refused with it, and its unsubscribe sends nothing', async () => {
+        const firstAnswer = Promise.withResolvers<GroupTopicSubscriptionResult>();
+        answer = async () => await firstAnswer.promise;
+        const owner = createAttachedOwner();
+        const first = owner.hold({ roomRef: ROOM_REF, topicId: 'room.feed' });
+        await vi.advanceTimersByTimeAsync(0);
+        const joined = owner.hold({ roomRef: ROOM_REF, topicId: 'room.feed' });
+
+        firstAnswer.reject(toPolicyDenial('no-subscribe-grant'));
+        await vi.advanceTimersByTimeAsync(0);
+        await joined.unsubscribe();
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect([first.status(), joined.status()]).toEqual(['refused', 'refused']);
+        expect(calls).toEqual([subscribeCall('room.feed', 'generation-1', 'request-1')]);
+    });
+
+    it('tokens that join a key held before attach send nothing until the attach, then one subscribe', async () => {
+        const owner = createOwner();
+        const first = owner.hold({ roomRef: ROOM_REF, topicId: 'room.feed' });
+        const joined = owner.hold({ roomRef: ROOM_REF, topicId: 'room.feed' });
+        await vi.advanceTimersByTimeAsync(0);
+        const callsBeforeAttach = calls.length;
+
+        owner.attach(createContext());
+
+        expect([callsBeforeAttach, await first.wait(), await joined.wait()]).toEqual([0, 'active', 'active']);
+        expect(calls).toEqual([subscribeCall('room.feed', 'generation-1', 'request-1')]);
+    });
+
+    it('tokens that hold one key after the tab was replaced send nothing', async () => {
+        const owner = createAttachedOwner();
+        closeSocket(1000, 'connection-replaced');
+
+        const first = owner.hold({ roomRef: ROOM_REF, topicId: 'room.feed' });
+        const joined = owner.hold({ roomRef: ROOM_REF, topicId: 'room.feed' });
+        await vi.advanceTimersByTimeAsync(60_000);
+
+        expect([calls, first.status(), joined.status()]).toEqual([[], 'pending', 'pending']);
     });
 
     it('a token joining a held key asserts it at once, before the next renewal', async () => {
