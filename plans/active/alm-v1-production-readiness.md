@@ -5139,6 +5139,39 @@ the WS leg only". Answer, word for word as relayed: "Refuse, and CRDT tells the 
 what the public CRDT surface returns or reports; until it lands the application learns of a
 refused update only from the document's sync error in diagnostics, and a test in #1034 pins that.
 
+**Decided under the maintainer's overnight instruction of 2026-12-03, to be confirmed: how CRDT
+states a refused update.** The design note (#1044) put four questions; the maintainer was away,
+and the instruction ("When there are questions, choose the recommended approach for me and
+continue. When there are approvals of design, accept them for me and continue") took the
+recommended option of each. Built in #1044.
+
+1. **How the caller of a mutation method learns of the refusal.** Options: (A) the eleven mutation
+   methods (`applyLocal` and the ten that call it) return
+   `Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope>>`, `Left` being
+   `{ kind: 'refused', reason: 'oversized', update }` (Recommended); (B) the return type stays and
+   the refused update is listed in `failedPendingUpdates()` with `retryable: false`; (C) the
+   return value grows to `{ update, propagation }`; (D) CRDT refuses before the edit is applied,
+   which needs the engine to build an update without applying it and CRDT to read the topic policy.
+   Taken: A. Cost if wrong: eleven public return types change back, and with them the diagnostics
+   editor, the guide, the API reference and the quickstart; no game calls these methods.
+2. **What becomes of the refused update.** Options: (A) it leaves the pending set and is listed in
+   `failedPendingUpdates()` with `retryable: false`, as a server-rejected append already is
+   (Recommended); (B) it stays pending and is listed as failed too; (C) it is dropped and the edit
+   taken back, which the engine cannot do. Taken: A. Cost if wrong: a peer that asks this page for
+   a sync no longer receives the refused update, so the edit stays in the local document of the
+   page that made it (and of that browser's other tabs, which tab sync reaches before the send)
+   until the application changes the document; changing to B is one call.
+3. **Which refusals are stated this way.** Options: (A) `oversized` only, the refusal the ruling is
+   about and one no retry changes (Recommended); (B) every refusal the page gives at the origin,
+   `unsupported` and `no-publish-grant` as well, of which the second can pass later. Taken: A.
+   Cost if wrong: an update refused at the origin for another reason stays pending and is stated
+   only by `health()`, as before; widening is one predicate.
+4. **Whether the list of failed updates is the application's to clear.** Options: (A) leave it as
+   it is: nothing removes a failed update today, for any kind of failure (Recommended); (B) add
+   `discardFailedUpdate(updateId)` in the same slice. Taken: A. Cost if wrong:
+   `failedPendingUpdateCount` never falls and the local store keeps the refused update; a discard
+   method is an addition, not a change.
+
 Not decided, two questions #1034 leaves: whether the router's own payload limit, which covers a
 topic that declares none, is advertised and bound as a declared one is (the ruling's words are "a
 declared topic's"; no composition sets that limit, so it equals the page's own 64 KiB today); and
