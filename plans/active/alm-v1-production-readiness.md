@@ -3243,13 +3243,16 @@ Each gives every option, the one taken and what it costs if wrong. Built in #102
    receiver does not by itself stop the double charge: the charge is found by the attempt's send
    rows, a send row is named by its prepared copy, and the RTC repair planner addresses the copy to
    the hop that asked. Options: (a) from the receiver's count and the request's number, no stored
-   change: the count is the highest request number charged; (b) the charged request numbers
-   recorded in the repair-attempt row, exact, a reshaped stored row and so a maintainer question;
-   (c) the identity change alone, which leaves the double charge. Taken: (a), with the identity
-   change. Cost if wrong: a request lost on the way counts as spent, so a count can read above the
-   budget ("after 2 of 1"); a receiver whose copy changes between reports (a re-plan, or a reload
-   that restarts its numbering) can draw frames the budget does not count, at most `maxRepairs` per
-   distinct copy.
+   change: the count is the highest request number charged, and a receiver's requests numbered 1 to
+   `maxRepairs` are served, a higher number finding the budget spent; (b) the charged request
+   numbers recorded in the repair-attempt row, exact, a reshaped stored row and so a maintainer
+   question; (c) the identity change alone, which leaves the double charge. Taken: (a), with the
+   identity change. Cost if wrong: a request lost on the way counts as spent, so with a budget
+   lowered below the receiver's four requests a lost first request leaves a later one refused
+   unserved; a repair request that carries no number counts against the same budget, so a receiver
+   that sends both kinds can draw up to `maxRepairs` of each; and a receiver whose copy changes
+   between reports (a re-plan, or a reload that restarts its numbering) can draw a frame per
+   distinct copy for a request already charged.
 2. **Whether the second route's report draws a frame.** Options: (a) yes, uncharged; (b) no, only
    the first route is served. Taken: (a). Cost if wrong: one more frame per request for a receiver
    on two routes, as before.
@@ -3257,10 +3260,14 @@ Each gives every option, the one taken and what it costs if wrong. Built in #102
    route in its payload, and one id with two payloads is refused as conflicting content; (b) yes,
    with the route moved out of the payload. Taken: (a). Cost if wrong: two hint rows per request on
    two routes, as before.
-4. **What a receipt ends as when one recipient refuses and the others confirm.** Options: (a)
+4. **What a receipt ends as when one recipient refuses and the others confirm.** A refusal is
+   its recipient's own word, and a later confirmation or outside-audience answer outranks it. Options: (a)
    `receipt-exhausted`, `hop-refused`, the handle `failed`; (b) `acknowledged`, the refuser set
    aside as an outside-audience recipient is. Taken: (a). Cost if wrong: a sender that wanted "all
-   who could take it took it" reads `failed` and must read the confirmed list.
+   who could take it took it" reads `failed` and must read the confirmed list. Over RTC the origin
+   sends a recipient that refused no retry and routes none through it, so a recipient reachable only
+   through it is not retried and the receipt ends by its budget; a copy another hop forwards can
+   still reach the one that refused.
 5. **What is built before the receipt row is ruled (question A below).** Options: (a) the rule from
    the stored NACK history; (b) nothing of rule 2; (c) the NACK ends nothing and its sender is
    retried to the budget's end. Taken: (a). Cost if wrong: the code of (a) is replaced when the row
