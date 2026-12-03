@@ -619,10 +619,16 @@ dropped `stale` without an answer, and the sender's handle runs to `receipt-exha
 
 ### Slice 2 as built (2026-12-03)
 
-- **The report (P1, rulings 1 and 2).** `toWsQueueBoxServerOrderingReport` builds it from the captured policy's
-  `admittedAudience` less the origin, and the dequeue's judged drops (`toWsQueueBoxServerJudgedDrops`).
-  `publishDequeuedRow` sends it live to a local origin socket; every instance that receives the row's cluster notice
-  sends it too (ruling 11). Nothing is written.
+- **The report (P1, rulings 1 and 2).** `toWsQueueBoxServerOrderingReport` builds it from the audience less the
+  origin and the sessions the server sent nothing. A durable row reports at its dequeue: `publishDequeuedRow` sends it
+  live to a local origin socket, from the captured policy's `admittedAudience` and the dequeue's judged drops
+  (`toWsQueueBoxServerJudgedDrops`), and every instance that receives the row's cluster notice sends it too
+  (ruling 11). Nothing is written.
+- **The live-only room publication reports at ingress.** The lane found it: a client's room send on a live-only topic
+  is never a dequeued row (the router publishes it live from ingress), so no report was sent and the RTC send behind
+  it stamped the floor. The ingress instance, which holds the origin's socket, sends the report after the live notice
+  (`publishRallarServerLiveWsNotice`) or the local live-only fanout, naming the audience the router authorized and no
+  drops: a session another instance fails to reach is the cluster residue of limit 1.
 - **The ask (ruling 12).** `toALOutboundOriginOrdering` stamps `reportAudience: true` with the origin's word, and
   `toALOriginUnstatedMessage` strips all three before a recipient copy.
 - **The floor.** A new key, `pending-report-floor`, holds `pendingReportSeqs: [{ seq, expiresAtMs }]`, ascending, capped
@@ -644,8 +650,10 @@ dropped `stale` without an answer, and the sender's handle runs to `receipt-exha
   `toWsQueueBoxServerStaleCopyAnswer`: a terminal `complete` receipt naming the ingress audience outside, for a
   receipted copy, and a report naming everybody dropped.
 - **The lane.** Two `three-agent` cells over `rtc-with-ws-fallback`, full scope, withheld from hosted manifests.
-  `hand-over-left-out` (W2 and W1's audience): sends 2 (`ack: 'none'`) and 4 (receipted) skip `recipient-b`
-  (`exceptPeers`) and hand over on RTC holds; `recipient-b` reads 1, 3, 5 and the sender sees no gap NACK.
+  `hand-over-left-out` (W2 and W1's audience): sends 2 (`ack: 'none'`, handed over on an RTC hold) and 4 (receipted,
+  which RTC refuses `unsupported` at admission as a list send, so it goes to WS at once) skip `recipient-b`
+  (`exceptPeers`); `recipient-b` reads 1, 3, 5 and the sender sees no gap NACK. The lane names `recipient-b` as the
+  session beside the room's leader, so `receiver` takes the director's chair for each cell.
   `hand-over-late-joiner` (L): sends 1 and 2 skip `recipient-b` and hand over; it reads 3 with no gap NACK. The lane
   admits no fresh page mid-cell, so L's joiner is a page fresh on the track, which is the case the floor broke. W1
   proper, a dequeue re-check drop, is covered by unit tests only (`ws-queue-box-server-ordering-report.test.ts` and
