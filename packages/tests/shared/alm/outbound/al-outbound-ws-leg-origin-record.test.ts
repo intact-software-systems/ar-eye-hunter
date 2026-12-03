@@ -13,6 +13,7 @@ import { resolveALOrderingPriorSeq, type ALOrderingTrackSnapshot } from '@shared
 import { InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
 import { createVolatileALOutboundMemory, createVolatileALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import { computeALOrderingObservation, type ALOrderingAcceptance } from '@shared/alm/compute-al-ordering-observation.ts';
+import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import type { ALOutboundMessageRuntime } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import {
     decodeALOutboundTransportMessage,
@@ -28,6 +29,7 @@ import {
     createOriginSnapshot,
     createRtcOriginOverlayFixture,
     ORIGIN_ROOM,
+    signRoomNackPayload,
     type RtcOriginOverlayFixture
 } from '../../multicast/rtc-origin-overlay-fixture.ts';
 import {
@@ -376,6 +378,50 @@ describe('the origin\'s word to the WS server never leaves over RTC', () => {
     });
 });
 
+describe('a terminal NACK on a handed-over send\'s WS-leg copy (R10 rule 2)', () => {
+    it('ends that send alone: not the lower leg handed over with it, nor a later send of the track', async () => {
+        const settlements: ALDeliverySettlement[] = [];
+        const session = createFallbackSession(undefined, (settlement) => settlements.push(settlement));
+        const first = await handOverReceipted(session, 'rtc-1');
+        const second = await handOverReceipted(session, 'rtc-2');
+        const third = await sendOnWs(session.ws, createRoomBroadcast('fallback-3', 'all-logical-recipients'));
+        for (const sent of [first, second, third]) {
+            expect(await session.ws.acceptReceipt(createServerReceipt(sent, 'admitted', ['b', 'c', 'd'])))
+                .toEqual({ kind: 'committed' });
+        }
+        const settledBefore = settlements.length;
+
+        expect(await session.ws.acceptControlMessage(toServerResyncRequired(second), 'trusted-server')).toEqual({ kind: 'committed' });
+
+        const settledNow = settlements.slice(settledBefore);
+        expect(settledNow.length).toBeGreaterThan(0);
+        expect(new Set(settledNow.map(({ msgId }) => msgId))).toEqual(new Set([second.id.msgId]));
+        const store = session.wsStores.admissionStore;
+        expect((await store.readStoredMessage(second.id.msgId))?.ended).toBe(true);
+        for (const open of [first, third]) {
+            expect((await store.readStoredMessage(open.id.msgId))?.ended).toBe(false);
+            expect(await store.readPendingAck({ originPeerId: SESSION_ID, msgId: open.id.msgId })).toBeDefined();
+        }
+    });
+
+    it('lets a recipient\'s late RTC refusal of a handed-over send end nothing of its WS leg', async () => {
+        const session = createFallbackSession();
+        const first = await handOverReceipted(session, 'rtc-1');
+        expect(await session.ws.acceptReceipt(createServerReceipt(first, 'admitted', ['b', 'c', 'd'])))
+            .toEqual({ kind: 'committed' });
+        const settledBefore = session.origin.settlements.length;
+
+        const late = await session.origin.manager.acceptControlMessage(await toRecipientExpired(first, 'b'));
+
+        // The RTC pair ended the message at its hand-over, so the refusal names nothing it still holds.
+        expect(late).toMatchObject({ kind: 'rejected', reason: expect.stringContaining('names a message that has ended') });
+        expect(session.origin.settlements.slice(settledBefore)).toEqual([]);
+        expect((await session.wsStores.admissionStore.readStoredMessage(first.id.msgId))?.ended).toBe(false);
+        expect(await session.wsStores.admissionStore.readPendingAck({ originPeerId: SESSION_ID, msgId: first.id.msgId }))
+            .toBeDefined();
+    });
+});
+
 interface ResentSecondInput {
     readonly firstAck: ALAckMode;
     /** Whether the server's `admitted` receipt for the first send lands between the second's two attempts. */
@@ -458,6 +504,42 @@ function toServerRefusal(refused: ALMessage): ALMessage {
     );
 }
 
+/** The trusted server's terminal refusal of a WS-leg copy it cannot order: it ends the whole send. */
+function toServerResyncRequired(refused: ALMessage): ALMessage {
+    return newALNackControlMessage(
+        { v: 4, msgId: `resync-${refused.id.msgId}`, ts: 1, senderId: 'server', traceId: 'trace-ws-leg-origin-record' },
+        toTestALNackPayload({ msgId: refused.id.msgId, fromPeerId: 'server', toPeerId: SESSION_ID, reason: 'resync-required' })
+    );
+}
+
+/** A recipient's own signed terminal refusal of its RTC copy: the copy reached it past its deadline. */
+async function toRecipientExpired(refused: ALMessage, recipientPeerId: string): Promise<ALMessage> {
+    return newALNackControlMessage(
+        {
+            v: 4,
+            msgId: `expired-${recipientPeerId}-${refused.id.msgId}`,
+            ts: 1,
+            senderId: recipientPeerId,
+            traceId: 'trace-ws-leg-origin-record'
+        },
+        await signRoomNackPayload(
+            toTestALNackPayload({ msgId: refused.id.msgId, fromPeerId: recipientPeerId, toPeerId: SESSION_ID, reason: 'expired' })
+        )
+    );
+}
+
+/** A receipted room multicast the RTC owner admitted and then handed over, re-admitted on WS with its sequence. */
+async function handOverReceipted(session: FallbackSession, name: string): Promise<ALMessage> {
+    const admitted = await session.origin.manager.enqueueLegIfAbsent(
+        createRoomMulticast(name, undefined, 'all-logical-recipients'),
+        'hand-over'
+    );
+    expect(admitted.verdict.kind, admitted.reason).toBe('admitted');
+    await session.origin.manager.handOver(admitted.message.id.msgId);
+    session.handedOver.add(admitted.message.id.msgId);
+    return await sendOnWs(session.ws, admitted.message);
+}
+
 /** The RTC origin's room multicast as its RTC admission fixed it, re-admitted on WS as the fallback watch hands it over. */
 async function handOver(session: FallbackSession, name: string): Promise<ALMessage> {
     const { message: rtc } = await session.origin.manager.enqueueLegIfAbsent(createRoomMulticast(name), 'hand-over');
@@ -503,7 +585,8 @@ function createFallbackSession(
     sendPreparedMessage: ALOutboundMessageRuntime.Dependencies<ALOutboundTransportMessage>['sendPreparedMessage'] = async () => ({
         status: 'sent',
         submissionAttempted: true
-    })
+    }),
+    settlements?: (settlement: ALDeliverySettlement) => void
 ): FallbackSession {
     const backend = new InMemoryAdmissionBackend(createInMemoryALAdmissionState(new InMemoryQueueBox(new Map())), Date.now);
     const stores = createSharedHeadCarrierStores(SESSION_ID, backend);
@@ -521,7 +604,8 @@ function createFallbackSession(
         ),
         decodePreparedMessage: decodeALOutboundTransportMessage,
         planOutgoingMessage: createWsClientMintingPlanner(SESSION_ID, handedOver),
-        sendPreparedMessage
+        sendPreparedMessage,
+        settlements
     });
     return { backend, ws, wsStores: stores.ws, origin, handedOver };
 }
@@ -559,7 +643,7 @@ function createRoomBroadcast(name: string, ack?: ALAckMode, seq?: number): ALMes
 }
 
 /** The RTC room multicast of the session on the same track; absent a durability, the default one. */
-function createRoomMulticast(name: string, durability?: ALDurabilityAlgo): ALMessage {
+function createRoomMulticast(name: string, durability?: ALDurabilityAlgo, ack?: ALAckMode): ALMessage {
     return newALMulticastMessage(
         {
             createdAtEpochMs: Date.now(),
@@ -571,6 +655,7 @@ function createRoomMulticast(name: string, durability?: ALDurabilityAlgo): ALMes
             options: {
                 ttlMs: 30_000,
                 orderingKey: 'chat',
+                ack,
                 ...(durability === undefined ? {} : { qos: { durability: { algo: durability } } })
             }
         }

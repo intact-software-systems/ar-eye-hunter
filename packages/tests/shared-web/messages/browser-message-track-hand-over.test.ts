@@ -81,6 +81,11 @@ interface TrackSession {
     readonly trackTimers: ManualTimers;
     /** Whether the connection's server clock has a reading: without one, no deadline can be judged. */
     setClockReading(available: boolean): void;
+    /**
+     * Whether the room's cached snapshot grants the session publish on the track's topic, which the advertised policy
+     * declares granted (A7); undefined, no snapshot is cached and the server decides.
+     */
+    setPublishGrant(publish: boolean | undefined): void;
 }
 
 /**
@@ -109,6 +114,7 @@ function createTrackSession(): TrackSession {
     const rtcHandOverHolds = createCallHolds();
     const trackTimers = createManualTimers(0);
     let clockReading = true;
+    let publishGrant: boolean | undefined;
     const clock = createDefaultBrowserServerClockFixture();
     const serverTime: ApiMiddleware['serverTime'] = {
         readWindow: () =>
@@ -126,6 +132,7 @@ function createTrackSession(): TrackSession {
         session: { sessionId: SESSION_ID, clientId: SESSION_ID },
         serverTime,
         middleware: {
+            wsTopicPolicy: { topics: [{ topicId: 'room.chat', participation: 'granted', fanout: 'outbox' }] },
             rtcRxStreamer: {
                 enqueueOutboxIfAbsent: async (message, carrierGap) => {
                     await rtcAdmissionHolds.wait();
@@ -172,7 +179,7 @@ function createTrackSession(): TrackSession {
         deliveries,
         sessionDeliveries,
         publicationStages: new BrowserPublicationStages(),
-        readPublicationPermissions: () => undefined
+        readPublicationPermissions: () => publishGrant === undefined ? undefined : { publish: publishGrant, subscribe: true }
     });
     return {
         wsAdmissions,
@@ -206,6 +213,9 @@ function createTrackSession(): TrackSession {
         trackTimers,
         setClockReading: (available) => {
             clockReading = available;
+        },
+        setPublishGrant: (publish) => {
+            publishGrant = publish;
         }
     };
 }
@@ -594,6 +604,58 @@ describe('a track\'s sequences reach the WS pair in ascending order (ruling 9)',
 
         expect(toAdmittedSeqs(session)).toEqual(['send:1']);
         expect(first.lifecycle().state).toBe('failed');
+    });
+
+    it.each(['ws', 'rtc'] as const)(
+        'settles a %s send the origin refuses at once while a hand-over holds its track, and mints nothing for it (A7)',
+        async (leg) => {
+            const session = createTrackSession();
+            const first = session.send('rtc-1');
+            await waitForLeg(first);
+            const release = session.holdRtcHandOvers();
+            session.settle(toNotYetInSyncExhausted(first));
+            await vi.waitFor(() => expect(session.rtcHandedOver).toEqual([first.msgId]));
+
+            session.setPublishGrant(false);
+            const refused = session.send('refused-2', { leg });
+            // No leg to take and no turn to wait for: it settles while the track is still held.
+            await waitForLeg(refused);
+            expect(refused.lifecycle()).toMatchObject({ state: 'rejected' });
+            expect(refused.lifecycle().evidence.carrierFallback).toBeUndefined();
+
+            session.setPublishGrant(true);
+            const third = session.send('ws-3', { leg: 'ws' });
+            release();
+            await waitForLeg(third);
+            await vi.waitFor(() => expect(session.wsAdmissions).toHaveLength(2));
+            await settleTurns();
+
+            expect(toAdmittedSeqs(session)).toEqual(['hand-over:1', 'send:2']);
+            expect(toServerOutcome(session).statuses).toEqual(['entered:1', 'in-order:2']);
+        }
+    );
+
+    it('ends a handed-over leg the origin then refuses alone, and the WS server waits on no gap for it (A7)', async () => {
+        const session = createTrackSession();
+        const first = session.send('rtc-1');
+        const second = session.send('rtc-2');
+        await Promise.all([first, second].map(waitForLeg));
+
+        session.setPublishGrant(false);
+        session.settle(toNotYetInSyncExhausted(first));
+        await vi.waitFor(() => expect(first.lifecycle().state).toBe('rejected'));
+        session.setPublishGrant(true);
+        const third = session.send('ws-3', { leg: 'ws' });
+        await waitForLeg(third);
+        await vi.waitFor(() => expect(session.wsAdmissions).toHaveLength(2));
+        await settleTurns();
+
+        // Its WS leg admitted nothing, so no WS sequence below 2 is one the server may still wait for.
+        expect(toAdmittedSeqs(session)).toEqual(['hand-over:2', 'send:3']);
+        expect(session.wsAdmissions.map(({ message }) => message.ordering?.carrierPriorSeq)).toEqual([0, 2]);
+        expect(session.rtcHandedOver).toEqual([first.msgId, second.msgId]);
+        expect(second.lifecycle().evidence.carrierFallback).toMatchObject({ reason: 'track-order' });
+        expect(toServerOutcome(session).statuses).toEqual(['entered:2', 'in-order:3']);
     });
 });
 
