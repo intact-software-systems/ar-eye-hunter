@@ -6,6 +6,7 @@ import {
 
 import {
     fnv1a64,
+    toAppQueueContextId,
     toAppQueueKey,
     toStrictAppInboxQueueKey
 } from '@shared/queuebox/AppQueueIdentity.ts';
@@ -102,5 +103,10 @@ describe('App queue identity bounds', () => {
                 contextId: 'legacy-context'
             }).resourceId
         ).toBe('legacy-wwwwwwwwwwwwwwww-apr5tuetw8ux');
+    });
+
+    it('keeps a context id that fits the column and hashes one that does not', () => {
+        expect(toAppQueueContextId('x'.repeat(35))).toBe('x'.repeat(35));
+        expect(toAppQueueContextId('x'.repeat(36))).toBe('xxxxxxxxxxxxxxxxxxxxxx-m0d0pqirm62d');
     });
 });

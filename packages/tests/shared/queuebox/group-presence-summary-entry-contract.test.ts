@@ -8,9 +8,13 @@ import {
 
 describe('Group presence-summary queue context', () => {
     it.each([
-        ['fits the column', { applicationId: 'app', workspaceId: 'main', groupId: 'room' }],
-        ['is longer than the column', { applicationId: 'application-with-a-long-id', workspaceId: 'main', groupId: 'room-1' }]
-    ])('names the context a summary row is stored under when the group ref %s', (_, ref: GroupRef) => {
+        ['fits the column', { applicationId: 'app', workspaceId: 'main', groupId: 'room' }, '["app","main","room"]'],
+        [
+            'is longer than the column',
+            { applicationId: 'application-with-a-long-id', workspaceId: 'main', groupId: 'room-1' },
+            '--application-with-a--1zjbjnhjgo6p5'
+        ]
+    ])('names the context a summary row is stored under when the group ref %s', (_, ref: GroupRef, stored: string) => {
         const entry = computeGroupPresenceSummaryEntry(
             {
                 effectKind: 'group-presence-summary',
@@ -37,6 +41,7 @@ describe('Group presence-summary queue context', () => {
             'trace-summary-contract'
         );
 
-        expect(toGroupPresenceSummaryQueueContextId(ref)).toBe(entry.key.contextId);
+        expect(entry.key.contextId).toBe(stored);
+        expect(toGroupPresenceSummaryQueueContextId(ref)).toBe(stored);
     });
 });
