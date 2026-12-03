@@ -1831,11 +1831,16 @@ it inside the dispatch's own commit, a conflicting commit decides again from a f
 `rejected` with nothing handed to WS. Only a revoke the snapshot shows ends it: with no readable snapshot the room's
 own planning decides, as for any stored send. A dequeue also ends an `unsupported` re-plan, as it ends `no-publish-grant`
 (S8ii-R2): a held send its carrier cannot take at its freezing dequeue (a keyless counted recipient, a room past the RTC
-room limit, or any other `unsupported` refusal met there) settles `rejected`, its receipt deleted in the dequeue's own
-commit, and the fallback does not take it, since no fallback-capable leg is ever held. The site is the re-plan's own
+room limit, or any other `unsupported` refusal met there) settles `rejected`, ended in the dequeue's own commit, and
+the fallback does not take it, since no fallback-capable leg is ever held. The site is the re-plan's own
 (`ALOutboundReplanSite`): the retransmit and the ack-timeout retry keep their silent drop of an `unsupported` re-plan,
 so the receipt still runs on to `receipt-exhausted`, which the fallback takes, and an `unauthorized` re-plan keeps its
-silent drop at every site.
+silent drop at every site. So does a dequeue whose read holds the message's open receipt row (`dequeue-open-receipt`,
+[`resolveALOutboundDispatchReplanSite`](./control/resolve-al-outbound-replan-refusal-settlement.ts)): only a dispatch
+that sent copies opens that row (its commit holds their `send-prepared` effects), so such a dequeue re-plans a message
+already sent, as when the claimed row's completion was lost after the sending commit, and its receipt runs on. A
+message sent with no receipt row leaves its re-claimed dequeue nothing to tell it from a first one, so that dequeue
+still ends an `unsupported` re-plan `rejected`.
 
 A receipt that a control ends -- a complete ACK or a terminal NACK -- completes the send's `ack-timeout`
 work row in the commit that ends it, so no timeout batch runs for it; a row a batch already leased is

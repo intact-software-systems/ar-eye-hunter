@@ -260,10 +260,15 @@ and it has no status list.
   forward the origin refuses. The origin counts only what verifies.
   Relay-side verification, which S8ii-R1 declined, would close the rest at one
   verify per forwarded control per level.
-- The dequeue settle's residual risk (S8-ii, D597): a dequeue can re-plan a
-  message that was already sent (a reload between the dispatch commit and the
-  queue row's completion), and a re-plan refused `unsupported` there now ends
-  the handle `rejected`. The keyless freeze and the room limit cannot newly
+- The dequeue settle's residual risk (S8-ii, D597), for a send with no receipt
+  row: a held send's dequeue commits its copies, the claimed queue row's
+  completion is lost (a reload between that commit and the completion), and
+  the re-claimed dequeue re-plans the message; refused `unsupported` there, it
+  ends the message, so the sender's handle settles `rejected` while the
+  recipients already hold the copy. A send whose dispatch opened a receipt row
+  is told apart since item 26 (`dequeue-open-receipt`, silent, the receipt runs
+  on); with no row nothing the dequeue reads marks the send, and its first-hop
+  wait is not read there. The keyless freeze and the room limit cannot newly
   refuse one, since the audience and its keys freeze once; no concrete trigger
   was found for the other five `unsupported` producers.
 - A same-statement dedupe at a relay still reads `unauthorized` (S8-ii): the

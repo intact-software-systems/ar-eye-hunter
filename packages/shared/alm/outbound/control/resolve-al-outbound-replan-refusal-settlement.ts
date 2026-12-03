@@ -16,18 +16,31 @@ export interface ToALOutboundReplanRefusalComputedInput<TPrepared> {
 }
 
 /**
- * Where a stored message is re-planned: its dispatch's own compute intent, its receipt's ack-timeout retry, or the
- * first-hop retry of a send its own hop has not answered for yet.
+ * Where a stored message is re-planned: its dispatch's own compute intent, its receipt's ack-timeout retry, the
+ * first-hop retry of a send its own hop has not answered for yet, or a dequeue of a message whose receipt row is
+ * already open, which only a dispatch that sent copies of it opens.
  */
-export type ALOutboundReplanSite = ALOutboundComputeIntent | 'ack-timeout' | 'first-hop-timeout';
+export type ALOutboundReplanSite =
+    | ALOutboundComputeIntent
+    | 'ack-timeout'
+    | 'first-hop-timeout'
+    | 'dequeue-open-receipt';
+
+/** The site of a dispatch's re-plan: a dequeue whose read holds an open receipt row re-plans a message already sent. */
+export function resolveALOutboundDispatchReplanSite<TPrepared>(
+    intent: ALOutboundComputeIntent,
+    read: Pick<ALOutboundMessageReadDto<TPrepared>, 'pendingAck'>
+): ALOutboundReplanSite {
+    return intent === 'dequeue' && read.pendingAck !== undefined ? 'dequeue-open-receipt' : intent;
+}
 
 /**
  * A re-plan of a stored message its carrier refuses because the sender holds no `publish` any more ends the message
  * at every site (S3-R8), as the trusted server's own `no-publish-grant` refusal of a send does: a revoke is a terminal
  * policy fact, so the handle settles `rejected`. A dequeue also ends an `unsupported` re-plan (S8ii-R2): a held send its
  * carrier cannot take, as a keyless counted recipient or a room past the RTC room limit makes it, has no fallback to
- * wait for. Every other refusal, and an `unsupported` one met by a retransmit or a timeout retry, keeps its silent
- * drop.
+ * wait for. Every other refusal, and an `unsupported` one met by a retransmit, a timeout retry or a dequeue of a
+ * message whose receipt is open, keeps its silent drop: the receipt runs on.
  */
 export function resolveALOutboundReplanRefusalSettlement(
     msg: ALMessage,
@@ -52,7 +65,11 @@ export function toALOutboundReplanRefusalComputed<TPrepared>(
     const { computed, read } = input;
     if (
         input.intent === 'enqueue' ||
-        resolveALOutboundReplanRefusalSettlement(read.msg, computed.verdict, input.intent) === undefined
+        resolveALOutboundReplanRefusalSettlement(
+                read.msg,
+                computed.verdict,
+                resolveALOutboundDispatchReplanSite(input.intent, read)
+            ) === undefined
     ) {
         return computed;
     }
