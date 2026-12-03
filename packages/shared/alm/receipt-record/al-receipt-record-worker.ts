@@ -1,4 +1,5 @@
 import { toKeyAsString } from '../../queuebox/ResourceEntry.ts';
+import { createDefaultBackgroundTimers } from '../../resilience/timers.ts';
 import type { InboxOutboxEngine } from '../../services/inbox-outbox-engine.ts';
 import { AL_WORK_READINESS_MEMORY_MS, ALWorkHandler, type ALWorkReadySelection } from '../work/al-work-handler.ts';
 import {
@@ -78,6 +79,7 @@ export class ALReceiptRecordWorker {
         const { clock, queueEngine, workerId } = dependencies;
         const leaseRecovery = createLimitedALWorkLeaseRecovery(AL_RECEIPT_RECORD_WORK_LEASE_MS, clock.nowMs());
         this.work = new ALWorkHandler({
+            timers: createDefaultBackgroundTimers(),
             workerId,
             port: createALReceiptRecordWorkPort(dependencies, leaseRecovery),
             queueEngine,
