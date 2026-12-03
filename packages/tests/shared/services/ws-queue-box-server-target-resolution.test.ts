@@ -91,14 +91,14 @@ describe('WS server target resolution', () => {
         }
     });
 
-    it('resolves a repair\'s captured sessions of a frozen audience only when a re-check judged it', () => {
+    it('resolves the captured sessions of a frozen audience only when a re-check judged it', () => {
         const resolution = createResolution({});
         const granted = toMessagesByMode(GRANTED_TOPIC).multicast;
         const members = toMessagesByMode(MEMBERS_TOPIC).multicast;
         const sessionIds = [OPEN_SESSION.peerId, 'closed'];
 
-        expect(resolution.resolveRepairSessionRecipients(granted, sessionIds, false)).toEqual([]);
-        expect(resolution.resolveRepairSessionRecipients(granted, sessionIds, true)).toEqual([OPEN_SESSION]);
-        expect(resolution.resolveRepairSessionRecipients(members, sessionIds, false)).toEqual([OPEN_SESSION]);
+        expect(resolution.resolveJudgedSessionRecipients(granted, sessionIds, false)).toEqual([]);
+        expect(resolution.resolveJudgedSessionRecipients(granted, sessionIds, true)).toEqual([OPEN_SESSION]);
+        expect(resolution.resolveJudgedSessionRecipients(members, sessionIds, false)).toEqual([OPEN_SESSION]);
     });
 });

@@ -45,8 +45,8 @@ export class WsQueueBoxServerTargetResolution {
         return !audienceJudged && this.requiresFrozenAudience(message);
     }
 
-    /** A repair's captured sessions with a socket open here: nobody of a frozen audience no re-check judged. */
-    resolveRepairSessionRecipients(
+    /** The captured sessions with a socket open here: nobody of a frozen audience no re-check judged (D498). */
+    resolveJudgedSessionRecipients(
         message: ALMessage,
         sessionIds: readonly string[],
         audienceJudged: boolean

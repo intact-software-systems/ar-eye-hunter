@@ -130,18 +130,20 @@ export namespace WsQueueBoxServerOutboundPlanning {
         readonly resolveRecipients: boolean;
         readonly representNoCurrentRecipient: boolean;
         /**
-         * A dequeue that reaches nobody here completes with no send planned: its publisher sends it, or its audience was
-         * judged at the dequeue, so the instance holding a recipient's socket, the awaited-connection hold or the
-         * receipt retry decides who it reaches.
+         * A dequeue that resolves nobody here completes with no send planned, not `no-route`: a cluster publisher sends
+         * the row, or the row was admitted to an audience, or its frozen audience went unjudged. The instance holding a
+         * recipient's socket, or the awaited-connection hold, decides who it still reaches.
          */
-        readonly audienceJudgedAtSend: boolean;
+        readonly completesWithNobodyHere: boolean;
         /** The audience the message was admitted or frozen to: never a session that joined after it (D24, D43). */
         readonly audience: readonly string[] | undefined;
         readonly capturedSessions: boolean;
         /**
          * A frozen-audience row this dequeue would send its captured audience though no re-check judged it (D498): it
-         * plans nobody, and its audience stays expected for the receipt's retry, which re-checks. With a cluster
-         * publisher the dequeue sends nobody itself and each instance's send re-checks.
+         * resolves nobody and is reported as `no-current-recipient`. The row completes having sent nobody and opens no
+         * receipt wait, so only the awaited-connection hold, which re-checks its one session when that session's
+         * socket opens, can still deliver it. With a cluster publisher the dequeue sends nobody itself and each
+         * instance's send re-checks.
          */
         readonly unjudgedFrozenAudience: boolean;
     }
@@ -242,17 +244,17 @@ export class WsQueueBoxServerOutboundPlanning {
         resolveRecipients: boolean,
         audience: readonly string[] | undefined
     ): WsQueueBoxServerOutboundPlanning.RecipientResolution {
-        const { message, phase } = request;
+        const { message, phase, clusterPublisherRegistered } = request;
+        const unjudgedFrozenAudience = phase === 'dequeue' && !clusterPublisherRegistered && audience !== undefined &&
+            this.#targetResolution.isUnjudgedFrozenAudience(message, request.audienceJudged);
         return {
             resolveRecipients,
             representNoCurrentRecipient: phase === 'dequeue',
-            audienceJudgedAtSend: phase === 'dequeue' &&
-                (request.clusterPublisherRegistered || request.admittedAudience !== undefined),
+            completesWithNobodyHere: phase === 'dequeue' &&
+                (clusterPublisherRegistered || request.admittedAudience !== undefined || unjudgedFrozenAudience),
             audience,
             capturedSessions: this.readsCapturedSessions(message, request),
-            unjudgedFrozenAudience: phase === 'dequeue' && !request.clusterPublisherRegistered &&
-                audience !== undefined &&
-                this.#targetResolution.isUnjudgedFrozenAudience(message, request.audienceJudged)
+            unjudgedFrozenAudience
         };
     }
 
@@ -341,7 +343,7 @@ export class WsQueueBoxServerOutboundPlanning {
             ? requested
             : requested.filter((peerId) => request.admittedAudience?.includes(peerId));
         return this.readsCapturedSessions(message, request)
-            ? this.#targetResolution.resolveRepairSessionRecipients(message, eligible, request.audienceJudged)
+            ? this.#targetResolution.resolveJudgedSessionRecipients(message, eligible, request.audienceJudged)
             : this.#targetResolution.resolveRepairRecipients(message, eligible);
     }
 
@@ -363,14 +365,12 @@ export class WsQueueBoxServerOutboundPlanning {
                 `Cannot route WS server outbound message ${message.id.msgId} without explicit targets`
             );
         }
-        if (
-            !resolution.resolveRecipients || resolution.audience?.length === 0 || resolution.unjudgedFrozenAudience
-        ) {
+        if (!resolution.resolveRecipients || resolution.audience?.length === 0) {
             return Either.ofRight([]);
         }
 
         const resolved = resolution.capturedSessions
-            ? this.#targetResolution.resolveCapturedSessionRecipients(message, resolution.audience ?? [])
+            ? this.resolveCapturedRecipients(message, resolution)
             : this.#targetResolution.resolveOutboundRecipients(message);
         const audience = resolution.audience;
         const recipients = audience === undefined
@@ -389,9 +389,17 @@ export class WsQueueBoxServerOutboundPlanning {
                 topicId: message.route.topicId
             });
         }
-        return resolution.audienceJudgedAtSend
+        return resolution.completesWithNobodyHere
             ? Either.ofRight([])
             : Either.ofLeft(toNoResolvedRecipientsReason(targets.mode, message.id.msgId));
+    }
+
+    /** The captured sessions with a socket open here; nobody of a frozen audience this dequeue found unjudged. */
+    private resolveCapturedRecipients(
+        message: ALMessage,
+        { audience, unjudgedFrozenAudience }: WsQueueBoxServerOutboundPlanning.RecipientResolution
+    ): readonly WsServerResolvedRecipient[] {
+        return this.#targetResolution.resolveJudgedSessionRecipients(message, audience ?? [], !unjudgedFrozenAudience);
     }
 
     resolvePolicy(message: ALMessage): ALQosNormalizationResult {

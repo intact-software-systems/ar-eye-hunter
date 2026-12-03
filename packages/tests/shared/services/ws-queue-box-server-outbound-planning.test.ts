@@ -18,6 +18,8 @@ import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/decode-ws-queue-box-server-prepared-message.ts';
 import type {
+    WsDeliveryDiagnosticsEvent,
+    WsOutboxDeliveryOutcome,
     WsServerResolvedRecipient,
     WsServerTargetResolver
 } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
@@ -240,8 +242,13 @@ describe('WS server outbound planning', () => {
         expect(planWith(undefined).dropReasonCode).toBe('no-route');
     });
 
-    it('plans no recipient at dequeue for a frozen-audience row whose audience no re-check judged', () => {
-        const planning = createFrozenAudiencePlanning(['b']);
+    it('plans no recipient at dequeue for a frozen-audience row whose audience no re-check judged, and reports it', () => {
+        const outcomes: WsOutboxDeliveryOutcome[] = [];
+        const diagnostics: WsDeliveryDiagnosticsEvent[] = [];
+        const planning = createFrozenAudiencePlanning(['b'], {
+            outboundOutcome: (outcome) => outcomes.push(outcome),
+            diagnostics: (event) => diagnostics.push(event)
+        });
         const message = toTrackedRoomSend('unjudged-frozen');
         const planWith = (audienceJudged: boolean) =>
             planning.planOutboundMessage({
@@ -255,16 +262,18 @@ describe('WS server outbound planning', () => {
             });
 
         const unjudged = planWith(false);
+        const reported = { outcomes: [...outcomes], diagnostics: [...diagnostics] };
         const judged = planWith(true);
 
-        // The captured session stays expected, so the receipt's retry re-checks it.
-        expect(unjudged).toMatchObject({
-            dropReasonCode: undefined,
-            preparedMessages: [],
-            ackTracking: { mode: 'receiver', expectedPeerIds: ['b'] }
-        });
+        // The row completes having sent nobody, reported as the judged nobody-here path reports it.
+        expect(unjudged).toMatchObject({ dropReasonCode: undefined, preparedMessages: [] });
         expect(unjudged.recordsSentPositions).toBeUndefined();
+        expect(reported).toEqual({
+            outcomes: [{ status: 'no-current-recipient', messageId: message.id.msgId }],
+            diagnostics: [{ kind: 'no-local-recipient', topicId: 'room.chat' }]
+        });
         expect(judged.preparedMessages).toMatchObject([{ peerId: 'b' }]);
+        expect(outcomes).toHaveLength(1);
         expect(judged.recordsSentPositions).toEqual(['b']);
     });
 
@@ -282,11 +291,7 @@ describe('WS server outbound planning', () => {
             audienceJudged: false
         });
 
-        expect(plan).toMatchObject({
-            dropReasonCode: undefined,
-            preparedMessages: [],
-            ackTracking: { mode: 'receiver', expectedPeerIds: ['b'] }
-        });
+        expect(plan).toMatchObject({ dropReasonCode: undefined, preparedMessages: [] });
     });
 
     it('leaves an unjudged dequeue as it was for a row with no frozen audience and for a cluster publication', () => {
@@ -631,13 +636,17 @@ describe('WS server outbound planning', () => {
 });
 
 /** A planner whose resolver freezes every message's audience, with an open socket for each session named. */
-function createFrozenAudiencePlanning(openSessionIds: readonly string[]): WsQueueBoxServerOutboundPlanning {
-    return createSocketPlanning(openSessionIds, { requiresFrozenAudience: () => true });
+function createFrozenAudiencePlanning(
+    openSessionIds: readonly string[],
+    reporting: WsQueueBoxServerDeliveryReporting.Dependencies = {}
+): WsQueueBoxServerOutboundPlanning {
+    return createSocketPlanning(openSessionIds, { requiresFrozenAudience: () => true }, reporting);
 }
 
 function createSocketPlanning(
     openSessionIds: readonly string[],
-    targetResolver: WsServerTargetResolver
+    targetResolver: WsServerTargetResolver,
+    reporting: WsQueueBoxServerDeliveryReporting.Dependencies = {}
 ): WsQueueBoxServerOutboundPlanning {
     const socket = new JsonWebSocketServer();
     for (const sessionId of openSessionIds) {
@@ -649,7 +658,7 @@ function createSocketPlanning(
         serverPeerId: 'server',
         qosProvider: toALCarrierQosInputProvider(AL_WS_SERVER_CAPABILITIES, undefined),
         targetResolution: new WsQueueBoxServerTargetResolution({ socket, targetResolver }),
-        deliveryReporting: new WsQueueBoxServerDeliveryReporting({})
+        deliveryReporting: new WsQueueBoxServerDeliveryReporting(reporting)
     });
 }
 
