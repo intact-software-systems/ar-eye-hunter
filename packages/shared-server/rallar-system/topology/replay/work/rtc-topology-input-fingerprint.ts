@@ -10,6 +10,7 @@ import { computeSha256CanonicalJson } from '../../../protocol/compute-sha256-can
 import { decodeJsonWireValue, type JsonWireObject, type JsonWireValue } from '../../../protocol/json-wire-identity.ts';
 import { RtcTopologyRepositoryInvariantCorruptionError } from '../../persistence/rtc-topology-errors.ts';
 import { compareRtcTopologyIdentifiers } from '../../persistence/rtc-topology-identifiers.ts';
+import { toTopologyPlanningGroup } from '../../planning/canonical-topology-planning-input.ts';
 import type { GroupTopologyPlanningAuthority } from '../../planning/group-topology-planning-authority.ts';
 import type { RtcTopologyKindHysteresisWidths } from '../../runtime/rallar-rtc-topology-service.ts';
 
@@ -66,16 +67,20 @@ export function computeRtcTopologyInputFingerprintWrite(
     };
 }
 
-/** A leaderless group omits the leader key, so its digest equals the one stored before directors entered it. */
+/**
+ * A leaderless group omits the leader key, so its digest equals the one stored before directors entered it. It hashes
+ * the planning group, so a session that starts draining changes the digest as the plan changes.
+ */
 export function computeRtcTopologyInputFingerprint(
     facts: RtcTopologyInputFingerprintFacts
 ): string {
-    const leaderSessionId = resolveRallarGroupLeaderSessionId(facts.group);
+    const group = toTopologyPlanningGroup(facts.group);
+    const leaderSessionId = resolveRallarGroupLeaderSessionId(group);
     const digest = computeSha256CanonicalJson({
-        activeSessionIds: [...readGroupMemberSessionIds(facts.group)].sort(
+        activeSessionIds: [...readGroupMemberSessionIds(group)].sort(
             compareRtcTopologyIdentifiers
         ),
-        displayName: readGroupDisplayName(facts.group),
+        displayName: readGroupDisplayName(group),
         ...(leaderSessionId === undefined ? {} : { leaderSessionId }),
         effectiveConfig: {
             topologyKind: facts.effectiveConfig.topologyKind,

@@ -194,6 +194,7 @@ function rttGroupSnapshot(groupRef: GroupRef, sessionIds: readonly string[]): Gr
             generationId: `${sessionId}-generation`,
             connectionGenerationId: `${sessionId}-ws-generation`,
             publicationKey: null,
+            drainingAtEpochMs: null,
             generationVersion: 1,
             connectedAtEpochMs: 1,
             lastHeartbeatAtEpochMs: 1,
