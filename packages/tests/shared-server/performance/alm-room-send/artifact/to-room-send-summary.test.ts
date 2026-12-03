@@ -487,7 +487,7 @@ describe('toRoomSendSummary', () => {
 
     it('prints what each instance\'s sender gate refused and what became of its NACKs, before the process lines', () => {
         const counted = createDefaultWsQueueBoxServerCapacityCounts();
-        counted.recordRefusal({ code: 'capacity', limit: 'send-rate', retryAfterMs: 50, message: 'send-rate' });
+        counted.recordRefusal({ code: 'capacity', limit: 'send-rate', message: 'send-rate' });
         counted.recordRefusalNack('sent');
         counted.recordSendAdmission({
             liveMessages: 40,

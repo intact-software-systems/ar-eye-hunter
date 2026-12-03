@@ -37,14 +37,13 @@ describe('the WS server id rule', () => {
             MAX_CHARACTERS
         );
 
-        expect(refusals.map(({ code, limit, field, maxCharacters }) => ({ code, limit, field, maxCharacters }))).toEqual([
-            { code: 'capacity', limit: 'id-length', field: 'message-id', maxCharacters: 128 },
-            { code: 'capacity', limit: 'id-length', field: 'ordering-key', maxCharacters: 128 },
-            { code: 'capacity', limit: 'id-length', field: 'semantic-key', maxCharacters: 128 },
-            { code: 'capacity', limit: 'id-length', field: 'supersedence-key', maxCharacters: 128 },
-            { code: 'capacity', limit: 'id-length', field: 'replaces-message-id', maxCharacters: 128 }
-        ]);
-        expect(refusals.every(({ message }) => message.length > 0 && !message.includes(over))).toBe(true);
+        expect(refusals).toEqual(
+            ['message-id', 'ordering-key', 'semantic-key', 'supersedence-key', 'replaces-message-id'].map((field) => ({
+                code: 'capacity',
+                limit: 'id-length',
+                message: `The ${field} is 129 characters, over the limit of 128.`
+            }))
+        );
     });
 
     it('judges only the keys a message names, so an unordered send without keys is judged by its id alone', () => {

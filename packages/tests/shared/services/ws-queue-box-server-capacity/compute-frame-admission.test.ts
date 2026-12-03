@@ -40,10 +40,10 @@ describe('the WS server connection gate', () => {
         const reading = toReading();
         drain(reading.frameRate, 400, T0);
 
-        expect(computeAt({ frame: '{}', reading }).left).toMatchObject({
+        expect(computeAt({ frame: '{}', reading }).left).toEqual({
             code: 'capacity',
             limit: 'frame-rate',
-            retryAfterMs: FRAME_REFILL_MS
+            message: `The frame-rate limit does not hold a cost of 1 now; it does in ${FRAME_REFILL_MS} ms.`
         });
         expect(computeAt({ frame: '{}', reading, nowEpochMs: T0 + FRAME_REFILL_MS - 1 }).left?.limit).toBe('frame-rate');
         expect(computeAt({ frame: '{}', reading, nowEpochMs: T0 + FRAME_REFILL_MS }).right).toEqual({ frameBytes: 2 });
@@ -54,13 +54,18 @@ describe('the WS server connection gate', () => {
         expect(reading.frameBytes.allowAt(T0, 2 * MIB - 100)).toBe(true);
 
         expect(computeAt({ frame: 'x'.repeat(100), reading }).right).toEqual({ frameBytes: 100 });
-        expect(computeAt({ frame: 'x'.repeat(1_150), reading }).left).toMatchObject({
+        expect(computeAt({ frame: 'x'.repeat(1_150), reading }).left).toEqual({
+            code: 'capacity',
             limit: 'frame-bytes',
-            retryAfterMs: Math.ceil((1_150 - 100) / (MIB / 1_000))
+            message: `The frame-bytes limit does not hold a cost of 1150 now; it does in ${
+                Math.ceil((1_150 - 100) / (MIB / 1_000))
+            } ms.`
         });
-        expect(computeAt({ frame: 'x'.repeat(2 * MIB + 1), reading: toReading() }).left).toMatchObject({
+        expect(computeAt({ frame: 'x'.repeat(2 * MIB + 1), reading: toReading() }).left).toEqual({
+            code: 'capacity',
             limit: 'frame-bytes',
-            retryAfterMs: Number.POSITIVE_INFINITY
+            message: `The frame-bytes limit does not hold a cost of ${2 * MIB + 1} now; ` +
+                'it does never, since the cost exceeds its burst.'
         });
     });
 
@@ -90,10 +95,8 @@ describe('the WS server connection gate', () => {
         const reading = toReading();
         drain(reading.frameRate, 400, T0 + 1_000);
 
-        expect(computeAt({ frame: '{}', reading, nowEpochMs: T0 + 500 }).left).toMatchObject({
-            limit: 'frame-rate',
-            retryAfterMs: 500 + FRAME_REFILL_MS
-        });
+        expect(computeAt({ frame: '{}', reading, nowEpochMs: T0 + 500 }).left?.message)
+            .toBe(`The frame-rate limit does not hold a cost of 1 now; it does in ${500 + FRAME_REFILL_MS} ms.`);
     });
 });
 

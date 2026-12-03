@@ -28,7 +28,7 @@ describe('ReadAdminRealtime', () => {
         receiptLosses.recordAbandonedEndedReceipt();
         receiptLosses.recordAbandonedEndedReceipt();
         const capacityCounts = createDefaultWsQueueBoxServerCapacityCounts();
-        capacityCounts.recordRefusal({ code: 'capacity', limit: 'send-rate', retryAfterMs: 50, message: 'send-rate' });
+        capacityCounts.recordRefusal({ code: 'capacity', limit: 'send-rate', message: 'send-rate' });
         const parkLosses = new ALInboundParkLosses();
         parkLosses.recordLostPark();
         parkLosses.recordLostPark();
